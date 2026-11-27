@@ -1,0 +1,54 @@
+{
+  "extends": "04-review.json",
+  "name": "request-changes",
+  "state": {
+    "gate": {
+      "canSend": true,
+      "blockedReason": null
+    }
+  },
+  "replies": {
+    "reject": {
+      "type": "result",
+      "ok": true
+    },
+    "accept": {
+      "type": "result",
+      "ok": true
+    },
+    "accept_all": {
+      "type": "result",
+      "ok": true
+    },
+    "send": {
+      "type": "result",
+      "ok": true
+    },
+    "request_changes": {
+      "type": "result",
+      "ok": true
+    },
+    "finish_review": {
+      "type": "result",
+      "ok": true
+    }
+  },
+  "description": "Sweep (flows 3): a change request typed in the box while the review waits.",
+  "steps": [
+    {
+      "waitFor": "Composer input"
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": {
+          "en": "Codes should not be case-sensitive.",
+          "ko": "할인 코드는 대소문자를 구분하지 않게 해 주세요."
+        }
+      }
+    },
+    {
+      "wait": 400
+    }
+  ]
+}

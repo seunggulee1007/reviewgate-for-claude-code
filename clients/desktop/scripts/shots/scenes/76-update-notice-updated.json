@@ -1,0 +1,29 @@
+{
+  "extends": "32-chat-idle.json",
+  "name": "update-notice-updated",
+  "description": "Sweep (flows 6): the launch after an update.",
+  "bridge": {
+    "updateStatus": {
+      "current": "0.5.39",
+      "release": null,
+      "install": null,
+      "notice": {
+        "kind": "updated",
+        "version": "0.6.0",
+        "from": "0.5.39",
+        "hasNotes": true
+      },
+      "downloadPage": "https://example.com/releases/v0.6.0",
+      "lastCheck": null,
+      "checking": false
+    }
+  },
+  "steps": [
+    {
+      "waitFor": "Update result"
+    },
+    {
+      "wait": 300
+    }
+  ]
+}

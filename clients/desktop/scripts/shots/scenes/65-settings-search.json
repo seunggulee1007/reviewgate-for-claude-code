@@ -1,0 +1,27 @@
+{
+  "extends": "32-chat-idle.json",
+  "name": "settings-search",
+  "description": "Sweep (flows 5): Settings searched for the commit settings.",
+  "steps": [
+    {
+      "menu": {
+        "type": "settings"
+      }
+    },
+    {
+      "waitFor": "Settings search"
+    },
+    {
+      "type": {
+        "testid": "Settings search",
+        "value": {
+          "en": "commit",
+          "ko": "커밋"
+        }
+      }
+    },
+    {
+      "wait": 500
+    }
+  ]
+}

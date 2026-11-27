@@ -1,0 +1,58 @@
+{
+  "extends": "04-review.json",
+  "name": "review-split",
+  "description": "Sweep (flows 3): Split asked for at the laptop size (the diff pane is too narrow for it).",
+  "state": {
+    "gate": {
+      "canSend": true,
+      "blockedReason": null
+    }
+  },
+  "replies": {
+    "reject": {
+      "type": "result",
+      "ok": true
+    },
+    "accept": {
+      "type": "result",
+      "ok": true
+    },
+    "accept_all": {
+      "type": "result",
+      "ok": true
+    },
+    "send": {
+      "type": "result",
+      "ok": true
+    },
+    "request_changes": {
+      "type": "result",
+      "ok": true
+    },
+    "finish_review": {
+      "type": "result",
+      "ok": true
+    }
+  },
+  "steps": [
+    {
+      "waitFor": {
+        "selector": ".file-row"
+      }
+    },
+    {
+      "click": {
+        "selector": ".file-row"
+      }
+    },
+    {
+      "waitFor": "Diff layout split"
+    },
+    {
+      "click": "Diff layout split"
+    },
+    {
+      "wait": 600
+    }
+  ]
+}

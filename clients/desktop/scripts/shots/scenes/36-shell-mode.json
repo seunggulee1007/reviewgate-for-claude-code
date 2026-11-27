@@ -1,0 +1,19 @@
+{
+  "extends": "32-chat-idle.json",
+  "name": "shell-mode",
+  "description": "Sweep (flows 2): `!` shell mode in the box.",
+  "steps": [
+    {
+      "waitFor": "Composer input"
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": "!npm test"
+      }
+    },
+    {
+      "wait": 300
+    }
+  ]
+}

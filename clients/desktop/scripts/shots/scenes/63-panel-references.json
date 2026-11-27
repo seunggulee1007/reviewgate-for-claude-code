@@ -1,0 +1,24 @@
+{
+  "extends": "32-chat-idle.json",
+  "name": "panel-references",
+  "description": "Sweep (flows 5): the bottom panel on its references tab.",
+  "steps": [
+    {
+      "waitFor": "Composer input"
+    },
+    {
+      "menu": {
+        "type": "toggle_terminal_panel"
+      }
+    },
+    {
+      "waitFor": "Shell panel"
+    },
+    {
+      "click": "Panel tab references"
+    },
+    {
+      "wait": 600
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "extends": "32-chat-idle.json",
+  "name": "mention",
+  "description": "Sweep (flows 2): `@disc` opens the file mention list.",
+  "replies": {
+    "list_files": {
+      "type": "files",
+      "query": "disc",
+      "items": [
+        {
+          "path": "src/checkout/discount.ts",
+          "kind": "file"
+        },
+        {
+          "path": "src/checkout/discount.test.ts",
+          "kind": "file"
+        },
+        {
+          "path": "docs/checkout/discount-codes.md",
+          "kind": "file"
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "waitFor": "Composer input"
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": "@disc"
+      }
+    },
+    {
+      "wait": 600
+    }
+  ]
+}

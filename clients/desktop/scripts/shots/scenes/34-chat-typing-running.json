@@ -1,0 +1,22 @@
+{
+  "extends": "33-chat-queue.json",
+  "name": "chat-typing-running",
+  "description": "Sweep (flows 2): Claude at work with text in the box (not queued yet) — what the send button offers.",
+  "steps": [
+    {
+      "waitFor": "Composer input"
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": {
+          "en": "Also update the README's discount list.",
+          "ko": "README 의 할인 목록도 고쳐 주세요."
+        }
+      }
+    },
+    {
+      "wait": 300
+    }
+  ]
+}

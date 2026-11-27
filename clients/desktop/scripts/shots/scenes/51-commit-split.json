@@ -1,0 +1,22 @@
+{
+  "extends": "50-commit-dialog.json",
+  "name": "commit-split",
+  "description": "Sweep (flows 4): the commit dialog in split mode.",
+  "steps": [
+    {
+      "waitFor": "Commit accepted"
+    },
+    {
+      "click": "Commit accepted"
+    },
+    {
+      "waitFor": "Commit mode split"
+    },
+    {
+      "click": "Commit mode split"
+    },
+    {
+      "wait": 700
+    }
+  ]
+}

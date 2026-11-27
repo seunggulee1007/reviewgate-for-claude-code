@@ -1,0 +1,58 @@
+{
+  "extends": "52-branch-menu.json",
+  "name": "pull-refused",
+  "description": "Sweep (flows 4): Pull refused — it would overwrite an uncommitted file.",
+  "state": {
+    "branches": {
+      "list": [
+        {
+          "name": "feature/discount-codes",
+          "isCurrent": true,
+          "upstream": "origin/feature/discount-codes",
+          "ahead": 0,
+          "behind": 2,
+          "lastCommitDate": 1764100000
+        },
+        {
+          "name": "main",
+          "isCurrent": false,
+          "upstream": "origin/main",
+          "ahead": 0,
+          "behind": 0,
+          "lastCommitDate": 1764000000
+        },
+        {
+          "name": "fix/free-shipping-threshold-rounding",
+          "isCurrent": false,
+          "upstream": null,
+          "ahead": 0,
+          "behind": 0,
+          "lastCommitDate": 1763900000
+        }
+      ]
+    }
+  },
+  "replies": {
+    "git_pull": {
+      "__error": "pull_would_overwrite: README.md",
+      "__code": "pull_would_overwrite"
+    }
+  },
+  "steps": [
+    {
+      "waitFor": "Branch switcher"
+    },
+    {
+      "click": "Branch switcher"
+    },
+    {
+      "waitFor": "Pull"
+    },
+    {
+      "click": "Pull"
+    },
+    {
+      "wait": 700
+    }
+  ]
+}

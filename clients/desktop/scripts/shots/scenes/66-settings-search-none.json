@@ -1,0 +1,24 @@
+{
+  "extends": "32-chat-idle.json",
+  "name": "settings-search-none",
+  "description": "Sweep (flows 5): Settings searched for nothing it has.",
+  "steps": [
+    {
+      "menu": {
+        "type": "settings"
+      }
+    },
+    {
+      "waitFor": "Settings search"
+    },
+    {
+      "type": {
+        "testid": "Settings search",
+        "value": "zzzz"
+      }
+    },
+    {
+      "wait": 500
+    }
+  ]
+}

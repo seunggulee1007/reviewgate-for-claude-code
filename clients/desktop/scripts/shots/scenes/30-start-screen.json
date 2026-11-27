@@ -1,0 +1,67 @@
+{
+  "name": "start-screen",
+  "description": "Sweep (flows 1): the start screen over a project just opened — 바로 시작 · 업무로 시작 · 대화로 열기 with one recent chat.",
+  "startScreen": true,
+  "settings": {
+    "recentProjects": [
+      "C:\\Users\\dev\\src\\acme-shop"
+    ]
+  },
+  "state": {
+    "project": {
+      "path": "C:\\Users\\dev\\src\\acme-shop",
+      "root": "C:\\Users\\dev\\src\\acme-shop",
+      "name": "acme-shop",
+      "branch": "main",
+      "remoteURL": "https://github.com/acme/shop.git",
+      "vcs": "git"
+    },
+    "session": {
+      "open": true,
+      "ready": true,
+      "sessionId": "s2",
+      "model": "claude-sonnet-4-5",
+      "canRestart": true
+    },
+    "gate": {
+      "blockedReason": null,
+      "canSend": true
+    },
+    "sessions": {
+      "list": [
+        {
+          "id": "s1",
+          "title": "Discount codes at checkout",
+          "createdAt": "2026-11-26T09:00:00Z",
+          "updatedAt": "2026-11-26T09:02:00Z",
+          "turns": 3,
+          "costUSD": 0.41,
+          "lastUserText": "Add discount codes to the checkout",
+          "cliKnown": true
+        },
+        {
+          "id": "s2",
+          "title": "",
+          "createdAt": "2026-11-27T09:00:00Z",
+          "updatedAt": "2026-11-27T09:00:00Z",
+          "turns": 0,
+          "costUSD": 0,
+          "lastUserText": "",
+          "cliKnown": false
+        }
+      ],
+      "currentId": "s2",
+      "openTabIds": [
+        "s2"
+      ]
+    }
+  },
+  "steps": [
+    {
+      "waitFor": "Start screen"
+    },
+    {
+      "wait": 300
+    }
+  ]
+}
