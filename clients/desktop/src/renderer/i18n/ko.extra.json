@@ -2,6 +2,7 @@
   "(no engine log yet)": "(아직 엔진 로그 없음)",
   "(no output)": "(출력 없음)",
   "A chat can have at most 20 added directories.": "채팅 하나에 디렉터리는 20개까지 추가할 수 있어요.",
+  "A running turn switches for its remaining requests.": "진행 중인 턴에서는 남은 요청부터 바뀌어요.",
   "A shell command is already running — wait for it or stop it": "셸 명령이 이미 실행 중이에요 — 끝나길 기다리거나 중지해요",
   "A shell command is running — your message waits until it ends": "셸 명령을 실행 중이에요 — 메시지는 명령이 끝나면 보내요",
   "A terminal chat has its own Alt+T": "터미널 채팅에서는 터미널의 Alt+T를 쓰세요",
