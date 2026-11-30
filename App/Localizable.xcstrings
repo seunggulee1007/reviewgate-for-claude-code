@@ -6833,6 +6833,22 @@
         }
       }
     },
+    "Stop Command": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop Command"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "명령 중지"
+          }
+        }
+      }
+    },
     "Stops git clone and removes the folder it was cloning into": {
       "localizations": {
         "en": {

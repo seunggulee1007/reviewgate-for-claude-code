@@ -599,8 +599,9 @@ struct ChatComposer: View {
             }
             .fixedSize()
         } else if store.shellRun != nil, store.viewingChat == nil {
-            // §67.2: the `!` command running between turns stops the same way.
-            Button("Stop", systemImage: "stop.fill") { store.cancelShell() }
+            // §67.2: the `!` command running between turns stops the same way. Sweep 2.7: named for what it stops — the
+            // running row has its own 중지 beside it.
+            Button("Stop Command", systemImage: "stop.fill") { store.cancelShell() }
                 .help(ShellMode.stopHelp)
                 .accessibilityLabel("Stop the shell command")
                 .accessibilityIdentifier("Composer stop shell command")
