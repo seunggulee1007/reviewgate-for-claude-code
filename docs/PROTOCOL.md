@@ -571,7 +571,9 @@ what happened (`lastCommit`).
   fails answers `result{ok:false}` although the commit was made (`state.commit.lastCommit` tells). `push{}` retries the
   push of `lastCommit` (`nothing_to_push` without one) and replies `committed` with `pushed: true`.
 - `suggestedMessage` = the first non-empty line of the last `send` text that does not start with `[Review gate]`
-  (cut to 72 chars with `…`; `Apply accepted changes` without one) + `\n\nFiles:\n- a\n- b` over `acceptedPaths`
+  (cut to 72 chars with `…`; without one, the files the commit would take name it — the review's files that are not
+  rejected, as `commit_others` names its own: "Update cart.ts", "Add notes.md", "Update 3 files" (sweep 4.3); `Apply
+  accepted changes` only with no file in the review) + `\n\nFiles:\n- a\n- b` over `acceptedPaths`
   (subject only when nothing is accepted). The trailer is not part of it.
 - `close_project` / `open_project` reset `state.commit` (`identity` is read again for the new project).
 

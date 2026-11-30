@@ -301,7 +301,9 @@ export function commitState(s: EngineSlices): CommitState {
     otherChanges: otherChangeCount(s), // MARK: git-sync (§68.5)
     canCommit: canCommit(s),
     acceptedPaths: paths,
-    suggestedMessage: suggestCommitMessage(s.commit.lastUserText, paths),
+    // Sweep 4.3: no instruction → the files the commit would take (accepted, and the pending ones the sheet accepts).
+    suggestedMessage: suggestCommitMessage(s.commit.lastUserText, paths,
+      s.gate.changedFiles.filter((f) => f.state !== "rejected" && f.ignored !== true && f.tooLarge !== true)),
     identity: { ...s.commit.identity },
   };
 }
