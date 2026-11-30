@@ -4257,6 +4257,22 @@
         }
       }
     },
+    "Claude can't take a change request right now": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude can't take a change request right now"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금은 변경 요청을 보낼 수 없어요"
+          }
+        }
+      }
+    },
     "Claude Code": {
       "localizations": {
         "en": {
@@ -9607,6 +9623,22 @@
         }
       }
     },
+    "No file is waiting for review": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No file is waiting for review"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "리뷰 대기 중인 파일이 없어요"
+          }
+        }
+      }
+    },
     "No files to commit": {
       "localizations": {
         "en": {
@@ -12291,6 +12323,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "입력하면 이 프로젝트에서 보낸 프롬프트를 찾아요"
+          }
+        }
+      }
+    },
+    "Type what to change, or add a note in the diff": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type what to change, or add a note in the diff"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "바꿀 내용을 입력하거나 diff에 메모를 남겨 주세요"
           }
         }
       }

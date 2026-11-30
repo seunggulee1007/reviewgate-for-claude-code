@@ -301,6 +301,38 @@
         }
       }
     },
+    "%@ · Accept %lld & Continue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Accept %lld & Continue"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$lld개 수락 후 계속하기"
+          }
+        }
+      }
+    },
+    "%@ · Accept %lld & Send": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Accept %lld & Send"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$lld개 수락 후 보내기"
+          }
+        }
+      }
+    },
     "%@ — %@": {
       "localizations": {
         "en": {
@@ -6877,6 +6909,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "프롬프트 기록 검색"
+          }
+        }
+      }
+    },
+    "Send what you typed to Claude as requested changes on the files waiting for review (⌘⇧C)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send what you typed to Claude as requested changes on the files waiting for review (⌘⇧C)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "입력한 내용을 리뷰 대기 중인 파일에 대한 변경 요청으로 Claude에게 보내요 (⌘⇧C)"
           }
         }
       }
@@ -30769,38 +30817,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "변경 요청 (%lld)"
-          }
-        }
-      }
-    },
-    "Request changes (%lld) · Accept %lld & Continue": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Request changes (%lld) · Accept %lld & Continue"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "변경 요청 (%lld) · %lld개 수락 후 계속하기"
-          }
-        }
-      }
-    },
-    "Request changes (%lld) · Accept %lld & Send": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Request changes (%lld) · Accept %lld & Send"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "변경 요청 (%lld) · %lld개 수락 후 보내기"
           }
         }
       }

@@ -131,4 +131,33 @@ import Testing
         app.handle(.state(review([sent, ReviewNote(id: "n2", path: "src/cart.ts", line: 9, side: .new, excerpt: "y", body: "a test")])))
         #expect(app.showsRequestChanges && app.unsentNotes.count == 1)
     }
+
+    /// Flow sweep 3.1: with an engine that takes the typed text alone, Request changes shows while files wait, is on only once
+    /// something is typed (its reason says so meanwhile), and sends the text as `extra`.
+    @Test func requestChangesTakesTheTypedTextAlone() {
+        let app = AppState(engineScript: "/nonexistent/sidecar.mjs", defaults: UserDefaults(suiteName: "ComposerLayoutTests.\(UUID().uuidString)")!)
+        var s = ReviewState.empty
+        s.seq = 1
+        s.project = ProjectInfo(path: "/work/acme", root: "/work/acme", name: "acme", branch: "main", remoteURL: nil)
+        s.session = SessionInfo(open: true, starting: false, sessionId: "s", model: nil, capabilities: nil, pendingPermission: nil, canRestart: true)
+        s.gate = GateInfo(phase: .reviewing, canSend: true, canRequestChanges: false, blockedReason: nil,
+                          collectError: nil, pendingCount: 2, changesRequestedCount: 0, isRequestingChanges: false,
+                          turnStartTree: "A", turnEndTree: "B", lastReviewSummary: nil)
+        app.handle(.state(s))
+        #expect(!app.showsRequestChanges)   // an older engine: notes only
+        s.seq = 2
+        s.gate.canRequestChangesWithText = true
+        app.handle(.state(s))
+        #expect(app.showsRequestChanges)
+        #expect(!app.canRequestChanges(text: "  \n"))
+        #expect(app.requestChangesBlocker(text: "") == "Type what to change, or add a note in the diff")
+        #expect(app.canRequestChanges(text: "Use a bullet list"))
+        #expect(app.requestChangesBlocker(text: "Use a bullet list") == nil)
+        var sent: [EngineCommand] = []
+        app.commandSink = { sent.append($0) }
+        app.requestChanges(extraMessage: "   ")
+        #expect(sent.isEmpty)   // nothing typed, no note: nothing goes
+        app.requestChanges(extraMessage: "Use a bullet list")
+        #expect(sent == [.requestChanges(extra: "Use a bullet list", noteIds: nil)])
+    }
 }

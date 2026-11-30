@@ -25,6 +25,7 @@ import Testing
     @Test func decodesInitialState() throws {
         let state = try NDJSON.decode(ReviewState.self, from: try fixture("state.initial.json"))
         #expect(state.seq == 1)
+        #expect(!state.gate.canRequestChangesWithText)   // flow sweep 3.1
         #expect(state.project == nil)
         #expect(state.gitInit == nil)
         #expect(!state.session.open)
@@ -58,6 +59,7 @@ import Testing
     @Test func decodesReviewingState() throws {
         let state = try NDJSON.decode(ReviewState.self, from: try fixture("state.reviewing.json"))
         #expect(state.seq == 42)
+        #expect(state.gate.canRequestChangesWithText)   // flow sweep 3.1: the typed text alone may request changes
         #expect(state.project == ProjectInfo(path: "/repo", root: "/repo", name: "repo", branch: "main", remoteURL: nil, commonDir: "/repo/.git"))
         #expect(state.session.open)
         #expect(state.session.sessionId == "sess-1")

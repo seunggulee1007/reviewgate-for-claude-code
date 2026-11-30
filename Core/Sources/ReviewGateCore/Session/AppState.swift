@@ -582,6 +582,11 @@ public final class AppState {
     public var canSend: Bool { gate.canSend }
     /// §57.14: a terminal chat also takes it while one of its turns runs (staged for that turn's Stop).
     public var canRequestChanges: Bool { gate.canRequestChanges || terminalTurnTakesRequest }
+    /// Flow sweep 3.1: Request changes takes the composer's typed text alone — the diff notes are optional. On with notes as
+    /// `canRequestChanges` says, or (the engine's `canRequestChangesWithText`) while `text` holds something.
+    public func canRequestChanges(text: String) -> Bool {
+        canRequestChanges || (gate.canRequestChangesWithText && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
     /// The explicit "Accept N & Send" action is offered: files are pending, none is changes-requested
     /// (those go through Request changes) and a message can be sent. Plain Send never accepts anything.
     public var canAcceptAndSend: Bool {
@@ -1995,7 +2000,8 @@ public final class AppState {
 
     /// Sends the notes back to Claude as the next turn (engine builds the message). Bypasses `canSend`.
     public func requestChanges(extraMessage: String?, noteIds: [String]? = nil) {
-        guard canRequestChanges else { return }
+        // Flow sweep 3.1: with no notes the typed text alone is the request (never with `noteIds`: those name notes).
+        guard noteIds == nil ? canRequestChanges(text: extraMessage ?? "") : canRequestChanges else { return }
         fire(.requestChanges(extra: extraMessage, noteIds: noteIds))
     }
 
