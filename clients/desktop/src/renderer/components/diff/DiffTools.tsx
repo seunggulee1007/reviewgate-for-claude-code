@@ -22,39 +22,55 @@ export function WrapToggle() {
 }
 
 /**
- * §34.11 "합쳐 보기 | 나란히 보기" (remembered, Ctrl+Alt+L / ⌥⌘L): off with the reason while the pane is too narrow for two
- * columns — it shows unified then and goes back to split by itself once wide enough.
+ * §34.11 "합쳐 보기 | 나란히 보기" (remembered, Ctrl+Alt+L / ⌥⌘L). Sweep 3.2: never a greyed-out choice whose reason hides
+ * in a tooltip — Split can always be chosen; while the pane is too narrow for two columns it shows unified with the reason
+ * on the row ("나란히 보기에는 좁아서 합쳐 보여요") and goes to split by itself once wide enough. When hiding the sidebar
+ * alone would make room, the row offers exactly that ("사이드바 숨기고 나란히 보기").
  */
-export function LayoutToggle(props: { fits: boolean; shown: DiffLayout }) {
+export function LayoutToggle(props: { fits: boolean; shown: DiffLayout; chosen?: DiffLayout; onHideSidebar?: (() => void) | null }) {
   const setLayout = useDiffPrefs((s) => s.setLayout);
   const { shown } = props;
-  const title = props.fits ? tKey("Unified: one column · Split: the old version on the left, the new on the right", "Split Diff") : t("Too narrow for split — widen the pane or hide the sidebar");
+  const narrowReason = t("Too narrow for split — widen the pane or hide the sidebar");
+  const title = props.fits ? tKey("Unified: one column · Split: the old version on the left, the new on the right", "Split Diff") : narrowReason;
+  const waiting = !props.fits && props.chosen === "split";
   return (
-    <div className="diff-layout" role="radiogroup" aria-label={t("Diff layout")} title={title} data-testid="Diff layout">
-      {(["unified", "split"] as const).map((value) => (
-        <button
-          key={value}
-          type="button"
-          role="radio"
-          aria-checked={shown === value}
-          className={`small diff-tool ${shown === value ? "active" : ""}`}
-          disabled={!props.fits}
-          onClick={() => setLayout(value)}
-          data-testid={`Diff layout ${value}`}
-        >
-          {t(value === "unified" ? "Unified" : "Split")}
+    <>
+      {waiting && (
+        <span className="tiny muted diff-layout-why" title={narrowReason} data-testid="Split too narrow">
+          {t("Too narrow for split — showing unified")}
+        </span>
+      )}
+      {waiting && props.onHideSidebar && (
+        <button type="button" className="small diff-tool" onClick={props.onHideSidebar} title={t("Hide the sidebar to make room for split")} data-testid="Hide sidebar for split">
+          {t("Hide Sidebar and Split")}
         </button>
-      ))}
-    </div>
+      )}
+      <div className="diff-layout" role="radiogroup" aria-label={t("Diff layout")} title={title} data-testid="Diff layout">
+        {(["unified", "split"] as const).map((value) => (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={shown === value}
+            className={`small diff-tool ${shown === value ? "active" : ""}`}
+            onClick={() => setLayout(value)}
+            title={value === "split" && !props.fits ? narrowReason : undefined}
+            data-testid={`Diff layout ${value}`}
+          >
+            {t(value === "unified" ? "Unified" : "Split")}
+          </button>
+        ))}
+      </div>
+    </>
   );
 }
 
 /** `layout`: the unified / split toggle and what the lines show (the line diffs; not the full-file view, which has its own). */
-export function DiffToolsRow(props: { children?: ReactNode; onFind?: () => void; layout?: { fits: boolean; shown: DiffLayout } }) {
+export function DiffToolsRow(props: { children?: ReactNode; onFind?: () => void; layout?: { fits: boolean; shown: DiffLayout; chosen?: DiffLayout; onHideSidebar?: (() => void) | null } }) {
   return (
     <div className="diff-tools" data-testid="Diff tools">
       <div className="diff-tools-start">{props.children}</div>
-      {props.layout && <LayoutToggle fits={props.layout.fits} shown={props.layout.shown} />}
+      {props.layout && <LayoutToggle fits={props.layout.fits} shown={props.layout.shown} chosen={props.layout.chosen} onHideSidebar={props.layout.onHideSidebar} />}
       {props.onFind && (
         <button type="button" className="small diff-tool" onClick={props.onFind} title={`${t("Find in diff")} (${t("⌘F")})`} aria-label={t("Find in diff")} data-testid="Find in diff">
           <span aria-hidden="true">⌕</span> {t("Find in diff")}

@@ -3233,7 +3233,9 @@ as git tools and GitHub do). The choice is remembered per user, for every diff.
 - **Width.** Split needs two readable columns: per side a gutter plus 38 characters of the diff font (Mac ≈ 730 pt for
   the diff pane). A narrower pane shows unified, with the toggle off and its reason ("Too narrow for split — widen the
   pane or hide the sidebar"), and goes back to split by itself once wide enough — a terminal chat's review drawer is
-  unified.
+  unified. Windows (sweep 3.2): Split stays a choice there (its tooltip the reason); chosen while the pane is too narrow,
+  the tools row says so ("나란히 보기에는 좁아서 합쳐 보여요") and, when hiding the sidebar alone makes room, offers
+  "사이드바 숨기고 나란히 보기".
 - Binary files, image previews and the "no textual diff" / truncated placeholders are the same in both; the full-file view
   keeps its own layout.
 - **Mac.** A segmented "Unified | Split" in each diff header (the review diff, live, history and PR diffs — icons in a
