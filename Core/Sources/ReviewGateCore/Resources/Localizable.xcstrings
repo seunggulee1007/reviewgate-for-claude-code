@@ -24110,7 +24110,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "ReviewGate %@을(를) 설치하지 못했어요"
+            "value": "ReviewGate %@ 설치에 실패했어요"
           }
         }
       }
