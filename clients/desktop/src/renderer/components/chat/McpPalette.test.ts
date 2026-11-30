@@ -73,6 +73,13 @@ describe("McpPalette (§56.4)", () => {
     expect(html).toMatch(/disabled=""[^>]*title="ReviewGate does not know which file defines this server"/);
   });
 
+  it("a failed server says why on its row — the error's first line under the name (sweep 5.7)", () => {
+    const rows = [server("acme-tickets", "failed", { error: "connect ECONNREFUSED 127.0.0.1:7410\nat TCPConnectWrap" }), server("acme-docs", "connected", { error: "stale" })];
+    const html = render({ rows, total: 2 });
+    expect(html).toMatch(/data-testid="MCP palette error acme-tickets">connect ECONNREFUSED 127\.0\.0\.1:7410</);
+    expect(html).not.toContain('data-testid="MCP palette error acme-docs"');
+  });
+
   it("a busy row shows its spinner and waits; a stopped session says why on every button", () => {
     const busy = render({ rows: [server("acme-docs", "connected")], total: 1, busy: { "acme-docs": "reconnect" } });
     expect(busy).toContain("spinner");
