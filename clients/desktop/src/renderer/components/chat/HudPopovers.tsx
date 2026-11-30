@@ -143,6 +143,7 @@ export function ModelPicker({ anchor, onClose }: { anchor: HTMLElement | null; o
                 aria-checked={effort === lv}
                 className={effort === lv ? "active" : ""}
                 disabled={busy}
+                title={busy ? t("Switching the model…") : undefined}
                 onClick={() => (effort === lv ? undefined : void apply(effortModel, lv))}
                 data-testid={`Effort ${lv ?? "default"}`}
               >
