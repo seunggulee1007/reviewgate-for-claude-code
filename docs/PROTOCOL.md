@@ -10030,7 +10030,7 @@ Cursor. Client only: no engine command or event is added; the engine already sen
   - *The PTY.* Mac: the login shell `-l -i -c 'exec /bin/sh -c <command>'` in the project folder (`TerminalLaunch.run`:
     the shell panel's environment, no `RG_*`; csh with a `!` and shells that cannot read the quoting go through zsh, as
     §57.5). ▶ on a command that ran before, and ↻, start it again in a fresh terminal (its output until then goes); ■ is
-    SIGTERM to its process group, SIGKILL after 3 s. The bar says 실행 중 / 끝남 (n) (orange when n ≠ 0) / 중지됨. The
+    SIGTERM to its process group, SIGKILL after 3 s. The bar says 실행 중 / 끝남 · 종료 코드 n (orange when n ≠ 0; it read "끝남 (n)" with nothing saying n was an exit code — sweep 5.3) / 중지됨; a detected command's row says the file it came from ("package.json에서 찾음", `RunConfig.foundIn`). The
     window closing or the app quitting ends every run with the shells.
   - *Windows* (§57.17's hub): `rg:pty:open {kind:"run", runId}` — the renderer names only the kept config's id; main reads
     the command from the settings and refuses one not kept, or detected and not yet confirmed (`not_confirmed`). Settings'

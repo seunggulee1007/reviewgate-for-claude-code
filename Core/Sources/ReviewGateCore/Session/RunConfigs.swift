@@ -24,6 +24,15 @@ public struct RunConfig: Codable, Sendable, Equatable, Hashable, Identifiable {
 
     /// A command the user typed is theirs; one the files offered asks before it first runs.
     public var needsConfirmation: Bool { detected && !confirmed }
+
+    /// Sweep 5.3: the file a detected command came from, for its row ("package.json에서 찾음"); nil for a typed one.
+    public var foundIn: String? {
+        guard detected else { return nil }
+        if id.hasPrefix("npm:") { return "package.json" }
+        if id.hasPrefix("gradle:") { return "build.gradle" }
+        if id.hasPrefix("maven:") { return "pom.xml" }
+        return nil
+    }
 }
 
 /// A project's run tab: the commands it keeps (in order) and the detected ones the user removed (by command).

@@ -27,6 +27,14 @@ import Testing
         #expect(try commands(["package.json": json]) == ["npm run dev", "npm start", "npm test", "npm run build"])
     }
 
+    /// Sweep 5.3: a detected command's row says the file it came from; a typed one says nothing.
+    @Test func aDetectedCommandNamesItsFile() {
+        #expect(RunConfig(id: "npm:test", name: "npm: test", command: "npm test", detected: true).foundIn == "package.json")
+        #expect(RunConfig(id: "gradle:test", name: "Gradle: test", command: "./gradlew test", detected: true).foundIn == "build.gradle")
+        #expect(RunConfig(id: "maven:test", name: "Maven: test", command: "./mvnw test", detected: true).foundIn == "pom.xml")
+        #expect(RunConfig(id: "u1", name: "Tour", command: "echo ok").foundIn == nil)
+    }
+
     @Test func theLockfileOrPackageManagerPicksTheRunner() throws {
         let json = #"{"scripts":{"dev":"vite","test":"vitest"}}"#
         #expect(try commands(["package.json": json, "pnpm-lock.yaml": ""]) == ["pnpm run dev", "pnpm test"])
