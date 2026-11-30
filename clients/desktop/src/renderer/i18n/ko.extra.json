@@ -36,6 +36,7 @@
   "Directory added — from your next message Claude works there too": "디렉터리를 추가했어요 — 다음 메시지부터 Claude가 여기서도 일해요",
   "Directory removed — from your next message Claude no longer works there": "디렉터리를 뺐어요 — 다음 메시지부터 Claude는 여기서 일하지 않아요",
   "Every part is selected, so the whole file goes back to the content you accepted.": "모든 부분이 선택되어 파일 전체가 수락한 내용으로 돌아가요.",
+  "Exited · exit code {0}": "끝남 · 종료 코드 {0}",
   "Extended thinking is off for this chat — click or press Alt+T to turn it on": "이 채팅은 extended thinking이 꺼져 있어요 — 클릭하거나 Alt+T를 누르면 켜요",
   "Extended thinking is on for this chat — click or press Alt+T to turn it off": "이 채팅은 extended thinking이 켜져 있어요 — 클릭하거나 Alt+T를 누르면 꺼요",
   "F4 / Shift+F4: next / previous": "F4 / Shift+F4: 다음 / 이전",

@@ -128,7 +128,7 @@ export async function findAgain(): Promise<void> {
   await loadDetected();
 }
 
-/** "Running" / "Exited (n)" / "Stopped"; null before its first run. */
+/** "Running" / "Exited · exit code n" (flow sweep 5.3: the number says what it is) / "Stopped"; null before its first run. */
 export function runStatus(runId: string, t: (k: string, ...a: (string | number)[]) => string): { text: string; failed: boolean } | null {
   const ptyId = runTerminalOf(runId);
   if (!ptyId) return null;
@@ -136,5 +136,5 @@ export function runStatus(runId: string, t: (k: string, ...a: (string | number)[
   if (st.running) return { text: t("Running"), failed: false };
   const exit = st.exit;
   if (!exit || exit.reason === "killed" || exit.reason === "closed" || exit.exitCode === null) return { text: t("Stopped"), failed: false };
-  return { text: t("Exited ({0})", exit.exitCode), failed: exit.exitCode !== 0 };
+  return { text: t("Exited · exit code {0}", exit.exitCode), failed: exit.exitCode !== 0 };
 }

@@ -197,6 +197,11 @@ describe("shell tabs", () => {
     expect(m.panel.useShellPanel.getState().failed).toEqual({ message: "Open a project first (Ctrl+O)", detail: null });
   });
 
+  it("flow sweep 5.3: a finished Run command says its number is the exit code", () => {
+    m.host.adoptTerminal("r-exit", "run", { runId: "npm:tour", status: { running: false, exit: { exitCode: 3, reason: "exit" } as never } });
+    expect(m.runs.runStatus("npm:tour", (k, ...a) => a.reduce<string>((x, v, i) => x.replace(`{${i}}`, String(v)), k))).toEqual({ text: "Exited · exit code 3", failed: true });
+  });
+
   it("flow sweep 5.1: a shell that cannot start says so in the panel's words (not Claude Code), the error kept for Details", async () => {
     (window.rg.pty as unknown as { open: unknown }).open = async () => ({ ok: false, code: "spawn_failed", error: "CreatePseudoConsole failed (0x80070057)" });
     expect(await m.panel.openShell("powershell")).toBe(false);
