@@ -111,6 +111,8 @@ export function CommitDialog({ onClose }: { onClose: () => void }) {
   const paths = candidates.paths.filter((p) => selected.has(p));
   const toAccept = commitToAccept(selected, changedFiles);
   const canSubmit = !busy && locked === null && (commit.canCommit || toAccept.length > 0 || extras.length > 0) && paths.length + extras.length > 0 && message.trim().length > 0;
+  // An off Commit always says why (the app-wide rule): the lock, no file ticked, no message.
+  const submitBlocked = locked ?? (paths.length + extras.length === 0 ? t("Tick the files to commit") : message.trim().length === 0 ? t("Enter a commit message.") : null);
 
   const toggle = (path: string) =>
     setSelected((prev) => {
@@ -155,7 +157,7 @@ export function CommitDialog({ onClose }: { onClose: () => void }) {
         <button type="button" className={`small ${split ? "" : "primary"}`} aria-pressed={!split} disabled={busy} onClick={() => setSplit(false)} data-testid="Commit mode single">
           {t("Commit at once")}
         </button>
-        <button type="button" className={`small ${split ? "primary" : ""}`} aria-pressed={split} disabled={busy || paths.length === 0} onClick={() => setSplit(true)} data-testid="Commit mode split">
+        <button type="button" className={`small ${split ? "primary" : ""}`} aria-pressed={split} disabled={busy || paths.length === 0} onClick={() => setSplit(true)} title={paths.length === 0 ? t("Tick the files to commit") : undefined} data-testid="Commit mode split">
           {t("Commit in parts")}
         </button>
       </div>
@@ -253,7 +255,7 @@ export function CommitDialog({ onClose }: { onClose: () => void }) {
         {busy && <span className="spinner" />}
         <span className="spacer" />
         <button type="button" disabled={busy} onClick={onClose}>{t("Cancel")}</button>
-        <button type="button" className="primary" disabled={!canSubmit} onClick={() => void submit()} title={locked ?? undefined} data-testid="Commit">
+        <button type="button" className="primary" disabled={!canSubmit} onClick={() => void submit()} title={submitBlocked ?? undefined} data-testid="Commit">
           {toAccept.length > 0 ? (push ? t("Finish Review, Commit and Push") : t("Finish Review and Commit")) : push ? t("Commit & push") : t("Commit")}
         </button>
       </div>}
