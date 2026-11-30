@@ -521,6 +521,23 @@ public extension AppUpdateText {
         String(localized: "Installing ReviewGate \(version)", bundle: .module)
     }
 
+    /// The title while the prepared update waits for Claude: nothing installs yet (sweep 6.7) — the detail says who it waits for.
+    static var readyWaitingTitle: String {
+        String(localized: "Update ready — ReviewGate restarts when Claude finishes", bundle: .module)
+    }
+
+    /// Sweep 6.1: a release this app cannot install — the reason in the banner's detail line (not only Install's tooltip)
+    /// and the way to install it by hand.
+    static var notInstallableDetail: String {
+        refusal(.notInstallable) + " " + String(localized: "Download it from the release page to install it by hand.", bundle: .module)
+    }
+
+    /// Sweep 6.6: the release page — [Download Page] in the banner, the on-demand alert and a failure.
+    static var downloadPageButton: String { String(localized: "Download Page", bundle: .module) }
+
+    /// The page [Download Page] opens: the release's own, else the releases list.
+    static func downloadPage(_ release: AppRelease) -> URL { release.page ?? AppUpdateSource.releasesPage }
+
     /// "Downloading 12.4 / 24.0 MB" (`received`).
     static func downloading(_ amount: String) -> String {
         String(localized: "Downloading \(amount)", bundle: .module)

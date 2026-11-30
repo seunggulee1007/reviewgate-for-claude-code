@@ -4353,6 +4353,22 @@
         }
       }
     },
+    "An update is being installed — the banner shows its progress": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An update is being installed — the banner shows its progress"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "업데이트를 설치하는 중이에요 — 진행 상황은 배너에 나와요"
+          }
+        }
+      }
+    },
     "Answer": {
       "localizations": {
         "en": {
@@ -5101,6 +5117,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Claude 에게 이 단계가 왜 계획에 있고 어떤 변경이 해당하는지 물어요(side question)"
+          }
+        }
+      }
+    },
+    "Ask GitHub for the latest release now": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask GitHub for the latest release now"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 GitHub에서 최신 릴리스를 확인해요"
           }
         }
       }
@@ -6529,6 +6561,22 @@
         }
       }
     },
+    "Open the release page in the browser to download the DMG and install it by hand": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the release page in the browser to download the DMG and install it by hand"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브라우저에서 릴리스 페이지를 열어 DMG를 받아 직접 설치해요"
+          }
+        }
+      }
+    },
     "Opens the project you already have": {
       "localizations": {
         "en": {
@@ -6733,6 +6781,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 스타일로 바꿔요 — 다음 메시지부터 적용돼요"
+          }
+        }
+      }
+    },
+    "The release notes of ReviewGate %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The release notes of ReviewGate %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ReviewGate %@의 변경 사항을 봐요"
           }
         }
       }

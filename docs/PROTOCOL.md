@@ -7253,11 +7253,17 @@ download whose identifier differs from the running app's, so a build with an old
   unreadable reply show no banner; the on-demand check says which in an alert, and Settings shows the last result.
 - **The banner** (App `UI/AppUpdateViews.swift`, every window's banner stack: after the disk-image banner in an empty
   window, after the CLI version banner in a project window). "ReviewGate 0.5.5 is available" / "You have 0.5.4. Installing
-  quits ReviewGate and opens the new version." with [Install and Restart] (off when the release lacks its DMG or
-  checksum), [What's New] (the release notes as Markdown in a sheet, with "Open Release Page") and [×]. [×] remembers the
+  quits ReviewGate and opens the new version." with [Install and Restart] (지금 설치하고 다시 시작; off when the release
+  lacks its DMG or checksum — then the line under the title says why and where to get it instead: "The release has no
+  ReviewGate DMG with its checksum to install. Download it from the release page to install it by hand.",
+  `AppUpdateText.notInstallableDetail`), [Download Page] (the release's page in the browser, else the releases list —
+  `AppUpdateText.downloadPage`; also on a failure, so the banner is never a dead end), [What's New] (the release notes as
+  Markdown in a sheet, with "Open Release Page"; its tooltip names the version) and [Later] — the set the Windows banner
+  shows (sweep 6.1, 6.2, 6.6; up to 0.5.39 the Mac had [×] and no download page). [Later] remembers the
   version (`dismissedUpdateVersion`, the highest closed one): its banner does not come back, a newer release's does, and
   "Check for Updates…" finding the closed version brings it back. The on-demand check that finds a release says so in an
-  alert with the notes and [Install and Restart] — also with no window open.
+  alert with the notes, [Install and Restart], [Later] and [Download Page] — also with no window open; a release it
+  cannot install says why in the alert's text (sweep 6.5).
 - **Installing** (Core `Session/AppUpdateInstall.swift` — `AppUpdateInstaller`, `UpdateChecksum`, `UpdateCodeSign`,
   `UpdateRestartGate`, `AppUpdateHelper`). Refused first when the app runs from a disk image or a translocated copy, or
   its folder is not writable. Then, each step named on the banner: `gh release download vX.Y.Z --repo
@@ -7299,10 +7305,11 @@ download whose identifier differs from the running app's, so a build with an old
   ReviewGate X" ("Previously Y.") and, in every window's banner stack, "Updated to ReviewGate X" with [What's New] — the
   notes of `vX` (`gh api … releases/tags/vX`, the same `gh` as the check; offline: no button) in the What's New sheet —
   and [×]. Still older (the helper reopened the previous version, or gave up waiting) → "Could not install ReviewGate X" /
-  "The update to X did not install — <why>" with [Try Again] and [×]; why is the helper's last line of its last run in
+  "The update to X did not install — <why>" with [Try Again], [Download Page] and [×]; why is the helper's last line of its last run in
   `update.log` (after its last "waiting for ReviewGate"), without the date, with the last line a tool wrote there in
   parentheses (`mv: … Permission denied`); no log → "… — the previous version was reopened." When the launch's check
-  finds that release, the notice becomes the update banner's failure (one banner, [Try Again] / [What's New] / [×]).
+  finds that release, the notice becomes the update banner's failure (one banner, [Try Again] / [Download Page] /
+  [What's New] / [Later]).
   [Try Again] looks the release up when no check has and installs it, or says why it could not. No window opens for
   any of it; the notice stays until closed, for this launch only.
 - **Compatibility.** No wire change. Teammates' ad-hoc builds never install an update from the app (no team to compare);

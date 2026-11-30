@@ -8167,6 +8167,38 @@
         }
       }
     },
+    "Download it from the release page to install it by hand.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download it from the release page to install it by hand."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다운로드 페이지에서 받아 직접 설치할 수 있어요."
+          }
+        }
+      }
+    },
+    "Download Page": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download Page"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다운로드 페이지"
+          }
+        }
+      }
+    },
     "Earlier note: %@": {
       "localizations": {
         "en": {
@@ -12259,6 +12291,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "업데이트"
+          }
+        }
+      }
+    },
+    "Update ready — ReviewGate restarts when Claude finishes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update ready — ReviewGate restarts when Claude finishes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "업데이트 준비됨 — Claude가 끝나면 다시 시작해요"
           }
         }
       }
@@ -23694,7 +23742,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "설치하고 다시 시작"
+            "value": "지금 설치하고 다시 시작"
           }
         }
       }
