@@ -151,21 +151,26 @@ export function PeekBand() {
       ) : (
         <>
           <div className="nav-band-head">
-            <span className="bold truncate" title={`${row!.path}:${row!.line}`} data-testid="Peek band title">
-              {bandTitle(row!, data?.symbol, searchedWord(symbol))}
+            {/* What it is, then what to do with it: a band narrower than both puts the second on a line of its own. */}
+            <span className="nav-band-what">
+              <span className="bold truncate" title={`${row!.path}:${row!.line}`} data-testid="Peek band title">
+                {bandTitle(row!, data?.symbol, searchedWord(symbol))}
+              </span>
+              <span className="nav-kind">{data?.symbol?.kind ?? row!.kind}</span>
+              <span className="folder grow truncate" title={row!.path}>{row!.folder}</span>
             </span>
-            <span className="nav-kind">{data?.symbol?.kind ?? row!.kind}</span>
-            <span className="folder grow truncate" title={row!.path}>{row!.folder}</span>
-            {band.rows.length > 1 && <span className="tiny faint" title={t("↑ / ↓ switch the definition")}>{t("Definition {0} of {1}", band.selected + 1, band.rows.length)}</span>}
-            <NavSourceBadge source={band.source} fallback={band.fallback} />
-            {band.truncated && <span className="caption orange">{t("Showing the best 50")}</span>}
-            <button type="button" className="small primary" onClick={() => useNav.getState().openBandSelected()} title={t("Open it in the diff or the file view (Enter)")} data-testid="Peek band open">
-              {t("Open")}
-            </button>
-            <button type="button" className="small" onClick={findRefs} title={t("Find References") + " (Shift+F12)"} data-testid="Peek band find references">
-              {t("References")}
-            </button>
-            {close}
+            <span className="nav-band-actions">
+              {band.rows.length > 1 && <span className="tiny faint" title={t("↑ / ↓ switch the definition")}>{t("Definition {0} of {1}", band.selected + 1, band.rows.length)}</span>}
+              <NavSourceBadge source={band.source} fallback={band.fallback} />
+              {band.truncated && <span className="caption orange">{t("Showing the best 50")}</span>}
+              <button type="button" className="small primary" onClick={() => useNav.getState().openBandSelected()} title={t("Open it in the diff or the file view (Enter)")} data-testid="Peek band open">
+                {t("Open")}
+              </button>
+              <button type="button" className="small" onClick={findRefs} title={t("Find References") + " (Shift+F12)"} data-testid="Peek band find references">
+                {t("References")}
+              </button>
+              {close}
+            </span>
           </div>
           <div className="nav-band-body">
             <div ref={codeRef} className="nav-band-code" style={{ maxHeight: BAND_VISIBLE_LINES * LINE_PX }} data-testid="Peek band code">
