@@ -11603,6 +11603,8 @@ asks for it as any commit does. The reply `project_created {path}` comes once th
 - **The no-project window.** Three cards with 1 / 2 / 3 badges — 1 **New Project** (새로 시작), 2 **Start from a task** (업무로
   시작), 3 **Open a folder…** (폴더 열기…) — then the recent projects as before. 1 / 2 / 3 act at once; ← → ↑ ↓ move the mark
   over the cards and ↩ takes it. While an open is on its way the cards are off with "Opening <name>…" as the reason.
+  The cards are the window's only empty state: on Windows the sidebar (its Changes / PRs / History tabs and its "No project
+  open" line) is not shown until a project is open, so nothing beside the cards is clickable with nothing behind it.
 - **New Project.** One sheet: "What do you want to make?" (the first prompt, required), the folder name (follows the prompt through
   `project_name`, 0.3 s after typing stops, until edited; editable), the line "Creates <path>" and the parent with "Change…"
   (Settings). When the engine gives no name — one before §69 answers `unknown_command`, a parent it refuses `bad_parent` —

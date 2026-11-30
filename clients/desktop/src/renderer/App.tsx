@@ -165,12 +165,14 @@ export function App() {
   return (
     <div className="app-shell">
       <div className="app" data-testid="App">
-        {sidebarVisible && <ErrorBoundary name="Sidebar" className="sidebar"><Sidebar /></ErrorBoundary>}
-        {sidebarVisible && <PaneDivider pref="sidebarWidth" fallback={300} min={240} max={460} testId="Sidebar divider" />}
+        {/* The start cards own a window with no project: no sidebar beside them with a second empty state and tabs that
+            lead nowhere (sweep 1.1). */}
+        {sidebarVisible && hasProject && <ErrorBoundary name="Sidebar" className="sidebar"><Sidebar /></ErrorBoundary>}
+        {sidebarVisible && hasProject && <PaneDivider pref="sidebarWidth" fallback={300} min={240} max={460} testId="Sidebar divider" />}
         <div className="main">
           <ErrorBoundary name="Banners"><BannerStack /></ErrorBoundary>
           <div className="panes">
-            {tab === "prs" ? (
+            {tab === "prs" && hasProject ? (
               <ErrorBoundary name="PR" className="pane diff"><PRDetail /></ErrorBoundary>
             ) : hasProject && terminalFirst ? (
               <>
