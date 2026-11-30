@@ -10793,6 +10793,8 @@ settings keep working); its label is now "리뷰 중인 파일만 고치기 (기
   holds a message while `gate.reviewFirst.waiting > 0` with a banner "리뷰를 먼저 끝내세요 — 대기 N개" and
   [N개 수락 후 보내기] (`send {acceptPending: true}`; off with the reason while a file is changes-requested — use Request
   changes). Settings › Review: "Claude가 다음 작업 전에 리뷰를 기다려요" — 리뷰 중인 파일만 고치기 (기본) / 프롬프트까지 막기 / 끄기.
+  Windows' pending banner with `edits` (sweep 3.10) also says what the rule did: "막힌 호출 N건" while `blocked > 0`, and
+  [이번 턴만 허용] (off with its reason between turns or once allowed) while `blocked > 0` or a turn runs.
 - Owner: c-gate (engine `session/reviewFirst.ts`, `hooks.ts`, `terminalSession.ts`, `engine.ts`; Core `SettingsCatalog`,
   `AppSettings`; App Settings › Review; Windows `settings.ts`, `settingsIndex.ts`). Tests: `engine/test/reviewFirst.test.ts`
   (the decision table, the classic hooks, both kinds of chat through the engine, Allow for this turn).

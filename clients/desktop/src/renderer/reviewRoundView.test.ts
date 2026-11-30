@@ -191,6 +191,20 @@ describe("review round 2 on screen (wave2 desktop-flow)", () => {
     expect(toolTag("Glob")).toBe("Glob");
   });
 
+  it("review first (edits) on the pending banner: the calls it denied and 이번 턴만 허용, off with the reason between turns (sweep 3.10)", async () => {
+    show([file("a.ts")], { reviewFirst: { mode: "edits", waiting: 1, blocked: 2 } });
+    const { PendingBanner } = await import("./components/chat/PendingBanner");
+    let html = render(PendingBanner);
+    expect(html).toContain('data-testid="Review first blocked count">막힌 호출 2건');
+    expect(html).toMatch(/disabled=""[^>]*title="지금은 Claude가 작업 중인 턴이 없어요"[^>]*data-testid="Allow this turn from pending banner"/);
+    show([file("a.ts")], { ...running, reviewFirst: { mode: "edits", waiting: 1, blocked: 0 } });
+    html = render(PendingBanner);
+    expect(html).not.toContain("Review first blocked count");
+    expect(html).not.toMatch(/disabled=""[^>]*data-testid="Allow this turn from pending banner"/);
+    show([file("a.ts")], { reviewFirst: { mode: "edits", waiting: 1, blocked: 0 } });
+    expect(render(PendingBanner)).not.toContain("Review first hold");
+  });
+
   it("Accept all: a file viewed and then changed is said apart; during a turn it says that a changed file comes back", async () => {
     show([file("a.ts", { blob: "a2" }), file("b.ts", { blob: "b1" }), file("c.ts", { blob: "c1" })], { ...running, turnEndTree: null, reviewEndTree: "B1" });
     useStore.setState({ viewedPaths: { "a.ts": "a1", "b.ts": "b1" }, dialog: { kind: "acceptAll" } });
