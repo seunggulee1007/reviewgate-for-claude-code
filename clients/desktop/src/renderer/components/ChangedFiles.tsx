@@ -144,7 +144,8 @@ export function ChangedFiles() {
           <span className="muted caption truncate grow" title={t("Next pending file ⌘] · previous ⌘[")} data-testid="Changed summary">{t("{0} changed · {1} pending", state.changedFiles.length, pending)}</span>
         </div>
       )}
-      <div className="row" style={{ padding: "6px 12px", gap: 6 }}>
+      {/* Wraps rather than clips: a long primary ("나머지 1개 수락하고 계속") keeps its words; Commit… and ⋯ go under it */}
+      <div className="row" style={{ padding: "6px 12px", gap: 6, flexWrap: "wrap" }}>
         {/* MARK: accept-continue-ui — §58.1: accept every pending file and let Claude go on, nothing typed; the summary
             dialog first when a file still needs a look. Off with its reason (Claude working, a card, the terminal busy).
             continue-states: accept the rest once some are decided, Continue once all are, the change request while
@@ -152,7 +153,8 @@ export function ChangedFiles() {
         {primary && (
           <button
             type="button"
-            className="small primary grow"
+            className="small primary"
+            style={{ flex: "1 0 auto" }}
             disabled={continueBlocked !== null}
             onClick={runContinuePrimary}
             title={continueBlocked ?? continuePrimaryHelp(state, continueChat, needsAcceptAllDialog())}
@@ -164,7 +166,8 @@ export function ChangedFiles() {
         )}
         <button
           type="button"
-          className={primary ? "small" : "small grow"}
+          className="small"
+          style={{ flex: "1 0 auto" }}
           disabled={!canOpenCommit /* MARK: r2-review-flow M28: pending files are committed (accepted) from the dialog too */}
           onClick={() => openDialog({ kind: "commit" })}
           title={commitLockReason(state) ?? (!canOpenCommit ? t("No files to commit") : commit.acceptedPaths.length > 0 ? t("Commit the accepted files (⌘⇧K)") : t("Commit — the files you tick are marked reviewed as they are committed (⌘⇧K)"))}
