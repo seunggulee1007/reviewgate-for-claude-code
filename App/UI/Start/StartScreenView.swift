@@ -2,7 +2,7 @@ import SwiftUI
 import ReviewGateCore
 
 // MARK: task-start — docs/PROTOCOL.md §63.4: the start screen over a project window's chat area — 1 바로 시작 (a new chat),
-// 2 업무로 시작 (the task sheet), 3 대화로 열기 (a recent chat) — with ↑ / ↓ / ↩, and Esc = 바로 시작, so it never blocks.
+// 2 업무로 시작 (the task sheet), 3 채팅 이어가기 (a recent chat) — with ↑ / ↓ / ↩, and Esc = 바로 시작, so it never blocks.
 // Core `StartScreen` decides when it shows and what it lists.
 
 /// Decides once per project open whether the start screen shows, and shows it (with the task sheet) over the chat area.

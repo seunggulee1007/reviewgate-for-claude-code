@@ -13378,7 +13378,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "최근 대화를 이어가요"
+            "value": "최근 채팅을 이어가요"
           }
         }
       }
@@ -13394,7 +13394,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "최근 대화 이어가기 (3)"
+            "value": "최근 채팅 이어가기 (3)"
           }
         }
       }
@@ -17154,7 +17154,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "선택지와 최근 대화 사이 이동, 표시된 것 열기"
+            "value": "선택지와 최근 채팅 사이 이동, 표시된 것 열기"
           }
         }
       }
@@ -17826,7 +17826,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "대화로 열기"
+            "value": "채팅 이어가기"
           }
         }
       }
@@ -18322,7 +18322,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "최근 대화"
+            "value": "최근 채팅"
           }
         }
       }
@@ -19090,7 +19090,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "바로 시작 · 업무로 시작 · 대화로 열기"
+            "value": "바로 시작 · 업무로 시작 · 채팅 이어가기"
           }
         }
       }
@@ -19746,7 +19746,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 프로젝트에는 이전 대화가 없어요"
+            "value": "이 프로젝트에는 이전 채팅이 없어요"
           }
         }
       }
@@ -19986,7 +19986,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "프로젝트를 창에서 열 때 바로 시작, 업무로 시작, 최근 대화 이어가기 중에서 골라요(1 / 2 / 3, Esc는 바로 시작). 끄면 창이 채팅으로 바로 열려요."
+            "value": "프로젝트를 창에서 열 때 바로 시작, 업무로 시작, 최근 채팅 이어가기 중에서 골라요(1 / 2 / 3, Esc는 바로 시작). 끄면 창이 채팅으로 바로 열려요."
           }
         }
       }
