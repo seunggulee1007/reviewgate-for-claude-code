@@ -171,6 +171,7 @@
   "Wait for the shell command to end": "셸 명령이 끝날 때까지 기다려 주세요",
   "Wait until Claude's work is done — the chat's directories do not change while it works": "Claude의 작업이 끝나면 바꿀 수 있어요 — 작업 중에는 채팅의 디렉터리가 바뀌지 않아요",
   "Waiting for your answer": "답을 기다리는 카드",
+  "When Claude changes files, you accept or reject them here one by one": "Claude가 파일을 바꾸면 여기서 리뷰해요",
   "Windows app only": "Windows 앱에만 있어요",
   "Windows: Ctrl+Shift+O is Switch Project": "Windows 는 Ctrl+Shift+O 가 프로젝트 전환이에요",
   "Windows: Ctrl+T is New chat": "Windows 는 Ctrl+T 가 새 채팅이에요",

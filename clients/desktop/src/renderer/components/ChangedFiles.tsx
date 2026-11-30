@@ -247,7 +247,16 @@ export function ChangedFiles() {
           <RiskLegend />
         </li>
         <AuthorFilterChips offered={authorFilter.offered} value={authorFilter.value} onChange={authorFilter.setValue} />
-        {state.changedFiles.length === 0 && <li className="muted">{t("No files changed in the last turn")}</li>}
+        {/* Sweep 1.8: the Mac's words — what this list is for, before anything is in it */}
+        {state.changedFiles.length === 0 && (
+          <li className="col empty-changes" style={{ gap: 2, cursor: "default" }} data-testid="Empty changes">
+            <span className="bold">{t("Nothing to review yet")}</span>
+            <span className="caption muted">{t("When Claude changes files, you accept or reject them here one by one")}</span>
+            <button type="button" className="small" style={{ alignSelf: "flex-start", marginTop: 4 }} onClick={() => useStore.getState().setTab("history")} title={t("Open the History tab — the reviews of this worktree")} data-testid="Empty changes show history">
+              {t("Show past reviews")}
+            </button>
+          </li>
+        )}
         {groups.map((g) => (
           <Fragment key={g.kind}>
             {headers && <GroupHeader group={g} />}
