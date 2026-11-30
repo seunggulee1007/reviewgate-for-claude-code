@@ -11518,7 +11518,9 @@ review again, extras-only with a pending review and with none.
   on one line of their own under it, cut at its end (`GitSyncNotice.refusal`, `listsPaths`). Windows (sweep 4.7) says it in
   one sentence for both platforms, the first file named and the rest counted: "커밋하지 않은 변경이 덮어써질 수 있어
   pull하지 않았어요: README.md 외 N개. 아무것도 바뀌지 않았어요." ("Didn't pull: it would overwrite uncommitted changes in
-  README.md and N more. Nothing changed."; `pullOverwriteText`).
+  README.md and N more. Nothing changed."; `pullOverwriteText`). A refused Fetch (`fetch_failed`) says it in plain words —
+  "네트워크에 연결할 수 없어요 — fetch하지 못했어요" when git's line says the remote could not be reached, else "fetch하지
+  못했어요" — with git's line under "자세히" and [다시 시도] (the same fetch again; Windows `fetchFailedNotice`, sweep 4.6).
 - **The automatic fetch** (§68.4): on project open and when the window comes back to the front, `git_fetch {auto:
   true}` — quiet whatever happens. Settings › Git › "Fetch and Pull" › "Fetch automatically" (default on; Mac
   `AppSettings.autoFetch`, Windows `settings.autoFetch`), also sent to the engine as `settings.autoFetch`.

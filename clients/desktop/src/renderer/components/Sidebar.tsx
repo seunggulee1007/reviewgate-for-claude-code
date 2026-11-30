@@ -136,6 +136,7 @@ function ProjectHeader() {
 function GitSyncNoticeRow() {
   const notice = useStore((s) => s.gitSyncNotice);
   const dismiss = useStore((s) => s.dismissGitSyncNotice);
+  const gitFetch = useStore((s) => s.gitFetch);
   if (!notice) return null;
   const tone = notice.kind === "error" ? "orange" : notice.kind === "success" ? "green" : "";
   return (
@@ -144,7 +145,19 @@ function GitSyncNoticeRow() {
         <span className="caption" style={{ userSelect: "text" }}>{notice.text}</span>
         {/* The files a refused pull names, on one line of their own: never a name broken across lines. */}
         {noticeListsPaths(notice) && <span className="tiny mono muted truncate" data-testid="Sync notice files">{notice.paths.join(", ")}</span>}
+        {/* Sweep 4.6: git's own line, under a disclosure — the sentence above says it in plain words */}
+        {notice.detail && (
+          <details className="tiny muted" data-testid="Sync notice detail">
+            <summary>{t("Details")}</summary>
+            <span className="mono" style={{ userSelect: "text", overflowWrap: "anywhere" }}>{notice.detail}</span>
+          </details>
+        )}
       </span>
+      {notice.retry && (
+        <button type="button" className="small" onClick={() => void gitFetch(notice.retry === "fetchAll")} title={t("Fetch again")} data-testid="Retry fetch">
+          {t("Retry")}
+        </button>
+      )}
       <button type="button" className="plain small" onClick={dismiss} title={t("Dismiss")} aria-label={t("Dismiss")} data-testid="Dismiss sync notice">✕</button>
     </div>
   );

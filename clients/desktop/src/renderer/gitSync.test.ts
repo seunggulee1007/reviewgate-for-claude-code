@@ -194,4 +194,14 @@ describe("§68 the store: Fetch, Pull and the automatic fetch", () => {
     expect(sent).toEqual([{ type: "git_fetch" }]);
     expect(useStore.getState().gitSyncNotice).toEqual({ kind: "info", text: "Fetched origin — 4 incoming commit(s) to pull", paths: [] });
   });
+
+  it("a failed Fetch says it in plain words, keeps git's line apart and offers the same fetch again (sweep 4.6)", async () => {
+    const raw = "fatal: unable to access 'https://example.com/acme/shop.git/': Could not resolve host: example.com";
+    respond = () => ({ ok: false, error: `fetch_failed:${raw}`, code: "fetch_failed" });
+    await useStore.getState().gitFetch(true);
+    expect(useStore.getState().gitSyncNotice).toEqual({ kind: "error", text: "Can't reach the network — fetch didn't run", paths: [], detail: raw, retry: "fetchAll" });
+    respond = () => ({ ok: false, error: "fetch_failed:fatal: 'origin' does not appear to be a git repository", code: "fetch_failed" });
+    await useStore.getState().gitFetch();
+    expect(useStore.getState().gitSyncNotice).toMatchObject({ text: "Fetch failed", detail: "fatal: 'origin' does not appear to be a git repository", retry: "fetch" });
+  });
 });

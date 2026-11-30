@@ -6,8 +6,21 @@
 import type { BranchInfo, FetchedEvent, PullBlocker, PulledEvent, RemoteSyncState, ReviewState } from "@reviewgate/engine";
 import { t } from "./i18n";
 
-/** What the last Fetch / Pull the user asked for came to. */
-export type GitSyncNotice = { kind: "success" | "info" | "error"; text: string; paths: string[] };
+/**
+ * What the last Fetch / Pull the user asked for came to. Sweep 4.6: a failed fetch says it in plain words with git's own
+ * line kept apart (`detail`, under a disclosure) and offers to try again (`retry`: the same fetch, all remotes or not).
+ */
+export type GitSyncNotice = { kind: "success" | "info" | "error"; text: string; paths: string[]; detail?: string; retry?: "fetch" | "fetchAll" };
+
+/** Git's words for a remote it could not reach (DNS, refused, timed out, offline, TLS). */
+const NETWORK_FAILURE = /could not resolve host|unable to access|failed to connect|connection (?:timed out|refused|reset)|network is unreachable|could not read from remote|operation timed out|ssl/i;
+
+/** Sweep 4.6: a refused `git_fetch` — "네트워크에 연결할 수 없어요" when git says so, git's line apart, a retry. */
+export function fetchFailedNotice(error: string, all: boolean): GitSyncNotice {
+  const raw = error.replace(/^fetch_failed:\s*/, "").trim();
+  const text = NETWORK_FAILURE.test(raw) ? t("Can't reach the network — fetch didn't run") : t("Fetch failed");
+  return { kind: "error", text, paths: [], ...(raw ? { detail: raw } : {}), retry: all ? "fetchAll" : "fetch" };
+}
 
 /**
  * A refused Fetch / Pull: `pull_would_overwrite` with its files counts them in the sentence and leaves the names to a line
