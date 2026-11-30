@@ -141,6 +141,7 @@
   "Show a file first — its diff or a file of the project": "먼저 파일을 보여 주세요 — diff나 프로젝트의 파일이요",
   "Show only the last lines": "마지막 줄만 보기",
   "Show the definition on hover": "포인터로 정의 미리 보기",
+  "Show the engine log here — its Open Log Folder opens the folder": "엔진 로그를 여기에 보여줘요 — 로그 폴더는 그 안의 '로그 폴더 열기'로 열어요",
   "Show the log here; Open log opens the log folder": "여기에 로그를 보여줘요 — ‘로그 열기’는 로그 폴더를 열어요",
   "Show the {0} lines above": "위의 {0}줄까지 모두 보기",
   "Showing the best 50": "가장 그럴듯한 50개만 보여요",
