@@ -230,7 +230,7 @@ export function HUDStrip() {
       <HudMenu onModel={() => setPickerOpen(true)} />
       {shown.cost && (
         <>
-          <span className="sep">·</span>
+          <span className="sep hud-cost-sep">·</span>
           <HudCostButton />{/* MARK: wave4d w4d-agents2 — §42.4: the cost opens the split by model (was a plain text) */}
         </>
       )}
@@ -249,7 +249,7 @@ export function HUDStrip() {
           )}
         </>
       )}
-      <span className="sep">·</span>
+      <span className="sep hud-activity-sep">·</span>
       <span className={`activity ${running ? "live" : ""}`} title={activity} data-testid="HUD activity">
         {running && <span className="spinner" style={{ width: 10, height: 10, marginRight: 5, verticalAlign: -1 }} />}
         {activity}

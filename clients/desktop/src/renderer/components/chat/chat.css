@@ -78,11 +78,22 @@
 .hud .model { font-weight: 500; color: var(--fg); overflow: hidden; text-overflow: ellipsis; max-width: 160px; }
 .hud .item { display: inline-flex; align-items: center; gap: 5px; flex: none; }
 /* Flow sweep 2.4: the HUD sheds its lowest-priority parts as the chat narrows instead of cutting the last one —
-   first the side chip's name (its "?" stays), then the context bar (its numbers stay), then the turn's time. */
-@container chat (max-width: 700px) { .hud .side-chip-hud .side-label { display: none; } .hud .side-chip-hud { padding: 0 6px; } }
-@container chat (max-width: 560px) { .hud .item .progress { display: none; } }
+   first the side chip's name (its "?" stays) and the context bar (its numbers stay), then the turn's time. */
+.hud { flex-wrap: wrap; row-gap: 3px; } /* what still does not fit goes to a second line, never past the edge */
+@container chat (max-width: 700px) {
+  .hud .side-chip-hud .side-label { display: none; }
+  .hud .side-chip-hud { padding: 0 6px; }
+  .hud .item .progress { display: none; }
+}
 @container chat (max-width: 470px) { .hud .hud-turn, .hud .hud-turn-sep { display: none; } }
-.hud .activity { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* A chat beside the review (~300 px): the cost and the activity line go too (the turn summary and the transcript say
+   them), the model chip truncates, and what is left wraps to a second line rather than past the edge — the ⋯ menu and a
+   waiting permission stay visible. */
+@container chat (max-width: 420px) {
+  .hud .hud-cost-sep, .hud .hud-cost, .hud .hud-activity-sep, .hud .activity { display: none; }
+  .hud .model-btn > .truncate { max-width: 96px; }
+}
+.hud .activity { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* flow sweep 2.4: only what is left — it never pushes the chips to a second line */
 .hud .activity.live { color: var(--fg); }
 .hud .permission { color: var(--orange); font-weight: 600; flex: none; }
 .hud .remembered { display: inline-flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; }
