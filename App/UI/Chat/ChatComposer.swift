@@ -34,7 +34,7 @@ final class ComposerModel {
     var mcpIndex = 0
     /// A refused paste / drop / attachment, shown above the composer for a few seconds.
     var notice: String?
-    /// §67.1: a line that something worked ("디렉터리를 추가했어요 …"), shown like `notice` without its warning.
+    /// §67.1: a line that something worked ("폴더를 추가했어요 …"), shown like `notice` without its warning.
     var infoNotice: String?
     /// §56.5: a typed built-in to run (`ComposerSlashHooks`) and the card it shows over the box (`ComposerSlashSlot`).
     var slashRequest: SlashRequest?
@@ -490,7 +490,7 @@ struct ChatComposer: View {
         .onChange(of: model.requestChangesTick) { _, _ in
             // ⌘⇧C (audit 1.11): with notes, send them; otherwise just land in the composer.
             // wave4b w4b-tabs: the notes are the running chat's review — not sent from another chat shown read-only.
-            if store.viewingChat == nil, !store.unsentNotes.isEmpty, store.canRequestChanges { requestChanges() } else { composer.inputFocused = true }
+            if store.viewingChat == nil, store.canRequestChanges(text: composer.draft) { requestChanges() } else { composer.inputFocused = true }
         }
         .onChange(of: mentionQuery?.query) { _, _ in
             composer.mentionDismissed = false
@@ -599,8 +599,9 @@ struct ChatComposer: View {
             }
             .fixedSize()
         } else if store.shellRun != nil, store.viewingChat == nil {
-            // §67.2: the `!` command running between turns stops the same way.
-            Button("Stop", systemImage: "stop.fill") { store.cancelShell() }
+            // §67.2: the `!` command running between turns stops the same way. Sweep 2.7: named for what it stops — the
+            // running row has its own 중지 beside it.
+            Button("Stop Command", systemImage: "stop.fill") { store.cancelShell() }
                 .help(ShellMode.stopHelp)
                 .accessibilityLabel("Stop the shell command")
                 .accessibilityIdentifier("Composer stop shell command")
@@ -626,8 +627,9 @@ struct ChatComposer: View {
             if request || accept {
                 Menu {
                     if request {
-                        Button("Request changes (\(store.unsentNotes.count))", systemImage: "exclamationmark.bubble") { requestChanges() }
-                            .disabled(!store.canRequestChanges)
+                        Button(requestChangesTitle, systemImage: "exclamationmark.bubble") { requestChanges() }
+                            .disabled(!store.canRequestChanges(text: composer.draft))
+                            .help(store.requestChangesBlocker(text: composer.draft) ?? requestChangesHelp)
                             .accessibilityIdentifier("Request changes")
                     }
                     if accept, continuesEmpty {
@@ -648,9 +650,9 @@ struct ChatComposer: View {
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .help(request && accept ? (continuesEmpty
-                        ? String(localized: "Request changes (\(store.unsentNotes.count)) · Accept \(store.pendingFiles.count) & Continue")
-                        : String(localized: "Request changes (\(store.unsentNotes.count)) · Accept \(store.pendingFiles.count) & Send"))
-                      : request ? String(localized: "Request changes (\(store.unsentNotes.count))")
+                        ? String(localized: "\(requestChangesTitle) · Accept \(store.pendingFiles.count) & Continue")
+                        : String(localized: "\(requestChangesTitle) · Accept \(store.pendingFiles.count) & Send"))
+                      : request ? requestChangesTitle
                       : continuesEmpty ? String(localized: "Accept \(store.pendingFiles.count) & Continue")
                       : String(localized: "Accept \(store.pendingFiles.count) & Send"))
                 .accessibilityLabel("More send options")
@@ -660,13 +662,12 @@ struct ChatComposer: View {
         } else {
             if request {
                 // wave2 mac-flow (§34.4): the count is what goes out — sent notes are never sent again.
-                Button("Request changes (\(store.unsentNotes.count))", systemImage: "exclamationmark.bubble") { requestChanges() }
-                    .disabled(!store.canRequestChanges)
+                Button(requestChangesTitle, systemImage: "exclamationmark.bubble") { requestChanges() }
+                    // Flow sweep 3.1: the typed text alone is a change request — the notes are optional.
+                    .disabled(!store.canRequestChanges(text: composer.draft))
                     .fixedSize()
                     // polish P4-composer-02: why it is off
-                    .help(store.canRequestChanges ? String(localized: "Send your notes to Claude as requested changes on this turn's diff (⌘⇧C)")
-                          : store.unsentNotes.isEmpty ? String(localized: "No review notes to send yet — add a note in the diff first")
-                          : (store.cannotSendReason ?? String(localized: "Send your notes to Claude as requested changes on this turn's diff (⌘⇧C)")))
+                    .help(store.requestChangesBlocker(text: composer.draft) ?? requestChangesHelp)
                     .accessibilityLabel("Request changes")
                     .accessibilityIdentifier("Request changes")
             }
@@ -1288,9 +1289,20 @@ struct ChatComposer: View {
         composer.inputFocused = true
     }
 
-    /// Sends the review notes (plus the composer text, if any) as the next turn; bypasses `canSend` by design.
+    /// "Request changes (N)" with notes to send; without, just "Request changes" (flow sweep 3.1: the typed text is the request).
+    private var requestChangesTitle: String {
+        store.unsentNotes.isEmpty ? String(localized: "Request changes") : String(localized: "Request changes (\(store.unsentNotes.count))")
+    }
+
+    private var requestChangesHelp: String {
+        store.unsentNotes.isEmpty ? String(localized: "Send what you typed to Claude as requested changes on the files waiting for review (⌘⇧C)")
+            : String(localized: "Send your notes to Claude as requested changes on this turn's diff (⌘⇧C)")
+    }
+
+    /// Sends the review notes (plus the composer text, if any) — or, flow sweep 3.1, the typed text alone — as the next
+    /// turn; bypasses `canSend` by design.
     private func requestChanges() {
-        guard store.canRequestChanges else { return }
+        guard store.canRequestChanges(text: composer.draft) else { return }
         let extra = composer.draft.trimmingCharacters(in: .whitespacesAndNewlines)
         composer.draft = ""
         composer.history.reset(entries: store.promptHistory)   // wave6 w6-terminal (§44.1)
@@ -1579,7 +1591,7 @@ struct ChatComposer: View {
 
 /// Sending answers a question; it never accepts. Say so, so nobody sends to "get past" the review — and (wave2 mac-flow,
 /// comp-04) that Claude's next changes join this review rather than a review of their own. r1-composer M11: one line
-/// ("리뷰 대기 N개 · 질문은 수락 없이 가능") with the explanation in its ⓘ popover — it took five lines of a narrow chat.
+/// ("리뷰 대기 N개 — 수락하지 않아도 질문할 수 있어요") with the explanation in its ⓘ popover — it took five lines of a narrow chat.
 private struct PendingReviewNotice: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(AppState.self) private var store
@@ -1591,14 +1603,17 @@ private struct PendingReviewNotice: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Label("\(count) pending review · you can ask without accepting", systemImage: "checklist")
+            // Sweep 2.13 / 2.14: one sentence on both platforms, the banner's whole width — it wraps, never cut (the part
+            // that says you may still ask was the part lost).
+            Label("\(count) waiting for review — you can still ask", systemImage: "checklist")
                 .font(.callout)
                 .foregroundStyle(.orange)
-                .lineLimit(1)
-                .truncationMode(.tail)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .layoutPriority(1)
                 // polish P4-composer-37: the review's keys (Electron's words)
                 .help("Next pending file ⌘] · previous ⌘[ · Accept ⌘⇧A · Reject ⌘⇧R · Request changes ⌘⇧C")
-            Spacer(minLength: 0)
             // MARK: accept-continue-ui (§58.1): the Changes header's one click, here too — no "accepted, go on" to type.
             // continue-states: the same primary as the header (accept all / the rest, or the change request).
             if !store.pendingFiles.isEmpty, let primary = store.continuePrimary {

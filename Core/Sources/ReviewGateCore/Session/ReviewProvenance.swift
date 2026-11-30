@@ -38,7 +38,7 @@ public extension ModsRisk {
 /// One group of the review list: the mods files first, then Claude's changes, then the changes from outside the app.
 public struct ChangedFileSection: Identifiable, Equatable, Sendable {
     public enum Kind: String, Sendable, Equatable, CaseIterable {
-        /// `group == .mods` (any origin): "설정·훅 (Claude 동작 변경)".
+        /// `group == .mods` (any origin): "설정·hook (Claude 동작 변경)".
         case mods
         /// Changed by an edit tool, an MCP call or Bash (or an older engine that sends no origin).
         case claude
@@ -421,7 +421,7 @@ public enum ReviewProvenanceText {
         return String(localized: "Another Claude session is running in this worktree: \(list) — its edits mix in as changes from outside the app. Move it to a workbench.", bundle: .module)
     }
 
-    /// "훅·권한·환경변수·MCP": the parts of settings.local.json that changed.
+    /// "hook·권한·환경변수·MCP": the parts of settings.local.json that changed.
     public static func localSettingsParts(_ change: LocalSettingsChange) -> String {
         var parts: [String] = []
         if change.hooks { parts.append(String(localized: "hooks", bundle: .module)) }

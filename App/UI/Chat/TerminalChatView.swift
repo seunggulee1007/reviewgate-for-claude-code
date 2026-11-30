@@ -42,10 +42,16 @@ struct TerminalChatView: View {
             MovingTerminalChat(place: moving)
         } else if let id = live, let host = hub.host(for: id) {
             VStack(spacing: 0) {
-                TerminalStatusStrip(chatId: id, host: host)
-                TerminalStage2Rows()
-                TerminalPermissionCards()   // §57.15
-                Divider()
+                // §57.5: the drawer opens under these rows — the permission card's question and the change-request strip
+                // stay whole, the drawer covers the terminal only.
+                VStack(spacing: 0) {
+                    TerminalStatusStrip(chatId: id, host: host)
+                    TerminalStage2Rows()
+                    TerminalPermissionCards()   // §57.15
+                    Divider()
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { model.terminalRowsHeight = $0 }
+                .onDisappear { model.terminalRowsHeight = 0 }
                 TerminalContainer(host: host)
                     .overlay { TerminalEndedOverlay(chatId: id, host: host) }
                     .accessibilityIdentifier("Terminal chat terminal")

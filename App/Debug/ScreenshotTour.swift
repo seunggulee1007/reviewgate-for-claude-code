@@ -1339,7 +1339,7 @@ private final class Tour {
         return format.string(from: Date().addingTimeInterval(-seconds))
     }
 
-    /// §67.1 the "디렉터리 N" chip and its list (idle, and while Claude works: × and 추가 off with the reason); §67.2 the box
+    /// §67.1 the "폴더 N" chip and its list (idle, and while Claude works: × and 추가 off with the reason); §67.2 the box
     /// in shell mode (a command, a bare "!"), the live row while it runs, and the finished rows with the caption over the box.
     private func addDirShellShots(_ window: NSWindow, shoot: (String) async throws -> Void) async throws {
         let root = store.projectURL?.path ?? "/Users/Shared/acme-shop"
@@ -1429,7 +1429,8 @@ private final class Tour {
         let refused = EngineMessages.refusal(code: "pull_would_overwrite", error: "pull_would_overwrite:" + overwrite.prefix(5).joined(separator: ", "),
                                              paths: overwrite)
         store.debugShowGitSync(branches: branches(ahead: 0, behind: 3), sync: sync, remoteURL: remote,
-                               notice: .refusal(code: "pull_would_overwrite", text: refused, paths: overwrite))   // as AppState.pull
+                               notice: .refusal(code: "pull_would_overwrite", text: refused, paths: overwrite),   // as AppState.pull
+                               otherChanges: OtherChangeCounts(tracked: overwrite.count))   // the files it would overwrite: "Commit…" on (sweep 4.1)
         menuLog("behind")
         try await shoot("branch-refused")
         try headerCrop("branch-refused")
@@ -3250,7 +3251,25 @@ private final class Tour {
         window.displayIfNeeded()
         guard let rep = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) else { throw TourError("no bitmap") }
         frame.cacheDisplay(in: frame.bounds, to: rep)
+        paintTerminalBackgrounds(under: rep, frame: frame, window: window)
         return rep
+    }
+
+    /// SwiftTerm paints a terminal's background as its layer's colour, which `cacheDisplay` leaves out: the terminal's
+    /// pixels come out transparent (a viewer shows them white, the light text faint on it — sweep 2.2, a capture artefact;
+    /// on screen the terminal is dark). Painted *under* what was drawn, so a drawer or a sheet over the terminal stays on top.
+    private func paintTerminalBackgrounds(under rep: NSBitmapImageRep, frame: NSView, window: NSWindow) {
+        guard let terminals = try? views(ReviewTerminalView.self, in: window, minSize: 40), !terminals.isEmpty,
+              let context = NSGraphicsContext(bitmapImageRep: rep) else { return }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        for terminal in terminals where !terminal.visibleRect.isEmpty {
+            var rect = terminal.convert(terminal.visibleRect, to: frame)
+            if frame.isFlipped { rect.origin.y = frame.bounds.height - rect.maxY }
+            terminal.nativeBackgroundColor.setFill()
+            rect.fill(using: .destinationOver)
+        }
     }
 
     /// `crop`: window points, bottom-left origin (the image's rows run top-down).

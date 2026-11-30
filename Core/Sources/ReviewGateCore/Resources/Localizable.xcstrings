@@ -220,7 +220,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@은(는) 디렉터리가 아니라 파일이에요"
+            "value": "%@은(는) 폴더가 아니라 파일이에요"
           }
         }
       }
@@ -860,7 +860,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "훅 %lld개"
+            "value": "hook %lld개"
           }
         }
       }
@@ -1516,7 +1516,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "훅 1개"
+            "value": "hook 1개"
           }
         }
       }
@@ -1692,7 +1692,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "채팅 하나에 디렉터리는 20개까지예요 — 하나를 빼야 더 추가할 수 있어요"
+            "value": "채팅 하나에 폴더는 20개까지예요 — 하나를 빼야 더 추가할 수 있어요"
           }
         }
       }
@@ -1820,7 +1820,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "훅이 실패했어요"
+            "value": "hook이 실패했어요"
           }
         }
       }
@@ -1836,7 +1836,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "훅 실패: %@"
+            "value": "hook 실패: %@"
           }
         }
       }
@@ -1852,7 +1852,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "훅이 이 턴을 멈췄어요"
+            "value": "hook이 이 턴을 멈췄어요"
           }
         }
       }
@@ -1948,7 +1948,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "플러그인의 훅과 MCP 서버는 내 권한으로 실행돼요 — 믿을 수 있는 것만 설치해요. Claude Code가 받아서 고른 범위에 켜요."
+            "value": "플러그인의 hook과 MCP 서버는 내 권한으로 실행돼요 — 믿을 수 있는 것만 설치해요. Claude Code가 받아서 고른 범위에 켜요."
           }
         }
       }
@@ -2540,7 +2540,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "터미널의 All events처럼 훅이 없는 이벤트도 보여줘요"
+            "value": "터미널의 All events처럼 hook이 없는 이벤트도 보여줘요"
           }
         }
       }
@@ -2556,7 +2556,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "/add-dir로 추가한 디렉터리의 수정이에요 — 리뷰에 diff가 나오지 않아서 여기서 승인받아요"
+            "value": "/add-dir로 추가한 폴더의 수정이에요 — 리뷰에 diff가 나오지 않아서 여기서 승인받아요"
           }
         }
       }
@@ -3820,7 +3820,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "훅이 막음: %@"
+            "value": "hook이 막음: %@"
           }
         }
       }
@@ -3836,7 +3836,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "훅이 막음: %1$@ — %2$@"
+            "value": "hook이 막음: %1$@ — %2$@"
           }
         }
       }
@@ -4220,7 +4220,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "프로젝트 말고도 Claude가 일할 디렉터리를 고르세요"
+            "value": "프로젝트 말고도 Claude가 일할 폴더를 고르세요"
           }
         }
       }
@@ -4253,6 +4253,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "모델을 골라요 — 바로 정하려면 /model sonnet"
+          }
+        }
+      }
+    },
+    "Claude can't take a change request right now": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude can't take a change request right now"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금은 변경 요청을 보낼 수 없어요"
           }
         }
       }
@@ -5138,7 +5154,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude Code 설정 파일(%@)을 바꿔요 — 훅·권한·MCP 설정이 바뀌며, settings.local.json 은 리뷰에 남지 않아 되돌릴 수 없어요"
+            "value": "Claude Code 설정 파일(%@)을 바꿔요 — hook·권한·MCP 설정이 바뀌며, settings.local.json 은 리뷰에 남지 않아 되돌릴 수 없어요"
           }
         }
       }
@@ -5154,7 +5170,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude Code 설정 파일을 바꿔요 — 훅·권한·MCP 설정이 바뀌며, settings.local.json 은 리뷰에 남지 않아 되돌릴 수 없어요"
+            "value": "Claude Code 설정 파일을 바꿔요 — hook·권한·MCP 설정이 바뀌며, settings.local.json 은 리뷰에 남지 않아 되돌릴 수 없어요"
           }
         }
       }
@@ -5554,7 +5570,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude Code가 훅을 실행하는 중: %@"
+            "value": "Claude Code가 hook을 실행하는 중: %@"
           }
         }
       }
@@ -5602,7 +5618,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude Code 자체 설정(.claude, .mcp.json, CLAUDE.md)이에요 — 훅과 설정은 다음 프롬프트부터 모든 세션에 적용돼요"
+            "value": "Claude Code 자체 설정(.claude, .mcp.json, CLAUDE.md)이에요 — hook과 설정은 다음 프롬프트부터 모든 세션에 적용돼요"
           }
         }
       }
@@ -5714,7 +5730,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude가 제때 시작하지 않아 플러그인과 훅 없이 다시 시작했어요"
+            "value": "Claude가 제때 시작하지 않아 플러그인과 hook 없이 다시 시작했어요"
           }
         }
       }
@@ -7975,6 +7991,54 @@
         }
       }
     },
+    "Didn't pull: it would overwrite uncommitted changes in %@ and %lld more. Nothing changed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Didn't pull: it would overwrite uncommitted changes in %@ and %lld more. Nothing changed."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋하지 않은 변경이 덮어써질 수 있어 pull하지 않았어요: %@ 외 %lld개. 아무것도 바뀌지 않았어요."
+          }
+        }
+      }
+    },
+    "Didn't pull: it would overwrite uncommitted changes in %@. Nothing changed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Didn't pull: it would overwrite uncommitted changes in %@. Nothing changed."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋하지 않은 변경이 덮어써질 수 있어 pull하지 않았어요: %@. 아무것도 바뀌지 않았어요."
+          }
+        }
+      }
+    },
+    "Didn't pull: it would overwrite uncommitted changes. Nothing changed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Didn't pull: it would overwrite uncommitted changes. Nothing changed."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋하지 않은 변경이 덮어써질 수 있어 pull하지 않았어요. 아무것도 바뀌지 않았어요."
+          }
+        }
+      }
+    },
     "Directories %lld": {
       "localizations": {
         "en": {
@@ -7986,7 +8050,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "디렉터리 %lld"
+            "value": "폴더 %lld"
           }
         }
       }
@@ -8002,7 +8066,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 채팅이 /add-dir로 추가한 디렉터리예요 — Claude가 여기서도 일할 수 있고, 리뷰에 나오지 않아서 수정할 때마다 먼저 물어봐요"
+            "value": "이 채팅이 /add-dir로 추가한 폴더예요 — Claude가 여기서도 일할 수 있고, 리뷰에 나오지 않아서 수정할 때마다 먼저 물어봐요"
           }
         }
       }
@@ -8018,7 +8082,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "디렉터리를 추가했어요 — 다음 메시지부터 Claude가 여기서도 일해요"
+            "value": "폴더를 추가했어요 — 다음 메시지부터 Claude가 여기서도 일해요"
           }
         }
       }
@@ -8115,6 +8179,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "완료"
+          }
+        }
+      }
+    },
+    "Download it from the release page to install it by hand.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download it from the release page to install it by hand."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다운로드 페이지에서 받아 직접 설치할 수 있어요."
+          }
+        }
+      }
+    },
+    "Download Page": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download Page"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다운로드 페이지"
           }
         }
       }
@@ -9106,7 +9202,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "훅"
+            "value": "Hook"
           }
         }
       }
@@ -9122,7 +9218,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "스킬이나 서브에이전트가 실행 중에 추가하는 훅은 설정 파일에 없어서 목록에 나오지 않아요."
+            "value": "스킬이나 서브에이전트가 실행 중에 추가하는 hook은 설정 파일에 없어서 목록에 나오지 않아요."
           }
         }
       }
@@ -9271,6 +9367,22 @@
         }
       }
     },
+    "It was not installed from a marketplace, so there is nothing to update it from": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It was not installed from a marketplace, so there is nothing to update it from"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "마켓플레이스에서 설치한 플러그인이 아니라서 업데이트할 곳이 없어요"
+          }
+        }
+      }
+    },
     "Leads with the result and leaves out the preamble, the narration and the recap": {
       "localizations": {
         "en": {
@@ -9298,7 +9410,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "프로젝트 밖의 디렉터리에서도 Claude가 일하게 해요"
+            "value": "프로젝트 밖의 폴더에서도 Claude가 일하게 해요"
           }
         }
       }
@@ -9511,6 +9623,38 @@
         }
       }
     },
+    "No file is waiting for review": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No file is waiting for review"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "리뷰 대기 중인 파일이 없어요"
+          }
+        }
+      }
+    },
+    "No files to commit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No files to commit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋할 파일이 없어요"
+          }
+        }
+      }
+    },
     "No hooks": {
       "localizations": {
         "en": {
@@ -9522,7 +9666,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "훅 없음"
+            "value": "hook 없음"
           }
         }
       }
@@ -9538,7 +9682,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 채팅이 불러오는 설정에 훅이 없어요"
+            "value": "이 채팅이 불러오는 설정에 hook이 없어요"
           }
         }
       }
@@ -9747,6 +9891,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Node.js(node)를 찾을 수 없어요. Node.js를 설치하거나 설정 › 고급 › 툴체인 경로 지정 › node 경로에 경로를 지정한 뒤 프로젝트를 다시 여세요."
+          }
+        }
+      }
+    },
+    "Not used recently": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not used recently"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최근에 쓰지 않았어요"
           }
         }
       }
@@ -10071,38 +10231,6 @@
         }
       }
     },
-    "Pull would overwrite %lld uncommitted file(s) — commit them (or finish their review) first. Nothing was changed.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pull would overwrite %lld uncommitted file(s) — commit them (or finish their review) first. Nothing was changed."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "pull하면 커밋하지 않은 파일 %lld개가 덮어써져요 — 먼저 커밋하거나 리뷰를 마쳐야 해요. 아무것도 바뀌지 않았어요."
-          }
-        }
-      }
-    },
-    "Pull would overwrite your uncommitted changes: %@ — commit them (or finish their review) first. Nothing was changed.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pull would overwrite your uncommitted changes: %@ — commit them (or finish their review) first. Nothing was changed."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "pull하면 커밋하지 않은 변경이 덮어써져요: %@ — 먼저 커밋하거나 리뷰를 마쳐야 해요. 아무것도 바뀌지 않았어요."
-          }
-        }
-      }
-    },
     "Pulled %lld commit(s) from %@ · %lld file(s) changed": {
       "localizations": {
         "en": {
@@ -10130,7 +10258,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "터미널의 /hooks처럼 보기만 해요. 훅을 바꾸려면 그 훅이 정의된 파일을 고쳐요."
+            "value": "터미널의 /hooks처럼 보기만 해요. hook을 바꾸려면 그 hook이 정의된 파일을 고쳐요."
           }
         }
       }
@@ -10226,7 +10354,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다시 불러옴: 플러그인 %lld개 · 스킬 %lld개 · 에이전트 %lld개 · 훅 %lld개 · 플러그인 MCP 서버 %lld개"
+            "value": "다시 불러옴: 플러그인 %lld개 · 스킬 %lld개 · 에이전트 %lld개 · hook %lld개 · 플러그인 MCP 서버 %lld개"
           }
         }
       }
@@ -10770,7 +10898,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "실행되는 훅 보기 — 이벤트, matcher, 정의된 곳"
+            "value": "실행되는 hook 보기 — 이벤트, matcher, 정의된 곳"
           }
         }
       }
@@ -11026,7 +11154,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "그 디렉터리가 없어요"
+            "value": "그 폴더가 없어요"
           }
         }
       }
@@ -11042,7 +11170,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이미 추가한 디렉터리예요"
+            "value": "이미 추가한 폴더예요"
           }
         }
       }
@@ -11058,7 +11186,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 채팅에 추가된 디렉터리가 아니에요"
+            "value": "이 채팅에 추가된 폴더가 아니에요"
           }
         }
       }
@@ -11106,7 +11234,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "디렉터리가 아니라 파일이에요"
+            "value": "폴더가 아니라 파일이에요"
           }
         }
       }
@@ -11458,7 +11586,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@에 디렉터리가 없어요"
+            "value": "%@에 폴더가 없어요"
           }
         }
       }
@@ -11943,6 +12071,54 @@
         }
       }
     },
+    "tool.tag.edit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "수정"
+          }
+        }
+      }
+    },
+    "tool.tag.multiedit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MultiEdit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "수정"
+          }
+        }
+      }
+    },
+    "tool.tag.write": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 파일"
+          }
+        }
+      }
+    },
     "Total code changes": {
       "localizations": {
         "en": {
@@ -12050,7 +12226,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "/add-dir 뒤에 디렉터리 경로를 입력하세요"
+            "value": "/add-dir 뒤에 폴더 경로를 입력하세요"
           }
         }
       }
@@ -12151,6 +12327,22 @@
         }
       }
     },
+    "Type what to change, or add a note in the diff": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type what to change, or add a note in the diff"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "바꿀 내용을 입력하거나 diff에 메모를 남겨 주세요"
+          }
+        }
+      }
+    },
     "Undoes your accept too: the file goes back to how it was before this round and leaves the list": {
       "localizations": {
         "en": {
@@ -12227,6 +12419,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "업데이트"
+          }
+        }
+      }
+    },
+    "Update ready — ReviewGate restarts when Claude finishes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update ready — ReviewGate restarts when Claude finishes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "업데이트 준비됨 — Claude가 끝나면 다시 시작해요"
           }
         }
       }
@@ -12322,7 +12530,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude의 작업이 끝나면 바꿀 수 있어요 — 디렉터리는 턴 사이에만 바뀌어요"
+            "value": "Claude의 작업이 끝나면 바꿀 수 있어요 — 폴더는 턴 사이에만 바뀌어요"
           }
         }
       }
@@ -12466,7 +12674,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 저장소에 git으로 로그인하지 못했어요. GitHub라면 터미널에서 gh auth login을 실행하거나(git 로그인도 함께 설정돼요) SSH 키를 설정해 주세요."
+            "value": "이 저장소에 git으로 로그인하지 못했어요. GitHub이라면 터미널에서 gh auth login을 실행하거나(git 로그인도 함께 설정돼요) SSH 키를 설정해 주세요."
           }
         }
       }
@@ -12882,7 +13090,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다른 곳에서 처리 %lld"
+            "value": "다른 곳에서 처리된 %lld건"
           }
         }
       }
@@ -12930,7 +13138,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "훅 — 다음 프롬프트부터 자동 실행"
+            "value": "hook — 다음 프롬프트부터 자동 실행"
           }
         }
       }
@@ -17838,7 +18046,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "설정·훅"
+            "value": "설정·hook"
           }
         }
       }
@@ -17854,7 +18062,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "설정·훅 (Claude 동작 변경) %lld"
+            "value": "설정·hook (Claude 동작 변경) %lld"
           }
         }
       }
@@ -22382,7 +22590,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "ReviewGate에서 내 훅을 꺼 두었어요(설정 › 확장) — 목록에는 있지만 실행되지 않아요. ReviewGate의 안전 훅은 계속 실행돼요."
+            "value": "ReviewGate에서 내 hook을 꺼 두었어요(설정 › 확장) — 목록에는 있지만 실행되지 않아요. ReviewGate의 안전 hook은 계속 실행돼요."
           }
         }
       }
@@ -22446,7 +22654,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "훅"
+            "value": "hook"
           }
         }
       }
@@ -22862,7 +23070,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "훅"
+            "value": "hook"
           }
         }
       }
@@ -23374,7 +23582,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "조직 정책이 관리 훅만 허용해요 — 나머지는 실행되지 않아요."
+            "value": "조직 정책이 관리 hook만 허용해요 — 나머지는 실행되지 않아요."
           }
         }
       }
@@ -23406,7 +23614,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "조직 정책이 모든 훅을 껐어요."
+            "value": "조직 정책이 모든 hook을 껐어요."
           }
         }
       }
@@ -23662,7 +23870,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "설치하고 다시 시작"
+            "value": "지금 설치하고 다시 시작"
           }
         }
       }
@@ -24030,7 +24238,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "ReviewGate %@을(를) 설치하지 못했어요"
+            "value": "ReviewGate %@ 설치에 실패했어요"
           }
         }
       }

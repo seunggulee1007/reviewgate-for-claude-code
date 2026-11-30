@@ -32,6 +32,15 @@ public enum ShellEnd: Sendable, Equatable {
         else { self = .notStarted }
     }
 
+    /// Sweep 2.8: the row is framed red only when the command failed — a non-zero exit, or it could not start. A passing
+    /// run, a stopped server and a timeout keep a neutral frame (their words say how they ended).
+    public var isFailure: Bool {
+        switch self {
+        case .failed, .notStarted: true
+        case .succeeded, .cancelled, .timedOut: false
+        }
+    }
+
     /// "✓ 0" · "✗ 종료 코드 n" · "중지됨" · "시간 초과" · "시작하지 못했어요".
     public var text: String {
         switch self {
@@ -148,7 +157,7 @@ public enum AddDirText {
 
     public static let argumentHint = "[path]"
 
-    /// "디렉터리 N".
+    /// "폴더 N".
     public static func chip(_ count: Int) -> String { String(localized: "Directories \(count)", bundle: .module) }
 
     /// The chip's tooltip.
@@ -207,7 +216,7 @@ public extension AppState {
         return live.output
     }
 
-    /// §67.1: why the chip's × and "디렉터리 추가…" are off now (the engine would refuse `dir_busy`); nil: they work.
+    /// §67.1: why the chip's × and "폴더 추가…" are off now (the engine would refuse `dir_busy`); nil: they work.
     var addedDirsBlocker: String? {
         guard projectInfo != nil else { return EngineMessages.refusal(error: "no_project") }
         if isStarting || isRunning || isSnapshotting || isReverting || isExternalTurn {

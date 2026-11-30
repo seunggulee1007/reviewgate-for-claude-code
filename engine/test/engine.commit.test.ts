@@ -389,6 +389,12 @@ describe("ReviewEngine commit / push (docs/M12-COMMIT.md)", () => {
     expect(suggestCommitMessage("Fix the bug\nmore detail", ["src/a.ts", "b.md"])).toBe("Fix the bug\n\nFiles:\n- src/a.ts\n- b.md");
     expect(suggestCommitMessage("[Review gate] Accepted: a.txt.\n\nRename the helper", ["a"])).toBe("Rename the helper\n\nFiles:\n- a");
     expect(suggestCommitMessage("[Review gate] Accepted: a. Rejected (reverted on disk, do not redo unless asked): b.", [])).toBe("Apply accepted changes");
+    // Sweep 4.3: no instruction, but files under review — they name the commit, never the bare fallback.
+    const cart = { path: "src/cart.ts", oldPath: null, status: "M" };
+    expect(suggestCommitMessage(null, ["src/cart.ts"], [cart])).toBe("Update cart.ts\n\nFiles:\n- src/cart.ts");
+    expect(suggestCommitMessage(null, [], [{ path: "docs/notes.md", oldPath: null, status: "A" }])).toBe("Add notes.md");
+    expect(suggestCommitMessage("", [], [cart, { path: "src/pricing.ts", oldPath: null, status: "M" }, { path: "README.md", oldPath: null, status: "M" }])).toBe("Update 3 files");
+    expect(suggestCommitMessage("Add discount codes to the checkout", ["src/cart.ts"], [cart])).toBe("Add discount codes to the checkout\n\nFiles:\n- src/cart.ts");
     const long = "x".repeat(100);
     const subject = suggestCommitMessage(long, []).split("\n")[0]!;
     expect(subject.length).toBeLessThanOrEqual(72);

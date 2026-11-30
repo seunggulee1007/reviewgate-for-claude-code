@@ -48,6 +48,17 @@ public enum ReviewSpeech {
         }
     }
 
+    /// Sweep 3.9: the tool tag on a changed file's row — Claude Code's names in English ("Edit", "Write"), words in Korean
+    /// beside the Korean tags ("수정", "새 파일"); any other tool keeps its name.
+    public static func toolTag(_ tool: String) -> String {
+        switch tool {
+        case "Edit": String(localized: "tool.tag.edit", defaultValue: "Edit", bundle: .module)
+        case "MultiEdit": String(localized: "tool.tag.multiedit", defaultValue: "MultiEdit", bundle: .module)
+        case "Write": String(localized: "tool.tag.write", defaultValue: "Write", bundle: .module)
+        default: tool
+        }
+    }
+
     /// "+12 −3" read out.
     public static func counts(added: Int, deleted: Int) -> String {
         String(localized: "\(added) lines added, \(deleted) removed", bundle: .module)

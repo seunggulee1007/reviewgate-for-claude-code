@@ -215,6 +215,9 @@ import Testing
         #expect(end(nil) == .notStarted)
         #expect(ShellEnd.succeeded.text == "✓ 0")
         #expect(ShellEnd.failed(exitCode: 2).text.hasPrefix("✗ "))
+        // Sweep 2.8: only a failure is framed red.
+        #expect(end(2).isFailure && end(nil).isFailure)
+        #expect(!end(0).isFailure && !end(nil, cancelled: true).isFailure && !end(nil, timedOut: true).isFailure)
         #expect(ShellMode.summary(ShellResult(id: "x", command: "c", exitCode: 0, durationMs: 1200), language: "en") == "✓ 0 · 1.2s")
     }
 

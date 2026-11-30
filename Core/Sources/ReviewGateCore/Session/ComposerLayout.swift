@@ -103,7 +103,21 @@ public enum TerminalReviewLayout: Equatable, Sendable {
 }
 
 extension AppState {
-    /// M11: "Request changes (N)" shows only with notes to send (it can do nothing without), and only for the running
+    /// M11: "Request changes (N)" shows with notes to send, and only for the running
     /// chat's review (§39.2).
-    public var showsRequestChanges: Bool { viewingChat == nil && !unsentNotes.isEmpty }
+    /// Flow sweep 3.1: also while a review waits and typed text alone could ask for changes (the button off, with its
+    /// reason, until something is typed).
+    public var showsRequestChanges: Bool { viewingChat == nil && (!unsentNotes.isEmpty || gate.canRequestChangesWithText) }
+
+    /// Why Request changes is off for the composer's `text` (nil: it is on).
+    public func requestChangesBlocker(text: String) -> String? {
+        if canRequestChanges(text: text) { return nil }
+        if unsentNotes.isEmpty, gate.canRequestChangesWithText {
+            return String(localized: "Type what to change, or add a note in the diff", bundle: .module)
+        }
+        if unsentNotes.isEmpty, pendingFiles.isEmpty {
+            return String(localized: "No file is waiting for review", bundle: .module)
+        }
+        return cannotSendReason ?? String(localized: "Claude can't take a change request right now", bundle: .module)
+    }
 }

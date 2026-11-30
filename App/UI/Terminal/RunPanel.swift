@@ -131,7 +131,7 @@ final class RunPanelModel {
         host.start(launch: launch)
     }
 
-    /// "실행 중" / "끝남 (n)" / "중지됨" / why it could not start; nil before its first run.
+    /// "실행 중" / "끝남 · 종료 코드 n" / "중지됨" / why it could not start; nil before its first run.
     static func status(_ run: Run?) -> (text: String, failed: Bool)? {
         guard let run else { return nil }
         switch run.host.state {
@@ -139,7 +139,8 @@ final class RunPanelModel {
         case let .exited(code, _):
             if run.stoppedByUser { return (String(localized: "Stopped"), false) }
             guard let code else { return (String(localized: "Stopped"), false) }
-            return (String(localized: "Exited (\(Int(code)))"), code != 0)
+            // Sweep 5.3: the number is an exit code — say so, as the `!` rows do ("종료 코드 1").
+            return (String(localized: "Ended · exit code \(Int(code))"), code != 0)
         case let .failed(message): return (message, true)
         }
     }
@@ -229,7 +230,9 @@ private struct RunConfigRow: View {
                 HStack(spacing: 4) {
                     Text(verbatim: config.name).font(.caption).lineLimit(1).truncationMode(.middle)
                     if config.needsConfirmation {
-                        Text("found").font(.caption2).foregroundStyle(.secondary)
+                        // Sweep 5.3: where it was found ("package.json에서 찾음"), not a bare "찾음" after the name.
+                        Text(config.foundIn.map { String(localized: "found in \($0)") } ?? String(localized: "found"))
+                            .font(.caption2).foregroundStyle(.secondary)
                             .help(String(localized: "Found in the project's files — it asks before its first run"))
                     }
                 }

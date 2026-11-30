@@ -1701,6 +1701,9 @@ public struct GateInfo: Codable, Sendable, Equatable {
     public var phase: GatePhase
     public var canSend: Bool
     public var canRequestChanges: Bool
+    /// Flow sweep 3.1: `request_changes {extra}` with the typed text alone (no unsent note) would be taken now — a classic
+    /// chat's review with files pending. False from an engine before it.
+    public var canRequestChangesWithText = false
     public var blockedReason: BlockedReason?
     public var collectError: String?
     public var pendingCount: Int
@@ -1785,6 +1788,7 @@ public struct GateInfo: Codable, Sendable, Equatable {
         case phase, canSend, canRequestChanges, blockedReason, collectError, pendingCount, changesRequestedCount
         case isRequestingChanges, turnStartTree, turnEndTree, lastReviewSummary
         case changedOutside, ignoredTouched, filteredByPattern, restored, reviewSummary
+        case canRequestChangesWithText
     }
 
     public init(from decoder: Decoder) throws {
@@ -1807,6 +1811,7 @@ public struct GateInfo: Codable, Sendable, Equatable {
             filteredByPattern: try c.decodeIfPresent([String].self, forKey: .filteredByPattern) ?? [],
             restored: try c.decodeIfPresent(Bool.self, forKey: .restored) ?? false,
             reviewSummary: try? c.decodeIfPresent(ReviewSummary.self, forKey: .reviewSummary))
+        canRequestChangesWithText = (try? c.decodeIfPresent(Bool.self, forKey: .canRequestChangesWithText)) ?? false   // flow sweep 3.1
         // MARK: wave1 mac-review
         let provenance = GateProvenance.lenient(from: decoder)
         externalPendingCount = provenance.externalPendingCount

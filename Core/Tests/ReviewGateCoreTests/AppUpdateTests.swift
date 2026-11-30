@@ -379,6 +379,19 @@ import Testing
         #expect(AppUpdateText.downloadFraction(12_000_000, of: 0) == nil)
         #expect(AppUpdateText.installingTitle("0.5.16") == "Installing ReviewGate 0.5.16")
         #expect(AppUpdateText.ready("0.5.16") == "Ready — ReviewGate closes and reopens as 0.5.16")
+        // Sweep 6.7: waiting for Claude, nothing installs yet.
+        #expect(AppUpdateText.readyWaitingTitle == "Update ready — ReviewGate restarts when Claude finishes")
+    }
+
+    /// Sweep 6.1 / 6.2 / 6.6: a release this app cannot install says why in words and leads to the page to install it by
+    /// hand — the release's own page, else the releases list.
+    @Test func aReleaseThatCannotInstallSaysWhyAndWhereToGetIt() {
+        #expect(AppUpdateText.notInstallableDetail.hasPrefix(AppUpdateText.refusal(.notInstallable)))
+        #expect(AppUpdateText.notInstallableDetail.contains("release page"))
+        let page = URL(string: "https://example.com/acme/releases/tag/v9.9.9")!
+        let v = SemanticVersion("9.9.9")!
+        #expect(AppUpdateText.downloadPage(AppRelease(tag: "v9.9.9", version: v, page: page)) == page)
+        #expect(AppUpdateText.downloadPage(AppRelease(tag: "v9.9.9", version: v)) == AppUpdateSource.releasesPage)
     }
 
     // MARK: - The pipeline (fake gh / hdiutil / codesign)

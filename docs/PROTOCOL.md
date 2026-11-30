@@ -414,7 +414,7 @@ Golden samples of `state`, `file_diff` and `full_file_content` live in `engine/t
 - `hello` must be first; the engine answers `ready`, then the initial `state` (`seq` 1). A `hello` without an `id` still gets `ready`.
 - `state` is emitted after every mutation, coalesced per macrotask (a burst such as turn_end → collect → branch refresh yields a handful of snapshots, not dozens); `seq` strictly increases. Size grows with the changed files (no budget bounds them by default, §54) and PR metadata (files without patches, comments): 5–80 KB expected (`driver-v2.mjs` measured 6 KB max on a two-turn review). `state_patch` (RFC 6902) is deferred; add only if measured > 200 KB or > 20 msg/s.
 - `select_file` and `full_file` are pure reads; the diff cache is invalidated whenever `gate.turnEndTree` changes (after collection and after every reject), so clients re-request on that change. `file_diff` carries at most 20 000 hunk lines (`truncated: true` beyond). `full_file_content` is empty (`isTooLarge`) above 20 000 lines / 2 MB; `lines` are split on `\r?\n`. (§34.1–34.2: they take `since`, answer from `gate.reviewEndTree` — also while a turn runs, `stale` — and clients key on that.)
-- Gate: `canSend` = session open ∧ not starting ∧ no turn running ∧ not collecting/reverting ∧ no external turn (a turn the CLI runs that is not ours, `session.externalTurn`, §29 — `blockedReason` is then `running`, a refused `send` says `gate_closed:external_turn`). **A pending / changes-requested file does NOT close the input**: sending a message never changes review state, so a question can always be asked while files await review (§10, "Question during a review") — §64: by default the answer may change only the files under review, and with `reviewFirst: "prompts"` a plain `send` is refused `gate_closed:review_first` (code `gate_closed`, as any closed gate: the client keeps the message) while files wait; `canSend` / `blockedReason` stay as they are (clients hold the message, §64). Nor does a failed collection (M30, below). `blockedReason` is the first failing condition in the order `git_init_needed`, `running`/`awaiting_permission` (the latter while `session.pendingPermission` is set), `collecting`, `reverting`, then — only while the session is gone or starting — `pending_review`, `changes_requested`, and finally `no_session`, `starting`: a review outranks a dead session there, so a client shows "review first" and offers `restart_session` (§8) rather than "open a project" (audit 1.4). `blockedReason` is therefore non-null exactly when `canSend` is false (`collect_failed` comes only from an engine before M30). `canRequestChanges` = notes exist (§34.4: unsent ones) ∧ session open ∧ not starting/running/collecting/reverting ∧ no collect error. `canRequestChangesWithText` (flow sweep 3.1; absent from an older engine — read it as false) = the same without the notes, ∧ a file is `pending` ∧ not a terminal chat (§57.14 stages notes only): a client enables Request changes when either is true — the second only while the composer holds text.
+- Gate: `canSend` = session open ∧ not starting ∧ no turn running ∧ not collecting/reverting ∧ no external turn (a turn the CLI runs that is not ours, `session.externalTurn`, §29 — `blockedReason` is then `running`, a refused `send` says `gate_closed:external_turn`). **A pending / changes-requested file does NOT close the input**: sending a message never changes review state, so a question can always be asked while files await review (§10, "Question during a review") — §64: by default the answer may change only the files under review, and with `reviewFirst: "prompts"` a plain `send` is refused `gate_closed:review_first` (code `gate_closed`, as any closed gate: the client keeps the message) while files wait; `canSend` / `blockedReason` stay as they are (clients hold the message, §64). Nor does a failed collection (M30, below). `blockedReason` is the first failing condition in the order `git_init_needed`, `running`/`awaiting_permission` (the latter while `session.pendingPermission` is set), `collecting`, `reverting`, then — only while the session is gone or starting — `pending_review`, `changes_requested`, and finally `no_session`, `starting`: a review outranks a dead session there, so a client shows "review first" and offers `restart_session` (§8) rather than "open a project" (audit 1.4). `blockedReason` is therefore non-null exactly when `canSend` is false (`collect_failed` comes only from an engine before M30). `canRequestChanges` = notes exist (§34.4: unsent ones) ∧ session open ∧ not starting/running/collecting/reverting ∧ no collect error. `canRequestChangesWithText` (flow sweep 3.1; absent from an older engine — read it as false) = the same without the notes, ∧ a file is `pending` ∧ not a terminal chat (§57.14 stages notes only): a client enables Request changes when either is true — the second only while the composer holds text. Mac: the button shows while either could be true (`showsRequestChanges`), reads "변경 요청" without notes and "변경 요청 (N)" with them, is on per `AppState.canRequestChanges(text:)` and says why when off (`requestChangesBlocker(text:)`: "바꿀 내용을 입력하거나 diff에 메모를 남겨 주세요" until something is typed); it sends the typed text as `extra`.
 - `send`: text is trimmed; empty → `result{ok:false, error:"empty message"}`; gate closed → `result{ok:false, error:"gate_closed:<blockedReason>"}` (no `error` event). **A plain `send` never changes review state** — no file is accepted, rejected or dropped by it; `acceptPending: true` (only ever sent when the user explicitly picks "Accept N & Send") first accepts every pending file (§10). The engine takes snapshot A first (a failure refuses the send, §35.1), then emits `user_message{text: <trimmed>}` (snapshot A = `gate.turnStartTree`; the previous A is **kept** while `gate.isRequestingChanges` **or while files still await review** — the answer turn's diff accumulates onto the same A), prefixes `gate.lastReviewSummary` + `"\n\n"` to the outgoing text (and clears it), clears the notes (**kept** while files await review: they belong to the review the answer leaves standing), and queues the message. `hud.turnStartedAt` is set, `hud.activity` = `working`.
 - `turn_end` (transcript event) fires after the collection succeeded, so `files/added/deleted` are known (§34.3: what that turn itself changed; `review` = the whole list); the review list itself arrives via `state` (`changedFiles`, `gate.phase = "reviewing"`, or `idle` when nothing changed). Collection: snapshot B → `git diff-tree A B` → ignore patterns applied to `path` and `oldPath` → `tools[]` attributed from the session's tool/file bookkeeping. On failure `gate.phase = "collect_failed"`, `gate.collectError` is set, `error{scope:"git"}` is emitted and no `turn_end` until `retry_collect` succeeds. **M30:** the engine retries it once by itself `collectRetryMs` (2 s) later, on the main lane like the user's `retry_collect` (a manual retry first cancels it). When that fails too the phase stays `collect_failed` but the input is open: the turn that starts next — a `send`, an accepted peer message (§29), a turn Claude starts itself (§52.1) — folds the failed one in. A is kept (an answer turn's review with it: its held B, accepted patch hashes and notes), the failed turn's tool files and MCP windows are carried into the next collection (its files keep their causes, §31.1), and that collection (A → its B) holds both turns' changes; `retry_collect` then has nothing to do (`nothing_to_retry`). A send that never reached Claude (its snapshot or the session failed) puts the failure back exactly as it was, retry included. `request_changes` still waits for the retry (`request_changes_unavailable:collect_failed`), and so does everything that moves B (§37.1). `send {acceptPending}` after a failed answer turn accepts against the held B (§34.2). The failed turn's §26 record keeps no files of its own (a rewind to it restores nothing it changed; the next turn's record has them). Clients: the composer's notice line says the next message collects the failed turn's changes, with [다시 시도] and the error to copy (not only in the review list a narrow window hides); a message queues for any closed gate of an open project, and ↩ / ⌘↩ with text always does something — it sends, goes into the turn, queues, or (the session ended) queues while `restart_session` runs; when nothing can take it the composer says why (never a silent no-op). HUD accounting (`turnCount`, `lastTurnMs`, `sessionCostUSD += costUsd`, `contextTokens`, `contextWindow`) is applied when the session's turn ends, before collection.
 - `reject_all` reverts the pending files Claude changed — `origin` `tool` / `bash` (§31) — and leaves the `external` ones (an IDE save, another session, a `git pull` during the turn) pending unless `includeExternal: true`; a `reject` naming a file is honored whatever its origin (clients confirm an external one first). `accept_all` accepts every pending file (it writes nothing).
@@ -571,7 +571,9 @@ what happened (`lastCommit`).
   fails answers `result{ok:false}` although the commit was made (`state.commit.lastCommit` tells). `push{}` retries the
   push of `lastCommit` (`nothing_to_push` without one) and replies `committed` with `pushed: true`.
 - `suggestedMessage` = the first non-empty line of the last `send` text that does not start with `[Review gate]`
-  (cut to 72 chars with `…`; `Apply accepted changes` without one) + `\n\nFiles:\n- a\n- b` over `acceptedPaths`
+  (cut to 72 chars with `…`; without one, the files the commit would take name it — the review's files that are not
+  rejected, as `commit_others` names its own: "Update cart.ts", "Add notes.md", "Update 3 files" (sweep 4.3); `Apply
+  accepted changes` only with no file in the review) + `\n\nFiles:\n- a\n- b` over `acceptedPaths`
   (subject only when nothing is accepted). The trailer is not part of it.
 - `close_project` / `open_project` reset `state.commit` (`identity` is read again for the new project).
 
@@ -931,6 +933,9 @@ Data for "why did this change" next to a diff; every field is optional on the wi
   then lists `"Bash"`. An MCP call's window attributes the files nothing else explains (§31). An answer / request-changes turn
   merges the ids into the existing review like `tools` (files the follow-up did not touch keep theirs). Restored reviews
   persisted before this field read `[]`.
+- **`tools` on screen**: a tag per tool on the file's row (and in Accept All's sheet). The English UI keeps Claude Code's
+  names; Korean says "수정" (`Edit`, `MultiEdit`) and "새 파일" (`Write`) beside the other Korean tags, any other tool its own
+  name (Mac `ReviewSpeech.toolTag`, sweep 3.9).
 - **Bash output.** `preview` stays the first 500 chars; `truncated: true` says there is more. For a Bash result longer than the
   preview the engine keeps up to ~20 000 chars (the first 4 000 + `… [N chars omitted] …` + the last 16 000 — test verdicts sit at
   the end) in memory, at most 100 results / 2 M chars, oldest evicted, never persisted. `tool_output { toolUseId }` replies
@@ -1288,8 +1293,8 @@ path re-used).
 `commit` used to run a plain `git commit` after `git add -A -- <paths>`, so entries the user had staged for other files
 rode along. It now runs `git commit --only -- <paths>` (renames: both paths; deletions: the removed path), which commits
 just those paths on top of HEAD and leaves the rest of the user's index as it was. No wire change.
-M28 (clients): the commit sheet ("Commit Changes" / "변경 커밋", sweep 4.2) lists the pending files after the accepted ones; a ticked pending file is accepted first
-(`accept {paths}`, awaited) and then committed with the rest — "리뷰 마치고 커밋", one action instead of accept → sheet →
+M28 (clients): the commit sheet lists the pending files after the accepted ones; a ticked pending file is accepted first
+(`accept {paths}`, awaited) and then committed with the rest — "리뷰 마치고 커밋" (Finish Review and Commit; the sheet is titled "변경 커밋" — sweep 4.2), one action instead of accept → sheet →
 commit. With no accepted file every pending one is ticked. "Push after commit" is kept per project (the global default until
 the user chose). Still accepted paths only on the wire: `commit` refuses anything else `nothing_to_commit`.
 
@@ -2685,7 +2690,8 @@ the four modes of §11 — `bypassPermissions` / `dontAsk` are not).
 - **Import** is the client's: it shows the rows (preview), the user ticks the ones to take over, and the client appends their
   `importAs` to its global or this project's allow list and sends `set_settings {bashAllowPatterns}`. Nothing is written to
   the Claude Code settings files. The client may also offer `defaultMode` (when supported) as `settings.permissionMode` on
-  first run ("터미널처럼 auto 모드로 시작할까요?").
+  first run ("터미널처럼 auto 모드로 시작할까요?" — on the Mac with what that mode lets Claude do on a line under it, and
+  [예] [아니요] in words: sweep 2.10, the × it had did not read as "no").
 
 ### 33.9 Claude Code's own settings files: `claude_config`
 
@@ -7258,11 +7264,17 @@ download whose identifier differs from the running app's, so a build with an old
   unreadable reply show no banner; the on-demand check says which in an alert, and Settings shows the last result.
 - **The banner** (App `UI/AppUpdateViews.swift`, every window's banner stack: after the disk-image banner in an empty
   window, after the CLI version banner in a project window). "ReviewGate 0.5.5 is available" / "You have 0.5.4. Installing
-  quits ReviewGate and opens the new version." with [Install and Restart] (off when the release lacks its DMG or
-  checksum), [What's New] (the release notes as Markdown in a sheet, with "Open Release Page") and [×]. [×] remembers the
+  quits ReviewGate and opens the new version." with [Install and Restart] (지금 설치하고 다시 시작; off when the release
+  lacks its DMG or checksum — then the line under the title says why and where to get it instead: "The release has no
+  ReviewGate DMG with its checksum to install. Download it from the release page to install it by hand.",
+  `AppUpdateText.notInstallableDetail`), [Download Page] (the release's page in the browser, else the releases list —
+  `AppUpdateText.downloadPage`; also on a failure, so the banner is never a dead end), [What's New] (the release notes as
+  Markdown in a sheet, with "Open Release Page"; its tooltip names the version) and [Later] — the set the Windows banner
+  shows (sweep 6.1, 6.2, 6.6; up to 0.5.39 the Mac had [×] and no download page). [Later] remembers the
   version (`dismissedUpdateVersion`, the highest closed one): its banner does not come back, a newer release's does, and
   "Check for Updates…" finding the closed version brings it back. The on-demand check that finds a release says so in an
-  alert with the notes and [Install and Restart] — also with no window open.
+  alert with the notes, [Install and Restart], [Later] and [Download Page] — also with no window open; a release it
+  cannot install says why in the alert's text (sweep 6.5).
 - **Installing** (Core `Session/AppUpdateInstall.swift` — `AppUpdateInstaller`, `UpdateChecksum`, `UpdateCodeSign`,
   `UpdateRestartGate`, `AppUpdateHelper`). Refused first when the app runs from a disk image or a translocated copy, or
   its folder is not writable. Then, each step named on the banner: `gh release download vX.Y.Z --repo
@@ -7279,7 +7291,9 @@ download whose identifier differs from the running app's, so a build with an old
   new app's signature and version…" beside a spinner. Settings › General › Updates shows the same title, line and bar
   while an install runs or after one failed.
 - **Restarting.** Never while a window has a turn running or a card waiting for the user (`closeGuardReason`, whatever
-  "Ask before closing" says): the banner says "ReviewGate 0.5.5 is ready. Claude is working in 2 windows — ReviewGate
+  "Ask before closing" says): the banner's title says "Update ready — ReviewGate restarts when Claude finishes"
+  ("업데이트 준비됨 — Claude가 끝나면 다시 시작해요"; it said "Installing ReviewGate X" while nothing installed — sweep 6.7)
+  and its line "ReviewGate 0.5.5 is ready. Claude is working in 2 windows — ReviewGate
   restarts when they finish." with [Cancel] (detaches, removes the download) and restarts by itself once they are idle.
   Before it does, "Ready — ReviewGate closes and reopens as X" shows for 2 s, so the windows closing is no surprise (a
   turn started meanwhile is waited for after all); [Restart Now] goes straight on. Then a helper script written into the
@@ -7304,10 +7318,11 @@ download whose identifier differs from the running app's, so a build with an old
   ReviewGate X" ("Previously Y.") and, in every window's banner stack, "Updated to ReviewGate X" with [What's New] — the
   notes of `vX` (`gh api … releases/tags/vX`, the same `gh` as the check; offline: no button) in the What's New sheet —
   and [×]. Still older (the helper reopened the previous version, or gave up waiting) → "Could not install ReviewGate X" /
-  "The update to X did not install — <why>" with [Try Again] and [×]; why is the helper's last line of its last run in
+  "The update to X did not install — <why>" with [Try Again], [Download Page] and [×]; why is the helper's last line of its last run in
   `update.log` (after its last "waiting for ReviewGate"), without the date, with the last line a tool wrote there in
   parentheses (`mv: … Permission denied`); no log → "… — the previous version was reopened." When the launch's check
-  finds that release, the notice becomes the update banner's failure (one banner, [Try Again] / [What's New] / [×]).
+  finds that release, the notice becomes the update banner's failure (one banner, [Try Again] / [Download Page] /
+  [What's New] / [Later]).
   [Try Again] looks the release up when no check has and installs it, or says why it could not. No window opens for
   any of it; the notice stays until closed, for this launch only.
 - **Compatibility.** No wire change. Teammates' ad-hoc builds never install an update from the app (no team to compare);
@@ -7571,8 +7586,10 @@ lists the lines and exits 1 (a BLANK beside Claude's question had passed unnotic
   - 변경 요청 (N) shows only with notes to send (`AppState.showsRequestChanges`; it can do nothing without);
   - beside the diff, the chat keeps 380 pt as long as the diff keeps 240 (the split's minimums are 420 / 380; below that
     they share the room in proportion as before — Core `PaneSplit.leadingWidth`);
-  - the pending-review notice is one line, "리뷰 대기 N개 · 질문은 수락 없이 가능 ⓘ" (it took five lines of a narrow
-    chat); its ⓘ popover says that sending never accepts or rejects a file and that Claude's new changes join this review.
+  - the pending-review notice is one sentence, "리뷰 대기 N개 — 수락하지 않아도 질문할 수 있어요 ⓘ" (en "N waiting for
+    review — you can still ask"; the same words on both platforms — sweep 2.14), across the banner's whole width: it wraps
+    to a second line rather than cut (at 1000 × 637 the English was cut to "you ca…", sweep 2.13; before r1-composer M11 it took five lines of a
+    narrow chat); its ⓘ popover says that sending never accepts or rejects a file and that Claude's new changes join this review.
   Mac: `ChatComposer` measures the row (its width, the secondary controls at their own width in a hidden copy that takes no
   key, Stop and the send button) and draws the full or the folded controls; `SplitPane(leadingFloor:)`. The layout check
   (`SHOTS_LAYOUT=1`) ends at 1000 × 637, dark then light: a review with two files pending beside the diff, a turn that runs
@@ -8847,7 +8864,8 @@ with a restart button on the Extensions tab only (lane b-settings).
   (what the engine reads when a Claude session starts: Bash auto-allow, loading user settings, the system prompt,
   background work, subagents in the turn, the tool-call limit, isolated worktree agents, the claude path / pinned CLI,
   plugins and hooks), **새 창부터** (the node path: a window's engine process starts with it) and **새 프로젝트부터**
-  (the starting mode, §39.5). The paragraphs no longer say it: "Takes effect on the next Open Project" was not what
+  (the starting mode, §39.5) — in a search result on a line of its own under the title (sweep 5.5: beside it the Mac's
+  narrow results column squeezed the title to "Bas / h…"). The paragraphs no longer say it: "Takes effect on the next Open Project" was not what
   happened — the open window's engine already had the new value and read it at its next session start; a new window was
   the only way the Mac's Bash / user-settings / prompt changes reached an engine, since they went out with `hello` only.
   The Mac now pushes them (`AppState.pushSessionStartSettings`: `autoAllowTools`, `loadUserSettings`, the rendered
@@ -9430,8 +9448,9 @@ chat's id);
     the divider is draggable between those two minimums (`terminalWidth`); the terminal's share is remembered for all
     windows (`terminalReviewSplit`, default 0.55 — the panel, the split's leading pane, is `reviewPanelWidth`, what the
     terminal leaves). As a drawer (`reviewDrawerWidth`) the panel slides in from the main area's left edge, next to the file
-    list, over the terminal's left side — from under the chat tab strip (its + and ⋯ stay visible and clickable) to the
-    bottom — with a shadow on its right edge: 45 % of the area, at least 360 pt, leaving at least 120 pt of the terminal
+    list, over the terminal's left side — from under the chat tab strip (its + and ⋯ stay visible and clickable) and the
+    rows over the terminal (the status strip, the change-request strip, a permission card: the question being asked and its
+    buttons are never under the drawer; the drawer's top follows them as they come and go) to the bottom — with a shadow on its right edge: 45 % of the area, at least 360 pt, leaving at least 120 pt of the terminal
     visible on its right (a tinier window: the floor wins). The terminal keeps its whole width under it — opening and closing
     the drawer resizes nothing and the TUI never reflows. At the laptop's 1000 × 637 (676 pt beside the sidebar) that is
     the drawer (360 pt) over an 84-column terminal; at 1440 × 900 side by side, file list | diff | terminal (the terminal
@@ -9456,8 +9475,9 @@ chat's id);
     ⌘⇧D, the last file accepted) gives it back to the terminal, and so does the window widening into side by side under it.
     VoiceOver: "터미널 위 리뷰 패널", with the hint "↑ / ↓로 변경을 오가고, ⌘↩로 파일을 수락하고, Esc나 ⌘⇧D로 닫아요".
   - *The header in the panel.* Under 480 pt (the drawer, a narrow side-by-side panel; a laptop window's diff pane beside a
-    chat too) the diff header is one line: the file's status and path (cut in the middle), +n −m, "⋯", Reject as an icon
-    (its word in the tooltip and for VoiceOver) and Accept, prominent, with its word. "⋯" holds the rest — the range
+    chat too) the diff header is one line: the file's status and path (cut in the middle), +n −m, "⋯", Reject — with its
+    word from 380 pt (a 440 pt drawer: "↶ 거절" beside "✓ 수락", sweep 3.5), an icon below that (its word in the tooltip
+    and for VoiceOver) — and Accept, prominent, with its word. "⋯" holds the rest — the range
     (전체 / 이번 턴 / 요청 이후 / 수락 이후, when the file has more than one), Add note, the view switches, Find, Full file and
     Open in Editor; the range's hints stay under the line, and a file's badges (notes, partial revert, whitespace only,
     changed after accept) take a second line only when it has one. Wider, the header keeps its rows (the same `DiffViewHeader`,
@@ -10018,7 +10038,7 @@ Cursor. Client only: no engine command or event is added; the engine already sen
   - *The PTY.* Mac: the login shell `-l -i -c 'exec /bin/sh -c <command>'` in the project folder (`TerminalLaunch.run`:
     the shell panel's environment, no `RG_*`; csh with a `!` and shells that cannot read the quoting go through zsh, as
     §57.5). ▶ on a command that ran before, and ↻, start it again in a fresh terminal (its output until then goes); ■ is
-    SIGTERM to its process group, SIGKILL after 3 s. The bar says 실행 중 / 끝남 (n) (orange when n ≠ 0) / 중지됨. The
+    SIGTERM to its process group, SIGKILL after 3 s. The bar says 실행 중 / 끝남 · 종료 코드 n (orange when n ≠ 0; it read "끝남 (n)" with nothing saying n was an exit code — sweep 5.3) / 중지됨; a detected command's row says the file it came from ("package.json에서 찾음", `RunConfig.foundIn`). The
     window closing or the app quitting ends every run with the shells.
   - *Windows* (§57.17's hub): `rg:pty:open {kind:"run", runId}` — the renderer names only the kept config's id; main reads
     the command from the settings and refuses one not kept, or detected and not yet confirmed (`not_confirmed`). Settings'
@@ -10124,7 +10144,7 @@ typed "continue" again. The primary button now follows the review's state. Clien
 - **The key** stays the message box's: ⌘⇧↩ with nothing typed (Windows Ctrl+Shift+Enter, empty box: no text, mention or
   image) runs whatever the primary is — the message box's "Accept N & Continue" item carries the key only while the primary
   accepts. Terminal chats: the strip's ⌘⇧↩. The header button registers none (one key, one owner).
-- **The composer's pending banner** ("리뷰 대기 N개 · 질문은 수락 없이 가능") carries the same primary as a small link button
+- **The composer's pending banner** ("리뷰 대기 N개 — 수락하지 않아도 질문할 수 있어요") carries the same primary as a small link button
   while files are pending, with the same reason when off. Not on §64's "리뷰를 먼저 끝내세요" banner (its button sends the
   held message).
 - **A terminal chat's strip** shows the same primary (accept all / the rest, Continue); the change request stays in its
@@ -10132,7 +10152,7 @@ typed "continue" again. The primary button now follows the review's state. Clien
 - **Accepted files folded apart.** In the review list a file whose state is `accepted` (not committed yet) leaves its group
   and goes into one folded group at the bottom: "Accepted · not committed (N)" (수락함 · 커밋 전 N), closed until clicked
   (the whole header toggles; AX "Accepted group"). Its rows are the usual ones (Undo Accept in their menu). The progress
-  ("3/7 viewed · 2 pending") counts the open files only; a group left with nothing open is not listed. A file that is
+  ("3/7 viewed · 2 decided", ko "7개 중 3개 확인 · 결정 2개" — sweep 3.7) counts the open files only (the decisions: the review's accepted or rejected files); a group left with nothing open is not listed. A file that is
   pending again — an undo, or changed after the accept — is back in the open part by its state alone. The commit sheet
   lists accepted files as before. The author filter (§39.3) applies to the folded rows too. Core `AcceptedGroup.split`,
   `openChangedFiles`, `viewedOpenCount`.
@@ -10683,7 +10703,7 @@ Everything but the GitHub read is the client's (Mac: Core `TaskStart.swift`; tes
   "다음부터 바로 시작" is on (`skipStartScreen`; Settings › Tasks › Start screen turns it back). It covers the chat area, never
   the sidebar or the menus; a turn that starts meanwhile (a peer message, §29) puts it away.
 - **Choices.** 1 **바로 시작** — the window's chat when it is still empty, else a fresh one (`newChatKind`); 2 **업무로 시작**
-  — the task sheet (63.3; Cancel comes back here); 3 **채팅 이어가기** — marks the first of the recent chats: the five newest
+  — the task sheet (63.3; Cancel comes back here); 3 **채팅 이어가기** ("최근 채팅을 이어가요"; it read 대화로 열기 beside 새 채팅 — sweep 1.7) — marks the first of the recent chats: the five newest
   with a conversation, not archived, moved (§39.4) or carried on in a terminal chat (§57.9), each with its title, when it
   was last used and its kind (chat / terminal); ↩ or a click opens it (`session_open`). ↑ / ↓ move through the choices and
   the chats, ↩ takes the marked one, **Esc is 바로 시작** — the screen never blocks. 채팅 이어가기 is off (its reason as the
@@ -11337,15 +11357,15 @@ type ShellResult = {
 ### 67.3 Clients (Mac and Windows, classic chats)
 
 - **`/add-dir <path>`** typed (one line, ↩) is the app's command, not sent to Claude: `add_dir {path}`; ok clears the box
-  and says "디렉터리를 추가했어요 — 다음 메시지부터 Claude가 여기서도 일해요"; a refusal keeps the draft and says why in the
+  and says "폴더를 추가했어요 — 다음 메시지부터 Claude가 여기서도 일해요"; a refusal keeps the draft and says why in the
   notice line (every `dir_*` code translated). **`/add-dir`** alone opens a folder picker, then the same. The palette lists
-  it under Built-in ("프로젝트 밖의 디렉터리에서도 Claude가 일하게 해요", hint `[path]`); it is no longer a terminal-only
+  it under Built-in ("프로젝트 밖의 폴더에서도 Claude가 일하게 해요", hint `[path]`); it is no longer a terminal-only
   name (§56.5).
-- **The chip.** With directories added, the composer's chip row shows "디렉터리 N" (folder icon); its popover lists each
-  (home as `~`, full path in the tooltip) with × (`remove_dir`) and "디렉터리 추가…" (the picker). Its tooltip says edits
+- **The chip.** With directories added, the composer's chip row shows "폴더 N" (folder icon; it said 디렉터리 while the rest of the app says 폴더 — sweep 2.15); its popover lists each
+  (home as `~`, full path in the tooltip) with × (`remove_dir`) and "폴더 추가…" (the picker). Its tooltip says edits
   there ask every time because the review does not show them. While work runs (`dir_busy` would refuse) × and 추가 are
   disabled with that reason as the tooltip, and the list says it too (a line over them, Mac).
-- **The card.** `reason.code: "added_directory"` reads "/add-dir로 추가한 디렉터리의 수정이에요 — 리뷰에 diff가 나오지 않아서
+- **The card.** `reason.code: "added_directory"` reads "/add-dir로 추가한 폴더의 수정이에요 — 리뷰에 diff가 나오지 않아서
   여기서 승인받아요".
 - **`!` shell mode.** A draft whose first character is `!` switches the box to shell mode, as Claude Code's bash mode: a
   "!" / "셸" badge at its start, the box's accent in the shell colour, and the key hint "↩ 셸 명령 실행 · 출력은 다음
@@ -11353,14 +11373,17 @@ type ShellResult = {
   history. A refusal keeps the draft with the reason in the notice line.
 - **While it runs** a live row at the end of the chat shows `$ command`, a spinner, the elapsed time (whole seconds as it
   ticks each second — Mac `ElapsedFormat.ticking`, Windows `formatTicking`; the finished row keeps one decimal under
-  10 s), the streamed output (`shell_output`) and 중지 (`shell_cancel`); Esc and the composer's stop do the same, and so
+  10 s), the streamed output (`shell_output`) and 중지 (`shell_cancel`); Esc and the composer's stop — "명령 중지" (Stop
+  Command) on the Mac, so the two stops on screen say what they stop (sweep 2.7) — do the same, and so
   does Stop with no turn running (Mac ⌘. / Chat › Stop Claude, Windows Ctrl+. and the Stop menu item: they send
   `shell_cancel` while `state.session.shell` is set, and are idle with neither). A
   message typed meanwhile waits in the queue ("셸 명령이 끝나면 보내요").
 - **The row** (`kind: "shell"`, restored with the chat): `$ command` in monospace, how it ended (✓ 0 · ✗ 종료 코드 n ·
   중지됨 · 시간 초과), the time, the output (monospace, long output folded to its last lines with 전체 보기; "앞부분은
   잘렸어요" when `truncated`), "파일 N개를 바꿨어요 — 다음 리뷰에 나와요" with the names in a tooltip, and a context menu
-  (명령 복사 · 출력 복사). While `shellPending > 0` a caption over the box says "셸 결과 N개가 다음 메시지와 함께 Claude에게
+  (명령 복사 · 출력 복사). Its frame is red only for a failure — a non-zero exit, or it could not start
+  (`ShellEnd.isFailure`); a pass, a stop, a timeout and the live row keep a neutral frame (sweep 2.8: every row had the
+  shell's pink frame, so a passing test run looked failed). While `shellPending > 0` a caption over the box says "셸 결과 N개가 다음 메시지와 함께 Claude에게
   가요".
 - Terminal chats never show any of this (their TUI has `/add-dir` and `!`). A chat shown read-only (another chat's
   record) does not run `!` or `/add-dir`: the notice says to go back to the running chat.
@@ -11371,7 +11394,7 @@ type ShellResult = {
 - **Mac:** Core `Engine/AddDirShellProtocol.swift`, `Session/AddDirShell.swift` (`ShellMode`, `ShellEnd`, `AddDirText`,
   the store's `addDir` / `removeDir` / `runShell` / `cancelShell`), `SlashAppCommand.addDir`, `BlockedReason.shellRunning`
   (an unknown `blockedReason` now reads as nil instead of failing the state); App `ChatComposer.swift`,
-  `ComposerChips.swift` (the 디렉터리 chip), `ComposerSlashCommands.swift`, the transcript's shell rows. Tests:
+  `ComposerChips.swift` (the 폴더 chip), `ComposerSlashCommands.swift`, the transcript's shell rows. Tests:
   `AddDirShellTests`, `SlashAppCommandsTests`.
 - **Windows:** `addedDirs.ts`, `shellMode.ts`, `slashAppCommands.ts` (`addDir`), `slashAppRun.ts`, the store (state,
   `shell_output` / `shell_result`, refusal words, the gate's `shell_running`), `components/chat/Composer.tsx`,
@@ -11514,11 +11537,14 @@ review again, extras-only with a pending review and with none.
   whole text in the tooltip): a long one must not make the sidebar's header taller than a 637 pt window. The files it
   names never break inside a name: the words carry a word joiner after each `/ . - _` in a path (Mac
   `GitSyncText.unbrokenPaths`, Windows `unbrokenPaths`), and on the Mac — where a wrapped Korean sentence broke a name
-  regardless — `pull_would_overwrite` counts the files ("pull하면 커밋하지 않은 파일 6개가 덮어써져요 — …") and lists them
-  on one line of their own under it, cut at its end (`GitSyncNotice.refusal`, `listsPaths`). Windows (sweep 4.7) says it in
-  one sentence for both platforms, the first file named and the rest counted: "커밋하지 않은 변경이 덮어써질 수 있어
-  pull하지 않았어요: README.md 외 N개. 아무것도 바뀌지 않았어요." ("Didn't pull: it would overwrite uncommitted changes in
-  README.md and N more. Nothing changed."; `pullOverwriteText`). A refused Fetch (`fetch_failed`) says it in plain words —
+  regardless — `pull_would_overwrite` names the first file and counts the rest, one sentence on both platforms ("커밋하지
+  않은 변경이 덮어써질 수 있어 pull하지 않았어요: README.md 외 5개. 아무것도 바뀌지 않았어요." / "Didn't pull: it would
+  overwrite uncommitted changes in README.md and 5 more. Nothing changed.", `GitSyncText.overwriteNotice`, Windows `pullOverwriteText`, sweep 4.7) and lists them
+  all on one line of their own under it, cut at its end (`GitSyncNotice.refusal`, `listsPaths`). The way out sits on the
+  refusal itself: a "Commit…" button under the files (`offersCommit`) opens the commit sheet — with nothing in the review,
+  the sheet of the changes outside it (§68.8) — off with its reason (`AppState.commitSheetBlocker`: what holds a commit,
+  else "No files to commit") when nothing can be committed. Every Mac "Commit…" that is off says why the same way.
+  A refused Fetch (`fetch_failed`) says it in plain words —
   "네트워크에 연결할 수 없어요 — fetch하지 못했어요" when git's line says the remote could not be reached, else "fetch하지
   못했어요" — with git's line under "자세히" and [다시 시도] (the same fetch again; Windows `fetchFailedNotice`, sweep 4.6).
 - **The automatic fetch** (§68.4): on project open and when the window comes back to the front, `git_fetch {auto:
@@ -11539,7 +11565,7 @@ review again, extras-only with a pending review and with none.
   what it is), the path (a rename `old → new`), "Hidden from the review" for a file an app ignore pattern hides, and on
   the Mac the file's context menu. The group's tooltip says the files go in as they are: not reviewed, nothing marked
   accepted. Over 500 files: "Only the first 500 files are listed". An older engine: no group. With no review file to list
-  (only the user's own changes, `othersOnly`) the sheet is titled **Commit changes**, says the files go in as they are, and
+  (only the user's own changes, `othersOnly`) the sheet (titled **Commit Changes** as every commit sheet) says the files go in as they are, and
   shows no empty review list above the group. Its message is then `commit_others`' `suggestedMessage` when the message
   is still the review's suggestion (or empty) — never "Apply accepted changes"; a draft the user typed stays. It follows the
   ticked files (asked again with `paths` on each change of the ticks) while it is still the message last suggested (Mac
@@ -11574,8 +11600,14 @@ project_match  { ref: string; paths: string[] }     → project_matches { repo: 
 
 ### 69.1 The folder name — `project_name`
 
-- **The rule** (`projectSlug`, engine `git/newProject.ts`): the text's first five words — letters and digits of any script,
-  so Korean stays (`로그인 페이지 만들어줘` → `로그인-페이지-만들어줘`) — lower-cased, joined by `-`, at most 40 characters
+- **The rule** (`projectSlug`, engine `git/newProject.ts`): the first five words of the text's first sentence that names
+  anything (a `.`, `!`, `?` or `。` before a space or the end, or a line break, ends one) — letters and digits of any
+  script, so Korean stays, without what names nothing (sweep 1.5): a request's verb and fillers (`만들어`, `만들어 줘`,
+  `해 주세요`, `좀`, `짜줘`, `부탁해요` …) are dropped, "구현해줘" keeps its noun ("구현"), and a particle at a word's end
+  goes where it agrees with the syllable before it — 을 / 은 / 으로 / 과 after a final consonant, 를 / 는 / 와 after none,
+  로 after none or ㄹ, 에 / 에서 after any; 를 / 는 / 로 / 와 / 과 only on a stem of two syllables or more, and 이 / 가 / 의 /
+  도 never (`고양이`, `회의`, `결과`, `마을`, `가을`, `도로` stay whole): `할 일 목록 앱을 만들어 줘. 마감일과 …` →
+  `할-일-목록-앱`, `로그인 페이지 만들어줘` → `로그인-페이지` — lower-cased, joined by `-`, at most 40 characters
   cut at a word (a single longer word is cut); nothing left → `new-project`; a Windows device name (`con`, `nul`, `com1`, …)
   gets `-project`. Separators, dots and slashes never survive, so the name is always one safe folder name. The rule is
   idempotent: the client sends the prompt while the name follows it, and the typed name once the user edits it.
@@ -11615,8 +11647,8 @@ asks for it as any commit does. The reply `project_created {path}` comes once th
 - **The no-project window.** Three cards with 1 / 2 / 3 badges — 1 **New Project** (새로 시작), 2 **Start from a task** (업무로
   시작), 3 **Open a folder…** (폴더 열기…) — then the recent projects as before. 1 / 2 / 3 act at once; ← → ↑ ↓ move the mark
   over the cards and ↩ takes it. While an open is on its way the cards are off with "Opening <name>…" as the reason.
-  The cards are the window's only empty state: on Windows the sidebar (its Changes / PRs / History tabs and its "No project
-  open" line) is not shown until a project is open, so nothing beside the cards is clickable with nothing behind it.
+  The Mac sidebar shows nothing of its own meanwhile — no tabs, no second "No project open" beside the cards (sweep 1.1); on Windows the sidebar (its Changes / PRs / History tabs) is not shown until a project is open, so
+  nothing beside the cards is clickable with nothing behind it.
 - **New Project.** One sheet: "What do you want to make?" (the first prompt, required), the folder name (follows the prompt through
   `project_name`, 0.3 s after typing stops, until edited; editable), the line "Creates <path>" and the parent with "Change…"
   (Settings). When the engine gives no name — one before §69 answers `unknown_command`, a parent it refuses `bad_parent` —
@@ -11957,7 +11989,7 @@ type HookFile = { source: HookSource; plugin?: string; path: string; exists: boo
 - Engine: `session/hooksList.ts` (`listHooks`, `hookEntriesOf`, `sortHooks`, `HOOK_EVENTS`), `engine.ts`
   (`hooksList`), `protocol.ts` (`HookEntry`, `HookFile`, `HooksListEvent`). Tests: `engine/test/w72.hooks.test.ts`.
 - **`/hooks` is an app command now** in a classic chat (no longer a terminal-only name, §56.5). It opens the **hooks
-  sheet** (Mac) / dialog (Windows): "Hook — 터미널의 /hooks처럼 보기만 해요", one group per event in the lifecycle order with
+  sheet** (Mac) / dialog (Windows): "Hook — 터미널의 /hooks처럼 보기만 해요" (Korean says hook in English, as the glossary — it said 훅 up to 0.5.39, sweep 5.4), one group per event in the lifecycle order with
   "hook N개", and per hook its matcher ("전체" for every one), its type, where it is defined (사용자 설정 · 프로젝트 설정 · 로컬
   설정 · 플러그인 <name> · 관리 정책), "꺼짐" when it does not run, what it runs (monospaced, selectable, four lines, the
   whole text in its tooltip), `if` / timeout / background / status message, and **에디터에서 열기** for its file (the
@@ -12079,7 +12111,9 @@ type PluginsReloadedEvent = { type: "plugins_reloaded"; applied: boolean; held: 
 - **The engine runs exactly those**, without a shell, in the project folder (its project and local installs), with the
   CLI ReviewGate found (`execClaude`, the same runner as `claude mcp add`, §22). `plugins_list` answers
   `installed` (each `PluginInstalled` from the list's `id`, `version`, `scope`, `enabled`, `installPath` /
-  `readFromFolder`, `projectPath`, `errors`, `notes`; `appOff` when ReviewGate's own per-plugin switch has it off, §16),
+  `readFromFolder`, `projectPath`, `errors`, `notes` — the CLI's own words; the Mac says a note it knows in Korean ("Not used
+  recently" → "최근에 쓰지 않았어요", `PluginText.note`, sweep 5.10) and keeps the CLI's words in the tooltip; `appOff` when
+  ReviewGate's own per-plugin switch has it off, §16),
   `available` (the marketplaces' plugins not installed: `pluginId`, `name`, `marketplaceName`, `description`, `version`,
   `installCount`) and `marketplaces`. A CLI that cannot list answers `error` with empty lists (an older CLI's array form
   without `--available` is read too).
@@ -12419,6 +12453,9 @@ the same path. The client offers to open the first instead (74.4).
 redacted (`https://***@host/…`), ≤ 300 characters; log lines carry the URL redacted the same way. `parent_not_writable`,
 `bad_parent`, `bad_url`, `url_has_credentials` as above. Then an open, exactly as `open_project` of a repository (as §69.2's
 create); the reply `project_cloned {path}` comes once the project is open.
+A refusal that asks for a Terminal command — `clone_auth_failed` (`gh auth login`), `git_missing` (`xcode-select
+--install`) — has [Copy Command] beside its words on the Mac (`CloneProjectText.command`, sweep 1.6), so the next step is
+one paste, not retyping.
 
 ### 74.4 Clients
 

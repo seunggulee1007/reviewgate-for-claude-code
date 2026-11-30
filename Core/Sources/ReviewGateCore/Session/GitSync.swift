@@ -24,11 +24,14 @@ public struct GitSyncNotice: Equatable, Sendable {
     /// whatever joiners it carried.
     public static func refusal(code: String?, text: String, paths: [String]) -> GitSyncNotice {
         guard code == "pull_would_overwrite", !paths.isEmpty else { return GitSyncNotice(kind: .error, text: text, paths: paths) }
-        return GitSyncNotice(kind: .error, text: GitSyncText.overwriteNotice(count: paths.count), paths: paths)
+        return GitSyncNotice(kind: .error, text: GitSyncText.overwriteNotice(paths: paths), paths: paths)
     }
 
     /// The files go on a line of their own under the text (a refusal naming them), not only in the tooltip.
     public var listsPaths: Bool { kind == .error && !paths.isEmpty }
+
+    /// A pull refused over uncommitted files offers the way out where it is said: "Commit…" on the notice (sweep 4.1).
+    public var offersCommit: Bool { listsPaths }
 
     /// That line: the names, one after another (one line, cut at its end; every name in the tooltip).
     public var pathsLine: String { paths.joined(separator: ", ") }
@@ -52,8 +55,7 @@ public enum GitSyncText {
             }
             return String(localized: "This branch and its upstream have diverged — a fast-forward is not possible. Rebase onto the upstream, or merge in a terminal.", bundle: .module)
         case "pull_would_overwrite":
-            let files = unbrokenPaths(detail)
-            return String(localized: "Pull would overwrite your uncommitted changes: \(files) — commit them (or finish their review) first. Nothing was changed.", bundle: .module)
+            return overwriteNotice(paths: detail.components(separatedBy: ", ").filter { !$0.isEmpty })
         case "pull_rebase_blocked":
             return detail == "review" ? String(localized: "Finish the review before rebasing — a rebase rewrites the files under review", bundle: .module)
                 : String(localized: "Commit your changes before rebasing", bundle: .module)
@@ -68,9 +70,17 @@ public enum GitSyncText {
         }
     }
 
-    /// `pull_would_overwrite` in the branch's notice: how many files, the names on the line under it.
-    public static func overwriteNotice(count: Int) -> String {
-        String(localized: "Pull would overwrite \(count) uncommitted file(s) — commit them (or finish their review) first. Nothing was changed.", bundle: .module)
+    /// `pull_would_overwrite`: the first file named (never broken across lines) and how many more — one sentence on both
+    /// platforms (sweep 4.7); the notice lists every name on the line under it.
+    public static func overwriteNotice(paths: [String]) -> String {
+        guard let name = paths.first else {
+            return String(localized: "Didn't pull: it would overwrite uncommitted changes. Nothing changed.", bundle: .module)
+        }
+        let first = unbrokenPaths(name)
+        let more = paths.count - 1
+        return more > 0
+            ? String(localized: "Didn't pull: it would overwrite uncommitted changes in \(first) and \(more) more. Nothing changed.", bundle: .module)
+            : String(localized: "Didn't pull: it would overwrite uncommitted changes in \(first). Nothing changed.", bundle: .module)
     }
 
     /// A list of paths ("src/cart.ts, README.md") whose names never break across lines: a word joiner (U+2060) after each

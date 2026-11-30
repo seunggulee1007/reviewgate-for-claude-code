@@ -99,7 +99,8 @@ struct CommitSheet: View {
     }
     private var commitTitle: String {
         if !toAccept.isEmpty {
-            return push ? String(localized: "Mark Reviewed, Commit and Push") : String(localized: "Mark Reviewed and Commit")
+            // Sweep 4.2: the words both platforms use.
+            return push ? String(localized: "Finish Review, Commit and Push") : String(localized: "Finish Review and Commit")
         }
         return push ? String(localized: "Commit and push") : String(localized: "Commit")
     }
@@ -109,8 +110,9 @@ struct CommitSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                // §68.8: with no review file, only the user's own changes — nothing "accepted" to commit.
-                if othersOnly { Text("Commit changes").font(.headline) } else { Text("Commit accepted changes").font(.headline) }
+                // Sweep 4.2: one title — "accepted" read wrong over files still pending (they are accepted as they commit),
+                // and §68.8's sheet of the user's own changes has nothing accepted at all.
+                Text("Commit Changes").font(.headline)
                 Spacer()
                 Picker("Commit mode", selection: Binding(get: { split }, set: { setSplit($0) })) {
                     Text("Commit at once").tag(false)

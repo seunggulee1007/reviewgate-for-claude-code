@@ -301,6 +301,38 @@
         }
       }
     },
+    "%@ · Accept %lld & Continue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Accept %lld & Continue"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$lld개 수락 후 계속하기"
+          }
+        }
+      }
+    },
+    "%@ · Accept %lld & Send": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Accept %lld & Send"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$lld개 수락 후 보내기"
+          }
+        }
+      }
+    },
     "%@ — %@": {
       "localizations": {
         "en": {
@@ -1327,22 +1359,6 @@
         }
       }
     },
-    "%lld pending review · you can ask without accepting": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld pending review · you can ask without accepting"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "리뷰 대기 %lld개 · 질문은 수락 없이 가능"
-          }
-        }
-      }
-    },
     "%lld percent of the context used": {
       "localizations": {
         "en": {
@@ -1675,6 +1691,22 @@
         }
       }
     },
+    "%lld waiting for review — you can still ask": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld waiting for review — you can still ask"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "리뷰 대기 %lld개 — 수락하지 않아도 질문할 수 있어요"
+          }
+        }
+      }
+    },
     "%lld/%lld": {
       "shouldTranslate": false
     },
@@ -1722,6 +1754,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$lld/%2$lld 봤음"
+          }
+        }
+      }
+    },
+    "%lld/%lld viewed · %lld decided": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld/%lld viewed · %lld decided"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$lld개 중 %1$lld개 확인 · 결정 %3$lld개"
           }
         }
       }
@@ -2076,7 +2124,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "링크가 ReviewGate에 %@ 폴더를 열어 달라고 했어요. Claude Code가 그 폴더의 프로젝트 설정과 훅으로 시작하니, 믿을 수 있는 폴더일 때만 여세요."
+            "value": "링크가 ReviewGate에 %@ 폴더를 열어 달라고 했어요. Claude Code가 그 폴더의 프로젝트 설정과 hook으로 시작하니, 믿을 수 있는 폴더일 때만 여세요."
           }
         }
       }
@@ -2572,7 +2620,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "디렉터리 추가…"
+            "value": "폴더 추가…"
           }
         }
       }
@@ -2620,7 +2668,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "추가한 디렉터리"
+            "value": "추가한 폴더"
           }
         }
       }
@@ -4332,7 +4380,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "https나 SSH 주소, GitHub라면 owner/repo — 비밀번호나 토큰은 넣지 마세요"
+            "value": "https나 SSH 주소, GitHub이라면 owner/repo — 비밀번호나 토큰은 넣지 마세요"
           }
         }
       }
@@ -4349,6 +4397,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "설정의 무시 패턴 때문에 리뷰에는 안 보이는 파일이에요. 커밋은 할 수 있어요"
+          }
+        }
+      }
+    },
+    "An update is being installed — the banner shows its progress": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An update is being installed — the banner shows its progress"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "업데이트를 설치하는 중이에요 — 진행 상황은 배너에 나와요"
           }
         }
       }
@@ -5105,6 +5169,22 @@
         }
       }
     },
+    "Ask GitHub for the latest release now": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask GitHub for the latest release now"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 GitHub에서 최신 릴리스를 확인해요"
+          }
+        }
+      }
+    },
     "Ask ReviewGate's engine again how to start Claude Code for this chat": {
       "localizations": {
         "en": {
@@ -5596,7 +5676,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude가 일할 디렉터리를 하나 더 골라요 (/add-dir)"
+            "value": "Claude가 일할 폴더를 하나 더 골라요 (/add-dir)"
           }
         }
       }
@@ -5724,7 +5804,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clone하고 열기"
+            "value": "clone하고 열기"
           }
         }
       }
@@ -5905,18 +5985,34 @@
         }
       }
     },
-    "Commit changes": {
+    "Commit Changes": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commit changes"
+            "value": "Commit Changes"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
             "value": "변경 커밋"
+          }
+        }
+      }
+    },
+    "Commit these changes, then pull again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit these changes, then pull again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 변경을 커밋한 다음 다시 pull해 주세요"
           }
         }
       }
@@ -5933,6 +6029,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@에 체크한 파일을 지금 내용 그대로 커밋해요. 리뷰를 거치지 않고, 수락으로 표시되는 것도 없어요."
+          }
+        }
+      }
+    },
+    "Copies %@ — paste it into Terminal, then try again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copies %@ — paste it into Terminal, then try again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 명령을 복사해요 — 터미널에 붙여넣어 실행한 뒤 다시 시도해 주세요"
           }
         }
       }
@@ -6061,6 +6173,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "비워 두면 저장소의 기본 브랜치(또는 주소에 있는 브랜치)를 받아요"
+          }
+        }
+      }
+    },
+    "Ended · exit code %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ended · exit code %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝남 · 종료 코드 %lld"
           }
         }
       }
@@ -6257,6 +6385,38 @@
         }
       }
     },
+    "Finish Review and Commit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish Review and Commit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "리뷰 마치고 커밋"
+          }
+        }
+      }
+    },
+    "Finish Review, Commit and Push": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish Review, Commit and Push"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "리뷰 마치고 커밋·푸시"
+          }
+        }
+      }
+    },
     "First the project the task belongs to — then its branch and first prompt, as in a project window.": {
       "localizations": {
         "en": {
@@ -6333,6 +6493,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "직접 고치기 전까지는 위에 적은 내용을 따라가요. 이미 있는 이름이면 -2, -3이 붙어요"
+          }
+        }
+      }
+    },
+    "found in %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "found in %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에서 찾음"
           }
         }
       }
@@ -6513,6 +6689,22 @@
         }
       }
     },
+    "Open the release page in the browser to download the DMG and install it by hand": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the release page in the browser to download the DMG and install it by hand"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브라우저에서 릴리스 페이지를 열어 DMG를 받아 직접 설치해요"
+          }
+        }
+      }
+    },
     "Opens the project you already have": {
       "localizations": {
         "en": {
@@ -6609,6 +6801,22 @@
         }
       }
     },
+    "Read the branch list again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read the branch list again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브랜치 목록을 다시 읽어요"
+          }
+        }
+      }
+    },
     "Read the settings files again": {
       "localizations": {
         "en": {
@@ -6637,6 +6845,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "주소를 확인하는 중…"
+          }
+        }
+      }
+    },
+    "Recent Projects": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent Projects"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최근 프로젝트"
+          }
+        }
+      }
+    },
+    "Refresh Branches": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh Branches"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브랜치 목록 새로고침"
           }
         }
       }
@@ -6673,6 +6913,22 @@
         }
       }
     },
+    "Send what you typed to Claude as requested changes on the files waiting for review (⌘⇧C)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send what you typed to Claude as requested changes on the files waiting for review (⌘⇧C)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "입력한 내용을 리뷰 대기 중인 파일에 대한 변경 요청으로 Claude에게 보내요 (⌘⇧C)"
+          }
+        }
+      }
+    },
     "Show or hide Claude's to-do checklist": {
       "localizations": {
         "en": {
@@ -6685,6 +6941,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Claude의 할 일 목록 보이기·숨기기"
+          }
+        }
+      }
+    },
+    "Stop Command": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop Command"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "명령 중지"
           }
         }
       }
@@ -6705,6 +6977,22 @@
         }
       }
     },
+    "Switch to %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch to %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@(으)로 전환해요"
+          }
+        }
+      }
+    },
     "Switch to this style — Claude uses it from your next message": {
       "localizations": {
         "en": {
@@ -6717,6 +7005,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 스타일로 바꿔요 — 다음 메시지부터 적용돼요"
+          }
+        }
+      }
+    },
+    "The release notes of ReviewGate %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The release notes of ReviewGate %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ReviewGate %@의 변경 사항을 봐요"
           }
         }
       }
@@ -7804,7 +8108,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "디렉터리 빼기"
+            "value": "폴더 빼기"
           }
         }
       }
@@ -7820,7 +8124,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 디렉터리를 빼요 — 다음 메시지부터 Claude가 여기서 일하지 않아요"
+            "value": "이 폴더를 빼요 — 다음 메시지부터 Claude가 여기서 일하지 않아요"
           }
         }
       }
@@ -8509,6 +8813,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "폴더 이름을 정하는 중…"
+          }
+        }
+      }
+    },
+    "You are on this branch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You are on this branch"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 이 브랜치예요"
           }
         }
       }
@@ -12695,22 +13015,6 @@
         }
       }
     },
-    "Commit accepted changes": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Commit accepted changes"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "수락된 변경사항 커밋"
-          }
-        }
-      }
-    },
     "Commit and push": {
       "localizations": {
         "en": {
@@ -12914,7 +13218,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "커밋 — 체크한 파일은 리뷰 끝냄으로 표시하고 커밋해요 (⌘⇧K)"
+            "value": "커밋 — 체크한 파일은 리뷰를 마치고 커밋해요 (⌘⇧K)"
           }
         }
       }
@@ -13298,7 +13602,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "최근 대화를 이어가요"
+            "value": "최근 채팅을 이어가요"
           }
         }
       }
@@ -13314,7 +13618,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "최근 대화 이어가기 (3)"
+            "value": "최근 채팅 이어가기 (3)"
           }
         }
       }
@@ -16327,22 +16631,6 @@
         }
       }
     },
-    "Exited (%lld)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Exited (%lld)"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "끝남 (%lld)"
-          }
-        }
-      }
-    },
     "Find again — read package.json, the Gradle and Maven wrappers again and bring back removed ones": {
       "localizations": {
         "en": {
@@ -16626,7 +16914,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "메시지 입력창에 들어가요 — 보내는 건 직접 해요"
+            "value": "메시지 입력창에 넣어 둘게요 — 보내기는 직접 눌러 주세요"
           }
         }
       }
@@ -17074,7 +17362,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "선택지와 최근 대화 사이 이동, 표시된 것 열기"
+            "value": "선택지와 최근 채팅 사이 이동, 표시된 것 열기"
           }
         }
       }
@@ -17746,7 +18034,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "대화로 열기"
+            "value": "채팅 이어가기"
           }
         }
       }
@@ -18242,7 +18530,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "최근 대화"
+            "value": "최근 채팅"
           }
         }
       }
@@ -18834,7 +19122,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "~/.claude의 스킬, 플러그인, MCP 서버, 훅이에요. Bash 등 편집 외 도구는 여기서 계속 승인이 필요해요."
+            "value": "~/.claude의 스킬, 플러그인, MCP 서버, hook이에요. Bash 등 편집 외 도구는 여기서 계속 승인이 필요해요."
           }
         }
       }
@@ -19010,7 +19298,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "바로 시작 · 업무로 시작 · 대화로 열기"
+            "value": "바로 시작 · 업무로 시작 · 채팅 이어가기"
           }
         }
       }
@@ -19666,7 +19954,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 프로젝트에는 이전 대화가 없어요"
+            "value": "이 프로젝트에는 이전 채팅이 없어요"
           }
         }
       }
@@ -19906,7 +20194,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "프로젝트를 창에서 열 때 바로 시작, 업무로 시작, 최근 대화 이어가기 중에서 골라요(1 / 2 / 3, Esc는 바로 시작). 끄면 창이 채팅으로 바로 열려요."
+            "value": "프로젝트를 창에서 열 때 바로 시작, 업무로 시작, 최근 채팅 이어가기 중에서 골라요(1 / 2 / 3, Esc는 바로 시작). 끄면 창이 채팅으로 바로 열려요."
           }
         }
       }
@@ -21915,7 +22203,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "훅"
+            "value": "Hook"
           }
         }
       }
@@ -21931,7 +22219,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "터미널처럼 이 프로젝트의 .claude/settings.local.json에 있는 훅·환경변수·허용 규칙과 로컬 MCP 서버를 불러와요. 권한 카드와 리뷰는 그대로 적용돼요. 다음 세션부터 적용돼요."
+            "value": "터미널처럼 이 프로젝트의 .claude/settings.local.json에 있는 hook·환경변수·허용 규칙과 로컬 MCP 서버를 불러와요. 권한 카드와 리뷰는 그대로 적용돼요. 다음 세션부터 적용돼요."
           }
         }
       }
@@ -21979,7 +22267,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 폴더를 신뢰할지 물었다면, 다시 시작한 뒤 Yes를 고르세요 — Claude Code가 신뢰하지 않는 폴더는 ReviewGate가 리뷰할 수 없어요"
+            "value": "이 폴더를 신뢰할지 물었다면 다시 시작한 뒤 Yes를 골라 주세요 — Claude Code가 신뢰하지 않는 폴더는 ReviewGate가 리뷰할 수 없어요"
           }
         }
       }
@@ -23483,7 +23771,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "사용자 설정 불러오기 (~/.claude의 스킬, 플러그인, MCP, 훅)"
+            "value": "사용자 설정 불러오기 (~/.claude의 스킬, 플러그인, MCP, hook)"
           }
         }
       }
@@ -23820,38 +24108,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "커밋 %lld개 만들기"
-          }
-        }
-      }
-    },
-    "Mark Reviewed and Commit": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mark Reviewed and Commit"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "리뷰 끝냄으로 표시하고 커밋"
-          }
-        }
-      }
-    },
-    "Mark Reviewed, Commit and Push": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mark Reviewed, Commit and Push"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "리뷰 끝냄으로 표시하고 커밋·푸시"
           }
         }
       }
@@ -26743,7 +26999,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "끄면 ~/.claude·프로젝트 설정의 훅과 플러그인 훅이 실행되지 않아요 — statusLine도 함께 꺼져요. ReviewGate의 안전 훅은 항상 켜져 있어요."
+            "value": "끄면 ~/.claude·프로젝트 설정의 hook과 플러그인 hook이 실행되지 않아요 — statusLine도 함께 꺼져요. ReviewGate의 안전 hook은 항상 켜져 있어요."
           }
         }
       }
@@ -27399,7 +27655,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "프로젝트를 열면 Claude 세션이 적용한 플러그인, 훅, MCP 서버, CLAUDE.md를 볼 수 있어요."
+            "value": "프로젝트를 열면 Claude 세션이 적용한 플러그인, hook, MCP 서버, CLAUDE.md를 볼 수 있어요."
           }
         }
       }
@@ -28906,7 +29162,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다시 시도할 때까지 이 프로젝트에서는 ~/.claude의 플러그인·MCP 서버·훅이 꺼져 있어요. 대개 느린 VPN이나 플러그인 마켓플레이스 접속 때문이에요 — 네트워크를 확인하거나 멈추는 플러그인을 끄세요."
+            "value": "다시 시도할 때까지 이 프로젝트에서는 ~/.claude의 플러그인·MCP 서버·hook이 꺼져 있어요. 대개 느린 VPN이나 플러그인 마켓플레이스 접속 때문이에요 — 네트워크를 확인하거나 멈추는 플러그인을 끄세요."
           }
         }
       }
@@ -29130,7 +29386,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "프로젝트 설정만 사용 중 — ~/.claude의 플러그인, MCP 서버, 훅은 꺼져 있어요"
+            "value": "프로젝트 설정만 사용 중 — ~/.claude의 플러그인, MCP 서버, hook은 꺼져 있어요"
           }
         }
       }
@@ -30565,38 +30821,6 @@
         }
       }
     },
-    "Request changes (%lld) · Accept %lld & Continue": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Request changes (%lld) · Accept %lld & Continue"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "변경 요청 (%lld) · %lld개 수락 후 계속하기"
-          }
-        }
-      }
-    },
-    "Request changes (%lld) · Accept %lld & Send": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Request changes (%lld) · Accept %lld & Send"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "변경 요청 (%lld) · %lld개 수락 후 보내기"
-          }
-        }
-      }
-    },
     "Requested: %@": {
       "localizations": {
         "en": {
@@ -31793,7 +32017,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "설정 파일과 플러그인의 훅 실행"
+            "value": "설정 파일과 플러그인의 hook 실행"
           }
         }
       }
@@ -38513,7 +38737,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "꺼져 있어요: 설정 파일에 disableAllHooks가 있거나 확장 탭의 ‘설정 파일과 플러그인의 훅 실행’이 꺼져 있어요."
+            "value": "꺼져 있어요: 설정 파일에 disableAllHooks가 있거나 확장 탭의 ‘설정 파일과 플러그인의 hook 실행’이 꺼져 있어요."
           }
         }
       }
@@ -39985,7 +40209,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 세션에서는 플러그인·MCP 서버·훅이 꺼져 있어요 — 클릭해서 자세히 보기"
+            "value": "이 세션에서는 플러그인·MCP 서버·hook이 꺼져 있어요 — 클릭해서 자세히 보기"
           }
         }
       }
@@ -42831,7 +43055,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude Code가 이 폴더를 신뢰할지 물으면 Yes를 고르세요"
+            "value": "Claude Code가 이 폴더를 신뢰할지 물으면 Yes를 골라 주세요"
           }
         }
       }
@@ -42847,7 +43071,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "아직 Claude Code에서 받은 소식이 없어요 — 첫 프롬프트부터 리뷰해요. Claude Code는 폴더에서 처음 실행될 때 이 폴더를 신뢰할지 묻고, \"No, exit\"가 선택돼 있어요: \"Yes, I trust this folder\"를 고르세요 — No를 고르면 Claude Code가 종료되고 아무것도 리뷰할 수 없어요."
+            "value": "아직 Claude Code에서 받은 소식이 없어요 — 첫 프롬프트부터 리뷰해요. Claude Code는 폴더에서 처음 실행될 때 이 폴더를 신뢰할지 묻고, \"No, exit\"가 선택돼 있어요: \"Yes, I trust this folder\"를 골라 주세요 — No를 고르면 Claude Code가 종료되고 아무것도 리뷰할 수 없어요."
           }
         }
       }
@@ -43152,22 +43376,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "지금 쓰는 버전에서 바뀐 점을 보여줘요"
-          }
-        }
-      }
-    },
-    "%lld/%lld viewed · %lld pending": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld/%lld viewed · %lld pending"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$lld/%2$lld 봤음 · 대기 %3$lld개"
           }
         }
       }

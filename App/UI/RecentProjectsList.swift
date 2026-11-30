@@ -16,7 +16,8 @@ struct RecentProjectsList: View {
         VStack(spacing: 0) {
             if !entries.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Recent").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                    // Sweep 1.3: the title both platforms show; a row is the folder's name in bold, its path dimmed under it.
+                    Text("Recent Projects").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                     List(entries, id: \.url, selection: $selected) { entry in
                         row(entry)
                             .tag(entry.url)
@@ -51,7 +52,7 @@ struct RecentProjectsList: View {
                 HStack(spacing: 8) {
                     Image(systemName: entry.exists ? "folder" : "questionmark.folder").foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(url.lastPathComponent).font(.callout)
+                        Text(url.lastPathComponent).font(.callout.weight(.semibold))
                         Group {
                             if entry.exists {
                                 Text(verbatim: url.path)

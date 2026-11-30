@@ -137,7 +137,7 @@ extension ToolResultInfo {
 }
 
 public extension LongWorkText {
-    /// The quiet row under a call a hook denied: "훅이 막음: PreToolUse:Read — <reason>".
+    /// The quiet row under a call a hook denied: "hook이 막음: PreToolUse:Read — <reason>".
     static func hookDenied(_ denial: HookDenial) -> String {
         errorText(message: "", detail: {
             var d = EngineErrorDetail()

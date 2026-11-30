@@ -86,12 +86,17 @@ public extension AppState {
     }
 
     /// §68 (the composer bar check): the branches with their upstream counts, `branches.sync`, the remote the project
-    /// header shows and the last Fetch / Pull outcome — as a snapshot and a reply report them.
-    func debugShowGitSync(branches: [BranchInfo], sync: GitSyncState?, remoteURL: String?, notice: GitSyncNotice?) {
+    /// header shows and the last Fetch / Pull outcome — as a snapshot and a reply report them. `otherChanges`: the
+    /// uncommitted files outside the review a refused pull is about (`state.commit.otherChanges`; nil: none).
+    func debugShowGitSync(branches: [BranchInfo], sync: GitSyncState?, remoteURL: String?, notice: GitSyncNotice?,
+                          otherChanges: OtherChangeCounts? = nil) {
         var snapshot = state
         snapshot.branches.list = branches
         snapshot.branches.sync = sync
         snapshot.project?.remoteURL = remoteURL
+        var commit = snapshot.commit ?? .empty
+        commit.otherChanges = otherChanges
+        snapshot.commit = commit
         state = snapshot
         gitSyncNotice = notice
     }

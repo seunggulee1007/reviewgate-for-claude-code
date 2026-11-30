@@ -169,19 +169,25 @@ struct MainWindow: View {
             }
     }
 
+    /// The tab shown: with no project there are no tabs (sweep 1.1), so the start screen whatever was picked before.
+    private var shownTab: MainTab { store.projectURL == nil ? .changes : tab }
+
     private var splitView: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             VStack(spacing: 0) {
-                Picker("Sidebar", selection: $tab) {
-                    ForEach(MainTab.allCases.filter { $0 != .prs || !store.isShadowProject }) { Text($0.title).tag($0) }   // §59: no PRs
+                // Sweep 1.1: with no project the start cards are the one empty state — no tabs with nothing behind them.
+                if store.projectURL != nil {
+                    Picker("Sidebar", selection: $tab) {
+                        ForEach(MainTab.allCases.filter { $0 != .prs || !store.isShadowProject }) { Text($0.title).tag($0) }   // §59: no PRs
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .overlay { ChangesTabBadge(tab: tab) }   // wave1 mac-session (daily-03)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .accessibilityIdentifier("Sidebar tab")
+                    Divider()
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .overlay { ChangesTabBadge(tab: tab) }   // wave1 mac-session (daily-03)
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .accessibilityIdentifier("Sidebar tab")
-                Divider()
-                switch tab {
+                switch shownTab {
                 case .changes: sidebar
                 case .history:
                     if store.projectURL == nil { noProjectSidebar } else { ReviewHistoryList() }
@@ -194,7 +200,7 @@ struct MainWindow: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { sidebarWidth = $0 + 1 } }
             .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 420)
         } detail: {
-            switch tab {
+            switch shownTab {
             case .changes, .history, .search:
                 if store.projectURL == nil {
                     VStack(spacing: 0) {
@@ -548,7 +554,7 @@ struct MainWindow: View {
                 }
                 if overlay && !diffCollapsed {
                     reviewDrawer
-                        .padding(.top, model.terminalHeaderHeight)
+                        .padding(.top, model.terminalHeaderHeight + model.terminalRowsHeight)
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { terminalAreaWidth = $0 }
@@ -871,10 +877,12 @@ struct MainWindow: View {
         return parts.joined(separator: " · ")
     }
 
+    /// Sweep 1.1: nothing of its own while the start cards (and the recent projects) fill the window — a second "No project
+    /// open" beside them read as two empty states.
     private var noProjectSidebar: some View {
-        ContentUnavailableView("No project open", systemImage: "folder",
-                               description: Text("Open a folder (⌘O) to start a Claude session."))
-            .frame(maxHeight: .infinity)
+        Color.clear
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityHidden(true)
     }
 
     @ViewBuilder
@@ -1152,6 +1160,9 @@ struct MainWindow: View {
                     }
                 }
                 .disabled(branch.isCurrent || blocker != nil)
+                // A greyed row says why: it is the branch you are on, or what holds a switch (the same words as below).
+                .help(branch.isCurrent ? String(localized: "You are on this branch")
+                      : blocker.map(blockerReason) ?? String(localized: "Switch to \(branch.name)"))
                 .accessibilityIdentifier("Branch \(branch.name)")
             }
             if store.branches.isEmpty {
@@ -1162,7 +1173,8 @@ struct MainWindow: View {
                 .disabled(createBlocker != nil)
                 .help(createBlocker?.localizedDescription ?? String(localized: "Create a branch from HEAD and check it out — uncommitted changes come along"))
                 .accessibilityIdentifier("New Branch…")
-            Button("Refresh") { Task { await store.refreshBranches() } }
+            Button("Refresh Branches") { Task { await store.refreshBranches() } }
+                .help(String(localized: "Read the branch list again"))
                 .accessibilityIdentifier("Refresh branches")
             if let sync = store.gitSync {   // MARK: git-sync — §68
                 Divider()
@@ -1177,8 +1189,7 @@ struct MainWindow: View {
             if blocker != .dirtyWorktree, (store.otherChangeCounts?.total ?? 0) > 0 {
                 Button("Commit…") { model.showCommit = true }
                     .disabled(!store.canOpenCommitSheet)
-                    .help(store.canOpenCommitSheet ? String(localized: "Commit changed files — the review's and your own")
-                          : store.commitLockReason ?? EngineMessages.refusal(error: "nothing_to_commit"))
+                    .help(store.commitSheetBlocker ?? String(localized: "Commit changed files — the review's and your own"))
                     .accessibilityIdentifier("Commit from branch menu")
             }
             if let blocker {
@@ -1187,8 +1198,7 @@ struct MainWindow: View {
                 if blocker == .dirtyWorktree {   // §61: the way forward where the block is shown
                     Button("Commit…") { model.showCommit = true }
                         .disabled(!store.canOpenCommitSheet)
-                        .help(store.canOpenCommitSheet ? String(localized: "Commit the changes, then switch branches")
-                              : store.commitLockReason ?? EngineMessages.refusal(error: "nothing_to_commit"))
+                        .help(store.commitSheetBlocker ?? String(localized: "Commit the changes, then switch branches"))
                         .accessibilityIdentifier("Commit before switching branch")
                 }
             }
@@ -1291,6 +1301,17 @@ struct MainWindow: View {
                             .lineLimit(1)
                             .truncationMode(.tail)
                             .accessibilityIdentifier("Sync notice files")
+                    }
+                    if notice.offersCommit {
+                        // Sweep 4.1: the way out where the refusal says it — the commit sheet (with nothing in the review,
+                        // the sheet of the changes outside it, §68.8).
+                        let blocker = store.commitSheetBlocker
+                        Button("Commit…") { model.showCommit = true }
+                            .controlSize(.small)
+                            .disabled(blocker != nil)
+                            .help(blocker ?? String(localized: "Commit these changes, then pull again"))
+                            .accessibilityIdentifier("Commit from pull refusal")
+                            .padding(.top, 2)
                     }
                 }
                 .help(help)
@@ -1492,6 +1513,8 @@ private struct InspectorObservers: ViewModifier {
 
 private struct EmptyProjectView: View {
     @Environment(AppState.self) private var store
+    /// Sweep 1.4: more below the window's edge (the recent list cut mid-row at 900 × 460) — a fade says it scrolls.
+    @State private var moreBelow = false
 
     var body: some View {
         // §69: the cards and the recent projects are taller than a short window; they scroll there instead of laying the
@@ -1503,6 +1526,24 @@ private struct EmptyProjectView: View {
                     .frame(maxWidth: .infinity, minHeight: geometry.size.height)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .onScrollGeometryChange(for: Bool.self) { g in
+                g.contentOffset.y + g.containerSize.height < g.contentSize.height - 8
+            } action: { _, more in moreBelow = more }
+            .overlay(alignment: .bottom) {
+                if moreBelow {
+                    LinearGradient(colors: [Color(nsColor: .windowBackgroundColor).opacity(0), Color(nsColor: .windowBackgroundColor)],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(height: 44)
+                        .overlay(alignment: .bottom) {
+                            Image(systemName: "chevron.compact.down")
+                                .font(.title3)
+                                .foregroundStyle(.secondary)
+                                .padding(.bottom, 4)
+                        }
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
         }
     }
 

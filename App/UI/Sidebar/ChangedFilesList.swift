@@ -79,7 +79,7 @@ struct ChangedFilesList: View {
                 }
                 .listStyle(.sidebar)
             } else {
-                // §31–32: the mods files first ("설정·훅"), then Claude's changes, then the changes from outside the app.
+                // §31–32: the mods files first ("설정·hook"), then Claude's changes, then the changes from outside the app.
                 // MARK: wave4b w4b-agents — agents-13: who changed each file; the filter with two or more authors.
                 let authors = authorsCache.authors(store, files: store.changedFiles.map { ($0.path, $0.toolUseIds) })
                 let offered = AgentGlance.authorFilters(store.changedFiles.map { authors[$0.path] ?? [] })
@@ -202,7 +202,7 @@ struct ChangedFilesList: View {
                     .controlSize(.small)
                     .disabled(!store.canOpenCommitSheet)
                     // A blocked action is never only greyed out (§37.1 and a turn, its collection, a revert).
-                    .help(store.commitLockReason ?? (accepted > 0 ? String(localized: "Commit the accepted files (⌘⇧K)")
+                    .help(store.commitSheetBlocker ?? (accepted > 0 ? String(localized: "Commit the accepted files (⌘⇧K)")
                         : String(localized: "Commit — the files you tick are marked reviewed as they are committed (⌘⇧K)")))
                     .accessibilityLabel("Commit accepted")
                     .accessibilityIdentifier("Commit accepted")
@@ -313,7 +313,9 @@ struct ChangedFilesList: View {
                     .progressViewStyle(.linear)
                     .tint(viewed == total ? .green : .accentColor)
                     .controlSize(.small)
-                Text("\(viewed)/\(total) viewed · \(pending) pending")
+                // Sweep 3.7: "3개 중 1개 확인 · 결정 2개" — the words both platforms use (decided: accepted or rejected so far).
+                let decided = store.changedFiles.count - pending
+                Text("\(viewed)/\(total) viewed · \(decided) decided")
                     .font(.caption.weight(.medium).monospacedDigit())
                     .foregroundStyle(viewed == total ? Color.green : Color.secondary)
                     .lineLimit(1)
@@ -431,7 +433,7 @@ struct ChangedFilesList: View {
                         riskChip(.viaBash)
                     } else {
                         ForEach(file.tools, id: \.self) { tool in
-                            Text(tool)
+                            Text(verbatim: ReviewSpeech.toolTag(tool))
                                 .font(.caption2.weight(.medium))
                                 .padding(.horizontal, 5).padding(.vertical, 1)
                                 .background(Color.accentColor.wash(colorScheme, light: 0.15, dark: 0.25), in: Capsule())
@@ -544,7 +546,7 @@ struct ChangedFilesList: View {
         .accessibilityIdentifier("Accepted group")
     }
 
-    /// "설정·훅 (Claude 동작 변경) N" / "Claude 변경 N" / "앱 밖 변경 M"; the first group carries the order picker.
+    /// "설정·hook (Claude 동작 변경) N" / "Claude 변경 N" / "앱 밖 변경 M"; the first group carries the order picker.
     private func sectionHeader(_ section: ChangedFileSection) -> some View {
         HStack(spacing: 4) {
             if section.folder != nil {   // MARK: wave4b w4b-bigturn — §39.1: a bulk list's folder opens / folds

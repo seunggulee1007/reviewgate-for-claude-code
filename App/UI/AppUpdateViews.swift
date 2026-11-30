@@ -357,7 +357,8 @@ final class AppUpdateController {
         switch install {
         case nil: return AppUpdateText.available(version)
         case .failed: return AppUpdateText.installFailedTitle(version)
-        case .step, .waitingForClaude, .restarting: return AppUpdateText.installingTitle(version)
+        case .waitingForClaude: return AppUpdateText.readyWaitingTitle   // sweep 6.7: nothing installs while it waits
+        case .step, .restarting: return AppUpdateText.installingTitle(version)
         }
     }
 
@@ -366,7 +367,9 @@ final class AppUpdateController {
     func detail(_ release: AppRelease) -> String {
         let version = release.version.description
         switch install {
-        case nil: return AppUpdateText.youHave(currentVersion)
+        case nil:
+            // Sweep 6.1: a release this app cannot install says why here, not only in Install's tooltip.
+            return release.isInstallable ? AppUpdateText.youHave(currentVersion) : AppUpdateText.notInstallableDetail
         case .step(let step):
             // polish P5-sheets-47: how much has come ("12.4 / 48.0 MB").
             guard step == .downloading, let bytes = receivedBytes else { return AppUpdateText.step(step, version: version) }
@@ -435,13 +438,20 @@ enum AppUpdateAlerts {
         switch outcome {
         case .available(let release):
             alert.messageText = AppUpdateText.available(release.version.description)
-            alert.informativeText = AppUpdateText.youHave(controller.currentVersion)
+            // Sweep 6.5: an Install that is off says why in the alert itself (an alert's button has no tooltip).
+            alert.informativeText = release.isInstallable ? AppUpdateText.youHave(controller.currentVersion)
+                : AppUpdateText.notInstallableDetail
             alert.accessoryView = notesView(release.notes)
             alert.addButton(withTitle: AppUpdateText.installButton)
             alert.addButton(withTitle: String(localized: "Later"))
+            alert.addButton(withTitle: AppUpdateText.downloadPageButton)   // sweep 6.6: the same set as the banner
             if !release.isInstallable { alert.buttons.first?.isEnabled = false }
             NSApp.activate(ignoringOtherApps: true)
-            if alert.runModal() == .alertFirstButtonReturn { controller.startInstall() }
+            switch alert.runModal() {
+            case .alertFirstButtonReturn: controller.startInstall()
+            case .alertThirdButtonReturn: NSWorkspace.shared.open(AppUpdateText.downloadPage(release))
+            default: break
+            }
         case let .upToDate(current, latest):
             alert.messageText = AppUpdateText.upToDateTitle
             alert.informativeText = AppUpdateText.upToDate(current: current, latest: latest)
@@ -560,6 +570,13 @@ struct AppUpdateBannerView: View {
                     .controlSize(.small)
                     .help("Looks the release up again and installs it")
                     .accessibilityIdentifier("Retry update")
+                // Sweep 6.2: a failed install always offers the release page, to install by hand.
+                Button(AppUpdateText.downloadPageButton) {
+                    NSWorkspace.shared.open(updater.relaunchRelease.map(AppUpdateText.downloadPage) ?? AppUpdateSource.releasesPage)
+                }
+                .controlSize(.small)
+                .help(String(localized: "Open the release page in the browser to download the DMG and install it by hand"))
+                .accessibilityIdentifier("Update result download page")
             } else if let installed = updater.relaunchRelease {
                 Button(AppUpdateText.whatsNewButton) { showingInstalledNotes = true }
                     .controlSize(.small)
@@ -599,6 +616,7 @@ struct AppUpdateBannerView: View {
     private func buttons(_ release: AppRelease) -> some View {
         switch updater.install {
         case nil, .failed:
+            // Sweep 6.6: the set both platforms show — Install (or Try Again), Download Page, What's New, Later.
             Button(failure == nil ? AppUpdateText.installButton : String(localized: "Try Again")) { updater.startInstall() }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
@@ -607,19 +625,19 @@ struct AppUpdateBannerView: View {
                       ? String(localized: "Downloads the release with gh, checks its checksum and signature, then quits ReviewGate and opens the new version")
                       : AppUpdateText.refusal(.notInstallable))
                 .accessibilityIdentifier("Install update")
-            Button(AppUpdateText.whatsNewButton) { showingNotes = true }
+            // Sweep 6.1 / 6.2: never a dead end — the release page to install by hand, also after a failure.
+            Button(AppUpdateText.downloadPageButton) { NSWorkspace.shared.open(AppUpdateText.downloadPage(release)) }
                 .controlSize(.small)
-                .accessibilityIdentifier("Update notes")
-            Button { updater.dismiss() } label: { Image(systemName: "xmark") }
-                .buttonStyle(IconButtonStyle(padding: 2))
+                .help(String(localized: "Open the release page in the browser to download the DMG and install it by hand"))
+                .accessibilityIdentifier("Update download page")
+            whatsNewButton(release).accessibilityIdentifier("Update notes")
+            Button("Later") { updater.dismiss() }
                 .controlSize(.small)
                 // MARK: polish p-lifecycle (P1-chrome-18): when it shows again — the next version (`dismiss` keeps this one quiet).
                 .help("Hide this version — the next one is announced again")
-                .accessibilityLabel("Hide this version — the next one is announced again")
                 .accessibilityIdentifier("Dismiss update banner")
         case .waitingForClaude:
-            Button(AppUpdateText.whatsNewButton) { showingNotes = true }
-                .controlSize(.small)
+            whatsNewButton(release)
             Button(UpdateWait.restartNowButton) { updater.restartNow(in: NSApp.keyWindow) }
                 .controlSize(.small)
                 .help(UpdateWait.restartNowMessage)
@@ -629,17 +647,22 @@ struct AppUpdateBannerView: View {
                 .help("Stops the update — the download is removed")
                 .accessibilityIdentifier("Cancel update")
         case .step:
-            Button(AppUpdateText.whatsNewButton) { showingNotes = true }
-                .controlSize(.small)
+            whatsNewButton(release)
             // P5-sheets-47: the download and the checks can be stopped too.
             Button("Cancel") { updater.cancelInstall() }
                 .controlSize(.small)
                 .help("Stops the update — the download is removed")
                 .accessibilityIdentifier("Cancel update")
         case .restarting:
-            Button(AppUpdateText.whatsNewButton) { showingNotes = true }
-                .controlSize(.small)
+            whatsNewButton(release)
         }
+    }
+
+    /// [What's New] with what it shows (sweep 6.6: the Mac's had no tooltip).
+    private func whatsNewButton(_ release: AppRelease) -> some View {
+        Button(AppUpdateText.whatsNewButton) { showingNotes = true }
+            .controlSize(.small)
+            .help(String(localized: "The release notes of ReviewGate \(release.version.description)"))
     }
 
     /// The windows the restart waits for — one: a link ("acme-api: Claude가 작업 중이에요"); more: a menu of them. A click
@@ -782,6 +805,9 @@ struct UpdateSettingsSection: View {
             HStack(spacing: 8) {
                 Button("Check Now") { updater.checkNow() }
                     .disabled(updater.checking || updater.isInstalling)
+                    .help(updater.checking ? AppUpdateText.checking
+                          : updater.isInstalling ? String(localized: "An update is being installed — the banner shows its progress")
+                          : String(localized: "Ask GitHub for the latest release now"))
                     .accessibilityIdentifier("Check for updates now")
                 if updater.checking {
                     ProgressView().controlSize(.small)
