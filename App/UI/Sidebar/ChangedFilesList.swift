@@ -79,7 +79,7 @@ struct ChangedFilesList: View {
                 }
                 .listStyle(.sidebar)
             } else {
-                // §31–32: the mods files first ("설정·훅"), then Claude's changes, then the changes from outside the app.
+                // §31–32: the mods files first ("설정·hook"), then Claude's changes, then the changes from outside the app.
                 // MARK: wave4b w4b-agents — agents-13: who changed each file; the filter with two or more authors.
                 let authors = authorsCache.authors(store, files: store.changedFiles.map { ($0.path, $0.toolUseIds) })
                 let offered = AgentGlance.authorFilters(store.changedFiles.map { authors[$0.path] ?? [] })
@@ -546,7 +546,7 @@ struct ChangedFilesList: View {
         .accessibilityIdentifier("Accepted group")
     }
 
-    /// "설정·훅 (Claude 동작 변경) N" / "Claude 변경 N" / "앱 밖 변경 M"; the first group carries the order picker.
+    /// "설정·hook (Claude 동작 변경) N" / "Claude 변경 N" / "앱 밖 변경 M"; the first group carries the order picker.
     private func sectionHeader(_ section: ChangedFileSection) -> some View {
         HStack(spacing: 4) {
             if section.folder != nil {   // MARK: wave4b w4b-bigturn — §39.1: a bulk list's folder opens / folds

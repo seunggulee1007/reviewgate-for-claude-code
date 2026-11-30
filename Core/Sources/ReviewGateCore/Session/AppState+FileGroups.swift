@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: wave4b w4b-files
 // docs/PROTOCOL.md §40.2 (comp-14): the review list's "묶기" — kept per project in UserDefaults (the list's `@AppStorage`
-// reads the same key), applied inside each group (설정·훅 / Claude / 앱 밖), and followed by ⌘] / ⌘[ and the move after a
+// reads the same key), applied inside each group (설정·hook / Claude / 앱 밖), and followed by ⌘] / ⌘[ and the move after a
 // verdict (`displayOrderedFiles`). A bulk change (§39.1) folds by folder instead.
 
 public extension AppState {
@@ -62,7 +62,7 @@ public extension AppState {
 }
 
 extension ChangedFileSection {
-    /// The group's name without its count ("설정·훅", "앱 밖 변경").
+    /// The group's name without its count ("설정·hook", "앱 밖 변경").
     var kindName: String {
         switch kind {
         case .mods: String(localized: "Settings & hooks", bundle: .module)

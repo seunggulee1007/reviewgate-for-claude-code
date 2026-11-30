@@ -860,7 +860,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "훅 %lld개"
+            "value": "hook %lld개"
           }
         }
       }
@@ -1516,7 +1516,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "훅 1개"
+            "value": "hook 1개"
           }
         }
       }
@@ -1820,7 +1820,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "훅이 실패했어요"
+            "value": "hook이 실패했어요"
           }
         }
       }
@@ -1836,7 +1836,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "훅 실패: %@"
+            "value": "hook 실패: %@"
           }
         }
       }
@@ -1852,7 +1852,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "훅이 이 턴을 멈췄어요"
+            "value": "hook이 이 턴을 멈췄어요"
           }
         }
       }
@@ -1948,7 +1948,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "플러그인의 훅과 MCP 서버는 내 권한으로 실행돼요 — 믿을 수 있는 것만 설치해요. Claude Code가 받아서 고른 범위에 켜요."
+            "value": "플러그인의 hook과 MCP 서버는 내 권한으로 실행돼요 — 믿을 수 있는 것만 설치해요. Claude Code가 받아서 고른 범위에 켜요."
           }
         }
       }
@@ -2540,7 +2540,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "터미널의 All events처럼 훅이 없는 이벤트도 보여줘요"
+            "value": "터미널의 All events처럼 hook이 없는 이벤트도 보여줘요"
           }
         }
       }
@@ -3820,7 +3820,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "훅이 막음: %@"
+            "value": "hook이 막음: %@"
           }
         }
       }
@@ -3836,7 +3836,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "훅이 막음: %1$@ — %2$@"
+            "value": "hook이 막음: %1$@ — %2$@"
           }
         }
       }
@@ -5138,7 +5138,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude Code 설정 파일(%@)을 바꿔요 — 훅·권한·MCP 설정이 바뀌며, settings.local.json 은 리뷰에 남지 않아 되돌릴 수 없어요"
+            "value": "Claude Code 설정 파일(%@)을 바꿔요 — hook·권한·MCP 설정이 바뀌며, settings.local.json 은 리뷰에 남지 않아 되돌릴 수 없어요"
           }
         }
       }
@@ -5154,7 +5154,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude Code 설정 파일을 바꿔요 — 훅·권한·MCP 설정이 바뀌며, settings.local.json 은 리뷰에 남지 않아 되돌릴 수 없어요"
+            "value": "Claude Code 설정 파일을 바꿔요 — hook·권한·MCP 설정이 바뀌며, settings.local.json 은 리뷰에 남지 않아 되돌릴 수 없어요"
           }
         }
       }
@@ -5554,7 +5554,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude Code가 훅을 실행하는 중: %@"
+            "value": "Claude Code가 hook을 실행하는 중: %@"
           }
         }
       }
@@ -5602,7 +5602,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude Code 자체 설정(.claude, .mcp.json, CLAUDE.md)이에요 — 훅과 설정은 다음 프롬프트부터 모든 세션에 적용돼요"
+            "value": "Claude Code 자체 설정(.claude, .mcp.json, CLAUDE.md)이에요 — hook과 설정은 다음 프롬프트부터 모든 세션에 적용돼요"
           }
         }
       }
@@ -5714,7 +5714,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude가 제때 시작하지 않아 플러그인과 훅 없이 다시 시작했어요"
+            "value": "Claude가 제때 시작하지 않아 플러그인과 hook 없이 다시 시작했어요"
           }
         }
       }
@@ -9186,7 +9186,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "훅"
+            "value": "Hook"
           }
         }
       }
@@ -9202,7 +9202,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "스킬이나 서브에이전트가 실행 중에 추가하는 훅은 설정 파일에 없어서 목록에 나오지 않아요."
+            "value": "스킬이나 서브에이전트가 실행 중에 추가하는 hook은 설정 파일에 없어서 목록에 나오지 않아요."
           }
         }
       }
@@ -9618,7 +9618,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "훅 없음"
+            "value": "hook 없음"
           }
         }
       }
@@ -9634,7 +9634,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 채팅이 불러오는 설정에 훅이 없어요"
+            "value": "이 채팅이 불러오는 설정에 hook이 없어요"
           }
         }
       }
@@ -10194,7 +10194,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "터미널의 /hooks처럼 보기만 해요. 훅을 바꾸려면 그 훅이 정의된 파일을 고쳐요."
+            "value": "터미널의 /hooks처럼 보기만 해요. hook을 바꾸려면 그 hook이 정의된 파일을 고쳐요."
           }
         }
       }
@@ -10290,7 +10290,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다시 불러옴: 플러그인 %lld개 · 스킬 %lld개 · 에이전트 %lld개 · 훅 %lld개 · 플러그인 MCP 서버 %lld개"
+            "value": "다시 불러옴: 플러그인 %lld개 · 스킬 %lld개 · 에이전트 %lld개 · hook %lld개 · 플러그인 MCP 서버 %lld개"
           }
         }
       }
@@ -10834,7 +10834,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "실행되는 훅 보기 — 이벤트, matcher, 정의된 곳"
+            "value": "실행되는 hook 보기 — 이벤트, matcher, 정의된 곳"
           }
         }
       }
@@ -13058,7 +13058,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "훅 — 다음 프롬프트부터 자동 실행"
+            "value": "hook — 다음 프롬프트부터 자동 실행"
           }
         }
       }
@@ -17966,7 +17966,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "설정·훅"
+            "value": "설정·hook"
           }
         }
       }
@@ -17982,7 +17982,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "설정·훅 (Claude 동작 변경) %lld"
+            "value": "설정·hook (Claude 동작 변경) %lld"
           }
         }
       }
@@ -22510,7 +22510,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "ReviewGate에서 내 훅을 꺼 두었어요(설정 › 확장) — 목록에는 있지만 실행되지 않아요. ReviewGate의 안전 훅은 계속 실행돼요."
+            "value": "ReviewGate에서 내 hook을 꺼 두었어요(설정 › 확장) — 목록에는 있지만 실행되지 않아요. ReviewGate의 안전 hook은 계속 실행돼요."
           }
         }
       }
@@ -22574,7 +22574,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "훅"
+            "value": "hook"
           }
         }
       }
@@ -22990,7 +22990,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "훅"
+            "value": "hook"
           }
         }
       }
@@ -23502,7 +23502,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "조직 정책이 관리 훅만 허용해요 — 나머지는 실행되지 않아요."
+            "value": "조직 정책이 관리 hook만 허용해요 — 나머지는 실행되지 않아요."
           }
         }
       }
@@ -23534,7 +23534,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "조직 정책이 모든 훅을 껐어요."
+            "value": "조직 정책이 모든 hook을 껐어요."
           }
         }
       }
