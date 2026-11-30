@@ -164,10 +164,11 @@ private struct SettingsSearchRow: View {
     var body: some View {
         Button(action: open) {
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    Text(LocalizedStringKey(entry.title)).lineLimit(2).foregroundStyle(.primary)
-                    AppliesBadge(entry.applies)
-                }
+                // Sweep 5.5: the badge on a line of its own under the title — beside it, it squeezed the title into
+                // "Bas / h…" in the narrow results column.
+                Text(LocalizedStringKey(entry.title)).lineLimit(2).foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                AppliesBadge(entry.applies)
                 // The section, unless it only repeats the title or the pane the result is listed under.
                 if entry.section != entry.title && entry.section != entry.pane.title {
                     Text(LocalizedStringKey(entry.section))

@@ -8859,7 +8859,8 @@ with a restart button on the Extensions tab only (lane b-settings).
   (what the engine reads when a Claude session starts: Bash auto-allow, loading user settings, the system prompt,
   background work, subagents in the turn, the tool-call limit, isolated worktree agents, the claude path / pinned CLI,
   plugins and hooks), **새 창부터** (the node path: a window's engine process starts with it) and **새 프로젝트부터**
-  (the starting mode, §39.5). The paragraphs no longer say it: "Takes effect on the next Open Project" was not what
+  (the starting mode, §39.5) — in a search result on a line of its own under the title (sweep 5.5: beside it the Mac's
+  narrow results column squeezed the title to "Bas / h…"). The paragraphs no longer say it: "Takes effect on the next Open Project" was not what
   happened — the open window's engine already had the new value and read it at its next session start; a new window was
   the only way the Mac's Bash / user-settings / prompt changes reached an engine, since they went out with `hello` only.
   The Mac now pushes them (`AppState.pushSessionStartSettings`: `autoAllowTools`, `loadUserSettings`, the rendered
