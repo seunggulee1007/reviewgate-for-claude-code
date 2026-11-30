@@ -1290,6 +1290,17 @@ struct MainWindow: View {
                             .truncationMode(.tail)
                             .accessibilityIdentifier("Sync notice files")
                     }
+                    if notice.offersCommit {
+                        // Sweep 4.1: the way out where the refusal says it — the commit sheet (with nothing in the review,
+                        // the sheet of the changes outside it, §68.8).
+                        let blocker = store.commitSheetBlocker
+                        Button("Commit…") { model.showCommit = true }
+                            .controlSize(.small)
+                            .disabled(blocker != nil)
+                            .help(blocker ?? String(localized: "Commit these changes, then pull again"))
+                            .accessibilityIdentifier("Commit from pull refusal")
+                            .padding(.top, 2)
+                    }
                 }
                 .help(help)
                 Spacer(minLength: 4)

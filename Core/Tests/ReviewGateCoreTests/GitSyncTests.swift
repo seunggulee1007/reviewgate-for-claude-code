@@ -135,6 +135,7 @@ import Testing
         // The first file is named in the sentence, every one on a line of its own — never a name wrapped mid-way.
         #expect(store.gitSyncNotice?.text == "Didn't pull: it would overwrite uncommitted changes in a.\u{2060}ts. Nothing changed.")
         #expect(store.gitSyncNotice?.listsPaths == true)
+        #expect(store.gitSyncNotice?.offersCommit == true)   // sweep 4.1: "Commit…" on the refusal itself
         #expect(store.gitSyncNotice?.pathsLine == "a.ts")
         #expect(GitSyncNotice.refusal(code: "pull_failed", text: "Pull failed: x", paths: []) == GitSyncNotice(kind: .error, text: "Pull failed: x"))
         #expect(GitSyncNotice(kind: .success, text: "Pulled", paths: ["x.ts"]).listsPaths == false)   // a pull's files: tooltip only

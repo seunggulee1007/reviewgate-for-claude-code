@@ -5921,6 +5921,22 @@
         }
       }
     },
+    "Commit these changes, then pull again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit these changes, then pull again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 변경을 커밋한 다음 다시 pull해 주세요"
+          }
+        }
+      }
+    },
     "Commits the ticked files on %@ as they are — they are not reviewed and nothing is marked accepted.": {
       "localizations": {
         "en": {

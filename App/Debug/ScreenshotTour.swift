@@ -1429,7 +1429,8 @@ private final class Tour {
         let refused = EngineMessages.refusal(code: "pull_would_overwrite", error: "pull_would_overwrite:" + overwrite.prefix(5).joined(separator: ", "),
                                              paths: overwrite)
         store.debugShowGitSync(branches: branches(ahead: 0, behind: 3), sync: sync, remoteURL: remote,
-                               notice: .refusal(code: "pull_would_overwrite", text: refused, paths: overwrite))   // as AppState.pull
+                               notice: .refusal(code: "pull_would_overwrite", text: refused, paths: overwrite),   // as AppState.pull
+                               otherChanges: OtherChangeCounts(tracked: overwrite.count))   // the files it would overwrite: "Commit…" on (sweep 4.1)
         menuLog("behind")
         try await shoot("branch-refused")
         try headerCrop("branch-refused")

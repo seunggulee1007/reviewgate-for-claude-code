@@ -30,6 +30,9 @@ public struct GitSyncNotice: Equatable, Sendable {
     /// The files go on a line of their own under the text (a refusal naming them), not only in the tooltip.
     public var listsPaths: Bool { kind == .error && !paths.isEmpty }
 
+    /// A pull refused over uncommitted files offers the way out where it is said: "Commit…" on the notice (sweep 4.1).
+    public var offersCommit: Bool { listsPaths }
+
     /// That line: the names, one after another (one line, cut at its end; every name in the tooltip).
     public var pathsLine: String { paths.joined(separator: ", ") }
 }
