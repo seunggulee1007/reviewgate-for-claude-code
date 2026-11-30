@@ -738,6 +738,10 @@ struct DiffViewHeader: View {
     @State private var width: CGFloat = 0
     static let oneLineBelow: CGFloat = 480
     private var oneLine: Bool { width > 0 && width < Self.oneLineBelow }
+    /// Sweep 3.5: the one-line header keeps Reject's word beside Accept's from this width (a 440 pt drawer); narrower, the
+    /// file's path needs the room and Reject is its icon (the word in the tooltip).
+    static let rejectWordFrom: CGFloat = 380
+    private var rejectIconOnly: Bool { oneLine && width < Self.rejectWordFrom }
 
     var body: some View {
         // The file's unsent notes — what Request changes sends (wave2 mac-flow, §34.4: sent ones are "요청함" cards).
@@ -955,7 +959,8 @@ struct DiffViewHeader: View {
     }
 
     /// Reject / Accept (Undo Accept, the verdict) — in every width of the header.
-    /// `oneLine`: the one-line header — Reject and Undo Accept as icons (their words in the tooltip), Accept keeps its word.
+    /// `oneLine`: the one-line header — Undo Accept as an icon, Reject too under `rejectWordFrom` (their words in the
+    /// tooltip), Accept keeps its word.
     @ViewBuilder
     private func verdictControls(measuring: Bool, oneLine: Bool = false) -> some View {
         switch file.state {
@@ -963,7 +968,7 @@ struct DiffViewHeader: View {
             // wave2 mac-flow (§34.2): while a turn runs accept still applies; reject waits and says why.
             // polish P2-review-23 (r2-review-flow): Edit › Undo (⌘Z) takes the accept / the reject back.
             Button("Reject", systemImage: "arrow.uturn.backward") { ReviewUndo.reject(file, store: store) }
-                .labelStyle(IconOnlyIf(on: oneLine))
+                .labelStyle(IconOnlyIf(on: oneLine && rejectIconOnly))
                 .controlSize(.regular)
                 .fixedSize()
                 .disabled(store.isRejectLocked || file.uncaptured)

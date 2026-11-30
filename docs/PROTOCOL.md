@@ -9469,8 +9469,9 @@ chat's id);
     ⌘⇧D, the last file accepted) gives it back to the terminal, and so does the window widening into side by side under it.
     VoiceOver: "터미널 위 리뷰 패널", with the hint "↑ / ↓로 변경을 오가고, ⌘↩로 파일을 수락하고, Esc나 ⌘⇧D로 닫아요".
   - *The header in the panel.* Under 480 pt (the drawer, a narrow side-by-side panel; a laptop window's diff pane beside a
-    chat too) the diff header is one line: the file's status and path (cut in the middle), +n −m, "⋯", Reject as an icon
-    (its word in the tooltip and for VoiceOver) and Accept, prominent, with its word. "⋯" holds the rest — the range
+    chat too) the diff header is one line: the file's status and path (cut in the middle), +n −m, "⋯", Reject — with its
+    word from 380 pt (a 440 pt drawer: "↶ 거절" beside "✓ 수락", sweep 3.5), an icon below that (its word in the tooltip
+    and for VoiceOver) — and Accept, prominent, with its word. "⋯" holds the rest — the range
     (전체 / 이번 턴 / 요청 이후 / 수락 이후, when the file has more than one), Add note, the view switches, Find, Full file and
     Open in Editor; the range's hints stay under the line, and a file's badges (notes, partial revert, whitespace only,
     changed after accept) take a second line only when it has one. Wider, the header keeps its rows (the same `DiffViewHeader`,
