@@ -2572,7 +2572,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "디렉터리 추가…"
+            "value": "폴더 추가…"
           }
         }
       }
@@ -2620,7 +2620,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "추가한 디렉터리"
+            "value": "추가한 폴더"
           }
         }
       }
@@ -5628,7 +5628,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude가 일할 디렉터리를 하나 더 골라요 (/add-dir)"
+            "value": "Claude가 일할 폴더를 하나 더 골라요 (/add-dir)"
           }
         }
       }
@@ -7916,7 +7916,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "디렉터리 빼기"
+            "value": "폴더 빼기"
           }
         }
       }
@@ -7932,7 +7932,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 디렉터리를 빼요 — 다음 메시지부터 Claude가 여기서 일하지 않아요"
+            "value": "이 폴더를 빼요 — 다음 메시지부터 Claude가 여기서 일하지 않아요"
           }
         }
       }

@@ -3,11 +3,11 @@ import AppKit
 import ReviewGateCore
 
 // MARK: §67.1 — docs/PROTOCOL.md §67.3: `/add-dir` in a classic chat. `/add-dir <path>` (or the folder picker for `/add-dir`
-// alone) adds a directory Claude may work in from the next message on; the chip "디렉터리 N" in the composer's chip row lists
-// them with × and "디렉터리 추가…". Edits there always ask (the review does not show them); the directories change only
+// alone) adds a directory Claude may work in from the next message on; the chip "폴더 N" in the composer's chip row lists
+// them with × and "폴더 추가…". Edits there always ask (the review does not show them); the directories change only
 // between turns, so × and 추가 wait while work runs.
 
-/// The folder picker of `/add-dir` alone and the chip's "디렉터리 추가…".
+/// The folder picker of `/add-dir` alone and the chip's "폴더 추가…".
 @MainActor
 enum AddDirPicker {
     static func choose() -> URL? {
@@ -35,7 +35,7 @@ extension ComposerModel {
         }
     }
 
-    /// `/add-dir` alone and "디렉터리 추가…": the folder picker, then `add_dir` (Cancel: nothing).
+    /// `/add-dir` alone and "폴더 추가…": the folder picker, then `add_dir` (Cancel: nothing).
     func pickAddDir(store: AppState) {
         guard let url = AddDirPicker.choose() else { return }
         addDir(url.path, typed: "", store: store)
@@ -43,7 +43,7 @@ extension ComposerModel {
     }
 }
 
-/// "디렉터리 N" in the composer's chip row (only with directories added).
+/// "폴더 N" in the composer's chip row (only with directories added).
 struct AddedDirsChip: View {
     @Environment(AppState.self) private var store
     let composer: ComposerModel
@@ -72,7 +72,7 @@ struct AddedDirsChip: View {
     }
 }
 
-/// The chip's list: each directory (home as ~, the full path in its tooltip) with ×, then "디렉터리 추가…". Not private: the
+/// The chip's list: each directory (home as ~, the full path in its tooltip) with ×, then "폴더 추가…". Not private: the
 /// screenshot tour shows it on its own (a popover is a window of its own, outside the window's capture).
 struct AddedDirsPopover: View {
     @Environment(AppState.self) private var store

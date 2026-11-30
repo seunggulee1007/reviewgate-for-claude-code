@@ -34,7 +34,7 @@ final class ComposerModel {
     var mcpIndex = 0
     /// A refused paste / drop / attachment, shown above the composer for a few seconds.
     var notice: String?
-    /// §67.1: a line that something worked ("디렉터리를 추가했어요 …"), shown like `notice` without its warning.
+    /// §67.1: a line that something worked ("폴더를 추가했어요 …"), shown like `notice` without its warning.
     var infoNotice: String?
     /// §56.5: a typed built-in to run (`ComposerSlashHooks`) and the card it shows over the box (`ComposerSlashSlot`).
     var slashRequest: SlashRequest?

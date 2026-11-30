@@ -11340,15 +11340,15 @@ type ShellResult = {
 ### 67.3 Clients (Mac and Windows, classic chats)
 
 - **`/add-dir <path>`** typed (one line, ↩) is the app's command, not sent to Claude: `add_dir {path}`; ok clears the box
-  and says "디렉터리를 추가했어요 — 다음 메시지부터 Claude가 여기서도 일해요"; a refusal keeps the draft and says why in the
+  and says "폴더를 추가했어요 — 다음 메시지부터 Claude가 여기서도 일해요"; a refusal keeps the draft and says why in the
   notice line (every `dir_*` code translated). **`/add-dir`** alone opens a folder picker, then the same. The palette lists
-  it under Built-in ("프로젝트 밖의 디렉터리에서도 Claude가 일하게 해요", hint `[path]`); it is no longer a terminal-only
+  it under Built-in ("프로젝트 밖의 폴더에서도 Claude가 일하게 해요", hint `[path]`); it is no longer a terminal-only
   name (§56.5).
-- **The chip.** With directories added, the composer's chip row shows "디렉터리 N" (folder icon); its popover lists each
-  (home as `~`, full path in the tooltip) with × (`remove_dir`) and "디렉터리 추가…" (the picker). Its tooltip says edits
+- **The chip.** With directories added, the composer's chip row shows "폴더 N" (folder icon; it said 디렉터리 while the rest of the app says 폴더 — sweep 2.15); its popover lists each
+  (home as `~`, full path in the tooltip) with × (`remove_dir`) and "폴더 추가…" (the picker). Its tooltip says edits
   there ask every time because the review does not show them. While work runs (`dir_busy` would refuse) × and 추가 are
   disabled with that reason as the tooltip, and the list says it too (a line over them, Mac).
-- **The card.** `reason.code: "added_directory"` reads "/add-dir로 추가한 디렉터리의 수정이에요 — 리뷰에 diff가 나오지 않아서
+- **The card.** `reason.code: "added_directory"` reads "/add-dir로 추가한 폴더의 수정이에요 — 리뷰에 diff가 나오지 않아서
   여기서 승인받아요".
 - **`!` shell mode.** A draft whose first character is `!` switches the box to shell mode, as Claude Code's bash mode: a
   "!" / "셸" badge at its start, the box's accent in the shell colour, and the key hint "↩ 셸 명령 실행 · 출력은 다음
@@ -11374,7 +11374,7 @@ type ShellResult = {
 - **Mac:** Core `Engine/AddDirShellProtocol.swift`, `Session/AddDirShell.swift` (`ShellMode`, `ShellEnd`, `AddDirText`,
   the store's `addDir` / `removeDir` / `runShell` / `cancelShell`), `SlashAppCommand.addDir`, `BlockedReason.shellRunning`
   (an unknown `blockedReason` now reads as nil instead of failing the state); App `ChatComposer.swift`,
-  `ComposerChips.swift` (the 디렉터리 chip), `ComposerSlashCommands.swift`, the transcript's shell rows. Tests:
+  `ComposerChips.swift` (the 폴더 chip), `ComposerSlashCommands.swift`, the transcript's shell rows. Tests:
   `AddDirShellTests`, `SlashAppCommandsTests`.
 - **Windows:** `addedDirs.ts`, `shellMode.ts`, `slashAppCommands.ts` (`addDir`), `slashAppRun.ts`, the store (state,
   `shell_output` / `shell_result`, refusal words, the gate's `shell_running`), `components/chat/Composer.tsx`,

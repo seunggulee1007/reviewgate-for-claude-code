@@ -1339,7 +1339,7 @@ private final class Tour {
         return format.string(from: Date().addingTimeInterval(-seconds))
     }
 
-    /// §67.1 the "디렉터리 N" chip and its list (idle, and while Claude works: × and 추가 off with the reason); §67.2 the box
+    /// §67.1 the "폴더 N" chip and its list (idle, and while Claude works: × and 추가 off with the reason); §67.2 the box
     /// in shell mode (a command, a bare "!"), the live row while it runs, and the finished rows with the caption over the box.
     private func addDirShellShots(_ window: NSWindow, shoot: (String) async throws -> Void) async throws {
         let root = store.projectURL?.path ?? "/Users/Shared/acme-shop"

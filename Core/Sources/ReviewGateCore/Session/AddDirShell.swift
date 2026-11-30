@@ -148,7 +148,7 @@ public enum AddDirText {
 
     public static let argumentHint = "[path]"
 
-    /// "디렉터리 N".
+    /// "폴더 N".
     public static func chip(_ count: Int) -> String { String(localized: "Directories \(count)", bundle: .module) }
 
     /// The chip's tooltip.
@@ -207,7 +207,7 @@ public extension AppState {
         return live.output
     }
 
-    /// §67.1: why the chip's × and "디렉터리 추가…" are off now (the engine would refuse `dir_busy`); nil: they work.
+    /// §67.1: why the chip's × and "폴더 추가…" are off now (the engine would refuse `dir_busy`); nil: they work.
     var addedDirsBlocker: String? {
         guard projectInfo != nil else { return EngineMessages.refusal(error: "no_project") }
         if isStarting || isRunning || isSnapshotting || isReverting || isExternalTurn {
