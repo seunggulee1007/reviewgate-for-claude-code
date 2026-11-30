@@ -210,7 +210,19 @@
 .queue-chip.editing { border-color: var(--accent); background: var(--bg); }
 .queue-chip.editing input { border: 0; outline: none; background: transparent; padding: 0 6px; min-width: 220px; font-size: 12px; }
 .split-send { position: relative; display: inline-flex; flex: none; margin-left: auto; }
-.split-send .split-main { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.split-send:not(.accept-split) .split-main { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+/* Flow sweep 2.3 / 3.3: Stop, Request changes, Accept & Send and Send keep together — on the tools' row when there is room,
+   else as one row of their own under it (never Send alone on a third row). Below ~420 px of chat, Accept & Send moves
+   into Send's menu (its chevron shows only there). */
+.composer .footer > .send-actions { display: inline-flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px 8px; margin-left: auto; max-width: 100%; }
+.composer .footer > .send-actions > * { flex: none; white-space: nowrap; }
+.send-actions .split-send { margin-left: 0; }
+.split-send.accept-split .split-chev { display: none; }
+@container chat (max-width: 420px) {
+  .composer .send-actions .accept-send-menu { display: none; }
+  .split-send.accept-split .split-chev { display: inline-block; }
+  .split-send.accept-split .split-main { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+}
 .split-send .split-chev { border-top-left-radius: 0; border-bottom-left-radius: 0; padding: 3px 8px; margin-left: 1px; font-size: 12px; line-height: 1.5; }
 .split-send .split-menu { top: auto; bottom: calc(100% + 6px); min-width: 250px; }
 .split-send .split-menu .item { white-space: normal; padding: 6px 10px; }
