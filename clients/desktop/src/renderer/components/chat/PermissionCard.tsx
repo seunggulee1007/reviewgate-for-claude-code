@@ -22,7 +22,7 @@ import { useStore } from "../../store";
 import { relativeToRoot } from "../../paths";
 import { toolUseIdForPermission } from "../../sideThreads";
 import { AskButton } from "../side/SideAsk";
-import { AgentTag, ALT, DecisionCaption, DENY_KEY, MOD, PeerTurnBadge, ReasonLine, useCardShortcuts, usePermissionCardState } from "./PermissionBits";
+import { AgentTag, DecisionCaption, DENY_KEY, ONCE_KEY, PeerTurnBadge, ReasonLine, SESSION_KEY, useCardShortcuts, usePermissionCardState } from "./PermissionBits";
 import { SendMessageCard } from "./SendMessageCard";
 import { isEnter } from "../../ime";
 import { callTitle } from "../../agentGlance"; // MARK: wave4b w4b-agents
@@ -60,7 +60,7 @@ function riskLabel(k: PermissionRisk): string {
 
 /** MARK: r1-git — §46: "Allow once" — on a card with a reason, why it is one call at a time (the session allow does nothing there). */
 function onceTitle(request: PermissionRequest, isTarget: boolean): string {
-  return onceOnlyHelp(request) ?? (isTarget ? t("Allow once ({0})", `${MOD}↩`) : t("Allow once"));
+  return onceOnlyHelp(request) ?? (isTarget ? t("Allow once ({0})", ONCE_KEY) : t("Allow once"));
 }
 
 function riskHelp(k: PermissionRisk): string {
@@ -368,11 +368,11 @@ function ToolPermissionCard({ request, decision }: { request: PermissionRequest;
             <button
               type="button"
               onClick={session}
-              title={t("Also auto-allow this tool with the same command prefix for the rest of the session") + (isTarget ? ` (${ALT}${MOD}↩)` : "")}
+              title={t("Also auto-allow this tool with the same command prefix for the rest of the session") + (isTarget ? ` (${SESSION_KEY})` : "")}
               data-testid="Allow for session"
             >
               {t("Allow for session")}
-              {isTarget && <kbd>{ALT}{MOD}↩</kbd>}
+              {isTarget && <kbd>{SESSION_KEY}</kbd>}
             </button>
           )}
           {follows && (
@@ -384,7 +384,7 @@ function ToolPermissionCard({ request, decision }: { request: PermissionRequest;
           {/* MARK: r1-git — §46: a card with a reason says why it is one call at a time */}
           <button type="button" className="primary" onClick={once} title={onceTitle(request, isTarget)} data-testid="Allow">
             {t("Allow once")}
-            {isTarget && <kbd>{MOD}↩</kbd>}
+            {isTarget && <kbd>{ONCE_KEY}</kbd>}
           </button>
         </div>
       )}

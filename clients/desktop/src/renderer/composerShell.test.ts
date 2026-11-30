@@ -58,7 +58,8 @@ describe("§67.3 the composer's ! shell mode and /add-dir chip", () => {
     expect(html).toContain("셸");
     expect(html).toContain("composer-input shell-mode");
     expect(html).toContain('aria-label="셸 명령"');
-    expect(html).toContain("Enter 셸 명령 실행 · 출력은 다음 메시지와 함께 Claude에게 가요");
+    expect(html).toContain("Enter로 실행 · 출력은 다음 메시지와 함께 가요"); // flow sweep 2.6
+    expect(html).toMatch(/data-testid="Shell badge">셸</); // one "!" on screen: the box's own
     expect(html).toMatch(/data-testid="Send"[^>]*>실행</);
   });
 
@@ -79,6 +80,15 @@ describe("§67.3 the composer's ! shell mode and /add-dir chip", () => {
   it("the caption over the box while results go with the next message", () => {
     expect(render("", { shellPending: 2 })).toContain("셸 결과 2개가 다음 메시지와 함께 Claude에게 가요");
     expect(render("", { shellPending: 0 })).not.toContain("Shell results pending");
+  });
+
+  it("flow sweep 2.3 / 3.3: the send actions sit in one group; Send's menu carries Accept & Send", () => {
+    const html = render("고쳐 주세요", {}, { pendingCount: 2, changesRequestedCount: 0, canRequestChangesWithText: true });
+    const group = html.slice(html.indexOf('data-testid="Composer send actions"'));
+    expect(group).toContain('data-testid="Accept and send menu"');
+    expect(group).toContain('class="split-send accept-split"');
+    expect(group).toMatch(/data-testid="Send"[^>]*>보내기</);
+    expect(html).not.toContain("<select"); // the next message's model is an icon menu now (1.11)
   });
 
   it("the chip row shows the chat's added directories", () => {

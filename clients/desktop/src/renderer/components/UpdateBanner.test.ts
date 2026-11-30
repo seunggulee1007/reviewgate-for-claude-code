@@ -130,7 +130,7 @@ describe("the update banner (§48 Windows)", () => {
     try {
       const available = amp(html({ release }));
       expect(available).toContain("ReviewGate 0.6.0 버전이 나왔어요");
-      expect(available).toContain(">설치하고 다시 시작<");
+      expect(available).toContain(">지금 설치하고 다시 시작<"); // flow sweep 6.x: the Mac's words
       expect(available).toContain(">다운로드 페이지<");
       expect(available).toContain("GitHub에서 설치 파일을 내려받아 체크섬을 확인한 뒤");
       // `why` comes from main, already in the app's language.
@@ -144,10 +144,29 @@ describe("the update banner (§48 Windows)", () => {
       expect(downloading).toContain("받는 중 12.4 / 115.3 MB");
       expect(downloading).toContain('aria-label="내려받기 진행률"');
       expect(amp(html({ install: { kind: "ready", version: "0.6.0" } }))).not.toContain("Ready —");
-      expect(amp(html({ notice: { kind: "failed", version: "0.6.0", why: "ReviewGate 0.5.17이(가) 그대로 설치되어 있어요." } }))).toContain("ReviewGate 0.6.0을(를) 설치하지 못했어요");
+      expect(amp(html({ notice: { kind: "failed", version: "0.6.0", why: "ReviewGate 0.5.17이(가) 그대로 설치되어 있어요." } }))).toContain("ReviewGate 0.6.0 설치에 실패했어요"); // flow sweep 6.4
     } finally {
       initI18n("en", "win32");
     }
+  });
+
+  it("flow sweep 6.3: two lines in every state — the title, then the detail or reason; nothing cut; the buttons apart on the right", () => {
+    const why = "The download does not match its checksum — nothing was installed.";
+    const states: Partial<UpdateStatus>[] = [
+      { release },
+      { release: { ...release, why: "The Windows installer is still being uploaded — ReviewGate checks again by itself.", pending: true } },
+      { install: { kind: "downloading", received: 12_400_000, total: 115_300_000, version: "0.6.0" } },
+      { install: { kind: "waiting", blockers: [{ id: 4, line: "acme-api: Claude is working" }], version: "0.6.0" } },
+      { install: { kind: "failed", why, version: "0.6.0" } },
+      { notice: { kind: "failed", version: "0.6.0", why: "ReviewGate 0.5.17 is still installed." } },
+    ];
+    for (const s of states) {
+      const h = amp(html(s));
+      expect(h).toMatch(/<strong class="update-title">[^<]+<\/strong><span class="update-detail">[^<]+<\/span>/);
+      expect(h).not.toContain("truncate");
+      expect(h).toContain('<span class="update-actions">');
+    }
+    expect(amp(html({ install: { kind: "failed", why, version: "0.6.0" } }))).toContain(`<span class="update-detail">${why}</span>`);
   });
 
   it("megabytes", () => {

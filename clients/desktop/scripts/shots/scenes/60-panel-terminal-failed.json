@@ -1,0 +1,39 @@
+{
+  "extends": "60-panel-terminal.json",
+  "name": "panel-terminal-failed",
+  "description": "Sweep (flows 5.1): the bottom panel's shell cannot start — the panel's words, the raw error under Details.",
+  "bridge": {
+    "pty.open": {
+      "ok": false,
+      "code": "spawn_failed",
+      "error": "CreatePseudoConsole failed (0x80070057): the parameter is incorrect"
+    }
+  },
+  "steps": [
+    {
+      "waitFor": "Composer input"
+    },
+    {
+      "menu": {
+        "type": "toggle_terminal_panel"
+      }
+    },
+    {
+      "waitFor": "Shell panel"
+    },
+    {
+      "click": "Panel tab terminal"
+    },
+    {
+      "waitFor": "Shell failure"
+    },
+    {
+      "click": {
+        "selector": ".panel-failure-detail summary"
+      }
+    },
+    {
+      "wait": 400
+    }
+  ]
+}

@@ -14,6 +14,8 @@ import { addRun, cancelConfirm, confirmRun, deleteRun, findAgain, listedConfigs,
 import { runTerminalOf, subscribeTerminals, terminalsVersion, terminalStatus } from "../../terminal/termHost";
 import { PointerMenu, type AgentMenuItem } from "../agents/AgentBits";
 import { TerminalView } from "./TerminalView";
+import { PanelFailure, PanelFailureLine } from "./PanelFailure"; // flow sweep 5.1
+import type { PanelStartFailure } from "../../terminalStrip";
 
 export function RunPanel() {
   const { selected, confirming, failed } = useRunPanel();
@@ -110,7 +112,7 @@ export function RunPanel() {
   );
 }
 
-function RunDetail(props: { config: RunConfig; confirming: RunConfig | null; failed: string | null; noPty: string | null; project: string }) {
+function RunDetail(props: { config: RunConfig; confirming: RunConfig | null; failed: PanelStartFailure | null; noPty: string | null; project: string }) {
   const { config } = props;
   const ptyId = runTerminalOf(config.id);
   const running = terminalStatus(ptyId).running;
@@ -125,11 +127,7 @@ function RunDetail(props: { config: RunConfig; confirming: RunConfig | null; fai
             {status.text}
           </span>
         )}
-        {props.failed && (
-          <span className="caption orange truncate" role="status" title={props.failed}>
-            {props.failed}
-          </span>
-        )}
+        {props.failed && (ptyId || props.confirming) && <PanelFailureLine failure={props.failed} testId="Run failed" />}
         <span className="grow" />
         <button type="button" className="plain small" disabled={runReason !== null} aria-label={t("Run")} title={runReason ?? t("Run {0} in the project folder", config.command)} onClick={() => runConfig(config)} data-testid="Run detail start">
           <Icon name="play" size={12} />
@@ -167,6 +165,7 @@ function RunDetail(props: { config: RunConfig; confirming: RunConfig | null; fai
         <TerminalView key={ptyId} ptyId={ptyId} label={config.name} testId="Run terminal" />
       ) : (
         <div className="run-idle" data-testid="Run idle">
+          {props.failed && <PanelFailure failure={props.failed} testId="Run failure" />}
           <code>{config.command}</code>
           <button type="button" disabled={props.noPty !== null} title={props.noPty ?? t("Run {0} in the project folder", config.command)} onClick={() => runConfig(config)}>
             <Icon name="play" size={11} /> {t("Run")}

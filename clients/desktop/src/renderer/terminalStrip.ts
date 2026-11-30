@@ -203,6 +203,21 @@ export function terminalOverlay(i: {
  * §57.1 / §57.17: why a terminal chat's Claude Code could not start (the engine's `terminal_spec` refusals and main's
  * PTY codes), in the user's words; null for a code it does not know (the caller shows the raw error).
  */
+/**
+ * Flow sweep 5.1: the bottom panel's shell (or Run command) did not start — in the panel's own words (a shell is not
+ * Claude Code), the raw error kept apart for a "Details" disclosure. `reply` null: the bridge gave no answer at all.
+ */
+export type PanelStartFailure = { message: string; detail: string | null };
+
+export function panelStartFailure(what: "shell" | "run", reply: { code?: string; error?: string } | null): PanelStartFailure {
+  const error = (reply?.error ?? "").trim();
+  const code = reply?.code ?? "";
+  const detail = reply === null ? t("The terminal host did not answer") : error || (code && code !== "spawn_failed" ? code : "") || null;
+  if (code === "no_project") return { message: t("Open a project first (⌘O)"), detail: null };
+  if (code === "pty_unavailable") return { message: t("Terminals are not available here"), detail };
+  return { message: what === "shell" ? t("Couldn't start the shell") : t("Couldn't start the command"), detail };
+}
+
 export function terminalStartRefusal(code: string, error = ""): string | null {
   switch (code) {
     case "pty_unavailable":

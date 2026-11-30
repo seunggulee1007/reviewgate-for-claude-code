@@ -4,6 +4,7 @@
   "state": {
     "gate": {
       "canSend": true,
+      "canRequestChangesWithText": true,
       "blockedReason": null
     }
   },

@@ -66,4 +66,22 @@ describe("§43.4 auto model words", () => {
     expect(sendExtras({ mentions: [], model: "claude-opus-5-5" })).toEqual({ model: "claude-opus-5-5" });
     expect(sendExtras({ model: "" })).toEqual({});
   });
+
+  it("flow sweep 1.11 / 3.3: the one-message model is an icon menu headed by what it changes; the pick's name once chosen", async () => {
+    await loadStore();
+    const { createElement } = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { NextMessageModelMenu } = await import("./components/chat/AutoModelBits");
+    const models: ModelOption[] = [{ value: "claude-opus-5-5", displayName: "Opus", description: "" } as ModelOption];
+    const none = renderToStaticMarkup(createElement(NextMessageModelMenu, { value: null, onChange: () => undefined, models, disabled: false }));
+    expect(none).not.toContain("<select");
+    expect(none).toContain('aria-label="이번 메시지 모델"');
+    expect(none).not.toContain("평소대로");
+    const picked = renderToStaticMarkup(createElement(NextMessageModelMenu, { value: "claude-opus-5-5", onChange: () => undefined, models, disabled: false }));
+    expect(picked).toContain(nextMessageLabel("claude-opus-5-5"));
+    expect(picked).toContain("next-model on");
+    const off = renderToStaticMarkup(createElement(NextMessageModelMenu, { value: null, onChange: () => undefined, models: [], disabled: false }));
+    expect(off).toMatch(/disabled=""/);
+    expect(off).toContain("세션이 아직 모델 목록을 알려주지 않았어요");
+  });
 });

@@ -66,6 +66,9 @@ export function effortLabel(e: EffortLevel | null): string {
   }
 }
 
+/** Flow sweep 2.11: the effort levels offered while the session has not listed its models. */
+const UNLISTED_EFFORT: readonly EffortLevel[] = ["low", "medium", "high"];
+
 export function ModelPicker({ anchor, onClose }: { anchor: HTMLElement | null; onClose: () => void }) {
   const session = useStore((s) => s.state.session);
   const hasProject = useStore((s) => s.state.project !== null);
@@ -87,7 +90,11 @@ export function ModelPicker({ anchor, onClose }: { anchor: HTMLElement | null; o
     setBusy(false);
     setNote(err ? { ok: false, text: err } : { ok: true, text: t("Applied — from the next request") });
   };
-  const levels = current?.supportsEffort ? (current.supportedEffortLevels ?? []) : [];
+  // Flow sweep 2.11: before the session lists its models (an older engine sends none) effort still shows — for the model the
+  // session runs, at the CLI's common levels — instead of a picker with nothing to set.
+  const unlisted = models.length === 0 ? (session.selectedModel ?? session.model ?? null) : null;
+  const effortModel = current?.value ?? unlisted;
+  const levels: EffortLevel[] = current ? (current.supportsEffort ? (current.supportedEffortLevels ?? []) : []) : unlisted ? [...UNLISTED_EFFORT] : [];
 
   return (
     <AnchoredPopover anchor={anchor} onClose={onClose} className="model-picker" testId="Model picker" width={360}>
@@ -124,7 +131,7 @@ export function ModelPicker({ anchor, onClose }: { anchor: HTMLElement | null; o
           );
         })}
       </div>
-      {current && levels.length > 0 && (
+      {effortModel && levels.length > 0 && (
         <div className="effort-row">
           <span className="caption bold">{t("Effort")}</span>
           <div className="effort-seg" role="radiogroup" aria-label={t("Effort")} data-testid="Effort control">
@@ -136,7 +143,8 @@ export function ModelPicker({ anchor, onClose }: { anchor: HTMLElement | null; o
                 aria-checked={effort === lv}
                 className={effort === lv ? "active" : ""}
                 disabled={busy}
-                onClick={() => (effort === lv ? undefined : void apply(current.value, lv))}
+                title={busy ? t("Switching the model…") : undefined}
+                onClick={() => (effort === lv ? undefined : void apply(effortModel, lv))}
                 data-testid={`Effort ${lv ?? "default"}`}
               >
                 {lv === null ? t("Default") : effortLabel(lv)}
@@ -147,7 +155,7 @@ export function ModelPicker({ anchor, onClose }: { anchor: HTMLElement | null; o
       )}
       <div className={`hp-foot ${note ? (note.ok ? "ok" : "err") : ""}`} data-testid="Model note">
         {busy ? <span className="spinner" style={{ width: 10, height: 10 }} /> : null}
-        {note ? note.text : t("A running turn may pick it up for its remaining requests.")}
+        {note ? note.text : t("A running turn switches for its remaining requests.")}
       </div>
     </AnchoredPopover>
   );

@@ -16,6 +16,7 @@ import {
   nextMessageLabel,
   oneMessageOptions,
 } from "../../autoModel";
+import { Menu, type MenuItem } from "../Menu";
 import "./autoModel.css";
 
 const POLICIES: AutoModelPolicy[] = ["cost", "balanced", "quality"];
@@ -67,27 +68,50 @@ export function AutoModelPickerSection() {
   );
 }
 
-/** The composer's one-message model: "이번엔 opus" (only the next message; cleared once it is sent or queued). */
+/**
+ * The composer's one-message model: "이번엔 opus" (only the next message; cleared once it is sent or queued). Flow sweep
+ * 1.11 / 3.3, as on the Mac (AutoModelViews.swift `NextMessageModelMenu`): an icon in the composer's tool row while
+ * nothing is picked — its menu is headed "Model for this message" — and the pick's name once one is chosen; never a
+ * wide unlabelled drop-down beside Send.
+ */
 export function NextMessageModelMenu({ value, onChange, models, disabled }: { value: string | null; onChange: (v: string | null) => void; models: ModelOption[]; disabled: boolean }) {
   const options = oneMessageOptions(models);
+  const off = disabled || options.length === 0;
+  // Off: why (no project, no models listed yet); on: what it does.
+  const help = disabled ? t("Open a project first (⌘O)") : options.length === 0 ? t("The session has not reported its models yet.") : t("Only the next message goes out on the model you pick here");
+  const items: MenuItem[] = [
+    { kind: "head", label: t("Model for this message") },
+    { kind: "item", label: t("As usual (auto or your model)"), checked: value === null, onClick: () => onChange(null), testId: "Next message model none" },
+    ...options.map((o): MenuItem => ({ kind: "item", label: nextMessageLabel(o.value), checked: value === o.value, onClick: () => onChange(o.value), testId: `Next message model ${o.family}` })),
+  ];
   return (
-    <select
+    <Menu
       className={`next-model ${value ? "on" : ""}`}
-      value={value ?? ""}
-      disabled={disabled || options.length === 0}
-      onChange={(e) => onChange(e.target.value === "" ? null : e.target.value)}
-      // Off: why (no project, no models listed yet); on: what it does.
-      title={disabled ? t("Open a project first") : options.length === 0 ? t("The session has not reported its models yet.") : t("Only the next message goes out on the model you pick here")}
-      aria-label={t("Model for this message")}
-      data-testid="Next message model"
-    >
-      <option value="">{t("As usual (auto or your model)")}</option>
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {nextMessageLabel(o.value)}
-        </option>
-      ))}
-    </select>
+      label={value ? (
+        <>
+          <CpuIcon />
+          <span>{nextMessageLabel(value)}</span>
+        </>
+      ) : <CpuIcon />}
+      items={items}
+      align="right"
+      disabled={off}
+      title={value ? `${t("Model for this message")}: ${nextMessageLabel(value)} — ${help}` : `${t("Model for this message")} — ${help}`}
+      ariaLabel={value ? `${t("Model for this message")}: ${nextMessageLabel(value)}` : t("Model for this message")}
+      testId="Next message model"
+    />
+  );
+}
+
+/** The Mac's `cpu` symbol, drawn as the composer's other tool icons are (15 px, the text colour). */
+function CpuIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <g fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="4.5" y="4.5" width="7" height="7" rx="1" />
+        <path d="M6.5 2.5v2M9.5 2.5v2M6.5 11.5v2M9.5 11.5v2M2.5 6.5h2M2.5 9.5h2M11.5 6.5h2M11.5 9.5h2" />
+      </g>
+    </svg>
   );
 }
 

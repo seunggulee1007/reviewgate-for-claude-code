@@ -64,7 +64,7 @@ export function OlderRowsBar({ scrollRef, rowsRef }: { scrollRef: React.RefObjec
   if (transcript.length === 0 || paging.start === null || paging.start <= 0) return null;
   return (
     <div className="older-rows" data-testid="Older rows">
-      <button type="button" className="small" disabled={paging.loading} onClick={() => void more()} data-testid="Show earlier messages">
+      <button type="button" className="small" disabled={paging.loading} onClick={() => void more()} title={paging.loading ? t("Loading…") : undefined} data-testid="Show earlier messages">
         {paging.loading && <span className="spinner" />} {t("Show earlier messages")}
       </button>
       {paging.error && <span className="caption orange" data-testid="Older rows error">{paging.error}</span>}

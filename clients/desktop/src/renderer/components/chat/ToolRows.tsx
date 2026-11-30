@@ -318,6 +318,7 @@ function OutputDialog({ toolUseId, preview, onClose }: { toolUseId: string; prev
         <button
           type="button"
           disabled={res === null}
+          title={res === null ? t("Loading…") : undefined}
           onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true))}
         >
           {copied ? t("Copied") : t("Copy")}

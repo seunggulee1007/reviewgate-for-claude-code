@@ -73,7 +73,7 @@ export function ExtensionsOffDetails(p: { timeoutMs: number; supported: boolean;
         </span>
       )}
       <span className="row" style={{ gap: 8 }}>
-        <button type="button" className="small primary" disabled={p.blockedReason !== null} onClick={p.onRetry} data-testid="HUD retry with extensions">
+        <button type="button" className="small primary" disabled={p.blockedReason !== null} onClick={p.onRetry} title={p.blockedReason ?? undefined} data-testid="HUD retry with extensions">
           {t("Retry with extensions")}
         </button>
         {p.retrying ? <span className="spinner" aria-hidden="true" /> : p.blockedReason && <span className="caption muted">{p.blockedReason}</span>}

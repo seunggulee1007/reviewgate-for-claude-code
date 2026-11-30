@@ -163,7 +163,7 @@ export function TaskOutputDialog({ task, onClose }: { task: BackgroundTask; onCl
         {out && <span className="pill gray" data-testid="Task output state">{out.running ? t("Running") : t("Ended")}</span>}
         {out?.truncated && <span className="tiny muted" data-testid="Task output truncated">{t("Only the last 64 KB are shown")}</span>}
         <span className="spacer" />
-        <button type="button" className="small" disabled={loading} onClick={() => void load()} data-testid="Refresh task output">
+        <button type="button" className="small" disabled={loading} onClick={() => void load()} title={loading ? t("Loading…") : undefined} data-testid="Refresh task output">
           {t("Refresh")}
         </button>
       </div>

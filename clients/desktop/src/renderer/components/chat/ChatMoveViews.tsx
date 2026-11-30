@@ -124,8 +124,8 @@ function ChatMoveConfirm({ path, onClose }: { path: string; onClose: () => void 
       <div className="actions">
         {busy && <span className="spinner" />}
         <span className="spacer" />
-        <button type="button" onClick={onClose} disabled={busy} data-testid="Cancel">{t("Cancel")}</button>
-        <button type="button" className="primary" autoFocus disabled={busy} onClick={confirm} data-testid="Stop and move">
+        <button type="button" onClick={onClose} disabled={busy} title={busy ? t("Working…") : undefined} data-testid="Cancel">{t("Cancel")}</button>
+        <button type="button" className="primary" autoFocus disabled={busy} onClick={confirm} title={busy ? t("Working…") : undefined} data-testid="Stop and move">
           {t("Stop and Move")}
         </button>
       </div>

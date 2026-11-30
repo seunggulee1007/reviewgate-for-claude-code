@@ -2047,7 +2047,10 @@ export const useStore = create<Store>((set, get, api) => {
     },
 
     requestChanges(extra) {
-      if (!get().state.gate.canRequestChanges) return;
+      // Flow sweep 3.1: with no unsent note the typed text alone is the request (`canRequestChangesWithText`).
+      const gate = get().state.gate;
+      const textOnly = (extra ?? "").trim().length > 0 && gate.canRequestChangesWithText === true && !get().state.reviewNotes.some((n) => !n.sent);
+      if (!gate.canRequestChanges && !textOnly) return;
       get().fire({ type: "request_changes", extra: extra ?? undefined });
     },
 

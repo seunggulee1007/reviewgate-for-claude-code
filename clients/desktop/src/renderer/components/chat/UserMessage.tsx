@@ -211,9 +211,9 @@ function EditRetry({ item, onClose }: { item: UserItem; onClose: () => void }) {
         <DraftChips mentions={mentions} images={images} onRemoveMention={(p) => setMentions((m) => m.filter((x) => x !== p))} onRemoveImage={(id) => setImages((l) => l.filter((i) => i.id !== id))} />
         {imagesLoading && <span className="caption muted">{t("Loading the original images…")}</span>}
         {imageError && <span className="caption orange">{imageError}</span>}
-        <textarea ref={boxRef} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown} disabled={busy} rows={Math.min(8, Math.max(2, text.split("\n").length))} data-testid="Edit retry input" />
+        <textarea ref={boxRef} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown} disabled={busy} title={busy ? t("Going back…") : undefined} rows={Math.min(8, Math.max(2, text.split("\n").length))} data-testid="Edit retry input" />
         <label className={`edit-files ${avail.files.ok ? "" : "disabled"}`} title={avail.files.ok ? undefined : avail.files.why}>
-          <input type="checkbox" checked={restoreFiles && avail.files.ok} disabled={!avail.files.ok || busy} onChange={(e) => setRestoreFiles(e.target.checked)} data-testid="Edit retry files" />
+          <input type="checkbox" checked={restoreFiles && avail.files.ok} disabled={!avail.files.ok || busy} title={!avail.files.ok ? avail.files.why : busy ? t("Going back…") : undefined} onChange={(e) => setRestoreFiles(e.target.checked)} data-testid="Edit retry files" />
           <span>{filesSince > 0 ? t("Also put back Claude's changes to {0} file(s) since this message", filesSince) : t("Also put back Claude's file changes since this message (none)")}</span>
         </label>
         <RewindRefusalNote view={refusal} />
@@ -222,8 +222,8 @@ function EditRetry({ item, onClose }: { item: UserItem; onClose: () => void }) {
           <span className="faint tiny">{t("⌘↩ send · Esc cancel")}</span>
           <span className="spacer" />
           {busy && <span className="spinner" />}
-          <button type="button" onClick={onClose} disabled={busy} data-testid="Edit retry cancel">{t("Cancel")}</button>
-          <button type="button" className="primary" disabled={!canSubmit} onClick={submit} data-testid="Edit retry send">
+          <button type="button" onClick={onClose} disabled={busy} title={busy ? t("Going back…") : undefined} data-testid="Edit retry cancel">{t("Cancel")}</button>
+          <button type="button" className="primary" disabled={!canSubmit} onClick={submit} title={canSubmit ? undefined : busy ? t("Going back…") : imagesLoading ? t("Loading the original images…") : blocked ?? (text.trim().length === 0 ? t("Type a message first") : t("This message has no turn to go back to"))} data-testid="Edit retry send">
             {t("Resend")}
           </button>
         </div>

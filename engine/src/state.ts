@@ -49,6 +49,7 @@ import { fileRiskFields } from "./review/fileRisk.js"; // MARK: wave4b w4b-files
 import type { AutoAcceptRules } from "./protocol.js";
 import type { ReviewFirstState } from "./protocol.js"; // §64
 import type { NavState } from "./protocol.js"; // MARK: ide-nav (§65)
+import type { TerminalSessionState } from "./protocol.js"; // §57
 import { anyAutoAcceptRule, normalizeAutoAcceptRules } from "./review/trust.js";
 
 /** The engine's internal slices `buildState` derives the wire snapshot from. */
@@ -106,6 +107,8 @@ export type EngineSlices = {
     todos?: TodoItem[];
     /** §72.2 (see protocol.ts SessionState). */
     outputStyle?: string | null;
+    /** §57: set in a terminal chat (see protocol.ts SessionState). */
+    terminal?: TerminalSessionState | null;
   };
   toolchain: ToolchainState;
   gate: ReviewGate;
@@ -208,6 +211,16 @@ export function canRequestChanges(s: EngineSlices): boolean {
   const g = s.gate;
   return g.unsentNoteCount > 0 && !g.running && s.session.open && !s.session.starting && !g.collecting && !g.reverting
     && g.collectError === null && !s.session.externalTurn;
+}
+
+/**
+ * Flow sweep 3.1: Request changes from the composer's text alone — the review's notes are optional. Everything `canRequestChanges`
+ * needs but the notes, a file still pending, and a classic chat (a terminal chat stages notes only, §57.14).
+ */
+export function canRequestChangesWithText(s: EngineSlices): boolean {
+  const g = s.gate;
+  return g.pendingFiles.length > 0 && !g.running && s.session.open && !s.session.starting && !g.collecting && !g.reverting
+    && g.collectError === null && !s.session.externalTurn && !s.session.terminal;
 }
 
 /**
@@ -355,6 +368,7 @@ export function buildState(s: EngineSlices): ReviewState {
       phase: gatePhase(s),
       canSend: canSend(s),
       canRequestChanges: canRequestChanges(s),
+      canRequestChangesWithText: canRequestChangesWithText(s),
       blockedReason: blockedReason(s),
       collectError: g.collectError,
       pendingCount: g.pendingFiles.length,

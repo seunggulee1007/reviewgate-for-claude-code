@@ -9,7 +9,7 @@ import { CopyButton } from "../common/CopyButton"; // polish P4-composer-24
 import type { PermissionRequest } from "@reviewgate/engine";
 import { t } from "../../i18n";
 import { useStore } from "../../store";
-import { AgentTag, ALT, DecisionCaption, DENY_KEY, MOD, PeerTurnBadge, useCardShortcuts, usePermissionCardState } from "./PermissionBits";
+import { AgentTag, DecisionCaption, DENY_KEY, ONCE_KEY, PeerTurnBadge, SESSION_KEY, useCardShortcuts, usePermissionCardState } from "./PermissionBits";
 import { remembersSession } from "../../permissionQueue"; // MARK: r2-peers (§33.2)
 // MARK: wave3 desktop-agents
 import type { AgentNode } from "@reviewgate/engine";
@@ -106,16 +106,16 @@ export function SendMessageCard({ request, decision }: { request: PermissionRequ
               <button
                 type="button"
                 onClick={sendForSession}
-                title={t("Sends it, and later messages to this conversation go without a card until the session ends") + (isTarget ? ` (${ALT}${MOD}↩)` : "")}
+                title={t("Sends it, and later messages to this conversation go without a card until the session ends") + (isTarget ? ` (${SESSION_KEY})` : "")}
                 data-testid="SendMessage allow session"
               >
                 {t("Allow messages to this session for the session")}
-                {isTarget && <kbd>{ALT}{MOD}↩</kbd>}
+                {isTarget && <kbd>{SESSION_KEY}</kbd>}
               </button>
             )}
             <button type="button" className="primary" onClick={send} title={t("Send this message to the other session (⌘↩ with an empty message box)")} data-testid="SendMessage send">
               {t("Send")}
-              {isTarget && <kbd>{MOD}↩</kbd>}
+              {isTarget && <kbd>{ONCE_KEY}</kbd>}
             </button>
           </div>
         </>
