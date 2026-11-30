@@ -33,7 +33,7 @@ function clone(parent: string, name: string, remotes: Record<string, string>): s
 describe("§69 projectSlug", () => {
   it("the first words, lower-cased, joined by -; Korean stays; new-project when nothing is left", () => {
     expect(projectSlug("Make a login page for the Admin app, please")).toBe("make-a-login-page-for");
-    expect(projectSlug("로그인 페이지 만들어줘")).toBe("로그인-페이지-만들어줘");
+    expect(projectSlug("로그인 페이지 만들어줘")).toBe("로그인-페이지");
     expect(projectSlug("  Todo   App!! ")).toBe("todo-app");
     expect(projectSlug("...!!! ")).toBe("new-project");
     expect(projectSlug("")).toBe("new-project");
@@ -43,8 +43,34 @@ describe("§69 projectSlug", () => {
     expect(projectSlug("x".repeat(60))).toBe("x".repeat(40));
   });
 
+  it("a Korean prompt drops its particles and the request's verb (sweep 1.5)", () => {
+    expect(projectSlug("할 일 목록 앱을 만들어")).toBe("할-일-목록-앱");
+    expect(projectSlug("할 일 목록 앱을 만들어 줘")).toBe("할-일-목록-앱");
+    expect(projectSlug("블로그를 만들어 주세요")).toBe("블로그");
+    expect(projectSlug("카페 메뉴판을 좀 만들어줘")).toBe("카페-메뉴판");
+    expect(projectSlug("로그인 화면에 버튼 추가해줘")).toBe("로그인-화면-버튼-추가");
+    expect(projectSlug("회사에서는 쓰는 일정 관리 앱")).toBe("회사-쓰는-일정-관리-앱");
+    expect(projectSlug("결제 기능 구현해 주세요")).toBe("결제-기능-구현");
+    expect(projectSlug("파이썬으로 계산기 짜줘")).toBe("파이썬-계산기");
+    // A noun that only ends like a particle stays: the syllable before it does not agree, or the stem would be one syllable.
+    expect(projectSlug("마을 지도")).toBe("마을-지도");
+    expect(projectSlug("가을 사진첩")).toBe("가을-사진첩");
+    expect(projectSlug("도로 공사 알림")).toBe("도로-공사-알림");
+    expect(projectSlug("고양이 회의 결과")).toBe("고양이-회의-결과");
+    expect(projectSlug("이해 올해")).toBe("이해-올해");
+    // Only the request: nothing names the project.
+    expect(projectSlug("만들어줘")).toBe("new-project");
+    // Other scripts are untouched; mixed text keeps its English words.
+    expect(projectSlug("React 대시보드를 만들어줘")).toBe("react-대시보드");
+    expect(projectSlug("고양이와 강아지 사진 마감일과 태그")).toBe("고양이-강아지-사진-마감일-태그");
+    // The first sentence names it — the tour's prompt (a dot inside a word, "v1.2", does not end one).
+    expect(projectSlug("할 일 목록 앱을 만들어 줘. 마감일과 태그로 거를 수 있고, 끝낸 일은 접어 두고")).toBe("할-일-목록-앱");
+    expect(projectSlug("v1.2 release notes")).toBe("v1-2-release-notes");
+  });
+
   it("is idempotent, so a typed name goes through the same rule", () => {
-    for (const t of ["Make a login page", "로그인 페이지 만들어줘", "todo-app", "new-project"]) expect(projectSlug(projectSlug(t))).toBe(projectSlug(t));
+    for (const t of ["Make a login page", "로그인 페이지 만들어줘", "todo-app", "new-project", "할 일 목록 앱을 만들어",
+      "회사에서는 쓰는 앱", "가을을 담은 앨범", "만들기를 도와줘"]) expect(projectSlug(projectSlug(t))).toBe(projectSlug(t));
   });
 
   it("the parent: given, ~ expanded, else <home>/ReviewGate; relative is refused", () => {

@@ -25,13 +25,69 @@ export const PROJECT_MATCH_TIMEOUT_MS = 3_000;
 
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 
+/** A Korean request's verb and filler words — "만들어줘", "해 주세요", "좀" — which name nothing (sweep 1.5). */
+const KO_REQUEST_WORD =
+  /^(?:만들\p{Script=Hangul}*|만드\p{Script=Hangul}*|만든|짜(?:줘|줘요|주세요|봐)|해|해줘|해줘요|해주세요|해봐|해줄래|하자|하고|줘|줘요|주세요|주라|줄래|좀|부탁\p{Script=Hangul}*|싶어|싶어요|싶다)$/u;
+/** A noun + "해줘" ("구현해줘", "정리해 주세요" as one word): the noun stays when it is at least two syllables. */
+const KO_DO_ENDING = /^(\p{Script=Hangul}{2,}?)(?:해주세요|해줘요|해줘|해줄래|해봐|해)$/u;
+
+/** The jongseong (final consonant) of a Hangul syllable: 0 for none, 8 for ㄹ; null for any other character. */
+function finalConsonant(syllable: string): number | null {
+  const code = syllable.codePointAt(0) ?? 0;
+  return code >= 0xac00 && code <= 0xd7a3 ? (code - 0xac00) % 28 : null;
+}
+
 /**
- * A short folder name from free text: its first words (letters and digits of any script — Korean stays), lower-cased,
- * joined by `-`, at most 40 characters cut at a word; `new-project` when nothing is left. Idempotent: a name it made
- * gives itself back, so an edited name goes through the same rule.
+ * A Korean particle at a word's end ("앱을" → "앱", "블로그를" → "블로그", "로그인에" → "로그인"), dropped only where it
+ * agrees with the syllable before it — 을 / 은 / 으로 after a final consonant, 를 / 는 / 로 after none (or ㄹ for 로) — so
+ * a noun that merely ends in one stays ("마을", "가을", "도로"); 를 / 는 / 로 / 와 / 과 need a two-syllable stem
+ * ("결과", "사과" stay). 이 / 가 / 의 / 도 are left alone: too many nouns end in them ("고양이", "회의").
+ */
+function dropParticle(word: string): string {
+  const chars = [...word];
+  const stemOf = (n: number) => chars.slice(0, chars.length - n);
+  const tail = (n: number) => chars.slice(-n).join("");
+  if (chars.length >= 3 && tail(2) === "에서") return stemOf(2).join("");
+  if (chars.length >= 3 && tail(2) === "으로" && (finalConsonant(chars[chars.length - 3]!) ?? 0) > 0) return stemOf(2).join("");
+  if (chars.length < 2) return word;
+  const last = chars[chars.length - 1]!;
+  const stem = stemOf(1);
+  const jong = finalConsonant(stem[stem.length - 1]!);
+  if (jong === null) return word;
+  if ((last === "을" || last === "은") && jong > 0) return stem.join("");
+  if (last === "에") return stem.join("");
+  if (stem.length >= 2 && (last === "를" || last === "는") && jong === 0) return stem.join("");
+  if (stem.length >= 2 && last === "로" && (jong === 0 || jong === 8)) return stem.join("");
+  if (stem.length >= 2 && ((last === "과" && jong > 0) || (last === "와" && jong === 0))) return stem.join("");
+  return word;
+}
+
+/**
+ * A Korean word as a folder name takes: none for a request's verb or filler, the noun of "구현해줘", the word without its
+ * particle. Other scripts pass unchanged.
+ */
+function koreanNameWord(word: string): string {
+  // Until nothing changes ("회사에서는" → "회사에서" → "회사"), so a name it made gives itself back.
+  for (let current = word; ;) {
+    if (!/\p{Script=Hangul}/u.test(current) || KO_REQUEST_WORD.test(current)) return KO_REQUEST_WORD.test(current) ? "" : current;
+    const done = KO_DO_ENDING.exec(current);
+    const next = dropParticle(done ? done[1]! : current);
+    if (next === current) return current;
+    current = next;
+  }
+}
+
+/**
+ * A short folder name from free text: its first sentence's first words (letters and digits of any script — Korean stays, without its
+ * particles and the request's verb: "할 일 목록 앱을 만들어줘" → "할-일-목록-앱"), lower-cased, joined by `-`, at most 40
+ * characters cut at a word; `new-project` when nothing is left. Idempotent: a name it made gives itself back, so an
+ * edited name goes through the same rule.
  */
 export function projectSlug(text: string): string {
-  const words = text.normalize("NFC").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).slice(0, PROJECT_NAME_WORDS);
+  const wordsOf = (part: string) => part.split(/[^\p{L}\p{N}]+/u).filter(Boolean).map(koreanNameWord).filter(Boolean);
+  // The first sentence that names something: "할 일 목록 앱을 만들어 줘. 마감일과 …" is named by its first sentence.
+  const sentences = text.normalize("NFC").toLowerCase().split(/[.!?。](?=\s|$)|\n/u);
+  const words = (sentences.map(wordsOf).find((w) => w.length > 0) ?? []).slice(0, PROJECT_NAME_WORDS);
   let name = "";
   for (const word of words) {
     const next = name ? `${name}-${word}` : word;

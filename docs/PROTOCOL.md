@@ -11577,8 +11577,14 @@ project_match  { ref: string; paths: string[] }     → project_matches { repo: 
 
 ### 69.1 The folder name — `project_name`
 
-- **The rule** (`projectSlug`, engine `git/newProject.ts`): the text's first five words — letters and digits of any script,
-  so Korean stays (`로그인 페이지 만들어줘` → `로그인-페이지-만들어줘`) — lower-cased, joined by `-`, at most 40 characters
+- **The rule** (`projectSlug`, engine `git/newProject.ts`): the first five words of the text's first sentence that names
+  anything (a `.`, `!`, `?` or `。` before a space or the end, or a line break, ends one) — letters and digits of any
+  script, so Korean stays, without what names nothing (sweep 1.5): a request's verb and fillers (`만들어`, `만들어 줘`,
+  `해 주세요`, `좀`, `짜줘`, `부탁해요` …) are dropped, "구현해줘" keeps its noun ("구현"), and a particle at a word's end
+  goes where it agrees with the syllable before it — 을 / 은 / 으로 / 과 after a final consonant, 를 / 는 / 와 after none,
+  로 after none or ㄹ, 에 / 에서 after any; 를 / 는 / 로 / 와 / 과 only on a stem of two syllables or more, and 이 / 가 / 의 /
+  도 never (`고양이`, `회의`, `결과`, `마을`, `가을`, `도로` stay whole): `할 일 목록 앱을 만들어 줘. 마감일과 …` →
+  `할-일-목록-앱`, `로그인 페이지 만들어줘` → `로그인-페이지` — lower-cased, joined by `-`, at most 40 characters
   cut at a word (a single longer word is cut); nothing left → `new-project`; a Windows device name (`con`, `nul`, `com1`, …)
   gets `-project`. Separators, dots and slashes never survive, so the name is always one safe folder name. The rule is
   idempotent: the client sends the prompt while the name follows it, and the typed name once the user edits it.
