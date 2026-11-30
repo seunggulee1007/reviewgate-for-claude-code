@@ -1331,8 +1331,9 @@ export function Composer() {
       {shellDraft && (
         // §67.2: the badge sits over the box's start; a zero-height anchor keeps the textarea a direct child of .composer
         <div className="shell-badge-anchor">
+          {/* Flow sweep 2.6: one "!" on screen — the box's own (the command's prompt); the badge names the mode. */}
           <span className="shell-badge" title={shellBadgeTitle()} data-testid="Shell badge">
-            <span aria-hidden="true">!</span> {t("Shell")}
+            {t("Shell")}
           </span>
         </div>
       )}

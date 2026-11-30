@@ -12,7 +12,7 @@
 .shell-badge-anchor { position: relative; height: 0; margin-bottom: -6px; z-index: 1; }
 .shell-badge { position: absolute; top: 7px; left: 8px; display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 6px; border-radius: 5px; background: var(--shell-bg); color: var(--shell); font-size: 11px; font-weight: 700; cursor: default; }
 .shell-badge > span[aria-hidden] { font-family: var(--mono); }
-.composer textarea.composer-input.shell-mode { padding-left: 58px; border-color: var(--shell); font-family: var(--mono); }
+.composer textarea.composer-input.shell-mode { padding-left: 54px; border-color: var(--shell); font-family: var(--mono); }
 .composer textarea.composer-input.shell-mode:focus { border-color: var(--shell); outline-color: var(--shell-bg); }
 .composer .hint.shell { color: var(--shell); }
 .shell-pending { color: var(--shell); display: flex; gap: 6px; align-items: center; }

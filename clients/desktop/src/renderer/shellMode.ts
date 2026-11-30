@@ -21,11 +21,9 @@ export function shellCommandOfDraft(draft: string): string | null {
   return isShellDraft(draft) ? draft.slice(1).trim() : null;
 }
 
-/** The hint under the box in shell mode (the key that runs it). */
+/** The hint under the box in shell mode (the key that runs it) — flow sweep 2.6: short enough to fit beside the mode. */
 export function shellKeyHint(returnSends: boolean): string {
-  return returnSends
-    ? t("↩ runs the shell command · its output goes to Claude with your next message")
-    : t("⌘↩ runs the shell command · its output goes to Claude with your next message");
+  return returnSends ? t("↩ runs it · the output goes with your next message") : t("⌘↩ runs it · the output goes with your next message");
 }
 
 /** The badge's tooltip at the start of the box in shell mode. */
