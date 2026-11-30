@@ -1288,8 +1288,8 @@ path re-used).
 `commit` used to run a plain `git commit` after `git add -A -- <paths>`, so entries the user had staged for other files
 rode along. It now runs `git commit --only -- <paths>` (renames: both paths; deletions: the removed path), which commits
 just those paths on top of HEAD and leaves the rest of the user's index as it was. No wire change.
-M28 (clients): the commit sheet lists the pending files after the accepted ones; a ticked pending file is accepted first
-(`accept {paths}`, awaited) and then committed with the rest — "리뷰 끝냄으로 표시하고 커밋", one action instead of accept → sheet →
+M28 (clients): the commit sheet ("Commit Changes" / "변경 커밋", sweep 4.2) lists the pending files after the accepted ones; a ticked pending file is accepted first
+(`accept {paths}`, awaited) and then committed with the rest — "리뷰 마치고 커밋", one action instead of accept → sheet →
 commit. With no accepted file every pending one is ticked. "Push after commit" is kept per project (the global default until
 the user chose). Still accepted paths only on the wire: `commit` refuses anything else `nothing_to_commit`.
 

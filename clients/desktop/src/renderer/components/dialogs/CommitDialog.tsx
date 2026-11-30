@@ -23,7 +23,7 @@ import { commitListed, commitPushFor, commitToAccept, setCommitPushFor } from ".
 
 /**
  * MARK: r2-review-flow — M28: the pending files are listed after the accepted ones — ticked, they are accepted as the commit goes
- * ("리뷰 끝냄으로 표시하고 커밋", one action instead of accept → dialog → commit); with nothing accepted every pending file is
+ * ("리뷰 마치고 커밋", one action instead of accept → dialog → commit); with nothing accepted every pending file is
  * ticked. "Push after commit" is kept per project.
  */
 export function CommitDialog({ onClose }: { onClose: () => void }) {
@@ -143,7 +143,7 @@ export function CommitDialog({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Modal title={onlyOthers ? t("Commit changes") : t("Commit accepted changes") /* the Mac sheet's title: the count is on the files list, an ellipsis belongs to the button */} onClose={busy ? undefined : onClose} wide testId="Commit dialog">
+    <Modal title={t("Commit Changes") /* sweep 4.2: one title — the files below may be pending (ticked ones are accepted as the commit goes) or outside the review */} onClose={busy ? undefined : onClose} wide testId="Commit dialog">
       <div className="row" style={{ gap: 6 }} role="group" aria-label={t("Commit mode")}>
         <button type="button" className={`small ${split ? "" : "primary"}`} aria-pressed={!split} disabled={busy} onClick={() => setSplit(false)} data-testid="Commit mode single">
           {t("Commit at once")}
@@ -247,7 +247,7 @@ export function CommitDialog({ onClose }: { onClose: () => void }) {
         <span className="spacer" />
         <button type="button" disabled={busy} onClick={onClose}>{t("Cancel")}</button>
         <button type="button" className="primary" disabled={!canSubmit} onClick={() => void submit()} title={locked ?? undefined} data-testid="Commit">
-          {toAccept.length > 0 ? (push ? t("Mark Reviewed, Commit and Push") : t("Mark Reviewed and Commit")) : push ? t("Commit & push") : t("Commit")}
+          {toAccept.length > 0 ? (push ? t("Finish Review, Commit and Push") : t("Finish Review and Commit")) : push ? t("Commit & push") : t("Commit")}
         </button>
       </div>}
     </Modal>
