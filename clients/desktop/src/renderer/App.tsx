@@ -330,7 +330,7 @@ function NoProject() {
       <NoProjectCards opening={opening} onOpen={() => void chooseAndOpen("open")} />
       {entries.length > 0 && (
         <div className="col" style={{ gap: 4, marginTop: 12, alignItems: "stretch", width: 360, maxWidth: "100%" }}>
-          <div className="caption muted bold">{t("Recent projects")}</div>
+          <div className="caption muted bold">{t("Recent Projects")}</div>
           {/* M19: ⌥-click opens the project in its own window (docs/M19-MULTIPROJECT.md §1). */}
           {entries.map(({ path: p, exists }) => (
             <div key={p} className="row" style={{ gap: 2 }}>
@@ -348,7 +348,11 @@ function NoProject() {
                   return e.altKey ? void window.rg.openInNewWindow(p) : void openProject(p);
                 }}
               >
-                {exists ? displayPath(p) : t("Not found · {0}", displayPath(p))}
+                {/* The folder's name first (bold), its path under it, dimmed: a long path never hides the name (sweep 1.3) */}
+                <span className="col" style={{ gap: 0, minWidth: 0 }}>
+                  <span className="bold truncate">{exists ? lastComponent(p) : t("{0} — not found", lastComponent(p))}</span>
+                  <span className="tiny muted truncate" data-testid="Recent project path">{displayPath(p)}</span>
+                </span>
               </button>
               <button
                 type="button"
