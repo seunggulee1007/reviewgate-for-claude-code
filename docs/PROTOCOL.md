@@ -2690,7 +2690,8 @@ the four modes of §11 — `bypassPermissions` / `dontAsk` are not).
 - **Import** is the client's: it shows the rows (preview), the user ticks the ones to take over, and the client appends their
   `importAs` to its global or this project's allow list and sends `set_settings {bashAllowPatterns}`. Nothing is written to
   the Claude Code settings files. The client may also offer `defaultMode` (when supported) as `settings.permissionMode` on
-  first run ("터미널처럼 auto 모드로 시작할까요?").
+  first run ("터미널처럼 auto 모드로 시작할까요?" — on the Mac with what that mode lets Claude do on a line under it, and
+  [예] [아니요] in words: sweep 2.10, the × it had did not read as "no").
 
 ### 33.9 Claude Code's own settings files: `claude_config`
 
