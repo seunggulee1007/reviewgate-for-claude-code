@@ -6705,6 +6705,22 @@
         }
       }
     },
+    "Recent Projects": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent Projects"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최근 프로젝트"
+          }
+        }
+      }
+    },
     "Repository": {
       "localizations": {
         "en": {
