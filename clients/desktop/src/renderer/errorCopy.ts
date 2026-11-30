@@ -18,6 +18,8 @@ export function scopeHelp(scope: string): string {
       return t("The Claude Code session");
     case "git":
       return t("A git command");
+    case "review":
+      return t("A review action — accept, reject or revert");
     case "pr":
       return t("GitHub (gh)");
     default:

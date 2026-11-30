@@ -23,6 +23,7 @@ const SCOPE_LABEL: Record<string, () => string> = {
   engine: () => t("Engine"),
   session: () => t("Session"),
   git: () => t("Git"),
+  review: () => t("Review"), // sweep 3.12
   pr: () => t("Pull requests"),
   client: () => t("Client"),
 };
