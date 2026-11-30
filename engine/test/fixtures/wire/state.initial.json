@@ -104,6 +104,7 @@
     "phase": "idle",
     "canSend": false,
     "canRequestChanges": false,
+    "canRequestChangesWithText": false,
     "blockedReason": "no_session",
     "collectError": null,
     "pendingCount": 0,
