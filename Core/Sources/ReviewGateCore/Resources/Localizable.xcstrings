@@ -9351,6 +9351,22 @@
         }
       }
     },
+    "It was not installed from a marketplace, so there is nothing to update it from": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It was not installed from a marketplace, so there is nothing to update it from"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "마켓플레이스에서 설치한 플러그인이 아니라서 업데이트할 곳이 없어요"
+          }
+        }
+      }
+    },
     "Leads with the result and leaves out the preamble, the narration and the recap": {
       "localizations": {
         "en": {
