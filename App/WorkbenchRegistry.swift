@@ -166,6 +166,9 @@ final class WindowModel {
     /// §57.5: the chat tabs' height over a terminal chat (with their divider) — the review drawer starts under them, so the
     /// tabs' + and ⋯ stay visible and clickable while it is open.
     var terminalHeaderHeight: CGFloat = 0
+    /// §57.5: the rows between the chat tabs and the terminal (the status strip, the change-request strip, the permission
+    /// cards) — the drawer starts under them too, so a card's question is never under the drawer (0 with no terminal).
+    var terminalRowsHeight: CGFloat = 0
     /// §57.6: the bottom terminal panel's shells (⌃`).
     let shell = ShellPanelModel()
     // MARK: polish p-foundation — seeds the polish lanes fill in (types and helpers: App/UI/Common/WindowSeeds.swift)

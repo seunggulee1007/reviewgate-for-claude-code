@@ -9425,8 +9425,9 @@ chat's id);
     the divider is draggable between those two minimums (`terminalWidth`); the terminal's share is remembered for all
     windows (`terminalReviewSplit`, default 0.55 — the panel, the split's leading pane, is `reviewPanelWidth`, what the
     terminal leaves). As a drawer (`reviewDrawerWidth`) the panel slides in from the main area's left edge, next to the file
-    list, over the terminal's left side — from under the chat tab strip (its + and ⋯ stay visible and clickable) to the
-    bottom — with a shadow on its right edge: 45 % of the area, at least 360 pt, leaving at least 120 pt of the terminal
+    list, over the terminal's left side — from under the chat tab strip (its + and ⋯ stay visible and clickable) and the
+    rows over the terminal (the status strip, the change-request strip, a permission card: the question being asked and its
+    buttons are never under the drawer; the drawer's top follows them as they come and go) to the bottom — with a shadow on its right edge: 45 % of the area, at least 360 pt, leaving at least 120 pt of the terminal
     visible on its right (a tinier window: the floor wins). The terminal keeps its whole width under it — opening and closing
     the drawer resizes nothing and the TUI never reflows. At the laptop's 1000 × 637 (676 pt beside the sidebar) that is
     the drawer (360 pt) over an 84-column terminal; at 1440 × 900 side by side, file list | diff | terminal (the terminal

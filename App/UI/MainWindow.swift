@@ -548,7 +548,7 @@ struct MainWindow: View {
                 }
                 if overlay && !diffCollapsed {
                     reviewDrawer
-                        .padding(.top, model.terminalHeaderHeight)
+                        .padding(.top, model.terminalHeaderHeight + model.terminalRowsHeight)
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { terminalAreaWidth = $0 }
