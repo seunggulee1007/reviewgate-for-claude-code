@@ -49,8 +49,11 @@ body.rg-nav-pointer .unified .line .text { cursor: pointer; }
 .nav-history button { padding: 0 6px; }
 
 /* §65.8 The peek band: inline under the clicked line (a DOM diff row or a Monaco view zone), the pane's width. */
-/* `.unified` is an inline-size container: 100cqw is the diff's visible width, unwrapped or not (as its folds use). */
-.unified .nav-band-slot { position: sticky; left: 0; width: 100cqw; }
+/* Wrapped, the rows are the pane's width already: the band fills its row. Unwrapped, `.unified` is an inline-size
+   container and 100cqw its width as the folds use — scrollbar included in Chromium, so never in the wrapped layout, where
+   those extra pixels scrolled a diff with no long line sideways. */
+.unified .nav-band-slot { position: sticky; left: 0; }
+.unified.nowrap .nav-band-slot { width: 100cqw; }
 .nav-band-zone { z-index: 5; }
 .nav-band {
   margin: 2px 0 4px; display: flex; flex-direction: column; background: var(--elevated); font-family: var(--font); white-space: normal;
