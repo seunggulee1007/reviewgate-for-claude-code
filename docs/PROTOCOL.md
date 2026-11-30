@@ -4003,7 +4003,10 @@ Claude reviews the round first; its findings sit on the diff lines, outside the 
   line marks with an inline card — "Add as note", "Ask in a side thread", "Dismiss" —; cancel).
   *Mac layout (calmer Changes header):* the start items ("AI pre-review", "Pre-review the selected file only", "Effort") are in
   the header's "⋯" menu with Accept all (§58.1), Reject all, Finish review… and the order / grouping; the header itself shows only a run's
-  status ("Pre-reviewing…" + cancel, "%d findings", failed) while there is one. The Windows client is unchanged.
+  status ("Pre-reviewing…" + cancel, "%d findings", failed) while there is one. The Windows client's Changes header follows
+  it for the review actions (sweep 3.8): the primary Continue, Commit… and a "⋯" with Continue leaving the rest pending,
+  Accept all, Reject all and Finish review… (each off with its reason as the tooltip); with nothing in the review there is
+  no "⋯" and no primary, only Commit… ("커밋할 파일이 없어요" when it is off). Its AI pre-review control is unchanged.
 - *Engine notes (`review/prereview.ts`, `side/threads.ts` `startDetached`):* the fork's prompt is the slash command on its
   first line and the scope, the patch and the file list after it (the CLI hands the rest of the message to `/code-review` as its
   arguments; verified with CLI 2.1.309: the review keeps to the patch and reports through `ReportFindings` without a Bash
