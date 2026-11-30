@@ -53,7 +53,10 @@ export function StorageSettingsSection({ settings }: { settings: AppSettings }) 
       </div>
       <div className="note">{t("Such a file (a heap dump, an archive) stays in the review list but its content is not stored: it cannot be reverted and the app does not commit it. Files git tracks are always stored.")}</div>
       <div className="row" style={{ gap: 6 }} data-setting="historyCleanup">
-        <button type="button" className="small" disabled={!hasProject || working || running} onClick={() => void run(false)} data-testid="Clean up review history">
+        {/* Sweep 5.9: off, it says why in its tooltip too (the note under it says it on screen) */}
+        <button type="button" className="small" disabled={!hasProject || working || running} onClick={() => void run(false)}
+          title={!hasProject ? t("Open a project to clean up its review history.") : running ? t("Claude is working — clean up after the turn ends.") : working ? t("Counting what can go…") : t("Counts first — nothing is removed until you confirm")}
+          data-testid="Clean up review history">
           {t("Clean Up Old Review History…")}
         </button>
       </div>

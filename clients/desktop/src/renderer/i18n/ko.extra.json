@@ -45,6 +45,8 @@
   "Continue a recent chat": "최근 채팅을 이어가요",
   "Continue a recent chat (3)": "최근 채팅 이어가기 (3)",
   "Could not start": "시작하지 못했어요",
+  "Counting what can go…": "정리할 수 있는 걸 세는 중…",
+  "Counts first — nothing is removed until you confirm": "먼저 세어 보기만 해요 — 확인하기 전에는 아무것도 지우지 않아요",
   "Ctrl+R older · Enter or Tab use · Esc cancel": "Ctrl+R 이전 · Enter 또는 Tab 넣기 · Esc 취소",
   "Ctrl+click a name": "이름을 Ctrl+클릭",
   "Definition {0} of {1}": "정의 {1}개 중 {0}번째",
