@@ -5953,12 +5953,12 @@
         }
       }
     },
-    "Commit changes": {
+    "Commit Changes": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commit changes"
+            "value": "Commit Changes"
           }
         },
         "ko": {
@@ -6333,6 +6333,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "정의로 이동과 참조 찾기를 TypeScript 언어 서버로 정확하게 찾아요. 끄면 검색으로 찾아요"
+          }
+        }
+      }
+    },
+    "Finish Review and Commit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish Review and Commit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "리뷰 마치고 커밋"
+          }
+        }
+      }
+    },
+    "Finish Review, Commit and Push": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish Review, Commit and Push"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "리뷰 마치고 커밋·푸시"
           }
         }
       }
@@ -12823,22 +12855,6 @@
         }
       }
     },
-    "Commit accepted changes": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Commit accepted changes"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "수락된 변경사항 커밋"
-          }
-        }
-      }
-    },
     "Commit and push": {
       "localizations": {
         "en": {
@@ -13042,7 +13058,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "커밋 — 체크한 파일은 리뷰 끝냄으로 표시하고 커밋해요 (⌘⇧K)"
+            "value": "커밋 — 체크한 파일은 리뷰를 마치고 커밋해요 (⌘⇧K)"
           }
         }
       }
@@ -23948,38 +23964,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "커밋 %lld개 만들기"
-          }
-        }
-      }
-    },
-    "Mark Reviewed and Commit": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mark Reviewed and Commit"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "리뷰 끝냄으로 표시하고 커밋"
-          }
-        }
-      }
-    },
-    "Mark Reviewed, Commit and Push": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mark Reviewed, Commit and Push"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "리뷰 끝냄으로 표시하고 커밋·푸시"
           }
         }
       }

@@ -1292,7 +1292,7 @@ path re-used).
 rode along. It now runs `git commit --only -- <paths>` (renames: both paths; deletions: the removed path), which commits
 just those paths on top of HEAD and leaves the rest of the user's index as it was. No wire change.
 M28 (clients): the commit sheet lists the pending files after the accepted ones; a ticked pending file is accepted first
-(`accept {paths}`, awaited) and then committed with the rest — "리뷰 끝냄으로 표시하고 커밋", one action instead of accept → sheet →
+(`accept {paths}`, awaited) and then committed with the rest — "리뷰 마치고 커밋" (Finish Review and Commit; the sheet is titled "변경 커밋" — sweep 4.2), one action instead of accept → sheet →
 commit. With no accepted file every pending one is ticked. "Push after commit" is kept per project (the global default until
 the user chose). Still accepted paths only on the wire: `commit` refuses anything else `nothing_to_commit`.
 
@@ -11547,7 +11547,7 @@ review again, extras-only with a pending review and with none.
   what it is), the path (a rename `old → new`), "Hidden from the review" for a file an app ignore pattern hides, and on
   the Mac the file's context menu. The group's tooltip says the files go in as they are: not reviewed, nothing marked
   accepted. Over 500 files: "Only the first 500 files are listed". An older engine: no group. With no review file to list
-  (only the user's own changes, `othersOnly`) the sheet is titled **Commit changes**, says the files go in as they are, and
+  (only the user's own changes, `othersOnly`) the sheet (titled **Commit Changes** as every commit sheet) says the files go in as they are, and
   shows no empty review list above the group. Its message is then `commit_others`' `suggestedMessage` when the message
   is still the review's suggestion (or empty) — never "Apply accepted changes"; a draft the user typed stays. It follows the
   ticked files (asked again with `paths` on each change of the ticks) while it is still the message last suggested (Mac
