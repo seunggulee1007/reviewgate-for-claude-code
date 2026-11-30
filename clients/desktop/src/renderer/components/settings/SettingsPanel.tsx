@@ -5,10 +5,10 @@
  * has none yet; rendered inside the "settings" dialog by `Dialogs`. A result (or `highlight`) opens its tab and tints its
  * row (`data-setting`).
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../../i18n";
 import { isEnter } from "../../ime";
-import { SETTINGS_TABS, searchSettings, settingEntry, settingsTabOf, type SettingEntry, type SettingsTab } from "../../settingsIndex";
+import { SETTINGS_TABS, highlightParts, rankSettings, searchSettings, searchWords, settingEntry, settingsTabOf, type SettingEntry, type SettingsTab } from "../../settingsIndex";
 import { useStore } from "../../store";
 import { AccountsTab } from "./AccountsTab";
 import { AdvancedPane, GeneralPane, GitPane, ReviewPane, SessionPane } from "./GeneralTab";
@@ -29,7 +29,7 @@ export function SettingsPanel({ initialTab = "general", highlight }: { initialTa
   const [query, setQuery] = useState("");
   const [flash, setFlash] = useState<{ id: string; n: number } | null>(highlight ? { id: highlight, n: 0 } : null);
   const root = useRef<HTMLDivElement>(null);
-  const results = useMemo(() => searchSettings(query, (k) => t(k)), [query]);
+  const results = useMemo(() => rankSettings(searchSettings(query, (k) => t(k)), query, (k) => t(k)), [query]); // sweep 5.6: best first
   useEffect(() => {
     if (!settings) void loadSettings();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -120,9 +120,12 @@ function SearchResults({ query, results, onOpen }: { query: string; results: Set
   if (results.length === 0) {
     return <div className="empty muted" data-testid="Settings no results">{t("No settings match “{0}”", query.trim())}</div>;
   }
+  // Sweep 5.6: the tabs in the order of their best result (the results come ranked), the query's words marked in titles.
+  const tabs = [...new Set(results.map((r) => r.tab))].map((id) => SETTINGS_TABS.find((tab) => tab.id === id)!).filter(Boolean);
+  const words = searchWords(query);
   return (
     <div className="body settings-results" data-testid="Settings search results">
-      {SETTINGS_TABS.filter((tab) => results.some((r) => r.tab === tab.id)).map((tab) => (
+      {tabs.map((tab) => (
         <section key={tab.id}>
           <h4>{t(tab.title)}</h4>
           <ul className="list">
@@ -130,7 +133,9 @@ function SearchResults({ query, results, onOpen }: { query: string; results: Set
               <li key={r.id}>
                 <button type="button" className="plain settings-result" onClick={() => onOpen(r)} title={r.info ? t(r.info) : undefined} data-testid={`Settings result ${r.id}`}>
                   <span className="row" style={{ gap: 6 }}>
-                    <span>{t(r.title)}</span>
+                    <span>
+                      {highlightParts(t(r.title), words).map((p, i) => (p.hit ? <mark key={i} className="settings-hit">{p.text}</mark> : <Fragment key={i}>{p.text}</Fragment>))}
+                    </span>
                     <AppliesBadge applies={r.applies} />
                   </span>
                   {r.section !== r.title && r.section !== tab.title && <span className="caption muted">{t(r.section)}</span>}

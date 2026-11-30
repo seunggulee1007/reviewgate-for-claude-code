@@ -160,6 +160,43 @@ export function searchSettings(query: string, localize: (key: string) => string 
   });
 }
 
+/**
+ * Sweep 5.6: the found entries best first — every word in the title (either language) before a match in the section, and
+ * those before one only in the explanation or the tab's name; ties keep the tab order. "커밋" leads with Commit trailer and
+ * Commit message template, not with the disk-space row whose explanation mentions commits.
+ */
+export function rankSettings(results: SettingEntry[], query: string, localize: (key: string) => string = (k) => k): SettingEntry[] {
+  const words = searchWords(query);
+  const has = (text: string | undefined) => typeof text === "string" && [text, localize(text)].map(fold).some((x) => words.every((w) => x.includes(w)));
+  const rank = (entry: SettingEntry) => (has(entry.title) ? 0 : has(entry.section) ? 1 : 2);
+  return results.map((entry, i) => ({ entry, i, r: rank(entry) })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.entry);
+}
+
+/** The query's words as the search folds them (for ranking and for marking them in a title). */
+export function searchWords(query: string): string[] {
+  return fold(query).split(/\s+/).filter((w) => w.length > 0);
+}
+
+/** Sweep 5.6: `text` cut into plain and matched parts (case-insensitive), for marking the query's words in a result. */
+export function highlightParts(text: string, words: readonly string[]): { text: string; hit: boolean }[] {
+  const lower = text.toLowerCase();
+  const marks = new Array<boolean>(text.length).fill(false);
+  if (lower.length === text.length) {
+    for (const w of words) {
+      const needle = w.toLowerCase();
+      if (!needle) continue;
+      for (let at = lower.indexOf(needle); at >= 0; at = lower.indexOf(needle, at + needle.length)) marks.fill(true, at, at + needle.length);
+    }
+  }
+  const parts: { text: string; hit: boolean }[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const last = parts[parts.length - 1];
+    if (last && last.hit === marks[i]) last.text += text[i];
+    else parts.push({ text: text[i]!, hit: marks[i]! });
+  }
+  return parts;
+}
+
 // MARK: What waits for a restart
 
 /** What the engine reads when a Claude session starts, from these settings (keys of `SETTINGS_INDEX`). */
