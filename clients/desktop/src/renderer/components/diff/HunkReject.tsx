@@ -130,6 +130,8 @@ export function useHunkReject(file: ChangedFileState | null, diff: ReviewDiff | 
           <span className="caption muted truncate grow">
             {t("{0} part(s) changed", hunks.length)}
             {n > 0 && <span className="accent-text"> · {t("{0} selected", n)}</span>}
+            {/* Sweep 3.4: parts can only be reverted — accepting takes the whole file */}
+            {n === 0 && <span title={t("Accept takes the whole file — revert the parts you do not want first")} data-testid="Accept per file"> · {t("Accept is per file")}</span>}
             {file.partial && <span className="orange"> · {t("{0} part(s) already reverted", file.rejectedHunks ?? 0)}</span>}
           </span>
           {busy && <span className="spinner" />}

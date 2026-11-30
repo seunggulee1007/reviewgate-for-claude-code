@@ -6,6 +6,8 @@
   "A shell command is running — your message waits until it ends": "셸 명령을 실행 중이에요 — 메시지는 명령이 끝나면 보내요",
   "A terminal chat has its own Alt+T": "터미널 채팅에서는 터미널의 Alt+T를 쓰세요",
   "Accept (⌘⇧A)": "수락 (⌘⇧A)",
+  "Accept is per file": "수락은 파일 단위예요",
+  "Accept takes the whole file — revert the parts you do not want first": "수락은 파일 전체에 적용돼요 — 원하지 않는 부분은 먼저 되돌리세요",
   "Add Directory…": "디렉터리 추가…",
   "Add a Directory for Claude": "Claude가 일할 디렉터리 추가",
   "Added directories": "추가한 디렉터리",
