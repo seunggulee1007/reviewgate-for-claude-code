@@ -9847,6 +9847,22 @@
         }
       }
     },
+    "Not used recently": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not used recently"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최근에 쓰지 않았어요"
+          }
+        }
+      }
+    },
     "Off in ReviewGate (Settings › Extensions) — it stays off in the app's chats": {
       "localizations": {
         "en": {

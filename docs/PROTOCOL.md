@@ -12100,7 +12100,9 @@ type PluginsReloadedEvent = { type: "plugins_reloaded"; applied: boolean; held: 
 - **The engine runs exactly those**, without a shell, in the project folder (its project and local installs), with the
   CLI ReviewGate found (`execClaude`, the same runner as `claude mcp add`, §22). `plugins_list` answers
   `installed` (each `PluginInstalled` from the list's `id`, `version`, `scope`, `enabled`, `installPath` /
-  `readFromFolder`, `projectPath`, `errors`, `notes`; `appOff` when ReviewGate's own per-plugin switch has it off, §16),
+  `readFromFolder`, `projectPath`, `errors`, `notes` — the CLI's own words; the Mac says a note it knows in Korean ("Not used
+  recently" → "최근에 쓰지 않았어요", `PluginText.note`, sweep 5.10) and keeps the CLI's words in the tooltip; `appOff` when
+  ReviewGate's own per-plugin switch has it off, §16),
   `available` (the marketplaces' plugins not installed: `pluginId`, `name`, `marketplaceName`, `description`, `version`,
   `installCount`) and `marketplaces`. A CLI that cannot list answers `error` with empty lists (an older CLI's array form
   without `--available` is read too).

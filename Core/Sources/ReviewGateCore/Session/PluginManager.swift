@@ -318,6 +318,15 @@ public enum PluginText {
     }
 
     public static var appOff: String { String(localized: "Off in ReviewGate (Settings › Extensions) — it stays off in the app's chats", bundle: .module) }
+
+    /// Sweep 5.10: a note the CLI writes on an installed plugin, in the app's language when it is one we know ("Not used
+    /// recently"); any other passes as the CLI wrote it (its words also stay in the tooltip).
+    public static func note(_ cliNote: String) -> String {
+        switch cliNote.trimmingCharacters(in: .whitespaces) {
+        case "Not used recently": String(localized: "Not used recently", bundle: .module)
+        default: cliNote
+        }
+    }
     public static var managedBlocker: String { String(localized: "Your organization manages this plugin", bundle: .module) }
     public static var sessionBlocker: String { String(localized: "Loaded for this session only (--plugin-dir)", bundle: .module) }
     public static func toggleHelp(enabled: Bool) -> String {

@@ -4,6 +4,12 @@ import Testing
 
 /// docs/PROTOCOL.md §72.3 on the Mac: `/plugin` through `claude plugin … --json`, and `/reload-plugins`.
 @Suite struct PluginManagerTests {
+    @Test func aKnownCliNoteIsTranslatedAnOtherPasses() {
+        // Sweep 5.10: the tests run in English — the known note keeps its words, an unknown one passes as written.
+        #expect(PluginText.note("Not used recently") == "Not used recently")
+        #expect(PluginText.note("Something new from the CLI") == "Something new from the CLI")
+    }
+
     @Test func theListOnTheWire() throws {
         let json = #"{"type":"plugins_list","installed":[{"id":"fmt@acme-market","name":"fmt","marketplace":"acme-market","version":"1.2.0","scope":"user","enabled":true,"appOff":true},{"id":"lint@acme-market","name":"lint","marketplace":"acme-market","version":"abc","scope":"managed","enabled":false,"errors":["not cached"]},{"name":"no id"}],"available":[{"id":"deploy@acme-market","name":"deploy","marketplace":"acme-market","description":"Deploy helpers","installCount":12}],"marketplaces":[{"name":"acme-market","source":"github","repo":"acme/plugins","ref":"v1"},{"name":"local-dev","source":"directory","path":"/work/acme/market"}]}"#
         let event = try NDJSON.decode(EngineEvent.self, from: json)

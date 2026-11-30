@@ -319,7 +319,7 @@ private struct InstalledRow: View {
                         .font(.caption).foregroundStyle(.red).help(e)
                 }
                 ForEach(plugin.notes, id: \.self) { n in
-                    Text(verbatim: n).font(.caption).foregroundStyle(.secondary).lineLimit(2).help(n)
+                    Text(verbatim: PluginText.note(n)).font(.caption).foregroundStyle(.secondary).lineLimit(2).help(n)
                 }
             }
             Spacer(minLength: 4)
