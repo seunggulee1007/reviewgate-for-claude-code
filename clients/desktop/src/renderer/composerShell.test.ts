@@ -81,6 +81,15 @@ describe("§67.3 the composer's ! shell mode and /add-dir chip", () => {
     expect(render("", { shellPending: 0 })).not.toContain("Shell results pending");
   });
 
+  it("flow sweep 2.3 / 3.3: the send actions sit in one group; Send's menu carries Accept & Send", () => {
+    const html = render("고쳐 주세요", {}, { pendingCount: 2, changesRequestedCount: 0, canRequestChangesWithText: true });
+    const group = html.slice(html.indexOf('data-testid="Composer send actions"'));
+    expect(group).toContain('data-testid="Accept and send menu"');
+    expect(group).toContain('class="split-send accept-split"');
+    expect(group).toMatch(/data-testid="Send"[^>]*>보내기</);
+    expect(html).not.toContain("<select"); // the next message's model is an icon menu now (1.11)
+  });
+
   it("the chip row shows the chat's added directories", () => {
     const html = render("", { addedDirs: ["C:\\work\\shared", "D:\\libs"] });
     expect(html).toContain('data-testid="Added directories"');
