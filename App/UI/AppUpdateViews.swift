@@ -805,6 +805,9 @@ struct UpdateSettingsSection: View {
             HStack(spacing: 8) {
                 Button("Check Now") { updater.checkNow() }
                     .disabled(updater.checking || updater.isInstalling)
+                    .help(updater.checking ? AppUpdateText.checking
+                          : updater.isInstalling ? String(localized: "An update is being installed — the banner shows its progress")
+                          : String(localized: "Ask GitHub for the latest release now"))
                     .accessibilityIdentifier("Check for updates now")
                 if updater.checking {
                     ProgressView().controlSize(.small)
