@@ -32,6 +32,7 @@ export function CommitDialog({ onClose }: { onClose: () => void }) {
   const settings = useStore((s) => s.settings);
   const commitAccepted = useStore((s) => s.commitAccepted);
   const root = useStore((s) => s.state.project?.root ?? null);
+  const branch = useStore((s) => s.state.project?.branch ?? null); // sweep 4.4: where the commit goes
   const locked = useStore((s) => commitLockReason(s.state));
   const accepted = commitPaths(commit.acceptedPaths, changedFiles);
   const candidates = { ...accepted, paths: commitListed(accepted.paths, changedFiles) };
@@ -144,6 +145,12 @@ export function CommitDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal title={t("Commit Changes") /* sweep 4.2: one title — the files below may be pending (ticked ones are accepted as the commit goes) or outside the review */} onClose={busy ? undefined : onClose} wide testId="Commit dialog">
+      {/* Sweep 4.4: the branch the commit goes to, as the Mac's sheet says it */}
+      {branch && (
+        <div className="caption muted" data-testid="Commit branch">
+          {t("Commits the ticked files on {0}. A ticked pending file is marked reviewed (accepted) first; rejected files are left alone.", branch)}
+        </div>
+      )}
       <div className="row" style={{ gap: 6 }} role="group" aria-label={t("Commit mode")}>
         <button type="button" className={`small ${split ? "" : "primary"}`} aria-pressed={!split} disabled={busy} onClick={() => setSplit(false)} data-testid="Commit mode single">
           {t("Commit at once")}
