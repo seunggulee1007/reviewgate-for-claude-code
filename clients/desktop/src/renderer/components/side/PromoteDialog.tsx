@@ -46,7 +46,7 @@ export function PromoteDialog() {
   return (
     <Modal title={d.as === "note" ? t("Add as a review note") : t("Send to the main conversation")} onClose={busy ? undefined : cancel} wide testId="Promote dialog">
       <div className="segmented promote-as" role="radiogroup" aria-label={t("Where it goes")}>
-        <button type="button" className={d.as === "message" ? "active" : ""} disabled={busy} onClick={() => edit({ as: "message" })} data-testid="Promote as message">
+        <button type="button" className={d.as === "message" ? "active" : ""} disabled={busy} title={busy ? t("Working…") : undefined} onClick={() => edit({ as: "message" })} data-testid="Promote as message">
           ↗ {t("Message")}
         </button>
         <button
@@ -75,6 +75,7 @@ export function PromoteDialog() {
           className="body"
           value={d.text}
           disabled={busy}
+          title={busy ? t("Working…") : undefined}
           placeholder={loading ? "" : t("What should Claude do? Reference files and lines.")}
           onChange={(e) => edit({ text: e.target.value })}
           onKeyDown={(e) => {
@@ -92,7 +93,7 @@ export function PromoteDialog() {
         <div className={`banner ${d.recovery ? "orange" : "red"} promote-error`} data-testid="Promote error">
           <span className="grow">{d.error}</span>
           {d.recovery === "queue" && (
-            <button type="button" className="small primary" onClick={queue} disabled={!d.text.trim()} data-testid="Promote queue">
+            <button type="button" className="small primary" onClick={queue} disabled={!d.text.trim()} title={!d.text.trim() ? t("Type a message first") : undefined} data-testid="Promote queue">
               {t("Add to the queue")}
             </button>
           )}
@@ -101,7 +102,7 @@ export function PromoteDialog() {
       <div className="actions">
         {busy && <span className="spinner" />}
         <span className="tiny faint grow">{t("⌘↩ to {0}", d.as === "note" ? t("Add note") : pastes ? t("Paste into the terminal") : t("Send"))}</span>
-        <button type="button" onClick={cancel} disabled={busy}>{t("Cancel")}</button>
+        <button type="button" onClick={cancel} disabled={busy} title={busy ? t("Working…") : undefined}>{t("Cancel")}</button>
         <button
           type="button"
           className="primary"

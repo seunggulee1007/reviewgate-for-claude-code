@@ -1335,6 +1335,11 @@ export type GateState = {
   phase: GatePhase;
   canSend: boolean;
   canRequestChanges: boolean;
+  /**
+   * flow sweep 3.1: `request_changes {extra}` with typed text alone (no unsent note) would be taken now — a classic chat's review
+   * with files still pending and the gate otherwise as `canRequestChanges` needs it. Absent from an engine before it.
+   */
+  canRequestChangesWithText?: boolean;
   blockedReason: BlockedReason | null;
   collectError: string | null;
   pendingCount: number;

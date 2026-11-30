@@ -77,7 +77,23 @@
 .perm .qa-row .a { font-size: 13px; }
 .hud .model { font-weight: 500; color: var(--fg); overflow: hidden; text-overflow: ellipsis; max-width: 160px; }
 .hud .item { display: inline-flex; align-items: center; gap: 5px; flex: none; }
-.hud .activity { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Flow sweep 2.4: the HUD sheds its lowest-priority parts as the chat narrows instead of cutting the last one —
+   first the side chip's name (its "?" stays) and the context bar (its numbers stay), then the turn's time. */
+.hud { flex-wrap: wrap; row-gap: 3px; } /* what still does not fit goes to a second line, never past the edge */
+@container chat (max-width: 700px) {
+  .hud .side-chip-hud .side-label { display: none; }
+  .hud .side-chip-hud { padding: 0 6px; }
+  .hud .item .progress { display: none; }
+}
+@container chat (max-width: 470px) { .hud .hud-turn, .hud .hud-turn-sep { display: none; } }
+/* A chat beside the review (~300 px): the cost and the activity line go too (the turn summary and the transcript say
+   them), the model chip truncates, and what is left wraps to a second line rather than past the edge — the ⋯ menu and a
+   waiting permission stay visible. */
+@container chat (max-width: 420px) {
+  .hud .hud-cost-sep, .hud .hud-cost, .hud .hud-activity-sep, .hud .activity { display: none; }
+  .hud .model-btn > .truncate { max-width: 96px; }
+}
+.hud .activity { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* flow sweep 2.4: only what is left — it never pushes the chips to a second line */
 .hud .activity.live { color: var(--fg); }
 .hud .permission { color: var(--orange); font-weight: 600; flex: none; }
 .hud .remembered { display: inline-flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; }
@@ -86,6 +102,10 @@
 .budget-badge.over { background: var(--orange-bg); color: var(--orange); }
 .budget-badge.denied { background: var(--red-solid); color: var(--on-accent); font-weight: 600; }
 .pending-banner { background: var(--orange-bg); color: var(--orange); border-radius: 8px; padding: 6px 8px; font-size: 12.5px; }
+/* Flow sweep 2.14: the sentence takes the width it needs and wraps; the button goes under it when both do not fit. */
+.pending-banner .pending-head { flex-wrap: wrap; row-gap: 4px; }
+.pending-banner .pending-text { flex: 1 1 180px; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.pending-banner .pending-head > button, .pending-banner .pending-head > .menu-anchor { flex: none; margin-left: auto; }
 .composer .footer { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .composer .footer .caption-btn { background: transparent; border: 0; padding: 0; color: var(--fg-3); font-size: 11.5px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .composer .footer .caption-btn:hover { color: var(--fg-2); background: transparent; }
@@ -210,7 +230,19 @@
 .queue-chip.editing { border-color: var(--accent); background: var(--bg); }
 .queue-chip.editing input { border: 0; outline: none; background: transparent; padding: 0 6px; min-width: 220px; font-size: 12px; }
 .split-send { position: relative; display: inline-flex; flex: none; margin-left: auto; }
-.split-send .split-main { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.split-send:not(.accept-split) .split-main { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+/* Flow sweep 2.3 / 3.3: Stop, Request changes, Accept & Send and Send keep together — on the tools' row when there is room,
+   else as one row of their own under it (never Send alone on a third row). Below ~420 px of chat, Accept & Send moves
+   into Send's menu (its chevron shows only there). */
+.composer .footer > .send-actions { display: inline-flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px 8px; margin-left: auto; max-width: 100%; }
+.composer .footer > .send-actions > * { flex: none; white-space: nowrap; }
+.send-actions .split-send { margin-left: 0; }
+.split-send.accept-split .split-chev { display: none; }
+@container chat (max-width: 420px) {
+  .composer .send-actions .accept-send-menu { display: none; }
+  .split-send.accept-split .split-chev { display: inline-block; }
+  .split-send.accept-split .split-main { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+}
 .split-send .split-chev { border-top-left-radius: 0; border-bottom-left-radius: 0; padding: 3px 8px; margin-left: 1px; font-size: 12px; line-height: 1.5; }
 .split-send .split-menu { top: auto; bottom: calc(100% + 6px); min-width: 250px; }
 .split-send .split-menu .item { white-space: normal; padding: 6px 10px; }

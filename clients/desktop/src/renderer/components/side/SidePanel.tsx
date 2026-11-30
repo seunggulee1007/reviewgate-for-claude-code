@@ -311,12 +311,12 @@ function NewQuestion({ anchor, question, context }: { anchor: SideAnchor | null;
         />
         <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
           {chips.map((q) => (
-            <button key={q} type="button" className="side-chip" disabled={asking} onClick={() => ask(q)}>
+            <button key={q} type="button" className="side-chip" disabled={asking} title={asking ? t("Asking…") : undefined} onClick={() => ask(q)}>
               {q}
             </button>
           ))}
           <span className="spacer" />
-          <button type="button" className="primary small" disabled={!text.trim() || asking} onClick={() => ask()} data-testid="Side ask">
+          <button type="button" className="primary small" disabled={!text.trim() || asking} title={asking ? t("Asking…") : !text.trim() ? t("Type a question first") : undefined} onClick={() => ask()} data-testid="Side ask">
             {asking ? <span className="spinner" aria-hidden="true" /> : null} {t("Ask")} <kbd>↩</kbd>
           </button>
         </div>
@@ -572,7 +572,7 @@ function ThreadView({ threadId }: { threadId: string }) {
             {running ? (
               <button type="button" className="small" onClick={() => cancel(threadId)} data-testid="Side cancel">■ {t("Stop")}</button>
             ) : (
-              <button type="button" className="primary small" disabled={!text.trim()} onClick={() => send()} data-testid="Side send follow-up">
+              <button type="button" className="primary small" disabled={!text.trim()} title={!text.trim() ? t("Type a question first") : undefined} onClick={() => send()} data-testid="Side send follow-up">
                 {t("Ask")} <kbd>↩</kbd>
               </button>
             )}

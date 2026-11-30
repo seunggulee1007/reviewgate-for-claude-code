@@ -123,6 +123,7 @@ function SideChip() {
   const list = Object.values(threads);
   const running = list.filter((th) => th.status === "running").length;
   const cost = hudCost ?? list.reduce((n, th) => n + (th.costUSD || 0), 0);
+  const label = cost > 0 ? t("Side {0}", formatUSD(cost)) : list.length > 0 ? t("Side {0}", list.length) : t("Side questions");
   return (
     <button
       type="button"
@@ -130,10 +131,12 @@ function SideChip() {
       aria-pressed={open}
       onClick={() => toggle()}
       title={t("Side questions: {0} thread(s), {1} — not part of the session cost", list.length, `$${cost.toFixed(4)}`)}
+      aria-label={label}
       data-testid="HUD side"
     >
       {running > 0 ? <span className="spinner" aria-hidden="true" /> : <span aria-hidden="true">?</span>}
-      {cost > 0 ? t("Side {0}", formatUSD(cost)) : list.length > 0 ? t("Side {0}", list.length) : t("Side questions")}
+      {/* Flow sweep 2.4: a narrow chat keeps the chip's "?" only (chat.css) — the name stays its accessible name */}
+      <span className="side-label">{label}</span>
     </button>
   );
 }
@@ -227,26 +230,26 @@ export function HUDStrip() {
       <HudMenu onModel={() => setPickerOpen(true)} />
       {shown.cost && (
         <>
-          <span className="sep">·</span>
+          <span className="sep hud-cost-sep">·</span>
           <HudCostButton />{/* MARK: wave4d w4d-agents2 — §42.4: the cost opens the split by model (was a plain text) */}
         </>
       )}
       <SideChip />
       {shown.turn && (
         <>
-          <span className="sep">·</span>
+          <span className="sep hud-turn-sep">·</span>
           {liveSince !== null ? (
-            <span className="item num" title={t("Turn {0} running for {1} s", hud.turnCount + 1, Math.floor(elapsed))} data-testid="HUD turn">
+            <span className="item num hud-turn" title={t("Turn {0} running for {1} s", hud.turnCount + 1, Math.floor(elapsed))} data-testid="HUD turn">
               {t("turn {0} · {1}", hud.turnCount + 1, formatSeconds(elapsed))}
             </span>
           ) : (
-            <span className="item num" title={t("{0} turns; last turn took {1} ms", hud.turnCount, hud.lastTurnMs)} data-testid="HUD turn">
+            <span className="item num hud-turn" title={t("{0} turns; last turn took {1} ms", hud.turnCount, hud.lastTurnMs)} data-testid="HUD turn">
               {t("turn {0} · {1}", hud.turnCount, formatSeconds(hud.lastTurnMs / 1000))}
             </span>
           )}
         </>
       )}
-      <span className="sep">·</span>
+      <span className="sep hud-activity-sep">·</span>
       <span className={`activity ${running ? "live" : ""}`} title={activity} data-testid="HUD activity">
         {running && <span className="spinner" style={{ width: 10, height: 10, marginRight: 5, verticalAlign: -1 }} />}
         {activity}

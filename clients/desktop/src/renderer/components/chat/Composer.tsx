@@ -27,6 +27,7 @@ import { addMentions, changedMentionPaths, droppedMentionPaths, MAX_MENTIONS, ME
 import { DraftChips } from "./ComposerChips";
 import { CHANGED_SHORTCUT_LABEL, MentionPopover } from "./MentionPopover";
 import { canAcceptAndSend } from "../../friction";
+import { canRequestFromKey, requestChangesButton } from "../../requestChanges"; // flow sweep 3.1
 import { runContinuePrimary } from "../../acceptAllContinue"; // MARK: accept-continue-ui (§58.1), continue-states
 import { t } from "../../i18n";
 import { draftOf, historyEscape, historyStep, IDLE_NAV, loadHistory, pushHistory, saveHistory, type HistoryNav } from "../../promptHistory";
@@ -339,7 +340,6 @@ export function Composer() {
   const viewWait = viewing ? viewingSendWait(state, queuedCount > 0) : null;
   const acceptAndSend = !viewing && canAcceptAndSend(state);
   const canSend = viewing ? viewBlock === null : state.gate.canSend;
-  const canRequest = state.gate.canRequestChanges;
   const pending = state.gate.pendingCount;
   const noteCount = state.reviewNotes.filter((n) => !n.sent).length; // wave2 desktop-flow — §34.4: sent notes are never sent again
   // r2-chats-cards M33: the line says why it waits and that the send key still sends (the Mac's words).
@@ -375,7 +375,10 @@ export function Composer() {
   const working = workingHint(reason, canSteer, state.gate.blockedReason === "awaiting_permission" && !hasText, question !== null, settings?.returnSends !== false, cardForText !== null);
   // §67.2: a draft starting with `!` is a shell command — the box says so (badge, colour, its own key hint).
   const shellDraft = isShellDraft(draft) && !viewing;
-  const hint = shellDraft ? shellKeyHint(settings?.returnSends !== false) : working;
+  // Flow sweep 2.3: while the message would go into the turn or the queue, the box's placeholder and the button ("Send now" /
+  // "Add to queue", its tooltip with the key) already say it — no cut-off copy of it beside the mode.
+  const workingOnly = running && state.gate.blockedReason === "running" && !state.session.externalTurn && (primary === "steer" || primary === "queue");
+  const hint = shellDraft ? shellKeyHint(settings?.returnSends !== false) : workingOnly ? null : working;
   const pendingCaption = viewing ? null : shellPendingCaption(shellPending);
 
   const token = slashToken(draft);
@@ -953,9 +956,13 @@ export function Composer() {
     inputRef.current?.focus();
   };
 
-  /** Sends the review notes (plus the composer text, if any) as the next turn; bypasses `canSend` by design. */
+  /**
+   * Sends the review notes (plus the composer text, if any) as the next turn; bypasses `canSend` by design. Flow sweep 3.1:
+   * with no note the typed text alone is the request.
+   */
+  const requestButton = requestChangesButton(state.gate, { notes: noteCount, text: draft, reason });
   const doRequestChanges = () => {
-    if (!canRequest) return;
+    if (!requestButton.enabled) return;
     const extra = draft.trim();
     setDraft("");
     closePalette();
@@ -966,7 +973,7 @@ export function Composer() {
   // ⌘⇧C (Ctrl on other platforms): Request changes when notes exist, otherwise focus the composer.
   const requestOrFocus = useRef(() => {});
   requestOrFocus.current = () => {
-    if (!viewing && noteCount > 0 && canRequest) doRequestChanges(); // wave4b w4b-tabs: not from another chat
+    if (!viewing && canRequestFromKey(state.gate, { notes: noteCount, text: draft })) doRequestChanges(); // wave4b w4b-tabs: not from another chat
     else inputRef.current?.focus();
   };
   useEffect(() => {
@@ -1226,6 +1233,20 @@ export function Composer() {
     </div>
   );
 
+  const sendTitle = viewBlock ?? (viewWait !== null ? viewWaitKeyHint : !canSend && reason !== null ? reason : draft.trim().length === 0 ? t("Type a message first")
+    : shellDraft ? t("Runs the command in the project folder — not sent to Claude; its output goes with your next message ({0})", sendKey) // §67.2
+    : t("Sends your message. The review list is left exactly as it is ({0})", sendKey));
+
+  /** Flow sweep 3.3: "Accept N & Send" in Send's menu (the narrow chat's form of the separate button). */
+  const acceptItem = (
+    <div role="menuitem" tabIndex={-1} aria-disabled={!hasText} className={`item ${!hasText ? "disabled" : ""}`} title={!hasText ? t("Type a message first") : undefined} onClick={() => (hasText ? (setSplitOpen(false), doAcceptAndSend()) : undefined)} data-testid="Accept and send item">
+      <span className="col" style={{ gap: 1 }}>
+        <span>{t("Accept {0} & Send", pending)}</span>
+        <span className="tiny faint">{t("Accepts the {0} pending file(s), then sends this message (⌘⇧↩)", pending)}</span>
+      </span>
+    </div>
+  );
+
   const queueItem = (
     <div role="menuitem" tabIndex={-1} aria-disabled={!hasText} className={`item ${!hasText ? "disabled" : ""}`} title={!hasText ? t("Type a message first") : undefined} onClick={() => (hasText ? (setSplitOpen(false), doQueue()) : undefined)} data-testid="Queue item">
       <span className="col" style={{ gap: 1 }}>
@@ -1310,8 +1331,9 @@ export function Composer() {
       {shellDraft && (
         // §67.2: the badge sits over the box's start; a zero-height anchor keeps the textarea a direct child of .composer
         <div className="shell-badge-anchor">
+          {/* Flow sweep 2.6: one "!" on screen — the box's own (the command's prompt); the badge names the mode. */}
           <span className="shell-badge" title={shellBadgeTitle()} data-testid="Shell badge">
-            <span aria-hidden="true">!</span> {t("Shell")}
+            {t("Shell")}
           </span>
         </div>
       )}
@@ -1444,155 +1466,169 @@ export function Composer() {
             </button>
           </>
         )}
-        {/* MARK: wave4 w4-safety — robustness-07: the stop did not stop within 10 s. */}
-        {running && interruptStuck && (
-          <button
-            type="button"
-            onClick={forceRestartStuckTurn}
-            title={t("The turn did not stop. Ends the Claude process and continues the same conversation — the queue and the review stay.")}
-            data-testid="Force restart"
-          >
-            ↻ {t("Force restart")}
-          </button>
-        )}
-        {running && (
-          // polish P4-composer-04: the key in its tooltip, a name for screen readers (not "black square Stop")
-          <button type="button" onClick={interrupt} title={t("Stop Claude's turn (⌘. · esc)")} aria-label={t("Stop")} data-testid="Stop"><span aria-hidden="true">■</span> {t("Stop")}</button>
-        )}
-        {!running && shellRunning && !viewing && (
-          // §67.2: the composer's stop ends the `!` command (esc too)
-          <button type="button" onClick={() => void cancelShellCommand()} title={t("Stop the shell command (esc)")} aria-label={t("Stop the shell command")} data-testid="Stop shell command">
-            <span aria-hidden="true">■</span> {t("Stop")}
-          </button>
-        )}
-        {!viewing /* wave4b w4b-tabs: the running chat's review */ && (hasPendingReview(state) || noteCount > 0) && (
-          <button type="button" disabled={!canRequest} onClick={doRequestChanges}
-            title={canRequest ? t("Send your notes to Claude as requested changes on this turn's diff (⌘⇧C)")
-              : noteCount === 0 ? t("No review notes to send yet — add a note in the diff first") : (reason ?? t("Send your notes to Claude as requested changes on this turn's diff (⌘⇧C)"))}
-            data-testid="Request changes">
-            {t("Request changes ({0})", noteCount)}
-          </button>
-        )}
-        {acceptAndSend && (
-          <Menu
-            label={t("Accept {0} & Send", pending)}
-            align="right"
-            title={t("Accepts the {0} pending file(s), then sends this message (⌘⇧↩)", pending)}
-            testId="Accept and send menu"
-            items={[
-              {
-                kind: "item",
-                label: t("Accept {0} & Send", pending),
-                title: t("Accepts the {0} pending file(s), then sends this message (⌘⇧↩)", pending),
-                disabled: draft.trim().length === 0,
-                onClick: doAcceptAndSend,
-                testId: "Accept and send",
-              },
-            ]}
-          />
-        )}
-        {primary !== "send" ? (
-          <div className="split-send" ref={splitRef} data-testid="Queue split">
-            {primary === "deny" ? (
-              // r2-chats-cards M24 (§33.10): the text answers the waiting card — denied with it as the instruction.
-              <button
-                type="button"
-                className="primary split-main"
-                disabled={!hasText}
-                onClick={doDenyWithText}
-                title={!hasText ? t("Type a message first") : t("{0} ({1})", t("Deny the waiting card with your message as the instruction — Claude follows it in this turn"), sendKey)}
-                data-testid="Deny with this"
-              >
-                {t("Deny with this")}
-              </button>
-            ) : primary === "answer" ? (
-              // r1-composer M08: the message answers Claude's open question (⌘↩); an empty box sends the card as it is.
-              <button
-                type="button"
-                className="primary split-main"
-                disabled={!hasText && !questionReady}
-                onClick={doAnswer}
-                title={!hasText && !questionReady ? t("Type an answer or pick an option on the card")
-                  : t("Answers Claude's question with your message ({0}) — with an empty box, sends the card as it is. The menu sends the message apart from the question (⌥↩).", sendKey)}
-                data-testid="Send answer"
-              >
-                {t("Send answer")}
-              </button>
-            ) : primary === "steer" ? (
-              // §50: as typing while Claude works in the terminal — the message goes into this turn (⌘↩).
-              <button
-                type="button"
-                className="primary split-main"
-                disabled={!hasText}
-                onClick={doSteer}
-                title={!hasText ? t("Type a message first") : t("Sends your message to Claude now: it reads it as soon as the current step is done, and its changes join this turn's review ({0}). The menu queues it for after the turn or stops the turn first.", sendKey)}
-                data-testid="Send now"
-              >
-                {t("Send now")}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="primary split-main"
-                disabled={!hasText}
-                onClick={doQueue}
-                title={!hasText ? t("Type a message first") : t("Queues your message; it is sent when Claude is free. The menu has “Stop and send” (⌥⌘↩). ({0})", sendKey)}
-                data-testid="Add to queue"
-              >
-                {t("Add to queue")}
-              </button>
-            )}
+        {/* Flow sweep 2.3 / 3.3: Stop, the review's sends and Send keep together — on the tools' row, or as one row under it. */}
+        <span className="send-actions" data-testid="Composer send actions">
+          {/* MARK: wave4 w4-safety — robustness-07: the stop did not stop within 10 s. */}
+          {running && interruptStuck && (
             <button
-              ref={splitChevRef}
               type="button"
-              className="primary split-chev"
-              aria-label={t("More send options")}
-              aria-haspopup="menu"
-              aria-expanded={splitOpen}
-              title={t("More send options")}
-              onClick={() => setSplitOpen((o) => !o)}
-              data-testid="Send options"
+              onClick={forceRestartStuckTurn}
+              title={t("The turn did not stop. Ends the Claude process and continues the same conversation — the queue and the review stay.")}
+              data-testid="Force restart"
             >
-              <span aria-hidden="true">▾</span>
+              ↻ {t("Force restart")}
             </button>
-            {splitOpen && (
-              // §50: with "Send now" first the menu offers the queue (after the turn) before stopping the turn, as on the Mac.
-              <div className="menu right split-menu" role="menu" ref={splitMenuRef} onKeyDown={onSplitMenuKey} aria-label={t("More send options")}>
-                {primary === "answer" && separateItem}
-                {(primary === "steer" || primary === "answer" || primary === "deny") && queueItem}
-                <div
-                  role="menuitem"
-                  tabIndex={-1}
-                  aria-disabled={!running || !hasText}
-                  className={`item ${!running || !hasText ? "disabled" : ""}`}
-                  title={running && !hasText ? t("Type a message first") : t("Stops Claude's current turn, waits for it to end, then sends this message first (⌥⌘↩)")}
-                  onClick={() => (running && hasText ? doStopAndSend() : undefined)}
-                  data-testid="Stop and send"
+          )}
+          {running && (
+            // polish P4-composer-04: the key in its tooltip, a name for screen readers (not "black square Stop")
+            <button type="button" onClick={interrupt} title={t("Stop Claude's turn (⌘. · esc)")} aria-label={t("Stop")} data-testid="Stop"><span aria-hidden="true">■</span> {t("Stop")}</button>
+          )}
+          {!running && shellRunning && !viewing && (
+            // §67.2: the composer's stop ends the `!` command (esc too)
+            <button type="button" onClick={() => void cancelShellCommand()} title={t("Stop the shell command (esc)")} aria-label={t("Stop the shell command")} data-testid="Stop shell command">
+              <span aria-hidden="true">■</span> {t("Stop")}
+            </button>
+          )}
+          {!viewing /* wave4b w4b-tabs: the running chat's review */ && (hasPendingReview(state) || noteCount > 0) && (
+            <button type="button" disabled={!requestButton.enabled} onClick={doRequestChanges} title={requestButton.title} data-testid="Request changes">
+              {requestButton.label}
+            </button>
+          )}
+          {acceptAndSend && (
+            <Menu
+              label={t("Accept {0} & Send", pending)}
+              align="right"
+              className="accept-send-menu"
+              title={t("Accepts the {0} pending file(s), then sends this message (⌘⇧↩)", pending)}
+              testId="Accept and send menu"
+              items={[
+                {
+                  kind: "item",
+                  label: t("Accept {0} & Send", pending),
+                  title: t("Accepts the {0} pending file(s), then sends this message (⌘⇧↩)", pending),
+                  disabled: draft.trim().length === 0,
+                  onClick: doAcceptAndSend,
+                  testId: "Accept and send",
+                },
+              ]}
+            />
+          )}
+          {primary !== "send" || acceptAndSend ? (
+            // Flow sweep 3.3: with files waiting, Send carries "Accept N & Send" in its menu — shown only where the chat is too
+            // narrow for the separate button (chat.css), so the send actions stay one row.
+            <div className={`split-send ${primary === "send" ? "accept-split" : ""}`} ref={splitRef} data-testid="Queue split">
+              {primary === "send" ? (
+                <button
+                  type="button"
+                  className="primary split-main"
+                  disabled={!canSend || draft.trim().length === 0}
+                  onClick={doSend}
+                  aria-label={shellDraft ? t("Run") : t("Send")}
+                  title={sendTitle}
+                  data-testid="Send"
                 >
-                  <span className="col" style={{ gap: 1 }}>
-                    <span>{t("Stop & send")}</span>
-                    <span className="tiny faint">{running ? t("Interrupts the turn, then sends this first") : t("Only while Claude is working")}</span>
-                  </span>
+                  {shellDraft ? t("Run") : t("Send")}
+                </button>
+              ) : primary === "deny" ? (
+                // r2-chats-cards M24 (§33.10): the text answers the waiting card — denied with it as the instruction.
+                <button
+                  type="button"
+                  className="primary split-main"
+                  disabled={!hasText}
+                  onClick={doDenyWithText}
+                  title={!hasText ? t("Type a message first") : t("{0} ({1})", t("Deny the waiting card with your message as the instruction — Claude follows it in this turn"), sendKey)}
+                  data-testid="Deny with this"
+                >
+                  {t("Deny with this")}
+                </button>
+              ) : primary === "answer" ? (
+                // r1-composer M08: the message answers Claude's open question (⌘↩); an empty box sends the card as it is.
+                <button
+                  type="button"
+                  className="primary split-main"
+                  disabled={!hasText && !questionReady}
+                  onClick={doAnswer}
+                  title={!hasText && !questionReady ? t("Type an answer or pick an option on the card")
+                    : t("Answers Claude's question with your message ({0}) — with an empty box, sends the card as it is. The menu sends the message apart from the question (⌥↩).", sendKey)}
+                  data-testid="Send answer"
+                >
+                  {t("Send answer")}
+                </button>
+              ) : primary === "steer" ? (
+                // §50: as typing while Claude works in the terminal — the message goes into this turn (⌘↩).
+                <button
+                  type="button"
+                  className="primary split-main"
+                  disabled={!hasText}
+                  onClick={doSteer}
+                  title={!hasText ? t("Type a message first") : t("Sends your message to Claude now: it reads it as soon as the current step is done, and its changes join this turn's review ({0}). The menu queues it for after the turn or stops the turn first.", sendKey)}
+                  data-testid="Send now"
+                >
+                  {t("Send now")}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="primary split-main"
+                  disabled={!hasText}
+                  onClick={doQueue}
+                  title={!hasText ? t("Type a message first") : t("Queues your message; it is sent when Claude is free. The menu has “Stop and send” (⌥⌘↩). ({0})", sendKey)}
+                  data-testid="Add to queue"
+                >
+                  {t("Add to queue")}
+                </button>
+              )}
+              <button
+                ref={splitChevRef}
+                type="button"
+                className="primary split-chev"
+                aria-label={t("More send options")}
+                aria-haspopup="menu"
+                aria-expanded={splitOpen}
+                title={t("More send options")}
+                onClick={() => setSplitOpen((o) => !o)}
+                data-testid="Send options"
+              >
+                <span aria-hidden="true">▾</span>
+              </button>
+              {splitOpen && (
+                // §50: with "Send now" first the menu offers the queue (after the turn) before stopping the turn, as on the Mac.
+                <div className="menu right split-menu" role="menu" ref={splitMenuRef} onKeyDown={onSplitMenuKey} aria-label={t("More send options")}>
+                  {primary === "answer" && separateItem}
+                  {(primary === "steer" || primary === "answer" || primary === "deny") && queueItem}
+                  {primary === "send" && acceptItem}
+                  {primary !== "send" && <div
+                    role="menuitem"
+                    tabIndex={-1}
+                    aria-disabled={!running || !hasText}
+                    className={`item ${!running || !hasText ? "disabled" : ""}`}
+                    title={running && !hasText ? t("Type a message first") : t("Stops Claude's current turn, waits for it to end, then sends this message first (⌥⌘↩)")}
+                    onClick={() => (running && hasText ? doStopAndSend() : undefined)}
+                    data-testid="Stop and send"
+                  >
+                    <span className="col" style={{ gap: 1 }}>
+                      <span>{t("Stop & send")}</span>
+                      <span className="tiny faint">{running ? t("Interrupts the turn, then sends this first") : t("Only while Claude is working")}</span>
+                    </span>
+                  </div>}
+                  {primary === "queue" && queueItem}
                 </div>
-                {primary === "queue" && queueItem}
-              </div>
-            )}
-          </div>
-        ) : (
-          <button
-            type="button"
-            className="primary"
-            disabled={!canSend || draft.trim().length === 0}
-            onClick={doSend}
-            aria-label={shellDraft ? t("Run") : t("Send")}
-            title={viewBlock ?? (viewWait !== null ? viewWaitKeyHint : !canSend && reason !== null ? reason : draft.trim().length === 0 ? t("Type a message first")
-              : shellDraft ? t("Runs the command in the project folder — not sent to Claude; its output goes with your next message ({0})", sendKey) // §67.2
-              : t("Sends your message. The review list is left exactly as it is ({0})", sendKey))}
-            data-testid="Send"
-          >
-            {shellDraft ? t("Run") : t("Send")}
-          </button>
-        )}
+              )}
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="primary"
+              disabled={!canSend || draft.trim().length === 0}
+              onClick={doSend}
+              aria-label={shellDraft ? t("Run") : t("Send")}
+              title={sendTitle}
+              data-testid="Send"
+            >
+              {shellDraft ? t("Run") : t("Send")}
+            </button>
+          )}
+        </span>
       </div>
     </div>
   );

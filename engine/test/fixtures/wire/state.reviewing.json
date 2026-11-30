@@ -198,6 +198,7 @@
     "phase": "reviewing",
     "canSend": true,
     "canRequestChanges": true,
+    "canRequestChangesWithText": true,
     "blockedReason": null,
     "collectError": null,
     "pendingCount": 1,

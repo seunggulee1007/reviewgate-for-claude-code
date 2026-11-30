@@ -40,7 +40,8 @@ export const SHORTCUT_SECTIONS: ShortcutSection[] = [
   {
     title: "View",
     rows: [
-      { action: "Refresh", mac: "⌘R", win: "Ctrl+R" },
+      // Flow sweep 2.12: on Windows the same Ctrl+R is the prompt history's in the message box — the row says so.
+      { action: "Refresh", mac: "⌘R", win: "Ctrl+R", note: "Outside the message box — in it, Ctrl+R searches the prompt history" },
       { action: "Toggle Sidebar", mac: "⌃⌘S", win: "Ctrl+B" },
       { action: "Toggle Diff Pane", mac: "⌘⇧D", win: "Ctrl+Shift+D" },
       { action: "Split Diff", mac: "⌥⌘L", win: "Ctrl+Alt+L", note: "A diff pane too narrow for two columns stays unified" }, // §34.11

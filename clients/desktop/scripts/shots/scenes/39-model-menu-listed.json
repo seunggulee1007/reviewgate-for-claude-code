@@ -1,0 +1,16 @@
+{
+  "extends": "39-model-menu.json",
+  "name": "model-menu-listed",
+  "description": "Sweep (flows 2.11): the model / effort picker once the session listed its models (as the engine's built-in list).",
+  "state": {
+    "session": {
+      "selectedModel": "claude-sonnet-5-5",
+      "effort": "high",
+      "availableModels": [
+        { "value": "claude-opus-5-5", "displayName": "Opus 5.5", "description": "Complex work and everyday tasks", "supportsEffort": true, "supportedEffortLevels": ["low", "medium", "high", "xhigh", "max"] },
+        { "value": "claude-sonnet-5-5", "displayName": "Sonnet 5.5", "description": "Efficient for simpler tasks", "supportsEffort": true, "supportedEffortLevels": ["low", "medium", "high", "xhigh", "max"] },
+        { "value": "claude-haiku-5-5", "displayName": "Haiku 5.5", "description": "Fastest for quick answers", "supportsEffort": true, "supportedEffortLevels": ["low", "medium", "high", "xhigh", "max"] }
+      ]
+    }
+  }
+}

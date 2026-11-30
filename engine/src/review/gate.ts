@@ -1744,13 +1744,15 @@ export class ReviewGate {
     // §34.4: only the notes not sent yet go; `turn` is the follow-up turn they are marked sent with.
     // `noteIds` (a single note's "send only this"): just those; the other unsent notes stay for a later request.
     const unsent = this.reviewNotes.filter((n) => !n.sent && (!noteIds || noteIds.includes(n.id)));
-    if (unsent.length === 0 || !cp || start === null || end === null) return null;
+    // Flow sweep 3.1: no note but typed text — the text is the request, about every file still pending.
+    const textOnly = unsent.length === 0 && !noteIds && (extra?.trim() ?? "") !== "" && this.pendingFiles.length > 0;
+    if ((unsent.length === 0 && !textOnly) || !cp || start === null || end === null) return null;
     const message = requestChangesMessage(unsent, extra);
     this.acceptedPatchHashes = await this.hashAccepted(cp, start, end);
     this.roundNotesBefore = this.round?.notes.length ?? 0;
     addRoundNotes(this.round, unsent);
     const noted = new Set(unsent.map((n) => n.path));
-    for (const f of this.changedFiles) if (noted.has(f.path)) f.state = "changesRequested";
+    for (const f of this.changedFiles) if (noted.has(f.path) || (textOnly && f.state === "pending")) f.state = "changesRequested";
     this.markRequestSent(unsent, end, turn);
     this.isRequestingChanges = true;
     this.turnEndTree = null;

@@ -156,6 +156,7 @@ describe("protocol v2 wire goldens", () => {
       phase: "idle",
       canSend: false,
       canRequestChanges: false,
+      canRequestChangesWithText: false,
       blockedReason: "no_session",
       collectError: null,
       pendingCount: 0,

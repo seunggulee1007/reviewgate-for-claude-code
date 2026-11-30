@@ -18,7 +18,8 @@ export function UpdateSettingsView({ status, actions, checkNow }: { status: Upda
   const reason = release && !busy ? releaseReason(release) : null;
   return (
     <>
-      <div className="field-row" data-testid="Update install status">
+      {/* Flow sweep 5.8: flex rows, not the label/value grid — the title on one line, the buttons at their own width. */}
+      <div className="update-settings-row" data-testid="Update install status">
         {install ? (
           <>
             <UpdateProgress install={install} />
@@ -35,7 +36,7 @@ export function UpdateSettingsView({ status, actions, checkNow }: { status: Upda
           {reason}
         </div>
       )}
-      <div className="field-row">
+      <div className="update-settings-row">
         {release && !busy && (
           <button type="button" className="small primary" onClick={actions.install} disabled={release.why !== null} title={installHelp(release)} data-testid="Settings install update">
             {install?.kind === "failed" ? t("Try Again") : t("Install and Restart")}

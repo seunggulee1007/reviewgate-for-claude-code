@@ -318,9 +318,9 @@ dialog: user, project, local and plugin hooks by event), `hooks-off` (turned off
 a managed one, a disable's words and output), `plugins-install` (the install confirmation with its scopes) and
 `plugins-marketplaces` (the marketplaces and a source typed); the flow sweep (30–78, one scene per step of a user's
 journey): `start-screen`, `first-message`; `chat-idle`, `chat-queue`, `chat-typing-running`, `permission-card`,
-`shell-mode`, `slash-palette`, `mention`, `model-menu`; `review-split`, `review-why`, `review-reject`,
+`shell-mode`, `slash-palette`, `mention`, `model-menu`, `model-menu-listed` (the session listed its models: the effort row); `review-split`, `review-why`, `review-reject`,
 `accept-all-continue`, `review-first-hold`, `request-changes` (on the engine's gate: a question can be sent while files
-wait); `commit-dialog`, `commit-split`, `branch-menu`, `pull-refused`, `fetch-failed`; `panel-terminal`, `panel-output`,
+wait); `commit-dialog`, `commit-split`, `branch-menu`, `pull-refused`, `fetch-failed`; `panel-terminal`, `panel-terminal-failed` (the shell cannot start: the panel's words, the error under Details), `panel-output`,
 `panel-run`, `panel-references`, `mcp-palette`, `settings-search`, `settings-search-none`; and the update banner's states
 `update-available`, `update-pending`, `update-downloading`, `update-waiting`, `update-ready`, `update-failed`,
 `update-notice-updated`, `update-notice-failed`, `update-settings`. A request with no reply in the scene (or the harness's common empty

@@ -83,6 +83,7 @@ export function PlanReviewDialog(props: {
                   rows={2}
                   value={notes[s.index] ?? ""}
                   disabled={busy}
+                  title={busy ? t("Sending…") : undefined}
                   placeholder={t("Note for this step (optional)")}
                   aria-label={t("Note for step {0}", s.index + 1)}
                   onChange={(e) => props.onNote(s.index, e.target.value)}
@@ -92,7 +93,7 @@ export function PlanReviewDialog(props: {
             ))}
           </div>
           <div className="bold">{t("Note for the whole plan")}</div>
-          <textarea rows={3} value={props.general} disabled={busy} placeholder={t("Optional note for the next planning turn…")} onChange={(e) => props.onGeneral(e.target.value)} data-testid="Plan review note" />
+          <textarea rows={3} value={props.general} disabled={busy} title={busy ? t("Sending…") : undefined} placeholder={t("Optional note for the next planning turn…")} onChange={(e) => props.onGeneral(e.target.value)} data-testid="Plan review note" />
         </div>
       </div>
       {props.notice && <div className="caption orange" role="alert">⚠ {props.notice}</div>}

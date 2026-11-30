@@ -33,6 +33,9 @@ export const MOD = MAC ? "⌘" : "Ctrl+";
 export const ALT = MAC ? "⌥" : "Alt+";
 /** wave3 check-clients: "⌘⌫" on a Mac, "Ctrl+Backspace" elsewhere. */
 export const DENY_KEY = denyKeyHint(MAC);
+/** Flow sweep 2.5: the allow keys as the rest of the app writes them — "⌘↩" / "⌥⌘↩", "Ctrl+Enter" / "Ctrl+Alt+Enter" on Windows. */
+export const ONCE_KEY = MAC ? "⌘↩" : "Ctrl+Enter";
+export const SESSION_KEY = MAC ? "⌥⌘↩" : "Ctrl+Alt+Enter";
 
 /**
  * A card's state: `active` while its request is open, `isTarget` when it is the one the shortcuts answer, `several` while

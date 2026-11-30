@@ -167,7 +167,7 @@ function QuestionEditor({ request, questions, slot }: { request: PermissionReque
                 <label className="q-option" key={opt.label}>
                   {answersHere && <kbd className="q-key" title={t("Press {0} in the message box to pick this", oi + 1)}>{oi + 1}</kbd>}
                   {/* no shared `name`: the draft keeps the one-answer rule, and a note typed after a pick shows both */}
-                  <input type={inputType} checked={a.selected.includes(opt.label)} onChange={() => select(i, opt.label)} disabled={!active} />
+                  <input type={inputType} checked={a.selected.includes(opt.label)} onChange={() => select(i, opt.label)} disabled={!active} title={active ? undefined : t("This question is no longer open")} />
                   <span className="col" style={{ gap: 1 }}>
                     <span className="bold">{opt.label}</span>
                     <span className="muted caption">{opt.description}</span>
@@ -177,7 +177,7 @@ function QuestionEditor({ request, questions, slot }: { request: PermissionReque
               {/* r2-chats-cards M08b, as on the Mac: "메모 추가" ends the "기타…" row until a note is open — no row of its own */}
               <div className="q-other-row">
                 <label className="q-option" title={t("Type an answer that is not in the list")}>
-                  <input type={inputType} checked={a.otherChecked} onChange={() => selectOther(i)} disabled={!active} />
+                  <input type={inputType} checked={a.otherChecked} onChange={() => selectOther(i)} disabled={!active} title={active ? undefined : t("This question is no longer open")} />
                   <span className="bold">{t("Other…")}</span>
                 </label>
                 {active && !noteShown(i) && (
@@ -194,6 +194,7 @@ function QuestionEditor({ request, questions, slot }: { request: PermissionReque
                   placeholder={t("Type your answer")}
                   onChange={(e) => setOtherText(i, e.target.value)}
                   disabled={!active}
+                  title={active ? undefined : t("This question is no longer open")}
                   data-testid={`Question ${i} other`}
                 />
               )}

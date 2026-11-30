@@ -9,7 +9,7 @@ import { create } from "zustand";
 import type { ShellKind } from "../../shared/ipc";
 import { t, usesMacKeys } from "../i18n";
 import { measureCellWidth } from "../terminalLayout";
-import { terminalStartRefusal } from "../terminalStrip";
+import { panelStartFailure, type PanelStartFailure } from "../terminalStrip";
 import { adoptTerminal, disposeTerminal, estimateSize, focusTerminal, shellTerminals, terminalConfig, terminalHasFocus, terminalShellOf, terminalStatus } from "./termHost";
 import { TERMINAL_FONT_FAMILY } from "./termHostOptions";
 
@@ -18,7 +18,8 @@ export const PANEL_MIN_HEIGHT = 80;
 export const PANEL_KEEP_ABOVE = 200;
 export const PANEL_DEFAULT_HEIGHT = 240;
 
-export const useShellPanel = create<{ shown: boolean; active: string | null; opening: boolean; failed: string | null }>(() => ({
+/** `failed`: why the last shell did not start (flow sweep 5.1: the panel's words, the raw error for "Details"). */
+export const useShellPanel = create<{ shown: boolean; active: string | null; opening: boolean; failed: PanelStartFailure | null }>(() => ({
   shown: false,
   active: null,
   opening: false,
@@ -80,9 +81,10 @@ export async function openShell(kind: ShellKind): Promise<boolean> {
   useShellPanel.setState({ shown: true, opening: true, failed: null });
   const size = estimateSize(document.querySelector<HTMLElement>(".shell-panel .shell-body"), measureCellWidth(`${terminalConfig().fontSize}px ${TERMINAL_FONT_FAMILY}`));
   try {
-    const r = await pty.open({ kind: "shell", shell: kind, ...size });
-    if (!r.ok) {
-      useShellPanel.setState({ opening: false, failed: terminalStartRefusal(r.code, r.error) ?? (r.error || r.code) });
+    const r: Awaited<ReturnType<typeof pty.open>> | null = await pty.open({ kind: "shell", shell: kind, ...size });
+    // Flow sweep 5.1: a bridge with no answer (null) is a failure to say, not a TypeError to show.
+    if (!r || !r.ok) {
+      useShellPanel.setState({ opening: false, failed: panelStartFailure("shell", r ?? null) });
       return false;
     }
     adoptTerminal(r.ptyId, "shell", { shell: kind });
@@ -90,7 +92,7 @@ export async function openShell(kind: ShellKind): Promise<boolean> {
     setTimeout(() => focusTerminal(r.ptyId), 0);
     return true;
   } catch (e) {
-    useShellPanel.setState({ opening: false, failed: terminalStartRefusal("spawn_failed", e instanceof Error ? e.message : String(e)) });
+    useShellPanel.setState({ opening: false, failed: panelStartFailure("shell", { code: "spawn_failed", error: e instanceof Error ? e.message : String(e) }) });
     return false;
   }
 }
