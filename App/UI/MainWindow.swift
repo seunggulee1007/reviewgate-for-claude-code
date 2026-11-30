@@ -169,19 +169,25 @@ struct MainWindow: View {
             }
     }
 
+    /// The tab shown: with no project there are no tabs (sweep 1.1), so the start screen whatever was picked before.
+    private var shownTab: MainTab { store.projectURL == nil ? .changes : tab }
+
     private var splitView: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             VStack(spacing: 0) {
-                Picker("Sidebar", selection: $tab) {
-                    ForEach(MainTab.allCases.filter { $0 != .prs || !store.isShadowProject }) { Text($0.title).tag($0) }   // §59: no PRs
+                // Sweep 1.1: with no project the start cards are the one empty state — no tabs with nothing behind them.
+                if store.projectURL != nil {
+                    Picker("Sidebar", selection: $tab) {
+                        ForEach(MainTab.allCases.filter { $0 != .prs || !store.isShadowProject }) { Text($0.title).tag($0) }   // §59: no PRs
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .overlay { ChangesTabBadge(tab: tab) }   // wave1 mac-session (daily-03)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .accessibilityIdentifier("Sidebar tab")
+                    Divider()
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .overlay { ChangesTabBadge(tab: tab) }   // wave1 mac-session (daily-03)
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .accessibilityIdentifier("Sidebar tab")
-                Divider()
-                switch tab {
+                switch shownTab {
                 case .changes: sidebar
                 case .history:
                     if store.projectURL == nil { noProjectSidebar } else { ReviewHistoryList() }
@@ -194,7 +200,7 @@ struct MainWindow: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { sidebarWidth = $0 + 1 } }
             .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 420)
         } detail: {
-            switch tab {
+            switch shownTab {
             case .changes, .history, .search:
                 if store.projectURL == nil {
                     VStack(spacing: 0) {
@@ -871,10 +877,12 @@ struct MainWindow: View {
         return parts.joined(separator: " · ")
     }
 
+    /// Sweep 1.1: nothing of its own while the start cards (and the recent projects) fill the window — a second "No project
+    /// open" beside them read as two empty states.
     private var noProjectSidebar: some View {
-        ContentUnavailableView("No project open", systemImage: "folder",
-                               description: Text("Open a folder (⌘O) to start a Claude session."))
-            .frame(maxHeight: .infinity)
+        Color.clear
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityHidden(true)
     }
 
     @ViewBuilder
