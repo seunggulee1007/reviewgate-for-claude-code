@@ -171,7 +171,7 @@ import { SideThreads, type ForkSource, type SideQueryLike } from "./side/threads
 import { loadMcpPrefs, mcpAddArgs, mcpRemoveArgs, sdkMcpConfig, toServerInfo, validateMcpConfig, validateMcpName, validateMcpScope, validateServerRef, type RawMcpStatus } from "./mcp/mcp.js";
 import { resolveClaudeExecutable } from "./session/claude.js";
 import { claudeConfigDir, claudeMdStatus, discoverHooks, pluginIdFromPath, pluginList, resolveDisabledPlugins } from "./session/extensions.js";
-import { acceptedPaths, blockedReason, buildState, canRequestChanges, canSend, createBlocker, gatePhase, switchBlocker, type EngineSlices } from "./state.js";
+import { acceptedPaths, blockedReason, buildState, canRequestChanges, canRequestChangesWithText, canSend, createBlocker, gatePhase, switchBlocker, type EngineSlices } from "./state.js";
 import type { RejectAllResultEvent, RewoundKeptEvent } from "./protocol.js"; // MARK: wave2 check-engine (§35.2, §35.11)
 import type { TranscriptPageEvent, TranscriptRestoreEvent, TranscriptSearchEvent, TranscriptSearchMatch } from "./protocol.js"; // MARK: wave4 w4-history (§38.3)
 import { errorRow } from "./review/errorRow.js"; // MARK: wave2 check-engine (§35.3)
@@ -4922,9 +4922,11 @@ export class ReviewEngine {
       if (!this.terminalFeature("requestChanges")) throw new CommandRefused("terminal_chat:request_changes", { code: "terminal_chat" });
       return this.terminalRequestChanges(ts, extra, noteIds);
     }
-    if (!canRequestChanges(this.slices())) {
+    // Flow sweep 3.1: with no unsent note, the typed text alone is the request (every pending file is asked about).
+    const textOnly = !noteIds && this.gate.unsentNoteCount === 0 && (extra?.trim() ?? "") !== "";
+    if (!(textOnly ? canRequestChangesWithText(this.slices()) : canRequestChanges(this.slices()))) {
       // M30 (§3): a failed collection leaves the input open but not a change request (retry first, or send).
-      const why = blockedReason(this.slices()) ?? (this.gate.collectError !== null ? "collect_failed" : "no_notes");
+      const why = blockedReason(this.slices()) ?? (this.gate.collectError !== null ? "collect_failed" : textOnly ? "no_review" : "no_notes");
       throw new CommandRefused(`request_changes_unavailable:${why}`);
     }
     if (noteIds && !this.gate.hasUnsentNote(noteIds)) throw new CommandRefused("request_changes_unavailable:no_notes");
