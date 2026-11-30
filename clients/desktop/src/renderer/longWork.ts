@@ -28,7 +28,7 @@ export function isQuietHookNotice(code: string | undefined, hookName: string | u
   return code === "hook_blocked" && (hookName ?? "").startsWith("PreToolUse");
 }
 
-/** The quiet row under a call a hook denied: "훅이 막음: PreToolUse:Read — <reason>". */
+/** The quiet row under a call a hook denied: "hook이 막음: PreToolUse:Read — <reason>". */
 export function hookDeniedText(d: { hook: string; reason: string }): string {
   const why = d.reason.trim();
   return why ? t("Blocked by a hook: {0} — {1}", d.hook, why) : t("Blocked by a hook: {0}", d.hook);

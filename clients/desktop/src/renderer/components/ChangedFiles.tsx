@@ -1,6 +1,6 @@
 /**
  * Files changed on disk during the last turn (git checkpoint diff), with review state, Accept / Reject and Commit accepted (M12).
- * §31–32 (wave1 desktop-review): grouped into "설정·훅 (Claude 동작 변경)" (mods files, with their risks), "Claude 변경" and
+ * §31–32 (wave1 desktop-review): grouped into "설정·hook (Claude 동작 변경)" (mods files, with their risks), "Claude 변경" and
  * "앱 밖 변경" (origin external — Reject all leaves them); uncaptured files cannot be rejected, gitignored ones are not committed;
  * "리뷰 끝내기" empties the list without touching any file.
  * §34 (wave2 desktop-flow): "봤음" by content ("본 뒤 바뀜" per file and counted), "수락 뒤 바뀜", sent notes apart from the

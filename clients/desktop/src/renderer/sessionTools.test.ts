@@ -104,10 +104,10 @@ describe("extensions start (§36.7, robustness-05)", () => {
 
   it("names what the starting CLI waits for — or the kind when the signal named none", () => {
     expect(waitingText({ kind: "mcp", name: "serena" })).toBe("serena 기다리는 중");
-    expect(waitingText({ kind: "hook", name: null })).toBe("훅 기다리는 중");
+    expect(waitingText({ kind: "hook", name: null })).toBe("hook 기다리는 중");
     expect(waitingText({ kind: "plugin", name: null })).toBe("플러그인 기다리는 중");
     expect(waitingText({ kind: "unknown", name: null })).toBe("확장 기다리는 중");
-    expect(waitingDetail({ kind: "hook", name: "SessionStart" })).toBe("Claude Code가 훅을 실행하는 중: SessionStart");
+    expect(waitingDetail({ kind: "hook", name: "SessionStart" })).toBe("Claude Code가 hook을 실행하는 중: SessionStart");
     expect(waitingDetail({ kind: "mcp", name: "serena" })).toBe("Claude Code가 MCP 서버 serena에 연결하는 중");
     expect(waitingDetail({ kind: "plugin", name: "writer-kit" })).toBe("Claude Code가 플러그인 writer-kit을(를) 설치하는 중");
     expect(waitingDetail({ kind: "unknown", name: "x" })).toBe("Claude Code가 확장을 불러오는 중: x");

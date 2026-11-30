@@ -134,7 +134,7 @@ describe("permission card words (§2.1)", () => {
     expect(reasonView({ code: "worktree_isolation", message: "m" })!.text).toContain("격리 worktree");
     // engine-followup adds claude_config: the path comes from the reason, else the edit's file
     const config = reasonView({ code: "claude_config", message: "m" }, "/repo/.claude/settings.local.json")!;
-    expect(config.text).toBe("Claude Code 설정 파일(.claude/settings.local.json)을 바꿔요 — 훅·권한·MCP 설정이 바뀌며, settings.local.json 은 리뷰에 남지 않아 되돌릴 수 없어요");
+    expect(config.text).toBe("Claude Code 설정 파일(.claude/settings.local.json)을 바꿔요 — hook·권한·MCP 설정이 바뀌며, settings.local.json 은 리뷰에 남지 않아 되돌릴 수 없어요");
     expect(config.tone).toBe("red");
     expect(reasonView({ code: "brand_new", message: "ReviewGate: something new" })).toMatchObject({ text: "ReviewGate: something new", tone: "orange" });
   });

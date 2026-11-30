@@ -1,6 +1,6 @@
 /**
  * wave1 desktop-review (docs/PROTOCOL.md §32): under the diff header, what the selected file's review entry says beyond the
- * diff — a mods file ("설정·훅 (Claude 동작 변경)") with its risks, content that was not captured (never revertible),
+ * diff — a mods file ("설정·hook (Claude 동작 변경)") with its risks, content that was not captured (never revertible),
  * a gitignored file (reviewed, but not committed).
  */
 import type { ChangedFileState } from "@reviewgate/engine";
