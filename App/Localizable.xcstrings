@@ -16738,7 +16738,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "메시지 입력창에 들어가요 — 보내는 건 직접 해요"
+            "value": "메시지 입력창에 넣어 둘게요 — 보내기는 직접 눌러 주세요"
           }
         }
       }
@@ -22091,7 +22091,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 폴더를 신뢰할지 물었다면, 다시 시작한 뒤 Yes를 고르세요 — Claude Code가 신뢰하지 않는 폴더는 ReviewGate가 리뷰할 수 없어요"
+            "value": "이 폴더를 신뢰할지 물었다면 다시 시작한 뒤 Yes를 골라 주세요 — Claude Code가 신뢰하지 않는 폴더는 ReviewGate가 리뷰할 수 없어요"
           }
         }
       }
@@ -42943,7 +42943,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude Code가 이 폴더를 신뢰할지 물으면 Yes를 고르세요"
+            "value": "Claude Code가 이 폴더를 신뢰할지 물으면 Yes를 골라 주세요"
           }
         }
       }
@@ -42959,7 +42959,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "아직 Claude Code에서 받은 소식이 없어요 — 첫 프롬프트부터 리뷰해요. Claude Code는 폴더에서 처음 실행될 때 이 폴더를 신뢰할지 묻고, \"No, exit\"가 선택돼 있어요: \"Yes, I trust this folder\"를 고르세요 — No를 고르면 Claude Code가 종료되고 아무것도 리뷰할 수 없어요."
+            "value": "아직 Claude Code에서 받은 소식이 없어요 — 첫 프롬프트부터 리뷰해요. Claude Code는 폴더에서 처음 실행될 때 이 폴더를 신뢰할지 묻고, \"No, exit\"가 선택돼 있어요: \"Yes, I trust this folder\"를 골라 주세요 — No를 고르면 Claude Code가 종료되고 아무것도 리뷰할 수 없어요."
           }
         }
       }
