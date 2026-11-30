@@ -186,8 +186,8 @@ export function SessionPane({ settings }: PaneProps) {
           <input type="checkbox" checked={settings.budgetEnabled === true} onChange={(e) => patch({ budgetEnabled: e.target.checked })} data-testid="Limit changes per reply" />
           {t("Limit changes per reply")}
         </label>
-        <Stepper label={t("Max files")} value={settings.budgetMaxFiles} min={1} max={100} step={1} disabled={settings.budgetEnabled !== true} onChange={(v) => patch({ budgetMaxFiles: v })} testId="Max files" />
-        <Stepper label={t("Max changed lines")} value={settings.budgetMaxLines} min={10} max={5000} step={10} disabled={settings.budgetEnabled !== true} onChange={(v) => patch({ budgetMaxLines: v })} testId="Max changed lines" />
+        <Stepper label={t("Max files")} value={settings.budgetMaxFiles} min={1} max={100} step={1} disabled={settings.budgetEnabled !== true} offReason={t("Turn on Limit changes per reply first")} onChange={(v) => patch({ budgetMaxFiles: v })} testId="Max files" />
+        <Stepper label={t("Max changed lines")} value={settings.budgetMaxLines} min={10} max={5000} step={10} disabled={settings.budgetEnabled !== true} offReason={t("Turn on Limit changes per reply first")} onChange={(v) => patch({ budgetMaxLines: v })} testId="Max changed lines" />
         <div className="note">
           {settings.budgetEnabled === true
             ? t("Hard stop at ×{0} — edits beyond it are denied by the sidecar. Applies live to the open session.", HARD_MULTIPLIER.toFixed(1))
@@ -199,7 +199,7 @@ export function SessionPane({ settings }: PaneProps) {
           {t("Limit tool calls per message")}
           <AppliesBadge id="maxTurnsLimit" />
         </label>
-        <Stepper label={t("Tool calls per message")} value={maxTurnsOf(settings.maxTurns)} min={MIN_MAX_TURNS} max={MAX_MAX_TURNS} step={10} disabled={settings.maxTurnsLimit !== true} onChange={(v) => patch({ maxTurns: v })} testId="Max tool calls per message" />
+        <Stepper label={t("Tool calls per message")} value={maxTurnsOf(settings.maxTurns)} min={MIN_MAX_TURNS} max={MAX_MAX_TURNS} step={10} disabled={settings.maxTurnsLimit !== true} offReason={t("Turn on Limit tool calls per message first")} onChange={(v) => patch({ maxTurns: v })} testId="Max tool calls per message" />
         <div className="note">{t("Off (the default): no limit — Claude works through a message until it is done, as in the terminal. On: Claude stops after this many tool calls for one message; Continue goes on from there.")}</div>
       </section>
       <section>
@@ -384,10 +384,10 @@ function ToolRow({ name, path, version }: { name: string; path: string | null; v
   );
 }
 
-function Stepper(props: { label: string; value: number; min: number; max: number; step: number; disabled?: boolean; onChange: (v: number) => void; testId: string }) {
+function Stepper(props: { label: string; value: number; min: number; max: number; step: number; disabled?: boolean; /** Why it is off (an off control always says why). */ offReason?: string; onChange: (v: number) => void; testId: string }) {
   const clamp = (v: number) => Math.min(props.max, Math.max(props.min, Math.round(v)));
   return (
-    <div className={props.disabled ? "stepper muted" : "stepper"}>
+    <div className={props.disabled ? "stepper muted" : "stepper"} title={props.disabled ? props.offReason : undefined}>
       <span style={{ width: 130 }}>{props.label}</span>
       <input type="number" value={props.value} min={props.min} max={props.max} step={props.step} disabled={props.disabled} data-testid={props.testId}
         onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v !== props.value) props.onChange(clamp(v)); }} />

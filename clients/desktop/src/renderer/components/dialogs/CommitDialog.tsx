@@ -188,7 +188,7 @@ export function CommitDialog({ onClose }: { onClose: () => void }) {
             const pendingFile = f?.state === "pending";
             return (
               <li key={p} onClick={() => !split && toggle(p)} title={p}>
-                <input type="checkbox" checked={selected.has(p)} disabled={split || (pendingFile && split)} onChange={() => toggle(p)} onClick={(e) => e.stopPropagation()} data-testid={`Commit file ${p}`} />
+                <input type="checkbox" checked={selected.has(p)} disabled={split || (pendingFile && split)} onChange={() => toggle(p)} onClick={(e) => e.stopPropagation()} title={split ? t("The files are fixed while you commit in parts") : undefined} data-testid={`Commit file ${p}`} />
                 <span className="mono truncate grow">{p}</span>
                 {pendingFile && (
                   <span className="tiny bold orange" title={t("Not reviewed yet — committing it marks it reviewed (accepted) first")} data-testid={`Commit pending ${p}`}>{t("Pending")}</span>

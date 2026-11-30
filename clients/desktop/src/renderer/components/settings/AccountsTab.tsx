@@ -68,7 +68,7 @@ export function AccountsTab() {
         <h4 data-setting="addHost">{t("Add a host")}</h4>
         <div className="row">
           <input type="text" value={newHost} placeholder="github.example.com" onChange={(e) => setNewHost(e.target.value)} onKeyDown={(e) => isEnter(e) && login()} data-testid="New host" />
-          <button type="button" disabled={!valid} onClick={login} data-testid="Log in new host">{t("Log in…")}</button>
+          <button type="button" disabled={!valid} onClick={login} title={valid ? undefined : t("Type the host's name first, e.g. github.example.com")} data-testid="Log in new host">{t("Log in…")}</button>
         </div>
         <div className="note">
           {valid || host.length === 0
