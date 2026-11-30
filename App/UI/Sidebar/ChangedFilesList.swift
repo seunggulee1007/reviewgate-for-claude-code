@@ -313,7 +313,9 @@ struct ChangedFilesList: View {
                     .progressViewStyle(.linear)
                     .tint(viewed == total ? .green : .accentColor)
                     .controlSize(.small)
-                Text("\(viewed)/\(total) viewed · \(pending) pending")
+                // Sweep 3.7: "3개 중 1개 확인 · 결정 2개" — the words both platforms use (decided: accepted or rejected so far).
+                let decided = store.changedFiles.count - pending
+                Text("\(viewed)/\(total) viewed · \(decided) decided")
                     .font(.caption.weight(.medium).monospacedDigit())
                     .foregroundStyle(viewed == total ? Color.green : Color.secondary)
                     .lineLimit(1)

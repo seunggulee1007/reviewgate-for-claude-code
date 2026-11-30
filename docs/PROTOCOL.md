@@ -10139,7 +10139,7 @@ typed "continue" again. The primary button now follows the review's state. Clien
 - **Accepted files folded apart.** In the review list a file whose state is `accepted` (not committed yet) leaves its group
   and goes into one folded group at the bottom: "Accepted · not committed (N)" (수락함 · 커밋 전 N), closed until clicked
   (the whole header toggles; AX "Accepted group"). Its rows are the usual ones (Undo Accept in their menu). The progress
-  ("3/7 viewed · 2 pending") counts the open files only; a group left with nothing open is not listed. A file that is
+  ("3/7 viewed · 2 decided", ko "7개 중 3개 확인 · 결정 2개" — sweep 3.7) counts the open files only (the decisions: the review's accepted or rejected files); a group left with nothing open is not listed. A file that is
   pending again — an undo, or changed after the accept — is back in the open part by its state alone. The commit sheet
   lists accepted files as before. The author filter (§39.3) applies to the folded rows too. Core `AcceptedGroup.split`,
   `openChangedFiles`, `viewedOpenCount`.

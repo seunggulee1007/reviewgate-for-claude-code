@@ -1726,6 +1726,22 @@
         }
       }
     },
+    "%lld/%lld viewed · %lld decided": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld/%lld viewed · %lld decided"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$lld개 중 %1$lld개 확인 · 결정 %3$lld개"
+          }
+        }
+      }
+    },
     "(cached)": {
       "localizations": {
         "en": {
@@ -43264,22 +43280,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "지금 쓰는 버전에서 바뀐 점을 보여줘요"
-          }
-        }
-      }
-    },
-    "%lld/%lld viewed · %lld pending": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld/%lld viewed · %lld pending"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$lld/%2$lld 봤음 · 대기 %3$lld개"
           }
         }
       }
