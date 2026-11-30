@@ -130,7 +130,7 @@ describe("the update banner (§48 Windows)", () => {
     try {
       const available = amp(html({ release }));
       expect(available).toContain("ReviewGate 0.6.0 버전이 나왔어요");
-      expect(available).toContain(">설치하고 다시 시작<");
+      expect(available).toContain(">지금 설치하고 다시 시작<"); // flow sweep 6.x: the Mac's words
       expect(available).toContain(">다운로드 페이지<");
       expect(available).toContain("GitHub에서 설치 파일을 내려받아 체크섬을 확인한 뒤");
       // `why` comes from main, already in the app's language.
@@ -144,7 +144,7 @@ describe("the update banner (§48 Windows)", () => {
       expect(downloading).toContain("받는 중 12.4 / 115.3 MB");
       expect(downloading).toContain('aria-label="내려받기 진행률"');
       expect(amp(html({ install: { kind: "ready", version: "0.6.0" } }))).not.toContain("Ready —");
-      expect(amp(html({ notice: { kind: "failed", version: "0.6.0", why: "ReviewGate 0.5.17이(가) 그대로 설치되어 있어요." } }))).toContain("ReviewGate 0.6.0을(를) 설치하지 못했어요");
+      expect(amp(html({ notice: { kind: "failed", version: "0.6.0", why: "ReviewGate 0.5.17이(가) 그대로 설치되어 있어요." } }))).toContain("ReviewGate 0.6.0 설치에 실패했어요"); // flow sweep 6.4
     } finally {
       initI18n("en", "win32");
     }

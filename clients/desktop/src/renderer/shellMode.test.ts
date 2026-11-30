@@ -129,8 +129,8 @@ describe("§67.2 ! shell mode on Windows", () => {
     expect(mod.shell.shellPendingCaption(0)).toBeNull();
     expect(mod.shell.shellPendingCaption(undefined)).toBeNull();
     expect(mod.shell.shellPendingCaption(2)).toBe("셸 결과 2개가 다음 메시지와 함께 Claude에게 가요");
-    expect(mod.shell.shellKeyHint(true)).toBe("Enter 셸 명령 실행 · 출력은 다음 메시지와 함께 Claude에게 가요"); // ↩ spelled out on Windows
-    expect(mod.shell.shellKeyHint(false)).toContain("셸 명령 실행");
+    expect(mod.shell.shellKeyHint(true)).toBe("Enter로 실행 · 출력은 다음 메시지와 함께 가요"); // ↩ spelled out on Windows; flow sweep 2.6: short
+    expect(mod.shell.shellKeyHint(false)).toBe("Ctrl+Enter로 실행 · 출력은 다음 메시지와 함께 가요");
   });
 
   it("the gate's shell_running: the message waits, and a refusal says why", () => {

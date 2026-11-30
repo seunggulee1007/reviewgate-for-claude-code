@@ -58,7 +58,8 @@ describe("§67.3 the composer's ! shell mode and /add-dir chip", () => {
     expect(html).toContain("셸");
     expect(html).toContain("composer-input shell-mode");
     expect(html).toContain('aria-label="셸 명령"');
-    expect(html).toContain("Enter 셸 명령 실행 · 출력은 다음 메시지와 함께 Claude에게 가요");
+    expect(html).toContain("Enter로 실행 · 출력은 다음 메시지와 함께 가요"); // flow sweep 2.6
+    expect(html).toMatch(/data-testid="Shell badge">셸</); // one "!" on screen: the box's own
     expect(html).toMatch(/data-testid="Send"[^>]*>실행</);
   });
 
