@@ -139,6 +139,9 @@ export function UnifiedDiff(props: {
   const bandRow = useDomBandRow(props.path); // §65.8: the peek band hangs under this row
   const splitFits = props.forceLayout ? props.forceLayout === "split" : paneWidth >= splitMinWidth();
   const layout = props.forceLayout ?? effectiveLayout(chosenLayout, paneWidth);
+  // Sweep 3.2: split chosen but too narrow — offer to hide the sidebar when that alone makes room (measured on screen).
+  const sidebarPx = !splitFits && chosenLayout === "split" && typeof document !== "undefined" ? (document.querySelector<HTMLElement>(".app > .sidebar")?.getBoundingClientRect().width ?? 0) : 0;
+  const hideSidebarFits = sidebarPx > 0 && paneWidth > 0 && paneWidth + sidebarPx >= splitMinWidth();
 
   // Memoized rows get stable callbacks; they read the latest props through this ref.
   const latest = useRef(props);
@@ -456,7 +459,7 @@ export function UnifiedDiff(props: {
 
   return (
     <div className="unified-pane" ref={paneRef} data-nav-path={props.path /* §62: Ctrl+click a name (src/renderer/nav/domTarget.ts) */}>
-      <DiffToolsRow onFind={openFind} layout={{ fits: splitFits, shown: layout }}>{props.toolbar}</DiffToolsRow>
+      <DiffToolsRow onFind={openFind} layout={{ fits: splitFits, shown: layout, chosen: props.forceLayout ?? chosenLayout, onHideSidebar: hideSidebarFits ? hideSidebar : null }}>{props.toolbar}</DiffToolsRow>
       {find.open && (
         <DiffFindBar
           query={find.query}
@@ -497,6 +500,13 @@ export function UnifiedDiff(props: {
 }
 
 // MARK: wave2 desktop-diff — rows
+
+/** Sweep 3.2: "사이드바 숨기고 나란히 보기" — the store is loaded on demand (this view is rendered store-free in node tests). */
+function hideSidebar(): void {
+  void import("../store").then(({ useStore }) => {
+    if (useStore.getState().sidebarVisible) useStore.getState().toggleSidebar();
+  });
+}
 
 /** §65.8: where the peek band goes (NavViews.tsx portals it in); sticky at the left, the diff's width (nav.css). */
 function BandSlot(props: { path: string; rowId: number }) {

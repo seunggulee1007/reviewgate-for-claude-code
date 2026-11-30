@@ -5,8 +5,11 @@ import {
   SETTINGS_TABS,
   appliesBadge,
   changedSince,
+  highlightParts,
   nextSessionStart,
+  rankSettings,
   searchSettings,
+  searchWords,
   sessionStartValues,
   settingApplies,
   settingEntry,
@@ -49,6 +52,16 @@ describe("Settings search", () => {
     const order = SETTINGS_TABS.map((t) => t.id);
     const tabs = searchSettings("a").map((e) => order.indexOf(e.tab));
     expect(tabs).toEqual([...tabs].sort((a, b) => a - b));
+  });
+
+  it("ranks a title match first, then a section match, then the rest; marks the words in a title (sweep 5.6)", () => {
+    const ko: Record<string, string> = { Commit: "커밋", "Commit trailer": "커밋 트레일러", "Commit message template": "커밋 메시지 템플릿", "Push by default": "기본으로 푸시" };
+    const loc = (k: string) => ko[k] ?? (k.includes("commit") ? `${k} 커밋` : k);
+    const found = searchSettings("커밋", loc);
+    expect(found[0]?.id).toBe("largeFileMB"); // tab order: its explanation mentions commits
+    expect(rankSettings(found, "커밋", loc).map((e) => e.id)).toEqual(["commitTrailer", "commitTemplate", "commitPushByDefault", "largeFileMB", "taskStartLocation"]);
+    expect(highlightParts("Commit trailer", searchWords("COMMIT"))).toEqual([{ text: "Commit", hit: true }, { text: " trailer", hit: false }]);
+    expect(highlightParts("커밋 메시지 템플릿", ["템플릿"])).toEqual([{ text: "커밋 메시지 ", hit: false }, { text: "템플릿", hit: true }]);
   });
 
   it("§63: Settings › Tasks is in the search — the MCP server, the branch prefix, the start screen; by its Korean tab name too", () => {

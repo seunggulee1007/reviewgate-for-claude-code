@@ -231,7 +231,7 @@ describe("the start screen (§63.4)", () => {
     expect(activateStartMark(down, chats).action).toEqual({ kind: "openChat", id: "c2" }); // … ↓ Enter opens the next one
     expect(moveStartMark(down, 9, chats)).toEqual({ chat: 1 }); // stops at the end
     expect(moveStartMark(down, -9, chats)).toEqual({ choice: 1 });
-    expect(moveStartMark(START_MARK, 2, [])).toEqual({ choice: 2 }); // without chats 대화로 열기 is skipped
+    expect(moveStartMark(START_MARK, 2, [])).toEqual({ choice: 2 }); // without chats 채팅 이어가기 is skipped
     expect(pressStartNumber({ choice: 2 }, 3, [])).toEqual({ mark: { choice: 2 }, action: null });
     expect(activateStartMark({ choice: 3 }, chats)).toEqual({ mark: { chat: 0 }, action: null });
     expect(pressStartNumber(START_MARK, 7, chats).action).toBeNull();

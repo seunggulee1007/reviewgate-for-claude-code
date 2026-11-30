@@ -1,7 +1,7 @@
 /**
  * Non-modal error banner at the top of the window (docs/AUDIT-2026-09-14.md §4.2): the last `error`
  * event (with its engine `scope`) or client-side failure that set `lastError`, with Dismiss and
- * Open log. Transcript rows still exist; this makes failures visible outside the chat pane.
+ * Show log (the log view has the folder). Transcript rows still exist; this makes failures visible outside the chat pane.
  * §19.6 codes add their way out: `auth_required` → the `claude /login` instructions (copyable), a missing CLI
  * (`cli_not_found` / `cli_not_executable`) → Restart / Reopen and Settings. Session start / recovery and the notices
  * (§30 / §29 / §33.4, `lfs_missing`) have their own banner: SessionErrorBanner.
@@ -23,6 +23,7 @@ const SCOPE_LABEL: Record<string, () => string> = {
   engine: () => t("Engine"),
   session: () => t("Session"),
   git: () => t("Git"),
+  review: () => t("Review"), // sweep 3.12
   pr: () => t("Pull requests"),
   client: () => t("Client"),
 };
@@ -140,11 +141,9 @@ export function ErrorBanner() {
         </button>
       )}
       {/* MARK: r2-review-flow — M27: the engine log in this window (it is no line under the composer any more) */}
-      <button type="button" className="small" onClick={() => useEngineLog.getState().show()} title={t("Show the log here; Open log opens the log folder")} data-testid="Show log">
+      {/* Sweep 3.12: one log button — the log it shows has "Open Log Folder" */}
+      <button type="button" className="small" onClick={() => useEngineLog.getState().show()} title={t("Show the engine log here — its Open Log Folder opens the folder")} data-testid="Show log">
         {t("Show log")}
-      </button>
-      <button type="button" className="small" onClick={() => void window.rg.openLog()} title={t("Open the log folder")} data-testid="Open log">
-        {t("Open log")}
       </button>
       <CopyButton text={errorCopyText(banner.message, banner.detail, banner.code)} title={t("Copy the error")} iconOnly toast={t("Copied")} />
       <button type="button" className="small" onClick={dismissError} data-testid="Dismiss error">

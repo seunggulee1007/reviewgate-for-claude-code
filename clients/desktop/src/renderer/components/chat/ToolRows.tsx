@@ -231,7 +231,7 @@ export function ToolResultRow({ item, toolName, label }: { item: ToolResultItem;
   return <ToolResultDetails item={item} toolName={toolName} label={label} />;
 }
 
-/** r1x — §38.2: "훅이 막음: PreToolUse:Read — <reason>" under the call it denied (a subagent's inside its agent's group). */
+/** r1x — §38.2: "hook이 막음: PreToolUse:Read — <reason>" under the call it denied (a subagent's inside its agent's group). */
 function HookDeniedRow({ denial }: { denial: { hook: string; reason: string } }) {
   return (
     <div className="tool-result hook-denied faint caption" title={denial.reason} data-testid="Hook denied row">

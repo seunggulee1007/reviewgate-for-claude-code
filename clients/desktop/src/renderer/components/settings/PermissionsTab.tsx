@@ -114,7 +114,8 @@ export function PermissionsTab({ settings }: { settings: AppSettings }) {
           <div className="note">{t("Nothing is allowed for the session yet.")}</div>
         )}
         <div className="row" style={{ gap: 8 }}>
-          <button type="button" className="small" disabled={remembered.length === 0 || projectRoot === null} onClick={forgetAllows} data-testid="Forget session allows">
+          <button type="button" className="small" disabled={remembered.length === 0 || projectRoot === null} onClick={forgetAllows}
+            title={projectRoot === null ? t("Open a project first") : remembered.length === 0 ? t("Nothing is allowed for the session yet.") : undefined} data-testid="Forget session allows">
             {t("Clear all")}
           </button>
           <span className="caption muted">{t("{0} auto-allowed", remembered.length)}</span>

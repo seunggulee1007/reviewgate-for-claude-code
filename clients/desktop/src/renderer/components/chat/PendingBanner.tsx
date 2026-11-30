@@ -7,7 +7,8 @@
 import { t } from "../../i18n";
 import { useStore } from "../../store";
 import { removeQueued } from "../../sendQueue";
-import { acceptAndSendHelp, acceptAndSendTitle, holdHelp, holdTitle, reviewFirstAcceptBlocker, reviewFirstHolds } from "../../reviewFirst"; // §64
+import { acceptAndSendHelp, acceptAndSendTitle, holdHelp, holdTitle, reviewFirstAcceptBlocker, reviewFirstBlockedHelp, reviewFirstHolds } from "../../reviewFirst"; // §64
+import { ReviewFirstAllowTurnButton } from "./ErrorNoticeRow"; // sweep 3.10
 import { showToast } from "../../toast";
 import { continuePrimary, continuePrimaryBlocker, continuePrimaryHelp, continuePrimaryTitle, liveContinueChat, runContinuePrimary } from "../../acceptAllContinue"; // MARK: accept-continue-ui
 import { needsAcceptAllDialog } from "../../acceptAllAction";
@@ -33,6 +34,27 @@ export function PendingBanner() {
         {state.gate.pendingCount > 0 && <ContinueButton />}
       </div>
       <div className="caption pending-merge" data-testid="Pending merge note">{merge}</div>
+      <ReviewFirstHoldRow />
+    </div>
+  );
+}
+
+/**
+ * Sweep 3.10 — §64 `edits`: what the rule did and the way past it, on the banner that explains it: the calls it denied
+ * ("막힌 호출 N건") and [이번 턴만 허용] (off with its reason between turns or once allowed).
+ */
+function ReviewFirstHoldRow() {
+  const rule = useStore((s) => s.state.gate.reviewFirst);
+  const running = useStore((s) => s.state.gate.phase === "running");
+  if (rule?.mode !== "edits" || (rule.blocked === 0 && !running)) return null;
+  return (
+    <div className="row" style={{ gap: 6, marginTop: 4 }} data-testid="Review first hold">
+      {rule.blocked > 0 ? (
+        <span className="caption orange grow" title={reviewFirstBlockedHelp("edits")} data-testid="Review first blocked count">{t("{0} blocked call(s)", rule.blocked)}</span>
+      ) : (
+        <span className="grow" />
+      )}
+      <ReviewFirstAllowTurnButton testId="Allow this turn from pending banner" />
     </div>
   );
 }

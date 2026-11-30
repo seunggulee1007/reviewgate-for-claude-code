@@ -139,7 +139,7 @@ export type ChatItem =
    * `facts` (§30 / §33.4): code, the CLI's words, exit code, tool / folder / branch; `count` / `lastAt`: repeats of the same
    * failure merged into this row ("×N · last time", src/renderer/sessionErrors.ts) — restored rows alike.
    */
-  | { kind: "error"; id: number; message: string; fatal: boolean; facts?: ErrorFacts; count?: number; lastAt?: number; scope?: ErrorScope | "client" }
+  | { kind: "error"; id: number; message: string; fatal: boolean; facts?: ErrorFacts; count?: number; lastAt?: number; scope?: ErrorScope | "client" | "review" }
   /** §29: a message from another Claude session, delivered (its turn's first row) or dropped. */
   | PeerRow
   /** §52: a turn Claude started itself (a background command ended, /loop, /goal) — its first row. */
@@ -286,10 +286,13 @@ export type ReviewDiff = FileDiff & { truncated: boolean; endTree?: string } & R
  */
 export type ReviewDiffRange = { since?: DiffSince; baseTree?: string; stale?: true };
 
-/** Non-modal error banner (App): `error` events keep their engine `scope`; client-side failures are "client". */
+/**
+ * Non-modal error banner (App): `error` events keep their engine `scope`; client-side failures are "client"; a refused
+ * review action (accept, reject, revert parts, finish) is "review" (sweep 3.12 — not "Git", whatever runs underneath).
+ */
 export type ErrorBanner = {
   message: string;
-  scope: ErrorScope | "client";
+  scope: ErrorScope | "client" | "review";
   fatal: boolean;
   /** §19.6 code of the `error` event / refusal — drives the banner's actions (login, restart, settings). */
   code?: string;
@@ -854,7 +857,7 @@ export const useStore = create<Store>((set, get, api) => {
    * The banner + a transcript row. §2.6: the same failure again (code + the CLI's words, else the text) is counted on the
    * row it already has ("×N · last time") instead of a new row; a notice (§30 resume) does not become `lastError`.
    */
-  const fail = (message: string, fatal: boolean, scope: ErrorScope | "client" = "client", extra: { code?: string; detail?: string; server?: string; facts?: ErrorFacts } = {}) => {
+  const fail = (message: string, fatal: boolean, scope: ErrorScope | "client" | "review" = "client", extra: { code?: string; detail?: string; server?: string; facts?: ErrorFacts } = {}) => {
     const facts: ErrorFacts | undefined = extra.facts ?? (extra.code ? { code: extra.code } : undefined);
     const at = Date.now();
     set((s) => {
@@ -2532,11 +2535,15 @@ export const useStore = create<Store>((set, get, api) => {
 
 // ---------------------------------------------------------------- derived helpers (used by components)
 
-/** Mirror of the engine's `scopeOf` for failures that come back as a rejected `request` (no `error` event). */
-export function scopeOfCommand(type: EngineCommand["type"]): ErrorScope {
+/**
+ * Mirror of the engine's `scopeOf` for failures that come back as a rejected `request` (no `error` event) — but the
+ * review's own actions are said as "리뷰" (sweep 3.12), not "Git".
+ */
+export function scopeOfCommand(type: EngineCommand["type"]): ErrorScope | "review" {
   if (type.startsWith("pr_") || type === "accounts" || type === "login_in_terminal") return "pr";
   if (["send", "request_changes", "interrupt", "permission_response", "forget_allows", "restart_session", "tabs_set", "set_permission_mode", "plan_response"].includes(type) || type.startsWith("session_")) return "session";
-  if (/^(open_project|switch_project|init_repo|reject|reject_all|retry_collect|select_file|full_file|branches|switch_branch|create_branch|workbench_\w+|commit|push)$/.test(type)) return "git";
+  if (/^(accept|accept_all|unaccept|reject|reject_all|reject_hunks|retry_collect|finish_review)$/.test(type)) return "review";
+  if (/^(open_project|switch_project|init_repo|select_file|full_file|branches|switch_branch|create_branch|workbench_\w+|commit|push)$/.test(type)) return "git";
   return "engine";
 }
 

@@ -193,7 +193,7 @@ describe("review provenance (§31)", () => {
   it("mods risks in Korean; unknown risks stay visible with a generic label", () => {
     expect(modsRisksOf({ risk: ["script", "hook", "hook", "brand_new"] })).toEqual(["hook", "script", "brand_new"]);
     expect(modsRisksOf({})).toEqual([]);
-    expect(modsRiskLabel("hook")).toBe("훅 — 다음 프롬프트부터 자동 실행");
+    expect(modsRiskLabel("hook")).toBe("hook — 다음 프롬프트부터 자동 실행");
     expect(modsRiskLabel("script")).toBe("실행 스크립트");
     expect(modsRiskLabel("mcp")).toBe("MCP 서버");
     expect(modsRiskLabel("permissions")).toBe("권한 규칙");
@@ -295,7 +295,7 @@ describe("gate banners (§31.3–§32.3)", () => {
 
   it("settings.local.json: which parts, the permissions hint, never the content", () => {
     const c = { path: ".claude/settings.local.json", hooks: true, permissions: true, env: false, mcp: true };
-    expect(localSettingsText(c)).toBe(".claude/settings.local.json 이 바뀌었어요 (훅 · 권한 · MCP) — 비밀값이 있을 수 있어 내용은 보관하지 않으며 되돌릴 수 없어요.");
+    expect(localSettingsText(c)).toBe(".claude/settings.local.json 이 바뀌었어요 (hook · 권한 · MCP) — 비밀값이 있을 수 있어 내용은 보관하지 않으며 되돌릴 수 없어요.");
     expect(localSettingsHint(c)).toContain("다음 세션부터 조회·읽기 도구");
     expect(localSettingsHint({ ...c, permissions: false })).toBeNull();
     expect(localSettingsText({ ...c, hooks: false, permissions: false, mcp: false })).toBe(".claude/settings.local.json 이 바뀌었어요 — 비밀값이 있을 수 있어 내용은 보관하지 않으며 되돌릴 수 없어요.");
@@ -557,11 +557,11 @@ describe("review store flows (wave1 desktop-review)", () => {
     ]);
     const { ChangedFiles } = await import("./components/ChangedFiles");
     const html = render(useStore, ChangedFiles);
-    const order = ["설정·훅 (Claude 동작 변경)", "Claude 변경", "앱 밖 변경"].map((label) => html.indexOf(label));
+    const order = ["설정·hook (Claude 동작 변경)", "Claude 변경", "앱 밖 변경"].map((label) => html.indexOf(label));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(html).toContain("모두 거절은 이 파일들을 그대로 둬요");
-    expect(html).toContain("훅 — 다음 프롬프트부터 자동 실행");
+    expect(html).toContain("hook — 다음 프롬프트부터 자동 실행");
     expect(html).toContain("gitignore 됨");
     expect(html).toContain("내용 미수집");
     expect(html).toContain("리뷰 끝내기");

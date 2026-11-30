@@ -1,7 +1,7 @@
 /**
  * MARK: task-start — docs/PROTOCOL.md §63.4 on Windows (the Mac's `StartScreenView`): over a project window's diff and chat
  * area (the sidebar, menus and the bottom panel stay usable) — 1 바로 시작 (a new chat), 2 업무로 시작 (the task dialog,
- * TaskStartDialog.tsx; Cancel comes back here), 3 대화로 열기 (a recent chat) — with ↑ / ↓ / Enter, and Esc = 바로 시작, so
+ * TaskStartDialog.tsx; Cancel comes back here), 3 채팅 이어가기 (a recent chat) — with ↑ / ↓ / Enter, and Esc = 바로 시작, so
  * it never blocks. When it shows is `useStartScreenWatch` (startScreen.ts decides; taskStart.ts holds the rules).
  */
 import { useEffect, useRef } from "react";

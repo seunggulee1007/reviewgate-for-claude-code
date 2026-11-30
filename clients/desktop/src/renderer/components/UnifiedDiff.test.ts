@@ -7,6 +7,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { DiffHunk, DiffLine, FileDiff } from "@reviewgate/engine";
 import { LARGE_DIFF_LINES } from "../diffFold";
+import { useDiffPrefs } from "../diffPrefs";
 import { UnifiedDiff, type DiffContextSource } from "./UnifiedDiff";
 
 /** `sizes[i]` added lines per hunk (each hunk with its header row, as the engine's parser emits it). */
@@ -202,11 +203,26 @@ describe("split (§34.11)", () => {
     expect(html).toMatch(/<div class="split-side new">(?:(?!split-row).)*note-1</);
   });
 
-  it("offers the toggle in the tools row — off with the reason while the pane is too narrow", () => {
+  it("offers the toggle in the tools row — while the pane is too narrow Split stays a choice with the reason (sweep 3.2)", () => {
     const narrow = render({ diff });
     expect(narrow).toMatch(/data-testid="Diff layout"/);
     expect(narrow).toContain("Too narrow for split — widen the pane or hide the sidebar");
-    expect(narrow).toMatch(/<button[^>]*aria-checked="true"[^>]*disabled=""[^>]*data-testid="Diff layout unified"/);
+    expect(narrow).toMatch(/<button[^>]*aria-checked="true"[^>]*data-testid="Diff layout unified"/);
+    expect(narrow).not.toContain('disabled=""');
+    expect(narrow).toMatch(/<button[^>]*title="Too narrow for split[^"]*"[^>]*data-testid="Diff layout split"/);
+    // Split not chosen: no reason on the row (only on the button)
+    expect(narrow).not.toContain('data-testid="Split too narrow"');
+    // Split chosen, too narrow: unified with the reason on the row (server rendering reads the store's initial state)
+    const initial = useDiffPrefs.getInitialState();
+    const before = initial.layout;
+    initial.layout = "split";
+    try {
+      const waiting = render({ diff });
+      expect(waiting).toContain('data-testid="Split too narrow">Too narrow for split — showing unified');
+      expect(waiting).toMatch(/<button[^>]*aria-checked="true"[^>]*data-testid="Diff layout unified"/);
+    } finally {
+      initial.layout = before;
+    }
     const wide = render({ diff, forceLayout: "split" });
     expect(wide).toMatch(/<button[^>]*aria-checked="true"[^>]*data-testid="Diff layout split"/);
   });

@@ -6,8 +6,21 @@
 import type { BranchInfo, FetchedEvent, PullBlocker, PulledEvent, RemoteSyncState, ReviewState } from "@reviewgate/engine";
 import { t } from "./i18n";
 
-/** What the last Fetch / Pull the user asked for came to. */
-export type GitSyncNotice = { kind: "success" | "info" | "error"; text: string; paths: string[] };
+/**
+ * What the last Fetch / Pull the user asked for came to. Sweep 4.6: a failed fetch says it in plain words with git's own
+ * line kept apart (`detail`, under a disclosure) and offers to try again (`retry`: the same fetch, all remotes or not).
+ */
+export type GitSyncNotice = { kind: "success" | "info" | "error"; text: string; paths: string[]; detail?: string; retry?: "fetch" | "fetchAll" };
+
+/** Git's words for a remote it could not reach (DNS, refused, timed out, offline, TLS). */
+const NETWORK_FAILURE = /could not resolve host|unable to access|failed to connect|connection (?:timed out|refused|reset)|network is unreachable|could not read from remote|operation timed out|ssl/i;
+
+/** Sweep 4.6: a refused `git_fetch` — "네트워크에 연결할 수 없어요" when git says so, git's line apart, a retry. */
+export function fetchFailedNotice(error: string, all: boolean): GitSyncNotice {
+  const raw = error.replace(/^fetch_failed:\s*/, "").trim();
+  const text = NETWORK_FAILURE.test(raw) ? t("Can't reach the network — fetch didn't run") : t("Fetch failed");
+  return { kind: "error", text, paths: [], ...(raw ? { detail: raw } : {}), retry: all ? "fetchAll" : "fetch" };
+}
 
 /**
  * A refused Fetch / Pull: `pull_would_overwrite` with its files counts them in the sentence and leaves the names to a line
@@ -15,11 +28,18 @@ export type GitSyncNotice = { kind: "success" | "info" | "error"; text: string; 
  */
 export function refusalNotice(code: string, text: string, paths: readonly string[]): GitSyncNotice {
   if (code !== "pull_would_overwrite" || paths.length === 0) return { kind: "error", text, paths: [...paths] };
-  return {
-    kind: "error",
-    text: t("Pull would overwrite {0} uncommitted file(s) — commit them (or finish their review) first. Nothing was changed.", paths.length),
-    paths: [...paths],
-  };
+  return { kind: "error", text: pullOverwriteText(paths), paths: [...paths] };
+}
+
+/**
+ * Sweep 4.7 — one sentence on both platforms: "커밋하지 않은 변경이 덮어써질 수 있어 pull하지 않았어요: README.md 외 N개.
+ * 아무것도 바뀌지 않았어요." (the first file named, unbroken; the rest counted).
+ */
+export function pullOverwriteText(paths: readonly string[]): string {
+  const first = unbrokenPaths(paths[0] ?? "");
+  return paths.length > 1
+    ? t("Didn't pull: it would overwrite uncommitted changes in {0} and {1} more. Nothing changed.", first, paths.length - 1)
+    : t("Didn't pull: it would overwrite uncommitted changes in {0}. Nothing changed.", first);
 }
 
 /** The files go on a line of their own under the text (a refusal naming them), not only in the tooltip. */
@@ -90,7 +110,7 @@ export function gitSyncRefusalText(code: string, detail: string): string | null 
       return t(DIVERGED);
     }
     case "pull_would_overwrite":
-      return t("Pull would overwrite your uncommitted changes: {0} — commit them (or finish their review) first. Nothing was changed.", unbrokenPaths(d));
+      return pullOverwriteText(d.split(", ").map((p) => p.trim()).filter((p) => p.length > 0));
     case "pull_rebase_blocked":
       return d === "review" ? t(REVIEW_BEFORE_REBASE) : t("Commit your changes before rebasing");
     case "pull_rebase_failed":

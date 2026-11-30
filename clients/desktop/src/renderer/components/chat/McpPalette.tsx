@@ -142,8 +142,14 @@ function McpRow(props: {
       data-testid={`MCP palette ${s.name}`}
     >
       {props.busy ? <span className="spinner" aria-hidden="true" /> : <span className={`status-dot ${tone}`} aria-hidden="true" />}
-      <span className="slash-name" title={[`${s.name} — ${status}`, s.error, t("↩ {0} · ⌥↩ {1} · ⌘↩ Open Config File", actionTitle(primary), actionTitle(toggle))].filter((x) => !!x).join("\n")}>
-        {s.name}
+      {/* Sweep 5.7: a server that failed (or needs a login) says why on its row — the error's first line under the name */}
+      <span className="mcp-name-col">
+        <span className="slash-name" title={[`${s.name} — ${status}`, s.error, t("↩ {0} · ⌥↩ {1} · ⌘↩ Open Config File", actionTitle(primary), actionTitle(toggle))].filter((x) => !!x).join("\n")}>
+          {s.name}
+        </span>
+        {s.error && (s.status === "failed" || s.status === "needs-auth") && (
+          <span className="tiny muted mcp-error-line" title={s.error} data-testid={`MCP palette error ${s.name}`}>{s.error.split("\n")[0]}</span>
+        )}
       </span>
       {s.source !== "unknown" && <span className="pill gray mcp-source">{mcpSourceLabel(s.source)}</span>}
       <span className="spacer" />

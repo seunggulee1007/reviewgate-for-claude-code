@@ -1288,8 +1288,8 @@ path re-used).
 `commit` used to run a plain `git commit` after `git add -A -- <paths>`, so entries the user had staged for other files
 rode along. It now runs `git commit --only -- <paths>` (renames: both paths; deletions: the removed path), which commits
 just those paths on top of HEAD and leaves the rest of the user's index as it was. No wire change.
-M28 (clients): the commit sheet lists the pending files after the accepted ones; a ticked pending file is accepted first
-(`accept {paths}`, awaited) and then committed with the rest — "리뷰 끝냄으로 표시하고 커밋", one action instead of accept → sheet →
+M28 (clients): the commit sheet ("Commit Changes" / "변경 커밋", sweep 4.2) lists the pending files after the accepted ones; a ticked pending file is accepted first
+(`accept {paths}`, awaited) and then committed with the rest — "리뷰 마치고 커밋", one action instead of accept → sheet →
 commit. With no accepted file every pending one is ticked. "Push after commit" is kept per project (the global default until
 the user chose). Still accepted paths only on the wire: `commit` refuses anything else `nothing_to_commit`.
 
@@ -2797,7 +2797,7 @@ keys?: string[];   // M22, new, optional: what an edit tool's change to settings
   raises no `worktree_outside_review`. `.claude/settings.json` / `.mcp.json` are in the review's mods group with their risks
   (§32); `.claude/settings.local.json` is reported by `local_settings_changed` when the turn ends. A denied card leaves the
   file as it was (the CLI gets the deny).
-- Clients show a warning line on the card — "Claude Code 설정 파일({path})을 바꿔요 — 훅·권한·MCP 설정이 바뀌며,
+- Clients show a warning line on the card — "Claude Code 설정 파일({path})을 바꿔요 — hook·권한·MCP 설정이 바뀌며,
   settings.local.json 은 리뷰에 남지 않아 되돌릴 수 없어요"; M22, with `keys`: "Claude Code 설정을 바꿔요 ({path}:
   {keys}) — 리뷰보다 먼저 적용돼서 리뷰로 되돌릴 수 없어요" (the keys as the engine sends them, comma-separated) — and
   `message` for a reason code they do not know.
@@ -3233,7 +3233,9 @@ as git tools and GitHub do). The choice is remembered per user, for every diff.
 - **Width.** Split needs two readable columns: per side a gutter plus 38 characters of the diff font (Mac ≈ 730 pt for
   the diff pane). A narrower pane shows unified, with the toggle off and its reason ("Too narrow for split — widen the
   pane or hide the sidebar"), and goes back to split by itself once wide enough — a terminal chat's review drawer is
-  unified.
+  unified. Windows (sweep 3.2): Split stays a choice there (its tooltip the reason); chosen while the pane is too narrow,
+  the tools row says so ("나란히 보기에는 좁아서 합쳐 보여요") and, when hiding the sidebar alone makes room, offers
+  "사이드바 숨기고 나란히 보기".
 - Binary files, image previews and the "no textual diff" / truncated placeholders are the same in both; the full-file view
   keeps its own layout.
 - **Mac.** A segmented "Unified | Split" in each diff header (the review diff, live, history and PR diffs — icons in a
@@ -4003,7 +4005,10 @@ Claude reviews the round first; its findings sit on the diff lines, outside the 
   line marks with an inline card — "Add as note", "Ask in a side thread", "Dismiss" —; cancel).
   *Mac layout (calmer Changes header):* the start items ("AI pre-review", "Pre-review the selected file only", "Effort") are in
   the header's "⋯" menu with Accept all (§58.1), Reject all, Finish review… and the order / grouping; the header itself shows only a run's
-  status ("Pre-reviewing…" + cancel, "%d findings", failed) while there is one. The Windows client is unchanged.
+  status ("Pre-reviewing…" + cancel, "%d findings", failed) while there is one. The Windows client's Changes header follows
+  it for the review actions (sweep 3.8): the primary Continue, Commit… and a "⋯" with Continue leaving the rest pending,
+  Accept all, Reject all and Finish review… (each off with its reason as the tooltip); with nothing in the review there is
+  no "⋯" and no primary, only Commit… ("커밋할 파일이 없어요" when it is off). Its AI pre-review control is unchanged.
 - *Engine notes (`review/prereview.ts`, `side/threads.ts` `startDetached`):* the fork's prompt is the slash command on its
   first line and the scope, the patch and the file list after it (the CLI hands the rest of the message to `/code-review` as its
   arguments; verified with CLI 2.1.309: the review keeps to the patch and reports through `ReportFindings` without a Bash
@@ -4295,7 +4300,7 @@ as before.
   Now the session holds the block (`pendingHookDenies`, 30 s) until the denied call's result, which CLI 2.1.318 words
   `PreToolUse:Read hook error: <reason>` (exit 2: `PreToolUse:Bash hook error: [<command>]: <stderr>`), and puts it on that
   result: `tool_result.hookDenied {hook, reason}` (event and row). No notice is sent for it. Clients show the result as a
-  quiet gray row under the call — a subagent's inside its agent's group — "훅이 막음 · PreToolUse:Read — <reason>", never
+  quiet gray row under the call — a subagent's inside its agent's group — "hook이 막음 · PreToolUse:Read — <reason>", never
   an error. The app's own denies (no `hook_response`: §18, plan mode, `.git`) and other errors are unchanged; a hook that
   failed (`hook_failed`) stays a row, gray now. A `hook_blocked` restored from before (a PreToolUse `hookName`) reads gray
   too. `w4c.hookBlockOnce.test.ts` (a subagent's JSON deny, exit 2, an unrelated error, a failed hook). Mac
@@ -5052,9 +5057,9 @@ rules. Every field stays optional; an older engine or client behaves as before.
   `{"decision": "block", "reason"}` / a PreToolUse `permissionDecision: "deny"` on stdout, is
   `error{fatal: false, scope: "session", code: "hook_blocked", hookName, exitCode, detail: <reason>}` — it was
   `hook_failed` "(exit 2)". Only a command hook (it has an exit code): the app's own in-process hooks never get here.
-  Clients: "훅이 막음: <이름> — <이유>" (key "Blocked by a hook: %@ — %@", without a reason "Blocked by a hook: %@"),
+  Clients: "hook이 막음: <이름> — <이유>" (key "Blocked by a hook: %@ — %@", without a reason "Blocked by a hook: %@"),
   no gray second line; a `hook_blocked` without `hookName` (a Stop hook's `informational` line, an older engine) reads
-  as before ("훅이 이 턴을 멈췄어요" + its detail).
+  as before ("hook이 이 턴을 멈췄어요" + its detail).
 - **The turn-end line says why in words** (Core `TurnEndText.stopWords`, Electron `stopReasonWords`; the words of the
   §38.1 stop reasons). `success` / `ended` / `end_turn` → "완료", `interrupted` → "사용자가 중지", `error_max_turns` →
   "도구 호출 한도에 닿아 멈췄어요", `error_max_budget_usd` → "비용 한도에 닿아 멈췄어요", `error` /
@@ -5115,7 +5120,7 @@ type FileRiskKind = "sensitive" | "deleted" | "permission" | "schema" | "bash" |
   "바이너리 · 12KB → 14KB" / "새 파일 2KB" / "삭제 500B" — as the diff's body when it has no lines (instead of "변경 없음"),
   else one line above it.
 - **Grouping (comp-14, client rule).** The list's header has "묶기": 묶지 않음 / 폴더별 / 계층별, kept per project (Mac
-  UserDefaults `fileGroupByProject`, Electron localStorage `rg.fileGroupBy`). Inside each group (설정·훅 / Claude / 앱 밖) the
+  UserDefaults `fileGroupByProject`, Electron localStorage `rg.fileGroupBy`). Inside each group (설정·hook / Claude / 앱 밖) the
   files split into sections — by folder in the order the folders first appear, by layer in the order controller · service ·
   mapper/SQL · resources · webapp (JSP·JS) · test · other (a test first: `FooControllerTest.java` is a test; then
   `mapper(s)/`, `dao/`, `*Mapper|Dao|Repository.{xml,java,kt}`; `controller(s)/`, `*Controller|Resource|Endpoint`;
@@ -5434,7 +5439,7 @@ ReviewHistoryFile.autoAccepted?: AutoAcceptRule
   says "거절 취소" (as "수락 취소"), not "되돌리기": the reject was the revert, and this puts the proposal back.
 - **One row for a blocking prompt / stop hook** (0.2.7). A UserPromptSubmit / Stop / SubagentStop command hook that blocks
   (JSON `decision: "block"` or exit 2) is reported twice by the CLI — its `hook_response` (`hook_blocked` with `hookName`,
-  §40.1) and `informational{prevent_continuation}` — and became two rows ("훅이 막음: UserPromptSubmit — …" + "훅이 이 턴을
+  §40.1) and `informational{prevent_continuation}` — and became two rows ("hook이 막음: UserPromptSubmit — …" + "hook이 이 턴을
   멈췄어요"). The session keeps the first of the two per turn (`continuationBlock`), either order; a PreToolUse deny is its
   call's (`tool_result.hookDenied`, §38.2); the result's terminal reason adds none (as before). Verified with CLI 2.1.309 (`sidecar/test/
   driver-hookblock.mjs`, the project's own `.claude/settings.json`, no model call): a JSON block and an exit 2 each end
@@ -5515,7 +5520,7 @@ type TranscriptSearchHit = { row; turn; at; kind; line };   // TranscriptSearchM
   whitespace-only pair drawn faint — only while the row's text is still the diff line's (an edit on disk since: plain).
   Client rule (Core `FullFileEmphasis`); Electron's full-file view is Monaco's diff editor, which marks words itself.
 - **Grouping by cause (comp-14, §40.2's "not in this pass"; client rule, no wire change).** "묶기" gains 원인별 (`cause`, kept
-  per project like the others): inside each group (설정·훅 / Claude / 앱 밖) a file's section is the subagent that changed it
+  per project like the others): inside each group (설정·hook / Claude / 앱 밖) a file's section is the subagent that changed it
   ("◆ executor", the §39.3 author rule), else — origin `bash` — the Bash command its toolUseIds name ("Bash · ./gradlew
   spotlessApply", the first line folded to 60 characters; "Bash" when the call is not in the rows), else the turn of its
   reason (`why.turn`: "턴 3"), else "메인"; sections in the order they first appear (the incoming order kept inside), the
@@ -10678,10 +10683,10 @@ Everything but the GitHub read is the client's (Mac: Core `TaskStart.swift`; tes
   "다음부터 바로 시작" is on (`skipStartScreen`; Settings › Tasks › Start screen turns it back). It covers the chat area, never
   the sidebar or the menus; a turn that starts meanwhile (a peer message, §29) puts it away.
 - **Choices.** 1 **바로 시작** — the window's chat when it is still empty, else a fresh one (`newChatKind`); 2 **업무로 시작**
-  — the task sheet (63.3; Cancel comes back here); 3 **대화로 열기** — marks the first of the recent chats: the five newest
+  — the task sheet (63.3; Cancel comes back here); 3 **채팅 이어가기** — marks the first of the recent chats: the five newest
   with a conversation, not archived, moved (§39.4) or carried on in a terminal chat (§57.9), each with its title, when it
   was last used and its kind (chat / terminal); ↩ or a click opens it (`session_open`). ↑ / ↓ move through the choices and
-  the chats, ↩ takes the marked one, **Esc is 바로 시작** — the screen never blocks. 대화로 열기 is off (its reason as the
+  the chats, ↩ takes the marked one, **Esc is 바로 시작** — the screen never blocks. 채팅 이어가기 is off (its reason as the
   tooltip) when the project has no earlier chat.
 
 ### 63.5 Mac and Windows
@@ -10788,6 +10793,8 @@ settings keep working); its label is now "리뷰 중인 파일만 고치기 (기
   holds a message while `gate.reviewFirst.waiting > 0` with a banner "리뷰를 먼저 끝내세요 — 대기 N개" and
   [N개 수락 후 보내기] (`send {acceptPending: true}`; off with the reason while a file is changes-requested — use Request
   changes). Settings › Review: "Claude가 다음 작업 전에 리뷰를 기다려요" — 리뷰 중인 파일만 고치기 (기본) / 프롬프트까지 막기 / 끄기.
+  Windows' pending banner with `edits` (sweep 3.10) also says what the rule did: "막힌 호출 N건" while `blocked > 0`, and
+  [이번 턴만 허용] (off with its reason between turns or once allowed) while `blocked > 0` or a turn runs.
 - Owner: c-gate (engine `session/reviewFirst.ts`, `hooks.ts`, `terminalSession.ts`, `engine.ts`; Core `SettingsCatalog`,
   `AppSettings`; App Settings › Review; Windows `settings.ts`, `settingsIndex.ts`). Tests: `engine/test/reviewFirst.test.ts`
   (the decision table, the classic hooks, both kinds of chat through the engine, Allow for this turn).
@@ -11508,7 +11515,12 @@ review again, extras-only with a pending review and with none.
   names never break inside a name: the words carry a word joiner after each `/ . - _` in a path (Mac
   `GitSyncText.unbrokenPaths`, Windows `unbrokenPaths`), and on the Mac — where a wrapped Korean sentence broke a name
   regardless — `pull_would_overwrite` counts the files ("pull하면 커밋하지 않은 파일 6개가 덮어써져요 — …") and lists them
-  on one line of their own under it, cut at its end (`GitSyncNotice.refusal`, `listsPaths`).
+  on one line of their own under it, cut at its end (`GitSyncNotice.refusal`, `listsPaths`). Windows (sweep 4.7) says it in
+  one sentence for both platforms, the first file named and the rest counted: "커밋하지 않은 변경이 덮어써질 수 있어
+  pull하지 않았어요: README.md 외 N개. 아무것도 바뀌지 않았어요." ("Didn't pull: it would overwrite uncommitted changes in
+  README.md and N more. Nothing changed."; `pullOverwriteText`). A refused Fetch (`fetch_failed`) says it in plain words —
+  "네트워크에 연결할 수 없어요 — fetch하지 못했어요" when git's line says the remote could not be reached, else "fetch하지
+  못했어요" — with git's line under "자세히" and [다시 시도] (the same fetch again; Windows `fetchFailedNotice`, sweep 4.6).
 - **The automatic fetch** (§68.4): on project open and when the window comes back to the front, `git_fetch {auto:
   true}` — quiet whatever happens. Settings › Git › "Fetch and Pull" › "Fetch automatically" (default on; Mac
   `AppSettings.autoFetch`, Windows `settings.autoFetch`), also sent to the engine as `settings.autoFetch`.
@@ -11603,6 +11615,8 @@ asks for it as any commit does. The reply `project_created {path}` comes once th
 - **The no-project window.** Three cards with 1 / 2 / 3 badges — 1 **New Project** (새로 시작), 2 **Start from a task** (업무로
   시작), 3 **Open a folder…** (폴더 열기…) — then the recent projects as before. 1 / 2 / 3 act at once; ← → ↑ ↓ move the mark
   over the cards and ↩ takes it. While an open is on its way the cards are off with "Opening <name>…" as the reason.
+  The cards are the window's only empty state: on Windows the sidebar (its Changes / PRs / History tabs and its "No project
+  open" line) is not shown until a project is open, so nothing beside the cards is clickable with nothing behind it.
 - **New Project.** One sheet: "What do you want to make?" (the first prompt, required), the folder name (follows the prompt through
   `project_name`, 0.3 s after typing stops, until edited; editable), the line "Creates <path>" and the parent with "Change…"
   (Settings). When the engine gives no name — one before §69 answers `unknown_command`, a parent it refuses `bad_parent` —
@@ -11943,12 +11957,12 @@ type HookFile = { source: HookSource; plugin?: string; path: string; exists: boo
 - Engine: `session/hooksList.ts` (`listHooks`, `hookEntriesOf`, `sortHooks`, `HOOK_EVENTS`), `engine.ts`
   (`hooksList`), `protocol.ts` (`HookEntry`, `HookFile`, `HooksListEvent`). Tests: `engine/test/w72.hooks.test.ts`.
 - **`/hooks` is an app command now** in a classic chat (no longer a terminal-only name, §56.5). It opens the **hooks
-  sheet** (Mac) / dialog (Windows): "훅 — 터미널의 /hooks처럼 보기만 해요", one group per event in the lifecycle order with
-  "훅 N개", and per hook its matcher ("전체" for every one), its type, where it is defined (사용자 설정 · 프로젝트 설정 · 로컬
+  sheet** (Mac) / dialog (Windows): "Hook — 터미널의 /hooks처럼 보기만 해요", one group per event in the lifecycle order with
+  "hook N개", and per hook its matcher ("전체" for every one), its type, where it is defined (사용자 설정 · 프로젝트 설정 · 로컬
   설정 · 플러그인 <name> · 관리 정책), "꺼짐" when it does not run, what it runs (monospaced, selectable, four lines, the
   whole text in its tooltip), `if` / timeout / background / status message, and **에디터에서 열기** for its file (the
   editor the diff's Open in Editor remembered, else the system's app). An orange line says why the hooks do not run
-  (`off`). **모든 이벤트** lists every event, an empty one with "훅 없음" (the terminal's All events). **설정 파일** opens
+  (`off`). **모든 이벤트** lists every event, an empty one with "hook 없음" (the terminal's All events). **설정 파일** opens
   any settings file this chat reads, to add a hook — one not there yet is disabled with "…파일이 아직 없어요 — 있으면 이
   채팅이 읽어요". ↻ reads them again. The note under the list says the skills' and subagents' own hooks are not listed.
 - Mac: Core `Session/HooksList.swift` (`HookEntry`, `HookFile`, `HooksList.byEvent`, `HooksText`, `AppState.hooksList`),
@@ -12110,7 +12124,7 @@ type PluginsReloadedEvent = { type: "plugins_reloaded"; applied: boolean; held: 
     **설치…**. **마켓플레이스**: each with its source (`owner/repo#ref`, the URL or the folder), **업데이트** and **삭제…**, and a
     field + **마켓플레이스 추가…** (owner/repo, a git URL, a folder or a marketplace.json URL). The tab titles carry counts.
   - **Confirmations** before what installs or deletes, with the command that will run (`claude plugin install x@m
-    --scope user`): install — "플러그인의 훅과 MCP 서버는 내 권한으로 실행돼요 — 믿을 수 있는 것만 설치해요 …" and the
+    --scope user`): install — "플러그인의 hook과 MCP 서버는 내 권한으로 실행돼요 — 믿을 수 있는 것만 설치해요 …" and the
     terminal's three scopes (나에게, 모든 프로젝트에서 (user) · 이 저장소의 모두에게 (project) · 나에게, 이 저장소에서만
     (local); without a project only user); uninstall; a marketplace's add (declared in the user settings) and remove
     ("그 마켓플레이스에서 설치한 플러그인도 모두 제거해요").
@@ -12118,7 +12132,7 @@ type PluginsReloadedEvent = { type: "plugins_reloaded"; applied: boolean; held: 
     "claude plugin 명령이 실행 중이에요"; then the CLI's own message (✓, or ⚠ "claude plugin install 실패: …") and,
     folded, its output (monospaced, selectable), and the lists are read again. ↻ asks for them again.
   - **플러그인 다시 불러오기** (disabled with the reason without a session or while Claude works) and `/reload-plugins
-    [--force]` typed: the summary in the line under the box — "다시 불러옴: 플러그인 N개 · 스킬 N개 · 에이전트 N개 · 훅 N개 ·
+    [--force]` typed: the summary in the line under the box — "다시 불러옴: 플러그인 N개 · 스킬 N개 · 에이전트 N개 · hook N개 ·
     플러그인 MCP 서버 N개" (with "불러오다 오류 N개 — /plugin에서 확인해요"), or, held, "이번 다시 불러오기는 MCP 도구를
     바꿔요(…) — … 적용하려면 /reload-plugins --force를 실행해요". The note under the list says changes reach the chat by
     themselves once Claude is idle (§36.5) and that plugin MCP servers start with the next chat.

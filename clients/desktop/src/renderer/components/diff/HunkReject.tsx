@@ -94,8 +94,9 @@ export function useHunkReject(file: ChangedFileState | null, diff: ReviewDiff | 
     if (!enabled) return undefined;
     return (h: DiffHunk) => (
       <span className="hunk-controls" onClick={(e) => e.stopPropagation()}>
-        <label className="hunk-check" title={t("Select this part")}>
-          <input type="checkbox" checked={selected.has(h.id)} disabled={disabled} onChange={() => toggle(h.id)} data-testid={`Select hunk ${h.id}`} />
+        {/* Sweep 3.6: the box says what it picks — parts for "Revert selected" — and why it is off when it is */}
+        <label className="hunk-check" title={blocked ?? t("Select this part to revert")}>
+          <input type="checkbox" checked={selected.has(h.id)} disabled={disabled} onChange={() => toggle(h.id)} aria-label={t("Select this part to revert")} data-testid={`Select hunk ${h.id}`} />
         </label>
         <button
           type="button"
@@ -129,6 +130,8 @@ export function useHunkReject(file: ChangedFileState | null, diff: ReviewDiff | 
           <span className="caption muted truncate grow">
             {t("{0} part(s) changed", hunks.length)}
             {n > 0 && <span className="accent-text"> · {t("{0} selected", n)}</span>}
+            {/* Sweep 3.4: parts can only be reverted — accepting takes the whole file */}
+            {n === 0 && <span title={t("Accept takes the whole file — revert the parts you do not want first")} data-testid="Accept per file"> · {t("Accept is per file")}</span>}
             {file.partial && <span className="orange"> · {t("{0} part(s) already reverted", file.rejectedHunks ?? 0)}</span>}
           </span>
           {busy && <span className="spinner" />}

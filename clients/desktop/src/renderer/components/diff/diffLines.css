@@ -71,6 +71,8 @@
 .diff-tools .diff-layout { display: flex; flex: none; margin-right: 4px; }
 .diff-tools .diff-layout .diff-tool:first-child { border-radius: 4px 0 0 4px; }
 .diff-tools .diff-layout .diff-tool:last-child { border-radius: 0 4px 4px 0; }
+/* Sweep 3.2: split chosen while the pane is too narrow — the reason on the row, not only in a tooltip. */
+.diff-tools .diff-layout-why { flex: 0 1 auto; min-width: 0; margin-right: 4px; white-space: normal; text-align: right; }
 
 /* The line menu (줄 복사 / 경로:줄 복사) opens at the pointer. */
 .line-menu { min-width: 180px; z-index: 60; }

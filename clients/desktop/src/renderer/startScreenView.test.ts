@@ -61,7 +61,7 @@ describe("the start screen and the task dialog (§63)", () => {
     expect(out).toMatch(/class="start-card marked"[^>]*data-testid="Start choice 1"/);
   });
 
-  it("without earlier chats 대화로 열기 is off, with its reason; a folder without git starts here", () => {
+  it("without earlier chats 채팅 이어가기 is off, with its reason; a folder without git starts here", () => {
     scene([meta("s1", "New chat", { turns: 0, lastUserText: null })], { project: { path: "C:\\work\\notes", root: "C:\\work\\notes", name: "notes", branch: null, remoteURL: null, vcs: "shadow" } as ReviewState["project"] });
     const out = renderToStaticMarkup(createElement(m.StartScreen));
     expect(out).toMatch(/disabled=""[^>]*title="This project has no earlier chats"/);

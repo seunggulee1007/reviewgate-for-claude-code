@@ -30,7 +30,9 @@ li:hover > .file-row .side-ask.hover, .tool-row:hover .side-ask.hover, .ts-file:
 .unified .hunk-aside { display: inline-flex; align-items: center; gap: 6px; margin-right: 6px; }
 
 /* ---------------------------------------------------------------- panel */
-.main > .panes { position: relative; overflow: hidden; }
+/* `clip`, not `hidden`: a hidden box can still be scrolled — a scrollIntoView in a pane (the peek band, a find hit) shifted
+   every pane up under the window's top in a short window, cutting the diff header and "왜 바뀌었나" (sweep 3.11). */
+.main > .panes { position: relative; overflow: clip; }
 .side-panel {
   flex: 0 1 380px; width: 380px; min-width: 320px; display: flex; flex-direction: column; min-height: 0;
   background: var(--panel); border-left: 1px solid var(--border);

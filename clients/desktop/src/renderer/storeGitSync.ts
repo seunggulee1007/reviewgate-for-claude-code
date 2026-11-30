@@ -7,7 +7,7 @@
 import type { StateCreator } from "zustand";
 import { engineRequest, refusalOf } from "./engineRequest";
 import { refusalMessage } from "./errorCodes";
-import { fetchDisabledReason, fetchedText, pulledText, pullDisabledReason, refusalNotice, syncOf, type GitSyncNotice } from "./gitSync";
+import { fetchDisabledReason, fetchedText, fetchFailedNotice, pulledText, pullDisabledReason, refusalNotice, syncOf, type GitSyncNotice } from "./gitSync";
 import type { Store } from "./store";
 
 export type GitSyncSlice = {
@@ -35,7 +35,8 @@ export const createGitSyncSlice: StateCreator<Store, [], [], GitSyncSlice> = (se
       set({ gitSyncNotice: { kind: "info", text: fetchedText(reply), paths: [] } });
     } catch (e) {
       await get().settle();
-      set({ gitSyncNotice: { kind: "error", text: refusalMessage(refusalOf(e)), paths: [] } });
+      const r = refusalOf(e);
+      set({ gitSyncNotice: r.code === "fetch_failed" ? fetchFailedNotice(r.error, all) : { kind: "error", text: refusalMessage(r), paths: [] } });
     }
   },
 

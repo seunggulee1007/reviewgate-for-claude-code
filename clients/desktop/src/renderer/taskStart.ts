@@ -240,7 +240,7 @@ export function shouldShowStartScreen(o: { skip: boolean; suppressed: boolean; p
   return !o.skip && !o.suppressed && !o.reviewPending && !o.composerTask && o.phase === "idle";
 }
 
-/** The chats "대화로 열기" lists: newest first, at most five, ones with a turn — not archived, moved or carried on in a terminal chat. */
+/** The chats "채팅 이어가기" lists: newest first, at most five, ones with a turn — not archived, moved or carried on in a terminal chat. */
 export function recentStartChats(list: readonly SessionMeta[], limit = RECENT_CHAT_LIMIT): SessionMeta[] {
   return list
     .filter((m) => !m.archived && !m.movedTo && !m.continuedIn && (m.turns > 0 || (m.lastUserText ?? "") !== ""))
@@ -253,7 +253,7 @@ export function needsNewChat(current: SessionMeta | null | undefined): boolean {
   return !!current && (current.turns > 0 || (current.lastUserText ?? "") !== "");
 }
 
-/** 1 바로 시작 · 2 업무로 시작 · 3 대화로 열기. */
+/** 1 바로 시작 · 2 업무로 시작 · 3 채팅 이어가기. */
 export type StartChoice = 1 | 2 | 3;
 /** The marked row: a choice, or the n-th recent chat (0-based). */
 export type StartMark = { choice: StartChoice } | { chat: number };
@@ -263,7 +263,7 @@ export const START_MARK: StartMark = { choice: 1 };
 
 const sameMark = (a: StartMark, b: StartMark) => ("choice" in a && "choice" in b ? a.choice === b.choice : "chat" in a && "chat" in b && a.chat === b.chat);
 
-/** The rows in order: the choices (대화로 열기 only with chats), then the chats. */
+/** The rows in order: the choices (채팅 이어가기 only with chats), then the chats. */
 function rows(chats: readonly string[]): StartMark[] {
   const choices: StartMark[] = chats.length === 0 ? [{ choice: 1 }, { choice: 2 }] : [{ choice: 1 }, { choice: 2 }, { choice: 3 }];
   return [...choices, ...chats.map((_, chat) => ({ chat }))];
@@ -284,7 +284,7 @@ export function pressStartNumber(mark: StartMark, n: number, chats: readonly str
   return { mark, action: null };
 }
 
-/** ↩: the marked row (대화로 열기 marks its first chat instead). */
+/** ↩: the marked row (채팅 이어가기 marks its first chat instead). */
 export function activateStartMark(mark: StartMark, chats: readonly string[]): { mark: StartMark; action: StartAction | null } {
   if ("chat" in mark) {
     const id = chats[mark.chat];

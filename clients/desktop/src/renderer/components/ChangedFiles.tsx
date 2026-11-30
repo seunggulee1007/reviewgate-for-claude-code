@@ -1,6 +1,6 @@
 /**
  * Files changed on disk during the last turn (git checkpoint diff), with review state, Accept / Reject and Commit accepted (M12).
- * §31–32 (wave1 desktop-review): grouped into "설정·훅 (Claude 동작 변경)" (mods files, with their risks), "Claude 변경" and
+ * §31–32 (wave1 desktop-review): grouped into "설정·hook (Claude 동작 변경)" (mods files, with their risks), "Claude 변경" and
  * "앱 밖 변경" (origin external — Reject all leaves them); uncaptured files cannot be rejected, gitignored ones are not committed;
  * "리뷰 끝내기" empties the list without touching any file.
  * §34 (wave2 desktop-flow): "봤음" by content ("본 뒤 바뀜" per file and counted), "수락 뒤 바뀜", sent notes apart from the
@@ -25,7 +25,7 @@ import { scheduledBadge, scheduledHelp } from "../rejectSchedule"; // MARK: r2-r
 import { needsAcceptAllDialog, runAcceptAll } from "../acceptAllAction"; // MARK: r2-review-flow (M28)
 // MARK: accept-continue-ui — §58.1
 import { continueCaption, continueLeavingRestBlocker, continueLeavingRestHelp, continuePrimary, continuePrimaryBlocker, continuePrimaryHelp, continuePrimaryTitle, continueWithoutAccepting, liveContinueChat, runContinuePrimary } from "../acceptAllContinue";
-import { Menu } from "./Menu";
+import { Menu, type MenuItem } from "./Menu";
 import { subscribeTerminals, terminalsVersion } from "../terminal/termHost";
 import { useTerminalChats } from "../terminal/terminalChat";
 import { useViewing } from "../viewedChat";
@@ -124,31 +124,37 @@ export function ChangedFiles() {
     return () => document.removeEventListener("keydown", onKey);
   }, [canOpenCommit, openDialog]);
 
+  // Sweep 3.8: as on the Mac, two actions stay on screen — the review's Continue and Commit… — and "⋯" holds the rest
+  // (Continue leaving the rest pending, Accept all, Reject all, Finish review…), each with its reason when it is off.
+  // Sweep 1.8: before a file waits there is nothing to decide — no review buttons, only Commit… (files outside the review
+  // can still be committed, §68.5) and the list's "Nothing to review yet".
+  const hasReview = state.changedFiles.length > 0 || state.reviewNotes.length > 0;
+  const more = reviewMoreItems({
+    pending,
+    acceptBlocked,
+    rejectBlocked,
+    finishBlocked,
+    leaveRest: primary ? { blocked: leaveRestBlocked, help: continueLeavingRestHelp(state, continueChat) } : null,
+    openDialog,
+  });
   return (
     <div className="col grow">
-      <div className="row" style={{ padding: "6px 12px", gap: 6 }}>
-        <span className="muted caption truncate grow" title={t("Next pending file ⌘] · previous ⌘[")} data-testid="Changed summary">{t("{0} changed · {1} pending", state.changedFiles.length, pending)}</span>
-        <button
-          type="button"
-          className="small"
-          disabled={pending === 0 || acceptBlocked !== null}
-          onClick={runAcceptAll /* MARK: r2-review-flow M28: at once with an undo toast; the dialog only when a file needs a look */}
-          title={pending === 0 ? t("No pending files") : (acceptBlocked ?? tKey("Accept every pending file — the notice that follows can undo it", "Accept All…"))}
-          data-testid="Accept all"
-        >
-          {t("Accept all")}
-        </button>
-        <button type="button" className="small" disabled={pending === 0 || rejectBlocked !== null} onClick={() => openDialog({ kind: "rejectAll" })} title={rejectBlocked ?? undefined} data-testid="Reject all">{t("Reject all")}</button>
-      </div>
-      {primary && (
-        <div className="row" style={{ padding: "0 12px 6px", gap: 6 }}>
-          {/* MARK: accept-continue-ui — §58.1: accept every pending file and let Claude go on, nothing typed; the summary
-              dialog first when a file still needs a look. Off with its reason (Claude working, a card, the terminal busy).
-              continue-states: accept the rest once some are decided, Continue once all are, the change request while
-              notes wait; ⋯ continues and leaves the pending files as they are. */}
+      {state.changedFiles.length > 0 && (
+        <div className="row" style={{ padding: "6px 12px 0", gap: 6 }}>
+          <span className="muted caption truncate grow" title={t("Next pending file ⌘] · previous ⌘[")} data-testid="Changed summary">{t("{0} changed · {1} pending", state.changedFiles.length, pending)}</span>
+        </div>
+      )}
+      {/* Wraps rather than clips: a long primary ("나머지 1개 수락하고 계속") keeps its words; Commit… and ⋯ go under it */}
+      <div className="row" style={{ padding: "6px 12px", gap: 6, flexWrap: "wrap" }}>
+        {/* MARK: accept-continue-ui — §58.1: accept every pending file and let Claude go on, nothing typed; the summary
+            dialog first when a file still needs a look. Off with its reason (Claude working, a card, the terminal busy).
+            continue-states: accept the rest once some are decided, Continue once all are, the change request while
+            notes wait; ⋯ continues and leaves the pending files as they are. */}
+        {primary && (
           <button
             type="button"
-            className="small primary grow"
+            className="small primary"
+            style={{ flex: "1 0 auto" }}
             disabled={continueBlocked !== null}
             onClick={runContinuePrimary}
             title={continueBlocked ?? continuePrimaryHelp(state, continueChat, needsAcceptAllDialog())}
@@ -157,25 +163,30 @@ export function ChangedFiles() {
           >
             {continuePrimaryTitle(primary)}
           </button>
+        )}
+        <button
+          type="button"
+          className="small"
+          style={{ flex: "1 0 auto" }}
+          disabled={!canOpenCommit /* MARK: r2-review-flow M28: pending files are committed (accepted) from the dialog too */}
+          onClick={() => openDialog({ kind: "commit" })}
+          title={commitLockReason(state) ?? (!canOpenCommit ? t("No files to commit") : commit.acceptedPaths.length > 0 ? t("Commit the accepted files (⌘⇧K)") : t("Commit — the files you tick are marked reviewed as they are committed (⌘⇧K)"))}
+          aria-label={t("Commit accepted")}
+          data-testid="Commit accepted"
+        >
+          {commit.acceptedPaths.length > 0 ? t("Commit accepted ({0})…", commit.acceptedPaths.length) : t("Commit…")}
+        </button>
+        {hasReview && (
           <Menu
             label="⋯"
-            ariaLabel={t("More ways to continue")}
-            title={t("More ways to continue")}
+            ariaLabel={t("More review actions")}
+            title={t("More: Continue leaving the rest pending, Accept all, Reject all, Finish review")}
             align="right"
-            testId="Continue more"
-            items={[
-              {
-                kind: "item",
-                label: t("Continue, Leave the Rest Pending"),
-                disabled: leaveRestBlocked !== null,
-                title: leaveRestBlocked ?? continueLeavingRestHelp(state, continueChat),
-                onClick: () => void continueWithoutAccepting(),
-                testId: "Continue leaving the rest pending",
-              },
-            ]}
+            testId="Changes header more"
+            items={more}
           />
-        </div>
-      )}
+        )}
+      </div>
       {primary?.kind === "continue" && continueCaption(state.gate) && (
         <div className="caption muted" style={{ padding: "0 12px 6px" }} data-testid="Continue tells Claude">{continueCaption(state.gate)}</div>
       )}
@@ -185,29 +196,6 @@ export function ChangedFiles() {
       {pending > 0 && rejectBlocked !== null && state.gate.phase !== "reverting" && collectFailedReason(state) === null && !bannerSaysWhy && (
         <div className="caption muted round-reason" data-testid="Reject blocked reason">{rejectBlocked}</div>
       )}
-      <div className="row" style={{ padding: "0 12px 6px", gap: 6 }}>
-        <button
-          type="button"
-          className="small grow"
-          disabled={!canOpenCommit /* MARK: r2-review-flow M28: pending files are committed (accepted) from the dialog too */}
-          onClick={() => openDialog({ kind: "commit" })}
-          title={commitLockReason(state) ?? (commit.acceptedPaths.length > 0 ? t("Commit the accepted files (⌘⇧K)") : t("Commit — the files you tick are marked reviewed as they are committed (⌘⇧K)"))}
-          aria-label={t("Commit accepted")}
-          data-testid="Commit accepted"
-        >
-          {commit.acceptedPaths.length > 0 ? t("Commit accepted ({0})…", commit.acceptedPaths.length) : t("Commit…")}
-        </button>
-        <button
-          type="button"
-          className="small"
-          disabled={finishBlocked !== null}
-          onClick={() => openDialog({ kind: "finishReview" })}
-          title={finishBlocked === "busy" ? t("Wait until Claude's work and its collection finish") : t("Empty the review list without touching any file")}
-          data-testid="Finish review"
-        >
-          {t("Finish review")}
-        </button>
-      </div>
       <GateNotices />
       <hr />
       {state.gate.collectError && (
@@ -247,7 +235,16 @@ export function ChangedFiles() {
           <RiskLegend />
         </li>
         <AuthorFilterChips offered={authorFilter.offered} value={authorFilter.value} onChange={authorFilter.setValue} />
-        {state.changedFiles.length === 0 && <li className="muted">{t("No files changed in the last turn")}</li>}
+        {/* Sweep 1.8: the Mac's words — what this list is for, before anything is in it */}
+        {state.changedFiles.length === 0 && (
+          <li className="col empty-changes" style={{ gap: 2, cursor: "default" }} data-testid="Empty changes">
+            <span className="bold">{t("Nothing to review yet")}</span>
+            <span className="caption muted">{t("When Claude changes files, you accept or reject them here one by one")}</span>
+            <button type="button" className="small" style={{ alignSelf: "flex-start", marginTop: 4 }} onClick={() => useStore.getState().setTab("history")} title={t("Open the History tab — the reviews of this worktree")} data-testid="Empty changes show history">
+              {t("Show past reviews")}
+            </button>
+          </li>
+        )}
         {groups.map((g) => (
           <Fragment key={g.kind}>
             {headers && <GroupHeader group={g} />}
@@ -301,6 +298,61 @@ export function ChangedFiles() {
       </ul>
     </div>
   );
+}
+
+/**
+ * Sweep 3.8: the Changes header's "⋯" — what the Mac's menu holds (Continue leaving the rest pending, Accept all, Reject all,
+ * Finish review…). Every item that is off says why in its tooltip (sweep 1.9: Reject all too when nothing waits).
+ */
+export function reviewMoreItems(p: {
+  pending: number;
+  acceptBlocked: string | null;
+  rejectBlocked: string | null;
+  finishBlocked: "busy" | "empty" | null;
+  /** Only with a primary Continue: Claude goes on, the pending files stay pending. */
+  leaveRest: { blocked: string | null; help: string } | null;
+  openDialog: (d: { kind: "rejectAll" } | { kind: "finishReview" }) => void;
+}): MenuItem[] {
+  const items: MenuItem[] = [];
+  if (p.leaveRest) {
+    items.push({
+      kind: "item",
+      label: t("Continue, Leave the Rest Pending"),
+      disabled: p.leaveRest.blocked !== null,
+      title: p.leaveRest.blocked ?? p.leaveRest.help,
+      onClick: () => void continueWithoutAccepting(),
+      testId: "Continue leaving the rest pending",
+    });
+  }
+  items.push(
+    {
+      kind: "item",
+      label: t("Accept all"),
+      disabled: p.pending === 0 || p.acceptBlocked !== null,
+      // MARK: r2-review-flow M28: at once with an undo toast; the dialog only when a file needs a look
+      title: p.pending === 0 ? t("No pending files") : (p.acceptBlocked ?? tKey("Accept every pending file — the notice that follows can undo it", "Accept All…")),
+      onClick: runAcceptAll,
+      testId: "Accept all",
+    },
+    {
+      kind: "item",
+      label: t("Reject all"),
+      disabled: p.pending === 0 || p.rejectBlocked !== null,
+      title: p.pending === 0 ? t("No pending files") : (p.rejectBlocked ?? t("Revert Claude's pending changes to the start of the turn; changes from outside the app stay unless you add them")),
+      onClick: () => p.openDialog({ kind: "rejectAll" }),
+      testId: "Reject all",
+    },
+    { kind: "sep" },
+    {
+      kind: "item",
+      label: t("Finish review…"),
+      disabled: p.finishBlocked !== null,
+      title: p.finishBlocked === "busy" ? t("Wait until Claude's work and its collection finish") : p.finishBlocked === "empty" ? t("Nothing to review yet") : t("Empty the review list without touching any file"),
+      onClick: () => p.openDialog({ kind: "finishReview" }),
+      testId: "Finish review",
+    },
+  );
+  return items;
 }
 
 /** §31–32: the group's name, its pending count and (outside changes) what Reject all does with them. */
@@ -450,7 +502,7 @@ function FileRow(props: {
               <span className="pill gray risk" title={t("gitignored — not committed")} data-testid={`Ignored ${f.path}`}>{t("gitignored")}</span>
             )}
             {f.tools.filter((tool) => tool !== "Bash").map((tool) => (
-              <span key={tool} className="pill gray tool-pill">{tool}</span>
+              <span key={tool} className="pill gray tool-pill" title={tool}>{toolTag(tool)}</span>
             ))}
             <FileAuthorChips authors={props.authors} />
           </div>
@@ -571,6 +623,16 @@ export function PathText({ path }: { path: string }) {
       <span className="name">{path.slice(slash + 1)}</span>
     </span>
   );
+}
+
+/**
+ * Sweep 3.9: a file's tool tag in the UI's language — Korean says "수정" / "새 파일" beside "설정" / "테스트", English keeps
+ * Claude Code's tool names (Edit / Write). The tooltip always has the tool's own name.
+ */
+export function toolTag(tool: string): string {
+  const key = `${tool} (tool tag)`;
+  const s = t(key);
+  return s === key ? tool : s;
 }
 
 export function StateIndicator({ state }: { state: ChangedFileState["state"] }) {

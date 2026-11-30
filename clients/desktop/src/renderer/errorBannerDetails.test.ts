@@ -42,4 +42,17 @@ describe("the error banner's details (§55.6)", () => {
     expect(out).toContain('title="A git command"');
     expect(out).toContain('aria-label="Copy the error"');
   });
+
+  it("a refused review action is tagged Review, and the banner has one log button (sweep 3.12)", async () => {
+    const m = await load();
+    const { scopeOfCommand } = await import("./store");
+    for (const c of ["accept", "accept_all", "reject", "reject_all", "reject_hunks", "retry_collect", "finish_review"] as const) expect(scopeOfCommand(c)).toBe("review");
+    expect(scopeOfCommand("commit")).toBe("git");
+    expect(scopeOfCommand("select_file")).toBe("git");
+    Object.assign(m.useStore.getInitialState(), { errorBanner: { message: "The file changed since the diff was made", scope: "review", fatal: false } });
+    const out = renderToStaticMarkup(createElement(m.ErrorBanner));
+    expect(out).toMatch(/title="A review action — accept, reject or revert"[^>]*>Review</);
+    expect(out).toContain('data-testid="Show log"');
+    expect(out).not.toContain('data-testid="Open log"');
+  });
 });

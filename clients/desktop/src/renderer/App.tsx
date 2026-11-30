@@ -165,12 +165,14 @@ export function App() {
   return (
     <div className="app-shell">
       <div className="app" data-testid="App">
-        {sidebarVisible && <ErrorBoundary name="Sidebar" className="sidebar"><Sidebar /></ErrorBoundary>}
-        {sidebarVisible && <PaneDivider pref="sidebarWidth" fallback={300} min={240} max={460} testId="Sidebar divider" />}
+        {/* The start cards own a window with no project: no sidebar beside them with a second empty state and tabs that
+            lead nowhere (sweep 1.1). */}
+        {sidebarVisible && hasProject && <ErrorBoundary name="Sidebar" className="sidebar"><Sidebar /></ErrorBoundary>}
+        {sidebarVisible && hasProject && <PaneDivider pref="sidebarWidth" fallback={300} min={240} max={460} testId="Sidebar divider" />}
         <div className="main">
           <ErrorBoundary name="Banners"><BannerStack /></ErrorBoundary>
           <div className="panes">
-            {tab === "prs" ? (
+            {tab === "prs" && hasProject ? (
               <ErrorBoundary name="PR" className="pane diff"><PRDetail /></ErrorBoundary>
             ) : hasProject && terminalFirst ? (
               <>
@@ -312,7 +314,8 @@ function NoProject() {
   const opening = useStore((s) => s.openingPath);
   return (
     <div className="empty grow no-project" data-testid="No project">
-      <div className="glyph">▭</div>
+      {/* The cards' folder, drawn — never a text glyph that reads as a missing-font box (sweep 1.2) */}
+      <div className="glyph" aria-hidden="true"><Icon name="folder" size={40} /></div>
       {/* An open on its way (it may wait on git — the engine caps it at 20 s and then says why): never a silent window. */}
       {opening ? (
         <h2 className="row" style={{ gap: 8 }} title={displayPath(opening)} data-testid="Opening project">
@@ -327,7 +330,7 @@ function NoProject() {
       <NoProjectCards opening={opening} onOpen={() => void chooseAndOpen("open")} />
       {entries.length > 0 && (
         <div className="col" style={{ gap: 4, marginTop: 12, alignItems: "stretch", width: 360, maxWidth: "100%" }}>
-          <div className="caption muted bold">{t("Recent projects")}</div>
+          <div className="caption muted bold">{t("Recent Projects")}</div>
           {/* M19: ⌥-click opens the project in its own window (docs/M19-MULTIPROJECT.md §1). */}
           {entries.map(({ path: p, exists }) => (
             <div key={p} className="row" style={{ gap: 2 }}>
@@ -345,7 +348,11 @@ function NoProject() {
                   return e.altKey ? void window.rg.openInNewWindow(p) : void openProject(p);
                 }}
               >
-                {exists ? displayPath(p) : t("Not found · {0}", displayPath(p))}
+                {/* The folder's name first (bold), its path under it, dimmed: a long path never hides the name (sweep 1.3) */}
+                <span className="col" style={{ gap: 0, minWidth: 0 }}>
+                  <span className="bold truncate">{exists ? lastComponent(p) : t("{0} — not found", lastComponent(p))}</span>
+                  <span className="tiny muted truncate" data-testid="Recent project path">{displayPath(p)}</span>
+                </span>
               </button>
               <button
                 type="button"

@@ -23,7 +23,7 @@ import { commitListed, commitPushFor, commitToAccept, setCommitPushFor } from ".
 
 /**
  * MARK: r2-review-flow — M28: the pending files are listed after the accepted ones — ticked, they are accepted as the commit goes
- * ("리뷰 끝냄으로 표시하고 커밋", one action instead of accept → dialog → commit); with nothing accepted every pending file is
+ * ("리뷰 마치고 커밋", one action instead of accept → dialog → commit); with nothing accepted every pending file is
  * ticked. "Push after commit" is kept per project.
  */
 export function CommitDialog({ onClose }: { onClose: () => void }) {
@@ -32,6 +32,7 @@ export function CommitDialog({ onClose }: { onClose: () => void }) {
   const settings = useStore((s) => s.settings);
   const commitAccepted = useStore((s) => s.commitAccepted);
   const root = useStore((s) => s.state.project?.root ?? null);
+  const branch = useStore((s) => s.state.project?.branch ?? null); // sweep 4.4: where the commit goes
   const locked = useStore((s) => commitLockReason(s.state));
   const accepted = commitPaths(commit.acceptedPaths, changedFiles);
   const candidates = { ...accepted, paths: commitListed(accepted.paths, changedFiles) };
@@ -110,6 +111,8 @@ export function CommitDialog({ onClose }: { onClose: () => void }) {
   const paths = candidates.paths.filter((p) => selected.has(p));
   const toAccept = commitToAccept(selected, changedFiles);
   const canSubmit = !busy && locked === null && (commit.canCommit || toAccept.length > 0 || extras.length > 0) && paths.length + extras.length > 0 && message.trim().length > 0;
+  // An off Commit always says why (the app-wide rule): the lock, no file ticked, no message.
+  const submitBlocked = locked ?? (paths.length + extras.length === 0 ? t("Tick the files to commit") : message.trim().length === 0 ? t("Enter a commit message.") : null);
 
   const toggle = (path: string) =>
     setSelected((prev) => {
@@ -143,12 +146,18 @@ export function CommitDialog({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Modal title={onlyOthers ? t("Commit changes") : t("Commit accepted changes") /* the Mac sheet's title: the count is on the files list, an ellipsis belongs to the button */} onClose={busy ? undefined : onClose} wide testId="Commit dialog">
+    <Modal title={t("Commit Changes") /* sweep 4.2: one title — the files below may be pending (ticked ones are accepted as the commit goes) or outside the review */} onClose={busy ? undefined : onClose} wide testId="Commit dialog">
+      {/* Sweep 4.4: the branch the commit goes to, as the Mac's sheet says it */}
+      {branch && (
+        <div className="caption muted" data-testid="Commit branch">
+          {t("Commits the ticked files on {0}. A ticked pending file is marked reviewed (accepted) first; rejected files are left alone.", branch)}
+        </div>
+      )}
       <div className="row" style={{ gap: 6 }} role="group" aria-label={t("Commit mode")}>
         <button type="button" className={`small ${split ? "" : "primary"}`} aria-pressed={!split} disabled={busy} onClick={() => setSplit(false)} data-testid="Commit mode single">
           {t("Commit at once")}
         </button>
-        <button type="button" className={`small ${split ? "primary" : ""}`} aria-pressed={split} disabled={busy || paths.length === 0} onClick={() => setSplit(true)} data-testid="Commit mode split">
+        <button type="button" className={`small ${split ? "primary" : ""}`} aria-pressed={split} disabled={busy || paths.length === 0} onClick={() => setSplit(true)} title={paths.length === 0 ? t("Tick the files to commit") : undefined} data-testid="Commit mode split">
           {t("Commit in parts")}
         </button>
       </div>
@@ -179,7 +188,7 @@ export function CommitDialog({ onClose }: { onClose: () => void }) {
             const pendingFile = f?.state === "pending";
             return (
               <li key={p} onClick={() => !split && toggle(p)} title={p}>
-                <input type="checkbox" checked={selected.has(p)} disabled={split || (pendingFile && split)} onChange={() => toggle(p)} onClick={(e) => e.stopPropagation()} data-testid={`Commit file ${p}`} />
+                <input type="checkbox" checked={selected.has(p)} disabled={split || (pendingFile && split)} onChange={() => toggle(p)} onClick={(e) => e.stopPropagation()} title={split ? t("The files are fixed while you commit in parts") : undefined} data-testid={`Commit file ${p}`} />
                 <span className="mono truncate grow">{p}</span>
                 {pendingFile && (
                   <span className="tiny bold orange" title={t("Not reviewed yet — committing it marks it reviewed (accepted) first")} data-testid={`Commit pending ${p}`}>{t("Pending")}</span>
@@ -246,8 +255,8 @@ export function CommitDialog({ onClose }: { onClose: () => void }) {
         {busy && <span className="spinner" />}
         <span className="spacer" />
         <button type="button" disabled={busy} onClick={onClose}>{t("Cancel")}</button>
-        <button type="button" className="primary" disabled={!canSubmit} onClick={() => void submit()} title={locked ?? undefined} data-testid="Commit">
-          {toAccept.length > 0 ? (push ? t("Mark Reviewed, Commit and Push") : t("Mark Reviewed and Commit")) : push ? t("Commit & push") : t("Commit")}
+        <button type="button" className="primary" disabled={!canSubmit} onClick={() => void submit()} title={submitBlocked ?? undefined} data-testid="Commit">
+          {toAccept.length > 0 ? (push ? t("Finish Review, Commit and Push") : t("Finish Review and Commit")) : push ? t("Commit & push") : t("Commit")}
         </button>
       </div>}
     </Modal>

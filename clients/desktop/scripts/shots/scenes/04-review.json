@@ -26,9 +26,9 @@
     },
     "gate": {
       "phase": "reviewing",
-      "canSend": false,
+      "canSend": true,
       "canRequestChanges": true,
-      "blockedReason": "pending_review",
+      "blockedReason": null,
       "pendingCount": 3,
       "turnStartTree": "a1",
       "turnEndTree": "b1",

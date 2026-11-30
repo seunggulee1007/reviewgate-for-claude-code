@@ -273,7 +273,7 @@ export const SESSION_BANNER_CODES: ReadonlySet<string> = new Set([
 ]);
 
 /** A banner the next working session start makes stale (§30: `state.session.ready` false → true clears it). */
-export function clearsOnReady(banner: { code?: string; fatal: boolean; scope: ErrorScope | "client" } | null): boolean {
+export function clearsOnReady(banner: { code?: string; fatal: boolean; scope: ErrorScope | "client" | "review" } | null): boolean {
   if (!banner) return false;
   const p = presentationOf(banner.code);
   return p === "fatalSession" || p === "auth" || (banner.fatal && (banner.scope === "session" || banner.scope === "engine"));

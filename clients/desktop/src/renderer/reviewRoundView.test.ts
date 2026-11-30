@@ -106,6 +106,15 @@ describe("review round 2 on screen (wave2 desktop-flow)", () => {
     Object.assign(useStore.getInitialState(), useStore.getState());
     return renderToStaticMarkup(createElement(component as never, props as never));
   };
+  /** Sweep 3.8: an item of the Changes header's "⋯", built from the store's state as the header builds it. */
+  const moreItem = async (testId: string) => {
+    const { reviewMoreItems } = await import("./components/ChangedFiles");
+    const { acceptBlockedReason, rejectBlockedReason } = await import("./reviewRound");
+    const s = useStore.getState().state;
+    const items = reviewMoreItems({ pending: s.changedFiles.filter((f) => f.state === "pending").length, acceptBlocked: acceptBlockedReason(s), rejectBlocked: rejectBlockedReason(s), finishBlocked: null, leaveRest: null, openDialog: () => undefined });
+    const item = items.find((i) => i.kind === "item" && i.testId === testId);
+    return item?.kind === "item" ? item : undefined;
+  };
   const rowOf = (html: string, path: string) => {
     const at = html.indexOf(`data-testid="File ${path}"`);
     return at < 0 ? "" : html.slice(at, html.indexOf("</li>", at));
@@ -139,8 +148,10 @@ describe("review round 2 on screen (wave2 desktop-flow)", () => {
     show([file("a.ts")], { ...running, turnEndTree: null, reviewEndTree: "B1" });
     const { ChangedFiles } = await import("./components/ChangedFiles");
     let html = render(ChangedFiles);
-    expect(html).toMatch(/<button type="button" class="small" title="[^"]*" data-testid="Accept all"/);
-    expect(html).not.toMatch(/disabled=""[^>]*data-testid="Reject all"/);
+    // sweep 3.8: both are in the header's "⋯", as on the Mac
+    expect(await moreItem("Accept all")).toMatchObject({ disabled: false });
+    expect(await moreItem("Reject all")).toMatchObject({ disabled: false });
+    expect(html).toContain('data-testid="Changes header more"');
     expect(html).not.toContain('data-testid="Reject blocked reason"');
     expect(html).not.toContain("previous-round");
     // a turn on a fresh review (no held B): reject still waits, with the reason in a line
@@ -152,8 +163,46 @@ describe("review round 2 on screen (wave2 desktop-flow)", () => {
     expect(html).toContain("previous-round");
     // an engine before §34 while a turn runs: accept waits as before
     show([file("a.ts")], { ...running, turnEndTree: null });
+    expect(await moreItem("Accept all")).toMatchObject({ disabled: true });
+    expect((await moreItem("Accept all"))?.title).toBeTruthy();
+  });
+
+  it("the Changes header (sweep 1.8 / 1.9 / 3.8): nothing waits — no review buttons, Commit… says why it is off; every ⋯ item that is off says why", async () => {
+    const { ChangedFiles } = await import("./components/ChangedFiles");
+    let html = render(ChangedFiles);
+    expect(html).toContain("아직 리뷰할 변경이 없어요");
+    expect(html).not.toContain('data-testid="Changes header more"');
+    expect(html).not.toContain('data-testid="Accept all and continue"');
+    expect(html).not.toContain('data-testid="Changed summary"');
+    expect(html).toMatch(/title="커밋할 파일이 없어요"[^>]*data-testid="Commit accepted"/);
+    // a file accepted, none pending: Accept all / Reject all are off with the reason
+    show([file("a.ts", { state: "accepted" })]);
     html = render(ChangedFiles);
-    expect(html).toMatch(/disabled=""[^>]*data-testid="Accept all"/);
+    expect(html).toContain('data-testid="Changes header more"');
+    for (const id of ["Accept all", "Reject all"]) expect(await moreItem(id)).toMatchObject({ disabled: true, title: "리뷰 대기 중인 파일이 없어요" });
+  });
+
+  it("a file's tool tag is Korean in the Korean UI, the tool's own name in its tooltip (sweep 3.9)", async () => {
+    show([file("a.ts", { tools: ["Edit"] }), file("b.ts", { tools: ["Write"], status: "A" })]);
+    const { ChangedFiles, toolTag } = await import("./components/ChangedFiles");
+    const html = render(ChangedFiles);
+    expect(rowOf(html, "a.ts")).toContain('title="Edit">수정</span>');
+    expect(rowOf(html, "b.ts")).toContain('title="Write">새 파일</span>');
+    expect(toolTag("Glob")).toBe("Glob");
+  });
+
+  it("review first (edits) on the pending banner: the calls it denied and 이번 턴만 허용, off with the reason between turns (sweep 3.10)", async () => {
+    show([file("a.ts")], { reviewFirst: { mode: "edits", waiting: 1, blocked: 2 } });
+    const { PendingBanner } = await import("./components/chat/PendingBanner");
+    let html = render(PendingBanner);
+    expect(html).toContain('data-testid="Review first blocked count">막힌 호출 2건');
+    expect(html).toMatch(/disabled=""[^>]*title="지금은 Claude가 작업 중인 턴이 없어요"[^>]*data-testid="Allow this turn from pending banner"/);
+    show([file("a.ts")], { ...running, reviewFirst: { mode: "edits", waiting: 1, blocked: 0 } });
+    html = render(PendingBanner);
+    expect(html).not.toContain("Review first blocked count");
+    expect(html).not.toMatch(/disabled=""[^>]*data-testid="Allow this turn from pending banner"/);
+    show([file("a.ts")], { reviewFirst: { mode: "edits", waiting: 1, blocked: 0 } });
+    expect(render(PendingBanner)).not.toContain("Review first hold");
   });
 
   it("Accept all: a file viewed and then changed is said apart; during a turn it says that a changed file comes back", async () => {

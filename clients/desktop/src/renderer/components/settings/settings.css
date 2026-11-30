@@ -25,6 +25,8 @@
 .settings-results .list { list-style: none; margin: 0; padding: 0; }
 .settings-result { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; text-align: left; padding: 5px 8px; border-radius: 6px; }
 .settings-result:hover, .settings-result:focus-visible { background: var(--accent-bg); }
+/* Sweep 5.6: the query's words in a result's title */
+.settings-result mark.settings-hit { background: color-mix(in srgb, var(--accent) 22%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
 .settings [data-setting] { border-radius: 6px; transition: background-color 0.6s ease-out, box-shadow 0.6s ease-out; }
 .settings [data-setting].setting-flash { background: var(--accent-bg); box-shadow: 0 0 0 4px var(--accent-bg); transition: none; }
 @media (prefers-reduced-motion: reduce) { .settings [data-setting] { transition: none; } }

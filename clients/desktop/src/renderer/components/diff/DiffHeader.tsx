@@ -85,7 +85,7 @@ export function DiffHeader(props: DiffHeaderProps) {
           aria-pressed={props.showFullFile}
           disabled={file.status === "D"}
           onClick={props.onToggleFullFile}
-          title={t("Full file")}
+          title={file.status === "D" ? t("The file was deleted — there is no full file to show") : t("Full file")}
           data-testid="Full file"
         >
           {t("Full file")}

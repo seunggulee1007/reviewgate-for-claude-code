@@ -20,6 +20,8 @@
 .mcp-palette-error { display: flex; align-items: flex-start; gap: 6px; padding: 4px 10px; }
 .palette .item.mcp-palette-row { gap: 6px; font-family: var(--font); min-width: 0; }
 .mcp-palette-row .slash-name { flex: 0 1 auto; }
+.mcp-palette-row .mcp-name-col { display: flex; flex-direction: column; flex: 0 1 auto; min-width: 0; }
+.mcp-palette-row .mcp-error-line { font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
 .mcp-palette-row .nowrap { flex: none; white-space: nowrap; }
 .mcp-palette-row .spinner { width: 8px; height: 8px; flex: none; }
 .mcp-palette-row.off .slash-name, .mcp-palette-row.off .mcp-source { opacity: 0.7; }

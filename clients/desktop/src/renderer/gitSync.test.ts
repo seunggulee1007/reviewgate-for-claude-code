@@ -26,7 +26,9 @@ describe("§68 fetch and pull — words and rules", () => {
     expect(refusalCodeText("pull_diverged", "2,3")).toBe("This branch and its upstream have diverged (2 local, 3 incoming commits) — a fast-forward is not possible. Rebase onto the upstream, or merge in a terminal.");
     expect(refusalCodeText("pull_no_upstream", "topic")).toBe("topic has no upstream — push it first (git push -u) to pull into it");
     expect(refusalCodeText("pull_in_progress", "cherry-pick")).toBe("A cherry-pick is in progress — finish or abort it in a terminal, then pull");
-    expect(refusalCodeText("pull_would_overwrite", "a.ts, b.ts")).toBe(`Pull would overwrite your uncommitted changes: ${unbrokenPaths("a.ts, b.ts")} — commit them (or finish their review) first. Nothing was changed.`);
+    // sweep 4.7: the first file named (unbroken), the rest counted — the Mac's sentence
+    expect(refusalCodeText("pull_would_overwrite", "a.ts, b.ts")).toBe(`Didn't pull: it would overwrite uncommitted changes in ${unbrokenPaths("a.ts")} and 1 more. Nothing changed.`);
+    expect(refusalCodeText("pull_would_overwrite", "README.md")).toBe(`Didn't pull: it would overwrite uncommitted changes in ${unbrokenPaths("README.md")}. Nothing changed.`);
     // A line never ends inside a path ("src/cart.\nts"): a word joiner after each "/" "." "-" "_" within it.
     expect(unbrokenPaths("src/cart.ts, my-notes_1.md")).toBe("src/⁠cart.⁠ts, my-⁠notes_⁠1.⁠md");
     expect(unbrokenPaths("a/")).toBe("a/");
@@ -162,9 +164,9 @@ describe("§68 the store: Fetch, Pull and the automatic fetch", () => {
     respond = () => ({ ok: false, error: "pull_would_overwrite:a.ts", code: "pull_would_overwrite", paths: ["a.ts"] });
     await useStore.getState().gitPull();
     expect(useStore.getState().gitSyncNotice).toMatchObject({ kind: "error", paths: ["a.ts"] });
-    expect(useStore.getState().gitSyncNotice?.text).toContain("Nothing was changed");
-    // The files are counted in the sentence and listed on a line of their own — never a name wrapped mid-way.
-    expect(useStore.getState().gitSyncNotice?.text).toBe("Pull would overwrite 1 uncommitted file(s) — commit them (or finish their review) first. Nothing was changed.");
+    expect(useStore.getState().gitSyncNotice?.text).toContain("Nothing changed");
+    // The first file is named in the sentence and all are listed on a line of their own — never a name wrapped mid-way.
+    expect(useStore.getState().gitSyncNotice?.text).toBe(`Didn't pull: it would overwrite uncommitted changes in ${unbrokenPaths("a.ts")}. Nothing changed.`);
     expect(noticeListsPaths(useStore.getState().gitSyncNotice!)).toBe(true);
     expect(noticeListsPaths({ kind: "success", text: "Pulled", paths: ["x.ts"] })).toBe(false); // a pull's files: tooltip only
     expect(refusalNotice("pull_failed", "Pull failed: x", [])).toEqual({ kind: "error", text: "Pull failed: x", paths: [] });
@@ -191,5 +193,15 @@ describe("§68 the store: Fetch, Pull and the automatic fetch", () => {
     await useStore.getState().gitFetch();
     expect(sent).toEqual([{ type: "git_fetch" }]);
     expect(useStore.getState().gitSyncNotice).toEqual({ kind: "info", text: "Fetched origin — 4 incoming commit(s) to pull", paths: [] });
+  });
+
+  it("a failed Fetch says it in plain words, keeps git's line apart and offers the same fetch again (sweep 4.6)", async () => {
+    const raw = "fatal: unable to access 'https://example.com/acme/shop.git/': Could not resolve host: example.com";
+    respond = () => ({ ok: false, error: `fetch_failed:${raw}`, code: "fetch_failed" });
+    await useStore.getState().gitFetch(true);
+    expect(useStore.getState().gitSyncNotice).toEqual({ kind: "error", text: "Can't reach the network — fetch didn't run", paths: [], detail: raw, retry: "fetchAll" });
+    respond = () => ({ ok: false, error: "fetch_failed:fatal: 'origin' does not appear to be a git repository", code: "fetch_failed" });
+    await useStore.getState().gitFetch();
+    expect(useStore.getState().gitSyncNotice).toMatchObject({ text: "Fetch failed", detail: "fatal: 'origin' does not appear to be a git repository", retry: "fetch" });
   });
 });
