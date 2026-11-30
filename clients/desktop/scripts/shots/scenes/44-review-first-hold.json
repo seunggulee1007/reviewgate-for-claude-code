@@ -1,0 +1,26 @@
+{
+  "extends": "04-review.json",
+  "name": "review-first-hold",
+  "description": "Sweep (flows 3): review-first holds Claude back while three files wait (a call denied).",
+  "state": {
+    "gate": {
+      "canSend": true,
+      "blockedReason": null,
+      "reviewFirst": {
+        "mode": "edits",
+        "waiting": 3,
+        "blocked": 1
+      }
+    }
+  },
+  "steps": [
+    {
+      "waitFor": {
+        "selector": ".file-row"
+      }
+    },
+    {
+      "wait": 400
+    }
+  ]
+}

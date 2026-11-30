@@ -3326,8 +3326,38 @@ private final class Tour {
             SettingsNavigation.shared.show("newProjectParent")
             try await shot("jump-newProjectParent", appearance: appearance, settle: .milliseconds(700))
         }
+        try await updateBannerShots()
         try await noProjectShots()   // §69 — it closes the project, so it comes last
         AppSettings.setAppearance(.dark)
+    }
+
+    /// The update banner (§55.9) on the laptop-size window in each state, dark and light (`update-<state>-<appearance>.png`,
+    /// a made-up release; nothing is downloaded): available, available but not installable from the app (no DMG attached),
+    /// downloading, the restart waiting for a window where Claude works, restarting, and failed with a reason.
+    private func updateBannerShots() async throws {
+        guard let window = entry.window else { throw TourError("no window") }
+        let updater = AppUpdateController.shared
+        defer { updater.debugShow(nil, release: nil) }
+        guard let version = SemanticVersion("9.9.9") else { throw TourError("no version") }
+        let release = AppRelease(tag: "v9.9.9", version: version,
+                                 assets: [.init(name: "ReviewGate-9.9.9.dmg", size: 48_000_000), .init(name: "ReviewGate-9.9.9.dmg.sha256", size: 64)])
+        let bare = AppRelease(tag: "v9.9.9", version: version, assets: [])
+        let waiting = UpdateWait.Decision(blockers: [UpdateWait.Blocker(index: 0, name: "acme-shop", reason: .working)], stale: [])
+        window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: 1000, height: 637)), display: true)
+        let states: [(String, AppUpdateController.InstallPhase?, AppRelease, Int64?)] = [
+            ("available", nil, release, nil), ("not-installable", nil, bare, nil),
+            ("downloading", .step(.downloading), release, 12_400_000), ("waiting", .waitingForClaude(waiting), release, nil),
+            ("restarting", .restarting, release, nil), ("failed", .failed("The download's checksum does not match the release."), release, nil),
+        ]
+        for appearance in [Appearance.dark, .light] {
+            AppSettings.setAppearance(appearance)
+            for (name, phase, shown, received) in states {
+                updater.debugShow(phase, release: shown, received: received)
+                try await Task.sleep(for: .milliseconds(900))
+                try write(try render(window), "update-\(name)-\(appearance.rawValue)")
+            }
+        }
+        updater.debugShow(nil, release: nil)
     }
 
     /// §69 start without a folder: the window with no project — its four cards over the recent projects — at the laptop's

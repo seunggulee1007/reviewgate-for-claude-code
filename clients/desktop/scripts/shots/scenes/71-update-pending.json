@@ -1,0 +1,31 @@
+{
+  "extends": "32-chat-idle.json",
+  "name": "update-pending",
+  "description": "Sweep (flows 6): a newer release whose Windows installer is not attached yet.",
+  "bridge": {
+    "updateStatus": {
+      "current": "0.5.39",
+      "release": {
+        "version": "0.6.0",
+        "page": "https://example.com/releases/v0.6.0",
+        "hasNotes": true,
+        "why": "The Windows installer is still being uploaded — try again in a few minutes.",
+        "pending": true,
+        "elevated": false
+      },
+      "install": null,
+      "notice": null,
+      "downloadPage": "https://example.com/releases/v0.6.0",
+      "lastCheck": null,
+      "checking": false
+    }
+  },
+  "steps": [
+    {
+      "waitFor": "Update banner"
+    },
+    {
+      "wait": 300
+    }
+  ]
+}

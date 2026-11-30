@@ -1,0 +1,73 @@
+{
+  "extends": "32-chat-idle.json",
+  "name": "mcp-palette",
+  "description": "Sweep (flows 5): /mcp's list — one connected, one failed.",
+  "replies": {
+    "mcp_status": {
+      "type": "mcp_status",
+      "restartRequired": false,
+      "servers": [
+        {
+          "name": "acme-docs",
+          "status": "connected",
+          "scope": "project",
+          "source": "project",
+          "transport": "stdio",
+          "toolCount": 4,
+          "tools": [
+            "search",
+            "get",
+            "list",
+            "recent"
+          ],
+          "error": null,
+          "serverInfo": {
+            "name": "acme-docs",
+            "version": "1.2.0"
+          },
+          "config": {
+            "command": "node",
+            "args": [
+              "tools/docs-mcp.js"
+            ]
+          },
+          "disabledByUser": false,
+          "sessionAdded": false
+        },
+        {
+          "name": "acme-tickets",
+          "status": "failed",
+          "scope": "user",
+          "source": "user",
+          "transport": "http",
+          "toolCount": null,
+          "tools": [],
+          "error": "connect ECONNREFUSED 127.0.0.1:7410",
+          "serverInfo": null,
+          "config": {
+            "url": "http://127.0.0.1:7410/mcp"
+          },
+          "disabledByUser": false,
+          "sessionAdded": false
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "waitFor": "Composer input"
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": "/mcp"
+      }
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "wait": 700
+    }
+  ]
+}

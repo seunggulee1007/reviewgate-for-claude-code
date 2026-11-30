@@ -1,0 +1,54 @@
+{
+  "extends": "32-chat-idle.json",
+  "name": "chat-queue",
+  "description": "Sweep (flows 2): Claude at work, a second message typed and queued (Ctrl+Enter) — the queue bar, Stop.",
+  "state": {
+    "gate": {
+      "phase": "running",
+      "canSend": false,
+      "canRequestChanges": false,
+      "blockedReason": "running",
+      "pendingCount": 0,
+      "reviewSummary": {
+        "files": 0,
+        "added": 0,
+        "deleted": 0,
+        "pending": 0,
+        "changesRequested": 0,
+        "acceptedUncommitted": 0
+      }
+    },
+    "hud": {
+      "activity": {
+        "kind": "tool",
+        "toolName": "Edit",
+        "detail": "src/checkout/discount.ts"
+      },
+      "turnStartedAt": {
+        "$fromNowMs": -42000
+      },
+      "turnCount": 2
+    }
+  },
+  "steps": [
+    {
+      "waitFor": "Composer input"
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": {
+          "en": "Also update the README's discount list.",
+          "ko": "README 의 할인 목록도 고쳐 주세요."
+        }
+      }
+    },
+    {
+      "key": "Enter",
+      "ctrl": true
+    },
+    {
+      "wait": 400
+    }
+  ]
+}

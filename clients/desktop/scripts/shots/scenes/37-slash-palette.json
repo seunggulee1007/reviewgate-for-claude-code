@@ -1,0 +1,22 @@
+{
+  "extends": "32-chat-idle.json",
+  "name": "slash-palette",
+  "description": "Sweep (flows 2): `/` opens the palette (built-in, project, MCP commands).",
+  "steps": [
+    {
+      "waitFor": "Composer input"
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": "/"
+      }
+    },
+    {
+      "waitFor": "Slash palette"
+    },
+    {
+      "wait": 300
+    }
+  ]
+}

@@ -85,6 +85,8 @@ type Scene = {
   diffs?: Record<string, string>;
   /** §70.1: the open project's sent prompts (oldest first), in the page's localStorage before the app starts. */
   promptHistory?: string[];
+  /** The window's first project gets the start screen (§63.4), as a project the user opens does (default: skipped, as the tours do). */
+  startScreen?: boolean;
   steps?: Step[];
 };
 
@@ -247,7 +249,7 @@ function reply(l: Live, cmd: Record<string, unknown>): unknown {
 
 ipcMain.on("shots:boot", (e) => {
   const l = liveOf(e.sender);
-  e.returnValue = { locale: l.variant.locale, initialProject: null, noStartScreen: true };
+  e.returnValue = { locale: l.variant.locale, initialProject: null, noStartScreen: l.scene.startScreen !== true };
 });
 ipcMain.handle("shots:attach", (e): EngineEvent[] => {
   const l = liveOf(e.sender);

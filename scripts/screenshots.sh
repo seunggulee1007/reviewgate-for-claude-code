@@ -103,7 +103,9 @@
 #                  (composerbar-nav-*-<appearance>.png).
 #                  settings: the Settings window (§55.11) on the same fake claude — each pane at its first size and its
 #                  smallest, the search, a jump to a row and the restart banner, dark and light (`settings` lines;
-#                  settings-*.png; TALLER when the window with its title bar is taller than 637 pt); then §69's window with
+#                  settings-*.png; TALLER when the window with its title bar is taller than 637 pt); the update banner on the laptop
+#                  window in each state, dark and light (available, not installable, downloading, waiting, restarting, failed;
+#                  update-*.png, a made-up release, nothing downloaded); then §69's window with
 #                  no project at 1000 × 637 and 900 × 460, the New Project sheet (empty, typed, a long Korean prompt, an engine before §69),
 #                  the task's project picker over three fixture repositories in DEMO_DIR-recent, and §74's Clone from Git
 #                  sheet (a link, its progress, a refusal, "already have it") and the picker's clone offer (`noproject` lines;

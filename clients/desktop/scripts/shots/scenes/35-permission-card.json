@@ -1,0 +1,63 @@
+{
+  "extends": "32-chat-idle.json",
+  "name": "permission-card",
+  "description": "Sweep (flows 2): a Bash permission card above the box while Claude waits.",
+  "state": {
+    "gate": {
+      "phase": "running",
+      "canSend": false,
+      "canRequestChanges": false,
+      "blockedReason": "awaiting_permission",
+      "pendingCount": 0,
+      "reviewSummary": {
+        "files": 0,
+        "added": 0,
+        "deleted": 0,
+        "pending": 0,
+        "changesRequested": 0,
+        "acceptedUncommitted": 0
+      }
+    },
+    "hud": {
+      "activity": {
+        "kind": "tool",
+        "toolName": "Edit",
+        "detail": "src/checkout/discount.ts"
+      },
+      "turnStartedAt": {
+        "$fromNowMs": -42000
+      },
+      "turnCount": 2
+    },
+    "session": {
+      "pendingPermission": {
+        "requestId": "p1",
+        "toolName": "Bash",
+        "input": {
+          "command": "npm install --save-dev @types/node",
+          "description": "Install the Node type definitions"
+        },
+        "toolUseId": "t9"
+      },
+      "pendingPermissions": [
+        {
+          "requestId": "p1",
+          "toolName": "Bash",
+          "input": {
+            "command": "npm install --save-dev @types/node",
+            "description": "Install the Node type definitions"
+          },
+          "toolUseId": "t9"
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "waitFor": "Allow"
+    },
+    {
+      "wait": 300
+    }
+  ]
+}

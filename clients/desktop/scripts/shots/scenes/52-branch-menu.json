@@ -1,0 +1,62 @@
+{
+  "extends": "32-chat-idle.json",
+  "name": "branch-menu",
+  "description": "Sweep (flows 4): the branch menu — Fetch, Pull 2 commits, the branches, the last fetch.",
+  "state": {
+    "branches": {
+      "sync": {
+        "fetching": false,
+        "pulling": false,
+        "lastFetchAt": {
+          "$isoFromNow": -720
+        },
+        "lastFetchError": null,
+        "remotes": [
+          "origin"
+        ],
+        "upstream": "origin/feature/discount-codes",
+        "operation": null,
+        "pullBlocker": null,
+        "fetchBlocker": null,
+        "autoFetch": true
+      },
+      "list": [
+        {
+          "name": "feature/discount-codes",
+          "isCurrent": true,
+          "upstream": "origin/feature/discount-codes",
+          "ahead": 1,
+          "behind": 2,
+          "lastCommitDate": 1764100000
+        },
+        {
+          "name": "main",
+          "isCurrent": false,
+          "upstream": "origin/main",
+          "ahead": 0,
+          "behind": 0,
+          "lastCommitDate": 1764000000
+        },
+        {
+          "name": "fix/free-shipping-threshold-rounding",
+          "isCurrent": false,
+          "upstream": null,
+          "ahead": 0,
+          "behind": 0,
+          "lastCommitDate": 1763900000
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "waitFor": "Branch switcher"
+    },
+    {
+      "click": "Branch switcher"
+    },
+    {
+      "wait": 400
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "extends": "30-start-screen.json",
+  "name": "first-message",
+  "description": "Sweep (flows 1): the start screen put away with 바로 시작, the empty chat, a first message typed.",
+  "steps": [
+    {
+      "waitFor": "Start screen"
+    },
+    {
+      "click": "Start choice 1"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": {
+          "en": "Add discount codes to the checkout, with tests.",
+          "ko": "결제 화면에 할인 코드를 넣어 주세요. 테스트도 같이요."
+        }
+      }
+    },
+    {
+      "wait": 300
+    }
+  ]
+}

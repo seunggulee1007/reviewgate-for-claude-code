@@ -1,0 +1,28 @@
+{
+  "extends": "52-branch-menu.json",
+  "name": "fetch-failed",
+  "description": "Sweep (flows 4): Fetch failed (no network).",
+  "replies": {
+    "git_fetch": {
+      "__error": "fetch_failed:fatal: unable to access 'https://github.com/acme/shop.git/': Could not resolve host: github.com",
+      "__code": "fetch_failed"
+    }
+  },
+  "steps": [
+    {
+      "waitFor": "Branch switcher"
+    },
+    {
+      "click": "Branch switcher"
+    },
+    {
+      "waitFor": "Fetch"
+    },
+    {
+      "click": "Fetch"
+    },
+    {
+      "wait": 700
+    }
+  ]
+}

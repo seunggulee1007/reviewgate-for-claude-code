@@ -1,0 +1,114 @@
+{
+  "extends": "04-review.json",
+  "name": "commit-dialog",
+  "description": "Sweep (flows 4): every file accepted, Commit… — the dialog with its suggested message and Push.",
+  "state": {
+    "gate": {
+      "phase": "idle",
+      "canSend": true,
+      "blockedReason": null,
+      "pendingCount": 0,
+      "reviewSummary": {
+        "files": 3,
+        "added": 58,
+        "deleted": 7,
+        "pending": 0,
+        "changesRequested": 0,
+        "acceptedUncommitted": 3
+      }
+    },
+    "changedFiles": [
+      {
+        "path": "src/checkout/discount.ts",
+        "oldPath": null,
+        "status": "M",
+        "added": 31,
+        "deleted": 6,
+        "isBinary": false,
+        "tools": [
+          "Edit"
+        ],
+        "toolUseIds": [
+          "t2"
+        ],
+        "state": "accepted",
+        "noteCount": 0,
+        "changedThisTurn": true,
+        "turnAdded": 31,
+        "turnDeleted": 6,
+        "blob": "c1"
+      },
+      {
+        "path": "src/checkout/discount.test.ts",
+        "oldPath": null,
+        "status": "A",
+        "added": 24,
+        "deleted": 0,
+        "isBinary": false,
+        "tools": [
+          "Write"
+        ],
+        "toolUseIds": [
+          "t3"
+        ],
+        "state": "accepted",
+        "noteCount": 0,
+        "changedThisTurn": true,
+        "turnAdded": 24,
+        "turnDeleted": 0,
+        "blob": "c2"
+      },
+      {
+        "path": "package.json",
+        "oldPath": null,
+        "status": "M",
+        "added": 3,
+        "deleted": 1,
+        "isBinary": false,
+        "tools": [
+          "Edit"
+        ],
+        "toolUseIds": [
+          "t4"
+        ],
+        "state": "accepted",
+        "noteCount": 0,
+        "changedThisTurn": true,
+        "turnAdded": 3,
+        "turnDeleted": 1,
+        "blob": "c3"
+      }
+    ],
+    "commit": {
+      "canCommit": true,
+      "acceptedPaths": [
+        "src/checkout/discount.ts",
+        "src/checkout/discount.test.ts",
+        "package.json"
+      ],
+      "suggestedMessage": "Add discount codes to the checkout"
+    }
+  },
+  "replies": {
+    "commit_others": {
+      "type": "commit_others",
+      "files": [],
+      "truncated": false,
+      "suggestedMessage": ""
+    }
+  },
+  "steps": [
+    {
+      "waitFor": "Commit accepted"
+    },
+    {
+      "click": "Commit accepted"
+    },
+    {
+      "waitFor": "Commit message"
+    },
+    {
+      "wait": 400
+    }
+  ]
+}

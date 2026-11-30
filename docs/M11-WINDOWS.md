@@ -291,8 +291,9 @@ Windows 11 frame at 100 % (31 px title bar, 20 px menu bar, 8 px resize borders)
 `baseState.ts`; arrays replace), `events` (engine events after the state: `transcript_restore`, …), `replies` (an
 engine request's reply by command type; `{"$by": "<field>", "map": {…}}` picks one by a field of the command),
 `diffs` (unified patches by path: `select_file` replies), `bridge` (a `window.rg` call's value by name), `promptHistory`
-(the open project's sent prompts, oldest first — the page's localStorage before the app starts, §70.1), `extends`
-(another scene file this one is merged over) and `steps`. Anywhere in a scene, `{"$fromNowMs": n}` is the run's now + n
+(the open project's sent prompts, oldest first — the page's localStorage before the app starts, §70.1), `startScreen`
+(true: the window's first project gets the start screen, §63.4, as a project the user opens does; the default skips it as
+the tours do), `extends` (another scene file this one is merged over) and `steps`. Anywhere in a scene, `{"$fromNowMs": n}` is the run's now + n
 as epoch ms and `{"$isoFromNow": s}` now + s seconds as an ISO time (§71: a session's start, a window's reset):
 
 | Step | |
@@ -315,7 +316,14 @@ a dev server and a test run with their output tails, an agent) and `tasks-empty`
 dialog: user, project, local and plugin hooks by event), `hooks-off` (turned off in ReviewGate, All events),
 `output-style` (`/output-style`'s dialog, another style picked), `plugins` (`/plugin manage`: an error, one off in ReviewGate,
 a managed one, a disable's words and output), `plugins-install` (the install confirmation with its scopes) and
-`plugins-marketplaces` (the marketplaces and a source typed). A request with no reply in the scene (or the harness's common empty
+`plugins-marketplaces` (the marketplaces and a source typed); the flow sweep (30–78, one scene per step of a user's
+journey): `start-screen`, `first-message`; `chat-idle`, `chat-queue`, `chat-typing-running`, `permission-card`,
+`shell-mode`, `slash-palette`, `mention`, `model-menu`; `review-split`, `review-why`, `review-reject`,
+`accept-all-continue`, `review-first-hold`, `request-changes` (on the engine's gate: a question can be sent while files
+wait); `commit-dialog`, `commit-split`, `branch-menu`, `pull-refused`, `fetch-failed`; `panel-terminal`, `panel-output`,
+`panel-run`, `panel-references`, `mcp-palette`, `settings-search`, `settings-search-none`; and the update banner's states
+`update-available`, `update-pending`, `update-downloading`, `update-waiting`, `update-ready`, `update-failed`,
+`update-notice-updated`, `update-notice-failed`, `update-settings`. A request with no reply in the scene (or the harness's common empty
 replies) is refused and listed as `note: no fixture for …`.
 
 **Checks** — any finding marks the shot (`MARK` in the output, details in `report.json`) and the run exits 1:

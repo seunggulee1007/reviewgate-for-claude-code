@@ -1,0 +1,48 @@
+{
+  "extends": "04-review.json",
+  "name": "accept-all-continue",
+  "state": {
+    "gate": {
+      "canSend": true,
+      "blockedReason": null
+    }
+  },
+  "replies": {
+    "reject": {
+      "type": "result",
+      "ok": true
+    },
+    "accept": {
+      "type": "result",
+      "ok": true
+    },
+    "accept_all": {
+      "type": "result",
+      "ok": true
+    },
+    "send": {
+      "type": "result",
+      "ok": true
+    },
+    "request_changes": {
+      "type": "result",
+      "ok": true
+    },
+    "finish_review": {
+      "type": "result",
+      "ok": true
+    }
+  },
+  "description": "Sweep (flows 3): Accept all & Continue from the changed files list.",
+  "steps": [
+    {
+      "waitFor": "Accept all and continue"
+    },
+    {
+      "click": "Accept all and continue"
+    },
+    {
+      "wait": 600
+    }
+  ]
+}

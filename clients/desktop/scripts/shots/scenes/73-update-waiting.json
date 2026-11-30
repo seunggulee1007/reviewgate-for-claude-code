@@ -1,0 +1,33 @@
+{
+  "extends": "32-chat-idle.json",
+  "name": "update-waiting",
+  "description": "Sweep (flows 6): the update ready, waiting on a window where Claude works.",
+  "bridge": {
+    "updateStatus": {
+      "current": "0.5.39",
+      "release": null,
+      "install": {
+        "kind": "waiting",
+        "blockers": [
+          {
+            "id": 2,
+            "line": "acme-api: Claude is working"
+          }
+        ],
+        "version": "0.6.0"
+      },
+      "notice": null,
+      "downloadPage": "https://example.com/releases/v0.6.0",
+      "lastCheck": null,
+      "checking": false
+    }
+  },
+  "steps": [
+    {
+      "waitFor": "Update banner"
+    },
+    {
+      "wait": 300
+    }
+  ]
+}
