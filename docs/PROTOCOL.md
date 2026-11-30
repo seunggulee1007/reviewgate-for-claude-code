@@ -12427,6 +12427,9 @@ the same path. The client offers to open the first instead (74.4).
 redacted (`https://***@host/…`), ≤ 300 characters; log lines carry the URL redacted the same way. `parent_not_writable`,
 `bad_parent`, `bad_url`, `url_has_credentials` as above. Then an open, exactly as `open_project` of a repository (as §69.2's
 create); the reply `project_cloned {path}` comes once the project is open.
+A refusal that asks for a Terminal command — `clone_auth_failed` (`gh auth login`), `git_missing` (`xcode-select
+--install`) — has [Copy Command] beside its words on the Mac (`CloneProjectText.command`, sweep 1.6), so the next step is
+one paste, not retyping.
 
 ### 74.4 Clients
 

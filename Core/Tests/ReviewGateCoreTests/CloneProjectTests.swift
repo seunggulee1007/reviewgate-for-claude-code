@@ -43,6 +43,10 @@ import Testing
         #expect(EngineMessages.refusal(code: "url_has_credentials", error: "url_has_credentials").contains("token"))
         #expect(EngineMessages.refusal(code: "bad_url", error: "bad_url:spaces").contains("owner/repo"))
         #expect(EngineMessages.refusal(code: "clone_failed", error: "clone_failed:something odd") == "git clone failed: something odd")
+        // Sweep 1.6: a refusal that asks for a Terminal command offers it to copy.
+        #expect(CloneProjectText.command(in: EngineMessages.refusal(code: "clone_auth_failed", error: "clone_auth_failed:Authentication failed")) == "gh auth login")
+        #expect(CloneProjectText.command(in: EngineMessages.refusal(code: "git_missing", error: "git_missing")) == "xcode-select --install")
+        #expect(CloneProjectText.command(in: EngineMessages.refusal(code: "clone_network", error: "clone_network:x")) == nil)
     }
 
     @Test func thePhasesAndTheTasksCloneLink() {

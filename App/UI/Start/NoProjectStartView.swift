@@ -482,9 +482,22 @@ struct CloneProjectSheet: View {
                 progressSection(progress ?? ProjectCloneProgress(path: "", phase: .connecting, percent: 0))
             }
             if let message = shownError ?? error {
-                Text(message).font(.caption).foregroundStyle(.red).textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("Clone project error")
+                HStack(alignment: .top, spacing: 8) {
+                    Text(message).font(.caption).foregroundStyle(.red).textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("Clone project error")
+                    // Sweep 1.6: the next step besides retyping — the command it names, ready to paste into Terminal.
+                    if let command = CloneProjectText.command(in: message) {
+                        Button("Copy Command") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(command, forType: .string)
+                        }
+                        .controlSize(.small)
+                        .help(String(localized: "Copies \(command) — paste it into Terminal, then try again"))
+                        .accessibilityIdentifier("Clone project copy command")
+                    }
+                }
             }
             buttons
         }

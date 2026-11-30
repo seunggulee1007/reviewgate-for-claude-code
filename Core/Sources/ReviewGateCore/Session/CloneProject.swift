@@ -160,6 +160,14 @@ public enum CloneProjectText {
         }
     }
 
+    /// Sweep 1.6: the command a refusal asks the user to run in Terminal ("gh auth login", "xcode-select --install"), so
+    /// the sheet offers [Copy Command] beside it; nil for any other message.
+    public static func command(in message: String) -> String? {
+        if message == refusal(code: "clone_auth_failed", detail: "") { return "gh auth login" }
+        if message == refusal(code: "git_missing", detail: "") { return "xcode-select --install" }
+        return nil
+    }
+
     /// The step under the progress bar.
     public static func phase(_ phase: ClonePhase) -> String {
         switch phase {

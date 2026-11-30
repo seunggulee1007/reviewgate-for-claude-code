@@ -5985,6 +5985,22 @@
         }
       }
     },
+    "Copies %@ — paste it into Terminal, then try again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copies %@ — paste it into Terminal, then try again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 명령을 복사해요 — 터미널에 붙여넣어 실행한 뒤 다시 시도해 주세요"
+          }
+        }
+      }
+    },
     "Copy Output": {
       "localizations": {
         "en": {
