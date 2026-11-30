@@ -12962,7 +12962,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다른 곳에서 처리 %lld"
+            "value": "다른 곳에서 처리된 %lld건"
           }
         }
       }
