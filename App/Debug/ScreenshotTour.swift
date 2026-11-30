@@ -3250,7 +3250,25 @@ private final class Tour {
         window.displayIfNeeded()
         guard let rep = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) else { throw TourError("no bitmap") }
         frame.cacheDisplay(in: frame.bounds, to: rep)
+        paintTerminalBackgrounds(under: rep, frame: frame, window: window)
         return rep
+    }
+
+    /// SwiftTerm paints a terminal's background as its layer's colour, which `cacheDisplay` leaves out: the terminal's
+    /// pixels come out transparent (a viewer shows them white, the light text faint on it — sweep 2.2, a capture artefact;
+    /// on screen the terminal is dark). Painted *under* what was drawn, so a drawer or a sheet over the terminal stays on top.
+    private func paintTerminalBackgrounds(under rep: NSBitmapImageRep, frame: NSView, window: NSWindow) {
+        guard let terminals = try? views(ReviewTerminalView.self, in: window, minSize: 40), !terminals.isEmpty,
+              let context = NSGraphicsContext(bitmapImageRep: rep) else { return }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        for terminal in terminals where !terminal.visibleRect.isEmpty {
+            var rect = terminal.convert(terminal.visibleRect, to: frame)
+            if frame.isFlipped { rect.origin.y = frame.bounds.height - rect.maxY }
+            terminal.nativeBackgroundColor.setFill()
+            rect.fill(using: .destinationOver)
+        }
     }
 
     /// `crop`: window points, bottom-left origin (the image's rows run top-down).
