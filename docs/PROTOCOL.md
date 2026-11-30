@@ -10678,10 +10678,10 @@ Everything but the GitHub read is the client's (Mac: Core `TaskStart.swift`; tes
   "다음부터 바로 시작" is on (`skipStartScreen`; Settings › Tasks › Start screen turns it back). It covers the chat area, never
   the sidebar or the menus; a turn that starts meanwhile (a peer message, §29) puts it away.
 - **Choices.** 1 **바로 시작** — the window's chat when it is still empty, else a fresh one (`newChatKind`); 2 **업무로 시작**
-  — the task sheet (63.3; Cancel comes back here); 3 **대화로 열기** — marks the first of the recent chats: the five newest
+  — the task sheet (63.3; Cancel comes back here); 3 **채팅 이어가기** — marks the first of the recent chats: the five newest
   with a conversation, not archived, moved (§39.4) or carried on in a terminal chat (§57.9), each with its title, when it
   was last used and its kind (chat / terminal); ↩ or a click opens it (`session_open`). ↑ / ↓ move through the choices and
-  the chats, ↩ takes the marked one, **Esc is 바로 시작** — the screen never blocks. 대화로 열기 is off (its reason as the
+  the chats, ↩ takes the marked one, **Esc is 바로 시작** — the screen never blocks. 채팅 이어가기 is off (its reason as the
   tooltip) when the project has no earlier chat.
 
 ### 63.5 Mac and Windows

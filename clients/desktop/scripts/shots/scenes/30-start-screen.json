@@ -1,6 +1,6 @@
 {
   "name": "start-screen",
-  "description": "Sweep (flows 1): the start screen over a project just opened — 바로 시작 · 업무로 시작 · 대화로 열기 with one recent chat.",
+  "description": "Sweep (flows 1): the start screen over a project just opened — 바로 시작 · 업무로 시작 · 채팅 이어가기 with one recent chat.",
   "startScreen": true,
   "settings": {
     "recentProjects": [
