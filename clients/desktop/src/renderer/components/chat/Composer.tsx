@@ -27,6 +27,7 @@ import { addMentions, changedMentionPaths, droppedMentionPaths, MAX_MENTIONS, ME
 import { DraftChips } from "./ComposerChips";
 import { CHANGED_SHORTCUT_LABEL, MentionPopover } from "./MentionPopover";
 import { canAcceptAndSend } from "../../friction";
+import { canRequestFromKey, requestChangesButton } from "../../requestChanges"; // flow sweep 3.1
 import { runContinuePrimary } from "../../acceptAllContinue"; // MARK: accept-continue-ui (§58.1), continue-states
 import { t } from "../../i18n";
 import { draftOf, historyEscape, historyStep, IDLE_NAV, loadHistory, pushHistory, saveHistory, type HistoryNav } from "../../promptHistory";
@@ -339,7 +340,6 @@ export function Composer() {
   const viewWait = viewing ? viewingSendWait(state, queuedCount > 0) : null;
   const acceptAndSend = !viewing && canAcceptAndSend(state);
   const canSend = viewing ? viewBlock === null : state.gate.canSend;
-  const canRequest = state.gate.canRequestChanges;
   const pending = state.gate.pendingCount;
   const noteCount = state.reviewNotes.filter((n) => !n.sent).length; // wave2 desktop-flow — §34.4: sent notes are never sent again
   // r2-chats-cards M33: the line says why it waits and that the send key still sends (the Mac's words).
@@ -953,9 +953,13 @@ export function Composer() {
     inputRef.current?.focus();
   };
 
-  /** Sends the review notes (plus the composer text, if any) as the next turn; bypasses `canSend` by design. */
+  /**
+   * Sends the review notes (plus the composer text, if any) as the next turn; bypasses `canSend` by design. Flow sweep 3.1:
+   * with no note the typed text alone is the request.
+   */
+  const requestButton = requestChangesButton(state.gate, { notes: noteCount, text: draft, reason });
   const doRequestChanges = () => {
-    if (!canRequest) return;
+    if (!requestButton.enabled) return;
     const extra = draft.trim();
     setDraft("");
     closePalette();
@@ -966,7 +970,7 @@ export function Composer() {
   // ⌘⇧C (Ctrl on other platforms): Request changes when notes exist, otherwise focus the composer.
   const requestOrFocus = useRef(() => {});
   requestOrFocus.current = () => {
-    if (!viewing && noteCount > 0 && canRequest) doRequestChanges(); // wave4b w4b-tabs: not from another chat
+    if (!viewing && canRequestFromKey(state.gate, { notes: noteCount, text: draft })) doRequestChanges(); // wave4b w4b-tabs: not from another chat
     else inputRef.current?.focus();
   };
   useEffect(() => {
@@ -1466,11 +1470,8 @@ export function Composer() {
           </button>
         )}
         {!viewing /* wave4b w4b-tabs: the running chat's review */ && (hasPendingReview(state) || noteCount > 0) && (
-          <button type="button" disabled={!canRequest} onClick={doRequestChanges}
-            title={canRequest ? t("Send your notes to Claude as requested changes on this turn's diff (⌘⇧C)")
-              : noteCount === 0 ? t("No review notes to send yet — add a note in the diff first") : (reason ?? t("Send your notes to Claude as requested changes on this turn's diff (⌘⇧C)"))}
-            data-testid="Request changes">
-            {t("Request changes ({0})", noteCount)}
+          <button type="button" disabled={!requestButton.enabled} onClick={doRequestChanges} title={requestButton.title} data-testid="Request changes">
+            {requestButton.label}
           </button>
         )}
         {acceptAndSend && (
