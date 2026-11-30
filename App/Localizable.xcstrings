@@ -6769,6 +6769,22 @@
         }
       }
     },
+    "Read the branch list again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read the branch list again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브랜치 목록을 다시 읽어요"
+          }
+        }
+      }
+    },
     "Read the settings files again": {
       "localizations": {
         "en": {
@@ -6813,6 +6829,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "최근 프로젝트"
+          }
+        }
+      }
+    },
+    "Refresh Branches": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh Branches"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브랜치 목록 새로고침"
           }
         }
       }
@@ -6893,6 +6925,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "git clone을 멈추고 받던 폴더를 지워요"
+          }
+        }
+      }
+    },
+    "Switch to %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch to %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@(으)로 전환해요"
           }
         }
       }
@@ -8717,6 +8765,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "폴더 이름을 정하는 중…"
+          }
+        }
+      }
+    },
+    "You are on this branch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You are on this branch"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 이 브랜치예요"
           }
         }
       }

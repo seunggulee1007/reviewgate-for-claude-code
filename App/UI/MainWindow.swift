@@ -1160,6 +1160,9 @@ struct MainWindow: View {
                     }
                 }
                 .disabled(branch.isCurrent || blocker != nil)
+                // A greyed row says why: it is the branch you are on, or what holds a switch (the same words as below).
+                .help(branch.isCurrent ? String(localized: "You are on this branch")
+                      : blocker.map(blockerReason) ?? String(localized: "Switch to \(branch.name)"))
                 .accessibilityIdentifier("Branch \(branch.name)")
             }
             if store.branches.isEmpty {
@@ -1170,7 +1173,8 @@ struct MainWindow: View {
                 .disabled(createBlocker != nil)
                 .help(createBlocker?.localizedDescription ?? String(localized: "Create a branch from HEAD and check it out — uncommitted changes come along"))
                 .accessibilityIdentifier("New Branch…")
-            Button("Refresh") { Task { await store.refreshBranches() } }
+            Button("Refresh Branches") { Task { await store.refreshBranches() } }
+                .help(String(localized: "Read the branch list again"))
                 .accessibilityIdentifier("Refresh branches")
             if let sync = store.gitSync {   // MARK: git-sync — §68
                 Divider()
