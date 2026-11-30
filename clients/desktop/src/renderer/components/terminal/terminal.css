@@ -62,9 +62,14 @@
 .run-count { padding: 0 5px; border-radius: 8px; font-size: 10px; background: color-mix(in srgb, var(--green, #2ea043) 30%, transparent); color: var(--fg); }
 .panel-status-bar { display: flex; align-items: center; gap: 2px; flex: none; height: 22px; padding: 0 8px; border-top: 1px solid var(--border); background: var(--bg-2); }
 .panel-status-bar button { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--fg-2); }
-.output-controls { gap: 4px; }
-.output-controls select, .output-controls input { font-size: 12px; height: 22px; }
-.output-controls input { width: 160px; }
+/* Flow sweep 5.2: at the narrowest window the source and the search shrink before the copy / clear / hide buttons move. */
+.shell-tabs > .panel-tab, .shell-tabs > .panel-tab-sep, .shell-tabs > button { flex: none; }
+.shell-tabs > .grow { min-width: 0; }
+.output-controls { gap: 4px; flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; }
+.output-controls select, .output-controls input { font-size: 12px; height: 22px; min-width: 0; }
+.output-controls select { flex: 0 1 auto; width: auto; max-width: 160px; min-width: 64px; }
+.output-controls input { flex: 0 1 160px; width: 160px; min-width: 72px; }
+.output-controls > button { flex: none; }
 .output-log { flex: 1; min-height: 0; margin: 0; padding: 4px 8px; overflow: auto; font: 12px/1.45 var(--mono, ui-monospace, Consolas, monospace); white-space: pre-wrap; word-break: break-word; user-select: text; }
 .output-empty { display: flex; flex: 1; align-items: center; justify-content: center; padding: 12px; text-align: center; }
 .run-panel { display: flex; flex: 1; min-height: 0; }
