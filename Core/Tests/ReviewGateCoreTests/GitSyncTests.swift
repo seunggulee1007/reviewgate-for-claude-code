@@ -96,10 +96,13 @@ import Testing
         #expect(EngineMessages.refusal(error: "pull_no_upstream:topic").hasPrefix("topic has no upstream"))
         #expect(EngineMessages.refusal(error: "pull_in_progress:merge").hasPrefix("A merge is in progress"))
         let overwrite = EngineMessages.refusal(error: "pull_would_overwrite:src/cart.ts, b.ts")
-        #expect(overwrite.contains(GitSyncText.unbrokenPaths("src/cart.ts, b.ts")))
+        #expect(overwrite.contains(GitSyncText.unbrokenPaths("src/cart.ts")))
+        // sweep 4.7: one sentence on both platforms — the first file and how many more.
+        #expect(overwrite.replacingOccurrences(of: "\u{2060}", with: "")
+                == "Didn't pull: it would overwrite uncommitted changes in src/cart.ts and 1 more. Nothing changed.")
+        #expect(GitSyncText.overwriteNotice(paths: ["a.ts"]) == "Didn't pull: it would overwrite uncommitted changes in a.\u{2060}ts. Nothing changed.")
         // A line never ends inside a path ("src/cart.\nts"): a word joiner after each "/" "." "-" "_" within it.
         #expect(GitSyncText.unbrokenPaths("src/cart.ts, my-notes_1.md") == "src/\u{2060}cart.\u{2060}ts, my-\u{2060}notes_\u{2060}1.\u{2060}md")
-        #expect(overwrite.replacingOccurrences(of: "\u{2060}", with: "").contains("src/cart.ts, b.ts"))
         #expect(GitSyncText.unbrokenPaths("a/") == "a/")   // nothing after the last character
         #expect(EngineMessages.refusal(error: "pull_blocked:running").hasPrefix("Claude is working"))
         #expect(EngineMessages.refusal(error: "pull_rebase_blocked:review").contains("Finish the review"))
@@ -128,9 +131,9 @@ import Testing
         await store.pull()
         #expect(store.gitSyncNotice?.kind == .error)
         #expect(store.gitSyncNotice?.paths == ["a.ts"])
-        #expect(store.gitSyncNotice?.text.contains("Nothing was changed") == true)
-        // The files are counted in the sentence and listed on a line of their own — never a name wrapped mid-way.
-        #expect(store.gitSyncNotice?.text == "Pull would overwrite 1 uncommitted file(s) — commit them (or finish their review) first. Nothing was changed.")
+        #expect(store.gitSyncNotice?.text.contains("Nothing changed") == true)
+        // The first file is named in the sentence, every one on a line of its own — never a name wrapped mid-way.
+        #expect(store.gitSyncNotice?.text == "Didn't pull: it would overwrite uncommitted changes in a.\u{2060}ts. Nothing changed.")
         #expect(store.gitSyncNotice?.listsPaths == true)
         #expect(store.gitSyncNotice?.pathsLine == "a.ts")
         #expect(GitSyncNotice.refusal(code: "pull_failed", text: "Pull failed: x", paths: []) == GitSyncNotice(kind: .error, text: "Pull failed: x"))

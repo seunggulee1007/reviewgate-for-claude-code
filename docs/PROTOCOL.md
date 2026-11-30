@@ -11508,8 +11508,10 @@ review again, extras-only with a pending review and with none.
   whole text in the tooltip): a long one must not make the sidebar's header taller than a 637 pt window. The files it
   names never break inside a name: the words carry a word joiner after each `/ . - _` in a path (Mac
   `GitSyncText.unbrokenPaths`, Windows `unbrokenPaths`), and on the Mac — where a wrapped Korean sentence broke a name
-  regardless — `pull_would_overwrite` counts the files ("pull하면 커밋하지 않은 파일 6개가 덮어써져요 — …") and lists them
-  on one line of their own under it, cut at its end (`GitSyncNotice.refusal`, `listsPaths`).
+  regardless — `pull_would_overwrite` names the first file and counts the rest, one sentence on both platforms ("커밋하지
+  않은 변경이 덮어써질 수 있어 pull하지 않았어요: README.md 외 5개. 아무것도 바뀌지 않았어요." / "Didn't pull: it would
+  overwrite uncommitted changes in README.md and 5 more. Nothing changed.", `GitSyncText.overwriteNotice`) and lists them
+  all on one line of their own under it, cut at its end (`GitSyncNotice.refusal`, `listsPaths`).
 - **The automatic fetch** (§68.4): on project open and when the window comes back to the front, `git_fetch {auto:
   true}` — quiet whatever happens. Settings › Git › "Fetch and Pull" › "Fetch automatically" (default on; Mac
   `AppSettings.autoFetch`, Windows `settings.autoFetch`), also sent to the engine as `settings.autoFetch`.
