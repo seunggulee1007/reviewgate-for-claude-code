@@ -375,7 +375,10 @@ export function Composer() {
   const working = workingHint(reason, canSteer, state.gate.blockedReason === "awaiting_permission" && !hasText, question !== null, settings?.returnSends !== false, cardForText !== null);
   // §67.2: a draft starting with `!` is a shell command — the box says so (badge, colour, its own key hint).
   const shellDraft = isShellDraft(draft) && !viewing;
-  const hint = shellDraft ? shellKeyHint(settings?.returnSends !== false) : working;
+  // Flow sweep 2.3: while the message would go into the turn or the queue, the box's placeholder and the button ("Send now" /
+  // "Add to queue", its tooltip with the key) already say it — no cut-off copy of it beside the mode.
+  const workingOnly = running && state.gate.blockedReason === "running" && !state.session.externalTurn && (primary === "steer" || primary === "queue");
+  const hint = shellDraft ? shellKeyHint(settings?.returnSends !== false) : workingOnly ? null : working;
   const pendingCaption = viewing ? null : shellPendingCaption(shellPending);
 
   const token = slashToken(draft);
