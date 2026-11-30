@@ -11370,7 +11370,9 @@ type ShellResult = {
 - **The row** (`kind: "shell"`, restored with the chat): `$ command` in monospace, how it ended (✓ 0 · ✗ 종료 코드 n ·
   중지됨 · 시간 초과), the time, the output (monospace, long output folded to its last lines with 전체 보기; "앞부분은
   잘렸어요" when `truncated`), "파일 N개를 바꿨어요 — 다음 리뷰에 나와요" with the names in a tooltip, and a context menu
-  (명령 복사 · 출력 복사). While `shellPending > 0` a caption over the box says "셸 결과 N개가 다음 메시지와 함께 Claude에게
+  (명령 복사 · 출력 복사). Its frame is red only for a failure — a non-zero exit, or it could not start
+  (`ShellEnd.isFailure`); a pass, a stop, a timeout and the live row keep a neutral frame (sweep 2.8: every row had the
+  shell's pink frame, so a passing test run looked failed). While `shellPending > 0` a caption over the box says "셸 결과 N개가 다음 메시지와 함께 Claude에게
   가요".
 - Terminal chats never show any of this (their TUI has `/add-dir` and `!`). A chat shown read-only (another chat's
   record) does not run `!` or `/add-dir`: the notice says to go back to the running chat.

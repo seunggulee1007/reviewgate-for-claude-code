@@ -32,6 +32,15 @@ public enum ShellEnd: Sendable, Equatable {
         else { self = .notStarted }
     }
 
+    /// Sweep 2.8: the row is framed red only when the command failed — a non-zero exit, or it could not start. A passing
+    /// run, a stopped server and a timeout keep a neutral frame (their words say how they ended).
+    public var isFailure: Bool {
+        switch self {
+        case .failed, .notStarted: true
+        case .succeeded, .cancelled, .timedOut: false
+        }
+    }
+
     /// "✓ 0" · "✗ 종료 코드 n" · "중지됨" · "시간 초과" · "시작하지 못했어요".
     public var text: String {
         switch self {

@@ -69,8 +69,11 @@ struct ShellResultRow: View {
         }
         .padding(8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.shellAccent.wash(colorScheme, light: 0.06, dark: 0.12), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.shellAccent.opacity(0.3)))
+        // Sweep 2.8: red only for a failure (a non-zero exit, could not start); a pass, a stop or a timeout stays neutral —
+        // the pink accent framed every row alike, so a passing test run read as failed.
+        .background(end.isFailure ? Color.red.wash(colorScheme, light: 0.06, dark: 0.12) : Color.primary.opacity(0.04),
+                    in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(end.isFailure ? Color.red.opacity(0.45) : Color.secondary.opacity(0.25)))
         .contextMenu {
             Button("Copy Command", systemImage: "doc.on.doc") { Self.copy(result.command) }
             Button("Copy Output", systemImage: "doc.on.clipboard") { Self.copy(result.output) }
@@ -153,8 +156,9 @@ private struct LiveShellRow: View {
         }
         .padding(8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.shellAccent.wash(colorScheme, light: 0.06, dark: 0.12), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.shellAccent.opacity(0.5)))
+        // Sweep 2.8: running is not failing — a neutral frame.
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.secondary.opacity(0.25)))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("Shell running row")
     }
