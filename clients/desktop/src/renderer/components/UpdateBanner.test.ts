@@ -150,6 +150,25 @@ describe("the update banner (§48 Windows)", () => {
     }
   });
 
+  it("flow sweep 6.3: two lines in every state — the title, then the detail or reason; nothing cut; the buttons apart on the right", () => {
+    const why = "The download does not match its checksum — nothing was installed.";
+    const states: Partial<UpdateStatus>[] = [
+      { release },
+      { release: { ...release, why: "The Windows installer is still being uploaded — ReviewGate checks again by itself.", pending: true } },
+      { install: { kind: "downloading", received: 12_400_000, total: 115_300_000, version: "0.6.0" } },
+      { install: { kind: "waiting", blockers: [{ id: 4, line: "acme-api: Claude is working" }], version: "0.6.0" } },
+      { install: { kind: "failed", why, version: "0.6.0" } },
+      { notice: { kind: "failed", version: "0.6.0", why: "ReviewGate 0.5.17 is still installed." } },
+    ];
+    for (const s of states) {
+      const h = amp(html(s));
+      expect(h).toMatch(/<strong class="update-title">[^<]+<\/strong><span class="update-detail">[^<]+<\/span>/);
+      expect(h).not.toContain("truncate");
+      expect(h).toContain('<span class="update-actions">');
+    }
+    expect(amp(html({ install: { kind: "failed", why, version: "0.6.0" } }))).toContain(`<span class="update-detail">${why}</span>`);
+  });
+
   it("megabytes", () => {
     expect(received(12_400_000, 24_000_000)).toBe("12.4 / 24.0 MB");
     expect(received(30_000_000, 24_000_000)).toBe("24.0 / 24.0 MB");

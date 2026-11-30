@@ -7,9 +7,10 @@
  *   "Ready — ReviewGate closes and reopens as 0.6.0"
  *   "Could not install ReviewGate 0.6.0" · why [Try Again] [Download Page] [×]
  * and, once after the restart, "Updated to ReviewGate 0.6.0" [What's New] [×] or "… did not install — why" [Try Again]
- * [Download Page] [×]. The Mac's AppUpdateViews.swift.
+ * [Download Page] [×]. The Mac's AppUpdateViews.swift. Flow sweep 6.3: two lines as on the Mac — the title, then the detail
+ * or the reason (wrapped, never cut) — with the buttons to the right.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { UpdateStatus } from "../../shared/ipc";
 import { t } from "../i18n";
 import { downloadFraction, downloadPageHelp, installDetail, installHelp, installTitle, noticeDetail, noticeTitle, releaseReason } from "../updateWords";
@@ -89,6 +90,17 @@ function Close({ onClick, testId }: { onClick: () => void; testId: string }) {
   );
 }
 
+/** Flow sweep 6.3: the title on its own line, the detail (and anything else) under it — wrapped, never cut. */
+function UpdateText({ title, detail, children }: { title: string; detail: string | null; children?: ReactNode }) {
+  return (
+    <span className="grow update-text">
+      <strong className="update-title">{title}</strong>
+      {detail && <span className="update-detail">{detail}</span>}
+      {children}
+    </span>
+  );
+}
+
 /** The banners for a status (props only — tested with react-dom/server). */
 export function UpdateBannerView({ status, actions }: { status: UpdateStatus; actions: UpdateActions }) {
   const { install, notice, release } = status;
@@ -97,85 +109,88 @@ export function UpdateBannerView({ status, actions }: { status: UpdateStatus; ac
     <>
       {notice && !(notice.kind === "failed" && install) && (
         <div className={`banner ${notice.kind === "updated" ? "green" : "orange"}`} role="status" data-testid="Update result">
-          <span className="grow truncate" title={noticeDetail(notice)}>
-            <strong>{noticeTitle(notice)}</strong> · {noticeDetail(notice)}
-          </span>
-          {notice.kind === "updated" && notice.hasNotes && (
-            <button type="button" className="small" onClick={() => actions.notes(notice.version)} title={t("What changed in the version you now have")} data-testid="Installed update notes">
-              {t("What's New")}
-            </button>
-          )}
-          {notice.kind === "failed" && (
-            <>
-              <button type="button" className="small primary" onClick={actions.install} title={t("Looks the release up again and installs it")} data-testid="Retry update">
-                {t("Try Again")}
+          <UpdateText title={noticeTitle(notice)} detail={noticeDetail(notice)} />
+          <span className="update-actions">
+            {notice.kind === "updated" && notice.hasNotes && (
+              <button type="button" className="small" onClick={() => actions.notes(notice.version)} title={t("What changed in the version you now have")} data-testid="Installed update notes">
+                {t("What's New")}
               </button>
-              <DownloadPage actions={actions} />
-            </>
-          )}
-          <Close onClick={() => actions.dismiss("notice")} testId="Dismiss update result" />
+            )}
+            {notice.kind === "failed" && (
+              <>
+                <button type="button" className="small primary" onClick={actions.install} title={t("Looks the release up again and installs it")} data-testid="Retry update">
+                  {t("Try Again")}
+                </button>
+                <DownloadPage actions={actions} />
+              </>
+            )}
+            <Close onClick={() => actions.dismiss("notice")} testId="Dismiss update result" />
+          </span>
         </div>
       )}
       {install && (
         <div className={`banner ${install.kind === "failed" ? "orange" : "blue"}`} role="status" aria-live="polite" data-testid="Update banner">
           <UpdateProgress install={install} />
-          <span className="grow truncate" title={installDetail(install)}>
-            <strong>{installTitle(install)}</strong> · {installDetail(install)}
-          </span>
-          {install.kind === "waiting" &&
-            install.blockers.map((b) => (
-              <button key={b.id} type="button" className="plain small" onClick={() => actions.focus(b.id)} title={t("Brings that window to the front")} data-testid="Update waits for">
-                {b.line}
+          <UpdateText title={installTitle(install)} detail={installDetail(install)}>
+            {install.kind === "waiting" && install.blockers.length > 0 && (
+              <span className="update-blockers">
+                {install.blockers.map((b) => (
+                  <button key={b.id} type="button" className="plain small" onClick={() => actions.focus(b.id)} title={t("Brings that window to the front")} data-testid="Update waits for">
+                    {b.line}
+                  </button>
+                ))}
+              </span>
+            )}
+          </UpdateText>
+          <span className="update-actions">
+            {install.kind === "waiting" && (
+              <button type="button" className="small primary" onClick={actions.restartNow} title={t("The turns that run are stopped.")} data-testid="Restart now for update">
+                {t("Restart Now")}
               </button>
-            ))}
-          {install.kind === "waiting" && (
-            <button type="button" className="small primary" onClick={actions.restartNow} title={t("The turns that run are stopped.")} data-testid="Restart now for update">
-              {t("Restart Now")}
-            </button>
-          )}
-          {(install.kind === "downloading" || install.kind === "verifying" || install.kind === "waiting") && (
-            <button type="button" className="small" onClick={actions.cancel} title={t("Stops the update — the download is removed")} data-testid="Cancel update">
-              {t("Cancel")}
-            </button>
-          )}
-          {install.kind === "failed" && (
-            <button type="button" className="small primary" onClick={actions.install} title={t("Looks the release up again and installs it")} data-testid="Install update">
-              {t("Try Again")}
-            </button>
-          )}
-          {install.kind !== "ready" && <DownloadPage actions={actions} />}
-          {install.kind === "failed" && <Close onClick={() => actions.dismiss("install")} testId="Dismiss update failure" />}
+            )}
+            {(install.kind === "downloading" || install.kind === "verifying" || install.kind === "waiting") && (
+              <button type="button" className="small" onClick={actions.cancel} title={t("Stops the update — the download is removed")} data-testid="Cancel update">
+                {t("Cancel")}
+              </button>
+            )}
+            {install.kind === "failed" && (
+              <button type="button" className="small primary" onClick={actions.install} title={t("Looks the release up again and installs it")} data-testid="Install update">
+                {t("Try Again")}
+              </button>
+            )}
+            {install.kind !== "ready" && <DownloadPage actions={actions} />}
+            {install.kind === "failed" && <Close onClick={() => actions.dismiss("install")} testId="Dismiss update failure" />}
+          </span>
         </div>
       )}
       {!install && release && !(notice?.kind === "failed" && notice.version === release.version) && (
         <div className="banner blue" role="status" data-testid="Update banner">
-          <span className="grow update-text">
-            <span className="truncate" title={t("This app is {0}; the latest release is {1}.", status.current, release.version)}>
-              <strong>{t("ReviewGate {0} is available", release.version)}</strong> · {t("This app is {0}; the latest release is {1}.", status.current, release.version)}
-            </span>
+          <UpdateText title={t("ReviewGate {0} is available", release.version)} detail={t("This app is {0}; the latest release is {1}.", status.current, release.version)}>
             {reason && (
-              <span className="update-reason truncate" title={reason} data-testid="Update reason">
+              <span className="update-reason" title={reason} data-testid="Update reason">
                 {reason}
               </span>
             )}
+          </UpdateText>
+          <span className="update-actions">
+            <button type="button" className="small primary" onClick={actions.install} disabled={release.why !== null} title={installHelp(release)} aria-label={`${t("Install and Restart")} — ${installHelp(release)}`} data-testid="Install update">
+              {t("Install and Restart")}
+            </button>
+            {release.pending && (
+              <button type="button" className="small" onClick={actions.checkAgain} disabled={status.checking} title={status.checking ? t("Checking for updates…") : t("Asks GitHub again whether the Windows installer is attached")} data-testid="Check update again">
+                {t("Check Again")}
+              </button>
+            )}
+            {release.hasNotes && (
+              <button type="button" className="small" onClick={() => actions.notes(release.version)} title={t("Release notes of ReviewGate {0}", release.version)} data-testid="Update notes">
+                {t("What's New")}
+              </button>
+            )}
+            <DownloadPage actions={actions} primary={release.why !== null && !release.pending} />
+            <button type="button" className="small" onClick={actions.later} title={t("Hide this version — the next one is announced again")} data-testid="Dismiss update">
+              {t("Later")}
+            </button>
           </span>
-          <button type="button" className="small primary" onClick={actions.install} disabled={release.why !== null} title={installHelp(release)} aria-label={`${t("Install and Restart")} — ${installHelp(release)}`} data-testid="Install update">
-            {t("Install and Restart")}
-          </button>
-          {release.pending && (
-            <button type="button" className="small" onClick={actions.checkAgain} disabled={status.checking} title={status.checking ? t("Checking for updates…") : t("Asks GitHub again whether the Windows installer is attached")} data-testid="Check update again">
-              {t("Check Again")}
-            </button>
-          )}
-          {release.hasNotes && (
-            <button type="button" className="small" onClick={() => actions.notes(release.version)} title={t("Release notes of ReviewGate {0}", release.version)} data-testid="Update notes">
-              {t("What's New")}
-            </button>
-          )}
-          <DownloadPage actions={actions} primary={release.why !== null && !release.pending} />
-          <button type="button" className="small" onClick={actions.later} title={t("Hide this version — the next one is announced again")} data-testid="Dismiss update">
-            {t("Later")}
-          </button>
         </div>
       )}
     </>
