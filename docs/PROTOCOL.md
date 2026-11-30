@@ -7280,7 +7280,9 @@ download whose identifier differs from the running app's, so a build with an old
   new app's signature and version…" beside a spinner. Settings › General › Updates shows the same title, line and bar
   while an install runs or after one failed.
 - **Restarting.** Never while a window has a turn running or a card waiting for the user (`closeGuardReason`, whatever
-  "Ask before closing" says): the banner says "ReviewGate 0.5.5 is ready. Claude is working in 2 windows — ReviewGate
+  "Ask before closing" says): the banner's title says "Update ready — ReviewGate restarts when Claude finishes"
+  ("업데이트 준비됨 — Claude가 끝나면 다시 시작해요"; it said "Installing ReviewGate X" while nothing installed — sweep 6.7)
+  and its line "ReviewGate 0.5.5 is ready. Claude is working in 2 windows — ReviewGate
   restarts when they finish." with [Cancel] (detaches, removes the download) and restarts by itself once they are idle.
   Before it does, "Ready — ReviewGate closes and reopens as X" shows for 2 s, so the windows closing is no surprise (a
   turn started meanwhile is waited for after all); [Restart Now] goes straight on. Then a helper script written into the

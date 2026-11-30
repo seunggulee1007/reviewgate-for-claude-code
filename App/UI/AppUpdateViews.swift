@@ -357,7 +357,8 @@ final class AppUpdateController {
         switch install {
         case nil: return AppUpdateText.available(version)
         case .failed: return AppUpdateText.installFailedTitle(version)
-        case .step, .waitingForClaude, .restarting: return AppUpdateText.installingTitle(version)
+        case .waitingForClaude: return AppUpdateText.readyWaitingTitle   // sweep 6.7: nothing installs while it waits
+        case .step, .restarting: return AppUpdateText.installingTitle(version)
         }
     }
 
