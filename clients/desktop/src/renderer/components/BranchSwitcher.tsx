@@ -31,6 +31,8 @@ export function BranchSwitcher() {
     label: b.isCurrent ? b.name : branchTitle(b),
     checked: b.isCurrent,
     disabled: b.isCurrent || blocker !== null,
+    // Sweep 4.5: an off row says why — the branch you are on, or what blocks switching
+    title: b.isCurrent ? t("This is the current branch") : blocker ? blockerReason(blocker) : undefined,
     onClick: () => void switchBranch(b.name),
     testId: `Branch ${b.name}`,
   }));
@@ -45,7 +47,7 @@ export function BranchSwitcher() {
       onClick: () => openDialog({ kind: "newBranch" }),
       testId: "New Branch…",
     },
-    { kind: "item", label: t("Refresh"), onClick: () => void refreshBranches() },
+    { kind: "item", label: t("Refresh Branch List"), title: t("Reads the branches again — nothing is fetched"), onClick: () => void refreshBranches() },
   );
   const sync = syncOf(state);
   if (sync) items.push({ kind: "sep" }, ...syncItems(state, sync, gitFetch, gitPull)); // MARK: git-sync (§68)
