@@ -34,6 +34,8 @@
   "Ctrl+click a name": "이름을 Ctrl+클릭",
   "Definition {0} of {1}": "정의 {1}개 중 {0}번째",
   "Definitions of {0}": "{0}의 정의",
+  "Didn't pull: it would overwrite uncommitted changes in {0} and {1} more. Nothing changed.": "커밋하지 않은 변경이 덮어써질 수 있어 pull하지 않았어요: {0} 외 {1}개. 아무것도 바뀌지 않았어요.",
+  "Didn't pull: it would overwrite uncommitted changes in {0}. Nothing changed.": "커밋하지 않은 변경이 덮어써질 수 있어 pull하지 않았어요: {0}. 아무것도 바뀌지 않았어요.",
   "Directories added with /add-dir — Claude may work there too. Edits there ask every time, because the review does not show them.": "/add-dir로 추가한 디렉터리예요 — Claude가 여기서도 일해요. 리뷰에 나오지 않아서 여기서의 수정은 매번 승인받아요.",
   "Directories {0}": "디렉터리 {0}",
   "Directory added — from your next message Claude works there too": "디렉터리를 추가했어요 — 다음 메시지부터 Claude가 여기서도 일해요",

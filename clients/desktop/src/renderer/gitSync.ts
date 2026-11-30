@@ -15,11 +15,18 @@ export type GitSyncNotice = { kind: "success" | "info" | "error"; text: string; 
  */
 export function refusalNotice(code: string, text: string, paths: readonly string[]): GitSyncNotice {
   if (code !== "pull_would_overwrite" || paths.length === 0) return { kind: "error", text, paths: [...paths] };
-  return {
-    kind: "error",
-    text: t("Pull would overwrite {0} uncommitted file(s) — commit them (or finish their review) first. Nothing was changed.", paths.length),
-    paths: [...paths],
-  };
+  return { kind: "error", text: pullOverwriteText(paths), paths: [...paths] };
+}
+
+/**
+ * Sweep 4.7 — one sentence on both platforms: "커밋하지 않은 변경이 덮어써질 수 있어 pull하지 않았어요: README.md 외 N개.
+ * 아무것도 바뀌지 않았어요." (the first file named, unbroken; the rest counted).
+ */
+export function pullOverwriteText(paths: readonly string[]): string {
+  const first = unbrokenPaths(paths[0] ?? "");
+  return paths.length > 1
+    ? t("Didn't pull: it would overwrite uncommitted changes in {0} and {1} more. Nothing changed.", first, paths.length - 1)
+    : t("Didn't pull: it would overwrite uncommitted changes in {0}. Nothing changed.", first);
 }
 
 /** The files go on a line of their own under the text (a refusal naming them), not only in the tooltip. */
@@ -90,7 +97,7 @@ export function gitSyncRefusalText(code: string, detail: string): string | null 
       return t(DIVERGED);
     }
     case "pull_would_overwrite":
-      return t("Pull would overwrite your uncommitted changes: {0} — commit them (or finish their review) first. Nothing was changed.", unbrokenPaths(d));
+      return pullOverwriteText(d.split(", ").map((p) => p.trim()).filter((p) => p.length > 0));
     case "pull_rebase_blocked":
       return d === "review" ? t(REVIEW_BEFORE_REBASE) : t("Commit your changes before rebasing");
     case "pull_rebase_failed":
