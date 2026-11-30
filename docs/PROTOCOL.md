@@ -7575,8 +7575,10 @@ lists the lines and exits 1 (a BLANK beside Claude's question had passed unnotic
   - 변경 요청 (N) shows only with notes to send (`AppState.showsRequestChanges`; it can do nothing without);
   - beside the diff, the chat keeps 380 pt as long as the diff keeps 240 (the split's minimums are 420 / 380; below that
     they share the room in proportion as before — Core `PaneSplit.leadingWidth`);
-  - the pending-review notice is one line, "리뷰 대기 N개 · 질문은 수락 없이 가능 ⓘ" (it took five lines of a narrow
-    chat); its ⓘ popover says that sending never accepts or rejects a file and that Claude's new changes join this review.
+  - the pending-review notice is one sentence, "리뷰 대기 N개 — 수락하지 않아도 질문할 수 있어요 ⓘ" (en "N waiting for
+    review — you can still ask"; the same words on both platforms — sweep 2.14), across the banner's whole width: it wraps
+    to a second line rather than cut (at 1000 × 637 the English was cut to "you ca…", sweep 2.13; before r1-composer M11 it took five lines of a
+    narrow chat); its ⓘ popover says that sending never accepts or rejects a file and that Claude's new changes join this review.
   Mac: `ChatComposer` measures the row (its width, the secondary controls at their own width in a hidden copy that takes no
   key, Stop and the send button) and draws the full or the folded controls; `SplitPane(leadingFloor:)`. The layout check
   (`SHOTS_LAYOUT=1`) ends at 1000 × 637, dark then light: a review with two files pending beside the diff, a turn that runs
@@ -10129,7 +10131,7 @@ typed "continue" again. The primary button now follows the review's state. Clien
 - **The key** stays the message box's: ⌘⇧↩ with nothing typed (Windows Ctrl+Shift+Enter, empty box: no text, mention or
   image) runs whatever the primary is — the message box's "Accept N & Continue" item carries the key only while the primary
   accepts. Terminal chats: the strip's ⌘⇧↩. The header button registers none (one key, one owner).
-- **The composer's pending banner** ("리뷰 대기 N개 · 질문은 수락 없이 가능") carries the same primary as a small link button
+- **The composer's pending banner** ("리뷰 대기 N개 — 수락하지 않아도 질문할 수 있어요") carries the same primary as a small link button
   while files are pending, with the same reason when off. Not on §64's "리뷰를 먼저 끝내세요" banner (its button sends the
   held message).
 - **A terminal chat's strip** shows the same primary (accept all / the rest, Continue); the change request stays in its

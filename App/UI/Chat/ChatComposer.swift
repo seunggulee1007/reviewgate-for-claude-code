@@ -1579,7 +1579,7 @@ struct ChatComposer: View {
 
 /// Sending answers a question; it never accepts. Say so, so nobody sends to "get past" the review — and (wave2 mac-flow,
 /// comp-04) that Claude's next changes join this review rather than a review of their own. r1-composer M11: one line
-/// ("리뷰 대기 N개 · 질문은 수락 없이 가능") with the explanation in its ⓘ popover — it took five lines of a narrow chat.
+/// ("리뷰 대기 N개 — 수락하지 않아도 질문할 수 있어요") with the explanation in its ⓘ popover — it took five lines of a narrow chat.
 private struct PendingReviewNotice: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(AppState.self) private var store
@@ -1591,14 +1591,17 @@ private struct PendingReviewNotice: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Label("\(count) pending review · you can ask without accepting", systemImage: "checklist")
+            // Sweep 2.13 / 2.14: one sentence on both platforms, the banner's whole width — it wraps, never cut (the part
+            // that says you may still ask was the part lost).
+            Label("\(count) waiting for review — you can still ask", systemImage: "checklist")
                 .font(.callout)
                 .foregroundStyle(.orange)
-                .lineLimit(1)
-                .truncationMode(.tail)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .layoutPriority(1)
                 // polish P4-composer-37: the review's keys (Electron's words)
                 .help("Next pending file ⌘] · previous ⌘[ · Accept ⌘⇧A · Reject ⌘⇧R · Request changes ⌘⇧C")
-            Spacer(minLength: 0)
             // MARK: accept-continue-ui (§58.1): the Changes header's one click, here too — no "accepted, go on" to type.
             // continue-states: the same primary as the header (accept all / the rest, or the change request).
             if !store.pendingFiles.isEmpty, let primary = store.continuePrimary {

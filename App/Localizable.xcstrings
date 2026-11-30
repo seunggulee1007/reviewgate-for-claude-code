@@ -1327,22 +1327,6 @@
         }
       }
     },
-    "%lld pending review · you can ask without accepting": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld pending review · you can ask without accepting"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "리뷰 대기 %lld개 · 질문은 수락 없이 가능"
-          }
-        }
-      }
-    },
     "%lld percent of the context used": {
       "localizations": {
         "en": {
@@ -1671,6 +1655,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "계획 외 %lld개"
+          }
+        }
+      }
+    },
+    "%lld waiting for review — you can still ask": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld waiting for review — you can still ask"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "리뷰 대기 %lld개 — 수락하지 않아도 질문할 수 있어요"
           }
         }
       }
