@@ -45,8 +45,9 @@
 .review-drawer { position: absolute; bottom: 0; z-index: 20; display: flex; min-height: 0; background: var(--bg); border-right: 1px solid var(--border); box-shadow: 4px 0 14px rgba(0, 0, 0, 0.22); }
 :root[data-theme="dark"] .review-drawer { box-shadow: 4px 0 14px rgba(0, 0, 0, 0.55); }
 
-/* §57.6 / §57.17: the bottom shell panel — tabs, a drag edge on top, one terminal at a time. */
-.shell-panel { position: relative; display: flex; flex-direction: column; flex: none; min-height: 80px; border-top: 1px solid var(--border); background: var(--bg); }
+/* §57.6 / §57.17: the bottom shell panel — tabs, a drag edge on top, one terminal at a time. At its remembered height,
+   shorter when the chat column above needs the room (styles.css `.main > .panes`), never under 80 px. */
+.shell-panel { position: relative; display: flex; flex-direction: column; flex: 0 1 auto; min-height: 80px; border-top: 1px solid var(--border); background: var(--bg); }
 .shell-drag { position: absolute; top: -3px; left: 0; right: 0; height: 6px; cursor: row-resize; z-index: 5; }
 .shell-drag:hover { background: var(--accent-bg); }
 .shell-tabs { display: flex; align-items: center; gap: 2px; padding: 2px 6px; border-bottom: 1px solid var(--border); background: var(--bg-2); min-height: 28px; }

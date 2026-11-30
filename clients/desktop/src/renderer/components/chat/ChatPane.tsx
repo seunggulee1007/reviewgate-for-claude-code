@@ -1,4 +1,6 @@
 /** The chat column (the Mac app's `ChatView`): tab strip (M15), transcript, HUD strip, composer and the engine log. */
+import { useLayoutEffect, useRef } from "react";
+import { chatFixedHeight } from "../../chatColumnFit";
 import { isDiffCollapsed } from "../../friction";
 import { useStore } from "../../store";
 import { ChatTabs } from "./ChatTabs";
@@ -28,6 +30,8 @@ export default function ChatPane() {
   const viewing = useViewing(); // MARK: wave4b w4b-tabs — §39.2: the running chat's plan waits until it is shown
   // §57.5 / §57.17: a terminal chat's column is Claude Code itself — no transcript, HUD, cards or composer.
   const terminal = useStore((s) => chatKindOf(s.state, viewing?.id ?? s.state.sessions?.currentId) === "terminal");
+  const paneRef = useRef<HTMLDivElement>(null);
+  useChatColumnFloor(paneRef, !terminal);
   if (terminal) {
     // The terminal split (TerminalSplit) sizes it: the chat column's remembered width is a chat's.
     return (
@@ -38,7 +42,7 @@ export default function ChatPane() {
     );
   }
   return (
-    <div className="pane chat" style={width && !fullWidth ? { flex: `0 1 ${width}px` } : undefined} data-testid="Chat pane">
+    <div ref={paneRef} className="pane chat" style={width && !fullWidth ? { flex: `0 1 ${width}px` } : undefined} data-testid="Chat pane">
       <ChatTabs />
       {/* wave3 desktop-session — §36.9 a chat imported from the terminal */}
       <ImportedChatNotice />
@@ -60,6 +64,40 @@ export default function ChatPane() {
       <SidecarLog />
     </div>
   );
+}
+
+/**
+ * The panes row's floor in a short window: what the column's parts but the transcript take (chatColumnFit.ts), as
+ * `--chat-fixed-height` on `.main` — kept up to date as a card, a banner or the message box changes height.
+ */
+function useChatColumnFloor(ref: React.RefObject<HTMLDivElement | null>, on: boolean) {
+  useLayoutEffect(() => {
+    const pane = ref.current;
+    const main = pane?.closest<HTMLElement>(".main");
+    if (!on || !pane || !main || typeof ResizeObserver === "undefined" || typeof MutationObserver === "undefined") return;
+    const isTranscript = (el: Element) => el.classList.contains("transcript-wrap");
+    const measure = () => {
+      const parts = [...pane.children].map((el) => {
+        const cs = getComputedStyle(el);
+        return { height: el.getBoundingClientRect().height, marginTop: parseFloat(cs.marginTop) || 0, marginBottom: parseFloat(cs.marginBottom) || 0, transcript: isTranscript(el) };
+      });
+      main.style.setProperty("--chat-fixed-height", `${chatFixedHeight(parts)}px`);
+    };
+    const sizes = new ResizeObserver(measure);
+    const watch = () => {
+      sizes.disconnect();
+      for (const el of pane.children) if (!isTranscript(el)) sizes.observe(el);
+      measure();
+    };
+    const children = new MutationObserver(watch); // a card or a banner comes or goes
+    children.observe(pane, { childList: true });
+    watch();
+    return () => {
+      sizes.disconnect();
+      children.disconnect();
+      main.style.removeProperty("--chat-fixed-height");
+    };
+  }, [ref, on]);
 }
 
 export { Composer, HUDStrip, PlanCard, SidecarLog, Transcript };

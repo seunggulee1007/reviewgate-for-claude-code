@@ -126,7 +126,8 @@ export function ReferencesPanel() {
                   {t("Open")}
                 </button>
               </div>
-              <div className="nav-refs-preview-code">
+              {/* Code: a long line scrolls sideways inside this box (the column keeps its 45 %), as the peek band's does. */}
+              <div className="nav-refs-preview-code mono">
                 {!preview || (!preview.data && !preview.error) ? (
                   <div className="caption muted nav-band-note">{t("Loading…")}</div>
                 ) : preview.error ? (

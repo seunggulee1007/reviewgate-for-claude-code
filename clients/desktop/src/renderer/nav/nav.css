@@ -49,8 +49,11 @@ body.rg-nav-pointer .unified .line .text { cursor: pointer; }
 .nav-history button { padding: 0 6px; }
 
 /* §65.8 The peek band: inline under the clicked line (a DOM diff row or a Monaco view zone), the pane's width. */
-/* `.unified` is an inline-size container: 100cqw is the diff's visible width, unwrapped or not (as its folds use). */
-.unified .nav-band-slot { position: sticky; left: 0; width: 100cqw; }
+/* Wrapped, the rows are the pane's width already: the band fills its row. Unwrapped, `.unified` is an inline-size
+   container and 100cqw its width as the folds use — scrollbar included in Chromium, so never in the wrapped layout, where
+   those extra pixels scrolled a diff with no long line sideways. */
+.unified .nav-band-slot { position: sticky; left: 0; }
+.unified.nowrap .nav-band-slot { width: 100cqw; }
 .nav-band-zone { z-index: 5; }
 .nav-band {
   margin: 2px 0 4px; display: flex; flex-direction: column; background: var(--elevated); font-family: var(--font); white-space: normal;
@@ -58,6 +61,11 @@ body.rg-nav-pointer .unified .line .text { cursor: pointer; }
 }
 .nav-band-head { display: flex; align-items: center; gap: 8px; padding: 4px 10px; border-bottom: 1px solid var(--border); font-size: 12px; min-width: 0; }
 .nav-band-head .folder { color: var(--fg-3); min-width: 0; }
+/* The title, kind and folder take what is left (at least 120 px, truncated); the actions keep their width and go under
+   them when the band is narrower than both — never past the band's edge. */
+.nav-band-head:has(> .nav-band-actions) { flex-wrap: wrap; row-gap: 4px; }
+.nav-band-what { display: flex; align-items: center; gap: 8px; flex: 1 1 120px; min-width: 0; }
+.nav-band-actions { display: flex; align-items: center; gap: 8px; flex: none; margin-left: auto; }
 .nav-band-head .nav-kind { flex: none; font-size: 10.5px; padding: 0 5px; border-radius: 4px; background: var(--bg-3); color: var(--fg-2); }
 .nav-band-body { display: flex; min-height: 0; }
 .nav-band-code { flex: 1 1 auto; overflow: auto; min-width: 0; font-family: var(--mono); font-size: 12px; background: var(--bg); }

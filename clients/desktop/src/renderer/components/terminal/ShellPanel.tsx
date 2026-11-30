@@ -163,7 +163,9 @@ export function ShellPanel() {
 
   const onDragStart = (e: React.MouseEvent) => {
     e.preventDefault();
-    drag.current = { y: e.clientY, h: height };
+    // From the height it shows: a short window's chat column may have it shorter than the remembered one.
+    const shown = (e.currentTarget as HTMLElement).parentElement?.getBoundingClientRect().height;
+    drag.current = { y: e.clientY, h: shown && shown > 0 ? shown : height };
     document.body.classList.add("resizing");
     const onMove = (ev: MouseEvent) => {
       if (!drag.current) return;

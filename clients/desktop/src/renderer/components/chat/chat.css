@@ -249,6 +249,9 @@
 
 /* Transcript: "↓ latest (N)" pill and the Ctrl/⌘F find bar (CSS Custom Highlight API). */
 .transcript-wrap { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; }
+/* Everything in the chat column but the transcript keeps its whole height (a short column never cuts the HUD or the
+   composer's tool row): the transcript yields first, then the bottom panel (styles.css `.main > .panes`). */
+.pane.chat > :not(.transcript-wrap):not(.terminal-chat) { flex-shrink: 0; }
 .latest-pill { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 5; border-radius: 999px; padding: 4px 14px; background: var(--elevated); border: 1px solid var(--border-strong); box-shadow: var(--shadow); font-size: 12px; font-weight: 600; color: var(--fg); }
 .latest-pill:hover:not(:disabled) { background: var(--bg-3); }
 .latest-pill .num { color: var(--accent); }
