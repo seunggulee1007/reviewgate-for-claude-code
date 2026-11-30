@@ -12546,7 +12546,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 저장소에 git으로 로그인하지 못했어요. GitHub라면 터미널에서 gh auth login을 실행하거나(git 로그인도 함께 설정돼요) SSH 키를 설정해 주세요."
+            "value": "이 저장소에 git으로 로그인하지 못했어요. GitHub이라면 터미널에서 gh auth login을 실행하거나(git 로그인도 함께 설정돼요) SSH 키를 설정해 주세요."
           }
         }
       }

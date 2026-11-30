@@ -4332,7 +4332,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "https나 SSH 주소, GitHub라면 owner/repo — 비밀번호나 토큰은 넣지 마세요"
+            "value": "https나 SSH 주소, GitHub이라면 owner/repo — 비밀번호나 토큰은 넣지 마세요"
           }
         }
       }
@@ -5756,7 +5756,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clone하고 열기"
+            "value": "clone하고 열기"
           }
         }
       }
