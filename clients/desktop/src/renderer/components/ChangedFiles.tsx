@@ -499,7 +499,7 @@ function FileRow(props: {
               <span className="pill gray risk" title={t("gitignored — not committed")} data-testid={`Ignored ${f.path}`}>{t("gitignored")}</span>
             )}
             {f.tools.filter((tool) => tool !== "Bash").map((tool) => (
-              <span key={tool} className="pill gray tool-pill">{tool}</span>
+              <span key={tool} className="pill gray tool-pill" title={tool}>{toolTag(tool)}</span>
             ))}
             <FileAuthorChips authors={props.authors} />
           </div>
@@ -620,6 +620,16 @@ export function PathText({ path }: { path: string }) {
       <span className="name">{path.slice(slash + 1)}</span>
     </span>
   );
+}
+
+/**
+ * Sweep 3.9: a file's tool tag in the UI's language — Korean says "수정" / "새 파일" beside "설정" / "테스트", English keeps
+ * Claude Code's tool names (Edit / Write). The tooltip always has the tool's own name.
+ */
+export function toolTag(tool: string): string {
+  const key = `${tool} (tool tag)`;
+  const s = t(key);
+  return s === key ? tool : s;
 }
 
 export function StateIndicator({ state }: { state: ChangedFileState["state"] }) {

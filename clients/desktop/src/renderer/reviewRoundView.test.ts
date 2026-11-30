@@ -182,6 +182,15 @@ describe("review round 2 on screen (wave2 desktop-flow)", () => {
     for (const id of ["Accept all", "Reject all"]) expect(await moreItem(id)).toMatchObject({ disabled: true, title: "리뷰 대기 중인 파일이 없어요" });
   });
 
+  it("a file's tool tag is Korean in the Korean UI, the tool's own name in its tooltip (sweep 3.9)", async () => {
+    show([file("a.ts", { tools: ["Edit"] }), file("b.ts", { tools: ["Write"], status: "A" })]);
+    const { ChangedFiles, toolTag } = await import("./components/ChangedFiles");
+    const html = render(ChangedFiles);
+    expect(rowOf(html, "a.ts")).toContain('title="Edit">수정</span>');
+    expect(rowOf(html, "b.ts")).toContain('title="Write">새 파일</span>');
+    expect(toolTag("Glob")).toBe("Glob");
+  });
+
   it("Accept all: a file viewed and then changed is said apart; during a turn it says that a changed file comes back", async () => {
     show([file("a.ts", { blob: "a2" }), file("b.ts", { blob: "b1" }), file("c.ts", { blob: "c1" })], { ...running, turnEndTree: null, reviewEndTree: "B1" });
     useStore.setState({ viewedPaths: { "a.ts": "a1", "b.ts": "b1" }, dialog: { kind: "acceptAll" } });
