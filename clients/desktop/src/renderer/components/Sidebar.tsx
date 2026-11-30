@@ -2,6 +2,7 @@
 import { useEffect } from "react";
 import type { WorkbenchInfo } from "@reviewgate/engine";
 import { t } from "../i18n";
+import { Icon } from "../icons";
 import { revealInFolderLabel } from "../platformWords"; // MARK: wave4d w4d-windows (polish-07): Explorer on Windows
 import { isMainWorkbench, lastComponent, repoDisplayName, useStore } from "../store";
 import { BranchSwitcher } from "./BranchSwitcher";
@@ -46,7 +47,7 @@ export function Sidebar() {
         </>
       ) : (
         <div className="empty">
-          <div className="glyph">▭</div>
+          <div className="glyph" aria-hidden="true"><Icon name="folder" size={40} /></div>
           <h2>{t("No project open")}</h2>
           <div>{t("Open a folder (⌘O) to start a Claude session.")}</div>
         </div>

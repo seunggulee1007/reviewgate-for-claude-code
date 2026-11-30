@@ -314,7 +314,8 @@ function NoProject() {
   const opening = useStore((s) => s.openingPath);
   return (
     <div className="empty grow no-project" data-testid="No project">
-      <div className="glyph">▭</div>
+      {/* The cards' folder, drawn — never a text glyph that reads as a missing-font box (sweep 1.2) */}
+      <div className="glyph" aria-hidden="true"><Icon name="folder" size={40} /></div>
       {/* An open on its way (it may wait on git — the engine caps it at 20 s and then says why): never a silent window. */}
       {opening ? (
         <h2 className="row" style={{ gap: 8 }} title={displayPath(opening)} data-testid="Opening project">
