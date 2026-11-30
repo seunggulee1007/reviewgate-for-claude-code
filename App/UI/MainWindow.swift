@@ -1509,6 +1509,8 @@ private struct InspectorObservers: ViewModifier {
 
 private struct EmptyProjectView: View {
     @Environment(AppState.self) private var store
+    /// Sweep 1.4: more below the window's edge (the recent list cut mid-row at 900 × 460) — a fade says it scrolls.
+    @State private var moreBelow = false
 
     var body: some View {
         // §69: the cards and the recent projects are taller than a short window; they scroll there instead of laying the
@@ -1520,6 +1522,24 @@ private struct EmptyProjectView: View {
                     .frame(maxWidth: .infinity, minHeight: geometry.size.height)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .onScrollGeometryChange(for: Bool.self) { g in
+                g.contentOffset.y + g.containerSize.height < g.contentSize.height - 8
+            } action: { _, more in moreBelow = more }
+            .overlay(alignment: .bottom) {
+                if moreBelow {
+                    LinearGradient(colors: [Color(nsColor: .windowBackgroundColor).opacity(0), Color(nsColor: .windowBackgroundColor)],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(height: 44)
+                        .overlay(alignment: .bottom) {
+                            Image(systemName: "chevron.compact.down")
+                                .font(.title3)
+                                .foregroundStyle(.secondary)
+                                .padding(.bottom, 4)
+                        }
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
         }
     }
 
