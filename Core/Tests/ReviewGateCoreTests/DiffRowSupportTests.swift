@@ -59,6 +59,10 @@ import Testing
         let ctx = DiffLine(id: 1, kind: .context, oldNo: 40, newNo: 40, text: "}")
         let head = DiffLine(id: 0, kind: .hunkHeader, oldNo: nil, newNo: nil, text: "@@ -40,2 +40,2 @@ class A")
         #expect(ReviewSpeech.line(add) == "Added line 42: return total;")
+        // Sweep 3.9: the English UI keeps Claude Code's tool names; another tool keeps its own.
+        #expect(ReviewSpeech.toolTag("Edit") == "Edit")
+        #expect(ReviewSpeech.toolTag("Write") == "Write")
+        #expect(ReviewSpeech.toolTag("NotebookEdit") == "NotebookEdit")
         #expect(ReviewSpeech.line(del) == "Removed line 41: return sum;")
         #expect(ReviewSpeech.line(ctx) == "Unchanged line 40: }")
         #expect(ReviewSpeech.line(head) == "Changed part: @@ -40,2 +40,2 @@ class A")

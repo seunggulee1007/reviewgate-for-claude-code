@@ -931,6 +931,9 @@ Data for "why did this change" next to a diff; every field is optional on the wi
   then lists `"Bash"`. An MCP call's window attributes the files nothing else explains (§31). An answer / request-changes turn
   merges the ids into the existing review like `tools` (files the follow-up did not touch keep theirs). Restored reviews
   persisted before this field read `[]`.
+- **`tools` on screen**: a tag per tool on the file's row (and in Accept All's sheet). The English UI keeps Claude Code's
+  names; Korean says "수정" (`Edit`, `MultiEdit`) and "새 파일" (`Write`) beside the other Korean tags, any other tool its own
+  name (Mac `ReviewSpeech.toolTag`, sweep 3.9).
 - **Bash output.** `preview` stays the first 500 chars; `truncated: true` says there is more. For a Bash result longer than the
   preview the engine keeps up to ~20 000 chars (the first 4 000 + `… [N chars omitted] …` + the last 16 000 — test verdicts sit at
   the end) in memory, at most 100 results / 2 M chars, oldest evicted, never persisted. `tool_output { toolUseId }` replies

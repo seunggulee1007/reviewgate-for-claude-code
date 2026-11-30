@@ -317,7 +317,7 @@ struct AcceptAllSheet: View {
                 ExternalChip()
             } else {
                 ForEach(file.tools, id: \.self) { tool in
-                    Text(tool)
+                    Text(verbatim: ReviewSpeech.toolTag(tool))   // sweep 3.9
                         .font(.caption2.weight(.medium))
                         .padding(.horizontal, 5).padding(.vertical, 1)
                         .background(Color.accentColor.wash(colorScheme, light: 0.15, dark: 0.25), in: Capsule())
