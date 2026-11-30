@@ -202,7 +202,7 @@ struct ChangedFilesList: View {
                     .controlSize(.small)
                     .disabled(!store.canOpenCommitSheet)
                     // A blocked action is never only greyed out (§37.1 and a turn, its collection, a revert).
-                    .help(store.commitLockReason ?? (accepted > 0 ? String(localized: "Commit the accepted files (⌘⇧K)")
+                    .help(store.commitSheetBlocker ?? (accepted > 0 ? String(localized: "Commit the accepted files (⌘⇧K)")
                         : String(localized: "Commit — the files you tick are marked reviewed as they are committed (⌘⇧K)")))
                     .accessibilityLabel("Commit accepted")
                     .accessibilityIdentifier("Commit accepted")

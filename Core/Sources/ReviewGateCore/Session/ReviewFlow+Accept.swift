@@ -111,6 +111,13 @@ extension AppState {
                 || (commitState.otherChanges?.total ?? 0) > 0)   // MARK: git-sync — §68.5: files outside the review too
     }
 
+    /// Why "Commit…" is off (nil while the sheet can open): what holds a commit, else that there is nothing to commit —
+    /// never a greyed button with only its description (sweep 1.10).
+    public var commitSheetBlocker: String? {
+        guard !canOpenCommitSheet else { return nil }
+        return commitLockReason ?? String(localized: "No files to commit", bundle: .module)
+    }
+
     /// "검토 완료로 표시하고 커밋": accepts `paths` (pending ticked files) and waits for the engine, so the commit that follows
     /// finds them accepted. False when the engine refused (the reason is in `lastError`).
     public func acceptForCommit(_ paths: [String]) async -> Bool {

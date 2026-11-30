@@ -9559,6 +9559,22 @@
         }
       }
     },
+    "No files to commit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No files to commit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋할 파일이 없어요"
+          }
+        }
+      }
+    },
     "No hooks": {
       "localizations": {
         "en": {

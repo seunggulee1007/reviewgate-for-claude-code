@@ -1177,8 +1177,7 @@ struct MainWindow: View {
             if blocker != .dirtyWorktree, (store.otherChangeCounts?.total ?? 0) > 0 {
                 Button("Commit…") { model.showCommit = true }
                     .disabled(!store.canOpenCommitSheet)
-                    .help(store.canOpenCommitSheet ? String(localized: "Commit changed files — the review's and your own")
-                          : store.commitLockReason ?? EngineMessages.refusal(error: "nothing_to_commit"))
+                    .help(store.commitSheetBlocker ?? String(localized: "Commit changed files — the review's and your own"))
                     .accessibilityIdentifier("Commit from branch menu")
             }
             if let blocker {
@@ -1187,8 +1186,7 @@ struct MainWindow: View {
                 if blocker == .dirtyWorktree {   // §61: the way forward where the block is shown
                     Button("Commit…") { model.showCommit = true }
                         .disabled(!store.canOpenCommitSheet)
-                        .help(store.canOpenCommitSheet ? String(localized: "Commit the changes, then switch branches")
-                              : store.commitLockReason ?? EngineMessages.refusal(error: "nothing_to_commit"))
+                        .help(store.commitSheetBlocker ?? String(localized: "Commit the changes, then switch branches"))
                         .accessibilityIdentifier("Commit before switching branch")
                 }
             }

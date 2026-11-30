@@ -78,11 +78,13 @@ import Testing
         s.project = ProjectInfo(path: "/Users/dev/acme", root: "/Users/dev/acme", name: "acme", branch: "main", remoteURL: nil)
         store.handle(.state(s))
         #expect(!store.canOpenCommitSheet)
+        #expect(store.commitSheetBlocker == "No files to commit")   // sweep 1.10: the greyed "Commit…" says why
         s.seq = 2
         s.commit = CommitState(otherChanges: OtherChangeCounts(tracked: 1, untracked: 0))
         store.handle(.state(s))
         #expect(store.otherChangeCounts?.total == 1)
         #expect(store.canOpenCommitSheet)
+        #expect(store.commitSheetBlocker == nil)
         #expect(EngineMessages.refusal(error: "invalid_extra:b.txt") == "b.txt is no longer a change outside the review — reopen the commit sheet")
     }
 
