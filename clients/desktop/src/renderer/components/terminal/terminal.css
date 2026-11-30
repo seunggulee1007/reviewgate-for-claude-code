@@ -80,6 +80,10 @@
 .run-add { display: flex; flex-direction: column; gap: 4px; margin: 4px; padding: 6px; border: 1px solid var(--border); border-radius: 6px; }
 .run-body { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
 .run-bar { gap: 8px; padding: 2px 8px; border-bottom: 1px solid var(--border); }
+/* Flow sweep 5.1: the panel's own words, the raw error under Details (selectable). */
+.panel-failure { align-items: center; gap: 4px; max-width: 480px; }
+.panel-failure-detail summary { cursor: pointer; color: var(--fg-2); font-size: 12px; }
+.panel-failure-detail code { display: block; margin-top: 4px; max-width: 480px; white-space: pre-wrap; word-break: break-word; text-align: left; font-size: 11px; user-select: text; }
 .run-confirm, .run-idle { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; flex: 1; padding: 12px; text-align: center; }
 
 /* §57.5: a terminal chat's tab — a terminal glyph, an orange dot while its Claude Code is not running. */

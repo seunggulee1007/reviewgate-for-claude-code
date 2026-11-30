@@ -21,6 +21,7 @@ import { focusLiveTerminal } from "../../terminal/terminalChat";
 import { focusTerminal, runningRuns, shellTerminals, subscribeTerminals, terminalsVersion, terminalStatus } from "../../terminal/termHost";
 import { PointerMenu, type AgentMenuItem } from "../agents/AgentBits";
 import { TerminalView } from "./TerminalView";
+import { PanelFailure, PanelFailureLine } from "./PanelFailure"; // flow sweep 5.1
 import "./terminal.css";
 
 /** The keyboard goes back to the chat: its terminal, else the message box. */
@@ -264,11 +265,7 @@ export function ShellPanel() {
             onQuery={setOutputQuery}
           />
         )}
-        {tab === "terminal" && failed && current && (
-          <span className="caption orange truncate" role="status" title={failed} data-testid="Shell failed">
-            {failed}
-          </span>
-        )}
+        {tab === "terminal" && failed && current && <PanelFailureLine failure={failed} testId="Shell failed" />}
         <button type="button" className="plain small" aria-label={t("Hide the terminal panel")} title={hideKey} onClick={() => useShellPanel.setState({ shown: false })} data-testid="Hide shell panel">
           <Icon name="chevronDown" size={12} />
         </button>
@@ -321,7 +318,7 @@ export function ShellPanel() {
               </>
             ) : (
               <>
-                <span className="orange">{failed}</span>
+                {failed && <PanelFailure failure={failed} testId="Shell failure" />}
                 <button type="button" onClick={() => void openShell(defaultShell())} title={t("New terminal in the project folder")} data-testid="Shell try again">
                   {t("Try Again")}
                 </button>

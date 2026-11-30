@@ -11,7 +11,7 @@ import { projectRootHash } from "../../shared/hash";
 import { keepRun, listedRuns, needsConfirmation, removeRun, restoreDetected, storedRuns, type ProjectRuns, type RunConfig } from "../../shared/runConfigs";
 import { useStore } from "../store";
 import { measureCellWidth } from "../terminalLayout";
-import { terminalStartRefusal } from "../terminalStrip";
+import { panelStartFailure, type PanelStartFailure } from "../terminalStrip";
 import { adoptTerminal, disposeTerminal, estimateSize, focusTerminal, runTerminalOf, terminalConfig, terminalStatus } from "./termHost";
 import { TERMINAL_FONT_FAMILY } from "./termHostOptions";
 
@@ -21,8 +21,8 @@ export const useRunPanel = create<{
   selected: string | null;
   /** The detected command waiting for Run in the confirmation. */
   confirming: RunConfig | null;
-  /** Why the last start failed (cleared by the next). */
-  failed: string | null;
+  /** Why the last start failed (cleared by the next; flow sweep 5.1: the panel's words, the raw error for "Details"). */
+  failed: PanelStartFailure | null;
 }>(() => ({ detected: [], selected: null, confirming: null, failed: null }));
 
 /** The repository's kept runs (the flow settings' key: every workbench of it shares them). */
@@ -83,9 +83,9 @@ async function startRun(runId: string): Promise<void> {
   if (!pty) return;
   const size = estimateSize(document.querySelector<HTMLElement>(".shell-panel .run-body"), measureCellWidth(`${terminalConfig().fontSize}px ${TERMINAL_FONT_FAMILY}`));
   try {
-    const r = await pty.open({ kind: "run", runId, ...size });
-    if (!r.ok) {
-      useRunPanel.setState({ failed: terminalStartRefusal(r.code, r.error) ?? (r.error || r.code) });
+    const r: Awaited<ReturnType<typeof pty.open>> | null = await pty.open({ kind: "run", runId, ...size });
+    if (!r || !r.ok) {
+      useRunPanel.setState({ failed: panelStartFailure("run", r ?? null) });
       return;
     }
     // Main ended the previous PTY of this command; its terminal goes (a run again is a fresh one).
@@ -94,7 +94,7 @@ async function startRun(runId: string): Promise<void> {
     adoptTerminal(r.ptyId, "run", { runId });
     setTimeout(() => focusTerminal(r.ptyId), 0);
   } catch (e) {
-    useRunPanel.setState({ failed: terminalStartRefusal("spawn_failed", e instanceof Error ? e.message : String(e)) });
+    useRunPanel.setState({ failed: panelStartFailure("run", { code: "spawn_failed", error: e instanceof Error ? e.message : String(e) }) });
   }
 }
 

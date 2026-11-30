@@ -2,6 +2,12 @@
   "extends": "32-chat-idle.json",
   "name": "panel-terminal",
   "description": "Sweep (flows 5): the bottom panel on its terminal tab.",
+  "bridge": {
+    "pty.open": {
+      "ok": true,
+      "ptyId": "shell-1"
+    }
+  },
   "steps": [
     {
       "waitFor": "Composer input"
