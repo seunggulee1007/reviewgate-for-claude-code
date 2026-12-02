@@ -45,6 +45,9 @@ public struct GitSyncNotice: Equatable, Sendable {
     /// Sweep 2 d.2: a merge / rebase that stopped on a conflict — the terminal is where it can be merged and resolved.
     public var offersTerminal: Bool { kind == .error && code == "pull_conflict" }
 
+    /// Sweep 2 d.1: a push the remote rejected (`push_behind`) — its way out is a pull.
+    public var offersPull: Bool { kind == .error && code == "push_behind" }
+
     /// That line: the names, one after another (one line, cut at its end; every name in the tooltip).
     public var pathsLine: String { paths.joined(separator: ", ") }
 }
@@ -76,6 +79,8 @@ public enum GitSyncText {
         case "pull_conflict":   // sweep 2 d.2 — the files come with the refusal (`GitSyncNotice.refusal` names them)
             return String(localized: "The \(detail == "rebase" ? "rebase" : "merge") stopped on a conflict — it was undone and nothing changed", bundle: .module)
         case "pull_failed": return String(localized: "Pull failed: \(detail)", bundle: .module)
+        case "push_behind":   // sweep 2 d.1: git's "rejected (fetch first)" / "(non-fast-forward)" — the way out is a pull
+            return String(localized: "The remote has new commits, so the push didn't go through — pull first", bundle: .module)
         case "fetch_failed":
             return detail.isEmpty ? String(localized: "Fetch failed", bundle: .module) : String(localized: "Fetch failed: \(detail)", bundle: .module)
         case "invalid_extra":   // §68.5: a file outside the review that is not one any more (in the review now, or unchanged)
@@ -234,6 +239,15 @@ public enum GitSyncRules {
         if reviewFiles > 0 { return String(localized: "Finish the review before rebasing — a rebase rewrites the files under review", bundle: .module) }
         if worktreeDirty { return String(localized: "Commit your changes before rebasing", bundle: .module) }
         return nil
+    }
+
+    /// Sweep 2 d.1: the commit's branch is behind its remote (`push_behind`, or ↓behind on that branch) — a push would only
+    /// fail again, so the commit banner offers Pull (`git pull --no-rebase`) instead of Push now (Windows `commitNeedsPull`).
+    public static func commitNeedsPull(_ commit: LastCommit, current: BranchInfo?) -> Bool {
+        if commit.pushed { return false }
+        if commit.pushError?.hasPrefix("push_behind:") == true { return true }
+        guard let current else { return false }
+        return current.name == commit.branch && current.behind > 0
     }
 
     /// The chip's badge: "↑2 ↓3" (empty when level or without an upstream).

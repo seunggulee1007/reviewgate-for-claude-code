@@ -1805,11 +1805,14 @@ public final class AppState {
                 ?? LastCommit(sha: sha, shortSha: shortSha, message: message, branch: branch, pushed: pushed, files: paths ?? [])
         } catch EngineClientError.refused(let code, _, _, _) {
             engineStarted = true
-            lastError = code
             await settle()
-            // `push_failed:…` / `no_remote` after a successful commit: the commit exists (`lastCommit.pushError` set),
-            // the banner offers "Push now".
-            if let last = lastCommit, last.sha != before { return last }
+            // `push_failed:…` / `push_behind:…` / `no_remote` after a successful commit: the commit exists
+            // (`lastCommit.pushError` set), the banner says it and offers Push now or Pull — sweep 2 d.1: not twice.
+            if let last = lastCommit, last.sha != before {
+                if last.pushError != code { lastError = code }
+                return last
+            }
+            lastError = code
             appendLog("[warn] commit: \(code)")
             return nil
         } catch {
@@ -1828,6 +1831,9 @@ public final class AppState {
             await settle()
         } catch {
             appendLog("[warn] push: \(error.localizedDescription)")
+            await settle()
+            // Sweep 2 d.1: the banner shows the refusal its commit now carries — not again as a window notice.
+            if case let .refused(code, _, _, _)? = error as? EngineClientError, lastCommit?.pushError == code { return }
             lastError = error.localizedDescription
         }
     }

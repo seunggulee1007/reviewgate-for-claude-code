@@ -11606,7 +11606,8 @@ review again, extras-only with a pending review and with none.
   banner (Windows `commitAccepted` / `pushNow` raise no notice for the refusal `lastCommit.pushError` already carries).
   While the commit's branch is behind its remote (`push_behind`, or ↓behind on that branch) the banner offers **Pull**
   (`git_pull {merge: true}` — `git pull --no-rebase`; its outcome is the sync notice) instead of a Push now that would fail
-  again (Windows `commitNeedsPull`); after the pull the engine clears the reason and Push now is back. Windows: the error
+  again (Mac `GitSyncRules.commitNeedsPull`, Windows `commitNeedsPull`; Mac `AppState.commitAccepted` / `pushNow` leave
+  `lastError` alone for it); after the pull the engine clears the reason and Push now is back. Windows: the error
   banner's scope chip never wraps.
 - **The automatic fetch** (§68.4): on project open and when the window comes back to the front, `git_fetch {auto:
   true}` — quiet whatever happens. Settings › Git › "Fetch and Pull" › "Fetch automatically" (default on; Mac

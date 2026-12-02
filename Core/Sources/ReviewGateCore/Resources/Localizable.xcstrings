@@ -4865,6 +4865,22 @@
         }
       }
     },
+    "The remote has new commits, so the push didn't go through — pull first": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The remote has new commits, so the push didn't go through — pull first"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원격에 새 커밋이 있어 push하지 못했어요 — 먼저 pull하세요"
+          }
+        }
+      }
+    },
     "This branch and its upstream have diverged (%lld local, %lld incoming commits) — a fast-forward is not possible. Merge or rebase it from the branch menu.": {
       "localizations": {
         "en": {

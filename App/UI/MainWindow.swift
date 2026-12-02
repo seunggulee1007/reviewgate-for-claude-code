@@ -1083,8 +1083,15 @@ struct MainWindow: View {
                 }
             }
             Spacer(minLength: 4)
-            if pushing { ProgressView().controlSize(.small) }
-            if failed {
+            if pushing || store.gitSync?.pulling == true { ProgressView().controlSize(.small) }
+            if GitSyncRules.commitNeedsPull(commit, current: store.currentBranch) {
+                // Sweep 2 d.1: the remote moved on — a push would fail again; pull its commits first (git pull --no-rebase).
+                Button("Pull") { Task { await store.pull(merge: true) } }
+                    .controlSize(.small)
+                    .disabled(store.pullDisabledReason != nil)
+                    .help(store.pullDisabledReason ?? String(localized: "Brings in the remote's new commits (git pull --no-rebase) — then push"))
+                    .accessibilityIdentifier("Pull before push")
+            } else if failed {
                 Button("Push now") {
                     pushing = true
                     Task { await store.pushNow(); pushing = false }
@@ -1322,6 +1329,14 @@ struct MainWindow: View {
                 }
                 .help(help)
                 Spacer(minLength: 4)
+                if notice.offersPull {
+                    // Sweep 2 d.1: a push the remote rejected — pull its new commits, then push again.
+                    Button("Pull") { Task { await store.pull(merge: true) } }
+                        .controlSize(.small)
+                        .disabled(store.pullDisabledReason != nil)
+                        .help(store.pullDisabledReason ?? String(localized: "Brings in the remote's new commits (git pull --no-rebase) — then push"))
+                        .accessibilityIdentifier("Pull from sync notice")
+                }
                 if notice.offersTerminal {
                     // Sweep 2 d.2: a merge / rebase that hit a conflict — the terminal is where it can be merged and resolved.
                     Button("Open Terminal") { model.shell.show(.terminal) }

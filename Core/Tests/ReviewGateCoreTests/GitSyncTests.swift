@@ -125,6 +125,26 @@ import Testing
         #expect(GitSyncText.lastFetched(nil, now: now) == nil)
     }
 
+    /// Sweep 2 d.1: a rejected push says to pull first, and the commit banner offers Pull instead of a Push that fails.
+    @Test func aRejectedPushSaysPullFirst() {
+        #expect(EngineMessages.refusal(error: "push_behind:! [rejected] main -> main (fetch first)")
+                == "The remote has new commits, so the push didn't go through — pull first")
+        let branch = { (ahead: Int, behind: Int, name: String) in
+            BranchInfo(name: name, isCurrent: true, upstream: "origin/main", ahead: ahead, behind: behind, lastCommitDate: nil)
+        }
+        let rejected = LastCommit(sha: "abc1234def", shortSha: "abc1234", branch: "main", pushed: false, pushError: "push_behind:! [rejected] main -> main (fetch first)")
+        #expect(GitSyncRules.commitNeedsPull(rejected, current: branch(1, 0, "main")))   // the fetch after the rejection may not have run
+        var pulled = rejected
+        pulled.pushError = nil
+        #expect(GitSyncRules.commitNeedsPull(pulled, current: branch(1, 1, "main")))
+        #expect(!GitSyncRules.commitNeedsPull(pulled, current: branch(1, 0, "main")))   // pulled: Push now again
+        #expect(!GitSyncRules.commitNeedsPull(pulled, current: branch(0, 1, "topic")))
+        pulled.pushed = true
+        #expect(!GitSyncRules.commitNeedsPull(pulled, current: branch(0, 1, "main")))
+        #expect(GitSyncNotice(kind: .error, text: "x", code: "push_behind").offersPull)
+        #expect(!GitSyncNotice(kind: .error, text: "x", code: "push_failed").offersPull)
+    }
+
     @Test func pullLeavesTheOutcomeOrTheRefusalWithItsFiles() async {
         let store = makeStore()
         store.handle(.state(snapshot(seq: 1, sync: GitSyncState(remotes: ["origin"], upstream: "origin/main"), behind: 2)))

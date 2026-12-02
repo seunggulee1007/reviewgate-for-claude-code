@@ -5617,6 +5617,22 @@
         }
       }
     },
+    "Brings in the remote's new commits (git pull --no-rebase) — then push": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brings in the remote's new commits (git pull --no-rebase) — then push"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원격의 새 커밋을 가져와 합쳐요 (git pull --no-rebase) — 그다음 push하세요"
+          }
+        }
+      }
+    },
     "Changed outside the review": {
       "localizations": {
         "en": {

@@ -14,6 +14,7 @@ func commitRefusalText(_ code: String) -> String {
     case "git_identity_missing":
         return String(localized: "Git identity is not configured. Set user.name and user.email (git config --global user.name \"…\" / user.email \"…\").")
     case "push_failed": return String(localized: "Committed, but the push failed: \(detail)")
+    case "push_behind": return EngineMessages.refusal(error: code)   // sweep 2 d.1: "pull first"
     // §46: the commit concludes an unfinished merge; these are still unmerged, or staged without being accepted.
     case "merge_unresolved": return String(localized: "A merge is in progress — accept these files before committing it: \(detail)")
     case "no_remote": return String(localized: "The repository has no remote to push to.")
