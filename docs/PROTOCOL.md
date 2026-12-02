@@ -9463,9 +9463,10 @@ chat's id);
     rows over the terminal (the status strip, the change-request strip, a permission card: the question being asked and its
     buttons are never under the drawer; the drawer's top follows them as they come and go) to the bottom — with a shadow on its right edge: 45 % of the area, at least 360 pt, leaving at least 120 pt of the terminal
     visible on its right (a tinier window: the floor wins). The terminal moves right of the open drawer
-    (`MainWindow.terminalDrawerInset`, sweep 2 m.1 — it kept its whole width under the drawer before, and Claude's lines
+    (`PaneSplit.terminalDrawerInset`, sweep 2 m.1 — it kept its whole width under the drawer before, and Claude's lines
     were cut mid-word at the drawer's edge): the TUI reflows to the columns beside it, one resize (one SIGWINCH) as the
-    drawer opens and one as it closes. At the laptop's 1000 × 637 (676 pt beside the sidebar) that is
+    drawer opens and one as it closes; only where less than 120 pt would be left of it (a tiny window) the drawer lies
+    over the terminal instead. At the laptop's 1000 × 637 (676 pt beside the sidebar) that is
     the drawer (360 pt) beside a 39-column terminal; at 1440 × 900 side by side, file list | diff | terminal (the terminal
     tour measures all three and where the panel is). Crossing the threshold while the window, the sidebar or the shell panel
     changes switches the layout with one resize of the terminal (to or from the full width).

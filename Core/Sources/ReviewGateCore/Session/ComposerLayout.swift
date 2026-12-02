@@ -66,6 +66,17 @@ public enum PaneSplit {
         return max(min(want, total - terminalStrip), min(reviewFloor, max(total, 0)))
     }
 
+    /// §57.5 (sweep 2 m.1): how far the terminal moves right for the review panel in `total` points — the drawer's width
+    /// while it is open over the terminal, so the TUI reflows to the columns beside it and none of Claude's lines is cut
+    /// under the drawer; 0 side by side, closed, or where less than `minTerminal` would be left of the terminal (a tiny
+    /// window: the drawer lies over it rather than squeeze it to a few columns).
+    public static func terminalDrawerInset(total: Double, layout: TerminalReviewLayout, open: Bool, reviewFloor: Double,
+                                           minTerminal: Double = 120) -> Double {
+        guard layout == .overlay, open, total > 0 else { return 0 }
+        let drawer = reviewDrawerWidth(total: total, reviewFloor: reviewFloor)
+        return total - drawer >= minTerminal ? drawer : 0
+    }
+
     /// §57.5: whether a terminal chat's open review panel moves the file list (the sidebar, `sidebar` points wide with its
     /// divider) out of the way — exactly when beside the file list the panel would be a drawer. `area` is the terminal +
     /// panel area now (`sidebarHidden`: the file list is out of the way already, so the area holds its width too). Without

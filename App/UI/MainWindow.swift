@@ -623,12 +623,10 @@ struct MainWindow: View {
     private static let terminalColumns = 80
     static let reviewFloorWidth: Double = 360
 
-    /// §57.5 (sweep 2 m.1): how far the terminal moves right for the open drawer, in an area `total` points wide — the
-    /// drawer's width, so the TUI reflows to the columns beside it and none of Claude's lines are under it; 0 side by side
-    /// or with the panel closed.
+    /// §57.5 (sweep 2 m.1): how far the terminal moves right for the open drawer, in an area `total` points wide
+    /// (`PaneSplit.terminalDrawerInset`).
     static func terminalDrawerInset(total: CGFloat, layout: TerminalReviewLayout, open: Bool) -> CGFloat {
-        guard layout == .overlay, open, total > 0 else { return 0 }
-        return CGFloat(PaneSplit.reviewDrawerWidth(total: Double(total), reviewFloor: reviewFloorWidth))
+        CGFloat(PaneSplit.terminalDrawerInset(total: Double(total), layout: layout, open: open, reviewFloor: reviewFloorWidth))
     }
 
     // MARK: Diff pane collapse (M16)

@@ -49,6 +49,13 @@ import Testing
         #expect(layout(977) == .overlay)
         #expect(PaneSplit.reviewDrawerWidth(total: 676, reviewFloor: 360) == 360)
         #expect(PaneSplit.reviewDrawerWidth(total: 977, reviewFloor: 360) == 440)
+        // Sweep 2 m.1: the terminal moves right of the open drawer (537 pt of 977 beside a 440 pt drawer; 316 of 676).
+        func inset(_ total: Double, _ layout: TerminalReviewLayout = .overlay, open: Bool = true) -> Double {
+            PaneSplit.terminalDrawerInset(total: total, layout: layout, open: open, reviewFloor: 360)
+        }
+        #expect(inset(977) == 440 && inset(676) == 360)
+        #expect(inset(977, open: false) == 0 && inset(1257, .sideBySide) == 0)
+        #expect(inset(480) == 360 && inset(479) == 0 && inset(300) == 0)   // under 120 pt left: the drawer lies over it
         // 1280 × 800: 956 pt beside the sidebar — hidden, and 1257 pt fits side by side.
         #expect(hides(956) && hides(1257, hidden: true) && layout(1257) == .sideBySide)
         // 1440 × 900: 1116 pt beside the sidebar fits — the sidebar stays (and comes back once the window is that wide).
