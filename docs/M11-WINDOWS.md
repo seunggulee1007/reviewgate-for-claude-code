@@ -403,7 +403,8 @@ reached Claude, `steer:`, `probe …:` values, an edit that did not apply) and `
 
 The flows (`scripts/shots/flows/`): `a-first-turn` (send, Claude at work, the review, accept two / reject one, commit and
 push, the branch menu), `b-second-turn` (a second message over a half-reviewed first, an accepted file changed again,
-Request changes with typed text, Accept all & Continue, a commit not pushed), `c-queue-stop` (Send now into the turn, a
+Request changes with typed text, Accept all & Continue, a commit of the files accepted before it — still its default,
+no "other changes" (PROTOCOL §7) — not pushed), `c-queue-stop` (Send now into the turn, a
 queued message, Stop mid-tool, the queue after it, continue), `d-refusals` (Reject of a file edited by hand since, a
 pull refused over uncommitted changes, a push the remote rejects, pull / rebase over a diverged branch),
 `e-chats-projects` (a second chat over the first's review, a closed tab reopened from Chat History, a second project and
