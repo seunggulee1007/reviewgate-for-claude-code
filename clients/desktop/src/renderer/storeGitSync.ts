@@ -7,7 +7,7 @@
 import type { StateCreator } from "zustand";
 import { engineRequest, refusalOf } from "./engineRequest";
 import { refusalMessage } from "./errorCodes";
-import { fetchDisabledReason, fetchedText, fetchFailedNotice, pulledText, pullDisabledReason, refusalNotice, syncOf, type GitSyncNotice } from "./gitSync";
+import { currentBranch, fetchDisabledReason, fetchedText, fetchFailedNotice, pulledText, pullDisabledReason, pushDisabledReason, pushedText, pushItemShown, refusalNotice, syncOf, type GitSyncNotice } from "./gitSync";
 import type { Store } from "./store";
 
 export type GitSyncSlice = {
@@ -17,6 +17,10 @@ export type GitSyncSlice = {
   gitFetch(all?: boolean): Promise<void>;
   /** §68.2 Pull, fast-forward only; §68.3 with `rebase`; sweep 2 d.2 a merge commit when diverged with `merge`. */
   gitPull(rebase?: boolean, merge?: boolean): Promise<void>;
+  /** Sweep 2 a.9: a Push from the branch menu runs. */
+  gitPushing: boolean;
+  /** Sweep 2 a.9: `push` of the current branch from the branch menu; its outcome — or refusal — becomes `gitSyncNotice`. */
+  gitPush(): Promise<void>;
   /** §68.4: the quiet fetch — only with `settings.autoFetch` on; never shows anything. */
   autoFetch(): Promise<void>;
   dismissGitSyncNotice(): void;
@@ -24,6 +28,7 @@ export type GitSyncSlice = {
 
 export const createGitSyncSlice: StateCreator<Store, [], [], GitSyncSlice> = (set, get) => ({
   gitSyncNotice: null,
+  gitPushing: false,
 
   async gitFetch(all = false) {
     const sync = syncOf(get().state);
@@ -52,6 +57,24 @@ export const createGitSyncSlice: StateCreator<Store, [], [], GitSyncSlice> = (se
       await get().settle();
       const r = refusalOf(e);
       set({ gitSyncNotice: refusalNotice(r.code, refusalMessage(r), r.paths ?? [], r.error) });
+    }
+  },
+
+  async gitPush() {
+    const st = get().state;
+    if (!pushItemShown(st) || pushDisabledReason(st, get().gitPushing) !== null) return;
+    const before = currentBranch(st);
+    set({ gitSyncNotice: null, gitPushing: true });
+    try {
+      await engineRequest({ type: "push" });
+      await get().settle();
+      set({ gitSyncNotice: { kind: "success", text: pushedText(before), paths: [] } });
+    } catch (e) {
+      await get().settle();
+      const r = refusalOf(e);
+      set({ gitSyncNotice: { kind: "error", text: refusalMessage(r), paths: [], code: r.code } });
+    } finally {
+      set({ gitPushing: false });
     }
   },
 

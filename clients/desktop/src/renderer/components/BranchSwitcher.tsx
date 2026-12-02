@@ -9,7 +9,7 @@ import type { BranchInfo, BranchSwitchBlocker, RemoteSyncState, ReviewState } fr
 import { commitBeforeSwitchBlocker, prCreateBlocker } from "../branchFlow";
 import { refusalCodeText } from "../errorCodes";
 import { otherChangesTotal } from "../commitOthers";
-import { currentBranch, fetchDisabledReason, isDiverged, lastFetchedText, pullDisabledReason, rebaseDisabledReason, syncBadge, syncBadgeHelp, syncOf } from "../gitSync";
+import { currentBranch, fetchDisabledReason, isDiverged, lastFetchedText, pullDisabledReason, pushDisabledReason, pushHelp, pushItemShown, pushLabel, rebaseDisabledReason, syncBadge, syncBadgeHelp, syncOf } from "../gitSync";
 import { t } from "../i18n";
 import { useStore } from "../store";
 import { Menu, type MenuItem } from "./Menu";
@@ -21,6 +21,8 @@ export function BranchSwitcher() {
   const openDialog = useStore((s) => s.openDialog);
   const gitFetch = useStore((s) => s.gitFetch);
   const gitPull = useStore((s) => s.gitPull);
+  const gitPush = useStore((s) => s.gitPush);
+  const gitPushing = useStore((s) => s.gitPushing);
   const info = state.project;
   if (!info) return null;
   const blocker = state.branches.switchBlocker;
@@ -50,7 +52,7 @@ export function BranchSwitcher() {
     { kind: "item", label: t("Refresh Branch List"), title: t("Reads the branches again — nothing is fetched"), onClick: () => void refreshBranches() },
   );
   const sync = syncOf(state);
-  if (sync) items.push({ kind: "sep" }, ...syncItems(state, sync, gitFetch, gitPull)); // MARK: git-sync (§68)
+  if (sync) items.push({ kind: "sep" }, ...syncItems(state, sync, gitFetch, gitPull, { run: gitPush, pushing: gitPushing })); // MARK: git-sync (§68)
   items.push(
     { kind: "sep" },
     {
@@ -96,8 +98,8 @@ export function BranchSwitcher() {
         <span className="row" style={{ gap: 4 }}>
           <span className="mono caption truncate">⑂ {info.branch ?? t("detached")}</span>
           {badge && <span className="tiny muted mono" aria-label={syncBadgeHelp(current) ?? badge} data-testid="Branch ahead behind">{badge}</span>}
-          {sync && (sync.fetching || sync.pulling) && (
-            <span className="spinner" aria-label={sync.pulling ? t("Pulling…") : t("Fetching…")} data-testid="Branch sync progress" />
+          {sync && (sync.fetching || sync.pulling || gitPushing) && (
+            <span className="spinner" aria-label={gitPushing ? t("Pushing…") : sync.pulling ? t("Pulling…") : t("Fetching…")} data-testid="Branch sync progress" />
           )}
         </span>
       }
@@ -108,8 +110,11 @@ export function BranchSwitcher() {
   );
 }
 
-/** §68: Fetch, Fetch All Remotes (with more than one), Pull, Rebase onto <upstream> (diverged), and the last fetch. */
-export function syncItems(state: Pick<ReviewState, "branches" | "project" | "changedFiles">, sync: RemoteSyncState, gitFetch: (all?: boolean) => Promise<void>, gitPull: (rebase?: boolean, merge?: boolean) => Promise<void>): MenuItem[] {
+/**
+ * §68: Fetch, Fetch All Remotes (with more than one), Pull, Merge / Rebase onto <upstream> (diverged), Push (sweep 2 a.9:
+ * whenever the branch is ahead, or unpublished with an `origin`), and the last fetch.
+ */
+export function syncItems(state: Pick<ReviewState, "branches" | "project" | "changedFiles">, sync: RemoteSyncState, gitFetch: (all?: boolean) => Promise<void>, gitPull: (rebase?: boolean, merge?: boolean) => Promise<void>, push?: { run: () => Promise<void>; pushing: boolean }): MenuItem[] {
   const current = currentBranch(state);
   const upstream = sync.upstream ?? current?.upstream ?? null;
   const fetchOff = fetchDisabledReason(sync);
@@ -156,6 +161,17 @@ export function syncItems(state: Pick<ReviewState, "branches" | "project" | "cha
       title: rebaseOff ?? t("Replays this branch's {0} commit(s) on top of {1}; a conflict undoes the rebase and nothing changes", current?.ahead ?? 0, upstream),
       onClick: () => void gitPull(true),
       testId: "Rebase onto upstream",
+    });
+  }
+  if (push && current && pushItemShown(state)) {
+    const pushOff = pushDisabledReason(state, push.pushing);
+    items.push({
+      kind: "item",
+      label: push.pushing ? t("Pushing…") : pushLabel(current),
+      disabled: pushOff !== null,
+      title: pushOff ?? pushHelp(current),
+      onClick: () => void push.run(),
+      testId: "Push",
     });
   }
   const last = sync.lastFetchError ? (refusalCodeText("fetch_failed", sync.lastFetchError.replace(/^fetch_failed:/, "")) ?? sync.lastFetchError) : lastFetchedText(sync.lastFetchAt);

@@ -16,7 +16,7 @@ import { OtherSessionsSection } from "./OtherSessions"; // MARK: wave3 desktop-s
 import { removeRecent, useRecentEntries } from "../recentProjects"; // MARK: wave4 w4-install
 import { runAsTaskEnabled } from "../runAsTask"; // MARK: §49
 import { isShadowProject, shadowProjectLine, trackWithoutGitHelp } from "../noGit"; // §59
-import { noticeListsPaths, noticeOffersTerminal } from "../gitSync"; // MARK: git-sync (§68.7)
+import { noticeListsPaths, noticeOffersPull, noticeOffersTerminal, pullDisabledReason, syncOf } from "../gitSync"; // MARK: git-sync (§68.7)
 import { showPanelTab } from "./terminal/ShellPanel";
 
 export function Sidebar() {
@@ -138,6 +138,8 @@ function GitSyncNoticeRow() {
   const notice = useStore((s) => s.gitSyncNotice);
   const dismiss = useStore((s) => s.dismissGitSyncNotice);
   const gitFetch = useStore((s) => s.gitFetch);
+  const gitPull = useStore((s) => s.gitPull);
+  const pullOff = useStore((s) => pullDisabledReason(syncOf(s.state)));
   if (!notice) return null;
   const tone = notice.kind === "error" ? "orange" : notice.kind === "success" ? "green" : "";
   return (
@@ -157,6 +159,12 @@ function GitSyncNoticeRow() {
       {notice.retry && (
         <button type="button" className="small" onClick={() => void gitFetch(notice.retry === "fetchAll")} title={t("Fetch again")} data-testid="Retry fetch">
           {t("Retry")}
+        </button>
+      )}
+      {/* Sweep 2 d.1: a push the remote rejected — pull its new commits (git pull --no-rebase), then push again */}
+      {noticeOffersPull(notice) && (
+        <button type="button" className="small" disabled={pullOff !== null} onClick={() => void gitPull(false, true)} title={pullOff ?? t("Brings in the remote's new commits (git pull --no-rebase) — then push")} data-testid="Pull from sync notice">
+          {t("Pull")}
         </button>
       )}
       {/* Sweep 2 d.2: a merge / rebase that hit a conflict — the terminal is where it can be merged and resolved */}

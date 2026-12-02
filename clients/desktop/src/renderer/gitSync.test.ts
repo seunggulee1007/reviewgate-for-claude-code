@@ -3,7 +3,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { BranchInfo, EngineCommand, RemoteSyncState, ReviewState } from "@reviewgate/engine";
 import { refusalCodeText } from "./errorCodes";
-import { fetchDisabledReason, fetchedText, isDiverged, lastFetchedText, pulledText, pullDisabledReason, rebaseDisabledReason, noticeListsPaths, noticeOffersTerminal, refusalNotice, syncBadge, syncBadgeHelp, syncOf, unbrokenPaths } from "./gitSync";
+import { fetchDisabledReason, fetchedText, isDiverged, lastFetchedText, pulledText, pullDisabledReason, rebaseDisabledReason, noticeListsPaths, noticeOffersPull, noticeOffersTerminal, refusalNotice, syncBadge, syncBadgeHelp, syncOf, unbrokenPaths } from "./gitSync";
 import { initI18n } from "./i18n";
 
 const branch = (o: Partial<BranchInfo> = {}): BranchInfo => ({ name: "main", isCurrent: true, upstream: "origin/main", ahead: 0, behind: 0, lastCommitDate: null, ...o });
@@ -97,6 +97,19 @@ describe("§68 fetch and pull — words and rules", () => {
     byId(withReview, "Merge upstream")!.onClick!({} as never);
     expect(merges).toEqual([[false, true]]);
     expect(byId(behind, "Merge upstream")).toBeUndefined();
+
+    // Sweep 2 a.9: Push whenever the branch is ahead — not only from the commit banner; off while the remote moved on.
+    let pushes = 0;
+    const push = { run: async () => void pushes++, pushing: false };
+    const ahead = syncItems(st({ b: { ahead: 2 } }), sync(), noop, noop, push);
+    expect(byId(ahead, "Push")).toMatchObject({ label: "Push 2 commit(s)", disabled: false, title: "git push: sends this branch's 2 commit(s) to origin/main" });
+    byId(ahead, "Push")!.onClick!({} as never);
+    expect(pushes).toBe(1);
+    expect(byId(syncItems(st({ b: { ahead: 1, behind: 2 } }), sync(), noop, noop, push), "Push")).toMatchObject({ disabled: true, title: "The remote has new commits — pull first, then push" });
+    expect(byId(syncItems(st({ b: { ahead: 1 } }), sync(), noop, noop, { ...push, pushing: true }), "Push")).toMatchObject({ label: "Pushing…", disabled: true });
+    expect(byId(syncItems(st(), sync(), noop, noop, push), "Push")).toBeUndefined(); // level: nothing to push
+    expect(byId(syncItems(st({ b: { upstream: null } }), sync({ upstream: null }), noop, noop, push), "Push")).toMatchObject({ label: "Push to origin", title: "git push -u origin main: publishes this branch to origin and tracks it" });
+    expect(byId(syncItems(st({ b: { upstream: null }, s: { upstream: null, remotes: [] } }), sync({ upstream: null, remotes: [] }), noop, noop, push), "Push")).toBeUndefined();
 
     const failing = syncItems(st(), sync({ lastFetchError: "fetch_failed:fatal: offline", remotes: ["origin", "fork"], pullBlocker: { kind: "noUpstream" } }), noop, noop);
     expect(byId(failing, "Fetch all remotes")).toBeDefined();
@@ -204,6 +217,25 @@ describe("§68 the store: Fetch, Pull and the automatic fetch", () => {
     snapshot({ s: { pullBlocker: { kind: "running" } } });
     sent.length = 0;
     await useStore.getState().gitPull(true);
+    expect(sent).toEqual([]);
+  });
+
+  it("sweep 2 a.9: Push from the branch menu says what went up, or why not with Pull as the way out", async () => {
+    snapshot({ b: { ahead: 2 } });
+    respond = (c) => (c.type === "push" ? { ok: true, reply: { type: "committed", sha: "abc1234def", shortSha: "abc1234", pushed: true, branch: "main" } } : { ok: true, reply: { type: "result", ok: true } });
+    await useStore.getState().gitPush();
+    expect(sent.filter((c) => c.type === "push")).toEqual([{ type: "push" }]);
+    expect(useStore.getState().gitSyncNotice).toEqual({ kind: "success", text: "Pushed 2 commit(s) to origin/main", paths: [] });
+    expect(useStore.getState().gitPushing).toBe(false);
+
+    respond = () => ({ ok: false, error: "push_behind:! [rejected] main -> main (fetch first)", code: "push_behind" });
+    await useStore.getState().gitPush();
+    expect(useStore.getState().gitSyncNotice).toEqual({ kind: "error", text: "The remote has new commits, so the push didn't go through — pull first", paths: [], code: "push_behind" });
+    expect(noticeOffersPull(useStore.getState().gitSyncNotice!)).toBe(true);
+
+    snapshot({ b: { ahead: 1, behind: 1 } });
+    sent.length = 0;
+    await useStore.getState().gitPush(); // off: it would be rejected again
     expect(sent).toEqual([]);
   });
 

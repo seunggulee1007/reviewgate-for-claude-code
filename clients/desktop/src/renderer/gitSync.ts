@@ -47,6 +47,11 @@ export function pullConflictText(operation: string, paths: readonly string[]): s
     : t("{0} changed on both sides, so the {1} stopped — it was undone and nothing changed", first, op);
 }
 
+/** Sweep 2 d.1: a push the remote rejected (`push_behind`) — its way out is a pull. */
+export function noticeOffersPull(n: GitSyncNotice): boolean {
+  return n.kind === "error" && n.code === "push_behind";
+}
+
 /** Sweep 2 d.2: a conflict's way out — the terminal, to merge and resolve it there. */
 export function noticeOffersTerminal(n: GitSyncNotice): boolean {
   return n.kind === "error" && n.code === "pull_conflict";
@@ -175,6 +180,44 @@ export function fetchDisabledReason(sync: RemoteSyncState | null): string | null
   if (sync.fetchBlocker?.kind === "noRemote") return t("The repository has no remote");
   if (sync.fetchBlocker?.kind === "busy") return blockedText("busy");
   return null;
+}
+
+/**
+ * Sweep 2 a.9: the branch menu's Push — whenever the branch is ahead of its upstream, or has none yet while `origin`
+ * exists (it is published: `git push -u origin <branch>`). Not only from the commit banner, which a restart, a dismissal
+ * or a commit made in a terminal leaves out.
+ */
+export function pushItemShown(st: Syncy): boolean {
+  const sync = syncOf(st);
+  const b = currentBranch(st);
+  if (!sync || !b || !st.project?.branch) return false;
+  return b.upstream !== null ? b.ahead > 0 : sync.remotes.includes("origin");
+}
+
+/** Why Push is off: one runs, a fetch / pull runs, or the remote has commits the branch lacks (it would be rejected). */
+export function pushDisabledReason(st: Syncy, pushing: boolean): string | null {
+  if (pushing) return t("A push is already running");
+  const sync = syncOf(st);
+  if (sync && (sync.fetching || sync.pulling)) return blockedText("busy");
+  if ((currentBranch(st)?.behind ?? 0) > 0) return t("The remote has new commits — pull first, then push");
+  return null;
+}
+
+/** "Push 2 commit(s)" / "Push to origin" (no upstream yet). */
+export function pushLabel(b: BranchInfo): string {
+  return b.upstream !== null ? t("Push {0} commit(s)", b.ahead) : t("Push to origin");
+}
+
+export function pushHelp(b: BranchInfo): string {
+  return b.upstream !== null
+    ? t("git push: sends this branch's {0} commit(s) to {1}", b.ahead, b.upstream)
+    : t("git push -u origin {0}: publishes this branch to origin and tracks it", b.name);
+}
+
+/** The notice after a Push from the branch menu (`before`: the branch as it was when Push was clicked). */
+export function pushedText(before: BranchInfo | null): string {
+  if (before?.upstream) return t("Pushed {0} commit(s) to {1}", before.ahead, before.upstream);
+  return t("Pushed {0} to origin", before?.name ?? "HEAD");
 }
 
 /** Commits on both sides: Pull refuses, "Rebase onto <upstream>" is offered. */
