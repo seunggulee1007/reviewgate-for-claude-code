@@ -5495,6 +5495,7 @@ export class ReviewEngine {
   private async refreshBranches(): Promise<void> {
     const cp = this.gate.checkpoint;
     if (!cp || this.shadow) return; // §59: a folder tracked without git has no branches
+    await this.gate.checkCarried().catch((e) => this.log("warn", `accepted files of ended rounds: ${errorMessage(e)}`)); // sweep2 b.7
     try {
       // MARK: wave3 engine-flow — §36.12: the remote-tracking branches ride along (bases for workbench_create).
       // MARK: a-gitflow — §61: one status for both the raw dirty flag and the switch guard (ignore patterns applied).
@@ -5994,9 +5995,12 @@ export class ReviewEngine {
     if (this.gate.running || this.gate.collecting || this.gate.reverting) throw new CommandRefused("session_running");
     // MARK: wave3 check-engine — §37.1: a commit re-snapshots B too; the failed collection is retried first.
     if (this.gate.collectError !== null) throw new CommandRefused("collect_failed");
+    await this.gate.checkCarried(); // sweep2 b.7: an accepted file of an ended round still holds what was accepted
     const accepted = acceptedPaths(this.gate);
     const paths = requested === null ? accepted : [...new Set(requested)];
     if (paths.some((p) => !accepted.includes(p))) throw new CommandRefused("nothing_to_commit");
+    const carried = new Set(this.gate.carriedAcceptedPaths);
+    const listed = paths.filter((p) => !carried.has(p));
     const extras = await this.commitExtras(cp, extraPaths); // §68.5
     if (paths.length === 0 && extras.length === 0) throw new CommandRefused("nothing_to_commit");
     let message = rawMessage.trim();
@@ -6029,7 +6033,7 @@ export class ReviewEngine {
       else {
         // `--only`: entries the user staged for other paths stay staged and out of this commit.
         // §68.5: an extra's rename is git's own (`git mv`): its old name is gone from the index already — committed, not added.
-        const specs = await stagePaths(cp.root, [...rest, ...extras.map((f) => f.path)], this.gate.changedFiles);
+        const specs = await stagePaths(cp.root, [...rest, ...extras.map((f) => f.path)], [...this.gate.changedFiles, ...this.gate.carriedEntries()]);
         sha = await gitCommit(cp.root, message, merging ? null : [...new Set([...specs, ...otherSpecs(extras)])]);
       }
     } catch (e) {
@@ -6047,7 +6051,9 @@ export class ReviewEngine {
       // §68.5: files outside the review go into A too (not an ignored one: A never holds those), so they never come up in it.
       const others = otherSpecs(extras.filter((f) => f.hidden !== true));
       // MARK: wave4 w4-history (§38.3); with no review standing there is nothing to drop (an extras-only commit).
-      if (paths.length > 0 || this.gate.turnStartTree !== null) await this.gate.dropCommitted(paths, by ?? made, undefined, others);
+      // Sweep2 b.7: a carried accepted file is in A already — it only leaves the carried set.
+      if (listed.length > 0 || this.gate.turnStartTree !== null) await this.gate.dropCommitted(listed, by ?? made, undefined, others);
+      this.gate.dropCarried(paths.filter((p) => carried.has(p)));
     } catch (e) {
       this.fail(`Failed to refresh the review after the commit: ${errorMessage(e)}`, false, "git", { code: "refresh_failed" });
     }
@@ -6064,7 +6070,7 @@ export class ReviewEngine {
    */
   private async commitExtras(cp: GitCheckpoint, raw: readonly unknown[]): Promise<OtherChange[]> {
     if (raw.length === 0) return [];
-    const others = await otherChanges(cp.root, this.gate.changedFiles, this.settings.ignorePatterns);
+    const others = await otherChanges(cp.root, [...this.gate.changedFiles, ...this.gate.carriedEntries()], this.settings.ignorePatterns);
     const byPath = new Map(others.map((f) => [f.path, f]));
     const out: OtherChange[] = [];
     for (const p of new Set(raw)) {
@@ -6078,7 +6084,8 @@ export class ReviewEngine {
   /** MARK: git-sync — §68.5 `commit_others`: the changed files outside the review (≤ `MAX_OTHER_CHANGES`). Reads only. */
   private async commitOthers(ticked?: unknown[]): Promise<CommitOthersEvent> {
     const cp = this.requireProject();
-    const files = await otherChanges(cp.root, this.gate.changedFiles, this.settings.ignorePatterns);
+    await this.gate.checkCarried(); // sweep2 b.7: accepted files of an ended round are no "other changes"
+    const files = await otherChanges(cp.root, [...this.gate.changedFiles, ...this.gate.carriedEntries()], this.settings.ignorePatterns);
     // `paths` (the ticked files): the message names those; none of them listed (or none given): every listed file.
     const named = Array.isArray(ticked) ? files.filter((f) => ticked.includes(f.path)) : [];
     return {
@@ -6118,17 +6125,29 @@ export class ReviewEngine {
   // §53 commits in meaningful units
 
   /** `paths` as `commit` takes them (default every accepted file) as their review files; refused `nothing_to_commit`. */
-  private commitFiles(requested: readonly unknown[] | null): ChangedFile[] {
+  private async commitFiles(cp: GitCheckpoint, requested: readonly unknown[] | null): Promise<Pick<ChangedFile, "path" | "oldPath" | "status" | "isBinary">[]> {
     const accepted = acceptedPaths(this.gate);
     const paths = requested === null ? accepted : [...new Set(requested)];
     if (paths.length === 0 || paths.some((p) => typeof p !== "string" || !accepted.includes(p))) throw new CommandRefused("nothing_to_commit");
-    return (paths as string[]).map((p) => this.gate.changedFiles.find((f) => f.path === p)).filter((f): f is ChangedFile => f !== undefined);
+    const carried = new Map(this.gate.carriedEntries().map((e) => [e.path, e]));
+    const out: Pick<ChangedFile, "path" | "oldPath" | "status" | "isBinary">[] = [];
+    for (const p of paths as string[]) {
+      const f = this.gate.changedFiles.find((x) => x.path === p);
+      if (f) out.push(f);
+      else if (carried.has(p)) {
+        // Sweep2 b.7: an accepted file of an ended round — what HEAD → the worktree does to it.
+        const oldPath = carried.get(p)!.oldPath;
+        const [atHead, onDisk] = await Promise.all([cp.blobId("HEAD", p), cp.worktreeBlobId(p)]);
+        out.push({ path: p, oldPath, status: oldPath !== null ? "R" : atHead === null ? "A" : onDisk === null ? "D" : "M", isBinary: false });
+      }
+    }
+    return out;
   }
 
   /** §53 `commit_hunks`: the accepted files as hunks of `git diff HEAD` — what a commit takes from the worktree. Reads only. */
   private async commitHunks(requested: unknown[] | null): Promise<CommitHunksEvent> {
     const cp = this.requireProject();
-    const files = this.commitFiles(requested);
+    const files = await this.commitFiles(cp, requested);
     return { type: "commit_hunks", files: (await headHunks(cp, files)).map((f) => f.file) };
   }
 
@@ -6163,7 +6182,7 @@ export class ReviewEngine {
       if (!Array.isArray(part.hunks) || part.hunks.length === 0 || part.hunks.some((id) => !Number.isInteger(id))) throw new CommandRefused(`invalid_part:${path}`, { code: "invalid_part" });
       return { path, hunks: part.hunks as number[] };
     }));
-    const files = this.commitFiles([...new Set(parts.flat().map((p) => p.path))]);
+    const files = await this.commitFiles(cp, [...new Set(parts.flat().map((p) => p.path))]);
     const head = new Map((await headHunks(cp, files)).map((f) => [f.file.path, f]));
     // Known hunk ids only, a whole-only file given whole, no hunk (or whole-only file) twice.
     const taken = new Map<string, Set<number>>();
@@ -6273,8 +6292,12 @@ export class ReviewEngine {
     }
     const full = [...taken.entries()].filter(([path, used]) => head.get(path)!.hunks.every((h) => used.has(h.id))).map(([path]) => path);
     const kept = [...taken.keys()].filter((path) => !full.includes(path));
+    // Sweep2 b.7: an accepted file of an ended round is in A already; committed whole it leaves the carried set, in part it stays.
+    const carried = new Set(this.gate.carriedAcceptedPaths);
+    this.gate.dropCarried(full.filter((p) => carried.has(p)));
     try {
-      await this.gate.dropCommitted(full, tookLast, { commits: made.length, kept });
+      const listed = full.filter((p) => !carried.has(p));
+      if (listed.length > 0 || this.gate.turnStartTree !== null) await this.gate.dropCommitted(listed, tookLast, { commits: made.length, kept: kept.filter((p) => !carried.has(p)) });
     } catch (e) {
       this.fail(`Failed to refresh the review after the commit: ${errorMessage(e)}`, false, "git", { code: "refresh_failed" });
     }
@@ -7005,10 +7028,11 @@ export class ReviewEngine {
   private async commitSplitDraft(requested: unknown[] | null): Promise<CommitSplitDraftEvent> {
     const cp = this.requireProject();
     const fail = (why: string) => new CommandRefused(`commit_split_failed:${why}`, { code: "commit_split_failed" });
-    const files = this.commitFiles(requested);
+    const files = await this.commitFiles(cp, requested);
     const [format, head] = await Promise.all([this.teamFormat(cp), headHunks(cp, files)]);
     const listed = head.map((f) => f.file);
-    const whole = files.filter((f) => !f.isBinary && listed.find((l) => l.path === f.path)!.hunks.length === 0);
+    // The review diff of a whole-only file; an accepted file of an ended round (sweep2 b.7) has none in this review.
+    const whole = this.gate.changedFiles.filter((f) => files.includes(f) && !f.isBinary && listed.find((l) => l.path === f.path)!.hunks.length === 0);
     const left = COMMIT_SPLIT_LINES - hunkLines(listed);
     const start = this.gate.turnStartTree;
     const end = this.gate.reviewEndTree;

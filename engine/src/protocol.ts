@@ -1763,7 +1763,10 @@ export type CommitState = {
   otherChanges?: { tracked: number; untracked: number };
   /** Accepted files exist and the gate is not running / collecting / reverting. */
   canCommit: boolean;
-  /** Paths with state "accepted" in the current review (the default `commit.paths`). */
+  /**
+   * Paths with state "accepted" in the current review, then the files accepted in an earlier round of this engine that no
+   * commit took yet (sweep2 b.7, §7) — the default `commit.paths`.
+   */
   acceptedPaths: string[];
   /** `suggestCommitMessage()`: first line of the last user instruction + the accepted file list. */
   suggestedMessage: string;

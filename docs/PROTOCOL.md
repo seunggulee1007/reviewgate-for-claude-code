@@ -272,7 +272,7 @@ type ReviewState = {
     lastCommit: null | { sha: string; shortSha: string; message: string; branch: string | null; pushed: boolean;
                          pushError: string | null; files: string[]; at: string /* ISO-8601 */ };
     canCommit: boolean;                          // accepted files exist ∧ gate not running/collecting/reverting
-    acceptedPaths: string[];                     // files with state "accepted" (the default commit.paths)
+    acceptedPaths: string[];                     // files with state "accepted", then accepted ones of an ended round not committed yet (§7; the default commit.paths)
     suggestedMessage: string;                    // first line of the last user instruction (≤ 72 chars) + blank line + "Files:\n- a\n- b"
     identity: { name: string | null; email: string | null };   // git user.name / user.email (open_project, re-read on commit)
   };
@@ -563,6 +563,15 @@ what happened (`lastCommit`).
   remaining diffs — and a later `request_changes` follow-up, whose list is rebuilt from A — no longer include them. When
   nothing pending remains, `gate.phase` becomes `idle` and the gate opens. `gate.lastReviewSummary` still lists the files
   as accepted for the next `send`. `state.branches` and `state.workbenches` are refreshed (`isWorktreeDirty`, `ahead`).
+- **Accepted files outlive their round until committed** (sweep2 b.7). A round that ends with accepted files nobody
+  committed — "Accept all & Continue" (`send {acceptPending}`), a send once everything is decided, `finish_review` — puts
+  them into the next turn's A, so they leave `changedFiles`; they stay in `commit.acceptedPaths` (after the review's own
+  accepted files), keep `canCommit` on, are committed by default (`git add -A` of the path and a rename's old path) and are
+  not "other changes" (`commit_others`, `otherChanges.tracked`). `commit_hunks` / `commit_series` take them as their
+  `git diff HEAD`. One leaves that set when it is committed (by the app or outside it), when its worktree content is no
+  longer what was accepted (an edit by hand, a revert — it is an other change then), or when a later turn changes it (it
+  is in the review again, and its state there decides). Checked at every branches refresh and before `commit` /
+  `commit_others`. Engine memory only: after a restart they are other changes again.
 - `state.commit.lastCommit = {sha, shortSha (7), message (as committed), branch, pushed, pushError, files, at}`; the reply is
   `committed{sha, shortSha, pushed, branch}`.
 - Push (`commit{push:true}` or `push{}`): `git push`, or `git push -u origin <branch>` when the branch has no upstream.

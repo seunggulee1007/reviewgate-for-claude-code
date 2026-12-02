@@ -331,6 +331,8 @@ export class ReviewGate {
     // MARK: wave4c w4c-trust (§41.2)
     this.lastReject = null;
     this.rejectedBefore.clear();
+    this.carriedAccepted.clear(); // sweep2 b.7
+    this.carriedValid = [];
   }
 
   /** Per-turn signals (`changedOutside`, `ignoredTouched`, `filteredByPattern`, `restored`, `headMoved`, `stale`) are cleared when a turn starts. */
@@ -410,6 +412,7 @@ export class ReviewGate {
       this.revertedToAcceptedPaths = [];
     }
     if (this.turnStartTree !== null && this.turnEndTree !== null) this.trackRound(null);
+    if (this.stale === null) this.carryAccepted(); // sweep2 b.7: accepted, not committed — still the commit's default
     this.completeRound(true);
     this.carryBase =
       keepBase && this.stale === null && this.turnEndTree !== null
@@ -1098,6 +1101,7 @@ export class ReviewGate {
     if (!keep) {
       const snap = await cp.snapshotDetailed(this.ignorePatterns());
       tree = snap.tree;
+      this.carryAccepted(); // sweep2 b.7: the ending round's accepted files go into A — still the commit's default
       // MARK: wave3 check-engine — §37.8: kept until the turn is collected, for an `abortTurn` before it ran.
       this.freshUndo = { start: this.turnStartTree, end: this.turnEndTree, skipped: this.snapshotSkipped, ranges: this.rangeState(), baseMerge: this.baseMerge, ownCommits: this.ownCommits, replacedCommits: this.replacedCommits };
       this.ownCommits = []; // MARK: r1-git — §46: A holds what Claude committed before
@@ -2410,6 +2414,69 @@ export class ReviewGate {
     this.acceptedDuringTurn = r.acceptedDuringTurn;
     this.requestUndo = r.requestUndo;
     this.rangeCache = r.rangeCache;
+  }
+
+  // MARK: sweep2 b.7 — accepted files outlive their round until they are committed (§7)
+
+  /**
+   * Files accepted in a round that ended without committing them (a fresh A took them in: "Accept all & Continue", a plain
+   * send after everything was decided, `finish_review`): path → its rename's old path and the B that held the accepted
+   * content. They stay the commit's default (`acceptedPaths`, `commit.paths`) — not "other changes" — while the worktree
+   * still holds that content and it differs from HEAD (`checkCarried`); a later turn that changes one puts it in the review
+   * again, where its own state decides. Engine memory only (after a restart they are other changes).
+   */
+  private readonly carriedAccepted = new Map<string, { oldPath: string | null; tree: string }>();
+  /** The `carriedAccepted` paths `checkCarried` last found committable. */
+  private carriedValid: string[] = [];
+
+  /** The list's accepted (committable) files join `carriedAccepted` with the B that holds them. */
+  private carryAccepted(): void {
+    const tree = this.turnEndTree;
+    if (tree === null) return;
+    for (const f of this.changedFiles) {
+      if (f.state !== "accepted" || f.ignored === true || f.tooLarge === true) continue;
+      this.carriedAccepted.set(f.path, { oldPath: f.oldPath !== null && f.oldPath !== f.path ? f.oldPath : null, tree });
+      if (!this.carriedValid.includes(f.path)) this.carriedValid = [...this.carriedValid, f.path].sort();
+    }
+  }
+
+  /** Accepted files of ended rounds, still committable and not in the review now (`acceptedPaths` adds them). */
+  get carriedAcceptedPaths(): string[] {
+    const listed = new Set(this.changedFiles.flatMap((f) => (f.oldPath !== null && f.oldPath !== f.path ? [f.path, f.oldPath] : [f.path])));
+    return this.carriedValid.filter((p) => !listed.has(p));
+  }
+
+  /** `carriedAcceptedPaths` with a rename's old path, for staging and for telling them apart from "other changes". */
+  carriedEntries(): { path: string; oldPath: string | null }[] {
+    return this.carriedAcceptedPaths.map((path) => ({ path, oldPath: this.carriedAccepted.get(path)?.oldPath ?? null }));
+  }
+
+  /**
+   * Keeps the `carriedAccepted` files whose worktree content is still the accepted one and not HEAD's; the others (committed
+   * outside the app, edited by hand, reverted) leave. True when the committable set changed.
+   */
+  async checkCarried(): Promise<boolean> {
+    const cp = this.checkpoint;
+    const valid: string[] = [];
+    if (cp) {
+      for (const [path, e] of [...this.carriedAccepted]) {
+        const names = e.oldPath !== null ? [path, e.oldPath] : [path];
+        const onDisk = (await Promise.all(names.map((n) => cp.worktreeMatches(e.tree, n).catch(() => false)))).every(Boolean);
+        const atHead = onDisk && (await Promise.all(names.map(async (n) => (await cp.blobId(e.tree, n)) === (await cp.blobId("HEAD", n))))).every(Boolean);
+        if (onDisk && !atHead) valid.push(path);
+        else this.carriedAccepted.delete(path);
+      }
+    } else this.carriedAccepted.clear();
+    valid.sort();
+    const changed = valid.join("\0") !== this.carriedValid.join("\0");
+    this.carriedValid = valid;
+    return changed;
+  }
+
+  /** `paths` were committed: the carried ones leave `carriedAccepted` (A holds their content already). */
+  dropCarried(paths: readonly string[]): void {
+    for (const p of paths) this.carriedAccepted.delete(p);
+    this.carriedValid = this.carriedValid.filter((p) => this.carriedAccepted.has(p));
   }
 
   // MARK: wave4c w4c-trust — §41.2 trusted auto-accept, undoing a reject
