@@ -115,7 +115,7 @@ describe("§53 words", () => {
   ];
   it("the result", () => {
     expect(seriesDoneText(made, false)).toBe("커밋 2개를 만들었어요 (aaa1, bbb2)");
-    expect(seriesDoneText(made, true)).toContain("푸시함");
+    expect(seriesDoneText(made, true)).toContain("push함");
   });
   it("refusals in the user's words", () => {
     expect(splitRefusalText("commit_split_failed:the fork answered nothing")).toBe("Claude가 변경을 나누지 못했어요: the fork answered nothing");
