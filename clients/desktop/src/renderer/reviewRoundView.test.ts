@@ -180,6 +180,10 @@ describe("review round 2 on screen (wave2 desktop-flow)", () => {
     html = render(ChangedFiles);
     expect(html).toContain('data-testid="Changes header more"');
     for (const id of ["Accept all", "Reject all"]) expect(await moreItem(id)).toMatchObject({ disabled: true, title: "리뷰 대기 중인 파일이 없어요" });
+    // The sidebar's width: "커밋 (N)…" as on the Mac and in the terminal drawer; the tooltip says what it commits.
+    show([file("a.ts", { state: "accepted" }), file("b.ts")], {}, { commit: { lastCommit: null, canCommit: true, acceptedPaths: ["a.ts"], identity: { name: null, email: null } } } as Partial<ReviewState>);
+    html = render(ChangedFiles);
+    expect(html).toMatch(/<button[^>]*title="수락된 파일을 커밋해요 \(⌘⇧K\)"[^>]*data-testid="Commit accepted"[^>]*>커밋 \(1\)…<\/button>/);
   });
 
   it("a file's tool tag is Korean in the Korean UI, the tool's own name in its tooltip (sweep 3.9)", async () => {

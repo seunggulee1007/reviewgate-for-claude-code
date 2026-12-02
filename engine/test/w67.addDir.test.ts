@@ -1,6 +1,6 @@
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { addedDirOf, addedDirsInstruction, findAddedDir, MAX_ADDED_DIRS, resolveDirInput, validateAddDir, withAddedDir } from "../src/session/addedDirs.js";
 import { isOutsideRoot } from "../src/session/hooks.js";
 import { editScopeReason } from "../src/session/reviewScope.js";
@@ -9,6 +9,7 @@ import { ClaudeSession } from "../src/session/claude.js";
 import type { SessionEvent } from "../src/session/events.js";
 import { makeHarness, type Harness } from "./helpers/engine.js";
 import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
+import { WAIT_MS } from "./helpers/wait.js";
 
 /** docs/PROTOCOL.md §67.1 `/add-dir`: directories beyond the project a classic chat may work in. */
 
@@ -161,9 +162,13 @@ describe("§67.1 the session takes them", () => {
     expect(options?.additionalDirectories).toEqual([other]);
     expect((options?.systemPrompt as { append: string }).append).toContain(other);
     const pending = options!.canUseTool!("Write", { file_path: join(other, "x.ts"), content: "x" }, { signal: new AbortController().signal, toolUseID: "toolu_1" } as never);
-    const early = await Promise.race([pending, new Promise((r) => setTimeout(() => r("waiting"), 300))]);
-    expect(early).toBe("waiting");
-    const card = events.find((e): e is Extract<SessionEvent, { type: "permission_request" }> => e.type === "permission_request");
+    let settled = false;
+    void pending.then(() => (settled = true), () => (settled = true));
+    // The card comes after the edit's checks (git in the added directory): wait for it, not for a fixed while.
+    const isCard = (e: SessionEvent): e is Extract<SessionEvent, { type: "permission_request" }> => e.type === "permission_request";
+    await vi.waitFor(() => expect(events.some(isCard) || settled).toBe(true), { timeout: WAIT_MS, interval: 10 });
+    expect(settled).toBe(false); // it asks: the edit waits on the card
+    const card = events.find(isCard);
     expect(card?.reason).toMatchObject({ code: "added_directory", path: other });
     s.respondPermission(card!.requestId, false);
     await pending;

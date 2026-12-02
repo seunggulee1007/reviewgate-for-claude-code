@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { findBundle } from "../src/lsp/locate.js";
 import { makeHarness, type Harness } from "./helpers/engine.js";
 import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
+import { WAIT_MS } from "./helpers/wait.js";
 
 /** docs/PROTOCOL.md §73 through the engine: `source` / `fallback`, the setting, `state.nav.lsp`, `ready.languageServer`. */
 
@@ -30,7 +31,9 @@ function repo(): string {
 
 async function opened(settings = {}): Promise<{ h: Harness; dir: string }> {
   const dir = repo();
-  const h = makeHarness();
+  // A request may take as long as a failing test may (lsp.test.ts's ANSWER_TIMING): the 3 s budget includes the start,
+  // which a loaded machine overran — the answer was then the search's (`grep`), not the server's.
+  const h = makeHarness({ lspTiming: { definitionMs: WAIT_MS, referencesMs: WAIT_MS } });
   harnesses.push(h);
   await h.hello(settings);
   await h.open(dir);
