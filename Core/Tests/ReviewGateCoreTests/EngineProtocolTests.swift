@@ -261,7 +261,7 @@ import Testing
         #expect(initialCommit.identity == CommitIdentity(name: nil, email: nil) && !initialCommit.identity.isComplete)
         let reviewing = try #require(try NDJSON.decode(ReviewState.self, from: try fixture("state.reviewing.json")).commit)
         #expect(reviewing.canCommit && reviewing.acceptedPaths == ["new.txt"] && reviewing.identity.isComplete)
-        #expect(reviewing.suggestedMessage == "Change README\n\nFiles:\n- new.txt")
+        #expect(reviewing.suggestedMessage == "Add new.txt\n\nRequested:\n- Change README\n\nFiles:\n- new.txt")
 
         var obj = try #require(JSONSerialization.jsonObject(with: Data(try fixture("state.initial.json").utf8)) as? [String: Any])
         // An engine without M12 omits the key entirely.
