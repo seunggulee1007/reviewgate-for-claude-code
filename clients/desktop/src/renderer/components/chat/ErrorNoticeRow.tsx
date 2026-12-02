@@ -65,7 +65,7 @@ function ReviewFirstActions() {
 }
 
 /** §64 [이번 턴만 허용] (the row's and the terminal chip's): off with the reason between turns or once allowed. */
-export function ReviewFirstAllowTurnButton({ testId }: { testId: string }) {
+export function ReviewFirstAllowTurnButton({ testId, className = "small" }: { testId: string; className?: string }) {
   const blocker = useStore((s) => reviewFirstAllowTurnBlocker(s.state));
   const run = async (): Promise<void> => {
     const refusal = await allowReviewFirstTurn();
@@ -73,7 +73,7 @@ export function ReviewFirstAllowTurnButton({ testId }: { testId: string }) {
     useStore.setState((st) => ({ logs: [...st.logs, `[warn] review_first_allow_turn: ${refusal}`].slice(-500), lastError: refusal, errorBanner: { message: refusal, scope: "session", fatal: false } }));
   };
   return (
-    <button type="button" className="small" disabled={blocker !== null} onClick={() => void run()} title={blocker ?? allowTurnHelp()} data-testid={testId}>
+    <button type="button" className={className} disabled={blocker !== null} onClick={() => void run()} title={blocker ?? allowTurnHelp()} data-testid={testId}>
       {allowTurnTitle()}
     </button>
   );

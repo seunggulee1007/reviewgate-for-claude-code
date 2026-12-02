@@ -175,7 +175,9 @@ function StateControls(props: {
           )}
           <button
             type="button"
-            className="primary small"
+            // Sweep 2 b.2: while Claude works the diff is the one from before the turn — Accept still works (§34.2) but is
+            // not the primary action until the turn ends.
+            className={props.turnRunning ? "small" : "primary small"}
             disabled={props.acceptBlocked !== null}
             onClick={props.onAccept}
             // wave2 desktop-flow — §34.2: an accept while the turn runs holds only if the turn leaves the file alone.

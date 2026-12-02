@@ -235,7 +235,7 @@ describe("review round 2 on screen (wave2 desktop-flow)", () => {
     useStore.setState({ diffSince: "accepted" });
     show([a], { ...running, turnEndTree: null, reviewEndTree: "B1", ...g });
     html = render(DiffRound, { file: a });
-    expect(html).toContain("Claude가 작업 중이에요 — 이번 턴 전 기준 diff예요(읽기 전용)");
+    expect(html).toContain("Claude is working — this is the diff from before this turn"); // sweep 2 b.2: no "(read-only)"
     // r2-review-flow M32: a reject on this review is taken now (reverted when the turn ends) — no "wait" line
     expect(html).not.toContain('data-testid="Stale reject reason"');
     const plain = file("b.ts");

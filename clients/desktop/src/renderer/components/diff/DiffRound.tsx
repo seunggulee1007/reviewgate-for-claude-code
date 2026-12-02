@@ -50,7 +50,7 @@ export function DiffRound({ file }: { file: ChangedFileState }) {
         <div className="banner blue stale-banner" role="status" data-testid="Stale diff banner">
           <span className="round-pulse" aria-hidden="true" style={{ marginTop: 5 }} />
           <div className="stale-main">
-            <span className="bold">{t("Claude is working — this is the diff from before this turn (read-only)")}</span>
+            <span className="bold">{t("Claude is working — this is the diff from before this turn") /* sweep 2 b.2: not "read-only" — Accept still works */}</span>
             {rejectBlocked && <span className="stale-sub" data-testid="Stale reject reason">{rejectBlocked}</span>}
           </div>
         </div>

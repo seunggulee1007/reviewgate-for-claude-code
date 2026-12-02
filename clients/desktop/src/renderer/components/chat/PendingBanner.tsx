@@ -71,7 +71,8 @@ function ReviewFirstHoldRow({ whyOpen }: { whyOpen: boolean }) {
       ) : (
         <span className="grow" />
       )}
-      <ReviewFirstAllowTurnButton testId="Allow this turn from pending banner" />
+      {/* Sweep 2 b.2: a way past the rule, not the banner's main action — lighter than Accept / Continue */}
+      <ReviewFirstAllowTurnButton className="small plain pending-allow" testId="Allow this turn from pending banner" />
     </div>
   );
 }
