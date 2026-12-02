@@ -1,5 +1,7 @@
-# Throwaway (never merged): the real Windows in-app update end to end on windows-latest — a released installer, the app
-# busy (language server, terminal shell), its own [Install and Restart] against the real latest release.
+# Throwaway (never merged): the real Windows in-app update end to end on windows-latest — an installed ReviewGate busy
+# (language server, terminal shell), its own [Install and Restart] against the real latest release (0.5.40).
+# The fix's proof: this tree built as 0.5.39 (its updater fixed), installed for all users and for this user, must update
+# to the released 0.5.40 and come back; the released 0.5.39 for all users is the control (it does not).
 name: repro win update e2e
 on:
   push:
@@ -8,50 +10,67 @@ on:
 permissions:
   contents: read
 jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: this tree's installer, as 0.5.39
+        run: |
+          npm run build -w clients/desktop
+          cd clients/desktop
+          # shellcheck disable=SC2016
+          npx electron-builder --win nsis --x64 --publish never \
+            -c.win.signAndEditExecutable=true -c.extraMetadata.version=0.5.39 \
+            '-c.nsis.artifactName=ReviewGate-Setup-${version}.exe' -c.directories.output=release-fixed
+          mkdir -p "$RUNNER_TEMP/built"
+          cp release-fixed/ReviewGate-Setup-0.5.39.exe "$RUNNER_TEMP/built/fixed-0.5.39.exe"
+          ls -la "$RUNNER_TEMP/built"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: built-fixed
+          path: ${{ runner.temp }}/built
+
   e2e:
+    needs: build
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { old: "0.5.39", busy: "lsp,pty", env: korean }
-          - { old: "0.5.39", busy: "lsp,pty", env: allusers }
+          - { name: fixed-allusers, old: "built/fixed-0.5.39.exe", env: allusers }
+          - { name: fixed-currentuser, old: "built/fixed-0.5.39.exe", env: plain }
+          - { name: released-allusers, old: "setup/ReviewGate-Setup-0.5.39.exe", env: allusers }
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: built-fixed
+          path: ${{ runner.temp }}/built
       - name: released installer and handle.exe
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download "v${{ matrix.old }}" -R $env:GITHUB_REPOSITORY -p "ReviewGate-Setup-${{ matrix.old }}.exe" -D "$env:RUNNER_TEMP\setup"
+          gh release download "v0.5.39" -R $env:GITHUB_REPOSITORY -p "ReviewGate-Setup-0.5.39.exe" -D "$env:RUNNER_TEMP\setup"
           Invoke-WebRequest https://download.sysinternals.com/files/Handle.zip -OutFile "$env:RUNNER_TEMP\handle.zip"
           Expand-Archive "$env:RUNNER_TEMP\handle.zip" "$env:RUNNER_TEMP\handle"
+          Get-ChildItem "$env:RUNNER_TEMP\built", "$env:RUNNER_TEMP\setup" | ForEach-Object { "$($_.FullName) $($_.Length) $($_.VersionInfo.ProductVersion)" }
       - name: e2e
         shell: pwsh
         run: |
-          & .github/repro-e2e/e2e.ps1 -Old "$env:RUNNER_TEMP\setup\ReviewGate-Setup-${{ matrix.old }}.exe" -Out "$env:RUNNER_TEMP\out" -Handle "$env:RUNNER_TEMP\handle\handle64.exe" -Busy "${{ matrix.busy }}" -Env "${{ matrix.env }}"
+          & .github/repro-e2e/e2e.ps1 -Old "$env:RUNNER_TEMP\${{ matrix.old }}" -Out "$env:RUNNER_TEMP\out" -Handle "$env:RUNNER_TEMP\handle\handle64.exe" -Busy "lsp,pty" -Env "${{ matrix.env }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: e2e-${{ matrix.old }}-${{ matrix.env }}
-          path: ${{ runner.temp }}/out
-
-  diag-elevated:
-    runs-on: windows-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v5
-      - name: released installer
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release download "v0.5.39" -R $env:GITHUB_REPOSITORY -p "ReviewGate-Setup-0.5.39.exe" -D "$env:RUNNER_TEMP\setup"
-      - name: diag
-        shell: pwsh
-        run: '& .github/repro-e2e/diag-elevated.ps1 -Old "$env:RUNNER_TEMP\setup\ReviewGate-Setup-0.5.39.exe" -Out "$env:RUNNER_TEMP\out"'
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: diag-elevated
+          name: e2e-${{ matrix.name }}
           path: ${{ runner.temp }}/out
