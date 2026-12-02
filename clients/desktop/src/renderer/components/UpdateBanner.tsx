@@ -102,14 +102,15 @@ function UpdateText({ title, detail, children }: { title: string; detail: string
 }
 
 /** The banners for a status (props only — tested with react-dom/server). */
-export function UpdateBannerView({ status, actions }: { status: UpdateStatus; actions: UpdateActions }) {
+export function UpdateBannerView({ status, actions, also }: { status: UpdateStatus; actions: UpdateActions; also?: string | null }) {
   const { install, notice, release } = status;
   const reason = release && releaseReason(release);
   return (
     <>
       {notice && !(notice.kind === "failed" && install) && (
         <div className={`banner ${notice.kind === "updated" ? "green" : "orange"}`} role="status" data-testid="Update result">
-          <UpdateText title={noticeTitle(notice)} detail={noticeDetail(notice)} />
+          {/* Sweep 2 f.4: a plain "review restored" note rides on the launch's notice instead of a banner of its own */}
+          <UpdateText title={noticeTitle(notice)} detail={[noticeDetail(notice), notice.kind === "updated" ? also : null].filter(Boolean).join(" · ")} />
           <span className="update-actions">
             {notice.kind === "updated" && notice.hasNotes && (
               <button type="button" className="small" onClick={() => actions.notes(notice.version)} title={t("What changed in the version you now have")} data-testid="Installed update notes">
@@ -223,14 +224,14 @@ export function UpdateNotesDialog({ version, onClose, onOpenPage }: { version: s
   );
 }
 
-export function UpdateBanner() {
-  const status = useUpdateStatus();
+/** `status`: BannerStack's (it also decides whether the restored note rides along, `also`). */
+export function UpdateBanner({ status, also = null }: { status: UpdateStatus | null; also?: string | null }) {
   const [notesOf, setNotesOf] = useState<string | null>(null);
   if (!status) return null;
   const actions = updateActions(setNotesOf);
   return (
     <>
-      <UpdateBannerView status={status} actions={actions} />
+      <UpdateBannerView status={status} actions={actions} also={also} />
       {notesOf && <UpdateNotesDialog version={notesOf} onClose={() => setNotesOf(null)} onOpenPage={actions.openPage} />}
     </>
   );

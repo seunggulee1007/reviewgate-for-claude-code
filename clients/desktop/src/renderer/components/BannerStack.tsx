@@ -4,11 +4,11 @@
  * wave1 desktop-review: the §31–32 gate banners (GateBanners) and a restored banner that stays while the review is stale
  * or brought outside changes with it.
  * polish p-lifecycle (P5-sheets-49): a newer release, in every window (src/main/update.ts); §48 Windows: its install
- * (UpdateBanner.tsx).
+ * (UpdateBanner.tsx). Sweep 2 f.4: after an update restart a plain restored note rides on the "updated" notice (one banner).
  */
 import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n";
-import { UpdateBanner } from "./UpdateBanner";
+import { UpdateBanner, useUpdateStatus } from "./UpdateBanner";
 import { restoredNotice, staleLines } from "../reviewGate";
 import { useStore } from "../store";
 import { CommitBanner } from "./diff/CommitBanner";
@@ -21,7 +21,17 @@ import { WindowNotices } from "./WindowNotices"; // r2-review-flow M27: the CLI 
 
 const RESTORED_HIDE_MS = 8000;
 
-function RestoredBanner() {
+/**
+ * Sweep 2 f.4: the restored note is a plain one (not sticky: nothing came in meanwhile, the review is not old) — it can ride
+ * on another banner's line instead of a row of its own.
+ */
+function usePlainRestored(): boolean {
+  const restored = useStore((s) => s.state.gate.restored);
+  const { sticky } = restoredNotice(useStore((s) => s.state));
+  return restored && !sticky;
+}
+
+function RestoredBanner({ folded }: { folded: boolean }) {
   const restored = useStore((s) => s.state.gate.restored);
   // §31.5: changes made while the app was closed came back as outside changes, or the review is stale.
   const { external, stale, sticky } = restoredNotice(useStore((s) => s.state));
@@ -41,7 +51,7 @@ function RestoredBanner() {
     return () => clearTimeout(id);
   }, [restored, sticky]);
 
-  if (!restored || dismissed) return null;
+  if (!restored || dismissed || (folded && !sticky)) return null;
   const text = [t("Review restored from a previous session"), ...(external > 0 ? [t("{0} change(s) came in meanwhile", external)] : []), ...(stale ? [t("This review is old")] : [])].join(" · ");
   // r2-review-flow M29 (§31.5): the stale review's reasons on hover — the banner is where it is decided, never a dialog.
   const why = staleGate ? [text, ...staleLines(staleGate), "", t("Clean up empties the review list and leaves every file on disk as it is; Keep reviewing goes on with it — so does your next message.")].join("\n") : text;
@@ -72,9 +82,13 @@ function RestoredBanner() {
 
 export function BannerStack() {
   const changesTab = useStore((s) => s.tab !== "prs" && s.state.project !== null);
+  const update = useUpdateStatus();
+  const plainRestored = usePlainRestored();
+  // Sweep 2 f.4: after an update restart, "업데이트했어요" and "리뷰를 복원했어요" are one banner, not two.
+  const fold = changesTab && update?.notice?.kind === "updated" && plainRestored;
   return (
     <div className="banner-stack" data-testid="Banner stack">
-      <UpdateBanner />
+      <UpdateBanner status={update} also={fold ? t("Review restored") : null} />
       {/* MARK: wave4b w4b-bigturn — §39.1: a save failed / under 1 GB free (once) */}
       <StorageBanners />
       <ErrorBanner />
@@ -84,7 +98,7 @@ export function BannerStack() {
       <WindowNotices changesTab={changesTab} />
       <TabAttentionBar />
       {changesTab && <ExtensionsFallbackBanner />}
-      {changesTab && <RestoredBanner />}
+      {changesTab && <RestoredBanner folded={fold} />}
       {changesTab && <GateBanners />}
       {changesTab && <CommitBanner />}
     </div>

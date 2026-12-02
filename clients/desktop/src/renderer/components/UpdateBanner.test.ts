@@ -10,7 +10,7 @@ import type { UpdateStatus } from "../../shared/ipc";
 import type { UpdateActions } from "./UpdateBanner";
 import { received } from "../updateWords";
 
-let View: FunctionComponent<{ status: UpdateStatus; actions: UpdateActions }>;
+let View: FunctionComponent<{ status: UpdateStatus; actions: UpdateActions; also?: string | null }>;
 
 beforeAll(async () => {
   (globalThis as unknown as { document: unknown }).document = { documentElement: { dataset: {} }, hasFocus: () => true };
@@ -124,6 +124,11 @@ describe("the update banner (§48 Windows)", () => {
     expect(failed).toContain("The update to 0.6.0 did not install — ReviewGate 0.5.17 is still installed.");
     // One banner for that release: the notice's Try Again, not a second "is available".
     expect(testIds(failed)).toEqual(["Update result", "Retry update", "Open release page", "Dismiss update result"]);
+    // sweep 2 f.4: a plain "review restored" note rides on the updated notice — one banner, not two
+    const both = renderToStaticMarkup(createElement(View, { status: { ...base, notice: { kind: "updated", version: "0.6.0", from: "0.5.17", hasNotes: false } }, actions, also: "Review restored" }));
+    expect(both).toContain("Previously 0.5.17. · Review restored");
+    const failedToo = renderToStaticMarkup(createElement(View, { status: { ...base, release, notice: { kind: "failed", version: "0.6.0", why: "x" } }, actions, also: "Review restored" }));
+    expect(failedToo).not.toContain("Review restored");
   });
 
   it("in Korean", async () => {
