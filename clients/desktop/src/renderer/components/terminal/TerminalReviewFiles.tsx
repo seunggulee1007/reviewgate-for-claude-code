@@ -3,11 +3,13 @@
  * stepped aside — the review's files in a compact list on top, in the Changes list's order: each row the state mark, the
  * status letter, the folder dimmed and the name bold, +n −m; the file on screen marked, a click shows its diff. The header
  * says "변경 4개 · 대기 3개" ("변경 4개 · 모두 결정했어요"), folds the list away (remembered), and carries ‹ / › to the
- * previous / next file still waiting (Ctrl+[ / Ctrl+]) — off with the reason when no other file waits.
+ * previous / next file still waiting (Ctrl+[ / Ctrl+]) — off with the reason when no other file waits; once nothing waits,
+ * the sidebar's Commit… in their place (the same dialog, tooltip and reason, commitEntry.ts).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangedFileState } from "@reviewgate/engine";
 import { statusWord } from "../../a11yText";
+import { commitEntry } from "../../commitEntry";
 import { t } from "../../i18n";
 import { useNav } from "../../nav/navStore";
 import { displayOrder } from "../../reviewRound";
@@ -89,7 +91,7 @@ export function TerminalReviewFiles() {
           <span className="truncate">{summary}</span>
         </button>
         <span className="grow" />
-        {(pending > 0 || requested > 0) && <StepButtons />}
+        {pending > 0 || requested > 0 ? <StepButtons /> : <CommitButton />}
       </div>
       {!folded && (
         <ul className="drawer-files-list" ref={listRef} data-testid="Review drawer file list">
@@ -158,5 +160,25 @@ function StepButtons() {
         ›
       </button>
     </>
+  );
+}
+
+/** Sweep 2 m.4: nothing waits — the sidebar's Commit…, stepped aside with the list: the same dialog, tooltip and reason. */
+function CommitButton() {
+  const state = useStore((s) => s.state);
+  const openDialog = useStore((s) => s.openDialog);
+  const entry = commitEntry(state);
+  return (
+    <button
+      type="button"
+      className="small primary"
+      disabled={!entry.canOpen}
+      onClick={() => openDialog({ kind: "commit" })}
+      title={entry.help}
+      aria-label={t("Commit accepted")}
+      data-testid="Review drawer commit"
+    >
+      {entry.accepted > 0 ? t("Commit ({0})…", entry.accepted) : t("Commit…")}
+    </button>
   );
 }

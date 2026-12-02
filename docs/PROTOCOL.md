@@ -10027,7 +10027,9 @@ type ClientCapabilities = {
   (closing a project file or a past round shown there). Its header says "변경 4개 · 대기 3개" / "4 changed · 3 pending"
   ("변경 4개 · 모두 결정했어요" once nothing waits), folds the list (per user, `localStorage` `rg.terminalReviewFilesFolded`),
   and carries ‹ / › to the previous / next file still waiting, wrapping (Ctrl+[ / Ctrl+]) — off with "리뷰를 기다리는 다른
-  파일이 없어요" when no other file waits. Four rows and a half show before it scrolls (the current row kept in view).
+  파일이 없어요" when no other file waits. Once nothing waits (sweep 2 m.4) "커밋 (N)…" / "커밋…" takes their place — the
+  Changes list's Commit…, stepped aside with it: the same dialog, the same tooltip, off with the same reason
+  (`commitEntry.ts`). Four rows and a half show before it scrolls (the current row kept in view).
 - **The strip's hint** (as the Mac §57.5, `terminalStrip.ts` `showsReviewedHint`): "…변경은 왼쪽에 나와요" only in the first
   three terminal chats that reach it, or until its × (per user, `localStorage` `rg.terminalReviewedHintCount` /
   `rg.terminalReviewedHintDismissed`); then the terminal icon alone, the words in its tooltip.

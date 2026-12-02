@@ -66,11 +66,20 @@ describe("the terminal review drawer's files (sweep 2 m.2 / m.4)", () => {
     expect(html).toMatch(/class="drawer-file decided"[^>]*data-path="c.ts"/);
     expect(html).toContain('<span class="dir">src/</span><span class="name">b.ts</span>');
     expect(html).not.toMatch(/disabled=""[^>]*data-testid="Review drawer next pending"/);
+    expect(html).not.toContain("Review drawer commit");
   });
 
   it("‹ / › are off with the reason when no other file waits", async () => {
     show([file("src/a.ts"), file("c.ts", { state: "accepted" })], "src/a.ts");
     expect(await render()).toMatch(/disabled="" title="No other file is waiting for review"[^>]*data-testid="Review drawer next pending"/);
+  });
+
+  it("once nothing waits, the sidebar's Commit (N)… with its tooltip", async () => {
+    show([file("src/a.ts", { state: "accepted" }), file("c.ts", { state: "rejected" })], "src/a.ts", { acceptedPaths: ["src/a.ts"], canCommit: true });
+    const html = await render();
+    expect(html).toContain("2 changed · all decided");
+    expect(html).toMatch(/title="Commit the accepted files \(Ctrl\+Shift\+K\)"[^>]*data-testid="Review drawer commit">Commit \(1\)…/);
+    expect(html).not.toContain("Review drawer next pending");
   });
 
   it("nothing in the review: no list", async () => {
