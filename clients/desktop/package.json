@@ -13,6 +13,7 @@
     "e2e": "node scripts/build.mjs && electron . --e2e",
     "e2e:terminal": "node scripts/build.mjs && node scripts/e2e-terminal.mjs",
     "shots": "node scripts/shots/run.mjs",
+    "shots:flows": "node scripts/shots/run.mjs --flows",
     "dist:win": "node scripts/build.mjs && electron-builder --win nsis --x64",
     "dist:mac": "node scripts/build.mjs && electron-builder --mac dir",
     "test": "vitest run"

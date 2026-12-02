@@ -282,10 +282,11 @@ Windows 11 frame at 100 % (31 px title bar, 20 px menu bar, 8 px resize borders)
 | `run.mjs` | builds the renderer (vite, into `SHOTS_DIR`) and the harness (esbuild), prepares the quiet Electron, runs it, watches it from outside |
 | `main.ts` | the harness's Electron main: one hidden offscreen window per shot, the fake main process (answers from the scene), the steps, the capture, the checks, `report.json` |
 | `preload.ts` | the fake `window.rg`: typed `Required<RGBridge>` (a member added to `src/shared/ipc.ts` and missing here fails `tsc`); every call goes to the harness's main |
-| `guard.ts` | imported first by `main.ts`: every `child_process` entry point throws |
+| `guard.ts` | imported first by `main.ts`: every `child_process` entry point throws (flow mode: all but `git` and the fake `claude`) |
 | `baseState.ts` | the engine snapshot every scene starts from (no project) |
 | `layoutCheck.ts` | the in-page check (below) |
 | `scenes/*.json` | the scenes |
+| `flows.ts`, `flows/*.json` | flow mode (below): the real engine and a scripted Claude on a throwaway repository |
 
 **Scenes** are JSON: `settings` (over the app's `DEFAULTS`), `recent` (the recent-projects rows), `state` (merged over
 `baseState.ts`; arrays replace), `events` (engine events after the state: `transcript_restore`, …), `replies` (an
@@ -355,6 +356,59 @@ replies) is refused and listed as `note: no fixture for …`.
   nowhere; requests are answered from the scene. User data, logs, crash dumps and the session's storage are under
   `SHOTS_DIR` (each shot an in-memory partition); the keychain is Chromium's mock one (no prompt). Fixture paths use
   `C:\Users\dev`, `acme`, `example.com`; the `HOME` check fails a shot that shows the real home folder.
+
+### Flow mode (`npm run shots:flows`)
+
+The same quiet windows, but behind them the **real engine** (`engine/src`, in the harness's main as the app's main has
+it) on a throwaway git repository, so a flow's steps change state for real and the flow shoots the steps it names: send →
+Claude edits files → review → accept / reject → Request changes → a second turn → commit → push to a local bare remote →
+a teammate's commit → a refused pull → … — what fixture scenes (whose replies never move the state) cannot show.
+
+```sh
+cd clients/desktop
+npm run shots:flows                                              # every flow, 1000×637 and 900×560, ko and en, dark
+SHOTS_DIR=/tmp/acme-flows SHOTS_SCENES=d-refusals SHOTS_SIZES=1000x637 SHOTS_LOCALES=ko npm run shots:flows
+```
+
+| Env | |
+|---|---|
+| `SHOTS_SCENES` | comma-separated flow names (default: all of `scripts/shots/flows/*.json`) |
+| `SHOTS_SIZES` / `SHOTS_LOCALES` | only these variants (`1000x637`, `900x560` / `ko`, `en`) |
+| `SHOTS_FIXTURES` | where the fixture repositories go (default `$TMPDIR/rg-flows`; one folder per flow and variant, rebuilt each run) |
+
+PNGs are `shots/<flow>--<nn>-<step>--<size>-<theme>-<lang>.png`; `report.json` adds per variant a log (`send:` what
+reached Claude, `steer:`, `probe …:` values, an edit that did not apply) and `refused` (programs the guard refused);
+`engine.log` is the engines' log.
+
+- **Claude** is `ScriptedClaude` (`scripts/shots/flows.ts`): the engine tests' `FakeClaudeSession` playing the flow's
+  `claude.turns` — each user message takes the first unused turn whose `when` (a regex) matches it, else the first
+  unused one without `when`. A turn's acts: `{"say": …}` (text), `{"edit": "<path>", "replace": [[from, to]] |
+  "append": … | "content": …}` (an Edit / Write call, written to disk as it runs), `{"bash": "<cmd>", "output": …}`,
+  `{"hold": "<cmd>"}` (a call that runs until Stop interrupts it or a `{"claude": "release"}` step ends it),
+  `{"ask": {"tool", "input"}}` (a permission request answered in the app), `{"wait": ms}`; `claude.steer` is what it
+  does with a message sent into the turn. The engine checks run.mjs's fake `claude` (it answers `--version` only).
+- **Fixture**: `fixture.files` committed on `main`; `remote: true` adds a local bare `origin` (pushed) and a teammate's
+  clone of it; `second` a second repository (`$repo2`); `untracked` files left uncommitted. `$repo`, `$repo2`, `$origin`
+  in any string of the flow are those folders.
+- **Steps**: the page steps above, and `{"shot": "<name>"}`, `{"until": "<JS over the engine state s>"}`,
+  `{"claude": "release"}`, `{"disk": {"path", "append" | "content"}}` (a hand edit), `{"git": [args]}`,
+  `{"upstream": {"files", "message"}}` (the teammate commits and pushes), `{"restart": true, "bridge": {…}}` (window
+  and engine closed and opened again on the same data folder: an app restart), `{"bridge": {…}}`,
+  `{"updateStatus": {…}}` (the update status main would push), `{"probe": "<JS>", "label": …}` (its value into the log).
+  A click on a control under an open modal dialog is reported and not played (a user's click could not reach it).
+- **Safety**: run.mjs gives the harness a `HOME`, a git global config (`Dev <dev@example.com>`), a Claude Code config dir
+  and a ReviewGate data dir of its own under `SHOTS_DIR`, so nothing it runs reads or writes `~/.claude`, `~/.reviewgate`
+  or `~/.gitconfig`; in flow mode `guard.ts` lets exactly `git` and that fake `claude` start (never a shell); the engine's
+  platform never runs the login shell. The `HOME` check still looks for the real home folder.
+
+The flows (`scripts/shots/flows/`): `a-first-turn` (send, Claude at work, the review, accept two / reject one, commit and
+push, the branch menu), `b-second-turn` (a second message over a half-reviewed first, an accepted file changed again,
+Request changes with typed text, Accept all & Continue, a commit not pushed), `c-queue-stop` (Send now into the turn, a
+queued message, Stop mid-tool, the queue after it, continue), `d-refusals` (Reject of a file edited by hand since, a
+pull refused over uncommitted changes, a push the remote rejects, pull / rebase over a diverged branch),
+`e-chats-projects` (a second chat over the first's review, a closed tab reopened from Chat History, a second project and
+back), `f-restart-update` (a restart after an update with the review restored, an update waiting while Claude works, a
+restart mid-turn with the failed-update notice, continue).
 
 ## Updating (PROTOCOL §48 "Windows")
 

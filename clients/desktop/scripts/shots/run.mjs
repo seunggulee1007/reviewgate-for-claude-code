@@ -17,7 +17,7 @@ import { build } from "esbuild";
 import { build as viteBuild } from "vite";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
@@ -98,6 +98,35 @@ const args = [
   `--scenes=${join(here, "scenes")}`,
   `--preload=${join(harnessDir, "preload.cjs")}`,
 ];
+
+// Flow mode (SHOTS_FLOWS=1, scripts/shots/flows.ts): the real engine on throwaway repositories. The harness gets a home,
+// a git global config, a Claude Code config dir and a ReviewGate data dir of its own under SHOTS_DIR — nothing it runs can
+// read or write the user's ~/.claude, ~/.reviewgate or ~/.gitconfig — and a fake `claude` that only answers --version.
+if (process.env.SHOTS_FLOWS === "1" || process.argv.includes("--flows")) {
+  const fakeVersion = /VERIFIED_CLI_RANGE[^=]*=\s*\{\s*min:\s*"[^"]+",\s*max:\s*"([^"]+)"/.exec(readFileSync(resolve(repo, "engine/src/session/cliVersion.ts"), "utf8"))?.[1] ?? "2.1.318";
+  const home = join(shotsDir, "home");
+  rmSync(home, { recursive: true, force: true });
+  mkdirSync(join(home, ".claude"), { recursive: true });
+  writeFileSync(join(home, ".gitconfig"), "[user]\n\tname = Dev\n\temail = dev@example.com\n[init]\n\tdefaultBranch = main\n[advice]\n\tdetachedHead = false\n");
+  const fake = join(shotsDir, "fakebin", "claude");
+  mkdirSync(dirname(fake), { recursive: true });
+  writeFileSync(fake, `#!/bin/sh\nif [ "$1" = "--version" ]; then echo "${fakeVersion} (Claude Code)"; exit 0; fi\nexit 1\n`, { mode: 0o755 });
+  rmSync(join(shotsDir, "engine.log"), { force: true });
+  Object.assign(env, {
+    SHOTS_FLOWS: "1",
+    SHOTS_FAKE_CLAUDE: fake,
+    SHOTS_FAKE_CLAUDE_VERSION: fakeVersion,
+    SHOTS_REAL_HOME: homedir(),
+    HOME: home,
+    GIT_CONFIG_GLOBAL: join(home, ".gitconfig"),
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_TERMINAL_PROMPT: "0",
+    CLAUDE_CONFIG_DIR: join(home, ".claude"),
+    REVIEWGATE_DATA_DIR: join(shotsDir, "data"),
+    SHOTS_FIXTURES: process.env.SHOTS_FIXTURES || join(tmpdir(), "rg-flows"),
+  });
+  args.push(`--flows=${join(here, "flows")}`);
+}
 const child = spawn(bin, args, { env, stdio: ["ignore", "inherit", "pipe"] });
 const quiet = /^\[\d+:\d+\/[\d.]+:(?:WARNING|INFO|VERBOSE)|^\s*$/;
 child.stderr.on("data", (b) => {
