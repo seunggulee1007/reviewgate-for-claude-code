@@ -61,9 +61,9 @@ struct TerminalReviewFiles: View {
         .frame(height: 26)
     }
 
-    /// "파일 4개 · 대기 3개" / "파일 4개 · 모두 결정했어요".
+    /// "변경 4개 · 대기 3개" / "변경 4개 · 모두 결정했어요" ("4 changed", never "1 files").
     private func summary(count: Int, pending: Int) -> String {
-        pending > 0 ? String(localized: "\(count) files · \(pending) pending") : String(localized: "\(count) files · all decided")
+        pending > 0 ? String(localized: "\(count) changed · \(pending) pending") : String(localized: "\(count) changed · all decided")
     }
 
     /// ‹ / ›: the previous / next file waiting for a verdict, wrapping around (Review › Previous / Next Pending File).

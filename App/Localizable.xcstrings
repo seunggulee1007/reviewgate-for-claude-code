@@ -595,6 +595,22 @@
         }
       }
     },
+    "%lld changed · all decided": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld changed · all decided"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "변경 %lld개 · 모두 결정했어요"
+          }
+        }
+      }
+    },
     "%lld definitions of %@": {
       "localizations": {
         "en": {
@@ -1051,38 +1067,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "복사될 파일 %lld개"
-          }
-        }
-      }
-    },
-    "%lld files · %lld pending": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld files · %lld pending"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "파일 %1$lld개 · 대기 %2$lld개"
-          }
-        }
-      }
-    },
-    "%lld files · all decided": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld files · all decided"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "파일 %lld개 · 모두 결정했어요"
           }
         }
       }

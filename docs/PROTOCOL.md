@@ -9491,7 +9491,7 @@ chat's id);
     side by side once the sidebar made room) the panel starts with the review's files in a compact list, in the sidebar's
     order: each row the state mark (orange dot pending, ✓ accepted, ↶ rejected), the status letter, the folder dimmed and
     the name bold (cut in the middle), +n −m; the file on screen is marked, a click shows its diff. Its header line says
-    "파일 4개 · 대기 3개" ("파일 4개 · 모두 결정했어요" once nothing waits) and folds the list away (remembered,
+    "변경 4개 · 대기 3개" ("변경 4개 · 모두 결정했어요" once nothing waits) and folds the list away (remembered,
     `terminalReviewFilesFolded`); ‹ / › go to the previous / next file still waiting, wrapping (Review › Previous / Next
     Pending File, ⌘[ / ⌘]) — off with "리뷰를 기다리는 다른 파일이 없어요" when no other file waits. Once nothing waits
     (sweep 2 m.4) "커밋 (N)…" / "커밋…" takes their place — the sidebar's button, stepped aside with the list: the same sheet,
