@@ -20,6 +20,8 @@ export const sinceAcceptedHelp = (): string =>
 
 /** The range selector's label for the whole review of a file reviewed since its accept: "라운드 전체" (else null: the usual label). */
 export const wholeRoundLabel = (f: BaseFile, since: DiffSince): string | null => (since === "review" && f.acceptedBase ? t("Whole round") : null);
+/** Sweep 2 b.3: the whole-review tab's name as the range row shows it for `f` — hints name the tab the user sees. */
+export const wholeTabLabel = (f: BaseFile): string => wholeRoundLabel(f, "review") ?? t("Whole review");
 
 /**
  * The view `since` shows hunk ids `reject_hunks` takes, with the base tree to name: the whole review (`baseTree` of the diff,

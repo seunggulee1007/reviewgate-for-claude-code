@@ -8,7 +8,7 @@ import { t } from "../../i18n";
 import { isDiffCollapsed } from "../../friction";
 import { availableRanges, diffTreeOf, isTurnActive, rangeLabel, rejectBlockedReason } from "../../reviewRound";
 import { pendingFiles, useStore, type ReviewDiff, type Store } from "../../store";
-import { wholeRoundLabel } from "../../sinceAccepted"; // accept-baseline (§66): "수락 이후 / 라운드 전체"
+import { wholeRoundLabel, wholeTabLabel } from "../../sinceAccepted"; // accept-baseline (§66): "수락 이후 / 라운드 전체"
 import "../reviewRound.css";
 
 /**
@@ -72,7 +72,7 @@ export function DiffRound({ file }: { file: ChangedFileState }) {
           )}
           {/* A range's lines and parts are not the whole review's: those side questions wait for 전체 (said, not hidden). */}
           {since !== "review" && (
-            <span className="caption faint" data-testid="Range ask hint">{t("Line side questions are in the “Whole review” view")}</span>
+            <span className="caption faint" data-testid="Range ask hint">{t("Line side questions are in the “{0}” view", wholeTabLabel(file))}</span>
           )}
         </div>
       )}

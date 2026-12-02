@@ -12,7 +12,7 @@ import { useStore, type ReviewDiff } from "../../store";
 import { ConfirmDialog } from "../dialogs/ConfirmDialog";
 // MARK: wave2 desktop-flow — §34.1 hunk ids are the whole review's; §34.2 reject waits for the turn's end
 import { diffTreeOf, hunkRejectBlockedReason } from "../../reviewRound";
-import { hunkRejectBase, hunkStatus } from "../../sinceAccepted"; // accept-baseline — §66: parts since the accept
+import { hunkRejectBase, hunkStatus, wholeTabLabel } from "../../sinceAccepted"; // accept-baseline — §66: parts since the accept
 
 export type HunkReject = {
   /** Per-hunk header controls (undefined when the file cannot be reverted in parts). */
@@ -65,7 +65,7 @@ export function useHunkReject(file: ChangedFileState | null, diff: ReviewDiff | 
   // §66: but the since-accepted view of a file with an `acceptedBase` (they go back to the accepted content).
   const otherRange = file !== null && hunkRejectBase(file, diff?.since, diff?.baseTree) === null;
   const sinceAccepted = file !== null && diff?.since === "accepted" && !otherRange;
-  const reason = file && pending ? (unsupportedReason(file, diff) ?? (otherRange ? t("Parts can be reverted in the “Whole review” view") : null)) : null;
+  const reason = file && pending ? (unsupportedReason(file, diff) ?? (otherRange ? t("Parts can be reverted in the “{0}” view", wholeTabLabel(file)) : null)) : null;
   const enabled = file !== null && pending && reason === null && hunks.length > 0 && diff !== null;
   const locked = blocked !== null;
   const disabled = locked || busy;
