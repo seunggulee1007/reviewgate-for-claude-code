@@ -196,6 +196,11 @@ private struct TerminalStatusStrip: View {
                     String(localized: "ReviewGate takes a snapshot when you send a prompt and shows the turn's changes once Claude stops"))
         }
         if info?.hooksSeen == true {
+            // Sweep2 a.8 / m.3: "changes show on the left" only while something waits there.
+            if store.pendingFiles.isEmpty {
+                return (String(localized: "Reviewed by ReviewGate — nothing waits for review"), "checkmark.shield", .secondary,
+                        String(localized: "Claude Code reports each prompt and edit to ReviewGate; its next changes show on the left for review"))
+            }
             return (Self.reviewedText, "checkmark.shield", .secondary,
                     String(localized: "Claude Code reports each prompt and edit to ReviewGate; accept or reject the changes as in a chat"))
         }

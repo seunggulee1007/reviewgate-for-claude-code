@@ -187,7 +187,9 @@ struct ChangedFilesList: View {
                 if let primary = store.continuePrimary {
                     let blocker = store.continuePrimaryBlocker
                     Button(ContinueText.title(primary)) { AcceptAllAction.runPrimary(store: store, model: model) }
-                        .buttonStyle(.borderedProminent)
+                        // Sweep2 a.8: "Continue" once everything is decided is optional — not the primary action (the
+                        // decisions go with the next message anyway); the caption under it says so.
+                        .modifier(ProminentUnless(plain: primary == .continueOnly))
                         .controlSize(.small)
                         .disabled(blocker != nil)
                         .help(blocker ?? AcceptAllAction.primaryHelp(store: store))
@@ -617,5 +619,14 @@ struct ChangedFilesList: View {
         case .renamed: .blue
         case .other: .secondary
         }
+    }
+}
+
+/// Sweep2 a.8: the review's primary button is prominent, except an optional one (Continue once everything is decided).
+private struct ProminentUnless: ViewModifier {
+    let plain: Bool
+
+    func body(content: Content) -> some View {
+        if plain { content.buttonStyle(.bordered) } else { content.buttonStyle(.borderedProminent) }
     }
 }

@@ -5777,6 +5777,22 @@
         }
       }
     },
+    "Claude Code reports each prompt and edit to ReviewGate; its next changes show on the left for review": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code reports each prompt and edit to ReviewGate; its next changes show on the left for review"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code가 프롬프트와 수정을 하나씩 ReviewGate에 알려요. 다음 변경은 왼쪽에 나와서 리뷰할 수 있어요"
+          }
+        }
+      }
+    },
     "Clone %@…": {
       "localizations": {
         "en": {
@@ -6737,6 +6753,38 @@
         }
       }
     },
+    "Optional: Claude goes on now and hears your decisions (accepted %lld, rejected %lld) — without it they go with your next message (⌘⇧↩)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optional: Claude goes on now and hears your decisions (accepted %lld, rejected %lld) — without it they go with your next message (⌘⇧↩)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택 사항: Claude가 지금 이어서 하고 내 결정(수락 %lld개, 거절 %lld개)을 알게 돼요 — 누르지 않아도 다음 메시지와 함께 가요 (⌘⇧↩)"
+          }
+        }
+      }
+    },
+    "Optional: types “Continue.” into Claude Code with Return, with your decisions (accepted %lld, rejected %lld) — without it they go with your next prompt (⌘⇧↩)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optional: types “Continue.” into Claude Code with Return, with your decisions (accepted %lld, rejected %lld) — without it they go with your next prompt (⌘⇧↩)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택 사항: Claude Code에 “Continue.”를 입력하고 Return을 눌러요. 내 결정(수락 %lld개, 거절 %lld개)도 함께 가요 — 누르지 않아도 다음 프롬프트와 함께 가요 (⌘⇧↩)"
+          }
+        }
+      }
+    },
     "Output style": {
       "localizations": {
         "en": {
@@ -6909,6 +6957,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "저장소"
+          }
+        }
+      }
+    },
+    "Reviewed by ReviewGate — nothing waits for review": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reviewed by ReviewGate — nothing waits for review"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ReviewGate가 리뷰해요 — 지금 리뷰할 변경은 없어요"
           }
         }
       }
