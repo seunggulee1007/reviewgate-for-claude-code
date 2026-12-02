@@ -8833,6 +8833,22 @@
         }
       }
     },
+    "You stopped Claude while this ran": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You stopped Claude while this ran"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 호출이 실행되는 동안 Claude를 멈췄어요"
+          }
+        }
+      }
+    },
     "Your earlier searches show here": {
       "localizations": {
         "en": {
