@@ -9462,9 +9462,12 @@ chat's id);
     list, over the terminal's left side — from under the chat tab strip (its + and ⋯ stay visible and clickable) and the
     rows over the terminal (the status strip, the change-request strip, a permission card: the question being asked and its
     buttons are never under the drawer; the drawer's top follows them as they come and go) to the bottom — with a shadow on its right edge: 45 % of the area, at least 360 pt, leaving at least 120 pt of the terminal
-    visible on its right (a tinier window: the floor wins). The terminal keeps its whole width under it — opening and closing
-    the drawer resizes nothing and the TUI never reflows. At the laptop's 1000 × 637 (676 pt beside the sidebar) that is
-    the drawer (360 pt) over an 84-column terminal; at 1440 × 900 side by side, file list | diff | terminal (the terminal
+    visible on its right (a tinier window: the floor wins). The terminal moves right of the open drawer
+    (`PaneSplit.terminalDrawerInset`, sweep 2 m.1 — it kept its whole width under the drawer before, and Claude's lines
+    were cut mid-word at the drawer's edge): the TUI reflows to the columns beside it, one resize (one SIGWINCH) as the
+    drawer opens and one as it closes; only where less than 120 pt would be left of it (a tiny window) the drawer lies
+    over the terminal instead. At the laptop's 1000 × 637 (676 pt beside the sidebar) that is
+    the drawer (360 pt) beside a 39-column terminal; at 1440 × 900 side by side, file list | diff | terminal (the terminal
     tour measures all three and where the panel is). Crossing the threshold while the window, the sidebar or the shell panel
     changes switches the layout with one resize of the terminal (to or from the full width).
   - *The file list steps aside* (View › "리뷰하는 동안 사이드바 숨기기" — `terminalReviewHidesSidebar`,
@@ -9472,12 +9475,11 @@ chat's id);
     would be a drawer, the sidebar hides, in one step without an animation (each frame of one would resize the terminal):
     where the area then holds both the panel sits beside the terminal — 1280 × 800: 956 → 1257 pt, side by side, the
     terminal 86 columns — else the drawer is 45 % of the wider area — 1000 × 637: 676 → 977 pt, a 440 pt drawer (was 360)
-    over a 122-column terminal with 537 pt of it visible (was 316). Side by side needs a 1023 pt window without the file
+    beside a 537 pt (67-column) terminal (was 316 pt). Side by side needs a 1023 pt window without the file
     list, 1324 pt with it (a 301 pt sidebar). The file list comes back when the panel closes, the chat on screen is not a
     terminal chat, the switch goes off, or the window widens until both fit beside it (1440 × 900); the toolbar's sidebar
-    button brings it back for the rest of that review. So with the switch on the terminal resizes once when the drawer opens
-    and once when it closes (one SIGWINCH each, the tour checks); off, the drawer keeps the old rule (nothing under it
-    resizes). The agent panel's own hiding of the sidebar (narrow windows) is left to it.
+    button brings it back for the rest of that review. Either way the terminal resizes once when the drawer opens and once
+    when it closes (one SIGWINCH each, the tour checks). The agent panel's own hiding of the sidebar (narrow windows) is left to it.
   - *The drawer and the keyboard.* It opens and closes as the panel does (the edge tab, ⌘⇧D, by itself on each new review,
     closed when the review empties). Opened by the user (the edge tab, ⌘⇧D) it takes the keyboard at once: ↓ / ↑ the next /
     previous change (Review › Next / Previous Change), ⌘↩ accepts the file on screen and goes on to the next pending one (as
@@ -9485,6 +9487,17 @@ chat's id);
     keyboard (Esc there stays the TUI's); a click in it gives it the keyboard. Closing the drawer that holds the keyboard (Esc,
     ⌘⇧D, the last file accepted) gives it back to the terminal, and so does the window widening into side by side under it.
     VoiceOver: "터미널 위 리뷰 패널", with the hint "↑ / ↓로 변경을 오가고, ⌘↩로 파일을 수락하고, Esc나 ⌘⇧D로 닫아요".
+  - *The files in the panel* (`TerminalReviewFiles`, sweep 2 m.2). While the file list is stepped aside (the drawer, or
+    side by side once the sidebar made room) the panel starts with the review's files in a compact list, in the sidebar's
+    order: each row the state mark (orange dot pending, ✓ accepted, ↶ rejected), the status letter, the folder dimmed and
+    the name bold (cut in the middle), +n −m; the file on screen is marked, a click shows its diff. Its header line says
+    "변경 4개 · 대기 3개" ("변경 4개 · 모두 결정했어요" once nothing waits) and folds the list away (remembered,
+    `terminalReviewFilesFolded`); ‹ / › go to the previous / next file still waiting, wrapping (Review › Previous / Next
+    Pending File, ⌘[ / ⌘]) — off with "리뷰를 기다리는 다른 파일이 없어요" when no other file waits. Once nothing waits
+    (sweep 2 m.4) "커밋 (N)…" / "커밋…" takes their place — the sidebar's button, stepped aside with the list: the same sheet,
+    the same tooltip, off with the same reason (`commitSheetBlocker`). Four rows show, half a
+    fifth when there are more (the list scrolls, the current row kept in view). With the file list beside the panel there
+    is no second list.
   - *The header in the panel.* Under 480 pt (the drawer, a narrow side-by-side panel; a laptop window's diff pane beside a
     chat too) the diff header is one line: the file's status and path (cut in the middle), +n −m, "⋯", Reject — with its
     word from 380 pt (a 440 pt drawer: "↶ 거절" beside "✓ 수락", sweep 3.5), an icon below that (its word in the tooltip

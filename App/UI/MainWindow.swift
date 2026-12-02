@@ -524,9 +524,9 @@ struct MainWindow: View {
     /// file list, so a file picked there is one step from its diff — while there is something to review. The terminal
     /// never goes below 80 columns: where 80 columns and the panel's floor fit side by side the panel is the split's leading
     /// pane; in a narrower window it is a drawer over the terminal's left side, under the chat tabs (their + and ⋯ stay
-    /// reachable), and the terminal keeps its whole width (no resize, no reflow) while the drawer opens and closes. Either
-    /// way the terminal is the split's trailing pane — one view, so the TUI keeps the keyboard; only its size (and the PTY's
-    /// winsize) changes, and only side by side.
+    /// reachable), and the terminal moves right of it (`terminalDrawerInset`: the TUI reflows to the columns left, so no line
+    /// of Claude's is cut under the drawer). Either way the terminal is the split's trailing pane — one view, so the TUI
+    /// keeps the keyboard; only its size (and the PTY's winsize) changes.
     private var terminalSplit: some View {
         let minTerminal = Double(TerminalHost.width(columns: Self.terminalColumns))
         let overlay = terminalLayout == .overlay
@@ -542,7 +542,7 @@ struct MainWindow: View {
                                                                  reviewFloor: Self.reviewFloorWidth))
                           }) {
                     if !overlay {
-                        reviewPane
+                        terminalReviewPanel
                             .accessibilityElement(children: .contain)
                             .accessibilityLabel(Text("Review panel"))
                             #if DEBUG
@@ -567,6 +567,18 @@ struct MainWindow: View {
         .onChange(of: diffCollapsed, initial: true) { _, collapsed in model.reviewPanelOpen = !collapsed }
     }
 
+    /// §57.5 (sweep 2 m.2): a terminal chat's review panel — the review's files in a compact list on top while the file
+    /// list is stepped aside (`TerminalReviewFiles`: what waits and what is next stay in sight), then the pane.
+    private var terminalReviewPanel: some View {
+        VStack(spacing: 0) {
+            if columnVisibility == .detailOnly, !store.changedFiles.isEmpty, tab != .history, store.historySelection == nil {
+                TerminalReviewFiles()
+                Divider()
+            }
+            reviewPane
+        }
+    }
+
     /// §57.5: side by side or a drawer, for the area's width now.
     private var terminalLayout: TerminalReviewLayout {
         PaneSplit.terminalReviewLayout(total: Double(terminalAreaWidth), minTerminal: Double(TerminalHost.width(columns: Self.terminalColumns)),
@@ -578,7 +590,7 @@ struct MainWindow: View {
     /// ⌘⇧D) it takes the keyboard — ↑ / ↓ the next / previous change, ⌘↩ accept, Esc closes it and the terminal has the
     /// keyboard again; opened by itself for a new review it leaves the keyboard in the terminal (Esc there stays the TUI's).
     private var reviewDrawer: some View {
-        reviewPane
+        terminalReviewPanel
             .frame(width: CGFloat(PaneSplit.reviewDrawerWidth(total: Double(terminalAreaWidth), reviewFloor: Self.reviewFloorWidth)))
             .frame(maxHeight: .infinity)
             .background(Color(nsColor: .windowBackgroundColor))
@@ -609,7 +621,13 @@ struct MainWindow: View {
     /// The terminal's width when the review panel fits beside it (it never goes below), and the panel's floor — where the
     /// diff header's icon-only controls still show Accept (~350 pt with Reject, the editor menu…).
     private static let terminalColumns = 80
-    private static let reviewFloorWidth: Double = 360
+    static let reviewFloorWidth: Double = 360
+
+    /// §57.5 (sweep 2 m.1): how far the terminal moves right for the open drawer, in an area `total` points wide
+    /// (`PaneSplit.terminalDrawerInset`).
+    static func terminalDrawerInset(total: CGFloat, layout: TerminalReviewLayout, open: Bool) -> CGFloat {
+        CGFloat(PaneSplit.terminalDrawerInset(total: Double(total), layout: layout, open: open, reviewFloor: reviewFloorWidth))
+    }
 
     // MARK: Diff pane collapse (M16)
 

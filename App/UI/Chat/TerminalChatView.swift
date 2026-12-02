@@ -52,9 +52,15 @@ struct TerminalChatView: View {
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { model.terminalRowsHeight = $0 }
                 .onDisappear { model.terminalRowsHeight = 0 }
-                TerminalContainer(host: host)
-                    .overlay { TerminalEndedOverlay(chatId: id, host: host) }
-                    .accessibilityIdentifier("Terminal chat terminal")
+                // §57.5 (sweep 2 m.1): the open drawer lies over the terminal's left side — the terminal moves right of it
+                // and the TUI reflows to the columns left, so Claude's lines are never cut under the drawer.
+                GeometryReader { geo in
+                    TerminalContainer(host: host)
+                        .overlay { TerminalEndedOverlay(chatId: id, host: host) }
+                        .accessibilityIdentifier("Terminal chat terminal")
+                        .padding(.leading, MainWindow.terminalDrawerInset(total: geo.size.width, layout: model.terminalReviewLayout,
+                                                                          open: model.reviewPanelOpen))
+                }
             }
         } else if let id = live, let error = hub.specErrors[id] {
             TerminalStartProblem(chatId: id, message: error)
