@@ -153,7 +153,9 @@ export function ChangedFiles() {
         {primary && (
           <button
             type="button"
-            className="small primary"
+            // Sweep2 a.8: "Continue" once everything is decided is optional — not the primary action (the decisions go with
+            // the next message anyway); the caption under it says so.
+            className={primary.kind === "continue" ? "small" : "small primary"}
             style={{ flex: "1 0 auto" }}
             disabled={continueBlocked !== null}
             onClick={runContinuePrimary}

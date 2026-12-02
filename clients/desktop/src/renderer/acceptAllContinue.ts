@@ -107,11 +107,14 @@ export type ContinuePrimary =
   | { kind: "continue" }
   | { kind: "requestChanges"; notes: number };
 
-/** §58.1: what "Continue" tells Claude — "Tells Claude: 1 accepted · 2 rejected" (null: nothing to say). */
+/**
+ * §58.1: what "Continue" tells Claude (null: nothing to say). Sweep2 a.8: and that it is optional — the decisions go with the
+ * next message anyway (the review summary), so nothing is lost without it.
+ */
 export function continueCaption(gate: Pick<ReviewState["gate"], "untoldDecisions">): string | null {
   const u = gate.untoldDecisions;
   if (!u || u.accepted + u.rejected <= 0) return null;
-  return t("Tells Claude: {0} accepted · {1} rejected", u.accepted, u.rejected);
+  return t("Optional: Continue tells Claude {0} accepted · {1} rejected — your next message does too", u.accepted, u.rejected);
 }
 
 /** The decision table: `decided` — a file of this review was accepted or rejected; `untold` — the next message tells Claude. */
@@ -172,9 +175,10 @@ export function continuePrimaryHelp(s: ReviewState, chat: ContinueChat, dialog: 
   const p = continuePrimary(s);
   if (p?.kind === "continue") {
     const told = s.gate.untoldDecisions ?? { accepted: 0, rejected: 0 };
+    // Sweep2 a.8: optional — only to let Claude go on now; the decisions reach it with the next message anyway.
     return chat.terminal
-      ? t("Types “Continue.” into Claude Code with Enter — the files you accepted ({0}) and rejected ({1}) go with it", told.accepted, told.rejected)
-      : t("Tells Claude to continue — the files you accepted ({0}) and rejected ({1}) go with it (⌘⇧↩)", told.accepted, told.rejected);
+      ? t("Optional: types “Continue.” into Claude Code with Enter, with your decisions (accepted {0}, rejected {1}) — without it they go with your next prompt", told.accepted, told.rejected)
+      : t("Optional: Claude goes on now and hears your decisions (accepted {0}, rejected {1}) — without it they go with your next message (⌘⇧↩)", told.accepted, told.rejected);
   }
   if (p?.kind === "requestChanges") return t("Send your notes to Claude as requested changes on this turn's diff (⌘⇧C)");
   return acceptAllContinueHelp(s, chat, dialog);
