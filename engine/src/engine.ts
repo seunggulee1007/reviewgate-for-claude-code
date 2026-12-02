@@ -667,6 +667,8 @@ export class ReviewEngine {
   private readonly turnFiles = new Map<string, ToolFileEntry>();
   /** Edit tool_use id → its file, for dropping a failed call from `turnFiles`. */
   private readonly turnEditCalls = new Map<string, string>();
+  /** Sweep2 c.1: the user stopped the running turn (`interrupt`, deny & stop): its failing calls are `stoppedBy: "user"`. */
+  private turnStoppedByUser = false;
   /** §31: HEAD / branch when the running turn started (compared after its collection → `head_moved`). */
   private turnHead: HeadInfo | null = null;
   /** MARK: r1-git — §46: the HEAD moves Claude's git commands made in the running turn (the session's `git_result`), in order. */
@@ -1276,6 +1278,7 @@ export class ReviewEngine {
           await Promise.race([before, new Promise<void>((resolve) => { timer = setTimeout(resolve, 2000); })]); // a git that hangs never holds the answer longer
           clearTimeout(timer);
         }
+        if (!cmd.allow && cmd.interrupt === true && this.gate.running) this.turnStoppedByUser = true; // sweep2 c.1: deny & stop
         session.respondPermission(cmd.requestId, cmd.allow, denyMessage, cmd.updatedInput, { interrupt: !cmd.allow && cmd.interrupt === true });
         // §33.2 / §33.3: a card with a reason, SendMessage, a worktree / plan tool or a question keeps asking — `remember`
         // from an older client stores nothing for it (and would answer nothing: hooks.autoAllowReason).
@@ -4984,6 +4987,7 @@ export class ReviewEngine {
     this.turnCommandIds = [];
     this.turnFiles.clear();
     this.turnEditCalls.clear();
+    this.turnStoppedByUser = false; // sweep2 c.1
     this.resetTurnWhy();
     this.autoRestartsThisTurn = 0;
     this.unpromptedNoticed = false;
@@ -6659,6 +6663,7 @@ export class ReviewEngine {
       if (this.shellRun) this.cancelShell(); // §67.2: Esc / Stop between turns stops the `!` command
       return reply(new Set());
     }
+    this.turnStoppedByUser = true; // sweep2 c.1: the calls this stop ends are "stopped", not tool errors
     let taken = new Set<string>();
     if (waiting.length > 0) {
       taken = await this.interruptTakingBack(session, waiting.map((m) => m.id));
@@ -8719,7 +8724,8 @@ export class ReviewEngine {
         // Agent call's `agentReport` (§34.8: the subagent's report, for `why`).
         const { type: _type, output, agentReport, keptReport, ...row } = ev;
         // MARK: wave3 engine-agents — §36.2: the result of an agent the user stopped says so (event and row).
-        if (this.agents.stoppedByUser(ev.toolUseId, ev.isError)) row.stoppedBy = "user";
+        // Sweep2 c.1: so is any call the user's Stop ended (an error result once the stop went out in this turn).
+        if (this.agents.stoppedByUser(ev.toolUseId, ev.isError) || (ev.isError && this.turnStoppedByUser && ev.hookDenied === undefined)) row.stoppedBy = "user";
         if (output !== undefined) this.toolOutputs.set(ev.toolUseId, output.text, output.truncated);
         const call = this.toolCalls.get(ev.toolUseId);
         if (call) {

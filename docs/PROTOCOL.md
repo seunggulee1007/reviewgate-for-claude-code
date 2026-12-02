@@ -328,7 +328,7 @@ type EngineEvent =
       parentToolUseId?: string;
       truncated?: true;                                     // the result is longer than preview
       testOutcome?: "pass" | "fail";                        // Bash running a recognizable test command (§12)
-      agentUsage?: { tokens: number; toolUses: number; durationMs: number }; cliAgentId?: string; stoppedBy?: "user" }   // Agent / Task results (§36.1–36.2)
+      agentUsage?: { tokens: number; toolUses: number; durationMs: number }; cliAgentId?: string; stoppedBy?: "user" }   // Agent / Task results (§36.1–36.2); stoppedBy also on any call the user's Stop ended (§28)
   | { type: "tool_output"; id?: string; toolUseId: string; output: string | null; truncated: boolean }   // reply to tool_output (§12)
   | { type: "review_history"; id?: string; sessionId: string | null; entries: ReviewHistoryEntry[]; current?: ReviewHistoryEntry | null }   // reply to review_history, newest first (§14); current §34.4
   | { type: "history_diff"; id?: string; entryId: string; path: string; diff: FileDiff; truncated: boolean }   // reply to history_diff (§14)
@@ -1913,6 +1913,12 @@ reply waits until the turn ended (`turn_end{stopReason:"interrupted"}`) **and** 
 `gate_closed:running` — "중단하고 보내기" = `interrupt` then `send`. Without a running turn it is a no-op. What the turn
 wrote before the interrupt is reviewed like any turn's. Verified with the real CLI (driver-m23 step 6: interrupt with a
 Bash permission card open, the queued message answered, the command never ran).
+
+- **A call the stop ended** (sweep2 c.1): from an `interrupt` (or a `permission_response {allow: false, interrupt: true}`)
+  until the next turn starts, every `tool_result` with `isError` — the Bash the stop killed ("[Request interrupted by user
+  for tool use]"), the call whose card it denied — carries `stoppedBy: "user"` (event and transcript row), as an agent's
+  `stop_agent` result does (§36.2); not a hook's denial (§38.2). Clients show it as "Stopped" in a neutral tone, not as a
+  tool error. An error result before the stop, or in a later turn, has no `stoppedBy`.
 
 ## 29. Peer messages
 
