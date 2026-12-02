@@ -3713,8 +3713,8 @@ private final class Tour {
         try write(try render(window), "terminal-chat-wide-dark")
 
         // 2. A prompt typed into the PTY becomes a review turn with notes.txt. §57.5: at the laptop size 80 columns and the
-        // review's floor do not fit side by side, so the review panel opens as a drawer over the terminal — which keeps its
-        // width (no SIGWINCH) and the keyboard.
+        // review's floor do not fit side by side, so the review panel opens as a drawer over the terminal's left side — the
+        // terminal moves right of it (sweep 2 m.1: the TUI reflows, one SIGWINCH) and keeps the keyboard.
         host.focus()
         let focusedBefore = host.isFocused
         let signalsBefore = Self.reports(host, "winsize").count
@@ -3728,17 +3728,20 @@ private final class Tour {
         let opened = await waitFor(seconds: 5) { model.reviewPanelOpen }
         try await Task.sleep(for: .milliseconds(1200))
         let overCols = host.view.terminalDimensions.cols
-        // §57.5: the file list steps aside for the drawer (Hide Sidebar While Reviewing, on by default): the terminal widens
-        // once, under the drawer, and the drawer is 45 % of the wider area.
+        // §57.5: the file list steps aside for the drawer (Hide Sidebar While Reviewing, on by default) and the drawer is
+        // 45 % of the wider area; the terminal sits right of it (sweep 2 m.1), nothing of it under the drawer.
         let sidebarAway = Self.sidebarItem(window)?.isCollapsed == true
+        let terminalX = host.view.convert(host.view.bounds, to: nil).minX
+        let beside = terminalX >= model.debugReviewFrame.maxX - 2
         log("terminal: layout review at 1000 × 637 — " + (opened && model.terminalReviewLayout == .overlay
             ? "the review panel opened as a drawer over the terminal (\(Int(model.debugReviewFrame.width)) pt), chat view \(size(host))"
             : "— LOST (open \(model.reviewPanelOpen), layout \(model.terminalReviewLayout), \(size(host)))")
-            + (overCols >= 80 && (sidebarAway ? overCols > wide : overCols == wide)
-               ? " — the terminal \(sidebarAway ? "widened to" : "kept its") \(overCols) columns" : " — CUT (\(overCols) columns, was \(wide))"))
+            + (beside && overCols >= 20 && overCols < wide
+               ? " — the terminal reflowed beside the drawer to \(overCols) columns (was \(wide))"
+               : " — CUT (the terminal at x \(Int(terminalX)) under the drawer to \(Int(model.debugReviewFrame.maxX)), \(overCols) columns, was \(wide))"))
         log("terminal: layout review — the file list " + (sidebarAway ? "stepped aside for the drawer" : "— LOST (it stayed beside the drawer)"))
         let signals = Self.reports(host, "winsize").count - signalsBefore
-        log("terminal: layout review — SIGWINCH ×\(signals) for the drawer opening " + (signals <= (sidebarAway ? 1 : 0) ? "(one resize at most: the file list leaving)" : "— JUMP (the TUI redrew on the way)"))
+        log("terminal: layout review — SIGWINCH ×\(signals) for the drawer opening " + (signals <= 1 ? "(one resize at most: the terminal moving beside the drawer)" : "— JUMP (the TUI redrew on the way)"))
         log("terminal: layout review — the terminal " + (!focusedBefore ? "INFO had no keyboard before (\(String(describing: window.firstResponder)))"
                                                           : host.isFocused ? "kept the keyboard" : "— LOST (the keyboard went to \(String(describing: window.firstResponder)))"))
         let drawerAt = placement(host)
@@ -3747,7 +3750,7 @@ private final class Tour {
         await ptyFollows(host, "review drawer open")
         try write(try render(window), "terminal-chat-review-dark")
 
-        // 2b. ⌘⇧D closes the drawer: nothing under it moved, so no SIGWINCH either.
+        // 2b. ⌘⇧D closes the drawer: the terminal takes its width back with one SIGWINCH.
         let signalsOpen = Self.reports(host, "winsize").count
         entry.model.toggleDiffTick += 1   // ⌘⇧D
         let closed = await waitFor(seconds: 5) { !model.reviewPanelOpen }
@@ -4082,11 +4085,11 @@ private final class Tour {
         func shoot(_ step: String, settle: Double = 0.9) async throws {
             try await Task.sleep(for: .milliseconds(Int(settle * 1000)))
             n += 1
-            // renderWithTerminals paints each terminal's whole visible rect on top, the review drawer over it included:
-            // with the drawer open the plain render (the terminal may come out light — a capture artefact, sweep 2.2).
+            // renderWithTerminals paints each terminal's visible rect on top — beside the open drawer since sweep 2 m.1 (it
+            // lay under the drawer before, and the plain render left the terminal light — a capture artefact).
             let drawer = entry.model.reviewPanelOpen
             log("flows: \(step) — review drawer \(drawer ? "open" : "closed"), layout \(entry.model.terminalReviewLayout)")
-            try write(drawer ? try render(window) : try renderWithTerminals(window), String(format: "flows-%02d-", n) + step)
+            try write(try renderWithTerminals(window), String(format: "flows-%02d-", n) + step)
         }
         func show(_ path: String) async throws {
             store.selectFile(path: path)
@@ -4203,7 +4206,7 @@ private final class Tour {
 
     /// `render`, with each terminal painted on its own background: SwiftTerm paints that with its layer's colour, which
     /// `cacheDisplay` leaves out (the terminal came out white, its light text faint on it). Only for a terminal nothing lies
-    /// over — the demo keeps the review beside the terminal, never as the drawer over it.
+    /// over — the review beside it, or the drawer the terminal moves right of (sweep 2 m.1).
     private func renderWithTerminals(_ window: NSWindow) throws -> NSBitmapImageRep {
         let rep = try render(window)
         guard let frame = window.contentView?.superview, let context = NSGraphicsContext(bitmapImageRep: rep) else { return rep }

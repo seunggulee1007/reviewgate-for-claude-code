@@ -524,9 +524,9 @@ struct MainWindow: View {
     /// file list, so a file picked there is one step from its diff — while there is something to review. The terminal
     /// never goes below 80 columns: where 80 columns and the panel's floor fit side by side the panel is the split's leading
     /// pane; in a narrower window it is a drawer over the terminal's left side, under the chat tabs (their + and ⋯ stay
-    /// reachable), and the terminal keeps its whole width (no resize, no reflow) while the drawer opens and closes. Either
-    /// way the terminal is the split's trailing pane — one view, so the TUI keeps the keyboard; only its size (and the PTY's
-    /// winsize) changes, and only side by side.
+    /// reachable), and the terminal moves right of it (`terminalDrawerInset`: the TUI reflows to the columns left, so no line
+    /// of Claude's is cut under the drawer). Either way the terminal is the split's trailing pane — one view, so the TUI
+    /// keeps the keyboard; only its size (and the PTY's winsize) changes.
     private var terminalSplit: some View {
         let minTerminal = Double(TerminalHost.width(columns: Self.terminalColumns))
         let overlay = terminalLayout == .overlay
@@ -609,7 +609,15 @@ struct MainWindow: View {
     /// The terminal's width when the review panel fits beside it (it never goes below), and the panel's floor — where the
     /// diff header's icon-only controls still show Accept (~350 pt with Reject, the editor menu…).
     private static let terminalColumns = 80
-    private static let reviewFloorWidth: Double = 360
+    static let reviewFloorWidth: Double = 360
+
+    /// §57.5 (sweep 2 m.1): how far the terminal moves right for the open drawer, in an area `total` points wide — the
+    /// drawer's width, so the TUI reflows to the columns beside it and none of Claude's lines are under it; 0 side by side
+    /// or with the panel closed.
+    static func terminalDrawerInset(total: CGFloat, layout: TerminalReviewLayout, open: Bool) -> CGFloat {
+        guard layout == .overlay, open, total > 0 else { return 0 }
+        return CGFloat(PaneSplit.reviewDrawerWidth(total: Double(total), reviewFloor: reviewFloorWidth))
+    }
 
     // MARK: Diff pane collapse (M16)
 
