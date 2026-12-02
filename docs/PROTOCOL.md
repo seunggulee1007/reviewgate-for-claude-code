@@ -11591,6 +11591,8 @@ review again, extras-only with a pending review and with none.
   all on one line of their own under it, cut at its end (`GitSyncNotice.refusal`, `listsPaths`). The way out sits on the
   refusal itself: a "Commit…" button under the files (Mac `offersCommit`, Windows `noticeOffersCommit` — sweep 2 d.4; only
   for `pull_would_overwrite`) opens the commit sheet — with nothing in the review,
+  (sweep 2 d.5: it is greyed only while something holds a commit, with that reason as its tooltip; with nothing left to
+  commit — the files went in meanwhile — it is not shown at all, rather than greyed without a word)
   the sheet of the changes outside it (§68.8) — off with its reason (`AppState.commitSheetBlocker`: what holds a commit,
   else "No files to commit") when nothing can be committed. Every Mac "Commit…" that is off says why the same way.
   Sweep 2 d.2: a merge / rebase that stopped on a conflict (`pull_conflict`) says it in plain words with the files —

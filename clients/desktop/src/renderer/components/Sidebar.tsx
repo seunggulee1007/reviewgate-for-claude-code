@@ -18,6 +18,7 @@ import { runAsTaskEnabled } from "../runAsTask"; // MARK: §49
 import { isShadowProject, shadowProjectLine, trackWithoutGitHelp } from "../noGit"; // §59
 import { noticeListsPaths, noticeOffersCommit, noticeOffersPull, noticeOffersTerminal, pullDisabledReason, syncOf } from "../gitSync"; // MARK: git-sync (§68.7)
 import { commitBeforeSwitchBlocker } from "../branchFlow";
+import { commitLockReason } from "../commitLock";
 import { showPanelTab } from "./terminal/ShellPanel";
 
 export function Sidebar() {
@@ -142,6 +143,7 @@ function GitSyncNoticeRow() {
   const gitPull = useStore((s) => s.gitPull);
   const pullOff = useStore((s) => pullDisabledReason(syncOf(s.state)));
   const commitOff = useStore((s) => commitBeforeSwitchBlocker(s.state));
+  const commitLocked = useStore((s) => commitLockReason(s.state) !== null);
   const openDialog = useStore((s) => s.openDialog);
   if (!notice) return null;
   const tone = notice.kind === "error" ? "orange" : notice.kind === "success" ? "green" : "";
@@ -152,7 +154,8 @@ function GitSyncNoticeRow() {
         {/* The files a refused pull names, on one line of their own: never a name broken across lines. */}
         {noticeListsPaths(notice) && <span className="tiny mono muted truncate" data-testid="Sync notice files">{notice.paths.join(", ")}</span>}
         {/* Sweep 2 d.4 (the Mac's 4.1): the way out where the refusal says it — commit those files, then pull again */}
-        {noticeOffersCommit(notice) && (
+        {/* Sweep 2 d.5: off only with its reason; with nothing left to commit the button goes, not greyed without a word */}
+        {noticeOffersCommit(notice) && (commitOff === null || commitLocked) && (
           <span>
             <button type="button" className="small" disabled={commitOff !== null} title={commitOff ?? t("Commit these changes, then pull again")} onClick={() => openDialog({ kind: "commit" })} data-testid="Commit from pull refusal">
               {t("Commit…")}

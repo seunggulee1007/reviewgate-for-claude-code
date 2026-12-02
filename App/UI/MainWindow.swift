@@ -1327,7 +1327,9 @@ struct MainWindow: View {
                             .truncationMode(.tail)
                             .accessibilityIdentifier("Sync notice files")
                     }
-                    if notice.offersCommit {
+                    // Sweep 2 d.5: off only with its reason (Claude working, a collection…) — with nothing left to commit (the
+                    // files went in meanwhile) the button goes rather than standing greyed without a word.
+                    if notice.offersCommit, store.canOpenCommitSheet || store.commitLockReason != nil {
                         // Sweep 4.1: the way out where the refusal says it — the commit sheet (with nothing in the review,
                         // the sheet of the changes outside it, §68.8).
                         let blocker = store.commitSheetBlocker
