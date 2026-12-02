@@ -24,6 +24,15 @@ export const diffTreeOf = (g: TreeGate): string | null => g.reviewEndTree ?? g.t
 /** The engine speaks §34 (it always sends `reviewEndTree`, null without a review). */
 export const hasReviewRound2 = (g: Partial<Pick<GateState, "reviewEndTree">>): boolean => g.reviewEndTree !== undefined;
 
+/**
+ * Sweep2 a.4: the progress line's "2 of 3 decided" — the whole round (`reviewSummary.roundFiles` / `roundDecided`: a rejected
+ * or committed file left the list but was decided); an older engine: the list as it is.
+ */
+export function roundProgress(summary: Partial<Pick<GateState["reviewSummary"], "roundFiles" | "roundDecided">> | undefined, files: readonly Pick<ChangedFileState, "state">[]): { files: number; decided: number } {
+  if (summary?.roundFiles !== undefined && summary.roundDecided !== undefined) return { files: summary.roundFiles, decided: summary.roundDecided };
+  return { files: files.length, decided: files.filter((f) => f.state !== "pending").length };
+}
+
 /** A turn runs or is being collected: the review's diffs are read-only (`stale`). */
 export const isTurnActive = (g: Pick<GateState, "phase">): boolean => g.phase === "running" || g.phase === "collecting";
 
