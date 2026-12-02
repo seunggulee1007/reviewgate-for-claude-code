@@ -11587,7 +11587,8 @@ review again, extras-only with a pending review and with none.
   않은 변경이 덮어써질 수 있어 pull하지 않았어요: README.md 외 5개. 아무것도 바뀌지 않았어요." / "Didn't pull: it would
   overwrite uncommitted changes in README.md and 5 more. Nothing changed.", `GitSyncText.overwriteNotice`, Windows `pullOverwriteText`, sweep 4.7) and lists them
   all on one line of their own under it, cut at its end (`GitSyncNotice.refusal`, `listsPaths`). The way out sits on the
-  refusal itself: a "Commit…" button under the files (`offersCommit`) opens the commit sheet — with nothing in the review,
+  refusal itself: a "Commit…" button under the files (Mac `offersCommit`, Windows `noticeOffersCommit` — sweep 2 d.4; only
+  for `pull_would_overwrite`) opens the commit sheet — with nothing in the review,
   the sheet of the changes outside it (§68.8) — off with its reason (`AppState.commitSheetBlocker`: what holds a commit,
   else "No files to commit") when nothing can be committed. Every Mac "Commit…" that is off says why the same way.
   Sweep 2 d.2: a merge / rebase that stopped on a conflict (`pull_conflict`) says it in plain words with the files —

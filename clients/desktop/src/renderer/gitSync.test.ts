@@ -3,7 +3,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { BranchInfo, EngineCommand, RemoteSyncState, ReviewState } from "@reviewgate/engine";
 import { refusalCodeText } from "./errorCodes";
-import { fetchDisabledReason, fetchedText, isDiverged, lastFetchedText, pulledText, pullDisabledReason, rebaseDisabledReason, noticeListsPaths, noticeOffersPull, noticeOffersTerminal, refusalNotice, syncBadge, syncBadgeHelp, syncOf, unbrokenPaths } from "./gitSync";
+import { fetchDisabledReason, fetchedText, isDiverged, lastFetchedText, pulledText, pullDisabledReason, rebaseDisabledReason, noticeListsPaths, noticeOffersCommit, noticeOffersPull, noticeOffersTerminal, refusalNotice, syncBadge, syncBadgeHelp, syncOf, unbrokenPaths } from "./gitSync";
 import { initI18n } from "./i18n";
 
 const branch = (o: Partial<BranchInfo> = {}): BranchInfo => ({ name: "main", isCurrent: true, upstream: "origin/main", ahead: 0, behind: 0, lastCommitDate: null, ...o });
@@ -209,6 +209,8 @@ describe("§68 the store: Fetch, Pull and the automatic fetch", () => {
     // The first file is named in the sentence and all are listed on a line of their own — never a name wrapped mid-way.
     expect(useStore.getState().gitSyncNotice?.text).toBe(`Didn't pull: it would overwrite uncommitted changes in ${unbrokenPaths("a.ts")}. Nothing changed.`);
     expect(noticeListsPaths(useStore.getState().gitSyncNotice!)).toBe(true);
+    expect(noticeOffersCommit(useStore.getState().gitSyncNotice!)).toBe(true); // sweep 2 d.4: Commit… where the refusal says it
+    expect(noticeOffersCommit(refusalNotice("pull_conflict", "x", ["a.ts"], "pull_conflict:merge"))).toBe(false);
     expect(noticeListsPaths({ kind: "success", text: "Pulled", paths: ["x.ts"] })).toBe(false); // a pull's files: tooltip only
     expect(refusalNotice("pull_failed", "Pull failed: x", [])).toEqual({ kind: "error", text: "Pull failed: x", paths: [], code: "pull_failed" });
     useStore.getState().dismissGitSyncNotice();

@@ -16,7 +16,8 @@ import { OtherSessionsSection } from "./OtherSessions"; // MARK: wave3 desktop-s
 import { removeRecent, useRecentEntries } from "../recentProjects"; // MARK: wave4 w4-install
 import { runAsTaskEnabled } from "../runAsTask"; // MARK: §49
 import { isShadowProject, shadowProjectLine, trackWithoutGitHelp } from "../noGit"; // §59
-import { noticeListsPaths, noticeOffersPull, noticeOffersTerminal, pullDisabledReason, syncOf } from "../gitSync"; // MARK: git-sync (§68.7)
+import { noticeListsPaths, noticeOffersCommit, noticeOffersPull, noticeOffersTerminal, pullDisabledReason, syncOf } from "../gitSync"; // MARK: git-sync (§68.7)
+import { commitBeforeSwitchBlocker } from "../branchFlow";
 import { showPanelTab } from "./terminal/ShellPanel";
 
 export function Sidebar() {
@@ -140,6 +141,8 @@ function GitSyncNoticeRow() {
   const gitFetch = useStore((s) => s.gitFetch);
   const gitPull = useStore((s) => s.gitPull);
   const pullOff = useStore((s) => pullDisabledReason(syncOf(s.state)));
+  const commitOff = useStore((s) => commitBeforeSwitchBlocker(s.state));
+  const openDialog = useStore((s) => s.openDialog);
   if (!notice) return null;
   const tone = notice.kind === "error" ? "orange" : notice.kind === "success" ? "green" : "";
   return (
@@ -148,6 +151,14 @@ function GitSyncNoticeRow() {
         <span className="caption" style={{ userSelect: "text" }}>{notice.text}</span>
         {/* The files a refused pull names, on one line of their own: never a name broken across lines. */}
         {noticeListsPaths(notice) && <span className="tiny mono muted truncate" data-testid="Sync notice files">{notice.paths.join(", ")}</span>}
+        {/* Sweep 2 d.4 (the Mac's 4.1): the way out where the refusal says it — commit those files, then pull again */}
+        {noticeOffersCommit(notice) && (
+          <span>
+            <button type="button" className="small" disabled={commitOff !== null} title={commitOff ?? t("Commit these changes, then pull again")} onClick={() => openDialog({ kind: "commit" })} data-testid="Commit from pull refusal">
+              {t("Commit…")}
+            </button>
+          </span>
+        )}
         {/* Sweep 4.6: git's own line, under a disclosure — the sentence above says it in plain words */}
         {notice.detail && (
           <details className="tiny muted" data-testid="Sync notice detail">

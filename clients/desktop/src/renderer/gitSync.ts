@@ -47,6 +47,11 @@ export function pullConflictText(operation: string, paths: readonly string[]): s
     : t("{0} changed on both sides, so the {1} stopped — it was undone and nothing changed", first, op);
 }
 
+/** Sweep 2 d.4: a pull refused over uncommitted files offers "Commit…" where it says so (the Mac's `offersCommit`). */
+export function noticeOffersCommit(n: GitSyncNotice): boolean {
+  return n.kind === "error" && n.code === "pull_would_overwrite" && n.paths.length > 0;
+}
+
 /** Sweep 2 d.1: a push the remote rejected (`push_behind`) — its way out is a pull. */
 export function noticeOffersPull(n: GitSyncNotice): boolean {
   return n.kind === "error" && n.code === "push_behind";
