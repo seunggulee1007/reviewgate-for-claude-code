@@ -176,7 +176,8 @@ export function ChangedFiles() {
           aria-label={t("Commit accepted")}
           data-testid="Commit accepted"
         >
-          {commit.acceptedPaths.length > 0 ? t("Commit accepted ({0})…", commit.acceptedPaths.length) : t("Commit…")}
+          {/* The Mac's and the terminal drawer's words: "커밋 (N)…" — the tooltip says it commits the accepted files. */}
+          {commit.acceptedPaths.length > 0 ? t("Commit ({0})…", commit.acceptedPaths.length) : t("Commit…")}
         </button>
         {hasReview && (
           <Menu
