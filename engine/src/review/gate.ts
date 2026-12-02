@@ -1348,6 +1348,7 @@ export class ReviewGate {
       const f = this.changedFiles.find((x) => x.path === path);
       if (!f || f.state !== "pending") continue;
       this.scheduledRejects.delete(path); // M32 (§34.2): accepting cancels a reject waiting for the turn's end
+      this.lastReject = null; // sweep2 a.5: the next decision ends the reject undo
       f.state = "accepted";
       if (!this.acceptedPaths.includes(path)) this.acceptedPaths.push(path);
       setVerdict(this.round, path, "accepted");
@@ -2555,6 +2556,13 @@ export class ReviewGate {
     }
     if (back.length > 0) this.onChange();
     return back;
+  }
+
+  /** Sweep2 a.5: the reject undo's moment passed (its time ran out, a git action); true when one was offered. */
+  expireRejectUndo(): boolean {
+    if (this.lastReject === null) return false;
+    this.lastReject = null;
+    return true;
   }
 
   /** §41.2 `state.gate.rejectUndo`. */

@@ -5453,7 +5453,9 @@ ReviewHistoryFile.autoAccepted?: AutoAcceptRule
   history entry. Allowed only while A is the same, nothing lists the path and its disk content is still what the reject
   left (`worktreeMatches` against the B right after it); otherwise `available: false` + `reason`, re-checked at every
   `refresh` with `review` in scope and at the command. The offer ends when a turn starts (`send`, `request_changes`, any
-  `beginTurn`), at another reject (whole, batch or part), a commit, `finish_review`, a restore and a project change.
+  `beginTurn`), at another reject (whole, batch or part), a commit, `finish_review`, a restore and a project change —
+  and (sweep2 a.5: the banner must not outlive its moment) at the next accept, at a `git_fetch` the user asked for (not
+  `auto`) or a `git_pull`, and by itself `EngineOptions.rejectUndoMs` (10 s) after the reject (a new state goes out).
 - **Clients** (Mac `TrustRules.swift`, `TrustViews.swift`; Electron `trust.ts`, `components/trust/TrustViews.tsx`; same
   keys in the Core catalog): the list row's green chip "규칙으로 수락 · <rule>" with the rule in its tooltip (also in the
   review history); the turn summary's line "규칙으로 수락 N개 (<rules>) [모두 대기로 되돌리기]" — disabled with "이미 대기로

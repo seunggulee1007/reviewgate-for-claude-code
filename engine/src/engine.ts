@@ -324,6 +324,8 @@ export type EngineOptions = {
   runClaude?: (args: string[], cwd: string) => Promise<{ status: number | null; stdout: string; stderr: string }>;
   /** How long `interrupt` waits for the turn to end and its changes to be collected before it replies (default 15 000 ms; §28). */
   interruptWaitMs?: number;
+  /** Sweep2 a.5: how long a reject stays undoable (`state.gate.rejectUndo`; default `REJECT_UNDO_MS`, 10 s; test seam). */
+  rejectUndoMs?: number;
   /** §67.2: a `!` command is stopped after this long (default `SHELL_TIMEOUT_MS`; test seam). */
   shellTimeoutMs?: number;
   /** M30 (§3): how long after a failed collection the engine retries it once by itself (default 2000 ms; 0 = never; test seam). */
@@ -424,6 +426,8 @@ function terminalBlockedReason(code: string): string {
 
 /** Default of `EngineOptions.interruptWaitMs`. */
 export const INTERRUPT_WAIT_MS = 15_000;
+/** Sweep2 a.5: default of `EngineOptions.rejectUndoMs` — a reject stays undoable this long. */
+export const REJECT_UNDO_MS = 10_000;
 /** Default of `EngineOptions.parkIdleMs` (§9.1): one idle CLI besides the live one, for five minutes at most. */
 export const PARK_IDLE_MS = 5 * 60_000;
 /** §9.1: what a parked CLI may say and still be taken back (none of it is work); anything else ends it. */
@@ -795,6 +799,9 @@ export class ReviewEngine {
   private closed = false;
   // ---- §23–28
   private readonly interruptWaitMs: number;
+  /** Sweep2 a.5: `rejectUndoMs` and the timer that ends the current reject undo. */
+  private readonly rejectUndoMs: number;
+  private rejectUndoTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly shellTimeoutMs: number; // §67.2
   private readonly autoTurnWaitMs: number; // MARK: r2-peers (§52.1)
   /** r2-chats-cards M33 — §9.1: the chat switched away from, its CLI idle and kept (at most one besides the live one). */
@@ -987,6 +994,7 @@ export class ReviewEngine {
     this.pluginSyncMs = opts.pluginSyncMs ?? PLUGIN_SYNC_MS;
     this.runClaudeFn = opts.runClaude;
     this.interruptWaitMs = opts.interruptWaitMs ?? INTERRUPT_WAIT_MS;
+    this.rejectUndoMs = opts.rejectUndoMs ?? REJECT_UNDO_MS;
     this.shellTimeoutMs = opts.shellTimeoutMs ?? SHELL_TIMEOUT_MS;
     this.autoTurnWaitMs = opts.autoTurnWaitMs ?? AUTO_TURN_WAIT_MS; // MARK: r2-peers (§52.1)
     this.terminalPromptWaitMs = opts.terminalPromptWaitMs ?? TERMINAL_PROMPT_WAIT_MS; // MARK: terminal-chat (§57)
@@ -1356,6 +1364,7 @@ export class ReviewEngine {
         this.guardReviewMutation();
         await this.reject(cmd.paths, cmd.force === true, cmd.to === "round" ? "round" : "accepted"); // §66 `to`
         this.autoRetry = "rejected"; // MARK: wave5 w5-model (§43.4)
+        this.armRejectUndoExpiry(); // sweep2 a.5
         return;
       case "reject_all": {
         this.guardNoShell();
@@ -1520,8 +1529,10 @@ export class ReviewEngine {
       case "commit":
         return this.commit(cmd.message, cmd.paths ?? null, cmd.push ?? this.settings.commitPushByDefault === true, Array.isArray(cmd.extraPaths) ? cmd.extraPaths : []);
       case "git_fetch": // MARK: git-sync — §68
+        if (cmd.auto !== true) this.endRejectUndo(); // sweep2 a.5: the user moved on (not the quiet automatic fetch)
         return this.gitFetch(cmd.all === true, cmd.prune !== false, cmd.auto === true);
       case "git_pull":
+        this.endRejectUndo(); // sweep2 a.5
         return this.gitPull(cmd.rebase === true);
       case "commit_others":
         return this.commitOthers(cmd.paths);
@@ -5412,6 +5423,24 @@ export class ReviewEngine {
     const next = normalizeAutoAcceptRules(rules);
     await saveAutoAcceptRules(common, next);
     this.autoAcceptRules = next;
+    this.touch();
+  }
+
+  /** Sweep2 a.5: a reject just offered its undo — it ends by itself after `rejectUndoMs` (a newer reject re-arms it). */
+  private armRejectUndoExpiry(): void {
+    if (this.rejectUndoTimer) clearTimeout(this.rejectUndoTimer);
+    this.rejectUndoTimer = null;
+    if (this.gate.rejectUndoState() === null) return;
+    this.rejectUndoTimer = setTimeout(() => {
+      this.rejectUndoTimer = null;
+      this.endRejectUndo();
+    }, this.rejectUndoMs);
+    this.rejectUndoTimer.unref?.();
+  }
+
+  /** Sweep2 a.5: the reject undo's moment passed; the state goes out when one was offered. */
+  private endRejectUndo(): void {
+    if (this.closed || !this.gate.expireRejectUndo()) return;
     this.touch();
   }
 
