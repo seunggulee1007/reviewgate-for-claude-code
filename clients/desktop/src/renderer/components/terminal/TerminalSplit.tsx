@@ -26,6 +26,7 @@ import { HistoryDiffPane } from "../history/HistoryDiffPane";
 import { PointerMenu } from "../agents/AgentBits";
 import { ProjectFilePane } from "../../nav/ProjectFilePane"; // §62
 import { useNav } from "../../nav/navStore";
+import { TerminalReviewFiles } from "./TerminalReviewFiles"; // sweep 2 m.2 / m.4
 import "./terminal.css";
 
 /** The edge tab's width (styles.css `.diff-edge-tab`). */
@@ -200,6 +201,7 @@ export function TerminalSplit() {
       {open && layout === "side" && (
         <>
           <div className="review-side" style={{ flex: `0 0 ${Math.round(reviewWidth)}px`, minWidth: Math.min(REVIEW_FLOOR, area) }} role="region" aria-label={t("Review panel")} data-testid="Review panel">
+            {!sidebarVisible && <TerminalReviewFiles /> /* sweep 2 m.2: only while the file list steps aside */}
             <ReviewPane />
           </div>
           <Divider
@@ -237,6 +239,7 @@ export function TerminalSplit() {
           }}
           data-testid="Review drawer"
         >
+          {!sidebarVisible && <TerminalReviewFiles /> /* sweep 2 m.2: only while the file list steps aside */}
           <ReviewPane />
         </div>
       )}

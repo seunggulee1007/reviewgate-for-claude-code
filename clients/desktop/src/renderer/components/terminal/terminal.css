@@ -40,11 +40,11 @@
 /* §57.5: a terminal chat's window — the review panel beside the terminal, or a drawer over its left side. */
 .terminal-split { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; }
 .terminal-split > .pane.chat { flex: 1 1 auto; min-width: 0; }
-.review-side { display: flex; min-width: 0; min-height: 0; }
-.review-side > .pane.diff, .review-drawer > .pane.diff { flex: 1; min-width: 0; border-right: 0; }
+.review-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.review-side > .pane.diff, .review-drawer > .pane.diff { flex: 1; min-width: 0; min-height: 0; border-right: 0; }
 /* Sweep 2 m.1: the terminal and its rows sit right of the open drawer (the tabs stay over the whole width) and reflow. */
 .terminal-split.drawer-inset > .pane.chat > :not(.chat-tabs) { margin-left: var(--drawer-inset); }
-.review-drawer { position: absolute; bottom: 0; z-index: 20; display: flex; min-height: 0; background: var(--bg); border-right: 1px solid var(--border); box-shadow: 4px 0 14px rgba(0, 0, 0, 0.22); }
+.review-drawer { position: absolute; bottom: 0; z-index: 20; display: flex; flex-direction: column; min-height: 0; background: var(--bg); border-right: 1px solid var(--border); box-shadow: 4px 0 14px rgba(0, 0, 0, 0.22); }
 :root[data-theme="dark"] .review-drawer { box-shadow: 4px 0 14px rgba(0, 0, 0, 0.55); }
 
 /* §57.6 / §57.17: the bottom shell panel — tabs, a drag edge on top, one terminal at a time. At its remembered height,
@@ -99,3 +99,21 @@
 .chat-tab .tab-kind.stopped::after { content: ""; position: absolute; right: -2px; top: -1px; width: 6px; height: 6px; border-radius: 50%; background: var(--orange); }
 /* §57.5: the edge tab's badge — the files waiting for a verdict. */
 .diff-edge-tab .edge-badge { min-width: 16px; padding: 1px 4px; border-radius: 8px; background: var(--orange-bg); color: var(--fg); font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
+
+/* Sweep 2 m.2 / m.4 (§57.5): the review's files on top of the panel while the file list steps aside. */
+.drawer-files { flex: none; border-bottom: 1px solid var(--border); background: var(--bg-2); font-size: 12px; }
+.drawer-files-head { display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px 0 6px; min-width: 0; }
+.drawer-files-fold { display: inline-flex; align-items: center; gap: 4px; min-width: 0; padding: 2px 4px; color: var(--fg-2); font-size: 12px; font-weight: 500; }
+.drawer-files-fold .chev { width: 10px; font-size: 10px; color: var(--fg-3); flex: none; }
+.drawer-files-head .icon { width: 22px; padding: 0; font-size: 15px; line-height: 18px; }
+.drawer-files-list { list-style: none; margin: 0; padding: 0 6px 4px; max-height: calc(4.5 * 22px); overflow-y: auto; }
+.drawer-file { display: flex; align-items: center; gap: 6px; width: 100%; height: 22px; padding: 0 6px; border: 0; border-radius: 4px; background: transparent; color: var(--fg); text-align: left; font-size: 12.5px; min-width: 0; }
+.drawer-file:hover { background: var(--bg-3); }
+.drawer-file.current { background: var(--accent-bg); }
+.drawer-file.decided { opacity: 0.75; }
+.drawer-file .mark { width: 10px; flex: none; display: inline-flex; justify-content: center; }
+.drawer-file .status { width: 10px; flex: none; font-size: 11px; text-align: center; }
+.drawer-file .path { flex: 1 1 auto; min-width: 0; }
+.drawer-file .path .dir { color: var(--fg-3); }
+.drawer-file .path .name { font-weight: 600; }
+.drawer-file .counts { flex: none; font-size: 11px; color: var(--fg-2); }
