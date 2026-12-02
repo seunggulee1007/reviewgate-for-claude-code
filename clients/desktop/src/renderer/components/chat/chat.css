@@ -13,13 +13,23 @@
 .chat-tab-closed button { background: none; border: 0; padding: 0 4px; color: var(--accent); }
 .chat-tab-closed button:hover { text-decoration: underline; background: none; }
 .chat-tabs > button { margin-bottom: 4px; flex: none; }
+.chat-tabs .history-btn .short { display: none; }
+@container chat (max-width: 420px) {
+  .chat-tabs .history-btn .long { display: none; }
+  .chat-tabs .history-btn .short { display: inline; }
+  .chat-tabs { padding-left: 4px; padding-right: 4px; }
+  /* Beside the review a tab that is not shown gives its × room to the title (× on hover; middle click and the menu close it too). */
+  .chat-tabs .chat-tab { min-width: 80px; }
+  .chat-tab:not(.active):not(:hover):not(:focus-within) .close { display: none; }
+  .chat-tab:not(.active) { padding-right: 8px; }
+}
 .chat-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .chat-tab .tab-draft { color: var(--fg-3); font-size: 11px; }
 .chat-tab .tab-rename { width: 120px; min-width: 0; font-size: 12px; padding: 0 4px; }
 /* r2-chats-cards M31 / M33 (§9): what waits for the live chat — a new chat or a switch — and × to call it off. */
 .chat-tabs .pending-switch { display: inline-flex; align-items: center; gap: 2px; max-width: 170px; margin-bottom: 4px; flex: none; }
-/* A tab gives way (down to 60 px, its title cut with "…") before the strip scrolls: a lone long title keeps its × in view. */
-.chat-tab { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; max-width: 180px; min-width: 60px; flex: 0 1 auto; border: 1px solid transparent; border-bottom: 0; border-radius: 6px 6px 0 0; cursor: default; color: var(--fg-2); font-size: 12px; }
+/* A tab gives way (down to 92 px, its title cut with "…", the whole title on hover) before the strip scrolls: a lone long title keeps its × in view. */
+.chat-tab { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; max-width: 180px; min-width: 92px; /* sweep 2 e.1: a few characters, never "통…" */ flex: 0 1 auto; border: 1px solid transparent; border-bottom: 0; border-radius: 6px 6px 0 0; cursor: default; color: var(--fg-2); font-size: 12px; }
 .chat-tab:hover:not(.disabled) { background: var(--bg-3); }
 .chat-tab.active { background: var(--bg); border-color: var(--border); color: var(--fg); margin-bottom: -1px; padding-bottom: 5px; }
 .chat-tab.active .close { color: var(--fg-2); }

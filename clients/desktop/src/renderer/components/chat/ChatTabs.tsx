@@ -10,6 +10,7 @@
  * tab with an unsent draft, Ctrl/⌘+Shift+T reopens the last closed tab and Ctrl+Tab / Ctrl+PgDn step through them.
  * Sweep 2 e.2: "탭을 닫았어요 · [다시 열기]" is a thin row under the strip for a few seconds — never in the strip (it squeezed
  * the tabs out of sight) nor a toast over the transcript.
+ * Sweep 2 e.1: a tab keeps a readable minimum width (the strip scrolls; the full title on hover).
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { t, usesMacKeys } from "../../i18n";
@@ -454,8 +455,10 @@ export function ChatTabs() {
           </button>
         </span>
       )}
-      <button type="button" className="plain small" disabled={!state.project} title={tKey("Chat History…", "Chat History…")} onClick={() => openDialog({ kind: "history" })} data-testid="History…">
-        {t("History…")}
+      {/* Sweep 2 e.1: beside the review the button says only "기록…" — the room goes to the tabs */}
+      <button type="button" className="plain small history-btn" disabled={!state.project} title={tKey("Chat History…", "Chat History…")} aria-label={t("History…")} onClick={() => openDialog({ kind: "history" })} data-testid="History…">
+        <span className="long">{t("History…")}</span>
+        <span className="short">{t("History")}…</span>
       </button>
       {menuAt && <PointerMenu at={menuAt} items={menuItems(menuAt.id)} onClose={() => setMenuAt(null)} />}
       {newMenuAt && <PointerMenu at={newMenuAt} items={newMenuItems()} onClose={() => setNewMenuAt(null)} />}
