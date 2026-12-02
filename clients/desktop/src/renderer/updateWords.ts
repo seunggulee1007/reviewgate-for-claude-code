@@ -20,7 +20,10 @@ export function downloadFraction(install: Install | null): number | null {
 }
 
 export function installTitle(install: Install): string {
-  return install.kind === "failed" ? t("Could not install ReviewGate {0}", install.version) : t("Installing ReviewGate {0}", install.version);
+  if (install.kind === "failed") return t("Could not install ReviewGate {0}", install.version);
+  // Sweep 2 f.3: nothing is installing while it waits for Claude — it is ready.
+  if (install.kind === "waiting") return t("ReviewGate {0} is ready to install", install.version);
+  return t("Installing ReviewGate {0}", install.version);
 }
 
 /** The step under way ("Downloading 12.4 / 115.3 MB"), the wait for Claude, "Ready — …", or why it failed. */
@@ -31,9 +34,10 @@ export function installDetail(install: Install): string {
     case "verifying":
       return t("Checking the download's checksum…");
     case "waiting":
+      // The title says it is ready (sweep 2 f.3); this says what it waits for.
       return install.blockers.length > 1
-        ? t("ReviewGate {0} is ready. Claude is working in {1} windows — ReviewGate restarts when they finish.", install.version, install.blockers.length)
-        : t("ReviewGate {0} is ready. Claude is working — ReviewGate restarts when the turn finishes.", install.version);
+        ? t("Claude is working in {0} windows — ReviewGate restarts when they finish.", install.blockers.length)
+        : t("Claude is working — ReviewGate restarts when the turn finishes.");
     case "ready":
       return t("Ready — ReviewGate closes and reopens as {0}", install.version);
     case "failed":

@@ -168,6 +168,7 @@ export function HudMenu({ onModel }: { onModel: () => void }) {
   const openDialog = useStore((s) => s.openDialog);
   const canSend = useStore((s) => s.state.gate.canSend);
   const hasProject = useStore((s) => s.state.project !== null);
+  const sideOpen = useStore((s) => s.sidePanelOpen);
   if (!hasProject) return null;
   return (
     <>
@@ -199,6 +200,19 @@ export function HudMenu({ onModel }: { onModel: () => void }) {
             data-testid="HUD change model"
           >
             {t("Model and effort…")}
+          </button>
+          {/* Sweep 2 b.5: beside the review the HUD's side-question "?" is folded away — it is here too */}
+          <button
+            type="button"
+            className="hm-item"
+            onClick={() => {
+              setOpen(false);
+              useStore.getState().toggleSidePanel();
+            }}
+            title={t("Ask a quick side question — Claude keeps working; the answer stays out of the chat")}
+            data-testid="HUD side questions"
+          >
+            {sideOpen ? t("Hide side questions") : t("Side questions…")}
           </button>
         </AnchoredPopover>
       )}

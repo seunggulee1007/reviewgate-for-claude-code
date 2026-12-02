@@ -20,6 +20,7 @@ import {
   sinceAcceptedLabel,
   sinceAcceptedRejectHelp,
   wholeRoundLabel,
+  wholeTabLabel,
 } from "./sinceAccepted";
 
 type Reply = { ok: true; reply: unknown } | { ok: false; error: string; code?: string; paths?: string[] };
@@ -143,6 +144,9 @@ describe("§66 since accepted (accept-baseline, Windows)", () => {
     const older = file("b.ts", { acceptedBase: undefined });
     expect(availableRanges(older, {})).toEqual(["review", "accepted"]);
     expect(wholeRoundLabel(older, "review")).toBeNull();
+    // sweep 2 b.3: hints name the tab the range row shows — "라운드 전체" for an accepted-then-changed file, else "전체"
+    expect(wholeTabLabel(f)).toBe("라운드 전체");
+    expect(wholeTabLabel(older)).toBe("전체");
   });
 
   it("parts are reverted in the since-accepted view, judged by the change since the accept, against the accepted tree", () => {

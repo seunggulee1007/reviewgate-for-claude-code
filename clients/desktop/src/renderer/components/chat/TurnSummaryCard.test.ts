@@ -119,6 +119,17 @@ describe("diff cause section (§34.8 changedFiles[].why)", () => {
     expect(html).toContain("Why it changed");
   });
 
+  it("nothing recorded at all: one folded line over the diff (sweep 2 a.10); a reason keeps it open", () => {
+    const silent = renderToStaticMarkup(createElement(ChangeCause, { file: changed({ why: { text: null, source: "none" } }) }));
+    expect(silent).toContain('aria-expanded="false"');
+    expect(silent).toContain('data-testid="Cause why inline"');
+    expect(silent).not.toContain("cause-list");
+    const bare = renderToStaticMarkup(createElement(ChangeCause, { file: changed({}) }));
+    expect(bare).toContain('data-testid="Cause none inline"');
+    const said = renderToStaticMarkup(createElement(ChangeCause, { file: changed({ why: { text: "cartId 필터 추가", source: "reported" } }) }));
+    expect(said).toContain('aria-expanded="true"');
+  });
+
   it("an Edit's line counts do not count a trailing newline as a line", async () => {
     const { lineCount } = await import("../diff/ChangeCause");
     expect(lineCount('    "test": "vitest run"\n')).toBe(1);
