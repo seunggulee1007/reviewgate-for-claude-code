@@ -13,10 +13,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { old: "0.5.39", busy: "lsp,pty" }
-          - { old: "0.5.39", busy: "none" }
-          - { old: "0.5.36", busy: "lsp,pty" }
-          - { old: "0.5.34", busy: "lsp,pty" }
+          - { old: "0.5.39", busy: "lsp,pty", env: defender }
+          - { old: "0.5.39", busy: "lsp,pty", env: korean }
+          - { old: "0.5.39", busy: "lsp,pty", env: allusers }
+          - { old: "0.5.36", busy: "lsp,pty", env: defender }
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -32,9 +32,9 @@ jobs:
       - name: e2e
         shell: pwsh
         run: |
-          & .github/repro-e2e/e2e.ps1 -Old "$env:RUNNER_TEMP\setup\ReviewGate-Setup-${{ matrix.old }}.exe" -Out "$env:RUNNER_TEMP\out" -Handle "$env:RUNNER_TEMP\handle\handle64.exe" -Busy "${{ matrix.busy }}"
+          & .github/repro-e2e/e2e.ps1 -Old "$env:RUNNER_TEMP\setup\ReviewGate-Setup-${{ matrix.old }}.exe" -Out "$env:RUNNER_TEMP\out" -Handle "$env:RUNNER_TEMP\handle\handle64.exe" -Busy "${{ matrix.busy }}" -Env "${{ matrix.env }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: e2e-${{ matrix.old }}-${{ matrix.busy == 'none' && 'idle' || 'busy' }}
+          name: e2e-${{ matrix.old }}-${{ matrix.env }}
           path: ${{ runner.temp }}/out

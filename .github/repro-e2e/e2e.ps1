@@ -1,4 +1,4 @@
-param([string]$Old, [string]$Out, [string]$Want = '0.5.40', [string]$Handle = '', [string]$Busy = 'lsp,pty', [string]$Swap = '', [int]$FollowSeconds = 300)
+param([string]$Old, [string]$Out, [string]$Want = '0.5.40', [string]$Handle = '', [string]$Busy = 'lsp,pty', [string]$Swap = '', [int]$FollowSeconds = 300, [string]$Env = 'plain')
 # Throwaway e2e (never merged): an installed ReviewGate (a released installer, silent, this user) started like the Start
 # menu starts it (a shortcut opened by Explorer, outside the runner's process tree) with a small TypeScript project, made
 # busy (language server, terminal shell), then its REAL [Install and Restart] against the real latest GitHub release.
@@ -8,13 +8,33 @@ $Here = $PSScriptRoot
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $Summary = Join-Path $Out 'summary.txt'
 function Log([string]$m) { $l = "[$((Get-Date).ToString('HH:mm:ss.fff'))] $m"; Write-Host $l; Add-Content $Summary $l }
-$InstDir = "$env:LOCALAPPDATA\Programs\ReviewGate"
+$env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
+Remove-Item Env:PSExecutionPolicyPreference -ErrorAction SilentlyContinue
+# --- the machine's variant
+#   defender: Microsoft Defender's real-time protection on (the image turns it off)
+#   korean:   this user's AppData, Local AppData and TEMP under a Korean-named folder (a Korean Windows account name)
+#   allusers: installed for all users (Program Files), updated elevated
+if ($Env -eq 'defender') {
+  try { Set-MpPreference -DisableRealtimeMonitoring $false -DisableBehaviorMonitoring $false -DisableIOAVProtection $false -ErrorAction Stop } catch { Write-Host "Set-MpPreference: $_" }
+  try { $pref = Get-MpPreference; foreach ($x in @($pref.ExclusionPath)) { if ($x) { Remove-MpPreference -ExclusionPath $x -ErrorAction SilentlyContinue } } } catch { }
+  Start-Sleep -Seconds 5
+}
+if ($Env -eq 'korean') {
+  $base = 'C:\사용자\개발자'
+  $roam = "$base\AppData\Roaming"; $local = "$base\AppData\Local"; $tmp = "$local\Temp"
+  New-Item -ItemType Directory -Force -Path $roam, $local, $tmp | Out-Null
+  $usf = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders'
+  $sf = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders'
+  Set-ItemProperty $usf -Name AppData -Value $roam; Set-ItemProperty $usf -Name 'Local AppData' -Value $local
+  Set-ItemProperty $sf -Name AppData -Value $roam -ErrorAction SilentlyContinue; Set-ItemProperty $sf -Name 'Local AppData' -Value $local -ErrorAction SilentlyContinue
+  [Environment]::SetEnvironmentVariable('TEMP', $tmp, 'User'); [Environment]::SetEnvironmentVariable('TMP', $tmp, 'User')
+  [Environment]::SetEnvironmentVariable('APPDATA', $roam, 'User'); [Environment]::SetEnvironmentVariable('LOCALAPPDATA', $local, 'User')
+  $env:APPDATA = $roam; $env:LOCALAPPDATA = $local; $env:TEMP = $tmp; $env:TMP = $tmp
+}
+$InstDir = if ($Env -eq 'allusers') { "$env:ProgramFiles\ReviewGate" } else { "$env:LOCALAPPDATA\Programs\ReviewGate" }
 $Exe = Join-Path $InstDir 'ReviewGate.exe'
 $Data = "$env:APPDATA\ReviewGate"
 $Settings = "$Data\settings.json"
-$env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
-Remove-Item Env:PSExecutionPolicyPreference -ErrorAction SilentlyContinue
-
 function Ver { if (Test-Path $Exe) { (Get-Item $Exe).VersionInfo.ProductVersion } else { 'none' } }
 function Mains { @(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'ReviewGate.exe' -and $_.CommandLine -notmatch '--type=' -and -not ($_.CommandLine -match 'tsserver|cli\.js') }) }
 function Kids { @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($InstDir, 'CurrentCultureIgnoreCase') -and $_.CommandLine -notmatch '--type=' }) }
@@ -26,7 +46,9 @@ function Status([string]$label) {
 }
 
 # --- the machine
-try { $s = Get-MpComputerStatus -ErrorAction Stop; Log "Defender: realtime=$($s.RealTimeProtectionEnabled) behavior=$($s.BehaviorMonitorEnabled)" } catch { Log "Defender: $_" }
+Log "variant: $Env  APPDATA=$env:APPDATA LOCALAPPDATA=$env:LOCALAPPDATA TEMP=$env:TEMP InstDir=$InstDir"
+try { $s = Get-MpComputerStatus -ErrorAction Stop; Log "Defender: realtime=$($s.RealTimeProtectionEnabled) behavior=$($s.BehaviorMonitorEnabled) ioav=$($s.IoavProtectionEnabled) onaccess=$($s.OnAccessProtectionEnabled) exclusions=$((Get-MpPreference).ExclusionPath -join ';')" } catch { Log "Defender: $_" }
+try { Log "UAC: EnableLUA=$((Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System).EnableLUA) ConsentPromptBehaviorAdmin=$((Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System).ConsentPromptBehaviorAdmin)" } catch { }
 Log "gh: $((Get-Command gh -ErrorAction SilentlyContinue).Source) node: $((Get-Command node -ErrorAction SilentlyContinue).Source)"
 
 # --- a small TypeScript project (Go to Definition from src/b.ts starts the language server)
@@ -44,7 +66,7 @@ Add-Type -Namespace RgEnv -Name Native -MemberDefinition '[DllImport("user32.dll
 $r = [UIntPtr]::Zero; $null = [RgEnv.Native]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [UIntPtr]::Zero, 'Environment', 2, 5000, [ref]$r)
 
 # --- the old version, as a user installs it (the installer, this user)
-$p = Start-Process -FilePath $Old -ArgumentList '/S', '/currentuser' -Wait -PassThru
+$p = Start-Process -FilePath $Old -ArgumentList '/S', $(if ($Env -eq 'allusers') { '/allusers' } else { '/currentuser' }) -Wait -PassThru
 Log "installed $(Split-Path -Leaf $Old) exit=$($p.ExitCode) exe=$(Ver) at $InstDir"
 Get-ChildItem $InstDir -ErrorAction SilentlyContinue | ForEach-Object { Log "   $($_.Name)" }
 Get-ChildItem "$InstDir\resources" -ErrorAction SilentlyContinue | ForEach-Object { Log "   resources\$($_.Name)" }
