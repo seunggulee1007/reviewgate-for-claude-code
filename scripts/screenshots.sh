@@ -14,7 +14,7 @@
 #   the home folder's path fails the run (HOME PATH);
 # - the session loads no user settings (no ~/.claude skills, plugins, hooks, MCP servers or CLAUDE.md); the app starts
 #   from launchd (`open`), not with this shell's environment, in English (SHOTS_LANG=ko: in Korean, layout check only);
-# - a layout on the fake claude (SHOTS_LAYOUT=terminal, composerbar, settings, demo) never reads ~/.claude at all: the app and its engine get
+# - a layout on the fake claude (SHOTS_LAYOUT=terminal, composerbar, settings, demo, flows) never reads ~/.claude at all: the app and its engine get
 #   CLAUDE_CONFIG_DIR=SHOTS_DIR/claude-config, a fresh folder whose settings.json holds only a harmless status line
 #   (`printf TOUR`) for the terminal chat's status line tee (§57.13) to wrap — the fake runs it only when it is exactly that;
 # - the layouts on the real claude (the README run and every other SHOTS_LAYOUT, composer among them) keep the user's
@@ -115,6 +115,11 @@
 #                  1360 × 850, dark, Claude editing four files, the review beside the terminal, one file accepted, one
 #                  rejected, Accept N & Continue, and Claude carrying on with the next file. With SHOTS_LANG=ko the prompt is
 #                  Korean and so are Claude's lines.
+#                  flows: the flow sweep on the demo script's fake claude, at SHOTS_FLOW_SIZE (default 1000x637), dark — a first
+#                  turn reviewed (one accepted, one rejected), a second prompt over the half-reviewed first, everything accepted,
+#                  the commit sheet, a commit pushed to a local bare remote ($DEMO_DIR-remote.git), a teammate's commit from a
+#                  clone of it ($DEMO_DIR-teammate) and a hand edit here: the fetch, the refused pull, the rejected push, the
+#                  pull and rebase over a diverged branch; a new chat and back (`flows:` lines; flows-<nn>-<step>.png).
 #                  A shot marked TALLER, CUT, OUT OF THE WINDOW, LOST, BLANK, SILENT, JUMP, OVERLAP or ENDLESS in tour.log fails the run (exit 1)
 #   SHOTS_LANG     en (default) or ko: the app's language — ko only with SHOTS_LAYOUT (docs/images stays English), for
 #                  checking the Korean words at the laptop size
@@ -150,7 +155,7 @@ case "$(cd "$SHOTS_DIR" 2>/dev/null && pwd -P || echo "$SHOTS_DIR")/" in
   "$HOME/"|"$HOME/.reviewgate/"*|//) die "SHOTS_DIR must be a scratch folder of its own (not \$HOME, not ~/.reviewgate)";;
 esac
 command -v xcodegen >/dev/null || die "xcodegen missing (brew install xcodegen)"
-case "${SHOTS_LAYOUT:-}" in terminal|composerbar|settings|demo) ;; *) command -v claude >/dev/null || die "the Claude Code CLI is missing";; esac
+case "${SHOTS_LAYOUT:-}" in terminal|composerbar|settings|demo|flows) ;; *) command -v claude >/dev/null || die "the Claude Code CLI is missing";; esac
 NODE_DIR="$("$ROOT/scripts/find-node.sh")" || die "Node.js >= 24 not found"
 PATH="$NODE_DIR:$PATH"
 
@@ -351,13 +356,33 @@ test("ships free from $50", () => {
 EOF
 commit "2026-10-21T09:05:00+0000" "Free shipping from \$50"
 
+# SHOTS_LAYOUT=flows: a local bare remote the demo project pushes to, and a teammate's clone of it that pushes a commit
+# of its own (each only ever deleted when it carries the marker).
+TEAMMATE_DIR=""
+if [ "${SHOTS_LAYOUT:-}" = flows ]; then
+  REMOTE_DIR="$DEMO_DIR-remote.git"
+  TEAMMATE_DIR="$DEMO_DIR-teammate"
+  if [ -e "$REMOTE_DIR" ]; then [ -f "$REMOTE_DIR/$MARKER" ] || die "$REMOTE_DIR exists and is not this script's — refusing to delete it"; rm -rf "$REMOTE_DIR"; fi
+  if [ -e "$TEAMMATE_DIR" ]; then [ -f "$TEAMMATE_DIR/.git/$MARKER" ] || die "$TEAMMATE_DIR exists and is not this script's — refusing to delete it"; rm -rf "$TEAMMATE_DIR"; fi
+  git -c init.defaultBranch=main init -q --bare "$REMOTE_DIR"
+  touch "$REMOTE_DIR/$MARKER"
+  git -C "$DEMO_DIR" remote add origin "$REMOTE_DIR"
+  git -C "$DEMO_DIR" push -q -u origin main
+  git clone -q "$REMOTE_DIR" "$TEAMMATE_DIR"
+  touch "$TEAMMATE_DIR/.git/$MARKER"
+  git -C "$TEAMMATE_DIR" config user.name "Acme Teammate"
+  git -C "$TEAMMATE_DIR" config user.email teammate@acme.example
+  git -C "$TEAMMATE_DIR" config commit.gpgsign false
+  git -C "$TEAMMATE_DIR" config core.hooksPath /dev/null
+fi
+
 # --- the data dir and the dev build's settings ------------------------------------------------------------------------
 
 rm -rf "$DATA" "$RAW"
 mkdir -p "$DATA" "$RAW"
 CLAUDE_BIN=claude
 if [ "${SHOTS_LAYOUT:-}" = terminal ] || [ "${SHOTS_LAYOUT:-}" = composerbar ] || [ "${SHOTS_LAYOUT:-}" = settings ] \
-   || [ "${SHOTS_LAYOUT:-}" = demo ]; then
+   || [ "${SHOTS_LAYOUT:-}" = demo ] || [ "${SHOTS_LAYOUT:-}" = flows ]; then
   # §57 terminal tour (and the composer bar check, and §55.11's settings shots, whose window opens a terminal chat on it): a fake claude. --version passes the engine's preflight; in the terminal chat's PTY it prints its
   # session, and for each line typed posts the hooks a real turn would (UserPromptSubmit, a Write to notes.txt in its cwd,
   # Stop) to the URL in its --settings with the token from RG_HOOK_TOKEN. It prints its terminal's size (the PTY's winsize)
@@ -628,6 +653,7 @@ EOF
   chmod +x "$CLAUDE_BIN"
   [ "${SHOTS_LAYOUT:-}" != composerbar ] || touch "$SHOTS_DIR/fakebin/fake-chat"   # its chat session starts (no turn)
   [ "${SHOTS_LAYOUT:-}" != demo ] || touch "$SHOTS_DIR/fakebin/fake-demo"   # the README demo's script
+  [ "${SHOTS_LAYOUT:-}" != flows ] || touch "$SHOTS_DIR/fakebin/fake-demo"  # the flow sweep plays the same script
 fi
 # A layout on the fake claude: the app and its engine get a Claude Code config dir of their own (CLAUDE_CONFIG_DIR), so
 # nothing reads the user's ~/.claude — no user settings, hooks, status line, skills, plugins, plans, MCP servers or
@@ -735,7 +761,8 @@ env -i HOME="$HOME" USER="$USER" LOGNAME="${LOGNAME:-$USER}" SHELL="${SHELL:-/bi
   --env "REVIEWGATE_SCREENSHOT_QUIET=$QUIET" \
   --env "REVIEWGATE_SCREENSHOT_TOUR=$RAW" --env "REVIEWGATE_SCREENSHOT_PROMPT=${SHOTS_PROMPT:-}" \
   --env "REVIEWGATE_SCREENSHOT_MODEL=${SHOTS_MODEL:-}" --env "REVIEWGATE_SCREENSHOT_LAYOUT=${SHOTS_LAYOUT:-}" \
-  --env "REVIEWGATE_TERMINAL_SHELL=/bin/sh" ${1+"$@"} \
+  --env "REVIEWGATE_TERMINAL_SHELL=/bin/sh" --env "REVIEWGATE_SCREENSHOT_SIZE=${SHOTS_FLOW_SIZE:-}" \
+  --env "REVIEWGATE_SCREENSHOT_TEAMMATE=$TEAMMATE_DIR" ${1+"$@"} \
   --args -AppleLanguages "($UI_LANG)" -AppleLocale "$UI_LOCALE" -ApplePersistenceIgnoreState YES &
 OPEN_PID=$!
 waited=0

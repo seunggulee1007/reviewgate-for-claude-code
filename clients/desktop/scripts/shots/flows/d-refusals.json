@@ -1,0 +1,85 @@
+{
+  "name": "d-refusals",
+  "description": "Journey (d): refused and failed actions and the way out — Reject of a file changed on disk since, Commit with nothing accepted, a Pull refused over uncommitted changes, a push rejected by a newer remote, Pull / Rebase over a diverged branch.",
+  "fixture": {
+    "remote": true,
+    "files": {
+      "README.md": "# acme-shop\n\nA tiny shop.\n",
+      "src/report.ts": "export function report(total: number): string {\n  return `total: ${total}`;\n}\n",
+      "src/pricing.ts": "export const TAX_RATE = 0.08;\n"
+    }
+  },
+  "claude": {
+    "turns": [
+      {
+        "acts": [
+          { "say": { "en": "Formatting the report and documenting it.", "ko": "리포트 형식을 바꾸고 문서에 적을게요." } },
+          { "edit": "src/report.ts", "replace": [["  return `total: ${total}`;\n", "  return `Total: ${(total / 100).toFixed(2)}`;\n"]] },
+          { "edit": "README.md", "append": "\n## Report\n\n`report(total)` prints the total in dollars.\n" },
+          { "edit": "src/pricing.ts", "append": "export const CURRENCY = \"USD\";\n" },
+          { "say": { "en": "Done.", "ko": "끝났어요." } }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    { "waitFor": "Composer input", "timeoutMs": 8000 },
+    { "until": "s.project !== null && s.session.open && !s.session.starting", "timeoutMs": 10000 },
+    { "type": { "testid": "Composer input", "value": { "en": "Format the report total in dollars and document it", "ko": "리포트 합계를 달러로 보여 주고 문서에 적어 줘" } } },
+    { "click": "Send" },
+    { "until": "s.gate.phase === 'reviewing' && s.changedFiles.length === 3", "timeoutMs": 10000 },
+    { "disk": { "path": "src/report.ts", "append": "// my own note, typed in the editor\n" } },
+    { "wait": 1500 },
+    { "click": "File src/report.ts" },
+    { "wait": 800 },
+    { "shot": "file-changed-on-disk" },
+    { "click": "Reject" },
+    { "wait": 1200 },
+    { "shot": "reject-refused" },
+    { "probe": "[...document.querySelectorAll('.banner, [role=alert], [data-testid=\"Error banner\"], [data-testid=\"Reject blocked reason\"], [role=dialog]')].map((e) => e.textContent.trim().slice(0, 300))", "label": "what the refused reject says" },
+    { "click": { "testid": { "en": "Revert anyway", "ko": "그래도 되돌리기" } } },
+    { "wait": 1200 },
+    { "shot": "after-force-reject" },
+    { "click": "File src/pricing.ts" },
+    { "wait": 500 },
+    { "click": "Reject" },
+    { "wait": 1000 },
+    { "probe": "(() => { const b = document.querySelector('[data-testid=\"Commit accepted\"]'); return b ? [b.textContent.trim(), b.disabled, b.title] : null; })()", "label": "Commit… with nothing accepted" },
+    { "shot": "nothing-accepted" },
+    { "click": "File README.md" },
+    { "wait": 500 },
+    { "click": "Accept" },
+    { "wait": 800 },
+    { "upstream": { "files": { "README.md": "# acme-shop\n\nA tiny shop, now with a teammate's line.\n" }, "message": "Teammate edits the README" } },
+    { "click": "Branch switcher" },
+    { "wait": 300 },
+    { "click": { "selector": ".menu .item, [role=menuitem]", "text": { "en": "Fetch", "ko": "fetch" } } },
+    { "until": "(s.branches.list.find((b) => b.isCurrent) ?? {}).behind > 0", "timeoutMs": 10000 },
+    { "wait": 500 },
+    { "shot": "fetched-behind-1" },
+    { "click": "Branch switcher" },
+    { "wait": 300 },
+    { "shot": "branch-menu-behind" },
+    { "click": { "selector": ".menu .item, [role=menuitem]", "text": { "en": "Pull 1 commit", "ko": "커밋 1개 pull" } } },
+    { "wait": 1500 },
+    { "shot": "pull-refused" },
+    { "probe": "[...document.querySelectorAll('[data-testid=\"Error banner\"], .banner')].map((e) => e.textContent.trim().slice(0, 300))", "label": "pull refusal" },
+    { "click": "Commit accepted" },
+    { "waitFor": "Commit message" },
+    { "click": "Push to origin" },
+    { "wait": 200 },
+    { "click": "Commit" },
+    { "until": "s.commit.lastCommit !== null", "timeoutMs": 10000 },
+    { "wait": 1200 },
+    { "shot": "push-rejected" },
+    { "probe": "[...document.querySelectorAll('[data-testid=\"Commit banner\"], [data-testid=\"Error banner\"]')].map((e) => e.textContent.trim().slice(0, 300))", "label": "push rejected banner" },
+    { "click": "Branch switcher" },
+    { "wait": 300 },
+    { "shot": "branch-menu-diverged" },
+    { "probe": "[...document.querySelectorAll('.menu .item, [role=menuitem]')].map((e) => [e.textContent.trim(), e.getAttribute('aria-disabled'), e.title])", "label": "branch menu when diverged" },
+    { "click": { "selector": ".menu .item, [role=menuitem]", "text": { "en": "Rebase onto", "ko": "위로 rebase" } } },
+    { "wait": 2000 },
+    { "shot": "rebase-conflict" },
+    { "probe": "[...document.querySelectorAll('[data-testid=\"Error banner\"], .banner')].map((e) => e.textContent.trim().slice(0, 300))", "label": "rebase result" }
+  ]
+}

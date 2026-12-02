@@ -20,6 +20,7 @@ import { projectRootHash } from "../../src/shared/hash.js";
 import pkg from "../../package.json";
 import { baseState } from "./baseState.js";
 import { layoutCheck, type LayoutFinding } from "./layoutCheck.js";
+import { runFlows } from "./flows.js";
 
 syncBuiltinESMExports(); // ./guard.ts's refusals reach `import { spawn } from "node:child_process"` too
 
@@ -247,21 +248,47 @@ function reply(l: Live, cmd: Record<string, unknown>): unknown {
   return r;
 }
 
+/**
+ * A window's main side in flow mode (scripts/shots/flows.ts: the real engine on a fixture repository) — when a window has
+ * one, its bridge calls, requests and commands go there instead of the scene's fixture.
+ */
+export type Host = {
+  boot(): { locale: string; initialProject: string | null; noStartScreen: boolean };
+  attach(): unknown[];
+  call(name: string, args: unknown[]): unknown;
+  request(cmd: Record<string, unknown>): unknown;
+  send(cmd: Record<string, unknown>): unknown;
+};
+const hosts = new Map<number, Host>();
+
 ipcMain.on("shots:boot", (e) => {
+  const h = hosts.get(e.sender.id);
+  if (h) {
+    e.returnValue = h.boot();
+    return;
+  }
   const l = liveOf(e.sender);
   e.returnValue = { locale: l.variant.locale, initialProject: null, noStartScreen: l.scene.startScreen !== true };
 });
 ipcMain.handle("shots:attach", (e): EngineEvent[] => {
+  const h = hosts.get(e.sender.id);
+  if (h) return h.attach() as EngineEvent[];
   const l = liveOf(e.sender);
   return [{ type: "state", state: stateOf(l) }, ...(l.scene.events ?? [])] as unknown as EngineEvent[];
 });
 ipcMain.handle("shots:call", (e, name: string, args: unknown[]) => {
+  const h = hosts.get(e.sender.id);
+  if (h) return h.call(name, args);
   const l = liveOf(e.sender);
   if (l.scene.bridge && name in l.scene.bridge) return l.scene.bridge[name];
   return defaults(l, name, args);
 });
-ipcMain.handle("shots:request", (e, cmd: Record<string, unknown>) => reply(liveOf(e.sender), cmd));
-ipcMain.handle("shots:send", () => undefined); // commands go nowhere: there is no engine
+ipcMain.handle("shots:request", (e, cmd: Record<string, unknown>) => {
+  const h = hosts.get(e.sender.id);
+  return h ? h.request(cmd) : reply(liveOf(e.sender), cmd);
+});
+// Commands go nowhere in a scene (there is no engine); in flow mode to the window's engine.
+ipcMain.handle("shots:send", (e, cmd: Record<string, unknown>) => hosts.get(e.sender.id)?.send(cmd));
 
 // ---------------------------------------------------------------- steps
 
@@ -471,7 +498,24 @@ async function run(): Promise<number> {
 void app.whenReady().then(async () => {
   let code = 1;
   try {
-    code = await run();
+    const flowsDir = arg("flows");
+    code = flowsDir
+      ? await runFlows({
+          flowsDir,
+          shotsDir,
+          rendererDir,
+          preloadPath,
+          only,
+          hosts,
+          frame: FRAME,
+          sizes: SIZES,
+          pageStep,
+          varied,
+          violation,
+          violations,
+          defaults: (settings, recent, name, args) => defaults({ scene: { name: "flow", recent }, variant: null as never, settings, unanswered: new Set() }, name, args),
+        })
+      : await run();
   } catch (e) {
     process.stderr.write(`shots: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`);
   }

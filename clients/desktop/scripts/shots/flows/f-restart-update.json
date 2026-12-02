@@ -1,0 +1,72 @@
+{
+  "name": "f-restart-update",
+  "description": "Journey (f): a half-reviewed turn, the app restarted after an update (the restored review with the 'updated' notice), an update found, an update waiting while Claude works then ready, a restart in the middle of a turn, and the launch after an update that failed.",
+  "fixture": {
+    "files": {
+      "README.md": "# acme-shop\n",
+      "src/pricing.ts": "export const TAX_RATE = 0.08;\n",
+      "src/report.ts": "export function report(total: number): string {\n  return `total: ${total}`;\n}\n"
+    }
+  },
+  "claude": {
+    "turns": [
+      {
+        "acts": [
+          { "say": { "en": "Two small changes.", "ko": "작은 변경 두 개예요." } },
+          { "edit": "src/pricing.ts", "append": "export const CURRENCY = \"USD\";\n" },
+          { "edit": "src/report.ts", "replace": [["`total: ${total}`", "`Total: ${total}`"]] },
+          { "say": { "en": "Done.", "ko": "끝났어요." } }
+        ]
+      },
+      {
+        "acts": [
+          { "say": { "en": "Running the build first.", "ko": "먼저 빌드를 돌릴게요." } },
+          { "edit": "README.md", "append": "\nBuild with `npm run build`.\n" },
+          { "hold": "npm run build", "output": "built" },
+          { "say": { "en": "Done.", "ko": "끝났어요." } }
+        ]
+      },
+      {
+        "acts": [
+          { "say": { "en": "Picking up where we left off.", "ko": "멈춘 곳부터 이어갈게요." } },
+          { "say": { "en": "Done.", "ko": "끝났어요." } }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    { "waitFor": "Composer input", "timeoutMs": 8000 },
+    { "until": "s.project !== null && s.session.open && !s.session.starting", "timeoutMs": 10000 },
+    { "type": { "testid": "Composer input", "value": { "en": "Add a currency constant and capitalise the report", "ko": "통화 상수를 추가하고 리포트 라벨을 대문자로 해 줘" } } },
+    { "click": "Send" },
+    { "until": "s.gate.phase === 'reviewing' && s.changedFiles.length === 2", "timeoutMs": 10000 },
+    { "click": "File src/pricing.ts" },
+    { "wait": 500 },
+    { "click": "Accept" },
+    { "wait": 800 },
+    { "shot": "half-reviewed" },
+    { "restart": true, "bridge": { "updateStatus": { "current": "0.6.0", "release": null, "install": null, "notice": { "kind": "updated", "version": "0.6.0", "from": "0.5.41", "hasNotes": true }, "downloadPage": "https://example.com/releases/v0.6.0", "lastCheck": null, "checking": false } } },
+    { "until": "s.project !== null && !s.session.starting", "timeoutMs": 10000 },
+    { "wait": 1500 },
+    { "shot": "restarted-updated-notice" },
+    { "updateStatus": { "current": "0.6.0", "release": { "version": "0.6.1", "page": "https://example.com/releases/v0.6.1", "hasNotes": true, "why": null, "pending": false, "elevated": false }, "install": null, "notice": null, "downloadPage": "https://example.com/releases/v0.6.1", "lastCheck": null, "checking": false } },
+    { "wait": 500 },
+    { "shot": "update-available-with-review" },
+    { "type": { "testid": "Composer input", "value": { "en": "Document the build", "ko": "빌드 방법을 README에 적어 줘" } } },
+    { "click": "Send" },
+    { "until": "s.gate.phase === 'running' && s.hud.activity.kind === 'tool'", "timeoutMs": 10000 },
+    { "updateStatus": { "current": "0.6.0", "release": null, "install": { "kind": "waiting", "blockers": [{ "id": 1, "line": "acme-shop: Claude is working" }], "version": "0.6.1" }, "notice": null, "downloadPage": "https://example.com/releases/v0.6.1", "lastCheck": null, "checking": false } },
+    { "wait": 500 },
+    { "shot": "update-waiting-while-working" },
+    { "restart": true, "bridge": { "updateStatus": { "current": "0.6.0", "release": null, "install": null, "notice": { "kind": "failed", "version": "0.6.1", "why": "The installer exited with code 1603." }, "downloadPage": "https://example.com/releases/v0.6.1", "lastCheck": null, "checking": false } } },
+    { "until": "s.project !== null && !s.session.starting", "timeoutMs": 10000 },
+    { "wait": 1500 },
+    { "shot": "restarted-mid-turn-update-failed" },
+    { "probe": "[...document.querySelectorAll('[data-testid=\"Banner stack\"] > *')].map((e) => e.textContent.trim().slice(0, 240))", "label": "banners after a restart mid-turn" },
+    { "type": { "testid": "Composer input", "value": { "en": "continue", "ko": "계속해 줘" } } },
+    { "click": "Send" },
+    { "until": "s.gate.phase !== 'running'", "timeoutMs": 10000 },
+    { "wait": 800 },
+    { "shot": "continued-after-restart" }
+  ]
+}

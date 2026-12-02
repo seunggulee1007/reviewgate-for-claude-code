@@ -86,7 +86,8 @@ const bridge: Required<RGBridge> = {
   reportMenuState: () => undefined,
   onToast: (cb: (text: string) => void) => listen<[string]>("shots:toast", cb),
   updateStatus: call("updateStatus"),
-  onUpdateStatus: none,
+  // Flow mode's `{"updateStatus": …}` step pushes a new status, as main does when the update moves on.
+  onUpdateStatus: (cb: (status: never) => void) => listen<[never]>("shots:update", cb),
   openUpdate: call("openUpdate"),
   dismissUpdate: call("dismissUpdate"),
   installUpdate: call("installUpdate"),
