@@ -29,11 +29,9 @@ import { Menu, type MenuItem } from "./Menu";
 import { subscribeTerminals, terminalsVersion } from "../terminal/termHost";
 import { useTerminalChats } from "../terminal/terminalChat";
 import { useViewing } from "../viewedChat";
-import { commitLockReason } from "../commitLock";
+import { commitEntry } from "../commitEntry";
 // accept-baseline — §66: "수락 이후 변경", the since-accepted letter, reject's words, the engine's accepted count
 import { acceptedGroupCount, badgeStatus, sinceAcceptedHelp, sinceAcceptedLabel, sinceAcceptedRejectHelp } from "../sinceAccepted";
-import { commitListed } from "../acceptCommit";
-import { otherChangesTotal } from "../commitOthers"; // MARK: git-sync (§68.5)
 import { tKey } from "../shortcutKeys";
 import { LiveChanges } from "./LiveChanges";
 import { staleBannerShown } from "./diff/DiffRound";
@@ -69,8 +67,8 @@ export function ChangedFiles() {
   const bannerSaysWhy = useStore(staleBannerShown);
   const commit = commitOf(state);
   // MARK: r2-review-flow — M28: the commit dialog takes pending files too (accepted as the commit goes).
-  const canOpenCommit = state.project !== null && commitLockReason(state) === null
-    && (commit.canCommit || commitListed([], state.changedFiles).length > 0 || otherChangesTotal(state) > 0); // §68.5: files outside the review too
+  const commitButton = commitEntry(state); // M28 / §68.5 — the terminal drawer's Commit… reads the same (commitEntry.ts)
+  const canOpenCommit = commitButton.canOpen;
   // §34.4: 💬 counts the notes still to send; the sent ones ("요청함") apart.
   const noteCount = (path: string) => state.reviewNotes.filter((n) => n.path === path && !n.sent).length;
   const sentCount = (path: string) => state.reviewNotes.filter((n) => n.path === path && n.sent).length;
@@ -172,7 +170,7 @@ export function ChangedFiles() {
           style={{ flex: "1 0 auto" }}
           disabled={!canOpenCommit /* MARK: r2-review-flow M28: pending files are committed (accepted) from the dialog too */}
           onClick={() => openDialog({ kind: "commit" })}
-          title={commitLockReason(state) ?? (!canOpenCommit ? t("No files to commit") : commit.acceptedPaths.length > 0 ? t("Commit the accepted files (⌘⇧K)") : t("Commit — the files you tick are marked reviewed as they are committed (⌘⇧K)"))}
+          title={commitButton.help}
           aria-label={t("Commit accepted")}
           data-testid="Commit accepted"
         >
