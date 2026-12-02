@@ -207,7 +207,7 @@ struct CommitSheet: View {
             if othersOnly {
                 Text("Commits the ticked files on \(store.projectInfo?.branch ?? "HEAD") as they are — they are not reviewed and nothing is marked accepted.")
             } else {
-                Text("Commits the ticked files on \(store.projectInfo?.branch ?? "HEAD"). A ticked pending file is marked reviewed (accepted) first; rejected files are left alone.")
+                Text("Commits the ticked files on \(store.projectInfo?.branch ?? "HEAD"). A ticked pending file is accepted and committed; rejected files are not committed.")
             }
         }
             .font(.callout).foregroundStyle(.secondary)

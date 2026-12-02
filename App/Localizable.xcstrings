@@ -6033,6 +6033,22 @@
         }
       }
     },
+    "Commits the ticked files on %@. A ticked pending file is accepted and committed; rejected files are not committed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commits the ticked files on %@. A ticked pending file is accepted and committed; rejected files are not committed."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에 체크한 파일을 커밋해요. 대기 중인 파일을 체크하면 수락 처리하고 커밋해요. 거절한 파일은 커밋에 들어가지 않아요."
+          }
+        }
+      }
+    },
     "Copies %@ — paste it into Terminal, then try again": {
       "localizations": {
         "en": {
@@ -13250,23 +13266,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "선택한 수락 파일을 %@ 브랜치에 커밋해요. 대기 중이거나 거절한 파일은 그대로 둬요."
-          }
-        }
-      }
-    },
-    "Commits the ticked files on %@. A ticked pending file is marked reviewed (accepted) first; rejected files are left alone.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Commits the ticked files on %@. A ticked pending file is marked reviewed (accepted) first; rejected files are left alone."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@에 체크한 파일을 커밋해요. 대기 중인 파일을 체크하면 먼저 리뷰 끝냄(수락)으로 표시해요. 거절한 파일은 그대로 둬요."
+            "value": "선택한 수락 파일을 %@ 브랜치에 커밋해요. 대기 중이거나 거절한 파일은 커밋에 들어가지 않아요."
           }
         }
       }
@@ -26513,7 +26513,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "아직 리뷰하지 않았어요 — 커밋하면 먼저 리뷰 끝냄(수락)으로 표시해요"
+            "value": "아직 리뷰하지 않았어요 — 체크해서 커밋하면 수락 처리돼요"
           }
         }
       }

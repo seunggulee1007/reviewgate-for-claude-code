@@ -150,7 +150,7 @@ export function CommitDialog({ onClose }: { onClose: () => void }) {
       {/* Sweep 4.4: the branch the commit goes to, as the Mac's sheet says it */}
       {branch && (
         <div className="caption muted" data-testid="Commit branch">
-          {t("Commits the ticked files on {0}. A ticked pending file is marked reviewed (accepted) first; rejected files are left alone.", branch)}
+          {t("Commits the ticked files on {0}. A ticked pending file is accepted and committed; rejected files are not committed.", branch)}
         </div>
       )}
       <div className="row" style={{ gap: 6 }} role="group" aria-label={t("Commit mode")}>
