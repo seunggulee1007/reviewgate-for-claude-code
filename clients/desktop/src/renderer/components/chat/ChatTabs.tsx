@@ -8,7 +8,8 @@
  * Polish P4-composer-33 / 34 / 08, PX-19: names and keys in the tooltips, the tabs reachable from the keyboard (←/→, Enter),
  * a right-click menu, drag to reorder, a middle click closes, the tabs scroll on their own (+ and History… stay), ✎ on a
  * tab with an unsent draft, Ctrl/⌘+Shift+T reopens the last closed tab and Ctrl+Tab / Ctrl+PgDn step through them.
- * Sweep 2 e.2: closing a tab says so in the window's toast with [다시 열기] — nothing is drawn over the strip.
+ * Sweep 2 e.2: "탭을 닫았어요 · [다시 열기]" is a thin row under the strip for a few seconds — never in the strip (it squeezed
+ * the tabs out of sight) nor a toast over the transcript.
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { t, usesMacKeys } from "../../i18n";
@@ -58,9 +59,7 @@ async function closeChatTab(id: string): Promise<void> {
   await s.closeTab(id);
   if (before.includes(id) && !sessionsOf(useStore.getState().state).openTabIds.includes(id)) {
     rememberClosedTab(id);
-    // Sweep 2 e.2: "탭을 닫았어요 · [다시 열기]" is the window's toast at the bottom, not a box over the tab strip.
-    const reopen = { label: t("Reopen"), run: () => void reopenClosedTab(id) };
-    showToast(drafted ? t("Draft kept — reopen the chat to get it back (⌘⇧T)") : t("Tab closed"), { action: reopen });
+    if (drafted) showToast(t("Draft kept — reopen the chat to get it back (⌘⇧T)"));
   }
 }
 
@@ -81,6 +80,7 @@ export function ChatTabs() {
   const openDialog = useStore((s) => s.openDialog);
   const archiveChat = useStore((s) => s.archiveChat);
   const queued = useStore((s) => s.queue.items.length > 0 || s.queue.inflight);
+  const justClosed = useClosedTabs((s) => s.justClosed);
   const pending = usePendingSwitch((s) => s.pending);
   const sessions = sessionsOf(state);
   const refusal = sessionSwitchRefusal(state);
@@ -143,6 +143,12 @@ export function ChatTabs() {
     ro.observe(el);
     return () => ro.disconnect();
   }, [measure]);
+  // PX-19: "탭을 닫았어요 · 다시 열기" for a few seconds.
+  useEffect(() => {
+    if (!justClosed) return;
+    const timer = setTimeout(() => useClosedTabs.setState({ justClosed: null }), 5000);
+    return () => clearTimeout(timer);
+  }, [justClosed]);
 
   // wave4 w4-input (polish-06): ⌘T (Ctrl+T) a new chat, ⌘1…⌘9 (Ctrl+1…9) the tab at that place (shown read-only),
   // ⌘⇧W (Ctrl+Shift+W) closes the tab on screen as its × does. PX-19: ⌘⇧T reopens, Ctrl+Tab / Ctrl+PgDn steps.
@@ -286,6 +292,7 @@ export function ChatTabs() {
         ].join("\n")
       : [waits ? t("New chat (⌘T) — it opens once Claude is done") : t("{0} ({1})", t("New chat"), "⌘T"), t("Right-click: New Chat in a Workbench… (Ctrl+Alt+W)")].join("\n"));
   return (
+    <>
     <div className="chat-tabs" data-testid="Chat tabs">
       <div
         ref={scrollRef}
@@ -453,5 +460,14 @@ export function ChatTabs() {
       {menuAt && <PointerMenu at={menuAt} items={menuItems(menuAt.id)} onClose={() => setMenuAt(null)} />}
       {newMenuAt && <PointerMenu at={newMenuAt} items={newMenuItems()} onClose={() => setNewMenuAt(null)} />}
     </div>
+    {justClosed && (
+      <div className="chat-tab-closed caption" role="status" data-testid="Closed chat tab notice">
+        <span className="muted">{t("Tab closed")}</span>
+        <button type="button" className="link small" onClick={() => void reopenClosedTab(justClosed)} title={tKey("Reopen the chat you just closed", "Reopen Closed Chat Tab")} data-testid="Reopen closed chat tab">
+          {t("Reopen")}
+        </button>
+      </div>
+    )}
+    </>
   );
 }
