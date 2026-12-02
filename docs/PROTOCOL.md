@@ -218,7 +218,8 @@ type ReviewState = {
     ignoredTouched: string[];                    // repo-relative paths the turn's edit tools wrote that are gitignored (invisible to the snapshot; §8)
     filteredByPattern: string[];                 // repo-relative changed paths hidden from changedFiles by settings.ignorePatterns (§8)
     restored: boolean;                           // true after open_project restored a persisted review; cleared by the next turn (§8)
-    reviewSummary: { files: number; added: number; deleted: number; pending?: number; changesRequested?: number; acceptedUncommitted?: number };   // totals over changedFiles (every state) for the composer label (§10); the split by state (§66)
+    reviewSummary: { files: number; added: number; deleted: number; pending?: number; changesRequested?: number; acceptedUncommitted?: number;
+                     roundFiles?: number; roundDecided?: number };   // totals over changedFiles (every state) for the composer label (§10); the split by state (§66); the round's files — rejected / committed ones too — and how many were decided (sweep2 a.4: the progress line "3개 중 2개 결정")
     externalPendingCount: number;                // §31: pending files with origin "external" (reject_all leaves them out)
     headMoved: { from: HeadInfo; to: HeadInfo } | null;     // §31: HEAD / branch moved while the last turn ran
     concurrentClaude: ConcurrentClaude[];        // §31: other Claude processes in this worktree (open / last send)

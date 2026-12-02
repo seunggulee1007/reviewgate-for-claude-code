@@ -33,7 +33,15 @@ export type Budget = {
  * `pending`, `changesRequested`, and `acceptedUncommitted` (accepted, still in the list: not committed yet) — always sent by
  * this engine, absent from an older one.
  */
-export type ReviewSummary = { files: number; added: number; deleted: number; pending?: number; changesRequested?: number; acceptedUncommitted?: number };
+export type ReviewSummary = {
+  files: number; added: number; deleted: number; pending?: number; changesRequested?: number; acceptedUncommitted?: number;
+  /**
+   * Sweep2 a.4: the review round in progress — every file it listed (a rejected or committed one included, which left
+   * `changedFiles`) and how many of them were decided (accepted, rejected, sent back). Absent with no round / older engines.
+   */
+  roundFiles?: number;
+  roundDecided?: number;
+};
 
 export type BudgetUsage = { files: number; lines: number; denied: boolean };
 

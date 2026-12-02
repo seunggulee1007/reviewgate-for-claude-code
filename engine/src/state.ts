@@ -462,7 +462,9 @@ function reviewSummaryOf(g: ReviewGate): ReviewSummary {
     else if (f.state === "changesRequested") out.changesRequested += 1;
     else if (f.state === "accepted") out.acceptedUncommitted += 1;
   }
-  return out;
+  // Sweep2 a.4: the round as a whole — a rejected or committed file left the list but was decided all the same.
+  const round = g.round?.files;
+  return round && round.length > 0 ? { ...out, roundFiles: round.length, roundDecided: round.filter((f) => f.verdict !== "pending").length } : out;
 }
 
 /** MARK: wave4c w4c-trust — §41.2: `gate.rejectUndo`, present only while a single-file reject can be (or was) put back. */
