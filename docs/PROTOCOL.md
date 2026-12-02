@@ -11440,7 +11440,7 @@ sheet only took the review's accepted files; a file the user edited by hand need
 - Refused: `no_remote`, `fetch_failed:<git's fatal/error line>` (also kept as `sync.lastFetchError` until a fetch
   succeeds), `not_a_git_repo` (§59).
 
-### 68.2 `git_pull {rebase?}` → `pulled`
+### 68.2 `git_pull {rebase?, merge?}` → `pulled`
 
 The current branch from its upstream, **fast-forward only** by default. On the main lane (it moves the working tree).
 
@@ -11450,8 +11450,8 @@ The current branch from its upstream, **fast-forward only** by default. On the m
    `rebase-apply`, `CHERRY_PICK_HEAD`, `REVERT_HEAD`), `pull_no_upstream:<branch>`.
 2. `git fetch --prune <upstream's remote>` (as §68.1; `fetch_failed:<line>`).
 3. `rev-list --left-right --count HEAD...@{u}`: nothing behind → `pulled {mode: "up_to_date"}`. Ahead and behind →
-   `pull_diverged:<ahead>,<behind>` (without `rebase`): the branch has commits the upstream lacks — merge or rebase
-   yourself, or ask for the safe rebase below.
+   `pull_diverged:<ahead>,<behind>` (without `rebase` / `merge`): the branch has commits the upstream lacks — ask for the
+   safe rebase or the merge below.
 4. The working tree must not lose anything: the paths `HEAD..@{u}` changes, against `git status` (a changed tracked file,
    staged or not, or an untracked file of that name) → `pull_would_overwrite:<first five>` with `paths` = every one
    (review files and the user's own alike). Nothing is stashed, reset or discarded, ever — commit, accept + commit or
@@ -11459,7 +11459,7 @@ The current branch from its upstream, **fast-forward only** by default. On the m
 5. `git merge --ff-only --no-stat @{u}` (the user's hooks run, as for their own pull; never killed half-way). Any other
    failure: `pull_failed:<line>`.
 
-Reply `pulled { branch, upstream, mode: "up_to_date"|"fast_forward"|"rebase", from, to, commits, files (≤ 200), fileCount }`.
+Reply `pulled { branch, upstream, mode: "up_to_date"|"fast_forward"|"rebase"|"merge", from, to, commits, files (≤ 200), fileCount }`.
 
 **The review baseline.** What a pull brings in is the upstream's, never Claude's. A HEAD move made before the pull is
 followed first (`followHead`, so A's HEAD is `from`); then `ReviewGate.followPull(from, to)` applies the whole
@@ -11475,7 +11475,18 @@ snapshots A after the pull.
 Only for a diverged branch, and only when it is safe to rewrite it: no review file at all (`pull_rebase_blocked:review`)
 and no tracked change (`pull_rebase_blocked:dirty`; untracked files are fine — git refuses by itself if one is in the
 way). `git rebase @{u}` with no editor; when it stops (a conflict, a hook) it is aborted at once — branch, index and files
-as before — and refused `pull_rebase_failed:<line>`. `mode: "rebase"`; the review baseline follows as in §68.2.
+as before — and refused `pull_conflict:rebase` with the files git stopped on as `paths` (sweep 2 d.2; an older engine
+said `pull_rebase_failed:<line>`), or `pull_rebase_failed:<line>` when it stopped for another reason (a hook).
+`mode: "rebase"`; the review baseline follows as in §68.2.
+
+### 68.3a `git_pull {merge: true}` (sweep 2 d.2)
+
+What `git pull --no-rebase` does after its fetch: on a diverged branch, `git merge --no-edit @{u}` — a merge commit, no
+editor, the user's hooks run. It rewrites no commit, so a review may stand: as for a fast-forward, the files the upstream
+changed since the fork (`merge-base(HEAD, @{u})..@{u}`) must not be changed here (`pull_would_overwrite`, `paths`). A merge
+that stops on a conflict is aborted at once (`git merge --abort` — branch, index and files as before) and refused
+`pull_conflict:merge` with the conflicted files as `paths`; any other failure `pull_failed:<line>`. Not diverged: the
+fast-forward of §68.2. `mode: "merge"`; the review baseline follows as in §68.2 (`followPull` carries the merge commit).
 
 ### 68.4 State and the automatic fetch
 
@@ -11530,7 +11541,9 @@ fetch refreshes ahead / behind and `sync`; no remote; the auto throttle and `aut
 fast-forward while a review stands — a plain commit and a merge commit whose resolution changes a file — leaves only
 Claude's file in the list with Claude's lines, after a refresh and through accept + commit; a pull while idle; the
 overwrite refusal (a review file, the user's edit, an untracked file in the way) with nothing touched and nothing
-stashed; diverged → refused, rebase refused with a review / a dirty tree, a clean rebase, a conflicting rebase aborted;
+stashed; diverged → refused, rebase refused with a review / a dirty tree, a clean rebase, a conflicting rebase aborted and named
+(`pull_conflict`, `paths`); a merge with a review standing, its overwrite refusal and a conflicting merge undone (sweep 2
+d.2); a rejected push is `push_behind` and fetches; `push` with no `lastCommit` (sweep 2 a.9);
 running, a merge in progress, no upstream, detached. `engine/test/engine.commitOthers.test.ts`: the list (rename,
 untracked, hidden), extras with accepted files, `invalid_extra`, the pending file untouched, committed extras never in the
 review again, extras-only with a pending review and with none.

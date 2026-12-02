@@ -69,6 +69,15 @@ async function fakeTurn(h: Harness, mutate: () => void, text = "do it"): Promise
 
 const current = (h: Harness) => h.engine.state.branches.list.find((b) => b.isCurrent)!;
 
+/** The raw `result` reply (code / paths included) of one command. */
+async function resultOf(h: Harness, cmd: Parameters<Harness["engine"]["handle"]>[0]): Promise<Record<string, unknown>> {
+  const id = `q${h.events.length}`;
+  await h.engine.handle({ ...cmd, id });
+  const r = h.ofType("result").filter((e) => e.id === id).at(-1);
+  expect(r).toBeDefined();
+  return r as unknown as Record<string, unknown>;
+}
+
 describe("§68.1 git_fetch", () => {
   it("fetches the upstream's remote, refreshes ahead / behind and the sync state; no remote is refused", async () => {
     const { repo, peer } = makeTrio();
@@ -246,10 +255,48 @@ describe("§68.2 git_pull", () => {
     // A rebase that conflicts is aborted: the branch is where it was.
     peerPush(peer, { "mine.txt": "theirs\n" }, "conflict");
     const before = sh(repo, "rev-parse", "HEAD").trim();
-    await expect(h.engine.request({ type: "git_pull", rebase: true })).rejects.toThrow(/^pull_rebase_failed:/);
+    // Sweep 2 d.2: said as a conflict, with the file git stopped on.
+    expect(await resultOf(h, { type: "git_pull", rebase: true })).toMatchObject({ ok: false, error: "pull_conflict:rebase", code: "pull_conflict", paths: ["mine.txt"] });
     expect(sh(repo, "rev-parse", "HEAD").trim()).toBe(before);
     expect(existsSync(join(repo, ".git", "rebase-merge")) || existsSync(join(repo, ".git", "rebase-apply"))).toBe(false);
     expect(read(repo, "mine.txt")).toBe("mine\n");
+  });
+
+  it("sweep 2 d.2: merge — a diverged branch gets a merge commit; a conflict is undone and names its files", async () => {
+    const { repo, peer } = makeTrio();
+    const h = harness();
+    await h.hello();
+    await h.open(repo);
+    peerPush(peer, { "other.txt": "upstream\n" });
+    write(repo, "mine.txt", "mine\n");
+    sh(repo, "add", "-A");
+    sh(repo, "commit", "-qm", "local work");
+    // A review stands on a file the upstream did not touch: the merge goes ahead and the review keeps only Claude's file.
+    await fakeTurn(h, () => write(repo, "README.md", "claude\n"));
+    const reply = await h.engine.request({ type: "git_pull", merge: true });
+    expect(reply).toMatchObject({ type: "pulled", mode: "merge", commits: 1, files: ["other.txt"] });
+    expect(sh(repo, "rev-list", "--parents", "-n", "1", "HEAD").trim().split(" ")).toHaveLength(3); // a merge commit
+    expect(read(repo, "other.txt")).toBe("upstream\n");
+    expect(read(repo, "README.md")).toBe("claude\n");
+    expect(current(h)).toMatchObject({ ahead: 2, behind: 0 });
+    expect(h.engine.state.changedFiles.map((f) => [f.path, f.state])).toEqual([["README.md", "pending"]]);
+
+    // The upstream changed the file under review: refused before anything runs.
+    peerPush(peer, { "README.md": "upstream readme\n" }, "readme");
+    expect(await resultOf(h, { type: "git_pull", merge: true })).toMatchObject({ ok: false, code: "pull_would_overwrite", paths: ["README.md"] });
+    await h.engine.request({ type: "reject", paths: ["README.md"] });
+    await h.waitFor((s) => s.changedFiles.length === 0, "review empty");
+
+    // Both sides changed mine.txt: the merge stops, is aborted, and the refusal names the file.
+    write(repo, "mine.txt", "mine again\n");
+    sh(repo, "commit", "-qam", "more local work");
+    peerPush(peer, { "mine.txt": "theirs\n" }, "conflict");
+    const before = sh(repo, "rev-parse", "HEAD").trim();
+    expect(await resultOf(h, { type: "git_pull", merge: true })).toMatchObject({ ok: false, error: "pull_conflict:merge", code: "pull_conflict", paths: ["mine.txt"] });
+    expect(sh(repo, "rev-parse", "HEAD").trim()).toBe(before);
+    expect(existsSync(join(repo, ".git", "MERGE_HEAD"))).toBe(false);
+    expect(read(repo, "mine.txt")).toBe("mine again\n");
+    expect(sh(repo, "status", "--porcelain").trim()).toBe("");
   });
 
   it("sweep 2 d.1: a push the remote rejects is push_behind with git's rejected line, and the remote is fetched", async () => {

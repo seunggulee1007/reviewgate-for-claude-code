@@ -938,8 +938,11 @@ export type EngineCommand =
   // MARK: git-sync — §68
   /** §68.1: `git fetch --prune` of the upstream's remote (else `origin`), every remote with `all`; `auto` is the throttled, quiet one; replies `fetched`. */
   | Cmd<"git_fetch", { all?: boolean; prune?: boolean; auto?: boolean }>
-  /** §68.2: the current branch from its upstream — fast-forward only; `rebase` (§68.3) only on a clean tree with no review; replies `pulled`. */
-  | Cmd<"git_pull", { rebase?: boolean }>
+  /**
+   * §68.2: the current branch from its upstream — fast-forward only; `rebase` (§68.3) only on a clean tree with no review;
+   * `merge` (sweep 2 d.2) a merge commit when diverged (`git pull --no-rebase`); replies `pulled`.
+   */
+  | Cmd<"git_pull", { rebase?: boolean; merge?: boolean }>
   /** §68.5: changed files outside the review (the commit sheet's second group); replies `commit_others`. `paths`: the ticked ones — `suggestedMessage` then describes only those. */
   | Cmd<"commit_others", { paths?: string[] }>
   // MARK: wave4d w4d-config — §42.3
@@ -1671,7 +1674,8 @@ export type PulledEvent = {
   id?: string;
   branch: string;
   upstream: string;
-  mode: "up_to_date" | "fast_forward" | "rebase";
+  /** `merge` (sweep 2 d.2): `git_pull {merge: true}` made a merge commit on a diverged branch. */
+  mode: "up_to_date" | "fast_forward" | "rebase" | "merge";
   from: string;
   to: string;
   /** Commits that came in (`from..upstream`). */

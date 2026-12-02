@@ -183,7 +183,7 @@ import { lastTestOf } from "./review/tests.js";
 
 import { ENGINE_VERSION } from "./version.js";
 // MARK: git-sync — §68
-import { aheadBehind, fastForward, fetchRemotes, gitOperation, pullOverlap, rebaseOnto, remoteList, upstreamOf, type FetchRun, type Upstream } from "./git/remoteSync.js";
+import { aheadBehind, fastForward, fetchRemotes, gitOperation, mergeBase, mergeUpstream, pullOverlap, rebaseOnto, remoteList, upstreamOf, type FetchRun, type Upstream } from "./git/remoteSync.js";
 import { nulSplit } from "./git/exec.js";
 import { MAX_OTHER_CHANGES, otherChanges, otherSpecs } from "./git/otherChanges.js";
 import type { CommitOthersEvent, FetchedEvent, OtherChange, PulledEvent } from "./protocol.js";
@@ -398,6 +398,11 @@ const SHADOW_REFUSED: ReadonlySet<string> = new Set([
 const AUTO_FETCH_INTERVAL_MS = 5 * 60_000;
 
 /** §68.2: `pull_would_overwrite:<the first five>` with every path the pull would replace. */
+/** Sweep 2 d.2: a rebase / merge stopped on conflicts in `paths` and was undone — nothing changed. */
+function pullConflictRefusal(operation: "rebase" | "merge", paths: readonly string[]): CommandRefused {
+  return new CommandRefused(`pull_conflict:${operation}`, { code: "pull_conflict", paths: [...paths] });
+}
+
 function pullOverwriteRefusal(paths: readonly string[]): CommandRefused {
   return new CommandRefused(`pull_would_overwrite:${paths.slice(0, 5).join(", ")}${paths.length > 5 ? ", …" : ""}`, { code: "pull_would_overwrite", paths: [...paths] });
 }
@@ -1519,7 +1524,7 @@ export class ReviewEngine {
       case "git_fetch": // MARK: git-sync — §68
         return this.gitFetch(cmd.all === true, cmd.prune !== false, cmd.auto === true);
       case "git_pull":
-        return this.gitPull(cmd.rebase === true);
+        return this.gitPull(cmd.rebase === true, cmd.merge === true);
       case "commit_others":
         return this.commitOthers(cmd.paths);
       case "commit_hunks": // §53
@@ -6395,9 +6400,11 @@ export class ReviewEngine {
    * Refused before anything changes: `pull_blocked:<running|busy|detached>`, `pull_in_progress:<operation>`,
    * `pull_no_upstream:<branch>`, `fetch_failed:<line>`, `pull_diverged:<ahead>,<behind>`, `pull_would_overwrite:<paths>`
    * (`paths`: every changed file the pull would replace — never stashed or discarded), `pull_failed:<line>`. What came in
-   * goes into the review's A (`ReviewGate.followPull`): pulled files never show up as Claude's changes.
+   * goes into the review's A (`ReviewGate.followPull`): pulled files never show up as Claude's changes. `merge` (sweep 2
+   * d.2): a diverged branch gets a merge commit (`git pull --no-rebase`); a rebase or merge that stops on a conflict is
+   * undone and refused `pull_conflict:<rebase|merge>` with the conflicted files as `paths`.
    */
-  private async gitPull(rebase: boolean): Promise<PulledEvent> {
+  private async gitPull(rebase: boolean, merge = false): Promise<PulledEvent> {
     const cp = this.requireProject();
     const running = () => this.gate.running || this.sessionState.starting || this.gate.collecting || this.gate.reverting;
     if (running()) throw new CommandRefused("pull_blocked:running");
@@ -6411,14 +6418,14 @@ export class ReviewEngine {
     this.syncFlags = { ...this.syncFlags, pulling: true };
     this.touch();
     try {
-      return await this.pullFrom(cp, branch, up, rebase, running);
+      return await this.pullFrom(cp, branch, up, rebase ? "rebase" : merge ? "merge" : "fast_forward", running);
     } finally {
       this.syncFlags = { ...this.syncFlags, pulling: false };
       await this.refreshBranches();
     }
   }
 
-  private async pullFrom(cp: GitCheckpoint, branch: string, up: Upstream, rebase: boolean, running: () => boolean): Promise<PulledEvent> {
+  private async pullFrom(cp: GitCheckpoint, branch: string, up: Upstream, how: "fast_forward" | "rebase" | "merge", running: () => boolean): Promise<PulledEvent> {
     if (up.remote) {
       const run = await this.runFetch(cp, up.remote, true, false);
       if (!run.ok) throw new CommandRefused(`fetch_failed:${run.line}`, { code: "fetch_failed" });
@@ -6432,17 +6439,30 @@ export class ReviewEngine {
       type: "pulled", branch, upstream: up.ref, mode, from, to, commits: mode === "up_to_date" ? 0 : counts.behind, files: files.slice(0, 200), fileCount: files.length,
     });
     if (counts.behind === 0) return done("up_to_date", from, []);
-    if (counts.ahead > 0 && !rebase) throw new CommandRefused(`pull_diverged:${counts.ahead},${counts.behind}`, { code: "pull_diverged" });
+    if (counts.ahead > 0 && how === "fast_forward") throw new CommandRefused(`pull_diverged:${counts.ahead},${counts.behind}`, { code: "pull_diverged" });
     // A HEAD move before this pull (a commit in a terminal) is carried first, so A's HEAD is `from` for `followPull`.
     await this.followHeadMove(false);
     let mode: PulledEvent["mode"];
-    if (counts.ahead > 0) {
+    if (counts.ahead > 0 && how === "rebase") {
       // §68.3: a rebase rewrites the branch under the files — only with nothing to review and nothing uncommitted.
       if (this.gate.changedFiles.length > 0) throw new CommandRefused("pull_rebase_blocked:review", { code: "pull_rebase_blocked" });
       if ((await worktreeStatus(cp, [])).blocksSwitch) throw new CommandRefused("pull_rebase_blocked:dirty", { code: "pull_rebase_blocked" });
       const r = await rebaseOnto(cp.root, up.ref);
-      if (!r.ok) throw new CommandRefused(`pull_rebase_failed:${r.line}`, { code: "pull_rebase_failed", ...(r.overwritten.length > 0 ? { paths: r.overwritten } : {}) });
+      if (!r.ok) throw r.conflicts.length > 0 ? pullConflictRefusal("rebase", r.conflicts)
+        : new CommandRefused(`pull_rebase_failed:${r.line}`, { code: "pull_rebase_failed", ...(r.overwritten.length > 0 ? { paths: r.overwritten } : {}) });
       mode = "rebase";
+    } else if (counts.ahead > 0) {
+      // Sweep 2 d.2: a merge commit (`git pull --no-rebase`). It rewrites nothing, so — as a fast-forward — only the files
+      // the upstream changed since the fork must be clean.
+      const base = await mergeBase(cp.root, up.ref);
+      const overlap = await pullOverlap(cp.root, up.ref, base ?? "HEAD");
+      if (overlap.length > 0) throw pullOverwriteRefusal(overlap);
+      const r = await mergeUpstream(cp.root, up.ref);
+      if (!r.ok) {
+        throw r.conflicts.length > 0 ? pullConflictRefusal("merge", r.conflicts)
+          : r.overwritten.length > 0 ? pullOverwriteRefusal(r.overwritten) : new CommandRefused(`pull_failed:${r.line}`, { code: "pull_failed" });
+      }
+      mode = "merge";
     } else {
       const overlap = await pullOverlap(cp.root, up.ref);
       if (overlap.length > 0) throw pullOverwriteRefusal(overlap);
