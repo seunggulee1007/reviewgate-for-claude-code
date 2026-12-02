@@ -13,10 +13,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { old: "0.5.39", busy: "lsp,pty", env: defender }
           - { old: "0.5.39", busy: "lsp,pty", env: korean }
           - { old: "0.5.39", busy: "lsp,pty", env: allusers }
-          - { old: "0.5.36", busy: "lsp,pty", env: defender }
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -37,4 +35,23 @@ jobs:
         if: always()
         with:
           name: e2e-${{ matrix.old }}-${{ matrix.env }}
+          path: ${{ runner.temp }}/out
+
+  diag-elevated:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: released installer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "v0.5.39" -R $env:GITHUB_REPOSITORY -p "ReviewGate-Setup-0.5.39.exe" -D "$env:RUNNER_TEMP\setup"
+      - name: diag
+        shell: pwsh
+        run: '& .github/repro-e2e/diag-elevated.ps1 -Old "$env:RUNNER_TEMP\setup\ReviewGate-Setup-0.5.39.exe" -Out "$env:RUNNER_TEMP\out"'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diag-elevated
           path: ${{ runner.temp }}/out

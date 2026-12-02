@@ -81,7 +81,9 @@ Start-Sleep -Seconds 3
 # --- the app, like the Start menu starts it, with a DevTools port for the driver
 $lnk = Join-Path $env:RUNNER_TEMP 'rg-e2e.lnk'
 $sh = New-Object -ComObject WScript.Shell; $l = $sh.CreateShortcut($lnk); $l.TargetPath = $Exe; $l.Arguments = '--remote-debugging-port=9333'; $l.WorkingDirectory = $InstDir; $l.Save()
-Start-Process -FilePath "$env:SystemRoot\explorer.exe" -ArgumentList "`"$lnk`""
+# (korean: Explorer, with the known folders moved under it, says the .lnk "does not have an app associated" — started directly)
+if ($Env -eq 'korean') { Start-Process -FilePath $Exe -ArgumentList '--remote-debugging-port=9333' -WorkingDirectory $InstDir }
+else { Start-Process -FilePath "$env:SystemRoot\explorer.exe" -ArgumentList "`"$lnk`"" }
 for ($i = 0; $i -lt 30 -and (Mains).Count -eq 0; $i++) { Start-Sleep -Seconds 1 }
 Start-Sleep -Seconds 8
 Status 'app started'
