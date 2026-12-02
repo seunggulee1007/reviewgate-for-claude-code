@@ -88,6 +88,22 @@ import Testing
         #expect(EngineMessages.refusal(error: "invalid_extra:b.txt") == "b.txt is no longer a change outside the review — reopen the commit sheet")
     }
 
+    /// Sweep2 b.7: after Accept all & Continue the accepted files left the list (a fresh A) but the engine keeps them in
+    /// `commit.acceptedPaths` — the sheet opens on them, ticked, as accepted files ("Commit (2)…"), not as other changes.
+    @Test func acceptedFilesOfAnEndedRoundStayTheSheetsAcceptedFiles() {
+        let store = makeStore()
+        var s = ReviewState.empty
+        s.seq = 1
+        s.project = ProjectInfo(path: "/Users/dev/acme", root: "/Users/dev/acme", name: "acme", branch: "main", remoteURL: nil)
+        s.commit = CommitState(canCommit: true, acceptedPaths: ["src/cart.ts", "test/cart.test.ts"])
+        store.handle(.state(s))
+        #expect(store.changedFiles.isEmpty)
+        #expect(store.acceptedPaths == ["src/cart.ts", "test/cart.test.ts"])
+        #expect(store.committablePaths == ["src/cart.ts", "test/cart.test.ts"])
+        #expect(CommitAcceptRules.listed(committable: store.committablePaths, files: store.changedFiles) == ["src/cart.ts", "test/cart.test.ts"])
+        #expect(store.canOpenCommitSheet)
+    }
+
     @Test func theMessageFollowsTheTickedFilesUntilTyped() {
         #expect(CommitOthersRules.followingTicks(current: "Update 2 files", lastSuggestion: "Update 2 files", newSuggestion: "Update a.txt") == "Update a.txt")
         #expect(CommitOthersRules.followingTicks(current: "my words", lastSuggestion: "Update 2 files", newSuggestion: "Update a.txt") == nil)
