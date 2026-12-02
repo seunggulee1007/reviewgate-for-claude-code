@@ -153,7 +153,10 @@ export function ChangeCause({ file }: { file: ChangedFileState }) {
               return (
                 <li key={id} className="cause-item missing">
                   <span className="num faint tiny">{n + 1}</span>
-                  <span className="faint caption">{t("This call is not in the loaded conversation")}</span>
+                  {/* Sweep 2 e.3: not an error — another chat of this review (or an earlier conversation) made the call */}
+                  <span className="faint caption" title={t("The review is shared by this worktree's chats; the call's row is in the chat that made it")}>
+                    {t("Made in another chat or an earlier conversation")}
+                  </span>
                 </li>
               );
             }

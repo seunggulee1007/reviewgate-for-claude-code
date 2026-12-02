@@ -596,7 +596,7 @@ describe("review store flows (wave1 desktop-review)", () => {
     expect(html).toContain('data-testid="Cause skill command"');
     expect(html).toContain("/acme-verify");
     expect(html).toContain(t("Its !`…` lines ran while the command loaded"));
-    expect(html).not.toContain(t("This call is not in the loaded conversation"));
+    expect(html).not.toContain(t("Made in another chat or an earlier conversation"));
     // In the Changes list it is Claude's — never outside the app — with the engine's Bash badge.
     const { ChangedFiles } = await import("./components/ChangedFiles");
     const list = render(useStore, ChangedFiles);
