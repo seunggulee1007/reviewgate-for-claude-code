@@ -1,0 +1,102 @@
+{
+  "name": "b-second-turn",
+  "description": "Journey (b): a second turn on top of a half-reviewed first (one accepted, two pending), the file accepted earlier changed again, Request changes with a typed note, then commit without push — and what is left to push it later.",
+  "fixture": {
+    "remote": true,
+    "files": {
+      "README.md": "# acme-shop\n\nA tiny shop used by the screenshot flows.\n",
+      "package.json": "{\n  \"name\": \"acme-shop\",\n  \"version\": \"0.3.0\",\n  \"scripts\": { \"test\": \"node --test\" }\n}\n",
+      "src/pricing.ts": "export const TAX_RATE = 0.08;\n\nexport function shippingFor(subtotal: number): number {\n  return subtotal >= 5000 ? 0 : 599;\n}\n\nexport function taxFor(subtotal: number): number {\n  return Math.round(subtotal * TAX_RATE);\n}\n",
+      "src/cart.ts": "import { shippingFor, taxFor } from \"./pricing.ts\";\n\nexport class Cart {\n  private readonly items = new Map<string, number>();\n\n  add(sku: string, price: number): void {\n    this.items.set(sku, price);\n  }\n\n  totals() {\n    const subtotal = [...this.items.values()].reduce((a, b) => a + b, 0);\n    const shipping = shippingFor(subtotal);\n    const tax = taxFor(subtotal);\n    return { subtotal, shipping, tax, total: subtotal + shipping + tax };\n  }\n}\n"
+    }
+  },
+  "claude": {
+    "turns": [
+      {
+        "acts": [
+          { "say": { "en": "Adding the discount codes.", "ko": "할인 코드를 추가할게요." } },
+          { "edit": "src/pricing.ts", "replace": [["export const TAX_RATE = 0.08;\n", "export const TAX_RATE = 0.08;\n\nexport const DISCOUNT_CODES = { SAVE10: 10, FREESHIP: 0 } as const;\n"]] },
+          { "edit": "src/cart.ts", "replace": [["  totals() {\n", "  private code?: string;\n\n  applyCode(code: string): void {\n    this.code = code;\n  }\n\n  totals() {\n"]] },
+          { "edit": "README.md", "append": "\n## Discount codes\n\nSAVE10 and FREESHIP.\n" },
+          { "say": { "en": "Done: codes, the cart and the README.", "ko": "코드, 장바구니, README까지 끝냈어요." } }
+        ]
+      },
+      {
+        "acts": [
+          { "say": { "en": "Good point — unknown codes should throw. I'll validate them and add a test.", "ko": "맞아요. 없는 코드는 오류를 내야 해요. 검사하고 테스트를 추가할게요." } },
+          { "edit": "src/pricing.ts", "append": "\nexport function isDiscountCode(code: string): code is keyof typeof DISCOUNT_CODES {\n  return Object.hasOwn(DISCOUNT_CODES, code);\n}\n" },
+          { "edit": "src/cart.ts", "replace": [["    this.code = code;\n", "    if (!isDiscountCode(code)) throw new RangeError(`unknown code: ${code}`);\n    this.code = code;\n"]] },
+          { "hold": "npm test", "output": "# pass 4\n# fail 0" },
+          { "edit": "test/cart.test.ts", "content": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { Cart } from \"../src/cart.ts\";\n\ntest(\"rejects unknown codes\", () => {\n  assert.throws(() => new Cart().applyCode(\"HALFOFF\"));\n});\n" },
+          { "say": { "en": "Unknown codes now throw, with a test.", "ko": "이제 없는 코드는 오류를 내고 테스트도 있어요." } }
+        ]
+      },
+      {
+        "acts": [
+          { "say": { "en": "Understood — I'll keep the README short.", "ko": "알겠어요. README는 짧게 둘게요." } },
+          { "edit": "README.md", "replace": [["SAVE10 and FREESHIP.\n", "`SAVE10` (10% off), `FREESHIP`.\n"]] },
+          { "say": { "en": "Shortened.", "ko": "줄였어요." } }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    { "waitFor": "Composer input", "timeoutMs": 8000 },
+    { "until": "s.project !== null && s.session.open && !s.session.starting", "timeoutMs": 10000 },
+    { "type": { "testid": "Composer input", "value": { "en": "Add discount codes SAVE10 and FREESHIP", "ko": "SAVE10, FREESHIP 할인 코드를 추가해 줘" } } },
+    { "click": "Send" },
+    { "until": "s.gate.phase === 'reviewing' && s.changedFiles.length === 3", "timeoutMs": 10000 },
+    { "click": "File src/pricing.ts" },
+    { "wait": 500 },
+    { "click": "Accept" },
+    { "until": "s.changedFiles.some((f) => f.path === 'src/pricing.ts' && f.state === 'accepted')" },
+    { "wait": 300 },
+    { "shot": "half-reviewed" },
+    { "type": { "testid": "Composer input", "value": { "en": "Unknown codes should throw. Add a test too.", "ko": "없는 코드는 오류를 내야 해. 테스트도 추가해 줘." } } },
+    { "wait": 200 },
+    { "shot": "second-message-typed" },
+    { "probe": "[...document.querySelectorAll('[data-testid=\"Composer send actions\"] button')].map((b) => [b.textContent.trim(), b.disabled, b.title])", "label": "send actions with files pending" },
+    { "click": "Send" },
+    { "until": "s.gate.phase === 'running' && s.hud.activity.kind === 'tool' && s.hud.activity.toolName === 'Bash'", "timeoutMs": 10000 },
+    { "wait": 400 },
+    { "shot": "second-turn-working" },
+    { "click": "File src/cart.ts" },
+    { "wait": 600 },
+    { "shot": "second-turn-working-diff" },
+    { "claude": "release" },
+    { "until": "s.gate.phase === 'reviewing' && s.changedFiles.length === 4", "timeoutMs": 10000 },
+    { "wait": 500 },
+    { "shot": "after-second-turn" },
+    { "click": "File src/pricing.ts" },
+    { "wait": 700 },
+    { "shot": "accepted-file-changed-again" },
+    { "click": "File README.md" },
+    { "wait": 600 },
+    { "type": { "testid": "Composer input", "value": { "en": "README: keep it to one line per code.", "ko": "README는 코드마다 한 줄로만 써 줘." } } },
+    { "wait": 200 },
+    { "shot": "request-changes-typed" },
+    { "probe": "(() => { const b = document.querySelector('[data-testid=\"Request changes\"]'); return b ? [b.textContent.trim(), b.disabled, b.title] : null; })()", "label": "Request changes button with typed text" },
+    { "click": "Request changes" },
+    { "wait": 1500 },
+    { "shot": "after-request-changes" },
+    { "until": "s.gate.phase === 'reviewing'", "timeoutMs": 10000 },
+    { "wait": 500 },
+    { "shot": "third-turn-review" },
+    { "click": "Accept all and continue" },
+    { "wait": 1200 },
+    { "shot": "accept-all-continue" },
+    { "until": "s.gate.phase !== 'running'", "timeoutMs": 10000 },
+    { "click": "Commit accepted" },
+    { "waitFor": "Commit message" },
+    { "wait": 400 },
+    { "shot": "commit-dialog-second" },
+    { "click": "Commit" },
+    { "until": "s.commit.lastCommit !== null", "timeoutMs": 10000 },
+    { "wait": 800 },
+    { "shot": "committed-not-pushed" },
+    { "click": "Branch switcher" },
+    { "wait": 400 },
+    { "shot": "branch-menu-ahead-1" },
+    { "probe": "[...document.querySelectorAll('[role=menuitem], .menu .item')].map((e) => e.textContent.trim())", "label": "branch menu items with 1 commit to push" }
+  ]
+}

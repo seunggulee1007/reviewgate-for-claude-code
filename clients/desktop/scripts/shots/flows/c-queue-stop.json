@@ -1,0 +1,79 @@
+{
+  "name": "c-queue-stop",
+  "description": "Journey (c): while Claude works, a message sent into the turn (Send now) and one queued for after it; Stop mid-tool; the interrupted turn's review and the queue; then continue.",
+  "fixture": {
+    "files": {
+      "README.md": "# acme-shop\n",
+      "src/pricing.ts": "export const TAX_RATE = 0.08;\n\nexport function taxFor(subtotal: number): number {\n  return Math.round(subtotal * TAX_RATE);\n}\n",
+      "src/report.ts": "export function report(total: number): string {\n  return `total: ${total}`;\n}\n"
+    }
+  },
+  "claude": {
+    "steer": [
+      { "say": { "en": "Noted — I'll use cents everywhere.", "ko": "알겠어요. 모두 센트 단위로 쓸게요." } }
+    ],
+    "turns": [
+      {
+        "acts": [
+          { "say": { "en": "I'll format the report and then run the full build.", "ko": "리포트 형식을 바꾸고 전체 빌드를 돌릴게요." } },
+          { "edit": "src/report.ts", "replace": [["  return `total: ${total}`;\n", "  return `Total: ${(total / 100).toFixed(2)}`;\n"]] },
+          { "hold": "npm run build", "output": "built in 41s" },
+          { "edit": "src/pricing.ts", "append": "\nexport const CURRENCY = \"USD\";\n" },
+          { "say": { "en": "Build passes.", "ko": "빌드가 통과해요." } }
+        ]
+      },
+      {
+        "when": "cents|센트|euro|유로",
+        "acts": [
+          { "say": { "en": "Switching the report to euros.", "ko": "리포트를 유로로 바꿀게요." } },
+          { "edit": "src/report.ts", "replace": [["`Total: ${", "`Total: €${"]] },
+          { "say": { "en": "Done.", "ko": "끝났어요." } }
+        ]
+      },
+      {
+        "acts": [
+          { "say": { "en": "Continuing: adding the currency constant.", "ko": "이어서 통화 상수를 추가할게요." } },
+          { "edit": "src/pricing.ts", "append": "\nexport const CURRENCY = \"USD\";\n" },
+          { "say": { "en": "Done.", "ko": "끝났어요." } }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    { "waitFor": "Composer input", "timeoutMs": 8000 },
+    { "until": "s.project !== null && s.session.open && !s.session.starting", "timeoutMs": 10000 },
+    { "type": { "testid": "Composer input", "value": { "en": "Show the report total in dollars", "ko": "리포트 합계를 달러로 보여 줘" } } },
+    { "click": "Send" },
+    { "until": "s.gate.phase === 'running' && s.hud.activity.kind === 'tool' && s.hud.activity.toolName === 'Bash'", "timeoutMs": 10000 },
+    { "wait": 300 },
+    { "type": { "testid": "Composer input", "value": { "en": "Use cents in the tests too", "ko": "테스트에서도 센트 단위를 써 줘" } } },
+    { "wait": 200 },
+    { "shot": "typing-while-working" },
+    { "click": "Send now" },
+    { "wait": 500 },
+    { "shot": "sent-into-turn" },
+    { "type": { "testid": "Composer input", "value": { "en": "Then switch the report to euros", "ko": "그다음 리포트를 유로로 바꿔 줘" } } },
+    { "click": "Send options" },
+    { "wait": 250 },
+    { "shot": "send-options-menu" },
+    { "click": { "selector": "[role=menu] [data-testid=\"Queue item\"]" } },
+    { "wait": 500 },
+    { "shot": "queued" },
+    { "click": "Stop" },
+    { "wait": 300 },
+    { "shot": "stopping" },
+    { "until": "s.gate.phase !== 'running'", "timeoutMs": 10000 },
+    { "wait": 1200 },
+    { "shot": "after-stop" },
+    { "probe": "({ queue: [...document.querySelectorAll('[data-testid=\"Queue\"]')].map((e) => e.textContent.trim()), composer: document.querySelector('[data-testid=\"Composer input\"]')?.value })", "label": "queue after Stop" },
+    { "until": "s.gate.phase === 'reviewing' || s.gate.phase === 'idle'", "timeoutMs": 10000 },
+    { "wait": 3000 },
+    { "shot": "after-stop-settled" },
+    { "type": { "testid": "Composer input", "value": { "en": "continue", "ko": "계속해 줘" } } },
+    { "click": "Send" },
+    { "wait": 1500 },
+    { "until": "s.gate.phase !== 'running'", "timeoutMs": 10000 },
+    { "wait": 800 },
+    { "shot": "continued" }
+  ]
+}

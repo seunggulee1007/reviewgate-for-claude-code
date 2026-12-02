@@ -1,0 +1,98 @@
+{
+  "name": "e-chats-projects",
+  "description": "Journey (e): a second chat while the first one's review waits, switching back, closing the first chat's tab and reopening it from Chat History, then a second project opened from the window and back to the first.",
+  "fixture": {
+    "files": {
+      "README.md": "# acme-shop\n",
+      "src/pricing.ts": "export const TAX_RATE = 0.08;\n",
+      "src/report.ts": "export function report(total: number): string {\n  return `total: ${total}`;\n}\n"
+    },
+    "second": {
+      "README.md": "# acme-billing\n",
+      "src/invoice.ts": "export function invoiceNumber(n: number): string {\n  return `INV-${n}`;\n}\n"
+    }
+  },
+  "recent": ["$repo", "$repo2"],
+  "bridge": { "chooseDirectory": "$repo2" },
+  "claude": {
+    "turns": [
+      {
+        "acts": [
+          { "say": { "en": "Adding a currency constant.", "ko": "통화 상수를 추가할게요." } },
+          { "edit": "src/pricing.ts", "append": "export const CURRENCY = \"USD\";\n" },
+          { "say": { "en": "Done.", "ko": "끝났어요." } }
+        ]
+      },
+      {
+        "acts": [
+          { "say": { "en": "Formatting the report.", "ko": "리포트 형식을 바꿀게요." } },
+          { "edit": "src/report.ts", "replace": [["`total: ${total}`", "`Total: ${total}`"]] },
+          { "say": { "en": "Done.", "ko": "끝났어요." } }
+        ]
+      },
+      {
+        "acts": [
+          { "say": { "en": "Padding invoice numbers.", "ko": "송장 번호를 0으로 채울게요." } },
+          { "edit": "src/invoice.ts", "replace": [["`INV-${n}`", "`INV-${String(n).padStart(5, \"0\")}`"]] },
+          { "say": { "en": "Done.", "ko": "끝났어요." } }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    { "waitFor": "Composer input", "timeoutMs": 8000 },
+    { "until": "s.project !== null && s.session.open && !s.session.starting", "timeoutMs": 10000 },
+    { "type": { "testid": "Composer input", "value": { "en": "Add a currency constant", "ko": "통화 상수를 추가해 줘" } } },
+    { "click": "Send" },
+    { "until": "s.gate.phase === 'reviewing' && s.changedFiles.length === 1", "timeoutMs": 10000 },
+    { "wait": 400 },
+    { "shot": "chat1-review" },
+    { "click": "New chat" },
+    { "wait": 600 },
+    { "shot": "new-chat-over-review" },
+    { "until": "s.session.open && !s.session.starting", "timeoutMs": 10000 },
+    { "type": { "testid": "Composer input", "value": { "en": "Capitalise the report label", "ko": "리포트 라벨을 대문자로 시작하게 해 줘" } } },
+    { "click": "Send" },
+    { "until": "s.gate.phase === 'reviewing' && s.changedFiles.length === 2", "timeoutMs": 10000 },
+    { "wait": 500 },
+    { "shot": "chat2-review-both" },
+    { "probe": "(s => s)(JSON.stringify([...document.querySelectorAll('[data-testid=\"Chat tabs\"] [role=tab], [data-testid=\"Chat tabs\"] .tab')].map((e) => e.textContent.trim())))", "label": "tabs" },
+    { "click": { "selector": "[data-testid=\"Chat tabs\"] [role=tab]" } },
+    { "wait": 900 },
+    { "shot": "back-to-chat1" },
+    { "click": { "selector": "[data-testid=\"Chat tabs\"] [role=tab] button, [data-testid=\"Chat tabs\"] .tab-close" } },
+    { "wait": 800 },
+    { "shot": "chat1-tab-closed" },
+    { "click": "History…" },
+    { "waitFor": "History list" },
+    { "wait": 400 },
+    { "shot": "history-dialog" },
+    { "click": { "selector": "[data-testid=\"History list\"] .history-row:not(.current) [data-testid=\"Open chat\"]" } },
+    { "wait": 1200 },
+    { "shot": "reopened-past-chat" },
+    { "click": { "selector": "button", "text": { "en": "acme-shop", "ko": "acme-shop" } } },
+    { "wait": 400 },
+    { "shot": "project-menu" },
+    { "key": "Escape" },
+    { "wait": 200 },
+    { "menu": { "type": "open_project" } },
+    { "wait": 1500 },
+    { "shot": "open-second-project-asked" },
+    { "click": { "testid": { "en": "Switch", "ko": "전환" } } },
+    { "until": "s.project !== null && s.project.path.endsWith('acme-billing') && s.session.open && !s.session.starting", "timeoutMs": 10000 },
+    { "wait": 500 },
+    { "shot": "second-project" },
+    { "type": { "testid": "Composer input", "value": { "en": "Pad invoice numbers to five digits", "ko": "송장 번호를 다섯 자리로 채워 줘" } } },
+    { "click": "Send" },
+    { "until": "s.gate.phase === 'reviewing'", "timeoutMs": 10000 },
+    { "wait": 500 },
+    { "shot": "second-project-review" },
+    { "menu": { "type": "open_recent", "path": "$repo" } },
+    { "wait": 1500 },
+    { "shot": "switch-back-asked" },
+    { "click": { "testid": { "en": "Switch", "ko": "전환" } } },
+    { "until": "s.project !== null && s.project.path.endsWith('acme-shop') && !s.session.starting", "timeoutMs": 10000 },
+    { "wait": 1200 },
+    { "shot": "back-to-first-project" }
+  ]
+}
