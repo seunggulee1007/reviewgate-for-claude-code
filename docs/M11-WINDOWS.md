@@ -371,7 +371,9 @@ replies) is refused and listed as `note: no fixture for …`.
   as X by itself and says "Updated to ReviewGate X" (or why it did not install, with [Try Again]). [Download Page] is always
   there for doing it by hand. An all-users install (under Program Files) is updated the same way but elevated: Windows
   asks once for administrator rights (UAC) and the installer runs with `/allusers`; declined, ReviewGate reopens and says
-  "Administrator rights were not given". A release whose Windows installer is not attached yet (CI adds it 10–15
+  "Administrator rights were not given". (0.5.25–0.5.40 never started that elevated installer — their PowerShell was
+  started detached and exited without running — and quit without coming back: an all-users install on one of them
+  runs the fixed release's Setup once by hand.) A release whose Windows installer is not attached yet (CI adds it 10–15
   minutes after the DMG) says so under the banner's title and is looked up again every 3 minutes for an hour.
 - **What the checksum is worth.** It comes from the same release as the installer: it catches a corrupted or truncated
   download, not a compromised release. The installer is not code-signed yet; Authenticode verification before running it
