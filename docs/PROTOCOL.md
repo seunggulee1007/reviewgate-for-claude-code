@@ -11592,6 +11592,13 @@ review again, extras-only with a pending review and with none.
   A refused Fetch (`fetch_failed`) says it in plain words —
   "네트워크에 연결할 수 없어요 — fetch하지 못했어요" when git's line says the remote could not be reached, else "fetch하지
   못했어요" — with git's line under "자세히" and [다시 시도] (the same fetch again; Windows `fetchFailedNotice`, sweep 4.6).
+- **A rejected push** (sweep 2 d.1): `push_behind` reads "원격에 새 커밋이 있어 push하지 못했어요 — 먼저 pull하세요" / "The
+  remote has new commits, so the push didn't go through — pull first", once — in the commit banner, not again as an error
+  banner (Windows `commitAccepted` / `pushNow` raise no notice for the refusal `lastCommit.pushError` already carries).
+  While the commit's branch is behind its remote (`push_behind`, or ↓behind on that branch) the banner offers **Pull**
+  (`git_pull {merge: true}` — `git pull --no-rebase`; its outcome is the sync notice) instead of a Push now that would fail
+  again (Windows `commitNeedsPull`); after the pull the engine clears the reason and Push now is back. Windows: the error
+  banner's scope chip never wraps.
 - **The automatic fetch** (§68.4): on project open and when the window comes back to the front, `git_fetch {auto:
   true}` — quiet whatever happens. Settings › Git › "Fetch and Pull" › "Fetch automatically" (default on; Mac
   `AppSettings.autoFetch`, Windows `settings.autoFetch`), also sent to the engine as `settings.autoFetch`.

@@ -139,8 +139,10 @@ export const REFUSAL_CODES = [
   "pull_would_overwrite",
   "pull_rebase_blocked",
   "pull_rebase_failed",
+  "pull_conflict", // sweep 2 d.2
   "pull_failed",
   "invalid_extra", // §68.5 commit.extraPaths
+  "push_behind", // sweep 2 d.1
   "push_failed",
   "request_changes_unavailable",
   "refresh_failed",

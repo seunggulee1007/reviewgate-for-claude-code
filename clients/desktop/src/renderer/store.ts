@@ -2404,8 +2404,9 @@ export const useStore = create<Store>((set, get, api) => {
       } catch (e) {
         const code = e instanceof Error ? e.message : String(e);
         appendLog(`[warn] commit: ${code}`);
-        notice(refusalWords(e), "git", refusalOf(e).code);
         await get().settle();
+        // Sweep 2 d.1: a commit made whose push failed — the commit banner says it (with its way out); not twice.
+        if (commitOf(get().state).lastCommit?.pushError !== code) notice(refusalWords(e), "git", refusalOf(e).code);
         return code;
       }
     },
@@ -2421,8 +2422,8 @@ export const useStore = create<Store>((set, get, api) => {
       } catch (e) {
         const code = e instanceof Error ? e.message : String(e);
         appendLog(`[warn] push: ${code}`);
-        notice(refusalWords(e), "git", refusalOf(e).code);
         await get().settle();
+        if (commitOf(get().state).lastCommit?.pushError !== code) notice(refusalWords(e), "git", refusalOf(e).code); // the banner says it
         return code;
       }
     },

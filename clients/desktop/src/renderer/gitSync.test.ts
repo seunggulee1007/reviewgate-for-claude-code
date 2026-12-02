@@ -104,10 +104,22 @@ describe("§68 fetch and pull — words and rules", () => {
     expect(failing[failing.length - 1]).toEqual({ kind: "footer", label: "Fetch failed: fatal: offline" });
   });
 
+  it("sweep 2 d.1: a rejected push says to pull first, and the commit banner offers Pull instead of a Push that fails", async () => {
+    expect(refusalCodeText("push_behind", "! [rejected] main -> main (fetch first)")).toBe("The remote has new commits, so the push didn't go through — pull first");
+    installWindow();
+    const { commitNeedsPull } = await import("./components/diff/CommitBanner");
+    const last = { branch: "main", pushed: false, pushError: "push_behind:! [rejected] main -> main (fetch first)" };
+    expect(commitNeedsPull(last, branch({ ahead: 1 }))).toBe(true); // the fetch after the rejection may not have run
+    expect(commitNeedsPull({ ...last, pushError: null }, branch({ ahead: 1, behind: 1 }))).toBe(true);
+    expect(commitNeedsPull({ ...last, pushError: null }, branch({ ahead: 1 }))).toBe(false); // pulled: Push now again
+    expect(commitNeedsPull({ ...last, pushError: null }, branch({ name: "topic", behind: 1 }))).toBe(false);
+    expect(commitNeedsPull({ ...last, pushed: true }, branch({ behind: 1 }))).toBe(false);
+  });
+
   it("every §68 refusal has Korean words", () => {
     initI18n("ko", "win32");
     try {
-      for (const code of ["pull_blocked", "pull_no_upstream", "pull_in_progress", "pull_diverged", "pull_would_overwrite", "pull_rebase_blocked", "pull_rebase_failed", "pull_conflict", "pull_failed", "fetch_failed"]) {
+      for (const code of ["pull_blocked", "pull_no_upstream", "pull_in_progress", "pull_diverged", "pull_would_overwrite", "pull_rebase_blocked", "pull_rebase_failed", "pull_conflict", "pull_failed", "fetch_failed", "push_behind"]) {
         expect(refusalCodeText(code, code === "pull_diverged" ? "1,2" : "x")).toMatch(/[가-힣]/);
       }
       expect(pulledText({ mode: "fast_forward", upstream: "origin/main", commits: 2, fileCount: 5 })).toBe("origin/main에서 커밋 2개를 pull했어요 · 파일 5개 바뀜");

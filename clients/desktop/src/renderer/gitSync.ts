@@ -140,6 +140,8 @@ export function gitSyncRefusalText(code: string, detail: string): string | null 
       return t("The {0} stopped on a conflict — it was undone and nothing changed", d === "rebase" ? "rebase" : "merge");
     case "pull_failed":
       return t("Pull failed: {0}", d);
+    case "push_behind": // sweep 2 d.1: git's "rejected (fetch first)" / "(non-fast-forward)" — the way out is a pull
+      return t("The remote has new commits, so the push didn't go through — pull first");
     case "fetch_failed":
       return d ? t("Fetch failed: {0}", d) : t("Fetch failed");
     case "invalid_extra": // §68.5: a file outside the review that is not one any more (in the review now, or unchanged)
