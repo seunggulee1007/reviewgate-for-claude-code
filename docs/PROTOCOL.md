@@ -10015,6 +10015,11 @@ type ClientCapabilities = {
   `diffToggleSeq`) takes the keyboard: ↑ / ↓ scroll its diff, Ctrl+Enter clicks its Accept (the same reasons keep it off),
   Esc closes it. One that opens by itself for a review leaves the keyboard in the terminal; closing the drawer that held it
   gives it back to the terminal. The Windows diff header keeps its two rows in the drawer (it has no "⋯" menu yet).
+- **The terminal beside the drawer** (as the Mac §57.5, sweep 2 m.1 — `terminalLayout.ts` `terminalDrawerInset`): while
+  the drawer is open the terminal and the rows over it (status strip, cards) move right of it (`margin-left` by the
+  drawer's width; the chat tabs keep the whole width) and the TUI reflows to the columns left — xterm's fit runs once as
+  the drawer opens and once as it closes (one PTY resize each, no animation). Where less than 120 px of terminal would be
+  left (a tiny window) the drawer lies over the terminal as before.
 - **The strip's hint** (as the Mac §57.5, `terminalStrip.ts` `showsReviewedHint`): "…변경은 왼쪽에 나와요" only in the first
   three terminal chats that reach it, or until its × (per user, `localStorage` `rg.terminalReviewedHintCount` /
   `rg.terminalReviewedHintDismissed`); then the terminal icon alone, the words in its tooltip.

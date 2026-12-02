@@ -42,6 +42,8 @@
 .terminal-split > .pane.chat { flex: 1 1 auto; min-width: 0; }
 .review-side { display: flex; min-width: 0; min-height: 0; }
 .review-side > .pane.diff, .review-drawer > .pane.diff { flex: 1; min-width: 0; border-right: 0; }
+/* Sweep 2 m.1: the terminal and its rows sit right of the open drawer (the tabs stay over the whole width) and reflow. */
+.terminal-split.drawer-inset > .pane.chat > :not(.chat-tabs) { margin-left: var(--drawer-inset); }
 .review-drawer { position: absolute; bottom: 0; z-index: 20; display: flex; min-height: 0; background: var(--bg); border-right: 1px solid var(--border); box-shadow: 4px 0 14px rgba(0, 0, 0, 0.22); }
 :root[data-theme="dark"] .review-drawer { box-shadow: 4px 0 14px rgba(0, 0, 0, 0.55); }
 

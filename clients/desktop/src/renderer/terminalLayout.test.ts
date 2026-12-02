@@ -4,6 +4,7 @@ import {
   DEFAULT_TERMINAL_SHARE,
   REVIEW_FLOOR,
   reviewDrawerWidth,
+  terminalDrawerInset,
   reviewHidesSidebar,
   reviewPanelWidth,
   reviewWidthForShare,
@@ -92,6 +93,22 @@ describe("the drawer", () => {
     expect(reviewDrawerWidth(450)).toBe(360);
     expect(reviewDrawerWidth(300)).toBe(300);
     expect(reviewDrawerWidth(0)).toBe(0);
+  });
+});
+
+describe("the terminal beside the drawer (sweep 2 m.1)", () => {
+  it("moves right by the drawer's width while it is open, so the TUI reflows beside it", () => {
+    expect(terminalDrawerInset(area(1000, false), "drawer", true)).toBe(reviewDrawerWidth(area(1000, false)));
+    expect(terminalDrawerInset(area(1000, true), "drawer", true)).toBe(360);
+  });
+  it("none closed or side by side", () => {
+    expect(terminalDrawerInset(974, "drawer", false)).toBe(0);
+    expect(terminalDrawerInset(1300, "side", true)).toBe(0);
+  });
+  it("none where less than 120 px of terminal would be left: the drawer lies over it", () => {
+    expect(terminalDrawerInset(480, "drawer", true)).toBe(360);
+    expect(terminalDrawerInset(450, "drawer", true)).toBe(0);
+    expect(terminalDrawerInset(0, "drawer", true)).toBe(0);
   });
 });
 
