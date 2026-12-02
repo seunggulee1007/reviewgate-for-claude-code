@@ -16,7 +16,8 @@ import { OtherSessionsSection } from "./OtherSessions"; // MARK: wave3 desktop-s
 import { removeRecent, useRecentEntries } from "../recentProjects"; // MARK: wave4 w4-install
 import { runAsTaskEnabled } from "../runAsTask"; // MARK: §49
 import { isShadowProject, shadowProjectLine, trackWithoutGitHelp } from "../noGit"; // §59
-import { noticeListsPaths } from "../gitSync"; // MARK: git-sync (§68.7)
+import { noticeListsPaths, noticeOffersTerminal } from "../gitSync"; // MARK: git-sync (§68.7)
+import { showPanelTab } from "./terminal/ShellPanel";
 
 export function Sidebar() {
   const tab = useStore((s) => s.tab);
@@ -156,6 +157,12 @@ function GitSyncNoticeRow() {
       {notice.retry && (
         <button type="button" className="small" onClick={() => void gitFetch(notice.retry === "fetchAll")} title={t("Fetch again")} data-testid="Retry fetch">
           {t("Retry")}
+        </button>
+      )}
+      {/* Sweep 2 d.2: a merge / rebase that hit a conflict — the terminal is where it can be merged and resolved */}
+      {noticeOffersTerminal(notice) && (
+        <button type="button" className="small" onClick={() => showPanelTab("terminal")} title={t("Merge in the terminal (git pull --no-rebase) and resolve the conflicts yourself")} data-testid="Open terminal from sync notice">
+          {t("Open Terminal")}
         </button>
       )}
       <button type="button" className="plain small" onClick={dismiss} title={t("Dismiss")} aria-label={t("Dismiss")} data-testid="Dismiss sync notice">✕</button>

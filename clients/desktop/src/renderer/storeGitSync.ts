@@ -15,8 +15,8 @@ export type GitSyncSlice = {
   gitSyncNotice: GitSyncNotice | null;
   /** §68.1 Fetch (every remote with `all`). */
   gitFetch(all?: boolean): Promise<void>;
-  /** §68.2 Pull, fast-forward only; §68.3 with `rebase`. */
-  gitPull(rebase?: boolean): Promise<void>;
+  /** §68.2 Pull, fast-forward only; §68.3 with `rebase`; sweep 2 d.2 a merge commit when diverged with `merge`. */
+  gitPull(rebase?: boolean, merge?: boolean): Promise<void>;
   /** §68.4: the quiet fetch — only with `settings.autoFetch` on; never shows anything. */
   autoFetch(): Promise<void>;
   dismissGitSyncNotice(): void;
@@ -40,18 +40,18 @@ export const createGitSyncSlice: StateCreator<Store, [], [], GitSyncSlice> = (se
     }
   },
 
-  async gitPull(rebase = false) {
+  async gitPull(rebase = false, merge = false) {
     const sync = syncOf(get().state);
     if (!sync || pullDisabledReason(sync) !== null) return;
     set({ gitSyncNotice: null });
     try {
-      const reply = await engineRequest({ type: "git_pull", ...(rebase ? { rebase: true } : {}) });
+      const reply = await engineRequest({ type: "git_pull", ...(rebase ? { rebase: true } : merge ? { merge: true } : {}) });
       await get().settle();
       set({ gitSyncNotice: { kind: reply.mode === "up_to_date" ? "info" : "success", text: pulledText(reply), paths: reply.files } });
     } catch (e) {
       await get().settle();
       const r = refusalOf(e);
-      set({ gitSyncNotice: refusalNotice(r.code, refusalMessage(r), r.paths ?? []) });
+      set({ gitSyncNotice: refusalNotice(r.code, refusalMessage(r), r.paths ?? [], r.error) });
     }
   },
 

@@ -3,7 +3,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { BranchInfo, EngineCommand, RemoteSyncState, ReviewState } from "@reviewgate/engine";
 import { refusalCodeText } from "./errorCodes";
-import { fetchDisabledReason, fetchedText, isDiverged, lastFetchedText, pulledText, pullDisabledReason, rebaseDisabledReason, noticeListsPaths, refusalNotice, syncBadge, syncBadgeHelp, syncOf, unbrokenPaths } from "./gitSync";
+import { fetchDisabledReason, fetchedText, isDiverged, lastFetchedText, pulledText, pullDisabledReason, rebaseDisabledReason, noticeListsPaths, noticeOffersTerminal, refusalNotice, syncBadge, syncBadgeHelp, syncOf, unbrokenPaths } from "./gitSync";
 import { initI18n } from "./i18n";
 
 const branch = (o: Partial<BranchInfo> = {}): BranchInfo => ({ name: "main", isCurrent: true, upstream: "origin/main", ahead: 0, behind: 0, lastCommitDate: null, ...o });
@@ -23,7 +23,7 @@ describe("§68 fetch and pull — words and rules", () => {
   beforeAll(() => initI18n("en", "win32"));
 
   it("each refusal says what happened and what to do", () => {
-    expect(refusalCodeText("pull_diverged", "2,3")).toBe("This branch and its upstream have diverged (2 local, 3 incoming commits) — a fast-forward is not possible. Rebase onto the upstream, or merge in a terminal.");
+    expect(refusalCodeText("pull_diverged", "2,3")).toBe("This branch and its upstream have diverged (2 local, 3 incoming commits) — a fast-forward is not possible. Merge or rebase it from the branch menu.");
     expect(refusalCodeText("pull_no_upstream", "topic")).toBe("topic has no upstream — push it first (git push -u) to pull into it");
     expect(refusalCodeText("pull_in_progress", "cherry-pick")).toBe("A cherry-pick is in progress — finish or abort it in a terminal, then pull");
     // sweep 4.7: the first file named (unbroken), the rest counted — the Mac's sentence
@@ -38,6 +38,14 @@ describe("§68 fetch and pull — words and rules", () => {
     expect(refusalCodeText("fetch_failed", "fatal: could not read from remote")).toBe("Fetch failed: fatal: could not read from remote");
     expect(pulledText({ mode: "fast_forward", upstream: "origin/main", commits: 2, fileCount: 5 })).toBe("Pulled 2 commit(s) from origin/main · 5 file(s) changed");
     expect(pulledText({ mode: "up_to_date", upstream: "origin/main", commits: 0, fileCount: 0 })).toBe("Already up to date with origin/main");
+    expect(pulledText({ mode: "merge", upstream: "origin/main", commits: 1, fileCount: 2 })).toBe("Merged 1 commit(s) from origin/main · 2 file(s) changed");
+    // Sweep 2 d.2: a conflict names its files and says nothing changed; the terminal is offered.
+    const conflict = refusalNotice("pull_conflict", "x", ["README.md", "src/a.ts"], "pull_conflict:merge");
+    expect(conflict).toEqual({ kind: "error", code: "pull_conflict", paths: ["README.md", "src/a.ts"], text: `${unbrokenPaths("README.md")} and 1 more files changed on both sides, so the merge stopped — it was undone and nothing changed` });
+    expect(refusalNotice("pull_conflict", "x", ["a.ts"], "pull_conflict:rebase").text).toBe(`${unbrokenPaths("a.ts")} changed on both sides, so the rebase stopped — it was undone and nothing changed`);
+    expect(noticeOffersTerminal(conflict)).toBe(true);
+    expect(noticeListsPaths(conflict)).toBe(true);
+    expect(refusalCodeText("pull_conflict", "rebase")).toBe("The rebase stopped on a conflict — it was undone and nothing changed");
     expect(fetchedText({ remotes: ["origin"], behind: 3 })).toBe("Fetched origin — 3 incoming commit(s) to pull");
     expect(fetchedText({ remotes: ["origin"], behind: 0 })).toBe("Fetched origin — up to date");
     expect(lastFetchedText("2026-11-24T10:00:00.000Z", Date.parse("2026-11-24T10:07:30.000Z"))).toBe("Fetched 7 min ago");
@@ -81,6 +89,14 @@ describe("§68 fetch and pull — words and rules", () => {
     const diverged = syncItems(st({ b: { ahead: 1, behind: 2 } }), sync(), noop, noop);
     expect(byId(diverged, "Pull")).toMatchObject({ disabled: true, title: refusalCodeText("pull_diverged", "1,2") });
     expect(byId(diverged, "Rebase onto upstream")).toMatchObject({ label: "Rebase onto origin/main", disabled: false });
+    // Sweep 2 d.2: merge is offered beside the rebase — also while a review stands (it rewrites nothing).
+    const merges: [boolean | undefined, boolean | undefined][] = [];
+    const withReview = syncItems(st({ b: { ahead: 1, behind: 2 }, files: 1 }), sync(), noop, async (rebase, merge) => void merges.push([rebase, merge]));
+    expect(byId(withReview, "Merge upstream")).toMatchObject({ label: "Merge origin/main into this branch", disabled: false });
+    expect(byId(withReview, "Rebase onto upstream")?.disabled).toBe(true);
+    byId(withReview, "Merge upstream")!.onClick!({} as never);
+    expect(merges).toEqual([[false, true]]);
+    expect(byId(behind, "Merge upstream")).toBeUndefined();
 
     const failing = syncItems(st(), sync({ lastFetchError: "fetch_failed:fatal: offline", remotes: ["origin", "fork"], pullBlocker: { kind: "noUpstream" } }), noop, noop);
     expect(byId(failing, "Fetch all remotes")).toBeDefined();
@@ -91,7 +107,7 @@ describe("§68 fetch and pull — words and rules", () => {
   it("every §68 refusal has Korean words", () => {
     initI18n("ko", "win32");
     try {
-      for (const code of ["pull_blocked", "pull_no_upstream", "pull_in_progress", "pull_diverged", "pull_would_overwrite", "pull_rebase_blocked", "pull_rebase_failed", "pull_failed", "fetch_failed"]) {
+      for (const code of ["pull_blocked", "pull_no_upstream", "pull_in_progress", "pull_diverged", "pull_would_overwrite", "pull_rebase_blocked", "pull_rebase_failed", "pull_conflict", "pull_failed", "fetch_failed"]) {
         expect(refusalCodeText(code, code === "pull_diverged" ? "1,2" : "x")).toMatch(/[가-힣]/);
       }
       expect(pulledText({ mode: "fast_forward", upstream: "origin/main", commits: 2, fileCount: 5 })).toBe("origin/main에서 커밋 2개를 pull했어요 · 파일 5개 바뀜");
@@ -169,7 +185,7 @@ describe("§68 the store: Fetch, Pull and the automatic fetch", () => {
     expect(useStore.getState().gitSyncNotice?.text).toBe(`Didn't pull: it would overwrite uncommitted changes in ${unbrokenPaths("a.ts")}. Nothing changed.`);
     expect(noticeListsPaths(useStore.getState().gitSyncNotice!)).toBe(true);
     expect(noticeListsPaths({ kind: "success", text: "Pulled", paths: ["x.ts"] })).toBe(false); // a pull's files: tooltip only
-    expect(refusalNotice("pull_failed", "Pull failed: x", [])).toEqual({ kind: "error", text: "Pull failed: x", paths: [] });
+    expect(refusalNotice("pull_failed", "Pull failed: x", [])).toEqual({ kind: "error", text: "Pull failed: x", paths: [], code: "pull_failed" });
     useStore.getState().dismissGitSyncNotice();
     expect(useStore.getState().gitSyncNotice).toBeNull();
 

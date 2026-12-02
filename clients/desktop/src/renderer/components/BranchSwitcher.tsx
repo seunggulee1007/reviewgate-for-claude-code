@@ -109,7 +109,7 @@ export function BranchSwitcher() {
 }
 
 /** §68: Fetch, Fetch All Remotes (with more than one), Pull, Rebase onto <upstream> (diverged), and the last fetch. */
-export function syncItems(state: Pick<ReviewState, "branches" | "project" | "changedFiles">, sync: RemoteSyncState, gitFetch: (all?: boolean) => Promise<void>, gitPull: (rebase?: boolean) => Promise<void>): MenuItem[] {
+export function syncItems(state: Pick<ReviewState, "branches" | "project" | "changedFiles">, sync: RemoteSyncState, gitFetch: (all?: boolean) => Promise<void>, gitPull: (rebase?: boolean, merge?: boolean) => Promise<void>): MenuItem[] {
   const current = currentBranch(state);
   const upstream = sync.upstream ?? current?.upstream ?? null;
   const fetchOff = fetchDisabledReason(sync);
@@ -139,6 +139,15 @@ export function syncItems(state: Pick<ReviewState, "branches" | "project" | "cha
     testId: "Pull",
   });
   if (diverged && upstream) {
+    // Sweep 2 d.2: a way out besides the rebase — the merge commit `git pull --no-rebase` makes (a review may stand).
+    items.push({
+      kind: "item",
+      label: t("Merge {0} into this branch", upstream),
+      disabled: pullOff !== null,
+      title: pullOff ?? t("Merges the {0} incoming commit(s) of {1} with a merge commit (git pull --no-rebase); a conflict undoes the merge and nothing changes", behind, upstream),
+      onClick: () => void gitPull(false, true),
+      testId: "Merge upstream",
+    });
     const rebaseOff = rebaseDisabledReason(state);
     items.push({
       kind: "item",
