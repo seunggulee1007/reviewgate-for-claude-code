@@ -80,6 +80,12 @@
     { "click": { "selector": ".menu .item, [role=menuitem]", "text": { "en": "Rebase onto", "ko": "위로 rebase" } } },
     { "wait": 2000 },
     { "shot": "rebase-conflict" },
-    { "probe": "[...document.querySelectorAll('[data-testid=\"Error banner\"], .banner')].map((e) => e.textContent.trim().slice(0, 300))", "label": "rebase result" }
+    { "probe": "[...document.querySelectorAll('[data-testid=\"Error banner\"], .banner')].map((e) => e.textContent.trim().slice(0, 300))", "label": "rebase result" },
+    { "click": "Branch switcher" },
+    { "wait": 300 },
+    { "click": { "selector": ".menu .item, [role=menuitem]", "text": { "en": "Merge origin/main", "ko": "이 브랜치에" } } },
+    { "wait": 2000 },
+    { "shot": "merge-conflict" },
+    { "probe": "[...document.querySelectorAll('[data-testid=\"Error banner\"], .banner, [data-testid=\"Open terminal from sync notice\"]')].map((e) => e.textContent.trim().slice(0, 300))", "label": "merge result" }
   ]
 }

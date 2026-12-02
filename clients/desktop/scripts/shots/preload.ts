@@ -31,8 +31,11 @@ const bridge: Required<RGBridge> = {
     return r as never;
   },
   requestDetailed: async (cmd: EngineCommand) => {
-    const r = (await ipcRenderer.invoke("shots:request", cmd)) as { __error?: string; __code?: string };
-    if (r && typeof r === "object" && "__error" in r) return { ok: false as const, error: String(r.__error), ...(r.__code ? { code: r.__code } : {}) };
+    // As the real preload: a refusal keeps its `paths` (the files a pull would overwrite, a conflict's files) and `partial`.
+    const r = (await ipcRenderer.invoke("shots:request", cmd)) as { __error?: string; __code?: string; __paths?: string[]; __partial?: never };
+    if (r && typeof r === "object" && "__error" in r) {
+      return { ok: false as const, error: String(r.__error), ...(r.__code ? { code: r.__code } : {}), ...(Array.isArray(r.__paths) ? { paths: r.__paths.map(String) } : {}), ...(r.__partial ? { partial: r.__partial } : {}) };
+    }
     return { ok: true as const, reply: r as never };
   },
   onEvent: (cb: (ev: EngineEvent) => void) => {
