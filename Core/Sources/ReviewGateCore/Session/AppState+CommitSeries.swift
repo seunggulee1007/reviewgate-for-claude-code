@@ -66,6 +66,7 @@ public extension AppState {
             await settle()
             flow.commitMessageDraft = nil   // committed: the next sheet starts from the next suggestion
             flow.lastSeries = series
+            gitSyncNotice = nil   // sweep 2 d.3
             return .success(series)
         } catch {
             appendLog("[warn] commit_series: \(error.localizedDescription)")

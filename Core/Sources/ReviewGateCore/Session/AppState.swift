@@ -1704,7 +1704,7 @@ public final class AppState {
     /// `git switch <name>`; errors go to the transcript (engine `error{scope:"git"}`).
     public func switchBranch(_ name: String) async {
         guard projectInfo != nil, branchSwitchBlocker() == nil else { return }
-        await run(.switchBranch(name: name), reportFailure: false)
+        if await run(.switchBranch(name: name), reportFailure: false) { gitSyncNotice = nil }   // sweep 2 d.3: another situation
     }
 
     /// `git switch -c <name>` from HEAD; errors go to the transcript.
@@ -1803,6 +1803,7 @@ public final class AppState {
                 throw EngineClientError.unexpectedReply(String(describing: reply))
             }
             await settle()
+            gitSyncNotice = nil   // sweep 2 d.3: a pull refused over these files — its cause is gone
             return lastCommit.flatMap { $0.sha == sha ? $0 : nil }
                 ?? LastCommit(sha: sha, shortSha: shortSha, message: message, branch: branch, pushed: pushed, files: paths ?? [])
         } catch EngineClientError.refused(let code, _, _, _) {
@@ -1812,6 +1813,7 @@ public final class AppState {
             // (`lastCommit.pushError` set), the banner says it and offers Push now or Pull — sweep 2 d.1: not twice.
             if let last = lastCommit, last.sha != before {
                 if last.pushError != code { lastError = code }
+                gitSyncNotice = nil   // sweep 2 d.3: the commit was made — a pull refused over its files is past
                 return last
             }
             lastError = code
@@ -1831,6 +1833,7 @@ public final class AppState {
             _ = try await client.request(.push)
             engineStarted = true
             await settle()
+            gitSyncNotice = nil   // sweep 2 d.3: the push it was about went up
         } catch {
             appendLog("[warn] push: \(error.localizedDescription)")
             await settle()
