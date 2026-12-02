@@ -1,0 +1,21 @@
+{
+  "extends": "46-terminal-review.json",
+  "name": "terminal-review-decided",
+  "description": "§57.5 Windows (sweep 2 m.4): every file decided in the terminal review drawer — the sidebar's Commit (N)… in the drawer's file list.",
+  "state": {
+    "gate": { "pendingCount": 0 },
+    "changedFiles": [
+      { "path": "src/checkout/discount.ts", "oldPath": null, "status": "M", "added": 31, "deleted": 6, "isBinary": false, "tools": ["Edit"], "toolUseIds": [], "state": "accepted", "noteCount": 0, "origin": "tool" },
+      { "path": "src/checkout/discount.test.ts", "oldPath": null, "status": "A", "added": 24, "deleted": 0, "isBinary": false, "tools": ["Write"], "toolUseIds": [], "state": "accepted", "noteCount": 0, "origin": "tool" },
+      { "path": "package.json", "oldPath": null, "status": "M", "added": 3, "deleted": 1, "isBinary": false, "tools": ["Edit"], "toolUseIds": [], "state": "rejected", "noteCount": 0, "origin": "tool" }
+    ],
+    "commit": { "lastCommit": null, "canCommit": true, "acceptedPaths": ["src/checkout/discount.ts", "src/checkout/discount.test.ts"], "identity": { "name": "Dev", "email": "dev@example.com" } }
+  },
+  "steps": [
+    { "waitFor": "Review edge tab" },
+    { "wait": 300 },
+    { "click": "Review edge tab" },
+    { "waitFor": "Review drawer commit" },
+    { "wait": 900 }
+  ]
+}

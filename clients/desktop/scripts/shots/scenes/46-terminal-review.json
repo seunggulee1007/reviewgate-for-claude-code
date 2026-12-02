@@ -1,0 +1,37 @@
+{
+  "extends": "04-review.json",
+  "name": "terminal-review",
+  "description": "§57.5 Windows (sweep 2 m.1 / m.2): a terminal chat's review drawer — the terminal right of it and reflowed, the drawer's compact file list while the sidebar steps aside.",
+  "state": {
+    "sessions": {
+      "list": [
+        {
+          "id": "s1",
+          "title": "Discount codes at checkout",
+          "createdAt": "2026-11-26T09:00:00Z",
+          "updatedAt": "2026-11-26T09:02:00Z",
+          "turns": 1,
+          "costUSD": 0.14,
+          "lastUserText": "Add discount codes to the checkout",
+          "cliKnown": true,
+          "kind": "terminal"
+        }
+      ],
+      "currentId": "s1",
+      "openTabIds": ["s1"]
+    }
+  },
+  "bridge": {
+    "pty.list": [{ "ptyId": "chat-1", "kind": "chat", "sessionId": "s1", "running": true }],
+    "pty.attach": {
+      "replay": "\u001b[1m> Add discount codes to the checkout\u001b[0m\r\n\r\n● I'll add applyDiscount to the checkout: it takes a code, clamps the total at zero, and the tests cover both kinds of code. I also added a test:checkout script to package.json.\r\n\r\n● Update(src/checkout/discount.ts)\r\n  ⎿  Updated src/checkout/discount.ts with 31 additions and 6 removals\r\n\r\n● Done: applyDiscount takes a code, clamps the total at zero, and the tests cover both kinds of code.\r\n",
+      "running": true,
+      "exit": null
+    },
+    "pty.open": { "ok": true, "ptyId": "chat-1" }
+  },
+  "steps": [
+    { "waitFor": "Review drawer" },
+    { "wait": 900 }
+  ]
+}
