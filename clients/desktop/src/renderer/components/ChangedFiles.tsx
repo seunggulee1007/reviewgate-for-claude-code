@@ -129,6 +129,8 @@ export function ChangedFiles() {
   // Sweep 1.8: before a file waits there is nothing to decide — no review buttons, only Commit… (files outside the review
   // can still be committed, §68.5) and the list's "Nothing to review yet".
   const hasReview = state.changedFiles.length > 0 || state.reviewNotes.length > 0;
+  // Sweep 2 a.3: "진행 중 변경" (LiveChanges) is up — its files come to this list when the turn ends
+  const liveShown = useStore((s) => s.state.gate.phase === "running" && ((s.state.hud.turnFiles ?? 0) > 0 || s.live.files.length > 0));
   const more = reviewMoreItems({
     pending,
     acceptBlocked,
@@ -236,7 +238,12 @@ export function ChangedFiles() {
         </li>
         <AuthorFilterChips offered={authorFilter.offered} value={authorFilter.value} onChange={authorFilter.setValue} />
         {/* Sweep 1.8: the Mac's words — what this list is for, before anything is in it */}
-        {state.changedFiles.length === 0 && (
+        {state.changedFiles.length === 0 && liveShown && (
+          <li className="col empty-changes" style={{ gap: 2, cursor: "default" }} data-testid="Empty changes live">
+            <span className="caption muted">{t("You review them here when the turn ends")}</span>
+          </li>
+        )}
+        {state.changedFiles.length === 0 && !liveShown && (
           <li className="col empty-changes" style={{ gap: 2, cursor: "default" }} data-testid="Empty changes">
             <span className="bold">{t("Nothing to review yet")}</span>
             <span className="caption muted">{t("When Claude changes files, you accept or reject them here one by one")}</span>
