@@ -71,7 +71,7 @@ enum ScreenshotTour {
         // (no choice saved → a terminal chat). Only this build's own defaults domain.
         // §55.11: `SHOTS_LAYOUT=settings` runs on the same fake claude — a terminal chat, which it fakes.
         // The README demo (`SHOTS_LAYOUT=demo`) shows the default too: a terminal chat.
-        if ["terminal", "settings", "demo"].contains(env["REVIEWGATE_SCREENSHOT_LAYOUT"] ?? "") {
+        if ["terminal", "settings", "demo", "flows"].contains(env["REVIEWGATE_SCREENSHOT_LAYOUT"] ?? "") {
             UserDefaults.standard.removeObject(forKey: AppSettings.Key.newChatKind)
         } else {
             AppSettings.setNewChatKind(.chat)
@@ -160,6 +160,11 @@ private final class Tour {
         // `SHOTS_LAYOUT=demo`: the README demo GIF's frames, on the fake claude's demo script.
         if ProcessInfo.processInfo.environment["REVIEWGATE_SCREENSHOT_LAYOUT"] == "demo" {
             do { try await demoOnly(); finish(nil) } catch { finish(error) }
+            return
+        }
+        // `SHOTS_LAYOUT=flows`: the flow sweep's journeys with real state, on the fake claude's demo script.
+        if ProcessInfo.processInfo.environment["REVIEWGATE_SCREENSHOT_LAYOUT"] == "flows" {
+            do { try await flowsOnly(); finish(nil) } catch { finish(error) }
             return
         }
         // §55.11 `SHOTS_LAYOUT=settings`: the Settings window's panes, its search and its restart banner (fake claude).
@@ -4054,6 +4059,145 @@ private final class Tour {
         let next = await waitFor(seconds: 30) { [store] in store.gatePhase == .reviewing && store.changedFiles.contains { $0.path == "README.md" && $0.state == .pending } }
         if next { try await show("README.md") }
         try await shoot("continued", settle: 1.2)
+        await hub.stopAll()
+    }
+
+    /// `SHOTS_LAYOUT=flows` (the flow sweep, docs/M11-WINDOWS.md "Flow mode" is its Windows counterpart): the demo script's
+    /// fake Claude in a terminal chat, walked with real state at REVIEWGATE_SCREENSHOT_SIZE (default 1000 × 637), dark —
+    /// a first turn, its review, one accepted and one rejected; a second prompt over the half-reviewed first; everything
+    /// accepted, the commit sheet, a commit pushed to the local bare remote; a teammate's commit and a hand edit, the
+    /// fetch, the refused pull, a push the remote rejects, the pull over a diverged branch; a new chat and back.
+    /// flows-<nn>-<step>.png; `flows:` lines in tour.log (what each refusal said).
+    private func flowsOnly() async throws {
+        try await wait("project open", timeout: 180) { $0.projectURL != nil && !$0.isStarting }
+        guard let window = entry.window, let root = store.projectURL else { throw TourError("no window") }
+        let env = ProcessInfo.processInfo.environment
+        let dims = (env["REVIEWGATE_SCREENSHOT_SIZE"] ?? "1000x637").split(separator: "x").compactMap { Double($0) }
+        let size = NSSize(width: dims.first ?? 1000, height: dims.count > 1 ? dims[1] : 637)
+        window.setFrame(NSRect(origin: window.frame.origin, size: size), display: true)
+        AppSettings.setAppearance(.dark)
+        let hub = entry.model.terminals
+        let korean = Locale.preferredLanguages.first?.hasPrefix("ko") == true
+        var n = 0
+        func shoot(_ step: String, settle: Double = 0.9) async throws {
+            try await Task.sleep(for: .milliseconds(Int(settle * 1000)))
+            n += 1
+            // renderWithTerminals paints each terminal's whole visible rect on top, the review drawer over it included:
+            // with the drawer open the plain render (the terminal may come out light — a capture artefact, sweep 2.2).
+            let drawer = entry.model.reviewPanelOpen
+            log("flows: \(step) — review drawer \(drawer ? "open" : "closed"), layout \(entry.model.terminalReviewLayout)")
+            try write(drawer ? try render(window) : try renderWithTerminals(window), String(format: "flows-%02d-", n) + step)
+        }
+        func show(_ path: String) async throws {
+            store.selectFile(path: path)
+            guard await waitFor(seconds: 10, { [store] in store.selectedPath == path && store.selectedDiff != nil }) else {
+                throw TourError("no diff of \(path)")
+            }
+        }
+        func git(_ dir: URL, _ args: String...) throws {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+            process.arguments = ["-C", dir.path] + args
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0 else { throw TourError("git \(args.joined(separator: " ")) failed in \(dir.lastPathComponent)") }
+        }
+        func notice() -> String { store.gitSyncNotice.map { "\($0.kind): \($0.text)" } ?? "none" }
+
+        let first = store.currentSessionId
+        var found = await waitFor(seconds: 15) { first.flatMap { hub.host(for: $0) }?.screenText().contains("scripted demo") == true }
+            ? first.flatMap { hub.host(for: $0) } : nil
+        if found == nil {
+            guard await store.newChat() else { throw TourError("New Chat refused") }
+            try await wait("terminal chat is the live chat", timeout: 30) { $0.isTerminalChat && $0.shownChatIsTerminal }
+            let id = store.currentSessionId
+            _ = await waitFor(seconds: 15) { id.flatMap { hub.host(for: $0) }?.screenText().contains("scripted demo") == true }
+            found = id.flatMap { hub.host(for: $0) }
+        }
+        guard let host = found else { throw TourError("the demo script's banner never showed") }
+        host.view.suspendsRenderingWhenNotVisible = false
+        host.focus()
+
+        // (a) The first turn: prompt, Claude at work, the review, one accepted, one rejected.
+        host.send(text: korean ? "할인 코드를 넣어 줘: SAVE10은 10% 할인, FREESHIP은 배송비 무료"
+                               : "Add discount codes: SAVE10 takes 10% off, FREESHIP removes shipping")
+        try await shoot("prompt")
+        host.send(text: "\r")
+        _ = await waitFor(seconds: 20) { host.screenText().contains("Update(src/cart.ts)") }
+        try await shoot("working", settle: 0.3)
+        guard await waitFor(seconds: 40, { [store] in store.gatePhase == .reviewing && store.pendingFiles.count >= 4 }) else {
+            throw TourError("no review of four files (phase \(store.gatePhase))")
+        }
+        try await show("src/pricing.ts")
+        try await shoot("review")
+        if let pricing = store.changedFiles.first(where: { $0.path == "src/pricing.ts" }) { ReviewUndo.accept(pricing, store: store, window: window) }
+        _ = await waitFor(seconds: 10) { [store] in store.changedFiles.first { $0.path == "src/pricing.ts" }?.state == .accepted }
+        try await shoot("accepted")
+        if let bump = store.changedFiles.first(where: { $0.path == "package.json" }) { ReviewUndo.reject(bump, store: store, window: window) }
+        _ = await waitFor(seconds: 20) { [store] in store.changedFiles.first { $0.path == "package.json" }?.state != .pending }
+        try await shoot("rejected")
+
+        // (b) A second prompt while src/cart.ts and the test still wait.
+        host.send(text: korean ? "README에 할인 코드를 적어 줘\r" : "Document the codes in the README\r")
+        let second = await waitFor(seconds: 40) { [store] in store.gatePhase == .reviewing && store.changedFiles.contains { $0.path == "README.md" && $0.state == .pending } }
+        log("flows: second turn " + (second ? "reviewed: \(store.changedFiles.map { "\($0.path)=\($0.state)" }.joined(separator: ", "))" : "— LOST"))
+        if second { try await show("README.md") }
+        try await shoot("second-turn")
+
+        // Everything accepted; the commit sheet; commit and push to the local remote.
+        store.acceptAll()
+        _ = await waitFor(seconds: 20) { [store] in store.pendingFiles.isEmpty }
+        try await shoot("all-accepted")
+        try await sheetShot(String(format: "flows-%02d-commit-sheet", n + 1), on: window, CommitSheet())
+        n += 1
+        let committed = await store.commitAccepted(message: korean ? "할인 코드 추가" : "Add discount codes", push: true)
+        log("flows: commit " + (committed.map { "\($0.shortSha) pushed=\($0.pushed)" } ?? "— LOST (\(store.lastError ?? "?"))"))
+        try await shoot("committed-pushed", settle: 1.2)
+
+        // (d) A teammate's commit to the same README, a hand edit of it here, then fetch, pull, commit + push, pull again.
+        if let mate = env["REVIEWGATE_SCREENSHOT_TEAMMATE"].map({ URL(fileURLWithPath: $0) }) {
+            try git(mate, "pull", "-q", "--ff-only")
+            let theirs = mate.appendingPathComponent("README.md")
+            try (String(contentsOf: theirs, encoding: .utf8) + "\nShipping is free from $50.\n").write(to: theirs, atomically: true, encoding: .utf8)
+            try git(mate, "commit", "-qam", "Note free shipping")
+            try git(mate, "push", "-q")
+            let mine = root.appendingPathComponent("README.md")
+            try (String(contentsOf: mine, encoding: .utf8) + "\nSee CHANGELOG.md for releases.\n").write(to: mine, atomically: true, encoding: .utf8)
+            await store.fetch()
+            log("flows: fetch → \(notice()); pull off: \(store.pullDisabledReason ?? "no")")
+            try await shoot("fetched")
+            await store.pull()
+            log("flows: pull → \(notice())")
+            try await shoot("pull-refused")
+            let pushed = await store.commitAccepted(message: "Docs", paths: [], push: true, extraPaths: ["README.md"])
+            log("flows: commit + push → \(pushed.map { "\($0.shortSha) pushed=\($0.pushed) error=\($0.pushError ?? "none")" } ?? "— none (\(store.lastError ?? "?"))")")
+            try await shoot("push-rejected", settle: 1.2)
+            await store.pull()
+            log("flows: pull when diverged → \(notice()); rebase off: \(store.rebaseDisabledReason ?? "no")")
+            try await shoot("pull-diverged")
+            await store.pull(rebase: true)
+            log("flows: rebase → \(notice())")
+            try await shoot("rebase-result")
+        } else {
+            log("flows: no REVIEWGATE_SCREENSHOT_TEAMMATE — the refused pull / push not walked")
+        }
+
+        // (e) A new chat while the first one's review is done, and back to it.
+        let firstChat = store.currentSessionId
+        if await store.newChat() {
+            _ = await waitFor(seconds: 20) { [store] in store.currentSessionId != firstChat }
+            try await shoot("new-chat", settle: 1.5)
+            if let id = firstChat, await store.openChat(id: id) {
+                _ = await waitFor(seconds: 20) { [store] in store.currentSessionId == id }
+                try await shoot("back-to-first-chat", settle: 1.5)
+            } else {
+                log("flows: reopening the first chat — LOST")
+            }
+        } else {
+            log("flows: New Chat refused — LOST")
+        }
         await hub.stopAll()
     }
 
