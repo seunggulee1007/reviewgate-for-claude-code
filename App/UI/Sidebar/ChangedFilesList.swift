@@ -313,9 +313,11 @@ struct ChangedFilesList: View {
                     .progressViewStyle(.linear)
                     .tint(viewed == total ? .green : .accentColor)
                     .controlSize(.small)
-                // Sweep 3.7: "3개 중 1개 확인 · 결정 2개" — the words both platforms use (decided: accepted or rejected so far).
-                let decided = store.changedFiles.count - pending
-                Text("\(viewed)/\(total) viewed · \(decided) decided")
+                // Sweep 3.7 / sweep2 a.4: "1개 중 1개 확인 · 3개 중 2개 결정" — the words both platforms use; decided counts the
+                // whole round (a rejected or committed file left the list but was decided).
+                let round = (store.gate.reviewSummary ?? ReviewSummary(files: 0, added: 0, deleted: 0))
+                    .roundProgress(listed: store.changedFiles.count, pending: pending)
+                Text("\(viewed)/\(total) viewed · \(round.decided) of \(round.files) decided")
                     .font(.caption.weight(.medium).monospacedDigit())
                     .foregroundStyle(viewed == total ? Color.green : Color.secondary)
                     .lineLimit(1)

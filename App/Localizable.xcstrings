@@ -1838,6 +1838,22 @@
         }
       }
     },
+    "%lld/%lld viewed · %lld of %lld decided": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld/%lld viewed · %lld of %lld decided"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$lld개 중 %1$lld개 확인 · %4$lld개 중 %3$lld개 결정"
+          }
+        }
+      }
+    },
     "+%lld": {
       "shouldTranslate": false
     },

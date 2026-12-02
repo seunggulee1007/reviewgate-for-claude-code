@@ -1678,22 +1678,36 @@ public struct ReviewSummary: Codable, Sendable, Equatable {
     public var deleted: Int
     /// §66: accepted files still listed (not committed yet) — the "수락함 · 커밋 전 N" count; nil on older engines.
     public var acceptedUncommitted: Int?
+    /// Sweep2 a.4: the review round's files (a rejected or committed one included) and how many were decided; nil on
+    /// older engines.
+    public var roundFiles: Int?
+    public var roundDecided: Int?
 
-    public init(files: Int, added: Int, deleted: Int, acceptedUncommitted: Int? = nil) {
+    public init(files: Int, added: Int, deleted: Int, acceptedUncommitted: Int? = nil, roundFiles: Int? = nil, roundDecided: Int? = nil) {
         self.files = files
         self.added = added
         self.deleted = deleted
         self.acceptedUncommitted = acceptedUncommitted
+        self.roundFiles = roundFiles
+        self.roundDecided = roundDecided
     }
 
-    private enum CodingKeys: String, CodingKey { case files, added, deleted, acceptedUncommitted }
+    private enum CodingKeys: String, CodingKey { case files, added, deleted, acceptedUncommitted, roundFiles, roundDecided }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(files: try c.decodeIfPresent(Int.self, forKey: .files) ?? 0,
                   added: try c.decodeIfPresent(Int.self, forKey: .added) ?? 0,
                   deleted: try c.decodeIfPresent(Int.self, forKey: .deleted) ?? 0,
-                  acceptedUncommitted: lenientValue(Int.self, c, .acceptedUncommitted))
+                  acceptedUncommitted: lenientValue(Int.self, c, .acceptedUncommitted),
+                  roundFiles: lenientValue(Int.self, c, .roundFiles),
+                  roundDecided: lenientValue(Int.self, c, .roundDecided))
+    }
+
+    /// Sweep2 a.4: "2 of 3 decided" over the whole round; an older engine: the list (`listed` files, `pending` of them open).
+    public func roundProgress(listed: Int, pending: Int) -> (files: Int, decided: Int) {
+        if let roundFiles, let roundDecided { return (roundFiles, roundDecided) }
+        return (listed, listed - pending)
     }
 }
 

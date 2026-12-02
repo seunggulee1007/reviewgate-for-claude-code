@@ -650,7 +650,11 @@ import Testing
         // The M16 golden carries both fields.
         let golden = try NDJSON.decode(ReviewState.self, from: fixture("state.reviewing.json"))
         #expect(golden.session.rememberedAllows.isEmpty)
-        #expect(golden.gate.reviewSummary == ReviewSummary(files: 2, added: 3, deleted: 1, acceptedUncommitted: 1))   // §66
+        #expect(golden.gate.reviewSummary == ReviewSummary(files: 2, added: 3, deleted: 1, acceptedUncommitted: 1, roundFiles: 2, roundDecided: 1))   // §66, sweep2 a.4
+        let round = try #require(golden.gate.reviewSummary).roundProgress(listed: 2, pending: 1)
+        #expect(round.files == 2 && round.decided == 1)
+        let listed = ReviewSummary(files: 1, added: 0, deleted: 0).roundProgress(listed: 1, pending: 0)   // an older engine: the list
+        #expect(listed.files == 1 && listed.decided == 1)
 
         // Absent on older engines: strip them from the golden.
         let stripped = try fixture("state.reviewing.json")
