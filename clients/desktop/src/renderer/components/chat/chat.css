@@ -175,6 +175,10 @@
 @container chat (max-width: 520px) {
   .composer .footer > .caps { display: none; }
 }
+/* Sweep 2 a.2: beside the review the tools keep to one row (English "Default mode" pushed the last icon to a row of its own). */
+@container chat (max-width: 420px) {
+  .composer .footer { column-gap: 4px; }
+}
 
 /* Turn summary (§15): compact card after the turn — files + why, commands with test verdicts, plan vs actual. */
 .turn-summary { border: 1px solid var(--border); border-radius: 10px; background: var(--panel); font-size: 12.5px; min-width: 0; }
