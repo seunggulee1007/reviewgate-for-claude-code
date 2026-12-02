@@ -57,6 +57,7 @@ export function ChangeCause({ file }: { file: ChangedFileState }) {
   const agents = useStore((s) => s.state.hud.agents ?? EMPTY_AGENTS);
   const revealToolUse = useStore((s) => s.revealToolUse);
   const [open, setOpen] = useState(() => readBool(OPEN_KEY, true));
+  const [silentOpen, setSilentOpen] = useState(false); // sweep 2 a.10
   const ids = file.toolUseIds ?? [];
   const why = useMemo(() => readFileWhy(file.why), [file.why]); // MARK: wave2 desktop-diff
 
@@ -101,25 +102,34 @@ export function ChangeCause({ file }: { file: ChangedFileState }) {
     return { label: t("subagent"), title: "" };
   };
 
+  // Sweep 2 a.10: nothing recorded anywhere (no why, no call with a sentence before it) — one folded line over the diff,
+  // whatever the remembered open state; it still opens on a click (the calls link to the chat).
+  const silent = (why === null || why.text === null) && ids.every((id) => (uses.has(id) ? !uses.get(id)!.rationale : commandOfCause(id) === null));
+  const shown = silent ? silentOpen : open;
   const toggle = () => {
+    if (silent) {
+      setSilentOpen(!silentOpen);
+      return;
+    }
     writeBool(OPEN_KEY, !open);
     setOpen(!open);
   };
 
   return (
-    <div className={`change-cause ${open ? "open" : ""}`} data-testid="Change cause">
-      <button type="button" className="cause-head plain" onClick={toggle} aria-expanded={open}>
-        <span className="chev" aria-hidden="true">{open ? "▾" : "▸"}</span>
+    <div className={`change-cause ${shown ? "open" : ""}`} data-testid="Change cause">
+      <button type="button" className="cause-head plain" onClick={toggle} aria-expanded={shown}>
+        <span className="chev" aria-hidden="true">{shown ? "▾" : "▸"}</span>
         <span className="bold">{t("Why it changed")}</span>
-        {!open && why && (
+        {!shown && why && (
           <span className="cause-inline" data-testid="Cause why inline">
             <WhyText view={why} />
           </span>
         )}
+        {!shown && !why && silent && <span className="cause-inline faint" data-testid="Cause none inline">{t("No recorded reason")}</span>}
         <span className="tiny muted num">{t("{0} call(s)", ids.length)}</span>
       </button>
-      {open && why && <CauseWhy why={why} onReveal={revealToolUse} />}
-      {open && (
+      {shown && why && <CauseWhy why={why} onReveal={revealToolUse} />}
+      {shown && (
         <ol className="cause-list">
           {ids.map((id, n) => {
             const use = uses.get(id);
