@@ -1,7 +1,7 @@
 // The Windows in-app update's steps (docs/PROTOCOL.md §48, Windows): download → verify → (waiting for Claude) → ready →
 // the record and the quit; cancel and failures; the installer's argv; what the next launch says from the record, once.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { blockerLine, bringForwardCommand, EARLY_EXIT_MS, endedWithin, ELEVATED_INSTALLER_ARGS, INSTALLER_ARGS, installerCommand, installerStillRunning, INSTALLING_MS, installMode, launchInstaller, noticeOf, processAlive, READY_MS, UpdateInstaller, validRecord, WAIT_POLL_MS, type Blocker, type InstallDeps, type InstallTarget, type SpawnInstaller, type UpdateRecord } from "./updateInstall";
+import { blockerLine, bringForwardCommand, EARLY_EXIT_MS, endedWithin, ELEVATED_INSTALLER_ARGS, ELEVATED_REFUSED_EXIT, ELEVATED_STARTED_EXIT, INSTALLER_ARGS, installerCommand, installerStillRunning, INSTALLING_MS, installMode, launchInstaller, noticeOf, processAlive, READY_MS, UpdateInstaller, validRecord, WAIT_POLL_MS, type Blocker, type InstallDeps, type InstallTarget, type SpawnInstaller, type UpdateRecord } from "./updateInstall";
 
 const target: InstallTarget = {
   version: "0.6.0",
@@ -212,9 +212,11 @@ describe("the installer's command line", () => {
     expect(elevated.args).toHaveLength(4);
     expect(script(elevated)).toBe(
       "$ErrorActionPreference = 'Stop'\n" +
-        `try { Start-Process -FilePath '${file}' -ArgumentList '/allusers','--updated' -WorkingDirectory 'C:\\Users\\dev\\AppData\\Roaming\\ReviewGate\\updates\\0.6.0-a' -Verb RunAs } catch { exit 1 }\n` +
-        "exit 0",
+        `try { $p = Start-Process -FilePath '${file}' -ArgumentList '/allusers','--updated' -WorkingDirectory 'C:\\Users\\dev\\AppData\\Roaming\\ReviewGate\\updates\\0.6.0-a' -Verb RunAs -PassThru } catch { exit 1 }\n` +
+        "if (-not $p) { exit 1 }\n" +
+        "exit 7",
     );
+    expect([ELEVATED_STARTED_EXIT, ELEVATED_REFUSED_EXIT]).toEqual([7, 1]);
     // Spaces stay inside the quotes; every quote PowerShell knows is doubled, so the path cannot end the string.
     const odd = "C:\\Users\\Dev O'Brien ‘x’\\App Data\\ReviewGate-Setup-0.6.0.exe";
     const s = script(installerCommand(odd, "elevated", "D:\\WINNT"));
@@ -223,14 +225,17 @@ describe("the installer's command line", () => {
     expect(installerCommand(odd, "elevated", "D:\\WINNT").command).toBe("D:\\WINNT\\System32\\WindowsPowerShell\\v1.0\\powershell.exe");
   });
 
-  it("elevated: waits for PowerShell — 0 once the installer runs, else the rights were not given", async () => {
+  it("elevated: waits for PowerShell — its script's own code once the installer runs, else why not", async () => {
     const exits = (code: number | null): SpawnInstaller => () => ({ once: (e: string, cb: (c: number | null) => void) => (e === "exit" ? queueMicrotask(() => cb(code)) : undefined), unref: () => undefined }) as ReturnType<SpawnInstaller>;
-    expect(await launchInstaller("C:\\u\\ReviewGate-Setup-0.6.0.exe", exits(0), "elevated")).toBeNull();
+    expect(await launchInstaller("C:\\u\\ReviewGate-Setup-0.6.0.exe", exits(7), "elevated")).toBeNull();
     expect(await launchInstaller("C:\\u\\ReviewGate-Setup-0.6.0.exe", exits(1), "elevated")).toBe("Administrator rights were not given — the installer did not run.");
+    // 0 is what a PowerShell that never ran its script ends with (one started detached did): not a started installer.
+    expect(await launchInstaller("C:\\u\\ReviewGate-Setup-0.6.0.exe", exits(0), "elevated")).toBe("Windows PowerShell did not start the installer (exit code 0).");
+    expect(await launchInstaller("C:\\u\\ReviewGate-Setup-0.6.0.exe", exits(null), "elevated")).toBe("Windows PowerShell did not start the installer (exit code null).");
     const calls: unknown[] = [];
     const seen: SpawnInstaller = (file, args, options) => {
       calls.push([file, args.length, options]);
-      return exits(0)(file, args, options);
+      return exits(7)(file, args, options);
     };
     await launchInstaller("/tmp/rg/ReviewGate-Setup-0.6.0.exe", seen, "elevated", "C:\\Windows");
     // Hidden, not detached: Windows PowerShell started with DETACHED_PROCESS exits 0 without running its script.

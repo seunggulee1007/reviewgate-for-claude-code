@@ -7397,11 +7397,14 @@ download whose identifier differs from the running app's, so a build with an old
     **For all users** the installer is started through Windows PowerShell by its full path
     (`%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -NonInteractive -EncodedCommand …`, never
     PATH) running `Start-Process -FilePath '<installer>' -ArgumentList '/allusers','--updated'
-    -WorkingDirectory '<its folder>' -Verb RunAs` — Windows' UAC prompt. The script goes base64 (UTF-16LE), so no
+    -WorkingDirectory '<its folder>' -Verb RunAs -PassThru` — Windows' UAC prompt. The script goes base64 (UTF-16LE), so no
     command-line quoting is involved; its paths are PowerShell single-quoted strings with every quote character
-    PowerShell reads as one (`'` `‘` `’` `‚` `‛`) doubled. PowerShell exits 0 once the installer runs elevated; anything
-    else (the prompt declined, the start failed) records "Administrator rights were not given — the installer did not
-    run." and the app reopens and says it, as any installer that could not start. The checks before are the same.
+    PowerShell reads as one (`'` `‘` `’` `‚` `‛`) doubled. The script exits 7 (`ELEVATED_STARTED_EXIT`) once
+    Start-Process hands back the elevated installer's process, and only that counts as started — not 0, which a
+    PowerShell that never ran its script ends with too (below; up to 0.5.40 the script's success was 0). 1 (the prompt
+    declined, the start failed) records "Administrator rights were not given — the installer did not run."; any other
+    code "Windows PowerShell did not start the installer (exit code N)."; either way the app reopens and says it, as
+    any installer that could not start. The checks before are the same.
     That PowerShell is started hidden but **not detached** (the installer itself is): Windows PowerShell started with
     `DETACHED_PROCESS` (Node's `detached: true`) exits 0 at once without running its `-EncodedCommand` script.
     Reproduced on windows-latest (2026-12, the real [Install and Restart] of the released 0.5.39 installed with

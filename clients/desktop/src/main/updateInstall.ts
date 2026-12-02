@@ -273,18 +273,26 @@ export type SpawnInstaller = (file: string, args: readonly string[], options: { 
 /** A PowerShell single-quoted string: each quote character PowerShell reads as one (' ‘ ’ ‚ ‛) doubled. */
 export const psQuote = (s: string): string => `'${s.replace(/['\u2018\u2019\u201A\u201B]/g, "$&$&")}'`;
 
+/** The elevating script's exit code once Windows started the installer. Not 0: a PowerShell that never ran its script
+ * exits 0 too (one started detached did — see `launchInstaller`), and must not pass for a started installer. */
+export const ELEVATED_STARTED_EXIT = 7;
+/** Its exit code when the start was refused or failed (the UAC prompt declined, mostly). */
+export const ELEVATED_REFUSED_EXIT = 1;
+
 /**
  * What starts the installer: the installer itself for this user's install; for all users Windows PowerShell (by its full
  * path, never PATH) running `Start-Process -Verb RunAs` — the UAC prompt — given as -EncodedCommand (UTF-16LE, base64),
- * so no command-line quoting is involved: only the script's single-quoted strings. Its exit code is 0 once the installer
- * runs elevated, 1 when it did not (the prompt declined, or the start failed).
+ * so no command-line quoting is involved: only the script's single-quoted strings. Its exit code is
+ * `ELEVATED_STARTED_EXIT` once the installer runs elevated (Start-Process handed back its process),
+ * `ELEVATED_REFUSED_EXIT` when it did not (the prompt declined, or the start failed).
  */
 export function installerCommand(file: string, mode: "user" | "elevated", systemRoot = "C:\\Windows"): { command: string; args: readonly string[] } {
   if (mode === "user") return { command: file, args: INSTALLER_ARGS };
   const script = [
     "$ErrorActionPreference = 'Stop'",
-    `try { Start-Process -FilePath ${psQuote(file)} -ArgumentList ${ELEVATED_INSTALLER_ARGS.map(psQuote).join(",")} -WorkingDirectory ${psQuote(win32.dirname(file))} -Verb RunAs } catch { exit 1 }`,
-    "exit 0",
+    `try { $p = Start-Process -FilePath ${psQuote(file)} -ArgumentList ${ELEVATED_INSTALLER_ARGS.map(psQuote).join(",")} -WorkingDirectory ${psQuote(win32.dirname(file))} -Verb RunAs -PassThru } catch { exit ${ELEVATED_REFUSED_EXIT} }`,
+    `if (-not $p) { exit ${ELEVATED_REFUSED_EXIT} }`,
+    `exit ${ELEVATED_STARTED_EXIT}`,
   ].join("\n");
   return { command: win32.join(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), args: ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")] };
 }
@@ -306,7 +314,16 @@ export function launchInstaller(file: string, spawn: SpawnInstaller, mode: "user
           child.unref();
           done(null);
         });
-      else child.once("exit", (code) => done(code === 0 ? null : t("Administrator rights were not given — the installer did not run.")));
+      else
+        child.once("exit", (code) =>
+          done(
+            code === ELEVATED_STARTED_EXIT
+              ? null
+              : code === ELEVATED_REFUSED_EXIT
+                ? t("Administrator rights were not given — the installer did not run.")
+                : t("Windows PowerShell did not start the installer (exit code {0}).", String(code)),
+          ),
+        );
       child.once("error", (e) => done(t("The installer could not start: {0}", e.message)));
     } catch (e) {
       done(t("The installer could not start: {0}", e instanceof Error ? e.message : String(e)));
