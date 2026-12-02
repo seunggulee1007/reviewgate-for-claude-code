@@ -151,6 +151,12 @@ describe("the update banner (§48 Windows)", () => {
       expect(downloading).toContain("받는 중 12.4 / 115.3 MB");
       expect(downloading).toContain('aria-label="내려받기 진행률"');
       expect(amp(html({ install: { kind: "ready", version: "0.6.0" } }))).not.toContain("Ready —");
+      // sweep 2 f.2 / f.3: no "(으)로", the wait is "준비가 됐어요", and Restart Now says it stops the turn
+      expect(amp(html({ notice: { kind: "updated", version: "0.6.0", from: "0.5.41", hasNotes: false } }))).toContain("ReviewGate 0.6.0 버전으로 업데이트했어요");
+      const waiting = amp(html({ install: { kind: "waiting", blockers: [{ id: 4, line: "acme-api: Claude가 작업 중이에요" }], version: "0.6.1" } }));
+      expect(waiting).toContain("ReviewGate 0.6.1 설치 준비가 됐어요");
+      expect(waiting).toContain("턴이 끝나면 ReviewGate가 다시 시작해요.");
+      expect(waiting).toContain(">지금 다시 시작 (턴이 멈춰요)<");
       expect(amp(html({ notice: { kind: "failed", version: "0.6.0", why: "ReviewGate 0.5.17이(가) 그대로 설치되어 있어요." } }))).toContain("ReviewGate 0.6.0 설치에 실패했어요"); // flow sweep 6.4
     } finally {
       initI18n("en", "win32");
