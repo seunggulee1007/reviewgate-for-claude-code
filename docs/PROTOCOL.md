@@ -9492,7 +9492,9 @@ chat's id);
     the name bold (cut in the middle), +n −m; the file on screen is marked, a click shows its diff. Its header line says
     "파일 4개 · 대기 3개" ("파일 4개 · 모두 결정했어요" once nothing waits) and folds the list away (remembered,
     `terminalReviewFilesFolded`); ‹ / › go to the previous / next file still waiting, wrapping (Review › Previous / Next
-    Pending File, ⌘[ / ⌘]) — off with "리뷰를 기다리는 다른 파일이 없어요" when no other file waits. Four rows show, half a
+    Pending File, ⌘[ / ⌘]) — off with "리뷰를 기다리는 다른 파일이 없어요" when no other file waits. Once nothing waits
+    (sweep 2 m.4) "커밋 (N)…" / "커밋…" takes their place — the sidebar's button, stepped aside with the list: the same sheet,
+    the same tooltip, off with the same reason (`commitSheetBlocker`). Four rows show, half a
     fifth when there are more (the list scrolls, the current row kept in view). With the file list beside the panel there
     is no second list.
   - *The header in the panel.* Under 480 pt (the drawer, a narrow side-by-side panel; a laptop window's diff pane beside a

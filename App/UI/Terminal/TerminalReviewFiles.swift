@@ -4,8 +4,9 @@ import ReviewGateCore
 // MARK: terminal-chat (§57.5) — sweep 2 m.2
 /// A terminal chat's review panel while the file list is stepped aside (the drawer; side by side once the sidebar made room):
 /// the review's files in a compact list on top — each one's state, name and folder, the one on screen marked — with ‹ / › to
-/// the previous / next file still waiting (⌘[ / ⌘]), so what waits and what comes next stay in sight while reviewing. The
-/// header line folds the list away (remembered); four rows show before it scrolls.
+/// the previous / next file still waiting (⌘[ / ⌘]), so what waits and what comes next stay in sight while reviewing; once
+/// nothing waits, Commit… in their place (sweep 2 m.4). The header line folds the list away (remembered); four rows show
+/// before it scrolls.
 struct TerminalReviewFiles: View {
     @Environment(AppState.self) private var store
     @Environment(WindowModel.self) private var model
@@ -50,7 +51,11 @@ struct TerminalReviewFiles: View {
             .accessibilityHint(folded ? Text("Shows the files of this review") : Text("Hides the file list"))
             .accessibilityIdentifier("Review drawer files fold")
             Spacer(minLength: 4)
-            stepButtons(pending: pending)
+            if pending > 0 || store.changesRequestedFiles.count > 0 {
+                stepButtons(pending: pending)
+            } else {
+                commitButton
+            }
         }
         .padding(.horizontal, 10)
         .frame(height: 26)
@@ -88,6 +93,21 @@ struct TerminalReviewFiles: View {
         .help(elsewhere ? String(localized: "Next file waiting for review (⌘])") : off)
         .accessibilityLabel(Text("Next pending file"))
         .accessibilityIdentifier("Review drawer next pending")
+    }
+
+    /// Sweep 2 m.4: everything decided — the next step where the review is, as the sidebar's Commit… (stepped aside with the
+    /// file list): the same title, the same tooltip, the same reason when it is off.
+    private var commitButton: some View {
+        let accepted = store.acceptedPaths.count
+        let blocker = store.commitSheetBlocker
+        return Button(accepted > 0 ? String(localized: "Commit (\(accepted))…") : String(localized: "Commit…")) { model.showCommit = true }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
+            .disabled(blocker != nil)
+            .help(blocker ?? (accepted > 0 ? String(localized: "Commit the accepted files (⌘⇧K)")
+                : String(localized: "Commit — the files you tick are marked reviewed as they are committed (⌘⇧K)")))
+            .accessibilityLabel("Commit accepted")
+            .accessibilityIdentifier("Review drawer commit")
     }
 
     // MARK: List

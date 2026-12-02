@@ -4153,6 +4153,13 @@ private final class Tour {
         store.acceptAll()
         _ = await waitFor(seconds: 20) { [store] in store.pendingFiles.isEmpty }
         try await shoot("all-accepted")
+        // Sweep 2 m.4: Commit… in the review panel's file list (the sidebar's is stepped aside with the list) opens the sheet.
+        entry.model.showCommit = true
+        let commitSheetUp = await waitFor(seconds: 5) { window.attachedSheet != nil }
+        log("flows: Commit… beside the drawer (off: \(store.commitSheetBlocker ?? "no")) → "
+            + (commitSheetUp ? "the commit sheet opened" : "— LOST (no sheet while the file list is stepped aside)"))
+        entry.model.showCommit = false
+        _ = await waitFor(seconds: 5) { window.attachedSheet == nil }
         try await sheetShot(String(format: "flows-%02d-commit-sheet", n + 1), on: window, CommitSheet())
         n += 1
         let committed = await store.commitAccepted(message: korean ? "할인 코드 추가" : "Add discount codes", push: true)
