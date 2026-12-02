@@ -95,8 +95,8 @@
   /* Sweep 2 a.2 / b.5: one row beside the review — the model chip gives way (ellipsis) instead of the row wrapping, and the
      side-question "?" moves into ⋯ (it stays while the side panel is open). */
   .hud { flex-wrap: nowrap; gap: 6px; }
-  .hud .model-btn { flex: 0 1 auto; min-width: 48px; }
-  .hud .model-btn > .truncate { min-width: 0; }
+  .pane.chat .hud .model-btn { flex: 0 1 auto; min-width: 48px; } /* over composer.css's `flex: none` */
+  .pane.chat .hud .model-btn > .truncate { min-width: 0; flex: 0 1 auto; }
   .hud .side-chip-hud:not([aria-pressed="true"]) { display: none; }
 }
 .hud .activity { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* flow sweep 2.4: only what is left — it never pushes the chips to a second line */
