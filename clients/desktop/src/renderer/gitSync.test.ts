@@ -239,6 +239,23 @@ describe("§68 the store: Fetch, Pull and the automatic fetch", () => {
     expect(sent).toEqual([]);
   });
 
+  it("sweep 2 d.3: a refusal goes once its cause is gone — a commit, a push, another branch", async () => {
+    const refused = { kind: "error" as const, text: "Didn't pull", paths: ["README.md"], code: "pull_would_overwrite" };
+    useStore.setState({ gitSyncNotice: refused });
+    respond = () => ({ ok: true, reply: { type: "committed", sha: "abc1234def", shortSha: "abc1234", pushed: false, branch: "main" } });
+    expect(await useStore.getState().commitAccepted({ message: "docs", paths: ["README.md"], push: false })).toBeNull();
+    expect(useStore.getState().gitSyncNotice).toBeNull();
+
+    useStore.setState({ gitSyncNotice: refused });
+    expect(await useStore.getState().pushNow()).toBeNull();
+    expect(useStore.getState().gitSyncNotice).toBeNull();
+
+    useStore.setState({ gitSyncNotice: refused });
+    respond = () => ({ ok: true, reply: { type: "result", ok: true } });
+    await useStore.getState().switchBranch("topic");
+    expect(useStore.getState().gitSyncNotice).toBeNull();
+  });
+
   it("the automatic fetch follows the setting and never shows anything; Fetch says what came in", async () => {
     respond = () => ({ ok: false, error: "fetch_failed:offline", code: "fetch_failed" });
     await useStore.getState().autoFetch();

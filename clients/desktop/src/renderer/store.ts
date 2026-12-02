@@ -2344,7 +2344,7 @@ export const useStore = create<Store>((set, get, api) => {
     async switchBranch(name) {
       const s = get().state;
       if (!s.project || s.branches.switchBlocker || isShadowProject(s)) return;
-      await get().run({ type: "switch_branch", name }, { reportFailure: false });
+      if (await get().run({ type: "switch_branch", name }, { reportFailure: false })) set({ gitSyncNotice: null }); // sweep 2 d.3: another branch, another situation
     },
 
     async createBranch(name) {
@@ -2399,7 +2399,7 @@ export const useStore = create<Store>((set, get, api) => {
         // `commit` / `push` land in `@reviewgate/engine` with M12; the cast keeps older engine typings compiling.
         await engineRequest({ type: "commit", message, paths, push, ...(extraPaths && extraPaths.length > 0 ? { extraPaths } : {}) } as unknown as EngineCommand);
         await get().settle();
-        set({ dismissedCommitAt: null });
+        set({ dismissedCommitAt: null, gitSyncNotice: null }); // sweep 2 d.3: a pull refused over these files — its cause is gone
         return null;
       } catch (e) {
         const code = e instanceof Error ? e.message : String(e);
@@ -2407,6 +2407,7 @@ export const useStore = create<Store>((set, get, api) => {
         await get().settle();
         // Sweep 2 d.1: a commit made whose push failed — the commit banner says it (with its way out); not twice.
         if (commitOf(get().state).lastCommit?.pushError !== code) notice(refusalWords(e), "git", refusalOf(e).code);
+        else set({ dismissedCommitAt: null, gitSyncNotice: null }); // d.3: the commit was made — a pull refused over its files is past
         return code;
       }
     },
@@ -2417,7 +2418,7 @@ export const useStore = create<Store>((set, get, api) => {
       try {
         await engineRequest({ type: "push" } as unknown as EngineCommand);
         await get().settle();
-        set({ dismissedCommitAt: null });
+        set({ dismissedCommitAt: null, gitSyncNotice: null }); // sweep 2 d.3: the push it was about went up
         return null;
       } catch (e) {
         const code = e instanceof Error ? e.message : String(e);

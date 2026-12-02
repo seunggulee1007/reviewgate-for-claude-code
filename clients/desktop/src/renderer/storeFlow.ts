@@ -324,7 +324,7 @@ export const createFlowSlice: StateCreator<Store, [], [], FlowSlice> = (set, get
       try {
         const reply = await engineRequest({ type: "commit_series", commits, push });
         await get().settle();
-        set({ dismissedCommitAt: null });
+        set({ dismissedCommitAt: null, gitSyncNotice: null }); // sweep 2 d.3
         return { ok: true, made: reply.commits ?? [], pushed: reply.pushed === true };
       } catch (e) {
         const r = refusalOf(e);

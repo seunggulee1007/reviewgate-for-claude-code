@@ -11577,7 +11577,9 @@ review again, extras-only with a pending review and with none.
 - **The outcome** of a Fetch / Pull the user asked for is one line under the branch line until dismissed (✕) or the
   next one: green "Pulled 2 commit(s) from origin/main · 5 file(s) changed", "Already up to date with origin/main",
   "Fetched origin — 3 incoming commit(s) to pull", or the refusal in words (orange) — `pull_would_overwrite` names the
-  files (all of them in the tooltip) and says nothing was changed. A project switch clears it. At most four lines (the
+  files (all of them in the tooltip) and says nothing was changed. A project switch clears it, and (sweep 2 d.3) so does
+  what ends its situation — a commit made (also one whose push then failed), a push, a branch switch — so a refusal never
+  outlives its cause or stacks under the next one. At most four lines (the
   whole text in the tooltip): a long one must not make the sidebar's header taller than a 637 pt window. The files it
   names never break inside a name: the words carry a word joiner after each `/ . - _` in a path (Mac
   `GitSyncText.unbrokenPaths`, Windows `unbrokenPaths`), and on the Mac — where a wrapped Korean sentence broke a name
