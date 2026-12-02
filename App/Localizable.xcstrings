@@ -2625,6 +2625,22 @@
         }
       }
     },
+    "Add a review note on this line; send them with Request changes (⌘⇧C)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a review note on this line; send them with Request changes (⌘⇧C)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 줄에 리뷰 메모를 추가해요. 변경 요청(⌘⇧C)으로 보내요"
+          }
+        }
+      }
+    },
     "Add commit": {
       "localizations": {
         "en": {
@@ -4205,6 +4221,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 서브에이전트가 기다리는 요청과 이번 턴이 끝날 때까지 하는 요청을 허용해요 — 빨간 카드는 계속 물어봐요"
+          }
+        }
+      }
+    },
+    "Already decided: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already decided: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미 결정한 파일이에요: %@"
           }
         }
       }
@@ -6625,6 +6657,22 @@
         }
       }
     },
+    "Notes go on the diff's lines — turn Full file off to add one": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes go on the diff's lines — turn Full file off to add one"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모는 diff 줄에 달아요 — 전체 파일 보기를 끄면 추가할 수 있어요"
+          }
+        }
+      }
+    },
     "Previous file waiting for review (⌘[)": {
       "localizations": {
         "en": {
@@ -6657,6 +6705,22 @@
         }
       }
     },
+    "Revert the whole file to how it was before the turn": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revert the whole file to how it was before the turn"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일 전체를 턴 시작 시점으로 되돌려요"
+          }
+        }
+      }
+    },
     "Show the files of this review": {
       "localizations": {
         "en": {
@@ -6685,6 +6749,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 리뷰의 파일 목록을 보여 줘요"
+          }
+        }
+      }
+    },
+    "This file has no changed lines to put a note on": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file has no changed lines to put a note on"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 파일에는 메모를 달 변경 줄이 없어요"
           }
         }
       }

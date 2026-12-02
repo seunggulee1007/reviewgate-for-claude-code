@@ -343,6 +343,7 @@ private struct AddNoteMenuItem: View {
     var body: some View {
         Button("Add Note…", systemImage: "text.bubble", action: action)
             .disabled(store.isNoteLocked)
+            .help(store.noteLockReason ?? String(localized: "Add a review note on this line; send them with Request changes (⌘⇧C)"))
     }
 }
 
