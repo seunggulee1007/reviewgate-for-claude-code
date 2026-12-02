@@ -288,7 +288,7 @@ function Row({ item, root, nested, result, toolName }: { item: ChatItem; root: s
     case "planApproved":
       return <div className="turn-end muted" data-testid="Plan approved row"><span>{item.line ?? t("Plan approved — continuing in {0} mode", item.mode)}</span></div>;
     case "restoredDivider":
-      return <div className="turn-end muted" data-testid="Restored divider"><span>{t("Restored from a previous session")}</span></div>;
+      return <div className="turn-end muted" data-testid="Restored divider"><span>{t("Earlier in this chat") /* sweep 2 e.4 */}</span></div>;
     case "shell":
       return <ShellRow result={item.result} />; // §67.2: a `!` command the user ran
   }

@@ -52,7 +52,7 @@ function RestoredBanner({ folded }: { folded: boolean }) {
   }, [restored, sticky]);
 
   if (!restored || dismissed || (folded && !sticky)) return null;
-  const text = [t("Review restored from a previous session"), ...(external > 0 ? [t("{0} change(s) came in meanwhile", external)] : []), ...(stale ? [t("This review is old")] : [])].join(" · ");
+  const text = [t("This project's review, as you left it") /* sweep 2 e.4: a project switch is not a "previous session" */, ...(external > 0 ? [t("{0} change(s) came in meanwhile", external)] : []), ...(stale ? [t("This review is old")] : [])].join(" · ");
   // r2-review-flow M29 (§31.5): the stale review's reasons on hover — the banner is where it is decided, never a dialog.
   const why = staleGate ? [text, ...staleLines(staleGate), "", t("Clean up empties the review list and leaves every file on disk as it is; Keep reviewing goes on with it — so does your next message.")].join("\n") : text;
   return (
