@@ -164,7 +164,10 @@ struct ToolResultRow: View {
     }
 
     /// An Agent / Task call's result is its group's `AgentReportRow` (wave3 mac-agents), never this row.
-    private var title: LocalizedStringKey { isError ? "Tool error" : "Tool result" }
+    private var title: LocalizedStringKey { stopped ? "Stopped" : isError ? "Tool error" : "Tool result" }
+
+    /// Sweep2 c.1: a call the user's Stop ended (§28 `stoppedBy`) is no failure — "Stopped" in the neutral tone.
+    private var stopped: Bool { isError && info.stoppedBy == .user }
 
     private var canShowFull: Bool { info.truncated && (toolName == nil || toolName == "Bash") }
 
@@ -191,9 +194,11 @@ struct ToolResultRow: View {
             }
         } label: {
             HStack(spacing: 6) {
-                Label(title, systemImage: isError ? "xmark.circle" : "checkmark.circle")
+                Label(title, systemImage: stopped ? "stop.circle" : isError ? "xmark.circle" : "checkmark.circle")
                     .font(.caption)
-                    .foregroundStyle(isError ? Color.red : Color.secondary)
+                    .foregroundStyle(isError && !stopped ? Color.red : Color.secondary)
+                    .help(stopped ? String(localized: "You stopped Claude while this ran") : "")
+                    .accessibilityIdentifier(stopped ? "Tool stopped" : isError ? "Tool error" : "Tool result")
                 if let outcome = info.testOutcome {
                     switch outcome {
                     case .pass:

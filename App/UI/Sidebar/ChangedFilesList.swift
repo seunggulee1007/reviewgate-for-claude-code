@@ -187,7 +187,9 @@ struct ChangedFilesList: View {
                 if let primary = store.continuePrimary {
                     let blocker = store.continuePrimaryBlocker
                     Button(ContinueText.title(primary)) { AcceptAllAction.runPrimary(store: store, model: model) }
-                        .buttonStyle(.borderedProminent)
+                        // Sweep2 a.8: "Continue" once everything is decided is optional — not the primary action (the
+                        // decisions go with the next message anyway); the caption under it says so.
+                        .modifier(ProminentUnless(plain: primary == .continueOnly))
                         .controlSize(.small)
                         .disabled(blocker != nil)
                         .help(blocker ?? AcceptAllAction.primaryHelp(store: store))
@@ -313,9 +315,11 @@ struct ChangedFilesList: View {
                     .progressViewStyle(.linear)
                     .tint(viewed == total ? .green : .accentColor)
                     .controlSize(.small)
-                // Sweep 3.7: "3개 중 1개 확인 · 결정 2개" — the words both platforms use (decided: accepted or rejected so far).
-                let decided = store.changedFiles.count - pending
-                Text("\(viewed)/\(total) viewed · \(decided) decided")
+                // Sweep 3.7 / sweep2 a.4: "1개 중 1개 확인 · 3개 중 2개 결정" — the words both platforms use; decided counts the
+                // whole round (a rejected or committed file left the list but was decided).
+                let round = (store.gate.reviewSummary ?? ReviewSummary(files: 0, added: 0, deleted: 0))
+                    .roundProgress(listed: store.changedFiles.count, pending: pending)
+                Text("\(viewed)/\(total) viewed · \(round.decided) of \(round.files) decided")
                     .font(.caption.weight(.medium).monospacedDigit())
                     .foregroundStyle(viewed == total ? Color.green : Color.secondary)
                     .lineLimit(1)
@@ -615,5 +619,14 @@ struct ChangedFilesList: View {
         case .renamed: .blue
         case .other: .secondary
         }
+    }
+}
+
+/// Sweep2 a.8: the review's primary button is prominent, except an optional one (Continue once everything is decided).
+private struct ProminentUnless: ViewModifier {
+    let plain: Bool
+
+    func body(content: Content) -> some View {
+        if plain { content.buttonStyle(.bordered) } else { content.buttonStyle(.borderedProminent) }
     }
 }

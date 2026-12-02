@@ -12,7 +12,7 @@ import { isExternalChange } from "../../reviewGate";
 import { viewStateOf } from "../../reviewRound";
 import { pendingFiles, useStore } from "../../store";
 import { isSensitivePath } from "../../sensitive";
-import { PathText, statusColor } from "../ChangedFiles";
+import { PathText, statusColor, toolTag } from "../ChangedFiles";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { acceptAllNow } from "../../acceptAllAction";
 import { acceptAllContinueNow } from "../../acceptAllContinue"; // MARK: accept-continue-ui
@@ -54,7 +54,7 @@ export function AcceptAllDialog({ continues = false, onClose }: { continues?: bo
                     </div>
                     <div className="tools">
                       {f.tools.map((tool) => (
-                        <span key={tool} className="pill">{tool}</span>
+                        <span key={tool} className="pill" title={tool}>{toolTag(tool) /* sweep 2 b.4: the Changes list's tag (sweep 3.9) */}</span>
                       ))}
                       {isExternalChange(f) && (
                         <span className="pill gray external" title={t("Not changed by a Claude tool — it may be the IDE, another session or a git pull")} data-testid="External">

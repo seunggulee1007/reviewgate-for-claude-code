@@ -28,10 +28,10 @@ afterEach(async () => {
   for (const d of dirs.splice(0)) removeDir(d);
 });
 
-async function opened(): Promise<{ h: Harness; dir: string }> {
+async function opened(opts: Parameters<typeof makeHarness>[0] = {}): Promise<{ h: Harness; dir: string }> {
   const dir = makeRepo();
   dirs.push(dir);
-  const h = makeHarness();
+  const h = makeHarness(opts);
   harnesses.push(h);
   await h.hello({ budget: { maxFiles: 50, maxLines: 5000 } });
   await h.open(dir);
@@ -120,8 +120,8 @@ describe("auto-accept rules (§41.2)", () => {
 });
 
 describe("[되돌리기] after a reject (§41.2)", () => {
-  async function reviewOfTwo(): Promise<{ h: Harness; dir: string }> {
-    const { h, dir } = await opened();
+  async function reviewOfTwo(opts: Parameters<typeof makeHarness>[0] = {}): Promise<{ h: Harness; dir: string }> {
+    const { h, dir } = await opened(opts);
     await h.engine.request({ type: "send", text: "change" });
     write(dir, "src/main/java/a/Svc.java", "class Svc {\n  int a() { return 2; }\n}\n");
     write(dir, "src/main/java/a/New.java", "class New {}\n");
@@ -152,6 +152,27 @@ describe("[되돌리기] after a reject (§41.2)", () => {
     await h.engine.request({ type: "reject", paths: ["src/main/java/a/Svc.java"] });
     expect(h.engine.state.gate.rejectUndo?.path).toBe("src/main/java/a/Svc.java");
     await expect(h.engine.request({ type: "reject_undo", path: "src/main/java/a/New.java" })).rejects.toThrow(/reject_undo_unavailable/);
+  });
+
+  it("sweep2 a.5: ends at the next accept, at a fetch the user asked for, and after rejectUndoMs", async () => {
+    const { h } = await reviewOfTwo({ rejectUndoMs: 300 });
+    await h.engine.request({ type: "reject", paths: ["src/main/java/a/Svc.java"] });
+    expect(h.engine.state.gate.rejectUndo?.path).toBe("src/main/java/a/Svc.java");
+    await h.engine.request({ type: "accept", paths: ["src/main/java/a/New.java"] });
+    expect(h.engine.state.gate.rejectUndo).toBeUndefined();
+
+    const two = await reviewOfTwo({ rejectUndoMs: 60_000 });
+    await two.h.engine.request({ type: "reject", paths: ["src/main/java/a/Svc.java"] });
+    await two.h.engine.request({ type: "git_fetch", auto: true }).catch(() => undefined); // the quiet automatic one keeps it
+    expect(two.h.engine.state.gate.rejectUndo?.path).toBe("src/main/java/a/Svc.java");
+    await two.h.engine.request({ type: "git_fetch" }).catch(() => undefined); // no remote: refused, but the user moved on
+    expect(two.h.engine.state.gate.rejectUndo).toBeUndefined();
+
+    const three = await reviewOfTwo({ rejectUndoMs: 300 });
+    await three.h.engine.request({ type: "reject", paths: ["src/main/java/a/Svc.java"] });
+    expect(three.h.engine.state.gate.rejectUndo?.available).toBe(true);
+    await three.h.waitFor((s) => s.gate.rejectUndo === undefined, "the undo timed out");
+    await expect(three.h.engine.request({ type: "reject_undo", path: "src/main/java/a/Svc.java" })).rejects.toThrow(/reject_undo_unavailable/);
   });
 
   it("is disabled once the file changed after the reject, and gone when the next turn starts", async () => {

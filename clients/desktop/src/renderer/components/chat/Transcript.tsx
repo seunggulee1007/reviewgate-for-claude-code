@@ -3,7 +3,8 @@
  * bottom on new items unless the user has scrolled up. Assistant text streams as plain text and switches to
  * Markdown (M16) once the message is complete. A subagent's tool rows (`parentToolUseId`) nest under the
  * Agent/Task row that spawned it (`AgentGroup`, recursive); diff → cause scrolls to a row (`transcriptFocus`).
- * Scrolled up, a "↓ Latest (N)" pill jumps back; Ctrl/⌘F opens a find bar (`FindBar`) over the rows.
+ * Scrolled up, a "↓ Latest (N)" pill jumps back; the user's own message always brings the view back to the bottom, and so
+ * does a new turn when only diff → cause had scrolled it away (`transcriptStick.ts`). Ctrl/⌘F opens a find bar (`FindBar`).
  * Rows are not virtualized on purpose: find, the highlight ranges and scroll-to-row need every row in the DOM.
  * MARK: wave3 desktop-agents — §36: a group head carries the model chip, "재개됨(N회차)", hover ■ and a ⋯ / right-click menu
  * (에이전트 상세 · 이 에이전트 중지); a §36 result is the cleaned report as markdown with "보고서 전체 보기"; a SendMessage
@@ -48,6 +49,7 @@ import { TurnEndRow } from "./TurnEndRow"; // MARK: wave4c w4c-commit (§41.1)
 import { liveAssistant, transcriptShape, type AssistantItem } from "../../transcriptShape"; // MARK: wave4d w4d-speed
 import { isTerminalTarget } from "../../terminal/terminalKeys"; // §57.17
 import { ShellRow, ShellRunningRow } from "./ShellRows"; // §67.3
+import { lastUserRowId, shouldRestick } from "../../transcriptStick"; // sweep 2 a.1
 
 const STICKY_THRESHOLD = 24;
 
@@ -286,7 +288,7 @@ function Row({ item, root, nested, result, toolName }: { item: ChatItem; root: s
     case "planApproved":
       return <div className="turn-end muted" data-testid="Plan approved row"><span>{item.line ?? t("Plan approved — continuing in {0} mode", item.mode)}</span></div>;
     case "restoredDivider":
-      return <div className="turn-end muted" data-testid="Restored divider"><span>{t("Restored from a previous session")}</span></div>;
+      return <div className="turn-end muted" data-testid="Restored divider"><span>{t("Earlier in this chat") /* sweep 2 e.4 */}</span></div>;
     case "shell":
       return <ShellRow result={item.result} />; // §67.2: a `!` command the user ran
   }
@@ -346,6 +348,8 @@ export function Transcript() {
         if (tries++ < 10) timer = setTimeout(attempt, 40);
         return;
       }
+      // sweep 2 a.1: remember that the review (not the user) took the view away from the bottom.
+      if (stuckRef.current) releasedByFocusRef.current = true;
       setStuck(false);
       el.scrollIntoView({ block: "center", behavior: "smooth" });
       el.classList.remove("flash");
@@ -381,6 +385,31 @@ export function Transcript() {
     const el = scrollRef.current;
     if (el && stuckRef.current) el.scrollTop = el.scrollHeight;
   }, []);
+  // sweep 2 a.1: a banner growing or the column narrowing (the review opening) keeps a followed view at the bottom.
+  useEffect(() => {
+    const el = scrollRef.current;
+    const rows = rowsRef.current;
+    if (!el || !rows || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => pin());
+    ro.observe(el);
+    ro.observe(rows);
+    return () => ro.disconnect();
+  }, [pin]);
+
+  // sweep 2 a.1 / b.1: the user's own message always brings the view back to the bottom; a new turn does when only
+  // diff → cause had scrolled it away (transcriptStick.ts).
+  const releasedByFocusRef = useRef(false);
+  const userId = lastUserRowId(transcript);
+  const stickSeen = useRef({ userId, running });
+  useLayoutEffect(() => {
+    const prev = stickSeen.current;
+    stickSeen.current = { userId, running };
+    if (!shouldRestick({ prevUserId: prev.userId, userId, wasRunning: prev.running, running, releasedByFocus: releasedByFocusRef.current })) return;
+    releasedByFocusRef.current = false;
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+    setStuck(true);
+  }, [userId, running]);
 
   const lengthRef = useRef(transcript.length);
   lengthRef.current = transcript.length;
@@ -393,10 +422,19 @@ export function Transcript() {
     if (!el) return;
     const onScroll = () => {
       const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= STICKY_THRESHOLD;
+      if (atBottom) releasedByFocusRef.current = false;
       setStuck(atBottom);
     };
+    // The user scrolling up to read takes over from diff → cause: a new turn no longer pulls the view down.
+    const onWheel = (e: WheelEvent) => {
+      if (e.deltaY < 0) releasedByFocusRef.current = false;
+    };
     el.addEventListener("scroll", onScroll, { passive: true });
-    return () => el.removeEventListener("scroll", onScroll);
+    el.addEventListener("wheel", onWheel, { passive: true });
+    return () => {
+      el.removeEventListener("scroll", onScroll);
+      el.removeEventListener("wheel", onWheel);
+    };
   }, []);
 
   const toLatest = () => {

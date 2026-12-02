@@ -245,6 +245,8 @@ function ToolResultDetails({ item, toolName, label }: { item: ToolResultItem; to
   const [open, setOpen] = useState(false);
   const [full, setFull] = useState(false);
   const { isError, preview } = item;
+  // Sweep2 c.1: a call the user's Stop ended is no failure — "■ Stopped" in the neutral tone (§28 `stoppedBy`).
+  const stopped = isError && item.stoppedBy === "user";
   // Find (Ctrl/⌘F): a result whose preview matches unfolds so the hit can be highlighted.
   const reveal = useContext(FindContext).openResults.has(item.toolUseId);
   useEffect(() => {
@@ -253,9 +255,9 @@ function ToolResultDetails({ item, toolName, label }: { item: ToolResultItem; to
   // The dialog sits outside <details>: a closed one hides everything but its summary.
   return (
     <>
-    <details className="tool-result" open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)} data-testid={isError ? "Tool error" : "Tool result"}>
-      <summary className={isError ? "error" : ""}>
-        {isError ? "✕ " + (label ?? t("Tool error")) : "✓ " + (label ?? t("Tool result"))}
+    <details className="tool-result" open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)} data-testid={stopped ? "Tool stopped" : isError ? "Tool error" : "Tool result"}>
+      <summary className={stopped ? "" : isError ? "error" : ""} title={stopped ? t("You stopped Claude while this ran") : undefined}>
+        {stopped ? "■ " + (label ?? t("Stopped")) : isError ? "✕ " + (label ?? t("Tool error")) : "✓ " + (label ?? t("Tool result"))}
         {toolName === "Bash" && <TestBadge outcome={item.testOutcome} />}
         {item.truncated && (
           <button

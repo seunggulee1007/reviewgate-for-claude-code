@@ -8,14 +8,28 @@
 .chat-tabs-scroll.fade-right { -webkit-mask-image: linear-gradient(to left, transparent 0, #000 16px); mask-image: linear-gradient(to left, transparent 0, #000 16px); }
 .chat-tabs-scroll.fade-left.fade-right { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%); mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%); }
 .chat-tabs-title { margin: 0 4px 6px; font-size: 13px; }
+/* Sweep 2 e.2: a closed tab's "다시 열기" — a thin row under the strip, never in it. */
+.chat-tab-closed { display: flex; align-items: center; gap: 6px; padding: 2px 12px; border-bottom: 1px solid var(--border); background: var(--bg-2); flex: none; }
+.chat-tab-closed button { background: none; border: 0; padding: 0 4px; color: var(--accent); }
+.chat-tab-closed button:hover { text-decoration: underline; background: none; }
 .chat-tabs > button { margin-bottom: 4px; flex: none; }
+.chat-tabs .history-btn .short { display: none; }
+@container chat (max-width: 420px) {
+  .chat-tabs .history-btn .long { display: none; }
+  .chat-tabs .history-btn .short { display: inline; }
+  .chat-tabs { padding-left: 4px; padding-right: 4px; }
+  /* Beside the review a tab that is not shown gives its × room to the title (× on hover; middle click and the menu close it too). */
+  .chat-tabs .chat-tab { min-width: 80px; }
+  .chat-tab:not(.active):not(:hover):not(:focus-within) .close { display: none; }
+  .chat-tab:not(.active) { padding-right: 8px; }
+}
 .chat-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .chat-tab .tab-draft { color: var(--fg-3); font-size: 11px; }
 .chat-tab .tab-rename { width: 120px; min-width: 0; font-size: 12px; padding: 0 4px; }
 /* r2-chats-cards M31 / M33 (§9): what waits for the live chat — a new chat or a switch — and × to call it off. */
 .chat-tabs .pending-switch { display: inline-flex; align-items: center; gap: 2px; max-width: 170px; margin-bottom: 4px; flex: none; }
-/* A tab gives way (down to 60 px, its title cut with "…") before the strip scrolls: a lone long title keeps its × in view. */
-.chat-tab { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; max-width: 180px; min-width: 60px; flex: 0 1 auto; border: 1px solid transparent; border-bottom: 0; border-radius: 6px 6px 0 0; cursor: default; color: var(--fg-2); font-size: 12px; }
+/* A tab gives way (down to 92 px, its title cut with "…", the whole title on hover) before the strip scrolls: a lone long title keeps its × in view. */
+.chat-tab { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; max-width: 180px; min-width: 92px; /* sweep 2 e.1: a few characters, never "통…" */ flex: 0 1 auto; border: 1px solid transparent; border-bottom: 0; border-radius: 6px 6px 0 0; cursor: default; color: var(--fg-2); font-size: 12px; }
 .chat-tab:hover:not(.disabled) { background: var(--bg-3); }
 .chat-tab.active { background: var(--bg); border-color: var(--border); color: var(--fg); margin-bottom: -1px; padding-bottom: 5px; }
 .chat-tab.active .close { color: var(--fg-2); }
@@ -92,6 +106,12 @@
 @container chat (max-width: 420px) {
   .hud .hud-cost-sep, .hud .hud-cost, .hud .hud-activity-sep, .hud .activity { display: none; }
   .hud .model-btn > .truncate { max-width: 96px; }
+  /* Sweep 2 a.2 / b.5: one row beside the review — the model chip gives way (ellipsis) instead of the row wrapping, and the
+     side-question "?" moves into ⋯ (it stays while the side panel is open). */
+  .hud { flex-wrap: nowrap; gap: 6px; }
+  .pane.chat .hud .model-btn { flex: 0 1 auto; min-width: 48px; } /* over composer.css's `flex: none` */
+  .pane.chat .hud .model-btn > .truncate { min-width: 0; flex: 0 1 auto; }
+  .hud .side-chip-hud:not([aria-pressed="true"]) { display: none; }
 }
 .hud .activity { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* flow sweep 2.4: only what is left — it never pushes the chips to a second line */
 .hud .activity.live { color: var(--fg); }
@@ -106,6 +126,11 @@
 .pending-banner .pending-head { flex-wrap: wrap; row-gap: 4px; }
 .pending-banner .pending-text { flex: 1 1 180px; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .pending-banner .pending-head > button, .pending-banner .pending-head > .menu-anchor { flex: none; margin-left: auto; }
+/* Sweep 2 a.2: one line beside the review — the text keeps only the width it needs, "?" opens what a send does. */
+.pending-banner .pending-text { flex: 0 1 auto; }
+.pending-banner .pending-head > .pending-why { margin-left: 0; margin-right: auto; padding: 0 5px; line-height: 15px; border-radius: 999px; border: 1px solid currentColor; color: inherit; font-size: 10.5px; opacity: 0.8; }
+.pending-banner .pending-head > .pending-why[aria-expanded="true"] { opacity: 1; background: var(--bg-3); }
+.pending-banner .pending-allow { color: inherit; text-decoration: underline; text-underline-offset: 2px; padding: 0 4px; }
 .composer .footer { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .composer .footer .caption-btn { background: transparent; border: 0; padding: 0; color: var(--fg-3); font-size: 11.5px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .composer .footer .caption-btn:hover { color: var(--fg-2); background: transparent; }
@@ -163,6 +188,10 @@
 .composer .footer .mode-menu .menu-button { white-space: nowrap; }
 @container chat (max-width: 520px) {
   .composer .footer > .caps { display: none; }
+}
+/* Sweep 2 a.2: beside the review the tools keep to one row (English "Default mode" pushed the last icon to a row of its own). */
+@container chat (max-width: 420px) {
+  .composer .footer { column-gap: 4px; }
 }
 
 /* Turn summary (§15): compact card after the turn — files + why, commands with test verdicts, plan vs actual. */

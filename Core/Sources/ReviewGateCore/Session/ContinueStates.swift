@@ -50,7 +50,8 @@ public enum ContinuePrimary: Equatable, Sendable {
 public enum ContinueCaption {
     public static func text(_ untold: UntoldDecisions?) -> String? {
         guard let u = untold, u.accepted + u.rejected > 0 else { return nil }
-        return String(localized: "Tells Claude: \(u.accepted) accepted · \(u.rejected) rejected", bundle: .module)
+        // Sweep2 a.8: and that it is optional — the decisions go with the next message anyway.
+        return String(localized: "Optional: Continue tells Claude \(u.accepted) accepted · \(u.rejected) rejected — your next message does too", bundle: .module)
     }
 }
 

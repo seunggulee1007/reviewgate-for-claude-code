@@ -52,9 +52,15 @@ struct TerminalChatView: View {
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { model.terminalRowsHeight = $0 }
                 .onDisappear { model.terminalRowsHeight = 0 }
-                TerminalContainer(host: host)
-                    .overlay { TerminalEndedOverlay(chatId: id, host: host) }
-                    .accessibilityIdentifier("Terminal chat terminal")
+                // §57.5 (sweep 2 m.1): the open drawer lies over the terminal's left side — the terminal moves right of it
+                // and the TUI reflows to the columns left, so Claude's lines are never cut under the drawer.
+                GeometryReader { geo in
+                    TerminalContainer(host: host)
+                        .overlay { TerminalEndedOverlay(chatId: id, host: host) }
+                        .accessibilityIdentifier("Terminal chat terminal")
+                        .padding(.leading, MainWindow.terminalDrawerInset(total: geo.size.width, layout: model.terminalReviewLayout,
+                                                                          open: model.reviewPanelOpen))
+                }
             }
         } else if let id = live, let error = hub.specErrors[id] {
             TerminalStartProblem(chatId: id, message: error)
@@ -196,6 +202,11 @@ private struct TerminalStatusStrip: View {
                     String(localized: "ReviewGate takes a snapshot when you send a prompt and shows the turn's changes once Claude stops"))
         }
         if info?.hooksSeen == true {
+            // Sweep2 a.8 / m.3: "changes show on the left" only while something waits there.
+            if store.pendingFiles.isEmpty {
+                return (String(localized: "Reviewed by ReviewGate — nothing waits for review"), "checkmark.shield", .secondary,
+                        String(localized: "Claude Code reports each prompt and edit to ReviewGate; its next changes show on the left for review"))
+            }
             return (Self.reviewedText, "checkmark.shield", .secondary,
                     String(localized: "Claude Code reports each prompt and edit to ReviewGate; accept or reject the changes as in a chat"))
         }

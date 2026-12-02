@@ -192,7 +192,19 @@ describe("review round 2 at the edges of a turn (wave3 check-clients)", () => {
       return renderToStaticMarkup(createElement(DiffRound, { file: useStore.getState().state.changedFiles[0]! }));
     };
     expect(render()).toContain("Stale diff banner");
+    expect(render()).not.toMatch(/read-only|읽기 전용/); // sweep 2 b.2: Accept still works on it
     expect(staleBannerShown(useStore.getState())).toBe(true);
+    // sweep 2 b.2: while the turn runs Accept is there (§34.2) but not the primary, blue action
+    const { DiffHeader } = await import("./components/diff/DiffHeader");
+    const header = (reviewLocked: boolean) => {
+      const noop = () => undefined;
+      return renderToStaticMarkup(createElement(DiffHeader, {
+        file: useStore.getState().state.changedFiles[0]!, noteCount: 0, absolutePath: "/work/acme/a.ts", editorLine: 1, showFullFile: false, onToggleFullFile: noop,
+        sideBySide: false, onToggleSideBySide: noop, collapseUnchanged: false, onToggleCollapseUnchanged: noop, reviewLocked, acceptBlocked: null, rejectBlocked: null, onAccept: noop, onReject: noop,
+      }));
+    };
+    expect(header(true)).toMatch(/class="small"[^>]*data-testid="Accept"/);
+    expect(header(false)).toMatch(/class="primary small"[^>]*data-testid="Accept"/);
     respond = () => new Promise(() => undefined) as never;
     useStore.getState().selectFile("b.ts");
     expect(useStore.getState().diffLoading).toBe(true);

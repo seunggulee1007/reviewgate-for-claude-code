@@ -1052,8 +1052,13 @@ public final class AppState {
         // MARK: terminal-chat (§57.5): the TUI owns the turn — Esc into its PTY, as typed.
         if isTerminalChat { onTerminalInterrupt?(); return }
         markPendingPermissionInterrupted()
-        fire(.interrupt)
         armInterruptWatch()   // wave4 w4-safety (robustness-07): "Force restart" when the stop does not stop
+        // Sweep2 c.3: a message sent into the turn that Claude has not read comes back with the stop (§56.2 `takeBack`).
+        if steeringMessages.contains(where: { !steeringTakingBack.contains($0.id) }) {
+            Task { await stopGivingBackSteering() }
+            return
+        }
+        fire(.interrupt)
     }
 
     /// §33.1 / §28: the interrupt answers every open request (deny), so every open card turns denied — not just one slot.

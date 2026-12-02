@@ -10,7 +10,7 @@ import { isReviewLocked, useStore } from "../../store";
 import type { LineKey } from "../UnifiedDiff";
 import { ChangeCause } from "./ChangeCause";
 import { DiffHeader } from "./DiffHeader";
-import { roundRejectBlocked } from "../../sinceAccepted"; // accept-baseline (§66)
+import { roundRejectBlocked, wholeTabLabel } from "../../sinceAccepted"; // accept-baseline (§66)
 import { FileNotices } from "./FileNotices";
 import { useHunkReject } from "./HunkReject";
 import { FullFilePlaceholder, MonacoDiffView } from "./MonacoDiffView";
@@ -253,7 +253,7 @@ export default function DiffPane() {
       ) : rangeEmpty ? (
         <div className="empty" data-testid="Range empty">
           <h2>{t("No changes in this range")}</h2>
-          <div className="caption muted">{t("“Whole review” shows the file's whole change")}</div>
+          <div className="caption muted">{t("“{0}” shows the file's whole change", wholeTabLabel(file))}</div>
         </div>
       ) : ignoreWhitespace && !selectedDiff.isBinary ? (
         // MARK: wave4c w4c-review — §41.3: the same range with whitespace ignored, read-only

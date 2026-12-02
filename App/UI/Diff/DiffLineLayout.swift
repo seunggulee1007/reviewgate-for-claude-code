@@ -168,6 +168,8 @@ struct DiffLayoutMenuToggle: View {
         Toggle("Split Diff", systemImage: "rectangle.split.2x1",
                isOn: Binding(get: { fits && mode == .split }, set: { mode = $0 ? .split : .unified }))
             .disabled(!fits)
+            .help(fits ? Text("Unified: one column · Split: the old version on the left, the new on the right")
+                  : Text(verbatim: DiffLayoutPicker.tooNarrow))
     }
 }
 

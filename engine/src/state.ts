@@ -279,7 +279,7 @@ export function syncState(s: EngineSlices): RemoteSyncState {
 
 /** §68.5: `git status` entries none of whose paths is a review file (both names of a rename). */
 function otherChangeCount(s: EngineSlices): { tracked: number; untracked: number } {
-  const review = new Set(s.gate.changedFiles.flatMap((f) => (f.oldPath !== null && f.oldPath !== f.path ? [f.path, f.oldPath] : [f.path])));
+  const review = new Set([...s.gate.changedFiles, ...s.gate.carriedEntries()].flatMap((f) => (f.oldPath !== null && f.oldPath !== f.path ? [f.path, f.oldPath] : [f.path])));
   let tracked = 0;
   let untracked = 0;
   for (const e of s.branches.entries ?? []) {
@@ -295,7 +295,9 @@ function otherChangeCount(s: EngineSlices): { tracked: number; untracked: number
  * MARK: wave4b w4b-bigturn — §39.1: nor is a large file whose content the review never held (`tooLarge`).
  */
 export function acceptedPaths(g: ReviewGate): string[] {
-  return g.changedFiles.filter((f) => f.state === "accepted" && f.ignored !== true && f.tooLarge !== true).map((f) => f.path);
+  const listed = g.changedFiles.filter((f) => f.state === "accepted" && f.ignored !== true && f.tooLarge !== true).map((f) => f.path);
+  // Sweep2 b.7: files accepted in a round that ended without a commit (Accept all & Continue) stay the commit's default.
+  return [...listed, ...g.carriedAcceptedPaths.filter((p) => !listed.includes(p))];
 }
 
 /**
@@ -462,7 +464,9 @@ function reviewSummaryOf(g: ReviewGate): ReviewSummary {
     else if (f.state === "changesRequested") out.changesRequested += 1;
     else if (f.state === "accepted") out.acceptedUncommitted += 1;
   }
-  return out;
+  // Sweep2 a.4: the round as a whole — a rejected or committed file left the list but was decided all the same.
+  const round = g.round?.files;
+  return round && round.length > 0 ? { ...out, roundFiles: round.length, roundDecided: round.filter((f) => f.verdict !== "pending").length } : out;
 }
 
 /** MARK: wave4c w4c-trust — §41.2: `gate.rejectUndo`, present only while a single-file reject can be (or was) put back. */

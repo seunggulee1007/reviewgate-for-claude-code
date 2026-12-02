@@ -8,6 +8,9 @@
  * Polish P4-composer-33 / 34 / 08, PX-19: names and keys in the tooltips, the tabs reachable from the keyboard (←/→, Enter),
  * a right-click menu, drag to reorder, a middle click closes, the tabs scroll on their own (+ and History… stay), ✎ on a
  * tab with an unsent draft, Ctrl/⌘+Shift+T reopens the last closed tab and Ctrl+Tab / Ctrl+PgDn step through them.
+ * Sweep 2 e.2: "탭을 닫았어요 · [다시 열기]" is a thin row under the strip for a few seconds — never in the strip (it squeezed
+ * the tabs out of sight) nor a toast over the transcript.
+ * Sweep 2 e.1: a tab keeps a readable minimum width (the strip scrolls; the full title on hover).
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { t, usesMacKeys } from "../../i18n";
@@ -78,8 +81,8 @@ export function ChatTabs() {
   const openDialog = useStore((s) => s.openDialog);
   const archiveChat = useStore((s) => s.archiveChat);
   const queued = useStore((s) => s.queue.items.length > 0 || s.queue.inflight);
-  const pending = usePendingSwitch((s) => s.pending);
   const justClosed = useClosedTabs((s) => s.justClosed);
+  const pending = usePendingSwitch((s) => s.pending);
   const sessions = sessionsOf(state);
   const refusal = sessionSwitchRefusal(state);
   const newRefusal = newChatRefusal(state);
@@ -144,7 +147,7 @@ export function ChatTabs() {
   // PX-19: "탭을 닫았어요 · 다시 열기" for a few seconds.
   useEffect(() => {
     if (!justClosed) return;
-    const timer = setTimeout(() => useClosedTabs.setState({ justClosed: null }), 3000);
+    const timer = setTimeout(() => useClosedTabs.setState({ justClosed: null }), 5000);
     return () => clearTimeout(timer);
   }, [justClosed]);
 
@@ -290,6 +293,7 @@ export function ChatTabs() {
         ].join("\n")
       : [waits ? t("New chat (⌘T) — it opens once Claude is done") : t("{0} ({1})", t("New chat"), "⌘T"), t("Right-click: New Chat in a Workbench… (Ctrl+Alt+W)")].join("\n"));
   return (
+    <>
     <div className="chat-tabs" data-testid="Chat tabs">
       <div
         ref={scrollRef}
@@ -410,11 +414,6 @@ export function ChatTabs() {
           );
         })}
       </div>
-      {justClosed && (
-        <button type="button" className="link small" onClick={() => void reopenClosedTab(justClosed)} title={tKey("Reopen the chat you just closed", "Reopen Closed Chat Tab")} data-testid="Reopen closed chat tab">
-          {t("Tab closed · Reopen")}
-        </button>
-      )}
       <button
         type="button"
         className="plain small"
@@ -456,11 +455,22 @@ export function ChatTabs() {
           </button>
         </span>
       )}
-      <button type="button" className="plain small" disabled={!state.project} title={tKey("Chat History…", "Chat History…")} onClick={() => openDialog({ kind: "history" })} data-testid="History…">
-        {t("History…")}
+      {/* Sweep 2 e.1: beside the review the button says only "기록…" — the room goes to the tabs */}
+      <button type="button" className="plain small history-btn" disabled={!state.project} title={tKey("Chat History…", "Chat History…")} aria-label={t("History…")} onClick={() => openDialog({ kind: "history" })} data-testid="History…">
+        <span className="long">{t("History…")}</span>
+        <span className="short">{t("History")}…</span>
       </button>
       {menuAt && <PointerMenu at={menuAt} items={menuItems(menuAt.id)} onClose={() => setMenuAt(null)} />}
       {newMenuAt && <PointerMenu at={newMenuAt} items={newMenuItems()} onClose={() => setNewMenuAt(null)} />}
     </div>
+    {justClosed && (
+      <div className="chat-tab-closed caption" role="status" data-testid="Closed chat tab notice">
+        <span className="muted">{t("Tab closed")}</span>
+        <button type="button" className="link small" onClick={() => void reopenClosedTab(justClosed)} title={tKey("Reopen the chat you just closed", "Reopen Closed Chat Tab")} data-testid="Reopen closed chat tab">
+          {t("Reopen")}
+        </button>
+      </div>
+    )}
+    </>
   );
 }

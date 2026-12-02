@@ -860,6 +860,17 @@ struct DiffViewHeader: View {
             || (ignoreWhitespace && !showFullFile)   // wave4c w4c-review
     }
 
+    /// Add note's tooltip — what it does, or why it is off (sweep 2: the drawer's "⋯" item was greyed with no reason).
+    private var addNoteHelp: String {
+        if store.isNoteLocked { return AppState.sessionRefusalText("session_running") }
+        if ignoreWhitespace && !showFullFile { return ReviewLeftovers.whitespaceViewNote }   // wave4c w4c-review
+        if showFullFile { return String(localized: "Notes go on the diff's lines — turn Full file off to add one") }
+        if diff == nil || diff?.isBinary == true || (diff?.hunks.isEmpty ?? true) {
+            return String(localized: "This file has no changed lines to put a note on")
+        }
+        return String(localized: "Add a review note on the selected line (or the first changed line); send them with Request changes (⌘⇧C)") + " (⌥⌘N)"
+    }
+
     /// The narrowest header: Revert selected and the file's verdict buttons, the rest in "⋯" (a menu keeps its items whole).
     private var foldedControls: some View {
         HStack(spacing: 6) {
@@ -893,6 +904,7 @@ struct DiffViewHeader: View {
             if folded {
                 Button("Add note", systemImage: "text.bubble") { onAddNote() }
                     .disabled(addNoteDisabled)
+                    .help(addNoteHelp)
             }
             if !showFullFile, !file.isBinary {
                 Toggle("Ignore whitespace", systemImage: "space", isOn: $ignoreWhitespace)
@@ -905,6 +917,7 @@ struct DiffViewHeader: View {
                 .accessibilityIdentifier("Find in diff")
             Toggle("Full file", systemImage: "doc.text", isOn: $showFullFile)
                 .disabled(file.status == .deleted)
+                .help(file.status == .deleted ? Text("A deleted file has no full file to show") : Text("Full file"))
                 .accessibilityIdentifier("Full file")
             // accept-baseline (§66): Reject restores the accepted content; back to the round's start asks first.
             if file.acceptedBase != nil, file.state == .pending {
@@ -947,9 +960,7 @@ struct DiffViewHeader: View {
                 .fixedSize()
                 .disabled(addNoteDisabled)
                 .keyboardShortcut(measuring ? nil : KeyboardShortcut("n", modifiers: [.command, .option]))   // wave4 w4-input (polish-06), Electron's Ctrl+Alt+N
-                .help(store.isNoteLocked ? AppState.sessionRefusalText("session_running")
-                      : ignoreWhitespace && !showFullFile ? ReviewLeftovers.whitespaceViewNote   // wave4c w4c-review
-                      : String(localized: "Add a review note on the selected line (or the first changed line); send them with Request changes (⌘⇧C)") + " (⌥⌘N)")
+                .help(addNoteHelp)
                 .accessibilityLabel("Add note")
                 .accessibilityIdentifier("Add note")
             if !showFullFile { DiffLayoutPicker(iconOnly: iconOnly) }   // §34.11 합쳐 보기 | 나란히 보기 over the diff
@@ -997,7 +1008,9 @@ struct DiffViewHeader: View {
                 .controlSize(.regular)
                 .fixedSize()
                 .disabled(store.isReviewLocked)
-                .help(Text("Make this file pending again (the file on disk is not changed)") + Text(verbatim: " (⌘⇧U)"))
+                .help(store.isReviewLocked
+                      ? Text(verbatim: store.acceptLockReason ?? AppState.sessionRefusalText("session_running"))
+                      : Text("Make this file pending again (the file on disk is not changed)") + Text(verbatim: " (⌘⇧U)"))
                 .accessibilityIdentifier("Undo Accept")
         case .rejected:
             Label("Rejected", systemImage: "arrow.uturn.backward.circle.fill").font(.callout).foregroundStyle(.orange)
@@ -1088,6 +1101,7 @@ struct DiffEditorMenuItems: View {
             }
         }
         .disabled(file.status == .deleted)
+        .help(file.status == .deleted ? Text("A deleted file is no longer on disk") : Text("Open in Editor"))
     }
 }
 
@@ -1117,6 +1131,13 @@ struct HunkRefusalBannerSlot: View {
         }
     }
 
+    /// Why "Reject whole file" is off, else what it does.
+    private var rejectWholeFileHelp: String {
+        if file.state != .pending { return String(localized: "Already decided: \(ReviewSpeech.state(file.state))") }
+        if isReviewLocked { return store.rejectLockReason ?? AppState.sessionRefusalText("session_running") }
+        return String(localized: "Revert the whole file to how it was before the turn")
+    }
+
     private func banner(_ refusal: HunkRefusal) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
@@ -1136,6 +1157,7 @@ struct HunkRefusalBannerSlot: View {
                     .controlSize(.small)
                     .fixedSize()
                     .disabled(file.state != .pending || isReviewLocked)
+                    .help(rejectWholeFileHelp)
                     .accessibilityIdentifier("Hunk refusal reject file")
             case .none:
                 EmptyView()

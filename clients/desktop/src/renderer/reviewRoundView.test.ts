@@ -211,6 +211,7 @@ describe("review round 2 on screen (wave2 desktop-flow)", () => {
     const { Dialogs } = await import("./components/dialogs/Dialogs");
     const html = render(Dialogs);
     expect(html).toContain("아직 안 본 파일 1개.");
+    expect(html).toContain('title="Edit">수정</span>'); // sweep 2 b.4: the Changes list's tag, not "Edit"
     expect(html).toContain('data-testid="Accept all changed since viewed">본 뒤 바뀜 1개');
     expect(html).toContain("Claude가 아직 작업 중이에요: 이번 턴이 다시 바꾼 파일은 대기로 돌아와요(수락 뒤 바뀜).");
   });
@@ -228,13 +229,13 @@ describe("review round 2 on screen (wave2 desktop-flow)", () => {
     expect(html).not.toContain("요청 이후");
     expect(html).toContain("수락 뒤 바뀜");
     expect(html).not.toContain("Claude가 작업 중이에요");
-    expect(html).toContain('data-testid="Range ask hint">줄 side question은 ‘전체’ 보기에서 할 수 있어요');
+    expect(html).toContain('data-testid="Range ask hint">줄 side question은 ‘전체’ 보기에서 할 수 있어요'); // sweep 2 b.3: the tab's own name
     useStore.setState({ diffSince: "review" });
     expect(render(DiffRound, { file: a })).not.toContain("Range ask hint");
     useStore.setState({ diffSince: "accepted" });
     show([a], { ...running, turnEndTree: null, reviewEndTree: "B1", ...g });
     html = render(DiffRound, { file: a });
-    expect(html).toContain("Claude가 작업 중이에요 — 이번 턴 전 기준 diff예요(읽기 전용)");
+    expect(html).toContain("Claude가 작업 중이에요 — 이번 턴 전 기준 diff예요"); // sweep 2 b.2: no "(읽기 전용)"
     // r2-review-flow M32: a reject on this review is taken now (reverted when the turn ends) — no "wait" line
     expect(html).not.toContain('data-testid="Stale reject reason"');
     const plain = file("b.ts");
@@ -320,7 +321,9 @@ describe("review round 2 on screen (wave2 desktop-flow)", () => {
     show([file("a.ts")], { turnEndTree: "B1", reviewEndTree: "B1", pendingCount: 1 });
     const { PendingBanner } = await import("./components/chat/PendingBanner");
     const html = render(PendingBanner);
-    expect(html).toContain("리뷰 대기 1개 — 수락하지 않아도 질문할 수 있어요"); // flow sweep 2.14: the Mac's sentence
-    expect(html).toContain("지금 보내면 Claude의 새 변경이 이 리뷰에 합쳐져요(같은 시작점 기준). 따로 보려면 먼저 수락하거나 거절하세요.");
+    expect(html).toContain('title="리뷰 대기 1개 — 수락하지 않아도 질문할 수 있어요" data-testid="Pending review text">☑ 리뷰 대기 1개 · 질문 가능'); // sweep 2 a.2: one short line, the Mac's sentence on hover
+    // sweep 2 a.2: what a send does is behind "?" (its tooltip), not a line of its own until opened
+    expect(html).toMatch(/title="지금 보내면 Claude의 새 변경이 이 리뷰에 합쳐져요\(같은 시작점 기준\)\. 따로 보려면 먼저 수락하거나 거절하세요\."[^>]*data-testid="Pending merge toggle"/);
+    expect(html).not.toContain('data-testid="Pending merge note"');
   });
 });

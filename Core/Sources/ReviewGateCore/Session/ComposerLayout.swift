@@ -52,8 +52,9 @@ public enum PaneSplit {
     }
 
     /// §57.5: how a terminal chat shows its review panel in `total` points (the terminal and the panel, the edge tab aside):
-    /// side by side when the terminal keeps 80 columns beside the panel's floor, else as a drawer over the terminal, which
-    /// keeps its whole width (no resize, no reflow of the TUI) while the drawer opens and closes.
+    /// side by side when the terminal keeps 80 columns beside the panel's floor, else as a drawer over the terminal's left
+    /// side, the terminal moved right of it (sweep 2 m.1: the TUI reflows to the columns left rather than lose its lines'
+    /// ends under the drawer).
     public static func terminalReviewLayout(total: Double, minTerminal: Double, reviewFloor: Double) -> TerminalReviewLayout {
         total >= minTerminal + reviewFloor ? .sideBySide : .overlay
     }
@@ -65,11 +66,22 @@ public enum PaneSplit {
         return max(min(want, total - terminalStrip), min(reviewFloor, max(total, 0)))
     }
 
+    /// §57.5 (sweep 2 m.1): how far the terminal moves right for the review panel in `total` points — the drawer's width
+    /// while it is open over the terminal, so the TUI reflows to the columns beside it and none of Claude's lines is cut
+    /// under the drawer; 0 side by side, closed, or where less than `minTerminal` would be left of the terminal (a tiny
+    /// window: the drawer lies over it rather than squeeze it to a few columns).
+    public static func terminalDrawerInset(total: Double, layout: TerminalReviewLayout, open: Bool, reviewFloor: Double,
+                                           minTerminal: Double = 120) -> Double {
+        guard layout == .overlay, open, total > 0 else { return 0 }
+        let drawer = reviewDrawerWidth(total: total, reviewFloor: reviewFloor)
+        return total - drawer >= minTerminal ? drawer : 0
+    }
+
     /// §57.5: whether a terminal chat's open review panel moves the file list (the sidebar, `sidebar` points wide with its
     /// divider) out of the way — exactly when beside the file list the panel would be a drawer. `area` is the terminal +
     /// panel area now (`sidebarHidden`: the file list is out of the way already, so the area holds its width too). Without
     /// it the panel sits beside the terminal where that area holds both (a 1280 pt window: 956 → 1257 pt), else the drawer is
-    /// 45 % of the wider area (1000 pt: 360 → 440 pt, the terminal's visible part 316 → 537 pt). The sidebar comes back once
+    /// 45 % of the wider area (1000 pt: 360 → 440 pt, the terminal beside it 316 → 537 pt). The sidebar comes back once
     /// the panel fits beside the terminal with it, so a widened window shows it again.
     public static func reviewHidesSidebar(area: Double, sidebar: Double, sidebarHidden: Bool, minTerminal: Double, reviewFloor: Double) -> Bool {
         let besideSidebar = sidebarHidden ? area - sidebar : area

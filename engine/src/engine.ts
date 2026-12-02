@@ -324,6 +324,8 @@ export type EngineOptions = {
   runClaude?: (args: string[], cwd: string) => Promise<{ status: number | null; stdout: string; stderr: string }>;
   /** How long `interrupt` waits for the turn to end and its changes to be collected before it replies (default 15 000 ms; §28). */
   interruptWaitMs?: number;
+  /** Sweep2 a.5: how long a reject stays undoable (`state.gate.rejectUndo`; default `REJECT_UNDO_MS`, 10 s; test seam). */
+  rejectUndoMs?: number;
   /** §67.2: a `!` command is stopped after this long (default `SHELL_TIMEOUT_MS`; test seam). */
   shellTimeoutMs?: number;
   /** M30 (§3): how long after a failed collection the engine retries it once by itself (default 2000 ms; 0 = never; test seam). */
@@ -429,6 +431,8 @@ function terminalBlockedReason(code: string): string {
 
 /** Default of `EngineOptions.interruptWaitMs`. */
 export const INTERRUPT_WAIT_MS = 15_000;
+/** Sweep2 a.5: default of `EngineOptions.rejectUndoMs` — a reject stays undoable this long. */
+export const REJECT_UNDO_MS = 10_000;
 /** Default of `EngineOptions.parkIdleMs` (§9.1): one idle CLI besides the live one, for five minutes at most. */
 export const PARK_IDLE_MS = 5 * 60_000;
 /** §9.1: what a parked CLI may say and still be taken back (none of it is work); anything else ends it. */
@@ -672,6 +676,8 @@ export class ReviewEngine {
   private readonly turnFiles = new Map<string, ToolFileEntry>();
   /** Edit tool_use id → its file, for dropping a failed call from `turnFiles`. */
   private readonly turnEditCalls = new Map<string, string>();
+  /** Sweep2 c.1: the user stopped the running turn (`interrupt`, deny & stop): its failing calls are `stoppedBy: "user"`. */
+  private turnStoppedByUser = false;
   /** §31: HEAD / branch when the running turn started (compared after its collection → `head_moved`). */
   private turnHead: HeadInfo | null = null;
   /** MARK: r1-git — §46: the HEAD moves Claude's git commands made in the running turn (the session's `git_result`), in order. */
@@ -798,6 +804,9 @@ export class ReviewEngine {
   private closed = false;
   // ---- §23–28
   private readonly interruptWaitMs: number;
+  /** Sweep2 a.5: `rejectUndoMs` and the timer that ends the current reject undo. */
+  private readonly rejectUndoMs: number;
+  private rejectUndoTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly shellTimeoutMs: number; // §67.2
   private readonly autoTurnWaitMs: number; // MARK: r2-peers (§52.1)
   /** r2-chats-cards M33 — §9.1: the chat switched away from, its CLI idle and kept (at most one besides the live one). */
@@ -990,6 +999,7 @@ export class ReviewEngine {
     this.pluginSyncMs = opts.pluginSyncMs ?? PLUGIN_SYNC_MS;
     this.runClaudeFn = opts.runClaude;
     this.interruptWaitMs = opts.interruptWaitMs ?? INTERRUPT_WAIT_MS;
+    this.rejectUndoMs = opts.rejectUndoMs ?? REJECT_UNDO_MS;
     this.shellTimeoutMs = opts.shellTimeoutMs ?? SHELL_TIMEOUT_MS;
     this.autoTurnWaitMs = opts.autoTurnWaitMs ?? AUTO_TURN_WAIT_MS; // MARK: r2-peers (§52.1)
     this.terminalPromptWaitMs = opts.terminalPromptWaitMs ?? TERMINAL_PROMPT_WAIT_MS; // MARK: terminal-chat (§57)
@@ -1281,6 +1291,7 @@ export class ReviewEngine {
           await Promise.race([before, new Promise<void>((resolve) => { timer = setTimeout(resolve, 2000); })]); // a git that hangs never holds the answer longer
           clearTimeout(timer);
         }
+        if (!cmd.allow && cmd.interrupt === true && this.gate.running) this.turnStoppedByUser = true; // sweep2 c.1: deny & stop
         session.respondPermission(cmd.requestId, cmd.allow, denyMessage, cmd.updatedInput, { interrupt: !cmd.allow && cmd.interrupt === true });
         // §33.2 / §33.3: a card with a reason, SendMessage, a worktree / plan tool or a question keeps asking — `remember`
         // from an older client stores nothing for it (and would answer nothing: hooks.autoAllowReason).
@@ -1358,6 +1369,7 @@ export class ReviewEngine {
         this.guardReviewMutation();
         await this.reject(cmd.paths, cmd.force === true, cmd.to === "round" ? "round" : "accepted"); // §66 `to`
         this.autoRetry = "rejected"; // MARK: wave5 w5-model (§43.4)
+        this.armRejectUndoExpiry(); // sweep2 a.5
         return;
       case "reject_all": {
         this.guardNoShell();
@@ -1522,8 +1534,10 @@ export class ReviewEngine {
       case "commit":
         return this.commit(cmd.message, cmd.paths ?? null, cmd.push ?? this.settings.commitPushByDefault === true, Array.isArray(cmd.extraPaths) ? cmd.extraPaths : []);
       case "git_fetch": // MARK: git-sync — §68
+        if (cmd.auto !== true) this.endRejectUndo(); // sweep2 a.5: the user moved on (not the quiet automatic fetch)
         return this.gitFetch(cmd.all === true, cmd.prune !== false, cmd.auto === true);
       case "git_pull":
+        this.endRejectUndo(); // sweep2 a.5
         return this.gitPull(cmd.rebase === true, cmd.merge === true);
       case "commit_others":
         return this.commitOthers(cmd.paths);
@@ -3665,6 +3679,7 @@ export class ReviewEngine {
       lastUserText: this.commitSlice.lastUserText,
       sessionId: this.sessionState.sessionId,
       savedAt: new Date().toISOString(),
+      ...this.runningTurnFiles(), // sweep2 f.1
     };
     this.reviewUpdatedAt = review.savedAt;
     this.persistChain = this.persistChain
@@ -4988,6 +5003,7 @@ export class ReviewEngine {
     this.turnCommandIds = [];
     this.turnFiles.clear();
     this.turnEditCalls.clear();
+    this.turnStoppedByUser = false; // sweep2 c.1
     this.resetTurnWhy();
     this.autoRestartsThisTurn = 0;
     this.unpromptedNoticed = false;
@@ -5415,6 +5431,24 @@ export class ReviewEngine {
     this.touch();
   }
 
+  /** Sweep2 a.5: a reject just offered its undo — it ends by itself after `rejectUndoMs` (a newer reject re-arms it). */
+  private armRejectUndoExpiry(): void {
+    if (this.rejectUndoTimer) clearTimeout(this.rejectUndoTimer);
+    this.rejectUndoTimer = null;
+    if (this.gate.rejectUndoState() === null) return;
+    this.rejectUndoTimer = setTimeout(() => {
+      this.rejectUndoTimer = null;
+      this.endRejectUndo();
+    }, this.rejectUndoMs);
+    this.rejectUndoTimer.unref?.();
+  }
+
+  /** Sweep2 a.5: the reject undo's moment passed; the state goes out when one was offered. */
+  private endRejectUndo(): void {
+    if (this.closed || !this.gate.expireRejectUndo()) return;
+    this.touch();
+  }
+
   /** `reject_undo`: refusals are `result{ok:false}` (and the state says why); a git failure also emits `error{scope:"git"}`. */
   private async rejectUndo(path: unknown): Promise<void> {
     if (typeof path !== "string" || path.length === 0) throw new CommandRefused("invalid_path");
@@ -5500,6 +5534,7 @@ export class ReviewEngine {
   private async refreshBranches(): Promise<void> {
     const cp = this.gate.checkpoint;
     if (!cp || this.shadow) return; // §59: a folder tracked without git has no branches
+    await this.gate.checkCarried().catch((e) => this.log("warn", `accepted files of ended rounds: ${errorMessage(e)}`)); // sweep2 b.7
     try {
       // MARK: wave3 engine-flow — §36.12: the remote-tracking branches ride along (bases for workbench_create).
       // MARK: a-gitflow — §61: one status for both the raw dirty flag and the switch guard (ignore patterns applied).
@@ -5999,9 +6034,12 @@ export class ReviewEngine {
     if (this.gate.running || this.gate.collecting || this.gate.reverting) throw new CommandRefused("session_running");
     // MARK: wave3 check-engine — §37.1: a commit re-snapshots B too; the failed collection is retried first.
     if (this.gate.collectError !== null) throw new CommandRefused("collect_failed");
+    await this.gate.checkCarried(); // sweep2 b.7: an accepted file of an ended round still holds what was accepted
     const accepted = acceptedPaths(this.gate);
     const paths = requested === null ? accepted : [...new Set(requested)];
     if (paths.some((p) => !accepted.includes(p))) throw new CommandRefused("nothing_to_commit");
+    const carried = new Set(this.gate.carriedAcceptedPaths);
+    const listed = paths.filter((p) => !carried.has(p));
     const extras = await this.commitExtras(cp, extraPaths); // §68.5
     if (paths.length === 0 && extras.length === 0) throw new CommandRefused("nothing_to_commit");
     let message = rawMessage.trim();
@@ -6034,7 +6072,7 @@ export class ReviewEngine {
       else {
         // `--only`: entries the user staged for other paths stay staged and out of this commit.
         // §68.5: an extra's rename is git's own (`git mv`): its old name is gone from the index already — committed, not added.
-        const specs = await stagePaths(cp.root, [...rest, ...extras.map((f) => f.path)], this.gate.changedFiles);
+        const specs = await stagePaths(cp.root, [...rest, ...extras.map((f) => f.path)], [...this.gate.changedFiles, ...this.gate.carriedEntries()]);
         sha = await gitCommit(cp.root, message, merging ? null : [...new Set([...specs, ...otherSpecs(extras)])]);
       }
     } catch (e) {
@@ -6052,7 +6090,9 @@ export class ReviewEngine {
       // §68.5: files outside the review go into A too (not an ignored one: A never holds those), so they never come up in it.
       const others = otherSpecs(extras.filter((f) => f.hidden !== true));
       // MARK: wave4 w4-history (§38.3); with no review standing there is nothing to drop (an extras-only commit).
-      if (paths.length > 0 || this.gate.turnStartTree !== null) await this.gate.dropCommitted(paths, by ?? made, undefined, others);
+      // Sweep2 b.7: a carried accepted file is in A already — it only leaves the carried set.
+      if (listed.length > 0 || this.gate.turnStartTree !== null) await this.gate.dropCommitted(listed, by ?? made, undefined, others);
+      this.gate.dropCarried(paths.filter((p) => carried.has(p)));
     } catch (e) {
       this.fail(`Failed to refresh the review after the commit: ${errorMessage(e)}`, false, "git", { code: "refresh_failed" });
     }
@@ -6069,7 +6109,7 @@ export class ReviewEngine {
    */
   private async commitExtras(cp: GitCheckpoint, raw: readonly unknown[]): Promise<OtherChange[]> {
     if (raw.length === 0) return [];
-    const others = await otherChanges(cp.root, this.gate.changedFiles, this.settings.ignorePatterns);
+    const others = await otherChanges(cp.root, [...this.gate.changedFiles, ...this.gate.carriedEntries()], this.settings.ignorePatterns);
     const byPath = new Map(others.map((f) => [f.path, f]));
     const out: OtherChange[] = [];
     for (const p of new Set(raw)) {
@@ -6083,7 +6123,8 @@ export class ReviewEngine {
   /** MARK: git-sync — §68.5 `commit_others`: the changed files outside the review (≤ `MAX_OTHER_CHANGES`). Reads only. */
   private async commitOthers(ticked?: unknown[]): Promise<CommitOthersEvent> {
     const cp = this.requireProject();
-    const files = await otherChanges(cp.root, this.gate.changedFiles, this.settings.ignorePatterns);
+    await this.gate.checkCarried(); // sweep2 b.7: accepted files of an ended round are no "other changes"
+    const files = await otherChanges(cp.root, [...this.gate.changedFiles, ...this.gate.carriedEntries()], this.settings.ignorePatterns);
     // `paths` (the ticked files): the message names those; none of them listed (or none given): every listed file.
     const named = Array.isArray(ticked) ? files.filter((f) => ticked.includes(f.path)) : [];
     return {
@@ -6123,17 +6164,29 @@ export class ReviewEngine {
   // §53 commits in meaningful units
 
   /** `paths` as `commit` takes them (default every accepted file) as their review files; refused `nothing_to_commit`. */
-  private commitFiles(requested: readonly unknown[] | null): ChangedFile[] {
+  private async commitFiles(cp: GitCheckpoint, requested: readonly unknown[] | null): Promise<Pick<ChangedFile, "path" | "oldPath" | "status" | "isBinary">[]> {
     const accepted = acceptedPaths(this.gate);
     const paths = requested === null ? accepted : [...new Set(requested)];
     if (paths.length === 0 || paths.some((p) => typeof p !== "string" || !accepted.includes(p))) throw new CommandRefused("nothing_to_commit");
-    return (paths as string[]).map((p) => this.gate.changedFiles.find((f) => f.path === p)).filter((f): f is ChangedFile => f !== undefined);
+    const carried = new Map(this.gate.carriedEntries().map((e) => [e.path, e]));
+    const out: Pick<ChangedFile, "path" | "oldPath" | "status" | "isBinary">[] = [];
+    for (const p of paths as string[]) {
+      const f = this.gate.changedFiles.find((x) => x.path === p);
+      if (f) out.push(f);
+      else if (carried.has(p)) {
+        // Sweep2 b.7: an accepted file of an ended round — what HEAD → the worktree does to it.
+        const oldPath = carried.get(p)!.oldPath;
+        const [atHead, onDisk] = await Promise.all([cp.blobId("HEAD", p), cp.worktreeBlobId(p)]);
+        out.push({ path: p, oldPath, status: oldPath !== null ? "R" : atHead === null ? "A" : onDisk === null ? "D" : "M", isBinary: false });
+      }
+    }
+    return out;
   }
 
   /** §53 `commit_hunks`: the accepted files as hunks of `git diff HEAD` — what a commit takes from the worktree. Reads only. */
   private async commitHunks(requested: unknown[] | null): Promise<CommitHunksEvent> {
     const cp = this.requireProject();
-    const files = this.commitFiles(requested);
+    const files = await this.commitFiles(cp, requested);
     return { type: "commit_hunks", files: (await headHunks(cp, files)).map((f) => f.file) };
   }
 
@@ -6168,7 +6221,7 @@ export class ReviewEngine {
       if (!Array.isArray(part.hunks) || part.hunks.length === 0 || part.hunks.some((id) => !Number.isInteger(id))) throw new CommandRefused(`invalid_part:${path}`, { code: "invalid_part" });
       return { path, hunks: part.hunks as number[] };
     }));
-    const files = this.commitFiles([...new Set(parts.flat().map((p) => p.path))]);
+    const files = await this.commitFiles(cp, [...new Set(parts.flat().map((p) => p.path))]);
     const head = new Map((await headHunks(cp, files)).map((f) => [f.file.path, f]));
     // Known hunk ids only, a whole-only file given whole, no hunk (or whole-only file) twice.
     const taken = new Map<string, Set<number>>();
@@ -6278,8 +6331,12 @@ export class ReviewEngine {
     }
     const full = [...taken.entries()].filter(([path, used]) => head.get(path)!.hunks.every((h) => used.has(h.id))).map(([path]) => path);
     const kept = [...taken.keys()].filter((path) => !full.includes(path));
+    // Sweep2 b.7: an accepted file of an ended round is in A already; committed whole it leaves the carried set, in part it stays.
+    const carried = new Set(this.gate.carriedAcceptedPaths);
+    this.gate.dropCarried(full.filter((p) => carried.has(p)));
     try {
-      await this.gate.dropCommitted(full, tookLast, { commits: made.length, kept });
+      const listed = full.filter((p) => !carried.has(p));
+      if (listed.length > 0 || this.gate.turnStartTree !== null) await this.gate.dropCommitted(listed, tookLast, { commits: made.length, kept: kept.filter((p) => !carried.has(p)) });
     } catch (e) {
       this.fail(`Failed to refresh the review after the commit: ${errorMessage(e)}`, false, "git", { code: "refresh_failed" });
     }
@@ -6686,6 +6743,7 @@ export class ReviewEngine {
       if (this.shellRun) this.cancelShell(); // §67.2: Esc / Stop between turns stops the `!` command
       return reply(new Set());
     }
+    this.turnStoppedByUser = true; // sweep2 c.1: the calls this stop ends are "stopped", not tool errors
     let taken = new Set<string>();
     if (waiting.length > 0) {
       taken = await this.interruptTakingBack(session, waiting.map((m) => m.id));
@@ -7056,10 +7114,11 @@ export class ReviewEngine {
   private async commitSplitDraft(requested: unknown[] | null): Promise<CommitSplitDraftEvent> {
     const cp = this.requireProject();
     const fail = (why: string) => new CommandRefused(`commit_split_failed:${why}`, { code: "commit_split_failed" });
-    const files = this.commitFiles(requested);
+    const files = await this.commitFiles(cp, requested);
     const [format, head] = await Promise.all([this.teamFormat(cp), headHunks(cp, files)]);
     const listed = head.map((f) => f.file);
-    const whole = files.filter((f) => !f.isBinary && listed.find((l) => l.path === f.path)!.hunks.length === 0);
+    // The review diff of a whole-only file; an accepted file of an ended round (sweep2 b.7) has none in this review.
+    const whole = this.gate.changedFiles.filter((f) => files.includes(f) && !f.isBinary && listed.find((l) => l.path === f.path)!.hunks.length === 0);
     const left = COMMIT_SPLIT_LINES - hunkLines(listed);
     const start = this.gate.turnStartTree;
     const end = this.gate.reviewEndTree;
@@ -8745,7 +8804,8 @@ export class ReviewEngine {
         // Agent call's `agentReport` (§34.8: the subagent's report, for `why`).
         const { type: _type, output, agentReport, keptReport, ...row } = ev;
         // MARK: wave3 engine-agents — §36.2: the result of an agent the user stopped says so (event and row).
-        if (this.agents.stoppedByUser(ev.toolUseId, ev.isError)) row.stoppedBy = "user";
+        // Sweep2 c.1: so is any call the user's Stop ended (an error result once the stop went out in this turn).
+        if (this.agents.stoppedByUser(ev.toolUseId, ev.isError) || (ev.isError && this.turnStoppedByUser && ev.hookDenied === undefined)) row.stoppedBy = "user";
         if (output !== undefined) this.toolOutputs.set(ev.toolUseId, output.text, output.truncated);
         const call = this.toolCalls.get(ev.toolUseId);
         if (call) {
@@ -9062,8 +9122,21 @@ export class ReviewEngine {
     const entry = this.turnFiles.get(file) ?? { path: file, tools: [], count: 0, toolUseIds: [] };
     if (!entry.tools.includes(tool)) entry.tools.push(tool);
     entry.count += 1;
-    if (!entry.toolUseIds!.includes(toolUseId)) entry.toolUseIds!.push(toolUseId);
+    const fresh = !entry.toolUseIds!.includes(toolUseId);
+    if (fresh) entry.toolUseIds!.push(toolUseId);
     this.turnFiles.set(file, entry);
+    // Sweep2 f.1: saved with the review, so a restart before the turn ends still knows these edits are Claude's.
+    if (fresh && this.gate.running) this.persistReview();
+  }
+
+  /**
+   * Sweep2 f.1: the attribution of the turn not collected yet (running, or ended without its collection: the engine stopping
+   * mid-turn) as the review file keeps it (`runningTurn`); nothing once its B is taken.
+   */
+  private runningTurnFiles(): Pick<PersistedReview, "runningTurn"> {
+    if (this.gate.turnStartTree === null || this.gate.turnEndTree !== null || this.turnFiles.size === 0) return {};
+    const toolFiles = [...this.turnFiles.values()].filter((f) => (f.toolUseIds?.length ?? 0) > 0).map((f) => ({ path: f.path, tools: [...f.tools], toolUseIds: [...f.toolUseIds!] }));
+    return toolFiles.length > 0 ? { runningTurn: { toolFiles } } : {};
   }
 
   /** Keeps the newest `MAX_TOOL_CALLS` calls (a review spans a few turns; older ids lose their `why`). */

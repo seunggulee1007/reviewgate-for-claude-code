@@ -217,7 +217,9 @@
       "deleted": 1,
       "pending": 1,
       "changesRequested": 0,
-      "acceptedUncommitted": 1
+      "acceptedUncommitted": 1,
+      "roundFiles": 2,
+      "roundDecided": 1
     },
     "externalPendingCount": 0,
     "headMoved": null,

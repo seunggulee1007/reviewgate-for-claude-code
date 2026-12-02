@@ -43,8 +43,8 @@ export function UpdateSettingsView({ status, actions, checkNow }: { status: Upda
           </button>
         )}
         {install?.kind === "waiting" && (
-          <button type="button" className="small primary" onClick={actions.restartNow} title={t("The turns that run are stopped.")} data-testid="Settings restart now for update">
-            {t("Restart Now")}
+          <button type="button" className="small" onClick={actions.restartNow} title={t("The turns that run are stopped.")} data-testid="Settings restart now for update">
+            {t("Restart Now (stops the turn)") /* sweep 2 f.3 */}
           </button>
         )}
         {(install?.kind === "downloading" || install?.kind === "verifying" || install?.kind === "waiting") && (

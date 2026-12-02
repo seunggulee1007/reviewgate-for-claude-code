@@ -73,7 +73,8 @@ export function QueueBar() {
     <div className={`queue-bar ${queue.paused ? "paused" : ""}`} data-testid="Queue">
       <div className="queue-head">
         <span className="queue-title">{t("Queue ({0})", queue.items.length + steering.length)}</span>
-        <span className="queue-status truncate" title={status} data-testid="Queue status">{status}</span>
+        {/* Sweep2 c.2: the whole rule on hover — the label is cut in a narrow column */}
+        <span className="queue-status truncate" title={queue.paused && queue.afterStop === true ? t("Stopped — the next message waits until the turn of your next message ends, or until you press Send") : status} data-testid="Queue status">{status}</span>
         {queue.paused && (
           <button type="button" className="small" onClick={resume} data-testid="Resume queue">
             {queue.afterStop === true ? t("Send") : queue.resumeAt != null ? t("Send it now") : t("Resume")}
