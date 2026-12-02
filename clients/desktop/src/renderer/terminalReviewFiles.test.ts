@@ -56,6 +56,15 @@ describe("the terminal review drawer's files (sweep 2 m.2 / m.4)", () => {
     const { drawerFilesSummary } = await import("./components/terminal/TerminalReviewFiles");
     expect(drawerFilesSummary(4, 3)).toBe("4 changed · 3 pending");
     expect(drawerFilesSummary(1, 0)).toBe("1 changed · all decided");
+    // the Mac's catalog words in Korean
+    const { initI18n } = await import("./i18n");
+    initI18n("ko", "win32");
+    try {
+      expect(drawerFilesSummary(4, 3)).toBe("변경 4개 · 대기 3개");
+      expect(drawerFilesSummary(4, 0)).toBe("변경 4개 · 모두 결정했어요");
+    } finally {
+      initI18n("en", "win32");
+    }
   });
 
   it("lists the files with the one on screen marked; ‹ / › go to another waiting file", async () => {
