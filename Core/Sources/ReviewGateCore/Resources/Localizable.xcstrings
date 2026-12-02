@@ -10039,6 +10039,22 @@
         }
       }
     },
+    "Optional: Continue tells Claude %lld accepted · %lld rejected — your next message does too": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optional: Continue tells Claude %lld accepted · %lld rejected — your next message does too"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택 사항: 계속하기는 Claude에게 수락 %lld개 · 거절 %lld개를 알려요 — 다음 메시지에도 함께 가요"
+          }
+        }
+      }
+    },
     "Output Style": {
       "localizations": {
         "en": {

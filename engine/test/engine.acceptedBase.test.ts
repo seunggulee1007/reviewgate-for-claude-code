@@ -91,7 +91,7 @@ describe("§66 since accepted", () => {
     expect(f.acceptedBase).toMatchObject({ tree: b1, blob: sh(dir, "rev-parse", `${b1}:new.ts`).trim(), turn: 1, status: "M", roundAdded: 20, roundDeleted: 0 });
     expect(Date.parse(f.acceptedBase!.at!)).toBeGreaterThan(0);
     expect(fileOf(h, "Svc.java")?.acceptedBase).toBeUndefined();
-    expect(s.gate.reviewSummary).toEqual({ files: 2, added: 2, deleted: 1, pending: 2, changesRequested: 0, acceptedUncommitted: 0 });
+    expect(s.gate.reviewSummary).toEqual({ files: 2, added: 2, deleted: 1, pending: 2, changesRequested: 0, acceptedUncommitted: 0, roundFiles: 2, roundDecided: 0 });
 
     // No `since`: the since-accepted diff, and the reply says so.
     const byDefault = await h.engine.request({ type: "select_file", path: "new.ts" });

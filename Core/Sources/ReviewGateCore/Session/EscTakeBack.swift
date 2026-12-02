@@ -85,6 +85,23 @@ public extension AppState {
         if let notice = GivenBack.readNotice(reply.read.count) { steerTakeBackNotice = notice }
     }
 
+    /// Sweep2 c.3: Stop with a message in Claude's turn it has not read yet — the turn stops and that message comes back into
+    /// the message box in front of what is typed (instead of staying in the chat as sent); the queue stays as it is. Those
+    /// Claude already read stay in the chat; the notice says so.
+    func stopGivingBackSteering() async {
+        let waiting = steeringMessages.count
+        var reply = InterruptedReply()
+        do {
+            let event = try await self.reply(.interruptTakeBack)
+            if case let .interrupted(r) = event { reply = r }
+        } catch {
+            appendLog("[warn] interrupt (take back): \(error.localizedDescription)")
+        }
+        appendLog("[info] Stop: \(reply.takenBack.count) of \(waiting) waiting in the turn given back")
+        if let back = GivenBack.composerText(steered: reply.takenBack, queued: []) { taskForComposer = back }
+        if let notice = GivenBack.readNotice(reply.read.count) { steerTakeBackNotice = notice }
+    }
+
     /// §56.2, as ↑ in the terminal's empty input: every message waiting comes back into the message box — the ones in
     /// Claude's turn (taken back first; the turn goes on) and the whole queue, in order, with their mentions and images.
     /// False when nothing waits (↑ then walks the prompt history as before).

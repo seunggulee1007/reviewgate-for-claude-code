@@ -78,6 +78,24 @@ import Testing
         #expect(GivenBack.readNotice(0) == nil)
     }
 
+    /// Sweep2 c.3: Stop gives back what Claude never read; the queue stays (Electron: queueTakeBack.test.ts).
+    @Test func stopGivesBackTheUnreadMessageAndKeepsTheQueue() async {
+        let app = busy()
+        var asked: [EngineCommand] = []
+        app.replySink = { command in
+            asked.append(command)
+            return .interrupted(InterruptedReply(takenBack: [Self.waiting[1]], read: ["u1"]))
+        }
+        app.interrupt()
+        while app.taskForComposer == nil { await Task.yield() }
+        #expect(asked.filter { $0 == .interruptTakeBack }.count == 1)   // (the side panel's own list request may come along)
+        #expect(!asked.contains(.interrupt))
+        #expect(app.taskForComposer?.text == "then the tests")
+        #expect(app.taskForComposer?.atFront == true)
+        #expect(app.queuedMessages.map(\.text) == ["queued one", "queued two"])
+        #expect(app.steerTakeBackNotice?.text == SteerTakeBackNotice.alreadyRead)
+    }
+
     @Test func aFailedInterruptStillGivesTheQueueBack() async {
         let app = busy()
         app.replySink = { _ in throw EngineClientError.stopped }

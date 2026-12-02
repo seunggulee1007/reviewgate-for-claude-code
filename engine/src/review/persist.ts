@@ -109,6 +109,12 @@ export type PersistedReview = {
   prereviews?: PreReviewRun[];
   /** MARK: r1-git — §46: commits Claude's `git commit` made while the review stands (`gate.ownCommits`); absent in older files. */
   ownCommits?: string[];
+  /**
+   * Sweep2 f.1: what the turn running when this was saved had edited so far — its edit tools' files and Bash's (`path`
+   * absolute or repo-relative, as the session reported it). A restart mid-turn attributes those files to Claude on restore
+   * (§8) instead of "outside the app". Absent between turns and in older files.
+   */
+  runningTurn?: { toolFiles: { path: string; tools: string[]; toolUseIds: string[] }[] };
 };
 
 export type PersistedSession = { version: 1; sessionId: string; openTabIds?: string[]; permissionMode?: PermissionMode; model?: string | null; effort?: EffortLevel | null; peerInbound?: PeerInboundMode; savedAt: string };
@@ -186,7 +192,21 @@ export async function loadReview(gitDir: string): Promise<PersistedReview | null
     ranges: parsePersistedRanges(o.ranges),
     ...(Array.isArray(o.prereviews) ? { prereviews: o.prereviews } : {}), // MARK: wave3 engine-flow (validated by the gate's restore)
     ...(Array.isArray(o.ownCommits) ? { ownCommits: o.ownCommits.filter((x): x is string => typeof x === "string" && /^[0-9a-f]{40,64}$/.test(x)) } : {}), // MARK: r1-git
+    ...runningTurnOf(o.runningTurn), // sweep2 f.1
   };
+}
+
+/** Sweep2 f.1: `runningTurn` read leniently — only entries with a path, string tool names and tool_use ids. */
+function runningTurnOf(v: unknown): Pick<PersistedReview, "runningTurn"> {
+  const raw = v && typeof v === "object" ? (v as { toolFiles?: unknown }).toolFiles : undefined;
+  if (!Array.isArray(raw)) return {};
+  const strings = (x: unknown): string[] => (Array.isArray(x) ? x.filter((s): s is string => typeof s === "string" && s.length > 0) : []);
+  const toolFiles = raw.flatMap((e) => {
+    const o = e && typeof e === "object" ? (e as { path?: unknown; tools?: unknown; toolUseIds?: unknown }) : {};
+    const ids = strings(o.toolUseIds);
+    return typeof o.path === "string" && o.path.length > 0 && ids.length > 0 ? [{ path: o.path, tools: strings(o.tools), toolUseIds: ids }] : [];
+  });
+  return toolFiles.length > 0 ? { runningTurn: { toolFiles } } : {};
 }
 
 function isHeadInfo(v: unknown): v is HeadInfo {

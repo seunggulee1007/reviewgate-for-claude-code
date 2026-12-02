@@ -92,9 +92,10 @@ enum AcceptAllAction {
         case nil, .acceptAll, .acceptRest: return continueHelp(store: store)
         case .continueOnly:
             let told = store.gate.untoldDecisions ?? UntoldDecisions(accepted: 0, rejected: 0)
+            // Sweep2 a.8: optional — only to let Claude go on now; the decisions reach it with the next message anyway.
             return store.isTerminalChat
-                ? String(localized: "Types “Continue.” into Claude Code with Return — the files you accepted (\(told.accepted)) and rejected (\(told.rejected)) go with it (⌘⇧↩)")
-                : String(localized: "Tells Claude to continue — the files you accepted (\(told.accepted)) and rejected (\(told.rejected)) go with it (⌘⇧↩)")
+                ? String(localized: "Optional: types “Continue.” into Claude Code with Return, with your decisions (accepted \(told.accepted), rejected \(told.rejected)) — without it they go with your next prompt (⌘⇧↩)")
+                : String(localized: "Optional: Claude goes on now and hears your decisions (accepted \(told.accepted), rejected \(told.rejected)) — without it they go with your next message (⌘⇧↩)")
         case .requestChanges:
             return store.isTerminalChat
                 ? String(localized: "Send the review notes to Claude (⌘⇧C) — while it works they reach it before the turn ends, else with your next prompt; nothing is typed into the terminal")

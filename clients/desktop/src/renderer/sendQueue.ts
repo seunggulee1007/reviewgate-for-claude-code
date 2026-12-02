@@ -90,6 +90,17 @@ export function pauseReasonForTurnEnd(stopReason: string, skipInterruptPause: bo
   return null;
 }
 
+/**
+ * What a turn's end does to the queue: `stops` — it pauses now (why); `resumes` — sweep2 c.2: the pause the user's Stop
+ * left ends, because a later turn (the user's own next message) ended normally, so the queued message goes now instead of
+ * waiting without a word.
+ */
+export function queueAtTurnEnd(q: Pick<QueueState, "items" | "paused" | "afterStop" | "skipInterruptPause">, stopReason: string): { stops: "interrupted" | "error" | null; resumes: boolean } {
+  const why = pauseReasonForTurnEnd(stopReason, q.skipInterruptPause);
+  const stops = q.paused === null && q.items.length > 0 ? why : null;
+  return { stops, resumes: stops === null && why === null && q.paused !== null && q.afterStop === true && q.items.length > 0 };
+}
+
 /** Only the non-empty extras, ready to spread into a `send` command. */
 export function sendExtras(e: QueuedExtras): QueuedExtras {
   return {

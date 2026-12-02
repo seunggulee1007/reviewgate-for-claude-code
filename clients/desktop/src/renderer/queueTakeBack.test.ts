@@ -161,6 +161,22 @@ describe("Esc with messages waiting (§56.2)", () => {
     expect(useToast.getState().text).toBe("Claude already read 2 of the waiting messages — they stay in the chat");
   });
 
+  it("sweep2 c.3: Stop gives back what Claude never read (the queue stays); with nothing waiting it is a plain interrupt", async () => {
+    const useStore = await loadStore();
+    running(useStore, WAITING, [{ id: 1, text: "queued" }]);
+    answer = () => ({ ok: true, reply: { type: "interrupted", takenBack: [{ id: "u2", text: "then the tests" }], read: ["u1"] } });
+    useStore.getState().interrupt();
+    await flush();
+    await flush();
+    expect(ofType("interrupt")).toEqual([{ type: "interrupt", takeBack: true }]);
+    expect(handed).toEqual([{ text: "then the tests", mentions: [], images: 0, at: "front" }]);
+    expect(useStore.getState().queue.items.map((m) => m.text)).toEqual(["queued"]); // the queue is the Stop pause's, not given back
+    sent.length = 0;
+    running(useStore, []);
+    useStore.getState().interrupt();
+    expect(sent).toEqual([{ type: "interrupt" }]);
+  });
+
   it("a refused interrupt still gives the queue back; not running: nothing at all", async () => {
     const useStore = await loadStore();
     running(useStore, [], [{ id: 1, text: "first" }]);

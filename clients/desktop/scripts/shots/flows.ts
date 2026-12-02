@@ -195,6 +195,14 @@ class ScriptedClaude extends FakeClaudeSession {
     return id;
   }
 
+  /** §50.3 / §56.2: one Claude has not read yet comes back (it read the others after the call they waited behind). */
+  override async takeBackSteer(uuid: string): Promise<"taken" | "read" | "kept"> {
+    if (!this.pendingSteers.includes(uuid)) return "read";
+    this.pendingSteers = this.pendingSteers.filter((id) => id !== uuid);
+    this.script.log.push(`steer taken back: ${uuid}`);
+    return super.takeBackSteer(uuid);
+  }
+
   override async interrupt(): Promise<void> {
     await super.interrupt();
     this.interrupted = true;

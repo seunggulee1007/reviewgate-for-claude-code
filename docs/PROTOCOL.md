@@ -218,7 +218,8 @@ type ReviewState = {
     ignoredTouched: string[];                    // repo-relative paths the turn's edit tools wrote that are gitignored (invisible to the snapshot; §8)
     filteredByPattern: string[];                 // repo-relative changed paths hidden from changedFiles by settings.ignorePatterns (§8)
     restored: boolean;                           // true after open_project restored a persisted review; cleared by the next turn (§8)
-    reviewSummary: { files: number; added: number; deleted: number; pending?: number; changesRequested?: number; acceptedUncommitted?: number };   // totals over changedFiles (every state) for the composer label (§10); the split by state (§66)
+    reviewSummary: { files: number; added: number; deleted: number; pending?: number; changesRequested?: number; acceptedUncommitted?: number;
+                     roundFiles?: number; roundDecided?: number };   // totals over changedFiles (every state) for the composer label (§10); the split by state (§66); the round's files — rejected / committed ones too — and how many were decided (sweep2 a.4: the progress line "3개 중 2개 결정")
     externalPendingCount: number;                // §31: pending files with origin "external" (reject_all leaves them out)
     headMoved: { from: HeadInfo; to: HeadInfo } | null;     // §31: HEAD / branch moved while the last turn ran
     concurrentClaude: ConcurrentClaude[];        // §31: other Claude processes in this worktree (open / last send)
@@ -272,7 +273,7 @@ type ReviewState = {
     lastCommit: null | { sha: string; shortSha: string; message: string; branch: string | null; pushed: boolean;
                          pushError: string | null; files: string[]; at: string /* ISO-8601 */ };
     canCommit: boolean;                          // accepted files exist ∧ gate not running/collecting/reverting
-    acceptedPaths: string[];                     // files with state "accepted" (the default commit.paths)
+    acceptedPaths: string[];                     // files with state "accepted", then accepted ones of an ended round not committed yet (§7; the default commit.paths)
     suggestedMessage: string;                    // first line of the last user instruction (≤ 72 chars) + blank line + "Files:\n- a\n- b"
     identity: { name: string | null; email: string | null };   // git user.name / user.email (open_project, re-read on commit)
   };
@@ -328,7 +329,7 @@ type EngineEvent =
       parentToolUseId?: string;
       truncated?: true;                                     // the result is longer than preview
       testOutcome?: "pass" | "fail";                        // Bash running a recognizable test command (§12)
-      agentUsage?: { tokens: number; toolUses: number; durationMs: number }; cliAgentId?: string; stoppedBy?: "user" }   // Agent / Task results (§36.1–36.2)
+      agentUsage?: { tokens: number; toolUses: number; durationMs: number }; cliAgentId?: string; stoppedBy?: "user" }   // Agent / Task results (§36.1–36.2); stoppedBy also on any call the user's Stop ended (§28)
   | { type: "tool_output"; id?: string; toolUseId: string; output: string | null; truncated: boolean }   // reply to tool_output (§12)
   | { type: "review_history"; id?: string; sessionId: string | null; entries: ReviewHistoryEntry[]; current?: ReviewHistoryEntry | null }   // reply to review_history, newest first (§14); current §34.4
   | { type: "history_diff"; id?: string; entryId: string; path: string; diff: FileDiff; truncated: boolean }   // reply to history_diff (§14)
@@ -563,6 +564,15 @@ what happened (`lastCommit`).
   remaining diffs — and a later `request_changes` follow-up, whose list is rebuilt from A — no longer include them. When
   nothing pending remains, `gate.phase` becomes `idle` and the gate opens. `gate.lastReviewSummary` still lists the files
   as accepted for the next `send`. `state.branches` and `state.workbenches` are refreshed (`isWorktreeDirty`, `ahead`).
+- **Accepted files outlive their round until committed** (sweep2 b.7). A round that ends with accepted files nobody
+  committed — "Accept all & Continue" (`send {acceptPending}`), a send once everything is decided, `finish_review` — puts
+  them into the next turn's A, so they leave `changedFiles`; they stay in `commit.acceptedPaths` (after the review's own
+  accepted files), keep `canCommit` on, are committed by default (`git add -A` of the path and a rename's old path) and are
+  not "other changes" (`commit_others`, `otherChanges.tracked`). `commit_hunks` / `commit_series` take them as their
+  `git diff HEAD`. One leaves that set when it is committed (by the app or outside it), when its worktree content is no
+  longer what was accepted (an edit by hand, a revert — it is an other change then), or when a later turn changes it (it
+  is in the review again, and its state there decides). Checked at every branches refresh and before `commit` /
+  `commit_others`. Engine memory only: after a restart they are other changes again.
 - `state.commit.lastCommit = {sha, shortSha (7), message (as committed), branch, pushed, pushError, files, at}`; the reply is
   `committed{sha, shortSha, pushed, branch}`.
 - Push (`commit{push:true}` or `push{}`): `git push`, or `git push -u origin <branch>` when the branch has no upstream.
@@ -584,7 +594,7 @@ The review boundary is path-aware and the gate outlives the engine process. Ever
 
 | File / ref | Written | Content |
 |---|---|---|
-| `reviewgate-review.json` | after every gate mutation (send, collection, accept, reject, note, request_changes, commit); atomic temp + rename | `{version:1, turnStartTree, turnEndTree, changedFiles[], reviewNotes[], acceptedPatchHashes{}, acceptedPaths[], rejectedPaths[], lastReviewSummary, isRequestingChanges, isAnsweringReview, lastUserText, sessionId, savedAt, head?: {sha, branch} (§31: HEAD at save time), modsCaptured?: true (§32: A / B include the mods paths), ranges?: {turnBaseTree, heldEndTree, requestTree, lastRequest, lastTurnChanges, acceptedTrees{}} (§34.1)}` |
+| `reviewgate-review.json` | after every gate mutation (send, collection, accept, reject, note, request_changes, commit); atomic temp + rename | `{version:1, turnStartTree, turnEndTree, changedFiles[], reviewNotes[], acceptedPatchHashes{}, acceptedPaths[], rejectedPaths[], lastReviewSummary, isRequestingChanges, isAnsweringReview, lastUserText, sessionId, savedAt, head?: {sha, branch} (§31: HEAD at save time), modsCaptured?: true (§32: A / B include the mods paths), ranges?: {turnBaseTree, heldEndTree, requestTree, lastRequest, lastTurnChanges, acceptedTrees{}} (§34.1), runningTurn?: {toolFiles[]} (sweep2 f.1: the uncollected turn's edits so far, also written at each edit it reports)}` |
 | `refs/reviewgate/<ns>/turn-start`, `refs/reviewgate/<ns>/turn-end` | with the review file, whenever A / B change | pin snapshot A / B so `git gc` cannot prune the trees (they are visible in `git for-each-ref`). `<ns>` = `main` for the main worktree, `wt-<name>` for a linked one (§14) |
 | `refs/reviewgate/<ns>/range/<tree>` | with the review file, whenever a range tree is referenced or dropped | §34.1: one pin per tree a `since` range starts from (turn base, request tree, accepted trees) and the held B; deleted with the review, leftovers pruned on `open_project` |
 | `reviewgate/history.json`, `refs/reviewgate/<ns>/history/<id>/…` | when a review round ends (§14) | `{version:1, entries: ReviewHistoryEntry[]}` oldest first, ≤ 50; the refs pin each entry's trees |
@@ -615,7 +625,11 @@ The review boundary is path-aware and the gate outlives the engine process. Ever
   `refs/reviewgate/<ns>/turn-start` (or the pre-§14 shared `refs/reviewgate/turn-start`) still resolves to the saved A, B is re-snapshotted and every saved file is re-verified
   against `diff-tree A B`: files whose diff is empty now are dropped (their notes too), files that appeared since — e.g.
   the turn that was running when the engine died, or work done while the app was closed — are added as `pending` with
-  `origin: "external"` (§31: no tool explains them, so `reject_all` leaves them alone), `tools[]` / `state` / notes /
+  `origin: "external"` (§31: no tool explains them, so `reject_all` leaves them alone) — except what the interrupted turn
+  itself edited (sweep2 f.1): until a turn is collected the review file keeps its attribution so far
+  (`runningTurn: {toolFiles: [{path, tools, toolUseIds}]}`, the edit tools' files and Bash's post-call files, written as
+  each call reports one), and the restore gives those files their `tools` / `toolUseIds` — Claude's (`origin: "tool"` /
+  `"bash"`), reviewable and reverted by `reject_all`; a file nothing of the turn explains stays `external`. `tools[]` / `state` / notes /
   `lastReviewSummary` / `lastUserText` (→ `commit.suggestedMessage`) are restored, `changesRequested` files become
   `pending` again and an interrupted request-changes round applies the accepted-patch-hash rule of §3. `gate.phase` is
   `reviewing` when pending files exist, `state.gate.restored = true` until the next turn; a review whose HEAD moved
@@ -1900,6 +1914,12 @@ reply waits until the turn ended (`turn_end{stopReason:"interrupted"}`) **and** 
 `gate_closed:running` — "중단하고 보내기" = `interrupt` then `send`. Without a running turn it is a no-op. What the turn
 wrote before the interrupt is reviewed like any turn's. Verified with the real CLI (driver-m23 step 6: interrupt with a
 Bash permission card open, the queued message answered, the command never ran).
+
+- **A call the stop ended** (sweep2 c.1): from an `interrupt` (or a `permission_response {allow: false, interrupt: true}`)
+  until the next turn starts, every `tool_result` with `isError` — the Bash the stop killed ("[Request interrupted by user
+  for tool use]"), the call whose card it denied — carries `stoppedBy: "user"` (event and transcript row), as an agent's
+  `stop_agent` result does (§36.2); not a hook's denial (§38.2). Clients show it as "Stopped" in a neutral tone, not as a
+  tool error. An error result before the stop, or in a later turn, has no `stoppedBy`.
 
 ## 29. Peer messages
 
@@ -5434,7 +5454,9 @@ ReviewHistoryFile.autoAccepted?: AutoAcceptRule
   history entry. Allowed only while A is the same, nothing lists the path and its disk content is still what the reject
   left (`worktreeMatches` against the B right after it); otherwise `available: false` + `reason`, re-checked at every
   `refresh` with `review` in scope and at the command. The offer ends when a turn starts (`send`, `request_changes`, any
-  `beginTurn`), at another reject (whole, batch or part), a commit, `finish_review`, a restore and a project change.
+  `beginTurn`), at another reject (whole, batch or part), a commit, `finish_review`, a restore and a project change —
+  and (sweep2 a.5: the banner must not outlive its moment) at the next accept, at a `git_fetch` the user asked for (not
+  `auto`) or a `git_pull`, and by itself `EngineOptions.rejectUndoMs` (10 s) after the reject (a new state goes out).
 - **Clients** (Mac `TrustRules.swift`, `TrustViews.swift`; Electron `trust.ts`, `components/trust/TrustViews.tsx`; same
   keys in the Core catalog): the list row's green chip "규칙으로 수락 · <rule>" with the rule in its tooltip (also in the
   review history); the turn summary's line "규칙으로 수락 N개 (<rules>) [모두 대기로 되돌리기]" — disabled with "이미 대기로

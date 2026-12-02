@@ -20,7 +20,7 @@ import { GateNotices } from "./GateNotices";
 import { AskButton, SideBadge, useSideThreads } from "./side/SideAsk";
 import { threadsOnFile } from "../sideThreads";
 // MARK: wave2 desktop-flow
-import { acceptBlockedReason, changedSinceViewed, collectFailedReason, diffTreeOf, hasReviewRound2, isTurnActive, rejectBlockedReason, unchangedSinceRequest, viewStateOf, type ViewState } from "../reviewRound";
+import { acceptBlockedReason, changedSinceViewed, collectFailedReason, diffTreeOf, hasReviewRound2, isTurnActive, rejectBlockedReason, roundProgress, unchangedSinceRequest, viewStateOf, type ViewState } from "../reviewRound";
 import { scheduledBadge, scheduledHelp } from "../rejectSchedule"; // MARK: r2-review-flow (M32)
 import { needsAcceptAllDialog, runAcceptAll } from "../acceptAllAction"; // MARK: r2-review-flow (M28)
 // MARK: accept-continue-ui — §58.1
@@ -155,7 +155,9 @@ export function ChangedFiles() {
         {primary && (
           <button
             type="button"
-            className="small primary"
+            // Sweep2 a.8: "Continue" once everything is decided is optional — not the primary action (the decisions go with
+            // the next message anyway); the caption under it says so.
+            className={primary.kind === "continue" ? "small" : "small primary"}
             style={{ flex: "1 0 auto" }}
             disabled={continueBlocked !== null}
             onClick={runContinuePrimary}
@@ -209,7 +211,7 @@ export function ChangedFiles() {
       )}
       <LiveChanges />
       <ReviewListNotices />{/* MARK: wave4b w4b-bigturn — §39.1 large files left out, "대량 변경: 파일 N개" */}
-      {split.open.length > 0 && <ReviewProgress files={split.open} isViewed={isViewed} changedAfterView={changedAfterView} />}
+      {split.open.length > 0 && <ReviewProgress files={split.open} round={roundProgress(state.gate.reviewSummary, state.changedFiles)} isViewed={isViewed} changedAfterView={changedAfterView} />}
       {/* MARK: wave3 desktop-flow — §36.13 AI 사전 리뷰: status, cancel, effort */}
       <PreReviewHead />
       <ul
@@ -554,26 +556,27 @@ function FileRow(props: {
  * "3/7 viewed" with a two-layer bar: decided (accepted / rejected / changes requested) over viewed. wave2 desktop-flow
  * (§34.5): "본 뒤 바뀜 N개" — pending files whose content changed after they were viewed (they count as not viewed).
  */
-function ReviewProgress({ files, isViewed, changedAfterView }: { files: ChangedFileState[]; isViewed: (f: ChangedFileState) => boolean; changedAfterView: number }) {
-  const total = files.length;
+function ReviewProgress({ files, round, isViewed, changedAfterView }: { files: ChangedFileState[]; round: { files: number; decided: number }; isViewed: (f: ChangedFileState) => boolean; changedAfterView: number }) {
+  // `files`: the ones still open ("3/7 viewed"); sweep2 a.4: decided counts the whole round (a rejected file left the list).
+  const open = files.length;
   const viewed = files.filter(isViewed).length;
-  const decided = files.filter((f) => f.state !== "pending").length;
-  const pct = (n: number) => `${Math.round((n / total) * 100)}%`;
+  const { files: total, decided } = round;
+  const pct = (n: number) => `${Math.round((n / Math.max(total, 1)) * 100)}%`;
   const complete = decided === total;
   return (
-    <div className="review-progress" title={t("{0} of {1} files viewed · {2} decided", viewed, total, decided)} data-testid="Review progress">
+    <div className="review-progress" title={t("{0} of {1} files viewed · {2} decided", viewed, open, decided)} data-testid="Review progress">
       <div className="row" style={{ gap: 6 }}>
-        <span className={`caption bold num ${complete ? "green" : ""}`}>{t("{0}/{1} viewed", viewed, total)}</span>
+        <span className={`caption bold num ${viewed === open ? "green" : ""}`}>{t("{0}/{1} viewed", viewed, open)}</span>
         {changedAfterView > 0 && (
           <span className="caption bold blue num" title={t("You viewed these files, then their content changed")} data-testid="Changed since viewed count">
             · {t("{0} changed since viewed", changedAfterView)}
           </span>
         )}
         <span className="spacer" />
-        <span className="tiny muted num">{complete ? "✓ " + t("All decided") : t("{0} decided", decided)}</span>
+        <span className="tiny muted num" data-testid="Review decided">{complete ? "✓ " + t("All decided") : t("{0} of {1} decided", decided, total)}</span>
       </div>
       <div className="bar" aria-hidden="true">
-        <div className="viewed" style={{ width: pct(viewed) }} />
+        <div className="viewed" style={{ width: pct(decided + viewed) }} />
         <div className="decided" style={{ width: pct(decided) }} />
       </div>
     </div>

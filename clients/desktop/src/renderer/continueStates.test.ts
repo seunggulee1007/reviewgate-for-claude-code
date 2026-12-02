@@ -77,7 +77,8 @@ describe("the review's Continue (§58.1)", () => {
     expect(primary(all)).toEqual({ kind: "continue" });
     expect(mod.continuePrimaryTitle({ kind: "continue" })).toBe("Continue");
     expect(mod.continuePrimaryBlocker(all, chat)).toBeNull();
-    expect(mod.continuePrimaryHelp(all, chat, false)).toMatch(/accepted \(1\) and rejected \(1\)/);
+    // Sweep2 a.8: says it is optional and that the decisions go with the next message anyway.
+    expect(mod.continuePrimaryHelp(all, chat, false)).toMatch(/^Optional: .*accepted 1, rejected 1.*next message/);
     // Told already: nothing.
     expect(primary(state({ files: [f("a", "accepted")] }))).toBeNull();
     // An older engine: its summary text.
@@ -100,7 +101,7 @@ describe("the review's Continue (§58.1)", () => {
   it("a terminal chat continues only at its prompt", () => {
     const told = { accepted: 1, rejected: 1 };
     expect(mod.continuePrimaryBlocker(state({ untold: told }), terminal)).toBeNull();
-    expect(mod.continuePrimaryHelp(state({ untold: told }), terminal, false)).toMatch(/Continue\.” into Claude Code with Enter — the files you accepted \(1\)/);
+    expect(mod.continuePrimaryHelp(state({ untold: told }), terminal, false)).toMatch(/^Optional: types “Continue\.” into Claude Code with Enter, with your decisions \(accepted 1, rejected 1\)/);
     expect(mod.continuePrimaryBlocker(state({ untold: told, terminal: term({ promptId: "p1" }) }), terminal)).toMatch(/still working/);
     expect(mod.continuePrimaryBlocker(state({ untold: told, terminal: term({ waiting: { kind: "permission", message: "Bash", since: "x" } }) }), terminal)).toMatch(/waits for you/);
     expect(mod.continuePrimaryBlocker(state({ untold: told }), { viewing: false, terminal: { ptyId: "", shown: true, running: false, bracketed: false } })).toMatch(/not running/);
