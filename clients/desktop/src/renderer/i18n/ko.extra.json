@@ -1221,6 +1221,7 @@
   "ReviewGate is installed for all users — Windows asks once for administrator rights.": "ReviewGate가 모든 사용자용으로 설치되어 있어요 — 관리자 권한을 한 번 물어요.",
   "Windows asks once for administrator rights": "관리자 권한을 한 번 물어요",
   "Administrator rights were not given — the installer did not run.": "관리자 권한을 받지 못했어요 — 설치 프로그램을 실행하지 않았어요.",
+  "Windows PowerShell did not start the installer (exit code {0}).": "Windows PowerShell이 설치 프로그램을 시작하지 않았어요 (종료 코드 {0}).",
   "The Windows installer is still being uploaded — ReviewGate checks again by itself.": "Windows 설치 파일을 아직 올리는 중이에요 — 자동으로 다시 확인해요.",
   "Check Again": "다시 확인",
   "Asks GitHub again whether the Windows installer is attached": "Windows 설치 파일이 올라왔는지 GitHub에 다시 물어봐요",
