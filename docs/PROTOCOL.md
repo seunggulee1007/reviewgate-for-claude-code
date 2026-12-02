@@ -8496,7 +8496,7 @@ pieces). Clients only.
 - **The Accept all sheet** (Mac). The path's tooltip is the whole path and what a click does ("… — 눌러서 diff 보기"),
   on the path rather than the row, so the "sensitive" and "not viewed" chips' tooltips show; a tool chip names its tool.
 - **The commit sheet** (Mac). The Commit button says what it does with its key ("체크한 파일을 커밋해요 (⌘↩)", "…커밋하고
-  푸시해요") or why it is off (nothing ticked, no message, the lock's reason); "커밋하는 중…" / "커밋하고 푸시하는 중…" beside the
+  push해요") or why it is off (nothing ticked, no message, the lock's reason); "커밋하는 중…" / "커밋하고 push하는 중…" beside the
   spinner; a cut path reads in full on hover; a file's menu has its path, Finder, the editor and 리뷰에서 보기 (the sheet closes
   and the review selects it); the message is kept as typed (no curly quotes or em dashes).
 - **"나눠서 커밋" keeps its cards** (Mac). Closing the sheet (Esc, Cancel) keeps the cards in the window
@@ -8621,7 +8621,7 @@ and what stays. The decision and the words are one pure function on each client 
   after their turn (§52.2), side questions answering (§21), a workbench being created. It *loses*: images attached to
   the message being typed or to queued messages, PR review comments not submitted yet (the engine holds them in memory),
   and every line another part of the window registered (`WindowModel.unsavedWorkLines` / `unsavedWorkLines()`: a review
-  note being written, an edited message, a commit in flight — "커밋/푸시가 아직 진행 중이에요"). It *stays*: files
+  note being written, an edited message, a commit in flight — "커밋/push가 아직 진행 중이에요"). It *stays*: files
   waiting for review and unsent notes (the review is saved), the queue (kept, back paused), the message being typed
   (saved per chat).
 - **When it asks.** While something would stop or be lost, "Ask before closing while Claude works"

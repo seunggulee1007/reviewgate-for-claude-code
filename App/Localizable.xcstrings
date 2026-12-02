@@ -165,7 +165,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 는 아직 원격에 없어요 — PR 만들기를 누르면 먼저 푸시하고 %2$@ 대상으로 `gh pr create` 를 실행해요."
+            "value": "%1$@ 는 아직 원격에 없어요 — PR 만들기를 누르면 먼저 push하고 %2$@ 대상으로 `gh pr create` 를 실행해요."
           }
         }
       }
@@ -6444,7 +6444,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "리뷰 마치고 커밋·푸시"
+            "value": "리뷰 마치고 커밋·push"
           }
         }
       }
@@ -8060,7 +8060,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pull"
+            "value": "pull"
           }
         }
       }
@@ -10930,7 +10930,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude가 이 브랜치의 커밋과 변경 내용, 저장소의 PR 템플릿, 지금 적힌 내용을 보고 제목과 본문을 써요. 읽기 전용 보조 세션에서 돌기 때문에 메인 대화는 그대로이고, 푸시나 PR 생성은 하지 않아요"
+            "value": "Claude가 이 브랜치의 커밋과 변경 내용, 저장소의 PR 템플릿, 지금 적힌 내용을 보고 제목과 본문을 써요. 읽기 전용 보조 세션에서 돌기 때문에 메인 대화는 그대로이고, push나 PR 생성은 하지 않아요"
           }
         }
       }
@@ -13138,7 +13138,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "커밋 후 푸시"
+            "value": "커밋 후 push"
           }
         }
       }
@@ -13298,7 +13298,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "체크한 파일을 커밋하고 푸시해요 (⌘↩)"
+            "value": "체크한 파일을 커밋하고 push해요 (⌘↩)"
           }
         }
       }
@@ -13410,7 +13410,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "커밋은 되었지만 푸시에 실패했어요: %@"
+            "value": "커밋은 되었지만 push하지 못했어요: %@"
           }
         }
       }
@@ -13426,7 +13426,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "커밋하고 푸시하는 중…"
+            "value": "커밋하고 push하는 중…"
           }
         }
       }
@@ -26593,7 +26593,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "푸시 안 됨"
+            "value": "push 안 됨"
           }
         }
       }
@@ -26887,7 +26887,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "푸시할 것이 없어요. 먼저 커밋하세요."
+            "value": "push할 것이 없어요. 먼저 커밋하세요."
           }
         }
       }
@@ -29306,7 +29306,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "수락된 파일 커밋 시트에서 \"origin에 푸시\"를 기본 선택해요."
+            "value": "수락된 파일 커밋 시트에서 \"origin에 push\"를 기본 선택해요."
           }
         }
       }
@@ -29549,7 +29549,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "기본으로 푸시"
+            "value": "기본으로 push"
           }
         }
       }
@@ -29565,7 +29565,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "지금 푸시"
+            "value": "지금 push"
           }
         }
       }
@@ -29581,7 +29581,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 브랜치를 푸시하고 풀 리퀘스트를 열어요 (gh pr create)"
+            "value": "이 브랜치를 push하고 풀 리퀘스트를 열어요 (gh pr create)"
           }
         }
       }
@@ -29597,7 +29597,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "origin에 푸시"
+            "value": "origin에 push"
           }
         }
       }
@@ -29613,7 +29613,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "푸시됨"
+            "value": "push됨"
           }
         }
       }
@@ -29629,7 +29629,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@를 푸시하고 %2$@ 기준으로 `gh pr create`를 실행해요."
+            "value": "%1$@를 push하고 %2$@ 기준으로 `gh pr create`를 실행해요."
           }
         }
       }
@@ -37025,7 +37025,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "저장소에 푸시할 원격 저장소가 없어요."
+            "value": "저장소에 push할 원격 저장소가 없어요."
           }
         }
       }
@@ -37041,7 +37041,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "저장소에 원격 저장소가 없어 푸시는 실패해요."
+            "value": "저장소에 원격 저장소가 없어 push는 실패해요."
           }
         }
       }

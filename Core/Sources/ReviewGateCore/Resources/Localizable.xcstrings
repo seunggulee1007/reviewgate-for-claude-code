@@ -1772,7 +1772,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "커밋/푸시가 아직 진행 중이에요"
+            "value": "커밋/push가 아직 진행 중이에요"
           }
         }
       }
@@ -7538,7 +7538,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "푸시하지 못했어요: %@"
+            "value": "push하지 못했어요: %@"
           }
         }
       }
@@ -15474,7 +15474,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "푸시할 커밋이 없어요"
+            "value": "push할 커밋이 없어요"
           }
         }
       }
@@ -16482,7 +16482,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "푸시함"
+            "value": "push함"
           }
         }
       }
