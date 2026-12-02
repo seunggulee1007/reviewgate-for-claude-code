@@ -252,6 +252,32 @@ describe("§68.2 git_pull", () => {
     expect(read(repo, "mine.txt")).toBe("mine\n");
   });
 
+  it("sweep 2 d.1: a push the remote rejects is push_behind with git's rejected line, and the remote is fetched", async () => {
+    const { repo, peer } = makeTrio();
+    const h = harness();
+    await h.hello();
+    await h.open(repo);
+    peerPush(peer, { "other.txt": "upstream\n" });
+    await fakeTurn(h, () => write(repo, "README.md", "claude\n"));
+    await h.engine.request({ type: "accept", paths: ["README.md"] });
+    const err = await h.engine.request({ type: "commit", message: "docs", push: true }).catch((e: unknown) => e as Error);
+    expect((err as Error).message).toMatch(/^push_behind:! \[rejected\] +main -> main \(fetch first\)$/);
+    expect(h.engine.state.commit.lastCommit).toMatchObject({ pushed: false, pushError: (err as Error).message });
+    expect(current(h)).toMatchObject({ ahead: 1, behind: 1 }); // fetched after the rejection
+  });
+
+  it("push refusal: git's rejected / error line, never the 'To <url>' line", async () => {
+    const { pushRefusal } = await import("../src/git/commit.js");
+    expect(pushRefusal("To /tmp/acme.git\n ! [rejected]        main -> main (non-fast-forward)\nerror: failed to push some refs to '/tmp/acme.git'\nhint: Updates were rejected\n"))
+      .toBe("push_behind:! [rejected]        main -> main (non-fast-forward)");
+    expect(pushRefusal("To /tmp/acme.git\n ! [remote rejected] main -> main (pre-receive hook declined)\nerror: failed to push some refs\n"))
+      .toBe("push_failed:! [remote rejected] main -> main (pre-receive hook declined)");
+    expect(pushRefusal("fatal: '/gone' does not appear to be a git repository\nfatal: Could not read from remote repository.\n"))
+      .toBe("push_failed:fatal: '/gone' does not appear to be a git repository");
+    expect(pushRefusal("To /tmp/acme.git\nsomething odd\n")).toBe("push_failed:something odd");
+    expect(pushRefusal("")).toBe("push_failed:unknown error");
+  });
+
   it("refused during a merge in progress, while Claude works, on a detached HEAD and without an upstream", async () => {
     const { repo, peer } = makeTrio();
     const h = harness();

@@ -566,7 +566,11 @@ what happened (`lastCommit`).
 - `state.commit.lastCommit = {sha, shortSha (7), message (as committed), branch, pushed, pushError, files, at}`; the reply is
   `committed{sha, shortSha, pushed, branch}`.
 - Push (`commit{push:true}` or `push{}`): `git push`, or `git push -u origin <branch>` when the branch has no upstream.
-  Refused with `no_remote` (no `origin`), `detached_head` (no upstream and no branch) or `push_failed:<first stderr line>`;
+  Refused with `no_remote` (no `origin`), `detached_head` (no upstream and no branch), `push_behind:<line>` (the remote
+  has commits the branch lacks — git rejected it "(fetch first)" / "(non-fast-forward)": pull first; the upstream's remote
+  is then fetched quietly, so the branch's `behind` shows what came in — sweep 2 d.1) or `push_failed:<line>`. `<line>` is
+  git's telling line — its `! [rejected]` / `! [remote rejected]` line, else its `error:` / `fatal:` line, else the first
+  that is not the "To <url>" git starts with (≤ 300 chars; an older engine sent the first stderr line);
   the commit stays and `lastCommit.pushed = false`, `lastCommit.pushError = <code>` — so a `commit{push:true}` whose push
   fails answers `result{ok:false}` although the commit was made (`state.commit.lastCommit` tells). `push{}` retries the
   push of `lastCommit` (`nothing_to_push` without one) and replies `committed` with `pushed: true`.
@@ -1487,7 +1491,7 @@ English): `binary_file`, `branch_in_use`, `cannot_remove_current`, `cannot_remov
 `track_failed` (§59), `history_trees_gone`, `invalid_branch_name`,
 `invalid_mode`, `locked_by_other_session`, `no_hunks`, `no_plan`, `no_project`, `no_remote`, `no_review`, `no_session`,
 `not_a_changed_file`, `not_in_history_entry`, `not_pending`, `notes_pending`, `nothing_to_commit`, `nothing_to_push`,
-`nothing_to_retry`, `partial_reject_unsupported`, `path_exists`, `plan_followup_failed`, `pr_no_commits` / `pr_same_branch` (§61), `push_failed`,
+`nothing_to_retry`, `partial_reject_unsupported`, `path_exists`, `plan_followup_failed`, `pr_no_commits` / `pr_same_branch` (§61), `push_behind` / `push_failed`,
 `request_changes_unavailable`, `refresh_failed`, `revert_failed`, `branch_failed`, `workbench_failed`, `reverting`,
 `review_pending`, `session_busy`, `session_current`, `session_running`, `stale_diff`, `starting`, `switch_blocked`,
 `unknown_command` ("unknown command: …"), `unknown_history_entry`, `unknown_hunk`, `unknown_pr_file` ("Unknown PR file: …"),

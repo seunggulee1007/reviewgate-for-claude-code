@@ -6284,17 +6284,23 @@ export class ReviewEngine {
     return branch;
   }
 
-  /** `git push` for the last commit (`push -u origin <branch>` without an upstream); refused with `no_remote` / `push_failed:<line>`. */
+  /**
+   * `git push` for the last commit (`push -u origin <branch>` without an upstream); refused with `no_remote`,
+   * `push_behind:<line>` (the remote moved on — its remote is then fetched quietly, so ahead / behind say it) or
+   * `push_failed:<line>`.
+   */
   private async pushLastCommit(): Promise<CommittedEvent> {
     const cp = this.requireProject();
     const last = this.commitSlice.lastCommit;
     if (!last) throw new CommandRefused("nothing_to_push");
+    const branch = await cp.branchName();
     try {
-      await gitPush(cp.root, await cp.branchName());
+      await gitPush(cp.root, branch);
     } catch (e) {
       const code = errorMessage(e);
       this.commitSlice.lastCommit = { ...last, pushed: false, pushError: code };
       this.touch();
+      if (code.startsWith("push_behind:") && branch) await this.fetchAfterRejectedPush(cp, branch);
       await this.refreshBranches();
       throw new CommandRefused(code);
     }
@@ -6302,6 +6308,14 @@ export class ReviewEngine {
     this.touch();
     await this.refreshBranches();
     return this.committedEvent();
+  }
+
+  /** Sweep 2 d.1: after `push_behind`, the upstream's remote is fetched (quietly) so the branch's ↓behind shows what came. */
+  private async fetchAfterRejectedPush(cp: GitCheckpoint, branch: string): Promise<void> {
+    const up = await upstreamOf(cp.root, branch);
+    if (!up?.remote) return;
+    const run = await this.runFetch(cp, up.remote, false, true);
+    if (!run.ok) this.log("warn", `fetch after a rejected push: ${run.line}`);
   }
 
   private committedEvent(): CommittedEvent {

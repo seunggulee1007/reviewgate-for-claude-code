@@ -1748,7 +1748,7 @@ export type LastCommitState = {
   message: string;
   branch: string | null;
   pushed: boolean;
-  /** Refusal code of the failed push (`no_remote`, `push_failed:<line>`); null when pushed or not attempted. */
+  /** Refusal code of the failed push (`no_remote`, `push_behind:<line>`, `push_failed:<line>`); null when pushed or not attempted. */
   pushError: string | null;
   files: string[];
   /** ISO-8601 */
