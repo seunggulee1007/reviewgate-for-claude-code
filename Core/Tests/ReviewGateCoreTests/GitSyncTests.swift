@@ -145,6 +145,47 @@ import Testing
         #expect(!GitSyncNotice(kind: .error, text: "x", code: "push_failed").offersPull)
     }
 
+    /// Sweep 2 a.9: Push in the branch menu whenever the branch is ahead; its outcome — or a rejection with Pull — is the notice.
+    @Test func pushFromTheBranchMenu() async {
+        let branch = { (upstream: String?, ahead: Int, behind: Int) in
+            BranchInfo(name: "main", isCurrent: true, upstream: upstream, ahead: ahead, behind: behind, lastCommitDate: nil)
+        }
+        let sync = GitSyncState(remotes: ["origin"], upstream: "origin/main")
+        #expect(GitSyncRules.pushItemShown(sync: sync, current: branch("origin/main", 2, 0), branch: "main"))
+        #expect(!GitSyncRules.pushItemShown(sync: sync, current: branch("origin/main", 0, 1), branch: "main"))   // nothing to push
+        #expect(GitSyncRules.pushItemShown(sync: sync, current: branch(nil, 0, 0), branch: "main"))   // unpublished: Push to origin
+        #expect(!GitSyncRules.pushItemShown(sync: GitSyncState(), current: branch(nil, 0, 0), branch: "main"))   // no remote
+        #expect(!GitSyncRules.pushItemShown(sync: sync, current: branch("origin/main", 1, 0), branch: nil))   // detached
+        #expect(GitSyncRules.pushDisabledReason(sync: sync, current: branch("origin/main", 1, 2), pushing: false) == "The remote has new commits — pull first, then push")
+        #expect(GitSyncRules.pushDisabledReason(sync: sync, current: branch("origin/main", 1, 0), pushing: true) == "A push is already running")
+        #expect(GitSyncRules.pushDisabledReason(sync: sync, current: branch("origin/main", 1, 0), pushing: false) == nil)
+        #expect(GitSyncText.pushLabel(branch("origin/main", 2, 0)) == "Push 2 commit(s)")
+        #expect(GitSyncText.pushLabel(branch(nil, 0, 0)) == "Push to origin")
+        #expect(GitSyncText.pushHelp(branch("origin/main", 2, 0)) == "git push: sends this branch's 2 commit(s) to origin/main")
+
+        let store = makeStore()
+        store.handle(.state(snapshot(seq: 1, sync: sync, ahead: 2)))
+        var sent: [EngineCommand] = []
+        store.replySink = { command in
+            sent.append(command)
+            return .committed(id: nil, sha: "abc1234def", shortSha: "abc1234", pushed: true, branch: "main")
+        }
+        await store.pushBranch()
+        #expect(sent == [.push])
+        #expect(store.gitSyncNotice == GitSyncNotice(kind: .success, text: "Pushed 2 commit(s) to origin/main"))
+        #expect(store.gitPushing == false)
+
+        store.replySink = { _ in throw EngineClientError.refused("push_behind:! [rejected] main -> main (fetch first)", code: "push_behind") }
+        await store.pushBranch()
+        #expect(store.gitSyncNotice?.text == "The remote has new commits, so the push didn't go through — pull first")
+        #expect(store.gitSyncNotice?.offersPull == true)
+
+        store.handle(.state(snapshot(seq: 2, sync: sync, ahead: 1, behind: 1)))
+        sent = []
+        await store.pushBranch()   // off: it would be rejected again
+        #expect(sent.isEmpty)
+    }
+
     @Test func pullLeavesTheOutcomeOrTheRefusalWithItsFiles() async {
         let store = makeStore()
         store.handle(.state(snapshot(seq: 1, sync: GitSyncState(remotes: ["origin"], upstream: "origin/main"), behind: 2)))

@@ -188,6 +188,27 @@ public enum GitSyncText {
         }
     }
 
+    /// Sweep 2 a.9: the branch menu's Push — "Push 2 commit(s)", or "Push to origin" for a branch with no upstream yet.
+    public static func pushLabel(_ branch: BranchInfo) -> String {
+        branch.upstream != nil ? String(localized: "Push \(branch.ahead) commit(s)", bundle: .module)
+            : String(localized: "Push to origin", bundle: .module)
+    }
+
+    public static func pushHelp(_ branch: BranchInfo) -> String {
+        if let upstream = branch.upstream {
+            return String(localized: "git push: sends this branch's \(branch.ahead) commit(s) to \(upstream)", bundle: .module)
+        }
+        return String(localized: "git push -u origin \(branch.name): publishes this branch to origin and tracks it", bundle: .module)
+    }
+
+    /// The notice after a Push from the branch menu (`before`: the branch as it was when Push was chosen).
+    public static func pushed(_ before: BranchInfo?) -> String {
+        if let before, let upstream = before.upstream {
+            return String(localized: "Pushed \(before.ahead) commit(s) to \(upstream)", bundle: .module)
+        }
+        return String(localized: "Pushed \(before?.name ?? "HEAD") to origin", bundle: .module)
+    }
+
     /// After a manual fetch: "Fetched origin — 2 incoming commits" / "Fetched origin — up to date".
     public static func fetched(_ reply: FetchedReply) -> String {
         let remotes = reply.remotes.joined(separator: ", ")
@@ -250,6 +271,22 @@ public enum GitSyncRules {
         return current.name == commit.branch && current.behind > 0
     }
 
+    /// Sweep 2 a.9: the branch menu offers Push whenever the branch is ahead of its upstream, or has none yet while `origin`
+    /// exists (it is published: `git push -u origin <branch>`) — not only the commit banner, which a restart, a dismissal or
+    /// a commit made in a terminal leaves out.
+    public static func pushItemShown(sync: GitSyncState?, current: BranchInfo?, branch: String?) -> Bool {
+        guard let sync, let current, branch != nil else { return false }
+        return current.upstream != nil ? current.ahead > 0 : sync.remotes.contains("origin")
+    }
+
+    /// Why Push is off: one runs, a fetch / pull runs, or the remote has commits the branch lacks (it would be rejected).
+    public static func pushDisabledReason(sync: GitSyncState?, current: BranchInfo?, pushing: Bool) -> String? {
+        if pushing { return String(localized: "A push is already running", bundle: .module) }
+        if sync?.isBusy == true { return GitSyncText.pullBlocker(.busy) }
+        if (current?.behind ?? 0) > 0 { return String(localized: "The remote has new commits — pull first, then push", bundle: .module) }
+        return nil
+    }
+
     /// The chip's badge: "↑2 ↓3" (empty when level or without an upstream).
     public static func badge(_ branch: BranchInfo?) -> String {
         guard let branch, branch.upstream != nil else { return "" }
@@ -277,6 +314,9 @@ extension AppState {
     public var pullDisabledReason: String? { GitSyncRules.pullDisabledReason(sync: gitSync) }
     public var fetchDisabledReason: String? { GitSyncRules.fetchDisabledReason(sync: gitSync) }
     public var isBranchDiverged: Bool { GitSyncRules.isDiverged(currentBranch) }
+    /// Sweep 2 a.9: the branch menu's Push is offered / why it is off.
+    public var pushItemShown: Bool { GitSyncRules.pushItemShown(sync: gitSync, current: currentBranch, branch: projectInfo?.branch) }
+    public var pushDisabledReason: String? { GitSyncRules.pushDisabledReason(sync: gitSync, current: currentBranch, pushing: gitPushing) }
     public var rebaseDisabledReason: String? {
         GitSyncRules.rebaseDisabledReason(sync: gitSync, reviewFiles: changedFiles.count, worktreeDirty: branchesInfo.switchBlocker == .dirtyWorktree)
     }
@@ -313,6 +353,26 @@ extension AppState {
             } else {
                 gitSyncNotice = GitSyncNotice(kind: .error, text: syncErrorText(error))
             }
+        }
+    }
+
+    /// Sweep 2 a.9: `push` of the current branch from the branch menu; what went up — or why not, a `push_behind` with Pull as
+    /// its way out — becomes `gitSyncNotice`.
+    public func pushBranch() async {
+        guard pushItemShown, pushDisabledReason == nil else { return }
+        let before = currentBranch
+        gitSyncNotice = nil
+        gitPushing = true
+        defer { gitPushing = false }
+        do {
+            _ = try await typedReply(.push)
+            await settle()
+            gitSyncNotice = GitSyncNotice(kind: .success, text: GitSyncText.pushed(before))
+        } catch {
+            await settle()
+            var code: String?
+            if case let .refused(_, refusal, _, _)? = error as? EngineClientError { code = refusal }
+            gitSyncNotice = GitSyncNotice(kind: .error, text: syncErrorText(error), code: code)
         }
     }
 

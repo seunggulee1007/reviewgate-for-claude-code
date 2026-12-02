@@ -11567,7 +11567,8 @@ review again, extras-only with a pending review and with none.
   "Push to origin" (`git push -u origin <branch>`) when it has none and `origin` exists, hidden otherwise; "Pushing…" while
   it runs, off with "The remote has new commits — pull first, then push" while the branch is behind. Its outcome is the
   sync notice ("Pushed 2 commit(s) to origin/main"; a `push_behind` refusal with **Pull**, `git_pull {merge: true}`). So
-  a commit made without push, after a restart or in a terminal can still go up from the app. Every item is disabled
+  a commit made without push, after a restart or in a terminal can still go up from the app (Mac `GitSyncRules.pushItemShown`
+  / `pushDisabledReason`, `GitSyncText.pushLabel`, `AppState.pushBranch`; Windows `pushItemShown`, `gitPush`). Every item is disabled
   with its reason as its tooltip: `fetchBlocker` / `pullBlocker` (a turn running, a fetch or pull running, detached, no
   upstream — "push it first (git push -u)", a merge / rebase / cherry-pick / revert in progress), Pull on a diverged
   branch with `pull_diverged`'s words, Rebase with the same blockers in a rebase's words ("Claude is working — rebase when

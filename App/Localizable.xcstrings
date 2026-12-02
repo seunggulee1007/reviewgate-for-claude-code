@@ -6593,6 +6593,22 @@
         }
       }
     },
+    "Pushing…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pushing…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "push하는 중…"
+          }
+        }
+      }
+    },
     "found in %@": {
       "localizations": {
         "en": {

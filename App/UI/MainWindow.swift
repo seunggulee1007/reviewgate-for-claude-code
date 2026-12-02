@@ -1142,10 +1142,11 @@ struct MainWindow: View {
                     .accessibilityLabel(GitSyncRules.badgeHelp(store.currentBranch) ?? badge)
                     .accessibilityIdentifier("Branch ahead behind")
             }
-            if store.gitSync?.isBusy == true {
+            if store.gitSync?.isBusy == true || store.gitPushing {
+                let busy = store.gitPushing ? String(localized: "Pushing…") : store.gitSync?.pulling == true ? String(localized: "Pulling…") : String(localized: "Fetching…")
                 ProgressView().controlSize(.mini)
-                    .help(store.gitSync?.pulling == true ? String(localized: "Pulling…") : String(localized: "Fetching…"))
-                    .accessibilityLabel(store.gitSync?.pulling == true ? String(localized: "Pulling…") : String(localized: "Fetching…"))
+                    .help(busy)
+                    .accessibilityLabel(busy)
                     .accessibilityIdentifier("Branch sync progress")
             }
         }
@@ -1282,6 +1283,17 @@ struct MainWindow: View {
                 .help(store.rebaseDisabledReason
                       ?? String(localized: "Replays this branch's \(current?.ahead ?? 0) commit(s) on top of \(upstream); a conflict undoes the rebase and nothing changes"))
                 .accessibilityIdentifier("Rebase onto upstream")
+        }
+        if store.pushItemShown, let current {
+            // Sweep 2 a.9: Push whenever the branch is ahead — not only from the commit banner.
+            Button {
+                Task { await store.pushBranch() }
+            } label: {
+                Label(store.gitPushing ? String(localized: "Pushing…") : GitSyncText.pushLabel(current), systemImage: "arrow.up.circle")
+            }
+            .disabled(store.pushDisabledReason != nil)
+            .help(store.pushDisabledReason ?? GitSyncText.pushHelp(current))
+            .accessibilityIdentifier("Push")
         }
         if let error = sync.lastFetchError {
             Text(verbatim: EngineMessages.refusal(error: error))

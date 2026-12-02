@@ -2001,6 +2001,22 @@
         }
       }
     },
+    "A push is already running": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A push is already running"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미 push하는 중이에요"
+          }
+        }
+      }
+    },
     "A renamed or copied file cannot be reverted part by part — reject the whole file instead": {
       "localizations": {
         "en": {
@@ -4849,6 +4865,70 @@
         }
       }
     },
+    "Push %lld commit(s)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push %lld commit(s)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋 %lld개 push"
+          }
+        }
+      }
+    },
+    "Push to origin": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push to origin"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "origin에 push"
+          }
+        }
+      }
+    },
+    "Pushed %@ to origin": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pushed %@ to origin"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 브랜치를 origin에 push했어요"
+          }
+        }
+      }
+    },
+    "Pushed %lld commit(s) to %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pushed %lld commit(s) to %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@에 커밋 %1$lld개를 push했어요"
+          }
+        }
+      }
+    },
     "The %@ stopped on a conflict — it was undone and nothing changed": {
       "localizations": {
         "en": {
@@ -4861,6 +4941,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "충돌이 나서 %@하지 못했어요 — 되돌려서 아무것도 바뀌지 않았어요"
+          }
+        }
+      }
+    },
+    "The remote has new commits — pull first, then push": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The remote has new commits — pull first, then push"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원격에 새 커밋이 있어요 — 먼저 pull한 다음 push하세요"
           }
         }
       }
@@ -9347,6 +9443,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Claude Code 설정에서 hook이 꺼져 있어서(disableAllHooks 또는 allowManagedHooksOnly) ReviewGate가 터미널 채팅을 리뷰할 수 없어요"
+          }
+        }
+      }
+    },
+    "git push -u origin %@: publishes this branch to origin and tracks it": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "git push -u origin %@: publishes this branch to origin and tracks it"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "git push -u origin %@: 이 브랜치를 origin에 올리고 추적해요"
+          }
+        }
+      }
+    },
+    "git push: sends this branch's %lld commit(s) to %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "git push: sends this branch's %lld commit(s) to %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "git push: 이 브랜치의 커밋 %1$lld개를 %2$@에 올려요"
           }
         }
       }

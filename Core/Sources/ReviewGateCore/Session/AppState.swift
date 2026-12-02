@@ -148,6 +148,8 @@ public final class AppState {
     public private(set) var branchesInfo: BranchesInfo = ReviewState.empty.branches
     /// MARK: git-sync — §68: what the last Fetch / Pull the user asked for came to (the line under the branch chip).
     public internal(set) var gitSyncNotice: GitSyncNotice?
+    /// Sweep 2 a.9: a Push from the branch menu runs.
+    public internal(set) var gitPushing = false
     /// `state.workbenches`; `.empty` on engines without M10.
     public private(set) var workbenches: WorkbenchesInfo = .empty
     public private(set) var engineLockConflict: LockConflict?
