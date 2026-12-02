@@ -1,0 +1,40 @@
+# Throwaway (never merged): the real Windows in-app update end to end on windows-latest — a released installer, the app
+# busy (language server, terminal shell), its own [Install and Restart] against the real latest release.
+name: repro win update e2e
+on:
+  push:
+    branches: ["repro/win-update-e2e"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { old: "0.5.39", busy: "lsp,pty" }
+          - { old: "0.5.39", busy: "none" }
+          - { old: "0.5.36", busy: "lsp,pty" }
+          - { old: "0.5.34", busy: "lsp,pty" }
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: released installer and handle.exe
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "v${{ matrix.old }}" -R $env:GITHUB_REPOSITORY -p "ReviewGate-Setup-${{ matrix.old }}.exe" -D "$env:RUNNER_TEMP\setup"
+          Invoke-WebRequest https://download.sysinternals.com/files/Handle.zip -OutFile "$env:RUNNER_TEMP\handle.zip"
+          Expand-Archive "$env:RUNNER_TEMP\handle.zip" "$env:RUNNER_TEMP\handle"
+      - name: e2e
+        shell: pwsh
+        run: |
+          & .github/repro-e2e/e2e.ps1 -Old "$env:RUNNER_TEMP\setup\ReviewGate-Setup-${{ matrix.old }}.exe" -Out "$env:RUNNER_TEMP\out" -Handle "$env:RUNNER_TEMP\handle\handle64.exe" -Busy "${{ matrix.busy }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-${{ matrix.old }}-${{ matrix.busy == 'none' && 'idle' || 'busy' }}
+          path: ${{ runner.temp }}/out
