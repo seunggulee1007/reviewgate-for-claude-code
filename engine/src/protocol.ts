@@ -1769,7 +1769,7 @@ export type CommitState = {
   canCommit: boolean;
   /** Paths with state "accepted" in the current review (the default `commit.paths`). */
   acceptedPaths: string[];
-  /** `suggestCommitMessage()`: first line of the last user instruction + the accepted file list. */
+  /** `suggestCommitMessage()`: a subject naming the files, every instruction of the round ("Requested:"), the accepted file list. */
   suggestedMessage: string;
   /** `user.name` / `user.email`, read at open_project and again on every commit. */
   identity: CommitIdentity;

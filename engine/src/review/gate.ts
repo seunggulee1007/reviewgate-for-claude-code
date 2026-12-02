@@ -14,7 +14,7 @@ import type { ConcurrentClaude, HeadInfo, HeadMove, LocalSettingsChange, NestedC
 import { CommandRefused } from "../errors.js";
 import { makeNote, requestChangesMessage, unsentNotesContext, type DiffSide, type ReviewNote } from "./notes.js";
 import { REF_TURN_END, REF_TURN_START, turnRefs, type PersistedReview } from "./persist.js";
-import { addRoundNotes, completeRound, newRound, setVerdict, syncRound, type HistoryRound, type TurnInfo } from "./history.js";
+import { addRoundNotes, addRoundPrompt, completeRound, newRound, setVerdict, syncRound, type HistoryRound, type TurnInfo } from "./history.js";
 import type { ReviewHistoryEntry } from "../protocol.js";
 // MARK: wave2 engine-review
 import type { AcceptedBase, DiffSince, LastTurnChanges, RejectTarget, ReviewRequestInfo } from "../protocol.js";
@@ -443,6 +443,7 @@ export class ReviewGate {
       if (this.changedFiles.length === 0) return;
       this.round = newRound(this.turnInfo, start, end);
     }
+    addRoundPrompt(this.round, this.turnInfo, turn); // sweep 2 a.6: the commit message covers every turn
     syncRound(this.round, this.changedFiles, end, turn);
   }
 

@@ -7,7 +7,7 @@ Command `commit { message: string; paths?: string[] /* default: all files with s
 - After success: remove committed paths from `changedFiles` (they are no longer part of the review), re-snapshot `turnEndTree` so later diffs are correct, refresh branches/workbenches, set `state.commit.lastCommit = { sha, shortSha, message, branch, pushed, pushError: string|null, files: string[], at: ISO }`.
 - Reply event `committed { id?, sha, shortSha, pushed, branch }`.
 - State: `state.commit = { lastCommit: … | null; canCommit: boolean /* accepted files exist && gate not running */; acceptedPaths: string[]; identity: { name: string|null; email: string|null } /* read at open_project */ }`.
-- Default message helper in engine: `suggestCommitMessage(): string` = first line of the last user instruction (≤ 72 chars, strip "[Review gate]" prefixes) + blank line + `Files:\n- a\n- b` — exposed as `state.commit.suggestedMessage`.
+- Default message helper in engine: `suggestCommitMessage(): string` = a subject naming the files (≤ 72 chars), the round's instructions under `Requested:` and `Files:\n- a\n- b` (PROTOCOL.md M12, sweep 2 a.6) — exposed as `state.commit.suggestedMessage`.
 - Settings: `commitPushByDefault?: boolean` (default false), `commitTrailer?: string` (default "" — e.g. "Co-Authored-By: …" appended as a trailer line).
 
 ## Files outside the review (PROTOCOL §68.5)

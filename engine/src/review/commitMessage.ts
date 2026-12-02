@@ -9,17 +9,40 @@ const FALLBACK_SUBJECT = "Apply accepted changes";
 export type SubjectFile = { path: string; oldPath: string | null; status: string };
 
 /**
- * Default commit message (docs/M12-COMMIT.md): the first line of the last user instruction —
- * `[Review gate] …` prefix lines dropped, cut to ≤ 72 chars — then a blank line and the file list. With no instruction
- * (a review restored without one, a chat whose prompt the engine never saw) the review's files name it — "Update
- * cart.ts", "Add notes.md", "Update 3 files" (sweep 4.3: never the bare "Apply accepted changes" while files are there);
- * only a review with no file says "Apply accepted changes".
+ * Default commit message (docs/M12-COMMIT.md, sweep 2 a.6). The subject is a short line naming what the commit takes — the
+ * files (`files`, the accepted paths; none yet: the review's files, which the sheet accepts as it commits), as sweep 4.3
+ * named them: "Update cart.ts", "Add notes.md", "Update pricing.ts, cart.ts and README.md", "Update pricing.ts, cart.ts
+ * and 3 more files" (≤ 72 chars) — never the user's prompt verbatim; only a review with no file says "Apply accepted
+ * changes". The body says what was asked — the first line of every instruction of the review's turns (`instructions`:
+ * the round's prompts, or the last user text; `[Review gate] …` lines dropped, each ≤ 72 chars) under "Requested:" — then
+ * the file list under "Files:".
  */
-export function suggestCommitMessage(lastUserText: string | null, files: string[], reviewFiles: readonly SubjectFile[] = []): string {
-  const subject = subjectFrom(lastUserText)
-    ?? (reviewFiles.length > 0 ? suggestOthersMessage(reviewFiles.map((f) => ({ ...f, untracked: false }))) : FALLBACK_SUBJECT);
-  if (files.length === 0) return subject;
-  return `${subject}\n\nFiles:\n${files.map((f) => `- ${f}`).join("\n")}`;
+export function suggestCommitMessage(instructions: string | readonly string[] | null, files: string[], reviewFiles: readonly SubjectFile[] = []): string {
+  const pool: SubjectFile[] = files.length > 0
+    ? files.map((p) => reviewFiles.find((f) => f.path === p) ?? { path: p, oldPath: null, status: "M" })
+    : [...reviewFiles];
+  const subject = pool.length > 0 ? filesSubject(pool) : FALLBACK_SUBJECT;
+  const asked = [...new Set((typeof instructions === "string" ? [instructions] : instructions ?? []).map(subjectFrom).filter((l): l is string => l !== null))];
+  const blocks = [subject];
+  if (asked.length > 0) blocks.push(`Requested:\n${asked.map((l) => `- ${l}`).join("\n")}`);
+  if (files.length > 0) blocks.push(`Files:\n${files.map((f) => `- ${f}`).join("\n")}`);
+  return blocks.join("\n\n");
+}
+
+/** "Update a.ts", "Add a.md and b.md", "Update a.ts, b.ts and 2 more files", "Update 9 files" — always ≤ 72 chars. */
+function filesSubject(files: readonly SubjectFile[]): string {
+  if (files.length === 1) return suggestOthersMessage([{ ...files[0]!, untracked: false }]);
+  const verb = files.every((f) => f.status === "A") ? "Add" : files.every((f) => f.status === "D") ? "Delete" : "Update";
+  const names = [...new Set(files.map((f) => f.path.slice(f.path.lastIndexOf("/") + 1)))];
+  const fits = (s: string) => s.length <= COMMIT_SUBJECT_MAX;
+  const all = `${verb} ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  if (names.length === files.length && fits(all)) return all;
+  for (let k = Math.min(names.length - 1, 4); k >= 1; k--) {
+    const more = files.length - k;
+    const s = `${verb} ${names.slice(0, k).join(", ")} and ${more} more ${more === 1 ? "file" : "files"}`;
+    if (fits(s)) return s;
+  }
+  return `${verb} ${files.length} files`;
 }
 
 /**

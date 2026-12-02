@@ -39,6 +39,7 @@ import type { StorageState } from "./protocol.js"; // MARK: wave4b w4b-bigturn
 import type { AutoModelChoice } from "./protocol.js"; // MARK: wave5 w5-model
 import type { FetchBlocker, GitOperation, PullBlocker, RemoteSyncState } from "./protocol.js"; // MARK: git-sync (§68)
 import { suggestCommitMessage } from "./review/commitMessage.js";
+import { roundPrompts } from "./review/history.js";
 import type { ReviewGate } from "./review/gate.js";
 import type { ChangedFile } from "./git/checkpoint.js";
 import type { AcceptedBase, ReviewSummary } from "./protocol.js"; // §66
@@ -314,8 +315,9 @@ export function commitState(s: EngineSlices): CommitState {
     otherChanges: otherChangeCount(s), // MARK: git-sync (§68.5)
     canCommit: canCommit(s),
     acceptedPaths: paths,
-    // Sweep 4.3: no instruction → the files the commit would take (accepted, and the pending ones the sheet accepts).
-    suggestedMessage: suggestCommitMessage(s.commit.lastUserText, paths,
+    // Sweep 2 a.6: the subject names the files the commit would take (accepted, and the pending ones the sheet accepts);
+    // the body lists what every turn of the review asked (the last user text for a round saved without its prompts).
+    suggestedMessage: suggestCommitMessage(roundPrompts(s.gate.round).length > 0 ? roundPrompts(s.gate.round) : s.commit.lastUserText, paths,
       s.gate.changedFiles.filter((f) => f.state !== "rejected" && f.ignored !== true && f.tooLarge !== true)),
     identity: { ...s.commit.identity },
   };

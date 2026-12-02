@@ -579,11 +579,15 @@ what happened (`lastCommit`).
   `nothing_to_push` only when the upstream already has HEAD (an older engine refused `nothing_to_push` without a
   `lastCommit`). A `push_behind` on `lastCommit` is cleared (`pushError: null`, still `pushed: false`) by the next
   successful `git_pull` of that branch — its "pull first" is done (sweep 2 d.3).
-- `suggestedMessage` = the first non-empty line of the last `send` text that does not start with `[Review gate]`
-  (cut to 72 chars with `…`; without one, the files the commit would take name it — the review's files that are not
-  rejected, as `commit_others` names its own: "Update cart.ts", "Add notes.md", "Update 3 files" (sweep 4.3); `Apply
-  accepted changes` only with no file in the review) + `\n\nFiles:\n- a\n- b` over `acceptedPaths`
-  (subject only when nothing is accepted). The trailer is not part of it.
+- `suggestedMessage` (sweep 2 a.6 — before, the subject was the last prompt verbatim, so a review over two turns was
+  named after the second only): a short subject naming the files the commit would take — `acceptedPaths`, else the
+  review's files that are not rejected (the sheet accepts them as it commits) — as `commit_others` names its own: one by
+  what happened to it ("Update cart.ts", "Add notes.md"), more by name while they fit in 72 chars ("Update pricing.ts,
+  cart.ts and README.md", "Add a.md and b.md", "Update pricing.ts, cart.ts and 3 more files", else "Update 9 files");
+  `Apply accepted changes` only with no file in the review. Then `\n\nRequested:\n- …` — the first line of every turn's
+  instruction of the review round, in order, once each (`HistoryRound.prompts`; `[Review gate]` lines dropped, a change
+  request or a slash command adds none, each ≤ 72 chars with `…`; a round saved before: the last `send` text) — and
+  `\n\nFiles:\n- a\n- b` over `acceptedPaths` (none while nothing is accepted). The trailer is not part of it.
 - `close_project` / `open_project` reset `state.commit` (`identity` is read again for the new project).
 
 ## 8. Persistence, restart & resume (audit 2026-09-14 §1.1–1.4, 3.1)
