@@ -4,9 +4,9 @@
  * The terminal takes the window and the review panel (the diff pane) opens on its left, next to the file list, while
  * there is something to review. The terminal never goes below 80 columns: where 80 columns and the panel's floor fit
  * side by side the panel is a pane beside it (the divider moves between the two, the terminal's share remembered); in a
- * narrower area the panel is a drawer over the terminal's left side — 45 % of the area, at least the floor, a strip of
- * the terminal left visible — and the terminal keeps its whole width (no resize, no reflow of the TUI) while the drawer
- * opens and closes.
+ * narrower area the panel is a drawer from the terminal's left side — 45 % of the area, at least the floor — and the
+ * terminal moves right of it and reflows to the columns left (one resize as it opens, one as it closes; sweep 2 m.1, as
+ * the Mac's `PaneSplit.terminalDrawerInset`), unless less than 120 px of it would be left: then the drawer lies over it.
  */
 
 /** The TUI's floor. */
@@ -64,6 +64,17 @@ export function terminalShareOf(reviewWidth: number, total: number): number {
 export function reviewDrawerWidth(total: number, reviewFloor = REVIEW_FLOOR, share = DRAWER_SHARE, terminalStrip = DRAWER_TERMINAL_STRIP): number {
   const want = Math.max(reviewFloor, Math.round(total * share));
   return Math.max(Math.min(want, total - terminalStrip), Math.min(reviewFloor, Math.max(total, 0)));
+}
+
+/**
+ * §57.5 (sweep 2 m.1, the Mac's `PaneSplit.terminalDrawerInset`): how far the terminal moves right for the open drawer —
+ * its width, so the TUI reflows beside it and none of Claude's lines is cut under it; 0 side by side, closed, or where less
+ * than `minTerminal` px of terminal would be left (a tiny window: the drawer lies over it).
+ */
+export function terminalDrawerInset(total: number, layout: TerminalReviewLayout, open: boolean, reviewFloor = REVIEW_FLOOR, minTerminal = DRAWER_TERMINAL_STRIP): number {
+  if (layout !== "drawer" || !open || total <= 0) return 0;
+  const drawer = reviewDrawerWidth(total, reviewFloor);
+  return total - drawer >= minTerminal ? drawer : 0;
 }
 
 /**

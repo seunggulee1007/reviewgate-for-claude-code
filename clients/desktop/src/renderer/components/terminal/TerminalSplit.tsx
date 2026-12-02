@@ -2,8 +2,10 @@
  * §57.5 / §57.17 (plan §4.3): a terminal chat's window — terminal-first. The terminal takes the width and the review
  * panel (the diff pane) opens on its left, next to the file list, while something is pending. Where 80 columns of
  * terminal and the panel's 360 px floor fit side by side the panel is a pane beside it (the divider remembers the
- * terminal's share); in a narrower window it is a drawer over the terminal's left side, under the chat tabs, and the
- * terminal keeps its whole width — no resize, no reflow of the TUI — while it opens and closes. Rules: terminalLayout.ts.
+ * terminal's share); in a narrower window it is a drawer from the terminal's left side, under the chat tabs, and the
+ * terminal (with the rows over it) moves right of it and reflows — one resize as it opens, one as it closes (sweep 2
+ * m.1); in a tiny window, where less than 120 px of terminal would be left, the drawer lies over it. Rules:
+ * terminalLayout.ts.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { ReviewState } from "@reviewgate/engine";
@@ -12,7 +14,7 @@ import { reviewPanelCollapsed } from "../../friction";
 import { t } from "../../i18n";
 import { isComposing, isEnter } from "../../ime";
 import { useStore } from "../../store";
-import { measureCellWidth, reviewDrawerWidth, reviewHidesSidebar, reviewPanelWidth, reviewWidthForShare, terminalMinWidth, terminalReviewLayout, terminalShareOf, REVIEW_FLOOR, type TerminalReviewLayout } from "../../terminalLayout";
+import { measureCellWidth, reviewDrawerWidth, terminalDrawerInset, reviewHidesSidebar, reviewPanelWidth, reviewWidthForShare, terminalMinWidth, terminalReviewLayout, terminalShareOf, REVIEW_FLOOR, type TerminalReviewLayout } from "../../terminalLayout";
 import { focusLiveTerminal, liveTerminalChatId } from "../../terminal/terminalChat";
 import { clampFontSize, TERMINAL_FONT_FAMILY } from "../../terminal/termHostOptions";
 import ChatPane from "../chat/ChatPane";
@@ -24,6 +26,7 @@ import { HistoryDiffPane } from "../history/HistoryDiffPane";
 import { PointerMenu } from "../agents/AgentBits";
 import { ProjectFilePane } from "../../nav/ProjectFilePane"; // §62
 import { useNav } from "../../nav/navStore";
+import { TerminalReviewFiles } from "./TerminalReviewFiles"; // sweep 2 m.2 / m.4
 import "./terminal.css";
 
 /** The edge tab's width (styles.css `.diff-edge-tab`). */
@@ -72,6 +75,7 @@ export function TerminalSplit() {
   const layout = terminalReviewLayout(area, minTerminal);
   const fileOpen = useNav((s) => s.file !== null); // §62
   const open = !collapsed || historyOpen || liveOpen || fileOpen;
+  const inset = terminalDrawerInset(area, layout, open); // sweep 2 m.1
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const dragged = useRef<number | null>(null);
   const reviewWidth = dragWidth ?? reviewWidthForShare(share, area, minTerminal);
@@ -186,11 +190,18 @@ export function TerminalSplit() {
   };
 
   return (
-    <div className="terminal-split" ref={ref} data-layout={layout} data-testid="Terminal split">
+    <div
+      className={`terminal-split${inset > 0 ? " drawer-inset" : ""}`}
+      ref={ref}
+      data-layout={layout}
+      style={inset > 0 ? ({ "--drawer-inset": `${inset}px` } as React.CSSProperties) : undefined}
+      data-testid="Terminal split"
+    >
       <ReviewEdgeTab open={open} layout={layout} onToggle={toggle} hidesSidebar={hidesSidebar} onHidesSidebar={setHides} />
       {open && layout === "side" && (
         <>
           <div className="review-side" style={{ flex: `0 0 ${Math.round(reviewWidth)}px`, minWidth: Math.min(REVIEW_FLOOR, area) }} role="region" aria-label={t("Review panel")} data-testid="Review panel">
+            {!sidebarVisible && <TerminalReviewFiles /> /* sweep 2 m.2: only while the file list steps aside */}
             <ReviewPane />
           </div>
           <Divider
@@ -228,6 +239,7 @@ export function TerminalSplit() {
           }}
           data-testid="Review drawer"
         >
+          {!sidebarVisible && <TerminalReviewFiles /> /* sweep 2 m.2: only while the file list steps aside */}
           <ReviewPane />
         </div>
       )}

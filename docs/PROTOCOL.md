@@ -10037,6 +10037,21 @@ type ClientCapabilities = {
   `diffToggleSeq`) takes the keyboard: ↑ / ↓ scroll its diff, Ctrl+Enter clicks its Accept (the same reasons keep it off),
   Esc closes it. One that opens by itself for a review leaves the keyboard in the terminal; closing the drawer that held it
   gives it back to the terminal. The Windows diff header keeps its two rows in the drawer (it has no "⋯" menu yet).
+- **The terminal beside the drawer** (as the Mac §57.5, sweep 2 m.1 — `terminalLayout.ts` `terminalDrawerInset`): while
+  the drawer is open the terminal and the rows over it (status strip, cards) move right of it (`margin-left` by the
+  drawer's width; the chat tabs keep the whole width) and the TUI reflows to the columns left — xterm's fit runs once as
+  the drawer opens and once as it closes (one PTY resize each, no animation). Where less than 120 px of terminal would be
+  left (a tiny window) the drawer lies over the terminal as before.
+- **The files in the drawer** (as the Mac §57.5 `TerminalReviewFiles`, sweep 2 m.2 — `TerminalReviewFiles.tsx`): only
+  while the file list is stepped aside (the drawer, or side by side once the sidebar made room) the review panel starts
+  with the review's files in a compact list, in the Changes list's order: the state mark (orange dot pending, ✓, ↶, !),
+  the status letter, the folder dimmed and the name bold, +n −m; the file on screen is marked, a click shows its diff
+  (closing a project file or a past round shown there). Its header says "변경 4개 · 대기 3개" / "4 changed · 3 pending"
+  ("변경 4개 · 모두 결정했어요" once nothing waits), folds the list (per user, `localStorage` `rg.terminalReviewFilesFolded`),
+  and carries ‹ / › to the previous / next file still waiting, wrapping (Ctrl+[ / Ctrl+]) — off with "리뷰를 기다리는 다른
+  파일이 없어요" when no other file waits. Once nothing waits (sweep 2 m.4) "커밋 (N)…" / "커밋…" takes their place — the
+  Changes list's Commit…, stepped aside with it: the same dialog, the same tooltip, off with the same reason
+  (`commitEntry.ts`). Four rows and a half show before it scrolls (the current row kept in view).
 - **The strip's hint** (as the Mac §57.5, `terminalStrip.ts` `showsReviewedHint`): "…변경은 왼쪽에 나와요" only in the first
   three terminal chats that reach it, or until its × (per user, `localStorage` `rg.terminalReviewedHintCount` /
   `rg.terminalReviewedHintDismissed`); then the terminal icon alone, the words in its tooltip.
