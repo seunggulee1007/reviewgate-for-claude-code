@@ -572,7 +572,9 @@ what happened (`lastCommit`).
   `git diff HEAD`. One leaves that set when it is committed (by the app or outside it), when its worktree content is no
   longer what was accepted (an edit by hand, a revert — it is an other change then), or when a later turn changes it (it
   is in the review again, and its state there decides). Checked at every branches refresh and before `commit` /
-  `commit_others`. Engine memory only: after a restart they are other changes again.
+  `commit_others`, one check at a time (a check that read the disk before a hand edit never finishes after a later one);
+  the `state` emitted with `commit_others` already holds what its check found. Engine memory only: after a restart they are other
+  changes again.
 - `state.commit.lastCommit = {sha, shortSha (7), message (as committed), branch, pushed, pushError, files, at}`; the reply is
   `committed{sha, shortSha, pushed, branch}`.
 - Push (`commit{push:true}` or `push{}`): `git push`, or `git push -u origin <branch>` when the branch has no upstream.

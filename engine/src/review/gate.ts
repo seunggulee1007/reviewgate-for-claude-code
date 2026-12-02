@@ -2477,11 +2477,22 @@ export class ReviewGate {
     return this.carriedAcceptedPaths.map((path) => ({ path, oldPath: this.carriedAccepted.get(path)?.oldPath ?? null, status: this.carriedAccepted.get(path)?.status ?? "M" }));
   }
 
+  /** The `checkCarried` run last started: the next one waits for it. */
+  private carriedCheck: Promise<unknown> = Promise.resolve();
+
   /**
    * Keeps the `carriedAccepted` files whose worktree content is still the accepted one and not HEAD's; the others (committed
-   * outside the app, edited by hand, reverted) leave. True when the committable set changed.
+   * outside the app, edited by hand, reverted) leave. True when the committable set changed. One at a time: callers on
+   * different lanes (a branches refresh, `commit_others`) would otherwise interleave, and a check that read the disk before
+   * a hand edit could finish last and put the edited file back into the committable set.
    */
-  async checkCarried(): Promise<boolean> {
+  checkCarried(): Promise<boolean> {
+    const run = this.carriedCheck.then(() => this.checkCarriedNow());
+    this.carriedCheck = run.catch(() => undefined);
+    return run;
+  }
+
+  private async checkCarriedNow(): Promise<boolean> {
     const cp = this.checkpoint;
     const valid: string[] = [];
     if (cp) {

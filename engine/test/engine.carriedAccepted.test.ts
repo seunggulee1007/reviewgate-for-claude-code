@@ -96,13 +96,22 @@ describe("accepted files of an ended round (sweep2 b.7)", () => {
     write(repo, "src/cart.ts", "export const cart = 99; // by hand\n");
     sh(repo, "add", "test/cart.test.ts");
     sh(repo, "commit", "-qm", "test by hand");
-    await h.engine.request({ type: "git_fetch" }).catch(() => undefined); // any refresh re-checks (here: no remote)
-    await h.engine.request({ type: "commit_others" });
+    await h.engine.request({ type: "commit_others" }); // re-checks the set and puts what it found into the state
     const s = h.engine.state;
     expect(s.commit.acceptedPaths).toEqual([]);
     await expect(h.engine.request({ type: "commit", message: "x", paths: ["src/cart.ts"] })).rejects.toThrow("nothing_to_commit");
     const others = await h.engine.request({ type: "commit_others" });
     expect(others.type === "commit_others" && others.files.map((f) => f.path)).toEqual(["src/cart.ts"]);
+  });
+
+  it("a commit_others that finds a hand edit says so in the state at once — no refresh needed", async () => {
+    const { h, repo } = await setup();
+    await acceptAllAndContinue(h, repo);
+    await h.engine.request({ type: "branches" }); // every refresh after the turn is over: nothing else touches the state
+    expect(h.engine.state.commit.acceptedPaths).toEqual(["src/cart.ts", "test/cart.test.ts"]);
+    write(repo, "src/cart.ts", "export const cart = 99; // by hand\n");
+    await h.engine.request({ type: "commit_others" });
+    expect(h.engine.state.commit.acceptedPaths).toEqual(["test/cart.test.ts"]);
   });
 
   it("finish_review keeps the accepted files committable", async () => {
