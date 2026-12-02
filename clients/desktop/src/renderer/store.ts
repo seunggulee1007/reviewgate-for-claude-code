@@ -1738,6 +1738,22 @@ export const useStore = create<Store>((set, get, api) => {
         if (get().state.session.shell != null) get().fire({ type: "shell_cancel" }); // §67.2: no turn, but a `!` command runs: Stop stops it
         return;
       }
+      // Sweep2 c.3: a message sent into the turn that Claude has not read yet comes back into the message box with the stop
+      // (§56.2 `takeBack`, as Esc) instead of staying in the chat as sent; the queue stays as it is.
+      const waiting = (get().state.session.steering ?? []).filter((m) => !get().steerTakingBack.includes(m.id));
+      if (waiting.length > 0) {
+        get().armInterruptWatch();
+        void engineRequest({ type: "interrupt", takeBack: true })
+          .then((r) => {
+            if (r.type !== "interrupted") return;
+            appendLog(`[info] Stop: ${r.takenBack.length} of ${waiting.length} waiting in the turn given back`);
+            giveBack(r.takenBack, []);
+            const why = readNotice(r.read.length);
+            if (why) showToast(why);
+          })
+          .catch((e: unknown) => appendLog(`[warn] interrupt (take back): ${refusalOf(e).error}`));
+        return;
+      }
       get().fire({ type: "interrupt" });
       get().armInterruptWatch(); // MARK: wave4 w4-safety — robustness-07: "Force restart" when the stop does not stop
     },
