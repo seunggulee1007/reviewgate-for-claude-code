@@ -9486,6 +9486,15 @@ chat's id);
     keyboard (Esc there stays the TUI's); a click in it gives it the keyboard. Closing the drawer that holds the keyboard (Esc,
     ⌘⇧D, the last file accepted) gives it back to the terminal, and so does the window widening into side by side under it.
     VoiceOver: "터미널 위 리뷰 패널", with the hint "↑ / ↓로 변경을 오가고, ⌘↩로 파일을 수락하고, Esc나 ⌘⇧D로 닫아요".
+  - *The files in the panel* (`TerminalReviewFiles`, sweep 2 m.2). While the file list is stepped aside (the drawer, or
+    side by side once the sidebar made room) the panel starts with the review's files in a compact list, in the sidebar's
+    order: each row the state mark (orange dot pending, ✓ accepted, ↶ rejected), the status letter, the folder dimmed and
+    the name bold (cut in the middle), +n −m; the file on screen is marked, a click shows its diff. Its header line says
+    "파일 4개 · 대기 3개" ("파일 4개 · 모두 결정했어요" once nothing waits) and folds the list away (remembered,
+    `terminalReviewFilesFolded`); ‹ / › go to the previous / next file still waiting, wrapping (Review › Previous / Next
+    Pending File, ⌘[ / ⌘]) — off with "리뷰를 기다리는 다른 파일이 없어요" when no other file waits. Four rows show, half a
+    fifth when there are more (the list scrolls, the current row kept in view). With the file list beside the panel there
+    is no second list.
   - *The header in the panel.* Under 480 pt (the drawer, a narrow side-by-side panel; a laptop window's diff pane beside a
     chat too) the diff header is one line: the file's status and path (cut in the middle), +n −m, "⋯", Reject — with its
     word from 380 pt (a 440 pt drawer: "↶ 거절" beside "✓ 수락", sweep 3.5), an icon below that (its word in the tooltip

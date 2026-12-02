@@ -542,7 +542,7 @@ struct MainWindow: View {
                                                                  reviewFloor: Self.reviewFloorWidth))
                           }) {
                     if !overlay {
-                        reviewPane
+                        terminalReviewPanel
                             .accessibilityElement(children: .contain)
                             .accessibilityLabel(Text("Review panel"))
                             #if DEBUG
@@ -567,6 +567,18 @@ struct MainWindow: View {
         .onChange(of: diffCollapsed, initial: true) { _, collapsed in model.reviewPanelOpen = !collapsed }
     }
 
+    /// §57.5 (sweep 2 m.2): a terminal chat's review panel — the review's files in a compact list on top while the file
+    /// list is stepped aside (`TerminalReviewFiles`: what waits and what is next stay in sight), then the pane.
+    private var terminalReviewPanel: some View {
+        VStack(spacing: 0) {
+            if columnVisibility == .detailOnly, !store.changedFiles.isEmpty, tab != .history, store.historySelection == nil {
+                TerminalReviewFiles()
+                Divider()
+            }
+            reviewPane
+        }
+    }
+
     /// §57.5: side by side or a drawer, for the area's width now.
     private var terminalLayout: TerminalReviewLayout {
         PaneSplit.terminalReviewLayout(total: Double(terminalAreaWidth), minTerminal: Double(TerminalHost.width(columns: Self.terminalColumns)),
@@ -578,7 +590,7 @@ struct MainWindow: View {
     /// ⌘⇧D) it takes the keyboard — ↑ / ↓ the next / previous change, ⌘↩ accept, Esc closes it and the terminal has the
     /// keyboard again; opened by itself for a new review it leaves the keyboard in the terminal (Esc there stays the TUI's).
     private var reviewDrawer: some View {
-        reviewPane
+        terminalReviewPanel
             .frame(width: CGFloat(PaneSplit.reviewDrawerWidth(total: Double(terminalAreaWidth), reviewFloor: Self.reviewFloorWidth)))
             .frame(maxHeight: .infinity)
             .background(Color(nsColor: .windowBackgroundColor))

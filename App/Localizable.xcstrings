@@ -1055,6 +1055,38 @@
         }
       }
     },
+    "%lld files · %lld pending": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld files · %lld pending"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일 %1$lld개 · 대기 %2$lld개"
+          }
+        }
+      }
+    },
+    "%lld files · all decided": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld files · all decided"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일 %lld개 · 모두 결정했어요"
+          }
+        }
+      }
+    },
     "%lld filtered by pattern": {
       "localizations": {
         "en": {
@@ -6321,6 +6353,22 @@
         }
       }
     },
+    "Files in this review": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files in this review"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 리뷰의 파일"
+          }
+        }
+      }
+    },
     "Find References (⇧F12) on a name lists every line that uses it here — F4 / ⇧F4 step through them, ↩ opens one.": {
       "localizations": {
         "en": {
@@ -6493,6 +6541,150 @@
           "stringUnit": {
             "state": "translated",
             "value": "직접 고치기 전까지는 위에 적은 내용을 따라가요. 이미 있는 이름이면 -2, -3이 붙어요"
+          }
+        }
+      }
+    },
+    "Hide the file list — the diff takes its room": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide the file list — the diff takes its room"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일 목록 숨기기 — 그 자리를 diff가 써요"
+          }
+        }
+      }
+    },
+    "Hides the file list": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hides the file list"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일 목록을 숨겨요"
+          }
+        }
+      }
+    },
+    "Next file waiting for review (⌘])": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next file waiting for review (⌘])"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "리뷰를 기다리는 다음 파일 (⌘])"
+          }
+        }
+      }
+    },
+    "Next pending file": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next pending file"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음 대기 파일"
+          }
+        }
+      }
+    },
+    "No other file is waiting for review": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No other file is waiting for review"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "리뷰를 기다리는 다른 파일이 없어요"
+          }
+        }
+      }
+    },
+    "Previous file waiting for review (⌘[)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous file waiting for review (⌘[)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "리뷰를 기다리는 이전 파일 (⌘[)"
+          }
+        }
+      }
+    },
+    "Previous pending file": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous pending file"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이전 대기 파일"
+          }
+        }
+      }
+    },
+    "Show the files of this review": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the files of this review"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 리뷰의 파일 목록 보기"
+          }
+        }
+      }
+    },
+    "Shows the files of this review": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows the files of this review"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 리뷰의 파일 목록을 보여 줘요"
           }
         }
       }
