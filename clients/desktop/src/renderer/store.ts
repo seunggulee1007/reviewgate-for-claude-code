@@ -62,7 +62,7 @@ import type { PermissionRulesEvent } from "@reviewgate/engine";
 import type { AutoModelChoice } from "@reviewgate/engine"; // MARK: wave5 w5-model (§43.4)
 import { canAllowBeyondOnce, canRemember, hasPermissionRow, isPermissionPending, markPermissionRow, pendingPermissionsOf, requestsWithoutRow, sessionWithoutRequest, sessionWithRequest } from "./permissionQueue";
 import { importPatch, type ImportTarget } from "./terminalRules";
-import { editQueued, EMPTY_QUEUE, enqueue, moveQueued, nextToSend, pauseReasonForTurnEnd, queuedSendNow, removeQueued, sendExtras, type QueuedExtras, type QueueState } from "./sendQueue";
+import { editQueued, EMPTY_QUEUE, enqueue, moveQueued, nextToSend, queueAtTurnEnd, queuedSendNow, removeQueued, sendExtras, type QueuedExtras, type QueueState } from "./sendQueue";
 import { steerPossible } from "./sendNow";
 // MARK: wave1 desktop-session
 import { appendErrorRow, clearsOnReady, errorTone, factsOf, queueRetryDelayMs, queueStopOf, requeuesSend, type ErrorFacts, type QueueStop } from "./sessionErrors";
@@ -1362,11 +1362,12 @@ export const useStore = create<Store>((set, get, api) => {
           {
             // A pause already set (an error of this turn, §50.1) keeps its reason and its own resume time. After the user's
             // Stop the queue waits with "멈춤 — 다음 메시지 대기 중" and [보내기]; a turn the queue went on after resets the API backoff.
+            // Sweep2 c.2: the Stop pause ends once a later turn (the user's next message) ended normally — the queue goes on.
             const q = get().queue;
-            const why = pauseReasonForTurnEnd(ev.stopReason, q.skipInterruptPause);
-            const stops = q.paused === null && q.items.length > 0 && why !== null;
-            const paused = stops ? (why === "interrupted" ? t("Stopped — the next message waits") : t("The turn ended with an error")) : q.paused;
-            setQueue({ awaitingTurn: false, skipInterruptPause: false, paused, ...(stops ? { afterStop: why === "interrupted", resumeAt: null } : {}), ...(paused === null ? { retries: 0 } : {}) });
+            const { stops, resumes } = queueAtTurnEnd(q, ev.stopReason);
+            const paused = stops ? (stops === "interrupted" ? t("Stopped — the next message waits") : t("The turn ended with an error")) : resumes ? null : q.paused;
+            setQueue({ awaitingTurn: false, skipInterruptPause: false, paused, ...(stops ? { afterStop: stops === "interrupted", resumeAt: null } : {}), ...(resumes ? { afterStop: false, resumeAt: null } : {}), ...(paused === null ? { retries: 0 } : {}) });
+            if (resumes) appendLog("[info] queue: the turn after Stop ended — the queued messages go on");
           }
           break;
         }
