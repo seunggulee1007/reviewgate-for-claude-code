@@ -6123,7 +6123,11 @@ export class ReviewEngine {
   /** MARK: git-sync — §68.5 `commit_others`: the changed files outside the review (≤ `MAX_OTHER_CHANGES`). Reads only. */
   private async commitOthers(ticked?: unknown[]): Promise<CommitOthersEvent> {
     const cp = this.requireProject();
-    await this.gate.checkCarried(); // sweep2 b.7: accepted files of an ended round are no "other changes"
+    // sweep2 b.7: accepted files of an ended round are no "other changes". One found changed (an edit by hand) leaves
+    // `commit.acceptedPaths` in the state now — also when a branches refresh still under way found it first (the checks
+    // run one at a time, so that one's `changed` is not ours) and would emit it only at its end.
+    await this.gate.checkCarried();
+    this.touch();
     const files = await otherChanges(cp.root, [...this.gate.changedFiles, ...this.gate.carriedEntries()], this.settings.ignorePatterns);
     // `paths` (the ticked files): the message names those; none of them listed (or none given): every listed file.
     const named = Array.isArray(ticked) ? files.filter((f) => ticked.includes(f.path)) : [];
