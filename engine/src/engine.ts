@@ -6418,7 +6418,14 @@ export class ReviewEngine {
     this.syncFlags = { ...this.syncFlags, pulling: true };
     this.touch();
     try {
-      return await this.pullFrom(cp, branch, up, rebase ? "rebase" : merge ? "merge" : "fast_forward", running);
+      const pulled = await this.pullFrom(cp, branch, up, rebase ? "rebase" : merge ? "merge" : "fast_forward", running);
+      // Sweep 2 d.3: "pull first" is done — the last commit's `push_behind` no longer says why it is not pushed.
+      const last = this.commitSlice.lastCommit;
+      if (last?.pushError?.startsWith("push_behind:") && last.branch === branch) {
+        this.commitSlice.lastCommit = { ...last, pushError: null };
+        this.touch();
+      }
+      return pulled;
     } finally {
       this.syncFlags = { ...this.syncFlags, pulling: false };
       await this.refreshBranches();

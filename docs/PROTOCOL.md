@@ -577,7 +577,8 @@ what happened (`lastCommit`).
   `lastCommit` on this branch (a restart, a commit made in a terminal — sweep 2 a.9: the branch menu's Push) it pushes
   whatever the branch is ahead by and replies HEAD's `committed {pushed: true}`, `lastCommit` untouched —
   `nothing_to_push` only when the upstream already has HEAD (an older engine refused `nothing_to_push` without a
-  `lastCommit`).
+  `lastCommit`). A `push_behind` on `lastCommit` is cleared (`pushError: null`, still `pushed: false`) by the next
+  successful `git_pull` of that branch — its "pull first" is done (sweep 2 d.3).
 - `suggestedMessage` = the first non-empty line of the last `send` text that does not start with `[Review gate]`
   (cut to 72 chars with `…`; without one, the files the commit would take name it — the review's files that are not
   rejected, as `commit_others` names its own: "Update cart.ts", "Add notes.md", "Update 3 files" (sweep 4.3); `Apply

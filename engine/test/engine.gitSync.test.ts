@@ -311,6 +311,13 @@ describe("§68.2 git_pull", () => {
     expect((err as Error).message).toMatch(/^push_behind:! \[rejected\] +main -> main \(fetch first\)$/);
     expect(h.engine.state.commit.lastCommit).toMatchObject({ pushed: false, pushError: (err as Error).message });
     expect(current(h)).toMatchObject({ ahead: 1, behind: 1 }); // fetched after the rejection
+
+    // d.3: pulling is what it asked for — the reason goes; the commit is still not pushed, and now it can be.
+    await h.engine.request({ type: "git_pull", merge: true });
+    expect(h.engine.state.commit.lastCommit).toMatchObject({ pushed: false, pushError: null });
+    await h.engine.request({ type: "push" });
+    expect(h.engine.state.commit.lastCommit).toMatchObject({ pushed: true, pushError: null });
+    expect(current(h)).toMatchObject({ ahead: 0, behind: 0 });
   });
 
   it("sweep 2 a.9: push works with no lastCommit — commits made in a terminal go up; level is nothing_to_push", async () => {
