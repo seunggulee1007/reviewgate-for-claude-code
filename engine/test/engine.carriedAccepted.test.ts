@@ -64,7 +64,7 @@ describe("accepted files of an ended round (sweep2 b.7)", () => {
     expect(s.changedFiles).toEqual([]); // the new turn changed nothing: the round is over
     expect(s.commit.acceptedPaths).toEqual(["src/cart.ts", "test/cart.test.ts"]);
     expect(s.commit.canCommit).toBe(true);
-    expect(s.commit.otherChanges.tracked).toBe(0); // (`untracked` counts git's one entry for the new folder test/, as for a review file)
+    expect(s.commit.otherChanges?.tracked).toBe(0); // (`untracked` counts git's one entry for the new folder test/, as for a review file)
     const others = await h.engine.request({ type: "commit_others" });
     expect(others.type === "commit_others" && others.files).toEqual([]);
 
