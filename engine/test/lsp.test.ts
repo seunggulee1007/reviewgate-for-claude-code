@@ -5,6 +5,7 @@ import { gitFiles } from "../src/files/symbolIndex.js";
 import { chooseTsServer, findBundle, usableTypeScript, type LspBundle } from "../src/lsp/locate.js";
 import { kindOf, LspService, type LspServiceOptions } from "../src/lsp/service.js";
 import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
+import { WAIT_MS } from "./helpers/wait.js";
 
 /** docs/PROTOCOL.md §73: the language server for JS / TS / Vue (real tsserver from the dev workspace, fixtures in temp dirs). */
 
@@ -24,8 +25,15 @@ function project(files: Record<string, string>): string {
   return dir;
 }
 
+/**
+ * The tests that check answers give a request as long as a failing test may take: the 3 s budget includes the start
+ * (tsserver + the Vue plugin + the project's load), which a loaded machine overran — `starting`, not an answer. The
+ * budget itself is the test that passes its own `definitionMs`.
+ */
+const ANSWER_TIMING = { definitionMs: WAIT_MS, referencesMs: WAIT_MS };
+
 function service(root: string, extra: Partial<LspServiceOptions> = {}): LspService {
-  const s = new LspService({ root, bundle: () => bundle, listFiles: () => gitFiles(root), onChange: () => undefined, ...extra });
+  const s = new LspService({ root, bundle: () => bundle, listFiles: () => gitFiles(root), onChange: () => undefined, ...extra, timing: { ...ANSWER_TIMING, ...extra.timing } });
   services.push(s);
   return s;
 }
@@ -268,7 +276,7 @@ describe("§73.1 which TypeScript", () => {
   });
 });
 
-async function until(pred: () => boolean | Promise<boolean>, ms = 20_000): Promise<void> {
+async function until(pred: () => boolean | Promise<boolean>, ms = WAIT_MS): Promise<void> {
   const end = Date.now() + ms;
   while (!(await pred())) {
     if (Date.now() > end) throw new Error("timed out waiting");
