@@ -97,7 +97,7 @@ describe("ReviewEngine commit / push (docs/M12-COMMIT.md)", () => {
     await expect(h.engine.request({ type: "commit", message: "   " })).rejects.toThrow("empty_message");
     await expect(h.engine.request({ type: "commit", message: "x", paths: [] })).rejects.toThrow("nothing_to_commit");
     await expect(h.engine.request({ type: "commit", message: "x", paths: ["a.txt", "README.md"] })).rejects.toThrow("nothing_to_commit");
-    await expect(h.engine.request({ type: "push" })).rejects.toThrow("nothing_to_push");
+    await expect(h.engine.request({ type: "push" })).rejects.toThrow("no_remote"); // sweep 2 a.9: no lastCommit no longer stops a push
     expect(sh(repo, "log", "--oneline").trim().split("\n")).toHaveLength(1);
 
     // The user edits the pending file after the turn: the re-snapshotted B must pick that up.

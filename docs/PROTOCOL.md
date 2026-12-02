@@ -572,8 +572,12 @@ what happened (`lastCommit`).
   git's telling line — its `! [rejected]` / `! [remote rejected]` line, else its `error:` / `fatal:` line, else the first
   that is not the "To <url>" git starts with (≤ 300 chars; an older engine sent the first stderr line);
   the commit stays and `lastCommit.pushed = false`, `lastCommit.pushError = <code>` — so a `commit{push:true}` whose push
-  fails answers `result{ok:false}` although the commit was made (`state.commit.lastCommit` tells). `push{}` retries the
-  push of `lastCommit` (`nothing_to_push` without one) and replies `committed` with `pushed: true`.
+  fails answers `result{ok:false}` although the commit was made (`state.commit.lastCommit` tells). `push{}` pushes the
+  current branch: it retries the push of `lastCommit` and replies its `committed` with `pushed: true`; with no
+  `lastCommit` on this branch (a restart, a commit made in a terminal — sweep 2 a.9: the branch menu's Push) it pushes
+  whatever the branch is ahead by and replies HEAD's `committed {pushed: true}`, `lastCommit` untouched —
+  `nothing_to_push` only when the upstream already has HEAD (an older engine refused `nothing_to_push` without a
+  `lastCommit`).
 - `suggestedMessage` = the first non-empty line of the last `send` text that does not start with `[Review gate]`
   (cut to 72 chars with `…`; without one, the files the commit would take name it — the review's files that are not
   rejected, as `commit_others` names its own: "Update cart.ts", "Add notes.md", "Update 3 files" (sweep 4.3); `Apply

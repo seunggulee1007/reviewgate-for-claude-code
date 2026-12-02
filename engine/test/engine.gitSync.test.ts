@@ -266,6 +266,25 @@ describe("§68.2 git_pull", () => {
     expect(current(h)).toMatchObject({ ahead: 1, behind: 1 }); // fetched after the rejection
   });
 
+  it("sweep 2 a.9: push works with no lastCommit — commits made in a terminal go up; level is nothing_to_push", async () => {
+    const { repo, bare } = makeTrio();
+    const h = harness();
+    await h.hello();
+    await h.open(repo);
+    await expect(h.engine.request({ type: "push" })).rejects.toThrow("nothing_to_push");
+    write(repo, "mine.txt", "mine\n");
+    sh(repo, "add", "-A");
+    sh(repo, "commit", "-qm", "from a terminal");
+    await h.engine.request({ type: "branches" });
+    expect(current(h)).toMatchObject({ ahead: 1, behind: 0 });
+    const head = sh(repo, "rev-parse", "HEAD").trim();
+    const reply = await h.engine.request({ type: "push" });
+    expect(reply).toMatchObject({ type: "committed", sha: head, shortSha: head.slice(0, 7), pushed: true, branch: "main" });
+    expect(sh(bare, "rev-parse", "main").trim()).toBe(head);
+    expect(current(h)).toMatchObject({ ahead: 0, behind: 0 });
+    expect(h.engine.state.commit.lastCommit).toBeNull(); // no commit banner for a push from the branch menu
+  });
+
   it("push refusal: git's rejected / error line, never the 'To <url>' line", async () => {
     const { pushRefusal } = await import("../src/git/commit.js");
     expect(pushRefusal("To /tmp/acme.git\n ! [rejected]        main -> main (non-fast-forward)\nerror: failed to push some refs to '/tmp/acme.git'\nhint: Updates were rejected\n"))

@@ -6285,29 +6285,39 @@ export class ReviewEngine {
   }
 
   /**
-   * `git push` for the last commit (`push -u origin <branch>` without an upstream); refused with `no_remote`,
-   * `push_behind:<line>` (the remote moved on — its remote is then fetched quietly, so ahead / behind say it) or
-   * `push_failed:<line>`.
+   * `push`: `git push` of the current branch (`push -u origin <branch>` without an upstream) — the last commit's, and
+   * (sweep 2 a.9) whatever the branch is ahead by with no `lastCommit` of this engine (a restart, a commit made in a
+   * terminal, a banner dismissed). A `lastCommit` on this branch takes the outcome (`pushed` / `pushError`) and is the
+   * reply; else the reply is HEAD's `committed {pushed: true}`. Refused `nothing_to_push` (no `lastCommit` here and the
+   * upstream already has HEAD), `no_remote`, `detached_head`, `push_behind:<line>` (the remote moved on — its remote is
+   * then fetched quietly, so ahead / behind say it) or `push_failed:<line>`.
    */
   private async pushLastCommit(): Promise<CommittedEvent> {
     const cp = this.requireProject();
-    const last = this.commitSlice.lastCommit;
-    if (!last) throw new CommandRefused("nothing_to_push");
     const branch = await cp.branchName();
+    const last = this.commitSlice.lastCommit;
+    const mine = last && last.branch === branch ? last : null;
+    if (!mine && branch) {
+      const up = await upstreamOf(cp.root, branch);
+      const counts = up ? await aheadBehind(cp.root, up.ref) : null;
+      if (counts && counts.ahead === 0) throw new CommandRefused("nothing_to_push");
+    }
     try {
       await gitPush(cp.root, branch);
     } catch (e) {
       const code = errorMessage(e);
-      this.commitSlice.lastCommit = { ...last, pushed: false, pushError: code };
+      if (mine) this.commitSlice.lastCommit = { ...mine, pushed: false, pushError: code };
       this.touch();
       if (code.startsWith("push_behind:") && branch) await this.fetchAfterRejectedPush(cp, branch);
       await this.refreshBranches();
       throw new CommandRefused(code);
     }
-    this.commitSlice.lastCommit = { ...last, pushed: true, pushError: null };
+    if (mine) this.commitSlice.lastCommit = { ...mine, pushed: true, pushError: null };
     this.touch();
     await this.refreshBranches();
-    return this.committedEvent();
+    if (mine) return this.committedEvent();
+    const sha = (await cp.head().catch(() => null))?.sha ?? "";
+    return { type: "committed", sha, shortSha: sha.slice(0, 7), pushed: true, branch };
   }
 
   /** Sweep 2 d.1: after `push_behind`, the upstream's remote is fetched (quietly) so the branch's ↓behind shows what came. */
