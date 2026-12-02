@@ -7402,6 +7402,14 @@ download whose identifier differs from the running app's, so a build with an old
     PowerShell reads as one (`'` `‘` `’` `‚` `‛`) doubled. PowerShell exits 0 once the installer runs elevated; anything
     else (the prompt declined, the start failed) records "Administrator rights were not given — the installer did not
     run." and the app reopens and says it, as any installer that could not start. The checks before are the same.
+    That PowerShell is started hidden but **not detached** (the installer itself is): Windows PowerShell started with
+    `DETACHED_PROCESS` (Node's `detached: true`) exits 0 at once without running its `-EncodedCommand` script.
+    Reproduced on windows-latest (2026-12, the real [Install and Restart] of the released 0.5.39 installed with
+    `/allusers`, against the released 0.5.40): the app logged "installer started (…, elevated through PowerShell)",
+    PowerShell ended within ~150 ms with 0, no installer process ever started, and ReviewGate quit and did not come back
+    — every all-users update from 0.5.25 (the first to update elevated) to 0.5.40 did that; the same script spawned not
+    detached ran and started its program. Those versions install the fixed release once by hand (its Setup,
+    double-clicked).
   - **When it does not install.** Reproduced on windows-latest (2026-11, the real [Install and Restart] of the released
     0.5.28 and 0.5.33, a project and a terminal shell open) with `resources\app.asar` held open by another program
     without delete sharing — what an antivirus, backup or indexing agent can do: the old version's uninstaller renames

@@ -261,8 +261,8 @@ export class UpdateInstaller {
   }
 }
 
-/** A detached child that outlives the app (Node's `spawn`, narrowed). */
-export type SpawnInstaller = (file: string, args: readonly string[], options: { detached: true; stdio: "ignore"; cwd: string; windowsHide: boolean }) => {
+/** Node's `spawn`, narrowed: the installer detached (it outlives the app); the elevating PowerShell attached (below). */
+export type SpawnInstaller = (file: string, args: readonly string[], options: { detached: boolean; stdio: "ignore"; cwd: string; windowsHide: boolean }) => {
   readonly pid?: number | undefined;
   once(event: "spawn", cb: () => void): unknown;
   once(event: "error", cb: (e: Error) => void): unknown;
@@ -291,13 +291,16 @@ export function installerCommand(file: string, mode: "user" | "elevated", system
 
 /**
  * Starts the installer, detached; resolves null once it runs, else why it could not start. Elevated: once PowerShell
- * ends — the UAC prompt answered.
+ * ends — the UAC prompt answered. That PowerShell is not detached (only hidden): Windows PowerShell started with
+ * DETACHED_PROCESS (Node's `detached`) exits 0 at once without running its -EncodedCommand script — reproduced on
+ * windows-latest, the installer never started, the app quit as if it had and did not come back (0.5.25–0.5.40). The app
+ * waits for it anyway, and the installer its `Start-Process -Verb RunAs` starts outlives it and the app.
  */
 export function launchInstaller(file: string, spawn: SpawnInstaller, mode: "user" | "elevated" = "user", systemRoot?: string): Promise<string | null> {
   return new Promise((done) => {
     try {
       const { command, args } = installerCommand(file, mode, systemRoot);
-      const child = spawn(command, args, { detached: true, stdio: "ignore", cwd: dirname(file), windowsHide: mode === "elevated" });
+      const child = spawn(command, args, { detached: mode === "user", stdio: "ignore", cwd: dirname(file), windowsHide: mode === "elevated" });
       if (mode === "user")
         child.once("spawn", () => {
           child.unref();

@@ -229,11 +229,12 @@ describe("the installer's command line", () => {
     expect(await launchInstaller("C:\\u\\ReviewGate-Setup-0.6.0.exe", exits(1), "elevated")).toBe("Administrator rights were not given — the installer did not run.");
     const calls: unknown[] = [];
     const seen: SpawnInstaller = (file, args, options) => {
-      calls.push([file, args.length, options.windowsHide]);
+      calls.push([file, args.length, options]);
       return exits(0)(file, args, options);
     };
     await launchInstaller("/tmp/rg/ReviewGate-Setup-0.6.0.exe", seen, "elevated", "C:\\Windows");
-    expect(calls).toEqual([["C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", 4, true]]);
+    // Hidden, not detached: Windows PowerShell started with DETACHED_PROCESS exits 0 without running its script.
+    expect(calls).toEqual([["C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", 4, { detached: false, stdio: "ignore", cwd: "/tmp/rg", windowsHide: true }]]);
   });
 });
 
