@@ -144,8 +144,8 @@ export function UpdateBannerView({ status, actions }: { status: UpdateStatus; ac
           </UpdateText>
           <span className="update-actions">
             {install.kind === "waiting" && (
-              <button type="button" className="small primary" onClick={actions.restartNow} title={t("The turns that run are stopped.")} data-testid="Restart now for update">
-                {t("Restart Now")}
+              <button type="button" className="small" onClick={actions.restartNow} title={t("The turns that run are stopped.")} data-testid="Restart now for update">
+                {t("Restart Now (stops the turn)") /* sweep 2 f.3: not the primary — waiting is; it says what it costs */}
               </button>
             )}
             {(install.kind === "downloading" || install.kind === "verifying" || install.kind === "waiting") && (

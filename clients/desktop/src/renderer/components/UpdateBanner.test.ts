@@ -90,7 +90,9 @@ describe("the update banner (§48 Windows)", () => {
 
   it("waiting for Claude: the windows (each brings its window forward), Restart Now, Cancel", () => {
     const one = amp(html({ install: { kind: "waiting", blockers: [{ id: 4, line: "acme-api: Claude is working" }], version: "0.6.0" } }));
-    expect(one).toContain("ReviewGate 0.6.0 is ready. Claude is working — ReviewGate restarts when the turn finishes.");
+    expect(one).toContain("ReviewGate 0.6.0 is ready to install"); // sweep 2 f.3: not "Installing" while it waits
+    expect(one).toContain("Claude is working — ReviewGate restarts when the turn finishes.");
+    expect(one).toMatch(/class="small"[^>]*data-testid="Restart now for update">Restart Now \(stops the turn\)/);
     expect(one).toContain('title="Brings that window to the front" data-testid="Update waits for">acme-api: Claude is working');
     expect(testIds(one)).toEqual(["Update banner", "Update waits for", "Restart now for update", "Cancel update", "Open release page"]);
     const two = amp(html({ install: { kind: "waiting", blockers: [{ id: 4, line: "acme-api: Claude is working" }, { id: 5, line: "acme-web: a card waits for your answer" }], version: "0.6.0" } }));
