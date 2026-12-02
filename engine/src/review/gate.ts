@@ -503,6 +503,15 @@ export class ReviewGate {
     for (const f of byPath.values()) files.push(f);
     files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
     if (files.length === 0) return false;
+    // Sweep2 f.1: the turn that ran when the app stopped — its own edits are Claude's (reviewable, rejectable), not "outside".
+    for (const tf of saved.runningTurn?.toolFiles ?? []) {
+      const leaf = leafRelative(tf.path, cp.root);
+      const rel = toRepoRelative(tf.path, cp.root) ?? tf.path;
+      const f = (leaf !== null ? files.find((x) => x.path === leaf || x.oldPath === leaf) : undefined) ?? files.find((x) => x.path === rel || x.oldPath === rel);
+      if (!f) continue;
+      f.tools = [...new Set([...f.tools, ...tf.tools])].sort();
+      f.toolUseIds = [...new Set([...f.toolUseIds, ...tf.toolUseIds])];
+    }
     carryAutoAccepted(files, saved.changedFiles); // MARK: wave4c w4c-trust (§41.2)
     this.lastReject = null;
     this.ownCommits = [...(saved.ownCommits ?? [])]; // MARK: r1-git (§46)

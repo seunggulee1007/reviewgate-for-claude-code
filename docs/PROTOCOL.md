@@ -593,7 +593,7 @@ The review boundary is path-aware and the gate outlives the engine process. Ever
 
 | File / ref | Written | Content |
 |---|---|---|
-| `reviewgate-review.json` | after every gate mutation (send, collection, accept, reject, note, request_changes, commit); atomic temp + rename | `{version:1, turnStartTree, turnEndTree, changedFiles[], reviewNotes[], acceptedPatchHashes{}, acceptedPaths[], rejectedPaths[], lastReviewSummary, isRequestingChanges, isAnsweringReview, lastUserText, sessionId, savedAt, head?: {sha, branch} (§31: HEAD at save time), modsCaptured?: true (§32: A / B include the mods paths), ranges?: {turnBaseTree, heldEndTree, requestTree, lastRequest, lastTurnChanges, acceptedTrees{}} (§34.1)}` |
+| `reviewgate-review.json` | after every gate mutation (send, collection, accept, reject, note, request_changes, commit); atomic temp + rename | `{version:1, turnStartTree, turnEndTree, changedFiles[], reviewNotes[], acceptedPatchHashes{}, acceptedPaths[], rejectedPaths[], lastReviewSummary, isRequestingChanges, isAnsweringReview, lastUserText, sessionId, savedAt, head?: {sha, branch} (§31: HEAD at save time), modsCaptured?: true (§32: A / B include the mods paths), ranges?: {turnBaseTree, heldEndTree, requestTree, lastRequest, lastTurnChanges, acceptedTrees{}} (§34.1), runningTurn?: {toolFiles[]} (sweep2 f.1: the uncollected turn's edits so far, also written at each edit it reports)}` |
 | `refs/reviewgate/<ns>/turn-start`, `refs/reviewgate/<ns>/turn-end` | with the review file, whenever A / B change | pin snapshot A / B so `git gc` cannot prune the trees (they are visible in `git for-each-ref`). `<ns>` = `main` for the main worktree, `wt-<name>` for a linked one (§14) |
 | `refs/reviewgate/<ns>/range/<tree>` | with the review file, whenever a range tree is referenced or dropped | §34.1: one pin per tree a `since` range starts from (turn base, request tree, accepted trees) and the held B; deleted with the review, leftovers pruned on `open_project` |
 | `reviewgate/history.json`, `refs/reviewgate/<ns>/history/<id>/…` | when a review round ends (§14) | `{version:1, entries: ReviewHistoryEntry[]}` oldest first, ≤ 50; the refs pin each entry's trees |
@@ -624,7 +624,11 @@ The review boundary is path-aware and the gate outlives the engine process. Ever
   `refs/reviewgate/<ns>/turn-start` (or the pre-§14 shared `refs/reviewgate/turn-start`) still resolves to the saved A, B is re-snapshotted and every saved file is re-verified
   against `diff-tree A B`: files whose diff is empty now are dropped (their notes too), files that appeared since — e.g.
   the turn that was running when the engine died, or work done while the app was closed — are added as `pending` with
-  `origin: "external"` (§31: no tool explains them, so `reject_all` leaves them alone), `tools[]` / `state` / notes /
+  `origin: "external"` (§31: no tool explains them, so `reject_all` leaves them alone) — except what the interrupted turn
+  itself edited (sweep2 f.1): until a turn is collected the review file keeps its attribution so far
+  (`runningTurn: {toolFiles: [{path, tools, toolUseIds}]}`, the edit tools' files and Bash's post-call files, written as
+  each call reports one), and the restore gives those files their `tools` / `toolUseIds` — Claude's (`origin: "tool"` /
+  `"bash"`), reviewable and reverted by `reject_all`; a file nothing of the turn explains stays `external`. `tools[]` / `state` / notes /
   `lastReviewSummary` / `lastUserText` (→ `commit.suggestedMessage`) are restored, `changesRequested` files become
   `pending` again and an interrupted request-changes round applies the accepted-patch-hash rule of §3. `gate.phase` is
   `reviewing` when pending files exist, `state.gate.restored = true` until the next turn; a review whose HEAD moved

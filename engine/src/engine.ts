@@ -3660,6 +3660,7 @@ export class ReviewEngine {
       lastUserText: this.commitSlice.lastUserText,
       sessionId: this.sessionState.sessionId,
       savedAt: new Date().toISOString(),
+      ...this.runningTurnFiles(), // sweep2 f.1
     };
     this.reviewUpdatedAt = review.savedAt;
     this.persistChain = this.persistChain
@@ -9035,8 +9036,21 @@ export class ReviewEngine {
     const entry = this.turnFiles.get(file) ?? { path: file, tools: [], count: 0, toolUseIds: [] };
     if (!entry.tools.includes(tool)) entry.tools.push(tool);
     entry.count += 1;
-    if (!entry.toolUseIds!.includes(toolUseId)) entry.toolUseIds!.push(toolUseId);
+    const fresh = !entry.toolUseIds!.includes(toolUseId);
+    if (fresh) entry.toolUseIds!.push(toolUseId);
     this.turnFiles.set(file, entry);
+    // Sweep2 f.1: saved with the review, so a restart before the turn ends still knows these edits are Claude's.
+    if (fresh && this.gate.running) this.persistReview();
+  }
+
+  /**
+   * Sweep2 f.1: the attribution of the turn not collected yet (running, or ended without its collection: the engine stopping
+   * mid-turn) as the review file keeps it (`runningTurn`); nothing once its B is taken.
+   */
+  private runningTurnFiles(): Pick<PersistedReview, "runningTurn"> {
+    if (this.gate.turnStartTree === null || this.gate.turnEndTree !== null || this.turnFiles.size === 0) return {};
+    const toolFiles = [...this.turnFiles.values()].filter((f) => (f.toolUseIds?.length ?? 0) > 0).map((f) => ({ path: f.path, tools: [...f.tools], toolUseIds: [...f.toolUseIds!] }));
+    return toolFiles.length > 0 ? { runningTurn: { toolFiles } } : {};
   }
 
   /** Keeps the newest `MAX_TOOL_CALLS` calls (a review spans a few turns; older ids lose their `why`). */
