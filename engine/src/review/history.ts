@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import type { ChangedFile } from "../git/checkpoint.js";
 import type { HistoryVerdict, ReviewHistoryEntry, ReviewHistoryFile, ReviewHistoryNote } from "../protocol.js";
 import type { ReviewNote } from "./notes.js";
+import { isControlText } from "./commitMessage.js";
 import { historyRefs, readJSON, writeAtomicJSON } from "./persist.js";
 
 /**
@@ -67,10 +68,13 @@ export function newRound(info: TurnInfo | null, start: string, end: string, fall
   };
 }
 
-/** The instruction a turn adds to `HistoryRound.prompts`: none for an empty one, a `[Review gate]` change request or a slash command. */
+/**
+ * The instruction a turn adds to `HistoryRound.prompts`: none for an empty one, a `[Review gate]` change request, a slash
+ * command or a control text ("Continue." — Accept all & Continue; `isControlText`).
+ */
 function roundPrompt(text: string): string[] {
   const t = text.trim();
-  return t.length === 0 || t.startsWith("[Review gate]") || t.startsWith("/") ? [] : [clipPrompt(t)];
+  return t.length === 0 || t.startsWith("[Review gate]") || t.startsWith("/") || isControlText(t) ? [] : [clipPrompt(t)];
 }
 
 /** Sweep 2 a.6: turn `turn` joining the round adds its instruction (`info`: that turn's; call before `syncRound` adds it). */

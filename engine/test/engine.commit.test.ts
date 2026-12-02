@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, realpathSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { suggestCommitMessage } from "../src/review/commitMessage.js";
+import { isControlText, suggestCommitMessage } from "../src/review/commitMessage.js";
 import { makeHarness, type Harness } from "./helpers/engine.js";
 import { makeTempDir, read, removeDir, sh, write } from "./helpers/repo.js";
 
@@ -402,6 +402,11 @@ describe("ReviewEngine commit / push (docs/M12-COMMIT.md)", () => {
     expect(suggestCommitMessage("Fix the bug\nmore detail", ["src/a.ts", "b.md"])).toBe("Update a.ts and b.md\n\nRequested:\n- Fix the bug\n\nFiles:\n- src/a.ts\n- b.md");
     expect(suggestCommitMessage("[Review gate] Accepted: a.txt.\n\nRename the helper", ["a"])).toBe("Update a\n\nRequested:\n- Rename the helper\n\nFiles:\n- a");
     expect(suggestCommitMessage("[Review gate] Accepted: a. Rejected (reverted on disk, do not redo unless asked): b.", [])).toBe("Apply accepted changes");
+    // A control text (Accept all & Continue's "Continue.") asks nothing of a commit.
+    expect(suggestCommitMessage("[Review gate] Accepted: a.\n\nContinue.", ["a"])).toBe("Update a\n\nFiles:\n- a");
+    expect(suggestCommitMessage(["Add a", "Continue.", "계속해 줘"], ["a"])).toBe("Update a\n\nRequested:\n- Add a\n\nFiles:\n- a");
+    expect(["Continue.", "continue", "Go on!", "계속", "계속해 주세요."].every(isControlText)).toBe(true);
+    expect(["Continue with the tests", "계속 진행하면서 README도 고쳐 줘"].some(isControlText)).toBe(false);
     // Over several turns: every instruction, once each, in order.
     const files = ["src/pricing.ts", "src/cart.ts", "test/cart.test.ts", "README.md"].map((path) => ({ path, oldPath: null, status: path.startsWith("test/") ? "A" : "M" }));
     expect(suggestCommitMessage(["장바구니에 SAVE10, FREESHIP 할인 코드를 추가해 줘", "README에 할인 코드를 적어 줘", "README에 할인 코드를 적어 줘"], files.map((f) => f.path), files))

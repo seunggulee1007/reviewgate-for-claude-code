@@ -596,7 +596,10 @@ what happened (`lastCommit`).
   cart.ts and README.md", "Add a.md and b.md", "Update pricing.ts, cart.ts and 3 more files", else "Update 9 files");
   `Apply accepted changes` only with no file in the review. Then `\n\nRequested:\n- …` — the first line of every turn's
   instruction of the review round, in order, once each (`HistoryRound.prompts`; `[Review gate]` lines dropped, a change
-  request or a slash command adds none, each ≤ 72 chars with `…`; a round saved before: the last `send` text) — and
+  request, a slash command or a control text — "Continue." of Accept all & Continue, "go on", "계속해 줘",
+  `isControlText` — adds none, each ≤ 72 chars with `…`; a round saved before: the last `send` text). Files carried from an
+  ended round (§7, `carriedAcceptedPaths`) are named with their own status and their round's instructions come first
+  (`ReviewGate.commitPrompts`) — and
   `\n\nFiles:\n- a\n- b` over `acceptedPaths` (none while nothing is accepted). The trailer is not part of it.
 - `close_project` / `open_project` reset `state.commit` (`identity` is read again for the new project).
 

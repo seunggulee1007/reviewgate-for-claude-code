@@ -5,6 +5,14 @@ export const COMMIT_SUBJECT_MAX = 72;
 
 const FALLBACK_SUBJECT = "Apply accepted changes";
 
+/**
+ * Sweep 2 a.6: a message that steers the session but asks for nothing — "Continue." (what Accept all & Continue sends), "go
+ * on", "계속해 줘" — is no instruction for a commit message.
+ */
+export function isControlText(text: string): boolean {
+  return /^(?:continue|go on|keep going|계속(?:하기|해|해\s*줘|해\s*주세요|하세요|해요)?)\s*[.!。]?$/i.test(text.trim());
+}
+
 /** A file of the review as the fallback subject names it. */
 export type SubjectFile = { path: string; oldPath: string | null; status: string };
 
@@ -68,7 +76,7 @@ function subjectFrom(text: string | null): string | null {
   const line = (text ?? "")
     .split(/\r?\n/)
     .map((l) => l.trim())
-    .find((l) => l.length > 0 && !l.startsWith("[Review gate]"));
+    .find((l) => l.length > 0 && !l.startsWith("[Review gate]") && !isControlText(l));
   if (!line) return null;
   if (line.length <= COMMIT_SUBJECT_MAX) return line;
   return line.slice(0, COMMIT_SUBJECT_MAX - 1).trimEnd() + "…";

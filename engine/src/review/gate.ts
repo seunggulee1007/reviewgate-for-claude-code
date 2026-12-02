@@ -14,7 +14,7 @@ import type { ConcurrentClaude, HeadInfo, HeadMove, LocalSettingsChange, NestedC
 import { CommandRefused } from "../errors.js";
 import { makeNote, requestChangesMessage, unsentNotesContext, type DiffSide, type ReviewNote } from "./notes.js";
 import { REF_TURN_END, REF_TURN_START, turnRefs, type PersistedReview } from "./persist.js";
-import { addRoundNotes, addRoundPrompt, completeRound, newRound, setVerdict, syncRound, type HistoryRound, type TurnInfo } from "./history.js";
+import { addRoundNotes, addRoundPrompt, completeRound, newRound, roundPrompts, setVerdict, syncRound, type HistoryRound, type TurnInfo } from "./history.js";
 import type { ReviewHistoryEntry } from "../protocol.js";
 // MARK: wave2 engine-review
 import type { AcceptedBase, DiffSince, LastTurnChanges, RejectTarget, ReviewRequestInfo } from "../protocol.js";
@@ -333,6 +333,7 @@ export class ReviewGate {
     this.rejectedBefore.clear();
     this.carriedAccepted.clear(); // sweep2 b.7
     this.carriedValid = [];
+    this.carriedPrompts = [];
   }
 
   /** Per-turn signals (`changedOutside`, `ignoredTouched`, `filteredByPattern`, `restored`, `headMoved`, `stale`) are cleared when a turn starts. */
@@ -2436,19 +2437,33 @@ export class ReviewGate {
    * still holds that content and it differs from HEAD (`checkCarried`); a later turn that changes one puts it in the review
    * again, where its own state decides. Engine memory only (after a restart they are other changes).
    */
-  private readonly carriedAccepted = new Map<string, { oldPath: string | null; tree: string }>();
+  private readonly carriedAccepted = new Map<string, { oldPath: string | null; tree: string; status: string }>();
   /** The `carriedAccepted` paths `checkCarried` last found committable. */
   private carriedValid: string[] = [];
+  /** Sweep 2 a.6: what the ended rounds of the carried files asked (`HistoryRound.prompts`), for the commit message. */
+  private carriedPrompts: string[] = [];
 
   /** The list's accepted (committable) files join `carriedAccepted` with the B that holds them. */
   private carryAccepted(): void {
     const tree = this.turnEndTree;
     if (tree === null) return;
+    let carried = false;
     for (const f of this.changedFiles) {
       if (f.state !== "accepted" || f.ignored === true || f.tooLarge === true) continue;
-      this.carriedAccepted.set(f.path, { oldPath: f.oldPath !== null && f.oldPath !== f.path ? f.oldPath : null, tree });
+      this.carriedAccepted.set(f.path, { oldPath: f.oldPath !== null && f.oldPath !== f.path ? f.oldPath : null, tree, status: f.status });
       if (!this.carriedValid.includes(f.path)) this.carriedValid = [...this.carriedValid, f.path].sort();
+      carried = true;
     }
+    if (carried) this.carriedPrompts = [...new Set([...this.carriedPrompts, ...roundPrompts(this.round)])];
+  }
+
+  /**
+   * Sweep 2 a.6: the instructions the commit's files came from — the carried files' ended rounds, then this round's — in
+   * order, once each (the suggested commit message's "Requested:").
+   */
+  get commitPrompts(): string[] {
+    const carried = this.carriedAcceptedPaths.length > 0 ? this.carriedPrompts : [];
+    return [...new Set([...carried, ...roundPrompts(this.round)])];
   }
 
   /** Accepted files of ended rounds, still committable and not in the review now (`acceptedPaths` adds them). */
@@ -2458,8 +2473,8 @@ export class ReviewGate {
   }
 
   /** `carriedAcceptedPaths` with a rename's old path, for staging and for telling them apart from "other changes". */
-  carriedEntries(): { path: string; oldPath: string | null }[] {
-    return this.carriedAcceptedPaths.map((path) => ({ path, oldPath: this.carriedAccepted.get(path)?.oldPath ?? null }));
+  carriedEntries(): { path: string; oldPath: string | null; status: string }[] {
+    return this.carriedAcceptedPaths.map((path) => ({ path, oldPath: this.carriedAccepted.get(path)?.oldPath ?? null, status: this.carriedAccepted.get(path)?.status ?? "M" }));
   }
 
   /**
@@ -2481,6 +2496,7 @@ export class ReviewGate {
     valid.sort();
     const changed = valid.join("\0") !== this.carriedValid.join("\0");
     this.carriedValid = valid;
+    if (this.carriedAccepted.size === 0) this.carriedPrompts = [];
     return changed;
   }
 
@@ -2488,6 +2504,7 @@ export class ReviewGate {
   dropCarried(paths: readonly string[]): void {
     for (const p of paths) this.carriedAccepted.delete(p);
     this.carriedValid = this.carriedValid.filter((p) => this.carriedAccepted.has(p));
+    if (this.carriedAccepted.size === 0) this.carriedPrompts = [];
   }
 
   // MARK: wave4c w4c-trust — §41.2 trusted auto-accept, undoing a reject
