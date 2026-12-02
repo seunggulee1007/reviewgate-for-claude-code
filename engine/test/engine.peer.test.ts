@@ -86,7 +86,7 @@ describe("peer inbox and the session options (§29)", () => {
     expect(h.engine.state.session.peerInbox).toEqual([]);
     h.session().emit(held("P1"));
     await h.settle();
-    await new Promise((r) => setTimeout(r, 50)); // the registry lookup
+    await h.waitFor((s) => (s.session.peerInbox ?? []).length > 0, "the held message listed (after the registry lookup)");
     const message = { id: "P1", from: FROM, fromName: "acme-b4", verifiedPeerPid: null, cause: "explicit-setting", receivedAt: expect.any(String), state: "held" };
     expect(h.engine.state.session.peerInbox).toEqual([message]);
     expect(h.ofType("peer_message")).toEqual([{ type: "peer_message", message }]);
