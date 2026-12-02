@@ -32,6 +32,8 @@ import Testing
         #expect(try json(.gitPull())["type"] as? String == "git_pull")
         #expect(try json(.gitPull())["rebase"] == nil)
         #expect(try json(.gitPull(rebase: true))["rebase"] as? Bool == true)
+        #expect(try json(.gitPull(merge: true))["merge"] as? Bool == true)   // sweep 2 d.2
+        #expect(try json(.gitPull())["merge"] == nil)
         var settings = EngineSettings()
         settings.autoFetch = false
         let set = try #require(try json(.setSettings(settings))["settings"] as? [String: Any])
@@ -108,6 +110,15 @@ import Testing
         #expect(EngineMessages.refusal(error: "pull_rebase_blocked:review").contains("Finish the review"))
         #expect(EngineMessages.refusal(error: "fetch_failed:fatal: could not read from remote") == "Fetch failed: fatal: could not read from remote")
         #expect(GitSyncText.pulled(PulledReply(upstream: "origin/main", mode: .upToDate)) == "Already up to date with origin/main")
+        #expect(GitSyncText.pulled(PulledReply(upstream: "origin/main", mode: .merge, commits: 1, fileCount: 2)) == "Merged 1 commit(s) from origin/main · 2 file(s) changed")
+        #expect(EngineMessages.refusal(error: "pull_diverged:2,3").hasSuffix("Merge or rebase it from the branch menu."))
+        // Sweep 2 d.2: a conflict names its files, says nothing changed, and offers the terminal — not Commit….
+        let conflict = GitSyncNotice.refusal(code: "pull_conflict", text: "x", paths: ["README.md", "src/a.ts"], error: "pull_conflict:merge")
+        #expect(conflict.text == "README.\u{2060}md and 1 more files changed on both sides, so the merge stopped — it was undone and nothing changed")
+        #expect(conflict.offersTerminal && conflict.listsPaths && !conflict.offersCommit)
+        #expect(GitSyncNotice.refusal(code: "pull_conflict", text: "x", paths: ["a.ts"], error: "pull_conflict:rebase").text
+                == "a.\u{2060}ts changed on both sides, so the rebase stopped — it was undone and nothing changed")
+        #expect(EngineMessages.refusal(error: "pull_conflict:rebase") == "The rebase stopped on a conflict — it was undone and nothing changed")
         #expect(GitSyncText.fetched(FetchedReply(remotes: ["origin"], behind: 2)) == "Fetched origin — 2 incoming commit(s) to pull")
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         #expect(GitSyncText.lastFetched("2027-01-15T08:00:00.000Z", now: Date(timeIntervalSince1970: 1_800_001_000)) != nil)
@@ -137,7 +148,7 @@ import Testing
         #expect(store.gitSyncNotice?.listsPaths == true)
         #expect(store.gitSyncNotice?.offersCommit == true)   // sweep 4.1: "Commit…" on the refusal itself
         #expect(store.gitSyncNotice?.pathsLine == "a.ts")
-        #expect(GitSyncNotice.refusal(code: "pull_failed", text: "Pull failed: x", paths: []) == GitSyncNotice(kind: .error, text: "Pull failed: x"))
+        #expect(GitSyncNotice.refusal(code: "pull_failed", text: "Pull failed: x", paths: []) == GitSyncNotice(kind: .error, text: "Pull failed: x", code: "pull_failed"))
         #expect(GitSyncNotice(kind: .success, text: "Pulled", paths: ["x.ts"]).listsPaths == false)   // a pull's files: tooltip only
         store.dismissGitSyncNotice()
         #expect(store.gitSyncNotice == nil)

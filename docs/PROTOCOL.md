@@ -11593,8 +11593,10 @@ review again, extras-only with a pending review and with none.
   else "No files to commit") when nothing can be committed. Every Mac "Commit…" that is off says why the same way.
   Sweep 2 d.2: a merge / rebase that stopped on a conflict (`pull_conflict`) says it in plain words with the files —
   "README.md 파일이 양쪽에서 바뀌어 merge하지 못했어요 — 되돌려서 아무것도 바뀌지 않았어요" (the first file named, the rest
-  counted, all of them on the line under it; Windows `pullConflictText`) — and offers **Open Terminal** (the terminal
-  panel, to merge and resolve it there; `noticeOffersTerminal`), never Commit…. The diverged Pull's tooltip says "Merge or
+  counted, all of them on the line under it; Mac `GitSyncText.conflictNotice`, Windows `pullConflictText`) — and offers
+  **Open Terminal** (the terminal
+  panel, to merge and resolve it there; Mac `GitSyncNotice.offersTerminal`, Windows `noticeOffersTerminal`), never
+  Commit…. The diverged Pull's tooltip says "Merge or
   rebase it from the branch menu".
   A refused Fetch (`fetch_failed`) says it in plain words —
   "네트워크에 연결할 수 없어요 — fetch하지 못했어요" when git's line says the remote could not be reached, else "fetch하지

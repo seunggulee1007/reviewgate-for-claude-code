@@ -1264,6 +1264,12 @@ struct MainWindow: View {
                   : String(localized: "Fetches, then fast-forwards this branch to \(upstream ?? "upstream") — never a merge, and uncommitted changes are never overwritten")))
         .accessibilityIdentifier("Pull")
         if store.isBranchDiverged, let upstream {
+            // Sweep 2 d.2: a way out besides the rebase — the merge commit `git pull --no-rebase` makes (a review may stand).
+            Button("Merge \(upstream) into this branch") { Task { await store.pull(merge: true) } }
+                .disabled(store.pullDisabledReason != nil)
+                .help(store.pullDisabledReason
+                      ?? String(localized: "Merges the \(current?.behind ?? 0) incoming commit(s) of \(upstream) with a merge commit (git pull --no-rebase); a conflict undoes the merge and nothing changes"))
+                .accessibilityIdentifier("Merge upstream")
             Button("Rebase onto \(upstream)") { Task { await store.pull(rebase: true) } }
                 .disabled(store.rebaseDisabledReason != nil)
                 .help(store.rebaseDisabledReason
@@ -1316,6 +1322,13 @@ struct MainWindow: View {
                 }
                 .help(help)
                 Spacer(minLength: 4)
+                if notice.offersTerminal {
+                    // Sweep 2 d.2: a merge / rebase that hit a conflict — the terminal is where it can be merged and resolved.
+                    Button("Open Terminal") { model.shell.show(.terminal) }
+                        .controlSize(.small)
+                        .help(String(localized: "Merge in the terminal (git pull --no-rebase) and resolve the conflicts yourself"))
+                        .accessibilityIdentifier("Open terminal from sync notice")
+                }
                 Button {
                     store.dismissGitSyncNotice()
                 } label: {

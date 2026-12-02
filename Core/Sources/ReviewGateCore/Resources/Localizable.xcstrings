@@ -49,6 +49,22 @@
         }
       }
     },
+    "%@ and %lld more files changed on both sides, so the %@ stopped — it was undone and nothing changed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ and %lld more files changed on both sides, so the %@ stopped — it was undone and nothing changed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 외 %2$lld개 파일이 양쪽에서 바뀌어 %3$@하지 못했어요 — 되돌려서 아무것도 바뀌지 않았어요"
+          }
+        }
+      }
+    },
     "%@ call": {
       "localizations": {
         "en": {
@@ -93,6 +109,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ 이 바뀌었어요 (%2$@) — 비밀값이 있을 수 있어 내용은 보관하지 않으며 되돌릴 수 없어요."
+          }
+        }
+      }
+    },
+    "%@ changed on both sides, so the %@ stopped — it was undone and nothing changed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ changed on both sides, so the %@ stopped — it was undone and nothing changed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 파일이 양쪽에서 바뀌어 %2$@하지 못했어요 — 되돌려서 아무것도 바뀌지 않았어요"
           }
         }
       }
@@ -4797,6 +4829,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "지금은 Claude가 작업 중인 턴이 없어요"
+          }
+        }
+      }
+    },
+    "Merged %lld commit(s) from %@ · %lld file(s) changed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merged %lld commit(s) from %@ · %lld file(s) changed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@에서 커밋 %1$lld개를 merge했어요 · 파일 %3$lld개 바뀜"
+          }
+        }
+      }
+    },
+    "The %@ stopped on a conflict — it was undone and nothing changed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The %@ stopped on a conflict — it was undone and nothing changed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "충돌이 나서 %@하지 못했어요 — 되돌려서 아무것도 바뀌지 않았어요"
+          }
+        }
+      }
+    },
+    "This branch and its upstream have diverged (%lld local, %lld incoming commits) — a fast-forward is not possible. Merge or rebase it from the branch menu.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This branch and its upstream have diverged (%lld local, %lld incoming commits) — a fast-forward is not possible. Merge or rebase it from the branch menu."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 브랜치와 upstream이 갈라졌어요(내 커밋 %1$lld개, 받을 커밋 %2$lld개) — fast-forward할 수 없어요. 브랜치 메뉴에서 merge하거나 rebase하세요."
+          }
+        }
+      }
+    },
+    "This branch and its upstream have diverged — a fast-forward is not possible. Merge or rebase it from the branch menu.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This branch and its upstream have diverged — a fast-forward is not possible. Merge or rebase it from the branch menu."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 브랜치와 upstream이 갈라졌어요 — fast-forward할 수 없어요. 브랜치 메뉴에서 merge하거나 rebase하세요."
           }
         }
       }
@@ -11667,38 +11763,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Thinking 켜짐 — Claude의 다음 요청부터 적용돼요"
-          }
-        }
-      }
-    },
-    "This branch and its upstream have diverged (%lld local, %lld incoming commits) — a fast-forward is not possible. Rebase onto the upstream, or merge in a terminal.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This branch and its upstream have diverged (%lld local, %lld incoming commits) — a fast-forward is not possible. Rebase onto the upstream, or merge in a terminal."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이 브랜치와 upstream이 갈라졌어요(내 커밋 %1$lld개, 받을 커밋 %2$lld개) — fast-forward할 수 없어요. upstream 위로 rebase하거나 터미널에서 merge하면 돼요."
-          }
-        }
-      }
-    },
-    "This branch and its upstream have diverged — a fast-forward is not possible. Rebase onto the upstream, or merge in a terminal.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This branch and its upstream have diverged — a fast-forward is not possible. Rebase onto the upstream, or merge in a terminal."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이 브랜치와 upstream이 갈라졌어요 — fast-forward할 수 없어요. upstream 위로 rebase하거나 터미널에서 merge하면 돼요."
           }
         }
       }

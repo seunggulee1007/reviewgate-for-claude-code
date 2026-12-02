@@ -6513,6 +6513,70 @@
         }
       }
     },
+    "Merge %@ into this branch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge %@ into this branch"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 브랜치에 %@ merge"
+          }
+        }
+      }
+    },
+    "Merge in the terminal (git pull --no-rebase) and resolve the conflicts yourself": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge in the terminal (git pull --no-rebase) and resolve the conflicts yourself"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "터미널에서 merge하고(git pull --no-rebase) 충돌을 직접 해결하세요"
+          }
+        }
+      }
+    },
+    "Merges the %lld incoming commit(s) of %@ with a merge commit (git pull --no-rebase); a conflict undoes the merge and nothing changes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merges the %lld incoming commit(s) of %@ with a merge commit (git pull --no-rebase); a conflict undoes the merge and nothing changes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@의 새 커밋 %1$lld개를 merge 커밋으로 합쳐요 (git pull --no-rebase). 충돌이 나면 merge를 되돌리고 아무것도 바뀌지 않아요"
+          }
+        }
+      }
+    },
+    "Open Terminal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Terminal"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "터미널 열기"
+          }
+        }
+      }
+    },
     "found in %@": {
       "localizations": {
         "en": {

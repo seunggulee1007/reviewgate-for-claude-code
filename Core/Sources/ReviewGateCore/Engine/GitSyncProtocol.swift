@@ -167,7 +167,8 @@ extension FetchedReply: Decodable {
 
 /// Reply to `git_pull`.
 public struct PulledReply: Sendable, Equatable {
-    public enum Mode: String, Sendable { case upToDate = "up_to_date", fastForward = "fast_forward", rebase }
+    /// `merge` (sweep 2 d.2): `git_pull {merge: true}` made a merge commit on a diverged branch.
+    public enum Mode: String, Sendable { case upToDate = "up_to_date", fastForward = "fast_forward", rebase, merge }
 
     public var id: String?
     public var branch: String
@@ -210,7 +211,7 @@ extension PulledReply: Decodable {
 // MARK: - Commands
 
 extension EngineCommand {
-    private enum GitSyncKeys: String, CodingKey { case all, prune, auto, rebase }
+    private enum GitSyncKeys: String, CodingKey { case all, prune, auto, rebase, merge }
 
     /// The §68 commands' fields (`type` is written by the caller).
     func encodeGitSyncFields(to encoder: Encoder) throws {
@@ -219,8 +220,8 @@ extension EngineCommand {
         case let .gitFetch(all, auto):
             if all { try c.encode(true, forKey: .all) }
             if auto { try c.encode(true, forKey: .auto) }
-        case let .gitPull(rebase):
-            if rebase { try c.encode(true, forKey: .rebase) }
+        case let .gitPull(rebase, merge):
+            if rebase { try c.encode(true, forKey: .rebase) } else if merge { try c.encode(true, forKey: .merge) }
         default:
             break
         }
