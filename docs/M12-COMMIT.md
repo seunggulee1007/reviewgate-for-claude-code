@@ -2,12 +2,12 @@
 
 ## Engine (protocol v2 additions)
 Command `commit { message: string; paths?: string[] /* default: all files with state "accepted" in the current review */; push?: boolean /* default false */; id? }`
-- Refuses (`result{ok:false}`): `no_project`, `session_running` (gate.phase running/collecting/reverting), `nothing_to_commit` (no accepted files / empty paths / paths not accepted), `empty_message`, `git_identity_missing` (user.name/email unset — detail text), `push_failed:<stderr first line>` (commit stays; state.commit.lastCommit.pushed=false, pushError set).
+- Refuses (`result{ok:false}`): `no_project`, `session_running` (gate.phase running/collecting/reverting), `nothing_to_commit` (no accepted files / empty paths / paths not accepted), `empty_message`, `git_identity_missing` (user.name/email unset — detail text), `push_behind:<line>` / `push_failed:<line>` (git's rejected / error line, PROTOCOL.md "Push"; commit stays; state.commit.lastCommit.pushed=false, pushError set).
 - Runs: `git add -A -- <paths>` (handles deletes/renames: for renamed files add both old and new path), `git commit -m <message>` (message may be multi-line; use `-F -` via stdin), then if `push`: `git push` (if no upstream → `git push -u origin <branch>`; if no remote → `no_remote`).
 - After success: remove committed paths from `changedFiles` (they are no longer part of the review), re-snapshot `turnEndTree` so later diffs are correct, refresh branches/workbenches, set `state.commit.lastCommit = { sha, shortSha, message, branch, pushed, pushError: string|null, files: string[], at: ISO }`.
 - Reply event `committed { id?, sha, shortSha, pushed, branch }`.
 - State: `state.commit = { lastCommit: … | null; canCommit: boolean /* accepted files exist && gate not running */; acceptedPaths: string[]; identity: { name: string|null; email: string|null } /* read at open_project */ }`.
-- Default message helper in engine: `suggestCommitMessage(): string` = first line of the last user instruction (≤ 72 chars, strip "[Review gate]" prefixes) + blank line + `Files:\n- a\n- b` — exposed as `state.commit.suggestedMessage`.
+- Default message helper in engine: `suggestCommitMessage(): string` = a subject naming the files (≤ 72 chars), the round's instructions under `Requested:` and `Files:\n- a\n- b` (PROTOCOL.md M12, sweep 2 a.6) — exposed as `state.commit.suggestedMessage`.
 - Settings: `commitPushByDefault?: boolean` (default false), `commitTrailer?: string` (default "" — e.g. "Co-Authored-By: …" appended as a trailer line).
 
 ## Files outside the review (PROTOCOL §68.5)

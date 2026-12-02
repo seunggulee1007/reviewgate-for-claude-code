@@ -84,9 +84,9 @@ export function gitErrorLine(out: Pick<GitResult, "stderr" | "text">): string {
  * holds changes to — a tracked file changed (staged or not) or an untracked file of that name. Git would refuse the
  * fast-forward for exactly these ("would be overwritten"); asking first gives the list before anything runs.
  */
-export async function pullOverlap(root: string, ref: string): Promise<string[]> {
+export async function pullOverlap(root: string, ref: string, from = "HEAD"): Promise<string[]> {
   const [incoming, status] = await Promise.all([
-    runGit(root, ["diff", "--name-only", "--no-renames", "-z", "HEAD", ref]),
+    runGit(root, ["diff", "--name-only", "--no-renames", "-z", from, ref]),
     runGit(root, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"]),
   ]);
   const touched = new Set(nulSplit(incoming.stdout));
@@ -99,13 +99,41 @@ export function overwrittenPaths(stderr: string): string[] {
   return stderr.split(/\r?\n/).filter((l) => l.startsWith("\t")).map((l) => l.trim()).filter((l) => l.length > 0);
 }
 
-export type MoveRun = { ok: true } | { ok: false; line: string; overwritten: string[] };
+/** `conflicts`: the files git stopped on (unmerged when it stopped; the operation was aborted after). */
+export type MoveRun = { ok: true } | { ok: false; line: string; overwritten: string[]; conflicts: string[] };
+
+/** The unmerged paths of a stopped merge / rebase (`git diff --diff-filter=U`), sorted. */
+export async function conflictedPaths(root: string): Promise<string[]> {
+  const out = await runGit(root, ["diff", "--name-only", "--diff-filter=U", "-z"], { allowFailure: true }).catch(() => null);
+  return out && out.status === 0 ? [...new Set(nulSplit(out.stdout))].sort() : [];
+}
+
+/** The commit `HEAD` and `ref` forked from (null when they share none). */
+export async function mergeBase(root: string, ref: string): Promise<string | null> {
+  const out = await runGit(root, ["merge-base", "HEAD", ref], { allowFailure: true }).catch(() => null);
+  return out && out.status === 0 ? out.text.trim() || null : null;
+}
 
 /** §68.2 `git merge --ff-only <ref>` (the user's hooks run, as for their own pull; never killed half-way). */
 export async function fastForward(root: string, ref: string): Promise<MoveRun> {
   const out = await runGit(root, ["merge", "--ff-only", "--no-stat", ref], { allowFailure: true, userHooks: true, timeoutMs: 0 });
   if (out.status === 0) return { ok: true };
-  return { ok: false, line: gitErrorLine(out), overwritten: overwrittenPaths(out.stderr) };
+  return { ok: false, line: gitErrorLine(out), overwritten: overwrittenPaths(out.stderr), conflicts: [] };
+}
+
+/**
+ * Sweep 2 d.2 — `git merge --no-edit <ref>` (what `git pull --no-rebase` does after its fetch): a merge commit when the
+ * branch diverged. A merge that stops (a conflict, a hook) is aborted at once (`git merge --abort`): the branch, the index
+ * and the files are back where they were; `conflicts` names the files git stopped on. Never opens an editor.
+ */
+export async function mergeUpstream(root: string, ref: string): Promise<MoveRun> {
+  const env = { GIT_EDITOR: "true", GIT_MERGE_AUTOEDIT: "no" };
+  const out = await runGit(root, ["merge", "--no-edit", "--no-stat", ref], { allowFailure: true, userHooks: true, timeoutMs: 0, env });
+  if (out.status === 0) return { ok: true };
+  const line = gitErrorLine(out);
+  const conflicts = await conflictedPaths(root);
+  if ((await gitOperation(root)) === "merge") await runGit(root, ["merge", "--abort"], { allowFailure: true, timeoutMs: 0, env });
+  return { ok: false, line, overwritten: overwrittenPaths(out.stderr), conflicts };
 }
 
 /**
@@ -117,6 +145,7 @@ export async function rebaseOnto(root: string, ref: string): Promise<MoveRun> {
   const out = await runGit(root, ["rebase", ref], { allowFailure: true, userHooks: true, timeoutMs: 0, env });
   if (out.status === 0) return { ok: true };
   const line = gitErrorLine(out);
+  const conflicts = await conflictedPaths(root);
   if ((await gitOperation(root)) === "rebase") await runGit(root, ["rebase", "--abort"], { allowFailure: true, timeoutMs: 0, env });
-  return { ok: false, line, overwritten: overwrittenPaths(out.stderr) };
+  return { ok: false, line, overwritten: overwrittenPaths(out.stderr), conflicts };
 }

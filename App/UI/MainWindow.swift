@@ -1101,8 +1101,15 @@ struct MainWindow: View {
                 }
             }
             Spacer(minLength: 4)
-            if pushing { ProgressView().controlSize(.small) }
-            if failed {
+            if pushing || store.gitSync?.pulling == true { ProgressView().controlSize(.small) }
+            if GitSyncRules.commitNeedsPull(commit, current: store.currentBranch) {
+                // Sweep 2 d.1: the remote moved on — a push would fail again; pull its commits first (git pull --no-rebase).
+                Button("Pull") { Task { await store.pull(merge: true) } }
+                    .controlSize(.small)
+                    .disabled(store.pullDisabledReason != nil)
+                    .help(store.pullDisabledReason ?? String(localized: "Brings in the remote's new commits (git pull --no-rebase) — then push"))
+                    .accessibilityIdentifier("Pull before push")
+            } else if failed {
                 Button("Push now") {
                     pushing = true
                     Task { await store.pushNow(); pushing = false }
@@ -1153,10 +1160,11 @@ struct MainWindow: View {
                     .accessibilityLabel(GitSyncRules.badgeHelp(store.currentBranch) ?? badge)
                     .accessibilityIdentifier("Branch ahead behind")
             }
-            if store.gitSync?.isBusy == true {
+            if store.gitSync?.isBusy == true || store.gitPushing {
+                let busy = store.gitPushing ? String(localized: "Pushing…") : store.gitSync?.pulling == true ? String(localized: "Pulling…") : String(localized: "Fetching…")
                 ProgressView().controlSize(.mini)
-                    .help(store.gitSync?.pulling == true ? String(localized: "Pulling…") : String(localized: "Fetching…"))
-                    .accessibilityLabel(store.gitSync?.pulling == true ? String(localized: "Pulling…") : String(localized: "Fetching…"))
+                    .help(busy)
+                    .accessibilityLabel(busy)
                     .accessibilityIdentifier("Branch sync progress")
             }
         }
@@ -1282,11 +1290,28 @@ struct MainWindow: View {
                   : String(localized: "Fetches, then fast-forwards this branch to \(upstream ?? "upstream") — never a merge, and uncommitted changes are never overwritten")))
         .accessibilityIdentifier("Pull")
         if store.isBranchDiverged, let upstream {
+            // Sweep 2 d.2: a way out besides the rebase — the merge commit `git pull --no-rebase` makes (a review may stand).
+            Button("Merge \(upstream) into this branch") { Task { await store.pull(merge: true) } }
+                .disabled(store.pullDisabledReason != nil)
+                .help(store.pullDisabledReason
+                      ?? String(localized: "Merges the \(current?.behind ?? 0) incoming commit(s) of \(upstream) with a merge commit (git pull --no-rebase); a conflict undoes the merge and nothing changes"))
+                .accessibilityIdentifier("Merge upstream")
             Button("Rebase onto \(upstream)") { Task { await store.pull(rebase: true) } }
                 .disabled(store.rebaseDisabledReason != nil)
                 .help(store.rebaseDisabledReason
                       ?? String(localized: "Replays this branch's \(current?.ahead ?? 0) commit(s) on top of \(upstream); a conflict undoes the rebase and nothing changes"))
                 .accessibilityIdentifier("Rebase onto upstream")
+        }
+        if store.pushItemShown, let current {
+            // Sweep 2 a.9: Push whenever the branch is ahead — not only from the commit banner.
+            Button {
+                Task { await store.pushBranch() }
+            } label: {
+                Label(store.gitPushing ? String(localized: "Pushing…") : GitSyncText.pushLabel(current), systemImage: "arrow.up.circle")
+            }
+            .disabled(store.pushDisabledReason != nil)
+            .help(store.pushDisabledReason ?? GitSyncText.pushHelp(current))
+            .accessibilityIdentifier("Push")
         }
         if let error = sync.lastFetchError {
             Text(verbatim: EngineMessages.refusal(error: error))
@@ -1320,7 +1345,9 @@ struct MainWindow: View {
                             .truncationMode(.tail)
                             .accessibilityIdentifier("Sync notice files")
                     }
-                    if notice.offersCommit {
+                    // Sweep 2 d.5: off only with its reason (Claude working, a collection…) — with nothing left to commit (the
+                    // files went in meanwhile) the button goes rather than standing greyed without a word.
+                    if notice.offersCommit, store.canOpenCommitSheet || store.commitLockReason != nil {
                         // Sweep 4.1: the way out where the refusal says it — the commit sheet (with nothing in the review,
                         // the sheet of the changes outside it, §68.8).
                         let blocker = store.commitSheetBlocker
@@ -1334,6 +1361,21 @@ struct MainWindow: View {
                 }
                 .help(help)
                 Spacer(minLength: 4)
+                if notice.offersPull {
+                    // Sweep 2 d.1: a push the remote rejected — pull its new commits, then push again.
+                    Button("Pull") { Task { await store.pull(merge: true) } }
+                        .controlSize(.small)
+                        .disabled(store.pullDisabledReason != nil)
+                        .help(store.pullDisabledReason ?? String(localized: "Brings in the remote's new commits (git pull --no-rebase) — then push"))
+                        .accessibilityIdentifier("Pull from sync notice")
+                }
+                if notice.offersTerminal {
+                    // Sweep 2 d.2: a merge / rebase that hit a conflict — the terminal is where it can be merged and resolved.
+                    Button("Open Terminal") { model.shell.show(.terminal) }
+                        .controlSize(.small)
+                        .help(String(localized: "Merge in the terminal (git pull --no-rebase) and resolve the conflicts yourself"))
+                        .accessibilityIdentifier("Open terminal from sync notice")
+                }
                 Button {
                     store.dismissGitSyncNotice()
                 } label: {

@@ -32,6 +32,8 @@ import Testing
         #expect(try json(.gitPull())["type"] as? String == "git_pull")
         #expect(try json(.gitPull())["rebase"] == nil)
         #expect(try json(.gitPull(rebase: true))["rebase"] as? Bool == true)
+        #expect(try json(.gitPull(merge: true))["merge"] as? Bool == true)   // sweep 2 d.2
+        #expect(try json(.gitPull())["merge"] == nil)
         var settings = EngineSettings()
         settings.autoFetch = false
         let set = try #require(try json(.setSettings(settings))["settings"] as? [String: Any])
@@ -108,10 +110,80 @@ import Testing
         #expect(EngineMessages.refusal(error: "pull_rebase_blocked:review").contains("Finish the review"))
         #expect(EngineMessages.refusal(error: "fetch_failed:fatal: could not read from remote") == "Fetch failed: fatal: could not read from remote")
         #expect(GitSyncText.pulled(PulledReply(upstream: "origin/main", mode: .upToDate)) == "Already up to date with origin/main")
+        #expect(GitSyncText.pulled(PulledReply(upstream: "origin/main", mode: .merge, commits: 1, fileCount: 2)) == "Merged 1 commit(s) from origin/main · 2 file(s) changed")
+        #expect(EngineMessages.refusal(error: "pull_diverged:2,3").hasSuffix("Merge or rebase it from the branch menu."))
+        // Sweep 2 d.2: a conflict names its files, says nothing changed, and offers the terminal — not Commit….
+        let conflict = GitSyncNotice.refusal(code: "pull_conflict", text: "x", paths: ["README.md", "src/a.ts"], error: "pull_conflict:merge")
+        #expect(conflict.text == "README.\u{2060}md and 1 more files changed on both sides, so the merge stopped — it was undone and nothing changed")
+        #expect(conflict.offersTerminal && conflict.listsPaths && !conflict.offersCommit)
+        #expect(GitSyncNotice.refusal(code: "pull_conflict", text: "x", paths: ["a.ts"], error: "pull_conflict:rebase").text
+                == "a.\u{2060}ts changed on both sides, so the rebase stopped — it was undone and nothing changed")
+        #expect(EngineMessages.refusal(error: "pull_conflict:rebase") == "The rebase stopped on a conflict — it was undone and nothing changed")
         #expect(GitSyncText.fetched(FetchedReply(remotes: ["origin"], behind: 2)) == "Fetched origin — 2 incoming commit(s) to pull")
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         #expect(GitSyncText.lastFetched("2027-01-15T08:00:00.000Z", now: Date(timeIntervalSince1970: 1_800_001_000)) != nil)
         #expect(GitSyncText.lastFetched(nil, now: now) == nil)
+    }
+
+    /// Sweep 2 d.1: a rejected push says to pull first, and the commit banner offers Pull instead of a Push that fails.
+    @Test func aRejectedPushSaysPullFirst() {
+        #expect(EngineMessages.refusal(error: "push_behind:! [rejected] main -> main (fetch first)")
+                == "The remote has new commits, so the push didn't go through — pull first")
+        let branch = { (ahead: Int, behind: Int, name: String) in
+            BranchInfo(name: name, isCurrent: true, upstream: "origin/main", ahead: ahead, behind: behind, lastCommitDate: nil)
+        }
+        let rejected = LastCommit(sha: "abc1234def", shortSha: "abc1234", branch: "main", pushed: false, pushError: "push_behind:! [rejected] main -> main (fetch first)")
+        #expect(GitSyncRules.commitNeedsPull(rejected, current: branch(1, 0, "main")))   // the fetch after the rejection may not have run
+        var pulled = rejected
+        pulled.pushError = nil
+        #expect(GitSyncRules.commitNeedsPull(pulled, current: branch(1, 1, "main")))
+        #expect(!GitSyncRules.commitNeedsPull(pulled, current: branch(1, 0, "main")))   // pulled: Push now again
+        #expect(!GitSyncRules.commitNeedsPull(pulled, current: branch(0, 1, "topic")))
+        pulled.pushed = true
+        #expect(!GitSyncRules.commitNeedsPull(pulled, current: branch(0, 1, "main")))
+        #expect(GitSyncNotice(kind: .error, text: "x", code: "push_behind").offersPull)
+        #expect(!GitSyncNotice(kind: .error, text: "x", code: "push_failed").offersPull)
+    }
+
+    /// Sweep 2 a.9: Push in the branch menu whenever the branch is ahead; its outcome — or a rejection with Pull — is the notice.
+    @Test func pushFromTheBranchMenu() async {
+        let branch = { (upstream: String?, ahead: Int, behind: Int) in
+            BranchInfo(name: "main", isCurrent: true, upstream: upstream, ahead: ahead, behind: behind, lastCommitDate: nil)
+        }
+        let sync = GitSyncState(remotes: ["origin"], upstream: "origin/main")
+        #expect(GitSyncRules.pushItemShown(sync: sync, current: branch("origin/main", 2, 0), branch: "main"))
+        #expect(!GitSyncRules.pushItemShown(sync: sync, current: branch("origin/main", 0, 1), branch: "main"))   // nothing to push
+        #expect(GitSyncRules.pushItemShown(sync: sync, current: branch(nil, 0, 0), branch: "main"))   // unpublished: Push to origin
+        #expect(!GitSyncRules.pushItemShown(sync: GitSyncState(), current: branch(nil, 0, 0), branch: "main"))   // no remote
+        #expect(!GitSyncRules.pushItemShown(sync: sync, current: branch("origin/main", 1, 0), branch: nil))   // detached
+        #expect(GitSyncRules.pushDisabledReason(sync: sync, current: branch("origin/main", 1, 2), pushing: false) == "The remote has new commits — pull first, then push")
+        #expect(GitSyncRules.pushDisabledReason(sync: sync, current: branch("origin/main", 1, 0), pushing: true) == "A push is already running")
+        #expect(GitSyncRules.pushDisabledReason(sync: sync, current: branch("origin/main", 1, 0), pushing: false) == nil)
+        #expect(GitSyncText.pushLabel(branch("origin/main", 2, 0)) == "Push 2 commit(s)")
+        #expect(GitSyncText.pushLabel(branch(nil, 0, 0)) == "Push to origin")
+        #expect(GitSyncText.pushHelp(branch("origin/main", 2, 0)) == "git push: sends this branch's 2 commit(s) to origin/main")
+
+        let store = makeStore()
+        store.handle(.state(snapshot(seq: 1, sync: sync, ahead: 2)))
+        var sent: [EngineCommand] = []
+        store.replySink = { command in
+            sent.append(command)
+            return .committed(id: nil, sha: "abc1234def", shortSha: "abc1234", pushed: true, branch: "main")
+        }
+        await store.pushBranch()
+        #expect(sent == [.push])
+        #expect(store.gitSyncNotice == GitSyncNotice(kind: .success, text: "Pushed 2 commit(s) to origin/main"))
+        #expect(store.gitPushing == false)
+
+        store.replySink = { _ in throw EngineClientError.refused("push_behind:! [rejected] main -> main (fetch first)", code: "push_behind") }
+        await store.pushBranch()
+        #expect(store.gitSyncNotice?.text == "The remote has new commits, so the push didn't go through — pull first")
+        #expect(store.gitSyncNotice?.offersPull == true)
+
+        store.handle(.state(snapshot(seq: 2, sync: sync, ahead: 1, behind: 1)))
+        sent = []
+        await store.pushBranch()   // off: it would be rejected again
+        #expect(sent.isEmpty)
     }
 
     @Test func pullLeavesTheOutcomeOrTheRefusalWithItsFiles() async {
@@ -137,7 +209,7 @@ import Testing
         #expect(store.gitSyncNotice?.listsPaths == true)
         #expect(store.gitSyncNotice?.offersCommit == true)   // sweep 4.1: "Commit…" on the refusal itself
         #expect(store.gitSyncNotice?.pathsLine == "a.ts")
-        #expect(GitSyncNotice.refusal(code: "pull_failed", text: "Pull failed: x", paths: []) == GitSyncNotice(kind: .error, text: "Pull failed: x"))
+        #expect(GitSyncNotice.refusal(code: "pull_failed", text: "Pull failed: x", paths: []) == GitSyncNotice(kind: .error, text: "Pull failed: x", code: "pull_failed"))
         #expect(GitSyncNotice(kind: .success, text: "Pulled", paths: ["x.ts"]).listsPaths == false)   // a pull's files: tooltip only
         store.dismissGitSyncNotice()
         #expect(store.gitSyncNotice == nil)

@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, realpathSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { suggestCommitMessage } from "../src/review/commitMessage.js";
+import { isControlText, suggestCommitMessage } from "../src/review/commitMessage.js";
 import { makeHarness, type Harness } from "./helpers/engine.js";
 import { makeTempDir, read, removeDir, sh, write } from "./helpers/repo.js";
 
@@ -91,13 +91,14 @@ describe("ReviewEngine commit / push (docs/M12-COMMIT.md)", () => {
     s = h.engine.state;
     expect(s.commit.canCommit).toBe(true);
     expect(s.commit.acceptedPaths).toEqual(["a.txt", "b.txt"]);
-    expect(s.commit.suggestedMessage).toBe("Add a and b, extend the README with a third line so that the subject li…\n\nFiles:\n- a.txt\n- b.txt");
+    // Sweep 2 a.6: the subject names the files; the prompt is what was asked, in the body.
+    expect(s.commit.suggestedMessage).toBe("Add a.txt and b.txt\n\nRequested:\n- Add a and b, extend the README with a third line so that the subject li…\n\nFiles:\n- a.txt\n- b.txt");
     expect(s.commit.suggestedMessage.split("\n")[0]!.length).toBeLessThanOrEqual(72);
     // Refusals that leave the tree untouched.
     await expect(h.engine.request({ type: "commit", message: "   " })).rejects.toThrow("empty_message");
     await expect(h.engine.request({ type: "commit", message: "x", paths: [] })).rejects.toThrow("nothing_to_commit");
     await expect(h.engine.request({ type: "commit", message: "x", paths: ["a.txt", "README.md"] })).rejects.toThrow("nothing_to_commit");
-    await expect(h.engine.request({ type: "push" })).rejects.toThrow("nothing_to_push");
+    await expect(h.engine.request({ type: "push" })).rejects.toThrow("no_remote"); // sweep 2 a.9: no lastCommit no longer stops a push
     expect(sh(repo, "log", "--oneline").trim().split("\n")).toHaveLength(1);
 
     // The user edits the pending file after the turn: the re-snapshotted B must pick that up.
@@ -138,9 +139,9 @@ describe("ReviewEngine commit / push (docs/M12-COMMIT.md)", () => {
     await h.waitFor((x) => x.gate.phase === "reviewing" && !x.gate.isRequestingChanges, "follow-up");
     s = h.engine.state;
     expect(s.changedFiles.map((f) => [f.path, f.state])).toEqual([["README.md", "pending"]]);
-    expect(s.commit.suggestedMessage).toBe("Add a and b, extend the README with a third line so that the subject li…"); // no files yet; the last *user* text (not the request-changes message) makes the subject
+    expect(s.commit.suggestedMessage).toBe("Update README.md\n\nRequested:\n- Add a and b, extend the README with a third line so that the subject li…"); // no files accepted yet; the request-changes turn asks nothing new
     await h.engine.request({ type: "accept_all" });
-    expect(h.engine.state.commit.suggestedMessage).toBe("Add a and b, extend the README with a third line so that the subject li…\n\nFiles:\n- README.md");
+    expect(h.engine.state.commit.suggestedMessage).toBe("Update README.md\n\nRequested:\n- Add a and b, extend the README with a third line so that the subject li…\n\nFiles:\n- README.md");
     await h.engine.request({ type: "commit", message: "README" });
     expect(lastFiles(repo)).toEqual(["M README.md"]);
     expect(sh(repo, "status", "--porcelain").trim()).toBe("");
@@ -367,6 +368,18 @@ describe("ReviewEngine commit / push (docs/M12-COMMIT.md)", () => {
     expect(h.engine.state.commit.lastCommit).toMatchObject({ sha: sha2, pushed: true, pushError: null });
   });
 
+  it("sweep 2 a.6: a review over two turns — the message names every file and asks both instructions", async () => {
+    const repo = track(makeRepo());
+    const h = harness();
+    await h.hello();
+    await h.open(repo);
+    await fakeTurn(h, () => write(repo, "a.txt", "a\n"), "Add a");
+    await fakeTurn(h, () => write(repo, "README.md", "line1\nline2\nmore\n"), "Mention a in the README");
+    await h.engine.request({ type: "accept_all" });
+    expect(h.engine.state.commit.suggestedMessage).toBe("Update README.md and a.txt\n\nRequested:\n- Add a\n- Mention a in the README\n\nFiles:\n- README.md\n- a.txt");
+    expect(h.engine.state.commit.suggestedMessage.split("\n")[0]).not.toBe("Mention a in the README"); // never the last prompt alone
+  });
+
   it("close_project / open_project reset the commit slice", async () => {
     const repo = track(makeRepo());
     const h = harness();
@@ -383,22 +396,34 @@ describe("ReviewEngine commit / push (docs/M12-COMMIT.md)", () => {
     expect(read(repo, "a.txt")).toBe("a\n");
   });
 
-  it("suggestCommitMessage: first non-[Review gate] line, ≤ 72 chars, file list", () => {
+  it("suggestCommitMessage: a subject naming the files, every instruction under Requested, the file list (sweep 2 a.6)", () => {
     expect(suggestCommitMessage(null, [])).toBe("Apply accepted changes");
-    expect(suggestCommitMessage("  \n\n", ["a"])).toBe("Apply accepted changes\n\nFiles:\n- a");
-    expect(suggestCommitMessage("Fix the bug\nmore detail", ["src/a.ts", "b.md"])).toBe("Fix the bug\n\nFiles:\n- src/a.ts\n- b.md");
-    expect(suggestCommitMessage("[Review gate] Accepted: a.txt.\n\nRename the helper", ["a"])).toBe("Rename the helper\n\nFiles:\n- a");
+    expect(suggestCommitMessage("  \n\n", ["a"])).toBe("Update a\n\nFiles:\n- a");
+    expect(suggestCommitMessage("Fix the bug\nmore detail", ["src/a.ts", "b.md"])).toBe("Update a.ts and b.md\n\nRequested:\n- Fix the bug\n\nFiles:\n- src/a.ts\n- b.md");
+    expect(suggestCommitMessage("[Review gate] Accepted: a.txt.\n\nRename the helper", ["a"])).toBe("Update a\n\nRequested:\n- Rename the helper\n\nFiles:\n- a");
     expect(suggestCommitMessage("[Review gate] Accepted: a. Rejected (reverted on disk, do not redo unless asked): b.", [])).toBe("Apply accepted changes");
+    // A control text (Accept all & Continue's "Continue.") asks nothing of a commit.
+    expect(suggestCommitMessage("[Review gate] Accepted: a.\n\nContinue.", ["a"])).toBe("Update a\n\nFiles:\n- a");
+    expect(suggestCommitMessage(["Add a", "Continue.", "계속해 줘"], ["a"])).toBe("Update a\n\nRequested:\n- Add a\n\nFiles:\n- a");
+    expect(["Continue.", "continue", "Go on!", "계속", "계속해 주세요."].every(isControlText)).toBe(true);
+    expect(["Continue with the tests", "계속 진행하면서 README도 고쳐 줘"].some(isControlText)).toBe(false);
+    // Over several turns: every instruction, once each, in order.
+    const files = ["src/pricing.ts", "src/cart.ts", "test/cart.test.ts", "README.md"].map((path) => ({ path, oldPath: null, status: path.startsWith("test/") ? "A" : "M" }));
+    expect(suggestCommitMessage(["장바구니에 SAVE10, FREESHIP 할인 코드를 추가해 줘", "README에 할인 코드를 적어 줘", "README에 할인 코드를 적어 줘"], files.map((f) => f.path), files))
+      .toBe("Update pricing.ts, cart.ts, cart.test.ts and README.md\n\nRequested:\n- 장바구니에 SAVE10, FREESHIP 할인 코드를 추가해 줘\n- README에 할인 코드를 적어 줘\n\nFiles:\n- src/pricing.ts\n- src/cart.ts\n- test/cart.test.ts\n- README.md");
+    const many = Array.from({ length: 9 }, (_, i) => `src/components/a-rather-long-component-name-${i}.tsx`);
+    expect(suggestCommitMessage([], many).split("\n")[0]).toBe("Update a-rather-long-component-name-0.tsx and 8 more files");
+    expect(suggestCommitMessage([], ["a.ts", "b.ts"], [{ path: "a.ts", oldPath: null, status: "D" }, { path: "b.ts", oldPath: null, status: "D" }]).split("\n")[0]).toBe("Delete a.ts and b.ts");
     // Sweep 4.3: no instruction, but files under review — they name the commit, never the bare fallback.
     const cart = { path: "src/cart.ts", oldPath: null, status: "M" };
     expect(suggestCommitMessage(null, ["src/cart.ts"], [cart])).toBe("Update cart.ts\n\nFiles:\n- src/cart.ts");
     expect(suggestCommitMessage(null, [], [{ path: "docs/notes.md", oldPath: null, status: "A" }])).toBe("Add notes.md");
-    expect(suggestCommitMessage("", [], [cart, { path: "src/pricing.ts", oldPath: null, status: "M" }, { path: "README.md", oldPath: null, status: "M" }])).toBe("Update 3 files");
-    expect(suggestCommitMessage("Add discount codes to the checkout", ["src/cart.ts"], [cart])).toBe("Add discount codes to the checkout\n\nFiles:\n- src/cart.ts");
+    expect(suggestCommitMessage("", [], [cart, { path: "src/pricing.ts", oldPath: null, status: "M" }, { path: "README.md", oldPath: null, status: "M" }])).toBe("Update cart.ts, pricing.ts and README.md");
+    expect(suggestCommitMessage("Add discount codes to the checkout", ["src/cart.ts"], [cart])).toBe("Update cart.ts\n\nRequested:\n- Add discount codes to the checkout\n\nFiles:\n- src/cart.ts");
     const long = "x".repeat(100);
-    const subject = suggestCommitMessage(long, []).split("\n")[0]!;
-    expect(subject.length).toBeLessThanOrEqual(72);
-    expect(subject.endsWith("…")).toBe(true);
-    expect(suggestCommitMessage("y".repeat(72), [])).toBe("y".repeat(72));
+    const asked = suggestCommitMessage(long, []).split("\n")[3]!;
+    expect(asked.length).toBeLessThanOrEqual(74);
+    expect(asked.endsWith("…")).toBe(true);
+    expect(suggestCommitMessage("y".repeat(72), [])).toBe(`Apply accepted changes\n\nRequested:\n- ${"y".repeat(72)}`);
   });
 });

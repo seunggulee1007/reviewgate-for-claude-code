@@ -67,6 +67,8 @@ describe("accepted files of an ended round (sweep2 b.7)", () => {
     expect(s.commit.otherChanges?.tracked).toBe(0); // (`untracked` counts git's one entry for the new folder test/, as for a review file)
     const others = await h.engine.request({ type: "commit_others" });
     expect(others.type === "commit_others" && others.files).toEqual([]);
+    // Sweep 2 a.6: the suggested message names the carried files and what their round asked — never "Continue.".
+    expect(s.commit.suggestedMessage).toBe("Update cart.ts and cart.test.ts\n\nRequested:\n- add codes\n\nFiles:\n- src/cart.ts\n- test/cart.test.ts");
 
     await h.engine.request({ type: "commit", message: "Add codes" });
     expect(sh(repo, "show", "--name-status", "--format=", "HEAD").trim().split("\n").sort()).toEqual(["A\ttest/cart.test.ts", "M\tsrc/cart.ts"]);
@@ -81,6 +83,8 @@ describe("accepted files of an ended round (sweep2 b.7)", () => {
     const s = h.engine.state;
     expect(s.changedFiles.map((f) => [f.path, f.state])).toEqual([["src/cart.ts", "pending"]]);
     expect(s.commit.acceptedPaths).toEqual(["test/cart.test.ts"]);
+    // Sweep 2 a.6: the carried file is named with its status, the ended round's instruction is kept; "Continue." is none.
+    expect(s.commit.suggestedMessage).toBe("Add cart.test.ts\n\nRequested:\n- add codes\n\nFiles:\n- test/cart.test.ts");
     // The commit sheet's split view lists the carried file too (§53).
     const hunks = await h.engine.request({ type: "commit_hunks" });
     expect(hunks.type === "commit_hunks" && hunks.files.map((f) => [f.path, f.status])).toEqual([["test/cart.test.ts", "A"]]);

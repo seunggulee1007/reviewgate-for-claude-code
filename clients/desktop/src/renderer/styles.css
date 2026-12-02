@@ -273,6 +273,8 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 0; }
 .main > .panes > .pane { flex-shrink: 1; }
 .error-banner { border-bottom: 1px solid var(--border); }
 .error-banner .truncate { user-select: text; }
+/* Flow sweep 2 d.1: the scope chip ("Git") never wraps to a letter per line beside a long message */
+.error-banner > .pill { white-space: nowrap; flex: none; }
 .sidebar {
   width: 300px; min-width: clamp(200px, 18vw, 240px); max-width: 460px;
   display: flex; flex-direction: column;

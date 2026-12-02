@@ -165,7 +165,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 는 아직 원격에 없어요 — PR 만들기를 누르면 먼저 푸시하고 %2$@ 대상으로 `gh pr create` 를 실행해요."
+            "value": "%1$@ 는 아직 원격에 없어요 — PR 만들기를 누르면 먼저 push하고 %2$@ 대상으로 `gh pr create` 를 실행해요."
           }
         }
       }
@@ -5681,6 +5681,22 @@
         }
       }
     },
+    "Brings in the remote's new commits (git pull --no-rebase) — then push": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brings in the remote's new commits (git pull --no-rebase) — then push"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원격의 새 커밋을 가져와 합쳐요 (git pull --no-rebase) — 그다음 push하세요"
+          }
+        }
+      }
+    },
     "Changed outside the review": {
       "localizations": {
         "en": {
@@ -6113,6 +6129,22 @@
         }
       }
     },
+    "Commits the ticked files on %@. A ticked pending file is accepted and committed; rejected files are not committed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commits the ticked files on %@. A ticked pending file is accepted and committed; rejected files are not committed."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에 체크한 파일을 커밋해요. 대기 중인 파일을 체크하면 수락 처리하고 커밋해요. 거절한 파일은 커밋에 들어가지 않아요."
+          }
+        }
+      }
+    },
     "Copies %@ — paste it into Terminal, then try again": {
       "localizations": {
         "en": {
@@ -6508,7 +6540,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "리뷰 마치고 커밋·푸시"
+            "value": "리뷰 마치고 커밋·push"
           }
         }
       }
@@ -6781,6 +6813,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 파일에는 메모를 달 변경 줄이 없어요"
+          }
+        }
+      }
+    },
+    "Merge %@ into this branch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge %@ into this branch"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 브랜치에 %@ merge"
+          }
+        }
+      }
+    },
+    "Merge in the terminal (git pull --no-rebase) and resolve the conflicts yourself": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge in the terminal (git pull --no-rebase) and resolve the conflicts yourself"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "터미널에서 merge하고(git pull --no-rebase) 충돌을 직접 해결하세요"
+          }
+        }
+      }
+    },
+    "Merges the %lld incoming commit(s) of %@ with a merge commit (git pull --no-rebase); a conflict undoes the merge and nothing changes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merges the %lld incoming commit(s) of %@ with a merge commit (git pull --no-rebase); a conflict undoes the merge and nothing changes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@의 새 커밋 %1$lld개를 merge 커밋으로 합쳐요 (git pull --no-rebase). 충돌이 나면 merge를 되돌리고 아무것도 바뀌지 않아요"
+          }
+        }
+      }
+    },
+    "Open Terminal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Terminal"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "터미널 열기"
+          }
+        }
+      }
+    },
+    "Pushing…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pushing…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "push하는 중…"
           }
         }
       }
@@ -8284,7 +8396,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pull"
+            "value": "pull"
           }
         }
       }
@@ -11170,7 +11282,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude가 이 브랜치의 커밋과 변경 내용, 저장소의 PR 템플릿, 지금 적힌 내용을 보고 제목과 본문을 써요. 읽기 전용 보조 세션에서 돌기 때문에 메인 대화는 그대로이고, 푸시나 PR 생성은 하지 않아요"
+            "value": "Claude가 이 브랜치의 커밋과 변경 내용, 저장소의 PR 템플릿, 지금 적힌 내용을 보고 제목과 본문을 써요. 읽기 전용 보조 세션에서 돌기 때문에 메인 대화는 그대로이고, push나 PR 생성은 하지 않아요"
           }
         }
       }
@@ -13378,7 +13490,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "커밋 후 푸시"
+            "value": "커밋 후 push"
           }
         }
       }
@@ -13538,7 +13650,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "체크한 파일을 커밋하고 푸시해요 (⌘↩)"
+            "value": "체크한 파일을 커밋하고 push해요 (⌘↩)"
           }
         }
       }
@@ -13602,23 +13714,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "선택한 수락 파일을 %@ 브랜치에 커밋해요. 대기 중이거나 거절한 파일은 그대로 둬요."
-          }
-        }
-      }
-    },
-    "Commits the ticked files on %@. A ticked pending file is marked reviewed (accepted) first; rejected files are left alone.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Commits the ticked files on %@. A ticked pending file is marked reviewed (accepted) first; rejected files are left alone."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@에 체크한 파일을 커밋해요. 대기 중인 파일을 체크하면 먼저 리뷰 끝냄(수락)으로 표시해요. 거절한 파일은 그대로 둬요."
+            "value": "선택한 수락 파일을 %@ 브랜치에 커밋해요. 대기 중이거나 거절한 파일은 커밋에 들어가지 않아요."
           }
         }
       }
@@ -13666,7 +13762,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "커밋은 되었지만 푸시에 실패했어요: %@"
+            "value": "커밋은 되었지만 push하지 못했어요: %@"
           }
         }
       }
@@ -13682,7 +13778,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "커밋하고 푸시하는 중…"
+            "value": "커밋하고 push하는 중…"
           }
         }
       }
@@ -26849,7 +26945,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "푸시 안 됨"
+            "value": "push 안 됨"
           }
         }
       }
@@ -26865,7 +26961,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "아직 리뷰하지 않았어요 — 커밋하면 먼저 리뷰 끝냄(수락)으로 표시해요"
+            "value": "아직 리뷰하지 않았어요 — 체크해서 커밋하면 수락 처리돼요"
           }
         }
       }
@@ -27143,7 +27239,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "푸시할 것이 없어요. 먼저 커밋하세요."
+            "value": "push할 것이 없어요. 먼저 커밋하세요."
           }
         }
       }
@@ -29562,7 +29658,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "수락된 파일 커밋 시트에서 \"origin에 푸시\"를 기본 선택해요."
+            "value": "수락된 파일 커밋 시트에서 \"origin에 push\"를 기본 선택해요."
           }
         }
       }
@@ -29805,7 +29901,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "기본으로 푸시"
+            "value": "기본으로 push"
           }
         }
       }
@@ -29821,7 +29917,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "지금 푸시"
+            "value": "지금 push"
           }
         }
       }
@@ -29837,7 +29933,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 브랜치를 푸시하고 풀 리퀘스트를 열어요 (gh pr create)"
+            "value": "이 브랜치를 push하고 풀 리퀘스트를 열어요 (gh pr create)"
           }
         }
       }
@@ -29853,7 +29949,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "origin에 푸시"
+            "value": "origin에 push"
           }
         }
       }
@@ -29869,7 +29965,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "푸시됨"
+            "value": "push됨"
           }
         }
       }
@@ -29885,7 +29981,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@를 푸시하고 %2$@ 기준으로 `gh pr create`를 실행해요."
+            "value": "%1$@를 push하고 %2$@ 기준으로 `gh pr create`를 실행해요."
           }
         }
       }
@@ -37281,7 +37377,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "저장소에 푸시할 원격 저장소가 없어요."
+            "value": "저장소에 push할 원격 저장소가 없어요."
           }
         }
       }
@@ -37297,7 +37393,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "저장소에 원격 저장소가 없어 푸시는 실패해요."
+            "value": "저장소에 원격 저장소가 없어 push는 실패해요."
           }
         }
       }

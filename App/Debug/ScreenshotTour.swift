@@ -4184,12 +4184,17 @@ private final class Tour {
             let pushed = await store.commitAccepted(message: "Docs", paths: [], push: true, extraPaths: ["README.md"])
             log("flows: commit + push → \(pushed.map { "\($0.shortSha) pushed=\($0.pushed) error=\($0.pushError ?? "none")" } ?? "— none (\(store.lastError ?? "?"))")")
             try await shoot("push-rejected", settle: 1.2)
+            // Sweep 2 d.1 / d.3 / a.9: the banner's way out and the menu's Push, as the window shows them.
+            log("flows: banner offers pull=\(store.lastCommit.map { GitSyncRules.commitNeedsPull($0, current: store.currentBranch) } ?? false); sync notice after the commit: \(notice()); push item shown=\(store.pushItemShown) off=\(store.pushDisabledReason ?? "no")")
             await store.pull()
             log("flows: pull when diverged → \(notice()); rebase off: \(store.rebaseDisabledReason ?? "no")")
             try await shoot("pull-diverged")
             await store.pull(rebase: true)
             log("flows: rebase → \(notice())")
             try await shoot("rebase-result")
+            await store.pull(merge: true)   // sweep 2 d.2: the other way out — the same conflict, said with its files
+            log("flows: merge → \(notice()); terminal offered: \(store.gitSyncNotice?.offersTerminal == true)")
+            try await shoot("merge-result")
         } else {
             log("flows: no REVIEWGATE_SCREENSHOT_TEAMMATE — the refused pull / push not walked")
         }

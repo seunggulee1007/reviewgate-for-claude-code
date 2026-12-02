@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import type { ChangedFile } from "../git/checkpoint.js";
 import type { HistoryVerdict, ReviewHistoryEntry, ReviewHistoryFile, ReviewHistoryNote } from "../protocol.js";
 import type { ReviewNote } from "./notes.js";
+import { isControlText } from "./commitMessage.js";
 import { historyRefs, readJSON, writeAtomicJSON } from "./persist.js";
 
 /**
@@ -29,6 +30,11 @@ export type HistoryRound = {
   turns: number[];
   startedAt: string;
   prompt: string;
+  /**
+   * Sweep 2 a.6: the instruction of every turn of the round, in order (each clipped as `prompt`; a turn whose text starts
+   * with `[Review gate]` — a change request — or `/` — a slash command such as `/compact` — adds none). Absent in a round saved before it: `prompt` is the first.
+   */
+  prompts?: string[];
   turnStartTree: string;
   turnEndTree: string;
   files: RoundFile[];
@@ -54,11 +60,36 @@ export function newRound(info: TurnInfo | null, start: string, end: string, fall
     turns: info ? [info.turn] : [],
     startedAt: info?.startedAt ?? new Date().toISOString(),
     prompt: clipPrompt(info?.prompt ?? fallbackPrompt ?? ""),
+    prompts: roundPrompt(info?.prompt ?? fallbackPrompt ?? ""),
     turnStartTree: start,
     turnEndTree: end,
     files: [],
     notes: [],
   };
+}
+
+/**
+ * The instruction a turn adds to `HistoryRound.prompts`: none for an empty one, a `[Review gate]` change request, a slash
+ * command or a control text ("Continue." — Accept all & Continue; `isControlText`).
+ */
+function roundPrompt(text: string): string[] {
+  const t = text.trim();
+  return t.length === 0 || t.startsWith("[Review gate]") || t.startsWith("/") || isControlText(t) ? [] : [clipPrompt(t)];
+}
+
+/** Sweep 2 a.6: turn `turn` joining the round adds its instruction (`info`: that turn's; call before `syncRound` adds it). */
+export function addRoundPrompt(round: HistoryRound, info: TurnInfo | null, turn: number | null): void {
+  if (!info || turn === null || info.turn !== turn || round.turns.includes(turn)) return;
+  const [p] = roundPrompt(info.prompt);
+  if (p === undefined) return;
+  const list = round.prompts ?? roundPrompt(round.prompt);
+  if (!list.includes(p)) list.push(p);
+  round.prompts = list;
+}
+
+/** Sweep 2 a.6: the round's instructions, in order (a round saved before `prompts`: its first). */
+export function roundPrompts(round: HistoryRound | null): string[] {
+  return round ? [...(round.prompts ?? roundPrompt(round.prompt))] : [];
 }
 
 function verdictOf(f: ChangedFile, prev: RoundFile | undefined): RoundFile["verdict"] {

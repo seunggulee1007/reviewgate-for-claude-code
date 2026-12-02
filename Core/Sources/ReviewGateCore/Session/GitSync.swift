@@ -12,26 +12,41 @@ public struct GitSyncNotice: Equatable, Sendable {
     public var text: String
     /// The files a refused pull would have replaced (`pull_would_overwrite`), or those a pull changed (≤ 200).
     public var paths: [String]
+    /// The refusal's code (a refused Fetch / Pull / Push): which way out the notice offers (`offersCommit`, …).
+    public var code: String?
 
-    public init(kind: Kind, text: String, paths: [String] = []) {
+    public init(kind: Kind, text: String, paths: [String] = [], code: String? = nil) {
         self.kind = kind
         self.text = text
         self.paths = paths
+        self.code = code
     }
 
     /// A refused Fetch / Pull. `pull_would_overwrite` with its files counts them in the sentence and leaves the names to a
     /// line of their own (`listsPaths`): inside a wrapped Korean sentence SwiftUI broke a name in two ("src/cart." / "ts")
     /// whatever joiners it carried.
-    public static func refusal(code: String?, text: String, paths: [String]) -> GitSyncNotice {
-        guard code == "pull_would_overwrite", !paths.isEmpty else { return GitSyncNotice(kind: .error, text: text, paths: paths) }
-        return GitSyncNotice(kind: .error, text: GitSyncText.overwriteNotice(paths: paths), paths: paths)
+    /// Sweep 2 d.2: `pull_conflict` (`error` = `pull_conflict:<rebase|merge>`) names the conflicted files the same way.
+    public static func refusal(code: String?, text: String, paths: [String], error: String = "") -> GitSyncNotice {
+        if code == "pull_conflict", !paths.isEmpty {
+            let operation = error.split(separator: ":", maxSplits: 1).dropFirst().first.map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
+            return GitSyncNotice(kind: .error, text: GitSyncText.conflictNotice(operation: operation, paths: paths), paths: paths, code: code)
+        }
+        guard code == "pull_would_overwrite", !paths.isEmpty else { return GitSyncNotice(kind: .error, text: text, paths: paths, code: code) }
+        return GitSyncNotice(kind: .error, text: GitSyncText.overwriteNotice(paths: paths), paths: paths, code: code)
     }
 
     /// The files go on a line of their own under the text (a refusal naming them), not only in the tooltip.
     public var listsPaths: Bool { kind == .error && !paths.isEmpty }
 
-    /// A pull refused over uncommitted files offers the way out where it is said: "Commit…" on the notice (sweep 4.1).
-    public var offersCommit: Bool { listsPaths }
+    /// A pull refused over uncommitted files offers the way out where it is said: "Commit…" on the notice (sweep 4.1) —
+    /// only that refusal (a conflict's files are committed already).
+    public var offersCommit: Bool { listsPaths && code == "pull_would_overwrite" }
+
+    /// Sweep 2 d.2: a merge / rebase that stopped on a conflict — the terminal is where it can be merged and resolved.
+    public var offersTerminal: Bool { kind == .error && code == "pull_conflict" }
+
+    /// Sweep 2 d.1: a push the remote rejected (`push_behind`) — its way out is a pull.
+    public var offersPull: Bool { kind == .error && code == "push_behind" }
 
     /// That line: the names, one after another (one line, cut at its end; every name in the tooltip).
     public var pathsLine: String { paths.joined(separator: ", ") }
@@ -51,9 +66,9 @@ public enum GitSyncText {
         case "pull_diverged":
             let counts = detail.split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
             if counts.count == 2 {
-                return String(localized: "This branch and its upstream have diverged (\(counts[0]) local, \(counts[1]) incoming commits) — a fast-forward is not possible. Rebase onto the upstream, or merge in a terminal.", bundle: .module)
+                return String(localized: "This branch and its upstream have diverged (\(counts[0]) local, \(counts[1]) incoming commits) — a fast-forward is not possible. Merge or rebase it from the branch menu.", bundle: .module)
             }
-            return String(localized: "This branch and its upstream have diverged — a fast-forward is not possible. Rebase onto the upstream, or merge in a terminal.", bundle: .module)
+            return String(localized: "This branch and its upstream have diverged — a fast-forward is not possible. Merge or rebase it from the branch menu.", bundle: .module)
         case "pull_would_overwrite":
             return overwriteNotice(paths: detail.components(separatedBy: ", ").filter { !$0.isEmpty })
         case "pull_rebase_blocked":
@@ -61,7 +76,11 @@ public enum GitSyncText {
                 : String(localized: "Commit your changes before rebasing", bundle: .module)
         case "pull_rebase_failed":
             return String(localized: "The rebase stopped and was undone — nothing changed: \(detail)", bundle: .module)
+        case "pull_conflict":   // sweep 2 d.2 — the files come with the refusal (`GitSyncNotice.refusal` names them)
+            return String(localized: "The \(detail == "rebase" ? "rebase" : "merge") stopped on a conflict — it was undone and nothing changed", bundle: .module)
         case "pull_failed": return String(localized: "Pull failed: \(detail)", bundle: .module)
+        case "push_behind":   // sweep 2 d.1: git's "rejected (fetch first)" / "(non-fast-forward)" — the way out is a pull
+            return String(localized: "The remote has new commits, so the push didn't go through — pull first", bundle: .module)
         case "fetch_failed":
             return detail.isEmpty ? String(localized: "Fetch failed", bundle: .module) : String(localized: "Fetch failed: \(detail)", bundle: .module)
         case "invalid_extra":   // §68.5: a file outside the review that is not one any more (in the review now, or unchanged)
@@ -81,6 +100,17 @@ public enum GitSyncText {
         return more > 0
             ? String(localized: "Didn't pull: it would overwrite uncommitted changes in \(first) and \(more) more. Nothing changed.", bundle: .module)
             : String(localized: "Didn't pull: it would overwrite uncommitted changes in \(first). Nothing changed.", bundle: .module)
+    }
+
+    /// Sweep 2 d.2 — a rebase / merge that stopped on a conflict, undone by the engine: the first file named (unbroken), the
+    /// rest counted, "nothing changed" (Windows `pullConflictText`).
+    public static func conflictNotice(operation: String, paths: [String]) -> String {
+        let op = operation == "rebase" ? "rebase" : "merge"
+        let first = unbrokenPaths(paths.first ?? "")
+        let more = paths.count - 1
+        return more > 0
+            ? String(localized: "\(first) and \(more) more files changed on both sides, so the \(op) stopped — it was undone and nothing changed", bundle: .module)
+            : String(localized: "\(first) changed on both sides, so the \(op) stopped — it was undone and nothing changed", bundle: .module)
     }
 
     /// A list of paths ("src/cart.ts, README.md") whose names never break across lines: a word joiner (U+2060) after each
@@ -153,7 +183,30 @@ public enum GitSyncText {
             return String(localized: "Pulled \(reply.commits) commit(s) from \(reply.upstream) · \(reply.fileCount) file(s) changed", bundle: .module)
         case .rebase:
             return String(localized: "Rebased onto \(reply.upstream): \(reply.commits) incoming commit(s) · \(reply.fileCount) file(s) changed", bundle: .module)
+        case .merge:   // sweep 2 d.2
+            return String(localized: "Merged \(reply.commits) commit(s) from \(reply.upstream) · \(reply.fileCount) file(s) changed", bundle: .module)
         }
+    }
+
+    /// Sweep 2 a.9: the branch menu's Push — "Push 2 commit(s)", or "Push to origin" for a branch with no upstream yet.
+    public static func pushLabel(_ branch: BranchInfo) -> String {
+        branch.upstream != nil ? String(localized: "Push \(branch.ahead) commit(s)", bundle: .module)
+            : String(localized: "Push to origin", bundle: .module)
+    }
+
+    public static func pushHelp(_ branch: BranchInfo) -> String {
+        if let upstream = branch.upstream {
+            return String(localized: "git push: sends this branch's \(branch.ahead) commit(s) to \(upstream)", bundle: .module)
+        }
+        return String(localized: "git push -u origin \(branch.name): publishes this branch to origin and tracks it", bundle: .module)
+    }
+
+    /// The notice after a Push from the branch menu (`before`: the branch as it was when Push was chosen).
+    public static func pushed(_ before: BranchInfo?) -> String {
+        if let before, let upstream = before.upstream {
+            return String(localized: "Pushed \(before.ahead) commit(s) to \(upstream)", bundle: .module)
+        }
+        return String(localized: "Pushed \(before?.name ?? "HEAD") to origin", bundle: .module)
     }
 
     /// After a manual fetch: "Fetched origin — 2 incoming commits" / "Fetched origin — up to date".
@@ -209,6 +262,31 @@ public enum GitSyncRules {
         return nil
     }
 
+    /// Sweep 2 d.1: the commit's branch is behind its remote (`push_behind`, or ↓behind on that branch) — a push would only
+    /// fail again, so the commit banner offers Pull (`git pull --no-rebase`) instead of Push now (Windows `commitNeedsPull`).
+    public static func commitNeedsPull(_ commit: LastCommit, current: BranchInfo?) -> Bool {
+        if commit.pushed { return false }
+        if commit.pushError?.hasPrefix("push_behind:") == true { return true }
+        guard let current else { return false }
+        return current.name == commit.branch && current.behind > 0
+    }
+
+    /// Sweep 2 a.9: the branch menu offers Push whenever the branch is ahead of its upstream, or has none yet while `origin`
+    /// exists (it is published: `git push -u origin <branch>`) — not only the commit banner, which a restart, a dismissal or
+    /// a commit made in a terminal leaves out.
+    public static func pushItemShown(sync: GitSyncState?, current: BranchInfo?, branch: String?) -> Bool {
+        guard let sync, let current, branch != nil else { return false }
+        return current.upstream != nil ? current.ahead > 0 : sync.remotes.contains("origin")
+    }
+
+    /// Why Push is off: one runs, a fetch / pull runs, or the remote has commits the branch lacks (it would be rejected).
+    public static func pushDisabledReason(sync: GitSyncState?, current: BranchInfo?, pushing: Bool) -> String? {
+        if pushing { return String(localized: "A push is already running", bundle: .module) }
+        if sync?.isBusy == true { return GitSyncText.pullBlocker(.busy) }
+        if (current?.behind ?? 0) > 0 { return String(localized: "The remote has new commits — pull first, then push", bundle: .module) }
+        return nil
+    }
+
     /// The chip's badge: "↑2 ↓3" (empty when level or without an upstream).
     public static func badge(_ branch: BranchInfo?) -> String {
         guard let branch, branch.upstream != nil else { return "" }
@@ -236,6 +314,9 @@ extension AppState {
     public var pullDisabledReason: String? { GitSyncRules.pullDisabledReason(sync: gitSync) }
     public var fetchDisabledReason: String? { GitSyncRules.fetchDisabledReason(sync: gitSync) }
     public var isBranchDiverged: Bool { GitSyncRules.isDiverged(currentBranch) }
+    /// Sweep 2 a.9: the branch menu's Push is offered / why it is off.
+    public var pushItemShown: Bool { GitSyncRules.pushItemShown(sync: gitSync, current: currentBranch, branch: projectInfo?.branch) }
+    public var pushDisabledReason: String? { GitSyncRules.pushDisabledReason(sync: gitSync, current: currentBranch, pushing: gitPushing) }
     public var rebaseDisabledReason: String? {
         GitSyncRules.rebaseDisabledReason(sync: gitSync, reviewFiles: changedFiles.count, worktreeDirty: branchesInfo.switchBlocker == .dirtyWorktree)
     }
@@ -255,22 +336,43 @@ extension AppState {
         }
     }
 
-    /// §68.2 Pull (§68.3 with `rebase`); the outcome — or the refusal with its files — becomes `gitSyncNotice`.
-    public func pull(rebase: Bool = false) async {
+    /// §68.2 Pull (§68.3 with `rebase`; sweep 2 d.2 a merge commit when diverged with `merge`); the outcome — or the refusal
+    /// with its files — becomes `gitSyncNotice`.
+    public func pull(rebase: Bool = false, merge: Bool = false) async {
         guard gitSync != nil, pullDisabledReason == nil else { return }
         gitSyncNotice = nil
         do {
-            let reply = try await typedReply(.gitPull(rebase: rebase))
+            let reply = try await typedReply(.gitPull(rebase: rebase, merge: merge))
             await settle()
             guard case let .pulled(r) = reply else { throw EngineClientError.unexpectedReply(String(describing: reply)) }
             gitSyncNotice = GitSyncNotice(kind: r.mode == .upToDate ? .info : .success, text: GitSyncText.pulled(r), paths: r.files)
         } catch {
             await settle()
-            if case let .refused(_, code, refusedPaths, _)? = error as? EngineClientError {
-                gitSyncNotice = .refusal(code: code, text: syncErrorText(error), paths: refusedPaths)
+            if case let .refused(message, code, refusedPaths, _)? = error as? EngineClientError {
+                gitSyncNotice = .refusal(code: code, text: syncErrorText(error), paths: refusedPaths, error: message)
             } else {
                 gitSyncNotice = GitSyncNotice(kind: .error, text: syncErrorText(error))
             }
+        }
+    }
+
+    /// Sweep 2 a.9: `push` of the current branch from the branch menu; what went up — or why not, a `push_behind` with Pull as
+    /// its way out — becomes `gitSyncNotice`.
+    public func pushBranch() async {
+        guard pushItemShown, pushDisabledReason == nil else { return }
+        let before = currentBranch
+        gitSyncNotice = nil
+        gitPushing = true
+        defer { gitPushing = false }
+        do {
+            _ = try await typedReply(.push)
+            await settle()
+            gitSyncNotice = GitSyncNotice(kind: .success, text: GitSyncText.pushed(before))
+        } catch {
+            await settle()
+            var code: String?
+            if case let .refused(_, refusal, _, _)? = error as? EngineClientError { code = refusal }
+            gitSyncNotice = GitSyncNotice(kind: .error, text: syncErrorText(error), code: code)
         }
     }
 

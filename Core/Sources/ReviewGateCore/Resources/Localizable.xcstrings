@@ -49,6 +49,22 @@
         }
       }
     },
+    "%@ and %lld more files changed on both sides, so the %@ stopped — it was undone and nothing changed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ and %lld more files changed on both sides, so the %@ stopped — it was undone and nothing changed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 외 %2$lld개 파일이 양쪽에서 바뀌어 %3$@하지 못했어요 — 되돌려서 아무것도 바뀌지 않았어요"
+          }
+        }
+      }
+    },
     "%@ call": {
       "localizations": {
         "en": {
@@ -93,6 +109,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ 이 바뀌었어요 (%2$@) — 비밀값이 있을 수 있어 내용은 보관하지 않으며 되돌릴 수 없어요."
+          }
+        }
+      }
+    },
+    "%@ changed on both sides, so the %@ stopped — it was undone and nothing changed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ changed on both sides, so the %@ stopped — it was undone and nothing changed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 파일이 양쪽에서 바뀌어 %2$@하지 못했어요 — 되돌려서 아무것도 바뀌지 않았어요"
           }
         }
       }
@@ -1740,7 +1772,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "커밋/푸시가 아직 진행 중이에요"
+            "value": "커밋/push가 아직 진행 중이에요"
           }
         }
       }
@@ -1965,6 +1997,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "사전 리뷰가 이미 실행 중이에요"
+          }
+        }
+      }
+    },
+    "A push is already running": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A push is already running"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미 push하는 중이에요"
           }
         }
       }
@@ -4801,6 +4849,166 @@
         }
       }
     },
+    "Merged %lld commit(s) from %@ · %lld file(s) changed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merged %lld commit(s) from %@ · %lld file(s) changed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@에서 커밋 %1$lld개를 merge했어요 · 파일 %3$lld개 바뀜"
+          }
+        }
+      }
+    },
+    "Push %lld commit(s)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push %lld commit(s)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋 %lld개 push"
+          }
+        }
+      }
+    },
+    "Push to origin": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push to origin"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "origin에 push"
+          }
+        }
+      }
+    },
+    "Pushed %@ to origin": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pushed %@ to origin"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 브랜치를 origin에 push했어요"
+          }
+        }
+      }
+    },
+    "Pushed %lld commit(s) to %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pushed %lld commit(s) to %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@에 커밋 %1$lld개를 push했어요"
+          }
+        }
+      }
+    },
+    "The %@ stopped on a conflict — it was undone and nothing changed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The %@ stopped on a conflict — it was undone and nothing changed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "충돌이 나서 %@하지 못했어요 — 되돌려서 아무것도 바뀌지 않았어요"
+          }
+        }
+      }
+    },
+    "The remote has new commits — pull first, then push": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The remote has new commits — pull first, then push"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원격에 새 커밋이 있어요 — 먼저 pull한 다음 push하세요"
+          }
+        }
+      }
+    },
+    "The remote has new commits, so the push didn't go through — pull first": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The remote has new commits, so the push didn't go through — pull first"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원격에 새 커밋이 있어 push하지 못했어요 — 먼저 pull하세요"
+          }
+        }
+      }
+    },
+    "This branch and its upstream have diverged (%lld local, %lld incoming commits) — a fast-forward is not possible. Merge or rebase it from the branch menu.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This branch and its upstream have diverged (%lld local, %lld incoming commits) — a fast-forward is not possible. Merge or rebase it from the branch menu."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 브랜치와 upstream이 갈라졌어요(내 커밋 %1$lld개, 받을 커밋 %2$lld개) — fast-forward할 수 없어요. 브랜치 메뉴에서 merge하거나 rebase하세요."
+          }
+        }
+      }
+    },
+    "This branch and its upstream have diverged — a fast-forward is not possible. Merge or rebase it from the branch menu.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This branch and its upstream have diverged — a fast-forward is not possible. Merge or rebase it from the branch menu."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 브랜치와 upstream이 갈라졌어요 — fast-forward할 수 없어요. 브랜치 메뉴에서 merge하거나 rebase하세요."
+          }
+        }
+      }
+    },
     "claude plugin %@ failed: %@": {
       "localizations": {
         "en": {
@@ -7330,7 +7538,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "푸시하지 못했어요: %@"
+            "value": "push하지 못했어요: %@"
           }
         }
       }
@@ -9235,6 +9443,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Claude Code 설정에서 hook이 꺼져 있어서(disableAllHooks 또는 allowManagedHooksOnly) ReviewGate가 터미널 채팅을 리뷰할 수 없어요"
+          }
+        }
+      }
+    },
+    "git push -u origin %@: publishes this branch to origin and tracks it": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "git push -u origin %@: publishes this branch to origin and tracks it"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "git push -u origin %@: 이 브랜치를 origin에 올리고 추적해요"
+          }
+        }
+      }
+    },
+    "git push: sends this branch's %lld commit(s) to %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "git push: sends this branch's %lld commit(s) to %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "git push: 이 브랜치의 커밋 %1$lld개를 %2$@에 올려요"
           }
         }
       }
@@ -11683,38 +11923,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Thinking 켜짐 — Claude의 다음 요청부터 적용돼요"
-          }
-        }
-      }
-    },
-    "This branch and its upstream have diverged (%lld local, %lld incoming commits) — a fast-forward is not possible. Rebase onto the upstream, or merge in a terminal.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This branch and its upstream have diverged (%lld local, %lld incoming commits) — a fast-forward is not possible. Rebase onto the upstream, or merge in a terminal."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이 브랜치와 upstream이 갈라졌어요(내 커밋 %1$lld개, 받을 커밋 %2$lld개) — fast-forward할 수 없어요. upstream 위로 rebase하거나 터미널에서 merge하면 돼요."
-          }
-        }
-      }
-    },
-    "This branch and its upstream have diverged — a fast-forward is not possible. Rebase onto the upstream, or merge in a terminal.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This branch and its upstream have diverged — a fast-forward is not possible. Rebase onto the upstream, or merge in a terminal."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이 브랜치와 upstream이 갈라졌어요 — fast-forward할 수 없어요. upstream 위로 rebase하거나 터미널에서 merge하면 돼요."
           }
         }
       }
@@ -15282,7 +15490,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "푸시할 커밋이 없어요"
+            "value": "push할 커밋이 없어요"
           }
         }
       }
@@ -16290,7 +16498,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "푸시함"
+            "value": "push함"
           }
         }
       }

@@ -1,0 +1,67 @@
+{
+  "name": "d-push-merge",
+  "description": "Sweep 2 d.1 / d.2 / d.3 / a.9: a push the remote rejects (a teammate pushed first, other files) — the commit banner says pull first and offers Pull, which merges (git pull --no-rebase); then Push from the branch menu sends both commits up.",
+  "fixture": {
+    "remote": true,
+    "files": {
+      "README.md": "# acme-shop\n\nA tiny shop.\n",
+      "src/pricing.ts": "export const TAX_RATE = 0.08;\n"
+    }
+  },
+  "claude": {
+    "turns": [
+      {
+        "acts": [
+          { "say": { "en": "Adding the currency.", "ko": "통화를 넣을게요." } },
+          { "edit": "src/pricing.ts", "append": "export const CURRENCY = \"USD\";\n" },
+          { "say": { "en": "Done.", "ko": "끝났어요." } }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    { "waitFor": "Composer input", "timeoutMs": 8000 },
+    { "until": "s.project !== null && s.session.open && !s.session.starting", "timeoutMs": 10000 },
+    { "type": { "testid": "Composer input", "value": { "en": "Add the currency to pricing", "ko": "가격에 통화를 넣어 줘" } } },
+    { "click": "Send" },
+    { "until": "s.gate.phase === 'reviewing' && s.changedFiles.length === 1", "timeoutMs": 10000 },
+    { "click": "File src/pricing.ts" },
+    { "wait": 500 },
+    { "click": "Accept" },
+    { "wait": 800 },
+    { "upstream": { "files": { "README.md": "# acme-shop\n\nA tiny shop, now with a teammate's line.\n" }, "message": "Teammate edits the README" } },
+    { "click": "Commit accepted" },
+    { "waitFor": "Commit message" },
+    { "wait": 400 },
+    { "shot": "commit-dialog" },
+    { "probe": "document.querySelector('[data-testid=\"Commit message\"]')?.value", "label": "suggested commit message" },
+    { "click": "Push to origin" },
+    { "wait": 200 },
+    { "click": "Commit" },
+    { "until": "s.commit.lastCommit !== null && (s.branches.list.find((b) => b.isCurrent) ?? {}).behind > 0", "timeoutMs": 10000 },
+    { "wait": 1200 },
+    { "shot": "push-rejected" },
+    { "probe": "[...document.querySelectorAll('[data-testid=\"Commit banner\"], [data-testid=\"Error banner\"], [data-testid=\"Sync error\"]')].map((e) => e.textContent.trim().slice(0, 300))", "label": "push rejected: banners" },
+    { "probe": "(() => { const b = document.querySelector('[data-testid=\"Pull before push\"]'); return b ? [b.textContent.trim(), b.disabled, b.title] : null; })()", "label": "the banner's Pull" },
+    { "click": "Branch switcher" },
+    { "wait": 300 },
+    { "shot": "branch-menu-diverged" },
+    { "probe": "[...document.querySelectorAll('.menu .item, [role=menuitem]')].map((e) => [e.textContent.trim(), e.getAttribute('aria-disabled'), e.title])", "label": "branch menu when diverged" },
+    { "key": "Escape" },
+    { "wait": 200 },
+    { "click": "Pull before push" },
+    { "until": "(s.branches.list.find((b) => b.isCurrent) ?? {}).behind === 0", "timeoutMs": 10000 },
+    { "wait": 1200 },
+    { "shot": "merged" },
+    { "probe": "[...document.querySelectorAll('[data-testid=\"Commit banner\"], [data-testid=\"Sync notice\"], [data-testid=\"Sync error\"]')].map((e) => e.textContent.trim().slice(0, 300))", "label": "after the merge" },
+    { "click": "Branch switcher" },
+    { "wait": 300 },
+    { "shot": "branch-menu-ahead" },
+    { "probe": "[...document.querySelectorAll('.menu .item, [role=menuitem]')].map((e) => [e.textContent.trim(), e.getAttribute('aria-disabled'), e.title])", "label": "branch menu ahead after the merge" },
+    { "click": "Push" },
+    { "until": "(s.branches.list.find((b) => b.isCurrent) ?? {}).ahead === 0", "timeoutMs": 10000 },
+    { "wait": 1000 },
+    { "shot": "pushed-from-menu" },
+    { "probe": "[...document.querySelectorAll('[data-testid=\"Commit banner\"], [data-testid=\"Sync notice\"]')].map((e) => e.textContent.trim().slice(0, 300))", "label": "after Push" }
+  ]
+}

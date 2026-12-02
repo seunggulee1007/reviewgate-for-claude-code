@@ -461,7 +461,7 @@
     "acceptedPaths": [
       "new.txt"
     ],
-    "suggestedMessage": "Change README\n\nFiles:\n- new.txt",
+    "suggestedMessage": "Add new.txt\n\nRequested:\n- Change README\n\nFiles:\n- new.txt",
     "identity": {
       "name": "Test",
       "email": "test@example.com"

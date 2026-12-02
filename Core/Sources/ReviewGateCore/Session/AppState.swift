@@ -148,6 +148,8 @@ public final class AppState {
     public private(set) var branchesInfo: BranchesInfo = ReviewState.empty.branches
     /// MARK: git-sync — §68: what the last Fetch / Pull the user asked for came to (the line under the branch chip).
     public internal(set) var gitSyncNotice: GitSyncNotice?
+    /// Sweep 2 a.9: a Push from the branch menu runs.
+    public internal(set) var gitPushing = false
     /// `state.workbenches`; `.empty` on engines without M10.
     public private(set) var workbenches: WorkbenchesInfo = .empty
     public private(set) var engineLockConflict: LockConflict?
@@ -1707,7 +1709,7 @@ public final class AppState {
     /// `git switch <name>`; errors go to the transcript (engine `error{scope:"git"}`).
     public func switchBranch(_ name: String) async {
         guard projectInfo != nil, branchSwitchBlocker() == nil else { return }
-        await run(.switchBranch(name: name), reportFailure: false)
+        if await run(.switchBranch(name: name), reportFailure: false) { gitSyncNotice = nil }   // sweep 2 d.3: another situation
     }
 
     /// `git switch -c <name>` from HEAD; errors go to the transcript.
@@ -1806,15 +1808,20 @@ public final class AppState {
                 throw EngineClientError.unexpectedReply(String(describing: reply))
             }
             await settle()
+            gitSyncNotice = nil   // sweep 2 d.3: a pull refused over these files — its cause is gone
             return lastCommit.flatMap { $0.sha == sha ? $0 : nil }
                 ?? LastCommit(sha: sha, shortSha: shortSha, message: message, branch: branch, pushed: pushed, files: paths ?? [])
         } catch EngineClientError.refused(let code, _, _, _) {
             engineStarted = true
-            lastError = code
             await settle()
-            // `push_failed:…` / `no_remote` after a successful commit: the commit exists (`lastCommit.pushError` set),
-            // the banner offers "Push now".
-            if let last = lastCommit, last.sha != before { return last }
+            // `push_failed:…` / `push_behind:…` / `no_remote` after a successful commit: the commit exists
+            // (`lastCommit.pushError` set), the banner says it and offers Push now or Pull — sweep 2 d.1: not twice.
+            if let last = lastCommit, last.sha != before {
+                if last.pushError != code { lastError = code }
+                gitSyncNotice = nil   // sweep 2 d.3: the commit was made — a pull refused over its files is past
+                return last
+            }
+            lastError = code
             appendLog("[warn] commit: \(code)")
             return nil
         } catch {
@@ -1831,8 +1838,12 @@ public final class AppState {
             _ = try await client.request(.push)
             engineStarted = true
             await settle()
+            gitSyncNotice = nil   // sweep 2 d.3: the push it was about went up
         } catch {
             appendLog("[warn] push: \(error.localizedDescription)")
+            await settle()
+            // Sweep 2 d.1: the banner shows the refusal its commit now carries — not again as a window notice.
+            if case let .refused(code, _, _, _)? = error as? EngineClientError, lastCommit?.pushError == code { return }
             lastError = error.localizedDescription
         }
     }

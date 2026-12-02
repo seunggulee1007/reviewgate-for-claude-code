@@ -16,7 +16,10 @@ import { OtherSessionsSection } from "./OtherSessions"; // MARK: wave3 desktop-s
 import { removeRecent, useRecentEntries } from "../recentProjects"; // MARK: wave4 w4-install
 import { runAsTaskEnabled } from "../runAsTask"; // MARK: §49
 import { isShadowProject, shadowProjectLine, trackWithoutGitHelp } from "../noGit"; // §59
-import { noticeListsPaths } from "../gitSync"; // MARK: git-sync (§68.7)
+import { noticeListsPaths, noticeOffersCommit, noticeOffersPull, noticeOffersTerminal, pullDisabledReason, syncOf } from "../gitSync"; // MARK: git-sync (§68.7)
+import { commitBeforeSwitchBlocker } from "../branchFlow";
+import { commitLockReason } from "../commitLock";
+import { showPanelTab } from "./terminal/ShellPanel";
 
 export function Sidebar() {
   const tab = useStore((s) => s.tab);
@@ -137,6 +140,11 @@ function GitSyncNoticeRow() {
   const notice = useStore((s) => s.gitSyncNotice);
   const dismiss = useStore((s) => s.dismissGitSyncNotice);
   const gitFetch = useStore((s) => s.gitFetch);
+  const gitPull = useStore((s) => s.gitPull);
+  const pullOff = useStore((s) => pullDisabledReason(syncOf(s.state)));
+  const commitOff = useStore((s) => commitBeforeSwitchBlocker(s.state));
+  const commitLocked = useStore((s) => commitLockReason(s.state) !== null);
+  const openDialog = useStore((s) => s.openDialog);
   if (!notice) return null;
   const tone = notice.kind === "error" ? "orange" : notice.kind === "success" ? "green" : "";
   return (
@@ -145,6 +153,15 @@ function GitSyncNoticeRow() {
         <span className="caption" style={{ userSelect: "text" }}>{notice.text}</span>
         {/* The files a refused pull names, on one line of their own: never a name broken across lines. */}
         {noticeListsPaths(notice) && <span className="tiny mono muted truncate" data-testid="Sync notice files">{notice.paths.join(", ")}</span>}
+        {/* Sweep 2 d.4 (the Mac's 4.1): the way out where the refusal says it — commit those files, then pull again */}
+        {/* Sweep 2 d.5: off only with its reason; with nothing left to commit the button goes, not greyed without a word */}
+        {noticeOffersCommit(notice) && (commitOff === null || commitLocked) && (
+          <span>
+            <button type="button" className="small" disabled={commitOff !== null} title={commitOff ?? t("Commit these changes, then pull again")} onClick={() => openDialog({ kind: "commit" })} data-testid="Commit from pull refusal">
+              {t("Commit…")}
+            </button>
+          </span>
+        )}
         {/* Sweep 4.6: git's own line, under a disclosure — the sentence above says it in plain words */}
         {notice.detail && (
           <details className="tiny muted" data-testid="Sync notice detail">
@@ -156,6 +173,18 @@ function GitSyncNoticeRow() {
       {notice.retry && (
         <button type="button" className="small" onClick={() => void gitFetch(notice.retry === "fetchAll")} title={t("Fetch again")} data-testid="Retry fetch">
           {t("Retry")}
+        </button>
+      )}
+      {/* Sweep 2 d.1: a push the remote rejected — pull its new commits (git pull --no-rebase), then push again */}
+      {noticeOffersPull(notice) && (
+        <button type="button" className="small" disabled={pullOff !== null} onClick={() => void gitPull(false, true)} title={pullOff ?? t("Brings in the remote's new commits (git pull --no-rebase) — then push")} data-testid="Pull from sync notice">
+          {t("Pull")}
+        </button>
+      )}
+      {/* Sweep 2 d.2: a merge / rebase that hit a conflict — the terminal is where it can be merged and resolved */}
+      {noticeOffersTerminal(notice) && (
+        <button type="button" className="small" onClick={() => showPanelTab("terminal")} title={t("Merge in the terminal (git pull --no-rebase) and resolve the conflicts yourself")} data-testid="Open terminal from sync notice">
+          {t("Open Terminal")}
         </button>
       )}
       <button type="button" className="plain small" onClick={dismiss} title={t("Dismiss")} aria-label={t("Dismiss")} data-testid="Dismiss sync notice">✕</button>

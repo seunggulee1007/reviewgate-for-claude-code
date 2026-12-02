@@ -576,15 +576,31 @@ what happened (`lastCommit`).
 - `state.commit.lastCommit = {sha, shortSha (7), message (as committed), branch, pushed, pushError, files, at}`; the reply is
   `committed{sha, shortSha, pushed, branch}`.
 - Push (`commit{push:true}` or `push{}`): `git push`, or `git push -u origin <branch>` when the branch has no upstream.
-  Refused with `no_remote` (no `origin`), `detached_head` (no upstream and no branch) or `push_failed:<first stderr line>`;
+  Refused with `no_remote` (no `origin`), `detached_head` (no upstream and no branch), `push_behind:<line>` (the remote
+  has commits the branch lacks — git rejected it "(fetch first)" / "(non-fast-forward)": pull first; the upstream's remote
+  is then fetched quietly, so the branch's `behind` shows what came in — sweep 2 d.1) or `push_failed:<line>`. `<line>` is
+  git's telling line — its `! [rejected]` / `! [remote rejected]` line, else its `error:` / `fatal:` line, else the first
+  that is not the "To <url>" git starts with (≤ 300 chars; an older engine sent the first stderr line);
   the commit stays and `lastCommit.pushed = false`, `lastCommit.pushError = <code>` — so a `commit{push:true}` whose push
-  fails answers `result{ok:false}` although the commit was made (`state.commit.lastCommit` tells). `push{}` retries the
-  push of `lastCommit` (`nothing_to_push` without one) and replies `committed` with `pushed: true`.
-- `suggestedMessage` = the first non-empty line of the last `send` text that does not start with `[Review gate]`
-  (cut to 72 chars with `…`; without one, the files the commit would take name it — the review's files that are not
-  rejected, as `commit_others` names its own: "Update cart.ts", "Add notes.md", "Update 3 files" (sweep 4.3); `Apply
-  accepted changes` only with no file in the review) + `\n\nFiles:\n- a\n- b` over `acceptedPaths`
-  (subject only when nothing is accepted). The trailer is not part of it.
+  fails answers `result{ok:false}` although the commit was made (`state.commit.lastCommit` tells). `push{}` pushes the
+  current branch: it retries the push of `lastCommit` and replies its `committed` with `pushed: true`; with no
+  `lastCommit` on this branch (a restart, a commit made in a terminal — sweep 2 a.9: the branch menu's Push) it pushes
+  whatever the branch is ahead by and replies HEAD's `committed {pushed: true}`, `lastCommit` untouched —
+  `nothing_to_push` only when the upstream already has HEAD (an older engine refused `nothing_to_push` without a
+  `lastCommit`). A `push_behind` on `lastCommit` is cleared (`pushError: null`, still `pushed: false`) by the next
+  successful `git_pull` of that branch — its "pull first" is done (sweep 2 d.3).
+- `suggestedMessage` (sweep 2 a.6 — before, the subject was the last prompt verbatim, so a review over two turns was
+  named after the second only): a short subject naming the files the commit would take — `acceptedPaths`, else the
+  review's files that are not rejected (the sheet accepts them as it commits) — as `commit_others` names its own: one by
+  what happened to it ("Update cart.ts", "Add notes.md"), more by name while they fit in 72 chars ("Update pricing.ts,
+  cart.ts and README.md", "Add a.md and b.md", "Update pricing.ts, cart.ts and 3 more files", else "Update 9 files");
+  `Apply accepted changes` only with no file in the review. Then `\n\nRequested:\n- …` — the first line of every turn's
+  instruction of the review round, in order, once each (`HistoryRound.prompts`; `[Review gate]` lines dropped, a change
+  request, a slash command or a control text — "Continue." of Accept all & Continue, "go on", "계속해 줘",
+  `isControlText` — adds none, each ≤ 72 chars with `…`; a round saved before: the last `send` text). Files carried from an
+  ended round (§7, `carriedAcceptedPaths`) are named with their own status and their round's instructions come first
+  (`ReviewGate.commitPrompts`) — and
+  `\n\nFiles:\n- a\n- b` over `acceptedPaths` (none while nothing is accepted). The trailer is not part of it.
 - `close_project` / `open_project` reset `state.commit` (`identity` is read again for the new project).
 
 ## 8. Persistence, restart & resume (audit 2026-09-14 §1.1–1.4, 3.1)
@@ -1501,7 +1517,7 @@ English): `binary_file`, `branch_in_use`, `cannot_remove_current`, `cannot_remov
 `track_failed` (§59), `history_trees_gone`, `invalid_branch_name`,
 `invalid_mode`, `locked_by_other_session`, `no_hunks`, `no_plan`, `no_project`, `no_remote`, `no_review`, `no_session`,
 `not_a_changed_file`, `not_in_history_entry`, `not_pending`, `notes_pending`, `nothing_to_commit`, `nothing_to_push`,
-`nothing_to_retry`, `partial_reject_unsupported`, `path_exists`, `plan_followup_failed`, `pr_no_commits` / `pr_same_branch` (§61), `push_failed`,
+`nothing_to_retry`, `partial_reject_unsupported`, `path_exists`, `plan_followup_failed`, `pr_no_commits` / `pr_same_branch` (§61), `push_behind` / `push_failed`,
 `request_changes_unavailable`, `refresh_failed`, `revert_failed`, `branch_failed`, `workbench_failed`, `reverting`,
 `review_pending`, `session_busy`, `session_current`, `session_running`, `stale_diff`, `starting`, `switch_blocked`,
 `unknown_command` ("unknown command: …"), `unknown_history_entry`, `unknown_hunk`, `unknown_pr_file` ("Unknown PR file: …"),
@@ -8505,7 +8521,7 @@ pieces). Clients only.
 - **The Accept all sheet** (Mac). The path's tooltip is the whole path and what a click does ("… — 눌러서 diff 보기"),
   on the path rather than the row, so the "sensitive" and "not viewed" chips' tooltips show; a tool chip names its tool.
 - **The commit sheet** (Mac). The Commit button says what it does with its key ("체크한 파일을 커밋해요 (⌘↩)", "…커밋하고
-  푸시해요") or why it is off (nothing ticked, no message, the lock's reason); "커밋하는 중…" / "커밋하고 푸시하는 중…" beside the
+  push해요") or why it is off (nothing ticked, no message, the lock's reason); "커밋하는 중…" / "커밋하고 push하는 중…" beside the
   spinner; a cut path reads in full on hover; a file's menu has its path, Finder, the editor and 리뷰에서 보기 (the sheet closes
   and the review selects it); the message is kept as typed (no curly quotes or em dashes).
 - **"나눠서 커밋" keeps its cards** (Mac). Closing the sheet (Esc, Cancel) keeps the cards in the window
@@ -8630,7 +8646,7 @@ and what stays. The decision and the words are one pure function on each client 
   after their turn (§52.2), side questions answering (§21), a workbench being created. It *loses*: images attached to
   the message being typed or to queued messages, PR review comments not submitted yet (the engine holds them in memory),
   and every line another part of the window registered (`WindowModel.unsavedWorkLines` / `unsavedWorkLines()`: a review
-  note being written, an edited message, a commit in flight — "커밋/푸시가 아직 진행 중이에요"). It *stays*: files
+  note being written, an edited message, a commit in flight — "커밋/push가 아직 진행 중이에요"). It *stays*: files
   waiting for review and unsent notes (the review is saved), the queue (kept, back paused), the message being typed
   (saved per chat).
 - **When it asks.** While something would stop or be lost, "Ask before closing while Claude works"
@@ -11482,7 +11498,7 @@ sheet only took the review's accepted files; a file the user edited by hand need
 - Refused: `no_remote`, `fetch_failed:<git's fatal/error line>` (also kept as `sync.lastFetchError` until a fetch
   succeeds), `not_a_git_repo` (§59).
 
-### 68.2 `git_pull {rebase?}` → `pulled`
+### 68.2 `git_pull {rebase?, merge?}` → `pulled`
 
 The current branch from its upstream, **fast-forward only** by default. On the main lane (it moves the working tree).
 
@@ -11492,8 +11508,8 @@ The current branch from its upstream, **fast-forward only** by default. On the m
    `rebase-apply`, `CHERRY_PICK_HEAD`, `REVERT_HEAD`), `pull_no_upstream:<branch>`.
 2. `git fetch --prune <upstream's remote>` (as §68.1; `fetch_failed:<line>`).
 3. `rev-list --left-right --count HEAD...@{u}`: nothing behind → `pulled {mode: "up_to_date"}`. Ahead and behind →
-   `pull_diverged:<ahead>,<behind>` (without `rebase`): the branch has commits the upstream lacks — merge or rebase
-   yourself, or ask for the safe rebase below.
+   `pull_diverged:<ahead>,<behind>` (without `rebase` / `merge`): the branch has commits the upstream lacks — ask for the
+   safe rebase or the merge below.
 4. The working tree must not lose anything: the paths `HEAD..@{u}` changes, against `git status` (a changed tracked file,
    staged or not, or an untracked file of that name) → `pull_would_overwrite:<first five>` with `paths` = every one
    (review files and the user's own alike). Nothing is stashed, reset or discarded, ever — commit, accept + commit or
@@ -11501,7 +11517,7 @@ The current branch from its upstream, **fast-forward only** by default. On the m
 5. `git merge --ff-only --no-stat @{u}` (the user's hooks run, as for their own pull; never killed half-way). Any other
    failure: `pull_failed:<line>`.
 
-Reply `pulled { branch, upstream, mode: "up_to_date"|"fast_forward"|"rebase", from, to, commits, files (≤ 200), fileCount }`.
+Reply `pulled { branch, upstream, mode: "up_to_date"|"fast_forward"|"rebase"|"merge", from, to, commits, files (≤ 200), fileCount }`.
 
 **The review baseline.** What a pull brings in is the upstream's, never Claude's. A HEAD move made before the pull is
 followed first (`followHead`, so A's HEAD is `from`); then `ReviewGate.followPull(from, to)` applies the whole
@@ -11517,7 +11533,18 @@ snapshots A after the pull.
 Only for a diverged branch, and only when it is safe to rewrite it: no review file at all (`pull_rebase_blocked:review`)
 and no tracked change (`pull_rebase_blocked:dirty`; untracked files are fine — git refuses by itself if one is in the
 way). `git rebase @{u}` with no editor; when it stops (a conflict, a hook) it is aborted at once — branch, index and files
-as before — and refused `pull_rebase_failed:<line>`. `mode: "rebase"`; the review baseline follows as in §68.2.
+as before — and refused `pull_conflict:rebase` with the files git stopped on as `paths` (sweep 2 d.2; an older engine
+said `pull_rebase_failed:<line>`), or `pull_rebase_failed:<line>` when it stopped for another reason (a hook).
+`mode: "rebase"`; the review baseline follows as in §68.2.
+
+### 68.3a `git_pull {merge: true}` (sweep 2 d.2)
+
+What `git pull --no-rebase` does after its fetch: on a diverged branch, `git merge --no-edit @{u}` — a merge commit, no
+editor, the user's hooks run. It rewrites no commit, so a review may stand: as for a fast-forward, the files the upstream
+changed since the fork (`merge-base(HEAD, @{u})..@{u}`) must not be changed here (`pull_would_overwrite`, `paths`). A merge
+that stops on a conflict is aborted at once (`git merge --abort` — branch, index and files as before) and refused
+`pull_conflict:merge` with the conflicted files as `paths`; any other failure `pull_failed:<line>`. Not diverged: the
+fast-forward of §68.2. `mode: "merge"`; the review baseline follows as in §68.2 (`followPull` carries the merge commit).
 
 ### 68.4 State and the automatic fetch
 
@@ -11572,7 +11599,9 @@ fetch refreshes ahead / behind and `sync`; no remote; the auto throttle and `aut
 fast-forward while a review stands — a plain commit and a merge commit whose resolution changes a file — leaves only
 Claude's file in the list with Claude's lines, after a refresh and through accept + commit; a pull while idle; the
 overwrite refusal (a review file, the user's edit, an untracked file in the way) with nothing touched and nothing
-stashed; diverged → refused, rebase refused with a review / a dirty tree, a clean rebase, a conflicting rebase aborted;
+stashed; diverged → refused, rebase refused with a review / a dirty tree, a clean rebase, a conflicting rebase aborted and named
+(`pull_conflict`, `paths`); a merge with a review standing, its overwrite refusal and a conflicting merge undone (sweep 2
+d.2); a rejected push is `push_behind` and fetches; `push` with no `lastCommit` (sweep 2 a.9);
 running, a merge in progress, no upstream, detached. `engine/test/engine.commitOthers.test.ts`: the list (rename,
 untracked, hidden), extras with accepted files, `invalid_extra`, the pending file untouched, committed extras never in the
 review again, extras-only with a pending review and with none.
@@ -11585,7 +11614,14 @@ review again, extras-only with a pending review and with none.
   just after the chip, not in its label: a macOS menu button draws only its label's first title and icon.
 - **The branch menu**, after New Branch… / Refresh: **Fetch** (`git_fetch`; "Fetching…" while it runs), **Fetch All
   Remotes** (only with more than one remote), **Pull** — "Pull 3 commit(s)" when behind — (`git_pull`, fast-forward only),
-  and, only when the branch has diverged, **Rebase onto origin/main** (`git_pull {rebase: true}`). Every item is disabled
+  and, only when the branch has diverged, **Merge origin/main into this branch** (`git_pull {merge: true}`, sweep 2 d.2 — a
+  review may stand; tooltip: it makes a merge commit, a conflict undoes it) and **Rebase onto origin/main** (`git_pull
+  {rebase: true}`), then **Push** (sweep 2 a.9 — `push`): "Push 2 commit(s)" whenever the branch is ahead of its upstream,
+  "Push to origin" (`git push -u origin <branch>`) when it has none and `origin` exists, hidden otherwise; "Pushing…" while
+  it runs, off with "The remote has new commits — pull first, then push" while the branch is behind. Its outcome is the
+  sync notice ("Pushed 2 commit(s) to origin/main"; a `push_behind` refusal with **Pull**, `git_pull {merge: true}`). So
+  a commit made without push, after a restart or in a terminal can still go up from the app (Mac `GitSyncRules.pushItemShown`
+  / `pushDisabledReason`, `GitSyncText.pushLabel`, `AppState.pushBranch`; Windows `pushItemShown`, `gitPush`). Every item is disabled
   with its reason as its tooltip: `fetchBlocker` / `pullBlocker` (a turn running, a fetch or pull running, detached, no
   upstream — "push it first (git push -u)", a merge / rebase / cherry-pick / revert in progress), Pull on a diverged
   branch with `pull_diverged`'s words, Rebase with the same blockers in a rebase's words ("Claude is working — rebase when
@@ -11595,7 +11631,10 @@ review again, extras-only with a pending review and with none.
 - **The outcome** of a Fetch / Pull the user asked for is one line under the branch line until dismissed (✕) or the
   next one: green "Pulled 2 commit(s) from origin/main · 5 file(s) changed", "Already up to date with origin/main",
   "Fetched origin — 3 incoming commit(s) to pull", or the refusal in words (orange) — `pull_would_overwrite` names the
-  files (all of them in the tooltip) and says nothing was changed. A project switch clears it. At most four lines (the
+  files (all of them in the tooltip) and says nothing was changed. A project switch clears it, and (sweep 2 d.3) so does
+  what ends its situation — a commit made (also one whose push then failed), a push, a branch switch — so a refusal never
+  outlives its cause or stacks under the next one (Mac `AppState.commitAccepted` / `commitSeries` / `pushNow` /
+  `switchBranch`; Windows the store's same actions). At most four lines (the
   whole text in the tooltip): a long one must not make the sidebar's header taller than a 637 pt window. The files it
   names never break inside a name: the words carry a word joiner after each `/ . - _` in a path (Mac
   `GitSyncText.unbrokenPaths`, Windows `unbrokenPaths`), and on the Mac — where a wrapped Korean sentence broke a name
@@ -11603,12 +11642,30 @@ review again, extras-only with a pending review and with none.
   않은 변경이 덮어써질 수 있어 pull하지 않았어요: README.md 외 5개. 아무것도 바뀌지 않았어요." / "Didn't pull: it would
   overwrite uncommitted changes in README.md and 5 more. Nothing changed.", `GitSyncText.overwriteNotice`, Windows `pullOverwriteText`, sweep 4.7) and lists them
   all on one line of their own under it, cut at its end (`GitSyncNotice.refusal`, `listsPaths`). The way out sits on the
-  refusal itself: a "Commit…" button under the files (`offersCommit`) opens the commit sheet — with nothing in the review,
+  refusal itself: a "Commit…" button under the files (Mac `offersCommit`, Windows `noticeOffersCommit` — sweep 2 d.4; only
+  for `pull_would_overwrite`) opens the commit sheet — with nothing in the review,
+  (sweep 2 d.5: it is greyed only while something holds a commit, with that reason as its tooltip; with nothing left to
+  commit — the files went in meanwhile — it is not shown at all, rather than greyed without a word)
   the sheet of the changes outside it (§68.8) — off with its reason (`AppState.commitSheetBlocker`: what holds a commit,
   else "No files to commit") when nothing can be committed. Every Mac "Commit…" that is off says why the same way.
+  Sweep 2 d.2: a merge / rebase that stopped on a conflict (`pull_conflict`) says it in plain words with the files —
+  "README.md 파일이 양쪽에서 바뀌어 merge하지 못했어요 — 되돌려서 아무것도 바뀌지 않았어요" (the first file named, the rest
+  counted, all of them on the line under it; Mac `GitSyncText.conflictNotice`, Windows `pullConflictText`) — and offers
+  **Open Terminal** (the terminal
+  panel, to merge and resolve it there; Mac `GitSyncNotice.offersTerminal`, Windows `noticeOffersTerminal`), never
+  Commit…. The diverged Pull's tooltip says "Merge or
+  rebase it from the branch menu".
   A refused Fetch (`fetch_failed`) says it in plain words —
   "네트워크에 연결할 수 없어요 — fetch하지 못했어요" when git's line says the remote could not be reached, else "fetch하지
   못했어요" — with git's line under "자세히" and [다시 시도] (the same fetch again; Windows `fetchFailedNotice`, sweep 4.6).
+- **A rejected push** (sweep 2 d.1): `push_behind` reads "원격에 새 커밋이 있어 push하지 못했어요 — 먼저 pull하세요" / "The
+  remote has new commits, so the push didn't go through — pull first", once — in the commit banner, not again as an error
+  banner (Windows `commitAccepted` / `pushNow` raise no notice for the refusal `lastCommit.pushError` already carries).
+  While the commit's branch is behind its remote (`push_behind`, or ↓behind on that branch) the banner offers **Pull**
+  (`git_pull {merge: true}` — `git pull --no-rebase`; its outcome is the sync notice) instead of a Push now that would fail
+  again (Mac `GitSyncRules.commitNeedsPull`, Windows `commitNeedsPull`; Mac `AppState.commitAccepted` / `pushNow` leave
+  `lastError` alone for it); after the pull the engine clears the reason and Push now is back. Windows: the error
+  banner's scope chip never wraps.
 - **The automatic fetch** (§68.4): on project open and when the window comes back to the front, `git_fetch {auto:
   true}` — quiet whatever happens. Settings › Git › "Fetch and Pull" › "Fetch automatically" (default on; Mac
   `AppSettings.autoFetch`, Windows `settings.autoFetch`), also sent to the engine as `settings.autoFetch`.

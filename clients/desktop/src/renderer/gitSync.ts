@@ -10,7 +10,7 @@ import { t } from "./i18n";
  * What the last Fetch / Pull the user asked for came to. Sweep 4.6: a failed fetch says it in plain words with git's own
  * line kept apart (`detail`, under a disclosure) and offers to try again (`retry`: the same fetch, all remotes or not).
  */
-export type GitSyncNotice = { kind: "success" | "info" | "error"; text: string; paths: string[]; detail?: string; retry?: "fetch" | "fetchAll" };
+export type GitSyncNotice = { kind: "success" | "info" | "error"; text: string; paths: string[]; detail?: string; retry?: "fetch" | "fetchAll"; code?: string };
 
 /** Git's words for a remote it could not reach (DNS, refused, timed out, offline, TLS). */
 const NETWORK_FAILURE = /could not resolve host|unable to access|failed to connect|connection (?:timed out|refused|reset)|network is unreachable|could not read from remote|operation timed out|ssl/i;
@@ -24,11 +24,42 @@ export function fetchFailedNotice(error: string, all: boolean): GitSyncNotice {
 
 /**
  * A refused Fetch / Pull: `pull_would_overwrite` with its files counts them in the sentence and leaves the names to a line
- * of their own (`noticeListsPaths`) — never a name wrapped mid-way (the Mac's `GitSyncNotice.refusal`).
+ * of their own (`noticeListsPaths`) — never a name wrapped mid-way (the Mac's `GitSyncNotice.refusal`). Sweep 2 d.2:
+ * `pull_conflict` (`error` = `pull_conflict:<rebase|merge>`) names the conflicted files the same way. `code` says which
+ * way out the notice offers (`noticeOffersTerminal`).
  */
-export function refusalNotice(code: string, text: string, paths: readonly string[]): GitSyncNotice {
-  if (code !== "pull_would_overwrite" || paths.length === 0) return { kind: "error", text, paths: [...paths] };
-  return { kind: "error", text: pullOverwriteText(paths), paths: [...paths] };
+export function refusalNotice(code: string, text: string, paths: readonly string[], error = ""): GitSyncNotice {
+  if (code === "pull_conflict" && paths.length > 0) return { kind: "error", text: pullConflictText(error.replace(/^pull_conflict:\s*/, ""), paths), paths: [...paths], code };
+  if (code !== "pull_would_overwrite" || paths.length === 0) return { kind: "error", text, paths: [...paths], code };
+  return { kind: "error", text: pullOverwriteText(paths), paths: [...paths], code };
+}
+
+/**
+ * Sweep 2 d.2 — a rebase / merge that stopped on a conflict, undone by the engine: "README.md 파일이 양쪽에서 바뀌어 merge하지
+ * 못했어요 — 되돌려서 아무것도 바뀌지 않았어요" (the first file named, unbroken; the rest counted; the Mac's
+ * `GitSyncText.conflictNotice`).
+ */
+export function pullConflictText(operation: string, paths: readonly string[]): string {
+  const op = operation === "rebase" ? "rebase" : "merge";
+  const first = unbrokenPaths(paths[0] ?? "");
+  return paths.length > 1
+    ? t("{0} and {1} more files changed on both sides, so the {2} stopped — it was undone and nothing changed", first, paths.length - 1, op)
+    : t("{0} changed on both sides, so the {1} stopped — it was undone and nothing changed", first, op);
+}
+
+/** Sweep 2 d.4: a pull refused over uncommitted files offers "Commit…" where it says so (the Mac's `offersCommit`). */
+export function noticeOffersCommit(n: GitSyncNotice): boolean {
+  return n.kind === "error" && n.code === "pull_would_overwrite" && n.paths.length > 0;
+}
+
+/** Sweep 2 d.1: a push the remote rejected (`push_behind`) — its way out is a pull. */
+export function noticeOffersPull(n: GitSyncNotice): boolean {
+  return n.kind === "error" && n.code === "push_behind";
+}
+
+/** Sweep 2 d.2: a conflict's way out — the terminal, to merge and resolve it there. */
+export function noticeOffersTerminal(n: GitSyncNotice): boolean {
+  return n.kind === "error" && n.code === "pull_conflict";
 }
 
 /**
@@ -78,7 +109,7 @@ function blockedText(kind: string): string {
 }
 
 const NO_UPSTREAM = "This branch has no upstream — push it first (git push -u) to pull into it";
-const DIVERGED = "This branch and its upstream have diverged — a fast-forward is not possible. Rebase onto the upstream, or merge in a terminal.";
+const DIVERGED = "This branch and its upstream have diverged — a fast-forward is not possible. Merge or rebase it from the branch menu.";
 const REVIEW_BEFORE_REBASE = "Finish the review before rebasing — a rebase rewrites the files under review";
 
 /**
@@ -105,7 +136,7 @@ export function gitSyncRefusalText(code: string, detail: string): string | null 
     case "pull_diverged": {
       const counts = d.split(",").map((n) => parseInt(n.trim(), 10));
       if (counts.length === 2 && counts.every((n) => Number.isFinite(n))) {
-        return t("This branch and its upstream have diverged ({0} local, {1} incoming commits) — a fast-forward is not possible. Rebase onto the upstream, or merge in a terminal.", counts[0], counts[1]);
+        return t("This branch and its upstream have diverged ({0} local, {1} incoming commits) — a fast-forward is not possible. Merge or rebase it from the branch menu.", counts[0], counts[1]);
       }
       return t(DIVERGED);
     }
@@ -115,8 +146,12 @@ export function gitSyncRefusalText(code: string, detail: string): string | null 
       return d === "review" ? t(REVIEW_BEFORE_REBASE) : t("Commit your changes before rebasing");
     case "pull_rebase_failed":
       return t("The rebase stopped and was undone — nothing changed: {0}", d);
+    case "pull_conflict": // sweep 2 d.2 — the files come with the refusal (`refusalNotice` names them)
+      return t("The {0} stopped on a conflict — it was undone and nothing changed", d === "rebase" ? "rebase" : "merge");
     case "pull_failed":
       return t("Pull failed: {0}", d);
+    case "push_behind": // sweep 2 d.1: git's "rejected (fetch first)" / "(non-fast-forward)" — the way out is a pull
+      return t("The remote has new commits, so the push didn't go through — pull first");
     case "fetch_failed":
       return d ? t("Fetch failed: {0}", d) : t("Fetch failed");
     case "invalid_extra": // §68.5: a file outside the review that is not one any more (in the review now, or unchanged)
@@ -150,6 +185,44 @@ export function fetchDisabledReason(sync: RemoteSyncState | null): string | null
   if (sync.fetchBlocker?.kind === "noRemote") return t("The repository has no remote");
   if (sync.fetchBlocker?.kind === "busy") return blockedText("busy");
   return null;
+}
+
+/**
+ * Sweep 2 a.9: the branch menu's Push — whenever the branch is ahead of its upstream, or has none yet while `origin`
+ * exists (it is published: `git push -u origin <branch>`). Not only from the commit banner, which a restart, a dismissal
+ * or a commit made in a terminal leaves out.
+ */
+export function pushItemShown(st: Syncy): boolean {
+  const sync = syncOf(st);
+  const b = currentBranch(st);
+  if (!sync || !b || !st.project?.branch) return false;
+  return b.upstream !== null ? b.ahead > 0 : sync.remotes.includes("origin");
+}
+
+/** Why Push is off: one runs, a fetch / pull runs, or the remote has commits the branch lacks (it would be rejected). */
+export function pushDisabledReason(st: Syncy, pushing: boolean): string | null {
+  if (pushing) return t("A push is already running");
+  const sync = syncOf(st);
+  if (sync && (sync.fetching || sync.pulling)) return blockedText("busy");
+  if ((currentBranch(st)?.behind ?? 0) > 0) return t("The remote has new commits — pull first, then push");
+  return null;
+}
+
+/** "Push 2 commit(s)" / "Push to origin" (no upstream yet). */
+export function pushLabel(b: BranchInfo): string {
+  return b.upstream !== null ? t("Push {0} commit(s)", b.ahead) : t("Push to origin");
+}
+
+export function pushHelp(b: BranchInfo): string {
+  return b.upstream !== null
+    ? t("git push: sends this branch's {0} commit(s) to {1}", b.ahead, b.upstream)
+    : t("git push -u origin {0}: publishes this branch to origin and tracks it", b.name);
+}
+
+/** The notice after a Push from the branch menu (`before`: the branch as it was when Push was clicked). */
+export function pushedText(before: BranchInfo | null): string {
+  if (before?.upstream) return t("Pushed {0} commit(s) to {1}", before.ahead, before.upstream);
+  return t("Pushed {0} to origin", before?.name ?? "HEAD");
 }
 
 /** Commits on both sides: Pull refuses, "Rebase onto <upstream>" is offered. */
@@ -207,6 +280,8 @@ export function pulledText(r: Pick<PulledEvent, "mode" | "upstream" | "commits" 
       return t("Already up to date with {0}", r.upstream);
     case "rebase":
       return t("Rebased onto {0}: {1} incoming commit(s) · {2} file(s) changed", r.upstream, r.commits, r.fileCount);
+    case "merge": // sweep 2 d.2
+      return t("Merged {0} commit(s) from {1} · {2} file(s) changed", r.commits, r.upstream, r.fileCount);
     default:
       return t("Pulled {0} commit(s) from {1} · {2} file(s) changed", r.commits, r.upstream, r.fileCount);
   }

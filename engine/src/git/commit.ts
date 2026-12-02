@@ -50,8 +50,9 @@ export async function commit(root: string, message: string, only: string[] | nul
 }
 
 /**
- * `git push` (or `git push -u origin <branch>` when the branch has no upstream). Throws an Error
- * whose message is the refusal code: `no_remote`, `detached_head`, `push_failed:<first stderr line>`.
+ * `git push` (or `git push -u origin <branch>` when the branch has no upstream). Throws an Error whose message is the
+ * refusal code: `no_remote`, `detached_head`, `push_behind:<git's line>` (the remote has commits the branch lacks —
+ * git's "rejected (fetch first)" / "(non-fast-forward)": pull first), `push_failed:<git's line>` (`pushRefusal`).
  */
 export async function push(root: string, branch: string | null): Promise<void> {
   const remote = await runGit(root, ["remote", "get-url", "origin"], { allowFailure: true });
@@ -62,9 +63,19 @@ export async function push(root: string, branch: string | null): Promise<void> {
   else if (branch) args = ["push", "-u", "origin", branch];
   else throw new Error("detached_head");
   const out = await runGit(root, args, { allowFailure: true, userHooks: true });
-  if (out.status !== 0) throw new Error(`push_failed:${firstLine(out.stderr)}`);
+  if (out.status !== 0) throw new Error(pushRefusal(out.stderr));
 }
 
-function firstLine(stderr: string): string {
-  return stderr.split(/\r?\n/).map((l) => l.trim()).find((l) => l.length > 0) ?? "unknown error";
+/**
+ * Sweep 2 d.1: the refusal of a failed push. Git's telling line is its `! [rejected]` / `! [remote rejected]` line, else
+ * its `error:` / `fatal:` line, else the first that is not the "To <url>" it starts with (≤ 300 chars). A rejection
+ * because the remote moved on ("(fetch first)", "(non-fast-forward)") is `push_behind:<line>`; anything else
+ * `push_failed:<line>`.
+ */
+export function pushRefusal(stderr: string): string {
+  const lines = stderr.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0);
+  const rejected = lines.find((l) => /^!\s*\[(?:remote )?rejected\]/.test(l));
+  const line = rejected ?? lines.find((l) => /^(?:fatal|error):/i.test(l)) ?? lines.find((l) => !/^To\s/.test(l)) ?? lines[0] ?? "unknown error";
+  const behind = rejected !== undefined && /\((?:fetch first|non-fast-forward)\)/.test(rejected);
+  return `${behind ? "push_behind" : "push_failed"}:${line.slice(0, 300)}`;
 }

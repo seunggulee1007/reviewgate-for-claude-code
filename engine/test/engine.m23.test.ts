@@ -405,7 +405,8 @@ describe("§27 compact / context warning, §28 interrupt", () => {
     await h.engine.request({ type: "accept_all" });
     await h.engine.request({ type: "compact", focus: "keep the\nreview  decisions" });
     expect(h.session().sends.at(-1)!.text).toBe("/compact keep the review decisions");
-    expect(h.engine.state.commit.suggestedMessage.startsWith("edit")).toBe(true);
+    expect(h.engine.state.commit.suggestedMessage).toContain("Requested:\n- edit"); // sweep 2 a.6: /compact asks nothing of the commit
+    expect(h.engine.state.commit.suggestedMessage).not.toContain("/compact");
     h.session().emitTurnEnd({ sessionId: cliId(h.session()) });
     await h.waitFor((s) => s.gate.phase !== "running" && s.gate.phase !== "collecting", "compact turn end");
     await h.engine.request({ type: "send", text: "next" });

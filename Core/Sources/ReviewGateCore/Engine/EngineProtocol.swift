@@ -713,8 +713,8 @@ public enum EngineCommand: Sendable, Equatable {
     // MARK: git-sync (§68)
     /// §68.1: `git fetch --prune` of the upstream's remote (`all`: every remote; `auto`: the throttled, quiet one) → `.fetched`.
     case gitFetch(all: Bool = false, auto: Bool = false)
-    /// §68.2: the current branch from its upstream, fast-forward only (`rebase`: §68.3) → `.pulled`.
-    case gitPull(rebase: Bool = false)
+    /// §68.2: the current branch from its upstream, fast-forward only (`rebase`: §68.3; `merge`: a merge commit when diverged, sweep 2 d.2) → `.pulled`.
+    case gitPull(rebase: Bool = false, merge: Bool = false)
     /// §68.5: the changed files outside the review → `.commitOthers`; `paths`: the ticked ones (the suggested message names only those).
     case commitOthers(paths: [String] = [])
     /// §68.5: `commit` with `extraPaths` — files outside the review committed along (nothing is marked accepted) → `.committed`.

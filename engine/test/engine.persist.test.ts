@@ -145,7 +145,7 @@ describe("review persistence (audit 1.3)", () => {
     expect(restored.gate.turnStartTree).toBe(before.gate.turnStartTree);
     expect(restored.changedFiles.map((f) => [f.path, f.state, f.tools])).toEqual([["README.md", "pending", ["Edit"]], ["new.txt", "pending", []]]);
     expect(restored.reviewNotes.map((n) => [n.path, n.body])).toEqual([["README.md", "why?"]]);
-    expect(restored.commit.suggestedMessage.startsWith("do it")).toBe(true);
+    expect(restored.commit.suggestedMessage).toContain("Requested:\n- do it"); // sweep 2 a.6: the restored round keeps what was asked
     expect(b.sessions[0]!.opts.settings.resumeSessionId).toBe("sess-1");
     // The transcript of the previous engine is replayed for the client.
     const replay = b.ofType("transcript_restore");
