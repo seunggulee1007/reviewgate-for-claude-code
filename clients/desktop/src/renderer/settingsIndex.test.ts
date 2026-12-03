@@ -69,7 +69,8 @@ describe("Settings search", () => {
     expect(ids("branch prefix")).toContain("taskBranchPrefix");
     expect(ids("start screen")).toContain("skipStartScreen");
     expect(ids("{body}")).toEqual(["taskPromptTemplate"]);
-    expect(searchSettings("업무", (k) => (k === "Tasks" ? "업무" : k)).map((e) => e.id)).toEqual(["skipStartScreen", "taskPlatform", "taskBranchPrefix", "taskStartLocation", "taskMcpServer", "taskPromptTemplate"]);
+    expect(searchSettings("업무", (k) => (k === "Tasks" ? "업무" : k)).map((e) => e.id)).toEqual(["skipStartScreen", "taskRules", "taskPlatform", "taskBranchPrefix", "taskStartLocation", "taskMcpServer", "taskPromptTemplate"]);
+    expect(ids("rule")).toContain("taskRules"); // §75.6
     expect(settingEntry("autoCleanDoneWorkbenches")?.tab).toBe("git"); // §75.5
     expect(settingEntry("skipStartScreen")?.tab).toBe("tasks");
     expect(settingApplies("taskPlatform")).toBe("immediately");

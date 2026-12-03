@@ -12922,6 +12922,15 @@ Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `fea
   the toast "끝난 워크벤치 N개를 정리했어요". The sheet always works on the last scan's items (the engine's squash-merge
   delete needs that scan). An engine without the scan (`unknown_command`): no notice, the menu item off with the reason.
   Tests: `doneWorkbenches.test.ts`, `doneWorkbenchesFlow.test.ts`.
+- **Settings › Tasks › 규칙** is `components/settings/TaskRulesSection.tsx`, first on the Tasks tab; the §63.3 section
+  under it is retitled "규칙에 맞지 않을 때". The list (name, the pattern's first line) with 규칙 추가 / 복제 / 삭제 / ↑↓
+  (buttons, no drag), and the chosen rule's form: every field saved on blur / Enter, a bad pattern's reason inline (it is
+  not saved until it compiles), 값 설명 rows for the branch / folder variables the pattern does not capture, 기준 프로젝트
+  (자동 + the recent projects), 폴더 off with its reason for "이 창에서 새 브랜치", 첫 프롬프트 with 초기화 (the built-in
+  template is not stored). "시험해 보기" matches a pasted link against this rule only: 맞아요 / 이 규칙에 맞지 않아요, the
+  captures, the branch and folder with unknown values as `{name}` (`{repo}` / `{repoParent}` of this window's project).
+  The sheet's "규칙 만들기…" opens this tab highlighted with a new rule whose pattern is `guessPattern` of the pasted link.
+  `settingsIndex` rows: `taskRules`, `autoCleanDoneWorkbenches`.
 - **Allow list.** `task_read` and `workbench_done_scan` are on the renderer's allow list (`ipcGuard.ts`, typed by name
   until the engine's protocol names them).
 - **Spec gaps.** (1) 75.4 lets the base project differ from a project window's own; a project window's engine can only act
