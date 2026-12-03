@@ -55,6 +55,24 @@ describe("sanitizeSettingsPatch", () => {
     expect(bad.rejected).toHaveLength(3);
   });
 
+  it("§75.1 / §75.5: task rules are stored only well-formed; auto clean-up is a boolean", () => {
+    const rule = { id: "r1", name: "Tracker", match: "https://tasks.example.com/task/{projectId}/{taskId}", read: "mcp", mcpServer: "tracker", fieldHints: { project: "the task's project code" }, project: "/work/acme", base: "develop", branch: "feature/{project}/{number}", folder: "", where: "workbench", autoSend: true, prompt: "Work on {summary}" };
+    const good = { taskRules: [rule, { id: "r2", name: "", match: "{project}-{number}", read: "none", branch: "fix/{number}", where: "branch", autoSend: false }], autoCleanDoneWorkbenches: false };
+    expect(sanitizeSettingsPatch(good)).toEqual({ patch: good, rejected: [] });
+    for (const bad of [
+      [{ ...rule, read: "jira" }],
+      [{ ...rule, where: "elsewhere" }],
+      [{ ...rule, autoSend: "yes" }],
+      [{ ...rule, branch: "a\nb" }],
+      [{ ...rule, extra: 1 }],
+      [{ ...rule, id: "" }],
+      [{ ...rule, fieldHints: { "bad name": "x" } }],
+      [rule, rule],
+      "not a list",
+    ]) expect(sanitizeSettingsPatch({ taskRules: bad }).rejected).toEqual(["taskRules"]);
+    expect(sanitizeSettingsPatch({ autoCleanDoneWorkbenches: "on" }).rejected).toEqual(["autoCleanDoneWorkbenches"]);
+  });
+
   it("§69: the folder for new projects — empty, ~/… or absolute", () => {
     for (const v of ["", "~/ReviewGate", "C:\\Users\\dev\\ReviewGate", "/Users/dev/ReviewGate"]) expect(sanitizeSettingsPatch({ newProjectParent: v }).rejected).toEqual([]);
     for (const v of ["relative\\dir", 3, "a\0b"]) expect(sanitizeSettingsPatch({ newProjectParent: v }).rejected).toEqual(["newProjectParent"]);

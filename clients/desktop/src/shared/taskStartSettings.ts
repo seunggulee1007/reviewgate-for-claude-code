@@ -111,3 +111,107 @@ export function isTaskStartSettings(v: unknown): v is TaskStartSettings {
   if (v.promptTemplate !== undefined && !(typeof v.promptTemplate === "string" && v.promptTemplate.length <= 20_000 && !v.promptTemplate.includes("\0"))) return false;
   return true;
 }
+
+// ---------------------------------------------------------------- §75.1 task rules
+
+/** How a rule's task is read: not at all, with `gh` (`task_fetch`), or by Claude through an MCP server (`task_read`). */
+export type TaskRuleRead = "none" | "github" | "mcp";
+/** Where a rule's task starts: a new workbench (the default), or a new branch in the window. */
+export type TaskRuleWhere = "workbench" | "branch";
+
+/**
+ * docs/PROTOCOL.md §75.1 — one rule of `taskRules` (the same JSON on the Mac): a link pattern → how the task is read → the
+ * branch and folder names → where it starts. Ordered; the first match wins.
+ */
+export type TaskRule = {
+  id: string;
+  name: string;
+  /** Patterns, one per line (`https://tasks.example.com/task/{projectId}/{taskId}`, `{project}-{number}`). */
+  match: string;
+  read: TaskRuleRead;
+  /** `read == "mcp"`: the MCP server Claude reads the task with. */
+  mcpServer?: string;
+  /** What a field means, for Claude (`{project: "the task's project code"}`). */
+  fieldHints?: Record<string, string>;
+  /** The base project (its main worktree); "" / absent = picked in the sheet. */
+  project?: string;
+  /** The base branch (`develop`); "" = the remote's default branch. */
+  base?: string;
+  /** Branch template, `feature/{project}/{number}`. */
+  branch: string;
+  /** Folder template; "" = the workbench location setting (§36.12). */
+  folder?: string;
+  where: TaskRuleWhere;
+  /** The first prompt is sent once the chat opens (default true for a new rule). */
+  autoSend: boolean;
+  /** First-prompt template; absent = the built-in one. */
+  prompt?: string;
+};
+
+export const MAX_TASK_RULES = 100;
+const RULE_KEYS = new Set(["id", "name", "match", "read", "mcpServer", "fieldHints", "project", "base", "branch", "folder", "where", "autoSend", "prompt"]);
+const RULE_READS: readonly TaskRuleRead[] = ["none", "github", "mcp"];
+const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+
+const hintsOf = (v: unknown): Record<string, string> | undefined => {
+  if (!plainObject(v)) return undefined;
+  const out: Record<string, string> = {};
+  for (const [k, h] of Object.entries(v)) if (typeof h === "string" && VARIABLE_NAME.test(k)) out[k] = h;
+  return Object.keys(out).length > 0 ? out : undefined;
+};
+
+/** One stored rule, field by field (an odd value gets its default); null when it has no id, pattern or branch template. */
+export function taskRuleOf(raw: unknown): TaskRule | null {
+  if (!plainObject(raw)) return null;
+  const v = raw;
+  if (typeof v.id !== "string" || !v.id || typeof v.match !== "string" || typeof v.branch !== "string") return null;
+  const rule: TaskRule = {
+    id: v.id,
+    name: typeof v.name === "string" ? v.name : "",
+    match: v.match,
+    read: RULE_READS.includes(v.read as TaskRuleRead) ? (v.read as TaskRuleRead) : "none",
+    branch: v.branch,
+    where: v.where === "branch" ? "branch" : "workbench",
+    autoSend: typeof v.autoSend === "boolean" ? v.autoSend : true,
+  };
+  if (typeof v.mcpServer === "string") rule.mcpServer = v.mcpServer;
+  const hints = hintsOf(v.fieldHints);
+  if (hints) rule.fieldHints = hints;
+  if (typeof v.project === "string") rule.project = v.project;
+  if (typeof v.base === "string") rule.base = v.base;
+  if (typeof v.folder === "string") rule.folder = v.folder;
+  if (typeof v.prompt === "string") rule.prompt = v.prompt;
+  return rule;
+}
+
+/** `taskRules` as stored, leniently: a bad rule is dropped, the others kept (in order). */
+export function taskRulesOf(raw: unknown): TaskRule[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, MAX_TASK_RULES).map(taskRuleOf).filter((r): r is TaskRule => r !== null);
+}
+
+const ruleText = (v: unknown, max: number) => typeof v === "string" && v.length <= max && !v.includes("\0");
+
+/** A rule as the renderer may store it (main's settingsGuard): known keys, the right types, bounded text. */
+export function isTaskRule(v: unknown): v is TaskRule {
+  if (!plainObject(v) || !Object.keys(v).every((k) => RULE_KEYS.has(k))) return false;
+  if (!line(v.id, 100) || (v.id as string).length === 0 || !line(v.name, 200)) return false;
+  if (!ruleText(v.match, 4000) || !line(v.branch, 400)) return false;
+  if (!RULE_READS.includes(v.read as TaskRuleRead) || (v.where !== "workbench" && v.where !== "branch") || typeof v.autoSend !== "boolean") return false;
+  if (v.mcpServer !== undefined && !line(v.mcpServer, 200)) return false;
+  if (v.project !== undefined && !line(v.project, 4096)) return false;
+  if (v.base !== undefined && !line(v.base, 200)) return false;
+  if (v.folder !== undefined && !line(v.folder, 4096)) return false;
+  if (v.prompt !== undefined && !ruleText(v.prompt, 20_000)) return false;
+  if (v.fieldHints !== undefined) {
+    if (!plainObject(v.fieldHints)) return false;
+    const hints = Object.entries(v.fieldHints);
+    if (hints.length > 50 || !hints.every(([k, h]) => VARIABLE_NAME.test(k) && line(h, 500))) return false;
+  }
+  return true;
+}
+
+/** `taskRules` as the renderer may store it: at most 100 well-formed rules with distinct ids. */
+export function isTaskRules(v: unknown): v is TaskRule[] {
+  return Array.isArray(v) && v.length <= MAX_TASK_RULES && v.every(isTaskRule) && new Set(v.map((r) => r.id)).size === v.length;
+}

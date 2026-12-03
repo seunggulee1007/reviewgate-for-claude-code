@@ -13,7 +13,7 @@ import { isPeerInboundMode, isPermissionMode } from "@reviewgate/engine";
 import type { AppSettings } from "../shared/ipc.js";
 import { isCommitTemplate, isPrRespondCommand, isProjectMap, isWorkbenchSetup } from "../shared/flowSettings.js"; // MARK: wave3 desktop-flow
 import { isProjectRuns } from "../shared/runConfigs.js"; // MARK: c-panel (§57.18)
-import { isTaskStartSettings } from "../shared/taskStartSettings.js"; // MARK: task-start (§63)
+import { isTaskRules, isTaskStartSettings } from "../shared/taskStartSettings.js"; // MARK: task-start (§63, §75)
 import { PROJECT_HASH } from "./projectPatterns.js";
 import { claudeHome, isClaudeVersionPath } from "./cliPin.js"; // MARK: wave3 desktop-session — §36.8
 import { t } from "../renderer/i18n"; // MARK: wave4d w4d-windows
@@ -95,6 +95,8 @@ const RENDERER_WRITABLE: { [K in keyof AppSettings]?: Check } = {
   newProjectParent: folder, // §69
   taskStartSettings: isTaskStartSettings,
   projectTaskStartSettings: (v) => isProjectMap(v, isTaskStartSettings),
+  taskRules: isTaskRules, // §75.1: well-formed rules only
+  autoCleanDoneWorkbenches: bool, // §75.5
   preferredEditor: oneOf("auto", "vscode", "idea", "explorer"),
   openInIde: oneOf("vscode", "idea", "system"), // §62
   navCtrlClick: oneOf("peek", "jump"), // §65.8
