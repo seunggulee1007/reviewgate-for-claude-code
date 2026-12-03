@@ -152,14 +152,16 @@ export function taskHint(platform: TaskPlatform, mcpServer: string, task: Fetche
   return t("Read this task with the {0} MCP server (its {1} tools) and summarize it before you start.", server, `mcp__${mcpToolPrefix(server)}__*`);
 }
 
-const PLACEHOLDERS = ["id", "title", "url", "body", "mcp"] as const;
-
-/** The template with the task's values: a line whose placeholders are all empty is left out, one with some empty loses a trailing `:`/`—`/`-`. */
-export function renderTaskPrompt(template: string, task: FetchedTask, hint: string): string {
-  const values: Record<(typeof PLACEHOLDERS)[number], string> = { id: task.id, title: task.title, url: task.url, body: task.body.trim(), mcp: hint };
+/**
+ * The template with the task's values: a line whose placeholders are all empty is left out, one with some empty loses a trailing `:`/`—`/`-`.
+ * §75.4: `extra` — a rule's variables and `{summary}` (the read's summary) besides `{id} {title} {url} {body} {mcp}`.
+ */
+export function renderTaskPrompt(template: string, task: FetchedTask, hint: string, extra: Record<string, string> = {}): string {
+  const values: Record<string, string> = { ...extra, id: task.id, title: task.title, url: task.url, body: task.body.trim(), mcp: hint };
+  const placeholders = Object.keys(values);
   const lines: string[] = [];
   for (const line of template.split("\n")) {
-    const names = PLACEHOLDERS.filter((n) => line.includes(`{${n}}`));
+    const names = placeholders.filter((n) => line.includes(`{${n}}`));
     let out = line;
     for (const n of names) out = out.split(`{${n}}`).join(values[n]);
     if (names.length > 0) {
