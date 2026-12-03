@@ -820,6 +820,8 @@ export type EngineCommand =
   /** §75.3 `deleteBranch`: then `git branch -d` (`-D` with `force`); a refused delete keeps the branch (`branchKept` in the reply). */
   | Cmd<"workbench_remove", { path: string; force?: boolean; deleteBranch?: boolean }>
   | Cmd<"workbench_prune">
+  /** §75.3: the workbenches whose work is finished (`fetch`, default true: `git fetch --prune` of the remote first); replies `workbench_done`. */
+  | Cmd<"workbench_done_scan", { fetch?: boolean }>
   | Cmd<"pr_create", { base: string; title?: string; body?: string; draft?: boolean } & PRCreateMeta>
   /** §68.5 `extraPaths`: changed files outside the review (`commit_others`) committed along; never marked accepted. */
   | Cmd<"commit", { message: string; paths?: string[]; extraPaths?: string[]; push?: boolean }>
@@ -2591,6 +2593,7 @@ export type EngineEvent =
   | CommittedSeriesEvent
   | CommitSplitDraftEvent
   | WorkbenchPreviewEvent
+  | WorkbenchDoneEvent // §75.3
   | WorkbenchProgressEvent
   | PreReviewEvent
   | TranscriptPageEvent // MARK: wave4 w4-history (§38.3)
@@ -2651,6 +2654,7 @@ export type ReplyFor<C extends EngineCommand> =
   : C extends { type: "workbench_preview" } ? WorkbenchPreviewEvent
   : C extends { type: "workbench_create" } ? WorkbenchCreateResultEvent // §75.3
   : C extends { type: "workbench_remove" } ? WorkbenchRemoveResultEvent
+  : C extends { type: "workbench_done_scan" } ? WorkbenchDoneEvent
   : C extends { type: "prereview_start" } ? PreReviewEvent
   : C extends { type: "transcript_page" } ? TranscriptPageEvent // MARK: wave4 w4-history (§38.3)
   : C extends { type: "transcript_search" } ? TranscriptSearchEvent
@@ -2694,7 +2698,7 @@ export type ReplyFor<C extends EngineCommand> =
 export type ReplyEvent = ReadyEvent | ResultEvent | FileDiffEvent | FullFileContentEvent | PRCreatedEvent | CommittedEvent | ToolOutputEvent | ReviewHistoryEvent | HistoryDiffEvent
   | SideThreadEvent | SideThreadsEvent | SidePromoteDraftEvent | McpStatusEvent | FilesEvent | AttachmentEvent | RewoundEvent | PermissionRulesEvent
   | LiveChangesEvent
-  | AgentReportEvent | CliVersionsEvent | CliSessionsEvent | CommitDraftEvent | PRAiDraftEvent | WorkbenchPreviewEvent | PreReviewEvent
+  | AgentReportEvent | CliVersionsEvent | CliSessionsEvent | CommitDraftEvent | PRAiDraftEvent | WorkbenchPreviewEvent | WorkbenchDoneEvent | PreReviewEvent
   | CommitHunksEvent | CommittedSeriesEvent | CommitSplitDraftEvent // §53
   | TaskBackgroundEvent | TaskOutputEvent
   | TranscriptPageEvent | TranscriptSearchEvent // MARK: wave4 w4-history (§38.3)
@@ -2929,6 +2933,15 @@ export type WorkbenchCopyItem = { path: string; bytes: number };
 /** §36.12: reply to `workbench_preview`. `copy`: at most 500 entries (`truncated`); `totalBytes` counts every file. */
 /** `count`: every file the create would copy (`copy` lists at most 500 of them; `totalBytes` counts all). */
 export type WorkbenchPreviewEvent = { type: "workbench_preview"; id?: string; path: string; copy: WorkbenchCopyItem[]; totalBytes: number; count?: number; truncated?: true };
+
+/**
+ * §75.3: a workbench whose work is finished — its PR merged (`pr`), its branch merged into the remote's default branch, or
+ * its upstream deleted. `dirty` (uncommitted changes), `unpushed` (commits on no remote branch) and `locked` (a live
+ * ReviewGate session holds it) are the warnings.
+ */
+export type WorkbenchDone = { path: string; branch: string; reason: "pr_merged" | "merged" | "gone"; pr?: number; dirty: boolean; unpushed: number; locked: boolean };
+/** §75.3: reply to `workbench_done_scan`, the done workbenches in `git worktree list` order. */
+export type WorkbenchDoneEvent = { type: "workbench_done"; id?: string; items: WorkbenchDone[] };
 
 /** §36.12: the steps of `workbench_create`. */
 export type WorkbenchStep = "fetch" | "create" | "copy" | "setup" | "done";

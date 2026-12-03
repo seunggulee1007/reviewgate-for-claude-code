@@ -219,7 +219,8 @@ import { normalizeSideAnchor } from "./side/context.js";
 import { deleteSession as sdkDeleteSession, renameSession as sdkRenameSession } from "@anthropic-ai/claude-agent-sdk";
 import { sideWebMode, sideWebRuleAllows } from "./side/sideQuery.js";
 import { copySideThreads } from "./side/threads.js";
-import type { CommitDraftEvent, PRAiDraftEvent, WorkbenchPreviewEvent, WorkbenchSetup, WorkbenchStep } from "./protocol.js";
+import type { CommitDraftEvent, PRAiDraftEvent, WorkbenchDoneEvent, WorkbenchPreviewEvent, WorkbenchSetup, WorkbenchStep } from "./protocol.js";
+import { doneWorkbenches, mergedPR, type MergedPR } from "./git/workbenchDone.js"; // §75.3
 import type { BtwAnswerEvent, InterruptedEvent } from "./protocol.js";
 import type { ShellResult, ShellRunInfo } from "./protocol.js"; // §67.2
 import { findAddedDir, validateAddDir, withAddedDir } from "./session/addedDirs.js"; // §67.1
@@ -389,7 +390,7 @@ const TERMINAL_REFUSED: ReadonlySet<string> = new Set([
  */
 const SHADOW_REFUSED: ReadonlySet<string> = new Set([
   "branches", "switch_branch", "create_branch",
-  "workbench_list", "workbench_create", "workbench_preview", "workbench_remove", "workbench_prune", "chat_move",
+  "workbench_list", "workbench_create", "workbench_preview", "workbench_remove", "workbench_prune", "workbench_done_scan", "chat_move",
   "commit", "commit_hunks", "commit_series", "commit_draft", "commit_split_draft", "commit_format", "push",
   "git_fetch", "git_pull", "commit_others", // MARK: git-sync (§68)
   "pr_list", "pr_open", "pr_select_file", "pr_add_draft", "pr_remove_draft", "pr_submit", "pr_reply", "pr_reload_comments",
@@ -1524,6 +1525,8 @@ export class ReviewEngine {
         return this.workbenchPreview(cmd.branch, cmd.location);
       case "workbench_remove":
         return this.workbenchRemove(cmd.path, cmd.force === true, cmd.deleteBranch === true, cmd.id); // §75.3 deleteBranch
+      case "workbench_done_scan": // §75.3 (the workbench lane)
+        return this.workbenchDoneScan(cmd.fetch !== false);
       case "workbench_prune":
         await pruneWorktrees(this.requireProject().root);
         await this.pruneWorktreeNamespaces(this.requireProject());
@@ -5801,6 +5804,40 @@ export class ReviewEngine {
     await this.refreshBranches();
     await this.refreshWorkbenches(false);
     return branchKept !== null && id ? { type: "result", id, ok: true, branchKept } : undefined;
+  }
+
+  /**
+   * §75.3 `workbench_done_scan`: `git fetch --prune --no-tags <remote>` first (`fetch`; a failure goes on with what is local),
+   * then the done workbenches (`git/workbenchDone.ts`) — PRs through gh on the remote's host and repository when gh is there.
+   * The remote is `origin`, else the only one.
+   */
+  private async workbenchDoneScan(fetch: boolean): Promise<WorkbenchDoneEvent> {
+    const cp = this.requireProject();
+    const [common, worktrees, remotes] = await Promise.all([commonDir(cp.root), listWorktrees(cp.root), remoteNames(cp.root)]);
+    const remote = remotes.includes("origin") ? "origin" : remotes.length === 1 ? remotes[0]! : null;
+    if (fetch && remote) {
+      const run = await fetchRemotes(cp.root, { remote, prune: true, quiet: true, noTags: true });
+      if (run.ok) await this.refreshBranches();
+      else this.log("info", `workbench_done_scan: fetch ${remote} failed (${run.line}); going on with what is local`);
+    }
+    let prMerged: MergedPR | null = null;
+    if (remote) {
+      const url = await runGit(cp.root, ["remote", "get-url", "--", remote], { allowFailure: true, timeoutMs: 5000 }).catch(() => null);
+      const repo = url && url.status === 0 ? parseRemoteURL(url.text.trim()) : null;
+      const gh = repo ? await this.resolveGH().catch(() => null) : null;
+      if (repo && gh) prMerged = (branch) => mergedPR(gh, repo, branch);
+    }
+    const items = await doneWorkbenches(cp, {
+      worktrees,
+      remote,
+      prMerged,
+      locked: async (wt) => {
+        const dir = await linkedGitDir(wt, common, false);
+        const lock = dir ? await readLock(dir) : null;
+        return lock !== null && isPidAlive(lock.pid);
+      },
+    });
+    return { type: "workbench_done", items };
   }
 
   // MARK: wave3 engine-flow — §36.12 / §36.14 workbench setup
@@ -10884,6 +10921,7 @@ function laneOf(cmd: EngineCommand): Lane {
     // MARK: wave3 engine-flow — §36.12: a create (fetch, copy, a setup of up to 10 minutes) never holds up the main lane;
     // the preview is a read for the sheet.
     case "workbench_create":
+    case "workbench_done_scan": // §75.3: a fetch and gh calls, never behind (or holding up) the main lane
       return "workbench";
     // §50.3: a take-back can wait for the CLI's next frame on that message — never behind (or holding up) the turn's lane.
     case "steer_take_back":
@@ -11050,6 +11088,7 @@ function scopeOf(type: EngineCommand["type"]): ErrorScope {
     case "workbench_create":
     case "workbench_remove":
     case "workbench_prune":
+    case "workbench_done_scan": // §75.3
     case "commit":
     case "commit_hunks": // §53
     case "commit_series":

@@ -1,8 +1,10 @@
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ResultEvent } from "../src/protocol.js";
+import { acquireLock } from "../src/review/lock.js";
 import { makeHarness, type Harness } from "./helpers/engine.js";
+import { makeFakeExe } from "./helpers/fakeGh.js";
 import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
 
 /** docs/PROTOCOL.md §75.3: an existing task workbench, an existing branch, removing a workbench with its branch. */
@@ -116,5 +118,101 @@ describe("§75.3 workbench_remove {deleteBranch}", () => {
     const plain = await workbenchWithCommit(h, "feature/plain", "p.txt");
     expect(await resultOf(h, { type: "workbench_remove", id: "r4", path: plain })).toEqual({ type: "result", id: "r4", ok: true });
     expect(sh(f.dir, "branch", "--list", "feature/plain").trim()).toContain("feature/plain");
+  });
+});
+
+describe("§75.3 workbench_done_scan", () => {
+  /** Workbenches for each case; `origin` is a local path (no gh is asked: its URL names no host / repository). */
+  async function scenario(f: Fixture, h: Harness): Promise<Record<string, string>> {
+    // Merged: pushed, then its commit went into origin/main.
+    const merged = await workbenchWithCommit(h, "feature/merged", "m.txt");
+    sh(merged, "push", "-q", "-u", "origin", "feature/merged");
+    sh(merged, "push", "-q", "origin", "feature/merged:main");
+    // Gone: pushed with an upstream, the remote branch deleted (not merged); an untracked file and its commit on no remote.
+    const gone = await workbenchWithCommit(h, "feature/gone", "g.txt");
+    sh(gone, "push", "-q", "-u", "origin", "feature/gone");
+    sh(f.origin, "branch", "-D", "feature/gone");
+    write(gone, "scratch.txt", "wip\n");
+    // Never pushed, no own commit (its tip IS on origin/main): not done.
+    await h.engine.request({ type: "workbench_create", branch: "feature/local", setup: false });
+    // Tracks origin/main it was made from (not its own name), no own commit: never pushed, not done.
+    const tracking = join(f.managed, "tracking");
+    sh(f.dir, "worktree", "add", "-q", "--track", "-b", "feature/tracking", tracking, "origin/main");
+    // Pushed, more work, upstream there: not done.
+    const wip = await workbenchWithCommit(h, "feature/wip", "w.txt");
+    sh(wip, "push", "-q", "-u", "origin", "feature/wip");
+    // A live session holds the merged one.
+    const gitDir = sh(merged, "rev-parse", "--absolute-git-dir").trim();
+    await acquireLock(gitDir, { pid: process.pid, client: "test", host: "here", token: "other" });
+    return { merged, gone, wip };
+  }
+
+  it("fetches with --prune, then lists merged and gone workbenches with their warnings; never-pushed and unfinished ones are not listed", async () => {
+    const f = fixture();
+    const h = await open(f);
+    const p = await scenario(f, h);
+    // Without the fetch: origin/main has not seen the merge here and origin/feature/gone is still there.
+    sh(f.dir, "update-ref", "refs/remotes/origin/main", sh(f.dir, "rev-parse", "main").trim());
+    sh(f.dir, "update-ref", "refs/remotes/origin/feature/gone", sh(f.dir, "rev-parse", "feature/gone").trim());
+    expect((await h.engine.request({ type: "workbench_done_scan", fetch: false })).items).toEqual([]);
+
+    const reply = await h.engine.request({ type: "workbench_done_scan" });
+    expect(reply.type).toBe("workbench_done");
+    // In `git worktree list` order.
+    expect(reply.items).toEqual([
+      { path: p.gone, branch: "feature/gone", reason: "gone", dirty: true, unpushed: 1, locked: false },
+      { path: p.merged, branch: "feature/merged", reason: "merged", dirty: false, unpushed: 0, locked: true },
+    ]);
+    // The prune reached the remote-tracking refs.
+    expect(sh(f.dir, "for-each-ref", "refs/remotes/origin/feature/gone").trim()).toBe("");
+    // A fetch that fails goes on with what is local.
+    sh(f.dir, "remote", "set-url", "origin", join(f.base, "no-such-origin.git"));
+    expect((await h.engine.request({ type: "workbench_done_scan" })).items.map((i) => i.branch)).toEqual(["feature/gone", "feature/merged"]);
+  });
+
+  it("a merged PR (gh, on the remote's host and repository) wins over the other reasons; when gh fails the git reasons still count", async () => {
+    const f = fixture();
+    const bin = realpathSync(makeTempDir("rg-taskwb-bin"));
+    dirs.push(bin);
+    const calls = join(bin, "calls.jsonl");
+    const js = `
+if (args[0] === "--version") { fs.writeSync(1, "gh version 2.0.0 (fake)\\n"); process.exit(0); }
+fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify(args) + "\\n");
+if (fs.existsSync(${JSON.stringify(join(bin, "fail"))})) { fs.writeSync(2, "HTTP 401: Bad credentials\\n"); process.exit(1); }
+const head = args[args.indexOf("--head") + 1];
+fs.writeSync(1, head === "feature/squashed" ? JSON.stringify([{ number: 12 }]) : "[]");
+`;
+    const fake = makeFakeExe(bin, "gh", js);
+    try {
+      const h = makeHarness();
+      harnesses.push(h);
+      await h.hello({ worktreeRoot: f.managed, ghPath: fake.path });
+      await h.open(f.dir);
+      // Squash-merged: its commit never reached origin/main as such, and its remote branch was deleted.
+      const squashed = await workbenchWithCommit(h, "feature/squashed", "s.txt");
+      sh(squashed, "push", "-q", "-u", "origin", "feature/squashed");
+      sh(f.origin, "branch", "-D", "feature/squashed");
+      const gone = await workbenchWithCommit(h, "feature/gone", "g.txt");
+      sh(gone, "push", "-q", "-u", "origin", "feature/gone");
+      sh(f.origin, "branch", "-D", "feature/gone");
+      await h.engine.request({ type: "workbench_done_scan" });
+      // The remote's URL now names a GitHub repository (no fetch from it any more).
+      sh(f.dir, "remote", "set-url", "origin", "https://github.com/acme/widgets.git");
+      const reply = await h.engine.request({ type: "workbench_done_scan", fetch: false });
+      expect(reply.items).toEqual([
+        { path: gone, branch: "feature/gone", reason: "gone", dirty: false, unpushed: 1, locked: false },
+        { path: squashed, branch: "feature/squashed", reason: "pr_merged", pr: 12, dirty: false, unpushed: 1, locked: false },
+      ]);
+      const argv = readFileSync(calls, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as string[]);
+      expect(argv).toContainEqual(["pr", "list", "--repo", "github.com/acme/widgets", "--head", "feature/squashed", "--state", "merged", "--json", "number", "--limit", "1"]);
+      expect(argv).toHaveLength(2);
+
+      // gh fails (no login): the git reasons still count, no PR is listed.
+      writeFileSync(join(bin, "fail"), "");
+      const failed = await h.engine.request({ type: "workbench_done_scan", fetch: false });
+      expect(failed.items.map((i) => [i.branch, i.reason])).toEqual([["feature/gone", "gone"], ["feature/squashed", "gone"]]);
+    } finally {
+      fake.restore();
+    }
   });
 });

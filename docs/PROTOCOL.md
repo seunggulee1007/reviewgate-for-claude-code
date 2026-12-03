@@ -12737,6 +12737,21 @@ line>"}` (a squash-merged PR's branch is "not fully merged" to git and is kept u
 existing ones: `cannot_remove_main`, `cannot_remove_current`, and without `force` `worktree_locked:<pid>` (a live
 ReviewGate session holds it — this is the "`locked`" refusal above) and `worktree_dirty`.
 
+*Engine notes, `workbench_done_scan` (`git/workbenchDone.ts`):* the remote is `origin`, else the only remote (none: no
+fetch, no PRs, no `merged`). The fetch is `git fetch --prune --no-tags -- <remote>` (`GIT_TERMINAL_PROMPT=0`,
+`GCM_INTERACTIVE=never`, 2 minutes; a success refreshes `branches`). `<remote>/<default>` is `remoteDefault`'s rule for
+that remote. Skipped: the main worktree, bare, detached and prunable entries, and a worktree on the default branch
+itself; then the first 100. One `git for-each-ref --format=%(refname)%00%(upstream)%00%(upstream:track) refs/heads`
+gives each branch's upstream and `[gone]`; `git for-each-ref --format=%(refname) refs/remotes/<remote>` the remote's
+branches now. "Pushed once" = an upstream of the branch's own name (`refs/remotes/<r>/<branch>` — a branch that tracks
+the `origin/develop` it was created from was not pushed) or `<remote>/<branch>` exists now. PRs: `gh pr list --repo
+HOST/OWNER/REPO --head <branch> --state merged --json number --limit 1` (the remote's URL as `pr_create` parses it; no
+call when it does not parse or gh is missing), 4 at a time, 15 s each; after the first gh failure (exit ≠ 0, a timeout)
+no more are asked. `merged` = `git merge-base --is-ancestor refs/heads/<branch> refs/remotes/<remote>/<default>`;
+`gone` = a configured upstream that is `[gone]`. `dirty` = `git --no-optional-locks status --porcelain` non-empty (no
+answer within 2 s counts as dirty), `unpushed` = `git rev-list --count refs/heads/<branch> --not --remotes`, `locked` =
+the worktree's `reviewgate.lock` names a live pid. Items are in `git worktree list` order; lane `workbench`.
+
 ### 75.4 Clients: the one-step sheet ("업무로 시작")
 
 Same sheet from the no-project window card 2, the start screen card 2, the menu, ⌘⇧T / Ctrl+Shift+T if it exists.

@@ -59,8 +59,8 @@ export type FetchRun = { ok: boolean; exitCode: number | null; timedOut: boolean
  * automatic fetch) also tells Git Credential Manager not to open a sign-in window. Hooks stay off (fetch runs none of the
  * user's). At most `FETCH_TIMEOUT_MS`.
  */
-export async function fetchRemotes(root: string, opts: { remote: string | null; prune: boolean; quiet: boolean }): Promise<FetchRun> {
-  const args = ["fetch", ...(opts.prune ? ["--prune"] : []), ...(opts.remote === null ? ["--all"] : ["--", opts.remote])];
+export async function fetchRemotes(root: string, opts: { remote: string | null; prune: boolean; quiet: boolean; noTags?: boolean }): Promise<FetchRun> {
+  const args = ["fetch", ...(opts.prune ? ["--prune"] : []), ...(opts.noTags ? ["--no-tags"] : []), ...(opts.remote === null ? ["--all"] : ["--", opts.remote])];
   const env: Record<string, string> = { GIT_TERMINAL_PROMPT: "0", ...(opts.quiet ? { GCM_INTERACTIVE: "never" } : {}) };
   try {
     const out = await runGit(root, args, { allowFailure: true, timeoutMs: FETCH_TIMEOUT_MS, env });
