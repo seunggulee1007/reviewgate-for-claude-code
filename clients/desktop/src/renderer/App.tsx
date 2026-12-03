@@ -28,6 +28,7 @@ import { useRejectShortcut } from "./rejectShortcut";
 import { showToast } from "./toast";
 import { LiveDiffPane } from "./components/diff/LiveDiffPane"; // MARK: wave2 desktop-flow
 import { useNav } from "./nav/navStore"; // §62 code navigation
+import { draggedWidth } from "./paneWidths";
 import { NavLayer, NavRefsPanel } from "./nav/NavViews";
 import { ProjectFilePane } from "./nav/ProjectFilePane";
 import { useNotificationNotices } from "./components/NotificationNotices"; // MARK: wave4b w4-notify
@@ -222,19 +223,28 @@ export function App() {
   );
 }
 
-/** Drag handle bound to one persisted width (`store.ui`): live frames are not written, the release is. */
+/**
+ * Drag handle bound to one persisted width (`store.ui`): it sizes the pane from the width it shows at the press and the
+ * pointer's travel since (paneWidths.ts) — live frames are not written, the release is.
+ */
 function PaneDivider(props: { pref: "sidebarWidth" | "chatWidth"; fallback: number; min: number; max: number; sign?: 1 | -1; testId: string }) {
   const setUI = useStore((s) => s.setUI);
-  const current = () => useStore.getState().ui[props.pref] ?? props.fallback;
+  const start = useRef<number | null>(null);
   const el = () => (props.pref === "sidebarWidth" ? document.querySelector<HTMLElement>(".sidebar") : document.querySelector<HTMLElement>(".pane.chat"));
   return (
     <Divider
       testId={props.testId}
-      onDrag={(dx) => {
-        const base = current() || el()?.getBoundingClientRect().width || props.fallback;
-        setUI({ [props.pref]: Math.min(props.max, Math.max(props.min, Math.round(base + dx * (props.sign ?? 1)))) }, false);
+      onStart={() => {
+        start.current = el()?.getBoundingClientRect().width || useStore.getState().ui[props.pref] || props.fallback;
       }}
-      onEnd={() => setUI({ [props.pref]: current() })}
+      onDrag={(_dx, travel) => {
+        if (start.current === null) return;
+        setUI({ [props.pref]: draggedWidth(start.current, travel, props.sign ?? 1, { min: props.min, max: props.max }) }, false);
+      }}
+      onEnd={() => {
+        start.current = null;
+        setUI({ [props.pref]: useStore.getState().ui[props.pref] ?? props.fallback });
+      }}
     />
   );
 }

@@ -78,6 +78,7 @@ export function TerminalSplit() {
   const inset = terminalDrawerInset(area, layout, open); // sweep 2 m.1
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const dragged = useRef<number | null>(null);
+  const pressWidth = useRef(0);
   const reviewWidth = dragWidth ?? reviewWidthForShare(share, area, minTerminal);
   const drawerRef = useRef<HTMLDivElement>(null);
   const drawerHasFocus = useRef(false);
@@ -207,8 +208,10 @@ export function TerminalSplit() {
           <Divider
             testId="Review panel divider"
             label={t("Drag to resize the review panel")}
-            onDrag={(dx) => {
-              dragged.current = reviewPanelWidth((dragged.current ?? reviewWidth) + dx, area, minTerminal);
+            onStart={() => (pressWidth.current = reviewWidth)}
+            onDrag={(_dx, travel) => {
+              // From the press (paneWidths.ts): past the terminal's 80 columns and back, the divider is still under the pointer.
+              dragged.current = reviewPanelWidth(pressWidth.current + travel, area, minTerminal);
               setDragWidth(dragged.current);
             }}
             onEnd={() => {
