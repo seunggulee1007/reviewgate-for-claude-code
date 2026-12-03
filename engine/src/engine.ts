@@ -172,7 +172,7 @@ import { loadMcpPrefs, mcpAddArgs, mcpRemoveArgs, sdkMcpConfig, toServerInfo, va
 import { resolveClaudeExecutable } from "./session/claude.js";
 import { claudeConfigDir, claudeMdStatus, discoverHooks, pluginIdFromPath, pluginList, resolveDisabledPlugins } from "./session/extensions.js";
 import { acceptedPaths, blockedReason, buildState, canRequestChanges, canRequestChangesWithText, canSend, createBlocker, gatePhase, switchBlocker, type EngineSlices } from "./state.js";
-import type { RejectAllResultEvent, RewoundKeptEvent, WorkbenchCreateResultEvent } from "./protocol.js"; // MARK: wave2 check-engine (§35.2, §35.11)
+import type { RejectAllResultEvent, RewoundKeptEvent, WorkbenchCreateResultEvent, WorkbenchRemoveResultEvent } from "./protocol.js"; // MARK: wave2 check-engine (§35.2, §35.11)
 import type { TranscriptPageEvent, TranscriptRestoreEvent, TranscriptSearchEvent, TranscriptSearchMatch } from "./protocol.js"; // MARK: wave4 w4-history (§38.3)
 import { errorRow } from "./review/errorRow.js"; // MARK: wave2 check-engine (§35.3)
 // MARK: wave4c w4c-trust (§41.2)
@@ -183,7 +183,7 @@ import { lastTestOf } from "./review/tests.js";
 
 import { ENGINE_VERSION } from "./version.js";
 // MARK: git-sync — §68
-import { aheadBehind, fastForward, fetchRemotes, gitOperation, mergeBase, mergeUpstream, pullOverlap, rebaseOnto, remoteList, upstreamOf, type FetchRun, type Upstream } from "./git/remoteSync.js";
+import { aheadBehind, fastForward, fetchRemotes, gitErrorLine, gitOperation, mergeBase, mergeUpstream, pullOverlap, rebaseOnto, remoteList, upstreamOf, type FetchRun, type Upstream } from "./git/remoteSync.js";
 import { nulSplit } from "./git/exec.js";
 import { MAX_OTHER_CHANGES, otherChanges, otherSpecs } from "./git/otherChanges.js";
 import type { CommitOthersEvent, FetchedEvent, OtherChange, PulledEvent } from "./protocol.js";
@@ -1523,8 +1523,7 @@ export class ReviewEngine {
       case "workbench_preview": // MARK: wave3 engine-flow — §36.12
         return this.workbenchPreview(cmd.branch, cmd.location);
       case "workbench_remove":
-        await this.workbenchRemove(cmd.path, cmd.force === true);
-        return;
+        return this.workbenchRemove(cmd.path, cmd.force === true, cmd.deleteBranch === true, cmd.id); // §75.3 deleteBranch
       case "workbench_prune":
         await pruneWorktrees(this.requireProject().root);
         await this.pruneWorktreeNamespaces(this.requireProject());
@@ -5764,7 +5763,11 @@ export class ReviewEngine {
     }
   }
 
-  private async workbenchRemove(path: string, force: boolean): Promise<void> {
+  /**
+   * `workbench_remove`; §75.3 `deleteBranch`: then `git branch -d` (`-D` with `force`) of its branch — a refused delete
+   * keeps the branch and does not fail the remove (`branchKept: <git's line>` in the reply).
+   */
+  private async workbenchRemove(path: string, force: boolean, deleteBranch: boolean, id: string | undefined): Promise<WorkbenchRemoveResultEvent | undefined> {
     const cp = this.requireProject();
     const [common, worktrees] = await Promise.all([commonDir(cp.root), listWorktrees(cp.root)]);
     const wanted = canonicalPath(path);
@@ -5785,10 +5788,19 @@ export class ReviewEngine {
       this.fail(`Failed to remove workbench ${wt.path}: ${errorMessage(e)}`, false, "git", { code: "workbench_failed" });
       throw new CommandRefused(errorMessage(e), { code: "workbench_failed" });
     }
+    let branchKept: string | null = null;
+    if (deleteBranch && wt.branch) {
+      const out = await cp.git(["branch", force ? "-D" : "-d", "--", wt.branch], { allowFailure: true }).catch((e: unknown) => ({ status: 1, stderr: errorMessage(e), text: "" }));
+      if (out.status !== 0) {
+        branchKept = gitErrorLine(out);
+        this.log("info", `workbench_remove: kept branch ${wt.branch}: ${branchKept}`);
+      }
+    }
     // Its admin dir went with it: drop its refs/reviewgate/wt-<name>/ pins (review + history).
     await this.pruneWorktreeNamespaces(cp);
     await this.refreshBranches();
     await this.refreshWorkbenches(false);
+    return branchKept !== null && id ? { type: "result", id, ok: true, branchKept } : undefined;
   }
 
   // MARK: wave3 engine-flow — §36.12 / §36.14 workbench setup

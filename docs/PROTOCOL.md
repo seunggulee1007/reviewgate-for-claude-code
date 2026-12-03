@@ -12730,7 +12730,12 @@ must be a valid branch name (`invalid_branch_name:<from>`). Without `fetch` noth
 branch is created as before (git's own tracking rules — no `--no-track` here). `branch_in_use:<path>` carries the path
 in the refusal's `paths: [<path>]` too (the code is `branch_in_use`). A branch that exists without a worktree is
 `git worktree add -- <path> <branch>` (its `from` / `fetch` are ignored, as before); the reply is then `result {ok: true,
-existingBranch: true}` (plain `result {ok: true}` otherwise).
+existingBranch: true}` (plain `result {ok: true}` otherwise). `workbench_remove {deleteBranch: true}` runs, after `git
+worktree remove [--force] -- <path>`, `git branch -d -- <branch>` (`-D` with `force`) in this worktree (git's own merged
+check: the branch's upstream, else this worktree's HEAD); a failure is `result {ok: true, branchKept: "<git's error
+line>"}` (a squash-merged PR's branch is "not fully merged" to git and is kept unless `force`). The refusals are the
+existing ones: `cannot_remove_main`, `cannot_remove_current`, and without `force` `worktree_locked:<pid>` (a live
+ReviewGate session holds it — this is the "`locked`" refusal above) and `worktree_dirty`.
 
 ### 75.4 Clients: the one-step sheet ("업무로 시작")
 

@@ -75,3 +75,46 @@ describe("§75.3 workbench_create: already started", () => {
     expect(sh(wt8, "rev-parse", "HEAD").trim()).toBe(tip);
   });
 });
+
+/** A workbench of `branch` with one commit (`<file>`); returns its path. */
+async function workbenchWithCommit(h: Harness, branch: string, file: string): Promise<string> {
+  await h.engine.request({ type: "workbench_create", branch, setup: false });
+  const wt = h.engine.state.workbenches.list.find((w) => w.branch === branch)!.path;
+  sh(wt, "config", "user.email", "t@example.com");
+  write(wt, file, `${file}\n`);
+  sh(wt, "add", "-A");
+  sh(wt, "commit", "-qm", `add ${file}`);
+  return wt;
+}
+
+describe("§75.3 workbench_remove {deleteBranch}", () => {
+  it("a merged branch goes with its worktree (-d); an unmerged one is kept (branchKept) unless force (-D)", async () => {
+    const f = fixture();
+    const h = await open(f);
+    // Merged into this worktree's main: `git branch -d` deletes it; the reply is a plain result.
+    const merged = await workbenchWithCommit(h, "feature/merged", "m.txt");
+    sh(f.dir, "merge", "-q", "--ff-only", "feature/merged");
+    expect(await resultOf(h, { type: "workbench_remove", id: "r1", path: merged, deleteBranch: true })).toEqual({ type: "result", id: "r1", ok: true });
+    expect(existsSync(merged)).toBe(false);
+    expect(sh(f.dir, "branch", "--list", "feature/merged").trim()).toBe("");
+
+    // Not merged: the worktree goes, the branch stays and the reply says why.
+    const open1 = await workbenchWithCommit(h, "feature/open", "o.txt");
+    const kept = await resultOf(h, { type: "workbench_remove", id: "r2", path: open1, deleteBranch: true });
+    expect(kept).toMatchObject({ type: "result", id: "r2", ok: true });
+    expect((kept as { branchKept?: string }).branchKept).toMatch(/not fully merged/);
+    expect(existsSync(open1)).toBe(false);
+    expect(sh(f.dir, "branch", "--list", "feature/open").trim()).toContain("feature/open");
+    expect(h.engine.state.workbenches.list.map((w) => w.branch)).toEqual(["main"]);
+
+    // force: `git branch -D`.
+    const open2 = await workbenchWithCommit(h, "feature/open2", "o2.txt");
+    expect(await resultOf(h, { type: "workbench_remove", id: "r3", path: open2, deleteBranch: true, force: true })).toEqual({ type: "result", id: "r3", ok: true });
+    expect(sh(f.dir, "branch", "--list", "feature/open2").trim()).toBe("");
+
+    // Without deleteBranch the branch stays (as before).
+    const plain = await workbenchWithCommit(h, "feature/plain", "p.txt");
+    expect(await resultOf(h, { type: "workbench_remove", id: "r4", path: plain })).toEqual({ type: "result", id: "r4", ok: true });
+    expect(sh(f.dir, "branch", "--list", "feature/plain").trim()).toContain("feature/plain");
+  });
+});

@@ -817,7 +817,8 @@ export type EngineCommand =
   /** §36.12: `from` may be a remote branch (`origin/develop`), fetched first unless `fetch: false`; `setup` (default true) copies files and runs the setup command; §36.14 `fromPr`. */
   /** §49: `task` — the new workbench's window starts a fresh chat with this message (in `mode`), apart from this chat. */
   | Cmd<"workbench_create", { branch: string; from?: string; path?: string; fetch?: boolean; setup?: boolean; location?: WorkbenchLocation; fromPr?: WorkbenchFromPr; task?: WorkbenchTask }>
-  | Cmd<"workbench_remove", { path: string; force?: boolean }>
+  /** §75.3 `deleteBranch`: then `git branch -d` (`-D` with `force`); a refused delete keeps the branch (`branchKept` in the reply). */
+  | Cmd<"workbench_remove", { path: string; force?: boolean; deleteBranch?: boolean }>
   | Cmd<"workbench_prune">
   | Cmd<"pr_create", { base: string; title?: string; body?: string; draft?: boolean } & PRCreateMeta>
   /** §68.5 `extraPaths`: changed files outside the review (`commit_others`) committed along; never marked accepted. */
@@ -2260,6 +2261,8 @@ export type RejectSkip = { path: string; code: "not_captured" };
 export type RejectAllResultEvent = Extract<ResultEvent, { ok: true }> & { skipped?: RejectSkip[] };
 /** §75.3: `workbench_create`'s reply — `existingBranch` when the branch existed (without a worktree) and was checked out. */
 export type WorkbenchCreateResultEvent = Extract<ResultEvent, { ok: true }> & { existingBranch?: true };
+/** §75.3: `workbench_remove {deleteBranch}`'s reply — `branchKept` (git's line) when the branch could not be deleted (the worktree is gone). */
+export type WorkbenchRemoveResultEvent = Extract<ResultEvent, { ok: true }> & { branchKept?: string };
 /** §35.11: `rewound` of a file rewind that left files nothing of Claude's changed in those turns (`external`) as they are. */
 export type RewoundKeptEvent = RewoundEvent & { keptFiles?: string[] };
 /** §21: a thread snapshot (after every change; also the reply to `side_ask`). */
@@ -2647,6 +2650,7 @@ export type ReplyFor<C extends EngineCommand> =
   : C extends { type: "task_output" } ? TaskOutputEvent
   : C extends { type: "workbench_preview" } ? WorkbenchPreviewEvent
   : C extends { type: "workbench_create" } ? WorkbenchCreateResultEvent // §75.3
+  : C extends { type: "workbench_remove" } ? WorkbenchRemoveResultEvent
   : C extends { type: "prereview_start" } ? PreReviewEvent
   : C extends { type: "transcript_page" } ? TranscriptPageEvent // MARK: wave4 w4-history (§38.3)
   : C extends { type: "transcript_search" } ? TranscriptSearchEvent
