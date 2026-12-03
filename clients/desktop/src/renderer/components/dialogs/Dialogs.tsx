@@ -4,6 +4,7 @@
  * confirm, accept all, remove
  * workbench, submit review, commit, chat history. `App.tsx` mounts `<Dialogs />` once.
  */
+import { DoneWorkbenchesDialog } from "./DoneWorkbenchesDialog";
 import { useState } from "react";
 import type { WorkbenchInfo } from "@reviewgate/engine";
 import { t } from "../../i18n";
@@ -64,6 +65,8 @@ export function Dialogs() {
       return <TaskStartDialog onClose={close} initialRef={dialog.ref} autoStart={dialog.autoStart} />;
     case "newProject": // §69
       return <NewProjectDialog onClose={close} />;
+    case "doneWorkbenches": // MARK: task-rules — §75.5
+      return <DoneWorkbenchesDialog onClose={close} />;
     case "cloneProject": // §74
       return <CloneProjectDialog onClose={close} initialURL={dialog.url} taskRef={dialog.taskRef} />;
     case "createPR":

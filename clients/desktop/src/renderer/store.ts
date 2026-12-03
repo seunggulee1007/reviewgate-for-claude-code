@@ -332,6 +332,8 @@ export type Dialog =
   | { kind: "newProject" }
   /** §74 4 Clone from Git (components/start/CloneProjectDialog.tsx); `url` prefilled, `taskRef` the task to continue with (§74.4). */
   | { kind: "cloneProject"; url?: string; taskRef?: string }
+  /** MARK: task-rules — §75.5 "끝난 워크벤치 정리" (components/dialogs/DoneWorkbenchesDialog.tsx) */
+  | { kind: "doneWorkbenches" }
   | { kind: "createPR" }
   /** §55.11: `highlight` — a setting's id (settingsIndex.ts): its tab opens at its row, tinted for a moment. */
   | { kind: "settings"; tab?: import("./settingsIndex").SettingsTab; highlight?: string }

@@ -286,6 +286,12 @@ export function GitPane({ settings }: PaneProps) {
           {t("Run as Task")}
         </label>
         <div className="note">{t("Adds \"Run as Task\" to the composer and the Workbenches menu: the message starts in a new workbench (its own branch, folder, window and chat), so this chat is left as it is.")}</div>
+        {/* MARK: task-rules — §75.5 (default on) */}
+        <label className="check" data-setting="autoCleanDoneWorkbenches" title={t("When a project opens and every hour: a workbench whose PR was merged (or whose branch is in the base branch, or whose remote branch is gone) and that loses nothing is removed with its branch")}>
+          <input type="checkbox" checked={settings.autoCleanDoneWorkbenches !== false} onChange={(e) => patch({ autoCleanDoneWorkbenches: e.target.checked })} data-testid="Auto clean done workbenches" />
+          {t("Clean up finished workbenches automatically")}
+        </label>
+        <div className="note">{t("A workbench with uncommitted changes, unpushed commits or an open window is never removed by itself — it waits in \"Clean Up Finished Workbenches\".")}</div>
       </section>
       <section>
         <h4>{t("Commit")}</h4>

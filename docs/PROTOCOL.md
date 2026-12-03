@@ -12908,6 +12908,20 @@ Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `fea
   (…, send)`: a chat sends it (`store.send`) once the session is ready and the gate takes a message; a terminal chat gets
   the bracketed paste, then Enter 0.3 s later; both retry every 0.3 s for 30 s, then the prompt waits in the message box
   with the reason. The branch mode passes `send` to `startTaskHere`.
+- **Finished workbenches** are `doneWorkbenches.ts` (pure: `doneItemsOf`, the reason and warning lines, which rows are
+  ticked — no warning — or cannot be ticked — `locked`, "다른 창에서 열려 있어요" —, `autoRemovable`, `removeForce`, the
+  "끝남" tag's tooltip) and `doneWorkbenchesFlow.ts` (a small zustand store). The sidebar's project header scans when the
+  project opens and every hour (`fetch` follows Settings › Git › Auto-fetch), and the workbench list's "끝난 워크벤치 찾기"
+  scans with `fetch: true` then opens the sheet; a quiet line "끝난 워크벤치 N개 · 정리…" sits under the project (✕ hides
+  it until the set changes), the list's rows carry " · 끝남" with the reason as their tooltip. `DoneWorkbenchesDialog.tsx`
+  removes the ticked rows one by one: this app's window that has the folder is closed first (`rg:closeProjectInWindow`),
+  then `workbench_remove {path, deleteBranch, force}` — `force` only for a row with a warning the user ticked anyway;
+  `worktree_locked` / `worktree_dirty` come back as the row's reason, `branchKept` as "지웠어요 — 브랜치는 남겼어요" (git's
+  line in the log). "끝난 워크벤치 자동 정리" (Settings › Git › Workbenches, `autoCleanDoneWorkbenches`, absent = on): an
+  automatic scan removes, branch too and without force, every item without a warning that is not this window's own, then
+  the toast "끝난 워크벤치 N개를 정리했어요". The sheet always works on the last scan's items (the engine's squash-merge
+  delete needs that scan). An engine without the scan (`unknown_command`): no notice, the menu item off with the reason.
+  Tests: `doneWorkbenches.test.ts`, `doneWorkbenchesFlow.test.ts`.
 - **Allow list.** `task_read` and `workbench_done_scan` are on the renderer's allow list (`ipcGuard.ts`, typed by name
   until the engine's protocol names them).
 - **Spec gaps.** (1) 75.4 lets the base project differ from a project window's own; a project window's engine can only act

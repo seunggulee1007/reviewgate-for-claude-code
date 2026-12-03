@@ -108,6 +108,8 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   // Git & Workbenches
   e("worktreeRoot", "git", "Workbenches", "Worktree folder", "New workbenches are created under this folder as <repo>-<hash>/<branch>. Never inside the repository."),
   e("runAsTaskEnabled", "git", "Workbenches", "Run as Task"),
+  // MARK: task-rules — §75.5
+  e("autoCleanDoneWorkbenches", "git", "Workbenches", "Clean up finished workbenches automatically", "A workbench with uncommitted changes, unpushed commits or an open window is never removed by itself — it waits in \"Clean Up Finished Workbenches\"."),
   e("commitPushByDefault", "git", "Commit", "Push by default"),
   e("commitTrailer", "git", "Commit", "Commit trailer"),
   e("autoFetch", "git", "Fetch and Pull", "Fetch automatically", "A quiet git fetch when a project opens and when its window comes to the front — at most every 5 minutes — so the branch shows how far behind it is. It never pulls, never touches your files and never asks for a password. Fetch and Pull are in the branch menu."), // MARK: git-sync (§68.4)
