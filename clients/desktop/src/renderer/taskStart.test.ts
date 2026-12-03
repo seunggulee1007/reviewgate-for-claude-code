@@ -93,6 +93,12 @@ describe("the first prompt (§63.3)", () => {
     expect(text).toBe(
       "Work on task ACME-1\nhttps://tracker.example.com/task/1\n\nRead this task with the acme-tracker MCP server (its mcp__acme-tracker__* tools) and summarize it before you start.\n\nSummarize the task first and tell me your plan before you change code.",
     );
+    // §75.4: the Mac's template has {summary} — empty (its line gone) without a read, the read's summary with one.
+    expect(defaultTaskTemplate()).toContain("{summary}");
+    expect(text).not.toContain("{summary}");
+    expect(renderTaskPrompt(defaultTaskTemplate(), task({ title: "Cart" }), "", { summary: "Fix the cart total." })).toBe(
+      "Work on task ACME-1: Cart\n\nFix the cart total.\n\nSummarize the task first and tell me your plan before you change code.",
+    );
   });
 
   it("the hint names the MCP server and its tools", () => {
@@ -155,6 +161,7 @@ describe("Korean", () => {
 
   it("the built-in template and the hint read in Korean", () => {
     expect(defaultTaskTemplate()).toContain("업무 {id}");
+    expect(defaultTaskTemplate()).toContain("{summary}");
     expect(taskHint("linear", "acme", task(), false)).toContain("MCP 서버");
     expect(taskFetchRefusal("not_found", "")).toBe("이 저장소에 그런 이슈가 없어요");
   });

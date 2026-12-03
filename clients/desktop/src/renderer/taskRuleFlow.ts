@@ -4,20 +4,24 @@
  * `task_read` — Claude through the rule's MCP server — for the rest), the values still missing asked inline, then the
  * workbench (`workbench_create {from: "<remote>/<base>", fetch: true}`) or the branch (`create_branch {from, fetch}`) from the
  * freshest remote base, and the end: ONE window on the new workbench — this one switches to it when it had no project, a
- * project window opens it in a new one as "새 워크벤치에서" does. The first prompt carries the read's `{summary}`; a rule's
+ * project window opens it in a new one as "새 워크벤치에서" does. A project window on another base project runs it through an
+ * engine on that base (main's `rg:taskBase:*`: the base's window lends its own, else one without a window) and stays as it
+ * was; the workbench opens in its own window. The first prompt carries the read's `{summary}`; a rule's
  * `autoSend` sends it (taskStartFlow.ts `receiveTaskDraft`). An engine without `task_read` (`unknown_command`) asks the
  * values inline. The rules themselves are taskRules.ts; `createTaskStart` takes its IO so tests drive it without a window.
  */
 import type { EngineCommand, WorkbenchProgressEvent } from "@reviewgate/engine";
+import type { RGBridge } from "../shared/ipc";
 import { engineRequest, refusalOf } from "./engineRequest";
 import { refusalMessage } from "./errorCodes";
-import { setupReportOf } from "./flowLogic";
+import { applyProgress, createdPathOf, flowRefusal, setupReportOf } from "./flowLogic";
 import { t } from "./i18n";
 import { samePathLoose } from "./newProject";
 import { hideStartScreen, useStartScreen } from "./startScreen";
-import { useStore } from "./store";
+import { lastComponent, useStore } from "./store";
 import { taskFetchRefusal } from "./taskStart";
 import { sendFirstPromptHere, startTaskHere } from "./taskStartFlow";
+import { existingBranchOf } from "./storeFlow";
 import {
   beginRun,
   cancelRun,
@@ -92,9 +96,12 @@ export async function readTaskFor(spec: TaskStartSpec, bridge?: Bridge): Promise
 
 /** What one run does with the window (the live store by default; tests pass their own). */
 export type TaskStartIO = {
-  /** The window has a project (else the base is opened first). */
-  hasProject(): boolean;
-  /** Opens the base project in this window; why not (null: open). */
+  /**
+   * Where the base project is opened before the run: `here` (this window has none and becomes it), `background` (an engine
+   * of its own; this window stays as it was), null (this window has it).
+   */
+  baseOpening(): "here" | "background" | null;
+  /** Opens the base project (as `baseOpening` says); why not (null: open). */
   openBase(path: string): Promise<string | null>;
   read(spec: TaskStartSpec): Promise<TaskReadOutcome>;
   /** `state.branches.remoteDefault` (§75.3) and the remote-tracking branches. */
@@ -184,8 +191,9 @@ export function createTaskStart(spec: TaskStartSpec, basePath: string, io: TaskS
       read = null;
       typed = {};
       set(beginRun({ read: needsRead(spec), fetch: true }));
-      if (!io.hasProject()) {
-        here = true;
+      const opening = io.baseOpening();
+      if (opening) {
+        here = opening === "here";
         set(stepRunning(run, firstOpenStep()));
         const why = await io.openBase(basePath);
         if (why) return set(runFailed(run, firstOpenStep(), why));
@@ -220,7 +228,7 @@ const remotesOf = (): string[] => (useStore.getState().state.branches.remotes ??
 /** The window's IO for a run. */
 export function liveTaskStartIO(): TaskStartIO {
   return {
-    hasProject: () => useStore.getState().state.project !== null,
+    baseOpening: () => (useStore.getState().state.project !== null ? null : "here"),
     async openBase(path) {
       // The base is opened only to finish: no start screen for it (and none for the workbench it switches to).
       useStartScreen.setState({ suppressNext: true });
@@ -269,13 +277,76 @@ export function liveTaskStartIO(): TaskStartIO {
   };
 }
 
+/**
+ * §75.10: a project window on another base project — the run goes through an engine on the base (`rg:taskBase:*`), this
+ * window stays as it was, and the workbench opens in its own window. A branch is made in a window of its own project only
+ * (`baseBlocker`), so `startHere` never runs here.
+ */
+export function backgroundTaskStartIO(rg: RGBridge = window.rg): TaskStartIO {
+  let refs: { remoteDefault: string | null; remotes: string[] } = { remoteDefault: null, remotes: [] };
+  let progress: WorkbenchProgressEvent[] = [];
+  const base: Bridge = {
+    request: async (cmd) => {
+      const r = await rg.taskBaseRequest!(cmd);
+      if (!r.ok) throw new Error(r.error);
+      return r.reply;
+    },
+    requestDetailed: (cmd) => rg.taskBaseRequest!(cmd),
+  };
+  const log = (line: string) => useStore.setState((s) => ({ logs: [...s.logs, line].slice(-500) }));
+  return {
+    baseOpening: () => "background",
+    async openBase(path) {
+      if (!rg.taskBaseOpen || !rg.taskBaseRequest) return t("The project did not open");
+      const r = await rg.taskBaseOpen(path);
+      if (!r.ok) return r.error;
+      refs = { remoteDefault: r.remoteDefault, remotes: r.remotes };
+      return null;
+    },
+    read: (spec) => readTaskFor(spec, base),
+    refs: () => refs,
+    shadow: () => false,
+    async createWorkbench(req, onProgress) {
+      progress = [];
+      const off = rg.onTaskBaseProgress?.((ev) => {
+        if (ev.branch && ev.branch !== req.branch) return;
+        progress = applyProgress(progress, ev);
+        onProgress(progress);
+      });
+      try {
+        const reply = await engineRequest(
+          { type: "workbench_create", branch: req.branch, ...(req.from ? { from: req.from } : {}), ...(req.fetch ? { fetch: true } : {}), ...(req.path ? { path: req.path } : {}), task: { text: req.prompt, draft: true } },
+          base,
+        );
+        const path = createdPathOf(progress) ?? ((reply as { createdPath?: unknown }).createdPath as string | undefined) ?? null;
+        return path ? { path, existingBranch: existingBranchOf(reply) } : { error: t("Could not create the workbench") };
+      } catch (e) {
+        const r = refusalOf(e);
+        log(`[warn] workbench_create: ${r.error}`);
+        if (r.code === "branch_in_use") return { inUse: r.paths?.[0] ?? r.detail.trim() };
+        return { error: flowRefusal(e) };
+      } finally {
+        off?.();
+      }
+    },
+    async openWorkbench(path, _here, send) {
+      hideStartScreen();
+      await window.rg.openWorkbenchWindow(path, setupReportOf(progress) ?? undefined, undefined, true, send);
+    },
+    startHere: async () => t("A new branch is made in this window's own project — choose {0}, or start the task in a workbench", lastComponent(windowRepoRoot() ?? "")),
+  };
+}
+
 /** "규칙 만들기…": the pattern guessed from the pasted link, taken by Settings › Tasks › Rules as a new rule (once). */
 export const pendingRuleDraft: { pattern: string | null } = { pattern: null };
 
-/** Why the sheet cannot start on `base` from this window (null: it can): a project window starts only its own repository's tasks. */
-export function baseBlocker(base: string | null, windowRoot: string | null): string | null {
+/**
+ * Why the sheet cannot start on `base` from this window (null: it can). Any base starts a workbench (§75.10: another one
+ * through an engine on it); a new branch is made only in this window's own repository.
+ */
+export function baseBlocker(base: string | null, windowRoot: string | null, where: "workbench" | "branch" = "workbench"): string | null {
   if (!base) return t("Choose the base project");
-  if (windowRoot && !samePathLoose(base, windowRoot)) return t("This window is another project — start this task from a window of {0}, or from a new window", base.split(/[\\/]/).pop() ?? base);
+  if (where === "branch" && windowRoot && !samePathLoose(base, windowRoot)) return t("A new branch is made in this window's own project — choose {0}, or start the task in a workbench", lastComponent(windowRoot));
   return null;
 }
 

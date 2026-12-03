@@ -6,6 +6,7 @@ import {
   cleanBranchValue,
   compilePattern,
   guessPattern,
+  locationFolder,
   matchPattern,
   matchTaskRule,
   missingVariables,
@@ -114,6 +115,14 @@ describe("variables and names", () => {
     expect(renderBranch("fix/{a}/{b}", { a: "", b: "3" })).toBe("fix/{a}/3");
     expect(renderFolder("D:/wt/{project}", { project: 'a:b*c?"d<e>|f' })).toBe("D:/wt/abcdef");
     expect(renderFolder("{repoParent}\\{repo}-wt\\{branch}", { ...repoVariables("C:\\Users\\dev\\src\\acme"), branch: "feature/acme/7" })).toBe("C:\\Users\\dev\\src\\acme-wt\\feature\\acme\\7");
+  });
+
+  it("a rule without a folder: the base project's workbench location, unknown values as {name}", () => {
+    expect(locationFolder("sibling", "/work/acme", "feature/ACME/7", null, "~/.reviewgate/worktrees")).toBe("/work/acme-7");
+    expect(locationFolder("sibling", "C:\\Users\\dev\\acme\\", "feature/{project}/{number}", null, "")).toBe("C:\\Users\\dev\\acme-{number}");
+    expect(locationFolder("managed", "/work/acme", "feature/ACME 7", "/home/dev/.reviewgate/worktrees/acme-1a2b3c4d/", "~/.reviewgate/worktrees")).toBe("/home/dev/.reviewgate/worktrees/acme-1a2b3c4d/feature-ACME-7");
+    expect(locationFolder("managed", "/work/acme", "feature/{project}/{number}", null, "~/.reviewgate/worktrees")).toBe("~/.reviewgate/worktrees/acme-…/feature-{project}-{number}");
+    expect(locationFolder("managed", "C:\\src\\acme", "fix/x", null, "D:\\wt")).toBe("D:\\wt\\acme-…\\fix-x");
   });
 
   it("starts from the remote's base, fetched first", () => {

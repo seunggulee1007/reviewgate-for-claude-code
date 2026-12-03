@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import type { AppSettings } from "../../../shared/ipc";
 import { MAX_TASK_RULES, taskRulesOf, type TaskRule, type TaskRuleRead, type TaskRuleWhere } from "../../../shared/taskStartSettings";
 import { t } from "../../i18n";
+import { isEnter } from "../../ime";
 import { useRecentEntries } from "../../recentProjects";
 import { lastComponent, useStore } from "../../store";
 import { pendingRuleDraft } from "../../taskRuleFlow";
@@ -232,7 +233,7 @@ function Field(props: { value: string; label: string; placeholder: string; disab
       title={props.title}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
-      onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && commit()}
+      onKeyDown={(e) => isEnter(e) && commit()}
       data-testid={props.testId}
     />
   );

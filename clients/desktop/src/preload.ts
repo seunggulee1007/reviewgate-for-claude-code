@@ -4,7 +4,7 @@
  * contextBridge / ipcRenderer and the sandbox's `process` subset (argv, platform) — no Node modules.
  */
 import { contextBridge, ipcRenderer, webUtils } from "electron";
-import type { EngineCommand, EngineEvent, PartialSeries } from "@reviewgate/engine";
+import type { EngineCommand, EngineEvent, PartialSeries, WorkbenchProgressEvent } from "@reviewgate/engine";
 import type { AppSettings, DraftEditEvent, EditorKind, ExecutableKind, IdeKind, MenuAction, NotifyRequest, ProjectUI, RGBridge, UpdateStatus } from "./shared/ipc.js";
 import type { NotificationClick } from "./shared/ipc.js"; // MARK: wave4b w4-notify
 import type { WorkbenchSetupReport } from "./shared/flowSettings.js"; // MARK: wave3 desktop-flow
@@ -83,6 +83,19 @@ const bridge: RGBridge = {
   composeInWindow: (path: string, text: string) => ipcRenderer.invoke("rg:composeInWindow", path, text),
   takeWorkbenchDraft: (paths: string[]) => ipcRenderer.invoke("rg:takeWorkbenchDraft", paths), // §9 New Chat in a Workbench
   takeTaskAutoSend: (paths: string[]) => ipcRenderer.invoke("rg:takeTaskAutoSend", paths), // MARK: task-rules — §75.4
+  // MARK: task-rules — §75.10: the run's engine on another base project
+  taskBaseOpen: (path: string) => ipcRenderer.invoke("rg:taskBase:open", path),
+  taskBaseRequest: async (cmd: EngineCommand) => {
+    const r = (await ipcRenderer.invoke("rg:taskBase:request", cmd)) as { __error?: string; __code?: string; __paths?: string[] };
+    if (r && typeof r === "object" && "__error" in r) return { ok: false as const, error: String(r.__error), ...(typeof r.__code === "string" ? { code: r.__code } : {}), ...(Array.isArray(r.__paths) ? { paths: r.__paths.map(String) } : {}) };
+    return { ok: true as const, reply: r as never };
+  },
+  onTaskBaseProgress: (cb: (ev: WorkbenchProgressEvent) => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, ev: WorkbenchProgressEvent) => cb(ev);
+    ipcRenderer.on("rg:taskBase:progress", listener);
+    return () => ipcRenderer.removeListener("rg:taskBase:progress", listener);
+  },
+  taskBaseClose: () => ipcRenderer.invoke("rg:taskBase:close"),
   openInNewWindow: (path?: string) => ipcRenderer.invoke("rg:openInNewWindow", path),
   focusProjectWindow: (path: string) => ipcRenderer.invoke("rg:focusProjectWindow", path),
   closeProjectInWindow: (path: string) => ipcRenderer.invoke("rg:closeProjectInWindow", path),

@@ -249,6 +249,34 @@ export function renderFolder(template: string, values: Record<string, string>): 
   return parent.includes("\\") && !parent.includes("/") ? out.replace(/\//g, "\\") : out;
 }
 
+/** The engine's folder name of a branch (`slugify`: `feature/x y` → `feature-x-y`); a `{name}` not known yet stays as it is. */
+function branchSlug(branch: string): string {
+  const names: string[] = [];
+  const marked = branch.replace(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_w, n: string) => `QvarQ${names.push(n) - 1}QvarQ`);
+  const slug = marked.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/-{2,}/g, "-").replace(/^[-.]+|[-.]+$/g, "");
+  return (slug || "branch").replace(/QvarQ(\d+)QvarQ/g, (_w, i: string) => `{${names[Number(i)]}}`);
+}
+
+/**
+ * Where a task's workbench goes when its rule names no folder: the base project's workbench location (§36.12). `sibling`:
+ * `<parent>/<repo>-<branch tail>`; `managed`: `<managed root>/<branch slug>` — the engine's `state.workbenches.managedRoot`
+ * when this window shows the base, else `<worktree folder>/<repo>-…` (the engine names that folder with a hash of the
+ * repository it alone knows).
+ */
+export function locationFolder(location: "managed" | "sibling", basePath: string, branch: string, managedRoot: string | null, worktreeRoot: string): string {
+  const main = basePath.replace(/[\\/]+$/, "");
+  const cut = Math.max(main.lastIndexOf("/"), main.lastIndexOf("\\"));
+  const repo = main.slice(cut + 1);
+  if (location === "sibling") {
+    const tail = branch.split("/").filter(Boolean).pop() ?? branch;
+    return `${main.slice(0, Math.max(cut, 0))}${cut >= 0 ? main[cut] : ""}${repo}-${branchSlug(tail)}`;
+  }
+  const known = managedRoot?.replace(/[\\/]+$/, "");
+  const root = known || worktreeRoot.replace(/[\\/]+$/, "");
+  const sep = root.includes("\\") && !root.includes("/") ? "\\" : "/";
+  return known ? `${root}${sep}${branchSlug(branch)}` : `${root}${sep}${repo}-…${sep}${branchSlug(branch)}`;
+}
+
 // ---------------------------------------------------------------- the base
 
 /** The remote a project's task branches start from: `state.branches.remoteDefault`'s, else its first remote-tracking branch's; null without a remote. */
@@ -442,7 +470,8 @@ const isAbsolutePath = (p: string) => p.startsWith("/") || p.startsWith("\\") ||
 export function startNames(spec: TaskStartSpec, read: TaskReadResult | null, typed: Record<string, string>, basePath: string | null): { values: Record<string, string>; missing: string[]; branch: string; folder: string; prompt: string } {
   const id = spec.ref?.id ?? Object.values(spec.captures).pop() ?? "";
   const url = LINK.test(spec.input) ? spec.input : (spec.ref?.url ?? "");
-  const summary = read?.summary.trim() || read?.body.trim() || "";
+  // As the Mac: `{summary}` is Claude's read (task_read), `{body}` a GitHub issue's text (task_fetch) — never the same twice.
+  const summary = read?.summary.trim() ?? "";
   const values: Record<string, string> = {
     ...spec.captures,
     ...(read?.fields ?? {}),
@@ -460,7 +489,7 @@ export function startNames(spec: TaskStartSpec, read: TaskReadResult | null, typ
     : taskBranchName(spec.fallback?.branchPrefix ?? "", id, title, read?.labels ?? []);
   let folder = spec.folderTemplate ? renderFolder(spec.folderTemplate, { ...values, branch }) : "";
   if (folder && !isAbsolutePath(folder) && values.repoParent) folder = `${values.repoParent}${values.repoParent.includes("\\") ? "\\" : "/"}${folder}`;
-  const task = { id, title, url, body: summary, labels: read?.labels ?? [] };
+  const task = { id, title, url, body: read?.body.trim() ?? "", labels: read?.labels ?? [] };
   const github = spec.read === "github";
   // How Claude gets the task when nothing read it: the fallback's §63.3 hint; a rule read by MCP whose read did not run.
   const hint = spec.fallback

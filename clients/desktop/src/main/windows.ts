@@ -31,6 +31,7 @@ import { createWindowPtyHub } from "./pty/ptyWindow.js";
 import { flowRepoRoot } from "../shared/flowSettings.js"; // MARK: c-panel (§57.18)
 import { projectRootHash } from "../shared/hash.js";
 import { runnableCommand } from "../shared/runConfigs.js";
+import { requestWithDetails } from "./engineRequest.js"; // MARK: task-rules (§75.10)
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const PRELOAD = join(here, "preload.cjs");
@@ -379,6 +380,32 @@ export function createWindow(opts: { project?: string; bounds?: WindowBounds; e2
   if (DEV_URL) void win.loadURL(DEV_URL);
   else void win.loadFile(RENDERER_HTML);
   return wb;
+}
+
+/**
+ * MARK: task-rules — §75.10: an engine on `path` without a window (src/main/taskBase.ts), for "업무로 시작" from a project
+ * window on another base project: the window engine's hello and settings, the repository's workbench setup (§36.12), no
+ * terminal chat. Why not when it did not open (the caller stops nothing then).
+ */
+export async function openEngineWithoutWindow(path: string): Promise<ReviewEngine | string> {
+  const settings = loadSettings();
+  const engine = new ReviewEngine({
+    platform: createPlatform(process.platform),
+    env: process.env as Record<string, string>,
+    log: (level, msg) => logLine("task-base", level, msg),
+    ...((d) => (d ? { lspDir: d } : {}))(lspDir()),
+  });
+  logLine("main", "main", `task base: new engine for ${path}`);
+  await engine.handle({ type: "hello", protocolVersion: 2, client: process.platform === "win32" ? "windows" : "mac", settings: engineSettings(settings, path), capabilities: { terminalChat: false } });
+  const opened = await requestWithDetails(engine, { type: "open_project", path });
+  const project = engine.state.project;
+  if ("__error" in opened || !project) {
+    const why = "__error" in opened ? opened.__error : engine.state.gitInit ? t("{0} is not a git repository", path) : t("The project did not open");
+    await engine.dispose().catch(() => undefined);
+    return why;
+  }
+  syncFlowSettings(engine, engine.state, loadSettings());
+  return engine;
 }
 
 /** M19: File → Open in New Window… (⌘⇧N) and the "Open in New Window" rows — a folder picker when no path. */

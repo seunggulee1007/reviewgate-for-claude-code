@@ -5,7 +5,7 @@ import type { ReviewState, SessionMeta } from "@reviewgate/engine";
 import { initI18n } from "./i18n";
 
 // MARK: task-start — docs/PROTOCOL.md §63.4 / §63.3 on Windows: the start screen's three choices, its recent chats and its
-// checkbox, and the task dialog's fields — rendered to static HTML with the stores' initial state as the scene.
+// checkbox, and §75.4's one-step task dialog — rendered to static HTML with the stores' initial state as the scene.
 
 async function load() {
   (globalThis as unknown as { document: unknown }).document = { documentElement: { dataset: {} }, hasFocus: () => true, addEventListener: () => undefined, removeEventListener: () => undefined, activeElement: null };
@@ -72,18 +72,33 @@ describe("the start screen and the task dialog (§63)", () => {
     expect(dialog).not.toContain('data-testid="Task branch"');
   });
 
-  it("the task dialog: the field, the branch, where it starts, the first prompt and Start off with its reason", () => {
+  it("the one-step task dialog (§75.4): the field, Start off with its reason until a task is pasted", () => {
     scene([meta("s1", "Cart total")]);
     const out = renderToStaticMarkup(createElement(m.TaskStartDialog, { onClose: () => undefined }));
     expect(out).toContain('data-testid="Task reference"');
-    expect(out).toContain("ACME-123 · #42 · https://tracker.example.com/task/123");
-    expect(out).toContain("A task id or link — set the platform in Settings › Tasks");
-    expect(out).toContain('data-testid="Task branch"');
-    expect(out).toContain("A new branch in this window");
-    expect(out).toContain("A new workbench");
-    expect(out).toContain("Goes into the message box — you send it");
-    expect(out).toMatch(/disabled=""[^>]*title="Enter a task id or link"[^>]*data-testid="Task start"/);
-    expect(out).toContain("Create Branch and Start");
-    expect(out).toContain('data-testid="Task settings"');
+    expect(out).toContain('placeholder="Paste a task link or number"');
+    expect(out).toContain("A tracker link, a key (ACME-123), #42 or a GitHub issue link");
+    expect(out).not.toContain('data-testid="Task rule line"');
+    expect(out).not.toContain('data-testid="Task preview"');
+    expect(out).toContain('data-testid="Task base project"');
+    expect(out).toMatch(/disabled=""[^>]*title="Paste a task link or number"[^>]*data-testid="Task start"/);
+  });
+
+  it("a pasted task: the rule line, the base project with Change…, the branch and folder preview, and Start on", () => {
+    scene([meta("s1", "Cart total")]);
+    const init = m.useStore.getInitialState();
+    init.settings = {
+      skipStartScreen: false,
+      taskRules: [{ id: "r1", name: "Acme tracker", match: "https://tasks.example.com/task/{projectId}/{taskId}", read: "none", branch: "feature/{project}/{taskId}", folder: "", where: "workbench", autoSend: true }],
+    } as unknown as typeof init.settings;
+    const out = renderToStaticMarkup(createElement(m.TaskStartDialog, { onClose: () => undefined, initialRef: "https://tasks.example.com/task/12/34" }));
+    expect(out).toContain('data-testid="Task rule line"');
+    expect(out).toContain("Rule: Acme tracker");
+    expect(out).toMatch(/data-testid="Task base project">.*acme.*<button[^>]*title="Choose another project to start from"[^>]*data-testid="Task change base">Change…/);
+    expect(out).toContain('data-testid="Task preview branch">feature/{project}/34<');
+    expect(out).toMatch(/data-testid="Task preview folder"><bdi>[^<]*acme-…[\\/]feature-\{project\}-34<\/bdi>/);
+    expect(out).toContain("A new workbench · Sent once the chat opens");
+    expect(out).toMatch(/<button type="button" class="primary"[^>]*title="Reads the task, gets the latest code, makes the workbench or branch and sends the first prompt"[^>]*data-testid="Task start">Start</);
+    expect(out).not.toMatch(/disabled=""[^>]*data-testid="Task start"/);
   });
 });
