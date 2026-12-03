@@ -28,7 +28,7 @@ import { useRejectShortcut } from "./rejectShortcut";
 import { showToast } from "./toast";
 import { LiveDiffPane } from "./components/diff/LiveDiffPane"; // MARK: wave2 desktop-flow
 import { useNav } from "./nav/navStore"; // §62 code navigation
-import { chatWidthBounds, draggedWidth, flowWidth, type WidthBounds } from "./paneWidths";
+import { chatWidthBounds, draggedWidth, flowWidth, sidebarWidthBounds, type WidthBounds } from "./paneWidths";
 import { NavLayer, NavRefsPanel } from "./nav/NavViews";
 import { ProjectFilePane } from "./nav/ProjectFilePane";
 import { useNotificationNotices } from "./components/NotificationNotices"; // MARK: wave4b w4-notify
@@ -169,7 +169,7 @@ export function App() {
         {/* The start cards own a window with no project: no sidebar beside them with a second empty state and tabs that
             lead nowhere (sweep 1.1). */}
         {sidebarVisible && hasProject && <ErrorBoundary name="Sidebar" className="sidebar"><Sidebar /></ErrorBoundary>}
-        {sidebarVisible && hasProject && <PaneDivider pref="sidebarWidth" fallback={300} bounds={() => ({ min: 240, max: 460 })} testId="Sidebar divider" />}
+        {sidebarVisible && hasProject && <PaneDivider pref="sidebarWidth" fallback={300} bounds={sidebarDividerBounds} testId="Sidebar divider" />}
         <div className="main">
           <ErrorBoundary name="Banners"><BannerStack /></ErrorBoundary>
           <div className="panes">
@@ -266,6 +266,23 @@ function chatDividerBounds(): WidthBounds {
     others += flowWidth({ width: el.getBoundingClientRect().width, marginLeft: parseFloat(cs.marginLeft) || 0, marginRight: parseFloat(cs.marginRight) || 0, position: cs.position, display: cs.display });
   }
   return chatWidthBounds({ row: row?.getBoundingClientRect().width ?? window.innerWidth, others, diffFloor: minWidthOf(diff), chatFloor: minWidthOf(chat) });
+}
+
+/**
+ * The file list divider's range at the press (paneWidths.ts `sidebarWidthBounds`): the panes row's floor is what its
+ * shrinking boxes keep (their min-width) plus what its fixed ones take (the divider, the edge tab).
+ */
+function sidebarDividerBounds(): WidthBounds {
+  const row = document.querySelector<HTMLElement>(".main > .panes");
+  let rowFloor = 0;
+  for (const el of row ? Array.from(row.children) : []) {
+    const cs = getComputedStyle(el);
+    const box = { width: el.getBoundingClientRect().width, marginLeft: parseFloat(cs.marginLeft) || 0, marginRight: parseFloat(cs.marginRight) || 0, position: cs.position, display: cs.display };
+    const fixed = parseFloat(cs.flexShrink) === 0;
+    rowFloor += fixed ? flowWidth(box) : flowWidth({ ...box, width: minWidthOf(el) });
+  }
+  const start = document.querySelector<HTMLElement>(".sidebar")?.getBoundingClientRect().width ?? 300;
+  return sidebarWidthBounds({ start, row: row?.getBoundingClientRect().width ?? 0, rowFloor });
 }
 
 /** §69.4 / §74.4: the four cards of the window with no project — 1 – 4 act at once, the arrows move the mark, Enter takes it. */

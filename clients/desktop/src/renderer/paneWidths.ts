@@ -24,6 +24,21 @@ export function chatWidthBounds(p: { row: number; others: number; diffFloor: num
   return { min: p.chatFloor, max: Math.max(p.chatFloor, Math.floor(p.row - p.others - p.diffFloor)) };
 }
 
+/** The file list's own range (styles.css `.sidebar` max-width). */
+export const SIDEBAR_MIN_WIDTH = 240;
+export const SIDEBAR_MAX_WIDTH = 460;
+
+/**
+ * The file list divider's range from a list `start` px wide at the press: 240 … 460, and never wider than leaves the panes
+ * row (`row` px wide) its floor (`rowFloor`: the panes' min-widths and the rest of the row) — past it the chat column was
+ * cut at the window's edge. A row already under its floor (the window made narrower since) caps it at the width shown: the
+ * drag narrows it, it never jumps.
+ */
+export function sidebarWidthBounds(p: { start: number; row: number; rowFloor: number }): WidthBounds {
+  const room = Math.max(0, Math.floor(p.row - p.rowFloor));
+  return { min: SIDEBAR_MIN_WIDTH, max: Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, Math.floor(p.start) + room)) };
+}
+
 /** What a box takes of its flex row: its border box and its margins (the divider: 5 px less 2 × 2 px); 0 out of the flow. */
 export function flowWidth(box: { width: number; marginLeft: number; marginRight: number; position: string; display: string }): number {
   if (box.display === "none" || box.position === "absolute" || box.position === "fixed") return 0;

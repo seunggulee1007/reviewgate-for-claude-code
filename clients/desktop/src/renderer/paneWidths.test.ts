@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { chatWidthBounds, draggedWidth, flowWidth } from "./paneWidths";
+import { chatWidthBounds, draggedWidth, flowWidth, sidebarWidthBounds } from "./paneWidths";
 
 describe("a divider's drag (from the press)", () => {
   it("moves the pane by the pointer's travel: a left pane grows rightwards, a right pane leftwards", () => {
@@ -47,6 +47,18 @@ describe("the chat divider's range (the panes row as laid out)", () => {
     expect(flowWidth({ width: 5, marginLeft: -2, marginRight: -2, position: "static", display: "block" })).toBe(1);
     expect(flowWidth({ width: 900, marginLeft: 0, marginRight: 0, position: "absolute", display: "flex" })).toBe(0);
     expect(flowWidth({ width: 0, marginLeft: 0, marginRight: 0, position: "static", display: "none" })).toBe(0);
+  });
+
+  it("the file list stops where the panes keep their floors — at 1000 × 637 not 460 (that cut the chat 53 px at the window's edge)", () => {
+    // row 683 with the list at 300; the row's floor: diff 295.2 + divider 1 + chat 280
+    expect(sidebarWidthBounds({ start: 300, row: 683, rowFloor: 576.2 })).toEqual({ min: 240, max: 406 });
+    // 1400 × 900: room enough for its own 460
+    expect(sidebarWidthBounds({ start: 300, row: 1083, rowFloor: 696.2 })).toEqual({ min: 240, max: 460 });
+  });
+
+  it("a row already under its floor caps the file list at the width shown (narrowing only, no jump)", () => {
+    expect(sidebarWidthBounds({ start: 460, row: 523, rowFloor: 576.2 })).toEqual({ min: 240, max: 460 });
+    expect(sidebarWidthBounds({ start: 380, row: 523, rowFloor: 576.2 })).toEqual({ min: 240, max: 380 });
   });
 
   it("is styles.css's floor: .pane.chat's min-width is 280 px on every window size", () => {
