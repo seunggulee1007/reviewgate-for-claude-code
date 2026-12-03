@@ -56,6 +56,7 @@ import Testing
         #expect(plan.from(remoteDefault: "origin/main", remotes: nil) == ("origin/develop", true))
         #expect(plan.from(remoteDefault: "origin/main", remotes: ["origin/main"]) == ("develop", false))
         #expect(plan.from(remoteDefault: nil, remotes: []) == ("develop", false))
+        #expect(plan.from(remoteDefault: "origin/main", remotes: []) == ("origin/develop", true))   // not listed yet
         var noBase = plan
         noBase.base = nil
         #expect(noBase.from(remoteDefault: "upstream/trunk", remotes: nil) == ("upstream/trunk", true))

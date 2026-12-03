@@ -108,7 +108,8 @@ public struct TaskStartPlan: Equatable, Sendable {
     }
 
     /// Where the branch starts and whether it is fetched first: `<remote>/<base>` (the remote's default branch without a
-    /// base) fetched, else the base as a local branch, else the current branch (nil).
+    /// base) fetched, else the base as a local branch, else the current branch (nil). `remotes`: the remote-tracking
+    /// branches the engine listed (nil / empty: not known).
     public func from(remoteDefault: String?, remotes: [String]?) -> (from: String?, fetch: Bool) {
         let remote = remoteDefault?.split(separator: "/").first.map(String.init) ?? remotes?.first?.split(separator: "/").first.map(String.init)
         guard let base else {
@@ -118,7 +119,8 @@ public struct TaskStartPlan: Equatable, Sendable {
         if let remote {
             if base.hasPrefix(remote + "/") { return (base, true) }
             let tracking = "\(remote)/\(base)"
-            if remotes == nil || remotes?.contains(tracking) == true { return (tracking, true) }
+            // An empty list is an engine that has not listed its remote branches yet: as unknown.
+            if remotes?.isEmpty ?? true || remotes?.contains(tracking) == true { return (tracking, true) }
         }
         return (base, false)
     }
