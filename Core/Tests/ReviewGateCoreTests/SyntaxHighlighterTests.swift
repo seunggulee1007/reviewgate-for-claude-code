@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import SwiftUI
 import Testing
@@ -17,6 +18,17 @@ import Testing
         #expect(await highlighter.isCached("let answer = 42", language: "swift", dark: false))
         await highlighter.clear()
         #expect(!(await highlighter.isCached("let answer = 42", language: "swift", dark: false)))
+    }
+
+    @Test func darkGreysAreLiftedColoursKept() {
+        let comment = NSColor(srgbRed: 0.5, green: 0.5, blue: 0.5, alpha: 1)   // darcula's #808080 comment
+        let lifted = SyntaxHighlighter.legibleOnDark(comment).usingColorSpace(.sRGB)!
+        let lum = SyntaxHighlighter.relativeLuminance(lifted.redComponent, lifted.greenComponent, lifted.blueComponent)
+        #expect(abs(lum - SyntaxHighlighter.darkGreyMinLuminance) < 0.01)
+        let keyword = NSColor(srgbRed: 0.8, green: 0.47, blue: 0.2, alpha: 1)   // orange: a colour, kept
+        #expect(SyntaxHighlighter.legibleOnDark(keyword) == keyword)
+        let light = NSColor(srgbRed: 0.8, green: 0.8, blue: 0.8, alpha: 1)      // already light: kept
+        #expect(SyntaxHighlighter.legibleOnDark(light) == light)
     }
 
     @Test func languageByExtensionAndFileName() async {

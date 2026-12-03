@@ -117,7 +117,7 @@ public actor SyntaxHighlighter {
             if let hit = cache.object(forKey: key) { out.append(hit.value); continue }
             // wave2 mac-diff: each line's JavaScriptCore / AppKit temporaries go when the line is done, not at the end of a
             // 3 000-line job.
-            let value = autoreleasepool { hl.highlight(line, as: language).map(Self.convert) ?? Self.plain(line) }
+            let value = autoreleasepool { hl.highlight(line, as: language).map { Self.convert($0, dark: dark) } ?? Self.plain(line) }
             cache.setObject(Box(value), forKey: key, cost: Self.entryCost(line: line, runs: value.runs.count))   // wave7: by bytes
             out.append(value)
         }
@@ -142,7 +142,7 @@ public actor SyntaxHighlighter {
             let nl = str.range(of: "\n", options: [], range: NSRange(location: start, length: length - start))
             let end = nl.location == NSNotFound ? length : nl.location
             if end == length, start == length, !result.isEmpty { break }   // trailing newline: no extra empty line
-            result.append(Self.convert(ns.attributedSubstring(from: NSRange(location: start, length: end - start))))
+            result.append(Self.convert(ns.attributedSubstring(from: NSRange(location: start, length: end - start)), dark: dark))
             if nl.location == NSNotFound { break }
             start = nl.location + nl.length
         }
@@ -175,16 +175,40 @@ public actor SyntaxHighlighter {
 
     /// Rebuilds the AppKit-attributed result with SwiftUI `foregroundColor` / `font` attributes only, so
     /// `Text(AttributedString)` renders it and nothing non-Sendable is carried along.
-    static func convert(_ ns: NSAttributedString) -> AttributedString {
+    static func convert(_ ns: NSAttributedString, dark: Bool = false) -> AttributedString {
         var attr = AttributedString()
         let text = ns.string as NSString
         ns.enumerateAttributes(in: NSRange(location: 0, length: ns.length)) { attrs, range, _ in
             var piece = AttributedString(text.substring(with: range))
-            if let color = attrs[.foregroundColor] as? NSColor { piece.swiftUI.foregroundColor = Color(nsColor: color) }
+            if let color = attrs[.foregroundColor] as? NSColor {
+                piece.swiftUI.foregroundColor = Color(nsColor: dark ? legibleOnDark(color) : color)
+            }
             if let font = attrs[.font] as? NSFont { piece.swiftUI.font = Font(font) } else { piece.swiftUI.font = plainFont }
             attr.append(piece)
         }
         return attr
+    }
+
+    /// The least luminance a grey (a comment) keeps in the dark theme. Darcula's #808080 comments sat at ~3 : 1 on an
+    /// added or removed line's green / red tint and under 2 : 1 on a changed part's mark; lifted to this they read on both.
+    static let darkGreyMinLuminance: CGFloat = 0.34
+
+    /// `color`, or for a grey darker than `darkGreyMinLuminance` the lighter grey at it. Coloured tokens keep their colour.
+    static func legibleOnDark(_ color: NSColor) -> NSColor {
+        guard let c = color.usingColorSpace(.sRGB) else { return color }
+        let r = c.redComponent, g = c.greenComponent, b = c.blueComponent
+        guard max(r, g, b) - min(r, g, b) < 0.08 else { return color }   // not a grey
+        let lum = relativeLuminance(r, g, b)
+        guard lum < darkGreyMinLuminance else { return color }
+        // sRGB level whose linear value is the target luminance (a grey's luminance is its linear level).
+        let target = darkGreyMinLuminance
+        let level = target <= 0.0031308 ? target * 12.92 : 1.055 * pow(target, 1 / 2.4) - 0.055
+        return NSColor(srgbRed: level, green: level, blue: level, alpha: c.alphaComponent)
+    }
+
+    static func relativeLuminance(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> CGFloat {
+        func lin(_ v: CGFloat) -> CGFloat { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
     }
 
     static func splitLines(_ text: String) -> [String] {
