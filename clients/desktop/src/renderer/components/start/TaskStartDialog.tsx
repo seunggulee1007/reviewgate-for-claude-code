@@ -1,214 +1,280 @@
 /**
- * MARK: task-start — docs/PROTOCOL.md §63.3 on Windows (the Mac's `TaskStartSheet`): "Start from a task". The user names the
- * task (an id or a link); a GitHub issue is read by the engine (`task_fetch`) 0.5 s after typing stops (at once for a link)
- * — its title shows, or why it could not be read, and the task then starts with its id and link. The branch
- * `<prefix><id>-<slug>` and the first prompt follow the task until edited. Start makes the branch here (`create_branch`) or a
- * workbench (`workbench_create` with the draft task, its window opened as after Run as Task) — or, in a folder tracked
- * without git, starts here — and puts the prompt into the message box (a terminal chat: its prompt). Nothing is sent.
+ * MARK: task-rules — docs/PROTOCOL.md §75.4 on Windows (the Mac's `TaskStartSheet`): "업무로 시작" in ONE step, from the
+ * window with no project (card 2), the start screen (card 2) and the menu alike. One field for the task's link or number; at
+ * once the rule it matches (or "no rule — the default settings" with "규칙 만들기…"), the base project ("바꾸기…": the
+ * recent projects, `project_match`'s guess preselected) and the branch / folder it will make. Start runs everything with a
+ * line per step (taskRuleFlow.ts): read → latest code → workbench / branch → setup → open. A missing value pauses with a
+ * field each; a read that failed offers 다시 시도 / 직접 입력; the task's workbench already there offers 열기. The end is
+ * ONE window on the new workbench — the no-project window switches to it — and never a second task sheet.
  */
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { flowRepoRoot } from "../../../shared/flowSettings";
-import { taskPlatformTitle, taskStartSettingsFor, type TaskStartLocation } from "../../../shared/taskStartSettings";
-import { t, usesMacKeys } from "../../i18n";
+import { taskRulesOf, taskStartSettingsFor } from "../../../shared/taskStartSettings";
+import { cloneURLForTask } from "../../cloneProject";
+import { t } from "../../i18n";
 import { Icon } from "../../icons";
 import { isEnter } from "../../ime";
+import { matchProjects, preselectProject, samePathLoose } from "../../newProject";
 import { isShadowProject } from "../../noGit";
-import { hideStartScreen } from "../../startScreen";
-import { branchNameHint, useStore } from "../../store";
-import { fetchesFromGitHub, parseTaskReference, taskDraft, taskPlatformLine, taskStartBlocker, type FetchedTask } from "../../taskStart";
-import { fetchTask, startTaskHere } from "../../taskStartFlow";
+import { useRecentEntries } from "../../recentProjects";
+import { lastComponent, useStore } from "../../store";
+import { baseBlocker, createTaskStart, liveTaskStartIO, pendingRuleDraft, type TaskStart } from "../../taskRuleFlow";
+import { IDLE_RUN, guessPattern, startNames, startStepLabel, taskStartRef, taskStartSpec, type StartRun } from "../../taskRules";
+import { showToast } from "../../toast";
 import { blockerReason } from "../BranchSwitcher";
 import { Modal } from "../Menu";
-import { WorkbenchProgressView } from "../flow/WorkbenchSetup";
+import { displayPath } from "../Sidebar";
 import "../dialogs/dialogs.css";
 import "./start.css";
 
-export function TaskStartDialog({ onClose, initialRef }: { onClose: () => void; initialRef?: string }) {
+export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: () => void; initialRef?: string; autoStart?: boolean }) {
   const state = useStore((s) => s.state);
-  const createWith = useStore((s) => s.createWorkbenchWith);
-  const create = useStore((s) => s.flow.create);
+  const settings = useStore((s) => s.settings);
   const openDialog = useStore((s) => s.openDialog);
-  const [settings] = useState(() => taskStartSettingsFor(useStore.getState().settings, flowRepoRoot(useStore.getState().state)));
-  const [refText, setRefText] = useState(initialRef ?? ""); // §69.4: the task named before the project was picked
-  const [fetched, setFetched] = useState<FetchedTask | null>(null);
-  const [fetching, setFetching] = useState(false);
-  const [fetchError, setFetchError] = useState<string | null>(null);
-  const [branch, setBranch] = useState("");
-  const [branchTyped, setBranchTyped] = useState(false);
-  const [location, setLocation] = useState<TaskStartLocation>(settings.location);
-  const [prompt, setPrompt] = useState("");
-  const [promptTyped, setPromptTyped] = useState(false);
-  const [starting, setStarting] = useState(false);
-  const [startError, setStartError] = useState<string | null>(null);
-  const fetchSeq = useRef(0);
+  const entries = useRecentEntries();
+  const [refText, setRefText] = useState(initialRef ?? "");
+  const [settled, setSettled] = useState(initialRef ?? ""); // what the rules were matched against (a paste at once, typing after 0.3 s)
+  const [others, setOthers] = useState<string[]>([]);
+  const [picked, setPicked] = useState<string | null>(null); // 바꾸기…
+  const [picking, setPicking] = useState(false);
+  const [match, setMatch] = useState<{ repo: string | null; matches: string[]; guess: string | null }>({ repo: null, matches: [], guess: null });
+  const [run, setRun] = useState<StartRun>(IDLE_RUN);
+  const [values, setValues] = useState<Record<string, string>>({});
+  const starter = useRef<TaskStart | null>(null);
+  const hadProject = useRef(state.project !== null);
+  const seq = useRef(0);
 
-  const shadow = isShadowProject(state);
-  const ref = parseTaskReference(refText);
-  const github = ref ? fetchesFromGitHub(ref, settings.platform) : false;
-  const branchHint = shadow ? null : branchNameHint(branch, state.branches.list);
-  const createBlocker = !shadow && location === "branch" && state.branches.createBlocker ? blockerReason(state.branches.createBlocker) : null;
-  const blocker = taskStartBlocker({ ref, fetching, prompt, branchHint, createBlocker });
+  const windowRoot = state.project ? flowRepoRoot(state) : null;
+  const rules = useMemo(() => taskRulesOf(settings?.taskRules), [settings?.taskRules]);
+  const candidates = [...others, ...entries.filter((e) => e.exists).map((e) => e.path).filter((p) => !others.includes(p))];
+  const ruleSpec = taskStartSpec(rules, taskStartSettingsFor(settings, windowRoot), settled);
+  // The base: the user's pick, the rule's project, project_match's guess, this window's project, the most recent.
+  const base = picked ?? (ruleSpec?.project || null) ?? (windowRoot ?? (preselectProject(match.guess, candidates) || null));
+  // Settings › Tasks are per repository: the fallback reads the base's.
+  const spec = taskStartSpec(rules, taskStartSettingsFor(settings, base ?? windowRoot), settled);
+  const running = run.phase === "running";
+  const busy = running || run.phase === "paused" || run.phase === "readFailed";
+  const preview = spec ? startNames(spec, null, run.values, base) : null; // filled in as the read and the fields give values
+  const refs = { remoteDefault: (state.branches as { remoteDefault?: string | null }).remoteDefault ?? null, remotes: (state.branches.remotes ?? []).map((b) => b.name) };
+  const from = spec ? taskStartRef(spec.base, refs.remoteDefault, refs.remotes).from : null;
+  const shadow = state.project !== null && isShadowProject(state);
+  const createBlocker = spec?.where === "branch" && hadProject.current && state.branches.createBlocker ? blockerReason(state.branches.createBlocker) : null;
+  const blocker = !refText.trim()
+    ? t("Paste a task link or number")
+    : !spec
+      ? t("No task id in this — use a key (ACME-123), a number or a link")
+      : (baseBlocker(base, windowRoot) ?? createBlocker);
 
-  // The branch and the prompt follow the task (the issue read, else its id and link) until the user edits them.
+  // Typing settles after 0.3 s; a paste matches at once (onPaste).
   useEffect(() => {
-    const draft = ref ? taskDraft(settings, ref, fetched) : null;
-    if (!branchTyped) setBranch(draft?.branch ?? "");
-    if (!promptTyped) setPrompt(draft?.prompt ?? "");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [refText, fetched]);
-
-  // A GitHub issue is read as soon as the field holds one: a link at once, typing after it stops for a moment.
-  useEffect(() => {
-    setFetched(null);
-    setFetchError(null);
-    const seq = ++fetchSeq.current;
-    if (!ref || !github || !ref.issueRef) {
-      setFetching(false);
-      return;
-    }
-    const issueRef = ref.issueRef;
-    const timer = setTimeout(() => {
-      setFetching(true);
-      fetchTask(issueRef)
-        .then((task) => {
-          if (seq === fetchSeq.current) setFetched(task);
-        })
-        .catch((e: unknown) => {
-          if (seq === fetchSeq.current) setFetchError(e instanceof Error ? e.message : String(e));
-        })
-        .finally(() => {
-          if (seq === fetchSeq.current) setFetching(false);
-        });
-    }, ref.url ? 50 : 500);
+    if (refText === settled) return;
+    const timer = setTimeout(() => setSettled(refText), 300);
     return () => clearTimeout(timer);
+  }, [refText, settled]);
+
+  // The recent projects whose remote is the task's repository (a link or owner/repo#n names one): the guess is the base.
+  useEffect(() => {
+    const mine = ++seq.current;
+    if (!settled.trim() || windowRoot) return setMatch({ repo: null, matches: [], guess: null });
+    void matchProjects(settled.trim(), candidates).then((r) => {
+      if (mine === seq.current) setMatch(r);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [refText, github]);
+  }, [settled, candidates.length, windowRoot]);
 
-  const start = async () => {
-    if (blocker !== null || starting) return;
-    const text = prompt.trim();
-    const name = branch.trim();
-    setStarting(true);
-    setStartError(null);
-    try {
-      if (!shadow && location === "workbench") {
-        const path = await createWith({ branch: name, task: { text, draft: true } });
-        if (!path) {
-          setStartError(useStore.getState().flow.create?.error ?? t("Could not create the workbench"));
-          return;
-        }
-        hideStartScreen();
-        onClose();
-        return;
-      }
-      const why = await startTaskHere(shadow ? null : name, text);
-      if (why !== null) {
-        setStartError(why);
-        return;
-      }
+  const start = () => {
+    if (blocker !== null || busy || !spec || !base) return;
+    hadProject.current = useStore.getState().state.project !== null;
+    const s = createTaskStart(spec, base, liveTaskStartIO(), (next) => setRun(next));
+    starter.current = s;
+    setValues({});
+    void s.start();
+  };
+
+  // §74.4: a project just cloned for this task — the sheet goes on by itself.
+  useEffect(() => {
+    if (autoStart && initialRef) start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // The end: the workbench is on screen (this window switched, or its own window opened) — the sheet goes.
+  useEffect(() => {
+    if (run.phase === "done") {
+      if (run.existingBranch) showToast(t("Opened the existing branch"));
       onClose();
-    } finally {
-      setStarting(false);
+    } else if (run.phase === "cancelled") {
+      if (run.created) showToast(t("The workbench was created"));
+      onClose();
     }
+  }, [run.phase, run.existingBranch, run.created, onClose]);
+
+  const close = () => {
+    if (starter.current && (running || run.phase === "paused" || run.phase === "readFailed")) starter.current.cancel();
+    else onClose();
   };
 
-  const startLabel = shadow ? t("Start in This Folder") : location === "workbench" ? t("Create Workbench") : t("Create Branch and Start");
-  const startHelp = usesMacKeys()
-    ? t("The prompt goes into the message box; nothing is sent until you press Return")
-    : t("The prompt goes into the message box; nothing is sent until you press Enter");
-  const enterStarts = (e: KeyboardEvent) => {
-    if (isEnter(e)) {
-      e.preventDefault();
-      void start();
-    }
+  const chooseOther = async () => {
+    const path = await window.rg.chooseDirectory();
+    if (!path) return;
+    setOthers((o) => [path, ...o.filter((p) => p !== path)]);
+    setPicked(path);
+    setPicking(false);
   };
+
+  const makeRule = () => {
+    pendingRuleDraft.pattern = guessPattern(settled || refText);
+    openDialog({ kind: "settings", tab: "tasks", highlight: "taskRules" });
+  };
+
+  const openExisting = () => {
+    const path = run.existingPath;
+    if (!path) return;
+    void liveTaskStartIO().openWorkbench(path, !hadProject.current, false);
+    if (hadProject.current) onClose();
+  };
+
+  const missingDone = run.missing.every((n) => (values[n] ?? "").trim());
+  const startLabel = shadow ? t("Start in This Folder") : t("Start");
+  const startHelp = blocker ?? (busy ? t("The task is starting") : spec?.autoSend ? t("Reads the task, gets the latest code, makes the workbench or branch and sends the first prompt") : t("Reads the task, gets the latest code, makes the workbench or branch and puts the first prompt into the message box"));
+  const isMatch = (p: string) => match.repo !== null && match.matches.some((m) => samePathLoose(m, p));
 
   return (
-    <Modal title={t("Start from a task")} onClose={starting ? undefined : onClose} wide testId="Task start dialog">
+    <Modal title={t("Start from a task")} onClose={close} wide testId="Task start dialog">
       <div className="col task-start" style={{ gap: 10 }}>
-        <div className="caption muted" data-testid="Task platform line">{taskPlatformLine(settings.platform, settings.mcpServer, taskPlatformTitle(settings.platform))}</div>
-        <label className="field">
-          <span>{t("Task id or link")}</span>
-          <input
-            type="text"
-            autoFocus
-            value={refText}
-            disabled={starting}
-            placeholder="ACME-123 · #42 · https://tracker.example.com/task/123"
-            onChange={(e) => setRefText(e.target.value)}
-            onKeyDown={enterStarts}
-            data-testid="Task reference"
-          />
-        </label>
-        <TaskStatus refText={refText} id={ref?.id ?? null} fetching={fetching} fetched={fetched} fetchError={fetchError} />
-        {!shadow ? (
-          <>
-            <label className="field">
-              <span>{t("Branch")}</span>
-              <input
-                type="text"
-                className="mono"
-                value={branch}
-                disabled={starting}
-                onChange={(e) => {
-                  setBranch(e.target.value);
-                  setBranchTyped(true);
-                }}
-                onKeyDown={enterStarts}
-                data-testid="Task branch"
-              />
-            </label>
-            {branchHint && branch && <div className="hint error" data-testid="Task branch hint">{branchHint}</div>}
-            <fieldset disabled={starting} aria-label={t("Start in")} data-testid="Task start location">
-              <label className="row" style={{ gap: 6 }}>
-                <input type="radio" name="task-location" checked={location === "branch"} onChange={() => { setLocation("branch"); setStartError(null); }} />
-                {t("A new branch in this window")}
-              </label>
-              <label className="row" style={{ gap: 6 }}>
-                <input type="radio" name="task-location" checked={location === "workbench"} onChange={() => { setLocation("workbench"); setStartError(null); }} />
-                {t("A new workbench")}
-              </label>
-            </fieldset>
-          </>
-        ) : (
-          <div className="hint" data-testid="Task start here">{t("This folder is not a git repository — the task starts in this folder, without a branch.")}</div>
-        )}
-        <div className="row" style={{ gap: 8 }}>
-          <span className="bold">{t("First prompt")}</span>
-          <span className="spacer" />
-          <span className="caption muted">{t("Goes into the message box — you send it")}</span>
-        </div>
-        <textarea
-          className="task-prompt"
-          value={prompt}
-          disabled={starting}
-          aria-label={t("First prompt")}
-          onChange={(e) => {
-            setPrompt(e.target.value);
-            setPromptTyped(true);
+        <input
+          type="text"
+          autoFocus
+          value={refText}
+          disabled={run.phase !== "editing" && run.phase !== "failed"}
+          placeholder={t("Paste a task link or number")}
+          aria-label={t("Paste a task link or number")}
+          title={t("A tracker link, a key (ACME-123), #42 or a GitHub issue link")}
+          onChange={(e) => setRefText(e.target.value)}
+          onPaste={(e) => {
+            const pasted = e.clipboardData.getData("text");
+            if (pasted) setTimeout(() => setSettled((e.target as HTMLInputElement).value), 0);
           }}
-          data-testid="Task first prompt"
+          onKeyDown={(e) => {
+            if (isEnter(e)) {
+              e.preventDefault();
+              setSettled(refText);
+              start();
+            }
+          }}
+          data-testid="Task reference"
         />
-        {starting && create?.running && create.progress.length > 0 && <WorkbenchProgressView progress={create.progress} running />}
-        {startError && <div className="hint error" role="alert" data-testid="Task start error">{startError}</div>}
+        {spec && (
+          <div className="task-status" data-testid="Task rule line">
+            {spec.rule ? (
+              <span className="truncate" title={spec.rule.match}><Icon name="check" size={13} /> {t("Rule: {0}", spec.rule.name || spec.rule.match.split("\n")[0]!)}</span>
+            ) : (
+              <>
+                <span className="muted truncate">{t("No rule matches — starting with the default settings")}</span>
+                <button type="button" className="plain small" disabled={busy} title={busy ? t("The task is starting") : t("Settings › Tasks › Rules, with a pattern made from this link")} onClick={makeRule} data-testid="Task make rule">
+                  {t("Make a Rule…")}
+                </button>
+              </>
+            )}
+          </div>
+        )}
+        <div className="row" style={{ gap: 8, minWidth: 0 }} data-testid="Task base project">
+          <span className="bold" style={{ flex: "none" }}>{t("Base project")}</span>
+          <span className="truncate grow" title={base ? displayPath(base) : undefined}>{base ? lastComponent(base) : t("Choose the base project")}</span>
+          {base && isMatch(base) && <span className="caption green" style={{ flex: "none" }}>{t("Matches {0}", match.repo!)}</span>}
+          <button
+            type="button"
+            className="small"
+            disabled={busy || hadProject.current}
+            title={busy ? t("The task is starting") : hadProject.current ? t("A project window starts from its own project — open another project's window to start from it") : t("Choose another project to start from")}
+            aria-expanded={picking}
+            onClick={() => setPicking((p) => !p)}
+            data-testid="Task change base"
+          >
+            {t("Change…")}
+          </button>
+        </div>
+        {picking && (
+          <div className="start-recent" role="listbox" aria-label={t("Base project")} style={{ maxHeight: 160, overflow: "auto" }} data-testid="Task project list">
+            {candidates.map((p) => (
+              <button key={p} type="button" role="option" aria-selected={p === base} className={p === base ? "start-recent-row marked" : "start-recent-row"} title={displayPath(p)} onClick={() => { setPicked(p); setPicking(false); }}>
+                <span className="col grow" style={{ gap: 1, minWidth: 0, alignItems: "flex-start" }}>
+                  <span className="truncate" style={{ maxWidth: "100%" }}>{lastComponent(p)}</span>
+                  <span className="caption muted truncate" style={{ maxWidth: "100%" }}>{displayPath(p)}</span>
+                </span>
+                {isMatch(p) && <span className="caption green">{t("Matches {0}", match.repo!)}</span>}
+              </button>
+            ))}
+            <button type="button" className="start-recent-row" title={t("Choose the project's folder")} onClick={() => void chooseOther()} data-testid="Task project other folder">
+              {t("Other Folder…")}
+            </button>
+          </div>
+        )}
+        {/* §74.4: no recent project has the task's repository — clone it, then this task goes on there. */}
+        {!hadProject.current && match.repo && match.matches.length === 0 && run.phase === "editing" && (
+          <div>
+            <button type="button" className="small" title={t("Clones {0} with your own git sign-in, then continues with this task", match.repo)} onClick={() => openDialog({ kind: "cloneProject", url: cloneURLForTask(settled.trim(), match.repo!), taskRef: settled.trim() })} data-testid="Task project clone">
+              {t("Clone {0}…", match.repo)}
+            </button>
+          </div>
+        )}
+        {preview && !shadow && (
+          <div className="caption muted mono truncate" title={[preview.branch, preview.folder].filter(Boolean).join("\n")} data-testid="Task preview">
+            {spec?.where === "branch" ? t("Branch {0} · in this window", preview.branch) : preview.folder ? t("Branch {0} · Folder {1}", preview.branch, preview.folder) : t("Branch {0} · a new workbench", preview.branch)}
+          </div>
+        )}
+        {run.phase !== "editing" && <StepList run={run} where={spec?.where ?? "workbench"} from={from} />}
+        {run.phase === "paused" && (
+          <div className="col" style={{ gap: 6 }} data-testid="Task missing values">
+            {run.missing.map((name) => (
+              <label key={name} className="field-row" title={spec?.hints[name] ?? t("{0} is used in the branch or folder name", name)}>
+                <span className="mono truncate">{name}</span>
+                <input
+                  type="text"
+                  autoFocus={name === run.missing[0]}
+                  value={values[name] ?? ""}
+                  placeholder={spec?.hints[name] ?? ""}
+                  aria-label={name}
+                  onChange={(e) => setValues((v) => ({ ...v, [name]: e.target.value }))}
+                  onKeyDown={(e) => {
+                    if (isEnter(e) && missingDone) {
+                      e.preventDefault();
+                      void starter.current?.resume(values);
+                    }
+                  }}
+                  data-testid={`Task value ${name}`}
+                />
+              </label>
+            ))}
+            <div className="row" style={{ gap: 8 }}>
+              <span className="spacer" />
+              <button type="button" className="primary small" disabled={!missingDone} title={missingDone ? t("Goes on with these values") : t("Fill in every value first")} onClick={() => void starter.current?.resume(values)} data-testid="Task continue">
+                {t("Keep Going")}
+              </button>
+            </div>
+          </div>
+        )}
+        {run.phase === "readFailed" && (
+          <div className="row" style={{ gap: 8 }} role="alert" data-testid="Task read failed">
+            <span className="hint error grow">{t("Couldn't read the task: {0}", run.error ?? "")}</span>
+            <button type="button" className="small" title={t("Reads the task again")} onClick={() => void starter.current?.retryRead()} data-testid="Task read retry">{t("Try Again")}</button>
+            <button type="button" className="small" title={t("Type the values yourself")} onClick={() => void starter.current?.enterByHand()} data-testid="Task enter by hand">{t("Enter by Hand")}</button>
+          </div>
+        )}
+        {run.phase === "exists" && (
+          <div className="row" style={{ gap: 8 }} role="status" data-testid="Task workbench exists">
+            <span className="grow">{t("This task already has a workbench")}</span>
+            <button type="button" className="small primary" title={run.existingPath ? displayPath(run.existingPath) : undefined} onClick={openExisting} data-testid="Task open existing">{t("Open")}</button>
+          </div>
+        )}
+        {run.phase === "failed" && <div className="hint error" role="alert" data-testid="Task start error">{run.error}</div>}
       </div>
       <div className="actions">
-        <button
-          type="button"
-          className="plain"
-          disabled={starting}
-          title={starting ? t("The task is starting") : t("Settings › Tasks: platform, branch prefix, MCP server, first prompt")}
-          onClick={() => openDialog({ kind: "settings", highlight: "taskPlatform" })}
-          data-testid="Task settings"
-        >
-          {t("Task Settings…")}
-        </button>
         <span className="spacer" />
-        {starting && <span className="spinner" />}
-        <button type="button" onClick={onClose} disabled={starting} title={starting ? t("The task is starting") : undefined} data-testid="Task start cancel">
+        {running && <span className="spinner" aria-hidden="true" />}
+        <button type="button" onClick={close} title={busy ? t("Stops what has not started yet — a workbench already made stays") : undefined} data-testid="Task start cancel">
           {t("Cancel")}
         </button>
-        <button type="button" className="primary" disabled={starting || blocker !== null} title={blocker ?? (starting ? t("The task is starting") : startHelp)} onClick={() => void start()} data-testid="Task start">
+        <button type="button" className="primary" disabled={blocker !== null || busy || run.phase === "exists"} title={run.phase === "exists" ? t("This task already has a workbench") : startHelp} onClick={start} data-testid="Task start">
           {startLabel}
         </button>
       </div>
@@ -216,19 +282,20 @@ export function TaskStartDialog({ onClose, initialRef }: { onClose: () => void; 
   );
 }
 
-/** Under the field: reading the issue, its title, why it could not be read, the task's id, or why the text names none. */
-function TaskStatus(p: { refText: string; id: string | null; fetching: boolean; fetched: FetchedTask | null; fetchError: string | null }) {
-  if (p.fetching) {
-    return (
-      <div className="task-status" role="status">
-        <span className="spinner" aria-hidden="true" />
-        {t("Reading the issue…")}
-      </div>
-    );
-  }
-  if (p.fetched) return <div className="task-status ok truncate" title={p.fetched.url} data-testid="Task title"><Icon name="check" size={13} />{p.fetched.title}</div>;
-  if (p.fetchError) return <div className="task-status warn" title={t("The task starts without its title — Claude reads it")} data-testid="Task fetch error"><Icon name="warning" size={13} />{p.fetchError}</div>;
-  if (p.id) return <div className="task-status muted">{t("Task {0}", p.id)}</div>;
-  if (p.refText.trim()) return <div className="task-status muted">{t("No task id in this — use a key (ACME-123), a number or a link")}</div>;
-  return <div className="task-status" />;
+/** The steps, a mark each: waiting · running · done · a warning (a fetch that failed: the local base was used) · failed. */
+function StepList({ run, where, from }: { run: StartRun; where: "workbench" | "branch"; from: string | null }) {
+  return (
+    <ol className="task-steps" aria-label={t("Steps")} data-testid="Task steps">
+      {run.steps
+        .filter((s) => s.status !== "skipped")
+        .map((s) => (
+          <li key={s.id} className={`task-step ${s.status}`} data-testid={`Task step ${s.id}`}>
+            <span className="task-step-mark" aria-hidden="true">
+              {s.status === "running" ? <span className="spinner" /> : s.status === "done" ? <Icon name="check" size={13} /> : s.status === "failed" || s.status === "warning" ? <Icon name="warning" size={13} /> : <span className="task-step-dot" />}
+            </span>
+            <span className="truncate">{startStepLabel(s.id, where, from)}</span>
+          </li>
+        ))}
+    </ol>
+  );
 }

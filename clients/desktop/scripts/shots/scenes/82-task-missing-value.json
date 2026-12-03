@@ -1,0 +1,18 @@
+{
+  "extends": "80-task-rule-matched.json",
+  "name": "task-missing-value",
+  "description": "§75.4 the read gave the project but not the number: the steps wait with one field for it and Continue.",
+  "replies": {
+    "task_read": { "type": "task_read", "title": "Cart total ignores discounts", "fields": { "project": "ACME", "number": "" }, "summary": "The cart total must subtract discount codes before tax." }
+  },
+  "steps": [
+    { "waitFor": "Start screen" },
+    { "click": "Start choice 2" },
+    { "waitFor": "Task reference" },
+    { "type": { "testid": "Task reference", "value": "https://tasks.example.com/task/1204/5531" } },
+    { "waitFor": "Task rule line" },
+    { "click": "Task start" },
+    { "waitFor": "Task missing values" },
+    { "wait": 300 }
+  ]
+}

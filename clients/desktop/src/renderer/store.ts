@@ -325,10 +325,11 @@ export type Dialog =
   /** §9 "New Chat in a Workbench": one field (the branch) and [만들기] — components/dialogs/WorkbenchChatDialog.tsx. */
   | { kind: "workbenchChat" }
   /** MARK: task-start — §63.3 "Start from a task" (업무로 시작), from the start screen: components/start/TaskStartDialog.tsx. */
-  | { kind: "taskStart"; /** §69.4: the task named before the project was picked */ ref?: string }
-  /** §69 the window with no project: 1 New (components/start/NewProjectDialog.tsx), 2 Start from a task (TaskProjectDialog.tsx). */
+  /** MARK: task-rules — §75.4 the one-step sheet, from the start screen, the no-project window and the menu; `ref` prefilled,
+   * `autoStart` (§74.4: a project just cloned for this task) — it runs at once. */
+  | { kind: "taskStart"; ref?: string; autoStart?: boolean }
+  /** §69 the window with no project: 1 New (components/start/NewProjectDialog.tsx); 2 Start from a task is `taskStart` (§75.4). */
   | { kind: "newProject" }
-  | { kind: "taskProject" }
   /** §74 4 Clone from Git (components/start/CloneProjectDialog.tsx); `url` prefilled, `taskRef` the task to continue with (§74.4). */
   | { kind: "cloneProject"; url?: string; taskRef?: string }
   | { kind: "createPR" }
@@ -536,7 +537,8 @@ export type Store = SessionSlice & SideSlice & ComposerSlice & PeerSlice & Backg
   saveSettings(patch: Partial<AppSettings>): Promise<void>;
 
   // lifecycle
-  openProject(path: string, takeover?: boolean): Promise<void>;
+  /** `keepDialog` (§75.4): the dialog on screen stays (the one-step task sheet opens its base project and goes on). */
+  openProject(path: string, takeover?: boolean, keepDialog?: boolean): Promise<void>;
   switchProject(path: string): Promise<void>;
   requestSwitch(path: string): void;
   chooseAndOpen(mode?: "open" | "switch"): Promise<void>;
@@ -1402,7 +1404,11 @@ export const useStore = create<Store>((set, get, api) => {
           appendLog(`[info] task from ${ev.from}: ${ev.sent ? "sent in a fresh chat" : ev.draft ? "a draft for this chat" : "waiting in the composer"} (${ev.mode})`);
           // MARK: task-start — §63.2: a task's first prompt (`draft`) goes where this window's chat takes text — the composer,
           // or a terminal chat's prompt as a paste (taskStartFlow.ts); never sent.
-          if (ev.draft && ev.text) void import("./taskStartFlow").then((m) => m.deliverFirstPrompt(ev.text));
+          // MARK: task-rules — §75.4: sent instead when its rule says so (this window switched to it, or its maker said so).
+          if (ev.draft && ev.text) {
+            const p = get().state.project;
+            void import("./taskStartFlow").then((m) => m.receiveTaskDraft(ev.text, [p?.path, p?.root].filter((x): x is string => !!x)));
+          }
           else if (!ev.sent && ev.text) insertIntoComposer(ev.text);
           break;
         case "transcript_restore": {
@@ -1518,10 +1524,11 @@ export const useStore = create<Store>((set, get, api) => {
 
     // ------------------------------------------------------------ lifecycle
 
-    async openProject(path, takeover = false) {
+    async openProject(path, takeover = false, keepDialog = false) {
       keepQueueWhileLeaving(get().state.project?.root ?? null); // MARK: polish p-lifecycle (P4-composer-07): the queue stays kept
       resetProjectView();
-      set({ lockedProjectPath: null, refusedLockPid: null, dialog: null, tab: "changes" });
+      // MARK: task-rules — §75.4: the one-step task sheet opens its base project and stays on screen while it runs.
+      set({ lockedProjectPath: null, refusedLockPid: null, dialog: keepDialog ? get().dialog : null, tab: "changes" });
       const opening = beginOpening(path);
       try {
         await engineRequest({ type: "open_project", path, takeover });

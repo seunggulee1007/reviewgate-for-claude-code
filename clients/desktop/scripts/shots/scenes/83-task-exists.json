@@ -1,0 +1,19 @@
+{
+  "extends": "80-task-rule-matched.json",
+  "name": "task-exists",
+  "description": "§75.4 the task's workbench is already there (branch_in_use:<path>): \"This task already has a workbench\" with Open instead of an error.",
+  "replies": {
+    "task_read": { "type": "task_read", "title": "Cart total ignores discounts", "fields": { "project": "ACME", "number": "7" }, "summary": "The cart total must subtract discount codes before tax." },
+    "workbench_create": { "__error": "branch_in_use:C:\\Users\\dev\\src\\acme-shop-wt\\feature\\ACME\\7", "__code": "branch_in_use" }
+  },
+  "steps": [
+    { "waitFor": "Start screen" },
+    { "click": "Start choice 2" },
+    { "waitFor": "Task reference" },
+    { "type": { "testid": "Task reference", "value": "https://tasks.example.com/task/1204/5531" } },
+    { "waitFor": "Task rule line" },
+    { "click": "Task start" },
+    { "waitFor": "Task workbench exists" },
+    { "wait": 300 }
+  ]
+}

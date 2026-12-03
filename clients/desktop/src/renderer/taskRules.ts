@@ -6,7 +6,8 @@
  */
 import type { WorkbenchStep } from "@reviewgate/engine";
 import { t } from "./i18n";
-import type { TaskRule, TaskRuleWhere } from "../shared/taskStartSettings";
+import { defaultTaskTemplate, fetchesFromGitHub, parseTaskReference, renderTaskPrompt, taskBranchName, taskHint, type TaskReference } from "./taskStart";
+import type { TaskRule, TaskRuleRead, TaskRuleWhere, TaskStartSettings } from "../shared/taskStartSettings";
 
 // ---------------------------------------------------------------- the input
 
@@ -275,9 +276,10 @@ export type StartStepStatus = "waiting" | "running" | "done" | "warning" | "fail
 export type StartStep = { id: StartStepId; status: StartStepStatus };
 /** editing: nothing started · running · paused (a value is missing) · readFailed · failed · exists (the task's workbench is there) · done · cancelled. */
 export type StartPhase = "editing" | "running" | "paused" | "readFailed" | "failed" | "exists" | "done" | "cancelled";
-export type StartRun = { phase: StartPhase; steps: StartStep[]; error: string | null; missing: string[]; existingPath: string | null; created: boolean; existingBranch: boolean };
+/** `values`: what the read and the user gave so far (the sheet's branch / folder line shows them filled in). */
+export type StartRun = { phase: StartPhase; steps: StartStep[]; error: string | null; missing: string[]; existingPath: string | null; created: boolean; existingBranch: boolean; values: Record<string, string> };
 
-export const IDLE_RUN: StartRun = { phase: "editing", steps: [], error: null, missing: [], existingPath: null, created: false, existingBranch: false };
+export const IDLE_RUN: StartRun = { phase: "editing", steps: [], error: null, missing: [], existingPath: null, created: false, existingBranch: false, values: {} };
 
 /** The steps a start runs, in order; reading and fetching are skipped when nothing needs them, the setup until one runs. */
 export function beginRun(o: { read: boolean; fetch: boolean }): StartRun {
@@ -313,7 +315,7 @@ export const readFailed = (run: StartRun, why: string): StartRun => ({ ...setSte
 export const runFailed = (run: StartRun, id: StartStepId, why: string): StartRun => ({ ...setStep(run, id, "failed"), phase: "failed", error: why });
 
 /** `branch_in_use:<path>`: this task's workbench is there — "열기" instead of a new one. */
-export const runExists = (run: StartRun, path: string): StartRun => ({ ...setStep(run, "create", "skipped"), phase: "exists", existingPath: path });
+export const runExists = (run: StartRun, path: string): StartRun => ({ ...run, phase: "exists", existingPath: path, steps: run.steps.map((s) => (s.status === "waiting" || s.status === "running" ? { ...s, status: "skipped" } : s)) });
 
 /** Esc / 취소: what has not started is not started; a workbench already made stays (the sheet says so). */
 export const cancelRun = (run: StartRun): StartRun => ({ ...run, phase: "cancelled", steps: run.steps.map((s) => (s.status === "waiting" || s.status === "running" ? { ...s, status: "skipped" } : s)) });
@@ -338,7 +340,7 @@ export function startStepLabel(id: StartStepId, where: TaskRuleWhere, from: stri
     case "read":
       return t("Reading the task…");
     case "fetch":
-      return t("Getting the latest code ({0})…", from ?? "");
+      return from ? t("Getting the latest code ({0})…", from) : t("Getting the latest code…");
     case "create":
       return where === "workbench" ? t("Creating the workbench…") : t("Creating the branch…");
     case "setup":
@@ -346,4 +348,128 @@ export function startStepLabel(id: StartStepId, where: TaskRuleWhere, from: stri
     case "open":
       return t("Opening…");
   }
+}
+
+// ---------------------------------------------------------------- what one start does
+
+/**
+ * What the sheet starts for the pasted text: the matching rule's read, names, base and where — or, no rule matching, §63.3's
+ * settings (the built-in fallback: `branchTemplate` null names the branch `<prefix><id>-<slug>`, the prompt is a draft).
+ */
+export type TaskStartSpec = {
+  input: string;
+  ref: TaskReference | null;
+  rule: TaskRule | null;
+  captures: Record<string, string>;
+  read: TaskRuleRead;
+  server: string;
+  hints: Record<string, string>;
+  branchTemplate: string | null;
+  folderTemplate: string;
+  where: TaskRuleWhere;
+  autoSend: boolean;
+  promptTemplate: string | null;
+  base: string;
+  /** The rule's base project ("" = picked in the sheet). */
+  project: string;
+  fallback: TaskStartSettings | null;
+};
+
+export function taskStartSpec(rules: readonly TaskRule[], fallback: TaskStartSettings, text: string): TaskStartSpec | null {
+  const input = taskInputOf(text);
+  if (!input) return null;
+  const ref = parseTaskReference(text);
+  const hit = matchTaskRule(rules, text);
+  if (hit) {
+    const r = hit.rule;
+    return {
+      input,
+      ref,
+      rule: r,
+      captures: hit.captures,
+      read: r.read,
+      server: r.mcpServer?.trim() ?? "",
+      hints: r.fieldHints ?? {},
+      branchTemplate: r.branch,
+      folderTemplate: r.folder?.trim() ?? "",
+      where: r.where,
+      autoSend: r.autoSend,
+      promptTemplate: r.prompt ?? null,
+      base: r.base?.trim() ?? "",
+      project: r.project?.trim() ?? "",
+      fallback: null,
+    };
+  }
+  if (!ref) return null;
+  return {
+    input,
+    ref,
+    rule: null,
+    captures: {},
+    read: fetchesFromGitHub(ref, fallback.platform) ? "github" : "none",
+    server: fallback.mcpServer.trim(),
+    hints: {},
+    branchTemplate: null,
+    folderTemplate: "",
+    where: fallback.location,
+    autoSend: false,
+    promptTemplate: fallback.promptTemplate ?? null,
+    base: "",
+    project: "",
+    fallback,
+  };
+}
+
+/** What a read gave (`task_read`, or `task_fetch` for a GitHub issue). */
+export type TaskReadResult = { title: string; fields: Record<string, string>; summary: string; body: string; labels: string[] };
+
+/** The fields `task_read` is asked for: the branch / folder variables no capture gives, with the rule's hints. */
+export function readFields(spec: TaskStartSpec): { name: string; hint?: string }[] {
+  if (!spec.branchTemplate) return [];
+  return variablesToRead({ branch: spec.branchTemplate, folder: spec.folderTemplate }, spec.captures).map((name) => (spec.hints[name] ? { name, hint: spec.hints[name] } : { name }));
+}
+
+/** Something is read before the start: GitHub's issue, or Claude's read of a rule's task (title and summary always wanted). */
+export const needsRead = (spec: TaskStartSpec): boolean => (spec.read === "github" ? spec.ref?.issueRef != null : spec.read === "mcp" && spec.server !== "");
+
+const isAbsolutePath = (p: string) => p.startsWith("/") || p.startsWith("\\") || /^[A-Za-z]:[\\/]/.test(p);
+
+/**
+ * The names a start uses — the variables (captures, the read's fields, what the user typed, the built-ins), what is still
+ * missing, the branch, the workbench folder ("" = the location setting) and the first prompt. Before the read (`read`
+ * null) the unknown ones show as `{name}` (the sheet's preview).
+ */
+export function startNames(spec: TaskStartSpec, read: TaskReadResult | null, typed: Record<string, string>, basePath: string | null): { values: Record<string, string>; missing: string[]; branch: string; folder: string; prompt: string } {
+  const id = spec.ref?.id ?? Object.values(spec.captures).pop() ?? "";
+  const url = LINK.test(spec.input) ? spec.input : (spec.ref?.url ?? "");
+  const summary = read?.summary.trim() || read?.body.trim() || "";
+  const values: Record<string, string> = {
+    ...spec.captures,
+    ...(read?.fields ?? {}),
+    ...Object.fromEntries(Object.entries(typed).filter(([, v]) => v.trim())),
+    id,
+    url,
+    summary,
+    ...(basePath ? repoVariables(basePath) : {}),
+  };
+  const title = typed.title?.trim() || read?.title.trim() || "";
+  if (title) values.title = title;
+  const missing = spec.branchTemplate ? missingVariables({ branch: spec.branchTemplate, folder: spec.folderTemplate }, values) : [];
+  const branch = spec.branchTemplate
+    ? renderBranch(spec.branchTemplate, values)
+    : taskBranchName(spec.fallback?.branchPrefix ?? "", id, title, read?.labels ?? []);
+  let folder = spec.folderTemplate ? renderFolder(spec.folderTemplate, { ...values, branch }) : "";
+  if (folder && !isAbsolutePath(folder) && values.repoParent) folder = `${values.repoParent}${values.repoParent.includes("\\") ? "\\" : "/"}${folder}`;
+  const task = { id, title, url, body: summary, labels: read?.labels ?? [] };
+  const github = spec.read === "github";
+  // How Claude gets the task when nothing read it: the fallback's §63.3 hint; a rule read by MCP whose read did not run.
+  const hint = spec.fallback
+    ? taskHint(spec.fallback.platform, spec.fallback.mcpServer, task, github)
+    : spec.read === "mcp" && !summary
+      ? taskHint("mcp", spec.server, task, false)
+      : github && !read
+        ? taskHint("github", "", task, true)
+        : "";
+  const prompt = renderTaskPrompt(spec.promptTemplate ?? defaultTaskTemplate(), task, hint, values);
+  return { values, missing, branch, folder, prompt };
 }

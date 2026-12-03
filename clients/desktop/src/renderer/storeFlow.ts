@@ -58,9 +58,19 @@ export type WorkbenchCreateRequest = { branch: string; from?: string; fetch?: bo
   /** §49: the text the composer handed over — it leaves the composer once the task started (unless edited since). */
   handedTask?: string;
   /** §9 New Chat in a Workbench: the held switch is called off once it exists, and a message held with it goes into the new window's composer. */
-  handHeldSwitch?: boolean };
+  handHeldSwitch?: boolean;
+  /** MARK: task-rules — §75.4: a rule's folder (absolute) instead of the location setting. */
+  path?: string;
+  /** §75.4: false — the caller opens it (the one-step sheet: this window switches to it, or a window it opens itself). */
+  open?: boolean };
 
 export type { PRSheetText };
+
+/** §75.3: `workbench_create` checked an existing branch out (`existingBranch: true`, on the reply or its `data`). */
+export function existingBranchOf(reply: unknown): boolean {
+  const r = reply as { existingBranch?: unknown; data?: { existingBranch?: unknown } } | null;
+  return r?.existingBranch === true || r?.data?.existingBranch === true;
+}
 
 /** §53: the answers of the split sheet's three commands (`error` = the engine's refusal text, `code:detail`). */
 export type CommitHunksResult = { ok: true; files: CommitFile[] } | { ok: false; error: string; unsupported: boolean };
@@ -87,6 +97,8 @@ export type WorkbenchCreateState = {
   inUsePath: string | null;
   /** The new worktree (its window was opened). */
   createdPath: string | null;
+  /** §75.3: the branch existed without a worktree and was checked out into the new one (no new branch). */
+  existingBranch?: boolean;
 };
 
 export type FlowState = {
@@ -383,23 +395,26 @@ export const createFlowSlice: StateCreator<Store, [], [], FlowSlice> = (set, get
       const base: WorkbenchCreateState = { branch: req.branch, fromPr: req.fromPr ?? null, running: true, progress: [], error: null, inUsePath: null, createdPath: null };
       setFlow({ create: base });
       const mine = () => get().flow.create?.branch === req.branch;
+      let existingBranch = false;
       try {
-        await engineRequest({
+        const reply = await engineRequest({
           type: "workbench_create",
           branch: req.branch,
           ...(req.from ? { from: req.from } : {}),
+          ...(req.path ? { path: req.path } : {}),
           ...(req.fetch !== undefined ? { fetch: req.fetch } : {}),
           ...(req.setup !== undefined ? { setup: req.setup } : {}),
           ...(req.location ? { location: req.location } : {}),
           ...(req.fromPr ? { fromPr: req.fromPr } : {}),
           ...(req.task ? { task: req.task } : {}), // MARK: §49
         });
+        existingBranch = existingBranchOf(reply);
         await get().settle();
       } catch (e) {
         const r = refusalOf(e);
         log(`[warn] workbench_create: ${r.error}`);
         const words = flowRefusal(e);
-        if (mine()) setFlow((f) => ({ create: { ...f.create!, running: false, error: words, inUsePath: r.code === "branch_in_use" && r.detail.trim() ? r.detail.trim() : null } }));
+        if (mine()) setFlow((f) => ({ create: { ...f.create!, running: false, error: words, inUsePath: r.code === "branch_in_use" ? (r.paths?.[0] ?? (r.detail.trim() || null)) : null } }));
         // The sheet was closed meanwhile: the window's banner says it instead.
         const d = get().dialog?.kind;
         if (d !== "newWorkbench" && d !== "newWorkbenchFromPr" && d !== "workbenchChat" && d !== "taskStart") set({ lastError: words, errorBanner: { message: words, scope: "git", fatal: false, code: r.code } });
@@ -419,8 +434,9 @@ export const createFlowSlice: StateCreator<Store, [], [], FlowSlice> = (set, get
         await get().refreshWorkbenches();
         path = find();
       }
-      if (mine()) setFlow((f) => ({ create: { ...f.create!, running: false, createdPath: path } }));
+      if (mine()) setFlow((f) => ({ create: { ...f.create!, running: false, createdPath: path, ...(existingBranch ? { existingBranch: true } : {}) } }));
       if (!path) return null;
+      if (req.open === false) return path; // MARK: task-rules — §75.4: the one-step sheet opens it
       // A failed setup does not fail the create: the window opens and shows the log (§36.12).
       const report = setupReportOf(progress);
       // MARK: wave4d w4d-plan — §42.1: the plan's handoff is written before the window opens (its engine takes it on open);
