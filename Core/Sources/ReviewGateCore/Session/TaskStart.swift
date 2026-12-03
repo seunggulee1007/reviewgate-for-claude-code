@@ -286,7 +286,7 @@ public enum TaskBranch {
 /// the template the hint goes first. It is put into the composer (the terminal's prompt), never sent by itself.
 public enum TaskPrompt {
     public static var defaultTemplate: String {
-        String(localized: "Work on task {id}: {title}\n{url}\n\n{mcp}\n\n{body}\n\nSummarize the task first and tell me your plan before you change code.", bundle: .module)
+        String(localized: "Work on task {id}: {title}\n{url}\n\n{mcp}\n\n{summary}\n\n{body}\n\nSummarize the task first and tell me your plan before you change code.", bundle: .module)
     }
 
     /// How Claude gets the task: through the MCP server (Jira / Linear / other), with `gh` (a GitHub issue the app could not
@@ -311,8 +311,12 @@ public enum TaskPrompt {
         String(server.map { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") ? $0 : "_" })
     }
 
-    public static func render(template: String, task: FetchedTask, hint: String) -> String {
-        let values = ["id": task.id, "title": task.title, "url": task.url, "body": task.body.trimmingCharacters(in: .whitespacesAndNewlines), "mcp": hint]
+    /// MARK: task-rules — §75.4: `extra` are a rule's values and `{summary}` (the read's); the task's own win.
+    public static func render(template: String, task: FetchedTask, hint: String, extra: [String: String] = [:]) -> String {
+        var values = extra.mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        if values["summary"] == nil { values["summary"] = "" }
+        let own = ["id": task.id, "title": task.title, "url": task.url, "body": task.body.trimmingCharacters(in: .whitespacesAndNewlines), "mcp": hint]
+        for (k, v) in own { values[k] = v }
         var lines: [String] = []
         for line in template.components(separatedBy: "\n") {
             let names = values.keys.filter { line.contains("{\($0)}") }
@@ -526,7 +530,9 @@ extension AppState {
     /// The task's first prompt where the chat takes text: a chat's message box, or a terminal chat's prompt (a bracketed
     /// paste, never Enter — retried while its Claude Code starts, up to 30 s; then the message box). `terminal` nil: the
     /// current chat's kind once the engine reports it.
-    public func deliverFirstPrompt(_ text: String, terminal: Bool? = nil) {
+    /// MARK: task-rules — §75.4.6 `send` (a rule's `autoSend`): SENT once the chat is ready — a chat's first message once it
+    /// can send, a terminal chat's paste followed by Enter once its prompt takes it — within the same 30 s; then the box.
+    public func deliverFirstPrompt(_ text: String, terminal: Bool? = nil, send: Bool = false) {
         guard !text.isEmpty else { return }
         firstPromptTask?.cancel()
         firstPromptTask = Task { [weak self] in
@@ -535,10 +541,17 @@ extension AppState {
                 // A draft from a new workbench can come before the snapshot that names its chat: its kind decides first.
                 if terminal != nil || self.sessions.contains(where: { $0.id == self.currentSessionId }) {
                     if !(terminal ?? self.isTerminalChat) {
-                        self.taskForComposer = TaskComposerText(text: text)
+                        if !send {
+                            self.taskForComposer = TaskComposerText(text: text)
+                            return
+                        }
+                        if self.canSend, !self.isStarting, self.viewingChat == nil {
+                            self.send(text)
+                            return
+                        }
+                    } else if self.isTerminalChat, (send ? self.submitIntoTerminal(text) : self.pasteIntoTerminal(text)) == nil {
                         return
                     }
-                    if self.isTerminalChat, self.pasteIntoTerminal(text) == nil { return }
                 }
                 try? await Task.sleep(for: .milliseconds(300))
             }

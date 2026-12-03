@@ -845,6 +845,8 @@ public final class AppState {
             // §9 New Chat in a Workbench: a held message handed to this workbench goes into its composer; the first chat was
             // made a chat for it (`projectSessionSettings`), later ones are of the user's kind again.
             if takeWorkbenchHandoff(for: url) { pushNewChatKind() }
+            // MARK: task-rules — §75.4: a task's first prompt for this project, from a run that made its branch elsewhere.
+            if let prompt = TaskStartHandoff.shared.takePrompt(for: url) { _ = await startTaskChat(prompt: prompt.text, send: prompt.send) }
             return reply
         } catch let error as EngineClientError where refused != nil && Self.isPlainRefusal(error) {
             engineStarted = true

@@ -42,6 +42,16 @@ extension AppState {
         guard let paste = onTerminalPaste else { return NewChatKindText.terminalNotRunning }
         return paste(text)
     }
+
+    /// MARK: task-rules — §75.4.6: a task's first prompt that its rule sends — pasted into the live terminal chat's prompt,
+    /// then Enter, once its TUI takes a paste. Returns why it could not (nil: sent).
+    @discardableResult
+    public func submitIntoTerminal(_ text: String) -> String? {
+        guard isTerminalChat, viewingChat == nil else { return NewChatKindText.notTerminal }
+        guard let submit = onTerminalSubmit else { return NewChatKindText.terminalNotRunning }
+        if let why = terminalInputBlocker?() { return why }
+        return submit(text)
+    }
 }
 
 /// §57.7: the bytes a paste into a TUI writes — `ESC [200~ text ESC [201~`, only when the program turned bracketed paste on

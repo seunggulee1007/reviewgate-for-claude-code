@@ -12831,3 +12831,22 @@ Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `fea
   it carries besides `ok` in `extras: ResultExtras` — `existingBranch`, `branchKept`, `path` — read at its top level and in
   a `data` object alike, since "the reply's data" can be either; the `branch_in_use` path is read from `branch_in_use:<path>`
   first, then `extras.path`, then `paths[0]`.
+- **The run** (Core `Session/TaskRun.swift`; tests `TaskRunTests`): `TaskStartPlan.make(input:rules:settings:)` is what a
+  pasted task becomes — the rule that matched, or the fallback (today's §63.3: its branch name, location, GitHub read,
+  template; never sent) — with `branch` / `folder` / `missing` / `prompt` over `TaskRuleValues`, `from(remoteDefault:
+  remotes:)` (`<remote>/<base>` fetched when that remote branch is listed or the list is unknown, the base as a local
+  branch otherwise; no base: `remoteDefault` fetched, else the current branch) and `baseProject` (rule → `project_match`'s
+  guess → the window's → the most recent). An `mcp` read asks for every variable of the branch, folder and prompt that no
+  capture gives, with its `fieldHints`. `TaskRun` holds the steps (`read` only when something is read, `fetch` only with a
+  remote base, `setup` only for a workbench of a project with a setup command) and where it stops (`missing`,
+  `readFailed`, `exists`, `failed`, `cancelled(created:)`); `apply(WorkbenchStep)` follows `workbench_progress`.
+  `AppState.readTask` (`unknown_command` → `.unsupported`: the values are asked inline), `createTaskWorkbench` (`task:
+  {draft: true}` always; `branch_in_use` → `.exists(path)`; `existingBranch`), `createTaskBranch`, `startTaskChat`.
+  The built-in template gained a `{summary}` line (empty lines drop out as before); `TaskPrompt.render(…, extra:)` fills a
+  rule's own variables too.
+- **autoSend.** The workbench's engine always gets the prompt as a draft; the window that opens it sends it when
+  `TaskStartHandoff.shared.sendDraft(for:)` was set for that folder (taken once by `applyTaskStarted`, 15 min). A branch made
+  through a background engine posts the prompt itself (`TaskStartHandoff.post`), taken by the window that opens the project
+  (`AppState.open`). `deliverFirstPrompt(_:terminal:send:)`: a chat sends it once `canSend` (not starting); a terminal chat
+  gets `submitIntoTerminal` (the paste, then Enter — `onTerminalSubmit`, once `terminalInputBlocker` says its prompt takes
+  it); both retried every 0.3 s for 30 s, then the message box.
