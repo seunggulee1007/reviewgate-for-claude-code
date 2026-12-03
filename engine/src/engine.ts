@@ -21,7 +21,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, s
 import { readdir } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { branches as listBranches, createBranch, defaultBranch, switchBranch, worktreeStatus } from "./git/branches.js";
+import { branches as listBranches, createBranch, defaultBranch, remoteDefaultBranch, switchBranch, worktreeStatus } from "./git/branches.js";
 import { GitCheckpoint, initRepository, LfsMissingError, openCheckpoint, OpenSupersededError } from "./git/checkpoint.js";
 import { commit as gitCommit, gitIdentity, push as gitPush, stagePaths } from "./git/commit.js";
 import { CommandRefused, refusalFields } from "./errors.js";
@@ -155,7 +155,9 @@ import { autoAllowReason, EDIT_TOOLS_MATCHER } from "./session/hooks.js";
 import { reviewFirstContext, reviewFirstFixable, reviewFirstMode, reviewFirstPromptDecision, reviewFirstWaiting, type ReviewFirstHold } from "./session/reviewFirst.js"; // §64
 import { readOnlyContext, scopeNoticeMessage } from "./session/reviewScope.js";
 import { skillAllowedTools, slashCommandName } from "./session/skillTools.js"; // MARK: r2-skills-side (§33.5, M20)
-import { classifyRules, loadPermissionRules, matchesToolPattern, rememberable, sessionUserRules, userRuleAllows, type LoadedRules, type UserRules } from "./session/permissionRules.js";
+import { classifyRules, loadPermissionRules, matchesToolPattern, mcpToolName, rememberable, sessionUserRules, userRuleAllows, type LoadedRules, type UserRules } from "./session/permissionRules.js";
+import { parseTaskRead, taskReadPrompt, taskReadRequest, TASK_READ_SYSTEM, TASK_READ_TIMEOUT_MS } from "./side/taskRead.js"; // §75.2
+import type { TaskReadEvent } from "./protocol.js";
 import { clearRememberedAllows, forgetRememberedAllows, loadRememberedAllows, readAllowsFile, saveRememberedAllows } from "./session/allowsStore.js";
 import { sendMessageKey } from "./session/peerSend.js"; // MARK: r2-peers (§33.2)
 import type { SessionEvent, ToolFileEntry } from "./session/events.js";
@@ -172,7 +174,7 @@ import { loadMcpPrefs, mcpAddArgs, mcpRemoveArgs, sdkMcpConfig, toServerInfo, va
 import { resolveClaudeExecutable } from "./session/claude.js";
 import { claudeConfigDir, claudeMdStatus, discoverHooks, pluginIdFromPath, pluginList, resolveDisabledPlugins } from "./session/extensions.js";
 import { acceptedPaths, blockedReason, buildState, canRequestChanges, canRequestChangesWithText, canSend, createBlocker, gatePhase, switchBlocker, type EngineSlices } from "./state.js";
-import type { RejectAllResultEvent, RewoundKeptEvent } from "./protocol.js"; // MARK: wave2 check-engine (§35.2, §35.11)
+import type { RejectAllResultEvent, RewoundKeptEvent, WorkbenchCreateResultEvent, WorkbenchRemoveResultEvent } from "./protocol.js"; // MARK: wave2 check-engine (§35.2, §35.11)
 import type { TranscriptPageEvent, TranscriptRestoreEvent, TranscriptSearchEvent, TranscriptSearchMatch } from "./protocol.js"; // MARK: wave4 w4-history (§38.3)
 import { errorRow } from "./review/errorRow.js"; // MARK: wave2 check-engine (§35.3)
 // MARK: wave4c w4c-trust (§41.2)
@@ -183,7 +185,7 @@ import { lastTestOf } from "./review/tests.js";
 
 import { ENGINE_VERSION } from "./version.js";
 // MARK: git-sync — §68
-import { aheadBehind, fastForward, fetchRemotes, gitOperation, mergeBase, mergeUpstream, pullOverlap, rebaseOnto, remoteList, upstreamOf, type FetchRun, type Upstream } from "./git/remoteSync.js";
+import { aheadBehind, fastForward, fetchRemotes, gitErrorLine, gitOperation, mergeBase, mergeUpstream, pullOverlap, rebaseOnto, remoteList, upstreamOf, type FetchRun, type Upstream } from "./git/remoteSync.js";
 import { nulSplit } from "./git/exec.js";
 import { MAX_OTHER_CHANGES, otherChanges, otherSpecs } from "./git/otherChanges.js";
 import type { CommitOthersEvent, FetchedEvent, OtherChange, PulledEvent } from "./protocol.js";
@@ -219,7 +221,8 @@ import { normalizeSideAnchor } from "./side/context.js";
 import { deleteSession as sdkDeleteSession, renameSession as sdkRenameSession } from "@anthropic-ai/claude-agent-sdk";
 import { sideWebMode, sideWebRuleAllows } from "./side/sideQuery.js";
 import { copySideThreads } from "./side/threads.js";
-import type { CommitDraftEvent, PRAiDraftEvent, WorkbenchPreviewEvent, WorkbenchSetup, WorkbenchStep } from "./protocol.js";
+import type { CommitDraftEvent, PRAiDraftEvent, WorkbenchDoneEvent, WorkbenchPreviewEvent, WorkbenchSetup, WorkbenchStep } from "./protocol.js";
+import { doneWorkbenches, mergedPR, type MergedPR } from "./git/workbenchDone.js"; // §75.3
 import type { BtwAnswerEvent, InterruptedEvent } from "./protocol.js";
 import type { ShellResult, ShellRunInfo } from "./protocol.js"; // §67.2
 import { findAddedDir, validateAddDir, withAddedDir } from "./session/addedDirs.js"; // §67.1
@@ -360,6 +363,8 @@ export type EngineOptions = {
   terminalPromptWaitMs?: number;
   /** §57.10: how many background terminals a window keeps (default `MAX_BACKGROUND_TERMINALS`; test seam). */
   maxBackgroundTerminals?: number;
+  /** §75.2: how long a `task_read` query may run (default `TASK_READ_TIMEOUT_MS`, 120 s; test seam). */
+  taskReadTimeoutMs?: number;
   // MARK: lsp
   /** §73.4: the language server's bundle folder (Windows: `resources/lsp`); default `REVIEWGATE_LSP_DIR`, `lsp/` next to the engine file, the dev workspace. */
   lspDir?: string;
@@ -389,7 +394,7 @@ const TERMINAL_REFUSED: ReadonlySet<string> = new Set([
  */
 const SHADOW_REFUSED: ReadonlySet<string> = new Set([
   "branches", "switch_branch", "create_branch",
-  "workbench_list", "workbench_create", "workbench_preview", "workbench_remove", "workbench_prune", "chat_move",
+  "workbench_list", "workbench_create", "workbench_preview", "workbench_remove", "workbench_prune", "workbench_done_scan", "chat_move",
   "commit", "commit_hunks", "commit_series", "commit_draft", "commit_split_draft", "commit_format", "push",
   "git_fetch", "git_pull", "commit_others", // MARK: git-sync (§68)
   "pr_list", "pr_open", "pr_select_file", "pr_add_draft", "pr_remove_draft", "pr_submit", "pr_reply", "pr_reload_comments",
@@ -572,6 +577,7 @@ export class ReviewEngine {
   private hookServer: HookServer | null = null;
   private readonly terminalPromptWaitMs: number;
   private readonly maxBackgroundTerminals: number;
+  private readonly taskReadTimeoutMs: number; // §75.2
   /** §57.15: "Allow and follow" on a bridged EnterWorktree — the chat's next main-agent EnterWorktree before `until` is followed. */
   private terminalFollowArm: { chatId: string; until: number } | null = null;
   /** §57.10: terminal chats of this window whose Claude Code keeps running while another chat is current (by chat id). */
@@ -1004,6 +1010,7 @@ export class ReviewEngine {
     this.autoTurnWaitMs = opts.autoTurnWaitMs ?? AUTO_TURN_WAIT_MS; // MARK: r2-peers (§52.1)
     this.terminalPromptWaitMs = opts.terminalPromptWaitMs ?? TERMINAL_PROMPT_WAIT_MS; // MARK: terminal-chat (§57)
     this.maxBackgroundTerminals = opts.maxBackgroundTerminals ?? MAX_BACKGROUND_TERMINALS; // §57.10
+    this.taskReadTimeoutMs = opts.taskReadTimeoutMs ?? TASK_READ_TIMEOUT_MS; // §75.2
     this.parkIdleMs = opts.parkIdleMs ?? PARK_IDLE_MS;
     // MARK: wave3 engine-session (§36.7, §36.8)
     this.extensionsAutoRetryMs = opts.extensionsAutoRetryMs ?? EXTENSIONS_AUTO_RETRY_MS;
@@ -1464,7 +1471,9 @@ export class ReviewEngine {
         return;
       case "create_branch":
         // MARK: a-gitflow — §61: from HEAD the changes come along (only a turn in flight blocks); `from` is a switch.
-        await this.withBranchGuard(cmd.name, "create", cmd.from ? switchBlocker : createBlocker, (cp) => createBranch(cp, cmd.name, cmd.from ?? null));
+        // §75.3: `fetch` — a remote-tracking `from` is fetched first, as `workbench_create` does.
+        await this.withBranchGuard(cmd.name, "create", cmd.from ? switchBlocker : createBlocker, (cp) => createBranch(cp, cmd.name, cmd.from ?? null),
+          cmd.from && cmd.fetch === true ? (cp) => this.fetchRemoteBase(cp, cmd.from!, true) : undefined);
         return;
       case "pr_list":
         await this.pr.refresh();
@@ -1517,13 +1526,13 @@ export class ReviewEngine {
         await this.refreshWorkbenches(true);
         return;
       case "workbench_create":
-        await this.workbenchCreate(cmd); // MARK: wave3 engine-flow — §36.12 / §36.14 (its own lane)
-        return;
+        return this.workbenchCreate(cmd); // MARK: wave3 engine-flow — §36.12 / §36.14 (its own lane)
       case "workbench_preview": // MARK: wave3 engine-flow — §36.12
         return this.workbenchPreview(cmd.branch, cmd.location);
       case "workbench_remove":
-        await this.workbenchRemove(cmd.path, cmd.force === true);
-        return;
+        return this.workbenchRemove(cmd.path, cmd.force === true, cmd.deleteBranch === true, cmd.id); // §75.3 deleteBranch
+      case "workbench_done_scan": // §75.3 (the workbench lane)
+        return this.workbenchDoneScan(cmd.fetch !== false);
       case "workbench_prune":
         await pruneWorktrees(this.requireProject().root);
         await this.pruneWorktreeNamespaces(this.requireProject());
@@ -1917,6 +1926,8 @@ export class ReviewEngine {
       }
       case "task_fetch": // MARK: task-start — §63
         return { type: "task_fetched", task: await this.taskFetch(cmd.ref) };
+      case "task_read": // §75.2 (side lane)
+        return this.taskRead(cmd.ref, cmd.server, cmd.fields);
       case "project_name": { // §69
         const parent = this.projectParent(cmd.parent);
         const name = projectSlug(typeof cmd.text === "string" ? cmd.text : "");
@@ -5539,12 +5550,13 @@ export class ReviewEngine {
       // MARK: wave3 engine-flow — §36.12: the remote-tracking branches ride along (bases for workbench_create).
       // MARK: a-gitflow — §61: one status for both the raw dirty flag and the switch guard (ignore patterns applied).
       // MARK: git-sync — §68: the remotes, the upstream and an unfinished operation (pull's guard) ride along.
-      const [list, status, name, remotes, remoteNames, operation] = await Promise.all([listBranches(cp), worktreeStatus(cp, this.settings.ignorePatterns), cp.branchName(), remoteBranches(cp).catch(() => []),
-        remoteList(cp.root), gitOperation(cp.root)]);
+      // §75.3: the remote's default branch (`origin/main`) rides along.
+      const [list, status, name, remotes, remoteNames, operation, remoteDefault] = await Promise.all([listBranches(cp), worktreeStatus(cp, this.settings.ignorePatterns), cp.branchName(), remoteBranches(cp).catch(() => []),
+        remoteList(cp.root), gitOperation(cp.root), remoteDefaultBranch(cp).catch(() => null)]);
       const base = await defaultBranch(cp, list, remotes).catch(() => null);
       const upstream = list.find((b) => b.isCurrent)?.upstream ?? null;
       if (this.gate.checkpoint !== cp) return;
-      this.branches = { list, isWorktreeDirty: status.dirty, remotes, blocksSwitch: status.blocksSwitch, defaultBranch: base, remoteNames, upstream, operation, entries: status.entries };
+      this.branches = { list, isWorktreeDirty: status.dirty, remotes, blocksSwitch: status.blocksSwitch, defaultBranch: base, remoteDefault, remoteNames, upstream, operation, entries: status.entries };
       if (this.project) this.project = { ...this.project, branch: name };
     } catch (e) {
       this.log("warn", `refreshBranches: ${errorMessage(e)}`);
@@ -5552,11 +5564,13 @@ export class ReviewEngine {
     this.touch();
   }
 
-  private async withBranchGuard(name: string, verb: string, guard: (s: EngineSlices) => BranchSwitchBlocker | null, op: (cp: GitCheckpoint) => Promise<void>): Promise<void> {
+  /** `before` runs once the guard passed, outside the `branch_failed` wrapping (its refusals go out as they are). */
+  private async withBranchGuard(name: string, verb: string, guard: (s: EngineSlices) => BranchSwitchBlocker | null, op: (cp: GitCheckpoint) => Promise<void>, before?: (cp: GitCheckpoint) => Promise<unknown>): Promise<void> {
     const cp = this.gate.checkpoint;
     if (!cp) throw new CommandRefused("no_project");
     const blocker = guard(this.slices());
     if (blocker) throw new CommandRefused(`switch_blocked:${blocker.kind}`);
+    await before?.(cp);
     try {
       await op(cp);
     } catch (e) {
@@ -5672,7 +5686,7 @@ export class ReviewEngine {
    * `fetch: false` / `fetchBase: false`) and the new branch gets no upstream; `fromPr` fetches `refs/pull/<n>/head` unless a
    * local branch of that name exists. A failed setup does not fail the create.
    */
-  private async workbenchCreate(cmd: Extract<EngineCommand, { type: "workbench_create" }>): Promise<void> {
+  private async workbenchCreate(cmd: Extract<EngineCommand, { type: "workbench_create" }>): Promise<WorkbenchCreateResultEvent | undefined> {
     const cp = this.requireProject();
     const name = cmd.branch.trim();
     // §49: a task is checked before anything is created.
@@ -5682,7 +5696,8 @@ export class ReviewEngine {
     if (!(await isValidBranchName(cp.root, name))) throw new CommandRefused(`invalid_branch_name:${cmd.branch}`);
     const [common, worktrees] = await Promise.all([commonDir(cp.root), listWorktrees(cp.root)]);
     const inUse = worktrees.find((w) => w.branch === name);
-    if (inUse) throw new CommandRefused(`branch_in_use:${inUse.path}`);
+    // §75.3: the worktree's path in the refusal's data too (the client offers to open it).
+    if (inUse) throw new CommandRefused(`branch_in_use:${inUse.path}`, { paths: [inUse.path] });
     const path = this.workbenchPath(name, cmd.path ?? null, cmd.location, common, worktrees);
     if (existsSync(path)) throw new CommandRefused(`path_exists:${path}`);
     const existing = await branchExists(cp.root, name);
@@ -5704,18 +5719,7 @@ export class ReviewEngine {
       from = (await cp.git(["rev-parse", "--verify", `${tempRef}^{commit}`])).text.trim();
       noTrack = true;
     } else if (from) {
-      const remoteRef = splitRemoteRef(from, await remoteNames(cp.root));
-      if (remoteRef) {
-        // The branch part goes into a refspec: a plain branch name only (no `:`, `*`, `^`, leading `-`, …).
-        if (!(await isValidBranchName(cp.root, remoteRef.branch))) throw new CommandRefused(`invalid_branch_name:${from}`);
-        noTrack = true;
-        if (cmd.fetch ?? ws?.fetchBase ?? true) {
-          progress("fetch");
-          const r = await fetchRef(cp.root, remoteRef.remote, `+refs/heads/${remoteRef.branch}:refs/remotes/${remoteRef.remote}/${remoteRef.branch}`);
-          progress("fetch", { logTail: r.logTail, exitCode: r.exitCode });
-          if (!r.ok && !(await refExists(cp.root, `refs/remotes/${from}`))) throw new CommandRefused(`fetch_failed:${firstLogLine(r.logTail)}`, { code: "fetch_failed" });
-        }
-      }
+      noTrack = await this.fetchRemoteBase(cp, from, cmd.fetch ?? ws?.fetchBase ?? true, progress);
     }
     progress("create");
     try {
@@ -5731,6 +5735,27 @@ export class ReviewEngine {
     progress("done", setupExit !== undefined ? { exitCode: setupExit } : {});
     await this.refreshBranches();
     await this.refreshWorkbenches(false);
+    // §75.3: an existing branch was checked out (no new one).
+    return existing && cmd.id ? { type: "result", id: cmd.id, ok: true, existingBranch: true } : undefined;
+  }
+
+  /**
+   * §36.12 / §75.3: a remote-tracking `from` (`origin/develop`) is fetched first when `fetch`; a failed fetch goes on from
+   * the local ref if there is one, else it is refused `fetch_failed`. True when `from` is remote-tracking (a new branch
+   * from it gets no upstream in a workbench).
+   */
+  private async fetchRemoteBase(cp: GitCheckpoint, from: string, fetch: boolean, progress?: (step: WorkbenchStep, extra?: { logTail?: string; exitCode?: number | null }) => void): Promise<boolean> {
+    const remoteRef = splitRemoteRef(from, await remoteNames(cp.root));
+    if (!remoteRef) return false;
+    // The branch part goes into a refspec: a plain branch name only (no `:`, `*`, `^`, leading `-`, …).
+    if (!(await isValidBranchName(cp.root, remoteRef.branch))) throw new CommandRefused(`invalid_branch_name:${from}`);
+    if (fetch) {
+      progress?.("fetch");
+      const r = await fetchRef(cp.root, remoteRef.remote, `+refs/heads/${remoteRef.branch}:refs/remotes/${remoteRef.remote}/${remoteRef.branch}`);
+      progress?.("fetch", { logTail: r.logTail, exitCode: r.exitCode });
+      if (!r.ok && !(await refExists(cp.root, `refs/remotes/${from}`))) throw new CommandRefused(`fetch_failed:${firstLogLine(r.logTail)}`, { code: "fetch_failed" });
+    }
+    return true;
   }
 
   /**
@@ -5749,7 +5774,11 @@ export class ReviewEngine {
     }
   }
 
-  private async workbenchRemove(path: string, force: boolean): Promise<void> {
+  /**
+   * `workbench_remove`; §75.3 `deleteBranch`: then `git branch -d` (`-D` with `force`) of its branch — a refused delete
+   * keeps the branch and does not fail the remove (`branchKept: <git's line>` in the reply).
+   */
+  private async workbenchRemove(path: string, force: boolean, deleteBranch: boolean, id: string | undefined): Promise<WorkbenchRemoveResultEvent | undefined> {
     const cp = this.requireProject();
     const [common, worktrees] = await Promise.all([commonDir(cp.root), listWorktrees(cp.root)]);
     const wanted = canonicalPath(path);
@@ -5770,10 +5799,53 @@ export class ReviewEngine {
       this.fail(`Failed to remove workbench ${wt.path}: ${errorMessage(e)}`, false, "git", { code: "workbench_failed" });
       throw new CommandRefused(errorMessage(e), { code: "workbench_failed" });
     }
+    let branchKept: string | null = null;
+    if (deleteBranch && wt.branch) {
+      const out = await cp.git(["branch", force ? "-D" : "-d", "--", wt.branch], { allowFailure: true }).catch((e: unknown) => ({ status: 1, stderr: errorMessage(e), text: "" }));
+      if (out.status !== 0) {
+        branchKept = gitErrorLine(out);
+        this.log("info", `workbench_remove: kept branch ${wt.branch}: ${branchKept}`);
+      }
+    }
     // Its admin dir went with it: drop its refs/reviewgate/wt-<name>/ pins (review + history).
     await this.pruneWorktreeNamespaces(cp);
     await this.refreshBranches();
     await this.refreshWorkbenches(false);
+    return branchKept !== null && id ? { type: "result", id, ok: true, branchKept } : undefined;
+  }
+
+  /**
+   * §75.3 `workbench_done_scan`: `git fetch --prune --no-tags <remote>` first (`fetch`; a failure goes on with what is local),
+   * then the done workbenches (`git/workbenchDone.ts`) — PRs through gh on the remote's host and repository when gh is there.
+   * The remote is `origin`, else the only one.
+   */
+  private async workbenchDoneScan(fetch: boolean): Promise<WorkbenchDoneEvent> {
+    const cp = this.requireProject();
+    const [common, worktrees, remotes] = await Promise.all([commonDir(cp.root), listWorktrees(cp.root), remoteNames(cp.root)]);
+    const remote = remotes.includes("origin") ? "origin" : remotes.length === 1 ? remotes[0]! : null;
+    if (fetch && remote) {
+      const run = await fetchRemotes(cp.root, { remote, prune: true, quiet: true, noTags: true });
+      if (run.ok) await this.refreshBranches();
+      else this.log("info", `workbench_done_scan: fetch ${remote} failed (${run.line}); going on with what is local`);
+    }
+    let prMerged: MergedPR | null = null;
+    if (remote) {
+      const url = await runGit(cp.root, ["remote", "get-url", "--", remote], { allowFailure: true, timeoutMs: 5000 }).catch(() => null);
+      const repo = url && url.status === 0 ? parseRemoteURL(url.text.trim()) : null;
+      const gh = repo ? await this.resolveGH().catch(() => null) : null;
+      if (repo && gh) prMerged = (branch) => mergedPR(gh, repo, branch);
+    }
+    const items = await doneWorkbenches(cp, {
+      worktrees,
+      remote,
+      prMerged,
+      locked: async (wt) => {
+        const dir = await linkedGitDir(wt, common, false);
+        const lock = dir ? await readLock(dir) : null;
+        return lock !== null && isPidAlive(lock.pid);
+      },
+    });
+    return { type: "workbench_done", items };
   }
 
   // MARK: wave3 engine-flow — §36.12 / §36.14 workbench setup
@@ -5881,6 +5953,62 @@ export class ReviewEngine {
       if (msg === "not_found") throw new CommandRefused("not_found", { code: "not_found" });
       throw new CommandRefused(msg.startsWith("task_fetch_failed:") ? msg : `task_fetch_failed:${firstLineOf(msg)}`, { code: "task_fetch_failed" });
     }
+  }
+
+  // ------------------------------------------------------------------ §75.2 task_read
+
+  /**
+   * `task_read`: a fresh read-only query in the project's cwd (no fork of the chat, no session file) reads the task at
+   * `ref` with the MCP server `server`'s tools only and answers one JSON object; side lane and limit, stopped after
+   * `taskReadTimeoutMs`. A server this project does not have (or has turned off) is refused before anything starts.
+   */
+  private async taskRead(rawRef: unknown, rawServer: unknown, rawFields: unknown): Promise<TaskReadEvent> {
+    if (!this.project) throw new CommandRefused("no_project");
+    const req = taskReadRequest(rawRef, rawServer, rawFields);
+    if (!req) throw new CommandRefused("bad_task_read");
+    const fail = (why: string) => new CommandRefused(`task_read_failed:${why}`, { code: "task_read_failed" });
+    const prefix = mcpToolName(req.server, "");
+    if (!(await this.hasMcpServer(prefix))) throw fail(`mcp_server_missing:${req.server}`);
+    const run = await this.side.startDetached({
+      key: `task_read:${randomUUID()}`,
+      prompt: taskReadPrompt(req, prefix),
+      fresh: true,
+      withMcp: true,
+      options: { persistSession: false, allowWeb: false, system: TASK_READ_SYSTEM, onlyTools: [prefix] },
+    });
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<"timeout">((r) => (timer = setTimeout(() => r("timeout"), this.taskReadTimeoutMs)));
+    const result = await Promise.race([run.done, timeout]);
+    clearTimeout(timer);
+    if (result === "timeout") {
+      await run.cancel();
+      throw fail("timeout");
+    }
+    if (result.stopReason === "interrupted") throw fail("cancelled");
+    if (result.error) throw fail(firstLineOf(result.error));
+    const answer = parseTaskRead(result.text, req.fields.map((f) => f.name));
+    if (!answer) throw fail("no JSON in the answer");
+    return { type: "task_read", ...answer };
+  }
+
+  /**
+   * §75.2: whether this project has an MCP server whose tools start with `prefix` (`mcp__<cleaned name>__`) and that is not
+   * turned off: the running session's list (or the last one cached), ReviewGate's session-scope and inherited servers, and
+   * the CLI's own config (user and local scope of `.claude.json`, the `.mcp.json` files along the project's folders).
+   */
+  private async hasMcpServer(prefix: string): Promise<boolean> {
+    const caps = this.sessionState.capabilities ?? this.cachedCapabilities;
+    const names = new Set<string>([
+      ...this.mcpLast.map((s) => s.name),
+      ...(this.ext?.mcpServers ?? []).map((s) => s.name),
+      ...(caps?.mcpServers ?? []).map((s) => s.name),
+      ...this.mcpSessionServers.keys(),
+      ...this.mcpInherited.keys(),
+    ]);
+    const cwd = this.project?.path;
+    if (cwd) for (const n of await knownMcpNames({ cwd, claudeJson: claudeJsonPath(this.childEnv()) }).catch(() => new Set<string>())) names.add(n);
+    const off = mcpOffNames(this.mcpToggles);
+    return [...names].some((n) => !off.has(n) && mcpToolName(n, "") === prefix);
   }
 
   // ------------------------------------------------------------------ §69 start without a folder
@@ -10805,6 +10933,7 @@ function laneOf(cmd: EngineCommand): Lane {
     case "commit_draft": // MARK: wave3 engine-flow — §36.11 / §36.13: read-only forks, never behind the main lane
     case "commit_split_draft": // §53
     case "prereview_start":
+    case "task_read": // §75.2: a read-only query, counted with the side ones
       return "side";
     case "prereview_cancel": // MARK: wave3 engine-flow — never stuck behind a start
     case "prereview_dismiss":
@@ -10857,6 +10986,7 @@ function laneOf(cmd: EngineCommand): Lane {
     // MARK: wave3 engine-flow — §36.12: a create (fetch, copy, a setup of up to 10 minutes) never holds up the main lane;
     // the preview is a read for the sheet.
     case "workbench_create":
+    case "workbench_done_scan": // §75.3: a fetch and gh calls, never behind (or holding up) the main lane
       return "workbench";
     // §50.3: a take-back can wait for the CLI's next frame on that message — never behind (or holding up) the turn's lane.
     case "steer_take_back":
@@ -10992,6 +11122,7 @@ function scopeOf(type: EngineCommand["type"]): ErrorScope {
     case "commit_draft": // MARK: wave3 engine-flow
     case "commit_split_draft": // §53
     case "pr_ai_draft": // §51
+    case "task_read": // §75.2
     case "btw_ask": // §56.1
     case "prereview_start":
     case "prereview_cancel":
@@ -11023,6 +11154,7 @@ function scopeOf(type: EngineCommand["type"]): ErrorScope {
     case "workbench_create":
     case "workbench_remove":
     case "workbench_prune":
+    case "workbench_done_scan": // §75.3
     case "commit":
     case "commit_hunks": // §53
     case "commit_series":

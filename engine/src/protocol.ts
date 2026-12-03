@@ -739,7 +739,8 @@ export type EngineCommand =
   | Cmd<"tool_output", { toolUseId: string }>
   | Cmd<"branches">
   | Cmd<"switch_branch", { name: string }>
-  | Cmd<"create_branch", { name: string; from?: string }>
+  /** §75.3 `fetch`: a remote-tracking `from` (`origin/develop`) is fetched first, as `workbench_create` does (`fetch_failed` when it fails and there is no local ref). */
+  | Cmd<"create_branch", { name: string; from?: string; fetch?: boolean }>
   | Cmd<"pr_list">
   | Cmd<"pr_open", { summaryId: string }>
   | Cmd<"pr_close">
@@ -816,8 +817,11 @@ export type EngineCommand =
   /** §36.12: `from` may be a remote branch (`origin/develop`), fetched first unless `fetch: false`; `setup` (default true) copies files and runs the setup command; §36.14 `fromPr`. */
   /** §49: `task` — the new workbench's window starts a fresh chat with this message (in `mode`), apart from this chat. */
   | Cmd<"workbench_create", { branch: string; from?: string; path?: string; fetch?: boolean; setup?: boolean; location?: WorkbenchLocation; fromPr?: WorkbenchFromPr; task?: WorkbenchTask }>
-  | Cmd<"workbench_remove", { path: string; force?: boolean }>
+  /** §75.3 `deleteBranch`: then `git branch -d` (`-D` with `force`); a refused delete keeps the branch (`branchKept` in the reply). */
+  | Cmd<"workbench_remove", { path: string; force?: boolean; deleteBranch?: boolean }>
   | Cmd<"workbench_prune">
+  /** §75.3: the workbenches whose work is finished (`fetch`, default true: `git fetch --prune` of the remote first); replies `workbench_done`. */
+  | Cmd<"workbench_done_scan", { fetch?: boolean }>
   | Cmd<"pr_create", { base: string; title?: string; body?: string; draft?: boolean } & PRCreateMeta>
   /** §68.5 `extraPaths`: changed files outside the review (`commit_others`) committed along; never marked accepted. */
   | Cmd<"commit", { message: string; paths?: string[]; extraPaths?: string[]; push?: boolean }>
@@ -1000,6 +1004,8 @@ export type EngineCommand =
   // MARK: task-start — §63
   /** One GitHub issue for "Start from a task" (`gh issue view`): `123`, `#123`, `owner/repo#123` or an issue URL. Replies `task_fetched`. */
   | Cmd<"task_fetch", { ref: string }>
+  /** §75.2: a task read by Claude with one MCP server's tools (a fresh read-only query); replies `task_read`. */
+  | Cmd<"task_read", { ref: string; server: string; fields: { name: string; hint?: string }[] }>
   // §69 start without a folder
   /** The folder name a new project would get from `text` (the first prompt, or a typed name) under `parent` (default `~/ReviewGate`); replies `project_name`. */
   | Cmd<"project_name", { text: string; parent?: string }>
@@ -1623,6 +1629,8 @@ export type BranchesState = {
   createBlocker: BranchSwitchBlocker | null;
   /** §61: the branch PRs usually go to (`origin/HEAD`'s, else main / master); a PR from it is refused `pr_same_branch`. */
   defaultBranch: string | null;
+  /** §75.3: the remote's default branch as a remote-tracking name (`origin/main`: `origin/HEAD`'s target, else origin/main / origin/master); absent when none. */
+  remoteDefault?: string;
   /** §36.12: remote-tracking branches (`origin/develop`) as bases for `workbench_create`; never in `list` (no switching to them). */
   remotes?: RemoteBranchInfo[];
   /** MARK: git-sync — §68: fetch / pull of the current branch; absent from an older engine. */
@@ -2255,6 +2263,10 @@ export type ErrorRowDetails = Pick<ErrorDetails, "toolName" | "path" | "branch" 
 export type RejectSkip = { path: string; code: "not_captured" };
 /** §35.2: the reply of a `reject_all` (with an `id`) that left uncaptured files pending: `skipped` lists them. */
 export type RejectAllResultEvent = Extract<ResultEvent, { ok: true }> & { skipped?: RejectSkip[] };
+/** §75.3: `workbench_create`'s reply — `existingBranch` when the branch existed (without a worktree) and was checked out. */
+export type WorkbenchCreateResultEvent = Extract<ResultEvent, { ok: true }> & { existingBranch?: true };
+/** §75.3: `workbench_remove {deleteBranch}`'s reply — `branchKept` (git's line) when the branch could not be deleted (the worktree is gone). */
+export type WorkbenchRemoveResultEvent = Extract<ResultEvent, { ok: true }> & { branchKept?: string };
 /** §35.11: `rewound` of a file rewind that left files nothing of Claude's changed in those turns (`external`) as they are. */
 export type RewoundKeptEvent = RewoundEvent & { keptFiles?: string[] };
 /** §21: a thread snapshot (after every change; also the reply to `side_ask`). */
@@ -2583,6 +2595,7 @@ export type EngineEvent =
   | CommittedSeriesEvent
   | CommitSplitDraftEvent
   | WorkbenchPreviewEvent
+  | WorkbenchDoneEvent // §75.3
   | WorkbenchProgressEvent
   | PreReviewEvent
   | TranscriptPageEvent // MARK: wave4 w4-history (§38.3)
@@ -2604,6 +2617,7 @@ export type EngineEvent =
   | ReferencesEvent
   | DocumentSymbolsEvent | WorkspaceSymbolsEvent | SymbolPreviewEvent | NavIndexEvent // MARK: ide-nav (§65)
   | TaskFetchedEvent // MARK: task-start (§63)
+  | TaskReadEvent // §75.2
   | ProjectNameEvent | ProjectCreatedEvent | ProjectMatchesEvent // §69
   | ProjectClonePreviewEvent | ProjectCloneProgressEvent | ProjectClonedEvent // §74
   | FetchedEvent | PulledEvent | CommitOthersEvent; // MARK: git-sync (§68)
@@ -2641,6 +2655,9 @@ export type ReplyFor<C extends EngineCommand> =
   : C extends { type: "task_background" } ? TaskBackgroundEvent
   : C extends { type: "task_output" } ? TaskOutputEvent
   : C extends { type: "workbench_preview" } ? WorkbenchPreviewEvent
+  : C extends { type: "workbench_create" } ? WorkbenchCreateResultEvent // §75.3
+  : C extends { type: "workbench_remove" } ? WorkbenchRemoveResultEvent
+  : C extends { type: "workbench_done_scan" } ? WorkbenchDoneEvent
   : C extends { type: "prereview_start" } ? PreReviewEvent
   : C extends { type: "transcript_page" } ? TranscriptPageEvent // MARK: wave4 w4-history (§38.3)
   : C extends { type: "transcript_search" } ? TranscriptSearchEvent
@@ -2661,6 +2678,7 @@ export type ReplyFor<C extends EngineCommand> =
   : C extends { type: "definition_preview" } ? SymbolPreviewEvent
   : C extends { type: "nav_index_build" } ? NavIndexEvent
   : C extends { type: "task_fetch" } ? TaskFetchedEvent // MARK: task-start (§63)
+  : C extends { type: "task_read" } ? TaskReadEvent // §75.2
   : C extends { type: "project_name" } ? ProjectNameEvent // §69
   : C extends { type: "project_create" } ? ProjectCreatedEvent
   : C extends { type: "project_match" } ? ProjectMatchesEvent
@@ -2684,7 +2702,7 @@ export type ReplyFor<C extends EngineCommand> =
 export type ReplyEvent = ReadyEvent | ResultEvent | FileDiffEvent | FullFileContentEvent | PRCreatedEvent | CommittedEvent | ToolOutputEvent | ReviewHistoryEvent | HistoryDiffEvent
   | SideThreadEvent | SideThreadsEvent | SidePromoteDraftEvent | McpStatusEvent | FilesEvent | AttachmentEvent | RewoundEvent | PermissionRulesEvent
   | LiveChangesEvent
-  | AgentReportEvent | CliVersionsEvent | CliSessionsEvent | CommitDraftEvent | PRAiDraftEvent | WorkbenchPreviewEvent | PreReviewEvent
+  | AgentReportEvent | CliVersionsEvent | CliSessionsEvent | CommitDraftEvent | PRAiDraftEvent | WorkbenchPreviewEvent | WorkbenchDoneEvent | PreReviewEvent
   | CommitHunksEvent | CommittedSeriesEvent | CommitSplitDraftEvent // §53
   | TaskBackgroundEvent | TaskOutputEvent
   | TranscriptPageEvent | TranscriptSearchEvent // MARK: wave4 w4-history (§38.3)
@@ -2699,6 +2717,7 @@ export type ReplyEvent = ReadyEvent | ResultEvent | FileDiffEvent | FullFileCont
   | DefinitionsEvent | ReferencesEvent // MARK: code-nav (§62)
   | DocumentSymbolsEvent | WorkspaceSymbolsEvent | SymbolPreviewEvent | NavIndexEvent // MARK: ide-nav (§65)
   | TaskFetchedEvent // MARK: task-start (§63)
+  | TaskReadEvent // §75.2
   | ProjectNameEvent | ProjectCreatedEvent | ProjectMatchesEvent // §69
   | ProjectClonePreviewEvent | ProjectClonedEvent // §74
   | FetchedEvent | PulledEvent | CommitOthersEvent // MARK: git-sync (§68)
@@ -2919,6 +2938,15 @@ export type WorkbenchCopyItem = { path: string; bytes: number };
 /** §36.12: reply to `workbench_preview`. `copy`: at most 500 entries (`truncated`); `totalBytes` counts every file. */
 /** `count`: every file the create would copy (`copy` lists at most 500 of them; `totalBytes` counts all). */
 export type WorkbenchPreviewEvent = { type: "workbench_preview"; id?: string; path: string; copy: WorkbenchCopyItem[]; totalBytes: number; count?: number; truncated?: true };
+
+/**
+ * §75.3: a workbench whose work is finished — its PR merged (`pr`), its branch merged into the remote's default branch, or
+ * its upstream deleted. `dirty` (uncommitted changes), `unpushed` (commits on no remote branch) and `locked` (a live
+ * ReviewGate session holds it) are the warnings.
+ */
+export type WorkbenchDone = { path: string; branch: string; reason: "pr_merged" | "merged" | "gone"; pr?: number; dirty: boolean; unpushed: number; locked: boolean };
+/** §75.3: reply to `workbench_done_scan`, the done workbenches in `git worktree list` order. */
+export type WorkbenchDoneEvent = { type: "workbench_done"; id?: string; items: WorkbenchDone[] };
 
 /** §36.12: the steps of `workbench_create`. */
 export type WorkbenchStep = "fetch" | "create" | "copy" | "setup" | "done";
@@ -3740,3 +3768,9 @@ export type ProjectCloneProgressEvent = { type: "project_clone_progress"; path: 
 /** §74: the folder cloned and opened. */
 export type ProjectClonedEvent = { type: "project_cloned"; id?: string; path: string };
 export type TaskFetchedEvent = { type: "task_fetched"; id?: string; task: { id: string; number: number; title: string; body: string; url: string; labels: string[] } };
+/**
+ * §75.2: reply to `task_read` — `title` (≤ 300), each asked field (≤ 200; "" when not found), `summary` (≤ 4 000). Refused
+ * `no_project`, `bad_task_read`, `side_limit`, `cli_not_found` / `cli_not_executable`, `task_read_failed:<why>` (`timeout`,
+ * `cancelled`, `no JSON in the answer`, `mcp_server_missing:<name>`, the query's error).
+ */
+export type TaskReadEvent = { type: "task_read"; id?: string; title: string; fields: Record<string, string>; summary: string };

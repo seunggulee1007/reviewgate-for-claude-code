@@ -12687,6 +12687,25 @@ task_read { ref: string; server: string; fields: { name: string; hint?: string }
 - `read: "github"` keeps using `task_fetch` (§63.1) — no Claude.
 - Tests with the fake CLI only (never the real `claude`).
 
+*Engine notes (`side/taskRead.ts`, `side/threads.ts` `startDetached {fresh, withMcp}`, `side/sideQuery.ts` `onlyTools`):*
+the query is a side query without `forkFrom` / `resume` (a new session id, `persistSession: false`, no web, user /
+plugin hooks off as every side query), with the MCP servers a side question has (§21: the CLI's own config, the
+session-scope and inherited ones; the ones turned off stay off). "Only `mcp__<server>__*`" is the side query's
+PreToolUse hook and `canUseTool` (no permission card ever): a tool whose name starts with `mcp__<server>__` (cleaned
+with the CLI's own rule, `mcpToolName`) runs unless it is known to write — the server marks it `destructive` /
+`readOnly: false`, or, unmarked, its name has a write verb (`update`, `create`, `comment`, …) — and `ToolSearch` runs (it
+only loads deferred tool schemas, without it a deferred MCP tool cannot be called); everything else is denied with one
+reason. `bad_task_read`: `ref` or `server` not a non-blank string, `fields` not an array, a field without a non-blank
+`name` or with a non-string `hint` (names are trimmed and kept once, a hint becomes one line). Before the query starts,
+the server must be one of this project's MCP servers and not turned off in ReviewGate — the running session's list (or
+the last cached), the session-scope and inherited servers, `.claude.json` user and local scope and the `.mcp.json`
+files up the project's folders, compared by the cleaned name — else `task_read_failed:mcp_server_missing:<name>`.
+The prompt names the task, the server and its tool prefix, the JSON shape and one line per field with its hint; the
+system text says to change nothing and answer only the JSON. Parse: one code fence (```` ``` ````) is stripped, then the
+first `{` whose balanced object `JSON.parse`s; values are trimmed and cut at their limits; a field the answer does not
+give as a string is `""`. Other refusals: `task_read_failed:cancelled` (stopped by a chat switch / `close_project`),
+`task_read_failed:<the query's first error line>`, `task_read_failed:no JSON in the answer`. Lane `side`.
+
 ### 75.3 Engine: fresh base, existing task workbench, done workbenches
 
 1. **Fresh base for a branch in this window.** `create_branch {name, from?, fetch?}`: with `fetch` and a remote-tracking
@@ -12719,6 +12738,38 @@ task_read { ref: string; server: string; fields: { name: string; hint?: string }
    `git branch -d <branch>` (`-D` with `force`); a branch delete failure does not fail the remove (`branchKept:
    "<why>"` in the reply data). Still refuses `cannot_remove_main`, `cannot_remove_current`; also refuse `locked`
    (a live session holds it) unless `force`.
+
+*Engine notes (`git/branches.ts`, `engine.ts`):* `remoteDefault` is `git symbolic-ref --quiet --short
+refs/remotes/origin/HEAD` when it names `origin/<x>`, else the first of `refs/remotes/origin/main`,
+`refs/remotes/origin/master` that `git rev-parse --verify --quiet` finds; it is refreshed with `branches` / `refresh`
+and absent when none is known. `create_branch {fetch: true}` with a `from` that starts with a `git remote` name runs
+the same fetch as `workbench_create` (`git fetch --no-tags -- <remote> +refs/heads/<b>:refs/remotes/<remote>/<b>`,
+`GIT_TERMINAL_PROMPT=0`, 2 minutes) after the switch guard and before `git switch -c <name> <from>`; `from`'s branch part
+must be a valid branch name (`invalid_branch_name:<from>`). Without `fetch` nothing is fetched (as before); the new
+branch is created as before (git's own tracking rules — no `--no-track` here). `branch_in_use:<path>` carries the path
+in the refusal's `paths: [<path>]` too (the code is `branch_in_use`). A branch that exists without a worktree is
+`git worktree add -- <path> <branch>` (its `from` / `fetch` are ignored, as before); the reply is then `result {ok: true,
+existingBranch: true}` (plain `result {ok: true}` otherwise). `workbench_remove {deleteBranch: true}` runs, after `git
+worktree remove [--force] -- <path>`, `git branch -d -- <branch>` (`-D` with `force`) in this worktree (git's own merged
+check: the branch's upstream, else this worktree's HEAD); a failure is `result {ok: true, branchKept: "<git's error
+line>"}` (a squash-merged PR's branch is "not fully merged" to git and is kept unless `force`). The refusals are the
+existing ones: `cannot_remove_main`, `cannot_remove_current`, and without `force` `worktree_locked:<pid>` (a live
+ReviewGate session holds it — this is the "`locked`" refusal above) and `worktree_dirty`.
+
+*Engine notes, `workbench_done_scan` (`git/workbenchDone.ts`):* the remote is `origin`, else the only remote (none: no
+fetch, no PRs, no `merged`). The fetch is `git fetch --prune --no-tags -- <remote>` (`GIT_TERMINAL_PROMPT=0`,
+`GCM_INTERACTIVE=never`, 2 minutes; a success refreshes `branches`). `<remote>/<default>` is `remoteDefault`'s rule for
+that remote. Skipped: the main worktree, bare, detached and prunable entries, and a worktree on the default branch
+itself; then the first 100. One `git for-each-ref --format=%(refname)%00%(upstream)%00%(upstream:track) refs/heads`
+gives each branch's upstream and `[gone]`; `git for-each-ref --format=%(refname) refs/remotes/<remote>` the remote's
+branches now. "Pushed once" = an upstream of the branch's own name (`refs/remotes/<r>/<branch>` — a branch that tracks
+the `origin/develop` it was created from was not pushed) or `<remote>/<branch>` exists now. PRs: `gh pr list --repo
+HOST/OWNER/REPO --head <branch> --state merged --json number --limit 1` (the remote's URL as `pr_create` parses it; no
+call when it does not parse or gh is missing), 4 at a time, 15 s each; after the first gh failure (exit ≠ 0, a timeout)
+no more are asked. `merged` = `git merge-base --is-ancestor refs/heads/<branch> refs/remotes/<remote>/<default>`;
+`gone` = a configured upstream that is `[gone]`. `dirty` = `git --no-optional-locks status --porcelain` non-empty (no
+answer within 2 s counts as dirty), `unpushed` = `git rev-list --count refs/heads/<branch> --not --remotes`, `locked` =
+the worktree's `reviewgate.lock` names a live pid. Items are in `git worktree list` order; lane `workbench`.
 
 ### 75.4 Clients: the one-step sheet ("업무로 시작")
 
