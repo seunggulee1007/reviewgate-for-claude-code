@@ -1004,6 +1004,8 @@ export type EngineCommand =
   // MARK: task-start — §63
   /** One GitHub issue for "Start from a task" (`gh issue view`): `123`, `#123`, `owner/repo#123` or an issue URL. Replies `task_fetched`. */
   | Cmd<"task_fetch", { ref: string }>
+  /** §75.2: a task read by Claude with one MCP server's tools (a fresh read-only query); replies `task_read`. */
+  | Cmd<"task_read", { ref: string; server: string; fields: { name: string; hint?: string }[] }>
   // §69 start without a folder
   /** The folder name a new project would get from `text` (the first prompt, or a typed name) under `parent` (default `~/ReviewGate`); replies `project_name`. */
   | Cmd<"project_name", { text: string; parent?: string }>
@@ -2615,6 +2617,7 @@ export type EngineEvent =
   | ReferencesEvent
   | DocumentSymbolsEvent | WorkspaceSymbolsEvent | SymbolPreviewEvent | NavIndexEvent // MARK: ide-nav (§65)
   | TaskFetchedEvent // MARK: task-start (§63)
+  | TaskReadEvent // §75.2
   | ProjectNameEvent | ProjectCreatedEvent | ProjectMatchesEvent // §69
   | ProjectClonePreviewEvent | ProjectCloneProgressEvent | ProjectClonedEvent // §74
   | FetchedEvent | PulledEvent | CommitOthersEvent; // MARK: git-sync (§68)
@@ -2675,6 +2678,7 @@ export type ReplyFor<C extends EngineCommand> =
   : C extends { type: "definition_preview" } ? SymbolPreviewEvent
   : C extends { type: "nav_index_build" } ? NavIndexEvent
   : C extends { type: "task_fetch" } ? TaskFetchedEvent // MARK: task-start (§63)
+  : C extends { type: "task_read" } ? TaskReadEvent // §75.2
   : C extends { type: "project_name" } ? ProjectNameEvent // §69
   : C extends { type: "project_create" } ? ProjectCreatedEvent
   : C extends { type: "project_match" } ? ProjectMatchesEvent
@@ -2713,6 +2717,7 @@ export type ReplyEvent = ReadyEvent | ResultEvent | FileDiffEvent | FullFileCont
   | DefinitionsEvent | ReferencesEvent // MARK: code-nav (§62)
   | DocumentSymbolsEvent | WorkspaceSymbolsEvent | SymbolPreviewEvent | NavIndexEvent // MARK: ide-nav (§65)
   | TaskFetchedEvent // MARK: task-start (§63)
+  | TaskReadEvent // §75.2
   | ProjectNameEvent | ProjectCreatedEvent | ProjectMatchesEvent // §69
   | ProjectClonePreviewEvent | ProjectClonedEvent // §74
   | FetchedEvent | PulledEvent | CommitOthersEvent // MARK: git-sync (§68)
@@ -3763,3 +3768,9 @@ export type ProjectCloneProgressEvent = { type: "project_clone_progress"; path: 
 /** §74: the folder cloned and opened. */
 export type ProjectClonedEvent = { type: "project_cloned"; id?: string; path: string };
 export type TaskFetchedEvent = { type: "task_fetched"; id?: string; task: { id: string; number: number; title: string; body: string; url: string; labels: string[] } };
+/**
+ * §75.2: reply to `task_read` — `title` (≤ 300), each asked field (≤ 200; "" when not found), `summary` (≤ 4 000). Refused
+ * `no_project`, `bad_task_read`, `side_limit`, `cli_not_found` / `cli_not_executable`, `task_read_failed:<why>` (`timeout`,
+ * `cancelled`, `no JSON in the answer`, `mcp_server_missing:<name>`, the query's error).
+ */
+export type TaskReadEvent = { type: "task_read"; id?: string; title: string; fields: Record<string, string>; summary: string };

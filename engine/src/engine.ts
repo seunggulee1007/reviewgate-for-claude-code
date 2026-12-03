@@ -155,7 +155,9 @@ import { autoAllowReason, EDIT_TOOLS_MATCHER } from "./session/hooks.js";
 import { reviewFirstContext, reviewFirstFixable, reviewFirstMode, reviewFirstPromptDecision, reviewFirstWaiting, type ReviewFirstHold } from "./session/reviewFirst.js"; // §64
 import { readOnlyContext, scopeNoticeMessage } from "./session/reviewScope.js";
 import { skillAllowedTools, slashCommandName } from "./session/skillTools.js"; // MARK: r2-skills-side (§33.5, M20)
-import { classifyRules, loadPermissionRules, matchesToolPattern, rememberable, sessionUserRules, userRuleAllows, type LoadedRules, type UserRules } from "./session/permissionRules.js";
+import { classifyRules, loadPermissionRules, matchesToolPattern, mcpToolName, rememberable, sessionUserRules, userRuleAllows, type LoadedRules, type UserRules } from "./session/permissionRules.js";
+import { parseTaskRead, taskReadPrompt, taskReadRequest, TASK_READ_SYSTEM, TASK_READ_TIMEOUT_MS } from "./side/taskRead.js"; // §75.2
+import type { TaskReadEvent } from "./protocol.js";
 import { clearRememberedAllows, forgetRememberedAllows, loadRememberedAllows, readAllowsFile, saveRememberedAllows } from "./session/allowsStore.js";
 import { sendMessageKey } from "./session/peerSend.js"; // MARK: r2-peers (§33.2)
 import type { SessionEvent, ToolFileEntry } from "./session/events.js";
@@ -361,6 +363,8 @@ export type EngineOptions = {
   terminalPromptWaitMs?: number;
   /** §57.10: how many background terminals a window keeps (default `MAX_BACKGROUND_TERMINALS`; test seam). */
   maxBackgroundTerminals?: number;
+  /** §75.2: how long a `task_read` query may run (default `TASK_READ_TIMEOUT_MS`, 120 s; test seam). */
+  taskReadTimeoutMs?: number;
   // MARK: lsp
   /** §73.4: the language server's bundle folder (Windows: `resources/lsp`); default `REVIEWGATE_LSP_DIR`, `lsp/` next to the engine file, the dev workspace. */
   lspDir?: string;
@@ -573,6 +577,7 @@ export class ReviewEngine {
   private hookServer: HookServer | null = null;
   private readonly terminalPromptWaitMs: number;
   private readonly maxBackgroundTerminals: number;
+  private readonly taskReadTimeoutMs: number; // §75.2
   /** §57.15: "Allow and follow" on a bridged EnterWorktree — the chat's next main-agent EnterWorktree before `until` is followed. */
   private terminalFollowArm: { chatId: string; until: number } | null = null;
   /** §57.10: terminal chats of this window whose Claude Code keeps running while another chat is current (by chat id). */
@@ -1005,6 +1010,7 @@ export class ReviewEngine {
     this.autoTurnWaitMs = opts.autoTurnWaitMs ?? AUTO_TURN_WAIT_MS; // MARK: r2-peers (§52.1)
     this.terminalPromptWaitMs = opts.terminalPromptWaitMs ?? TERMINAL_PROMPT_WAIT_MS; // MARK: terminal-chat (§57)
     this.maxBackgroundTerminals = opts.maxBackgroundTerminals ?? MAX_BACKGROUND_TERMINALS; // §57.10
+    this.taskReadTimeoutMs = opts.taskReadTimeoutMs ?? TASK_READ_TIMEOUT_MS; // §75.2
     this.parkIdleMs = opts.parkIdleMs ?? PARK_IDLE_MS;
     // MARK: wave3 engine-session (§36.7, §36.8)
     this.extensionsAutoRetryMs = opts.extensionsAutoRetryMs ?? EXTENSIONS_AUTO_RETRY_MS;
@@ -1920,6 +1926,8 @@ export class ReviewEngine {
       }
       case "task_fetch": // MARK: task-start — §63
         return { type: "task_fetched", task: await this.taskFetch(cmd.ref) };
+      case "task_read": // §75.2 (side lane)
+        return this.taskRead(cmd.ref, cmd.server, cmd.fields);
       case "project_name": { // §69
         const parent = this.projectParent(cmd.parent);
         const name = projectSlug(typeof cmd.text === "string" ? cmd.text : "");
@@ -5945,6 +5953,62 @@ export class ReviewEngine {
       if (msg === "not_found") throw new CommandRefused("not_found", { code: "not_found" });
       throw new CommandRefused(msg.startsWith("task_fetch_failed:") ? msg : `task_fetch_failed:${firstLineOf(msg)}`, { code: "task_fetch_failed" });
     }
+  }
+
+  // ------------------------------------------------------------------ §75.2 task_read
+
+  /**
+   * `task_read`: a fresh read-only query in the project's cwd (no fork of the chat, no session file) reads the task at
+   * `ref` with the MCP server `server`'s tools only and answers one JSON object; side lane and limit, stopped after
+   * `taskReadTimeoutMs`. A server this project does not have (or has turned off) is refused before anything starts.
+   */
+  private async taskRead(rawRef: unknown, rawServer: unknown, rawFields: unknown): Promise<TaskReadEvent> {
+    if (!this.project) throw new CommandRefused("no_project");
+    const req = taskReadRequest(rawRef, rawServer, rawFields);
+    if (!req) throw new CommandRefused("bad_task_read");
+    const fail = (why: string) => new CommandRefused(`task_read_failed:${why}`, { code: "task_read_failed" });
+    const prefix = mcpToolName(req.server, "");
+    if (!(await this.hasMcpServer(prefix))) throw fail(`mcp_server_missing:${req.server}`);
+    const run = await this.side.startDetached({
+      key: `task_read:${randomUUID()}`,
+      prompt: taskReadPrompt(req, prefix),
+      fresh: true,
+      withMcp: true,
+      options: { persistSession: false, allowWeb: false, system: TASK_READ_SYSTEM, onlyTools: [prefix] },
+    });
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<"timeout">((r) => (timer = setTimeout(() => r("timeout"), this.taskReadTimeoutMs)));
+    const result = await Promise.race([run.done, timeout]);
+    clearTimeout(timer);
+    if (result === "timeout") {
+      await run.cancel();
+      throw fail("timeout");
+    }
+    if (result.stopReason === "interrupted") throw fail("cancelled");
+    if (result.error) throw fail(firstLineOf(result.error));
+    const answer = parseTaskRead(result.text, req.fields.map((f) => f.name));
+    if (!answer) throw fail("no JSON in the answer");
+    return { type: "task_read", ...answer };
+  }
+
+  /**
+   * §75.2: whether this project has an MCP server whose tools start with `prefix` (`mcp__<cleaned name>__`) and that is not
+   * turned off: the running session's list (or the last one cached), ReviewGate's session-scope and inherited servers, and
+   * the CLI's own config (user and local scope of `.claude.json`, the `.mcp.json` files along the project's folders).
+   */
+  private async hasMcpServer(prefix: string): Promise<boolean> {
+    const caps = this.sessionState.capabilities ?? this.cachedCapabilities;
+    const names = new Set<string>([
+      ...this.mcpLast.map((s) => s.name),
+      ...(this.ext?.mcpServers ?? []).map((s) => s.name),
+      ...(caps?.mcpServers ?? []).map((s) => s.name),
+      ...this.mcpSessionServers.keys(),
+      ...this.mcpInherited.keys(),
+    ]);
+    const cwd = this.project?.path;
+    if (cwd) for (const n of await knownMcpNames({ cwd, claudeJson: claudeJsonPath(this.childEnv()) }).catch(() => new Set<string>())) names.add(n);
+    const off = mcpOffNames(this.mcpToggles);
+    return [...names].some((n) => !off.has(n) && mcpToolName(n, "") === prefix);
   }
 
   // ------------------------------------------------------------------ §69 start without a folder
@@ -10869,6 +10933,7 @@ function laneOf(cmd: EngineCommand): Lane {
     case "commit_draft": // MARK: wave3 engine-flow — §36.11 / §36.13: read-only forks, never behind the main lane
     case "commit_split_draft": // §53
     case "prereview_start":
+    case "task_read": // §75.2: a read-only query, counted with the side ones
       return "side";
     case "prereview_cancel": // MARK: wave3 engine-flow — never stuck behind a start
     case "prereview_dismiss":
@@ -11057,6 +11122,7 @@ function scopeOf(type: EngineCommand["type"]): ErrorScope {
     case "commit_draft": // MARK: wave3 engine-flow
     case "commit_split_draft": // §53
     case "pr_ai_draft": // §51
+    case "task_read": // §75.2
     case "btw_ask": // §56.1
     case "prereview_start":
     case "prereview_cancel":

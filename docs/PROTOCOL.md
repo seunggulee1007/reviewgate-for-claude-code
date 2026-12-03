@@ -12687,6 +12687,25 @@ task_read { ref: string; server: string; fields: { name: string; hint?: string }
 - `read: "github"` keeps using `task_fetch` (§63.1) — no Claude.
 - Tests with the fake CLI only (never the real `claude`).
 
+*Engine notes (`side/taskRead.ts`, `side/threads.ts` `startDetached {fresh, withMcp}`, `side/sideQuery.ts` `onlyTools`):*
+the query is a side query without `forkFrom` / `resume` (a new session id, `persistSession: false`, no web, user /
+plugin hooks off as every side query), with the MCP servers a side question has (§21: the CLI's own config, the
+session-scope and inherited ones; the ones turned off stay off). "Only `mcp__<server>__*`" is the side query's
+PreToolUse hook and `canUseTool` (no permission card ever): a tool whose name starts with `mcp__<server>__` (cleaned
+with the CLI's own rule, `mcpToolName`) runs unless it is known to write — the server marks it `destructive` /
+`readOnly: false`, or, unmarked, its name has a write verb (`update`, `create`, `comment`, …) — and `ToolSearch` runs (it
+only loads deferred tool schemas, without it a deferred MCP tool cannot be called); everything else is denied with one
+reason. `bad_task_read`: `ref` or `server` not a non-blank string, `fields` not an array, a field without a non-blank
+`name` or with a non-string `hint` (names are trimmed and kept once, a hint becomes one line). Before the query starts,
+the server must be one of this project's MCP servers and not turned off in ReviewGate — the running session's list (or
+the last cached), the session-scope and inherited servers, `.claude.json` user and local scope and the `.mcp.json`
+files up the project's folders, compared by the cleaned name — else `task_read_failed:mcp_server_missing:<name>`.
+The prompt names the task, the server and its tool prefix, the JSON shape and one line per field with its hint; the
+system text says to change nothing and answer only the JSON. Parse: one code fence (```` ``` ````) is stripped, then the
+first `{` whose balanced object `JSON.parse`s; values are trimmed and cut at their limits; a field the answer does not
+give as a string is `""`. Other refusals: `task_read_failed:cancelled` (stopped by a chat switch / `close_project`),
+`task_read_failed:<the query's first error line>`, `task_read_failed:no JSON in the answer`. Lane `side`.
+
 ### 75.3 Engine: fresh base, existing task workbench, done workbenches
 
 1. **Fresh base for a branch in this window.** `create_branch {name, from?, fetch?}`: with `fetch` and a remote-tracking
