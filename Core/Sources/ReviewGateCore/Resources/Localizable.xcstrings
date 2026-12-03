@@ -4945,6 +4945,22 @@
         }
       }
     },
+    "Cloning the repository…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloning the repository…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장소 받는 중…"
+          }
+        }
+      }
+    },
     "Could not create the workbench": {
       "localizations": {
         "en": {

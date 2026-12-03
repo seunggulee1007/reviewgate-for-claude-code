@@ -12890,9 +12890,14 @@ Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `fea
   remotes:)` (`<remote>/<base>` fetched when that remote branch is listed or the list is unknown, the base as a local
   branch otherwise; no base: `remoteDefault` fetched, else the current branch) and `baseProject` (rule → `project_match`'s
   guess → the window's → the most recent). An `mcp` read asks for every variable of the branch, folder and prompt that no
-  capture gives, with its `fieldHints`. `TaskRun` holds the steps (`read` only when something is read, `fetch` only with a
-  remote base, `setup` only for a workbench of a project with a setup command) and where it stops (`missing`,
-  `readFailed`, `exists`, `failed`, `cancelled(created:)`); `apply(WorkbenchStep)` follows `workbench_progress`.
+  capture gives, with its `fieldHints`. `TaskRun` holds the steps (`clone` first only when the base is a repository to
+  clone, `read` only when something is read, `fetch` only with a remote base, `setup` only for a workbench of a project
+  with a setup command) and where it stops (`missing`, `readFailed`, `cloneFailed`, `exists`, `failed`,
+  `cancelled(created:)`); `apply(WorkbenchStep)` follows `workbench_progress`, `apply(ProjectCloneProgress?)` the clone's
+  progress while its step runs (`detail(.clone)`: "Receiving objects… 43%" beside the step). `AppState.cloneForTask(url:
+  paths:)` is the clone step: `project_clone_preview` (its folder, a taken name -2; a recent project that has the
+  repository after all → `.existing`, nothing cloned), then `project_clone` with no name or branch → `.cloned(path)`,
+  `.cancelled` or `.failed(<the refusal in the user's words>)`.
   `AppState.readTask` (`unknown_command` → `.unsupported`: the values are asked inline), `createTaskWorkbench` (`task:
   {draft: true}` always; `branch_in_use` → `.exists(path)`; `existingBranch`), `createTaskBranch`, `startTaskChat`.
   The built-in template gained a `{summary}` line (empty lines drop out as before); `TaskPrompt.render(…, extra:)` fills a
