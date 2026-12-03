@@ -66,13 +66,29 @@ export function isReadMcpTool(name: string, hints?: McpToolHints): boolean {
   const h = hints?.get(name);
   if (h?.destructive === true) return false;
   if (h?.readOnly !== undefined) return h.readOnly;
+  const words = mcpToolWords(name);
+  if (words.some((w) => WRITE_WORDS.has(w))) return false;
+  return words.some((w) => READ_WORDS.has(w));
+}
+
+/**
+ * §75.2: whether an MCP tool is known to write — the server marks it `destructive` / not `readOnly`, or (unmarked) its name
+ * has a write verb. A tool that says neither (`mcp__tracker__task`) is not known to write.
+ */
+export function isWriteMcpTool(name: string, hints?: McpToolHints): boolean {
+  const h = hints?.get(name);
+  if (h?.destructive === true || h?.readOnly === false) return true;
+  if (h?.readOnly === true) return false;
+  return mcpToolWords(name).some((w) => WRITE_WORDS.has(w));
+}
+
+/** The lower-case words of an MCP tool's own name (`mcp__srv__getTask` → get, task). */
+function mcpToolWords(name: string): string[] {
   const tool = name.split("__").slice(2).join("__") || name;
-  const words = tool
+  return tool
     .split(/[^A-Za-z0-9]+|(?<=[a-z0-9])(?=[A-Z])/)
     .map((w) => w.toLowerCase())
     .filter((w) => w.length > 0);
-  if (words.some((w) => WRITE_WORDS.has(w))) return false;
-  return words.some((w) => READ_WORDS.has(w));
 }
 
 /** Tools whose calls cannot change files by themselves (subagents' own calls are gated one by one). */
