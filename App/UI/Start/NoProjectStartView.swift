@@ -250,23 +250,13 @@ struct NewProjectSheet: View {
     }
 }
 
-/// §69.4: the task the no-project window named, for the start screen of the project it opens.
-struct PendingTaskStart: Equatable {
-    let root: String
-    let ref: String
-}
-
 /// §74.4 4 Clone from Git: a repository link (https, ssh, `owner/repo`), the folder it goes into (editable) and, when a recent
 /// project already has the repository, "Open it instead" preselected. The clone runs with the user's own git sign-in; its
 /// progress shows as a bar with the step, and Cancel stops it and removes the folder. Once cloned the project opens and its
-/// start screen shows as after any open — or, from "Start from a task", the task sheet with the task.
+/// start screen shows as after any open. (From "Start from a task" the clone is a step of the task sheet's own run, §75.4.)
 struct CloneProjectSheet: View {
     /// The link already typed when it opens (the task sheet's repository, the screenshot tour's; empty: none).
     var initialURL: String = ""
-    /// §74.4 from "Start from a task": the task its start screen opens with once the project is open (nil: none).
-    var taskRef: String?
-    /// After the project opened (the task sheet closes itself with it).
-    var onOpened: (() -> Void)?
     /// The screenshot tour's fixed states: a clone on its way, a refusal.
     var shownProgress: ProjectCloneProgress?
     var shownError: String?
@@ -515,15 +505,12 @@ struct CloneProjectSheet: View {
         error = nil
         if opensExisting, let existing {
             let url = URL(fileURLWithPath: existing)
-            if let taskRef { model.pendingTaskStart = PendingTaskStart(root: AppSettings.projectKey(url), ref: taskRef) }
             dismiss()
-            onOpened?()
             ProjectOpener.open(url, store: store)
             return
         }
         cloning = true
         let expected = URL(fileURLWithPath: preview.path)
-        if let taskRef { model.pendingTaskStart = PendingTaskStart(root: AppSettings.projectKey(expected), ref: taskRef) }
         let wanted = branch.trimmingCharacters(in: .whitespaces)
         Task {
             let outcome = await store.cloneProject(url: trimmedURL, name: nameTyped ? name : nil, branch: wanted.isEmpty ? nil : wanted, expected: expected)
@@ -531,11 +518,9 @@ struct CloneProjectSheet: View {
             switch outcome {
             case .opened:
                 dismiss()
-                onOpened?()
             case .cancelled:
-                if taskRef != nil { model.pendingTaskStart = nil }
+                break
             case .failed(let why):
-                if taskRef != nil { model.pendingTaskStart = nil }
                 error = why
                 await refreshPreview()   // the folder name may be taken now, or the link read again
             }
