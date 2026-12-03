@@ -6,7 +6,8 @@ import ReviewGateCore
 // start screen alike. One field; the rule that matches (or today's settings), the base project and the branch / folder
 // show at once; Start reads the task, gets the latest code, makes the workbench (or branch), runs the setup and opens it —
 // the steps listed with a check each. The base project's engine does the work: this window's, the window that has it open,
-// or one opened in the background just for this. The end is ONE window on the new work: no second task sheet, ever.
+// or one opened in the background just for this — or, for a task whose repository no recent project has, the clone of it
+// (the first step, "Cloning the repository…"). The end is ONE window on the new work: no second task sheet, ever.
 // Core `TaskStartPlan` / `TaskRun` decide; this view shows them.
 
 /// The fixed states the screenshot tour shows (nil: the live sheet).
@@ -15,6 +16,8 @@ struct TaskRunSheetShot {
     var values: [String: String] = [:]
     /// The rules matched (nil: the stored ones).
     var rules: [TaskRule]?
+    /// The repository the base row clones (nil: a project on this Mac).
+    var cloneRepo: String?
 }
 
 struct TaskRunSheet: View {
@@ -45,11 +48,12 @@ struct TaskRunSheet: View {
     @State private var matches = ProjectMatchesReply()
     @State private var matching = false
     @State private var chosenBase: URL?
-    @State private var showClone = false
+    /// "<owner/repo> 클론…": the base project is this repository, cloned as the run's first step (§74.4).
+    @State private var cloneRepo: String?
 
     @State private var run: TaskRun?
-    /// The plan and base frozen when Start was pressed.
-    @State private var started: (plan: TaskStartPlan, base: URL)?
+    /// The plan and base frozen when Start was pressed (base nil: cloned first).
+    @State private var started: (plan: TaskStartPlan, base: URL?)?
     @State private var task: FetchedTask?
     @State private var readFields: [String: String] = [:]
     @State private var summary = ""
@@ -77,6 +81,7 @@ struct TaskRunSheet: View {
 
     private var basePath: String? {
         if let chosenBase { return chosenBase.path }
+        if cloneRepo != nil { return nil }
         return TaskStartPlan.baseProject(rule: preliminary?.match?.rule.project, guess: matches.guess, window: windowRoot, recent: recent.map(\.path))
     }
 
@@ -92,13 +97,13 @@ struct TaskRunSheet: View {
         var fields = readFields
         for (k, v) in inline where !v.trimmingCharacters(in: .whitespaces).isEmpty { fields[k] = v }
         if let shot { for (k, v) in shot.values { fields[k] = v } }
-        return plan.values(task: task, fields: fields, repoPath: started?.base.path ?? basePath, summary: summary)
+        return plan.values(task: task, fields: fields, repoPath: started?.base?.path ?? basePath, summary: summary)
     }
 
     private var startBlocker: String? {
         if busy { return String(localized: "Starting…") }
         guard plan != nil else { return String(localized: "Enter a task id or link") }
-        if basePath == nil { return String(localized: "Choose the project the task belongs to") }
+        if basePath == nil, cloneRepo == nil { return String(localized: "Choose the project the task belongs to") }
         return nil
     }
 
@@ -133,15 +138,11 @@ struct TaskRunSheet: View {
                 refText = initialRef
                 matchedText = initialRef
             }
-            if let shot { run = shot.run; inline = shot.values }
+            if let shot { run = shot.run; inline = shot.values; cloneRepo = shot.cloneRepo }
             refFocused = true
         }
         .onDisappear { releaseEngine() }
         .task(id: refText) { await follow() }
-        .sheet(isPresented: $showClone) {
-            CloneProjectSheet(initialURL: CloneProjectText.cloneURL(forTask: refText, repo: matches.repo ?? ""),
-                              taskRef: refText.trimmingCharacters(in: .whitespacesAndNewlines)) { dismiss() }
-        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("Task run sheet")
     }
@@ -181,10 +182,21 @@ struct TaskRunSheet: View {
     private var baseRow: some View {
         HStack(spacing: 6) {
             Text("Base project").font(.subheadline.weight(.semibold))
-            Text(verbatim: basePath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "—")
-                .lineLimit(1).truncationMode(.middle)
-                .help(basePath ?? String(localized: "Choose the project the task belongs to"))
-                .accessibilityIdentifier("Task run base project")
+            if let cloneRepo, basePath == nil {
+                Text(verbatim: cloneRepo)
+                    .lineLimit(1).truncationMode(.middle)
+                    .help(String(localized: "Clones \(cloneRepo) with your own git sign-in, then continues with this task"))
+                    .accessibilityIdentifier("Task run base project")
+                Text("Clones into \(AppSettings.newProjectParentForDisplay) first")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.middle)
+                    .help(AppSettings.newProjectParentForDisplay)
+            } else {
+                Text(verbatim: basePath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "—")
+                    .lineLimit(1).truncationMode(.middle)
+                    .help(basePath ?? String(localized: "Choose the project the task belongs to"))
+                    .accessibilityIdentifier("Task run base project")
+            }
             if matching { ProgressView().controlSize(.mini) }
             if let repo = matches.repo, let basePath, matches.matches.contains(basePath) {
                 Text("Matches \(repo)").font(.caption).foregroundStyle(.green)
@@ -194,6 +206,7 @@ struct TaskRunSheet: View {
                 ForEach(recent, id: \.self) { url in
                     Button {
                         chosenBase = url
+                        cloneRepo = nil
                     } label: {
                         if matches.matches.contains(url.path), let repo = matches.repo {
                             Text(verbatim: "\(url.lastPathComponent) — \(repo)")
@@ -206,7 +219,10 @@ struct TaskRunSheet: View {
                 if !recent.isEmpty { Divider() }
                 Button("Other Folder…") { chooseOther() }
                 if let repo = matches.repo, matches.matches.isEmpty {
-                    Button(String(localized: "Clone \(repo)…")) { showClone = true }
+                    Button(String(localized: "Clone \(repo)…")) {
+                        chosenBase = nil
+                        cloneRepo = repo
+                    }
                         .help(String(localized: "Clones \(repo) with your own git sign-in, then continues with this task"))
                 }
             }
@@ -267,6 +283,9 @@ struct TaskRunSheet: View {
                     }
                     Text(verbatim: run.label(step))
                         .foregroundStyle(run.state(step) == .waiting ? .secondary : .primary)
+                    if let detail = run.detail(step) {
+                        Text(verbatim: detail).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    }
                 }
                 .frame(height: 18)
                 .accessibilityElement(children: .combine)
@@ -325,6 +344,29 @@ struct TaskRunSheet: View {
                     .help(String(localized: "Starts without the read — type the values yourself"))
                     .accessibilityIdentifier("Task run by hand")
             }
+        case let .cloneFailed(why)?:
+            HStack(alignment: .top, spacing: 8) {
+                Label(String(localized: "Couldn't clone the repository: \(why)"), systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                    .accessibilityIdentifier("Task run clone failed")
+                Spacer(minLength: 4)
+                // Sweep 1.6 as in the clone sheet: the command the reason names, ready to paste into Terminal.
+                if let command = CloneProjectText.command(in: why) {
+                    Button("Copy Command") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(command, forType: .string)
+                    }
+                    .controlSize(.small)
+                    .help(String(localized: "Copies \(command) — paste it into Terminal, then try again"))
+                    .accessibilityIdentifier("Task run copy command")
+                }
+                Button("Try Again") { retryClone() }
+                    .controlSize(.small)
+                    .help(String(localized: "Clones the repository again"))
+                    .accessibilityIdentifier("Task run retry clone")
+            }
         case let .exists(path)?:
             HStack(spacing: 8) {
                 Label("This task already has a workbench", systemImage: "square.stack.3d.up.fill")
@@ -365,7 +407,8 @@ struct TaskRunSheet: View {
             Spacer()
             Button("Cancel", role: .cancel) { cancel() }
                 .keyboardShortcut(.cancelAction)
-                .help(busy ? String(localized: "Stops after the step that runs now — a workbench already made stays") : "")
+                .help(!busy ? "" : run?.running == .clone ? String(localized: "Stops git clone and removes the folder it was cloning into")
+                      : String(localized: "Stops after the step that runs now — a workbench already made stays"))
                 .accessibilityIdentifier("Task run cancel")
             Button("Start") { start() }
                 .keyboardShortcut(.defaultAction)
@@ -396,6 +439,7 @@ struct TaskRunSheet: View {
         guard !Task.isCancelled else { return }
         matchedText = text
         guard TaskReference.parse(text) != nil, run == nil else {
+            if run == nil, shot == nil { cloneRepo = nil }
             matches = ProjectMatchesReply()
             return
         }
@@ -404,6 +448,8 @@ struct TaskRunSheet: View {
         let reply = await store.matchProjects(ref: text.trimmingCharacters(in: .whitespacesAndNewlines), paths: recent.map(\.path))
         guard !Task.isCancelled else { return }
         matches = reply
+        // Another task (or one a recent project has): the repository picked to clone no longer goes with it.
+        if shot == nil, cloneRepo != nil, reply.repo != cloneRepo || !reply.matches.isEmpty { cloneRepo = nil }
     }
 
     private func chooseOther() {
@@ -426,15 +472,16 @@ struct TaskRunSheet: View {
     // MARK: Running
 
     private func start() {
-        guard startBlocker == nil || canRestart, let plan, let basePath else { return }
-        started = (plan, URL(fileURLWithPath: basePath))
+        guard startBlocker == nil || canRestart, let plan, basePath != nil || cloneRepo != nil else { return }
+        let base = basePath.map { URL(fileURLWithPath: $0) }
+        started = (plan, base)
         task = nil
         readFields = [:]
         summary = ""
         readDone = false
         cancelled = false
         createdURL = nil
-        run = TaskRun(read: plan.read != .none, fetch: nil, location: plan.location, setup: false)
+        run = TaskRun(clone: base == nil, read: plan.read != .none, fetch: nil, location: plan.location, setup: false)
         run?.begin(run?.steps.first ?? .create)
         worker = Task { await perform() }
     }
@@ -446,6 +493,11 @@ struct TaskRunSheet: View {
 
     private func retryRead() {
         readDone = false
+        resume()
+    }
+
+    private func retryClone() {
+        run?.begin(.clone)
         resume()
     }
 
@@ -464,18 +516,32 @@ struct TaskRunSheet: View {
             return
         }
         cancelled = true
-        // Before anything is made the rest simply does not happen.
-        if run?.created != true, run?.running == .read || run?.running == nil {
+        // Before anything is made the rest simply does not happen; a clone on its way is stopped and its folder removed.
+        if run?.created != true, [nil, .clone, .read].contains(run?.running) {
             worker?.cancel()
-            releaseEngine()
+            if run?.running == .clone, let engine {
+                self.engine = nil
+                Task {
+                    await engine.store.cancelClone()
+                    await engine.store.closeProject()
+                    await engine.store.shutdown()
+                }
+            } else {
+                releaseEngine()
+            }
             dismiss()
         }
     }
 
     /// The run from where it stands: the engine, the read, the values, the create, the open.
     private func perform() async {
-        guard let (plan, base) = started else { return }
-        guard let engine = await acquireEngine(base) else { return }
+        guard let (plan, startBase) = started else { return }
+        var base = startBase
+        if base == nil {
+            base = await cloneRepository()
+            if let base { started = (plan, base) }
+        }
+        guard let base, let engine = await acquireEngine(base) else { return }
         if Task.isCancelled || cancelled { return }
         // The read.
         if plan.read != .none, !readDone {
@@ -507,7 +573,8 @@ struct TaskRunSheet: View {
         let from = plan.from(remoteDefault: engine.store.branchesInfo.remoteDefault, remotes: engine.store.branchesInfo.remotes?.branches.map(\.name))
         let setup = plan.location == .workbench && !AppSettings.workbenchSetup(root: engine.store.flowSettingsRoot ?? base.path).setupCommand
             .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        var steps = TaskRun(read: plan.read != .none, fetch: from.fetch ? from.from : nil, location: plan.location, setup: setup)
+        var steps = TaskRun(clone: run?.steps.contains(.clone) == true, read: plan.read != .none, fetch: from.fetch ? from.from : nil,
+                            location: plan.location, setup: setup)
         if plan.read != .none { steps.complete(.read) }
         steps.begin(from.fetch ? .fetch : .create)
         run = steps
@@ -576,6 +643,45 @@ struct TaskRunSheet: View {
         releaseEngine()
         dismiss()
         onFinished(model.isEmptyWindow(store) ? .switchTo(url) : .openWindow(url))
+    }
+
+    /// The clone of the task's repository, in an engine opened in the background for the run; the run goes on from the
+    /// project it opens (nil: it failed — the reason and Try Again — or was cancelled).
+    private func cloneRepository() async -> URL? {
+        guard let repo = cloneRepo else { return nil }
+        run?.begin(.clone)
+        let background: AppState
+        if let engine, engine.kind == .background {
+            background = engine.store   // Try Again: the same engine
+        } else {
+            background = AppState(engineScript: ReviewGateApp.resolveSidecarScript())
+            background.fileLog = EngineLogFile.shared
+            engine = TaskRunEngine(store: background, kind: .background)
+        }
+        let watch = Task { @MainActor in
+            while !Task.isCancelled {
+                run?.apply(background.cloneProgress)
+                try? await Task.sleep(for: .milliseconds(150))
+            }
+        }
+        let outcome = await background.cloneForTask(url: CloneProjectText.cloneURL(forTask: refText, repo: repo), paths: recent.map(\.path))
+        watch.cancel()
+        if Task.isCancelled || cancelled { return nil }
+        switch outcome {
+        case let .cloned(url), let .existing(url):
+            // A project that had it after all opens as any base does (the window that has it, or the background).
+            if case .existing = outcome { releaseEngine() }
+            if !recent.contains(url) { recent.insert(url, at: 0) }
+            chosenBase = url
+            cloneRepo = nil
+            run?.complete(.clone)
+            return url
+        case .cancelled:
+            return nil
+        case let .failed(why):
+            run?.stop = .cloneFailed(why)
+            return nil
+        }
     }
 
     // MARK: The engine that does the work

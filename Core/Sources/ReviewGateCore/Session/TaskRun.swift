@@ -1,8 +1,8 @@
 import Foundation
 
 // MARK: task-rules — docs/PROTOCOL.md §75.4: the one-step "업무로 시작" sheet. What a pasted task becomes (the rule that
-// matches, or today's §63.3 settings), the steps it runs — read → the latest code → the workbench (or branch) → the setup
-// command → open — with a check each, where it pauses (a missing value, a read that failed, a workbench that is already
+// matches, or today's §63.3 settings), the steps it runs — (the clone of the task's repository) → read → the latest code →
+// the workbench (or branch) → the setup command → open — with a check each, where it pauses (a missing value, a read that failed, a workbench that is already
 // there) and the first prompt, sent once the new chat is ready when the rule says so. The App's sheet only shows this.
 
 // MARK: - The plan
@@ -136,7 +136,7 @@ public struct TaskStartPlan: Equatable, Sendable {
 
 /// One step of the run, in order.
 public enum TaskRunStep: String, CaseIterable, Sendable {
-    case read, fetch, create, setup, open
+    case clone, read, fetch, create, setup, open
 }
 
 public enum TaskRunStepState: Equatable, Sendable {
@@ -149,6 +149,8 @@ public enum TaskRunStop: Equatable, Sendable {
     case missing([String])
     /// The read failed: 다시 시도 or 직접 입력.
     case readFailed(String)
+    /// The clone of the task's repository failed (its reason): 다시 시도.
+    case cloneFailed(String)
     /// This task's workbench is already there: 열기.
     case exists(path: String)
     /// A step was refused (the engine's words).
@@ -167,11 +169,14 @@ public struct TaskRun: Equatable, Sendable {
     public var stop: TaskRunStop?
     /// The branch was there without a worktree: it was checked out (§75.4.5 "있던 브랜치를 열었어요").
     public var existingBranch = false
+    /// Where the clone is (`project_clone_progress`), shown beside its step.
+    public private(set) var cloneProgress: ProjectCloneProgress?
 
-    /// `read`: a read runs first; `fetch`: the base (a remote-tracking branch) is fetched first; `setup`: the project has a
-    /// setup command (workbenches only).
-    public init(read: Bool, fetch base: String?, location: TaskStartLocation, setup: Bool) {
+    /// `clone`: the task's repository is cloned first (no recent project has it, §74.4); `read`: a read runs first; `fetch`:
+    /// the base (a remote-tracking branch) is fetched first; `setup`: the project has a setup command (workbenches only).
+    public init(clone: Bool = false, read: Bool, fetch base: String?, location: TaskStartLocation, setup: Bool) {
         var steps: [TaskRunStep] = []
+        if clone { steps.append(.clone) }
         if read { steps.append(.read) }
         if base != nil { steps.append(.fetch) }
         steps.append(.create)
@@ -217,6 +222,12 @@ public struct TaskRun: Equatable, Sendable {
         }
     }
 
+    /// `project_clone_progress` of the clone on its way (ignored once the clone is over).
+    public mutating func apply(_ progress: ProjectCloneProgress?) {
+        guard states[.clone] == .running else { return }
+        cloneProgress = progress
+    }
+
     /// The workbench (or branch) is made: Cancel from now on leaves it.
     public var created: Bool { states[.create] == .done }
 
@@ -225,6 +236,7 @@ public struct TaskRun: Equatable, Sendable {
     /// The step's line in the sheet.
     public func label(_ step: TaskRunStep) -> String {
         switch step {
+        case .clone: String(localized: "Cloning the repository…", bundle: .module)
         case .read: String(localized: "Reading the task…", bundle: .module)
         case .fetch: String(localized: "Getting the latest code (\(base ?? ""))…", bundle: .module)
         case .create: location == .workbench ? String(localized: "Creating the workbench…", bundle: .module)
@@ -232,6 +244,12 @@ public struct TaskRun: Equatable, Sendable {
         case .setup: String(localized: "Running the setup command…", bundle: .module)
         case .open: String(localized: "Opening…", bundle: .module)
         }
+    }
+
+    /// What follows the step's line while it runs: the clone's phase and percent (`Receiving objects… 43 %`).
+    public func detail(_ step: TaskRunStep) -> String? {
+        guard step == .clone, states[.clone] == .running, stop == nil, let cloneProgress else { return nil }
+        return "\(CloneProjectText.phase(cloneProgress.phase)) \(cloneProgress.percent)%"
     }
 }
 
@@ -281,6 +299,16 @@ public enum TaskWorkbenchOutcome: Equatable, Sendable {
     case failed(String)
 }
 
+/// How the clone of a task's repository ended.
+public enum TaskCloneOutcome: Equatable, Sendable {
+    /// Cloned and open in this engine.
+    case cloned(URL)
+    /// A recent project has the repository after all (`project_clone_preview`'s `matches`): nothing was cloned.
+    case existing(URL)
+    case cancelled
+    case failed(String)
+}
+
 /// How a task's read ended.
 public enum TaskReadOutcome: Equatable, Sendable {
     case read(FetchedTask, fields: [String: String], summary: String)
@@ -313,6 +341,22 @@ extension AppState {
             } catch {
                 return .failed(error.localizedDescription)
             }
+        }
+    }
+
+    /// §75.4: the repository the task names (no recent project has it, §74.4) cloned into the folder for new projects and
+    /// opened in this engine — the run goes on from it. `paths`: the recent projects (one that has it is used instead).
+    public func cloneForTask(url: String, paths: [String]) async -> TaskCloneOutcome {
+        let preview: ProjectClonePreviewReply
+        switch await clonePreview(url: url, name: nil, paths: paths) {
+        case let .unavailable(why): return .failed(why)
+        case let .ready(reply): preview = reply
+        }
+        if let existing = preview.matches.first { return .existing(URL(fileURLWithPath: existing)) }
+        switch await cloneProject(url: url, name: nil, branch: nil, expected: URL(fileURLWithPath: preview.path)) {
+        case .opened: return .cloned(URL(fileURLWithPath: projectInfo?.path ?? preview.path))
+        case .cancelled: return .cancelled
+        case let .failed(why): return .failed(why)
         }
     }
 

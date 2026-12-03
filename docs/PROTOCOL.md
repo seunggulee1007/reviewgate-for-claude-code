@@ -12602,8 +12602,10 @@ one paste, not retyping.
   has, the sheet offers **Clone <owner/repo>…** under the task line. It opens the same sheet with the link filled in (on the
   issue link's host: `https://<host>/<owner>/<repo>.git`; for `owner/repo#n`, the shorthand), and the task waits for the
   project it clones (or the one it opens instead): its start screen opens the task sheet of §63.3 with the task filled in.
+  On the Mac since §75 this is no second sheet any more: Base project › Clone <owner/repo>… makes the clone the first step
+  of the task sheet's own run ("Cloning the repository…", §75.9), which goes on by itself to the new workbench.
 - **Mac.** `NoProjectStartCards` (the fourth card, key 4) and `CloneProjectSheet` (App `UI/Start/NoProjectStartView.swift`);
-  `TaskProjectSheet` offers the clone. Core `Session/CloneProject.swift`: the replies, `ProjectCloneProgress` (into
+  the task sheet clones in its own run (`TaskRunSheet`, §75.9). Core `Session/CloneProject.swift`: the replies, `ProjectCloneProgress` (into
   `AppState.cloneProgress`), `CloneProjectText` (each refusal, each step, `cloneURL(forTask:repo:)`), `AppState.clonePreview`
   / `cloneProject` (through the same open path as Open Project, `CloneOutcome`) / `cancelClone`; `NoProjectChoice.clone`.
   Tests: `CloneProjectTests`, `NewProjectTests`.
@@ -12890,9 +12892,14 @@ Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `fea
   remotes:)` (`<remote>/<base>` fetched when that remote branch is listed or the list is unknown, the base as a local
   branch otherwise; no base: `remoteDefault` fetched, else the current branch) and `baseProject` (rule → `project_match`'s
   guess → the window's → the most recent). An `mcp` read asks for every variable of the branch, folder and prompt that no
-  capture gives, with its `fieldHints`. `TaskRun` holds the steps (`read` only when something is read, `fetch` only with a
-  remote base, `setup` only for a workbench of a project with a setup command) and where it stops (`missing`,
-  `readFailed`, `exists`, `failed`, `cancelled(created:)`); `apply(WorkbenchStep)` follows `workbench_progress`.
+  capture gives, with its `fieldHints`. `TaskRun` holds the steps (`clone` first only when the base is a repository to
+  clone, `read` only when something is read, `fetch` only with a remote base, `setup` only for a workbench of a project
+  with a setup command) and where it stops (`missing`, `readFailed`, `cloneFailed`, `exists`, `failed`,
+  `cancelled(created:)`); `apply(WorkbenchStep)` follows `workbench_progress`, `apply(ProjectCloneProgress?)` the clone's
+  progress while its step runs (`detail(.clone)`: "Receiving objects… 43%" beside the step). `AppState.cloneForTask(url:
+  paths:)` is the clone step: `project_clone_preview` (its folder, a taken name -2; a recent project that has the
+  repository after all → `.existing`, nothing cloned), then `project_clone` with no name or branch → `.cloned(path)`,
+  `.cancelled` or `.failed(<the refusal in the user's words>)`.
   `AppState.readTask` (`unknown_command` → `.unsupported`: the values are asked inline), `createTaskWorkbench` (`task:
   {draft: true}` always; `branch_in_use` → `.exists(path)`; `existingBranch`), `createTaskBranch`, `startTaskChat`.
   The built-in template gained a `{summary}` line (empty lines drop out as before); `TaskPrompt.render(…, extra:)` fills a
@@ -12904,13 +12911,20 @@ Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `fea
   gets `submitIntoTerminal` (the paste, then Enter — `onTerminalSubmit`, once `terminalInputBlocker` says its prompt takes
   it); both retried every 0.3 s for 30 s, then the message box.
 - **The sheet** (App `UI/Start/TaskRunSheet.swift`) replaces `TaskStartSheet` and `TaskProjectSheet` (both gone; §63.5
-  and §69.4 name them as they were): the no-project card 2 and the start screen's card 2 open the same sheet; the start
-  screen still opens it for a task named before a clone (§74.4, `pendingTaskStart`). The rules are matched at once on a
+  and §69.4 name them as they were): the no-project card 2 and the start screen's card 2 open the same sheet (nothing
+  opens it a second time: §74.4's `pendingTaskStart` is gone with the second sheet). The rules are matched at once on a
   paste (a jump of more than 3 characters), else 0.3 s after typing stops; `project_match` runs on the same text. "바꾸기…"
-  is a menu: the recent projects, "다른 폴더…", and "<owner/repo> 클론…" when no recent project has the task's
-  repository. The engine that runs it: this window's when the base project is its repository, the window that has it open,
-  else an `AppState` opened on the base project in the background just for the run (closed and shut down when the sheet
-  goes away). The end: a workbench — the window with no project switches to it (`suppressNextStartScreen`), a project
+  is a menu: the recent projects, "다른 폴더…", and "<owner/repo> clone하기…" when no recent project has the task's
+  repository. **The clone is a step, not a sheet:** picking it makes the base row read "<owner/repo> · 먼저 <folder for
+  new projects>에 clone해요" (tooltip: clones with your own git sign-in, then continues with this task), and 시작 runs
+  "저장소 받는 중…" / "Cloning the repository…" first (the phase and percent beside it) in an `AppState` opened in the
+  background for the run, whose cloned project is then the run's engine — read, fetch, create, open follow by themselves
+  and the end is the same ONE window on the new workbench as from any base. A refusal pauses on that step: "저장소를 받지
+  못했어요: <why>" (red) with 다시 시도 ("저장소를 다시 받아요", same engine) and, when the reason names a Terminal command
+  (`gh auth login`, `xcode-select --install`), 명령 복사. Cancel during the clone sends `project_clone_cancel` (git stops,
+  its folder is removed) before that engine is shut down. The engine that runs it: this window's when the base project is
+  its repository, the window that has it open, else an `AppState` opened on the base project in the background just for
+  the run (closed and shut down when the sheet goes away). The end: a workbench — the window with no project switches to it (`suppressNextStartScreen`), a project
   window opens it in a new window as before (`suppressStartScreen(for:)`); a branch — made in that engine's worktree, the
   prompt delivered there (`startTaskChat`); from a background engine the project opens (here, or in a new window) on its
   new branch and takes the prompt from `TaskStartHandoff`. "있던 브랜치를 열었어요" stays 1.2 s before the window opens.
@@ -12937,8 +12951,9 @@ Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `fea
   보기" shows 맞아요 / 맞지 않아요, the captures, and the branch and folder the rule makes for the window's repository (else the
   most recent project). "규칙 만들기…" in the start sheet opens the pane at the rules with a new rule holding the guessed
   pattern, selected. The settings search finds the rules ("Rules", anchor `taskRules`) and the auto clean-up switch.
-- **Screenshots** (`SHOTS_LAYOUT=settings`): `start-task-rule`, `-running`, `-missing`, `-exists`, `-norule` (the sheet with
-  fixed rules and steps, `TaskRunSheetShot`), `start-done-cleanup` (made-up rows: two ticked, one with warnings, one held by
+- **Screenshots** (`SHOTS_LAYOUT=settings`): `start-task-rule`, `-running`, `-missing`, `-exists`, `-norule`, `-clone` (the
+  clone step at 43 %), `-clonefail` (its refusal with 명령 복사 and 다시 시도) (the sheet with fixed rules and steps,
+  `TaskRunSheetShot`), `start-done-cleanup` (made-up rows: two ticked, one with warnings, one held by
   another session) and `start-task-rules` (the editor with "시험해 보기" filled), dark and light.
 
 ### 75.10 Windows

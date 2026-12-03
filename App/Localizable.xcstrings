@@ -6321,6 +6321,38 @@
         }
       }
     },
+    "Clones into %@ first": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clones into %@ first"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "먼저 %@에 clone해요"
+          }
+        }
+      }
+    },
+    "Clones the repository again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clones the repository again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장소를 다시 받아요"
+          }
+        }
+      }
+    },
     "Clones the repository, then opens it": {
       "localizations": {
         "en": {
@@ -6557,6 +6589,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ 를 뒤에서 열지 못했어요: %@"
+          }
+        }
+      }
+    },
+    "Couldn't clone the repository: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't clone the repository: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장소를 받지 못했어요: %@"
           }
         }
       }

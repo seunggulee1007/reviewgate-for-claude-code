@@ -100,6 +100,32 @@ import Testing
         for step in TaskRunStep.allCases { #expect(!TaskRun(read: true, fetch: "o/x", location: .workbench, setup: true).label(step).isEmpty) }
     }
 
+    /// §75.4 / §74.4: the task's repository is not on this Mac — the clone is the first step of the same run, not a second sheet.
+    @Test func theCloneIsTheFirstStep() {
+        var run = TaskRun(clone: true, read: true, fetch: nil, location: .workbench, setup: false)
+        #expect(run.steps == [.clone, .read, .create, .open])
+        #expect(!run.label(.clone).isEmpty && run.label(.clone) != run.label(.read))
+        let receiving = ProjectCloneProgress(path: "/work/acme/widgets", phase: .receiving, percent: 43)
+        run.apply(receiving)
+        #expect(run.cloneProgress == nil && run.detail(.clone) == nil)   // not running yet
+        run.begin(.clone)
+        run.apply(receiving)
+        #expect(run.running == .clone && run.detail(.clone)?.hasSuffix("43%") == true && run.detail(.read) == nil)
+        run.stop = .cloneFailed("Repository not found")
+        #expect(run.detail(.clone) == nil && run.state(.clone) == .running && !run.created)   // paused on it, Try Again begins it again
+        run.begin(.clone)
+        #expect(run.stop == nil)
+        run.begin(.read)
+        #expect(run.state(.clone) == .done && run.detail(.clone) == nil)
+        run.apply(ProjectCloneProgress(path: "/work/acme/widgets", phase: .checkout, percent: 100))
+        #expect(run.cloneProgress == receiving)   // over: late progress is ignored
+        // The run rebuilt after the read (the base's branches known): the clone stays checked.
+        var rebuilt = TaskRun(clone: true, read: false, fetch: "origin/main", location: .branch, setup: false)
+        rebuilt.begin(.fetch)
+        #expect(rebuilt.state(.clone) == .done && rebuilt.steps == [.clone, .fetch, .create, .open])
+        #expect(!TaskRun(read: false, fetch: nil, location: .workbench, setup: false).steps.contains(.clone))
+    }
+
     // MARK: The engine
 
     private func snapshot(kind: SessionKind = .chat, turns: Int = 0, canSend: Bool = true) -> ReviewState {
@@ -162,6 +188,46 @@ import Testing
         store.replySink = { command in asked.append(command); return .result(id: "r", ok: true, error: nil) }
         #expect(await store.createTaskBranch("feature/acme/7", from: "origin/develop", fetch: true) == nil)
         #expect(asked == [.createBranch(name: "feature/acme/7", from: "origin/develop", fetch: true)])
+    }
+
+    @Test func cloningTheTasksRepository() async {
+        let d = defaults()
+        AppSettings.setNewProjectParent("/work/acme", defaults: d)
+        let store = AppState(engineScript: "/nonexistent/sidecar.mjs", defaults: d)
+        var asked: [EngineCommand] = []
+        var preview = ProjectClonePreviewReply(url: "https://git.example.com/acme/widgets.git", repo: "acme/widgets", host: "git.example.com",
+                                               name: "widgets-2", parent: "/work/acme", path: "/work/acme/widgets-2")
+        store.replySink = { command in
+            asked.append(command)
+            if case .projectClonePreview = command { return .projectClonePreview(preview) }
+            return .projectCloned(ProjectClonedReply(path: "/work/acme/widgets-2"))
+        }
+        let url = "https://git.example.com/acme/widgets.git"
+        #expect(await store.cloneForTask(url: url, paths: ["/work/acme/old"]) == .cloned(URL(fileURLWithPath: "/work/acme/widgets-2")))
+        // The preview's folder (a taken name gets -2), the repository's default branch.
+        #expect(asked == [.projectClonePreview(url: url, name: nil, parent: "/work/acme", paths: ["/work/acme/old"]),
+                          .projectClone(url: url, name: nil, parent: "/work/acme", branch: nil)])
+        // A recent project has it after all: nothing is cloned.
+        asked = []
+        preview.matches = ["/work/acme/widgets"]
+        #expect(await store.cloneForTask(url: url, paths: ["/work/acme/widgets"]) == .existing(URL(fileURLWithPath: "/work/acme/widgets")))
+        #expect(asked.count == 1)
+        preview.matches = []
+        // git's refusal in the user's words (shown in the sheet with Try Again), the user's Cancel, an engine before §74.
+        store.replySink = { command in
+            if case .projectClonePreview = command { return .projectClonePreview(preview) }
+            throw EngineClientError.refused("clone_not_found:Repository not found.", code: "clone_not_found")
+        }
+        guard case let .failed(why) = await store.cloneForTask(url: url, paths: []) else { Issue.record("not failed"); return }
+        #expect(why.contains("Repository not found"))
+        store.replySink = { command in
+            if case .projectClonePreview = command { return .projectClonePreview(preview) }
+            throw EngineClientError.refused("clone_cancelled", code: "clone_cancelled")
+        }
+        #expect(await store.cloneForTask(url: url, paths: []) == .cancelled)
+        store.replySink = { _ in throw EngineClientError.refused("unknown command: project_clone_preview", code: "unknown_command") }
+        guard case let .failed(old) = await store.cloneForTask(url: url, paths: []) else { Issue.record("not failed"); return }
+        #expect(old.contains("update ReviewGate"))
     }
 
     @Test func aRuleThatSendsSendsOnceTheChatIsReady() async {
