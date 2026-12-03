@@ -138,6 +138,21 @@ export async function defaultBranch(cp: Pick<GitCheckpoint, "git">, local: Branc
   return null;
 }
 
+/**
+ * §75.3: the remote's default branch as a remote-tracking name — `<remote>/HEAD`'s target (`origin/main`), else
+ * `<remote>/main` / `<remote>/master` when that ref exists; null when none is known.
+ */
+export async function remoteDefaultBranch(cp: Pick<GitCheckpoint, "git">, remote = "origin"): Promise<string | null> {
+  const head = await cp.git(["symbolic-ref", "--quiet", "--short", `refs/remotes/${remote}/HEAD`], { allowFailure: true }).catch(() => null);
+  const target = head && head.status === 0 ? head.text.trim() : "";
+  if (target.startsWith(`${remote}/`) && target.length > remote.length + 1) return target;
+  for (const name of ["main", "master"]) {
+    const out = await cp.git(["rev-parse", "--verify", "--quiet", `refs/remotes/${remote}/${name}`], { allowFailure: true }).catch(() => null);
+    if (out && out.status === 0) return `${remote}/${name}`;
+  }
+  return null;
+}
+
 /** `git switch <name>`. */
 export async function switchBranch(cp: GitCheckpoint, name: string): Promise<void> {
   await cp.git(["switch", "--", name], { timeoutMs: 0 }); // wave4 w4-safety: never killed half-way (it moves the real index / HEAD)

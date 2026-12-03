@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
-import { branches, createBranch, defaultBranch, isWorktreeDirty, parseTrack, remoteBranches, switchBranch, worktreeStatus } from "../src/git/branches.js";
+import { branches, createBranch, defaultBranch, isWorktreeDirty, parseTrack, remoteBranches, remoteDefaultBranch, switchBranch, worktreeStatus } from "../src/git/branches.js";
 import { openCheckpoint } from "../src/git/checkpoint.js";
 import { GitCommandError } from "../src/git/exec.js";
 import { makeBranchRepo, makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
@@ -93,6 +93,24 @@ describe("git branches", () => {
     expect(await defaultBranch(lcp, await branches(lcp), [])).toBe("main");
     sh(local, "branch", "-m", "main", "trunk");
     expect(await defaultBranch(lcp, await branches(lcp), [])).toBeNull();
+  });
+
+  it("§75.3 remoteDefaultBranch: origin/HEAD's target as origin/<name>, else origin/main / origin/master, else null", async () => {
+    const remote = track(makeBranchRepo());
+    sh(remote, "branch", "develop");
+    sh(remote, "symbolic-ref", "HEAD", "refs/heads/develop");
+    const dir = track(makeTempDir("rg-clone"));
+    execFileSync("git", ["clone", "-q", remote, dir], { env: { ...process.env, LC_ALL: "C" } });
+    const cp = await openCheckpoint(dir);
+    expect(await remoteDefaultBranch(cp)).toBe("origin/develop");
+    sh(dir, "remote", "set-head", "origin", "--delete");
+    expect(await remoteDefaultBranch(cp)).toBe("origin/main");
+    sh(dir, "update-ref", "refs/remotes/origin/master", "refs/remotes/origin/main");
+    sh(dir, "update-ref", "-d", "refs/remotes/origin/main");
+    expect(await remoteDefaultBranch(cp)).toBe("origin/master");
+    expect(await remoteDefaultBranch(cp, "upstream")).toBeNull();
+    const local = track(makeBranchRepo());
+    expect(await remoteDefaultBranch(await openCheckpoint(local))).toBeNull();
   });
 
   it("ahead/behind parsing", () => {

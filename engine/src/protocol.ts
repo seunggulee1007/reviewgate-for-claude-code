@@ -1623,6 +1623,8 @@ export type BranchesState = {
   createBlocker: BranchSwitchBlocker | null;
   /** §61: the branch PRs usually go to (`origin/HEAD`'s, else main / master); a PR from it is refused `pr_same_branch`. */
   defaultBranch: string | null;
+  /** §75.3: the remote's default branch as a remote-tracking name (`origin/main`: `origin/HEAD`'s target, else origin/main / origin/master); absent when none. */
+  remoteDefault?: string;
   /** §36.12: remote-tracking branches (`origin/develop`) as bases for `workbench_create`; never in `list` (no switching to them). */
   remotes?: RemoteBranchInfo[];
   /** MARK: git-sync — §68: fetch / pull of the current branch; absent from an older engine. */

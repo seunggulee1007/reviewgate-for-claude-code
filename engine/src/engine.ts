@@ -21,7 +21,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, s
 import { readdir } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { branches as listBranches, createBranch, defaultBranch, switchBranch, worktreeStatus } from "./git/branches.js";
+import { branches as listBranches, createBranch, defaultBranch, remoteDefaultBranch, switchBranch, worktreeStatus } from "./git/branches.js";
 import { GitCheckpoint, initRepository, LfsMissingError, openCheckpoint, OpenSupersededError } from "./git/checkpoint.js";
 import { commit as gitCommit, gitIdentity, push as gitPush, stagePaths } from "./git/commit.js";
 import { CommandRefused, refusalFields } from "./errors.js";
@@ -5539,12 +5539,13 @@ export class ReviewEngine {
       // MARK: wave3 engine-flow — §36.12: the remote-tracking branches ride along (bases for workbench_create).
       // MARK: a-gitflow — §61: one status for both the raw dirty flag and the switch guard (ignore patterns applied).
       // MARK: git-sync — §68: the remotes, the upstream and an unfinished operation (pull's guard) ride along.
-      const [list, status, name, remotes, remoteNames, operation] = await Promise.all([listBranches(cp), worktreeStatus(cp, this.settings.ignorePatterns), cp.branchName(), remoteBranches(cp).catch(() => []),
-        remoteList(cp.root), gitOperation(cp.root)]);
+      // §75.3: the remote's default branch (`origin/main`) rides along.
+      const [list, status, name, remotes, remoteNames, operation, remoteDefault] = await Promise.all([listBranches(cp), worktreeStatus(cp, this.settings.ignorePatterns), cp.branchName(), remoteBranches(cp).catch(() => []),
+        remoteList(cp.root), gitOperation(cp.root), remoteDefaultBranch(cp).catch(() => null)]);
       const base = await defaultBranch(cp, list, remotes).catch(() => null);
       const upstream = list.find((b) => b.isCurrent)?.upstream ?? null;
       if (this.gate.checkpoint !== cp) return;
-      this.branches = { list, isWorktreeDirty: status.dirty, remotes, blocksSwitch: status.blocksSwitch, defaultBranch: base, remoteNames, upstream, operation, entries: status.entries };
+      this.branches = { list, isWorktreeDirty: status.dirty, remotes, blocksSwitch: status.blocksSwitch, defaultBranch: base, remoteDefault, remoteNames, upstream, operation, entries: status.entries };
       if (this.project) this.project = { ...this.project, branch: name };
     } catch (e) {
       this.log("warn", `refreshBranches: ${errorMessage(e)}`);

@@ -12720,6 +12720,11 @@ task_read { ref: string; server: string; fields: { name: string; hint?: string }
    "<why>"` in the reply data). Still refuses `cannot_remove_main`, `cannot_remove_current`; also refuse `locked`
    (a live session holds it) unless `force`.
 
+*Engine notes (`git/branches.ts`, `engine.ts`):* `remoteDefault` is `git symbolic-ref --quiet --short
+refs/remotes/origin/HEAD` when it names `origin/<x>`, else the first of `refs/remotes/origin/main`,
+`refs/remotes/origin/master` that `git rev-parse --verify --quiet` finds; it is refreshed with `branches` / `refresh`
+and absent when none is known.
+
 ### 75.4 Clients: the one-step sheet ("업무로 시작")
 
 Same sheet from the no-project window card 2, the start screen card 2, the menu, ⌘⇧T / Ctrl+Shift+T if it exists.
