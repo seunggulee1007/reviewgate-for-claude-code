@@ -298,7 +298,7 @@ function NoProjectCards({ opening, onOpen }: { opening: string | null; onOpen: (
   const act = (c: NoProjectChoice) => {
     if (opening !== null) return;
     if (c === 1) openDialog({ kind: "newProject" });
-    else if (c === 2) openDialog({ kind: "taskProject" });
+    else if (c === 2) openDialog({ kind: "taskStart" }); // §75.4: the one-step sheet picks the base project itself
     else if (c === 4) openDialog({ kind: "cloneProject" });
     else onOpen();
   };

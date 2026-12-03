@@ -206,6 +206,36 @@ describe("the first prompt into a terminal chat (§63.3)", () => {
     expect(out.pasted).toEqual(["Work on task 7"]);
   });
 
+  it("§75.4 auto send: a chat sends it as its first message once it can take one; a terminal chat gets the paste, then Enter", () => {
+    let canSend = false;
+    const sent: string[] = [];
+    const chat = io({ terminal: () => false });
+    m.deliverFirstPrompt("Work on task 3", false, { ...chat.port, canSend: () => canSend, send: (text: string) => void sent.push(text) }, true);
+    vi.advanceTimersByTime(m.FIRST_PROMPT_STEP_MS * 4);
+    expect(sent).toEqual([]);
+    expect(chat.out.inserted).toEqual([]);
+    canSend = true;
+    vi.advanceTimersByTime(m.FIRST_PROMPT_STEP_MS);
+    expect(sent).toEqual(["Work on task 3"]);
+
+    let enters = 0;
+    const term = io({});
+    m.deliverFirstPrompt("Work on task 4", true, { ...term.port, enter: () => void (enters += 1) }, true);
+    expect(term.out.pasted).toEqual(["Work on task 4"]);
+    expect(enters).toBe(0);
+    vi.advanceTimersByTime(m.FIRST_PROMPT_STEP_MS);
+    expect(enters).toBe(1);
+    expect(term.out.notes).toEqual([]);
+  });
+
+  it("§75.4 auto send that never finds a ready chat leaves the prompt in the message box and says why", () => {
+    const chat = io({ terminal: () => false });
+    m.deliverFirstPrompt("Work on task 5", false, { ...chat.port, canSend: () => false, send: () => undefined }, true);
+    vi.advanceTimersByTime(m.FIRST_PROMPT_STEP_MS * m.FIRST_PROMPT_TRIES);
+    expect(chat.out.inserted).toEqual(["Work on task 5"]);
+    expect(chat.out.notes).toEqual(["The task's first prompt could not be sent — it is in the message box"]);
+  });
+
   it("a chat gets it in its composer at once; a later prompt replaces one still waiting", () => {
     const first = io({ ready: () => false });
     m.deliverFirstPrompt("old", true, first.port);

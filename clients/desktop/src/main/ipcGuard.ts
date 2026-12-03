@@ -82,6 +82,10 @@ const CLIENT_COMMANDS: ReadonlySet<EngineCommandType> = new Set<EngineCommandTyp
   "pr_reload_comments",
   "pr_comment", // §60: a general comment on the PR's conversation
   "task_fetch", // MARK: task-start — §63.1: one GitHub issue for "Start from a task" (gh, the PR lane)
+  // MARK: task-rules — §75.2 a rule's task read by Claude through its MCP server (a detached read-only query, side lane);
+  // §75.3 the finished workbenches (a read, the workbench lane). Typed by name until the engine's protocol names them.
+  "task_read" as EngineCommandType,
+  "workbench_done_scan" as EngineCommandType,
   // §69 start without a folder: the folder name preview, the create (mkdir, git init, open) and the remote match
   "project_name",
   "project_create",

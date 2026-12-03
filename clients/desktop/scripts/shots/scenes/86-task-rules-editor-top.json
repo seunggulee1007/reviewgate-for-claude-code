@@ -1,0 +1,24 @@
+{
+  "extends": "85-task-rules-editor.json",
+  "name": "task-rules-editor-top",
+  "description": "§75.6 Settings › Tasks › Rules as it opens: the list of two rules and the first one's form (name, pattern, read, values, base project, base branch, branch name).",
+  "steps": [
+    {
+      "menu": {
+        "type": "settings"
+      }
+    },
+    {
+      "waitFor": "Settings dialog"
+    },
+    {
+      "click": "Settings Tasks"
+    },
+    {
+      "waitFor": "Task rule form"
+    },
+    {
+      "wait": 300
+    }
+  ]
+}

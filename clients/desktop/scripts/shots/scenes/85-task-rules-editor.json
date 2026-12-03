@@ -1,0 +1,20 @@
+{
+  "name": "task-rules-editor",
+  "description": "§75.6 Settings › Tasks › Rules: two rules, the first one's form, and Try It with a link that matches (the captures, the branch with {project} still unknown).",
+  "settings": {
+    "recentProjects": ["C:\\Users\\dev\\src\\acme-shop"],
+    "taskRules": [
+      { "id": "r1", "name": "Acme tracker", "match": "https://tasks.example.com/task/{projectId}/{taskId}", "read": "mcp", "mcpServer": "tracker", "fieldHints": { "project": "the task's project code" }, "base": "develop", "branch": "feature/{project}/{taskId}", "where": "workbench", "autoSend": true },
+      { "id": "r2", "name": "Short keys", "match": "{project}-{number}", "read": "none", "branch": "fix/{project}-{number}", "where": "branch", "autoSend": false }
+    ]
+  },
+  "steps": [
+    { "menu": { "type": "settings" } },
+    { "waitFor": "Settings dialog" },
+    { "click": "Settings Tasks" },
+    { "waitFor": "Task rule form" },
+    { "type": { "testid": "Task rule try input", "value": "https://tasks.example.com/task/1204/5531" } },
+    { "waitFor": "Task rule try result" },
+    { "wait": 300 }
+  ]
+}

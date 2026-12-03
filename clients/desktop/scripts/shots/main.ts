@@ -215,6 +215,8 @@ function defaults(l: Live, name: string, args: unknown[]): unknown {
     case "takeWorkbenchSetupReport":
     case "takeWorkbenchDraft":
       return null;
+    case "takeTaskAutoSend":
+      return false;
     default:
       l.unanswered.add(`bridge.${name}`);
       return null;
@@ -225,6 +227,7 @@ function defaults(l: Live, name: string, args: unknown[]): unknown {
 const COMMON_REPLIES: Record<string, Reply> = {
   branches: { type: "result", ok: true },
   workbench_list: { type: "result", ok: true },
+  workbench_done_scan: { type: "workbench_done", items: [] }, // §75.5: no finished workbenches unless the scene says so
   side_list: { type: "side_threads", mainSessionId: null, threads: [] },
   cli_sessions: { type: "cli_sessions", running: [], resumable: [] },
   permission_rules: { type: "permission_rules", sources: [], rules: [], defaultMode: null, defaultModeSupported: true, applyUserAllowRules: true, applyUserBashRules: true },

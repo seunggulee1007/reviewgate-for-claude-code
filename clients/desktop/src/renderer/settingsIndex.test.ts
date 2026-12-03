@@ -59,7 +59,7 @@ describe("Settings search", () => {
     const loc = (k: string) => ko[k] ?? (k.includes("commit") ? `${k} 커밋` : k);
     const found = searchSettings("커밋", loc);
     expect(found[0]?.id).toBe("largeFileMB"); // tab order: its explanation mentions commits
-    expect(rankSettings(found, "커밋", loc).map((e) => e.id)).toEqual(["commitTrailer", "commitTemplate", "commitPushByDefault", "largeFileMB", "taskStartLocation"]);
+    expect(rankSettings(found, "커밋", loc).map((e) => e.id)).toEqual(["commitTrailer", "commitTemplate", "commitPushByDefault", "largeFileMB", "autoCleanDoneWorkbenches", "taskStartLocation"]);
     expect(highlightParts("Commit trailer", searchWords("COMMIT"))).toEqual([{ text: "Commit", hit: true }, { text: " trailer", hit: false }]);
     expect(highlightParts("커밋 메시지 템플릿", ["템플릿"])).toEqual([{ text: "커밋 메시지 ", hit: false }, { text: "템플릿", hit: true }]);
   });
@@ -69,7 +69,9 @@ describe("Settings search", () => {
     expect(ids("branch prefix")).toContain("taskBranchPrefix");
     expect(ids("start screen")).toContain("skipStartScreen");
     expect(ids("{body}")).toEqual(["taskPromptTemplate"]);
-    expect(searchSettings("업무", (k) => (k === "Tasks" ? "업무" : k)).map((e) => e.id)).toEqual(["skipStartScreen", "taskPlatform", "taskBranchPrefix", "taskStartLocation", "taskMcpServer", "taskPromptTemplate"]);
+    expect(searchSettings("업무", (k) => (k === "Tasks" ? "업무" : k)).map((e) => e.id)).toEqual(["skipStartScreen", "taskRules", "taskPlatform", "taskBranchPrefix", "taskStartLocation", "taskMcpServer", "taskPromptTemplate"]);
+    expect(ids("rule")).toContain("taskRules"); // §75.6
+    expect(settingEntry("autoCleanDoneWorkbenches")?.tab).toBe("git"); // §75.5
     expect(settingEntry("skipStartScreen")?.tab).toBe("tasks");
     expect(settingApplies("taskPlatform")).toBe("immediately");
     expect(SETTINGS_TABS.map((tab) => tab.id).indexOf("tasks")).toBe(SETTINGS_TABS.map((tab) => tab.id).indexOf("git") + 1); // after Git, as on the Mac

@@ -20,6 +20,8 @@ import { noticeListsPaths, noticeOffersCommit, noticeOffersPull, noticeOffersTer
 import { commitBeforeSwitchBlocker } from "../branchFlow";
 import { commitLockReason } from "../commitLock";
 import { showPanelTab } from "./terminal/ShellPanel";
+import { doneTagTitle } from "../doneWorkbenches"; // MARK: task-rules — §75.5
+import { SCAN_EVERY_MS, doneKey, forgetDoneWorkbenches, scanDoneWorkbenches, useDoneWorkbenches } from "../doneWorkbenchesFlow";
 
 export function Sidebar() {
   const tab = useStore((s) => s.tab);
@@ -75,6 +77,13 @@ function ProjectHeader() {
       void refreshWorkbenches();
       void useStore.getState().autoFetch(); // MARK: git-sync — §68.4 (the engine throttles it; quiet)
     }
+    // MARK: task-rules — §75.5: the finished workbenches when the project opens, then every hour (fetch as Auto-fetch says)
+    forgetDoneWorkbenches(info?.root ?? null);
+    if (!info?.root) return;
+    const scan = () => void scanDoneWorkbenches({ fetch: useStore.getState().settings?.autoFetch !== false, auto: true });
+    scan();
+    const timer = setInterval(scan, SCAN_EVERY_MS);
+    return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [info?.root]);
   useEffect(() => {
@@ -120,6 +129,7 @@ function ProjectHeader() {
         </div>
       )}
       <GitSyncNoticeRow />
+      <DoneWorkbenchesNotice />
       {state.session.model && <div className="tiny faint">{state.session.model}</div>}
       {pr && dismissedPRURL !== pr.url && (
         <div className="banner green" style={{ borderRadius: 8, marginTop: 4, padding: "6px 8px" }} data-testid="PR created banner">
@@ -192,6 +202,23 @@ function GitSyncNoticeRow() {
   );
 }
 
+/** MARK: task-rules — §75.5 the quiet line under the project: "끝난 워크벤치 3개 · 정리…" (gone when dismissed until the set changes). */
+function DoneWorkbenchesNotice() {
+  const items = useDoneWorkbenches((s) => s.items);
+  const dismissed = useDoneWorkbenches((s) => s.dismissed);
+  const openDialog = useStore((s) => s.openDialog);
+  if (items.length === 0 || dismissed === doneKey(items)) return null;
+  return (
+    <div className="banner" style={{ borderRadius: 8, marginTop: 4, padding: "4px 8px" }} role="status" data-testid="Done workbenches notice">
+      <span className="caption grow truncate" title={items.map((i) => i.branch || i.path).join("\n")}>{t("{0} finished workbenches", items.length)}</span>
+      <button type="button" className="small" title={t("Shows them with what each would lose, to remove the ones you tick")} onClick={() => openDialog({ kind: "doneWorkbenches" })} data-testid="Done workbenches clean up">
+        {t("Clean Up…")}
+      </button>
+      <button type="button" className="plain small" title={t("Dismiss")} aria-label={t("Dismiss")} onClick={() => useDoneWorkbenches.setState({ dismissed: doneKey(items) })} data-testid="Dismiss done workbenches">✕</button>
+    </div>
+  );
+}
+
 /** Displayed with the OS separator; the engine always receives paths as given. */
 export function displayPath(p: string): string {
   return window.rg.sep === "\\" ? p.replace(/\//g, "\\") : p;
@@ -206,6 +233,9 @@ function ProjectSwitcher() {
   const runAsTask = useStore((s) => runAsTaskEnabled(s.settings)); // MARK: §49
   const pruneWorkbenches = useStore((s) => s.pruneWorkbenches);
   const setPeerMode = useStore((s) => s.setPeerMode);
+  const doneItems = useDoneWorkbenches((s) => s.items); // MARK: task-rules — §75.5 the "끝남" tag
+  const doneSupported = useDoneWorkbenches((s) => s.supported);
+  const doneScanning = useDoneWorkbenches((s) => s.scanning);
   const current = state.project?.path ?? state.gitInit?.path ?? null;
   // MARK: wave4 w4-install (daily-17): no temp folders; a folder that is gone is listed (never opened) and removable.
   const recentList = useRecentEntries();
@@ -236,10 +266,11 @@ function ProjectSwitcher() {
     items.push({ kind: "sep" }, { kind: "head", label: t("Workbenches") });
     for (const wb of state.workbenches.list) {
       const isCurrent = current !== null && samePath(wb.path, current);
+      const ended = doneTagTitle(doneItems, wb.path, samePath);
       items.push({
         kind: "item",
-        label: workbenchTitle(wb, isCurrent),
-        title: displayPath(wb.path),
+        label: ended ? `${workbenchTitle(wb, isCurrent)} · ${t("Ended")}` : workbenchTitle(wb, isCurrent),
+        title: ended ? `${displayPath(wb.path)}\n${ended}` : displayPath(wb.path),
         disabled: isCurrent,
         testId: `Workbench ${wb.branch ?? wb.path}`,
         onClick: () => void window.rg.openWorkbenchWindow(wb.path),
@@ -251,6 +282,15 @@ function ProjectSwitcher() {
       // MARK: §49 — "업무로 실행…" starts with an empty task
       ...(runAsTask ? [{ kind: "item" as const, label: t("Run as Task…"), disabled: !state.project, onClick: () => openDialog({ kind: "newWorkbench", task: "" }), testId: "Run as Task…" }] : []),
       { kind: "item", label: t("Prune"), disabled: !state.project, onClick: () => void pruneWorkbenches() },
+      // MARK: task-rules — §75.5: ask now (with a fetch), then the clean-up sheet when there are any
+      {
+        kind: "item",
+        label: t("Find Finished Workbenches"),
+        disabled: !state.project || !doneSupported || doneScanning,
+        title: !state.project ? t("Open a project first") : !doneSupported ? t("This engine cannot find finished workbenches yet — update ReviewGate") : doneScanning ? t("Looking for finished workbenches…") : t("Fetches, then lists the workbenches whose PR was merged, whose branch is in the base branch or whose remote branch is gone"),
+        testId: "Find Finished Workbenches",
+        onClick: () => void scanDoneWorkbenches({ fetch: true, manual: true }).then((found) => found.length > 0 && openDialog({ kind: "doneWorkbenches" })),
+      },
     );
   }
   items.push(

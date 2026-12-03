@@ -1,0 +1,22 @@
+{
+  "extends": "32-chat-idle.json",
+  "name": "done-workbenches",
+  "description": "§75.5 the scan found three finished workbenches (auto clean-up off): the sidebar's notice, then \"Clean Up Finished Workbenches\" — a clean row ticked, one with unpushed commits unticked, one open in another window that cannot be ticked.",
+  "settings": { "autoCleanDoneWorkbenches": false },
+  "replies": {
+    "workbench_done_scan": {
+      "type": "workbench_done",
+      "items": [
+        { "path": "C:\\Users\\dev\\src\\acme-shop-wt\\feature\\ACME\\7", "branch": "feature/ACME/7", "reason": "pr_merged", "pr": 41, "dirty": false, "unpushed": 0, "locked": false },
+        { "path": "C:\\Users\\dev\\src\\acme-shop-wt\\feature\\ACME\\12", "branch": "feature/ACME/12", "reason": "merged", "dirty": false, "unpushed": 2, "locked": false },
+        { "path": "C:\\Users\\dev\\src\\acme-shop-wt\\fix\\cart-total", "branch": "fix/cart-total", "reason": "gone", "dirty": true, "unpushed": 0, "locked": true }
+      ]
+    }
+  },
+  "steps": [
+    { "waitFor": "Done workbenches notice" },
+    { "click": "Done workbenches clean up" },
+    { "waitFor": "Done workbenches dialog" },
+    { "wait": 300 }
+  ]
+}

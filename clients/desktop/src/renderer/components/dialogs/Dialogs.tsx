@@ -4,6 +4,7 @@
  * confirm, accept all, remove
  * workbench, submit review, commit, chat history. `App.tsx` mounts `<Dialogs />` once.
  */
+import { DoneWorkbenchesDialog } from "./DoneWorkbenchesDialog";
 import { useState } from "react";
 import type { WorkbenchInfo } from "@reviewgate/engine";
 import { t } from "../../i18n";
@@ -25,7 +26,6 @@ import { NewBranchDialog, NewWorkbenchDialog } from "./NewWorkbenchDialog";
 import { WorkbenchChatDialog } from "./WorkbenchChatDialog"; // §9
 import { TaskStartDialog } from "../start/TaskStartDialog"; // MARK: task-start (§63.3)
 import { NewProjectDialog } from "../start/NewProjectDialog"; // §69
-import { TaskProjectDialog } from "../start/TaskProjectDialog";
 import { CloneProjectDialog } from "../start/CloneProjectDialog"; // §74
 // MARK: wave1 desktop-review
 import { planRejectAll } from "../../reviewGate";
@@ -62,11 +62,11 @@ export function Dialogs() {
     case "workbenchChat": // §9 New Chat in a Workbench
       return <WorkbenchChatDialog onClose={close} />;
     case "taskStart": // MARK: task-start — §63.3: Cancel goes back to the start screen
-      return <TaskStartDialog onClose={close} initialRef={dialog.ref} />;
+      return <TaskStartDialog onClose={close} initialRef={dialog.ref} autoStart={dialog.autoStart} />;
     case "newProject": // §69
       return <NewProjectDialog onClose={close} />;
-    case "taskProject":
-      return <TaskProjectDialog onClose={close} />;
+    case "doneWorkbenches": // MARK: task-rules — §75.5
+      return <DoneWorkbenchesDialog onClose={close} />;
     case "cloneProject": // §74
       return <CloneProjectDialog onClose={close} initialURL={dialog.url} taskRef={dialog.taskRef} />;
     case "createPR":

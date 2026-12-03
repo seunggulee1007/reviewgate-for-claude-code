@@ -70,7 +70,7 @@ export function StartScreen() {
     const pending = useStartScreen.getState().pendingTask;
     if (!shown || !pending || !state.project || !samePathLoose(pending.path, state.project.path)) return;
     useStartScreen.setState({ pendingTask: null });
-    openDialog({ kind: "taskStart", ref: pending.ref });
+    openDialog({ kind: "taskStart", ref: pending.ref, autoStart: true }); // §74.4 / §75.4: the task goes on by itself
   }, [shown, state.project, openDialog]);
 
   // It takes the keyboard as it appears (the chat behind takes it first), and again when the task dialog closes.

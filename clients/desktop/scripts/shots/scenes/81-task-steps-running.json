@@ -1,0 +1,19 @@
+{
+  "extends": "80-task-rule-matched.json",
+  "name": "task-steps-running",
+  "description": "§75.4 Start: the task read by Claude (done), the latest code being fetched from origin/develop, the workbench and the open still ahead.",
+  "replies": {
+    "task_read": { "type": "task_read", "title": "Cart total ignores discounts", "fields": { "project": "ACME", "number": "7" }, "summary": "The cart total must subtract discount codes before tax." },
+    "workbench_create": { "$hold": true }
+  },
+  "steps": [
+    { "waitFor": "Start screen" },
+    { "click": "Start choice 2" },
+    { "waitFor": "Task reference" },
+    { "type": { "testid": "Task reference", "value": "https://tasks.example.com/task/1204/5531" } },
+    { "waitFor": "Task rule line" },
+    { "click": "Task start" },
+    { "waitFor": "Task step fetch" },
+    { "wait": 300 }
+  ]
+}

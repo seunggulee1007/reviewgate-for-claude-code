@@ -12940,3 +12940,75 @@ Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `fea
 - **Screenshots** (`SHOTS_LAYOUT=settings`): `start-task-rule`, `-running`, `-missing`, `-exists`, `-norule` (the sheet with
   fixed rules and steps, `TaskRunSheetShot`), `start-done-cleanup` (made-up rows: two ticked, one with warnings, one held by
   another session) and `start-task-rules` (the editor with "시험해 보기" filled), dark and light.
+
+### 75.10 Windows
+
+- **The rules** are `taskRules` in `src/shared/taskStartSettings.ts` (`TaskRule`, `taskRulesOf` reads them rule by rule,
+  `isTaskRules` is main's `settingsGuard` check: known keys, bounded single-line text, ≤ 100 rules, distinct ids).
+  `src/renderer/taskRules.ts` is the pure side, as Core `TaskRule`: `compilePattern` (the regex exactly as 75.1 writes it;
+  scheme and host literals lower-cased, the input's too), `matchTaskRule` (first rule, first line), `variablesToRead` /
+  `missingVariables` (`id url repo repoParent branch summary` are the app's; a branch that uses `{title}` asks for it when
+  nothing read it), `renderBranch` / `renderFolder` (values cleaned per part; `{repoParent}` and `{branch}` kept as they are;
+  a folder that is not absolute goes under `{repoParent}`; `\` throughout when the base's path uses it), `taskStartRef`
+  (`<remote>/<base>` fetched, the remote taken from `state.branches.remoteDefault`, else the first remote-tracking branch;
+  no remote: the local base, or HEAD), `guessPattern`, `taskStartSpec` (the rule, or the §63.3 settings of the base project
+  as the built-in fallback — `branchTemplate` null names the branch `<prefix><id>-<slug>`, never auto-sent) and
+  `startNames` (values, missing, branch, folder, first prompt — `{summary}` in the built-in template's `{body}` place).
+  Tests: `taskRules.test.ts` (75.8's vectors first).
+- **The one-step sheet** is `components/start/TaskStartDialog.tsx` (store dialog `taskStart`, `ref` / `autoStart`), opened by
+  the no-project window's card 2, the start screen's card 2 and §74.4's clone ("continue with this task": it opens with the
+  task and starts by itself). `TaskProjectDialog` and the store dialog `taskProject` are gone, so is §69.4's second sheet.
+  The rules are matched 0.3 s after typing stops, at once on a paste. The base project: the user's pick ("바꾸기…": the
+  recent projects that exist and "다른 폴더…"), else the rule's `project`, else this window's repository (`flowRepoRoot`),
+  else `project_match`'s guess among the recent ones, else the most recent. A project window starts only its own
+  repository's tasks: "바꾸기…" is off there with the reason, and a rule naming another project turns Start off with "this
+  window is another project — start from a window of <name>, or from a new window" (a spec gap noted below).
+- **One run** is `taskRuleFlow.ts` `createTaskStart(spec, base, io, emit)` over taskRules.ts' step machine (`beginRun`,
+  `stepRunning`, `withCreateProgress` maps `workbench_progress` fetch / create·copy / setup onto the sheet's lines,
+  `pauseForValues`, `readFailed`, `runExists`, `cancelRun`): the base opened in this window first when it has none
+  (`openProject(path, false, keepDialog = true)`, the start screen suppressed); the read (`task_fetch` for `read: "github"`,
+  `task_read {ref, server, fields: variablesToRead + hints}` for `"mcp"`; `unknown_command` → no read, the missing values are
+  asked inline; a refusal → "업무를 읽지 못했어요: …" with 다시 시도 / 직접 입력); the values still missing → one field each and
+  "계속"; then `workbench_create {branch, from, fetch, path?, task: {text, draft: true}, open: false}` or `create_branch
+  {name, from, fetch}` (+ a fresh chat when needed and the prompt, `startTaskHere`); `branch_in_use:<path>` → "이 업무의
+  워크벤치가 이미 있어요" + 열기; `existingBranch` (on the reply or its `data`) → the toast "있던 브랜치를 열었어요". The end:
+  a window that had no project switches to the workbench (`switchProject`, start screen suppressed) — ONE window; a project
+  window opens it with `openWorkbenchWindow(path, report, undefined, created: true, autoSend)`. Esc / 취소 stops what has
+  not started; a workbench already made stays ("워크벤치는 만들어졌어요"). The folder template is sent as
+  `workbench_create.path` (§36.12 already takes an explicit path); empty = the location setting. Tests:
+  `taskRuleFlow.test.ts` (the IO faked).
+- **autoSend.** `task_started {draft}` goes through `taskStartFlow.ts` `receiveTaskDraft`: sent when this window switched
+  to the workbench for an auto-sending rule (`sendFirstPromptHere`) or the window that made it said so (main's
+  `createTaskAutoSends`, `rg:openWorkbenchWindow`'s 5th argument → `rg:takeTaskAutoSend`, once, 15 min). `deliverFirstPrompt
+  (…, send)`: a chat sends it (`store.send`) once the session is ready and the gate takes a message; a terminal chat gets
+  the bracketed paste, then Enter 0.3 s later; both retry every 0.3 s for 30 s, then the prompt waits in the message box
+  with the reason. The branch mode passes `send` to `startTaskHere`.
+- **Finished workbenches** are `doneWorkbenches.ts` (pure: `doneItemsOf`, the reason and warning lines, which rows are
+  ticked — no warning — or cannot be ticked — `locked`, "다른 창에서 열려 있어요" —, `autoRemovable`, `removeForce`, the
+  "끝남" tag's tooltip) and `doneWorkbenchesFlow.ts` (a small zustand store). The sidebar's project header scans when the
+  project opens and every hour (`fetch` follows Settings › Git › Auto-fetch), and the workbench list's "끝난 워크벤치 찾기"
+  scans with `fetch: true` then opens the sheet; a quiet line "끝난 워크벤치 N개 · 정리…" sits under the project (✕ hides
+  it until the set changes), the list's rows carry " · 끝남" with the reason as their tooltip. `DoneWorkbenchesDialog.tsx`
+  removes the ticked rows one by one: this app's window that has the folder is closed first (`rg:closeProjectInWindow`),
+  then `workbench_remove {path, deleteBranch, force}` — `force` only for a row with a warning the user ticked anyway;
+  `worktree_locked` / `worktree_dirty` come back as the row's reason, `branchKept` as "지웠어요 — 브랜치는 남겼어요" (git's
+  line in the log). "끝난 워크벤치 자동 정리" (Settings › Git › Workbenches, `autoCleanDoneWorkbenches`, absent = on): an
+  automatic scan removes, branch too and without force, every item without a warning that is not this window's own, then
+  the toast "끝난 워크벤치 N개를 정리했어요". The sheet always works on the last scan's items (the engine's squash-merge
+  delete needs that scan). An engine without the scan (`unknown_command`): no notice, the menu item off with the reason.
+  Tests: `doneWorkbenches.test.ts`, `doneWorkbenchesFlow.test.ts`.
+- **Settings › Tasks › 규칙** is `components/settings/TaskRulesSection.tsx`, first on the Tasks tab; the §63.3 section
+  under it is retitled "규칙에 맞지 않을 때". The list (name, the pattern's first line) with 규칙 추가 / 복제 / 삭제 / ↑↓
+  (buttons, no drag), and the chosen rule's form: every field saved on blur / Enter, a bad pattern's reason inline (it is
+  not saved until it compiles), 값 설명 rows for the branch / folder variables the pattern does not capture, 기준 프로젝트
+  (자동 + the recent projects), 폴더 off with its reason for "이 창에서 새 브랜치", 첫 프롬프트 with 초기화 (the built-in
+  template is not stored). "시험해 보기" matches a pasted link against this rule only: 맞아요 / 이 규칙에 맞지 않아요, the
+  captures, the branch and folder with unknown values as `{name}` (`{repo}` / `{repoParent}` of this window's project).
+  The sheet's "규칙 만들기…" opens this tab highlighted with a new rule whose pattern is `guessPattern` of the pasted link.
+  `settingsIndex` rows: `taskRules`, `autoCleanDoneWorkbenches`.
+- **Allow list.** `task_read` and `workbench_done_scan` are on the renderer's allow list (`ipcGuard.ts`, typed by name
+  until the engine's protocol names them).
+- **Spec gaps.** (1) 75.4 lets the base project differ from a project window's own; a project window's engine can only act
+  on its repository, so Windows refuses that start with the reason instead of opening a second window. (2) The English
+  catalog keys "Continue", "Done", "Base branch" and "Start in" already carry other Korean words on Windows, so the sheet's
+  "계속" is the key "Keep Going", the "끝남" tag is "Ended", "기준 브랜치" is "Base Branch" and "시작하는 곳" is "Starts in".

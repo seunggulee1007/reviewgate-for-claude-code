@@ -17,7 +17,7 @@ import { isOpenableMarkdown } from "./markdownOpen.js"; // MARK: wave4d w4d-conf
 import { isOpenableGraphHtml } from "./graphOpen.js"; // MARK: wave5 w5-graph (§43.3)
 // MARK: wave3 desktop-flow
 import { resyncFlowSettings } from "./flowSync.js";
-import { createComposerHandoffs, createSetupReports } from "./flowWindows.js";
+import { createComposerHandoffs, createSetupReports, createTaskAutoSends } from "./flowWindows.js";
 import { isComposerDraft } from "../shared/flowSettings.js";
 import { requestWithDetails } from "./engineRequest.js";
 import { isImageDataURL, isSafeExternalURL, validateCommand, type Validated } from "./ipcGuard.js";
@@ -271,11 +271,13 @@ export function installIPC(deps: Deps): void {
   ipcMain.handle("rg:setUI", (_e, hash: unknown, patch: unknown) => {
     if (typeof hash === "string" && /^[0-9a-f]{8}$/.test(hash) && typeof patch === "object" && patch !== null) saveProjectUI(hash, patch as ProjectUI);
   });
-  ipcMain.handle("rg:openWorkbenchWindow", (_e, path: string, setupReport?: unknown, draft?: unknown, created?: unknown) => {
+  ipcMain.handle("rg:openWorkbenchWindow", (_e, path: string, setupReport?: unknown, draft?: unknown, created?: unknown, autoSend?: unknown) => {
     // MARK: wave3 desktop-flow — §36.12: a failed setup's log goes with the window that opens the new workbench.
     if (setupReport !== undefined && setupReport !== null) setupReports.remember(path, setupReport);
     // §9 New Chat in a Workbench: the message held for a new chat goes into that window's composer (never sent).
     if (draft !== undefined && draft !== null) composerHandoffs.remember(path, draft);
+    // MARK: task-rules — §75.4: the task's first prompt is sent in that window once its chat is ready (the rule says so).
+    if (autoSend === true) taskAutoSends.remember(path);
     const existing = deps.findWindowFor(path);
     if (existing) {
       existing.win.focus();
@@ -368,6 +370,8 @@ export function installIPC(deps: Deps): void {
   ipcMain.handle("rg:takeWorkbenchSetupReport", (_e, paths: unknown) => setupReports.take(paths));
   /** §9: the new workbench's window takes the message held for a new chat once its project is open (its composer). */
   ipcMain.handle("rg:takeWorkbenchDraft", (_e, paths: unknown) => composerHandoffs.take(paths));
+  /** MARK: task-rules — §75.4: whether the task's first prompt of this new workbench is sent (once). */
+  ipcMain.handle("rg:takeTaskAutoSend", (_e, paths: unknown) => taskAutoSends.take(paths));
   /**
    * §36.14 "Send to Claude": PR comments go into the composer of the window that has `path` open (the PR head's workbench),
    * which comes to the front; false when no other window has it (the caller uses its own composer). Nothing is sent.
@@ -388,6 +392,8 @@ export function installIPC(deps: Deps): void {
 const setupReports = createSetupReports();
 /** §9 New Chat in a Workbench — held messages waiting for the window of their new workbench. */
 const composerHandoffs = createComposerHandoffs();
+/** MARK: task-rules — §75.4 new workbenches whose task's first prompt is sent once their chat is ready. */
+const taskAutoSends = createTaskAutoSends();
 
 /** One picked image file → its base64, or the §24 code it would be refused with (read only when it passes). */
 export async function readPickedImage(path: string): Promise<PickedImage> {

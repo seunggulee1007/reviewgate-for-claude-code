@@ -1,0 +1,22 @@
+{
+  "extends": "30-start-screen.json",
+  "name": "task-rule-matched",
+  "description": "§75.4 the one-step sheet from the start screen: a tracker link matches a rule — its name, the base project and the branch it will make, the values still unknown as {name}.",
+  "settings": {
+    "recentProjects": ["C:\\Users\\dev\\src\\acme-shop"],
+    "taskRules": [
+      { "id": "r1", "name": "Acme tracker", "match": "https://tasks.example.com/task/{projectId}/{taskId}", "read": "mcp", "mcpServer": "tracker", "fieldHints": { "project": "the task's project code", "number": "the task number" }, "base": "develop", "branch": "feature/{project}/{number}", "folder": "", "where": "workbench", "autoSend": true }
+    ]
+  },
+  "state": {
+    "branches": { "list": [{ "name": "main", "current": true }], "remotes": [{ "name": "origin/main", "current": false, "remote": true }, { "name": "origin/develop", "current": false, "remote": true }], "remoteDefault": "origin/main" }
+  },
+  "steps": [
+    { "waitFor": "Start screen" },
+    { "click": "Start choice 2" },
+    { "waitFor": "Task reference" },
+    { "type": { "testid": "Task reference", "value": "https://tasks.example.com/task/1204/5531" } },
+    { "waitFor": "Task rule line" },
+    { "wait": 300 }
+  ]
+}

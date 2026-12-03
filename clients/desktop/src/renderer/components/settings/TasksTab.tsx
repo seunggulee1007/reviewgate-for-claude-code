@@ -25,6 +25,7 @@ import { isEnter } from "../../ime";
 import { lastComponent, useStore } from "../../store";
 import { defaultTaskTemplate, taskBranchName } from "../../taskStart";
 import { taskMcpServerNames } from "../../taskStartFlow";
+import { TaskRulesSection } from "./TaskRulesSection";
 
 type Scope = "project" | "all";
 
@@ -65,8 +66,10 @@ export function TasksTab({ settings }: { settings: AppSettings }) {
         </label>
         <div className="note">{t("When a project opens in a window: start straight away, start from a task, or continue a recent chat (1 / 2 / 3, Esc starts straight away). Off: the window opens into its chat.")}</div>
       </section>
+      <TaskRulesSection settings={settings} servers={servers} />
       <section>
-        <h4>{t("Start from a task")}</h4>
+        {/* MARK: task-rules — §75.6: these are the built-in fallback now */}
+        <h4>{t("When no rule matches")}</h4>
         {root ? (
           <>
             <div className="field-row">

@@ -108,15 +108,19 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   // Git & Workbenches
   e("worktreeRoot", "git", "Workbenches", "Worktree folder", "New workbenches are created under this folder as <repo>-<hash>/<branch>. Never inside the repository."),
   e("runAsTaskEnabled", "git", "Workbenches", "Run as Task"),
+  // MARK: task-rules — §75.5
+  e("autoCleanDoneWorkbenches", "git", "Workbenches", "Clean up finished workbenches automatically", "A workbench with uncommitted changes, unpushed commits or an open window is never removed by itself — it waits in \"Clean Up Finished Workbenches\"."),
   e("commitPushByDefault", "git", "Commit", "Push by default"),
   e("commitTrailer", "git", "Commit", "Commit trailer"),
   e("autoFetch", "git", "Fetch and Pull", "Fetch automatically", "A quiet git fetch when a project opens and when its window comes to the front — at most every 5 minutes — so the branch shows how far behind it is. It never pulls, never touches your files and never asks for a password. Fetch and Pull are in the branch menu."), // MARK: git-sync (§68.4)
   // Tasks — MARK: task-start (§63), the Mac's SettingsCatalog rows
   e("skipStartScreen", "tasks", "Start screen", "Show the start screen when a project opens", "When a project opens in a window: start straight away, start from a task, or continue a recent chat (1 / 2 / 3, Esc starts straight away). Off: the window opens into its chat."),
-  e("taskPlatform", "tasks", "Start from a task", "Task platform", "GitHub Issues are read with the GitHub CLI (gh). Jira, Linear and other trackers are read by Claude through the MCP server below — ReviewGate never calls the tracker and keeps no token."),
-  e("taskBranchPrefix", "tasks", "Start from a task", "Branch prefix", "The task's branch is <prefix><id>-<title words>, e.g. feature/ACME-123-fix-cart-total. {type} becomes fix, docs, chore or feature from the issue's labels."),
-  e("taskStartLocation", "tasks", "Start from a task", "Start in", "A new branch in this window (your uncommitted changes come along), or a new workbench — its own folder, branch and window."),
-  e("taskMcpServer", "tasks", "Start from a task", "MCP server for tasks", "The MCP server Claude reads Jira, Linear and other tasks with (its mcp__<server>__* tools). The list is this project's servers; you can type another name."),
+  // MARK: task-rules — §75.6
+  e("taskRules", "tasks", "Rules", "Rules", "A pasted task link that matches a rule's pattern starts the way the rule says — the first rule that matches wins."),
+  e("taskPlatform", "tasks", "When no rule matches", "Task platform", "GitHub Issues are read with the GitHub CLI (gh). Jira, Linear and other trackers are read by Claude through the MCP server below — ReviewGate never calls the tracker and keeps no token."),
+  e("taskBranchPrefix", "tasks", "When no rule matches", "Branch prefix", "The task's branch is <prefix><id>-<title words>, e.g. feature/ACME-123-fix-cart-total. {type} becomes fix, docs, chore or feature from the issue's labels."),
+  e("taskStartLocation", "tasks", "When no rule matches", "Start in", "A new branch in this window (your uncommitted changes come along), or a new workbench — its own folder, branch and window."),
+  e("taskMcpServer", "tasks", "When no rule matches", "MCP server for tasks", "The MCP server Claude reads Jira, Linear and other tasks with (its mcp__<server>__* tools). The list is this project's servers; you can type another name."),
   e("taskPromptTemplate", "tasks", "First prompt", "First prompt template", "The first message, put into the message box (or the terminal's prompt) and never sent by itself. {id}, {title}, {url}, {body} are the task's; {mcp} is how Claude reads it. A line whose placeholders are all empty is left out."),
   // Project · Accounts
   e("commitTemplate", "project", "Commit message template", "Commit message template"),
