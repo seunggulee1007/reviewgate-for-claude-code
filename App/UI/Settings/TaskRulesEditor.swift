@@ -191,15 +191,15 @@ struct TaskRulesSections: View {
             if rule.read == .mcp { mcpRow(index) }
             hintsRows(index)
             basePicker(index)
-            TextField("Base branch·rule", text: optional(index, \.base), prompt: Text("Remote default branch"))
+            TextField(text: optional(index, \.base), prompt: Text("Remote default branch")) { Text("Base branch·rule").font(.body) }
                 .font(.body.monospaced())
                 .help(String(localized: "The branch the new one starts from, fetched first (develop); empty: the remote's default branch"))
                 .accessibilityIdentifier("Task rule base branch")
-            TextField("Branch name", text: binding(index, \.branch), prompt: Text(verbatim: TaskRule.defaultBranch))
+            TextField(text: binding(index, \.branch), prompt: Text(verbatim: TaskRule.defaultBranch)) { Text("Branch name").font(.body) }
                 .font(.body.monospaced())
                 .help(String(localized: "Its values come from the pattern, the task's read or what you type when the task starts; {id} and {title} are known"))
                 .accessibilityIdentifier("Task rule branch")
-            TextField("Folder", text: optional(index, \.folder), prompt: Text(folderPlaceholder))
+            TextField(text: optional(index, \.folder), prompt: Text(folderPlaceholder)) { Text("Folder").font(.body) }
                 .font(.body.monospaced())
                 .disabled(rule.where == .branch)
                 .help(rule.where == .branch ? String(localized: "Only a workbench has a folder of its own")
@@ -227,7 +227,7 @@ struct TaskRulesSections: View {
     private func mcpRow(_ index: Int) -> some View {
         let names = store.taskMcpServerNames
         return HStack {
-            TextField("MCP server", text: optional(index, \.mcpServer), prompt: Text(verbatim: "tracker"))
+            TextField(text: optional(index, \.mcpServer), prompt: Text(verbatim: "tracker")) { Text("MCP server").font(.body) }
                 .font(.body.monospaced())
                 .accessibilityIdentifier("Task rule MCP server")
             Menu {

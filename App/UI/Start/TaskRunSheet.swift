@@ -11,8 +11,10 @@ import ReviewGateCore
 
 /// The fixed states the screenshot tour shows (nil: the live sheet).
 struct TaskRunSheetShot {
-    var run: TaskRun
+    var run: TaskRun?
     var values: [String: String] = [:]
+    /// The rules matched (nil: the stored ones).
+    var rules: [TaskRule]?
 }
 
 struct TaskRunSheet: View {
@@ -125,7 +127,7 @@ struct TaskRunSheet: View {
         .frame(width: 540)
         .interactiveDismissDisabled(busy)
         .onAppear {
-            rules = AppSettings.taskRules()
+            rules = shot?.rules ?? AppSettings.taskRules()
             recent = RecentProjects.entries().filter(\.exists).map(\.url)
             if refText.isEmpty, !initialRef.isEmpty {
                 refText = initialRef

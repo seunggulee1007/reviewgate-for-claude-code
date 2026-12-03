@@ -12937,3 +12937,6 @@ Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `fea
   보기" shows 맞아요 / 맞지 않아요, the captures, and the branch and folder the rule makes for the window's repository (else the
   most recent project). "규칙 만들기…" in the start sheet opens the pane at the rules with a new rule holding the guessed
   pattern, selected. The settings search finds the rules ("Rules", anchor `taskRules`) and the auto clean-up switch.
+- **Screenshots** (`SHOTS_LAYOUT=settings`): `start-task-rule`, `-running`, `-missing`, `-exists`, `-norule` (the sheet with
+  fixed rules and steps, `TaskRunSheetShot`), `start-done-cleanup` (made-up rows: two ticked, one with warnings, one held by
+  another session) and `start-task-rules` (the editor with "시험해 보기" filled), dark and light.

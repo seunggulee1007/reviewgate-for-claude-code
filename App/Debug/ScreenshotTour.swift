@@ -3474,6 +3474,38 @@ private final class Tour {
         }
         try await shot("screen", StartScreenView(), size: NSSize(width: 700, height: 560))
         try await shot("task-sheet", TaskRunSheet { _ in }, size: NSSize(width: 560, height: 520))
+        // MARK: task-rules — §75.4 the one-step sheet: a rule matched, its steps running, a value it needs asked inline,
+        // the task's workbench already there; §75.5 the cleanup sheet; §75.6 the rules editor with "시험해 보기".
+        let link = "https://tasks.example.com/project/ACME/task/341"
+        let rule = TaskRule(name: "Tracker", match: "https://tasks.example.com/project/{projectCode}/task/{taskId}", base: "develop",
+                            branch: "feature/{projectCode}-{taskId}", folder: "{repoParent}/{repo}-wt/{taskId}")
+        let asking = TaskRule(name: "Tracker", match: "https://tasks.example.com/project/{projectCode}/task/{taskId}",
+                              fieldHints: ["ticket": "the task's ticket code"], branch: "feature/{ticket}-{taskId}")
+        var running = TaskRun(read: false, fetch: "origin/develop", location: .workbench, setup: true)
+        running.complete(.fetch)
+        running.apply(.create)
+        var missing = TaskRun(read: false, fetch: "origin/main", location: .workbench, setup: false)
+        missing.stop = .missing(["ticket"])
+        var exists = TaskRun(read: false, fetch: "origin/develop", location: .workbench, setup: true)
+        exists.complete(.fetch)
+        exists.stop = .exists(path: "/Users/Shared/acme-workbenches/acme-shop-wt/341")
+        let size = NSSize(width: 560, height: 560)
+        try await shot("task-rule", TaskRunSheet(initialRef: link, shot: TaskRunSheetShot(rules: [rule])) { _ in }, size: size)
+        try await shot("task-running", TaskRunSheet(initialRef: link, shot: TaskRunSheetShot(run: running, rules: [rule])) { _ in }, size: size)
+        try await shot("task-missing", TaskRunSheet(initialRef: link, shot: TaskRunSheetShot(run: missing, rules: [asking])) { _ in }, size: size)
+        try await shot("task-exists", TaskRunSheet(initialRef: link, shot: TaskRunSheetShot(run: exists, rules: [rule])) { _ in }, size: size)
+        try await shot("task-norule", TaskRunSheet(initialRef: link, shot: TaskRunSheetShot(rules: [])) { _ in }, size: size)
+        let done = [
+            WorkbenchDone(path: "/Users/Shared/acme-workbenches/acme-shop-wt/338", branch: "feature/ACME-338", reason: .prMerged, pr: 128),
+            WorkbenchDone(path: "/Users/Shared/acme-workbenches/acme-shop-wt/302", branch: "feature/ACME-302", reason: .merged),
+            WorkbenchDone(path: "/Users/Shared/acme-workbenches/acme-shop-wt/297", branch: "feature/ACME-297", reason: .gone, dirty: true, unpushed: 2),
+            WorkbenchDone(path: "/Users/Shared/acme-workbenches/acme-shop-wt/280", branch: "feature/ACME-280", reason: .prMerged, pr: 101, locked: true),
+        ]
+        try await shot("done-cleanup", DoneWorkbenchesSheet(shownItems: done), size: NSSize(width: 560, height: 470))
+        let rules = [rule, TaskRule(name: "GitHub", match: "https://github.com/{owner}/{repo}/issues/{number}", read: .github,
+                                    branch: "fix/{number}-{title}", where: .branch)]
+        try await shot("task-rules", Form { TaskRulesSections(shownRules: rules, shownTry: link) }.formStyle(.grouped),
+                       size: NSSize(width: 740, height: 1180))
     }
 
     // MARK: Open Project (`SHOTS_LAYOUT=open`)
