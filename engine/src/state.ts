@@ -126,6 +126,8 @@ export type EngineSlices = {
     blocksSwitch?: boolean;
     /** §61: `origin/HEAD`'s branch, else main / master (absent until the first refresh). */
     defaultBranch?: string | null;
+    /** §75.3: `origin/HEAD`'s target as `origin/main`, else origin/main / origin/master (absent: none known). */
+    remoteDefault?: string | null;
     // MARK: git-sync — §68 (absent until the first refresh)
     /** `git remote`. */
     remoteNames?: string[];
@@ -425,6 +427,7 @@ export function buildState(s: EngineSlices): ReviewState {
     branches: {
       list: s.branches.list, isWorktreeDirty: s.branches.isWorktreeDirty, switchBlocker: switchBlocker(s), remotes: (s.branches.remotes ?? []).map((r) => ({ ...r })),
       createBlocker: createBlocker(s), defaultBranch: s.branches.defaultBranch ?? null, // MARK: a-gitflow — §61
+      ...(s.branches.remoteDefault ? { remoteDefault: s.branches.remoteDefault } : {}), // §75.3
       ...(s.project && s.project.vcs !== "shadow" ? { sync: syncState(s) } : {}), // MARK: git-sync (§68)
     },
     pr: prState(s.pr),

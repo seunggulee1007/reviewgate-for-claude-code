@@ -19,7 +19,7 @@ import { resolveClaudeExecutable } from "../session/claude.js";
 import type { SessionLog } from "../session/events.js";
 import { AsyncQueue } from "../session/queue.js";
 import { PREVIEW_CHARS } from "../session/toolOutput.js";
-import { isReadMcpTool, matchesToolPattern, type McpToolHints, type UserRules } from "../session/permissionRules.js";
+import { isReadMcpTool, isWriteMcpTool, matchesToolPattern, type McpToolHints, type UserRules } from "../session/permissionRules.js";
 import { SIDE_WEB_MODES, type SideWebMode } from "../protocol.js";
 
 /**
@@ -129,6 +129,21 @@ export function sideToolDenyReason(
   return SIDE_READ_ONLY_REASON;
 }
 
+/** §75.2: why a tool is refused in a query limited to `onlyTools` (the `task_read` query: one MCP server's reads). */
+export const ONLY_TOOLS_REASON =
+  "ReviewGate: this one-shot query only reads with the MCP tools it was given; no other tool and no writing tool runs " +
+  "here. Answer from what those tools return.";
+
+/**
+ * §75.2: the policy of a query limited to `onlyTools` (tool-name prefixes, `mcp__tracker__`): a tool of those that is not
+ * known to write (`isWriteMcpTool`), and ToolSearch (it only loads the deferred schemas of those tools). Nothing else.
+ */
+export function onlyToolsDenyReason(toolName: string, onlyTools: readonly string[], hints?: McpToolHints): string | undefined {
+  if (toolName === "ToolSearch") return undefined;
+  if (!onlyTools.some((p) => toolName.startsWith(p))) return ONLY_TOOLS_REASON;
+  return isWriteMcpTool(toolName, hints) ? ONLY_TOOLS_REASON : undefined;
+}
+
 export type SideQueryEvent =
   | { type: "session"; sessionId: string }
   | { type: "text_delta"; text: string }
@@ -178,6 +193,8 @@ export type SideQueryOptions = {
    * (`hints`: the main session's annotations). Absent: no MCP server starts (one-shot forks, an older host).
    */
   mcp?: { servers: Record<string, McpServerConfig>; denied: readonly string[]; hints?: McpToolHints; allowed?: SideMcpAllowed };
+  /** §75.2: only these tools may run (name prefixes; `onlyToolsDenyReason`) — replaces the side policy. */
+  onlyTools?: string[];
 };
 
 export type SideQueryResult = {
@@ -227,7 +244,7 @@ export class SideQuery {
       const ti = (input.tool_input && typeof input.tool_input === "object" ? input.tool_input : {}) as Record<string, unknown>;
       // §19.3: a `cd` / `git -C` inside the project stays read-only (the shell's directory is the hook input's).
       const where = typeof input.cwd === "string" && input.cwd ? input.cwd : o.cwd;
-      const reason = sideToolDenyReason(input.tool_name, ti, { allowWeb: o.allowWeb, ...(o.extraTools ? { extraTools: o.extraTools } : {}), ...(o.webAllowed ? { webAllowed: o.webAllowed } : {}), readOnly: readOnlyContext(where, o.cwd, []), ...this.mcpPolicy() });
+      const reason = this.denyReason(input.tool_name, ti, where);
       if (reason) {
         o.emit({ type: "denied", toolName: input.tool_name });
         return deny(reason);
@@ -265,6 +282,13 @@ export class SideQuery {
     };
   }
 
+  /** Why the policy refuses a call made in `where` (undefined: it may run) — §75.2 `onlyTools`, else the side policy. */
+  private denyReason(toolName: string, input: Record<string, unknown>, where: string): string | undefined {
+    const o = this.opts;
+    if (o.onlyTools) return onlyToolsDenyReason(toolName, o.onlyTools, o.mcp?.hints);
+    return sideToolDenyReason(toolName, input, { allowWeb: o.allowWeb, ...(o.extraTools ? { extraTools: o.extraTools } : {}), ...(o.webAllowed ? { webAllowed: o.webAllowed } : {}), readOnly: readOnlyContext(where, o.cwd, []), ...this.mcpPolicy() });
+  }
+
   /** MARK: r2-skills-side — §21 (M18): whether MCP reads may run, and how they are told apart. */
   private mcpPolicy(): { mcp?: boolean; mcpToolHints?: McpToolHints; mcpAllowed?: SideMcpAllowed } {
     const m = this.opts.mcp;
@@ -272,7 +296,7 @@ export class SideQuery {
   }
 
   private readonly canUseTool: CanUseTool = async (toolName, input) => {
-    const reason = sideToolDenyReason(toolName, input, { allowWeb: this.opts.allowWeb, ...(this.opts.extraTools ? { extraTools: this.opts.extraTools } : {}), ...(this.opts.webAllowed ? { webAllowed: this.opts.webAllowed } : {}), readOnly: readOnlyContext(this.opts.cwd, this.opts.cwd, []), ...this.mcpPolicy() });
+    const reason = this.denyReason(toolName, input, this.opts.cwd);
     if (reason) {
       this.opts.emit({ type: "denied", toolName });
       return { behavior: "deny", message: reason };

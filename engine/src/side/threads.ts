@@ -98,8 +98,12 @@ export type DetachedRun = {
   key: string;
   prompt: string;
   /** On top of `SideHost.launch()` (`env` is merged). */
-  options?: Partial<Pick<SideQueryOptions, "env" | "extraTools" | "allowWeb" | "maxTurns" | "system" | "persistSession" | "model" | "tools">>;
+  options?: Partial<Pick<SideQueryOptions, "env" | "extraTools" | "allowWeb" | "maxTurns" | "system" | "persistSession" | "model" | "tools" | "onlyTools">>;
   onEvent?: (ev: SideQueryEvent) => void;
+  /** §75.2: a fresh query in the project's cwd, no fork of the main session (needs no chat). */
+  fresh?: true;
+  /** §75.2: the user's MCP servers start as in a side question (`SideHost.launch().mcp`); without it none starts. */
+  withMcp?: true;
 };
 
 export type DetachedHandle = {
@@ -402,20 +406,22 @@ export class SideThreads {
    * by `stopAll`, its cost to `onCost`. Resolves once it runs; `done` settles with its result (never rejects).
    */
   async startDetached(run: DetachedRun): Promise<DetachedHandle> {
-    if (!this.mainSessionId) throw new CommandRefused("no_project");
+    if (!this.mainSessionId && !run.fresh) throw new CommandRefused("no_project");
     if (this.running.has(run.key)) throw new CommandRefused("side_busy");
     if (this.running.size >= MAX_SIDE_RUNNING) throw new CommandRefused("side_limit");
     const launch = await this.host.launch();
     if (this.running.size >= MAX_SIDE_RUNNING) throw new CommandRefused("side_limit");
-    const source = this.host.forkSource();
+    const source: ForkSource = run.fresh ? { mode: "fresh" } : this.host.forkSource();
     let release: () => void = () => {};
     const settled = new Promise<void>((r) => (release = r));
     // §40.3 (wave4b w4b-side): a one-shot fork reads an untrusted patch — never the web, not even the user's allowed sites;
     // MARK: r2-skills-side — §21 (M18): nor the user's MCP servers (a read MCP tool could carry what it read out).
-    const { webAllowed: _web, mcp: _mcp, ...base } = launch;
+    // §75.2 `withMcp`: the task read needs them (its `onlyTools` lets one server's reads run, nothing else).
+    const { webAllowed: _web, mcp, ...base } = launch;
     const start = (src: ForkSource): SideQueryLike => {
       const opts: SideQueryOptions = {
         ...base,
+        ...(run.withMcp && mcp ? { mcp } : {}),
         ...run.options,
         env: { ...launch.env, ...(run.options?.env ?? {}) },
         prompt: run.prompt,
