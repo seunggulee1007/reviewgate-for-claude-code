@@ -146,6 +146,8 @@ public enum SettingsCatalog {
         public static let taskBranchPrefix = "The task's branch is <prefix><id>-<title words>, e.g. feature/ACME-123-fix-cart-total. {type} becomes fix, docs, chore or feature from the issue's labels."
         public static let taskLocation = "A new branch in this window (your uncommitted changes come along), or a new workbench — its own folder, branch and window."
         public static let taskMcpServer = "The MCP server Claude reads Jira, Linear and other tasks with (its mcp__<server>__* tools). The list is this project's servers; you can type another name."
+        /// MARK: task-rules (§75)
+        public static let autoCleanDone = "Only workbenches without uncommitted changes or unpushed commits, open in no window, are removed — their branch too. The others wait in Clean Up…"
         public static let taskPromptTemplate = "The first message, put into the message box (or the terminal's prompt) and never sent by itself. {id}, {title}, {url}, {body} are the task's; {mcp} is how Claude reads it. A line whose placeholders are all empty is left out."
     }
 
@@ -204,6 +206,7 @@ public enum SettingsCatalog {
         // Git & Workbenches
         SettingEntry("worktreeRoot", .git, section: "Workbenches", title: "Worktree folder", info: Info.worktreeRoot),
         SettingEntry("runAsTaskEnabled", .git, section: "Workbenches", title: "Run as Task", info: Info.runAsTask),
+        SettingEntry("autoCleanDoneWorkbenches", .git, section: "Workbenches", title: "Clean up finished workbenches automatically", info: Info.autoCleanDone),   // §75.5
         SettingEntry("commitPushByDefault", .git, section: "Commit", title: "Push by default", info: Info.pushByDefault),
         SettingEntry("commitTrailer", .git, section: "Commit", title: "Commit trailer", info: Info.commitTrailer),
         SettingEntry("autoFetch", .git, section: "Fetch and Pull", title: "Fetch automatically", info: Info.autoFetch),

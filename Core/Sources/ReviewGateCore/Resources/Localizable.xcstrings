@@ -721,6 +721,22 @@
         }
       }
     },
+    "%lld commits not pushed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld commits not pushed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "push 안 한 커밋 %lld개"
+          }
+        }
+      }
+    },
     "%lld d ago": {
       "localizations": {
         "en": {
@@ -861,6 +877,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "지적 %lld개"
+          }
+        }
+      }
+    },
+    "%lld finished workbenches": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld finished workbenches"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝난 워크벤치 %lld개"
           }
         }
       }
@@ -2621,6 +2653,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "/add-dir로 추가한 폴더의 수정이에요 — 리뷰에 diff가 나오지 않아서 여기서 승인받아요"
+          }
+        }
+      }
+    },
+    "Another Claude session holds it — close it there first": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another Claude session holds it — close it there first"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 Claude 세션이 쓰고 있어요 — 거기서 먼저 닫으세요"
           }
         }
       }
@@ -4881,6 +4929,22 @@
         }
       }
     },
+    "Cleaned up %lld finished workbenches": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleaned up %lld finished workbenches"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝난 워크벤치 %lld개를 정리했어요"
+          }
+        }
+      }
+    },
     "Could not create the workbench": {
       "localizations": {
         "en": {
@@ -4945,6 +5009,22 @@
         }
       }
     },
+    "Has uncommitted changes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Has uncommitted changes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋 안 한 변경이 있어요"
+          }
+        }
+      }
+    },
     "Merged %lld commit(s) from %@ · %lld file(s) changed": {
       "localizations": {
         "en": {
@@ -4961,6 +5041,38 @@
         }
       }
     },
+    "Merged into the base branch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merged into the base branch"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기준 브랜치에 합쳐졌어요"
+          }
+        }
+      }
+    },
+    "Open in another window": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in another window"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 창에서 열려 있어요"
+          }
+        }
+      }
+    },
     "Opening…": {
       "localizations": {
         "en": {
@@ -4973,6 +5085,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "여는 중…"
+          }
+        }
+      }
+    },
+    "PR #%lld merged": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR #%lld merged"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR #%lld 병합됨"
           }
         }
       }
@@ -5053,6 +5181,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "업무 읽는 중…"
+          }
+        }
+      }
+    },
+    "Remote branch deleted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote branch deleted"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원격 브랜치가 지워졌어요"
           }
         }
       }

@@ -12862,3 +12862,14 @@ Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `fea
   prompt delivered there (`startTaskChat`); from a background engine the project opens (here, or in a new window) on its
   new branch and takes the prompt from `TaskStartHandoff`. "있던 브랜치를 열었어요" stays 1.2 s before the window opens.
   Cancel before anything is made closes at once; during a create it stops after it ("워크벤치는 만들어졌어요" + 열기).
+- **Finished workbenches** (Core `Session/DoneWorkbenches.swift`, App `UI/Sidebar/DoneWorkbenchesViews.swift`): the
+  sidebar's project header carries the notice under the git-sync line; only the main worktree's window scans by itself
+  (on open, then hourly — two windows of one repository never clean at once); "끝난 워크벤치 찾기" (Workbenches menu, after
+  Prune) scans from any window. A warning is: uncommitted changes, unpushed commits, or open — `locked` from the engine
+  or a window of this app shows it (one "다른 창에서 열려 있어요" for either). A row is not tickable only when `locked`
+  and no window of this app shows it (another Claude session holds it). A ticked row with any warning is removed with
+  `force`. Before a remove, a window of this app on that workbench is closed (its project closed first); the window the
+  sheet is in cannot close itself, so that row is skipped and said. `branchKept` is shown under the summary as
+  "<branch> 브랜치는 남겼어요: <git's line>". The automatic clean-up runs right after each scan when the setting is on; it
+  never forces. An engine that answers `unknown_command` (or fails the scan) shows no notice. The "끝남" tag follows the
+  workbench's title in the Workbenches menu, the reason in its tooltip.

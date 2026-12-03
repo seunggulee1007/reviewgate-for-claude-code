@@ -186,6 +186,22 @@
         }
       }
     },
+    "%@ kept: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ kept: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 브랜치는 남겼어요: %@"
+          }
+        }
+      }
+    },
     "%@ of %@ tokens": {
       "localizations": {
         "en": {
@@ -569,6 +585,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@, 찾을 수 없음"
+          }
+        }
+      }
+    },
+    "%@: this window shows it — open another project here first": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: this window shows it — open another project here first"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: 이 창에 열려 있어요 — 여기서 다른 프로젝트를 먼저 여세요"
           }
         }
       }
@@ -5889,6 +5921,22 @@
         }
       }
     },
+    "Choose which finished workbenches to remove": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose which finished workbenches to remove"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지울 끝난 워크벤치를 골라요"
+          }
+        }
+      }
+    },
     "Choose…": {
       "localizations": {
         "en": {
@@ -5917,6 +5965,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "Claude Code가 프롬프트와 수정을 하나씩 ReviewGate에 알려요. 다음 변경은 왼쪽에 나와서 리뷰할 수 있어요"
+          }
+        }
+      }
+    },
+    "Clean Up %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean Up %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld개 정리"
+          }
+        }
+      }
+    },
+    "Clean Up Finished Workbenches": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean Up Finished Workbenches"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝난 워크벤치 정리"
+          }
+        }
+      }
+    },
+    "Clean Up…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean Up…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리…"
+          }
+        }
+      }
+    },
+    "Clean up finished workbenches automatically": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean up finished workbenches automatically"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝난 워크벤치 자동 정리"
+          }
+        }
+      }
+    },
+    "Cleaning up…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleaning up…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리하는 중…"
           }
         }
       }
@@ -6337,6 +6465,38 @@
         }
       }
     },
+    "Delete the branches too": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the branches too"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브랜치도 지우기"
+          }
+        }
+      }
+    },
+    "Done·finished": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝남"
+          }
+        }
+      }
+    },
     "Each key opens it at once": {
       "localizations": {
         "en": {
@@ -6589,6 +6749,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ 값을 먼저 넣으세요"
+          }
+        }
+      }
+    },
+    "Find Finished Workbenches": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find Finished Workbenches"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝난 워크벤치 찾기"
           }
         }
       }
@@ -6865,6 +7041,22 @@
         }
       }
     },
+    "No finished workbenches": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No finished workbenches"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝난 워크벤치가 없어요"
+          }
+        }
+      }
+    },
     "No other file is waiting for review": {
       "localizations": {
         "en": {
@@ -6925,6 +7117,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "한 번에: 최신 코드에서 업무의 워크벤치까지"
+          }
+        }
+      }
+    },
+    "Only workbenches without uncommitted changes or unpushed commits, open in no window, are removed — their branch too. The others wait in Clean Up…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only workbenches without uncommitted changes or unpushed commits, open in no window, are removed — their branch too. The others wait in Clean Up…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋 안 한 변경도, push 안 한 커밋도 없고 어느 창에도 열려 있지 않은 워크벤치만 지워요 — 브랜치도 함께. 나머지는 ‘정리…’에서 기다려요."
           }
         }
       }
@@ -7037,6 +7245,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "업무를 읽고, 최신 코드를 받아, 브랜치나 워크벤치를 만들고 열어요"
+          }
+        }
+      }
+    },
+    "Removed with the others": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed with the others"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 것과 함께 지워요"
+          }
+        }
+      }
+    },
+    "Removes the ticked workbenches; their windows here are closed first": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removes the ticked workbenches; their windows here are closed first"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "고른 워크벤치를 지워요 — 이 앱에서 열린 창은 먼저 닫아요"
           }
         }
       }
@@ -7357,6 +7597,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 업무의 워크벤치가 이미 있어요"
+          }
+        }
+      }
+    },
+    "Tick the workbenches to remove": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tick the workbenches to remove"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지울 워크벤치를 고르세요"
+          }
+        }
+      }
+    },
+    "Ticked, it is removed anyway: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ticked, it is removed anyway: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "고르면 그래도 지워요: %@"
+          }
+        }
+      }
+    },
+    "Workbenches whose PR was merged, whose branch is in the base, or whose remote branch was deleted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workbenches whose PR was merged, whose branch is in the base, or whose remote branch was deleted"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR이 병합됐거나, 기준 브랜치에 합쳐졌거나, 원격 브랜치가 지워진 워크벤치를 찾아요"
           }
         }
       }
@@ -8061,6 +8349,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "브랜치 %@"
+          }
+        }
+      }
+    },
+    "git branch -d after each workbench is removed (-D for a ticked row with a warning)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "git branch -d after each workbench is removed (-D for a ticked row with a warning)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "워크벤치를 지운 뒤 git branch -d 해요 (경고가 있는데 고른 줄은 -D)"
           }
         }
       }

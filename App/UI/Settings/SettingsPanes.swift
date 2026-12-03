@@ -412,6 +412,7 @@ struct GitSettingsPane: View {
     @AppStorage(AppSettings.Key.commitPushByDefault) private var commitPushByDefault = false
     @AppStorage(AppSettings.Key.commitTrailer) private var commitTrailer = ""
     @AppStorage(AppSettings.Key.autoFetch) private var autoFetch = true   // MARK: git-sync (§68.4)
+    @AppStorage(AppSettings.Key.autoCleanDoneWorkbenches) private var autoCleanDone = true   // MARK: task-rules (§75.5)
 
     var body: some View {
         Form {
@@ -423,6 +424,10 @@ struct GitSettingsPane: View {
                 Toggle(isOn: $runAsTaskEnabled) { SettingLabel("runAsTaskEnabled") }
                     .accessibilityIdentifier("Run as Task enabled")
                     .settingAnchor("runAsTaskEnabled")
+                // MARK: task-rules — §75.5
+                Toggle(isOn: $autoCleanDone) { SettingLabel("autoCleanDoneWorkbenches") }
+                    .accessibilityIdentifier("Clean up finished workbenches automatically")
+                    .settingAnchor("autoCleanDoneWorkbenches")
             }
             Section("Commit") {
                 Toggle(isOn: $commitPushByDefault) { SettingLabel("commitPushByDefault") }
