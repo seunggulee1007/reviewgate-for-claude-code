@@ -73,9 +73,10 @@ type Step =
   | { drag: Target & { dx?: number; dy?: number; path?: [number, number][]; follow?: boolean } }
   /**
    * The target's border box: `width` / `height` within `min` … `max`, `equals` (±`tolerance`, default 2 px), or `atMin` —
-   * at its own CSS min-width / min-height. A miss is an error of the shot.
+   * at its own CSS min-width / min-height; `inside`: within the window (not cut at its right or bottom edge). A miss is an
+   * error of the shot.
    */
-  | { expect: Target & { width?: Extent; height?: Extent } };
+  | { expect: Target & { width?: Extent; height?: Extent; inside?: boolean } };
 type Extent = { min?: number; max?: number; equals?: number; atMin?: boolean; tolerance?: number };
 type Reply = unknown;
 type Scene = {
@@ -407,6 +408,7 @@ function pageStep(step: Record<string, unknown>): string {
         if (want.min !== undefined && got < want.min - tol) misses.push(dim + " " + got + " < " + want.min);
         if (want.max !== undefined && got > want.max + tol) misses.push(dim + " " + got + " > " + want.max);
       }
+      if (step.expect.inside && (r.right > innerWidth + 1 || r.bottom > innerHeight + 1)) misses.push("ends at " + Math.round(r.right) + " × " + Math.round(r.bottom) + ", past the window's " + innerWidth + " × " + innerHeight);
       return misses.length ? "expect " + JSON.stringify(step.expect) + ": " + misses.join("; ") : null;
     }
     if (step.waitFor) {

@@ -307,7 +307,7 @@ as epoch ms and `{"$isoFromNow": s}` now + s seconds as an ISO time (§71: a ses
 | `{"event": {…}}` | an engine event |
 | `{"waitFor": "<data-testid>"}`, `{"wait": 300}` | |
 | `{"drag": {"testid": "…", "dx": -200}}` / `{"drag": {…, "path": [[-600, 0], [200, 0]], "follow": true}}` | presses the mouse on its centre, moves through the offsets from the press (`dx` / `dy`: one leg) and releases — a divider's drag; `follow`: its centre must end under the pointer (±3 px) |
-| `{"expect": {"testid": "…", "width": {"equals": 280}, "height": {"min": 80, "max": 300}}}` | its border box within the bounds (±`tolerance`, default 2 px); `{"atMin": true}`: at its own CSS min-width / min-height — a miss marks the shot |
+| `{"expect": {"testid": "…", "width": {"equals": 280}, "height": {"min": 80, "max": 300}}}` | its border box within the bounds (±`tolerance`, default 2 px); `{"atMin": true}`: at its own CSS min-width / min-height; `"inside": true`: not past the window's right or bottom edge — a miss marks the shot |
 
 The first scenes: `no-project` (§69 cards, recent projects, one gone), `new-project` (New Project with a long Korean
 first prompt), `task-project` (Start from a task, an issue link, the matching project preselected), `review` (three
@@ -324,7 +324,9 @@ a managed one, a disable's words and output), `plugins-install` (the install con
 journey): `start-screen`, `first-message`; `chat-idle`, `chat-queue`, `chat-typing-running`, `permission-card`,
 `shell-mode`, `slash-palette`, `mention`, `model-menu`, `model-menu-listed` (the session listed its models: the effort row); `review-split`, `review-why`, `review-reject`,
 `accept-all-continue`, `review-first-hold`, `request-changes` (on the engine's gate: a question can be sent while files
-wait); `commit-dialog`, `commit-split`, `branch-menu`, `pull-refused`, `fetch-failed`; `panel-terminal`, `panel-terminal-failed` (the shell cannot start: the panel's words, the error under Details), `panel-output`,
+wait), `pane-dividers` (1000 × 637 and 1400 × 900: the chat divider down to the chat's 280 px and up to the diff pane's
+floor, still under the pointer after a drag past its stop and back; the bottom panel up until only the transcript gives way,
+down to its 80 px; the file list at its widest without cutting the chat); `commit-dialog`, `commit-split`, `branch-menu`, `pull-refused`, `fetch-failed`; `panel-terminal`, `panel-terminal-failed` (the shell cannot start: the panel's words, the error under Details), `panel-output`,
 `panel-run`, `panel-references`, `mcp-palette`, `settings-search`, `settings-search-none`; and the update banner's states
 `update-available`, `update-pending`, `update-downloading`, `update-waiting`, `update-ready`, `update-failed`,
 `update-notice-updated`, `update-notice-failed`, `update-settings`. A request with no reply in the scene (or the harness's common empty
