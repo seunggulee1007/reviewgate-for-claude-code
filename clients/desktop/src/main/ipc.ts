@@ -18,6 +18,7 @@ import { isOpenableGraphHtml } from "./graphOpen.js"; // MARK: wave5 w5-graph (�
 // MARK: wave3 desktop-flow
 import { resyncFlowSettings } from "./flowSync.js";
 import { createComposerHandoffs, createSetupReports, createTaskAutoSends } from "./flowWindows.js";
+import { createTaskBases } from "./taskBase.js"; // MARK: task-rules (§75.10)
 import { isComposerDraft } from "../shared/flowSettings.js";
 import { requestWithDetails } from "./engineRequest.js";
 import { isImageDataURL, isSafeExternalURL, validateCommand, type Validated } from "./ipcGuard.js";
@@ -48,6 +49,8 @@ type Deps = {
   rebuildMenu: () => void;
   /** MARK: terminal-win — §57.17: the sender window's PtyHub. */
   ptyHubFor: (sender: WebContents) => PtyHub | undefined;
+  /** MARK: task-rules — §75.10: an engine on `path` without a window (src/main/windows.ts `openEngineWithoutWindow`). */
+  openEngineWithoutWindow: (path: string) => Promise<ReviewEngine | string>;
 };
 
 export function installIPC(deps: Deps): void {
@@ -373,6 +376,37 @@ export function installIPC(deps: Deps): void {
   /** MARK: task-rules — §75.4: whether the task's first prompt of this new workbench is sent (once). */
   ipcMain.handle("rg:takeTaskAutoSend", (_e, paths: unknown) => taskAutoSends.take(paths));
   /**
+   * MARK: task-rules — §75.10: "업무로 시작" on another base project than this window's — an engine on the base (the window
+   * that has it lends its own, else one without a window), the run's commands on it, and its end with the sheet's.
+   */
+  const taskBases = createTaskBases<ReviewEngine>({
+    lent: (path, sender) => {
+      const other = deps.findWindowFor(path);
+      return other && !other.win.isDestroyed() && other.win.webContents.id !== sender ? other.engine : undefined;
+    },
+    open: (path) => deps.openEngineWithoutWindow(path),
+  });
+  ipcMain.handle("rg:taskBase:open", (evt, path: unknown) => {
+    const sender = evt.sender;
+    if (!taskBaseSenders.has(sender.id)) {
+      taskBaseSenders.add(sender.id);
+      sender.once("destroyed", () => {
+        taskBaseSenders.delete(sender.id);
+        void taskBases.close(sender.id);
+      });
+    }
+    return taskBases.open(sender.id, path);
+  });
+  ipcMain.handle("rg:taskBase:request", (evt, raw: unknown) => {
+    const v = guarded(evt.sender, raw);
+    if (!v.ok) return { __error: v.error };
+    const sender = evt.sender;
+    return taskBases.request(sender.id, v.cmd, (ev) => {
+      if (!sender.isDestroyed()) sender.send("rg:taskBase:progress", ev);
+    });
+  });
+  ipcMain.handle("rg:taskBase:close", (evt) => taskBases.close(evt.sender.id));
+  /**
    * §36.14 "Send to Claude": PR comments go into the composer of the window that has `path` open (the PR head's workbench),
    * which comes to the front; false when no other window has it (the caller uses its own composer). Nothing is sent.
    */
@@ -394,6 +428,8 @@ const setupReports = createSetupReports();
 const composerHandoffs = createComposerHandoffs();
 /** MARK: task-rules — §75.4 new workbenches whose task's first prompt is sent once their chat is ready. */
 const taskAutoSends = createTaskAutoSends();
+/** §75.10: the windows whose close lets their task base go. */
+const taskBaseSenders = new Set<number>();
 
 /** One picked image file → its base64, or the §24 code it would be refused with (read only when it passes). */
 export async function readPickedImage(path: string): Promise<PickedImage> {

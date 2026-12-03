@@ -1,7 +1,8 @@
 /**
  * MARK: task-rules — docs/PROTOCOL.md §75.4 on Windows: one start through `createTaskStart` with its IO faked — the base
  * opened first in a window with no project, the read and its refusals, a missing value asked inline, the fresh base, the
- * workbench already there, the end in ONE window (this one switches), the auto send, and Esc after the workbench was made.
+ * workbench already there, the end in ONE window (this one switches), the auto send, Esc after the workbench was made, and
+ * a project window on another base project (§75.10: an engine on the base, this window stays, the workbench in its own).
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { WorkbenchProgressEvent } from "@reviewgate/engine";
@@ -30,11 +31,11 @@ const tracker: TaskRule = { id: "r", name: "Tracker", match: "https://tasks.exam
 
 type Calls = { opened: string[]; reads: number; created: { branch: string; from: string | null; fetch: boolean; path: string; prompt: string }[]; shown: [string, boolean, boolean][]; here: [string | null, string | null, boolean, string, boolean][] };
 
-function fakeIO(o: { project?: boolean; read?: () => unknown; create?: () => unknown; shadow?: boolean } = {}) {
+function fakeIO(o: { project?: boolean; background?: boolean; read?: () => unknown; create?: () => unknown; shadow?: boolean } = {}) {
   const calls: Calls = { opened: [], reads: 0, created: [], shown: [], here: [] };
   let project = o.project ?? false;
   const io = {
-    hasProject: () => project,
+    baseOpening: () => (o.background ? ("background" as const) : project ? null : ("here" as const)),
     openBase: async (path: string) => {
       calls.opened.push(path);
       project = true;
@@ -84,6 +85,25 @@ describe("one start (§75.4)", () => {
     await s.start();
     expect(calls.opened).toEqual([]);
     expect(calls.shown[0]![1]).toBe(false);
+  });
+
+  it("from a project window on another base project: the base opens in the background, the workbench opens in its own window", async () => {
+    const { io, calls } = fakeIO({ project: true, background: true });
+    const s = m.createTaskStart(specOf([tracker], "https://tasks.example.com/task/12/34"), "/work/other", io, () => undefined);
+    await s.start();
+    expect(calls.opened).toEqual(["/work/other"]);
+    expect(calls.created[0]).toMatchObject({ branch: "feature/ACME/7", from: "origin/develop", fetch: true });
+    expect(calls.shown).toEqual([["/work/acme-wt/feature/ACME/7", false, true]]);
+    expect(s.run.phase).toBe("done");
+  });
+
+  it("a base that does not open stops at the first step with the reason", async () => {
+    const { io, calls } = fakeIO({ project: true, background: true });
+    const s = m.createTaskStart(specOf([tracker], "https://tasks.example.com/task/12/34"), "/work/other", { ...io, openBase: async () => "locked" }, () => undefined);
+    await s.start();
+    expect(s.run).toMatchObject({ phase: "failed", error: "locked" });
+    expect(s.run.steps.find((x) => x.id === "read")?.status).toBe("failed");
+    expect(calls.reads).toBe(0);
   });
 
   it("a value the read did not give pauses the steps with a field; Continue goes on with it", async () => {
@@ -157,9 +177,47 @@ describe("one start (§75.4)", () => {
     expect(m.taskReadOf({ title: 3, fields: { project: "ACME", n: 4 }, summary: "x".repeat(5000) })).toEqual({ title: "", fields: { project: "ACME" }, summary: "x".repeat(4000), body: "", labels: [] });
   });
 
-  it("a project window starts only its own repository's tasks", () => {
+  it("a project window starts a workbench on any base; a new branch only on its own", () => {
     expect(m.baseBlocker("/work/acme", "/work/acme/")).toBeNull();
-    expect(m.baseBlocker("/work/other", "/work/acme")).toMatch(/another project/);
+    expect(m.baseBlocker("/work/other", "/work/acme")).toBeNull();
+    expect(m.baseBlocker("/work/other", "/work/acme", "workbench")).toBeNull();
+    expect(m.baseBlocker("/work/acme", "/work/acme", "branch")).toBeNull();
+    expect(m.baseBlocker("/work/other", "/work/acme", "branch")).toBe("A new branch is made in this window's own project — choose acme, or start the task in a workbench");
+    expect(m.baseBlocker("/work/other", null, "branch")).toBeNull();
     expect(m.baseBlocker(null, null)).toBe("Choose the base project");
+  });
+
+  it("the background IO: the base through main, its refs, the create's progress and folder, branch_in_use, the window at the end", async () => {
+    const sent: unknown[] = [];
+    let listener: ((ev: WorkbenchProgressEvent) => void) | null = null;
+    const opened: unknown[][] = [];
+    (window as unknown as { rg: Record<string, unknown> }).rg.openWorkbenchWindow = async (...a: unknown[]) => void opened.push(a);
+    let inUse = false;
+    const rg = {
+      taskBaseOpen: async (path: string) => (sent.push(["open", path]), { ok: true as const, remoteDefault: "origin/main", remotes: ["origin/main", "origin/develop"] }),
+      taskBaseRequest: async (cmd: { type: string; branch?: string }) => {
+        sent.push(cmd);
+        if (inUse) return { ok: false as const, error: "branch_in_use:/work/other-wt/x", code: "branch_in_use", paths: ["/work/other-wt/x"] };
+        listener?.({ type: "workbench_progress", path: "/work/other-wt/feature-ACME-7", branch: "other", step: "create" });
+        listener?.({ type: "workbench_progress", path: "/work/other-wt/feature-ACME-7", branch: cmd.branch!, step: "create" });
+        return { ok: true as const, reply: { type: "result", ok: true, existingBranch: true } };
+      },
+      onTaskBaseProgress: (cb: (ev: WorkbenchProgressEvent) => void) => ((listener = cb), () => (listener = null)),
+    };
+    const io = m.backgroundTaskStartIO(rg as never);
+    expect(io.baseOpening()).toBe("background");
+    expect(await io.openBase("/work/other")).toBeNull();
+    expect(io.refs()).toEqual({ remoteDefault: "origin/main", remotes: ["origin/main", "origin/develop"] });
+    expect(io.shadow()).toBe(false);
+    const seen: number[] = [];
+    const made = await io.createWorkbench({ branch: "feature/ACME/7", from: "origin/develop", fetch: true, path: "", prompt: "Do it." }, (p) => seen.push(p.length));
+    expect(made).toEqual({ path: "/work/other-wt/feature-ACME-7", existingBranch: true });
+    expect(seen).toEqual([1]);
+    expect(sent[1]).toEqual({ type: "workbench_create", branch: "feature/ACME/7", from: "origin/develop", fetch: true, task: { text: "Do it.", draft: true } });
+    expect(listener).toBeNull();
+    await io.openWorkbench("/work/other-wt/feature-ACME-7", false, true);
+    expect(opened).toEqual([["/work/other-wt/feature-ACME-7", undefined, undefined, true, true]]);
+    inUse = true;
+    expect(await io.createWorkbench({ branch: "x", from: null, fetch: false, path: "", prompt: "" }, () => undefined)).toEqual({ inUse: "/work/other-wt/x" });
   });
 });

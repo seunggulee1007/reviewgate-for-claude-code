@@ -214,6 +214,7 @@ function defaults(l: Live, name: string, args: unknown[]): unknown {
     case "pickAddDirectory":
     case "takeWorkbenchSetupReport":
     case "takeWorkbenchDraft":
+    case "taskBaseClose": // §75.10: the task sheet lets its base engine go (none in a scene)
       return null;
     case "takeTaskAutoSend":
       return false;

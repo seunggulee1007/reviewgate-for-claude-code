@@ -5,7 +5,8 @@
  * recent projects, `project_match`'s guess preselected) and the branch / folder it will make. Start runs everything with a
  * line per step (taskRuleFlow.ts): read → latest code → workbench / branch → setup → open. A missing value pauses with a
  * field each; a read that failed offers 다시 시도 / 직접 입력; the task's workbench already there offers 열기. The end is
- * ONE window on the new workbench — the no-project window switches to it — and never a second task sheet.
+ * ONE window on the new workbench — the no-project window switches to it — and never a second task sheet. A project window
+ * may start from another base project: the run goes through an engine on it and this window stays as it was (§75.10).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flowRepoRoot } from "../../../shared/flowSettings";
@@ -18,7 +19,7 @@ import { matchProjects, preselectProject, samePathLoose } from "../../newProject
 import { isShadowProject } from "../../noGit";
 import { useRecentEntries } from "../../recentProjects";
 import { lastComponent, useStore } from "../../store";
-import { baseBlocker, createTaskStart, liveTaskStartIO, pendingRuleDraft, type TaskStart } from "../../taskRuleFlow";
+import { backgroundTaskStartIO, baseBlocker, createTaskStart, liveTaskStartIO, pendingRuleDraft, type TaskStart, type TaskStartIO } from "../../taskRuleFlow";
 import { IDLE_RUN, guessPattern, startNames, startStepLabel, taskStartRef, taskStartSpec, type StartRun } from "../../taskRules";
 import { showToast } from "../../toast";
 import { blockerReason } from "../BranchSwitcher";
@@ -41,6 +42,7 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
   const [run, setRun] = useState<StartRun>(IDLE_RUN);
   const [values, setValues] = useState<Record<string, string>>({});
   const starter = useRef<TaskStart | null>(null);
+  const io = useRef<TaskStartIO | null>(null); // the run's: this window, or an engine on another base project
   const hadProject = useRef(state.project !== null);
   const seq = useRef(0);
 
@@ -55,15 +57,16 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
   const running = run.phase === "running";
   const busy = running || run.phase === "paused" || run.phase === "readFailed";
   const preview = spec ? startNames(spec, null, run.values, base) : null; // filled in as the read and the fields give values
-  const refs = { remoteDefault: (state.branches as { remoteDefault?: string | null }).remoteDefault ?? null, remotes: (state.branches.remotes ?? []).map((b) => b.name) };
+  const refs = io.current?.refs() ?? { remoteDefault: (state.branches as { remoteDefault?: string | null }).remoteDefault ?? null, remotes: (state.branches.remotes ?? []).map((b) => b.name) };
   const from = spec ? taskStartRef(spec.base, refs.remoteDefault, refs.remotes).from : null;
-  const shadow = state.project !== null && isShadowProject(state);
+  const elsewhere = windowRoot !== null && base !== null && !samePathLoose(base, windowRoot); // §75.10: another base project
+  const shadow = state.project !== null && !elsewhere && isShadowProject(state);
   const createBlocker = spec?.where === "branch" && hadProject.current && state.branches.createBlocker ? blockerReason(state.branches.createBlocker) : null;
   const blocker = !refText.trim()
     ? t("Paste a task link or number")
     : !spec
       ? t("No task id in this — use a key (ACME-123), a number or a link")
-      : (baseBlocker(base, windowRoot) ?? createBlocker);
+      : (baseBlocker(base, windowRoot, spec.where) ?? createBlocker);
 
   // Typing settles after 0.3 s; a paste matches at once (onPaste).
   useEffect(() => {
@@ -85,7 +88,8 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
   const start = () => {
     if (blocker !== null || busy || !spec || !base) return;
     hadProject.current = useStore.getState().state.project !== null;
-    const s = createTaskStart(spec, base, liveTaskStartIO(), (next) => setRun(next));
+    io.current = hadProject.current && elsewhere ? backgroundTaskStartIO() : liveTaskStartIO();
+    const s = createTaskStart(spec, base, io.current, (next) => setRun(next));
     starter.current = s;
     setValues({});
     void s.start();
@@ -96,6 +100,9 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
     if (autoStart && initialRef) start();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // §75.10: an engine opened on another base project goes with the sheet (once what it runs has answered).
+  useEffect(() => () => void window.rg.taskBaseClose?.(), []);
 
   // The end: the workbench is on screen (this window switched, or its own window opened) — the sheet goes.
   useEffect(() => {
@@ -184,8 +191,8 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
           <button
             type="button"
             className="small"
-            disabled={busy || hadProject.current}
-            title={busy ? t("The task is starting") : hadProject.current ? t("A project window starts from its own project — open another project's window to start from it") : t("Choose another project to start from")}
+            disabled={busy}
+            title={busy ? t("The task is starting") : t("Choose another project to start from")}
             aria-expanded={picking}
             onClick={() => setPicking((p) => !p)}
             data-testid="Task change base"

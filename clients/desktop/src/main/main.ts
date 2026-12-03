@@ -39,6 +39,7 @@ import {
   hideAllWindows, // MARK: polish p-lifecycle (P1-chrome-05)
   initWindows,
   isSessionEnding, // MARK: polish p-lifecycle (PX-14)
+  openEngineWithoutWindow, // MARK: task-rules (§75.10)
   openInNewWindow,
   persistWindows,
   restoreWindows,
@@ -237,6 +238,7 @@ void app.whenReady().then(async () => {
     focusProjectWindow,
     rebuildMenu,
     ptyHubFor: (sender) => workbenchFor(sender)?.pty, // MARK: terminal-win (§57.17)
+    openEngineWithoutWindow, // MARK: task-rules (§75.10)
   });
   installNotifications({ focusWindow });
   installReadiness(); // MARK: polish p-lifecycle (P5-sheets-44): the empty window's checklist

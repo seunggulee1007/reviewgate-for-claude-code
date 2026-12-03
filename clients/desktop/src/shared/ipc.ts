@@ -6,7 +6,7 @@
 import type { EngineCommand, EngineEvent, PartialSeries, PeerInboundMode, PermissionMode, ReplyFor, SessionCapabilities } from "@reviewgate/engine";
 import type { PickedImage } from "./attachments.js";
 // MARK: wave3 desktop-flow
-import type { PreReviewEffort, WorkbenchSetup } from "@reviewgate/engine";
+import type { PreReviewEffort, WorkbenchProgressEvent, WorkbenchSetup } from "@reviewgate/engine";
 import type { WorkbenchSetupReport } from "./flowSettings.js";
 import type { CloseGuardExtras } from "./closeGuard.js"; // MARK: polish p-lifecycle (P1-chrome-01)
 import type { MenuEnabled } from "./menuState.js"; // MARK: polish p-lifecycle (P1-chrome-09)
@@ -452,6 +452,17 @@ export type RGBridge = {
   takeWorkbenchDraft?(paths: string[]): Promise<string | null>;
   /** §75.4: this window's new workbench (any of `paths`) sends its task's first prompt once its chat is ready — once; false when not. */
   takeTaskAutoSend?(paths: string[]): Promise<boolean>;
+  /**
+   * MARK: task-rules — §75.10: "업무로 시작" on another base project than this window's: an engine on `path` (the window that
+   * has it open lends its own, else one opened without a window) — its remote refs, or why it did not open.
+   */
+  taskBaseOpen?(path: string): Promise<{ ok: true; remoteDefault: string | null; remotes: string[] } | { ok: false; error: string }>;
+  /** One of the run's commands (`task_read`, `task_fetch`, `workbench_create`) on that engine, as `requestDetailed`; a create's reply carries `createdPath`. */
+  taskBaseRequest?<C extends EngineCommand>(cmd: C): Promise<{ ok: true; reply: ReplyFor<C> } | { ok: false; error: string; code?: string; paths?: string[] }>;
+  /** That engine's `workbench_progress` of the create in flight. */
+  onTaskBaseProgress?(cb: (ev: WorkbenchProgressEvent) => void): () => void;
+  /** The sheet went: an engine opened for it stops once what it runs has answered (a lent one stays its window's). */
+  taskBaseClose?(): Promise<void>;
   /** M19: opens `path` — or a folder the user picks — in a NEW window; focuses the window that already has it. */
   openInNewWindow(path?: string): Promise<void>;
   /** M19: focuses another of our windows that has `path` open; false when no other window has it. */
