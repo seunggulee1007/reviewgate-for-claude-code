@@ -12824,3 +12824,10 @@ Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `fea
   missing, unknown), `TaskRuleValues` (captures win over the read's fields, then the built-ins), `TaskRuleTemplate`
   (`clean`, `branch`, `folder` — `{repo}`, `{repoParent}`, `{branch}` go into a folder as they are, a relative folder is
   under the base project's parent, `~` is home), `TaskRules.pick` (the first match).
+- **Wire** (Core `Engine/TaskRulesProtocol.swift`; tests `TaskRulesWireTests` on JSON samples): `EngineCommand.taskRead
+  (ref, server, fields)`, `.createBranch(name, from, fetch)`, `.workbenchDoneScan(fetch)`, `.workbenchRemove(path, force,
+  deleteBranch)`; replies `.taskRead(TaskReadReply)` (string fields only) and `.workbenchDone(WorkbenchDoneReply)` (an item
+  without a path or with a reason this app does not know is dropped); `BranchesInfo.remoteDefault`. A `result` keeps what
+  it carries besides `ok` in `extras: ResultExtras` — `existingBranch`, `branchKept`, `path` — read at its top level and in
+  a `data` object alike, since "the reply's data" can be either; the `branch_in_use` path is read from `branch_in_use:<path>`
+  first, then `extras.path`, then `paths[0]`.

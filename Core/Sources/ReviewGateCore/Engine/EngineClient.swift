@@ -28,7 +28,7 @@ public enum EngineClientError: Error, LocalizedError, Sendable, Equatable {
     /// The error a reply settles its request with: `result{ok:false}` → `refused` with every field the refusal carries;
     /// nil for any other event (the request succeeds with it).
     public static func refusal(of event: EngineEvent) -> EngineClientError? {
-        guard case let .result(_, ok, error, code, paths, partial) = event, !ok else { return nil }
+        guard case let .result(_, ok, error, code, paths, partial, _) = event, !ok else { return nil }
         return .refused(error ?? code ?? "refused", code: code, paths: paths ?? [], partial: partial)
     }
 

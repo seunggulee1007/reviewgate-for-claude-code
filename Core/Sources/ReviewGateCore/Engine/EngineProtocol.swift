@@ -549,7 +549,8 @@ public enum EngineCommand: Sendable, Equatable {
     case taskOutput(taskId: String)
     case branches
     case switchBranch(name: String)
-    case createBranch(name: String, from: String? = nil)
+    /// §75.3: `fetch` with a remote-tracking `from` (`origin/develop`) fetches it first, as `workbench_create` does.
+    case createBranch(name: String, from: String? = nil, fetch: Bool? = nil)
     case prList
     case prOpen(summaryId: String)
     case prClose
@@ -567,7 +568,10 @@ public enum EngineCommand: Sendable, Equatable {
     case workbenchList
     /// wave3 mac-flow: `options` = §36.12 fetch / setup / location and §36.14 fromPr (nil fields = the engine's defaults).
     case workbenchCreate(branch: String, from: String? = nil, path: String? = nil, options: WorkbenchCreateOptions = WorkbenchCreateOptions())
-    case workbenchRemove(path: String, force: Bool = false)
+    /// §75.3 `deleteBranch`: the branch goes too (`git branch -d`, `-D` with `force`); a failed delete is `branchKept`.
+    case workbenchRemove(path: String, force: Bool = false, deleteBranch: Bool = false)
+    /// §75.3: the workbenches whose work is finished (PR merged, merged into the base, upstream gone) → `.workbenchDone`.
+    case workbenchDoneScan(fetch: Bool? = nil)
     case workbenchPrune
     case prCreate(base: String, title: String? = nil, body: String? = nil, draft: Bool? = nil)
     // M12 commit (docs/M12-COMMIT.md): `paths` nil → every accepted file; `push` nil → engine default (false).
@@ -775,6 +779,9 @@ public enum EngineCommand: Sendable, Equatable {
     case projectCreate(name: String, parent: String? = nil)
     /// §69: which of `paths` have the task's repository as a remote → `.projectMatches`.
     case projectMatch(ref: String, paths: [String])
+    /// §75.2: Claude reads the task at `ref` with the `server` MCP server and answers its title, `fields` and a summary
+    /// → `.taskRead` (Engine/TaskRulesProtocol.swift).
+    case taskRead(ref: String, server: String, fields: [TaskReadField])
     /// §74: what a pasted repository link clones and where, and which of `paths` already have it → `.projectClonePreview`
     /// (Session/CloneProject.swift).
     case projectClonePreview(url: String, name: String? = nil, parent: String? = nil, paths: [String] = [])
@@ -868,6 +875,7 @@ public enum EngineCommand: Sendable, Equatable {
         case .workbenchList: "workbench_list"
         case .workbenchCreate: "workbench_create"
         case .workbenchRemove: "workbench_remove"
+        case .workbenchDoneScan: "workbench_done_scan"   // §75.3
         case .workbenchPrune: "workbench_prune"
         case .prCreate: "pr_create"
         case .commit: "commit"
@@ -967,6 +975,7 @@ public enum EngineCommand: Sendable, Equatable {
         case .projectName: "project_name"   // §69
         case .projectCreate: "project_create"
         case .projectMatch: "project_match"
+        case .taskRead: "task_read"   // §75.2
         case .projectClonePreview: "project_clone_preview"   // §74
         case .projectClone: "project_clone"
         case .projectCloneCancel: "project_clone_cancel"
@@ -989,6 +998,7 @@ extension EngineCommand: Encodable {
         case name, from
         case summaryId, filename, startLine, draftId, event, commentId, host
         case takeover, branch, force, base, title, draft
+        case deleteBranch, fetch   // §75.3
         case push
         case scope, sessionId, archived, openTabIds
         case acceptPending, remember
@@ -1145,9 +1155,12 @@ extension EngineCommand: Encodable {
         // MARK: wave3 mac-flow
         case .commitDraft, .workbenchPreview, .prereviewStart, .prereviewCancel, .prereviewDismiss:
             try encodeFlowFields(to: encoder)
-        case let .workbenchRemove(path, force):
+        case let .workbenchRemove(path, force, deleteBranch):
             try c.encode(path, forKey: .path)
             if force { try c.encode(true, forKey: .force) }
+            if deleteBranch { try c.encode(true, forKey: .deleteBranch) }   // §75.3
+        case .taskRead, .workbenchDoneScan:   // §75.2 / §75.3
+            try encodeTaskRuleFields(to: encoder)
         case let .prCreate(base, title, body, draft):
             try c.encode(base, forKey: .base)
             try c.encodeIfPresent(title, forKey: .title)
@@ -1380,9 +1393,10 @@ extension EngineCommand: Encodable {
             try c.encode(body, forKey: .body)
         case let .switchBranch(name):
             try c.encode(name, forKey: .name)
-        case let .createBranch(name, from):
+        case let .createBranch(name, from, fetch):
             try c.encode(name, forKey: .name)
             try c.encodeIfPresent(from, forKey: .from)
+            try c.encodeIfPresent(fetch, forKey: .fetch)   // §75.3
         case let .prOpen(summaryId):
             try c.encode(summaryId, forKey: .summaryId)
         case let .prSelectFile(filename):
@@ -2347,6 +2361,8 @@ public struct BranchesInfo: Codable, Sendable, Equatable {
     public var createBlocker: BranchSwitchBlocker? = nil
     /// The branch PRs usually go to (`origin/HEAD`'s, else main / master); nil when unknown or from older engines.
     public var defaultBranch: String? = nil
+    /// §75.3: the remote's default branch as a remote-tracking name (`origin/main`); nil when unknown or from older engines.
+    public var remoteDefault: String? = nil
     // MARK: wave3 mac-flow
     /// §36.12: remote-tracking branches (`origin/develop`) as workbench bases — never offered for switching; nil from
     /// engines before §36.12 (the workbench sheet then hides remote bases, fetch, copy and setup).
@@ -3093,7 +3109,8 @@ public enum EngineEvent: Sendable, Equatable {
     indirect case state(ReviewState)
     /// §19.6: `code` is the refusal's stable id (older engines omit it); `paths` the files it is about
     /// (`file_changed_since_review`, §19.1); `partial` the commits a `commit_series` made before it failed (§53).
-    case result(id: String, ok: Bool, error: String?, code: String? = nil, paths: [String]? = nil, partial: CommittedSeries? = nil)
+    /// §75.3 `extras`: `existingBranch`, `branchKept`, `path` (nil when the result carries none).
+    case result(id: String, ok: Bool, error: String?, code: String? = nil, paths: [String]? = nil, partial: CommittedSeries? = nil, extras: ResultExtras? = nil)
     /// `endTree` (scope `.turn`): the `gate.turnEndTree` the diff was computed for — `reject_hunks.expectedEndTree` (§17).
     /// §34 `info`: the range shown, its old side and whether it was served while a turn runs (read-only).
     case fileDiff(id: String?, scope: DiffScope, path: String, diff: FileDiff, truncated: Bool, endTree: String? = nil, info: FileDiffInfo = FileDiffInfo())
@@ -3300,6 +3317,9 @@ public enum EngineEvent: Sendable, Equatable {
     case projectClonePreview(ProjectClonePreviewReply)
     case projectCloneProgress(ProjectCloneProgress)
     case projectCloned(ProjectClonedReply)
+    /// §75.2 / §75.3 replies.
+    case taskRead(TaskReadReply)
+    case workbenchDone(WorkbenchDoneReply)
     // MARK: wave4d w4d-plan
     /// §42.1: `plan_approved` with `into` — the fresh chat, the plan handed to a workbench, or received from one.
     case planApprovedInto(PlanApprovedInfo)
@@ -3315,7 +3335,7 @@ public enum EngineEvent: Sendable, Equatable {
              let .committed(id, _, _, _, _), let .toolOutput(id, _, _, _), let .reviewHistory(id, _, _, _),
              let .historyDiff(id, _, _, _, _, _), let .sideThread(id, _), let .sideThreads(id, _, _), let .sidePromoteDraft(id, _, _),
              let .mcpStatus(id, _, _), let .files(id, _, _), let .attachment(id, _, _, _), let .rewound(id, _, _, _, _, _): id
-        case let .result(id, _, _, _, _, _): id
+        case let .result(id, _, _, _, _, _, _): id
         case let .agentReport(reply): reply.id   // wave3 mac-agents
         case let .commitDraft(reply): reply.id   // wave3 mac-flow
         case let .workbenchPreview(reply): reply.id
@@ -3362,6 +3382,8 @@ public enum EngineEvent: Sendable, Equatable {
         case let .projectMatches(reply): reply.id
         case let .projectClonePreview(reply): reply.id   // §74
         case let .projectCloned(reply): reply.id
+        case let .taskRead(reply): reply.id   // §75
+        case let .workbenchDone(reply): reply.id
         default: nil
         }
     }
@@ -3421,7 +3443,8 @@ extension EngineEvent: Decodable {
                 error: try c.decodeIfPresent(String.self, forKey: .error),
                 code: try? c.decodeIfPresent(String.self, forKey: .code),
                 paths: try? c.decodeIfPresent([String].self, forKey: .paths),
-                partial: try? c.decodeIfPresent(CommittedSeries.self, forKey: .partial))
+                partial: try? c.decodeIfPresent(CommittedSeries.self, forKey: .partial),
+                extras: (try? ResultExtras(from: decoder))?.orNil)   // §75.3
         case "file_diff":
             self = .fileDiff(
                 id: try c.decodeIfPresent(String.self, forKey: .id),
@@ -3649,6 +3672,10 @@ extension EngineEvent: Decodable {
             self = .projectCloneProgress(try ProjectCloneProgress(from: decoder))
         case "project_cloned":
             self = .projectCloned(try ProjectClonedReply(from: decoder))
+        case "task_read":   // §75.2
+            self = .taskRead(try TaskReadReply(from: decoder))
+        case "workbench_done":   // §75.3
+            self = .workbenchDone(try WorkbenchDoneReply(from: decoder))
         case "fetched":   // MARK: git-sync (§68)
             self = .fetched(try FetchedReply(from: decoder))
         case "pulled":

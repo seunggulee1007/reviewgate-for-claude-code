@@ -2472,6 +2472,8 @@ public final class AppState {
             break
         case .projectClonePreview, .projectCloned:   // §74 replies, consumed by the request that asked
             break
+        case .taskRead, .workbenchDone:   // §75 replies, consumed by the request that asked
+            break
         case let .projectCloneProgress(progress):   // §74: the clone sheet's bar
             applyCloneProgress(progress)
         case .fetched, .pulled, .commitOthers:   // MARK: git-sync — §68 replies, consumed by the request that asked
