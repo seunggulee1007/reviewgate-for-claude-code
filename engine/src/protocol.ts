@@ -2258,6 +2258,8 @@ export type ErrorRowDetails = Pick<ErrorDetails, "toolName" | "path" | "branch" 
 export type RejectSkip = { path: string; code: "not_captured" };
 /** §35.2: the reply of a `reject_all` (with an `id`) that left uncaptured files pending: `skipped` lists them. */
 export type RejectAllResultEvent = Extract<ResultEvent, { ok: true }> & { skipped?: RejectSkip[] };
+/** §75.3: `workbench_create`'s reply — `existingBranch` when the branch existed (without a worktree) and was checked out. */
+export type WorkbenchCreateResultEvent = Extract<ResultEvent, { ok: true }> & { existingBranch?: true };
 /** §35.11: `rewound` of a file rewind that left files nothing of Claude's changed in those turns (`external`) as they are. */
 export type RewoundKeptEvent = RewoundEvent & { keptFiles?: string[] };
 /** §21: a thread snapshot (after every change; also the reply to `side_ask`). */
@@ -2644,6 +2646,7 @@ export type ReplyFor<C extends EngineCommand> =
   : C extends { type: "task_background" } ? TaskBackgroundEvent
   : C extends { type: "task_output" } ? TaskOutputEvent
   : C extends { type: "workbench_preview" } ? WorkbenchPreviewEvent
+  : C extends { type: "workbench_create" } ? WorkbenchCreateResultEvent // §75.3
   : C extends { type: "prereview_start" } ? PreReviewEvent
   : C extends { type: "transcript_page" } ? TranscriptPageEvent // MARK: wave4 w4-history (§38.3)
   : C extends { type: "transcript_search" } ? TranscriptSearchEvent

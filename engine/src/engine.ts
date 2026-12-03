@@ -172,7 +172,7 @@ import { loadMcpPrefs, mcpAddArgs, mcpRemoveArgs, sdkMcpConfig, toServerInfo, va
 import { resolveClaudeExecutable } from "./session/claude.js";
 import { claudeConfigDir, claudeMdStatus, discoverHooks, pluginIdFromPath, pluginList, resolveDisabledPlugins } from "./session/extensions.js";
 import { acceptedPaths, blockedReason, buildState, canRequestChanges, canRequestChangesWithText, canSend, createBlocker, gatePhase, switchBlocker, type EngineSlices } from "./state.js";
-import type { RejectAllResultEvent, RewoundKeptEvent } from "./protocol.js"; // MARK: wave2 check-engine (§35.2, §35.11)
+import type { RejectAllResultEvent, RewoundKeptEvent, WorkbenchCreateResultEvent } from "./protocol.js"; // MARK: wave2 check-engine (§35.2, §35.11)
 import type { TranscriptPageEvent, TranscriptRestoreEvent, TranscriptSearchEvent, TranscriptSearchMatch } from "./protocol.js"; // MARK: wave4 w4-history (§38.3)
 import { errorRow } from "./review/errorRow.js"; // MARK: wave2 check-engine (§35.3)
 // MARK: wave4c w4c-trust (§41.2)
@@ -1519,8 +1519,7 @@ export class ReviewEngine {
         await this.refreshWorkbenches(true);
         return;
       case "workbench_create":
-        await this.workbenchCreate(cmd); // MARK: wave3 engine-flow — §36.12 / §36.14 (its own lane)
-        return;
+        return this.workbenchCreate(cmd); // MARK: wave3 engine-flow — §36.12 / §36.14 (its own lane)
       case "workbench_preview": // MARK: wave3 engine-flow — §36.12
         return this.workbenchPreview(cmd.branch, cmd.location);
       case "workbench_remove":
@@ -5677,7 +5676,7 @@ export class ReviewEngine {
    * `fetch: false` / `fetchBase: false`) and the new branch gets no upstream; `fromPr` fetches `refs/pull/<n>/head` unless a
    * local branch of that name exists. A failed setup does not fail the create.
    */
-  private async workbenchCreate(cmd: Extract<EngineCommand, { type: "workbench_create" }>): Promise<void> {
+  private async workbenchCreate(cmd: Extract<EngineCommand, { type: "workbench_create" }>): Promise<WorkbenchCreateResultEvent | undefined> {
     const cp = this.requireProject();
     const name = cmd.branch.trim();
     // §49: a task is checked before anything is created.
@@ -5687,7 +5686,8 @@ export class ReviewEngine {
     if (!(await isValidBranchName(cp.root, name))) throw new CommandRefused(`invalid_branch_name:${cmd.branch}`);
     const [common, worktrees] = await Promise.all([commonDir(cp.root), listWorktrees(cp.root)]);
     const inUse = worktrees.find((w) => w.branch === name);
-    if (inUse) throw new CommandRefused(`branch_in_use:${inUse.path}`);
+    // §75.3: the worktree's path in the refusal's data too (the client offers to open it).
+    if (inUse) throw new CommandRefused(`branch_in_use:${inUse.path}`, { paths: [inUse.path] });
     const path = this.workbenchPath(name, cmd.path ?? null, cmd.location, common, worktrees);
     if (existsSync(path)) throw new CommandRefused(`path_exists:${path}`);
     const existing = await branchExists(cp.root, name);
@@ -5725,6 +5725,8 @@ export class ReviewEngine {
     progress("done", setupExit !== undefined ? { exitCode: setupExit } : {});
     await this.refreshBranches();
     await this.refreshWorkbenches(false);
+    // §75.3: an existing branch was checked out (no new one).
+    return existing && cmd.id ? { type: "result", id: cmd.id, ok: true, existingBranch: true } : undefined;
   }
 
   /**

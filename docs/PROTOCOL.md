@@ -12727,7 +12727,10 @@ and absent when none is known. `create_branch {fetch: true}` with a `from` that 
 the same fetch as `workbench_create` (`git fetch --no-tags -- <remote> +refs/heads/<b>:refs/remotes/<remote>/<b>`,
 `GIT_TERMINAL_PROMPT=0`, 2 minutes) after the switch guard and before `git switch -c <name> <from>`; `from`'s branch part
 must be a valid branch name (`invalid_branch_name:<from>`). Without `fetch` nothing is fetched (as before); the new
-branch is created as before (git's own tracking rules — no `--no-track` here).
+branch is created as before (git's own tracking rules — no `--no-track` here). `branch_in_use:<path>` carries the path
+in the refusal's `paths: [<path>]` too (the code is `branch_in_use`). A branch that exists without a worktree is
+`git worktree add -- <path> <branch>` (its `from` / `fetch` are ignored, as before); the reply is then `result {ok: true,
+existingBranch: true}` (plain `result {ok: true}` otherwise).
 
 ### 75.4 Clients: the one-step sheet ("업무로 시작")
 
