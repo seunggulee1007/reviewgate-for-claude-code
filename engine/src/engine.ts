@@ -1464,7 +1464,9 @@ export class ReviewEngine {
         return;
       case "create_branch":
         // MARK: a-gitflow — §61: from HEAD the changes come along (only a turn in flight blocks); `from` is a switch.
-        await this.withBranchGuard(cmd.name, "create", cmd.from ? switchBlocker : createBlocker, (cp) => createBranch(cp, cmd.name, cmd.from ?? null));
+        // §75.3: `fetch` — a remote-tracking `from` is fetched first, as `workbench_create` does.
+        await this.withBranchGuard(cmd.name, "create", cmd.from ? switchBlocker : createBlocker, (cp) => createBranch(cp, cmd.name, cmd.from ?? null),
+          cmd.from && cmd.fetch === true ? (cp) => this.fetchRemoteBase(cp, cmd.from!, true) : undefined);
         return;
       case "pr_list":
         await this.pr.refresh();
@@ -5553,11 +5555,13 @@ export class ReviewEngine {
     this.touch();
   }
 
-  private async withBranchGuard(name: string, verb: string, guard: (s: EngineSlices) => BranchSwitchBlocker | null, op: (cp: GitCheckpoint) => Promise<void>): Promise<void> {
+  /** `before` runs once the guard passed, outside the `branch_failed` wrapping (its refusals go out as they are). */
+  private async withBranchGuard(name: string, verb: string, guard: (s: EngineSlices) => BranchSwitchBlocker | null, op: (cp: GitCheckpoint) => Promise<void>, before?: (cp: GitCheckpoint) => Promise<unknown>): Promise<void> {
     const cp = this.gate.checkpoint;
     if (!cp) throw new CommandRefused("no_project");
     const blocker = guard(this.slices());
     if (blocker) throw new CommandRefused(`switch_blocked:${blocker.kind}`);
+    await before?.(cp);
     try {
       await op(cp);
     } catch (e) {
@@ -5705,18 +5709,7 @@ export class ReviewEngine {
       from = (await cp.git(["rev-parse", "--verify", `${tempRef}^{commit}`])).text.trim();
       noTrack = true;
     } else if (from) {
-      const remoteRef = splitRemoteRef(from, await remoteNames(cp.root));
-      if (remoteRef) {
-        // The branch part goes into a refspec: a plain branch name only (no `:`, `*`, `^`, leading `-`, …).
-        if (!(await isValidBranchName(cp.root, remoteRef.branch))) throw new CommandRefused(`invalid_branch_name:${from}`);
-        noTrack = true;
-        if (cmd.fetch ?? ws?.fetchBase ?? true) {
-          progress("fetch");
-          const r = await fetchRef(cp.root, remoteRef.remote, `+refs/heads/${remoteRef.branch}:refs/remotes/${remoteRef.remote}/${remoteRef.branch}`);
-          progress("fetch", { logTail: r.logTail, exitCode: r.exitCode });
-          if (!r.ok && !(await refExists(cp.root, `refs/remotes/${from}`))) throw new CommandRefused(`fetch_failed:${firstLogLine(r.logTail)}`, { code: "fetch_failed" });
-        }
-      }
+      noTrack = await this.fetchRemoteBase(cp, from, cmd.fetch ?? ws?.fetchBase ?? true, progress);
     }
     progress("create");
     try {
@@ -5732,6 +5725,25 @@ export class ReviewEngine {
     progress("done", setupExit !== undefined ? { exitCode: setupExit } : {});
     await this.refreshBranches();
     await this.refreshWorkbenches(false);
+  }
+
+  /**
+   * §36.12 / §75.3: a remote-tracking `from` (`origin/develop`) is fetched first when `fetch`; a failed fetch goes on from
+   * the local ref if there is one, else it is refused `fetch_failed`. True when `from` is remote-tracking (a new branch
+   * from it gets no upstream in a workbench).
+   */
+  private async fetchRemoteBase(cp: GitCheckpoint, from: string, fetch: boolean, progress?: (step: WorkbenchStep, extra?: { logTail?: string; exitCode?: number | null }) => void): Promise<boolean> {
+    const remoteRef = splitRemoteRef(from, await remoteNames(cp.root));
+    if (!remoteRef) return false;
+    // The branch part goes into a refspec: a plain branch name only (no `:`, `*`, `^`, leading `-`, …).
+    if (!(await isValidBranchName(cp.root, remoteRef.branch))) throw new CommandRefused(`invalid_branch_name:${from}`);
+    if (fetch) {
+      progress?.("fetch");
+      const r = await fetchRef(cp.root, remoteRef.remote, `+refs/heads/${remoteRef.branch}:refs/remotes/${remoteRef.remote}/${remoteRef.branch}`);
+      progress?.("fetch", { logTail: r.logTail, exitCode: r.exitCode });
+      if (!r.ok && !(await refExists(cp.root, `refs/remotes/${from}`))) throw new CommandRefused(`fetch_failed:${firstLogLine(r.logTail)}`, { code: "fetch_failed" });
+    }
+    return true;
   }
 
   /**

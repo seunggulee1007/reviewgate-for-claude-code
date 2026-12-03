@@ -739,7 +739,8 @@ export type EngineCommand =
   | Cmd<"tool_output", { toolUseId: string }>
   | Cmd<"branches">
   | Cmd<"switch_branch", { name: string }>
-  | Cmd<"create_branch", { name: string; from?: string }>
+  /** §75.3 `fetch`: a remote-tracking `from` (`origin/develop`) is fetched first, as `workbench_create` does (`fetch_failed` when it fails and there is no local ref). */
+  | Cmd<"create_branch", { name: string; from?: string; fetch?: boolean }>
   | Cmd<"pr_list">
   | Cmd<"pr_open", { summaryId: string }>
   | Cmd<"pr_close">

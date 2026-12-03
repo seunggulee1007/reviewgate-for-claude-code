@@ -75,3 +75,31 @@ describe("§75.3 state.branches.remoteDefault", () => {
     expect("remoteDefault" in l.engine.state.branches).toBe(false);
   });
 });
+
+describe("§75.3 create_branch {fetch}", () => {
+  it("fetches a remote-tracking `from` first; a failed fetch goes on from the local ref, else it is refused fetch_failed", async () => {
+    const f = fixture();
+    const h = await open(f.dir);
+    const oldDevelop = sh(f.dir, "rev-parse", "refs/remotes/origin/develop").trim();
+    expect(oldDevelop).not.toBe(f.developTip);
+    // Without `fetch`: the local remote-tracking ref as it is.
+    await h.engine.request({ type: "create_branch", name: "feature/T-0", from: "origin/develop" });
+    expect(sh(f.dir, "rev-parse", "HEAD").trim()).toBe(oldDevelop);
+    sh(f.dir, "switch", "-q", "main");
+    // With `fetch`: origin's develop 2.
+    await h.engine.request({ type: "create_branch", name: "feature/T-1", from: "origin/develop", fetch: true });
+    expect(sh(f.dir, "rev-parse", "--abbrev-ref", "HEAD").trim()).toBe("feature/T-1");
+    expect(sh(f.dir, "rev-parse", "HEAD").trim()).toBe(f.developTip);
+    expect(h.engine.state.project?.branch).toBe("feature/T-1");
+    sh(f.dir, "switch", "-q", "main");
+    // The remote is gone: the local origin/develop is used.
+    sh(f.dir, "remote", "set-url", "origin", join(f.dir, "..", "no-such-origin.git"));
+    await h.engine.request({ type: "create_branch", name: "feature/T-2", from: "origin/develop", fetch: true });
+    expect(sh(f.dir, "rev-parse", "HEAD").trim()).toBe(f.developTip);
+    sh(f.dir, "switch", "-q", "main");
+    // No local ref either: refused, nothing created.
+    await expect(h.engine.request({ type: "create_branch", name: "feature/T-3", from: "origin/nope", fetch: true })).rejects.toThrow(/^fetch_failed:/);
+    expect(sh(f.dir, "branch", "--list", "feature/T-3").trim()).toBe("");
+    await expect(h.engine.request({ type: "create_branch", name: "feature/T-4", from: "origin/-x", fetch: true })).rejects.toThrow("invalid_branch_name:origin/-x");
+  });
+});

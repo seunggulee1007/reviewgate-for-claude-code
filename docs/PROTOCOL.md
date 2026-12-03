@@ -12723,7 +12723,11 @@ task_read { ref: string; server: string; fields: { name: string; hint?: string }
 *Engine notes (`git/branches.ts`, `engine.ts`):* `remoteDefault` is `git symbolic-ref --quiet --short
 refs/remotes/origin/HEAD` when it names `origin/<x>`, else the first of `refs/remotes/origin/main`,
 `refs/remotes/origin/master` that `git rev-parse --verify --quiet` finds; it is refreshed with `branches` / `refresh`
-and absent when none is known.
+and absent when none is known. `create_branch {fetch: true}` with a `from` that starts with a `git remote` name runs
+the same fetch as `workbench_create` (`git fetch --no-tags -- <remote> +refs/heads/<b>:refs/remotes/<remote>/<b>`,
+`GIT_TERMINAL_PROMPT=0`, 2 minutes) after the switch guard and before `git switch -c <name> <from>`; `from`'s branch part
+must be a valid branch name (`invalid_branch_name:<from>`). Without `fetch` nothing is fetched (as before); the new
+branch is created as before (git's own tracking rules — no `--no-track` here).
 
 ### 75.4 Clients: the one-step sheet ("업무로 시작")
 
