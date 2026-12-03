@@ -99,3 +99,43 @@ export function createComposerHandoffs(): ComposerHandoffs {
     },
   };
 }
+
+export type TaskAutoSends = {
+  /** The task's first prompt of the workbench at `path` is sent once its chat is ready (not left as a draft). */
+  remember(path: unknown, now?: number): boolean;
+  /** Whether the first of `paths` that has one asked for it (and forgets it); false when none did, or it waited too long. */
+  take(paths: unknown, now?: number): boolean;
+};
+
+/**
+ * MARK: task-rules — §75.4: a rule with "시작하면 바로 보내기" — the window that created the workbench says so with
+ * `rg:openWorkbenchWindow`; the new window asks (`rg:takeTaskAutoSend`) when its `task_started {draft}` arrives and then
+ * sends the first prompt (a chat: as its first message; a terminal chat: one paste, then Enter).
+ */
+export function createTaskAutoSends(): TaskAutoSends {
+  const at = new Map<string, number>();
+  const pathOk = (p: unknown): p is string => typeof p === "string" && p.length > 0 && p.length <= 4096;
+  return {
+    remember(path, now = Date.now()) {
+      if (!pathOk(path)) return false;
+      const k = key(path);
+      at.delete(k);
+      at.set(k, now);
+      while (at.size > MAX_REPORTS) at.delete(at.keys().next().value!);
+      return true;
+    },
+    take(paths, now = Date.now()) {
+      if (!Array.isArray(paths)) return false;
+      for (const p of paths.slice(0, 5)) {
+        if (!pathOk(p)) continue;
+        const k = key(p);
+        const hit = at.get(k);
+        if (hit !== undefined) {
+          at.delete(k);
+          return Math.abs(now - hit) <= COMPOSER_HANDOFF_MS;
+        }
+      }
+      return false;
+    },
+  };
+}

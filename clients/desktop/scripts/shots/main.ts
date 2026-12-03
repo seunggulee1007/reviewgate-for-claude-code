@@ -215,6 +215,8 @@ function defaults(l: Live, name: string, args: unknown[]): unknown {
     case "takeWorkbenchSetupReport":
     case "takeWorkbenchDraft":
       return null;
+    case "takeTaskAutoSend":
+      return false;
     default:
       l.unanswered.add(`bridge.${name}`);
       return null;

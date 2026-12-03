@@ -66,6 +66,7 @@ const bridge: Required<RGBridge> = {
   takeWorkbenchSetupReport: call("takeWorkbenchSetupReport"),
   composeInWindow: call("composeInWindow"),
   takeWorkbenchDraft: call("takeWorkbenchDraft"),
+  takeTaskAutoSend: call("takeTaskAutoSend"),
   openInNewWindow: call("openInNewWindow"),
   focusProjectWindow: call("focusProjectWindow"),
   closeProjectInWindow: call("closeProjectInWindow"),

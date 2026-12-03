@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { isComposerDraft, isWorkbenchSetupReport } from "../shared/flowSettings.js";
-import { COMPOSER_HANDOFF_MS, createComposerHandoffs, createSetupReports } from "./flowWindows.js";
+import { COMPOSER_HANDOFF_MS, createComposerHandoffs, createSetupReports, createTaskAutoSends } from "./flowWindows.js";
 
 const report = { branch: "feature/PAY-1600", exitCode: 1, log: "[ERROR] BUILD FAILURE" };
 
@@ -36,6 +36,20 @@ describe("§36.14 a composer draft for another window", () => {
     expect(isComposerDraft("  ")).toBe(false);
     expect(isComposerDraft(42)).toBe(false);
     expect(isComposerDraft("a\0b")).toBe(false);
+  });
+});
+
+describe("§75.4 a rule's auto send reaches the new workbench's window once", () => {
+  it("is kept per folder, taken once by any of the window's paths, for a quarter of an hour", () => {
+    const s = createTaskAutoSends();
+    expect(s.take(["/work/acme-wt/feature/a"], 0)).toBe(false);
+    expect(s.remember("/work/acme-wt/feature/a/", 0)).toBe(true);
+    expect(s.take(["/elsewhere", "/work/acme-wt/feature/a"], 0)).toBe(true);
+    expect(s.take(["/work/acme-wt/feature/a"], 0)).toBe(false);
+    expect(s.remember("", 0)).toBe(false);
+    s.remember("/b", 0);
+    expect(s.take(["/b"], COMPOSER_HANDOFF_MS + 1)).toBe(false);
+    expect(s.take("/b", 0)).toBe(false);
   });
 });
 

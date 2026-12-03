@@ -439,9 +439,10 @@ export type RGBridge = {
    * Opens `path` in a new workbench window (or focuses the window that has it). wave3 desktop-flow (§36.12): `setupReport` —
    * the new workbench's setup failed; that window shows the exit and the log (`takeWorkbenchSetupReport`). §9 New Chat in a
    * Workbench: `draft` — a message held for a new chat, which that window puts into its composer (`takeWorkbenchDraft`).
-   * §63.4: `created` — the app just created it, so the window opens without the start screen.
+   * §63.4: `created` — the app just created it, so the window opens without the start screen. §75.4: `autoSend` — a rule
+   * asked for the task's first prompt to be sent once that window's chat is ready (`takeTaskAutoSend`).
    */
-  openWorkbenchWindow(path: string, setupReport?: WorkbenchSetupReport, draft?: string, created?: boolean): Promise<void>;
+  openWorkbenchWindow(path: string, setupReport?: WorkbenchSetupReport, draft?: string, created?: boolean, autoSend?: boolean): Promise<void>;
   // MARK: wave3 desktop-flow
   /** §36.12: the failed setup's report of this window's new workbench (any of `paths` = its folder), once; null when none. */
   takeWorkbenchSetupReport?(paths: string[]): Promise<WorkbenchSetupReport | null>;
@@ -449,6 +450,8 @@ export type RGBridge = {
   composeInWindow?(path: string, text: string): Promise<boolean>;
   /** §9: the message held for a new chat that this window's new workbench was opened for (any of `paths`), once; null when none. */
   takeWorkbenchDraft?(paths: string[]): Promise<string | null>;
+  /** §75.4: this window's new workbench (any of `paths`) sends its task's first prompt once its chat is ready — once; false when not. */
+  takeTaskAutoSend?(paths: string[]): Promise<boolean>;
   /** M19: opens `path` — or a folder the user picks — in a NEW window; focuses the window that already has it. */
   openInNewWindow(path?: string): Promise<void>;
   /** M19: focuses another of our windows that has `path` open; false when no other window has it. */
