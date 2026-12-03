@@ -4,7 +4,7 @@
  * Pairs: in a hunk, a run of `del` lines directly followed by a run of `add` lines is a block; its i-th del pairs with its
  * i-th add. Each pair is diffed over tokens (`[\p{L}\p{N}_]+` words, whitespace runs, any other single code point) with
  * the `diff` package's Myers (`diffArrays`, bounded by `maxEditLength`); both lines get the changed tokens as `[start,
- * end)` UTF-16 ranges. Limits keep a huge or rewritten file cheap: lines over 2 000 units / a rewrite (> 60 % of the
+ * end)` UTF-16 ranges, ranges with only whitespace between them joined. Limits keep a huge or rewritten file cheap: lines over 2 000 units / a rewrite (> 60 % of the
  * longer line changed) get none, a block over 200 lines on either side is not paired, and at most 4 000 lines of a file
  * (2 000 pairs) — or a token-diff work budget — get segments (`segmentsLimited` on the rest).
  */
@@ -106,6 +106,8 @@ export function segmentPair(a: string, b: string, budget: SegmentBudget = { left
       }
     }
   }
+  ra = joinOverWhitespace(ra, a);
+  rb = joinOverWhitespace(rb, b);
   const covered = (r: SegmentRanges) => r.reduce((n, [s, e]) => n + (e - s), 0);
   if (Math.max(covered(ra), covered(rb)) > limit) return null;
   return { a: ra, b: rb };
@@ -123,6 +125,20 @@ function sharedUnits(a: Token[], b: Token[]): number {
     shared += t.text.length;
   }
   return shared;
+}
+
+/**
+ * Changed ranges with only whitespace between them become one: "foo bar" → "baz qux" marks one run, not two boxes with an
+ * unmarked space between (a reworded sentence read as a row of separate boxes).
+ */
+export function joinOverWhitespace(ranges: SegmentRanges, text: string): SegmentRanges {
+  const out: SegmentRanges = [];
+  for (const [s, e] of ranges) {
+    const last = out[out.length - 1];
+    if (last && /^\s*$/u.test(text.slice(last[1], s))) last[1] = e;
+    else out.push([s, e]);
+  }
+  return out;
 }
 
 function pushRange(ranges: SegmentRanges, start: number, end: number): void {

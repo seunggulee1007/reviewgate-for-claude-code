@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addSegments, SEGMENT_LINE_MAX_UNITS, SEGMENT_MAX_PAIRED_LINES, segmentPair, tokenize } from "../src/diff/segments.js";
+import { addSegments, joinOverWhitespace, SEGMENT_LINE_MAX_UNITS, SEGMENT_MAX_PAIRED_LINES, segmentPair, tokenize } from "../src/diff/segments.js";
 import { allLines, parseUnifiedDiff, type DiffLine } from "../src/diff/parse.js";
 
 /** A one-hunk patch: `-` / `+` / ` ` prefixed body lines (counts are derived). */
@@ -46,6 +46,15 @@ describe("segmentPair (§34.7)", () => {
     expect(r.b).toEqual([[14, 17]]);
     const c = segmentPair("int total = first + second + third;", "int total = first * second * third;")!;
     expect(c.a).toEqual([[18, 19], [27, 28]]);
+  });
+
+  it("joins changed words with only whitespace between them into one range", () => {
+    const a = "// the old service keeps the first name here, as the notes say";
+    const b = "// the old service moved every file name here, as the notes say";
+    const r = segmentPair(a, b)!;
+    expect(r.a.map(([s, e]) => a.slice(s, e))).toEqual(["keeps the first"]);
+    expect(r.b.map(([s, e]) => b.slice(s, e))).toEqual(["moved every file"]);
+    expect(joinOverWhitespace([[0, 2], [3, 5], [7, 9]], "ab cd, ef")).toEqual([[0, 5], [7, 9]]);
   });
 
   it("never splits a code point (offsets are UTF-16 units of each line)", () => {

@@ -3133,9 +3133,10 @@ Engine behavior (`review/live.ts`):
 - **Pairs.** In a hunk, a run of `del` lines directly followed by a run of `add` lines is a block; its i-th del pairs with its
   i-th add for i < min(dels, adds). A block with more than 200 lines on either side is not paired.
 - **Segments.** Each pair is diffed over tokens — `[\p{L}\p{N}_]+` words, whitespace runs, any other single code point —
-  and both lines get `segments`: the changed tokens as `[start, end)` ranges (adjacent ones merged, ascending) in **UTF-16
+  and both lines get `segments`: the changed tokens as `[start, end)` ranges (adjacent ones merged, and ranges with only
+  whitespace between them joined, so a reworded phrase is one mark; ascending) in **UTF-16
   code units of that line's `text`** (JS string indices = Swift `String.utf16` offsets; a code point is never split; Swift:
-  `DiffSegment.range(in:)`). None when either line is longer than 2 000 units, or the changed part covers more than 60 % of
+  `DiffSegment.range(in:)`). None when either line is longer than 2 000 units, or the changed part (joined) covers more than 60 % of
   the longer line (a rewrite reads as a whole-line change). At most 4 000 paired lines of a file get segments, the rest none
   with `FileDiff.segmentsLimited: true`. Lines that are not paired never have segments. Every `file_diff` scope and
   `history_diff` carry them.
