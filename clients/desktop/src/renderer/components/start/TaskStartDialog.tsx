@@ -9,7 +9,7 @@
  * may start from another base project: the run goes through an engine on it and this window stays as it was (§75.10).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { flowRepoRoot } from "../../../shared/flowSettings";
+import { flowRepoRoot, workbenchSetupFor } from "../../../shared/flowSettings";
 import { taskRulesOf, taskStartSettingsFor } from "../../../shared/taskStartSettings";
 import { cloneURLForTask } from "../../cloneProject";
 import { t } from "../../i18n";
@@ -20,13 +20,15 @@ import { isShadowProject } from "../../noGit";
 import { useRecentEntries } from "../../recentProjects";
 import { lastComponent, useStore } from "../../store";
 import { backgroundTaskStartIO, baseBlocker, createTaskStart, liveTaskStartIO, pendingRuleDraft, type TaskStart, type TaskStartIO } from "../../taskRuleFlow";
-import { IDLE_RUN, guessPattern, startNames, startStepLabel, taskStartRef, taskStartSpec, type StartRun } from "../../taskRules";
+import { IDLE_RUN, guessPattern, locationFolder, startNames, startStepLabel, taskStartRef, taskStartSpec, type StartRun } from "../../taskRules";
 import { showToast } from "../../toast";
 import { blockerReason } from "../BranchSwitcher";
 import { Modal } from "../Menu";
 import { displayPath } from "../Sidebar";
 import "../dialogs/dialogs.css";
 import "./start.css";
+
+const DEFAULT_WORKTREE_ROOT = "~/.reviewgate/worktrees";
 
 export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: () => void; initialRef?: string; autoStart?: boolean }) {
   const state = useStore((s) => s.state);
@@ -61,6 +63,11 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
   const from = spec ? taskStartRef(spec.base, refs.remoteDefault, refs.remotes).from : null;
   const elsewhere = windowRoot !== null && base !== null && !samePathLoose(base, windowRoot); // §75.10: another base project
   const shadow = state.project !== null && !elsewhere && isShadowProject(state);
+  // The folder: the rule's template, else the base project's workbench location (§36.12) — `{name}` until it is known.
+  const folder =
+    preview && base && spec?.where === "workbench"
+      ? preview.folder || locationFolder(workbenchSetupFor(settings, base).location, base, preview.branch, elsewhere || !state.project ? null : state.workbenches.managedRoot || null, settings?.worktreeRoot?.trim() || DEFAULT_WORKTREE_ROOT)
+      : null;
   const createBlocker = spec?.where === "branch" && hadProject.current && state.branches.createBlocker ? blockerReason(state.branches.createBlocker) : null;
   const blocker = !refText.trim()
     ? t("Paste a task link or number")
@@ -224,9 +231,22 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
             </button>
           </div>
         )}
-        {preview && !shadow && (
-          <div className="caption muted mono truncate" title={[preview.branch, preview.folder].filter(Boolean).join("\n")} data-testid="Task preview">
-            {spec?.where === "branch" ? t("Branch {0} · in this window", preview.branch) : preview.folder ? t("Branch {0} · Folder {1}", preview.branch, preview.folder) : t("Branch {0} · a new workbench", preview.branch)}
+        {preview && spec && !shadow && (
+          <div className="task-preview" data-testid="Task preview">
+            <div className="task-preview-row">
+              <span className="task-preview-label">{t("Branch")}</span>
+              <span className="mono truncate" title={preview.branch} data-testid="Task preview branch">{preview.branch}</span>
+            </div>
+            {folder && (
+              <div className="task-preview-row">
+                <span className="task-preview-label">{t("Folder")}</span>
+                <span className="path" title={displayPath(folder)} data-testid="Task preview folder"><bdi>{displayPath(folder)}</bdi></span>
+              </div>
+            )}
+            <div className="task-preview-note">
+              <Icon name={spec.where === "workbench" ? "folder" : "branch"} size={12} />
+              <span className="truncate">{spec.where === "workbench" ? t("A new workbench") : t("A new branch in this window")} · {spec.autoSend ? t("Sent once the chat opens") : t("Goes into the message box — you send it")}</span>
+            </div>
           </div>
         )}
         {run.phase !== "editing" && <StepList run={run} where={spec?.where ?? "workbench"} from={from} />}

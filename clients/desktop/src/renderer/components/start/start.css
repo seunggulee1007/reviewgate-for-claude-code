@@ -47,6 +47,12 @@
 .task-start .task-step-mark .spinner { width: 11px; height: 11px; }
 .task-start .task-step-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--border-strong); }
 .task-start .task-status > .truncate { min-width: 0; }
+/* §75.4 the preview, as the Mac's TaskRunSheet: Branch / Folder rows, then where it starts and whether the prompt is sent */
+.task-start .task-preview { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 12px; }
+.task-start .task-preview-row { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.task-start .task-preview-row > .mono, .task-start .task-preview-row > .path { min-width: 0; font-size: 12px; }
+.task-start .task-preview-label { flex: none; width: 64px; color: var(--fg-2); }
+.task-start .task-preview-note { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11.5px; color: var(--fg-2); }
 
 /* §69.4: the cards and the recent projects can be taller than a short window — scroll then, centred while they fit
    ("safe": never cut off above the top, as plain centring does when the content overflows). */

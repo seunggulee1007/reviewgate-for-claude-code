@@ -12959,7 +12959,12 @@ Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `fea
 - **The one-step sheet** is `components/start/TaskStartDialog.tsx` (store dialog `taskStart`, `ref` / `autoStart`), opened by
   the no-project window's card 2, the start screen's card 2 and §74.4's clone ("continue with this task": it opens with the
   task and starts by itself). `TaskProjectDialog` and the store dialog `taskProject` are gone, so is §69.4's second sheet.
-  The rules are matched 0.3 s after typing stops, at once on a paste. The base project: the user's pick ("바꾸기…": the
+  The rules are matched 0.3 s after typing stops, at once on a paste. The preview is the Mac's `TaskRunSheet` layout: a
+  "브랜치" row, a "폴더" row for a workbench, then "새 워크벤치에서" / "이 창에서 새 브랜치" · "채팅이 열리면 바로 보내요" /
+  "메시지 입력창에 넣어 둘게요 — …"; values not known yet show as `{name}` and fill in after the read. The folder is the
+  rule's template, else the base project's workbench location (§36.12, `taskRules.ts` `locationFolder`): `sibling` →
+  `<parent>/<repo>-<branch tail>`, `managed` → `state.workbenches.managedRoot/<branch slug>` when this window shows the
+  base, else `<worktree folder>/<repo>-…/<branch slug>` (the engine names that folder with a hash only it knows). The base project: the user's pick ("바꾸기…": the
   recent projects that exist and "다른 폴더…"), else the rule's `project`, else this window's repository (`flowRepoRoot`),
   else `project_match`'s guess among the recent ones, else the most recent. "바꾸기…" works in every window. A project
   window starts a workbench on any base: on another project than its own the run goes through an engine on that base (see

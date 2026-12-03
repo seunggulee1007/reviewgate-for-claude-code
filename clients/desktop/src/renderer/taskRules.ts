@@ -249,6 +249,34 @@ export function renderFolder(template: string, values: Record<string, string>): 
   return parent.includes("\\") && !parent.includes("/") ? out.replace(/\//g, "\\") : out;
 }
 
+/** The engine's folder name of a branch (`slugify`: `feature/x y` → `feature-x-y`); a `{name}` not known yet stays as it is. */
+function branchSlug(branch: string): string {
+  const names: string[] = [];
+  const marked = branch.replace(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_w, n: string) => `QvarQ${names.push(n) - 1}QvarQ`);
+  const slug = marked.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/-{2,}/g, "-").replace(/^[-.]+|[-.]+$/g, "");
+  return (slug || "branch").replace(/QvarQ(\d+)QvarQ/g, (_w, i: string) => `{${names[Number(i)]}}`);
+}
+
+/**
+ * Where a task's workbench goes when its rule names no folder: the base project's workbench location (§36.12). `sibling`:
+ * `<parent>/<repo>-<branch tail>`; `managed`: `<managed root>/<branch slug>` — the engine's `state.workbenches.managedRoot`
+ * when this window shows the base, else `<worktree folder>/<repo>-…` (the engine names that folder with a hash of the
+ * repository it alone knows).
+ */
+export function locationFolder(location: "managed" | "sibling", basePath: string, branch: string, managedRoot: string | null, worktreeRoot: string): string {
+  const main = basePath.replace(/[\\/]+$/, "");
+  const cut = Math.max(main.lastIndexOf("/"), main.lastIndexOf("\\"));
+  const repo = main.slice(cut + 1);
+  if (location === "sibling") {
+    const tail = branch.split("/").filter(Boolean).pop() ?? branch;
+    return `${main.slice(0, Math.max(cut, 0))}${cut >= 0 ? main[cut] : ""}${repo}-${branchSlug(tail)}`;
+  }
+  const known = managedRoot?.replace(/[\\/]+$/, "");
+  const root = known || worktreeRoot.replace(/[\\/]+$/, "");
+  const sep = root.includes("\\") && !root.includes("/") ? "\\" : "/";
+  return known ? `${root}${sep}${branchSlug(branch)}` : `${root}${sep}${repo}-…${sep}${branchSlug(branch)}`;
+}
+
 // ---------------------------------------------------------------- the base
 
 /** The remote a project's task branches start from: `state.branches.remoteDefault`'s, else its first remote-tracking branch's; null without a remote. */
