@@ -3495,6 +3495,18 @@ private final class Tour {
         try await shot("task-missing", TaskRunSheet(initialRef: link, shot: TaskRunSheetShot(run: missing, rules: [asking])) { _ in }, size: size)
         try await shot("task-exists", TaskRunSheet(initialRef: link, shot: TaskRunSheetShot(run: exists, rules: [rule])) { _ in }, size: size)
         try await shot("task-norule", TaskRunSheet(initialRef: link, shot: TaskRunSheetShot(rules: [])) { _ in }, size: size)
+        // The task's repository is not on this Mac: Base project › Clone… makes the clone the run's first step (made-up
+        // progress and refusal; nothing is cloned).
+        var cloning = TaskRun(clone: true, read: false, fetch: nil, location: .workbench, setup: false)
+        cloning.begin(.clone)
+        cloning.apply(ProjectCloneProgress(path: "", phase: .receiving, percent: 43))
+        var cloneFailed = TaskRun(clone: true, read: false, fetch: nil, location: .workbench, setup: false)
+        cloneFailed.begin(.clone)
+        cloneFailed.stop = .cloneFailed(EngineMessages.refusal(code: "clone_auth_failed", error: "clone_auth_failed"))
+        try await shot("task-clone", TaskRunSheet(initialRef: link, shot: TaskRunSheetShot(run: cloning, rules: [rule], cloneRepo: "acme/billing-api")) { _ in },
+                       size: size)
+        try await shot("task-clonefail", TaskRunSheet(initialRef: link, shot: TaskRunSheetShot(run: cloneFailed, rules: [rule], cloneRepo: "acme/billing-api")) { _ in },
+                       size: size)
         let done = [
             WorkbenchDone(path: "/Users/Shared/acme-workbenches/acme-shop-wt/338", branch: "feature/ACME-338", reason: .prMerged, pr: 128),
             WorkbenchDone(path: "/Users/Shared/acme-workbenches/acme-shop-wt/302", branch: "feature/ACME-302", reason: .merged),
