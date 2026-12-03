@@ -12615,3 +12615,200 @@ one paste, not retyping.
   are on the renderer's allow list (`ipcGuard.ts`). Tests: `cloneProject.test.ts`, `newProject.test.ts`, `ipcGuard.test.ts`.
 - **Settings.** Clones go into the folder for new projects (§69.4, `newProjectParent`): its line says so ("New Project and
   Clone from Git … make each project's folder here"), and "clone" finds it in the settings search.
+
+## 75. Task rules, one-step task start, finished workbenches
+
+"Start from a task" took a sheet for the task, then — in the window it opened — the same task sheet again, and it branched
+from whatever the local base was. Trackers differ, so the user now writes **rules**: a link pattern → how the task is read
+→ the branch and folder names → where it starts. One sheet runs it all, from the freshest remote base, and workbenches
+whose work is finished are found and removed.
+
+### 75.1 The rule (client data, the same JSON on Mac and Windows)
+
+```ts
+type TaskRule = {
+  id: string;              // uuid
+  name: string;            // "사내 트래커"
+  match: string;           // pattern, see below; one rule may hold several patterns separated by a newline
+  read: "none" | "github" | "mcp";
+  mcpServer?: string;      // read == "mcp": the MCP server Claude reads the task with ("tracker")
+  fieldHints?: Record<string, string>; // what a field means, for Claude: {project: "the task's project code", number: "the task number"}
+  project?: string;        // base project (main worktree path); "" / absent = pick it (75.4)
+  base?: string;           // base branch ("develop"); "" = the remote's default branch (origin/HEAD), else the current branch
+  branch: string;          // template, "feature/{project}/{number}"
+  folder?: string;         // template; "" = the workbench location setting (§36.12). Variables + {repo} {repoParent} {branch}
+  where: "workbench" | "branch";   // default "workbench"
+  autoSend: boolean;       // default true for a new rule: the first prompt is SENT once the chat opens
+  prompt?: string;         // first-prompt template; absent = the built-in one (§63.3) — gets {summary} too
+};
+```
+
+- Stored as `taskRules` (JSON array, global, ordered; first match wins). Mac: `AppSettings` key `taskRules`; Windows:
+  `src/shared/taskStartSettings.ts` next to the other task settings, guarded by main's `settingsGuard` (well-formed only).
+  Read leniently field by field (a bad rule is dropped, the others kept).
+- **Pattern** (`TaskRulePattern`): the input is trimmed; a sentence → its first link, else the whole text. A pattern is
+  matched against the whole input, case-insensitive for scheme+host, exact elsewhere. `{name}` captures `[^/?#\s]+`
+  (one path part); `{name*}` captures anything (may include `/`); `*` matches anything without capturing. A trailing
+  `/`, `?query` and `#fragment` on a link are ignored unless the pattern names them. Examples:
+  `https://tasks.example.com/task/{projectId}/{taskId}` ; `#{project}/{number}` ; `{project}-{number}` (`ACME-123`).
+  Regex build: literal parts escaped; `{name}` → `(?<name>[^/?#\s]+?)` when a literal follows it, `(?<name>[^/?#\s]+)` at
+  the end; `{name*}` → `(?<name>.+?)` / `(?<name>.+)`; `*` → `.*?`; anchored `^…$` after stripping the ignored link tail.
+  Test vectors in 75.8.
+- **Variables** of a rule: the pattern's captures, then the read's fields (75.2), then built-ins: `{id}` (the task id as
+  §63.3 parses it), `{title}`, `{url}` (the input if it is a link), `{repo}` (base project folder name), `{repoParent}`,
+  `{branch}` (folder template only), `{summary}` (prompt only). A variable used in `branch` / `folder` that no capture
+  gives is asked from the read (`read != "none"`); with `read == "none"` (or a read that did not give it) the sheet asks
+  for it inline (one small field per missing variable) — never a silent empty.
+- Values going into a branch are cleaned: whitespace → `-`, characters git refuses removed (`TaskBranchName.cleanPrefix`
+  rules per part), never `..`, no leading `-`/`.`; folder parts: also no `\ : * ? " < > |`.
+- **The built-in fallback**: no rule matches → today's §63.3 settings (platform, prefix, MCP server, template) as before,
+  but in the same one-step sheet (75.3). Settings › Tasks › "규칙" lists the rules above the old settings, which are now
+  titled "규칙에 맞지 않을 때".
+
+### 75.2 Engine: `task_read`
+
+```ts
+task_read { ref: string; server: string; fields: { name: string; hint?: string }[] } → task_read { title: string; fields: Record<string, string>; summary: string }
+```
+
+- A detached read-only query like `commit_draft`'s fork (`side/threads.ts startDetached`, `persistSession: false`), but
+  NOT a fork of the chat: a fresh query in the project's cwd, its MCP servers as a chat has them, `allowedTools` only
+  `mcp__<server>__*` (server name cleaned as §63.3: chars outside `[A-Za-z0-9_-]` → `_`), every other tool denied, no
+  permission prompts. System text: read the task at `ref` with those tools; answer ONLY one JSON object
+  `{"title": …, "fields": {<name>: <value>, …}, "summary": "<≤ 1 500 chars: what to do, in the task's language>"}`;
+  each field's hint is listed; a value it cannot find is "".
+- Parse: the first `{…}` JSON object in the answer (one code fence stripped); strings only; `title` ≤ 300, each field
+  ≤ 200, `summary` ≤ 4 000 chars.
+- Lane: side (counts in the three side queries → `side_limit`). Timeout 120 s → `task_read_failed:timeout`.
+- Refusals: `no_project`, `side_limit`, `cli_not_found` / `cli_not_executable`, `bad_task_read` (no server / no fields
+  and no title wanted — the client always sends ≥ 0 fields, title is always asked), `task_read_failed:<why>` (no JSON,
+  the query failed, the MCP server missing: `task_read_failed:mcp_server_missing:<name>` when the server is not in the
+  project's MCP config).
+- `read: "github"` keeps using `task_fetch` (§63.1) — no Claude.
+- Tests with the fake CLI only (never the real `claude`).
+
+### 75.3 Engine: fresh base, existing task workbench, done workbenches
+
+1. **Fresh base for a branch in this window.** `create_branch {name, from?, fetch?}`: with `fetch` and a remote-tracking
+   `from` (`origin/develop`), fetch it first exactly as `workbench_create` does (§36.12, same `fetch_failed` fallback).
+   (Workbench mode already has `workbench_create {from: "origin/<base>", fetch: true}` — that IS "pull then start".)
+   Also: when `from` is omitted for a workbench created by a task, clients pass `from: "<remote>/<base or default>"`.
+   The remote's default branch: new field `state.branches.remoteDefault?: string` (`origin/HEAD`'s target, e.g.
+   `origin/main`; from `git symbolic-ref refs/remotes/origin/HEAD`, else `origin/main` / `origin/master` if present).
+2. **Already started.** `workbench_create` for a branch that already has a worktree is refused `branch_in_use` today;
+   add `path` of that worktree to the refusal data (`branch_in_use:<path>` keeps the code prefix) so the client offers
+   "열기" instead of an error. If the branch exists without a worktree, `workbench_create` checks it out into the new
+   worktree (no new branch) — `existingBranch: true` in the reply's data.
+3. **Done workbenches.** `workbench_done_scan {fetch?: boolean}` → `workbench_done { items: WorkbenchDone[] }`, lane
+   `workbench`:
+   ```ts
+   type WorkbenchDone = { path: string; branch: string; reason: "pr_merged" | "merged" | "gone"; pr?: number;
+     dirty: boolean; unpushed: number; locked: boolean };
+   ```
+   - `fetch` (default true): `git fetch --prune --no-tags <remote>` once, no credential prompt, 2 min cap; a failure
+     goes on with what is local.
+   - For each non-main worktree with a branch: `pr_merged` when `gh pr list --head <branch> --state merged --json number
+     --limit 1` (on the PR lane's host/repo rules, `gh` present, GitHub remote) names one; else `merged` when the branch
+     tip is an ancestor of `<remote>/<default>` (and of no fewer commits — a branch with zero own commits that was never
+     pushed is NOT done: require that it was pushed once (has/had an upstream or a remote branch of that name existed)
+     or a merged PR); else `gone` when its upstream is configured and `[gone]`. Others are not listed.
+   - `dirty`: `git status --porcelain` non-empty; `unpushed`: commits not on any remote branch (`git rev-list --count
+     <branch> --not --remotes`); `locked`: a live ReviewGate session holds it (§ lock).
+   - At most 100 worktrees, gh calls at most 4 at a time, 15 s each.
+4. **Remove with its branch.** `workbench_remove {path, force?, deleteBranch?: boolean}`: after `git worktree remove`,
+   `git branch -d <branch>` (`-D` with `force`); a branch delete failure does not fail the remove (`branchKept:
+   "<why>"` in the reply data). Still refuses `cannot_remove_main`, `cannot_remove_current`; also refuse `locked`
+   (a live session holds it) unless `force`.
+
+### 75.4 Clients: the one-step sheet ("업무로 시작")
+
+Same sheet from the no-project window card 2, the start screen card 2, the menu, ⌘⇧T / Ctrl+Shift+T if it exists.
+
+1. One field, focused: "업무 주소나 번호를 붙여 넣으세요". A paste / 0.3 s after typing stops → match the rules.
+2. Under it, at once: "규칙: <name>" (or "맞는 규칙이 없어요 — 기본 설정으로 시작해요" + "규칙 만들기…" which opens
+   Settings › Tasks › rules prefilled with a pattern guessed from the link: host + path with the numeric parts as
+   `{p1}` `{p2}`); the base project row ("기준 프로젝트: acme · 바꾸기…") — the rule's `project`, else `project_match`'s
+   guess, else the window's project, else the most recent; the preview "브랜치 feature/{project}/{number} · 폴더 …"
+   with unknown values shown as the variable names until read.
+3. ↩ / "시작" runs everything, the steps listed with a check each, in the sheet:
+   "업무 읽는 중…" (task_read / task_fetch; skipped when nothing needs reading) → "최신 코드 받는 중 (origin/develop)…"
+   → "워크벤치 만드는 중…" (or "브랜치 만드는 중…") → "설정 명령 실행 중…" (if any) → "여는 중…".
+   The base project is opened in the background if the window has none (an engine is needed for the read and the
+   create) — the no-project window becomes that project only to finish; the END state is ONE window showing the new
+   workbench (the no-project window switches to it; from a project window the workbench opens in a new window as
+   today's "새 워크벤치에서"). NO second task sheet, ever. (This also fixes the reported bug: the opened window asked for
+   the link again.)
+4. A missing variable after the read → the steps pause at that step with one inline field per missing value and
+   "계속". A read failure → "업무를 읽지 못했어요: <why>" with "다시 시도" and "직접 입력" (the inline fields).
+5. `branch_in_use:<path>` → "이 업무의 워크벤치가 이미 있어요" + "열기" (opens it, no new one). An existing branch
+   without a worktree → checked out, noted "있던 브랜치를 열었어요".
+6. Opening: the chat gets the first prompt — the rule's template / built-in with `{summary}` (the read's summary, so
+   Claude starts knowing the task). `autoSend` → it is SENT (classic chat: as the first message; terminal chat: pasted,
+   then Enter once its prompt is ready, same 30 s retry). Without `autoSend` → a draft as §63.3.
+7. Esc / 취소 at any step stops what has not started yet; a created workbench stays (say so: "워크벤치는 만들어졌어요").
+
+### 75.5 Clients: finished workbenches
+
+- On project open, every hour while open, and from the workbench list's menu "끝난 워크벤치 찾기", the client sends
+  `workbench_done_scan`. Items → a quiet notice in the sidebar's workbench area / the review notices bar:
+  "끝난 워크벤치 3개 · 정리…" (never a modal).
+- "정리…" sheet "끝난 워크벤치 정리": one row each — branch, folder, reason ("PR #123 병합됨" / "기준 브랜치에 합쳐졌어요"
+  / "원격 브랜치가 지워졌어요"), warnings ("커밋 안 한 변경이 있어요", "push 안 한 커밋 2개", "다른 창에서 열려 있어요").
+  Rows without warnings are ticked, rows with warnings unticked; a locked row cannot be ticked (reason as tooltip).
+  "브랜치도 지우기" (on). Button "3개 정리" → `workbench_remove {path, deleteBranch, force: <ticked row with warnings>}`
+  one by one, progress, a summary line. Windows of removed workbenches that are open in THIS app are closed first (they
+  are locked otherwise; skip and say so if they cannot be).
+- Settings › Git & Workbenches: "끝난 워크벤치 자동 정리", default **on** (the user asked for it): only rows without any
+  warning and not open in any window are removed (branch too), then a notice "끝난 워크벤치 2개를 정리했어요". It never
+  touches a row with a warning — those wait in the "정리…" sheet.
+- The workbench list (sidebar / switcher) marks done ones with a small "끝남" tag and the reason as tooltip.
+
+### 75.6 Settings › Tasks › 규칙
+
+- A list (name, pattern's first line), add / duplicate / delete / reorder (drag or ↑↓ buttons), edit in a form:
+  이름, 주소 형식 (multi-line), 업무 읽기 (읽지 않음 / GitHub / MCP 서버 → server picker as today + typed), 값 설명
+  (one row per variable used in 브랜치/폴더 that the pattern does not capture: "project — the task's project code"),
+  기준 프로젝트 (picker; "자동"), 기준 브랜치 ("원격 기본 브랜치" placeholder), 브랜치 이름, 폴더 (placeholder shows the
+  workbench location result), 시작하는 곳 (워크벤치 / 이 창에서 새 브랜치), 시작하면 바로 보내기, 첫 프롬프트 (Reset).
+- "시험해 보기": a field; shows matched yes/no, the captures, and the branch / folder with the not-yet-known variables
+  as `{name}`. Every field has a tooltip; invalid pattern → the reason inline.
+- Searchable in the settings search (Mac and Windows `settingsIndex`).
+
+### 75.7 Korean strings (both platforms, exact)
+
+업무로 시작 · 업무 주소나 번호를 붙여 넣으세요 · 규칙: %@ · 맞는 규칙이 없어요 — 기본 설정으로 시작해요 · 규칙 만들기… ·
+기준 프로젝트 · 바꾸기… · 시작 · 업무 읽는 중… · 최신 코드 받는 중 (%@)… · 워크벤치 만드는 중… · 브랜치 만드는 중… ·
+설정 명령 실행 중… · 여는 중… · 업무를 읽지 못했어요: %@ · 다시 시도 · 직접 입력 · 계속 · 이 업무의 워크벤치가 이미 있어요 ·
+열기 · 있던 브랜치를 열었어요 · 워크벤치는 만들어졌어요 · 끝난 워크벤치 %d개 · 정리… · 끝난 워크벤치 정리 · PR #%d 병합됨 ·
+기준 브랜치에 합쳐졌어요 · 원격 브랜치가 지워졌어요 · 커밋 안 한 변경이 있어요 · push 안 한 커밋 %d개 · 다른 창에서 열려 있어요 ·
+브랜치도 지우기 · %d개 정리 · 끝난 워크벤치 자동 정리 · 끝난 워크벤치 %d개를 정리했어요 · 끝남 · 끝난 워크벤치 찾기 · 규칙 ·
+규칙에 맞지 않을 때 · 규칙 추가 · 이름 · 주소 형식 · 업무 읽기 · 읽지 않음 · MCP 서버 · 값 설명 · 기준 브랜치 · 원격 기본 브랜치 ·
+브랜치 이름 · 폴더 · 시작하는 곳 · 시작하면 바로 보내기 · 첫 프롬프트 · 시험해 보기 · 자동
+English: Start from a Task · Paste a task link or number · Rule: %@ · No rule matches — starting with the default settings ·
+Make a Rule… · Base project · Change… · Start · Reading the task… · Getting the latest code (%@)… · Creating the
+workbench… · Creating the branch… · Running the setup command… · Opening… · Couldn't read the task: %@ · Try Again ·
+Enter by Hand · Continue · This task already has a workbench · Open · Opened the existing branch · The workbench was
+created · %d finished workbenches · Clean Up… · Clean Up Finished Workbenches · PR #%d merged · Merged into the base
+branch · Remote branch deleted · Has uncommitted changes · %d commits not pushed · Open in another window · Delete the
+branches too · Clean Up %d · Clean up finished workbenches automatically · Cleaned up %d finished workbenches · Done ·
+Find Finished Workbenches · Rules · When no rule matches · Add Rule · Name · Link pattern · Read the task · Don't read ·
+MCP server · What the values mean · Base branch · Remote default branch · Branch name · Folder · Start in · Send it when
+it starts · First prompt · Try It · Automatic
+
+### 75.8 Shared test vectors (Core `TaskRuleTests`, Windows `taskRules.test.ts` — the same cases)
+
+| pattern | input | captures |
+| --- | --- | --- |
+| `https://tasks.example.com/task/{projectId}/{taskId}` | `https://tasks.example.com/task/123/456` | projectId=123, taskId=456 |
+| same | `https://TASKS.example.com/task/123/456/?x=1#c` | projectId=123, taskId=456 |
+| same | `see https://tasks.example.com/task/1/2 please` | projectId=1, taskId=2 |
+| same | `https://tasks.example.com/project/1/2` | no match |
+| `#{project}/{number}` | `#acme/7` | project=acme, number=7 |
+| `{project}-{number}` | `ACME-123` | project=ACME, number=123 |
+| `https://*.example.com/t/{id*}` | `https://a.example.com/t/x/y` | id=x/y |
+| `https://github.com/{owner}/{repo}/issues/{n}` | `https://github.com/acme/web/issues/9` | owner=acme, repo=web, n=9 |
+
+Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `feature/acme-web/7`; with project=`../x` →
+`feature/x/7` (no `..`). Folder `{repoParent}/{repo}-wt/{branch}` with repo `/work/acme` and branch `feature/acme/7` →
+`/work/acme-wt/feature/acme/7`. Missing variable list for branch `feature/{project}/{number}` and pattern
+`https://tasks.example.com/task/{projectId}/{taskId}` → `[project, number]`.
