@@ -297,7 +297,9 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 0; }
 body.resizing { cursor: col-resize; user-select: none; }
 .pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .pane.diff { flex: 1.3; min-width: clamp(240px, 30vw, 420px); border-right: 1px solid var(--border); }
-.pane.chat { flex: 1; min-width: clamp(280px, 26vw, 360px); }
+/* The chat column's floor on every window size: its divider (App.tsx chatDividerBounds) narrows it down to this and widens it
+   up to what leaves the diff pane its own floor. */
+.pane.chat { flex: 1; min-width: 280px; }
 .pane-header { padding: 8px 12px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
 .scroll { overflow: auto; min-height: 0; flex: 1; }
 .segmented { display: flex; margin: 8px 12px; background: var(--bg-3); border-radius: 7px; padding: 2px; }

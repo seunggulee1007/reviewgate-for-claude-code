@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { draggedWidth } from "./paneWidths";
+import { readFileSync } from "node:fs";
+import { chatWidthBounds, draggedWidth, flowWidth } from "./paneWidths";
 
 describe("a divider's drag (from the press)", () => {
   it("moves the pane by the pointer's travel: a left pane grows rightwards, a right pane leftwards", () => {
@@ -24,5 +25,32 @@ describe("a divider's drag (from the press)", () => {
   it("keeps the floor when the cap is below it (a window too narrow for both panes)", () => {
     expect(draggedWidth(300, -100, -1, { min: 280, max: 250 })).toBe(280);
     expect(draggedWidth(300, 100, -1, { min: 280, max: 250 })).toBe(280);
+  });
+});
+
+describe("the chat divider's range (the panes row as laid out)", () => {
+  it("at 1000 × 637 (984 px page, the file list at 300): 280 … 386 — not the old 360 … 360 that locked the divider", () => {
+    // row 683 = 984 − 300 − the file list's divider; the chat divider takes 1 px; the diff pane's floor is 30vw = 295.2
+    expect(chatWidthBounds({ row: 683, others: 1, diffFloor: 295.2, chatFloor: 280 })).toEqual({ min: 280, max: 386 });
+  });
+
+  it("at 1400 × 900: down to 280 too (the floor no longer grows to 360 with the window), up to the diff pane's 415.2", () => {
+    expect(chatWidthBounds({ row: 1083, others: 1, diffFloor: 415.2, chatFloor: 280 })).toEqual({ min: 280, max: 666 });
+  });
+
+  it("counts what else the row holds (the side panel) and never caps below the floor", () => {
+    expect(chatWidthBounds({ row: 1083, others: 1 + 320, diffFloor: 415.2, chatFloor: 280 })).toEqual({ min: 280, max: 346 });
+    expect(chatWidthBounds({ row: 500, others: 1, diffFloor: 295.2, chatFloor: 280 })).toEqual({ min: 280, max: 280 });
+  });
+
+  it("measures a box with its margins, and nothing for one out of the flow", () => {
+    expect(flowWidth({ width: 5, marginLeft: -2, marginRight: -2, position: "static", display: "block" })).toBe(1);
+    expect(flowWidth({ width: 900, marginLeft: 0, marginRight: 0, position: "absolute", display: "flex" })).toBe(0);
+    expect(flowWidth({ width: 0, marginLeft: 0, marginRight: 0, position: "static", display: "none" })).toBe(0);
+  });
+
+  it("is styles.css's floor: .pane.chat's min-width is 280 px on every window size", () => {
+    const css = readFileSync(new URL("./styles.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.pane\.chat \{ flex: 1; min-width: 280px; \}/);
   });
 });
