@@ -442,7 +442,8 @@ const isAbsolutePath = (p: string) => p.startsWith("/") || p.startsWith("\\") ||
 export function startNames(spec: TaskStartSpec, read: TaskReadResult | null, typed: Record<string, string>, basePath: string | null): { values: Record<string, string>; missing: string[]; branch: string; folder: string; prompt: string } {
   const id = spec.ref?.id ?? Object.values(spec.captures).pop() ?? "";
   const url = LINK.test(spec.input) ? spec.input : (spec.ref?.url ?? "");
-  const summary = read?.summary.trim() || read?.body.trim() || "";
+  // As the Mac: `{summary}` is Claude's read (task_read), `{body}` a GitHub issue's text (task_fetch) — never the same twice.
+  const summary = read?.summary.trim() ?? "";
   const values: Record<string, string> = {
     ...spec.captures,
     ...(read?.fields ?? {}),
@@ -460,7 +461,7 @@ export function startNames(spec: TaskStartSpec, read: TaskReadResult | null, typ
     : taskBranchName(spec.fallback?.branchPrefix ?? "", id, title, read?.labels ?? []);
   let folder = spec.folderTemplate ? renderFolder(spec.folderTemplate, { ...values, branch }) : "";
   if (folder && !isAbsolutePath(folder) && values.repoParent) folder = `${values.repoParent}${values.repoParent.includes("\\") ? "\\" : "/"}${folder}`;
-  const task = { id, title, url, body: summary, labels: read?.labels ?? [] };
+  const task = { id, title, url, body: read?.body.trim() ?? "", labels: read?.labels ?? [] };
   const github = spec.read === "github";
   // How Claude gets the task when nothing read it: the fallback's §63.3 hint; a rule read by MCP whose read did not run.
   const hint = spec.fallback

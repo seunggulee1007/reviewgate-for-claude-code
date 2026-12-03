@@ -12953,7 +12953,8 @@ Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `fea
   (`<remote>/<base>` fetched, the remote taken from `state.branches.remoteDefault`, else the first remote-tracking branch;
   no remote: the local base, or HEAD), `guessPattern`, `taskStartSpec` (the rule, or the §63.3 settings of the base project
   as the built-in fallback — `branchTemplate` null names the branch `<prefix><id>-<slug>`, never auto-sent) and
-  `startNames` (values, missing, branch, folder, first prompt — `{summary}` in the built-in template's `{body}` place).
+  `startNames` (values, missing, branch, folder, first prompt — `{summary}` is the `task_read` summary, `{body}` a GitHub issue's
+  text; the built-in template is the Mac's with its `{summary}` line, which goes when nothing was read).
   Tests: `taskRules.test.ts` (75.8's vectors first).
 - **The one-step sheet** is `components/start/TaskStartDialog.tsx` (store dialog `taskStart`, `ref` / `autoStart`), opened by
   the no-project window's card 2, the start screen's card 2 and §74.4's clone ("continue with this task": it opens with the

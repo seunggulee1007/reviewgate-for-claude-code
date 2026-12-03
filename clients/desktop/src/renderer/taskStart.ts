@@ -137,8 +137,8 @@ export function taskBranchName(prefix: string, id: string, title = "", labels: r
 
 // ---------------------------------------------------------------- the first prompt
 
-/** The built-in template (Settings › Tasks › Reset), in the UI's language. */
-export const defaultTaskTemplate = (): string => t("Work on task {id}: {title}\n{url}\n\n{mcp}\n\n{body}\n\nSummarize the task first and tell me your plan before you change code.");
+/** The built-in template (Settings › Tasks › Reset), in the UI's language — the Mac's, with §75.4's `{summary}` (empty without a read). */
+export const defaultTaskTemplate = (): string => t("Work on task {id}: {title}\n{url}\n\n{mcp}\n\n{summary}\n\n{body}\n\nSummarize the task first and tell me your plan before you change code.");
 
 /** Claude Code's tool-name part of a server: characters other than letters, digits, `_` and `-` become `_`. */
 export const mcpToolPrefix = (server: string): string => server.replace(/[^A-Za-z0-9_-]/g, "_");
@@ -157,7 +157,8 @@ export function taskHint(platform: TaskPlatform, mcpServer: string, task: Fetche
  * §75.4: `extra` — a rule's variables and `{summary}` (the read's summary) besides `{id} {title} {url} {body} {mcp}`.
  */
 export function renderTaskPrompt(template: string, task: FetchedTask, hint: string, extra: Record<string, string> = {}): string {
-  const values: Record<string, string> = { ...extra, id: task.id, title: task.title, url: task.url, body: task.body.trim(), mcp: hint };
+  // `{summary}` is always a placeholder: without a read it is empty and its line goes (as the Mac's `TaskPrompt.render`).
+  const values: Record<string, string> = { summary: "", ...extra, id: task.id, title: task.title, url: task.url, body: task.body.trim(), mcp: hint };
   const placeholders = Object.keys(values);
   const lines: string[] = [];
   for (const line of template.split("\n")) {
