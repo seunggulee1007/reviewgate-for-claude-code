@@ -12812,3 +12812,15 @@ Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `fea
 `feature/x/7` (no `..`). Folder `{repoParent}/{repo}-wt/{branch}` with repo `/work/acme` and branch `feature/acme/7` →
 `/work/acme-wt/feature/acme/7`. Missing variable list for branch `feature/{project}/{number}` and pattern
 `https://tasks.example.com/task/{projectId}/{taskId}` → `[project, number]`.
+
+### 75.9 Mac
+
+- **Rules** (Core `Session/TaskRule.swift`; tests `TaskRuleTests`, the 75.8 vectors and more): `TaskRule` (lenient field by
+  field; a rule without `match` or `branch` is dropped, the others kept), stored as JSON data under `AppSettings` key
+  `taskRules` (`AppSettings.taskRules()` / `setTaskRules`). `TaskRulePattern` builds one anchored `NSRegularExpression`
+  per pattern line — the captures are numbered groups, not ICU named groups (those take no `_`, and `{project_id}` is a
+  fair name) — with the scheme and host literals in `(?i:…)`; `problem(_:)` is the editor's inline reason (empty, an
+  unclosed `{`, a bad name, a name used twice); `guess(from:)` is "규칙 만들기…"'s pattern. `TaskRuleVariables` (names,
+  missing, unknown), `TaskRuleValues` (captures win over the read's fields, then the built-ins), `TaskRuleTemplate`
+  (`clean`, `branch`, `folder` — `{repo}`, `{repoParent}`, `{branch}` go into a folder as they are, a relative folder is
+  under the base project's parent, `~` is home), `TaskRules.pick` (the first match).

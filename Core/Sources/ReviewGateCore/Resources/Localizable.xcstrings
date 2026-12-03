@@ -2225,6 +2225,22 @@
         }
       }
     },
+    "A { has no closing }": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A { has no closing }"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{ 를 닫는 } 가 없어요"
+          }
+        }
+      }
+    },
     "Accept %lld & Send": {
       "localizations": {
         "en": {
@@ -4941,6 +4957,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "충돌이 나서 %@하지 못했어요 — 되돌려서 아무것도 바뀌지 않았어요"
+          }
+        }
+      }
+    },
+    "The pattern is empty": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The pattern is empty"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "주소 형식이 비어 있어요"
           }
         }
       }
@@ -23855,6 +23887,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "이번 메시지에 직접 고름"
+          }
+        }
+      }
+    },
+    "{%@} is used twice in one pattern": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{%@} is used twice in one pattern"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{%@} 를 한 형식에 두 번 썼어요"
+          }
+        }
+      }
+    },
+    "{%@} — a name may use only letters, digits and _, and not start with a digit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{%@} — a name may use only letters, digits and _, and not start with a digit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{%@} — 이름에는 영문자, 숫자, _ 만 쓸 수 있고 숫자로 시작할 수 없어요"
           }
         }
       }
