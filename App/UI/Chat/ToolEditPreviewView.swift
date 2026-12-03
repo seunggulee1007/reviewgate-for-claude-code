@@ -113,8 +113,8 @@ private struct MiniDiffRow: View {
 
     private var emphasis: Color? {
         switch line.kind {
-        case .add: Color.green.wash(colorScheme, light: 0.32, dark: 0.36)
-        case .del: Color.red.wash(colorScheme, light: 0.30, dark: 0.36)
+        case .add: Color.green.wash(colorScheme, light: 0.32, dark: 0.22)
+        case .del: Color.red.wash(colorScheme, light: 0.30, dark: 0.24)
         case .context, .hunkHeader: nil
         }
     }

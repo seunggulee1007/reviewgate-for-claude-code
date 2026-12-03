@@ -91,11 +91,12 @@ struct DiffRow: View {
         }
     }
 
-    /// The changed parts of a paired line, over the row's own tint (§34.7).
+    /// The changed parts of a paired line, over the row's own tint (§34.7). Dark keeps it low: at 0.36 the bright green / red
+    /// sat under the text at under 3 : 1 even for plain code, and grey comments vanished.
     private var emphasis: Color? {
         switch line.kind {
-        case .add: Color.green.wash(colorScheme, light: 0.32, dark: 0.36)
-        case .del: Color.red.wash(colorScheme, light: 0.30, dark: 0.36)
+        case .add: Color.green.wash(colorScheme, light: 0.32, dark: 0.22)
+        case .del: Color.red.wash(colorScheme, light: 0.30, dark: 0.24)
         case .context, .hunkHeader: nil
         }
     }

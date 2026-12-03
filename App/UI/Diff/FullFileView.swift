@@ -241,7 +241,7 @@ struct FullFilePane: View {
         let query = find.activeQuery
         let ranges = query.isEmpty ? [] : DiffFind.ranges(of: query, in: DiffLineText.shown(line.text).text)
         let emphasis: Color? = line.segments.isEmpty ? nil
-            : line.kind == .del ? Color.red.wash(colorScheme, light: 0.30, dark: 0.36) : Color.green.wash(colorScheme, light: 0.32, dark: 0.36)
+            : line.kind == .del ? Color.red.wash(colorScheme, light: 0.30, dark: 0.24) : Color.green.wash(colorScheme, light: 0.32, dark: 0.22)
         return DiffLineText.styled(line, base: base, emphasis: emphasis, find: ranges,
                                    findColor: Color.yellow.opacity(find.isCurrent(key) ? 0.85 : 0.45))
     }
