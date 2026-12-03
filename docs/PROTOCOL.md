@@ -12873,3 +12873,14 @@ Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `fea
   "<branch> 브랜치는 남겼어요: <git's line>". The automatic clean-up runs right after each scan when the setting is on; it
   never forces. An engine that answers `unknown_command` (or fails the scan) shows no notice. The "끝남" tag follows the
   workbench's title in the Workbenches menu, the reason in its tooltip.
+- **The rules editor** (App `UI/Settings/TaskRulesEditor.swift`): in Settings › Tasks under the start screen's switch,
+  before the old settings, whose section is now titled "규칙에 맞지 않을 때" (their keys unchanged). A list of rows (radio
+  mark, name, first pattern; an orange mark with the pattern's problem) with 규칙 추가 / 복제 / 삭제 / ↑ / ↓ under it, then
+  the selected rule's form and "시험해 보기". Every change is saved at once (`taskRules`, JSON data). "주소 형식" is a
+  multi-line field (one pattern per line); "값 설명" lists only the variables the branch / folder use that the patterns do
+  not capture and that are not built in. The MCP server row is a text field with a menu of the session's servers. "기준
+  프로젝트" is a picker over the recent projects with "자동" first. "폴더" is disabled for a branch rule (reason in the
+  tooltip). "첫 프롬프트" shows the built-in template until edited; Reset is disabled while it is the built-in one. "시험해
+  보기" shows 맞아요 / 맞지 않아요, the captures, and the branch and folder the rule makes for the window's repository (else the
+  most recent project). "규칙 만들기…" in the start sheet opens the pane at the rules with a new rule holding the guessed
+  pattern, selected. The settings search finds the rules ("Rules", anchor `taskRules`) and the auto clean-up switch.

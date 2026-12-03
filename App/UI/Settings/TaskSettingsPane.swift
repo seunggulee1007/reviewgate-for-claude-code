@@ -4,6 +4,8 @@ import ReviewGateCore
 // MARK: task-start — docs/PROTOCOL.md §63: Settings › Tasks — the start screen, and how "Start from a task" works for the
 // focused window's repository (or the default every project without its own uses): the platform, the branch prefix,
 // where it starts, the MCP server Claude reads the task with, and the first prompt's template.
+// MARK: task-rules — §75.6: the rules come first (`TaskRulesSections`); the settings above are what a task no rule matches
+// starts with ("규칙에 맞지 않을 때").
 
 struct TaskSettingsPane: View {
     @Environment(AppState.self) private var store
@@ -34,6 +36,7 @@ struct TaskSettingsPane: View {
                     .accessibilityIdentifier("Show the start screen")
                     .settingAnchor("skipStartScreen")
             }
+            TaskRulesSections()
             Section {
                 scopeRow
                 Picker(selection: $settings.platform) {
@@ -55,7 +58,7 @@ struct TaskSettingsPane: View {
                 .settingAnchor("taskStartLocation")
                 mcpRow.settingAnchor("taskMcpServer")
             } header: {
-                Text("Start from a task")
+                Text("When no rule matches")
             }
             Section("First prompt") {
                 VStack(alignment: .leading, spacing: 6) {
