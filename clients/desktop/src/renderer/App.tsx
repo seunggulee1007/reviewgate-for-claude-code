@@ -28,6 +28,7 @@ import { useRejectShortcut } from "./rejectShortcut";
 import { showToast } from "./toast";
 import { LiveDiffPane } from "./components/diff/LiveDiffPane"; // MARK: wave2 desktop-flow
 import { useNav } from "./nav/navStore"; // §62 code navigation
+import { chatWidthBounds, draggedWidth, flowWidth, sidebarWidthBounds, type WidthBounds } from "./paneWidths";
 import { NavLayer, NavRefsPanel } from "./nav/NavViews";
 import { ProjectFilePane } from "./nav/ProjectFilePane";
 import { useNotificationNotices } from "./components/NotificationNotices"; // MARK: wave4b w4-notify
@@ -168,7 +169,7 @@ export function App() {
         {/* The start cards own a window with no project: no sidebar beside them with a second empty state and tabs that
             lead nowhere (sweep 1.1). */}
         {sidebarVisible && hasProject && <ErrorBoundary name="Sidebar" className="sidebar"><Sidebar /></ErrorBoundary>}
-        {sidebarVisible && hasProject && <PaneDivider pref="sidebarWidth" fallback={300} min={240} max={460} testId="Sidebar divider" />}
+        {sidebarVisible && hasProject && <PaneDivider pref="sidebarWidth" fallback={300} bounds={sidebarDividerBounds} testId="Sidebar divider" />}
         <div className="main">
           <ErrorBoundary name="Banners"><BannerStack /></ErrorBoundary>
           <div className="panes">
@@ -194,7 +195,7 @@ export function App() {
                     ) : (
                       <ErrorBoundary key="diff" name="Diff" className="pane diff"><DiffPane /></ErrorBoundary>
                     )}
-                    <PaneDivider pref="chatWidth" fallback={0} min={360} max={Math.max(360, window.innerWidth - 700)} sign={-1} testId="Chat divider" />
+                    <PaneDivider pref="chatWidth" fallback={0} bounds={chatDividerBounds} sign={-1} testId="Chat divider" />
                   </>
                 )}
                 <ErrorBoundary name="Chat" className="pane chat"><ChatPane /></ErrorBoundary>
@@ -222,21 +223,66 @@ export function App() {
   );
 }
 
-/** Drag handle bound to one persisted width (`store.ui`): live frames are not written, the release is. */
-function PaneDivider(props: { pref: "sidebarWidth" | "chatWidth"; fallback: number; min: number; max: number; sign?: 1 | -1; testId: string }) {
+/**
+ * Drag handle bound to one persisted width (`store.ui`): it sizes the pane from the width it shows at the press and the
+ * pointer's travel since (paneWidths.ts) — live frames are not written, the release is.
+ */
+function PaneDivider(props: { pref: "sidebarWidth" | "chatWidth"; fallback: number; bounds: () => WidthBounds; sign?: 1 | -1; testId: string }) {
   const setUI = useStore((s) => s.setUI);
-  const current = () => useStore.getState().ui[props.pref] ?? props.fallback;
-  const el = () => (props.pref === "sidebarWidth" ? document.querySelector<HTMLElement>(".sidebar") : document.querySelector<HTMLElement>(".pane.chat"));
+  const drag = useRef<{ start: number; bounds: WidthBounds } | null>(null);
+  const el = () => (props.pref === "sidebarWidth" ? document.querySelector<HTMLElement>(".sidebar") : document.querySelector<HTMLElement>(".main > .panes > .pane.chat"));
   return (
     <Divider
       testId={props.testId}
-      onDrag={(dx) => {
-        const base = current() || el()?.getBoundingClientRect().width || props.fallback;
-        setUI({ [props.pref]: Math.min(props.max, Math.max(props.min, Math.round(base + dx * (props.sign ?? 1)))) }, false);
+      onStart={() => {
+        drag.current = { start: el()?.getBoundingClientRect().width || useStore.getState().ui[props.pref] || props.fallback, bounds: props.bounds() };
       }}
-      onEnd={() => setUI({ [props.pref]: current() })}
+      onDrag={(_dx, travel) => {
+        const d = drag.current;
+        if (d) setUI({ [props.pref]: draggedWidth(d.start, travel, props.sign ?? 1, d.bounds) }, false);
+      }}
+      onEnd={() => {
+        drag.current = null;
+        setUI({ [props.pref]: useStore.getState().ui[props.pref] ?? props.fallback });
+      }}
     />
   );
+}
+
+/** A box's CSS min-width in px (0 when it has none or it is not there). */
+function minWidthOf(el: Element | null | undefined): number {
+  return el ? parseFloat(getComputedStyle(el).minWidth) || 0 : 0;
+}
+
+/** The chat divider's range at the press, from the panes row as laid out (paneWidths.ts `chatWidthBounds`). */
+function chatDividerBounds(): WidthBounds {
+  const row = document.querySelector<HTMLElement>(".main > .panes");
+  const chat = row?.querySelector<HTMLElement>(":scope > .pane.chat");
+  const diff = row?.querySelector<HTMLElement>(":scope > .pane.diff");
+  let others = 0;
+  for (const el of row ? Array.from(row.children) : []) {
+    if (el === chat || el === diff) continue;
+    const cs = getComputedStyle(el);
+    others += flowWidth({ width: el.getBoundingClientRect().width, marginLeft: parseFloat(cs.marginLeft) || 0, marginRight: parseFloat(cs.marginRight) || 0, position: cs.position, display: cs.display });
+  }
+  return chatWidthBounds({ row: row?.getBoundingClientRect().width ?? window.innerWidth, others, diffFloor: minWidthOf(diff), chatFloor: minWidthOf(chat) });
+}
+
+/**
+ * The file list divider's range at the press (paneWidths.ts `sidebarWidthBounds`): the panes row's floor is what its
+ * shrinking boxes keep (their min-width) plus what its fixed ones take (the divider, the edge tab).
+ */
+function sidebarDividerBounds(): WidthBounds {
+  const row = document.querySelector<HTMLElement>(".main > .panes");
+  let rowFloor = 0;
+  for (const el of row ? Array.from(row.children) : []) {
+    const cs = getComputedStyle(el);
+    const box = { width: el.getBoundingClientRect().width, marginLeft: parseFloat(cs.marginLeft) || 0, marginRight: parseFloat(cs.marginRight) || 0, position: cs.position, display: cs.display };
+    const fixed = parseFloat(cs.flexShrink) === 0;
+    rowFloor += fixed ? flowWidth(box) : flowWidth({ ...box, width: minWidthOf(el) });
+  }
+  const start = document.querySelector<HTMLElement>(".sidebar")?.getBoundingClientRect().width ?? 300;
+  return sidebarWidthBounds({ start, row: row?.getBoundingClientRect().width ?? 0, rowFloor });
 }
 
 /** §69.4 / §74.4: the four cards of the window with no project — 1 – 4 act at once, the arrows move the mark, Enter takes it. */

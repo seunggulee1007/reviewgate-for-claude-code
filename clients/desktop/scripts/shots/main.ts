@@ -65,7 +65,19 @@ type Step =
   | { menu: Record<string, unknown> }
   | { event: Record<string, unknown> }
   | { waitFor: string | Target; timeoutMs?: number }
-  | { wait: number };
+  | { wait: number }
+  /**
+   * Presses the mouse on the target's centre, moves it through `path` (offsets from the press, a few moves per leg; or just
+   * `dx` / `dy`) and releases it — a divider's drag. `follow`: the target's centre must end under the pointer (±3 px).
+   */
+  | { drag: Target & { dx?: number; dy?: number; path?: [number, number][]; follow?: boolean } }
+  /**
+   * The target's border box: `width` / `height` within `min` … `max`, `equals` (±`tolerance`, default 2 px), or `atMin` —
+   * at its own CSS min-width / min-height; `inside`: within the window (not cut at its right or bottom edge). A miss is an
+   * error of the shot.
+   */
+  | { expect: Target & { width?: Extent; height?: Extent; inside?: boolean } };
+type Extent = { min?: number; max?: number; equals?: number; atMin?: boolean; tolerance?: number };
 type Reply = unknown;
 type Scene = {
   name: string;
@@ -88,6 +100,8 @@ type Scene = {
   promptHistory?: string[];
   /** The window's first project gets the start screen (§63.4), as a project the user opens does (default: skipped, as the tours do). */
   startScreen?: boolean;
+  /** The sizes it is shot at (`SIZES` names, and `1400x900`): default the two of `SIZES`. */
+  sizes?: string[];
   steps?: Step[];
 };
 
@@ -102,6 +116,8 @@ const SIZES = [
   { name: "1000x637", window: [1000, 637] as [number, number] },
   { name: "900x560", window: [900, 560] as [number, number] },
 ];
+/** Sizes a scene may ask for besides (`"sizes"`): a large monitor's window, where the clamp()ed pane floors reach their caps. */
+const EXTRA_SIZES = [{ name: "1400x900", window: [1400, 900] as [number, number] }];
 const FRAME = { w: 16, h: 31 + 20 + 8 };
 const THEMES = ["dark", "light"] as const;
 const LOCALES = ["en", "ko"] as const;
@@ -348,6 +364,53 @@ function pageStep(step: Record<string, unknown>): string {
       target.dispatchEvent(new KeyboardEvent("keyup", init));
       return null;
     }
+    if (step.drag) {
+      const el = find(step.drag);
+      if (!el) return "no element for drag " + JSON.stringify(step.drag);
+      const r = el.getBoundingClientRect();
+      const x0 = r.left + r.width / 2, y0 = r.top + r.height / 2;
+      const path = step.drag.path || [[step.drag.dx || 0, step.drag.dy || 0]];
+      const fire = (type, x, y, target) => target.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y, bubbles: true, cancelable: true, button: 0, buttons: type === "mouseup" ? 0 : 1, view: window }));
+      const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+      fire("mousedown", x0, y0, el);
+      let [px, py] = [0, 0];
+      for (const [dx, dy] of path) {
+        for (let i = 1; i <= 6; i++) {
+          fire("mousemove", x0 + px + ((dx - px) * i) / 6, y0 + py + ((dy - py) * i) / 6, document);
+          await frame();
+        }
+        [px, py] = [dx, dy];
+      }
+      fire("mouseup", x0 + px, y0 + py, document);
+      await frame();
+      if (step.drag.follow) {
+        const e = find(step.drag);
+        const q = e && e.getBoundingClientRect();
+        const off = q ? [q.left + q.width / 2 - (x0 + px), q.top + q.height / 2 - (y0 + py)] : null;
+        if (!off || Math.abs(off[0]) > 3 || Math.abs(off[1]) > 3) return "drag: " + JSON.stringify(step.drag) + " ended " + (off ? off.map(Math.round).join(", ") + " px off the pointer" : "with no target");
+      }
+      return null;
+    }
+    if (step.expect) {
+      const el = find(step.expect);
+      if (!el) return "no element for expect " + JSON.stringify(step.expect);
+      const r = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      const misses = [];
+      for (const dim of ["width", "height"]) {
+        const want = step.expect[dim];
+        if (!want) continue;
+        const got = Math.round(r[dim] * 10) / 10;
+        const tol = want.tolerance ?? 2;
+        const floor = want.atMin ? parseFloat(cs[dim === "width" ? "minWidth" : "minHeight"]) : null;
+        if (want.atMin && !(Math.abs(got - floor) <= tol)) misses.push(dim + " " + got + " is not its min " + cs[dim === "width" ? "minWidth" : "minHeight"]);
+        if (want.equals !== undefined && Math.abs(got - want.equals) > tol) misses.push(dim + " " + got + " ≠ " + want.equals);
+        if (want.min !== undefined && got < want.min - tol) misses.push(dim + " " + got + " < " + want.min);
+        if (want.max !== undefined && got > want.max + tol) misses.push(dim + " " + got + " > " + want.max);
+      }
+      if (step.expect.inside && (r.right > innerWidth + 1 || r.bottom > innerHeight + 1)) misses.push("ends at " + Math.round(r.right) + " × " + Math.round(r.bottom) + ", past the window's " + innerWidth + " × " + innerHeight);
+      return misses.length ? "expect " + JSON.stringify(step.expect) + ": " + misses.join("; ") : null;
+    }
     if (step.waitFor) {
       const until = Date.now() + (step.timeoutMs || 4000);
       while (Date.now() < until) {
@@ -476,7 +539,8 @@ async function run(): Promise<number> {
   const results: ShotResult[] = [];
   let index = 0;
   for (const scene of scenes) {
-    for (const size of SIZES) {
+    const sizes = scene.sizes ? [...SIZES, ...EXTRA_SIZES].filter((s) => scene.sizes!.includes(s.name)) : SIZES;
+    for (const size of sizes) {
       for (const theme of THEMES) {
         for (const locale of LOCALES) {
           const r = await shoot(scene, { size, theme, locale }, index++);

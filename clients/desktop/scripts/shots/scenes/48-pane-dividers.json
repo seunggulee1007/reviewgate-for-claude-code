@@ -1,0 +1,35 @@
+{
+  "extends": "04-review.json",
+  "name": "pane-dividers",
+  "description": "The dividers dragged (the chat column could not be made narrower on Windows): the chat down to 280 px and up to the diff pane's floor, the divider under the pointer after a drag past its stop and back, the bottom panel up until only the transcript gives way and down to 80 px, the file list wide without cutting the chat.",
+  "sizes": ["1000x637", "1400x900"],
+  "bridge": {
+    "pty.open": {
+      "ok": true,
+      "ptyId": "shell-1"
+    }
+  },
+  "steps": [
+    { "waitFor": { "selector": ".file-row" } },
+    { "click": { "selector": ".file-row" } },
+    { "waitFor": "Chat divider" },
+    { "menu": { "type": "toggle_terminal_panel" } },
+    { "waitFor": "Shell panel" },
+    { "wait": 400 },
+    { "drag": { "testid": "Chat divider", "dx": 2000 } },
+    { "expect": { "selector": ".main > .panes > .pane.chat", "width": { "equals": 280 } } },
+    { "drag": { "testid": "Chat divider", "dx": -2000 } },
+    { "expect": { "selector": ".main > .panes > .pane.diff", "width": { "atMin": true } } },
+    { "drag": { "testid": "Chat divider", "dx": 80, "follow": true } },
+    { "drag": { "testid": "Chat divider", "path": [[-400, 0], [-40, 0]], "follow": true } },
+    { "drag": { "testid": "Shell panel drag", "dy": -2000 } },
+    { "expect": { "selector": ".pane.chat .transcript-wrap", "height": { "max": 0 } } },
+    { "expect": { "testid": "Composer input", "inside": true } },
+    { "drag": { "testid": "Shell panel drag", "dy": 2000 } },
+    { "expect": { "testid": "Shell panel", "height": { "equals": 80 } } },
+    { "drag": { "testid": "Shell panel drag", "dy": -150, "follow": true } },
+    { "drag": { "testid": "Sidebar divider", "dx": 2000 } },
+    { "expect": { "selector": ".main > .panes > .pane.chat", "width": { "min": 280 }, "inside": true } },
+    { "wait": 300 }
+  ]
+}
