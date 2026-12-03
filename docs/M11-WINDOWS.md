@@ -271,7 +271,8 @@ SHOTS_DIR=/tmp/acme-shots SHOTS_SCENES=review,commit-others npm run shots
 | `SHOTS_PROBE` | a JavaScript expression evaluated in each page after its steps, printed as `probe …` (for chasing a finding) |
 
 Each scene is shot at **1000 × 637** (the laptop the app is used on) and **900 × 560** (the window's minimum,
-`main/windows.ts`), **dark** and **light**, in **en** and **ko** — 8 PNGs. The page gets the window less the
+`main/windows.ts`), **dark** and **light**, in **en** and **ko** — 8 PNGs (a scene's `sizes` picks others: `1400x900`, a
+large monitor's window, where the panes' clamp()ed floors reach their caps). The page gets the window less the
 Windows 11 frame at 100 % (31 px title bar, 20 px menu bar, 8 px resize borders), and `window.rg.platform` is `win32`
 (Ctrl key names, `\` paths). Fonts are the Mac's (no Segoe UI / Malgun Gothic), so widths are close, not exact.
 
@@ -294,7 +295,7 @@ engine request's reply by command type; `{"$by": "<field>", "map": {…}}` picks
 `diffs` (unified patches by path: `select_file` replies), `bridge` (a `window.rg` call's value by name), `promptHistory`
 (the open project's sent prompts, oldest first — the page's localStorage before the app starts, §70.1), `startScreen`
 (true: the window's first project gets the start screen, §63.4, as a project the user opens does; the default skips it as
-the tours do), `extends` (another scene file this one is merged over) and `steps`. Anywhere in a scene, `{"$fromNowMs": n}` is the run's now + n
+the tours do), `sizes` (the sizes shot, by name), `extends` (another scene file this one is merged over) and `steps`. Anywhere in a scene, `{"$fromNowMs": n}` is the run's now + n
 as epoch ms and `{"$isoFromNow": s}` now + s seconds as an ISO time (§71: a session's start, a window's reset):
 
 | Step | |
@@ -305,6 +306,8 @@ as epoch ms and `{"$isoFromNow": s}` now + s seconds as an ISO time (§71: a ses
 | `{"menu": {"type": "settings"}}` | a menu action (as main sends `rg:menu`) |
 | `{"event": {…}}` | an engine event |
 | `{"waitFor": "<data-testid>"}`, `{"wait": 300}` | |
+| `{"drag": {"testid": "…", "dx": -200}}` / `{"drag": {…, "path": [[-600, 0], [200, 0]], "follow": true}}` | presses the mouse on its centre, moves through the offsets from the press (`dx` / `dy`: one leg) and releases — a divider's drag; `follow`: its centre must end under the pointer (±3 px) |
+| `{"expect": {"testid": "…", "width": {"equals": 280}, "height": {"min": 80, "max": 300}}}` | its border box within the bounds (±`tolerance`, default 2 px); `{"atMin": true}`: at its own CSS min-width / min-height — a miss marks the shot |
 
 The first scenes: `no-project` (§69 cards, recent projects, one gone), `new-project` (New Project with a long Korean
 first prompt), `task-project` (Start from a task, an issue link, the matching project preselected), `review` (three
