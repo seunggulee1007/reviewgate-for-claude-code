@@ -271,6 +271,10 @@ public final class AppState {
     public internal(set) var openingProject: URL?
     /// §74: the running clone's latest step (nil: none running) — the clone sheet's progress bar (Session/CloneProject.swift).
     public internal(set) var cloneProgress: ProjectCloneProgress?
+    /// MARK: task-rules — §75.5: the finished workbenches the last `workbench_done_scan` found (empty: none, or an engine
+    /// before §75) and how many the automatic clean-up just removed (nil: no notice). Session/DoneWorkbenches.swift.
+    public internal(set) var doneWorkbenches: [WorkbenchDone] = []
+    public internal(set) var doneCleaned: Int?
     @ObservationIgnored private var openingTick = 0
     /// §19.6: a transient status (`api_retrying` "재시도 중 (2/10)…", `cli_start_slow`) shown in the HUD — not a banner;
     /// it goes away when the turn makes progress, ends or the session has started.
@@ -845,6 +849,8 @@ public final class AppState {
             // §9 New Chat in a Workbench: a held message handed to this workbench goes into its composer; the first chat was
             // made a chat for it (`projectSessionSettings`), later ones are of the user's kind again.
             if takeWorkbenchHandoff(for: url) { pushNewChatKind() }
+            // MARK: task-rules — §75.4: a task's first prompt for this project, from a run that made its branch elsewhere.
+            if let prompt = TaskStartHandoff.shared.takePrompt(for: url) { _ = await startTaskChat(prompt: prompt.text, send: prompt.send) }
             return reply
         } catch let error as EngineClientError where refused != nil && Self.isPlainRefusal(error) {
             engineStarted = true
@@ -988,6 +994,8 @@ public final class AppState {
 
     private func resetProjectView() {
         transcript = []
+        doneWorkbenches = []   // MARK: task-rules (§75.5)
+        doneCleaned = nil
         gitInitProblem = nil
         dropLiveText()   // MARK: wave7 w7-chat (§45.1)
         promptHistoryCache = nil
@@ -2471,6 +2479,8 @@ public final class AppState {
         case .taskFetched, .projectName, .projectCreated, .projectMatches:   // §63 / §69 replies, consumed by the request that asked
             break
         case .projectClonePreview, .projectCloned:   // §74 replies, consumed by the request that asked
+            break
+        case .taskRead, .workbenchDone:   // §75 replies, consumed by the request that asked
             break
         case let .projectCloneProgress(progress):   // §74: the clone sheet's bar
             applyCloneProgress(progress)

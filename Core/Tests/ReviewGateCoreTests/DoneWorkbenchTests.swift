@@ -1,0 +1,114 @@
+import Testing
+import Foundation
+@testable import ReviewGateCore
+
+// MARK: task-rules — docs/PROTOCOL.md §75.5: which finished workbenches are ticked, forced, removed by themselves; the scan
+// and the removes through the engine; an engine before §75.
+
+@Suite @MainActor struct DoneWorkbenchTests {
+    private func defaults() -> UserDefaults { UserDefaults(suiteName: "DoneWorkbenchTests.\(UUID().uuidString)")! }
+
+    private let clean = WorkbenchDone(path: "/work/acme-wt/feature/1", branch: "feature/1", reason: .prMerged, pr: 12)
+    private let dirty = WorkbenchDone(path: "/work/acme-wt/feature/2", branch: "feature/2", reason: .merged, dirty: true, unpushed: 2)
+    private let locked = WorkbenchDone(path: "/work/acme-wt/feature/3", branch: "feature/3", reason: .gone, locked: true)
+
+    @Test func rules() {
+        #expect(DoneWorkbenchRules.warnings(clean, openHere: false).isEmpty)
+        #expect(DoneWorkbenchRules.tickedAtFirst(clean, openHere: false))
+        #expect(!DoneWorkbenchRules.force(clean, openHere: false))
+        #expect(DoneWorkbenchRules.autoRemovable(clean, openHere: false))
+        // Open in a window of this app: a warning, never removed by itself, forced when ticked.
+        #expect(DoneWorkbenchRules.warnings(clean, openHere: true).count == 1)
+        #expect(!DoneWorkbenchRules.autoRemovable(clean, openHere: true))
+        #expect(DoneWorkbenchRules.force(clean, openHere: true))
+        #expect(DoneWorkbenchRules.blocked(clean, openHere: true) == nil)
+        // Uncommitted changes and unpushed commits: two warnings, unticked.
+        #expect(DoneWorkbenchRules.warnings(dirty, openHere: false).count == 2)
+        #expect(!DoneWorkbenchRules.tickedAtFirst(dirty, openHere: false))
+        #expect(!DoneWorkbenchRules.autoRemovable(dirty, openHere: false))
+        // Held by another session (not a window here): cannot be ticked.
+        #expect(DoneWorkbenchRules.blocked(locked, openHere: false) != nil)
+        #expect(DoneWorkbenchRules.blocked(locked, openHere: true) == nil)
+        #expect(!DoneWorkbenchRules.autoRemovable(locked, openHere: false))
+    }
+
+    @Test func words() {
+        #expect(!DoneWorkbenchRules.reason(clean).isEmpty)
+        #expect(DoneWorkbenchRules.reason(clean).contains("12"))
+        #expect(DoneWorkbenchRules.reason(WorkbenchDone(path: "/p", branch: "b", reason: .prMerged)) == DoneWorkbenchRules.reason(dirty))
+        #expect(DoneWorkbenchRules.reason(locked) != DoneWorkbenchRules.reason(dirty))
+        #expect(DoneWorkbenchText.found(3).contains("3"))
+        #expect(DoneWorkbenchText.cleaned(2).contains("2"))
+    }
+
+    @Test func settingDefaultsOn() {
+        let d = defaults()
+        #expect(AppSettings.autoCleanDoneWorkbenches(defaults: d))
+        AppSettings.setAutoCleanDoneWorkbenches(false, defaults: d)
+        #expect(!AppSettings.autoCleanDoneWorkbenches(defaults: d))
+    }
+
+    private func openStore() -> AppState {
+        let store = AppState(engineScript: "/nonexistent/sidecar.mjs", defaults: defaults())
+        var s = ReviewState.empty
+        s.seq = 1
+        s.project = ProjectInfo(path: "/work/acme", root: "/work/acme", name: "acme", branch: "main", remoteURL: nil)
+        store.handle(.state(s))
+        return store
+    }
+
+    @Test func scanAndAutoClean() async {
+        let store = openStore()
+        var asked: [EngineCommand] = []
+        store.replySink = { command in
+            asked.append(command)
+            if case .workbenchDoneScan = command { return .workbenchDone(WorkbenchDoneReply(items: [clean, dirty, locked])) }
+            return .result(id: "r", ok: true, error: nil)
+        }
+        #expect(await store.scanDoneWorkbenches())
+        #expect(store.doneWorkbenches.map(\.branch) == ["feature/1", "feature/2", "feature/3"])
+        #expect(store.doneWorkbench(at: "/work/acme-wt/feature/2/")?.branch == "feature/2")
+        // Only the clean one, not open anywhere, goes — its branch too, never forced.
+        #expect(await store.autoCleanDoneWorkbenches(openPaths: []) == 1)
+        #expect(asked.last == .workbenchRemove(path: "/work/acme-wt/feature/1", force: false, deleteBranch: true))
+        #expect(store.doneWorkbenches.map(\.branch) == ["feature/2", "feature/3"])
+        #expect(store.doneCleaned == 1)
+        store.dismissDoneCleaned()
+        #expect(store.doneCleaned == nil)
+        // Open in a window here: left alone.
+        store.replySink = { command in
+            if case .workbenchDoneScan = command { return .workbenchDone(WorkbenchDoneReply(items: [clean])) }
+            Issue.record("removed \(command)")
+            return .result(id: "r", ok: true, error: nil)
+        }
+        #expect(await store.scanDoneWorkbenches())
+        #expect(await store.autoCleanDoneWorkbenches(openPaths: [AppSettings.projectKey(URL(fileURLWithPath: clean.path))]) == 0)
+        #expect(store.doneCleaned == nil)
+    }
+
+    @Test func anEngineBeforeTheScan() async {
+        let store = openStore()
+        store.replySink = { _ in .workbenchDone(WorkbenchDoneReply(items: [clean])) }
+        #expect(await store.scanDoneWorkbenches())
+        store.replySink = { _ in throw EngineClientError.refused("unknown command: workbench_done_scan", code: "unknown_command") }
+        #expect(await !store.scanDoneWorkbenches())
+        #expect(store.doneWorkbenches.isEmpty)
+    }
+
+    @Test func removingOne() async {
+        let store = openStore()
+        store.replySink = { _ in .workbenchDone(WorkbenchDoneReply(items: [clean, dirty])) }
+        await store.scanDoneWorkbenches()
+        var asked: [EngineCommand] = []
+        store.replySink = { command in
+            asked.append(command)
+            return .result(id: "r", ok: true, error: nil, extras: ResultExtras(branchKept: "not fully merged"))
+        }
+        #expect(await store.removeDoneWorkbench(dirty, deleteBranch: true, force: true) == .removed(branchKept: "not fully merged"))
+        #expect(asked == [.workbenchRemove(path: dirty.path, force: true, deleteBranch: true)])
+        #expect(store.doneWorkbenches == [clean])
+        store.replySink = { _ in throw EngineClientError.refused("worktree_locked", code: "worktree_locked") }
+        guard case .failed = await store.removeDoneWorkbench(clean, deleteBranch: false, force: false) else { Issue.record("not failed"); return }
+        #expect(store.doneWorkbenches == [clean])
+    }
+}

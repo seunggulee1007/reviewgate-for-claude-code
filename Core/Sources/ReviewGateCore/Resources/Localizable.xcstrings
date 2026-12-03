@@ -721,6 +721,22 @@
         }
       }
     },
+    "%lld commits not pushed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld commits not pushed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "push 안 한 커밋 %lld개"
+          }
+        }
+      }
+    },
     "%lld d ago": {
       "localizations": {
         "en": {
@@ -861,6 +877,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "지적 %lld개"
+          }
+        }
+      }
+    },
+    "%lld finished workbenches": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld finished workbenches"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝난 워크벤치 %lld개"
           }
         }
       }
@@ -2225,6 +2257,22 @@
         }
       }
     },
+    "A { has no closing }": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A { has no closing }"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{ 를 닫는 } 가 없어요"
+          }
+        }
+      }
+    },
     "Accept %lld & Send": {
       "localizations": {
         "en": {
@@ -2605,6 +2653,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "/add-dir로 추가한 폴더의 수정이에요 — 리뷰에 diff가 나오지 않아서 여기서 승인받아요"
+          }
+        }
+      }
+    },
+    "Another Claude session holds it — close it there first": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another Claude session holds it — close it there first"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 Claude 세션이 쓰고 있어요 — 거기서 먼저 닫으세요"
           }
         }
       }
@@ -4689,6 +4753,22 @@
         }
       }
     },
+    "Claude did not answer within 2 minutes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude did not answer within 2 minutes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude가 2분 안에 답하지 않았어요"
+          }
+        }
+      }
+    },
     "Claude has no to-do list in this chat yet — it makes one for work in several steps (on models with the to-do tools)": {
       "localizations": {
         "en": {
@@ -4849,6 +4929,102 @@
         }
       }
     },
+    "Cleaned up %lld finished workbenches": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleaned up %lld finished workbenches"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝난 워크벤치 %lld개를 정리했어요"
+          }
+        }
+      }
+    },
+    "Could not create the workbench": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not create the workbench"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "워크벤치를 만들지 못했어요"
+          }
+        }
+      }
+    },
+    "Creating the branch…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creating the branch…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브랜치 만드는 중…"
+          }
+        }
+      }
+    },
+    "Creating the workbench…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creating the workbench…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "워크벤치 만드는 중…"
+          }
+        }
+      }
+    },
+    "Getting the latest code (%@)…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Getting the latest code (%@)…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최신 코드 받는 중 (%@)…"
+          }
+        }
+      }
+    },
+    "Has uncommitted changes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Has uncommitted changes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋 안 한 변경이 있어요"
+          }
+        }
+      }
+    },
     "Merged %lld commit(s) from %@ · %lld file(s) changed": {
       "localizations": {
         "en": {
@@ -4861,6 +5037,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "%2$@에서 커밋 %1$lld개를 merge했어요 · 파일 %3$lld개 바뀜"
+          }
+        }
+      }
+    },
+    "Merged into the base branch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merged into the base branch"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기준 브랜치에 합쳐졌어요"
+          }
+        }
+      }
+    },
+    "Open in another window": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in another window"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 창에서 열려 있어요"
+          }
+        }
+      }
+    },
+    "Opening…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opening…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여는 중…"
+          }
+        }
+      }
+    },
+    "PR #%lld merged": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR #%lld merged"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR #%lld 병합됨"
           }
         }
       }
@@ -4929,6 +5169,54 @@
         }
       }
     },
+    "Reading the task…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading the task…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "업무 읽는 중…"
+          }
+        }
+      }
+    },
+    "Remote branch deleted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote branch deleted"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원격 브랜치가 지워졌어요"
+          }
+        }
+      }
+    },
+    "Running the setup command…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running the setup command…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정 명령 실행 중…"
+          }
+        }
+      }
+    },
     "The %@ stopped on a conflict — it was undone and nothing changed": {
       "localizations": {
         "en": {
@@ -4941,6 +5229,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "충돌이 나서 %@하지 못했어요 — 되돌려서 아무것도 바뀌지 않았어요"
+          }
+        }
+      }
+    },
+    "The pattern is empty": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The pattern is empty"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "주소 형식이 비어 있어요"
           }
         }
       }
@@ -5005,6 +5309,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 브랜치와 upstream이 갈라졌어요 — fast-forward할 수 없어요. 브랜치 메뉴에서 merge하거나 rebase하세요."
+          }
+        }
+      }
+    },
+    "Work on task {id}: {title}\n{url}\n\n{mcp}\n\n{summary}\n\n{body}\n\nSummarize the task first and tell me your plan before you change code.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Work on task {id}: {title}\n{url}\n\n{mcp}\n\n{summary}\n\n{body}\n\nSummarize the task first and tell me your plan before you change code."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "업무 {id}: {title}\n{url}\n\n{mcp}\n\n{summary}\n\n{body}\n\n먼저 업무를 요약하고, 코드를 바꾸기 전에 계획을 알려 주세요."
           }
         }
       }
@@ -12295,6 +12615,38 @@
         }
       }
     },
+    "the rule names no MCP server": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the rule names no MCP server"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "규칙에 MCP 서버가 없어요"
+          }
+        }
+      }
+    },
+    "this project has no MCP server named %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "this project has no MCP server named %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 프로젝트에 %@ 라는 MCP 서버가 없어요"
+          }
+        }
+      }
+    },
     "tool.tag.edit": {
       "localizations": {
         "en": {
@@ -12835,22 +13187,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Claude 구독이면 Claude Code가 알려 주는 5시간·주간 한도가 여기에 나와요 — Claude의 첫 답변 뒤부터예요."
-          }
-        }
-      }
-    },
-    "Work on task {id}: {title}\n{url}\n\n{mcp}\n\n{body}\n\nSummarize the task first and tell me your plan before you change code.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Work on task {id}: {title}\n{url}\n\n{mcp}\n\n{body}\n\nSummarize the task first and tell me your plan before you change code."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "업무 {id}: {title}\n{url}\n\n{mcp}\n\n{body}\n\n먼저 업무를 요약하고, 코드를 바꾸기 전에 계획을 알려 주세요."
           }
         }
       }
@@ -23855,6 +24191,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "이번 메시지에 직접 고름"
+          }
+        }
+      }
+    },
+    "{%@} is used twice in one pattern": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{%@} is used twice in one pattern"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{%@} 를 한 형식에 두 번 썼어요"
+          }
+        }
+      }
+    },
+    "{%@} — a name may use only letters, digits and _, and not start with a digit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{%@} — a name may use only letters, digits and _, and not start with a digit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{%@} — 이름에는 영문자, 숫자, _ 만 쓸 수 있고 숫자로 시작할 수 없어요"
           }
         }
       }

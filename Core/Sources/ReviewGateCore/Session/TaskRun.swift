@@ -1,0 +1,403 @@
+import Foundation
+
+// MARK: task-rules — docs/PROTOCOL.md §75.4: the one-step "업무로 시작" sheet. What a pasted task becomes (the rule that
+// matches, or today's §63.3 settings), the steps it runs — read → the latest code → the workbench (or branch) → the setup
+// command → open — with a check each, where it pauses (a missing value, a read that failed, a workbench that is already
+// there) and the first prompt, sent once the new chat is ready when the rule says so. The App's sheet only shows this.
+
+// MARK: - The plan
+
+/// How the task is read before anything is made.
+public enum TaskStartRead: Equatable, Sendable {
+    case none
+    /// The engine reads a GitHub issue (`task_fetch`).
+    case github(ref: String)
+    /// Claude reads it through an MCP server (`task_read`), asked for these values besides its title and summary.
+    case mcp(server: String, fields: [TaskReadField])
+}
+
+/// What one pasted task starts as: the rule that matched (nil: the built-in fallback, today's §63.3 settings).
+public struct TaskStartPlan: Equatable, Sendable {
+    /// What the patterns were matched against (`TaskRulePattern.input`).
+    public var input: String
+    public var reference: TaskReference?
+    public var match: TaskRuleMatch?
+    /// The base project's Tasks settings (the fallback's branch prefix, location, platform, template).
+    public var settings: TaskStartSettings
+    public var location: TaskStartLocation
+    public var read: TaskStartRead
+    /// The base branch (`develop`); nil = the remote's default branch.
+    public var base: String?
+    public var autoSend: Bool
+
+    /// nil when there is nothing to start from: no rule matches and the text holds no task id.
+    public static func make(input text: String, rules: [TaskRule], settings: TaskStartSettings) -> TaskStartPlan? {
+        let input = TaskRulePattern.input(text)
+        guard !input.isEmpty else { return nil }
+        let reference = TaskReference.parse(text)
+        if let match = TaskRules.pick(rules, input: input) {
+            let rule = match.rule
+            let read: TaskStartRead
+            switch rule.read {
+            case .none: read = .none
+            case .github: read = .github(ref: reference?.issueRef ?? input)
+            case .mcp:
+                let captured = Set(match.captures.keys)
+                let wanted = (TaskRuleVariables.names(in: rule.branch) + TaskRuleVariables.names(in: rule.folder ?? "")
+                              + TaskRuleVariables.names(in: rule.prompt ?? ""))
+                var seen = Set<String>()
+                let fields = wanted.filter { !captured.contains($0) && !TaskRuleVariables.builtIns.contains($0) && seen.insert($0).inserted }
+                    .map { TaskReadField(name: $0, hint: rule.fieldHints[$0].flatMap { $0.isEmpty ? nil : $0 }) }
+                read = .mcp(server: rule.mcpServer ?? "", fields: fields)
+            }
+            let base = rule.base?.trimmingCharacters(in: .whitespaces)
+            return TaskStartPlan(input: input, reference: reference, match: match, settings: settings, location: rule.where, read: read,
+                                 base: (base?.isEmpty ?? true) ? nil : base, autoSend: rule.autoSend)
+        }
+        guard let reference else { return nil }
+        let read: TaskStartRead = reference.fetchesFromGitHub(platform: settings.platform) ? .github(ref: reference.issueRef ?? input) : .none
+        return TaskStartPlan(input: input, reference: reference, match: nil, settings: settings, location: settings.location, read: read,
+                             base: nil, autoSend: false)
+    }
+
+    /// The values the templates are rendered with.
+    public func values(task: FetchedTask?, fields: [String: String] = [:], repoPath: String?, summary: String = "") -> TaskRuleValues {
+        TaskRuleValues(captures: match?.captures ?? [:], fields: fields, id: task?.id ?? reference?.id ?? "", title: task?.title ?? "",
+                       url: task?.url.isEmpty == false ? task!.url : (TaskRulePattern.isLink(input) ? input : reference?.url ?? ""),
+                       repoPath: repoPath, summary: summary)
+    }
+
+    /// The branch (`{name}` for a value not known yet).
+    public func branch(_ values: TaskRuleValues, labels: [String] = []) -> String {
+        guard let rule = match?.rule else {
+            return TaskBranch.name(prefix: settings.branchPrefix, id: values.id.isEmpty ? "task" : values.id, title: values.title, labels: labels)
+        }
+        return TaskRuleTemplate.branch(rule.branch, values: values.all)
+    }
+
+    /// The workbench's folder; nil = the workbench location setting (§36.12).
+    public func folder(_ values: TaskRuleValues, branch: String) -> String? {
+        guard let template = match?.rule.folder?.trimmingCharacters(in: .whitespaces), !template.isEmpty else { return nil }
+        var all = values.all
+        all["branch"] = branch
+        return TaskRuleTemplate.folder(template, values: all)
+    }
+
+    /// The values the branch and folder still wait for (asked inline).
+    public func missing(_ values: TaskRuleValues) -> [String] {
+        guard let rule = match?.rule else { return [] }
+        let wanted = TaskRuleVariables.missing(branch: rule.branch, folder: rule.folder ?? "", captures: [])
+        return TaskRuleVariables.unknown(wanted, in: values.all)
+    }
+
+    /// The first prompt: the rule's template (or the built-in one) with `{summary}` and every value of the rule.
+    public func prompt(_ values: TaskRuleValues, task: FetchedTask, readFailed: Bool = false) -> String {
+        let template = match?.rule.prompt.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 } ?? settings.template
+        let hint: String
+        switch read {
+        case .github:
+            hint = TaskPrompt.hint(platform: .github, mcpServer: "", task: task, github: true)
+        case let .mcp(server, _):
+            hint = values.summary.isEmpty || readFailed ? TaskPrompt.hint(platform: .mcp, mcpServer: server, task: task, github: false) : ""
+        case .none:
+            hint = match == nil ? TaskPrompt.hint(platform: settings.platform, mcpServer: settings.mcpServer, task: task, github: false) : ""
+        }
+        var extra = values.all
+        extra["summary"] = values.summary
+        return TaskPrompt.render(template: template, task: task, hint: hint, extra: extra)
+    }
+
+    /// Where the branch starts and whether it is fetched first: `<remote>/<base>` (the remote's default branch without a
+    /// base) fetched, else the base as a local branch, else the current branch (nil). `remotes`: the remote-tracking
+    /// branches the engine listed (nil / empty: not known).
+    public func from(remoteDefault: String?, remotes: [String]?) -> (from: String?, fetch: Bool) {
+        let remote = remoteDefault?.split(separator: "/").first.map(String.init) ?? remotes?.first?.split(separator: "/").first.map(String.init)
+        guard let base else {
+            if let remoteDefault { return (remoteDefault, true) }
+            return (nil, false)
+        }
+        if let remote {
+            if base.hasPrefix(remote + "/") { return (base, true) }
+            let tracking = "\(remote)/\(base)"
+            // An empty list is an engine that has not listed its remote branches yet: as unknown.
+            if remotes?.isEmpty ?? true || remotes?.contains(tracking) == true { return (tracking, true) }
+        }
+        return (base, false)
+    }
+
+    /// The base project: the rule's, else `project_match`'s guess, else the window's, else the most recent.
+    public static func baseProject(rule: String?, guess: String?, window: String?, recent: [String]) -> String? {
+        if let rule = rule?.trimmingCharacters(in: .whitespaces), !rule.isEmpty { return rule }
+        return guess ?? window ?? recent.first
+    }
+}
+
+// MARK: - The steps
+
+/// One step of the run, in order.
+public enum TaskRunStep: String, CaseIterable, Sendable {
+    case read, fetch, create, setup, open
+}
+
+public enum TaskRunStepState: Equatable, Sendable {
+    case waiting, running, done
+}
+
+/// Where a run waits for the user.
+public enum TaskRunStop: Equatable, Sendable {
+    /// Values the branch / folder need: one inline field each, then 계속.
+    case missing([String])
+    /// The read failed: 다시 시도 or 직접 입력.
+    case readFailed(String)
+    /// This task's workbench is already there: 열기.
+    case exists(path: String)
+    /// A step was refused (the engine's words).
+    case failed(String)
+    /// Esc / Cancel: what had not started is not done; a workbench already made stays.
+    case cancelled(created: Bool)
+}
+
+/// The steps of one run with a state each (§75.4.3).
+public struct TaskRun: Equatable, Sendable {
+    public private(set) var steps: [TaskRunStep]
+    public private(set) var states: [TaskRunStep: TaskRunStepState] = [:]
+    public var location: TaskStartLocation
+    /// The base shown on the fetch step (`origin/develop`).
+    public var base: String?
+    public var stop: TaskRunStop?
+    /// The branch was there without a worktree: it was checked out (§75.4.5 "있던 브랜치를 열었어요").
+    public var existingBranch = false
+
+    /// `read`: a read runs first; `fetch`: the base (a remote-tracking branch) is fetched first; `setup`: the project has a
+    /// setup command (workbenches only).
+    public init(read: Bool, fetch base: String?, location: TaskStartLocation, setup: Bool) {
+        var steps: [TaskRunStep] = []
+        if read { steps.append(.read) }
+        if base != nil { steps.append(.fetch) }
+        steps.append(.create)
+        if setup, location == .workbench { steps.append(.setup) }
+        steps.append(.open)
+        self.steps = steps
+        self.location = location
+        self.base = base
+        for step in steps { states[step] = .waiting }
+    }
+
+    public func state(_ step: TaskRunStep) -> TaskRunStepState { states[step] ?? .waiting }
+
+    /// The step that runs now.
+    public var running: TaskRunStep? { steps.first { states[$0] == .running } }
+
+    /// `step` starts: every step before it is done.
+    public mutating func begin(_ step: TaskRunStep) {
+        guard let index = steps.firstIndex(of: step) else { return }
+        for earlier in steps[..<index] { states[earlier] = .done }
+        states[step] = .running
+        stop = nil
+    }
+
+    /// `step` and every step before it are done.
+    public mutating func complete(_ step: TaskRunStep) {
+        guard let index = steps.firstIndex(of: step) else { return }
+        for done in steps[...index] { states[done] = .done }
+    }
+
+    /// The read is not wanted any more (직접 입력): it counts as done.
+    public mutating func skipRead() {
+        if steps.contains(.read) { states[.read] = .done }
+    }
+
+    /// `workbench_progress` of the create on its way: fetch → create → copy / setup → done.
+    public mutating func apply(_ step: WorkbenchStep) {
+        switch step {
+        case .fetch: if steps.contains(.fetch) { begin(.fetch) }
+        case .create: begin(.create)
+        case .copy, .setup: steps.contains(.setup) ? begin(.setup) : begin(.create)
+        case .done: complete(steps.contains(.setup) ? .setup : .create)
+        }
+    }
+
+    /// The workbench (or branch) is made: Cancel from now on leaves it.
+    public var created: Bool { states[.create] == .done }
+
+    public var finished: Bool { states[.open] == .done }
+
+    /// The step's line in the sheet.
+    public func label(_ step: TaskRunStep) -> String {
+        switch step {
+        case .read: String(localized: "Reading the task…", bundle: .module)
+        case .fetch: String(localized: "Getting the latest code (\(base ?? ""))…", bundle: .module)
+        case .create: location == .workbench ? String(localized: "Creating the workbench…", bundle: .module)
+            : String(localized: "Creating the branch…", bundle: .module)
+        case .setup: String(localized: "Running the setup command…", bundle: .module)
+        case .open: String(localized: "Opening…", bundle: .module)
+        }
+    }
+}
+
+// MARK: - Handing the first prompt to the window that opens
+
+/// The first prompt of a task on its way to the window that opens its workbench (or its project): whether that window
+/// sends it (`autoSend`) and, for a project opened by the run, the prompt itself. Process-wide, taken once; 15 minutes.
+@MainActor
+public final class TaskStartHandoff {
+    public static let shared = TaskStartHandoff()
+    static let lifetime: TimeInterval = 15 * 60
+
+    private var autoSend: [String: Date] = [:]
+    private var prompts: [String: (text: String, send: Bool, at: Date)] = [:]
+
+    public init() {}
+
+    /// The workbench at `folder` sends the draft its engine hands over (`task_started {draft}`) instead of leaving it.
+    public func sendDraft(for folder: URL, now: Date = Date()) {
+        autoSend[AppSettings.projectKey(folder)] = now
+    }
+
+    public func takeSendDraft(for folder: URL, now: Date = Date()) -> Bool {
+        guard let at = autoSend.removeValue(forKey: AppSettings.projectKey(folder)) else { return false }
+        return abs(now.timeIntervalSince(at)) <= Self.lifetime
+    }
+
+    /// The window that opens `folder` next puts `text` into its chat (sends it with `send`).
+    public func post(_ text: String, send: Bool, for folder: URL, now: Date = Date()) {
+        prompts[AppSettings.projectKey(folder)] = (text, send, now)
+    }
+
+    public func takePrompt(for folder: URL, now: Date = Date()) -> (text: String, send: Bool)? {
+        guard let entry = prompts.removeValue(forKey: AppSettings.projectKey(folder)), abs(now.timeIntervalSince(entry.at)) <= Self.lifetime else { return nil }
+        return (entry.text, entry.send)
+    }
+}
+
+// MARK: - What the run asks the engine
+
+/// How `workbench_create` for a task ended.
+public enum TaskWorkbenchOutcome: Equatable, Sendable {
+    /// Made (or `existingBranch`: a branch that was there, checked out into it).
+    case created(URL, existingBranch: Bool)
+    /// This branch already has a worktree there (`branch_in_use:<path>`): open it instead.
+    case exists(String)
+    case failed(String)
+}
+
+/// How a task's read ended.
+public enum TaskReadOutcome: Equatable, Sendable {
+    case read(FetchedTask, fields: [String: String], summary: String)
+    /// The engine cannot read tasks (before §75): the values are asked inline.
+    case unsupported
+    case failed(String)
+}
+
+extension AppState {
+    /// The read of the plan: `task_fetch` for a GitHub issue, `task_read` through an MCP server (§75.2).
+    public func readTask(_ read: TaskStartRead, reference: TaskReference?) async -> TaskReadOutcome {
+        switch read {
+        case .none:
+            return .read(FetchedTask(id: reference?.id ?? "", url: reference?.url ?? ""), fields: [:], summary: "")
+        case let .github(ref):
+            do {
+                return .read(try await fetchTask(ref: ref), fields: [:], summary: "")
+            } catch {
+                return .failed(error.localizedDescription)
+            }
+        case let .mcp(server, fields):
+            do {
+                let reply = try await typedReply(.taskRead(ref: reference?.url ?? reference?.raw ?? "", server: server, fields: fields))
+                guard case let .taskRead(r) = reply else { throw EngineClientError.unexpectedReply(String(describing: reply)) }
+                let task = FetchedTask(id: reference?.id ?? "", title: r.title, url: reference?.url ?? "")
+                return .read(task, fields: r.fields, summary: r.summary)
+            } catch let error as EngineClientError {
+                if error.refusalCode == "unknown_command" { return .unsupported }
+                return .failed(TaskRunText.readRefusal(error))
+            } catch {
+                return .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    /// `workbench_create` for a task: from `from` (fetched first with `fetch`), into `path` when the rule names one, the
+    /// first prompt handed over as a draft (the new window sends it when the rule says so, `TaskStartHandoff`).
+    public func createTaskWorkbench(branch: String, from: String?, fetch: Bool, path: String?, prompt: String) async -> TaskWorkbenchOutcome {
+        guard projectInfo != nil else { return .failed(EngineMessages.refusal(error: "no_project")) }
+        flow.beginCreate(branch: branch)
+        defer { flow.endCreate() }
+        await sendFlowSettings()
+        let task = prompt.isEmpty ? nil : WorkbenchTask(text: prompt, draft: true)
+        do {
+            let reply = try await typedReply(.workbenchCreate(branch: branch, from: from, path: path,
+                                                              options: WorkbenchCreateOptions(fetch: fetch ? true : nil, task: task)))
+            var existing = false
+            if case let .result(_, _, _, _, _, _, extras) = reply { existing = extras?.existingBranch == true }
+            if replySink == nil { await settle() }
+            if !workbenches.list.contains(where: { $0.branch == branch }), replySink == nil { await refreshWorkbenches() }
+            let made = workbenches.list.first { $0.branch == branch }?.path ?? flow.createdPath ?? path
+            guard let made else { return .failed(String(localized: "Could not create the workbench", bundle: .module)) }
+            return .created(URL(fileURLWithPath: made), existingBranch: existing)
+        } catch let error as EngineClientError {
+            if error.refusalCode == "branch_in_use", let path = Self.inUsePath(error) ?? workbenches.list.first(where: { $0.branch == branch })?.path {
+                return .exists(path)
+            }
+            return .failed(error.userMessage)
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+    }
+
+    /// The worktree a `branch_in_use:<path>` refusal names.
+    static func inUsePath(_ error: EngineClientError) -> String? {
+        guard case let .refused(message, _, paths, _) = error else { return nil }
+        if let colon = message.firstIndex(of: ":"), message.hasPrefix("branch_in_use") {
+            let path = message[message.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            if !path.isEmpty { return path }
+        }
+        return paths.first
+    }
+
+    /// `create_branch` for a task in this window, from `from` (fetched first with `fetch`). Returns why not (nil: made).
+    public func createTaskBranch(_ name: String, from: String?, fetch: Bool) async -> String? {
+        guard projectInfo != nil else { return EngineMessages.refusal(error: "no_project") }
+        if let blocker = branchCreateBlocker() { return blocker.localizedDescription }
+        do {
+            _ = try await typedReply(.createBranch(name: name, from: from, fetch: fetch ? true : nil))
+            if replySink == nil { await settle() }
+            return nil
+        } catch let error as EngineClientError {
+            return error.userMessage
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    /// After the branch: a fresh chat when the current one holds a conversation, then the first prompt — sent when `send`.
+    public func startTaskChat(prompt: String, send: Bool) async -> String? {
+        let current = sessions.first { $0.id == currentSessionId }
+        var terminal = current?.kind == .terminal
+        if StartScreen.needsNewChat(current: current) {
+            guard await newChat() else { return lastError ?? String(localized: "Could not open a new chat", bundle: .module) }
+            terminal = defaultChatKind == .terminal
+        }
+        deliverFirstPrompt(prompt, terminal: terminal, send: send)
+        return nil
+    }
+}
+
+// MARK: - Words
+
+public enum TaskRunText {
+    /// `task_read`'s refusals in the user's words.
+    static func readRefusal(_ error: EngineClientError) -> String {
+        guard case let .refused(message, code, _, _) = error else { return error.userMessage }
+        let full = code.map { _ in message } ?? message
+        if full.hasPrefix("task_read_failed:mcp_server_missing:") {
+            let name = String(full.dropFirst("task_read_failed:mcp_server_missing:".count))
+            return String(localized: "this project has no MCP server named \(name)", bundle: .module)
+        }
+        if full == "task_read_failed:timeout" { return String(localized: "Claude did not answer within 2 minutes", bundle: .module) }
+        if full.hasPrefix("task_read_failed:") { return String(full.dropFirst("task_read_failed:".count)) }
+        if (code ?? EngineMessages.codeWord(full)) == "bad_task_read" {
+            return String(localized: "the rule names no MCP server", bundle: .module)
+        }
+        return error.userMessage
+    }
+}

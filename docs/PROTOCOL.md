@@ -12865,3 +12865,78 @@ Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `fea
 `feature/x/7` (no `..`). Folder `{repoParent}/{repo}-wt/{branch}` with repo `/work/acme` and branch `feature/acme/7` →
 `/work/acme-wt/feature/acme/7`. Missing variable list for branch `feature/{project}/{number}` and pattern
 `https://tasks.example.com/task/{projectId}/{taskId}` → `[project, number]`.
+
+### 75.9 Mac
+
+- **Rules** (Core `Session/TaskRule.swift`; tests `TaskRuleTests`, the 75.8 vectors and more): `TaskRule` (lenient field by
+  field; a rule without `match` or `branch` is dropped, the others kept), stored as JSON data under `AppSettings` key
+  `taskRules` (`AppSettings.taskRules()` / `setTaskRules`). `TaskRulePattern` builds one anchored `NSRegularExpression`
+  per pattern line — the captures are numbered groups, not ICU named groups (those take no `_`, and `{project_id}` is a
+  fair name) — with the scheme and host literals in `(?i:…)`; `problem(_:)` is the editor's inline reason (empty, an
+  unclosed `{`, a bad name, a name used twice); `guess(from:)` is "규칙 만들기…"'s pattern. `TaskRuleVariables` (names,
+  missing, unknown), `TaskRuleValues` (captures win over the read's fields, then the built-ins), `TaskRuleTemplate`
+  (`clean`, `branch`, `folder` — `{repo}`, `{repoParent}`, `{branch}` go into a folder as they are, a relative folder is
+  under the base project's parent, `~` is home), `TaskRules.pick` (the first match).
+- **Wire** (Core `Engine/TaskRulesProtocol.swift`; tests `TaskRulesWireTests` on JSON samples): `EngineCommand.taskRead
+  (ref, server, fields)`, `.createBranch(name, from, fetch)`, `.workbenchDoneScan(fetch)`, `.workbenchRemove(path, force,
+  deleteBranch)`; replies `.taskRead(TaskReadReply)` (string fields only) and `.workbenchDone(WorkbenchDoneReply)` (an item
+  without a path or with a reason this app does not know is dropped); `BranchesInfo.remoteDefault`. A `result` keeps what
+  it carries besides `ok` in `extras: ResultExtras` — `existingBranch`, `branchKept`, `path` — read at its top level and in
+  a `data` object alike, since "the reply's data" can be either; the `branch_in_use` path is read from `branch_in_use:<path>`
+  first, then `extras.path`, then `paths[0]`.
+- **The run** (Core `Session/TaskRun.swift`; tests `TaskRunTests`): `TaskStartPlan.make(input:rules:settings:)` is what a
+  pasted task becomes — the rule that matched, or the fallback (today's §63.3: its branch name, location, GitHub read,
+  template; never sent) — with `branch` / `folder` / `missing` / `prompt` over `TaskRuleValues`, `from(remoteDefault:
+  remotes:)` (`<remote>/<base>` fetched when that remote branch is listed or the list is unknown, the base as a local
+  branch otherwise; no base: `remoteDefault` fetched, else the current branch) and `baseProject` (rule → `project_match`'s
+  guess → the window's → the most recent). An `mcp` read asks for every variable of the branch, folder and prompt that no
+  capture gives, with its `fieldHints`. `TaskRun` holds the steps (`read` only when something is read, `fetch` only with a
+  remote base, `setup` only for a workbench of a project with a setup command) and where it stops (`missing`,
+  `readFailed`, `exists`, `failed`, `cancelled(created:)`); `apply(WorkbenchStep)` follows `workbench_progress`.
+  `AppState.readTask` (`unknown_command` → `.unsupported`: the values are asked inline), `createTaskWorkbench` (`task:
+  {draft: true}` always; `branch_in_use` → `.exists(path)`; `existingBranch`), `createTaskBranch`, `startTaskChat`.
+  The built-in template gained a `{summary}` line (empty lines drop out as before); `TaskPrompt.render(…, extra:)` fills a
+  rule's own variables too.
+- **autoSend.** The workbench's engine always gets the prompt as a draft; the window that opens it sends it when
+  `TaskStartHandoff.shared.sendDraft(for:)` was set for that folder (taken once by `applyTaskStarted`, 15 min). A branch made
+  through a background engine posts the prompt itself (`TaskStartHandoff.post`), taken by the window that opens the project
+  (`AppState.open`). `deliverFirstPrompt(_:terminal:send:)`: a chat sends it once `canSend` (not starting); a terminal chat
+  gets `submitIntoTerminal` (the paste, then Enter — `onTerminalSubmit`, once `terminalInputBlocker` says its prompt takes
+  it); both retried every 0.3 s for 30 s, then the message box.
+- **The sheet** (App `UI/Start/TaskRunSheet.swift`) replaces `TaskStartSheet` and `TaskProjectSheet` (both gone; §63.5
+  and §69.4 name them as they were): the no-project card 2 and the start screen's card 2 open the same sheet; the start
+  screen still opens it for a task named before a clone (§74.4, `pendingTaskStart`). The rules are matched at once on a
+  paste (a jump of more than 3 characters), else 0.3 s after typing stops; `project_match` runs on the same text. "바꾸기…"
+  is a menu: the recent projects, "다른 폴더…", and "<owner/repo> 클론…" when no recent project has the task's
+  repository. The engine that runs it: this window's when the base project is its repository, the window that has it open,
+  else an `AppState` opened on the base project in the background just for the run (closed and shut down when the sheet
+  goes away). The end: a workbench — the window with no project switches to it (`suppressNextStartScreen`), a project
+  window opens it in a new window as before (`suppressStartScreen(for:)`); a branch — made in that engine's worktree, the
+  prompt delivered there (`startTaskChat`); from a background engine the project opens (here, or in a new window) on its
+  new branch and takes the prompt from `TaskStartHandoff`. "있던 브랜치를 열었어요" stays 1.2 s before the window opens.
+  Cancel before anything is made closes at once; during a create it stops after it ("워크벤치는 만들어졌어요" + 열기).
+- **Finished workbenches** (Core `Session/DoneWorkbenches.swift`, App `UI/Sidebar/DoneWorkbenchesViews.swift`): the
+  sidebar's project header carries the notice under the git-sync line; only the main worktree's window scans by itself
+  (on open, then hourly — two windows of one repository never clean at once); "끝난 워크벤치 찾기" (Workbenches menu, after
+  Prune) scans from any window. A warning is: uncommitted changes, unpushed commits, or open — `locked` from the engine
+  or a window of this app shows it (one "다른 창에서 열려 있어요" for either). A row is not tickable only when `locked`
+  and no window of this app shows it (another Claude session holds it). A ticked row with any warning is removed with
+  `force`. Before a remove, a window of this app on that workbench is closed (its project closed first); the window the
+  sheet is in cannot close itself, so that row is skipped and said. `branchKept` is shown under the summary as
+  "<branch> 브랜치는 남겼어요: <git's line>". The automatic clean-up runs right after each scan when the setting is on; it
+  never forces. An engine that answers `unknown_command` (or fails the scan) shows no notice. The "끝남" tag follows the
+  workbench's title in the Workbenches menu, the reason in its tooltip.
+- **The rules editor** (App `UI/Settings/TaskRulesEditor.swift`): in Settings › Tasks under the start screen's switch,
+  before the old settings, whose section is now titled "규칙에 맞지 않을 때" (their keys unchanged). A list of rows (radio
+  mark, name, first pattern; an orange mark with the pattern's problem) with 규칙 추가 / 복제 / 삭제 / ↑ / ↓ under it, then
+  the selected rule's form and "시험해 보기". Every change is saved at once (`taskRules`, JSON data). "주소 형식" is a
+  multi-line field (one pattern per line); "값 설명" lists only the variables the branch / folder use that the patterns do
+  not capture and that are not built in. The MCP server row is a text field with a menu of the session's servers. "기준
+  프로젝트" is a picker over the recent projects with "자동" first. "폴더" is disabled for a branch rule (reason in the
+  tooltip). "첫 프롬프트" shows the built-in template until edited; Reset is disabled while it is the built-in one. "시험해
+  보기" shows 맞아요 / 맞지 않아요, the captures, and the branch and folder the rule makes for the window's repository (else the
+  most recent project). "규칙 만들기…" in the start sheet opens the pane at the rules with a new rule holding the guessed
+  pattern, selected. The settings search finds the rules ("Rules", anchor `taskRules`) and the auto clean-up switch.
+- **Screenshots** (`SHOTS_LAYOUT=settings`): `start-task-rule`, `-running`, `-missing`, `-exists`, `-norule` (the sheet with
+  fixed rules and steps, `TaskRunSheetShot`), `start-done-cleanup` (made-up rows: two ticked, one with warnings, one held by
+  another session) and `start-task-rules` (the editor with "시험해 보기" filled), dark and light.

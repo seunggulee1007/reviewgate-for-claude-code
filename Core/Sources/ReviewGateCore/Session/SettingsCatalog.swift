@@ -146,6 +146,9 @@ public enum SettingsCatalog {
         public static let taskBranchPrefix = "The task's branch is <prefix><id>-<title words>, e.g. feature/ACME-123-fix-cart-total. {type} becomes fix, docs, chore or feature from the issue's labels."
         public static let taskLocation = "A new branch in this window (your uncommitted changes come along), or a new workbench — its own folder, branch and window."
         public static let taskMcpServer = "The MCP server Claude reads Jira, Linear and other tasks with (its mcp__<server>__* tools). The list is this project's servers; you can type another name."
+        /// MARK: task-rules (§75)
+        public static let taskRules = "A link pattern → how the task is read → the branch and folder names → where it starts. The first rule that matches a pasted task is used; with none, the settings under When no rule matches."
+        public static let autoCleanDone = "Only workbenches without uncommitted changes or unpushed commits, open in no window, are removed — their branch too. The others wait in Clean Up…"
         public static let taskPromptTemplate = "The first message, put into the message box (or the terminal's prompt) and never sent by itself. {id}, {title}, {url}, {body} are the task's; {mcp} is how Claude reads it. A line whose placeholders are all empty is left out."
     }
 
@@ -204,15 +207,17 @@ public enum SettingsCatalog {
         // Git & Workbenches
         SettingEntry("worktreeRoot", .git, section: "Workbenches", title: "Worktree folder", info: Info.worktreeRoot),
         SettingEntry("runAsTaskEnabled", .git, section: "Workbenches", title: "Run as Task", info: Info.runAsTask),
+        SettingEntry("autoCleanDoneWorkbenches", .git, section: "Workbenches", title: "Clean up finished workbenches automatically", info: Info.autoCleanDone),   // §75.5
         SettingEntry("commitPushByDefault", .git, section: "Commit", title: "Push by default", info: Info.pushByDefault),
         SettingEntry("commitTrailer", .git, section: "Commit", title: "Commit trailer", info: Info.commitTrailer),
         SettingEntry("autoFetch", .git, section: "Fetch and Pull", title: "Fetch automatically", info: Info.autoFetch),
         // Tasks — MARK: task-start (§63)
         SettingEntry("skipStartScreen", .tasks, section: "Start screen", title: "Show the start screen when a project opens", info: Info.startScreen),
-        SettingEntry("taskPlatform", .tasks, section: "Start from a task", title: "Task platform", info: Info.taskPlatform),
-        SettingEntry("taskBranchPrefix", .tasks, section: "Start from a task", title: "Branch prefix", info: Info.taskBranchPrefix),
-        SettingEntry("taskStartLocation", .tasks, section: "Start from a task", title: "Start in", info: Info.taskLocation),
-        SettingEntry("taskMcpServer", .tasks, section: "Start from a task", title: "MCP server for tasks", info: Info.taskMcpServer),
+        SettingEntry("taskRules", .tasks, section: "Rules", title: "Rules", info: Info.taskRules),   // §75.6
+        SettingEntry("taskPlatform", .tasks, section: "When no rule matches", title: "Task platform", info: Info.taskPlatform),
+        SettingEntry("taskBranchPrefix", .tasks, section: "When no rule matches", title: "Branch prefix", info: Info.taskBranchPrefix),
+        SettingEntry("taskStartLocation", .tasks, section: "When no rule matches", title: "Start in", info: Info.taskLocation),
+        SettingEntry("taskMcpServer", .tasks, section: "When no rule matches", title: "MCP server for tasks", info: Info.taskMcpServer),
         SettingEntry("taskPromptTemplate", .tasks, section: "First prompt", title: "First prompt template", info: Info.taskPromptTemplate),
         // Extensions
         SettingEntry("loadUserSettings", .extensions, section: "Extensions", title: "Load user settings (skills, plugins, MCP, hooks from ~/.claude)", info: Info.loadUserSettings, applies: .nextSession),

@@ -138,6 +138,22 @@
         }
       }
     },
+    "%@ copy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ copy"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 사본"
+          }
+        }
+      }
+    },
     "%@ is already open in this window": {
       "localizations": {
         "en": {
@@ -166,6 +182,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ 는 아직 원격에 없어요 — PR 만들기를 누르면 먼저 push하고 %2$@ 대상으로 `gh pr create` 를 실행해요."
+          }
+        }
+      }
+    },
+    "%@ is open in another Claude session": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is open in another Claude session"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 는 다른 Claude 세션에서 열려 있어요"
+          }
+        }
+      }
+    },
+    "%@ kept: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ kept: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 브랜치는 남겼어요: %@"
           }
         }
       }
@@ -553,6 +601,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@, 찾을 수 없음"
+          }
+        }
+      }
+    },
+    "%@: this window shows it — open another project here first": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: this window shows it — open another project here first"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: 이 창에 열려 있어요 — 여기서 다른 프로젝트를 먼저 여세요"
           }
         }
       }
@@ -2033,6 +2097,22 @@
         }
       }
     },
+    "A copy of this rule right after it": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A copy of this rule right after it"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 규칙 바로 뒤에 사본을 만들어요"
+          }
+        }
+      }
+    },
     "A deny instruction you wrote on a permission card is not sent yet.": {
       "localizations": {
         "en": {
@@ -2161,6 +2241,22 @@
         }
       }
     },
+    "A link pattern → how the task is read → the branch and folder names → where it starts. The first rule that matches a pasted task is used; with none, the settings under When no rule matches.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A link pattern → how the task is read → the branch and folder names → where it starts. The first rule that matches a pasted task is used; with none, the settings under When no rule matches."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "주소 형식 → 업무 읽기 → 브랜치와 폴더 이름 → 시작하는 곳. 붙여 넣은 업무에 처음 맞는 규칙을 쓰고, 맞는 규칙이 없으면 ‘규칙에 맞지 않을 때’ 설정을 써요."
+          }
+        }
+      }
+    },
     "A new branch in this window": {
       "localizations": {
         "en": {
@@ -2221,6 +2317,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 메시지 직전부터 새 채팅으로 이어가요. 기존 채팅은 “(되돌리기 전)”으로 남아요."
+          }
+        }
+      }
+    },
+    "A new rule at the end of the list": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A new rule at the end of the list"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "목록 끝에 새 규칙을 더해요"
           }
         }
       }
@@ -2433,6 +2545,38 @@
         }
       }
     },
+    "A task link, key or number — its rule makes the branch or workbench from the latest code (2)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A task link, key or number — its rule makes the branch or workbench from the latest code (2)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "업무 주소, 키나 번호 — 규칙대로 최신 코드에서 브랜치나 워크벤치를 만들어요 (2)"
+          }
+        }
+      }
+    },
+    "A task link, key or number — the first rule that matches it says what happens": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A task link, key or number — the first rule that matches it says what happens"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "업무 주소, 키나 번호 — 처음 맞는 규칙대로 시작해요"
+          }
+        }
+      }
+    },
     "A task link, key or number — then its project, its branch and first prompt (2)": {
       "localizations": {
         "en": {
@@ -2465,6 +2609,22 @@
         }
       }
     },
+    "A workbench is its own folder, branch and window; a branch here takes your uncommitted changes along": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A workbench is its own folder, branch and window; a branch here takes your uncommitted changes along"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "워크벤치는 폴더, 브랜치, 창이 따로예요. 이 창의 새 브랜치는 커밋 안 한 변경을 함께 가져가요"
+          }
+        }
+      }
+    },
     "Accepts the %lld pending file(s), then types “Continue.” into Claude Code with Return (⌘⇧↩)": {
       "localizations": {
         "en": {
@@ -2477,6 +2637,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "대기 중인 파일 %lld개를 수락한 뒤 Claude Code에 “Continue.”를 입력해 Return까지 눌러요 (⌘⇧↩)"
+          }
+        }
+      }
+    },
+    "Add Rule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Rule"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "규칙 추가"
           }
         }
       }
@@ -4289,6 +4465,38 @@
         }
       }
     },
+    "Already the first rule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already the first rule"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미 첫 규칙이에요"
+          }
+        }
+      }
+    },
+    "Already the last rule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already the last rule"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미 마지막 규칙이에요"
+          }
+        }
+      }
+    },
     "Also apply the terminal's Bash allow rules": {
       "localizations": {
         "en": {
@@ -5601,6 +5809,22 @@
         }
       }
     },
+    "Automatic: the project whose remote is the task's, else the window's, else the most recent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic: the project whose remote is the task's, else the window's, else the most recent"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자동: 업무의 저장소가 원격인 프로젝트, 없으면 이 창의 프로젝트, 없으면 가장 최근 프로젝트"
+          }
+        }
+      }
+    },
     "Back": {
       "localizations": {
         "en": {
@@ -5661,6 +5885,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "이동하기 전 자리로 돌아가요 (⌃-)"
+          }
+        }
+      }
+    },
+    "Base branch·rule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Base branch"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기준 브랜치"
+          }
+        }
+      }
+    },
+    "Base project": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Base project"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기준 프로젝트"
           }
         }
       }
@@ -5825,6 +6081,22 @@
         }
       }
     },
+    "Choose which finished workbenches to remove": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose which finished workbenches to remove"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지울 끝난 워크벤치를 골라요"
+          }
+        }
+      }
+    },
     "Choose…": {
       "localizations": {
         "en": {
@@ -5853,6 +6125,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "Claude Code가 프롬프트와 수정을 하나씩 ReviewGate에 알려요. 다음 변경은 왼쪽에 나와서 리뷰할 수 있어요"
+          }
+        }
+      }
+    },
+    "Clean Up %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean Up %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld개 정리"
+          }
+        }
+      }
+    },
+    "Clean Up Finished Workbenches": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean Up Finished Workbenches"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝난 워크벤치 정리"
+          }
+        }
+      }
+    },
+    "Clean Up…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean Up…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리…"
+          }
+        }
+      }
+    },
+    "Clean up finished workbenches automatically": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean up finished workbenches automatically"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝난 워크벤치 자동 정리"
+          }
+        }
+      }
+    },
+    "Cleaning up…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleaning up…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리하는 중…"
           }
         }
       }
@@ -6145,6 +6497,22 @@
         }
       }
     },
+    "Continue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계속"
+          }
+        }
+      }
+    },
     "Copies %@ — paste it into Terminal, then try again": {
       "localizations": {
         "en": {
@@ -6173,6 +6541,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "출력 복사"
+          }
+        }
+      }
+    },
+    "Could not open %@ in the background: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not open %@ in the background: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 를 뒤에서 열지 못했어요: %@"
+          }
+        }
+      }
+    },
+    "Couldn't read the task: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read the task: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "업무를 읽지 못했어요: %@"
           }
         }
       }
@@ -6221,6 +6621,102 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@의 정의"
+          }
+        }
+      }
+    },
+    "Delete the branches too": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the branches too"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브랜치도 지우기"
+          }
+        }
+      }
+    },
+    "Deletes this rule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deletes this rule"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 규칙을 지워요"
+          }
+        }
+      }
+    },
+    "Doesn't match": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doesn't match"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "맞지 않아요"
+          }
+        }
+      }
+    },
+    "Don't read": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don't read"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "읽지 않음"
+          }
+        }
+      }
+    },
+    "Done·finished": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝남"
+          }
+        }
+      }
+    },
+    "Duplicate": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duplicate"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "복제"
           }
         }
       }
@@ -6301,6 +6797,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "끝남 · 종료 코드 %lld"
+          }
+        }
+      }
+    },
+    "Enter by Hand": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter by Hand"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "직접 입력"
           }
         }
       }
@@ -6445,6 +6957,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 리뷰의 파일"
+          }
+        }
+      }
+    },
+    "Fill in %@ first": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fill in %@ first"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 값을 먼저 넣으세요"
+          }
+        }
+      }
+    },
+    "Find Finished Workbenches": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find Finished Workbenches"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝난 워크벤치 찾기"
           }
         }
       }
@@ -6625,6 +7169,38 @@
         }
       }
     },
+    "GitHub issues are read with gh; any other tracker by Claude through an MCP server — ReviewGate keeps no token": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub issues are read with gh; any other tracker by Claude through an MCP server — ReviewGate keeps no token"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub 이슈는 gh로, 다른 트래커는 Claude가 MCP 서버로 읽어요 — ReviewGate는 토큰을 저장하지 않아요"
+          }
+        }
+      }
+    },
+    "Goes on with these values": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Goes on with these values"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 값으로 계속해요"
+          }
+        }
+      }
+    },
     "Hide the file list — the diff takes its room": {
       "localizations": {
         "en": {
@@ -6653,6 +7229,166 @@
           "stringUnit": {
             "state": "translated",
             "value": "파일 목록을 숨겨요"
+          }
+        }
+      }
+    },
+    "Its values come from the pattern, the task's read or what you type when the task starts; {id} and {title} are known": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its values come from the pattern, the task's read or what you type when the task starts; {id} and {title} are known"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "값은 주소 형식, 업무 읽기, 또는 시작할 때 입력한 것에서 와요. {id}, {title}은 따로 알아요"
+          }
+        }
+      }
+    },
+    "Link pattern": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link pattern"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "주소 형식"
+          }
+        }
+      }
+    },
+    "MCP server": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP server"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP 서버"
+          }
+        }
+      }
+    },
+    "Make a Rule…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make a Rule…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "규칙 만들기…"
+          }
+        }
+      }
+    },
+    "Matches": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matches"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "맞아요"
+          }
+        }
+      }
+    },
+    "Move Down": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Down"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아래로"
+          }
+        }
+      }
+    },
+    "Move Up": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Up"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "위로"
+          }
+        }
+      }
+    },
+    "Move down — tried later": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move down — tried later"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아래로 — 나중에 맞춰 봐요"
+          }
+        }
+      }
+    },
+    "Move up — tried earlier": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move up — tried earlier"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "위로 — 먼저 맞춰 봐요"
+          }
+        }
+      }
+    },
+    "New rule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New rule"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 규칙"
           }
         }
       }
@@ -6689,6 +7425,22 @@
         }
       }
     },
+    "No finished workbenches": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No finished workbenches"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝난 워크벤치가 없어요"
+          }
+        }
+      }
+    },
     "No other file is waiting for review": {
       "localizations": {
         "en": {
@@ -6705,6 +7457,38 @@
         }
       }
     },
+    "No rule matches — starting with the default settings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No rule matches — starting with the default settings"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "맞는 규칙이 없어요 — 기본 설정으로 시작해요"
+          }
+        }
+      }
+    },
+    "No rules yet — the default settings below start every task. Add one, or use Make a Rule… in Start from a task.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No rules yet — the default settings below start every task. Add one, or use Make a Rule… in Start from a task."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아직 규칙이 없어요 — 모든 업무가 아래 기본 설정으로 시작해요. 여기서 추가하거나, 업무로 시작의 ‘규칙 만들기…’를 쓰세요."
+          }
+        }
+      }
+    },
     "Notes go on the diff's lines — turn Full file off to add one": {
       "localizations": {
         "en": {
@@ -6717,6 +7501,150 @@
           "stringUnit": {
             "state": "translated",
             "value": "메모는 diff 줄에 달아요 — 전체 파일 보기를 끄면 추가할 수 있어요"
+          }
+        }
+      }
+    },
+    "Nothing is started — this only shows what the rule makes of it": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing is started — this only shows what the rule makes of it"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아무것도 시작하지 않아요 — 규칙이 만드는 결과만 보여 줘요"
+          }
+        }
+      }
+    },
+    "On: the first prompt is sent once the chat opens, so Claude starts on the task. Off: it waits in the message box.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On: the first prompt is sent once the chat opens, so Claude starts on the task. Off: it waits in the message box."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "켜면 채팅이 열리자마자 첫 프롬프트를 보내 Claude가 바로 시작해요. 끄면 메시지 칸에서 기다려요."
+          }
+        }
+      }
+    },
+    "One per line. {name} is one part of the path, {name*} anything, * anything not kept.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One per line. {name} is one part of the path, {name*} anything, * anything not kept."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "한 줄에 하나. {name}은 경로 한 부분, {name*}은 무엇이든, *는 무엇이든 (값으로 안 남겨요)."
+          }
+        }
+      }
+    },
+    "One step: the task's workbench, from the latest code": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One step: the task's workbench, from the latest code"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "한 번에: 최신 코드에서 업무의 워크벤치까지"
+          }
+        }
+      }
+    },
+    "Only a workbench has a folder of its own": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only a workbench has a folder of its own"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폴더는 워크벤치에만 있어요"
+          }
+        }
+      }
+    },
+    "Only workbenches without uncommitted changes or unpushed commits, open in no window, are removed — their branch too. The others wait in Clean Up…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only workbenches without uncommitted changes or unpushed commits, open in no window, are removed — their branch too. The others wait in Clean Up…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋 안 한 변경도, push 안 한 커밋도 없고 어느 창에도 열려 있지 않은 워크벤치만 지워요 — 브랜치도 함께. 나머지는 ‘정리…’에서 기다려요."
+          }
+        }
+      }
+    },
+    "Opened the existing branch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opened the existing branch"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "있던 브랜치를 열었어요"
+          }
+        }
+      }
+    },
+    "Opens this task's workbench": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens this task's workbench"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 업무의 워크벤치를 열어요"
+          }
+        }
+      }
+    },
+    "Paste a task link or number": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste a task link or number"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "업무 주소나 번호를 붙여 넣으세요"
           }
         }
       }
@@ -6753,6 +7681,102 @@
         }
       }
     },
+    "Read the task": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read the task"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "업무 읽기"
+          }
+        }
+      }
+    },
+    "Reads the task again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reads the task again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "업무를 다시 읽어요"
+          }
+        }
+      }
+    },
+    "Reads the task, gets the latest code, makes the branch or workbench and opens it": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reads the task, gets the latest code, makes the branch or workbench and opens it"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "업무를 읽고, 최신 코드를 받아, 브랜치나 워크벤치를 만들고 열어요"
+          }
+        }
+      }
+    },
+    "Remote default branch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote default branch"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원격 기본 브랜치"
+          }
+        }
+      }
+    },
+    "Removed with the others": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed with the others"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 것과 함께 지워요"
+          }
+        }
+      }
+    },
+    "Removes the ticked workbenches; their windows here are closed first": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removes the ticked workbenches; their windows here are closed first"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "고른 워크벤치를 지워요 — 이 앱에서 열린 창은 먼저 닫아요"
+          }
+        }
+      }
+    },
     "Revert the whole file to how it was before the turn": {
       "localizations": {
         "en": {
@@ -6765,6 +7789,118 @@
           "stringUnit": {
             "state": "translated",
             "value": "파일 전체를 턴 시작 시점으로 되돌려요"
+          }
+        }
+      }
+    },
+    "Rule: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rule: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "규칙: %@"
+          }
+        }
+      }
+    },
+    "Rules": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rules"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "규칙"
+          }
+        }
+      }
+    },
+    "Select a rule first": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select a rule first"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "먼저 규칙을 고르세요"
+          }
+        }
+      }
+    },
+    "Send it when it starts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send it when it starts"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시작하면 바로 보내기"
+          }
+        }
+      }
+    },
+    "Sent once the chat opens": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent once the chat opens"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "채팅이 열리면 바로 보내요"
+          }
+        }
+      }
+    },
+    "Settings › Tasks › Rules, with a pattern made from this link": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings › Tasks › Rules, with a pattern made from this link"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정 › 업무 › 규칙 — 이 주소로 만든 형식이 들어가 있어요"
+          }
+        }
+      }
+    },
+    "Settings › Tasks: rules and the default settings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings › Tasks: rules and the default settings"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정 › 업무: 규칙과 기본 설정"
           }
         }
       }
@@ -6797,6 +7933,150 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 리뷰의 파일 목록을 보여 줘요"
+          }
+        }
+      }
+    },
+    "Start": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시작"
+          }
+        }
+      }
+    },
+    "Start in·rule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start in"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시작하는 곳"
+          }
+        }
+      }
+    },
+    "Starting…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시작하는 중…"
+          }
+        }
+      }
+    },
+    "Starts without the read — type the values yourself": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starts without the read — type the values yourself"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "읽지 않고 시작해요 — 값은 직접 넣어요"
+          }
+        }
+      }
+    },
+    "Stops after the step that runs now — a workbench already made stays": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stops after the step that runs now — a workbench already made stays"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 단계가 끝나면 멈춰요 — 이미 만든 워크벤치는 남아요"
+          }
+        }
+      }
+    },
+    "The branch the new one starts from, fetched first (develop); empty: the remote's default branch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The branch the new one starts from, fetched first (develop); empty: the remote's default branch"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 브랜치가 시작할 브랜치예요. 먼저 받아 와요 (develop). 비우면 원격 기본 브랜치"
+          }
+        }
+      }
+    },
+    "The first rule whose pattern matches a pasted task is used.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The first rule whose pattern matches a pasted task is used."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "붙여 넣은 업무에 처음 맞는 규칙을 써요."
+          }
+        }
+      }
+    },
+    "The project the branch or workbench is made from": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The project the branch or workbench is made from"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브랜치나 워크벤치를 만들 기준 프로젝트예요"
+          }
+        }
+      }
+    },
+    "The workbench was created": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbench was created"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "워크벤치는 만들어졌어요"
           }
         }
       }
@@ -6893,6 +8173,214 @@
           "stringUnit": {
             "state": "translated",
             "value": "push하는 중…"
+          }
+        }
+      }
+    },
+    "This task already has a workbench": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This task already has a workbench"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 업무의 워크벤치가 이미 있어요"
+          }
+        }
+      }
+    },
+    "Tick the workbenches to remove": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tick the workbenches to remove"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지울 워크벤치를 고르세요"
+          }
+        }
+      }
+    },
+    "Ticked, it is removed anyway: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ticked, it is removed anyway: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "고르면 그래도 지워요: %@"
+          }
+        }
+      }
+    },
+    "Told to Claude when it reads the task; without a read you type these when the task starts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Told to Claude when it reads the task; without a read you type these when the task starts"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude가 업무를 읽을 때 알려 줘요. 읽지 않으면 시작할 때 직접 넣어요"
+          }
+        }
+      }
+    },
+    "Try It": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try It"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시험해 보기"
+          }
+        }
+      }
+    },
+    "Untitled rule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untitled rule"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이름 없는 규칙"
+          }
+        }
+      }
+    },
+    "What the start sheet shows when this rule matches": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What the start sheet shows when this rule matches"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 규칙이 맞을 때 시작 창에 보이는 이름이에요"
+          }
+        }
+      }
+    },
+    "What the values mean": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What the values mean"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "값 설명"
+          }
+        }
+      }
+    },
+    "When no rule matches": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When no rule matches"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "규칙에 맞지 않을 때"
+          }
+        }
+      }
+    },
+    "Workbench": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workbench"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "워크벤치"
+          }
+        }
+      }
+    },
+    "Workbench location (Settings › Git & Workbenches)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workbench location (Settings › Git & Workbenches)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "워크벤치 위치 (설정 › Git 및 워크벤치)"
+          }
+        }
+      }
+    },
+    "Workbenches whose PR was merged, whose branch is in the base, or whose remote branch was deleted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workbenches whose PR was merged, whose branch is in the base, or whose remote branch was deleted"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR이 병합됐거나, 기준 브랜치에 합쳐졌거나, 원격 브랜치가 지워진 워크벤치를 찾아요"
+          }
+        }
+      }
+    },
+    "e.g. https://tasks.example.com/task/{projectId}/{taskId} — scheme and host in any case; a trailing /, ?query and #fragment are ignored": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "e.g. https://tasks.example.com/task/{projectId}/{taskId} — scheme and host in any case; a trailing /, ?query and #fragment are ignored"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예: https://tasks.example.com/task/{projectId}/{taskId} — scheme과 host는 대소문자를 가리지 않고, 끝의 /, ?query, #fragment는 무시해요"
           }
         }
       }
@@ -7597,6 +9085,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "브랜치 %@"
+          }
+        }
+      }
+    },
+    "git branch -d after each workbench is removed (-D for a ticked row with a warning)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "git branch -d after each workbench is removed (-D for a ticked row with a warning)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "워크벤치를 지운 뒤 git branch -d 해요 (경고가 있는데 고른 줄은 -D)"
           }
         }
       }
@@ -20259,6 +21763,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "업무 브랜치는 <접두어><ID>-<제목 단어>예요. 예: feature/ACME-123-fix-cart-total. {type}은 이슈 라벨에 따라 fix, docs, chore, feature 중 하나가 돼요."
+          }
+        }
+      }
+    },
+    "the task's project code": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the task's project code"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "업무의 프로젝트 코드"
           }
         }
       }
@@ -41531,6 +43051,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "축소"
+          }
+        }
+      }
+    },
+    "{repoParent}, {repo} and {branch} too; empty: where Settings › Git & Workbenches puts workbenches": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{repoParent}, {repo} and {branch} too; empty: where Settings › Git & Workbenches puts workbenches"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{repoParent}, {repo}, {branch}도 쓸 수 있어요. 비우면 설정 › Git 및 워크벤치의 위치"
+          }
+        }
+      }
+    },
+    "{summary} is what Claude read of the task; the rule's values, {id}, {title} and {url} work too": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{summary} is what Claude read of the task; the rule's values, {id}, {title} and {url} work too"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{summary}는 Claude가 읽은 업무 요약이에요. 규칙의 값과 {id}, {title}, {url}도 쓸 수 있어요"
           }
         }
       }

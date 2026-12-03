@@ -61,7 +61,12 @@ extension AppState {
         appendLog("[info] task from \(info.from): \(info.sent ? "sent in a fresh chat" : "waiting in the composer") (\(info.mode.rawValue))")
         guard !info.sent, !info.text.isEmpty else { return }
         // MARK: task-start — §63: a draft goes where the fresh chat takes text (the terminal's prompt in a terminal chat).
-        if info.draft { deliverFirstPrompt(info.text) } else { taskForComposer = TaskComposerText(text: info.text) }
+        // MARK: task-rules — §75.4.6: the draft of a task whose rule sends it (`TaskStartHandoff`) is sent here.
+        if info.draft {
+            deliverFirstPrompt(info.text, send: projectURL.map { TaskStartHandoff.shared.takeSendDraft(for: $0) } ?? false)
+        } else {
+            taskForComposer = TaskComposerText(text: info.text)
+        }
     }
 
     #if DEBUG

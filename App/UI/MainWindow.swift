@@ -862,7 +862,7 @@ struct MainWindow: View {
                 } primaryAction: {
                     if !isCurrent { openWorkbench(URL(fileURLWithPath: wb.path)) }
                 }
-                .help(wb.path)
+                .help(store.doneWorkbench(at: wb.path).map { "\(wb.path)\n\(DoneWorkbenchRules.reason($0))" } ?? wb.path)   // §75.5
                 .accessibilityIdentifier("Workbench \(wb.branch ?? wb.path)")
             }
             if store.workbenches.list.isEmpty {
@@ -879,6 +879,12 @@ struct MainWindow: View {
             Button("Prune") { Task { await store.pruneWorkbenches() } }
                 .disabled(store.projectInfo == nil)
                 .accessibilityIdentifier("Prune workbenches")
+            // MARK: task-rules — §75.5
+            Button("Find Finished Workbenches") { Task { await DoneWorkbenchesNotice.scan(store) } }
+                .disabled(store.projectInfo == nil || store.isShadowProject)
+                .help(store.projectInfo == nil ? EngineMessages.refusal(error: "no_project")
+                      : String(localized: "Workbenches whose PR was merged, whose branch is in the base, or whose remote branch was deleted"))
+                .accessibilityIdentifier("Find finished workbenches")
         }
     }
 
@@ -888,6 +894,7 @@ struct MainWindow: View {
         if wb.isMain { parts.append(String(localized: "primary")) }
         if isCurrent { parts.append("✓") }
         if wb.dirty == true { parts.append("●") }
+        if store.doneWorkbench(at: wb.path) != nil { parts.append(String(localized: "Done·finished")) }   // §75.5 "끝남"
         // Locked by an engine that is not one of this app's windows (the lock pid is the sidecar's, one per window).
         if wb.locked != nil, !isCurrent, WorkbenchRegistry.shared.entry(for: URL(fileURLWithPath: wb.path)) == nil {
             parts.append(String(localized: "in use"))
@@ -949,6 +956,7 @@ struct MainWindow: View {
                 }
             }
             gitSyncNoticeRow   // MARK: git-sync (§68)
+            DoneWorkbenchesNotice()   // MARK: task-rules (§75.5)
             if let model = store.model {
                 Text(model).font(.caption2).foregroundStyle(.secondary)
             }
