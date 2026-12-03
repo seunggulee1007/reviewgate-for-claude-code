@@ -5778,6 +5778,9 @@ export class ReviewEngine {
    * `workbench_remove`; §75.3 `deleteBranch`: then `git branch -d` (`-D` with `force`) of its branch — a refused delete
    * keeps the branch and does not fail the remove (`branchKept: <git's line>` in the reply).
    */
+  /** §75.3: branch → tip of the branches the last `workbench_done_scan` found with a merged PR. */
+  private readonly prMergedTips = new Map<string, string>();
+
   private async workbenchRemove(path: string, force: boolean, deleteBranch: boolean, id: string | undefined): Promise<WorkbenchRemoveResultEvent | undefined> {
     const cp = this.requireProject();
     const [common, worktrees] = await Promise.all([commonDir(cp.root), listWorktrees(cp.root)]);
@@ -5801,7 +5804,9 @@ export class ReviewEngine {
     }
     let branchKept: string | null = null;
     if (deleteBranch && wt.branch) {
-      const out = await cp.git(["branch", force ? "-D" : "-d", "--", wt.branch], { allowFailure: true }).catch((e: unknown) => ({ status: 1, stderr: errorMessage(e), text: "" }));
+      const prTip = this.prMergedTips.get(wt.branch);
+      const prMerged = prTip !== undefined && prTip === wt.head;
+      const out = await cp.git(["branch", force || prMerged ? "-D" : "-d", "--", wt.branch], { allowFailure: true }).catch((e: unknown) => ({ status: 1, stderr: errorMessage(e), text: "" }));
       if (out.status !== 0) {
         branchKept = gitErrorLine(out);
         this.log("info", `workbench_remove: kept branch ${wt.branch}: ${branchKept}`);
@@ -5845,6 +5850,14 @@ export class ReviewEngine {
         return lock !== null && isPidAlive(lock.pid);
       },
     });
+    // A squash-merged PR's branch is "not fully merged" to git: remember its tip so `workbench_remove {deleteBranch}` may
+    // delete exactly that commit with -D (a commit added after the scan keeps -d's check).
+    this.prMergedTips.clear();
+    for (const item of items) {
+      if (item.reason !== "pr_merged") continue;
+      const tip = await runGit(cp.root, ["rev-parse", "--verify", "--quiet", `refs/heads/${item.branch}`], { allowFailure: true, timeoutMs: 5000 }).catch(() => null);
+      if (tip && tip.status === 0) this.prMergedTips.set(item.branch, tip.text.trim());
+    }
     return { type: "workbench_done", items };
   }
 

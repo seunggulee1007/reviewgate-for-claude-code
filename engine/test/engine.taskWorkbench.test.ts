@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ResultEvent } from "../src/protocol.js";
@@ -211,6 +211,16 @@ fs.writeSync(1, head === "feature/squashed" ? JSON.stringify([{ number: 12 }]) :
       writeFileSync(join(bin, "fail"), "");
       const failed = await h.engine.request({ type: "workbench_done_scan", fetch: false });
       expect(failed.items.map((i) => [i.branch, i.reason])).toEqual([["feature/gone", "gone"], ["feature/squashed", "gone"]]);
+
+      // A scan that finds the merged PR lets the remove delete the squash-merged branch (-D for that very tip only);
+      // the gone one, unmerged to git, is kept.
+      rmSync(join(bin, "fail"));
+      await h.engine.request({ type: "workbench_done_scan", fetch: false });
+      expect(await resultOf(h, { type: "workbench_remove", id: "s1", path: squashed, deleteBranch: true })).toEqual({ type: "result", id: "s1", ok: true });
+      expect(sh(f.dir, "branch", "--list", "feature/squashed").trim()).toBe("");
+      const keptGone = await resultOf(h, { type: "workbench_remove", id: "s2", path: gone, deleteBranch: true });
+      expect((keptGone as { branchKept?: string }).branchKept).toMatch(/not fully merged/);
+      expect(sh(f.dir, "branch", "--list", "feature/gone").trim()).toContain("feature/gone");
     } finally {
       fake.restore();
     }
