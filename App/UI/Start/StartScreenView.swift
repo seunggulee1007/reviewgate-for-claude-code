@@ -2,7 +2,7 @@ import SwiftUI
 import ReviewGateCore
 
 // MARK: task-start — docs/PROTOCOL.md §63.4: the start screen over a project window's chat area — 1 바로 시작 (a new chat),
-// 2 업무로 시작 (the task sheet), 3 채팅 이어가기 (a recent chat) — with ↑ / ↓ / ↩, and Esc = 바로 시작, so it never blocks.
+// 2 업무로 시작 (§75.4's one-step `TaskRunSheet`), 3 채팅 이어가기 (a recent chat) — with ↑ / ↓ / ↩, and Esc = 바로 시작, so it never blocks.
 // Core `StartScreen` decides when it shows and what it lists.
 
 /// Decides once per project open whether the start screen shows, and shows it (with the task sheet) over the chat area.
@@ -131,16 +131,20 @@ struct StartScreenView: View {
         }
         .onKeyPress(.escape) { perform(.start); return .handled }
         .sheet(isPresented: $showTaskSheet, onDismiss: { focused = true; taskRef = "" }) {
-            TaskStartSheet(initialRef: taskRef) { outcome in
+            // §75.4: one step; a workbench opens in its own window as "새 워크벤치에서" did.
+            TaskRunSheet(initialRef: taskRef) { outcome in
                 switch outcome {
-                case .startedHere:
+                case .done:
                     finish()
-                case let .workbench(url):
+                case let .openWindow(url):
                     finish()
                     WorkbenchRegistry.shared.suppressStartScreen(for: url)
                     if !WorkbenchRegistry.shared.focusWindow(for: url) {
                         openWindow(id: "workbench", value: ProjectOpener.newWindowValue(url))
                     }
+                case let .switchTo(url):
+                    finish()
+                    ProjectOpener.open(url, store: store)
                 }
             }
         }

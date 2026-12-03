@@ -12850,3 +12850,15 @@ Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `fea
   (`AppState.open`). `deliverFirstPrompt(_:terminal:send:)`: a chat sends it once `canSend` (not starting); a terminal chat
   gets `submitIntoTerminal` (the paste, then Enter — `onTerminalSubmit`, once `terminalInputBlocker` says its prompt takes
   it); both retried every 0.3 s for 30 s, then the message box.
+- **The sheet** (App `UI/Start/TaskRunSheet.swift`) replaces `TaskStartSheet` and `TaskProjectSheet` (both gone; §63.5
+  and §69.4 name them as they were): the no-project card 2 and the start screen's card 2 open the same sheet; the start
+  screen still opens it for a task named before a clone (§74.4, `pendingTaskStart`). The rules are matched at once on a
+  paste (a jump of more than 3 characters), else 0.3 s after typing stops; `project_match` runs on the same text. "바꾸기…"
+  is a menu: the recent projects, "다른 폴더…", and "<owner/repo> 클론…" when no recent project has the task's
+  repository. The engine that runs it: this window's when the base project is its repository, the window that has it open,
+  else an `AppState` opened on the base project in the background just for the run (closed and shut down when the sheet
+  goes away). The end: a workbench — the window with no project switches to it (`suppressNextStartScreen`), a project
+  window opens it in a new window as before (`suppressStartScreen(for:)`); a branch — made in that engine's worktree, the
+  prompt delivered there (`startTaskChat`); from a background engine the project opens (here, or in a new window) on its
+  new branch and takes the prompt from `TaskStartHandoff`. "있던 브랜치를 열었어요" stays 1.2 s before the window opens.
+  Cancel before anything is made closes at once; during a create it stops after it ("워크벤치는 만들어졌어요" + 열기).

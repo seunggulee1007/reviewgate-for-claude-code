@@ -345,7 +345,7 @@ public enum TaskPrompt {
 public enum StartChoice: Int, CaseIterable, Sendable {
     /// 바로 시작: straight into a new chat (the empty chat the window has, else a fresh one).
     case start = 1
-    /// 업무로 시작: from a task (`TaskStartSheet`).
+    /// 업무로 시작: from a task (`TaskRunSheet`, §75.4).
     case task
     /// 대화로 열기: one of the recent chats.
     case chat

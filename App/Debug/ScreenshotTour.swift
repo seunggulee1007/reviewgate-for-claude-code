@@ -3439,8 +3439,8 @@ private final class Tour {
             store.debugRefuseRequests("unknown_command")
             try await sheet("new-old-engine", NewProjectSheet(initialPrompt: "Build a small todo app with a REST API and tests"), appearance: appearance)
             store.debugRefuseRequests(nil)
-            try await sheet("task", TaskProjectSheet(initialRef: "https://github.com/acme/widgets/issues/42"), appearance: appearance)
-            try await sheet("task-empty", TaskProjectSheet(), appearance: appearance)
+            try await sheet("task", TaskRunSheet(initialRef: "https://github.com/acme/widgets/issues/42") { _ in }, appearance: appearance)
+            try await sheet("task-empty", TaskRunSheet { _ in }, appearance: appearance)
             // §74: the clone sheet — the engine's real preview of a link under the fixture's parent; the progress and the
             // refusal fixed (no network: nothing is cloned); the widgets fixture's remote is the link's repository.
             try await sheet("clone", CloneProjectSheet(initialURL: "acme/billing-api"), appearance: appearance)
@@ -3449,7 +3449,7 @@ private final class Tour {
             try await sheet("clone-error", CloneProjectSheet(initialURL: "acme/billing-api",
                 shownError: EngineMessages.refusal(code: "clone_auth_failed", error: "clone_auth_failed")), appearance: appearance)
             try await sheet("clone-existing", CloneProjectSheet(initialURL: "https://github.com/acme/widgets.git"), appearance: appearance)
-            try await sheet("task-clone", TaskProjectSheet(initialRef: "https://github.com/acme/billing-api/issues/7"), appearance: appearance)
+            try await sheet("task-clone", TaskRunSheet(initialRef: "https://github.com/acme/billing-api/issues/7") { _ in }, appearance: appearance)
         }
         window.setFrame(NSRect(origin: origin, size: NSSize(width: 1000, height: 637)), display: true)
     }
@@ -3473,7 +3473,7 @@ private final class Tour {
             panel.orderOut(nil)
         }
         try await shot("screen", StartScreenView(), size: NSSize(width: 700, height: 560))
-        try await shot("task-sheet", TaskStartSheet { _ in }, size: NSSize(width: 560, height: 520))
+        try await shot("task-sheet", TaskRunSheet { _ in }, size: NSSize(width: 560, height: 520))
     }
 
     // MARK: Open Project (`SHOTS_LAYOUT=open`)

@@ -3,13 +3,14 @@ import AppKit
 import ReviewGateCore
 
 // MARK: §69 start without a folder — docs/PROTOCOL.md §69.4: the window with no project offers 1 New (a folder made from the
-// first prompt), 2 Start from a task (the base project picked first, then §63's task sheet), 3 Open a folder (as Open
+// first prompt), 2 Start from a task (§75.4: one step — `TaskRunSheet`; this window then shows the new work), 3 Open a folder (as Open
 // Project) and — §74.4 — 4 Clone from Git (a pasted repository link cloned with the user's own git sign-in, then opened).
 // 1 – 4 act at once, the arrows move the mark, ↩ takes it. The recent projects stay below (MainWindow).
 
 /// The four cards of the window with no project, with their sheets.
 struct NoProjectStartCards: View {
     @Environment(AppState.self) private var store
+    @Environment(WindowModel.self) private var model
     @State private var mark: NoProjectChoice = .new
     @State private var showNew = false
     @State private var showTask = false
@@ -24,8 +25,8 @@ struct NoProjectStartCards: View {
         HStack(alignment: .top, spacing: 12) {
             card(.new, symbol: "sparkles", title: "New Project", detail: "No folder yet — say what you want to make",
                  help: String(localized: "Makes a folder for it under \(AppSettings.newProjectParentForDisplay) as a git repository (1)"))
-            card(.task, symbol: "checklist", title: "Start from a task", detail: "Pick the project the task belongs to",
-                 help: String(localized: "A task link, key or number — then its project, its branch and first prompt (2)"))
+            card(.task, symbol: "checklist", title: "Start from a task", detail: "One step: the task's workbench, from the latest code",
+                 help: String(localized: "A task link, key or number — its rule makes the branch or workbench from the latest code (2)"))
             card(.open, symbol: "folder.badge.plus", title: "Open a folder…", detail: "A project you already have",
                  help: String(localized: "Choose a project folder (3)"))
                 .accessibilityIdentifier("Open Project…")
@@ -55,7 +56,17 @@ struct NoProjectStartCards: View {
         .onKeyPress(.downArrow) { mark = mark.moved(1); return .handled }
         .onKeyPress(.return) { perform(mark); return .handled }
         .sheet(isPresented: $showNew, onDismiss: { focused = true }) { NewProjectSheet() }
-        .sheet(isPresented: $showTask, onDismiss: { focused = true }) { TaskProjectSheet() }
+        .sheet(isPresented: $showTask, onDismiss: { focused = true }) {
+            // §75.4: the run ends with this window on the new work (no second task sheet).
+            TaskRunSheet { outcome in
+                switch outcome {
+                case .done: break
+                case let .switchTo(url), let .openWindow(url):
+                    model.suppressNextStartScreen = true
+                    ProjectOpener.open(url, store: store)
+                }
+            }
+        }
         .sheet(isPresented: $showClone, onDismiss: { focused = true }) { CloneProjectSheet() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("No project start")
@@ -236,170 +247,6 @@ struct NewProjectSheet: View {
             }
             dismiss()
         }
-    }
-}
-
-/// 2 Start from a task: the task first, then the project it belongs to (one click), then §63's task sheet in that project.
-struct TaskProjectSheet: View {
-    /// The task already typed when it opens (the screenshot tour's; empty: none).
-    var initialRef: String = ""
-
-    @Environment(AppState.self) private var store
-    @Environment(WindowModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    @State private var refText = ""
-    @State private var recent: [URL] = []
-    @State private var matches: ProjectMatchesReply = ProjectMatchesReply()
-    @State private var selected: URL?
-    @State private var matching = false
-    @State private var showClone = false
-    @FocusState private var refFocused: Bool
-
-    private var reference: TaskReference? { TaskReference.parse(refText) }
-
-    /// §74.4: the task's repository when no recent project has it — "Clone owner/repo" is offered right here.
-    private var repoToClone: String? {
-        guard reference != nil, !matching, let repo = matches.repo, matches.matches.isEmpty else { return nil }
-        return repo
-    }
-
-    private var blocker: String? {
-        if reference == nil { return String(localized: "Enter a task id or link") }
-        if selected == nil { return String(localized: "Choose the project the task belongs to") }
-        return nil
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Start from a task").font(.headline)
-                Text("First the project the task belongs to — then its branch and first prompt, as in a project window.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Text("Task id or link").font(.subheadline.weight(.semibold))
-            TextField("Task id or link", text: $refText, prompt: Text(verbatim: "ACME-123 · #42 · https://github.com/acme/widgets/issues/42"))
-                .textFieldStyle(.roundedBorder)
-                .focused($refFocused)
-                .accessibilityIdentifier("Task project reference")
-            Group {
-                if let reference {
-                    if matching {
-                        HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Looking for its project…") }
-                    } else if let repo = matches.repo {
-                        Text(matches.matches.isEmpty ? String(localized: "Task \(reference.id) — no recent project has \(repo) as a remote")
-                             : String(localized: "Task \(reference.id) — \(repo)"))
-                    } else {
-                        Text("Task \(reference.id)")
-                    }
-                } else if !refText.trimmingCharacters(in: .whitespaces).isEmpty {
-                    Text("No task id in this — use a key (ACME-123), a number or a link")
-                }
-            }
-            .font(.caption).foregroundStyle(.secondary)
-            if let repo = repoToClone {
-                // §74.4: the same clone as the fourth card's; once it opens, its start screen opens the task sheet with this task.
-                Button {
-                    showClone = true
-                } label: {
-                    Label(String(localized: "Clone \(repo)…"), systemImage: "arrow.down.circle")
-                }
-                .controlSize(.small)
-                .help(String(localized: "Clones \(repo) with your own git sign-in, then continues with this task"))
-                .accessibilityIdentifier("Task project clone")
-            }
-            Text("Project").font(.subheadline.weight(.semibold))
-            if recent.isEmpty {
-                Text("No recent projects — choose its folder.").font(.callout).foregroundStyle(.secondary)
-            } else {
-                List(recent, id: \.self, selection: $selected) { url in
-                    HStack(spacing: 8) {
-                        Image(systemName: "folder").foregroundStyle(.secondary)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(verbatim: url.lastPathComponent)
-                            Text(verbatim: url.path).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                        }
-                        Spacer()
-                        if matches.matches.contains(url.path), let repo = matches.repo {
-                            Text("Matches \(repo)").font(.caption).foregroundStyle(.green)
-                        }
-                    }
-                    .tag(url)
-                    .contentShape(Rectangle())
-                    .help(url.path)
-                }
-                .listStyle(.bordered)
-                .contextMenu(forSelectionType: URL.self, menu: { _ in EmptyView() }) { urls in
-                    // A double-click on a row opens it, as on Windows; a single click only selects.
-                    guard let url = urls.first else { return }
-                    selected = url
-                    start()
-                }
-                .frame(height: min(CGFloat(recent.count) * 40 + 8, 220))
-                .accessibilityIdentifier("Task project list")
-            }
-            HStack {
-                Button("Other Folder…") { chooseOther() }
-                    .help("Choose the project's folder")
-                    .accessibilityIdentifier("Task project other folder")
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .accessibilityIdentifier("Task project cancel")
-                Button("Open and Continue") { start() }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(blocker != nil)
-                    .help(blocker ?? String(localized: "Opens the project, then its task sheet with this task filled in"))
-                    .accessibilityIdentifier("Task project continue")
-            }
-        }
-        .padding(20)
-        .frame(width: 540)
-        .onAppear {
-            recent = RecentProjects.entries().filter(\.exists).map(\.url)
-            selected = recent.first
-            if refText.isEmpty, !initialRef.isEmpty { refText = initialRef }
-            refFocused = true
-        }
-        .task(id: refText) { await match() }
-        .sheet(isPresented: $showClone) {
-            CloneProjectSheet(initialURL: CloneProjectText.cloneURL(forTask: refText, repo: repoToClone ?? matches.repo ?? ""),
-                              taskRef: refText.trimmingCharacters(in: .whitespacesAndNewlines)) { dismiss() }
-        }
-    }
-
-    /// The recent projects whose remote is the task's repository; the engine's guess (else the most recent) is preselected.
-    private func match() async {
-        guard reference != nil else {
-            matches = ProjectMatchesReply()
-            return
-        }
-        try? await Task.sleep(for: .milliseconds(300))
-        guard !Task.isCancelled else { return }
-        matching = true
-        defer { matching = false }
-        let reply = await store.matchProjects(ref: refText.trimmingCharacters(in: .whitespacesAndNewlines), paths: recent.map(\.path))
-        guard !Task.isCancelled else { return }
-        matches = reply
-        if let pick = reply.preselect(in: recent.map(\.path)) { selected = URL(fileURLWithPath: pick) }
-    }
-
-    private func chooseOther() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.prompt = String(localized: "Choose")
-        panel.message = String(localized: "Choose the project the task belongs to")
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        if !recent.contains(url) { recent.insert(url, at: 0) }
-        selected = url
-    }
-
-    private func start() {
-        guard blocker == nil, let url = selected else { return }
-        model.pendingTaskStart = PendingTaskStart(root: AppSettings.projectKey(url), ref: refText.trimmingCharacters(in: .whitespacesAndNewlines))
-        dismiss()
-        ProjectOpener.open(url, store: store)
     }
 }
 
