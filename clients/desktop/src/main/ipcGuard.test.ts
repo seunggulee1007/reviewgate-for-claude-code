@@ -122,6 +122,13 @@ describe("isSafeExternalURL / validateCommand", () => {
     expect(validateCommand({ type: "task_fetch", ref: "https://github.com/acme/widgets/issues/42" }).ok).toBe(true);
   });
 
+  it("allows task_read and workbench_done_scan (§75: a rule's task read by Claude, finished workbenches)", () => {
+    expect(validateCommand({ type: "task_read", ref: "https://tasks.example.com/task/1/2", server: "tracker", fields: [{ name: "project", hint: "the project code" }] }).ok).toBe(true);
+    expect(validateCommand({ type: "workbench_done_scan", fetch: true }).ok).toBe(true);
+    expect(validateCommand({ type: "workbench_remove", path: "/work/acme-wt/a", deleteBranch: true }).ok).toBe(true);
+    expect(validateCommand({ type: "create_branch", name: "feature/a", from: "origin/develop", fetch: true }).ok).toBe(true);
+  });
+
   it("allows the composer commands (§23–27)", () => {
     for (const type of ["list_files", "attachment_get", "set_model", "rewind", "compact", "interrupt"]) {
       expect(validateCommand({ type }).ok).toBe(true);
