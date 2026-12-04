@@ -189,4 +189,6 @@ public enum TurnEndText {
 public extension AppSettings.Key {
     /// The Changes list's order (Bool, default true = riskiest first): ⌘] / ⌘[ and the move after a verdict follow it.
     static let changedFilesRiskOrder = "changedFilesRiskOrder"
+    /// §76: the Changes list puts the code other files use before them (Bool, default false); wins over the risk order.
+    static let changedFilesUsesOrder = "changedFilesUsesOrder"
 }

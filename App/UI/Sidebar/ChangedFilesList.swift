@@ -10,6 +10,8 @@ struct ChangedFilesList: View {
     /// Riskiest files first (sensitive, deleted, large, via Bash, config, tests); off = git order. ⌘] / ⌘[ and the move
     /// after a verdict read the same key (wave2 mac-flow, comp-10).
     @AppStorage(AppSettings.Key.changedFilesRiskOrder) private var riskOrder = true
+    /// §76: the code other files use before them ("쓰이는 코드 먼저"); wins over `riskOrder` (Core reads the same key).
+    @AppStorage(AppSettings.Key.changedFilesUsesOrder) private var usesOrder = false
     // MARK: wave4b w4b-bigturn — §39.1: the folders of a bulk list the user opened (folded by default) are
     // `model.changesExpandedFolders`, and agents-13's author filter `model.changesAuthorFilter` (kept across the tabs).
     // MARK: wave4b w4b-agents
@@ -21,6 +23,15 @@ struct ChangedFilesList: View {
     // MARK: accept-continue-ui
     /// §58.1: the folded "Accepted · not committed" group is open.
     @State private var acceptedExpanded = false
+
+    /// §76: the list's three orders over the two stored keys (risk first · git order · used code first).
+    private var orderChoice: Binding<Int> {
+        Binding(get: { usesOrder ? 2 : riskOrder ? 0 : 1 },
+                set: { choice in
+                    usesOrder = choice == 2
+                    if choice != 2 { riskOrder = choice == 0 }
+                })
+    }
 
     var body: some View {
         @Bindable var model = model
@@ -88,7 +99,7 @@ struct ChangedFilesList: View {
                 // wave4b w4b-bigturn: a bulk list by folder (§39.1) — folded from the files the author filter keeps, so a
                 // folder's "<folder>/ N" counts what it opens to and a folder with none of them is not listed.
                 // MARK: wave4b w4b-files — §40.2: + the "묶기" sections inside each group (`groupByTick`: a new choice redraws).
-                let _ = groupByTick
+                let _ = (groupByTick, usesOrder)
                 // MARK: accept-continue-ui (§58.1): accepted files (not committed yet) fold into one group at the bottom.
                 let split = AcceptedGroup.split(store.groupedListSections(riskOrder: riskOrder, keep: shownAuthor == nil ? nil : keep))
                 let sections = split.open
@@ -269,14 +280,15 @@ struct ChangedFilesList: View {
                 .accessibilityIdentifier("Finish review")
             Divider()
             Menu("Order", systemImage: "arrow.up.arrow.down") {
-                Picker("Order", selection: $riskOrder) {
-                    Text("Risk first").tag(true)
-                    Text("Git order").tag(false)
+                Picker("Order", selection: orderChoice) {
+                    Text("Risk first").tag(0)
+                    Text("Git order").tag(1)
+                    Text("Used code first").tag(2)
                 }
                 .pickerStyle(.inline)
                 .labelsHidden()
             }
-            .help("Order: riskiest files first, or the order git lists them")
+            .help("Order: riskiest files first, the order git lists them, or the code other files use before them")
             .accessibilityIdentifier("Changed files order")
             // MARK: wave4b w4b-files — §40.2 (comp-14): "묶기", kept per project; a bulk change folds by folder itself.
             Menu("Group the list", systemImage: "rectangle.3.group") {

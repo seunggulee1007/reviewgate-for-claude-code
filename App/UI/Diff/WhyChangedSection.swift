@@ -258,3 +258,68 @@ private struct CauseRow: View {
         .accessibilityIdentifier("Why changed row")
     }
 }
+
+// MARK: - §76 Code this change uses
+
+/// Diff header: the review files whose changed code this file's added lines use ("쓰는 코드"), and the ones that use this
+/// file's ("쓰는 곳") — a click opens that file, so a call can be read next to what it calls without hunting in the list.
+struct FileUsesBar: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(AppState.self) private var store
+    let file: ChangedFile
+
+    static func isShown(for file: ChangedFile, store: AppState) -> Bool {
+        !file.uses.isEmpty || !FileUses.users(of: file.path, in: store.changedFiles).isEmpty
+    }
+
+    var body: some View {
+        let users = FileUses.users(of: file.path, in: store.changedFiles)
+        VStack(alignment: .leading, spacing: 4) {
+            if !file.uses.isEmpty {
+                row(icon: "arrow.turn.down.right", label: String(localized: "Uses changed code in"),
+                    help: String(localized: "This file's new lines call code another file of this review added or changed — read it first"),
+                    items: file.uses.map { ($0.path, $0.names) })
+            }
+            if !users.isEmpty {
+                row(icon: "arrow.turn.up.left", label: String(localized: "Used by"),
+                    help: String(localized: "Files of this review whose new lines call this file's changed code"),
+                    items: users.map { user in (user.path, user.uses.first { $0.path == file.path }?.names ?? []) })
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.accentColor.wash(colorScheme, light: 0.03, dark: 0.06))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("File uses")
+    }
+
+    private func row(icon: String, label: String, help: String, items: [(String, [String])]) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Label(label, systemImage: icon)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .help(help)
+                .fixedSize()
+            FlowLayout(spacing: 4) {
+                ForEach(items, id: \.0) { path, names in
+                    Button {
+                        store.selectFile(path: path)
+                    } label: {
+                        Text(verbatim: Self.chip(path, names))
+                            .font(.caption)
+                            .lineLimit(1)
+                    }
+                    .buttonStyle(.link)
+                    .help(String(localized: "Open \(path)") + (names.isEmpty ? "" : " — " + names.joined(separator: ", ")))
+                    .accessibilityLabel(Self.chip(path, names))
+                }
+            }
+        }
+    }
+
+    /// "OrderService.java · findPending, findAll".
+    static func chip(_ path: String, _ names: [String]) -> String {
+        let name = path.split(separator: "/").last.map(String.init) ?? path
+        return names.isEmpty ? name : "\(name) · \(names.joined(separator: ", "))"
+    }
+}

@@ -1931,6 +1931,8 @@ public struct ChangedFile: Codable, Identifiable, Sendable, Hashable {
     public var newMode: String?
     /// A rename's similarity in percent (100: moved without a content change).
     public var similarity: Int?
+    /// §76: the review files whose changed code this file's added lines use (empty on older engines).
+    public var uses: [FileUse] = []
     // MARK: wave4c w4c-trust — §41.2 (nil: accepted by the user, pending, or an older engine)
     /// The rule that accepted the file (`whitespace` / `lockfile` / `tests`; a newer engine's name kept as is).
     public var autoAccepted: String?
@@ -2012,6 +2014,7 @@ public struct ChangedFile: Codable, Identifiable, Sendable, Hashable {
         oldMode = list.oldMode
         newMode = list.newMode
         similarity = list.similarity
+        uses = list.uses   // §76
         autoAccepted = TrustWire.autoAccepted(from: decoder)   // MARK: wave4c w4c-trust (§41.2)
         committedIn = GitWire.committedIn(from: decoder)   // MARK: r1-git (§46)
         rejectScheduled = ReviewFlowWire.rejectScheduled(from: decoder)   // MARK: r2-review-flow (M32, §34.2)

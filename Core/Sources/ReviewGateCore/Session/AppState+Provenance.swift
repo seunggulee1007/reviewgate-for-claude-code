@@ -15,7 +15,7 @@ extension AppState {
 
     /// The review list in its groups: the mods files, Claude's changes, the changes from outside the app.
     public func changedFileSections(riskOrder: Bool) -> [ChangedFileSection] {
-        ChangedFileSection.build(changedFiles, riskOrder: riskOrder)
+        ChangedFileSection.build(changedFiles, riskOrder: riskOrder, usesFirst: fileListUsesOrder)
     }
 
     /// What "Reject all" reverts and what it leaves (the confirmation's numbers).

@@ -206,7 +206,10 @@ extension AppState {
     /// The Changes list's order setting (`@AppStorage` of the same key in the list).
     var fileListRiskOrder: Bool { settingsDefaults.object(forKey: AppSettings.Key.changedFilesRiskOrder) as? Bool ?? true }
 
-    /// The files in the order the Changes list shows them: its groups, risk first unless set to git order.
+    /// §76: "쓰이는 코드 먼저" — wins over the risk order (`@AppStorage` of the same key in the list).
+    var fileListUsesOrder: Bool { settingsDefaults.bool(forKey: AppSettings.Key.changedFilesUsesOrder) }
+
+    /// The files in the order the Changes list shows them: its groups, risk first unless set to git order or used code first.
     public var displayOrderedFiles: [ChangedFile] { navigationSections(riskOrder: fileListRiskOrder).flatMap(\.files) }   // wave4b w4b-files: + "묶기"
 
     /// The pending file after `path` on screen, wrapping to the first one above it; nil when no other file is pending.

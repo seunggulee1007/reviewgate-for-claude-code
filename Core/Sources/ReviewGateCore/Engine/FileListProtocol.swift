@@ -12,9 +12,10 @@ enum FileListWire {
         var oldMode: String?
         var newMode: String?
         var similarity: Int?
+        var uses: [FileUse] = []   // §76
     }
 
-    private enum Keys: String, CodingKey { case risks, riskScore, oldMode, newMode, similarity }
+    private enum Keys: String, CodingKey { case risks, riskScore, oldMode, newMode, similarity, uses }
 
     static func changedFile(from decoder: Decoder) -> ChangedFileFields {
         guard let c = try? decoder.container(keyedBy: Keys.self) else { return ChangedFileFields() }
@@ -23,7 +24,52 @@ enum FileListWire {
             riskScore: (try? c.decodeIfPresent(Int.self, forKey: .riskScore)) ?? nil,
             oldMode: (try? c.decodeIfPresent(String.self, forKey: .oldMode)) ?? nil,
             newMode: (try? c.decodeIfPresent(String.self, forKey: .newMode)) ?? nil,
-            similarity: (try? c.decodeIfPresent(Int.self, forKey: .similarity)) ?? nil)
+            similarity: (try? c.decodeIfPresent(Int.self, forKey: .similarity)) ?? nil,
+            uses: ((try? c.decodeIfPresent([LenientFileUse].self, forKey: .uses)) ?? nil)?.compactMap(\.use) ?? [])
+    }
+
+    /// One `uses` entry; a malformed one is dropped, not the list.
+    private struct LenientFileUse: Decodable {
+        var use: FileUse?
+        init(from decoder: Decoder) throws {
+            use = try? FileUse(from: decoder)
+        }
+    }
+}
+
+// MARK: - §76 Used code first
+
+/// §76: another review file whose added or changed declarations `names` this file's added lines use.
+public struct FileUse: Sendable, Hashable, Codable {
+    public var path: String
+    public var names: [String]
+
+    public init(path: String, names: [String]) {
+        self.path = path
+        self.names = names
+    }
+}
+
+/// §76 "쓰이는 코드 먼저": each file after the review files it uses, in the incoming order otherwise — a file's uses are
+/// placed right before it (depth first, cycles broken where they close), so the code a change calls is read before the
+/// change. The same rule as Electron's `usesFirst`.
+public enum FileUses {
+    public static func ordered(_ files: [ChangedFile]) -> [ChangedFile] {
+        let byPath = Dictionary(files.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        var seen = Set<String>()
+        var out: [ChangedFile] = []
+        func visit(_ file: ChangedFile) {
+            guard seen.insert(file.path).inserted else { return }
+            for use in file.uses { if let used = byPath[use.path] { visit(used) } }
+            out.append(file)
+        }
+        files.forEach(visit)
+        return out
+    }
+
+    /// The review files whose added lines use `path`'s changed code, in `files`' order.
+    public static func users(of path: String, in files: [ChangedFile]) -> [ChangedFile] {
+        files.filter { $0.uses.contains { $0.path == path } }
     }
 }
 

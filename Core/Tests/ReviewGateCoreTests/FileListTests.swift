@@ -30,6 +30,34 @@ import Testing
         #expect(summary.risks == [.schema])
     }
 
+    // MARK: §76 used code first
+
+    @Test func readsUsesLenientlyAndPutsTheUsedCodeFirst() throws {
+        let f = try decode(ChangedFile.self, #"{"path":"web/page.ts","status":"M","uses":[{"path":"web/api.ts","names":["loadPending"]},{"path":3},"x"]}"#)
+        #expect(f.uses == [FileUse(path: "web/api.ts", names: ["loadPending"])])
+        #expect(try decode(ChangedFile.self, #"{"path":"a.ts","status":"M","uses":"oops"}"#).uses.isEmpty)
+
+        // git order: controller, repository, service, unrelated. The controller calls the service, which calls the repository.
+        var controller = file("OrderController.java")
+        controller.uses = [FileUse(path: "OrderService.java", names: ["findPending"])]
+        let repository = file("OrderRepository.java")
+        var service = file("OrderService.java")
+        service.uses = [FileUse(path: "OrderRepository.java", names: ["findByUser"]), FileUse(path: "gone.java", names: ["x"])]
+        let other = file("Other.java")
+        #expect(FileUses.ordered([controller, repository, service, other]).map(\.path)
+                == ["OrderRepository.java", "OrderService.java", "OrderController.java", "Other.java"])
+        #expect(FileUses.users(of: "OrderService.java", in: [controller, repository, service]).map(\.path) == ["OrderController.java"])
+        // A cycle is broken where it closes; every file is listed once.
+        var a = file("A.ts")
+        a.uses = [FileUse(path: "B.ts", names: ["b"])]
+        var b = file("B.ts")
+        b.uses = [FileUse(path: "A.ts", names: ["a"])]
+        #expect(FileUses.ordered([a, b]).map(\.path) == ["B.ts", "A.ts"])
+        // The list's sections: used code first wins over the risk order.
+        let sections = ChangedFileSection.build([controller, repository, service], riskOrder: true, usesFirst: true)
+        #expect(sections.flatMap(\.files).map(\.path) == ["OrderRepository.java", "OrderService.java", "OrderController.java"])
+    }
+
     @Test func showsTheEngineKindsAndDropsUnknownOnes() {
         #expect(FileRisk.risks(for: file("src/main/resources/mapper/FooMapper.xml", risks: ["sql"], score: 25)) == [.sql])
         #expect(FileRisk.risks(for: file(".github/workflows/ci.yml", risks: ["sensitive", "ci", "future-kind"])) == [.sensitive, .ci])

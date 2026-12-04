@@ -108,6 +108,10 @@ struct DiffView: View {
                     WhyChangedSection(file: file)
                     Divider()
                 }
+                if FileUsesBar.isShown(for: file, store: store) {   // §76
+                    FileUsesBar(file: file)
+                    Divider()
+                }
                 if truncated, !showFullFile {
                     truncatedBanner(file)
                     Divider()

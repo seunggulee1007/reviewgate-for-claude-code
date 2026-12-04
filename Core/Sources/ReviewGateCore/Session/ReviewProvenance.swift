@@ -84,9 +84,10 @@ public struct ChangedFileSection: Identifiable, Equatable, Sendable {
     }
 
     /// Mods first, then Claude's changes, then the external ones; empty groups are left out. `riskOrder` sorts each
-    /// group riskiest first (`FileRisk.ordered`), else the files keep git's order.
-    public static func build(_ files: [ChangedFile], riskOrder: Bool) -> [ChangedFileSection] {
-        let ordered = riskOrder ? FileRisk.ordered(files) : files
+    /// group riskiest first (`FileRisk.ordered`), else the files keep git's order; `usesFirst` (§76) puts each file after
+    /// the files it uses, git's order otherwise.
+    public static func build(_ files: [ChangedFile], riskOrder: Bool, usesFirst: Bool = false) -> [ChangedFileSection] {
+        let ordered = usesFirst ? FileUses.ordered(files) : riskOrder ? FileRisk.ordered(files) : files
         let groups: [(Kind, [ChangedFile])] = [
             (.mods, ordered.filter(\.isMods)),
             (.claude, ordered.filter { !$0.isMods && !$0.isExternal }),
