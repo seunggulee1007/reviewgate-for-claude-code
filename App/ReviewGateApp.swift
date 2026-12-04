@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AttentionCenter.shared.start()
         ChatMoveActions.installRoute()   // wave4b w4b-follow (§39.4)
         AppUpdateController.shared.start()   // MARK: app-update (§48): at launch, then every 6 hours
+        MenuTracking.install()   // §45.2: an open menu's items are never replaced (AppKit quits the app)
     }
 
     // MARK: wave3 mac-session
@@ -300,7 +301,6 @@ struct ReviewGateApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @FocusedValue(\.workbenchWindow) private var focusedWindow
     @Environment(\.openWindow) private var openWindow
-    @State private var recentProjects: [URL] = AppSettings.recentProjects()
     @State private var registry = WorkbenchRegistry.shared
 
     init() {
@@ -319,7 +319,7 @@ struct ReviewGateApp: App {
         .restorationBehavior(.disabled)
         .commands {
             // MARK: polish p-lifecycle (P1-chrome-06 / P1-chrome-07 / PX-16): File — a Commands of its own (§45.2).
-            FileCommands(focused: focusedWindow, openWindow: openWindow, recentProjects: $recentProjects)
+            FileCommands(focused: focusedWindow, openWindow: openWindow)
             // MARK: wave7 w7-state — §45.2: the menus read the window's `menuState` alone (one Equatable value, written only
             // when what they show changed), each menu a `Commands` of its own: a snapshot that leaves them alone re-evaluates
             // none of them, and AppKit does not walk the menu bar's shortcuts again.
@@ -377,7 +377,7 @@ struct ReviewGateApp: App {
 struct FileCommands: Commands {
     let focused: WorkbenchWindowEntry?
     let openWindow: OpenWindowAction
-    @Binding var recentProjects: [URL]
+    private var recentProjects: [URL] { RecentMenuItems.shared.urls }
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -401,8 +401,8 @@ struct FileCommands: Commands {
             Button("Open in New Window…") { ProjectOpener.chooseForNewWindow(openWindow: openWindow) }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
                 .accessibilityIdentifier("Open in New Window")
+            // §45.2: the list is read before the menu opens (`RecentMenuItems`) — never written while it is open.
             Menu("Open Recent") { recentItems }
-                .onAppear { recentProjects = RecentProjects.entries().map(\.url) }   // MARK: wave4 w4-install: no scratch / test folders
             Divider()
             Button("Close Project") { if let focused { ProjectOpener.requestClose(store: focused.store) } }
                 .disabled(focused?.store.menuState.hasProject != true)
@@ -431,7 +431,7 @@ struct FileCommands: Commands {
                     }
                     .help(url.path)
                 } else {
-                    MissingRecentMenu(url: url) { recentProjects = RecentProjects.entries().map(\.url) }
+                    MissingRecentMenu(url: url) { RecentMenuItems.shared.refresh() }
                 }
             }
             Divider()
@@ -449,7 +449,7 @@ struct FileCommands: Commands {
             Button("Clear Menu") {
                 AppSettings.clearRecentProjects()
                 NSDocumentController.shared.clearRecentDocuments(nil)
-                recentProjects = []
+                RecentMenuItems.shared.refresh()
             }
             .accessibilityIdentifier("Clear recent projects")
         }
@@ -613,5 +613,66 @@ private struct WorkbenchWindow: View {
     private static func isDirectory(_ path: String) -> Bool {
         var isDir: ObjCBool = false
         return FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue
+    }
+}
+
+// MARK: §45.2 — AppKit (macOS 26) throws, and the app quits, when SwiftUI replaces the items of a menu that is open on
+// screen (`NSMenu setItemArray:` → `NSContextMenuImpl preferredViewHeightForMenuItemAtIndex:`), as a finished workbench
+// cleaned up behind an open Workbenches menu did. While a menu is open the menus' slice is held (Core `OpenMenus`) and the
+// recent projects stay as they were; both are written when the menu closes.
+
+/// Reports `NSMenu` tracking to Core `OpenMenus`.
+@MainActor
+enum MenuTracking {
+    /// Bumped by every menu that opens: a close is applied only if no menu opened after it.
+    private static var generation = 0
+
+    static func install() {
+        let center = NotificationCenter.default
+        center.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                generation += 1
+                OpenMenus.began()
+            }
+        }
+        center.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                let closed = generation
+                // After the menu has left the screen.
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard closed == generation else { return }
+                        OpenMenus.ended()
+                        RecentMenuItems.shared.refresh()
+                    }
+                }
+            }
+        }
+        // A project opened (or the list cleared) with no menu open: the File menu has it the next time it opens.
+        center.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                if !OpenMenus.isOpen { RecentMenuItems.shared.refresh() }
+            }
+        }
+    }
+}
+
+/// File › Open Recent's folders (no scratch / test folders — wave4 w4-install), written only while no menu is open.
+@MainActor
+@Observable
+final class RecentMenuItems {
+    static let shared = RecentMenuItems()
+
+    private(set) var urls: [URL] = RecentProjects.entries().map(\.url)
+    /// The stored paths `urls` was built from: a defaults change that left them alone costs no file system look.
+    @ObservationIgnored private var stored = AppSettings.recentProjects()
+
+    func refresh() {
+        guard !OpenMenus.isOpen else { return }
+        let now = AppSettings.recentProjects()
+        guard now != stored else { return }
+        stored = now
+        let next = RecentProjects.entries().map(\.url)
+        if next != urls { urls = next }
     }
 }

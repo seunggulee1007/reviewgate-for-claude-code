@@ -140,3 +140,35 @@ public struct MenuState: Equatable, Sendable {
         }
     }
 }
+
+// MARK: §45.2: AppKit (macOS 26) throws, and the app quits, when SwiftUI replaces the items of a menu that is open on screen
+// (`NSMenu setItemArray:` → `NSContextMenuImpl preferredViewHeightForMenuItemAtIndex:`). While a menu is open the menus'
+// slice is held — the menu shows what it showed when it opened — and written when the menu closes.
+
+/// Whether a menu is open (the app reports `NSMenu` tracking), and the stores whose slice waits for it to close.
+@MainActor
+public enum OpenMenus {
+    public private(set) static var isOpen = false
+    private static var waiting: [WeakStore] = []
+
+    private struct WeakStore {
+        weak var store: AppState?
+    }
+
+    /// A menu opened (the menu bar's or a context menu).
+    public static func began() {
+        isOpen = true
+    }
+
+    /// Every menu closed: the held slices are written.
+    public static func ended() {
+        isOpen = false
+        let stores = waiting.compactMap(\.store)
+        waiting = []
+        for store in stores { store.releaseMenuState() }
+    }
+
+    static func hold(_ store: AppState) {
+        if !waiting.contains(where: { $0.store === store }) { waiting.append(WeakStore(store: store)) }
+    }
+}

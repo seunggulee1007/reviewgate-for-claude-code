@@ -6931,6 +6931,13 @@ again; and the menus, rebuilt for AppKit on each.
   the View, Edit (find), Review, Workbenches and Chat menus are `Commands` of their own that read the key window's
   `menuState` alone — enabled flags, the worktrees, the first nine chat tabs — and act on the store when chosen. The store
   recomputes it whenever what it reads changes (never the HUD) and writes it only when it differs.
+  - **An open menu keeps its items** (Core `OpenMenus`; Mac `ReviewGateApp.swift` `MenuTracking`, `RecentMenuItems`):
+    on macOS 26 AppKit throws, and the app quits, when SwiftUI replaces the items of a menu that is open on screen
+    (`NSMenu setItemArray:` → `NSContextMenuImpl preferredViewHeightForMenuItemAtIndex:`) — as the finished-workbench
+    clean-up (§75.5) did behind an open Workbenches menu. While any menu is open (`NSMenu` begin / end tracking) the store
+    holds the new `menuState` and writes it once the menu has closed; File › Open Recent's list is read before the menu
+    opens and refreshed when the stored list changes with no menu open, or when a menu closes — never from the menu's own
+    `onAppear`. `StateSlicesTests.anOpenMenuKeepsItsSliceUntilItCloses`.
 - **The review diff keeps up** (Mac `Diff/DiffView.swift`, `Diff/DiffPlanRows.swift`): exactly one List row per plan
   item — a line row stacks its line, its notes, its AI pre-review findings and the open note composer (with the notes'
   former row insets as padding), so the List counts its rows from the items and builds only those on screen. The notes and

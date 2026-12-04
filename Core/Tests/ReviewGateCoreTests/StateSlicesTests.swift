@@ -201,6 +201,24 @@ import Testing
         #expect(!store.menuState.canRejectSelected)
     }
 
+    /// AppKit quits the app when an open menu's items are replaced: an open menu keeps its slice until it closes.
+    @Test func anOpenMenuKeepsItsSliceUntilItCloses() async {
+        let store = makeStore()
+        store.handle(.state(snapshot(seq: 1)))
+        await settle { store.menuState.workbenches.count == 2 }
+        let shown = store.menuState
+        OpenMenus.began()
+        defer { if OpenMenus.isOpen { OpenMenus.ended() } }
+        // A finished workbench is cleaned up while the Workbenches menu is open.
+        var cleaned = snapshot(seq: 2)
+        cleaned.workbenches?.list.removeLast()
+        store.handle(.state(cleaned))
+        await letRecomputesRun()
+        #expect(store.menuState == shown)
+        OpenMenus.ended()
+        #expect(store.menuState.workbenches.map(\.path) == ["/repo"])
+    }
+
     @Test func acceptAndRejectSelectedWaitWhileAnotherFileCoversTheDiff() async {
         let store = makeStore()
         store.replySink = { command in

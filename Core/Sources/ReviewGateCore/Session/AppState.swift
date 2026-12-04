@@ -172,6 +172,8 @@ public final class AppState {
     public private(set) var navLspStarting = false
     /// What the Review / Workbenches / Chat menus show (`MenuState`), written only when it differs.
     public private(set) var menuState = MenuState()
+    /// §45.2: the slice computed while a menu was open (`OpenMenus`), written when it closes.
+    @ObservationIgnored private var heldMenuState: MenuState?
     public internal(set) var transcript: [ChatItem] = [] {
         // MARK: wave7 w7-chat — §45.1: never reads `oldValue` (that copied the whole array on every change); the shape
         // the row tree depends on is kept apart.
@@ -2615,7 +2617,21 @@ public final class AppState {
         let next = withObservationTracking { MenuState(self) } onChange: { [weak self] in
             Task { @MainActor [weak self] in self?.trackMenuState() }
         }
+        // An open menu keeps what it shows: AppKit quits the app when an open menu's items are replaced (`OpenMenus`).
+        if OpenMenus.isOpen {
+            heldMenuState = next
+            OpenMenus.hold(self)
+            return
+        }
+        heldMenuState = nil
         if next != menuState { menuState = next }
+    }
+
+    /// The menus closed: the slice held while one was open is written.
+    func releaseMenuState() {
+        guard let held = heldMenuState else { return }
+        heldMenuState = nil
+        if held != menuState { menuState = held }
     }
 
     private func apply(_ snapshot: ReviewState) {
