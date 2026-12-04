@@ -13088,3 +13088,42 @@ Another app (a task dashboard, a tracker's page) hands a task to the app with on
   sheet, `WindowModel.taskLink`).
 - **Windows**: not supported — the Electron client registers no `reviewgate://` scheme (its second instance takes folders
   only).
+
+## 76. Used code first
+
+A change reads top to bottom only when the code it calls was read first. In git's order a controller that calls a service
+method added in the same review comes before the service, so the reviewer reads the call, jumps to the service, and comes
+back. The engine now says which review files use code another review file added or changed, the list can put that code
+first, and the diff says where it is. Additive on the wire: one optional field — no command, event or setting.
+
+```ts
+// state: changedFiles[].uses?: FileUse[]     (≤ 8, list order; absent: none, an older engine, or a bulk list)
+type FileUse = { path: string; names: string[] };   // another review file; ≤ 3 of its changed names this file's new lines use
+```
+
+- **Engine (`engine/src/review/fileUses.ts`, run with §34.7's `annotateDetail` on every rebuilt list).** Candidates: the
+  review's text files in a §62 symbol language (`.tld` aside), not deleted, not generated, with added lines; none when
+  fewer than 2 or more than 150. One `git cat-file --batch` reads them at B (a file over 256 KB is skipped), one
+  `git diff-tree -U0` gives a modified file's added lines (an added file: every line). A name is **changed** in a file
+  when `extractSymbols` declares it there and a function / method / constructor's body holds an added line (its end:
+  `endLine`, else the line before the next declaration at its depth, else its container's end), or a type / top-level
+  constant or variable's declaration line was added. Fields and properties never count; names under 3 characters, a
+  short list of common ones (`get`, `run`, `build`, `update`, `name`, …) and a name changed in more than 3 files are
+  dropped. A file **uses** another when an identifier on its added lines, strings and comments masked (`maskLines`), is a
+  name changed there. Never throws: a failing git call leaves the list without `uses`. Heuristic, display only.
+- **Order (client rule, Core `FileUses.ordered`, Electron `usesFirst`).** "쓰이는 코드 먼저": each file after the files it
+  uses, depth first in the incoming (git) order — a file's uses go right before it, a cycle is broken where it closes,
+  every file once, a `uses` path outside the list ignored. Applied inside each group (설정·hook / Claude / 앱 밖) and before
+  "묶기" (§40.2), and followed by ⌘] / ⌘[ and the move after a verdict. It wins over "risk first".
+  - Mac: the list's 정렬 menu gains **쓰이는 코드 먼저** next to 위험 우선 / git 순서 (UserDefaults `changedFilesUsesOrder`, Bool,
+    default false; `changedFilesRiskOrder` kept for the other two).
+  - Windows: the sort toggle cycles 위험 순 → git 순서 → 쓰이는 코드 먼저 (localStorage `rg.changes.usesFirst`).
+- **Diff header (Mac `FileUsesBar`, Electron `FileUsesRow`, under "why it changed").** "↳ 쓰는 코드" with a chip per used
+  file ("OrderService.java · findPending") and "↰ 쓰는 곳" with the review files that use this one; a click opens that
+  file's diff, the tooltip names the full path and the names. Hidden when neither.
+- **Not in this pass.** Jumping to the used declaration's line (⌘-click / Go to Definition, §62, already does that from
+  the name), hunks reordered inside a file, a language server's references (§73) instead of names, MyBatis XML ids.
+- Security: display only — nothing is accepted, skipped or reverted by it; the gate, the git guard and the budget are
+  unchanged.
+- Tests: `engine/test/review.fileUses.test.ts`, Core `FileListTests.readsUsesLenientlyAndPutsTheUsedCodeFirst`, Electron
+  `riskEngine.test.ts` ("used code first (§76)") — the same vectors.

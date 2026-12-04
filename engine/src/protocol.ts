@@ -586,12 +586,17 @@ export type ChangedFileReview = {
   risks?: FileRiskKind[];
   /** The "risky first" order: higher first, ties in git order (sum of `FILE_RISK_WEIGHT`; a test file is below 0). */
   riskScore?: number;
+  /** §76: the other review files whose added / changed code this file's added lines use (≤ 8, list order; ≤ 3 names each). */
+  uses?: FileUse[];
   // MARK: wave4c w4c-trust
   /** §41.2: accepted by this repository's rule (state `accepted`); gone when the file is pending again. */
   autoAccepted?: AutoAcceptRule;
   /** M32 (§34.2): rejected while a turn runs — reverted right after its collection (the file is still `pending` until then). */
   rejectScheduled?: true;
 };
+
+/** §76: a review file whose changed declarations `names` another file's added lines use. */
+export type FileUse = { path: string; names: string[] };
 
 /** §34.6: one file of `live_changes` (the running turn's changes so far; never reviewable from here). */
 export type LiveChangedFile = {

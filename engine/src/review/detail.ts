@@ -1,7 +1,8 @@
 import { lstat, open } from "node:fs/promises";
 import type { ChangedFile, GitCheckpoint } from "../git/checkpoint.js";
 import { nulSplit } from "../git/exec.js";
-import type { GeneratedKind } from "../protocol.js";
+import type { FileUse, GeneratedKind } from "../protocol.js";
+import { annotateUses } from "./fileUses.js";
 
 /**
  * §34.7 file detail (docs/PROTOCOL.md §34.7): which changed files are generated (folded by default in both clients) and
@@ -199,7 +200,7 @@ export async function whitespaceOnlyPaths(
 export const WS_SPEC_CHARS_MAX = 16_000;
 
 /** A changed file with the §34.7 detail fields (they ride on the review list's objects into the state and the review file). */
-export type DetailedFile = ChangedFile & { generated?: GeneratedKind; whitespaceOnly?: true };
+export type DetailedFile = ChangedFile & { generated?: GeneratedKind; whitespaceOnly?: true; uses?: FileUse[] };
 
 // MARK: wave3 check-engine
 /**
@@ -237,4 +238,5 @@ export async function annotateDetail(cp: GitCheckpoint, files: DetailedFile[], a
     if (ws.has(f.path)) f.whitespaceOnly = true;
     else delete f.whitespaceOnly;
   }
+  await annotateUses(cp, files, a, b); // §76
 }

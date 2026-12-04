@@ -35,6 +35,7 @@ import type {
 } from "./protocol.js";
 import type { RemoteBranchInfo } from "./protocol.js"; // MARK: wave3 engine-flow
 import type { BackgroundTask } from "./protocol.js"; // §52
+import type { FileUse } from "./protocol.js"; // §76
 import type { StorageState } from "./protocol.js"; // MARK: wave4b w4b-bigturn
 import type { AutoModelChoice } from "./protocol.js"; // MARK: wave5 w5-model
 import type { FetchBlocker, GitOperation, PullBlocker, RemoteSyncState } from "./protocol.js"; // MARK: git-sync (§68)
@@ -412,6 +413,7 @@ export function buildState(s: EngineSlices): ReviewState {
       tools: [...f.tools],
       toolUseIds: [...f.toolUseIds],
       ...(f.risk ? { risk: [...f.risk] } : {}),
+      ...((f as { uses?: FileUse[] }).uses ? { uses: (f as { uses: FileUse[] }).uses.map((u) => ({ path: u.path, names: [...u.names] })) } : {}), // §76
       noteCount: g.noteCount(f.path),
       ...sentNotes(g.sentNoteCount(f.path)),
       origin: originOf(f),
