@@ -64,6 +64,8 @@ struct TaskRunSheet: View {
     @State private var engine: TaskRunEngine?
     @State private var createdURL: URL?
     @FocusState private var refFocused: Bool
+    /// §75.11: this sheet among the task sheets on screen (`TaskLinkInbox`).
+    @State private var sheetId = UUID()
 
     // MARK: What the field says
 
@@ -140,8 +142,22 @@ struct TaskRunSheet: View {
             }
             if let shot { run = shot.run; inline = shot.values; cloneRepo = shot.cloneRepo }
             refFocused = true
+            TaskLinkInbox.shared.sheets.append(sheetId)
         }
-        .onDisappear { releaseEngine() }
+        .onDisappear {
+            TaskLinkInbox.shared.sheets.removeAll { $0 == sheetId }
+            releaseEngine()
+        }
+        // §75.11: a task link while this sheet is open fills its field — never a second sheet; once started, it is dropped.
+        .onChange(of: TaskLinkInbox.shared.replacement) { _, link in
+            guard let link, link.sheet == sheetId else { return }
+            TaskLinkInbox.shared.replacement = nil
+            if run == nil {
+                refText = link.ref
+            } else {
+                FolderHandoffRouter.logTaskLink("dropped: the task sheet has already started")
+            }
+        }
         .task(id: refText) { await follow() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("Task run sheet")
@@ -771,4 +787,43 @@ final class TaskRuleInbox {
 extension WindowModel {
     /// The window has no project (the no-project cards): the run's end opens the work in this window.
     func isEmptyWindow(_ store: AppState) -> Bool { store.projectURL == nil }
+}
+
+// MARK: task-link (§75.11)
+
+/// The task sheet a `reviewgate://task?ref=…` link opens in this window (`WindowModel.taskLink`). It ends as the window's
+/// own card does: a window with no project becomes the work (as `NoProjectStartCards`), a project window opens a workbench
+/// in a window of its own (as `StartScreenView`).
+struct TaskLinkSheet: ViewModifier {
+    @Environment(AppState.self) private var store
+    @Environment(WindowModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
+
+    func body(content: Content) -> some View {
+        @Bindable var model = model
+        content.sheet(item: $model.taskLink) { link in
+            TaskRunSheet(initialRef: link.ref) { finished($0) }
+        }
+    }
+
+    private func finished(_ outcome: TaskRunSheet.Outcome) {
+        model.showStartScreen = false
+        switch outcome {
+        case .done:
+            break
+        case let .switchTo(url):
+            if store.projectURL == nil { model.suppressNextStartScreen = true }
+            ProjectOpener.open(url, store: store)
+        case let .openWindow(url):
+            if store.projectURL == nil {
+                model.suppressNextStartScreen = true
+                ProjectOpener.open(url, store: store)
+            } else {
+                WorkbenchRegistry.shared.suppressStartScreen(for: url)
+                if !WorkbenchRegistry.shared.focusWindow(for: url) {
+                    openWindow(id: "workbench", value: ProjectOpener.newWindowValue(url))
+                }
+            }
+        }
+    }
 }

@@ -65,4 +65,45 @@ import Testing
         #expect(other)
         #expect(later)
     }
+
+    // MARK: task-link (§75.11)
+
+    @Test func taskLinks() {
+        func ref(_ text: String) -> String? { TaskHandoff.ref(for: URL(string: text)!) }
+        #expect(ref("reviewgate://task?ref=ACME-123") == "ACME-123")
+        #expect(ref("reviewgate:///task?ref=ACME-123") == "ACME-123")
+        #expect(ref("ReviewGate://TASK?ref=ACME-123") == "ACME-123")
+        // Encoded: a task link with its own query, a key with a slash, Korean, spaces trimmed.
+        #expect(ref("reviewgate://task?ref=https%3A%2F%2Ftasks.example.com%2Fproject%2Ftasks%2F1234567890123456789%3Fx%3D1%26y%3D2")
+                == "https://tasks.example.com/project/tasks/1234567890123456789?x=1&y=2")
+        #expect(ref("reviewgate://task?ref=%23acme%2F321") == "#acme/321")
+        #expect(ref("reviewgate://task?ref=%20%20project%2F123%0A") == "project/123")
+        #expect(ref("reviewgate://task?ref=%EA%B0%80%EA%B2%8C%2F7") == "가게/7")
+        // Not a task link.
+        #expect(ref("reviewgate://task?ref=") == nil)
+        #expect(ref("reviewgate://task?ref=%20%0A") == nil)
+        #expect(ref("reviewgate://task") == nil)
+        #expect(ref("reviewgate://task?path=ACME-123") == nil)
+        #expect(ref("reviewgate://open?ref=ACME-123") == nil)
+        #expect(ref("reviewgate://open?path=/Users/me/acme") == nil)
+        #expect(ref("reviewgate://tasks?ref=ACME-123") == nil)
+        #expect(ref("https://task?ref=ACME-123") == nil)
+        #expect(ref("reviewgate://task?ref=" + String(repeating: "a", count: TaskHandoff.maxRefLength)) == String(repeating: "a", count: 2000))
+        #expect(ref("reviewgate://task?ref=" + String(repeating: "a", count: TaskHandoff.maxRefLength + 1)) == nil)
+        // A task link is not a folder hand-off.
+        #expect(FolderHandoff.request(for: URL(string: "reviewgate://task?ref=/Users/me/acme")!, isDirectory: isDirectory) == nil)
+    }
+
+    @Test func oneTaskLinkTwiceOpensOnce() {
+        var gate = FolderHandoffGate()
+        let now = Date()
+        let first = gate.admit(key: "ACME-123", now: now)
+        let again = gate.admit(key: "ACME-123", now: now.addingTimeInterval(1))
+        let other = gate.admit(key: "ACME-124", now: now.addingTimeInterval(1))
+        let later = gate.admit(key: "ACME-123", now: now.addingTimeInterval(FolderHandoffGate.window + 0.1))
+        #expect(first)
+        #expect(!again)
+        #expect(other)
+        #expect(later)
+    }
 }

@@ -35,16 +35,23 @@ public enum FolderHandoff {
             let path = url.standardizedFileURL.path
             return isDirectory(path) ? Request(folder: URL(fileURLWithPath: path), source: .file) : nil
         }
-        guard url.scheme?.lowercased() == scheme, let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
-            return nil
-        }
-        let host = components.host ?? ""
-        let action = (host.isEmpty ? components.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")) : host).lowercased()
-        guard action == "open", let raw = components.queryItems?.first(where: { $0.name == "path" })?.value else { return nil }
+        guard let raw = linkValue(url, action: "open", name: "path") else { return nil }
         let expanded = (raw.trimmingCharacters(in: .whitespacesAndNewlines) as NSString).expandingTildeInPath
         guard expanded.hasPrefix("/") else { return nil }
         let path = URL(fileURLWithPath: expanded).standardizedFileURL.path
         return isDirectory(path) ? Request(folder: URL(fileURLWithPath: path), source: .link) : nil
+    }
+
+    /// The `name` query value of `reviewgate://<action>?…` (also `reviewgate:///<action>?…`; scheme and action in any case),
+    /// percent-decoded; nil for another link.
+    static func linkValue(_ url: URL, action: String, name: String) -> String? {
+        guard url.scheme?.lowercased() == scheme, let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return nil
+        }
+        let host = components.host ?? ""
+        let linkAction = (host.isEmpty ? components.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")) : host).lowercased()
+        guard linkAction == action else { return nil }
+        return components.queryItems?.first(where: { $0.name == name })?.value
     }
 
     /// Every folder `urls` hand over, each once (the first mention wins).
@@ -67,6 +74,23 @@ public enum FolderHandoff {
     }
 }
 
+// MARK: task-link (docs/PROTOCOL.md §75.11, client-only)
+// `reviewgate://task?ref=<task link, key or number>` opens the "Start from a task" sheet (§75.4) with that ref in its field.
+// It never starts the run: a link can come from anywhere, so the user presses Start.
+
+public enum TaskHandoff {
+    /// A longer ref is no task link.
+    public static let maxRefLength = 2000
+
+    /// The task `url` hands over: `reviewgate://task?ref=…` (also `reviewgate:///task?…`) → its `ref`, decoded and trimmed;
+    /// nil for another link, an empty ref or one over `maxRefLength` characters.
+    public static func ref(for url: URL) -> String? {
+        guard let raw = FolderHandoff.linkValue(url, action: "task", name: "ref") else { return nil }
+        let ref = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return ref.isEmpty || ref.count > maxRefLength ? nil : ref
+    }
+}
+
 /// The same hand-off can reach the app twice — AppKit's `application(_:open:)` and SwiftUI's `onOpenURL` — so a folder is
 /// admitted once per `window`.
 public struct FolderHandoffGate: Sendable {
@@ -76,8 +100,12 @@ public struct FolderHandoffGate: Sendable {
     public init() {}
 
     public mutating func admit(_ folder: URL, now: Date = Date()) -> Bool {
+        admit(key: AppSettings.projectKey(folder), now: now)
+    }
+
+    /// The same for any key (§75.11: a task link's ref).
+    public mutating func admit(key: String, now: Date = Date()) -> Bool {
         recent = recent.filter { now.timeIntervalSince($0.value) < Self.window }
-        let key = AppSettings.projectKey(folder)
         guard recent[key] == nil else { return false }
         recent[key] = now
         return true

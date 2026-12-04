@@ -7,7 +7,8 @@ import ReviewGateCore
 // ReviewGate <dir>`, Finder's "Open With" / a drop on the Dock icon, and `reviewgate://open?path=<dir>` (App/Info.plist
 // declares the folder type and the scheme). The window that has the folder open comes to the front; otherwise the key window
 // takes it when it is empty, or a new window opens. At launch the first window takes it instead of restoring the last
-// session. A link to a folder never opened here asks first.
+// session. A link to a folder never opened here asks first. `reviewgate://task?ref=<task>` (§75.11) opens the task sheet
+// with that ref instead — the user still presses Start — in a window without a project, else the front window.
 
 @MainActor
 final class FolderHandoffRouter {
@@ -26,12 +27,17 @@ final class FolderHandoffRouter {
     /// The confirmation runs a modal loop: a hand-off arriving meanwhile only joins the queue.
     private var draining = false
 
+    /// Task links (§75.11) have a gate of their own, keyed by the ref.
+    private var taskGate = FolderHandoffGate()
+
     /// Every URL the app is asked to open.
     func handle(_ urls: [URL]) {
         let requests = FolderHandoff.requests(for: urls, isDirectory: FolderHandoff.isDirectory).filter { gate.admit($0.folder) }
-        guard !requests.isEmpty else { return }
-        queue += requests
-        drain()
+        if !requests.isEmpty {
+            queue += requests
+            drain()
+        }
+        if let ref = urls.lazy.compactMap(TaskHandoff.ref(for:)).first, taskGate.admit(key: ref) { openTask(ref) }
     }
 
     func beganOpening() {
@@ -66,6 +72,65 @@ final class FolderHandoffRouter {
                 return
             }
         }
+        // §75.11: a task link that waited for a window (or for the folders handed over with it).
+        if opening == 0, !awaitingWindow, let ref = TaskLinkInbox.shared.waiting {
+            TaskLinkInbox.shared.waiting = nil
+            openTask(ref, newWindow: false)
+        }
+    }
+
+    // MARK: task-link (§75.11)
+
+    /// `reviewgate://task?ref=…`: the task sheet with `ref` in its field — never started from here (the user presses Start).
+    /// An open task sheet takes the ref instead; with no window yet, the first window takes it once it has opened (`newWindow`:
+    /// one is opened for it when the app has none — not again when the ref already waited).
+    private func openTask(_ ref: String, newWindow: Bool = true) {
+        guard UserDefaults.standard.object(forKey: AppSettings.Key.runAsTaskEnabled) as? Bool ?? true else {
+            return Self.logTaskLink("ignored: Run as Task is off (Settings › Git & Workbenches)")
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        let inbox = TaskLinkInbox.shared
+        let registry = WorkbenchRegistry.shared
+        // Never a second task sheet: the one on screen (or about to be) takes the ref.
+        if let sheet = inbox.sheets.last {
+            inbox.replacement = TaskLink(ref: ref, sheet: sheet)
+            return
+        }
+        if let pending = registry.entries.first(where: { $0.model.taskLink != nil }) {
+            pending.model.taskLink?.ref = ref
+            return
+        }
+        guard opening == 0, !awaitingWindow, !registry.entries.isEmpty else {
+            inbox.waiting = ref
+            if newWindow, registry.entries.isEmpty, opening == 0, !awaitingWindow, let openWindow {
+                awaitingWindow = true
+                openWindow(id: "workbench", value: ProjectOpener.newEmptyWindowValue())
+                Task {
+                    try? await Task.sleep(for: .seconds(2))
+                    if awaitingWindow {
+                        awaitingWindow = false
+                        drain()
+                    }
+                }
+            }
+            return
+        }
+        func empty(_ entry: WorkbenchWindowEntry) -> Bool {
+            entry.store.projectURL == nil && entry.store.openingProject == nil && entry.store.lockConflict == nil && !entry.store.needsGitInit
+        }
+        let shown = registry.entries.filter { $0.window != nil }
+        let front = registry.focused.flatMap { focused in shown.contains { $0 === focused } ? focused : nil }
+        guard let target = front.flatMap({ empty($0) ? $0 : nil }) ?? shown.first(where: empty) ?? front ?? shown.first ?? registry.entries.first
+        else { return }
+        target.focus()
+        if target.window?.attachedSheet != nil {
+            return Self.logTaskLink("dropped: another sheet is open in that window")
+        }
+        target.model.taskLink = TaskLink(ref: ref)
+    }
+
+    static func logTaskLink(_ line: String) {
+        EngineLogFile.shared.write("reviewgate://task link \(line)", tag: "task-link")
     }
 
     /// False when there is no window to open it in yet.
@@ -113,4 +178,27 @@ final class FolderHandoffRouter {
         NSApp.activate(ignoringOtherApps: true)
         return alert.runModal() == .alertFirstButtonReturn
     }
+}
+
+// MARK: task-link (§75.11)
+
+/// A task link's ref for a window's task sheet (`WindowModel.taskLink`), or for the sheet already open (`sheet`: its id).
+struct TaskLink: Identifiable, Equatable {
+    let id = UUID()
+    var ref: String
+    var sheet: UUID?
+}
+
+/// The task sheets on screen in every window, so a link never opens a second one, and the ref the newest of them takes.
+@MainActor
+@Observable
+final class TaskLinkInbox {
+    static let shared = TaskLinkInbox()
+
+    /// `TaskRunSheet`s on screen, oldest first (each adds itself on appear and leaves on disappear).
+    @ObservationIgnored var sheets: [UUID] = []
+    /// A link that came while a sheet was open: the sheet named in it puts the ref in its field unless it has started.
+    var replacement: TaskLink?
+    /// A link that came while no window could take it: the router hands it on once a window has opened.
+    @ObservationIgnored var waiting: String?
 }

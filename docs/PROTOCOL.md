@@ -3860,7 +3860,8 @@ See the terminal Claude sessions working in this repository, and carry one into 
   baseline, not a review.
 - Refusals: `no_project`; import also `unknown_session` (not among the resumable), `cli_session_running` (a live registry
   entry has that `sessionId`: two processes on one conversation would corrupt it) and the refusals of `session_open`.
-- Handing a folder to the app (Mac `open -a` / URL scheme, Electron's second instance) is client-only.
+- Handing a folder to the app (Mac `open -a` / URL scheme, Electron's second instance) is client-only. So is the task link
+  `reviewgate://task?ref=…` that opens the task sheet (§75.11).
 - Details: `running` lists this window's worktree first (`sameWorktree`), then by pid; a registry `status` other than the
   three reads `unknown`; an entry whose `procStart` is not the process's start (a reused pid) is dropped, and so is every CLI
   whose parent is the engine (side questions, drafts) and the main session's own CLI — the user's other ReviewGate windows
@@ -12777,7 +12778,8 @@ the worktree's `reviewgate.lock` names a live pid. Items are in `git worktree li
 
 ### 75.4 Clients: the one-step sheet ("업무로 시작")
 
-Same sheet from the no-project window card 2, the start screen card 2, the menu, ⌘⇧T / Ctrl+Shift+T if it exists.
+Same sheet from the no-project window card 2, the start screen card 2, the menu, ⌘⇧T / Ctrl+Shift+T if it exists, and
+(Mac) the link `reviewgate://task?ref=…` of 75.11, which fills the field and never presses 시작.
 
 1. One field, focused: "업무 주소나 번호를 붙여 넣으세요". A paste / 0.3 s after typing stops → match the rules.
 2. Under it, at once: "규칙: <name>" (or "맞는 규칙이 없어요 — 기본 설정으로 시작해요" + "규칙 만들기…" which opens
@@ -13052,3 +13054,30 @@ Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `fea
   says "이 창에서"). (2) The English
   catalog keys "Continue", "Done", "Base branch" and "Start in" already carry other Korean words on Windows, so the sheet's
   "계속" is the key "Keep Going", the "끝남" tag is "Ended", "기준 브랜치" is "Base Branch" and "시작하는 곳" is "Starts in".
+
+### 75.11 A link that opens the task sheet (Mac, client-only)
+
+Another app (a task dashboard, a tracker's page) hands a task to the app with one link; the user still presses 시작.
+
+- **The link**: `reviewgate://task?ref=<task link, key or number>`, also `reviewgate:///task?…`; the scheme and the action
+  are case-insensitive, as `reviewgate://open?path=` (§36.9) is. `ref` is percent-decoded, then trimmed (spaces and
+  newlines). Empty, absent, or longer than 2000 characters (`TaskHandoff.maxRefLength`) → not a task link, nothing happens.
+  The sender encodes the whole ref (`encodeURIComponent`): an unencoded `&` in a task link ends `ref` there.
+- **What it does**: the app comes to the front and 75.4's sheet opens with the ref in its field — matched at once as a
+  paste. A link can come from anywhere (a web page), so it **never starts anything**: as the folder link asks before
+  opening an unknown folder, the run waits for 시작 / ↩. The window: the frontmost window without a project, else any
+  window without a project, else the frontmost window; with no window, a new empty one (at launch: the first window,
+  once it has opened or restored its project). That window's sheet ends as the sheets of its cards do (75.4 3.).
+- **Never a second sheet.** While a task sheet is open in any window, the link only replaces its field (the rules match
+  again); once 시작 was pressed (a run on screen), the link is dropped. A window with another sheet up drops it too (it
+  comes to the front).
+- **Off**: with Settings › Git & Workbenches › "업무로 실행" (`runAsTaskEnabled`, §49) off, the link is ignored.
+- **Twice**: AppKit's `application(_:open:)` and SwiftUI's `onOpenURL` may both deliver one link: the same ref is taken once
+  within 3 s (`FolderHandoffGate`, keyed by the ref).
+- Each ignored or dropped link writes one line to the daily log (`~/Library/Logs/ReviewGate/engine-<day>.log`, tag
+  `task-link`), without the ref.
+- **Mac**: Core `Session/FolderHandoff.swift` `TaskHandoff.ref(for:)` (tests `FolderHandoffTests`); App
+  `FolderHandoffRouter` (`TaskLinkInbox`: the open sheets, the ref waiting for a window) and `TaskLinkSheet` (the window's
+  sheet, `WindowModel.taskLink`).
+- **Windows**: not supported — the Electron client registers no `reviewgate://` scheme (its second instance takes folders
+  only).

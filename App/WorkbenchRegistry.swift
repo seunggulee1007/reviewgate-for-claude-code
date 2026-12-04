@@ -136,6 +136,9 @@ final class WindowModel {
 
     /// §9 "New Chat in a Workbench" (⌥⌘T, the chat menu, the held switch's chip): its one-field sheet.
     var showWorkbenchChat = false
+    // MARK: task-link (§75.11)
+    /// `reviewgate://task?ref=…`: the task sheet this window shows with that ref (`TaskLinkSheet`); nil = none.
+    var taskLink: TaskLink?
 
     /// §49: opens the New Workbench sheet as "Run as Task" with `text`.
     func runAsTask(_ text: String) {

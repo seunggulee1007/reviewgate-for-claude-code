@@ -69,6 +69,7 @@ to the front:
 ```sh
 open -a ReviewGate ~/work/acme                   # macOS: same as dropping it on the Dock icon
 open "reviewgate://open?path=$HOME/work/acme"    # macOS URL scheme — asks first for a folder it has not seen
+open "reviewgate://task?ref=ACME-123"            # macOS: the "Start from a task" sheet with this task — you press Start
 "%LOCALAPPDATA%\Programs\ReviewGate\ReviewGate.exe" C:\work\acme   # Windows (default install location)
 ```
 

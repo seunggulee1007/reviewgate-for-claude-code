@@ -131,6 +131,7 @@ struct MainWindow: View {
             // wave1 mac-review — §31–32: reverting changes from outside the app, the stale-review sheet, Finish review.
             .modifier(ReviewProvenanceModals())
             .modifier(SessionToolsModals())   // wave3 mac-session (§36.9): CLI 세션 가져오기
+            .modifier(TaskLinkSheet())   // MARK: task-link (§75.11): reviewgate://task?ref=… opens the task sheet
             // §59: every way in is off in a folder tracked without git; this keeps a stray one from opening the sheet.
             .sheet(isPresented: Binding(get: { model.showNewWorkbench && !store.isShadowProject }, set: { model.showNewWorkbench = $0 }), onDismiss: { model.newWorkbenchBranch = nil; model.newWorkbenchPlanMode = nil; model.newWorkbenchTask = nil }) {
                 NewWorkbenchSheet(initialBranch: model.newWorkbenchBranch ?? "") { url in workbenchCreated(url) }   // wave4d w4d-plan
