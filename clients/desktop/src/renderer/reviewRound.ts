@@ -10,7 +10,7 @@
 import type { ChangedFileState, ChangeTotals, DiffLine, DiffSince, FileDiff, GateState, ReviewNote, ReviewState } from "@reviewgate/engine";
 import { t } from "./i18n";
 import { groupChanges } from "./reviewGate";
-import { sortByRisk } from "./risk";
+import { sortForList, useUsesFirst } from "./risk";
 import { currentCauseOf, currentGroupBy, orderByGroups, type GroupBy } from "./fileGroups"; // MARK: wave4b w4b-files (wave4c w4c-review: by cause)
 import { isBulk } from "./bigTurn"; // MARK: wave4b w4b-files
 
@@ -179,11 +179,11 @@ export function changedSinceViewed<F extends ChangedFileState>(files: readonly F
 
 // ---------------------------------------------------------------- comp-10 screen order
 
-/** The Changes list as drawn: settings & hooks · Claude's · outside groups, risky first inside each when chosen. */
-export function displayOrder(files: readonly ChangedFileState[], riskFirst: boolean, groupBy: GroupBy = currentGroupBy()): ChangedFileState[] {
+/** The Changes list as drawn: settings & hooks · Claude's · outside groups, used code (§76) or risky first inside each when chosen. */
+export function displayOrder(files: readonly ChangedFileState[], riskFirst: boolean, groupBy: GroupBy = currentGroupBy(), uses: boolean = useUsesFirst.getState().on): ChangedFileState[] {
   // MARK: wave4b w4b-files — §40.2: inside each group, the "묶기" sections in order (a bulk list folds by folder instead).
   const by = isBulk(files.length) ? "none" : groupBy;
-  return groupChanges(files).flatMap((g) => orderByGroups(riskFirst ? sortByRisk(g.files) : g.files, by, (f) => currentCauseOf(f.path)));
+  return groupChanges(files).flatMap((g) => orderByGroups(sortForList(g.files, riskFirst, uses), by, (f) => currentCauseOf(f.path)));
 }
 
 /** ⌘] / ⌘[: the next / previous pending file on screen after `current` (wrapping; another one than `current`). */

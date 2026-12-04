@@ -14,7 +14,7 @@ import { t } from "../i18n";
 import { committedBadge, committedHelp } from "../gitNotices"; // MARK: r1-git
 import { MENTION_DRAG_TYPE } from "../mentions";
 import { finishReviewBlocked, groupChanges, groupHelp, groupLabel, modsRiskHelp, modsRiskLabel, modsRisksOf, showsGroupHeaders, splitAccepted, uncapturedText, type ChangeGroup, type ChangeGroupKind } from "../reviewGate";
-import { ALL_RISKS, riskHelp, riskKinds, riskLabel, riskTone, sortByRisk } from "../risk";
+import { ALL_RISKS, riskHelp, riskKinds, riskLabel, riskTone, sortForList, useUsesFirst } from "../risk";
 import { commitOf, pendingFiles, useStore } from "../store";
 import { GateNotices } from "./GateNotices";
 import { AskButton, SideBadge, useSideThreads } from "./side/SideAsk";
@@ -77,8 +77,11 @@ export function ChangedFiles() {
   const setRiskFirst = useStore((s) => s.setRiskFirst);
   // MARK: accept-continue-ui — §58.1: accepted files (not committed yet) fold into one group at the bottom, out of the progress.
   const split = useMemo(() => splitAccepted(state.changedFiles), [state.changedFiles]);
-  const groups = useMemo(() => groupChanges(split.open).map((g) => (riskFirst ? { ...g, files: sortByRisk(g.files) } : g)), [riskFirst, split.open]);
-  const acceptedFiles = useMemo(() => groupChanges(split.accepted).flatMap((g) => (riskFirst ? sortByRisk(g.files) : g.files)), [riskFirst, split.accepted]);
+  // §76: "쓰이는 코드 먼저" wins over risky first.
+  const usesFirst = useUsesFirst((s) => s.on);
+  const setUsesFirst = useUsesFirst((s) => s.set);
+  const groups = useMemo(() => groupChanges(split.open).map((g) => ({ ...g, files: sortForList(g.files, riskFirst, usesFirst) })), [riskFirst, usesFirst, split.open]);
+  const acceptedFiles = useMemo(() => groupChanges(split.accepted).flatMap((g) => sortForList(g.files, riskFirst, usesFirst)), [riskFirst, usesFirst, split.accepted]);
   const [acceptedOpen, setAcceptedOpen] = useState(false);
   const headers = showsGroupHeaders(groups);
   // §58.1: "Accept All & Continue" — the live chat's kind decides how Claude is told (the terminal's PTY and prompt too).
@@ -223,13 +226,26 @@ export function ChangedFiles() {
           {state.changedFiles.length > 1 && (
             <button
               type="button"
-              className={`plain tiny sort-toggle ${riskFirst ? "active" : ""}`}
-              aria-pressed={riskFirst}
-              onClick={() => setRiskFirst(!riskFirst)}
-              title={riskFirst ? t("Sorted by risk — click for the original (git) order") : t("In git order — click to put risky files first")}
+              className={`plain tiny sort-toggle ${riskFirst || usesFirst ? "active" : ""}`}
+              aria-pressed={riskFirst || usesFirst}
+              onClick={() => {
+                // §76: risky first → git order → used code first → risky first
+                if (usesFirst) {
+                  setUsesFirst(false);
+                  setRiskFirst(true);
+                } else if (riskFirst) setRiskFirst(false);
+                else setUsesFirst(true);
+              }}
+              title={
+                usesFirst
+                  ? t("Code other files use comes before them — click to put risky files first")
+                  : riskFirst
+                    ? t("Sorted by risk — click for the original (git) order")
+                    : t("In git order — click to put the code other files use before them")
+              }
               data-testid="Risk sort"
             >
-              {riskFirst ? "⚑ " + t("Risky first") : "↕ " + t("Git order")}
+              {usesFirst ? "⤵ " + t("Used code first") : riskFirst ? "⚑ " + t("Risky first") : "↕ " + t("Git order")}
             </button>
           )}
           {state.changedFiles.length > 1 && (

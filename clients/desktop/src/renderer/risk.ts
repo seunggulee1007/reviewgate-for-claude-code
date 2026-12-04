@@ -4,6 +4,7 @@
  * "Bash" and "outside the app" come from the engine's `origin` (docs/PROTOCOL.md §31), never from an empty `tools`.
  */
 import type { ChangedFileState } from "@reviewgate/engine";
+import { create } from "zustand";
 import { t } from "./i18n";
 import { originOf } from "./reviewGate";
 import { isSensitivePath } from "./sensitive";
@@ -50,6 +51,67 @@ export function riskKinds(f: RiskInput): RiskKind[] {
 export function riskScore(f: ChangedFileState): number {
   if (typeof f.riskScore === "number" && Number.isFinite(f.riskScore)) return f.riskScore; // MARK: wave4b w4b-files — §40.2
   return riskKinds(f).reduce((n, k) => n + WEIGHT[k], 0);
+}
+
+// ---------------------------------------------------------------- §76 used code first
+
+const USES_FIRST_KEY = "rg.changes.usesFirst";
+
+/** §76: the Changes list puts the code other files use before them (localStorage `rg.changes.usesFirst`); wins over risky first. */
+export const useUsesFirst = create<{ on: boolean; set(on: boolean): void }>((set) => ({
+  on: (() => {
+    try {
+      return localStorage.getItem(USES_FIRST_KEY) === "true";
+    } catch {
+      return false;
+    }
+  })(),
+  set: (on) => {
+    try {
+      localStorage.setItem(USES_FIRST_KEY, String(on));
+    } catch {
+      // the choice lasts for this window only
+    }
+    set({ on });
+  },
+}));
+
+/**
+ * §76 "쓰이는 코드 먼저": each file after the review files it uses (`uses`), the incoming order otherwise — a file's uses go
+ * right before it (depth first, a cycle broken where it closes). The same rule as Core `FileUses.ordered`.
+ */
+export function usesFirst<F extends Pick<ChangedFileState, "path" | "uses">>(files: readonly F[]): F[] {
+  const byPath = new Map<string, F>();
+  for (const f of files) if (!byPath.has(f.path)) byPath.set(f.path, f);
+  const seen = new Set<string>();
+  const out: F[] = [];
+  const visit = (f: F): void => {
+    if (seen.has(f.path)) return;
+    seen.add(f.path);
+    for (const u of Array.isArray(f.uses) ? f.uses : []) {
+      const used = typeof u?.path === "string" ? byPath.get(u.path) : undefined;
+      if (used) visit(used);
+    }
+    out.push(f);
+  };
+  files.forEach(visit);
+  return out;
+}
+
+/** §76: the review files whose added lines use `path`'s changed code, in `files`' order. */
+export function usersOf<F extends Pick<ChangedFileState, "path" | "uses">>(path: string, files: readonly F[]): F[] {
+  return files.filter((f) => Array.isArray(f.uses) && f.uses.some((u) => u?.path === path));
+}
+
+/** §76: a diff header chip — "OrderService.java · findPending, findAll". */
+export function fileUseChip(path: string, names: readonly string[]): string {
+  const name = path.slice(path.lastIndexOf("/") + 1) || path;
+  return names.length === 0 ? name : `${name} · ${names.join(", ")}`;
+}
+
+/** The Changes list's order inside a group: used code first (§76), else riskiest first, else git order. */
+export function sortForList(files: ChangedFileState[], riskFirst: boolean, uses: boolean = useUsesFirst.getState().on): ChangedFileState[] {
+  return uses ? usesFirst(files) : riskFirst ? sortByRisk(files) : files;
 }
 
 /** Riskiest first; ties keep git order (Array.prototype.sort is stable). */

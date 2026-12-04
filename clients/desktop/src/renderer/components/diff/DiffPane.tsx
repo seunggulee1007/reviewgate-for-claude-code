@@ -8,7 +8,7 @@ import type { FullFileContentEvent, ReviewNote } from "@reviewgate/engine";
 import { t } from "../../i18n";
 import { isReviewLocked, useStore } from "../../store";
 import type { LineKey } from "../UnifiedDiff";
-import { ChangeCause } from "./ChangeCause";
+import { ChangeCause, FileUsesRow } from "./ChangeCause";
 import { DiffHeader } from "./DiffHeader";
 import { roundRejectBlocked, wholeTabLabel } from "../../sinceAccepted"; // accept-baseline (§66)
 import { FileNotices } from "./FileNotices";
@@ -216,6 +216,7 @@ export default function DiffPane() {
       <DiffRound file={file} />
       <FileNotices file={file} />
       <ChangeCause key={file.path} file={file} />
+      <FileUsesRow file={file} /> {/* §76 */}
       {!showMonaco && !diffLoading && selectedDiff && <FileMetaRow diff={selectedDiff} /> /* MARK: wave4b w4b-files — §40.2 */}
       {/* MARK: wave4c w4c-review — §41.3: a changed image before / after */}
       {!showMonaco && !diffLoading && selectedDiff?.isBinary && isPreviewImage(file.path) && !diffUnavailable && <ImagePreview file={file} tree={tree} />}

@@ -6,6 +6,7 @@
  * previous / next file still waiting (Ctrl+[ / Ctrl+]) — off with the reason when no other file waits; once nothing waits,
  * the sidebar's Commit… in their place (the same dialog, tooltip and reason, commitEntry.ts).
  */
+import { useUsesFirst } from "../../risk"; // §76
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangedFileState } from "@reviewgate/engine";
 import { statusWord } from "../../a11yText";
@@ -54,7 +55,8 @@ export function TerminalReviewFiles() {
   const liveOpen = useStore((s) => s.liveView !== null);
   const [folded, setFolded] = useState(readFolded);
   const files = state.changedFiles;
-  const order = useMemo(() => displayOrder(files, riskFirst), [files, riskFirst]);
+  const uses = useUsesFirst((s) => s.on); // §76
+  const order = useMemo(() => displayOrder(files, riskFirst, undefined, uses), [files, riskFirst, uses]);
   const listRef = useRef<HTMLUListElement>(null);
   // The file on screen stays in view.
   useEffect(() => {

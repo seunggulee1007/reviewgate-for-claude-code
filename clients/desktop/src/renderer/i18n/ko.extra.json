@@ -1512,5 +1512,12 @@
   "{0} blocked call(s)": "막힌 호출 {0}건",
   "{0} hooks": "hook {0}개",
   "{0}/{1} viewed": "{1}개 중 {0}개 확인",
-  "{0}/{1} viewed · {2} pending": "{1}개 중 {0}개 확인 · 대기 {2}개"
+  "{0}/{1} viewed · {2} pending": "{1}개 중 {0}개 확인 · 대기 {2}개",
+  "Used code first": "쓰이는 코드 먼저",
+  "Code other files use comes before them — click to put risky files first": "다른 파일이 쓰는 코드를 먼저 보여 줘요 — 누르면 위험 순",
+  "In git order — click to put the code other files use before them": "git 순서예요 — 누르면 다른 파일이 쓰는 코드 먼저",
+  "Uses changed code in": "쓰는 코드",
+  "Used by": "쓰는 곳",
+  "This file's new lines call code another file of this review added or changed — read it first": "이 파일의 새 줄이 이번 리뷰의 다른 파일에서 추가되거나 바뀐 코드를 불러요 — 그 파일을 먼저 보면 편해요",
+  "Files of this review whose new lines call this file's changed code": "이 파일의 바뀐 코드를 새 줄에서 부르는 이번 리뷰의 파일"
 }

@@ -26,6 +26,10 @@
 .bubble-text { white-space: pre-wrap; word-break: break-word; user-select: text; }
 
 /* "Why it changed" (ChangeCause): the tool calls behind the selected file, newest last. */
+/* §76: the review files this one uses / is used by */
+.file-uses { border-bottom: 1px solid var(--border); background: var(--panel); flex: none; padding: 4px 12px; display: flex; flex-direction: column; gap: 2px; }
+.file-uses-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.file-uses-line .link { padding: 0; }
 .change-cause { border-bottom: 1px solid var(--border); background: var(--panel); flex: none; }
 .change-cause .cause-head { display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 12px; border-radius: 0; font-size: 12px; text-align: left; }
 .change-cause .cause-head .chev { width: 10px; font-size: 10px; color: var(--fg-3); }

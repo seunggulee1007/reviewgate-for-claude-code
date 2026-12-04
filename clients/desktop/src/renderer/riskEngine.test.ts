@@ -1,7 +1,8 @@
 // MARK: wave4b w4b-files — §40.2 (comp-12): the engine decides the badges and the order; the old rules are the fallback.
 import { describe, expect, it } from "vitest";
 import type { ChangedFileState } from "@reviewgate/engine";
-import { ALL_RISKS, riskKinds, riskLabel, riskScore, sortByRisk } from "./risk";
+import { ALL_RISKS, fileUseChip, riskKinds, riskLabel, riskScore, sortByRisk, sortForList, usersOf, usesFirst } from "./risk";
+import { displayOrder } from "./reviewRound";
 
 const file = (path: string, over: Partial<ChangedFileState> = {}): ChangedFileState =>
   ({ path, oldPath: null, status: "M", added: 1, deleted: 1, isBinary: false, tools: ["Edit"], toolUseIds: ["t1"], state: "pending", noteCount: 0, origin: "tool", ...over }) as ChangedFileState;
@@ -30,5 +31,35 @@ describe("risk badges from the engine", () => {
   it("labels every kind and lists them in the engine's order", () => {
     for (const k of ALL_RISKS) expect(riskLabel(k)).toBeTruthy();
     expect(ALL_RISKS).toEqual(["sensitive", "deleted", "permission", "schema", "bash", "sql", "large", "settings", "ci", "external", "config", "test"]);
+  });
+});
+
+// §76: the same vectors as Core `FileListTests.readsUsesLenientlyAndPutsTheUsedCodeFirst`.
+describe("used code first (§76)", () => {
+  const controller = file("OrderController.java", { uses: [{ path: "OrderService.java", names: ["findPending"] }] });
+  const repository = file("OrderRepository.java");
+  const service = file("OrderService.java", { uses: [{ path: "OrderRepository.java", names: ["findByUser"] }, { path: "gone.java", names: ["x"] }] });
+  const other = file("Other.java");
+
+  it("puts each file after the files it uses, git order otherwise; a cycle is broken where it closes", () => {
+    expect(usesFirst([controller, repository, service, other]).map((f) => f.path)).toEqual(["OrderRepository.java", "OrderService.java", "OrderController.java", "Other.java"]);
+    expect(usersOf("OrderService.java", [controller, repository, service]).map((f) => f.path)).toEqual(["OrderController.java"]);
+    const a = file("A.ts", { uses: [{ path: "B.ts", names: ["b"] }] });
+    const b = file("B.ts", { uses: [{ path: "A.ts", names: ["a"] }] });
+    expect(usesFirst([a, b]).map((f) => f.path)).toEqual(["B.ts", "A.ts"]);
+    // A malformed `uses` from a newer engine is ignored.
+    expect(usesFirst([file("x.ts", { uses: "oops" as never }), file("y.ts")]).map((f) => f.path)).toEqual(["x.ts", "y.ts"]);
+  });
+
+  it("wins over risky first in the list and in ⌘] / ⌘[", () => {
+    const risky = file("OrderController.java", { uses: controller.uses, risks: ["large"], riskScore: 25 });
+    expect(sortForList([risky, repository, service], true, true).map((f) => f.path)).toEqual(["OrderRepository.java", "OrderService.java", "OrderController.java"]);
+    expect(sortForList([risky, repository, service], true, false).map((f) => f.path)).toEqual(["OrderController.java", "OrderRepository.java", "OrderService.java"]);
+    expect(displayOrder([risky, repository, service], true, "none", true).map((f) => f.path)).toEqual(["OrderRepository.java", "OrderService.java", "OrderController.java"]);
+  });
+
+  it("names a chip by the file and the names it uses", () => {
+    expect(fileUseChip("src/acme/OrderService.java", ["findPending", "findAll"])).toBe("OrderService.java · findPending, findAll");
+    expect(fileUseChip("Api.ts", [])).toBe("Api.ts");
   });
 });

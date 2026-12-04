@@ -21,6 +21,7 @@ import "../reviewGate.css";
 import { readFileWhy, type WhyView } from "../../fileWhy";
 import { DelegationText, WhyText } from "./WhyText";
 import { transcriptShape } from "../../transcriptShape"; // MARK: wave4d w4d-speed
+import { fileUseChip, usersOf } from "../../risk"; // §76
 
 const EMPTY_AGENTS: AgentNode[] = [];
 const OPEN_KEY = "rg.diff.causeOpen";
@@ -216,5 +217,38 @@ function CauseWhy({ why, onReveal }: { why: WhyView; onReveal: (toolUseId: strin
     <button type="button" className="cause-why plain" onClick={() => onReveal(target)} title={t("Show in the conversation")} data-testid="Cause why">
       {body}
     </button>
+  );
+}
+
+// MARK: §76 code this change uses
+
+/**
+ * §76: under "why it changed", the review files whose changed code this file's added lines use ("쓰는 코드") and the ones
+ * that use this file's ("쓰는 곳") — a click opens that file, so a call is read next to what it calls. Hidden when neither.
+ */
+export function FileUsesRow({ file }: { file: ChangedFileState }) {
+  const files = useStore((s) => s.state.changedFiles);
+  const selectFile = useStore((s) => s.selectFile);
+  const uses = Array.isArray(file.uses) ? file.uses.filter((u) => typeof u?.path === "string") : [];
+  const users = usersOf(file.path, files).map((f) => ({ path: f.path, names: f.uses?.find((u) => u.path === file.path)?.names ?? [] }));
+  if (uses.length === 0 && users.length === 0) return null;
+  const line = (label: string, help: string, items: readonly { path: string; names: readonly string[] }[], testId: string) => (
+    <div className="file-uses-line" data-testid={testId}>
+      <span className="caption muted" title={help}>
+        {label}
+      </span>
+      {items.map((u) => (
+        <button key={u.path} type="button" className="link caption" title={`${u.path}${u.names.length ? " — " + u.names.join(", ") : ""}`} onClick={() => selectFile(u.path)}>
+          {fileUseChip(u.path, Array.isArray(u.names) ? u.names : [])}
+        </button>
+      ))}
+    </div>
+  );
+  return (
+    <div className="file-uses" data-testid="File uses">
+      {uses.length > 0 &&
+        line("↳ " + t("Uses changed code in"), t("This file's new lines call code another file of this review added or changed — read it first"), uses, "File uses code")}
+      {users.length > 0 && line("↰ " + t("Used by"), t("Files of this review whose new lines call this file's changed code"), users, "File used by")}
+    </div>
   );
 }
