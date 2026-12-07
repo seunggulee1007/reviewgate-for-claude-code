@@ -301,6 +301,7 @@ public enum AppSettings {
         settings.terminalPermissionBridge = terminalPermissionBridge(defaults: defaults)   // MARK: terminal-stage2 (§57.15)
         settings.reviewFirst = reviewFirst(defaults: defaults).rawValue   // §64 (ReviewFirst.swift)
         settings.languageServer = LanguageServerSetting.isOn(defaults)   // MARK: lsp (§73, LanguageServer.swift)
+        applyGuideSettings(to: &settings, defaults: defaults)   // MARK: guide (§79, GuideSettings.swift): + the app's language
         return settings
     }
 

@@ -35,6 +35,45 @@ struct DiffRowActions {
     var toggleLarge: () -> Void
     /// MARK: guide — §81.2: a mechanical hunk (imports / whitespace only) opens or folds again.
     var toggleMechanical: (Int) -> Void
+    /// MARK: guide — §80.1 "여기에 묻기" on a line: the composer under it (a pick of several lines: their first, with their code).
+    var askHere: (DiffLine) -> Void = { _ in }
+}
+
+/// MARK: guide — §79.7 / §80: what the guide and the questions asked at the code add to the list (`DiffView` builds it).
+struct DiffGuideLayer: Equatable {
+    /// The blocks whose row goes above each item (`GuidePlacement.rows`); none while the diff hides the guide.
+    var rows: [String: [GuideBlock]] = [:]
+    /// A new-side line → the risks naming it (the ▲ beside it).
+    var riskLines: [Int: [String]] = [:]
+    /// The file is in a language the user knows: a block row shows its first risk.
+    var known = false
+    /// The cards by the item they go under, and those under the file header.
+    var cards = InlineCards.Plan()
+    /// The open composer and the item it is under (nil: under the file header).
+    var composer: InlineComposer?
+    var composerItem: String?
+}
+
+/// MARK: guide — what one row shows around its item: block rows above it, cards and the composer under it; the list's first
+/// row also the file header's cards and composer, above everything.
+struct DiffRowGuide: Equatable {
+    var blocks: [GuideBlock] = []
+    var cards: [InlineCard] = []
+    var composer: InlineComposer?
+    var fileCards: [InlineCard] = []
+    var fileComposer: InlineComposer?
+
+    var hasTop: Bool { !blocks.isEmpty || !fileCards.isEmpty || fileComposer != nil }
+    var hasBottom: Bool { !cards.isEmpty || composer != nil }
+
+    /// A split pair shows both sides' at full width.
+    mutating func merge(_ other: DiffRowGuide) {
+        blocks += other.blocks
+        cards += other.cards
+        composer = composer ?? other.composer
+        fileCards += other.fileCards
+        fileComposer = fileComposer ?? other.fileComposer
+    }
 }
 
 /// The diff pane's list: the plan's items, one row each.
@@ -71,6 +110,8 @@ struct DiffPlanList: View, Equatable {
     let currentMatch: String?
     /// The lines picked for copying.
     let selection: DiffLineSelection
+    /// MARK: guide — §79.7 / §80: block rows, risk marks, the cards and the composer asked at the code.
+    var guide = DiffGuideLayer()
     let actions: DiffRowActions
     // §34.11: split when it was chosen and the pane fits it; its rows are built only then, from `items`.
     @AppStorage(DiffPrefsKeys.diffLayout) private var layoutMode = DiffLayoutMode.unified
@@ -88,6 +129,7 @@ struct DiffPlanList: View, Equatable {
             && a.anyRevealed == b.anyRevealed
             && a.findQuery == b.findQuery && a.scrollTarget == b.scrollTarget && a.scrollTick == b.scrollTick
             && a.scrollColumn == b.scrollColumn && a.currentMatch == b.currentMatch && a.selection == b.selection
+            && a.guide == b.guide   // MARK: guide
     }
 
     var body: some View {
@@ -142,10 +184,18 @@ struct DiffPlanList: View, Equatable {
                 if DiffSplit.anchorSide(of: line) != side {
                     cell.showsExtras = false
                     cell.hasFindingMark = false
+                    cell.riskTexts = []   // MARK: guide: the ▲ on the new-side copy only
                 }
                 return cell
             }
-            return DiffSplitPlanRow(id: splitRow.id, left: side(left, .old), right: side(right, .new))
+            var leftCell = side(left, .old)
+            var rightCell = side(right, .new)
+            // MARK: guide: the pair's block rows, cards and composer at full width (an unchanged line's once).
+            var extras = leftCell?.guide ?? DiffRowGuide()
+            if let rightCell, rightCell.item.id != leftCell?.item.id { extras.merge(rightCell.guide) }
+            leftCell?.guide = DiffRowGuide()
+            rightCell?.guide = DiffRowGuide()
+            return DiffSplitPlanRow(id: splitRow.id, left: leftCell, right: rightCell, extras: extras)
         }
     }
 
@@ -154,6 +204,16 @@ struct DiffPlanList: View, Equatable {
 
     private func row(_ item: DiffDisplayItem, picked: Set<String>, actions: DiffRowActions? = nil) -> DiffPlanRow {
         var row = DiffPlanRow(item: item, file: file, generation: generation, wholeReview: wholeReview, actions: actions ?? self.actions)
+        // MARK: guide — §79.7 / §80: the block rows above this item, the cards and the composer under it; the file header's
+        // cards and composer above the list's first row (they scroll with the diff, never over it).
+        row.known = guide.known
+        row.guide.blocks = guide.rows[item.id] ?? []
+        row.guide.cards = guide.cards.byItem[item.id] ?? []
+        if guide.composer != nil, guide.composerItem == item.id { row.guide.composer = guide.composer }
+        if item.id == items.first?.id {
+            row.guide.fileCards = guide.cards.file
+            if guide.composerItem == nil { row.guide.fileComposer = guide.composer }
+        }
         switch item.kind {
         case let .line(line), let .context(line):
             row.highlight = highlight(for: line)
@@ -172,6 +232,9 @@ struct DiffPlanList: View, Equatable {
             if line.kind != .del, let number = line.newNo, let found = findings[number] {
                 row.hasFindingMark = true
                 if line.kind != .hunkHeader { row.findings = found }
+            }
+            if line.kind == .add || line.kind == .context, let number = line.newNo, let risks = guide.riskLines[number] {
+                row.riskTexts = risks   // MARK: guide (§79.7)
             }
             if line.kind == .hunkHeader, let hunkId = hunkByHeader[line.id] {
                 row.hunk = DiffPlanRow.HunkHeader(id: hunkId, hunk: diff.hunks.first { $0.id == hunkId }, selected: selectedHunks.contains(hunkId),
@@ -228,6 +291,10 @@ struct DiffPlanRow: View, Equatable {
     /// §34.11: one side of a split row, and whether its notes / findings / composer show here (a line's anchor side).
     var splitSide: DiffSide?
     var showsExtras = true
+    /// MARK: guide — §79.7 / §80: block rows, cards and the composer around this item; the risks naming its line (▲).
+    var guide = DiffRowGuide()
+    var riskTexts: [String] = []
+    var known = false
     let actions: DiffRowActions
 
     init(item: DiffDisplayItem, file: ChangedFile, generation: Int, wholeReview: Bool, actions: DiffRowActions) {
@@ -247,6 +314,7 @@ struct DiffPlanRow: View, Equatable {
             && a.contextLoading == b.contextLoading && a.contextBlocked == b.contextBlocked && a.canCollapseAll == b.canCollapseAll
             && a.selected == b.selected && a.inMultiSelection == b.inMultiSelection
             && a.splitSide == b.splitSide && a.showsExtras == b.showsExtras
+            && a.guide == b.guide && a.riskTexts == b.riskTexts && a.known == b.known   // MARK: guide
     }
 
     static let bubbleInsets = EdgeInsets(top: 2, leading: DiffRow.gutterWidth * 2 + 20, bottom: 2, trailing: 12)
@@ -258,6 +326,7 @@ struct DiffPlanRow: View, Equatable {
     var body: some View {
         // One view, whatever the item: the List counts its rows without building them.
         VStack(alignment: .leading, spacing: 0) {
+            if guide.hasTop { DiffRowGuideTop(file: file, guide: guide, known: known, insets: bubbleInsets) }   // MARK: guide
             switch item.kind {
             case let .line(line), let .context(line):
                 DiffLineStack(row: self, line: line)
@@ -276,6 +345,27 @@ struct DiffPlanRow: View, Equatable {
             case let .mechanicalHunk(hunkId, kind, lines, open):   // MARK: guide — §81.2
                 DiffFoldRow(kind: .mechanical(kind, lines: lines), open: open) { actions.toggleMechanical(hunkId) }
             }
+            if guide.hasBottom {   // MARK: guide — §80.2: under the line or the hunk header
+                InlineAskStack(file: file, cards: guide.cards, composer: guide.composer, insets: bubbleInsets)
+            }
+        }
+    }
+}
+
+/// MARK: guide — above a row: the file header's cards and composer (the list's first row), then the guide's block rows.
+private struct DiffRowGuideTop: View {
+    let file: ChangedFile
+    let guide: DiffRowGuide
+    let known: Bool
+    let insets: EdgeInsets
+
+    var body: some View {
+        if !guide.fileCards.isEmpty || guide.fileComposer != nil {
+            InlineAskStack(file: file, cards: guide.fileCards, composer: guide.fileComposer,
+                           insets: EdgeInsets(top: 6, leading: 12, bottom: 4, trailing: 12))
+        }
+        ForEach(guide.blocks, id: \.self) { block in
+            GuideBlockRow(file: file, block: block, known: known, insets: insets)
         }
     }
 }
@@ -286,29 +376,44 @@ struct DiffSplitPlanRow: View, Equatable {
     var full: DiffPlanRow?
     var left: DiffPlanRow?
     var right: DiffPlanRow?
+    /// MARK: guide: the pair's block rows above it and its cards / composer under it, at full width.
+    var extras = DiffRowGuide()
 
     init(id: String, full: DiffPlanRow) {
         self.id = id
         self.full = full
     }
 
-    init(id: String, left: DiffPlanRow?, right: DiffPlanRow?) {
+    init(id: String, left: DiffPlanRow?, right: DiffPlanRow?, extras: DiffRowGuide = DiffRowGuide()) {
         self.id = id
         self.left = left
         self.right = right
+        self.extras = extras
     }
 
     nonisolated static func == (a: DiffSplitPlanRow, b: DiffSplitPlanRow) -> Bool {
-        a.id == b.id && a.full == b.full && a.left == b.left && a.right == b.right
+        a.id == b.id && a.full == b.full && a.left == b.left && a.right == b.right && a.extras == b.extras
     }
 
     var body: some View {
         if let full {
             full
-        } else {
-            DiffSplitPair(left: left?.line, right: right?.line) { _, side in
-                if let cell = side == .old ? left : right { cell }
+        } else if let cell = left ?? right, extras.hasTop || extras.hasBottom {
+            VStack(alignment: .leading, spacing: 0) {
+                if extras.hasTop { DiffRowGuideTop(file: cell.file, guide: extras, known: cell.known, insets: DiffPlanRow.bubbleInsets) }
+                pair
+                if extras.hasBottom {
+                    InlineAskStack(file: cell.file, cards: extras.cards, composer: extras.composer, insets: DiffPlanRow.bubbleInsets)
+                }
             }
+        } else {
+            pair
+        }
+    }
+
+    private var pair: some View {
+        DiffSplitPair(left: left?.line, right: right?.line) { _, side in
+            if let cell = side == .old ? left : right { cell }
         }
     }
 }
@@ -375,9 +480,13 @@ private struct DiffLineStack: View {
             }
             .contextMenu {
                 let path = row.path
+                // MARK: guide (§80): asked here and answered under the header — in the whole review, whose hunks the ids name.
+                let inline = row.wholeReview ? SideAnchor(inlineAt: path, hunkId: hunk.id, blob: row.file.blob) : nil
                 SideQuestionMenuItems(anchor: SideAnchor(path: path, hunkId: hunk.id), whyTitle: "Ask Why This Part Changed",
                                       explainTitle: "Explain the Syntax of This Part",
-                                      explain: { SideQuestionText.syntaxQuestion(path: path, line: nil, code: nil) })   // §77: the hunk is the context
+                                      explain: { SideQuestionText.syntaxQuestion(path: path, line: nil, code: nil) },   // §77: the hunk is the context
+                                      askHere: inline.map { anchor -> () -> Void in { store.side.openInlineComposer(anchor) } },
+                                      inlineAnchor: inline)
             }
         } else {
             lineRow
@@ -465,7 +574,10 @@ private struct DiffLineStack: View {
                     }
                 }
                 .overlay(alignment: .trailing) {
-                    if row.hasFindingMark { PreReviewLineMarkIcon() }   // wave3 mac-flow (§36.13)
+                    HStack(spacing: 0) {
+                        if !row.riskTexts.isEmpty { GuideRiskMark(texts: row.riskTexts) }   // MARK: guide (§79.7)
+                        if row.hasFindingMark { PreReviewLineMarkIcon() }   // wave3 mac-flow (§36.13)
+                    }
                 }
                 // A click picks the line (the "Add note" target too), ⇧-click / a drag the lines up to it, for ⌘C.
                 .diffLinePicking(select: pick, dragTo: row.actions.dragTo)
@@ -475,7 +587,9 @@ private struct DiffLineStack: View {
                         AddNoteMenuItem { row.actions.openComposer(line) }
                         Divider()
                         SideQuestionMenuItems(anchor: anchor, whyTitle: "Ask Why This Line Changed", composeTitle: "Ask About This Line…",
-                                              explain: explainQuestion(anchor))
+                                              explain: explainQuestion(anchor),
+                                              askHere: { row.actions.askHere(line) },   // MARK: guide (§80)
+                                              inlineAnchor: SideAnchor(inlineAt: row.path, line: anchor.line, side: anchor.side, blob: row.file.blob))
                         Divider()
                     }
                     if line.kind != .hunkHeader {   // wave2 mac-diff (comp-19); also an old-side line outside the whole review

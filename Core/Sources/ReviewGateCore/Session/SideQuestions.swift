@@ -247,6 +247,8 @@ public final class SideThreadStore {
     public private(set) var queuedThreadIds: Set<String> = []
     /// The diff's current selection (clicked line), for ⌥⌘/.
     public var selectionAnchor: SideAnchor?
+    /// MARK: guide — §80.1: the composer open under a place of the review diff (InlineAsk.swift).
+    public internal(set) var inlineComposer: InlineComposer?
     /// False once the engine answered `unknown_command` (an engine without §21): entry points hide.
     public private(set) var isSupported = true
     /// Called when an answer finished (notification while the window is in the background).
@@ -388,6 +390,29 @@ public final class SideThreadStore {
             }
             errors[key] = refusalText(error)
             return false
+        }
+    }
+
+    /// MARK: guide — §80: a question asked at the code (`anchor`: `SideAnchor(inlineAt:)`), or "이어서 묻기" on its card
+    /// (`threadId`). Its card shows under the anchor in the diff; the side panel neither opens nor changes what it shows. nil
+    /// once asked, else why not in the user's words (the composer or the card shows it).
+    public func askInline(_ question: String, anchor: SideAnchor? = nil, threadId: String? = nil) async -> String? {
+        let trimmed = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return EngineMessages.refusal(code: "empty_question", error: "empty_question") }
+        guard let app else { return nil }
+        if let threadId { busyThreadIds.insert(threadId) }
+        defer { if let threadId { busyThreadIds.remove(threadId) } }
+        do {
+            let reply = try await app.reply(.sideAsk(threadId: threadId, anchor: threadId == nil ? anchor : nil, question: trimmed))
+            guard case let .sideThread(_, thread) = reply else { return nil }
+            if live[thread.id] == nil { live[thread.id] = SideLiveAnswer() }
+            upsert(thread)
+            return nil
+        } catch {
+            if let failure = error as? EngineClientError, failure.refusalCode == "side_command", case let .refused(message, _, _, _) = failure {
+                return SideQuestionText.mainOnlyNotice(message.split(separator: ":", maxSplits: 1).dropFirst().first.map(String.init) ?? "")
+            }
+            return refusalText(error)
         }
     }
 
@@ -755,11 +780,16 @@ public extension SideQuestionText {
         let language = languageName(for: path) ?? fallbackLanguage(path)
         var out = String(localized: "Explain the syntax: \(place)", bundle: .module) + "\n"
             + String(localized: "Explain the \(language) syntax used here to someone who does not use the language often:\n- name each construct (syntax, keywords, operators, built-in functions or libraries) one by one\n- explain how it actually works (order of execution, how the value is built, when it is evaluated)\n- add a very short example, or what it resembles in other common languages, where it helps\nLeave out review opinions on whether the change is right — only the syntax and how it works.", bundle: .module)
-        if let code = clippedCode(code) {
-            let fence = code.contains("```") ? "~~~" : "```"
-            out += "\n\n\(fence)\(fenceTag(path))\n\(code)\n\(fence)"
-        }
+        if let fenced = fencedCode(code, path: path) { out += "\n\n" + fenced }
         return out
+    }
+
+    /// The code as the question carries it: clipped (`clippedCode`), fenced with the extension as its tag — `~~~` when the
+    /// code holds a fence; nil when nothing is left. MARK: guide (§80.1) asks with it too.
+    static func fencedCode(_ code: String?, path: String) -> String? {
+        guard let code = clippedCode(code) else { return nil }
+        let fence = code.contains("```") ? "~~~" : "```"
+        return "\(fence)\(fenceTag(path))\n\(code)\n\(fence)"
     }
 
     /// "변경 요약: OrderService.py" + what the summary holds.

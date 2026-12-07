@@ -2001,6 +2001,22 @@
         }
       }
     },
+    "A newer change came in while it was writing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A newer change came in while it was writing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "쓰는 중에 더 새로운 변경이 들어왔어요"
+          }
+        }
+      }
+    },
     "A plugin runs its hooks and MCP servers as you — install only one you trust. Claude Code fetches it and turns it on for the scope you pick.": {
       "localizations": {
         "en": {
@@ -3133,6 +3149,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "모든 사이트"
+          }
+        }
+      }
+    },
+    "Anything risky? %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anything risky? %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "위험한 데 있어? %@"
           }
         }
       }
@@ -4961,6 +4993,22 @@
         }
       }
     },
+    "Could anything here break — a bug, lost data, security, behaviour callers rely on? Name the line for each. If nothing stands out, say so. A few short lines.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could anything here break — a bug, lost data, security, behaviour callers rely on? Name the line for each. If nothing stands out, say so. A few short lines."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여기서 깨질 만한 게 있어? 버그, 데이터 손실, 보안, 호출하는 쪽이 기대는 동작 변화 같은 것. 각각 줄을 짚어 줘. 눈에 띄는 게 없으면 없다고 말해 줘. 짧게 몇 줄로."
+          }
+        }
+      }
+    },
     "Could not create the workbench": {
       "localizations": {
         "en": {
@@ -5005,6 +5053,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "워크벤치 만드는 중…"
+          }
+        }
+      }
+    },
+    "Every file has a guide": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every file has a guide"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모든 파일에 해설이 있어요"
+          }
+        }
+      }
+    },
+    "Explain in a few short lines what this code does and what it is for in this change. No headings.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explain in a few short lines what this code does and what it is for in this change. No headings."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 코드가 무엇을 하는지, 이번 변경에서 어떤 역할인지 짧게 몇 줄로 설명해 줘. 제목은 붙이지 마."
           }
         }
       }
@@ -5069,6 +5149,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "커밋 안 한 변경이 있어요"
+          }
+        }
+      }
+    },
+    "It was stopped": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It was stopped"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "중간에 멈췄어요"
           }
         }
       }
@@ -5281,6 +5377,22 @@
         }
       }
     },
+    "ReviewGate was closed while it was writing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ReviewGate was closed while it was writing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "쓰는 중에 ReviewGate가 닫혔어요"
+          }
+        }
+      }
+    },
     "Running the setup command…": {
       "localizations": {
         "en": {
@@ -5345,6 +5457,38 @@
         }
       }
     },
+    "The answer held no guide": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The answer held no guide"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "답에 해설이 없었어요"
+          }
+        }
+      }
+    },
+    "The guide is being written": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The guide is being written"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "해설을 쓰는 중이에요"
+          }
+        }
+      }
+    },
     "The pattern is empty": {
       "localizations": {
         "en": {
@@ -5393,6 +5537,22 @@
         }
       }
     },
+    "There are no files to review": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no files to review"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "리뷰할 파일이 없어요"
+          }
+        }
+      }
+    },
     "This branch and its upstream have diverged (%lld local, %lld incoming commits) — a fast-forward is not possible. Merge or rebase it from the branch menu.": {
       "localizations": {
         "en": {
@@ -5421,6 +5581,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 브랜치와 upstream이 갈라졌어요 — fast-forward할 수 없어요. 브랜치 메뉴에서 merge하거나 rebase하세요."
+          }
+        }
+      }
+    },
+    "Update ReviewGate to write a guide": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update ReviewGate to write a guide"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ReviewGate를 업데이트하면 해설을 쓸 수 있어요"
+          }
+        }
+      }
+    },
+    "What does this do? %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What does this do? %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "뭐 하는 코드야? %@"
+          }
+        }
+      }
+    },
+    "Why this change? %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Why this change? %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "왜 이렇게 바꿨어? %@"
+          }
+        }
+      }
+    },
+    "Why was it changed this way? Answer from this conversation when it says so; otherwise say that it is a guess. A few short lines.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Why was it changed this way? Answer from this conversation when it says so; otherwise say that it is a guess. A few short lines."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "왜 이렇게 바꿨는지 알려 줘. 이 대화에 이유가 있으면 그걸로, 없으면 추측이라고 밝혀 줘. 짧게 몇 줄로."
           }
         }
       }
