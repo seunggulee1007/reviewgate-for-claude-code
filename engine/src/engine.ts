@@ -175,7 +175,7 @@ import { resolveClaudeExecutable } from "./session/claude.js";
 import { claudeConfigDir, claudeMdStatus, discoverHooks, pluginIdFromPath, pluginList, resolveDisabledPlugins } from "./session/extensions.js";
 import { acceptedPaths, blockedReason, buildState, canRequestChanges, canRequestChangesWithText, canSend, changesBlocker, createBlocker, gatePhase, switchBlocker, type EngineSlices } from "./state.js";
 import type { RejectAllResultEvent, RewoundKeptEvent, WorkbenchCreateResultEvent, WorkbenchRemoveResultEvent } from "./protocol.js"; // MARK: wave2 check-engine (§35.2, §35.11)
-import type { BranchChanges, CreateBranchResultEvent, LeftChanges } from "./protocol.js"; // §82
+import type { BranchChanges, CreateBranchResultEvent, LeftChanges, TaskStartCheckEvent } from "./protocol.js"; // §82
 import type { TranscriptPageEvent, TranscriptRestoreEvent, TranscriptSearchEvent, TranscriptSearchMatch } from "./protocol.js"; // MARK: wave4 w4-history (§38.3)
 import { errorRow } from "./review/errorRow.js"; // MARK: wave2 check-engine (§35.3)
 // MARK: wave4c w4c-trust (§41.2)
@@ -242,6 +242,7 @@ import { copyFiles, copyLog, copyPatternsFor, fetchRef, filesToCopy, firstLogLin
 import { remoteBranches, type BranchSwitchBlocker } from "./git/branches.js";
 import { applyAndDrop, changedPaths, checkRestore, leftOnMessage, leftOnName, leftStashes, MAX_CHANGE_PATHS, MAX_LEFT_PATHS, StashError, stashFiles, stashPaths, switchTo } from "./git/leftChanges.js"; // §82
 import { matchesIgnore } from "./git/ignore.js"; // §82
+import { taskStartCheck } from "./git/taskStartCheck.js"; // §82.3
 import { runGit } from "./git/exec.js";
 import { readProjectFile, searchProject } from "./files/browse.js"; // MARK: code-browser (§47)
 import { findDefinition, findReferences } from "./files/navigate.js"; // MARK: code-nav (§62)
@@ -1487,6 +1488,8 @@ export class ReviewEngine {
       case "restore_left_changes": // §82
         await this.restoreLeftChanges(cmd.stash);
         return;
+      case "task_start_check": // §82.3 (read-only, any folder: the query lane)
+        return this.taskStartCheck(cmd);
       case "pr_list":
         await this.pr.refresh();
         return;
@@ -5690,6 +5693,21 @@ export class ReviewEngine {
       throw new CommandRefused(`restore_failed:${run.line}`, { code: "restore_failed" });
     }
     this.log("info", `restore_left_changes: put back stash ${wanted.slice(0, 12)}`);
+  }
+
+  /**
+   * §82.3 `task_start_check`: what a task start would meet in the base project at `path` — read-only, for any folder (the
+   * window's own engine answers it with or without a project). The default workbench folder is `workbenchPath`'s, with the
+   * client's `location` (a base project's own setting) or this engine's.
+   */
+  private async taskStartCheck(cmd: Extract<EngineCommand, { type: "task_start_check" }>): Promise<TaskStartCheckEvent> {
+    const path = typeof cmd.path === "string" ? cmd.path.trim() : "";
+    if (!path || !isAbsolute(path)) throw new CommandRefused("bad_task_start_check");
+    const text = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
+    const folder = text(cmd.folder);
+    const check = await taskStartCheck(path, { branch: text(cmd.branch), folder: folder ? resolve(folder) : null, id: text(cmd.taskId) },
+      this.settings.ignorePatterns, (branch, common, worktrees) => this.workbenchPath(branch, null, cmd.location, common, worktrees));
+    return { type: "task_start_check", ...check };
   }
 
   // ------------------------------------------------------------------ workbenches (docs/M10-WORKBENCHES.md)
@@ -11142,6 +11160,7 @@ function laneOf(cmd: EngineCommand): Lane {
     case "project_name":
     case "project_match":
     case "project_clone_preview": // §74
+    case "task_start_check": // §82.3: git reads of a folder, never behind a turn or an open
       return "query";
     // §74: a cancel never waits behind the clone it stops (that one runs on the main lane).
     case "project_clone_cancel":

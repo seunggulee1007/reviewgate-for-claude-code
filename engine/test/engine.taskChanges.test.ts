@@ -1,8 +1,9 @@
-import { mkdirSync, realpathSync } from "node:fs";
+import { chmodSync, mkdirSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runGit, type GitOptions } from "../src/git/exec.js";
 import { applyAndDrop, leftOnMessage, leftOnOf, stashPaths } from "../src/git/leftChanges.js";
+import { folderPart, freeFolder } from "../src/git/taskStartCheck.js";
 import { makeHarness, type Harness } from "./helpers/engine.js";
 import { fileExists, makeTempDir, read, removeDir, sh, write } from "./helpers/repo.js";
 
@@ -430,5 +431,83 @@ describe("§82 the shared stash stack", () => {
     const after = stashList(dir);
     expect(after.some((l) => l.startsWith(ours))).toBe(false);
     expect([...after].sort()).toEqual([pushed!, older].sort()); // both kept, the other one with its own subject
+  });
+});
+
+describe("§82.3 task_start_check", () => {
+  it("answers for any folder from an engine without a project: changes, branches, the branch and the folder", async () => {
+    const dir = fixture();
+    const base = dirname(dir);
+    const h = makeHarness();
+    harnesses.push(h);
+    await h.hello();
+    write(dir, "README.md", "mine\n");
+    write(dir, ".omc/state.json", "{}\n");
+    sh(dir, "branch", "feature/acme/7", "origin/develop");
+    const ask = async (extra: Record<string, unknown>) => (await h.engine.request({ type: "task_start_check", path: dir, ...extra })) as Record<string, any>;
+
+    const plain = await ask({});
+    expect(plain).toMatchObject({ type: "task_start_check", path: dir, git: true, current: "main", uncommitted: 1, remoteDefault: "origin/main" });
+    expect(plain.branches).toEqual(expect.arrayContaining(["main", "feature/acme/7"]));
+    expect(plain.branches[0]).toBe("main");
+    expect(plain.remotes).toEqual(expect.arrayContaining(["origin/main", "origin/develop"]));
+    expect(plain.remotes).not.toContain("origin/HEAD");
+    expect(plain.branch).toBeUndefined();
+    expect(plain.folder).toBeUndefined();
+
+    // The branch: there (checked out in the main worktree), there without a worktree, new, not a name git takes.
+    expect((await ask({ branch: "main" })).branch).toEqual({ name: "main", valid: true, exists: true, worktree: dir });
+    expect((await ask({ branch: "feature/acme/7" })).branch).toEqual({ name: "feature/acme/7", valid: true, exists: true, worktree: null });
+    expect((await ask({ branch: "feature/new" })).branch).toMatchObject({ exists: false, worktree: null });
+    expect((await ask({ branch: "my branch" })).branch).toMatchObject({ valid: false, exists: false });
+
+    // The folder: a rule that renders the base project's own folder — a worktree on another branch — gets <folder>-<id>.
+    const own = await ask({ branch: "feature/acme/8", folder: dir, taskId: "ACME-8" });
+    expect(own.folder).toEqual({ path: dir, state: "worktree", branch: "main", free: join(base, "acme-ACME-8") });
+    write(join(base, "acme-ACME-8"), "x.txt", "x\n");
+    expect((await ask({ branch: "feature/acme/8", folder: dir, taskId: "ACME-8" })).folder.free).toBe(join(base, "acme-ACME-8-2"));
+    // Already ending with the id: -2; without an id: the branch's last part.
+    expect((await ask({ folder: join(base, "acme-ACME-8"), taskId: "ACME-8" })).folder).toMatchObject({ state: "taken", free: join(base, "acme-ACME-8-2") });
+    expect((await ask({ branch: "feature/acme/8", folder: dir })).folder.free).toBe(join(base, "acme-8"));
+    mkdirSync(join(base, "empty"));
+    expect((await ask({ folder: join(base, "empty") })).folder).toEqual({ path: join(base, "empty"), state: "empty", branch: null, free: null });
+    expect((await ask({ folder: join(base, "wt", "new") })).folder).toMatchObject({ state: "free", free: null });
+    write(base, "a-file", "f\n");
+    expect((await ask({ folder: join(base, "a-file"), taskId: "7" })).folder).toMatchObject({ state: "file", free: join(base, "a-file-7") });
+    if (process.platform !== "win32" && process.getuid?.() !== 0) {
+      const locked = join(base, "locked");
+      mkdirSync(locked);
+      chmodSync(locked, 0o555);
+      try {
+        expect((await ask({ folder: join(locked, "wt") })).folder).toMatchObject({ state: "unwritable", free: null });
+      } finally {
+        chmodSync(locked, 0o755);
+      }
+    }
+    // No folder: the one workbench_create would choose for the branch (here: next to the repository).
+    expect((await ask({ branch: "feature/acme/9", location: "sibling" })).folder).toEqual({ path: join(base, "acme-9"), state: "free", branch: null, free: null });
+
+    // Not a repository: a task starts as it is.
+    const loose = join(base, "loose");
+    mkdirSync(loose);
+    expect(await ask({ path: loose, branch: "x" })).toMatchObject({ git: false, current: null, uncommitted: 0, branches: [], remotes: [] });
+    await expect(h.engine.request({ type: "task_start_check", path: "relative/path" })).rejects.toThrow("bad_task_start_check");
+  });
+
+  it("the free folder rule", () => {
+    expect(folderPart("ACME 123")).toBe("ACME-123");
+    expect(folderPart("../x")).toBe("x");
+    expect(folderPart("한글")).toBe("");
+    const base = realpathSync(makeTempDir("rg-free"));
+    dirs.push(base);
+    write(base, "acme/x.txt", "x\n");
+    expect(freeFolder(join(base, "acme"), "7", "feature/acme/7", [])).toBe(join(base, "acme-7"));
+    expect(freeFolder(join(base, "acme"), null, "feature/acme/7", [])).toBe(join(base, "acme-7"));
+    expect(freeFolder(join(base, "acme"), "한글", "feature/acme/x", [])).toBe(join(base, "acme-x"));
+    write(base, "acme-7/x.txt", "x\n");
+    expect(freeFolder(join(base, "acme"), "7", null, [])).toBe(join(base, "acme-7-2"));
+    mkdirSync(join(base, "acme-7-2"));
+    expect(freeFolder(join(base, "acme"), "7", null, [])).toBe(join(base, "acme-7-2")); // an empty folder is free
+    expect(freeFolder(join(base, "acme-7"), "7", null, [])).toBe(join(base, "acme-7-2"));
   });
 });

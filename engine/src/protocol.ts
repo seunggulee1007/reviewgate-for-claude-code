@@ -769,6 +769,12 @@ export type EngineCommand =
   | Cmd<"create_branch", { name: string; from?: string; fetch?: boolean; changes?: BranchChanges; requireFetch?: boolean }>
   /** §82: puts back exactly the ReviewGate stash `stash` (a `state.branches.leftChanges[].stash`) and drops it; `restore_conflict` changes nothing. */
   | Cmd<"restore_left_changes", { stash: string }>
+  /**
+   * §82.3: what a task start would meet in the base project at `path` (any folder; read-only, no project needed) → replies
+   * `task_start_check`. `branch`: the branch the task would get; `folder`: the workbench folder the client would use (absent:
+   * the one `workbench_create` chooses for `branch`, with `location`); `taskId`: the task's id, what a free folder gets first.
+   */
+  | Cmd<"task_start_check", { path: string; branch?: string; folder?: string; location?: WorkbenchLocation; taskId?: string }>
   | Cmd<"pr_list">
   | Cmd<"pr_open", { summaryId: string }>
   | Cmd<"pr_close">
@@ -2672,6 +2678,7 @@ export type EngineEvent =
   | DocumentSymbolsEvent | WorkspaceSymbolsEvent | SymbolPreviewEvent | NavIndexEvent // MARK: ide-nav (§65)
   | TaskFetchedEvent // MARK: task-start (§63)
   | TaskReadEvent // §75.2
+  | TaskStartCheckEvent // §82.3
   | ProjectNameEvent | ProjectCreatedEvent | ProjectMatchesEvent // §69
   | ProjectClonePreviewEvent | ProjectCloneProgressEvent | ProjectClonedEvent // §74
   | FetchedEvent | PulledEvent | CommitOthersEvent; // MARK: git-sync (§68)
@@ -2736,6 +2743,7 @@ export type ReplyFor<C extends EngineCommand> =
   : C extends { type: "nav_index_build" } ? NavIndexEvent
   : C extends { type: "task_fetch" } ? TaskFetchedEvent // MARK: task-start (§63)
   : C extends { type: "task_read" } ? TaskReadEvent // §75.2
+  : C extends { type: "task_start_check" } ? TaskStartCheckEvent // §82.3
   : C extends { type: "project_name" } ? ProjectNameEvent // §69
   : C extends { type: "project_create" } ? ProjectCreatedEvent
   : C extends { type: "project_match" } ? ProjectMatchesEvent
@@ -2776,6 +2784,7 @@ export type ReplyEvent = ReadyEvent | ResultEvent | FileDiffEvent | FullFileCont
   | DocumentSymbolsEvent | WorkspaceSymbolsEvent | SymbolPreviewEvent | NavIndexEvent // MARK: ide-nav (§65)
   | TaskFetchedEvent // MARK: task-start (§63)
   | TaskReadEvent // §75.2
+  | TaskStartCheckEvent // §82.3
   | ProjectNameEvent | ProjectCreatedEvent | ProjectMatchesEvent // §69
   | ProjectClonePreviewEvent | ProjectClonedEvent // §74
   | FetchedEvent | PulledEvent | CommitOthersEvent // MARK: git-sync (§68)
@@ -3028,6 +3037,39 @@ export type BranchChanges = "leave" | "bring";
  * files (changed and untracked, at most 50, sorted).
  */
 export type LeftChanges = { stash: string; branch: string; at: string | null; paths: string[] };
+
+/**
+ * §82.3 reply to `task_start_check`. `path`: the repository's top level (git's), else `path` as asked; `git` false: no git
+ * repository there (a task starts as it is — no branch, no workbench); `current`: the checked-out branch (null: detached);
+ * `uncommitted`: what `create_branch {changes: "leave"}` would stash (§82.1); `branches`: the local branches, the current
+ * first, then newest; `remotes`: the remote-tracking ones (`origin/develop`), newest first, without `<remote>/HEAD`.
+ */
+export type TaskStartCheckEvent = {
+  type: "task_start_check";
+  id?: string;
+  path: string;
+  git: boolean;
+  current: string | null;
+  uncommitted: number;
+  branches: string[];
+  remotes: string[];
+  remoteDefault: string | null;
+  branch?: TaskStartBranchCheck;
+  folder?: TaskStartFolderCheck;
+};
+
+/** §82.3: the task's branch — git takes the name (`valid`), a local branch has it (`exists`), the worktree that has it checked out. */
+export type TaskStartBranchCheck = { name: string; valid: boolean; exists: boolean; worktree: string | null };
+
+/** §82.3: what is at a workbench folder — nothing (`free`), an empty folder, a worktree of this repository, a folder with something in it, a file, or nothing but a parent that takes no folder. */
+export type TaskStartFolderState = "free" | "empty" | "worktree" | "taken" | "file" | "unwritable";
+
+/**
+ * §82.3: the workbench folder. `branch`: the branch a `worktree` has checked out (null: detached, or not a worktree); `free`:
+ * for `worktree`, `taken` and `file`, the first free folder — `<path>-<taskId>` (else the branch's last part), then `-2`, `-3` …
+ * (null: none up to `-99`).
+ */
+export type TaskStartFolderCheck = { path: string; state: TaskStartFolderState; branch: string | null; free: string | null };
 
 /** §36.13 */
 export type PreReviewScope = "round" | "files";

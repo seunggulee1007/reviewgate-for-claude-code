@@ -13823,4 +13823,37 @@ type LeftChanges = { stash: string; branch: string; at: string | null; paths: st
   leave with staged, unstaged and untracked changes and the ignore patterns' folder, leave then a failed switch, the state,
   restore, restore's two conflicts and a clean merge, `stash_not_found`; `switch_branch {changes}`; `requireFetch`; an empty
   folder for `workbench_create`; the shared stack — another entry pushed on top before a restore, another one landing right
-  after the push, and one pushed between the lookup and the drop, stored back).
+  after the push, and one pushed between the lookup and the drop, stored back; `task_start_check` and the free folder rule).
+
+### 82.3 Engine: `task_start_check` — what Start would run into, before Start
+
+```ts
+task_start_check { path: string; branch?: string; folder?: string; location?: "managed" | "sibling"; taskId?: string }
+→ task_start_check {
+  path: string;                 // the repository's top level (git's), else `path` as asked
+  git: boolean;                 // false: no git repository there (a task starts as it is: no branch, no workbench)
+  current: string | null;       // the checked-out branch; null: detached
+  uncommitted: number;          // what create_branch {changes: "leave"} would stash (82.1's rule)
+  branches: string[];           // local branches: the current first, then newest (≤ 300)
+  remotes: string[];            // remote-tracking branches (origin/develop), newest first, without <remote>/HEAD
+  remoteDefault: string | null; // origin/main (§75.3's rule)
+  branch?: { name: string; valid: boolean; exists: boolean; worktree: string | null };
+  folder?: { path: string; state: "free" | "empty" | "worktree" | "taken" | "file" | "unwritable"; branch: string | null; free: string | null };
+}
+```
+
+- Read-only and for any folder: the window's own engine answers it with or without a project of its own (the no-project
+  window's sheet too) — no lock, no session, no fetch. Lane `query`. `path` must be absolute (`bad_task_start_check`
+  otherwise). Every git read is capped at 15 s; a git that fails is the command's refusal with git's line.
+- `git` false (no repository, or a folder tracked without git — §59's hidden repository is not looked at): only `path` and
+  empty lists come back.
+- `branch` (with `branch`): `valid` — `git check-ref-format --branch`; `exists` — a local branch of that name; `worktree` —
+  the worktree that has it checked out (the main one included), else null.
+- `folder`: the given `folder` (resolved), else — with a valid `branch` — the folder `workbench_create` would choose for it
+  without a `path` (`location`, else this engine's setting; the managed root is this engine's `worktreeRoot`). `state`:
+  `free` (nothing there and the nearest existing folder above takes a new one), `empty` (an empty folder: taken as it is),
+  `worktree` (a worktree of this repository; `branch` is what it has checked out), `taken` (a folder with something in it),
+  `file`, `unwritable` (nothing there, and the folder above cannot take one). `free` — for `worktree`, `taken` and `file` —
+  is the first free folder by **the free folder rule**: `<folder>-<taskId>` (else `-<the branch's last part>`; nothing is
+  added when the name ends with that part already), then `-2`, `-3` … `-99`, each part made of `[A-Za-z0-9._-]` (other
+  runs become `-`); an empty folder counts as free; null when none is free (or the folder above takes none).
