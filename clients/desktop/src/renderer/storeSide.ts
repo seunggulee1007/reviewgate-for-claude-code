@@ -91,6 +91,12 @@ export type SideSlice = {
   toggleSidePanel(open?: boolean): void;
   /** `side_ask` → null, or the refusal in words (also `sideNotice`). */
   sideAsk(question: string, opts?: { threadId?: string; anchor?: SideAnchor | null; /** §40.3 [최신 대화로 다시 묻기] */ refork?: boolean }): Promise<string | null>;
+  /**
+   * MARK: guide — §80: `side_ask` asked at the code — a new thread about `anchor` (its card opens under the code) or a
+   * follow-up of a card's thread — leaving the side panel as it is (its view, its notice): null, or the refusal in words
+   * for the composer / the card to show.
+   */
+  askInline(question: string, to: { anchor: SideAnchor } | { threadId: string }): Promise<string | null>;
   sideCancel(threadId: string): void;
   sideClose(threadId: string): Promise<void>;
   sideList(): Promise<void>;
@@ -344,6 +350,22 @@ export const createSideSlice: StateCreator<Store, [], [], SideSlice> = (set, get
         return text;
       } finally {
         if (isNew) set({ sideAsking: false });
+      }
+    },
+
+    async askInline(question, to) {
+      const q = question.trim();
+      if (!q) return t("Type a question first.");
+      try {
+        const reply = await engineRequest({ type: "side_ask", question: q, ...("threadId" in to ? { threadId: to.threadId } : { anchor: to.anchor }) });
+        setSide((s) => applyThread(s, reply.thread));
+        return null;
+      } catch (e) {
+        const r = refusalOf(e);
+        log(`[warn] side_ask: ${r.error}`);
+        // §21 (M18): a skill / slash command runs in the main conversation only (the side panel offers to send it there).
+        if (r.code === "side_command") return t("This runs in the main conversation only — side questions cannot run skills or commands ({0})", shownCommand(r.detail));
+        return words(e);
       }
     },
 
