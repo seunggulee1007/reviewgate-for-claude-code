@@ -1729,6 +1729,86 @@
         }
       }
     },
+    "A branch name can't contain control characters": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A branch name can't contain control characters"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브랜치 이름에는 제어 문자를 쓸 수 없어요"
+          }
+        }
+      }
+    },
+    "A branch name can't contain spaces": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A branch name can't contain spaces"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브랜치 이름에는 공백을 쓸 수 없어요"
+          }
+        }
+      }
+    },
+    "A branch name can't end with .": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A branch name can't end with ."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브랜치 이름은 .으로 끝날 수 없어요"
+          }
+        }
+      }
+    },
+    "A branch name can't start or end with / or contain //": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A branch name can't start or end with / or contain //"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브랜치 이름은 /로 시작하거나 끝날 수 없고 //도 쓸 수 없어요"
+          }
+        }
+      }
+    },
+    "A branch name can't start with -": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A branch name can't start with -"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브랜치 이름은 -로 시작할 수 없어요"
+          }
+        }
+      }
+    },
     "A build is running": {
       "localizations": {
         "en": {
@@ -1853,6 +1933,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "변경 요청한 파일이 있어요 — 변경 요청으로 보내거나, 먼저 수락하거나 거절하세요"
+          }
+        }
+      }
+    },
+    "A folder, branch and window of its own — this folder's changes stay as they are": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A folder, branch and window of its own — this folder's changes stay as they are"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "따로 폴더와 브랜치, 창을 만들어요 — 이 폴더의 변경은 그대로 둬요"
           }
         }
       }
@@ -4129,6 +4225,22 @@
         }
       }
     },
+    "Can't be a branch name: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't be a branch name: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브랜치 이름으로 쓸 수 없어요: %@"
+          }
+        }
+      }
+    },
     "Changed %lld file(s) — they show in the next review": {
       "localizations": {
         "en": {
@@ -5009,6 +5121,38 @@
         }
       }
     },
+    "Current branch as it is": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current branch as it is"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 브랜치 그대로"
+          }
+        }
+      }
+    },
+    "Enter a branch name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a branch name"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브랜치 이름을 입력하세요"
+          }
+        }
+      }
+    },
     "Explain the %@ syntax used here to someone who does not use the language often:\n- name each construct (syntax, keywords, operators, built-in functions or libraries) one by one\n- explain how it actually works (order of execution, how the value is built, when it is evaluated)\n- add a very short example, or what it resembles in other common languages, where it helps\nLeave out review opinions on whether the change is right — only the syntax and how it works.": {
       "localizations": {
         "en": {
@@ -5073,6 +5217,22 @@
         }
       }
     },
+    "Makes a branch from %@; this window switches to it": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Makes a branch from %@; this window switches to it"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에서 새 브랜치를 만들고 이 창이 그 브랜치로 바뀌어요"
+          }
+        }
+      }
+    },
     "Merged %lld commit(s) from %@ · %lld file(s) changed": {
       "localizations": {
         "en": {
@@ -5101,6 +5261,118 @@
           "stringUnit": {
             "state": "translated",
             "value": "기준 브랜치에 합쳐졌어요"
+          }
+        }
+      }
+    },
+    "New branch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New branch"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 브랜치"
+          }
+        }
+      }
+    },
+    "New folder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New folder"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 폴더"
+          }
+        }
+      }
+    },
+    "No new branch, no switch: starts on %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No new branch, no switch: starts on %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브랜치를 만들거나 바꾸지 않고 %@에서 시작해요"
+          }
+        }
+      }
+    },
+    "No part of a branch name can end with .lock": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No part of a branch name can end with .lock"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브랜치 이름의 각 부분은 .lock으로 끝날 수 없어요"
+          }
+        }
+      }
+    },
+    "No part of a branch name can start with .": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No part of a branch name can start with ."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브랜치 이름의 각 부분은 .으로 시작할 수 없어요"
+          }
+        }
+      }
+    },
+    "Not a git repository": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not a git repository"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "git 저장소가 아니에요"
+          }
+        }
+      }
+    },
+    "Not allowed in a branch name: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not allowed in a branch name: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브랜치 이름에 쓸 수 없어요: %@"
           }
         }
       }
@@ -12723,6 +12995,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 프로젝트에 %@ 라는 MCP 서버가 없어요"
+          }
+        }
+      }
+    },
+    "this window": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "this window"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 창"
           }
         }
       }
@@ -24175,6 +24463,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "큰 범위"
+          }
+        }
+      }
+    },
+    "workbench": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "workbench"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "워크벤치"
           }
         }
       }

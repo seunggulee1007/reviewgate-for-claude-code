@@ -29,6 +29,12 @@ public struct TaskStartPlan: Equatable, Sendable {
     /// The base branch (`develop`); nil = the remote's default branch.
     public var base: String?
     public var autoSend: Bool
+    /// §82.4.2: the branch the user typed in the sheet (nil: the rule's or the settings' name). Their text wins.
+    public var editedBranch: String? = nil
+    /// §82.4.2: the base branch the user picked (nil: the suggestion, `from(remoteDefault:remotes:)`).
+    public var editedBase: String? = nil
+    /// §82.4.2: the workbench folder the user typed or picked (nil: the rule's, else the workbench location's).
+    public var editedFolder: String? = nil
 
     /// nil when there is nothing to start from: no rule matches and the text holds no task id.
     public static func make(input text: String, rules: [TaskRule], settings: TaskStartSettings) -> TaskStartPlan? {
@@ -67,16 +73,31 @@ public struct TaskStartPlan: Equatable, Sendable {
                        repoPath: repoPath, summary: summary)
     }
 
-    /// The branch (`{name}` for a value not known yet).
+    /// The branch: the one the user typed (§82), else the suggestion.
     public func branch(_ values: TaskRuleValues, labels: [String] = []) -> String {
+        if let editedBranch { return TaskBranchName.clean(editedBranch) }
+        return suggestedBranch(values, labels: labels)
+    }
+
+    /// The rule's (or the settings') branch — what the field shows until the user types their own (`{name}` for a value
+    /// not known yet).
+    public func suggestedBranch(_ values: TaskRuleValues, labels: [String] = []) -> String {
         guard let rule = match?.rule else {
             return TaskBranch.name(prefix: settings.branchPrefix, id: values.id.isEmpty ? "task" : values.id, title: values.title, labels: labels)
         }
         return TaskRuleTemplate.branch(rule.branch, values: values.all)
     }
 
-    /// The workbench's folder; nil = the workbench location setting (§36.12).
+    /// The workbench's folder: the one the user typed (§82), else the rule's; nil = the workbench location setting (§36.12).
     public func folder(_ values: TaskRuleValues, branch: String) -> String? {
+        if let editedFolder = editedFolder?.trimmingCharacters(in: .whitespacesAndNewlines), !editedFolder.isEmpty {
+            return TaskRuleTemplate.folder(editedFolder, values: [:])
+        }
+        return ruleFolder(values, branch: branch)
+    }
+
+    /// The rule's folder rendered with `branch` (nil: the rule names none — the workbench location setting).
+    public func ruleFolder(_ values: TaskRuleValues, branch: String) -> String? {
         guard let template = match?.rule.folder?.trimmingCharacters(in: .whitespaces), !template.isEmpty else { return nil }
         var all = values.all
         all["branch"] = branch
@@ -86,7 +107,9 @@ public struct TaskStartPlan: Equatable, Sendable {
     /// The values the branch and folder still wait for (asked inline).
     public func missing(_ values: TaskRuleValues) -> [String] {
         guard let rule = match?.rule else { return [] }
-        let wanted = TaskRuleVariables.missing(branch: rule.branch, folder: rule.folder ?? "", captures: [])
+        // A branch or a folder the user typed needs none of the rule's values (§82).
+        let wanted = TaskRuleVariables.missing(branch: editedBranch == nil ? rule.branch : "", folder: editedFolder == nil ? rule.folder ?? "" : "",
+                                               captures: [])
         return TaskRuleVariables.unknown(wanted, in: values.all)
     }
 
@@ -107,10 +130,14 @@ public struct TaskStartPlan: Equatable, Sendable {
         return TaskPrompt.render(template: template, task: task, hint: hint, extra: extra)
     }
 
-    /// Where the branch starts and whether it is fetched first: `<remote>/<base>` (the remote's default branch without a
-    /// base) fetched, else the base as a local branch, else the current branch (nil). `remotes`: the remote-tracking
-    /// branches the engine listed (nil / empty: not known).
+    /// Where the branch starts and whether it is fetched first: the base the user picked (§82; fetched when it is one of
+    /// `remotes`), else `<remote>/<base>` (the remote's default branch without a base) fetched, else the base as a local
+    /// branch, else the current branch (nil). `remotes`: the remote-tracking branches the engine listed (nil / empty: not
+    /// known).
     public func from(remoteDefault: String?, remotes: [String]?) -> (from: String?, fetch: Bool) {
+        if let editedBase = editedBase?.trimmingCharacters(in: .whitespaces), !editedBase.isEmpty {
+            return (editedBase, remotes?.contains(editedBase) == true)
+        }
         let remote = remoteDefault?.split(separator: "/").first.map(String.init) ?? remotes?.first?.split(separator: "/").first.map(String.init)
         guard let base else {
             if let remoteDefault { return (remoteDefault, true) }
