@@ -22,9 +22,20 @@ public enum GuidePlacement {
                 continue
             }
         }
+        // A diff's new side runs in order: the first shown line at or after `start` by halving (a 20 000-line diff is drawn
+        // again often; its blocks are found without walking it once each).
+        func firstShown(from start: Int) -> Int? {
+            var low = 0, high = shown.count
+            while low < high {
+                let mid = (low + high) / 2
+                if shown[mid].number < start { low = mid + 1 } else { high = mid }
+            }
+            return low < shown.count ? low : nil
+        }
         var out: [String: [GuideBlock]] = [:]
         for block in blocks.sorted(by: { $0.start < $1.start }) {
-            guard var anchor = shown.first(where: { block.lines.contains($0.number) })?.index else { continue }
+            guard let found = firstShown(from: block.start), shown[found].number <= block.end else { continue }
+            var anchor = shown[found].index
             while anchor > 0, case let .line(line) = items[anchor - 1].kind, line.kind == .del { anchor -= 1 }
             out[items[anchor].id, default: []].append(block)
         }
