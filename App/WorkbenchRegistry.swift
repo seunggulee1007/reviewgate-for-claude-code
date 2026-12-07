@@ -87,6 +87,11 @@ final class WindowModel {
         diffJumpTick += 1
         diffJump = DiffJump(path: path, line: line, tick: diffJumpTick, orFile: orFile)
     }
+    // MARK: guide — §80.1
+    /// The review diff's lines are on screen (not its full file or -w view): ⌥⌘/ asks at the clicked line there.
+    var reviewDiffLinesShown = false
+    /// Bumped by ⌥⌘/ for that: `DiffView` opens the composer under its clicked line (or the picked lines).
+    var askAtCodeTick = 0
     // The sidebar tabs rebuild their list when shown again: what the user opened there lives here, per window (`MainWindow`
     // empties it for another project).
     /// §39.1: the bulk Changes list's opened folders; agents-13: the author it shows (nil: all).

@@ -4945,6 +4945,22 @@
         }
       }
     },
+    "Anything risky?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anything risky?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "위험한 데 있어?"
+          }
+        }
+      }
+    },
     "App updates": {
       "localizations": {
         "en": {
@@ -5361,6 +5377,54 @@
         }
       }
     },
+    "Ask Claude to explain the syntax here and how it works — the answer opens under it; the main conversation is not affected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask Claude to explain the syntax here and how it works — the answer opens under it; the main conversation is not affected"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여기 쓰인 문법과 동작 방식을 Claude에게 설명해 달라고 해요 — 답은 그 아래에 열리고, 메인 대화에는 영향이 없어요"
+          }
+        }
+      }
+    },
+    "Ask Claude what changed in this file and why — the answer opens under the file header; the main conversation is not affected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask Claude what changed in this file and why — the answer opens under the file header; the main conversation is not affected"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 파일에서 무엇이 왜 바뀌었는지 Claude에게 요약해 달라고 해요 — 답은 파일 헤더 아래에 열리고, 메인 대화에는 영향이 없어요"
+          }
+        }
+      }
+    },
+    "Ask a follow-up here": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask a follow-up here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여기서 이어서 물어요"
+          }
+        }
+      }
+    },
     "Ask about the selection": {
       "localizations": {
         "en": {
@@ -5389,6 +5453,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 줄에 대해 묻기…"
+          }
+        }
+      }
+    },
+    "Ask about this code — four one-click questions or your own; the answer opens right here": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask about this code — four one-click questions or your own; the answer opens right here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 코드에 대해 물어요 — 한 번에 묻는 질문 네 개나 직접 쓴 질문으로요. 답은 바로 여기에 열려요"
+          }
+        }
+      }
+    },
+    "Ask about this code…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask about this code…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 코드에 대해 물어보기…"
+          }
+        }
+      }
+    },
+    "Ask about this part of the code — the answer opens right here": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask about this part of the code — the answer opens right here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 부분의 코드에 대해 물어요 — 답이 바로 여기에 열려요"
           }
         }
       }
@@ -5501,6 +5613,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 채팅의 Claude Code를 시작하는 방법을 ReviewGate 엔진에 다시 물어요"
+          }
+        }
+      }
+    },
+    "Ask here": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여기에 묻기"
+          }
+        }
+      }
+    },
+    "Ask more": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask more"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이어서 묻기"
           }
         }
       }
@@ -5777,6 +5921,86 @@
         }
       }
     },
+    "Ask to explain the syntax used here and how it works": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask to explain the syntax used here and how it works"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여기 쓰인 문법과 동작 방식을 설명해 달라고 해요"
+          }
+        }
+      }
+    },
+    "Ask what could break here": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask what could break here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여기서 깨질 수 있는 게 있는지 물어요"
+          }
+        }
+      }
+    },
+    "Ask what this code does and what it is for — the answer opens right here": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask what this code does and what it is for — the answer opens right here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 코드가 무엇을 하고 무엇을 위한 건지 물어요 — 답이 바로 여기에 열려요"
+          }
+        }
+      }
+    },
+    "Ask why it was changed this way — from this conversation when it says so": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask why it was changed this way — from this conversation when it says so"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "왜 이렇게 바꿨는지 물어요 — 이 대화에 이유가 있으면 그걸로 답해요"
+          }
+        }
+      }
+    },
+    "Asked about an earlier version": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asked about an earlier version"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이전 버전에 대한 질문이에요"
+          }
+        }
+      }
+    },
     "Asking for permission": {
       "localizations": {
         "en": {
@@ -5805,6 +6029,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Side question 답을 기다리는 중…"
+          }
+        }
+      }
+    },
+    "Asking…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asking…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "묻는 중…"
           }
         }
       }
@@ -7009,6 +7249,22 @@
         }
       }
     },
+    "Explain the syntax": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explain the syntax"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "문법 설명해 줘"
+          }
+        }
+      }
+    },
     "Fetch": {
       "localizations": {
         "en": {
@@ -7377,6 +7633,22 @@
         }
       }
     },
+    "Folds the answer to one line": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folds the answer to one line"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "답을 한 줄로 접어요"
+          }
+        }
+      }
+    },
     "Follows what you type above until you edit it; a name already taken gets -2, -3": {
       "localizations": {
         "en": {
@@ -7473,6 +7745,22 @@
         }
       }
     },
+    "Hide card": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide card"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "카드 숨기기"
+          }
+        }
+      }
+    },
     "Hide the file list — the diff takes its room": {
       "localizations": {
         "en": {
@@ -7501,6 +7789,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "해설 숨기기"
+          }
+        }
+      }
+    },
+    "Hide this card — the question stays in the side panel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide this card — the question stays in the side panel"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 카드를 숨겨요 — 질문은 사이드 패널에 남아요"
           }
         }
       }
@@ -8001,6 +8305,38 @@
         }
       }
     },
+    "Open in panel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in panel"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "패널에서 열기"
+          }
+        }
+      }
+    },
+    "Open this question in the side panel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open this question in the side panel"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 질문을 사이드 패널에서 열어요"
+          }
+        }
+      }
+    },
     "Opened the existing branch": {
       "localizations": {
         "en": {
@@ -8125,6 +8461,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "이전 대기 파일"
+          }
+        }
+      }
+    },
+    "Question about this code": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Question about this code"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 코드에 대한 질문"
           }
         }
       }
@@ -8513,6 +8865,22 @@
         }
       }
     },
+    "Shows the answer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows the answer"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "답을 펼쳐요"
+          }
+        }
+      }
+    },
     "Shows the files of this review": {
       "localizations": {
         "en": {
@@ -8637,6 +9005,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "해설 멈추기"
+          }
+        }
+      }
+    },
+    "Stop this answer; the question stays": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop this answer; the question stays"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 답을 멈춰요. 질문은 남아요"
           }
         }
       }
@@ -9009,6 +9393,22 @@
         }
       }
     },
+    "Type a question first": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type a question first"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "질문을 먼저 입력해요"
+          }
+        }
+      }
+    },
     "Untitled rule": {
       "localizations": {
         "en": {
@@ -9073,6 +9473,22 @@
         }
       }
     },
+    "Wait for the answer to finish": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wait for the answer to finish"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "답이 끝날 때까지 기다려 주세요"
+          }
+        }
+      }
+    },
     "What a file in a language you know gets": {
       "localizations": {
         "en": {
@@ -9085,6 +9501,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "잘 아는 언어 파일에 무엇을 보여 줄지 정해요"
+          }
+        }
+      }
+    },
+    "What does this do?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What does this do?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "뭐 하는 코드야?"
           }
         }
       }
@@ -9149,6 +9581,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "규칙에 맞지 않을 때"
+          }
+        }
+      }
+    },
+    "Why this change?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Why this change?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "왜 이렇게 바꿨어?"
           }
         }
       }

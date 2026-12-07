@@ -173,6 +173,7 @@ struct DiffView: View {
         .onChange(of: file?.path) { _, path in
             if let jump = model.diffJump, jump.path != path { model.diffJump = nil }   // a link whose file never showed is dropped
             store.side.selectionAnchor = path.map { SideAnchor(path: $0) }
+            if let open = store.side.inlineComposer, open.anchor.path != path { store.side.closeInlineComposer() }   // MARK: guide (§80)
             composerLine = nil
             clickedLine = nil
             selectedHunks = []
@@ -191,6 +192,7 @@ struct DiffView: View {
             if !on { reopenNoteDraft() }
         }
         .onChange(of: model.addNoteTick) { _, _ in openComposer() }   // Review › Add Note… (⌥⌘N; on while `canAddNote`)
+        .onChange(of: model.askAtCodeTick) { _, _ in askAtClickedLine() }   // MARK: guide — §80.1: ⌥⌘/ at the clicked line
         .onChange(of: find.scrollTick) { _, _ in
             scrollKey = find.scrollKey   // find's current match, or Review › Next / Previous Change's block
             scrollColumn = find.scrollColumn
@@ -317,9 +319,11 @@ struct DiffView: View {
                              findQuery: find.activeQuery,
                              scrollTarget: scrollKey, scrollTick: scrollTick, scrollColumn: scrollColumn,
                              currentMatch: find.visible ? find.state.currentKey : nil, selection: lineSelection,
-                             guide: guideLayer(file: file, items: plan.items),   // MARK: guide (§79.7)
+                             guide: guideLayer(file: file, items: plan.items),   // MARK: guide (§79.7, §80)
                              actions: rowActions(file: file, diff: diff))
                     .equatable()
+                    .onAppear { model.reviewDiffLinesShown = true }   // MARK: guide — §80.1 (⌥⌘/)
+                    .onDisappear { model.reviewDiffLinesShown = false }
                     .diffFind(find, rows: { findRows(diff, plan: plan) },
                               rowsKey: FindRowsKey(path: file.path, diff: diff, items: plan.items.count), tick: model.diffFindTick,
                               changes: { DiffChangeNavigation.rows(items: plan.items) })
@@ -420,12 +424,13 @@ struct DiffView: View {
             toggleLarge: {
                 fold.allOpen.toggle()
                 fold.openHunks = []
-            })
+            },
+            askHere: { line in openInlineAsk(line, file: file, diff: diff) })   // MARK: guide (§80.1)
     }
 
-    // MARK: guide — §79.7
+    // MARK: guide — §79.7 / §80
 
-    /// The guide's rows and risk marks, unless hidden.
+    /// The guide's rows and risk marks (unless hidden), and the cards and the composer asked at this file's code.
     private func guideLayer(file: ChangedFile, items: [DiffDisplayItem]) -> DiffGuideLayer {
         var layer = DiffGuideLayer()
         if showGuideInDiff, let guide = store.guide.file(for: file.path), !guide.blocks.isEmpty {
@@ -433,7 +438,39 @@ struct DiffView: View {
             layer.riskLines = GuidePlacement.riskLines(guide.blocks)
             layer.known = guide.head.known
         }
+        guard store.side.isSupported else { return layer }
+        let whole = store.showsWholeReview
+        let cards = InlineCards.cards(store.side.threads, path: file.path, blob: file.blob, hidden: InlineCardMemory.shared.hidden)
+        layer.cards = InlineCards.place(cards, items: items, hunkByHeader: hunkIdByHeaderLine, wholeReview: whole)
+        if let composer = store.side.inlineComposer, composer.anchor.path == file.path {
+            layer.composer = composer
+            layer.composerItem = InlineCards.item(for: composer.place, items: items, hunkByHeader: hunkIdByHeaderLine, wholeReview: whole)
+        }
         return layer
+    }
+
+    /// "여기에 묻기" on a line: the composer under it — under the first of several picked lines with them all (40–52, their
+    /// code), when this line is one of them.
+    private func openInlineAsk(_ line: DiffLine, file: ChangedFile, diff: FileDiff) {
+        guard store.side.isSupported, lineAnchor(line) != nil else { return }
+        let picked = selectedLines(diff, file: file).filter { lineAnchor($0) != nil }
+        if picked.count > 1, picked.contains(where: { $0.id == line.id }), let first = picked.first, let last = picked.last {
+            store.side.openInlineComposer(SideAnchor(inlineAt: file.path, line: Self.noteLine(first), side: Self.noteSide(first), blob: file.blob),
+                                          lastLine: Self.noteLine(last), code: DiffLineSelection.copyText(picked), lineCode: first.text)
+        } else {
+            store.side.openInlineComposer(SideAnchor(inlineAt: file.path, line: Self.noteLine(line), side: Self.noteSide(line), blob: file.blob),
+                                          lineCode: line.text)
+        }
+    }
+
+    /// ⌥⌘/ with the review diff's lines on screen: the composer under the clicked line; else the side panel as before.
+    private func askAtClickedLine() {
+        guard let file else { return }
+        if let line = clickedLine, let diff, !showFullFile, !ignoreWhitespace {
+            openInlineAsk(line, file: file, diff: diff)
+        } else {
+            store.side.compose(anchor: store.side.selectionAnchor ?? SideAnchor(path: file.path))
+        }
     }
 }
 
@@ -610,6 +647,18 @@ extension DiffView {
             }
         }
         return DiffLineSelection.copyText(lines)
+    }
+
+    /// MARK: guide — §80.1: the picked lines in display order (hunk headers among them; none when nothing is picked).
+    private func selectedLines(_ diff: FileDiff, file: ChangedFile) -> [DiffLine] {
+        let items = displayPlan(diff, file: file).items
+        guard let range = lineSelection.range(in: items.map(DiffPlanList.rowKey)) else { return [] }
+        return items[range].compactMap { item -> DiffLine? in
+            switch item.kind {
+            case let .line(line), let .context(line): line
+            default: nil
+            }
+        }
     }
 
     /// The rows find in diff searches, in display order — the ones inside a fold included (they open when found).
@@ -898,9 +947,11 @@ struct DiffViewHeader: View {
         return String(localized: "Add a review note on the selected line (or the first changed line); send them with Request changes (⌘⇧C)") + " (⌥⌘N)"
     }
 
-    /// §77 "변경 요약": what changed in the file and why, asked in a side question (the whole diff is its context).
+    /// §77 "변경 요약": what changed in the file and why, asked in a side question (the whole diff is its context). MARK: guide
+    /// — §80.2: answered in a card under the file header; the side panel lists it, it does not open.
     private func summarize() {
-        store.side.askNow(anchor: SideAnchor(path: file.path), question: SideQuestionText.summaryQuestion(path: file.path))
+        let anchor = SideAnchor(inlineAt: file.path, blob: file.blob)
+        Task { await store.side.askInlineNow(SideQuestionText.summaryQuestion(path: file.path), anchor: anchor) }
     }
 
     /// The narrowest header: Revert selected and the file's verdict buttons, the rest in "⋯" (a menu keeps its items whole).
@@ -939,7 +990,7 @@ struct DiffViewHeader: View {
                     .help(addNoteHelp)
                 if store.side.isSupported {   // §77
                     Button("Summarize", systemImage: "text.badge.star") { summarize() }
-                        .help("Ask Claude in a side question what changed in this file and why — the main conversation is not affected")
+                        .help("Ask Claude what changed in this file and why — the answer opens under the file header; the main conversation is not affected")
                 }
             }
             if !showFullFile, !file.isBinary {
@@ -1000,7 +1051,7 @@ struct DiffViewHeader: View {
                 Button("Summarize", systemImage: "text.badge.star") { summarize() }
                     .labelStyle(.iconOnly)
                     .fixedSize()
-                    .help("Ask Claude in a side question what changed in this file and why — the main conversation is not affected")
+                    .help("Ask Claude what changed in this file and why — the answer opens under the file header; the main conversation is not affected")
                     .accessibilityLabel("Summarize")
                     .accessibilityIdentifier("Summarize change")
             }

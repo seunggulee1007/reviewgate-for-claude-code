@@ -294,6 +294,7 @@ final class GuideRowMemory {
 /// §79.7: one compact row above a block — its level, what it does on one line (a known language's block: its first risk),
 /// its risk and syntax counts. A click opens its risks (a click goes to the line) and its syntax notes in place.
 struct GuideBlockRow: View {
+    @Environment(AppState.self) private var store
     @Environment(WindowModel.self) private var model
     @Environment(\.colorScheme) private var colorScheme
     let file: ChangedFile
@@ -349,7 +350,16 @@ struct GuideBlockRow: View {
         .padding(.horizontal, 8).padding(.vertical, 3)
         .background(Color.accentColor.wash(colorScheme, light: 0.05, dark: 0.09), in: RoundedRectangle(cornerRadius: 5))
         .padding(insets)
-        .contextMenu { GuideFileMenuItems(path: file.path) }
+        .contextMenu {
+            if store.side.isSupported {
+                Button("Ask here", systemImage: "bubble.left.and.text.bubble.right") {
+                    store.side.openInlineComposer(SideAnchor(inlineAt: file.path, line: block.start, side: .new, blob: file.blob))
+                }
+                .help("Ask about this part of the code — the answer opens right here")
+                Divider()
+            }
+            GuideFileMenuItems(path: file.path)
+        }
     }
 
     /// `does` on one line; a known language's block (only its risks are kept) shows its first risk.

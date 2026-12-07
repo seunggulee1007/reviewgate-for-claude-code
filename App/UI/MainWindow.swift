@@ -472,6 +472,12 @@ struct MainWindow: View {
             return
         }
         if let path = store.selectedPath {
+            // MARK: guide — §80.1: a clicked line of the review diff on screen: the composer under it, not the panel.
+            if let anchor = store.side.selectionAnchor, anchor.path == path, anchor.line != nil, model.reviewDiffLinesShown,
+               !store.codeBrowser.isOpen {
+                model.askAtCodeTick &+= 1
+                return
+            }
             if let anchor = store.side.selectionAnchor, anchor.path == path {
                 store.side.compose(anchor: anchor)
             } else {

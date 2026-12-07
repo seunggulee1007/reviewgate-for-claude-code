@@ -79,13 +79,28 @@ struct SideQuestionMenuItems: View {
     /// §77 "문법 설명": the question to ask (built when chosen, so a selection is read then); nil = no such item.
     var explainTitle: LocalizedStringKey = "Explain the Syntax"
     var explain: (() -> String)? = nil
+    /// MARK: guide — §80 (the review diff): "여기에 묻기" opens the composer under the place, and the syntax answer opens there
+    /// too (`inlineAnchor`) instead of in the side panel.
+    var askHere: (() -> Void)? = nil
+    var inlineAnchor: SideAnchor? = nil
 
     var body: some View {
         if store.side.isSupported {
+            if let askHere {
+                Button("Ask here", systemImage: "bubble.left.and.text.bubble.right") { askHere() }
+                    .help("Ask about this code — four one-click questions or your own; the answer opens right here")
+            }
             Button(whyTitle, systemImage: "questionmark.bubble") { store.side.askNow(anchor: anchor) }
             if let explain {
-                Button(explainTitle, systemImage: "character.book.closed") { store.side.askNow(anchor: anchor, question: explain()) }
-                    .help("Ask Claude in a side question to explain the syntax here and how it works — the main conversation is not affected")
+                if let inlineAnchor {
+                    Button(explainTitle, systemImage: "character.book.closed") {
+                        Task { await store.side.askInlineNow(explain(), anchor: inlineAnchor) }
+                    }
+                    .help("Ask Claude to explain the syntax here and how it works — the answer opens under it; the main conversation is not affected")
+                } else {
+                    Button(explainTitle, systemImage: "character.book.closed") { store.side.askNow(anchor: anchor, question: explain()) }
+                        .help("Ask Claude in a side question to explain the syntax here and how it works — the main conversation is not affected")
+                }
             }
             Button(composeTitle, systemImage: "bubble.left.and.text.bubble.right") { store.side.compose(anchor: anchor) }
         }
