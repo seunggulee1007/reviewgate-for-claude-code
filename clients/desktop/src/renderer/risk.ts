@@ -109,9 +109,46 @@ export function fileUseChip(path: string, names: readonly string[]): string {
   return names.length === 0 ? name : `${name} · ${names.join(", ")}`;
 }
 
-/** The Changes list's order inside a group: used code first (§76), else riskiest first, else git order. */
+/**
+ * The Changes list's order inside a group: used code first (§76), else riskiest first, else git order — and in every one
+ * §81.2's mechanical-only files last.
+ */
 export function sortForList(files: ChangedFileState[], riskFirst: boolean, uses: boolean = useUsesFirst.getState().on): ChangedFileState[] {
-  return uses ? usesFirst(files) : riskFirst ? sortByRisk(files) : files;
+  return mechanicalLast(uses ? usesFirst(files) : riskFirst ? sortByRisk(files) : files);
+}
+
+/** §81.2: every change of the file is mechanical — generated, whitespace or imports only (a class of a newer engine too). */
+export function isMechanicalFile(f: { mechanical?: unknown }): boolean {
+  return typeof f.mechanical === "string" && f.mechanical.length > 0;
+}
+
+/**
+ * §81.2: the list row's tag of a mechanical-only file — "import만" / "공백만" / "생성됨" (en "Imports only", "Whitespace only",
+ * "Generated"); null for none or a class this client does not name. The keys carry "(list tag)" as toolTag's do: "Whitespace
+ * only" alone is §41.2's rule name ("공백만 바뀜").
+ */
+export function mechanicalTag(f: { mechanical?: unknown }): { text: string; help: string } | null {
+  const tag = (english: string): string => {
+    const key = `${english} (list tag)`;
+    const s = t(key);
+    return s === key ? english : s;
+  };
+  switch (f.mechanical) {
+    case "import":
+      return { text: tag("Imports only"), help: t("Only import lines changed — it comes last in the list") };
+    case "whitespace":
+      return { text: tag("Whitespace only"), help: t("Only whitespace changed — it comes last in the list") };
+    case "generated":
+      return { text: tag("Generated"), help: t("A generated file — it comes last in the list") };
+    default:
+      return null;
+  }
+}
+
+/** §81.2: mechanical-only files after the others, both parts in the order they came (stable). */
+export function mechanicalLast<F extends { mechanical?: unknown }>(files: F[]): F[] {
+  if (!files.some(isMechanicalFile)) return files;
+  return [...files.filter((f) => !isMechanicalFile(f)), ...files.filter(isMechanicalFile)];
 }
 
 /** Riskiest first; ties keep git order (Array.prototype.sort is stable). */

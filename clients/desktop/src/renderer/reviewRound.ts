@@ -179,7 +179,10 @@ export function changedSinceViewed<F extends ChangedFileState>(files: readonly F
 
 // ---------------------------------------------------------------- comp-10 screen order
 
-/** The Changes list as drawn: settings & hooks · Claude's · outside groups, used code (§76) or risky first inside each when chosen. */
+/**
+ * The Changes list as drawn: settings & hooks · Claude's · outside groups, used code (§76) or risky first inside each when
+ * chosen, §81.2's mechanical-only files last — then the "묶기" sections.
+ */
 export function displayOrder(files: readonly ChangedFileState[], riskFirst: boolean, groupBy: GroupBy = currentGroupBy(), uses: boolean = useUsesFirst.getState().on): ChangedFileState[] {
   // MARK: wave4b w4b-files — §40.2: inside each group, the "묶기" sections in order (a bulk list folds by folder instead).
   const by = isBulk(files.length) ? "none" : groupBy;

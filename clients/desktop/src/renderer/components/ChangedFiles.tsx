@@ -14,7 +14,7 @@ import { t } from "../i18n";
 import { committedBadge, committedHelp } from "../gitNotices"; // MARK: r1-git
 import { MENTION_DRAG_TYPE } from "../mentions";
 import { finishReviewBlocked, groupChanges, groupHelp, groupLabel, modsRiskHelp, modsRiskLabel, modsRisksOf, showsGroupHeaders, splitAccepted, uncapturedText, type ChangeGroup, type ChangeGroupKind } from "../reviewGate";
-import { ALL_RISKS, riskHelp, riskKinds, riskLabel, riskTone, sortForList, useUsesFirst } from "../risk";
+import { ALL_RISKS, mechanicalTag, riskHelp, riskKinds, riskLabel, riskTone, sortForList, useUsesFirst } from "../risk";
 import { commitOf, pendingFiles, useStore } from "../store";
 import { GateNotices } from "./GateNotices";
 import { AskButton, SideBadge, useSideThreads } from "./side/SideAsk";
@@ -438,6 +438,7 @@ function FileRow(props: {
   const { f, viewed } = props;
   // Inside the "outside changes" group the badge would only repeat the header.
   const risks = riskKinds(f).filter((k) => !(k === "external" && props.group === "external"));
+  const mechanical = mechanicalTag(f); // §81.2
   const uncaptured = f.uncaptured === true;
   const pending = f.state === "pending";
   const changedAfterView = pending && props.viewState === "changed";
@@ -516,6 +517,10 @@ function FileRow(props: {
             {risks.map((k) => (
               <span key={k} className={`pill ${riskTone(k)} risk`} title={riskHelp(k)} data-testid={`Risk ${k}`}>{riskLabel(k)}</span>
             ))}
+            {/* §81.2: every change mechanical — it sorts last; the tag says why */}
+            {mechanical && (
+              <span className="pill gray" title={mechanical.help} data-testid={`Mechanical ${f.path}`}>{mechanical.text}</span>
+            )}
             {modsRisksOf(f).map((r) => (
               <span key={r} className="pill red risk" title={modsRiskHelp(r)} data-testid={`Mods risk ${r}`}>{modsRiskLabel(r)}</span>
             ))}
