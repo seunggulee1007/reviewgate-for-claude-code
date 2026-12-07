@@ -9,6 +9,7 @@ import { planHandoffLine, planReviewSupported } from "./planReview"; // MARK: wa
 import { applyCodeGraphEvent } from "./codeGraph"; // MARK: wave5 w5-graph (§43.3)
 import { applyStatusLineEvent } from "./statusLine"; // MARK: wave6 w6-statusline (§44.2)
 import { applyCloneEvent, cloneRefusal, useCloneProgress } from "./cloneProject"; // §74
+import { applyGuideEvent, useGuide } from "./guideStore"; // MARK: guide — §79.7
 import type {
   AttachmentRef,
   Budget,
@@ -1328,6 +1329,7 @@ export const useStore = create<Store>((set, get, api) => {
       if (applyCodeGraphEvent(ev)) return; // MARK: wave5 w5-graph — §43.3 the board's code graph (its own store)
       if (applyStatusLineEvent(ev)) return; // MARK: wave6 w6-statusline — §44.2 the user's status line (its own store)
       if (applyCloneEvent(ev)) return; // §74 the running clone's progress (its own store)
+      if (applyGuideEvent(ev)) return; // MARK: guide — §79 a written file's guide into the detail cache (its own store)
       switch (ev.type) {
         case "state":
           apply(ev.state);
@@ -2126,6 +2128,7 @@ export const useStore = create<Store>((set, get, api) => {
       // §66: a file changed after its accept defaults to "since accepted" on the engine — its whole review is asked by name.
       engineRequest({ type: "select_file", path: file.path, ...(since !== "review" || file.changedSinceAccepted ? { since } : {}) })
         .then((reply) => {
+          if (reply.guide) useGuide.getState().put(reply.guide); // MARK: guide — §79.7 the detail cache (served while fresh)
           if (diffTreeOf(get().state.gate) !== tree) {
             if (seq === diffSeq) set({ diffLoading: false, diffUnavailable: unavailable() });
             return;
