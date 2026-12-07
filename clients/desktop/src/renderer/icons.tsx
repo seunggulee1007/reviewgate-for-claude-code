@@ -9,7 +9,7 @@
 import type { ReactElement } from "react";
 import "./components/common/common.css";
 
-export type IconName = "refresh" | "close" | "cloud" | "branch" | "chevronDown" | "folder" | "plus" | "minus" | "warning" | "copy" | "check" | "terminal" | "search" | "play" | "stop" | "lines" | "trash" | "download";
+export type IconName = "refresh" | "close" | "cloud" | "branch" | "chevronDown" | "folder" | "plus" | "minus" | "warning" | "copy" | "check" | "terminal" | "search" | "play" | "stop" | "lines" | "trash" | "download" | "book";
 
 const PATHS: Record<IconName, ReactElement> = {
   refresh: (
@@ -72,6 +72,13 @@ const PATHS: Record<IconName, ReactElement> = {
     <>
       <path d="M3 4.5h10M6.5 4.5V3h3v1.5" />
       <path d="M4.5 4.5l.6 8.5h5.8l.6-8.5" />
+    </>
+  ),
+  // §81.4: an open book — the hunk's "문법" (explain the syntax) button
+  book: (
+    <>
+      <path d="M8 4.5C6.6 3.5 4.7 3 2.5 3v9c2.2 0 4.1.5 5.5 1.5 1.4-1 3.3-1.5 5.5-1.5V3c-2.2 0-4.1.5-5.5 1.5z" />
+      <path d="M8 4.5v9" />
     </>
   ),
 };
