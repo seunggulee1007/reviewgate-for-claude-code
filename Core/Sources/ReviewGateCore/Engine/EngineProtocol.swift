@@ -557,9 +557,16 @@ public enum EngineCommand: Sendable, Equatable {
     /// The end of a background task's output → `.taskOutput`.
     case taskOutput(taskId: String)
     case branches
-    case switchBranch(name: String)
+    /// §82 `changes`: to an existing branch with uncommitted changes — left in a stash on the current branch, or brought along.
+    case switchBranch(name: String, changes: BranchChanges? = nil)
     /// §75.3: `fetch` with a remote-tracking `from` (`origin/develop`) fetches it first, as `workbench_create` does.
-    case createBranch(name: String, from: String? = nil, fetch: Bool? = nil)
+    /// §82 `changes`: uncommitted changes are left in a stash on the current branch, or brought along (nil: as before);
+    /// `requireFetch`: a failed fetch is refused even when a local copy of `from` exists.
+    case createBranch(name: String, from: String? = nil, fetch: Bool? = nil, changes: BranchChanges? = nil, requireFetch: Bool? = nil)
+    /// §82: puts back exactly the ReviewGate stash `stash` left on this branch (`BranchesInfo.leftChanges`).
+    case restoreLeftChanges(stash: String)
+    /// §82.3: what a task start would meet in the base project at `path` (read-only, no project needed) → `.taskStartCheck`.
+    case taskStartCheck(path: String, branch: String? = nil, folder: String? = nil, location: WorkbenchLocation? = nil, taskId: String? = nil)
     case prList
     case prOpen(summaryId: String)
     case prClose
@@ -875,6 +882,8 @@ public enum EngineCommand: Sendable, Equatable {
         case .branches: "branches"
         case .switchBranch: "switch_branch"
         case .createBranch: "create_branch"
+        case .restoreLeftChanges: "restore_left_changes"   // §82
+        case .taskStartCheck: "task_start_check"   // §82.3
         case .prList: "pr_list"
         case .prOpen: "pr_open"
         case .prClose: "pr_close"
@@ -1410,12 +1419,16 @@ extension EngineCommand: Encodable {
         case let .editNote(noteId, body):
             try c.encode(noteId, forKey: .noteId)
             try c.encode(body, forKey: .body)
-        case let .switchBranch(name):
+        case let .switchBranch(name, _):
             try c.encode(name, forKey: .name)
-        case let .createBranch(name, from, fetch):
+            try encodeTaskChangesFields(to: encoder)   // §82
+        case let .createBranch(name, from, fetch, _, _):
             try c.encode(name, forKey: .name)
             try c.encodeIfPresent(from, forKey: .from)
             try c.encodeIfPresent(fetch, forKey: .fetch)   // §75.3
+            try encodeTaskChangesFields(to: encoder)   // §82
+        case .restoreLeftChanges, .taskStartCheck:
+            try encodeTaskChangesFields(to: encoder)
         case let .prOpen(summaryId):
             try c.encode(summaryId, forKey: .summaryId)
         case let .prSelectFile(filename):
@@ -2391,6 +2404,11 @@ public struct BranchesInfo: Codable, Sendable, Equatable {
     public var defaultBranch: String? = nil
     /// §75.3: the remote's default branch as a remote-tracking name (`origin/main`); nil when unknown or from older engines.
     public var remoteDefault: String? = nil
+    /// §82: `git status` entries the ignore patterns do not hide (untracked ones too) — what a task start asks about; nil from
+    /// older engines (then `switchBlocker == .dirtyWorktree` says it).
+    public var uncommitted: Int? = nil
+    /// §82: changes a task start left on the checked-out branch (ReviewGate stashes), newest first; nil when none.
+    public var leftChanges: [LeftChanges]? = nil
     // MARK: wave3 mac-flow
     /// §36.12: remote-tracking branches (`origin/develop`) as workbench bases — never offered for switching; nil from
     /// engines before §36.12 (the workbench sheet then hides remote bases, fetch, copy and setup).
@@ -3349,6 +3367,7 @@ public enum EngineEvent: Sendable, Equatable {
     case projectCloned(ProjectClonedReply)
     /// §75.2 / §75.3 replies.
     case taskRead(TaskReadReply)
+    case taskStartCheck(TaskStartCheckReply)   // §82.3
     case workbenchDone(WorkbenchDoneReply)
     // MARK: wave4d w4d-plan
     /// §42.1: `plan_approved` with `into` — the fresh chat, the plan handed to a workbench, or received from one.
@@ -3414,6 +3433,7 @@ public enum EngineEvent: Sendable, Equatable {
         case let .projectClonePreview(reply): reply.id   // §74
         case let .projectCloned(reply): reply.id
         case let .taskRead(reply): reply.id   // §75
+        case let .taskStartCheck(reply): reply.id   // §82.3
         case let .workbenchDone(reply): reply.id
         default: nil
         }
@@ -3707,6 +3727,8 @@ extension EngineEvent: Decodable {
             self = .projectCloned(try ProjectClonedReply(from: decoder))
         case "task_read":   // §75.2
             self = .taskRead(try TaskReadReply(from: decoder))
+        case "task_start_check":   // §82.3
+            self = .taskStartCheck(try TaskStartCheckReply(from: decoder))
         case "workbench_done":   // §75.3
             self = .workbenchDone(try WorkbenchDoneReply(from: decoder))
         case "fetched":   // MARK: git-sync (§68)

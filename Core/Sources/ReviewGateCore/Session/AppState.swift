@@ -2484,7 +2484,7 @@ public final class AppState {
             break
         case .projectClonePreview, .projectCloned:   // §74 replies, consumed by the request that asked
             break
-        case .taskRead, .workbenchDone:   // §75 replies, consumed by the request that asked
+        case .taskRead, .workbenchDone, .taskStartCheck:   // §75 / §82.3 replies, consumed by the request that asked
             break
         case let .projectCloneProgress(progress):   // §74: the clone sheet's bar
             applyCloneProgress(progress)
