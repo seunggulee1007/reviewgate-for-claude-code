@@ -525,4 +525,47 @@ import Testing
         #expect(summary.components(separatedBy: "\n").first?.hasSuffix("OrderService.java") == true)
         #expect(summary.components(separatedBy: "\n").count > 3)
     }
+
+    /// MARK: guide — §80.1: the composer's one-click questions (the same vectors as Electron's `explainQuestions.test.ts`).
+    @Test func buildsTheQuestionsAskedAtTheCode() {
+        let path = "api/src/main/java/com/acme/OrderService.java"
+        #expect(SideQuestionText.inlinePlace(path: path, line: 42) == "OrderService.java:42")
+        #expect(SideQuestionText.inlinePlace(path: path, line: 40, lastLine: 52) == "OrderService.java:40–52")
+        #expect(SideQuestionText.inlinePlace(path: path, line: 52, lastLine: 40) == "OrderService.java:40–52")
+        #expect(SideQuestionText.inlinePlace(path: path, line: 42, lastLine: 42) == "OrderService.java:42")
+        #expect(SideQuestionText.inlinePlace(path: path, line: nil) == "OrderService.java")
+        #expect(SideQuestionText.inlineQuestion(.what, path: path, line: 42)
+            == "What does this do? OrderService.java:42\n\nExplain in a few short lines what this code does and what it is for in this change. No headings.")
+        #expect(SideQuestionText.inlineQuestion(.why, path: path, line: nil)
+            == "Why this change? OrderService.java\n\nWhy was it changed this way? Answer from this conversation when it says so; otherwise say that it is a guess. A few short lines.")
+        #expect(SideQuestionText.inlineQuestion(.risky, path: path, line: 40, lastLine: 41, code: "stock.restore(order);\norder.cancel();\n")
+            == "Anything risky? OrderService.java:40–41\n\nCould anything here break — a bug, lost data, security, behaviour callers rely on? Name the line for each. If nothing stands out, say so. A few short lines.\n\n```java\nstock.restore(order);\norder.cancel();\n```")
+        // "문법 설명해 줘" is §77's question unchanged.
+        #expect(SideQuestionText.inlineQuestion(.syntax, path: path, line: 42, code: "var x = 1;")
+            == SideQuestionText.syntaxQuestion(path: path, line: 42, code: "var x = 1;"))
+        // The composer: a selection's code goes into every chip; without one only the syntax question takes the line.
+        var composer = InlineComposer(anchor: SideAnchor(inlineAt: path, line: 42, side: .new, blob: "b1"), lineCode: "var x = 1;")
+        #expect(!composer.question(.what).contains("```"))
+        #expect(composer.question(.syntax) == SideQuestionText.syntaxQuestion(path: path, line: 42, code: "var x = 1;"))
+        composer.lastLine = 43
+        composer.code = "var x = 1;\nvar y = 2;"
+        #expect(composer.question(.what).hasPrefix("What does this do? OrderService.java:42–43\n\n"))
+        #expect(composer.question(.what).hasSuffix("```java\nvar x = 1;\nvar y = 2;\n```"))
+        #expect(composer.question(.syntax).hasSuffix("```java\nvar x = 1;\nvar y = 2;\n```"))
+    }
+
+    @Test func theQuestionsAskedAtTheCodeAreInTheCatalog() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/ReviewGateCore/Resources/Localizable.xcstrings")
+        let doc = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
+        let strings = try #require(doc?["strings"] as? [String: Any])
+        for key in ["What does this do? %@", "Why this change? %@", "Anything risky? %@",
+                    "Explain in a few short lines what this code does and what it is for in this change. No headings.",
+                    "Why was it changed this way? Answer from this conversation when it says so; otherwise say that it is a guess. A few short lines.",
+                    "Could anything here break — a bug, lost data, security, behaviour callers rely on? Name the line for each. If nothing stands out, say so. A few short lines."] {
+            let entry = strings[key] as? [String: Any]
+            let ko = ((entry?["localizations"] as? [String: Any])?["ko"] as? [String: Any])?["stringUnit"] as? [String: Any]
+            #expect((ko?["value"] as? String)?.isEmpty == false, "no Korean for \(key)")
+        }
+    }
 }
