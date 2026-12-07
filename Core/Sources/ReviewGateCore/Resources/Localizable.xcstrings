@@ -5105,6 +5105,22 @@
         }
       }
     },
+    "New": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새로 추가"
+          }
+        }
+      }
+    },
     "Open in another window": {
       "localizations": {
         "en": {
@@ -5245,6 +5261,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "원격 브랜치가 지워졌어요"
+          }
+        }
+      }
+    },
+    "Removed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "삭제"
           }
         }
       }
@@ -9875,6 +9907,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "git push: 이 브랜치의 커밋 %1$lld개를 %2$@에 올려요"
+          }
+        }
+      }
+    },
+    "hunk.label.more": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld more"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "외 %lld개"
           }
         }
       }

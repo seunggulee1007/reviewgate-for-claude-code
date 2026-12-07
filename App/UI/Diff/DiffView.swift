@@ -1067,8 +1067,9 @@ struct DiffViewHeader: View {
     }
 }
 
-/// The icon alone when `on` (the one-line diff header's Reject / Undo Accept), else the icon and the title.
-private struct IconOnlyIf: LabelStyle {
+/// The icon alone when `on` (the one-line diff header's Reject / Undo Accept, a narrow pane's "Revert this part"), else the
+/// icon and the title.
+struct IconOnlyIf: LabelStyle {
     let on: Bool
     @ViewBuilder
     func makeBody(configuration: Configuration) -> some View {

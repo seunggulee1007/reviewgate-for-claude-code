@@ -18,6 +18,8 @@ struct DiffRow: View {
     var selected = false
     /// §34.11: one side of a split row — that side's line number only, and the row fills the side's height.
     var splitSide: DiffSide? = nil
+    /// MARK: guide — §81.1: a hunk header's label (`DiffHunk.label`): shown in place of git's function context.
+    var hunkLabel: HunkLabel? = nil
 
     static let font = Font.system(.body, design: .monospaced)
     static let gutterWidth: CGFloat = 44
@@ -29,12 +31,25 @@ struct DiffRow: View {
             // MARK: wave4d w4d-speed — polish-10: one VoiceOver element per line, "Added line 42: …" (the numbers, the
             // sign and the code were read apart, and nothing said whether the line was added, removed or unchanged).
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: ReviewSpeech.line(line)))
+            .accessibilityLabel(Text(verbatim: speech))
+    }
+
+    /// "Changed part: OrderService › cancelOrder()" for a labelled header (its range in the tooltip), else the line read out.
+    private var speech: String {
+        guard line.kind == .hunkHeader, let hunkLabel else { return ReviewSpeech.line(line) }
+        return ReviewSpeech.linePrefix(line) + " " + HunkHeaderText.label(hunkLabel)
     }
 
     @ViewBuilder
     private var rowContent: some View {
-        if line.kind == .hunkHeader {
+        if line.kind == .hunkHeader, let hunkLabel {
+            labelledHeader(hunkLabel)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.blue.wash(colorScheme, light: 0.08, dark: 0.16))
+                .help(HunkHeaderText.tooltip(line.text))   // the whole "@@ -a,b +c,d @@", git's own context with it
+        } else if line.kind == .hunkHeader {
             Text(line.text)
                 .font(Self.font)
                 .foregroundStyle(.secondary)
@@ -64,6 +79,34 @@ struct DiffRow: View {
             .background(background)
             .background(selected ? Self.selectionFill : Color.clear)
         }
+    }
+
+    /// MARK: guide — §81.1: "@@ -18,7 +18,9 @@ OrderService › cancelOrder() · 새로 추가" — as much as the row holds: the
+    /// range shrinks to "+18" first, then the label to its name, then to the name without its type (cut at its end).
+    private func labelledHeader(_ label: HunkLabel) -> some View {
+        let range = HunkHeaderText.range(line.text)
+        let short = HunkHeaderText.shortRange(line.text) ?? range
+        let full = HunkHeaderText.label(label)
+        return ViewThatFits(in: .horizontal) {
+            headerLine(range: range, label: full)
+            headerLine(range: short, label: full)
+            headerLine(range: short, label: HunkHeaderText.name(label))
+            headerLine(range: short, label: HunkHeaderText.name(label, container: false))
+        }
+    }
+
+    private func headerLine(range: String, label: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(verbatim: range)
+                .font(Self.font)
+                .foregroundStyle(.secondary)
+                .layoutPriority(1)
+            Text(verbatim: label)
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(.primary)
+                .truncationMode(.tail)
+        }
+        .lineLimit(1)
     }
 
     /// The drawn text: the highlighter's colours (or plain), the changed parts and the find matches marked.

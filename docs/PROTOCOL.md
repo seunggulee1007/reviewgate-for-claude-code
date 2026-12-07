@@ -13654,6 +13654,11 @@ the one changed. The engine now names the declaration a hunk changes.
   " 외 N개" for `more` (en "New", "Removed", "+N more"); the full `@@ -a,b +c,d @@` and git's own context in the tooltip.
   The range may shrink to the new start line ("+18") to keep the label visible: the Mac's pending-file hunk row keeps its
   controls on the right and must show the label at a diff width of about 296–440 pt.
+  - Mac: Core `HunkHeaderText` (the range, "+18", the name, the label; "외 N개" is the keyed `hunk.label.more` — "+%lld
+    more" is another string's key); `DiffRow` draws the label (semibold, proportional) after the range and, as the row
+    narrows, shrinks the range to "+18", then the label to its name, then to the name without its type (cut at its end).
+    Under 560 pt of pane (`diffNarrow`, the drawer, a narrow window) the hunk's "Revert this part" is its icon (its title
+    the tooltip and the VoiceOver label). VoiceOver reads "Changed part: <label>". Tests `HunkHeaderTextTests`.
 
 ### 81.2 Mechanical changes
 

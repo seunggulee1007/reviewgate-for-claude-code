@@ -355,6 +355,8 @@ private struct AddNoteMenuItem: View {
 private struct DiffLineStack: View {
     @Environment(AppState.self) private var store
     @Environment(\.colorScheme) private var colorScheme
+    /// MARK: guide — §81.1: a narrow pane — the hunk header's controls show their icons, so its label keeps the room.
+    @Environment(\.diffNarrow) private var narrow
     let row: DiffPlanRow
     let line: DiffLine
 
@@ -418,7 +420,7 @@ private struct DiffLineStack: View {
     private var lineRow: some View {
         HoverRow { hovered in
             DiffRow(line: line, highlighted: row.highlight, findQuery: row.findQuery, isCurrentMatch: row.isCurrentMatch,
-                    selected: row.selected, splitSide: row.splitSide)
+                    selected: row.selected, splitSide: row.splitSide, hunkLabel: row.hunk?.hunk?.label)
                 .accessibilityActions {
                     if let anchor {
                         Button("Add note on this line") { row.actions.openComposer(line) }
@@ -527,8 +529,10 @@ private struct DiffLineStack: View {
                 .help("Select this part for “Revert selected”")
                 .accessibilityIdentifier("Select hunk \(header.id)")
             Button("Revert this part", systemImage: "arrow.uturn.backward") { row.actions.revertHunk(header.id) }
+                .labelStyle(IconOnlyIf(on: narrow))   // MARK: guide — §81.1: the label keeps the room in a narrow pane
                 .controlSize(.small)
                 .buttonStyle(.bordered)
+                .accessibilityLabel(Text("Revert this part"))
                 .disabled(!header.canReject)
                 .help("Revert only this part to the start of the turn; the rest of the file stays under review")
                 .accessibilityIdentifier("Revert hunk \(header.id)")

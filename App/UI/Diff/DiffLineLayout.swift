@@ -42,6 +42,9 @@ enum DiffCodeMetrics {
     @MainActor static let fileGutter: CGFloat = DiffRow.gutterWidth + 6 + 16
     /// §34.11: one side of a split diff — its line numbers and the marker.
     @MainActor static let splitGutter: CGFloat = fileGutter
+    /// MARK: guide — §81.1: under this, a hunk header's "Revert this part" is its icon, so the header's label shows at the
+    /// 296–440 pt of the drawer and a narrow window.
+    static let narrowWidth: CGFloat = 560
     /// §34.11: the narrowest diff pane that shows split (`DiffSplit.minimumWidth`, about 730 pt); narrower shows unified.
     @MainActor static let splitMinimumWidth = CGFloat(DiffSplit.minimumWidth(columnWidth: Double(columnWidth), gutter: Double(splitGutter)))
 }
@@ -58,6 +61,17 @@ extension EnvironmentValues {
         get { self[DiffSplitFitsKey.self] }
         set { self[DiffSplitFitsKey.self] = newValue }
     }
+
+    /// MARK: guide — §81.1: the diff pane is narrower than `DiffCodeMetrics.narrowWidth` (the drawer, a narrow window): a
+    /// hunk header's controls show their icons only; set by `diffSplitWidth()`.
+    var diffNarrow: Bool {
+        get { self[DiffNarrowKey.self] }
+        set { self[DiffNarrowKey.self] = newValue }
+    }
+}
+
+private struct DiffNarrowKey: EnvironmentKey {
+    static let defaultValue = false
 }
 
 extension View {
@@ -68,12 +82,16 @@ extension View {
 
 private struct DiffSplitWidth: ViewModifier {
     @State private var fits = false
+    @State private var narrow = false
 
     func body(content: Content) -> some View {
         let minimum = DiffCodeMetrics.splitMinimumWidth
+        let narrowWidth = DiffCodeMetrics.narrowWidth
         content
             .environment(\.diffSplitFits, fits)
+            .environment(\.diffNarrow, narrow)
             .onGeometryChange(for: Bool.self) { $0.size.width >= minimum } action: { fits = $0 }
+            .onGeometryChange(for: Bool.self) { $0.size.width < narrowWidth } action: { narrow = $0 }
     }
 }
 
