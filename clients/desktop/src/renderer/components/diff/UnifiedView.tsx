@@ -19,6 +19,7 @@ import { PreReviewCards, usePreReviewFile } from "../flow/PreReview"; // MARK: w
 import { useNav } from "../../nav/navStore"; // §62
 import type { LineMenuItem } from "./LineMenu"; // §77
 import { syntaxQuestion } from "../../explainQuestions"; // §77
+import { useGuideDiff } from "../guide/useGuideDiff"; // MARK: guide — §79.7
 
 export type NoteTarget = LineKey & { excerpt: string };
 
@@ -78,6 +79,8 @@ export function UnifiedView(props: {
   // §62: a Go to Definition landing on this file's line (else the project file view shows it).
   const reveal = useNav((s) => (s.reveal && s.reveal.path === props.path ? s.reveal : null));
   const revealDone = useNav((s) => s.revealDone);
+  // MARK: guide — §79.7: the block rows over their code and the risk lines' ▲ (while "diff에 해설 보이기" is on)
+  const guide = useGuideDiff(props.path);
 
   // §77 "문법 설명": the selected text when there is one, else the line; the review's lines only (not a hunk header).
   const askNow = useStore((s) => s.askNow);
@@ -146,6 +149,8 @@ export function UnifiedView(props: {
       markTitle={t("AI pre-review finding on this line")}
       reveal={reveal}
       onRevealed={revealDone}
+      above={guide.above}
+      lineMarks={guide.lineMarks}
     />
   );
 }

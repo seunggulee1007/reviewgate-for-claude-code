@@ -1,0 +1,25 @@
+/*
+ * MARK: guide — docs/PROTOCOL.md §79.7 / §80: the guide on screen and the answers asked at the code. Every row is one line
+ * until opened (the diff keeps its height at about 1000×637); the model's text is plain text.
+ */
+.guide-level { flex: none; display: inline-block; width: 10px; text-align: center; font-size: 10px; line-height: 1; }
+.guide-level.faint { color: var(--fg-3); font-size: 14px; }
+
+/* A block's row over its code: the code column's indent (as the folds), the UI font, a quiet tint. */
+.guide-block { font-family: var(--font); font-size: 11.5px; line-height: 1.6; color: var(--fg-2); background: color-mix(in srgb, var(--accent) 6%, transparent); border-top: 1px dashed var(--border); white-space: normal; }
+.guide-block.level-risk { background: color-mix(in srgb, var(--red) 7%, transparent); }
+.guide-block.level-check { background: color-mix(in srgb, var(--orange) 6%, transparent); }
+.guide-row { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 0 6px 0 62px; }
+.guide-row-main { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: inherit; text-align: left; line-height: 1.6; }
+button.guide-row-main:hover:not(:disabled) { background: var(--bg-3); }
+.guide-row-main.static { cursor: default; }
+.guide-does { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
+.guide-chip { flex: none; font-size: 10.5px; padding: 0 6px; line-height: 1.5; }
+.guide-row .guide-menu .menu-button { padding: 0 4px; color: var(--fg-2); }
+.guide-detail { display: flex; flex-direction: column; gap: 1px; padding: 0 12px 4px 78px; }
+.guide-risk, .guide-syntax { display: block; text-align: left; white-space: normal; overflow-wrap: anywhere; color: var(--fg); }
+button.guide-risk { padding: 0 4px; margin-left: -4px; border: 0; border-radius: 4px; background: transparent; cursor: pointer; }
+button.guide-risk:hover { background: var(--bg-3); }
+button.guide-risk:hover .guide-text { text-decoration: underline; }
+/* No wrap: the row stays in view while the code scrolls sideways (as the folds). */
+.unified.nowrap .guide-block { position: sticky; left: 0; width: 100cqw; }
