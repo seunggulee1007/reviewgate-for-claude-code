@@ -185,7 +185,7 @@ struct TurnSummaryCard: View {
         guard store.changedFile(path: path) != nil else { return }
         store.closeHistoryDiff()
         if model.tab != .changes { model.tab = .changes }
-        store.selectFile(path: path)
+        store.openReviewLink(path: path, line: nil)   // MARK: guide — §81.3: at its first change; Back (⌃-) returns
     }
 }
 

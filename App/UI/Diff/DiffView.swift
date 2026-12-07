@@ -497,6 +497,7 @@ extension DiffView {
     /// note" target too) and scrolled to. A diff that has just arrived resets the line state, so this waits for it; a line
     /// outside the diff's hunks leaves the diff as it is.
     private func showJump(_ jump: DiffJump) {
+        if jump.link { return showLink(jump) }   // MARK: guide — §81.3
         guard let line = jump.line else { return }
         fullFileOn = false   // the switches are the user's (`DiffPrefsKeys`): the View menu shows them off now too
         ignoreWhitespace = false
@@ -512,6 +513,27 @@ extension DiffView {
             clickedLine = target
             store.side.selectionAnchor = lineAnchor(target)
             lineSelection.select(key, extend: false)
+            scrollKey = key
+            scrollColumn = nil
+            scrollTick += 1
+        }
+    }
+
+    /// MARK: guide — §81.3: a link's line in the plain diff — its row (picked, as a chat link's) or, when the diff does not
+    /// show it, the first shown row after it (a fold stands for its lines and stays folded); no line: the first change.
+    private func showLink(_ jump: DiffJump) {
+        fullFileOn = false
+        ignoreWhitespace = false
+        Task {
+            try? await Task.sleep(for: .milliseconds(150))   // the pane may just have opened (0.15 s) with its list
+            guard let file, let diff, store.selectedPath == jump.path,
+                  let key = DiffLinkTarget.row(line: jump.line, items: displayPlan(diff, file: file).items, diff: diff) else { return }
+            if let line = jump.line, let target = diff.allLines.first(where: { $0.kind != .hunkHeader && $0.newNo == line }),
+               DiffDisplayItem.key(target) == key {
+                clickedLine = target
+                store.side.selectionAnchor = lineAnchor(target)
+                lineSelection.select(key, extend: false)
+            }
             scrollKey = key
             scrollColumn = nil
             scrollTick += 1

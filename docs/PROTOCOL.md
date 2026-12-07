@@ -13713,6 +13713,15 @@ the one changed. The engine now names the declaration a hunk changes.
   name in the overview (one that names exactly one review file, by path or by unique file name) at its first change. A
   line not shown in the diff (folded, outside the range) scrolls to the first shown line after it. Where a look is enough,
   the §65.5 peek stays the way (a chip's ⌥-click / Alt+click peeks).
+  - Mac: `AppState.openReviewLink(path:line:)` (Core `ReviewLinks.swift`) pushes `readingPlace` — the file on screen, at the
+    caret's line when the caret is in it — and opens a link request (`CodeNavStore.OpenRequest.link`); a path outside the
+    review opens read-only at the line (Go to File). The diff lands with `DiffLinkTarget.row`: the line's row (picked, as a
+    chat link's), else the first shown row after it — a closed fold (a large diff's hunk, a mechanical hunk, a generated
+    file) stands for its lines and stays folded —, else the last line; no line: Next Change's first stop. The chips
+    (`UseLinkChip`): a click opens the first name's line, the "⌄" menu and the context menu each name at its own line,
+    ⌥-click a popover of the lines (`AppState.linePreview`, `definition_preview`) with Open. The guide's risk links and
+    overview names should call `openReviewLink` too (in the same file it is a scroll, also recorded). Tests
+    `ReviewLinksTests`.
 
 ### 81.4 Windows parity (client-only)
 

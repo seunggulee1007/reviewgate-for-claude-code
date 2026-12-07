@@ -275,15 +275,19 @@ struct FileUsesBar: View {
     var body: some View {
         let users = FileUses.users(of: file.path, in: store.changedFiles)
         VStack(alignment: .leading, spacing: 4) {
+            // MARK: guide — §81.3: "쓰는 코드" opens at each name's declaration, "쓰는 곳" at the user's first line using it.
             if !file.uses.isEmpty {
                 row(icon: "arrow.turn.down.right", label: String(localized: "Uses changed code in"),
                     help: String(localized: "This file's new lines call code another file of this review added or changed — read it first"),
-                    items: file.uses.map { ($0.path, $0.names) })
+                    items: file.uses.map { use in (use.path, use.names, use.names.indices.map { use.declarationLine($0) }) })
             }
             if !users.isEmpty {
                 row(icon: "arrow.turn.up.left", label: String(localized: "Used by"),
                     help: String(localized: "Files of this review whose new lines call this file's changed code"),
-                    items: users.map { user in (user.path, user.uses.first { $0.path == file.path }?.names ?? []) })
+                    items: users.map { user in
+                        let use = user.uses.first { $0.path == file.path }
+                        return (user.path, use?.names ?? [], use.map { use in use.names.indices.map { use.usedAtLine($0) } } ?? [])
+                    })
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
@@ -293,7 +297,7 @@ struct FileUsesBar: View {
         .accessibilityIdentifier("File uses")
     }
 
-    private func row(icon: String, label: String, help: String, items: [(String, [String])]) -> some View {
+    private func row(icon: String, label: String, help: String, items: [(String, [String], [Int?])]) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Label(label, systemImage: icon)
                 .font(.caption)
@@ -301,17 +305,8 @@ struct FileUsesBar: View {
                 .help(help)
                 .fixedSize()
             FlowLayout(spacing: 4) {
-                ForEach(items, id: \.0) { path, names in
-                    Button {
-                        store.selectFile(path: path)
-                    } label: {
-                        Text(verbatim: Self.chip(path, names))
-                            .font(.caption)
-                            .lineLimit(1)
-                    }
-                    .buttonStyle(.link)
-                    .help(String(localized: "Open \(path)") + (names.isEmpty ? "" : " — " + names.joined(separator: ", ")))
-                    .accessibilityLabel(Self.chip(path, names))
+                ForEach(items, id: \.0) { path, names, lines in
+                    UseLinkChip(path: path, names: names, lines: lines)   // MARK: guide — §81.3 (ReviewLinkViews.swift)
                 }
             }
         }
@@ -319,7 +314,12 @@ struct FileUsesBar: View {
 
     /// "OrderService.java · findPending, findAll".
     static func chip(_ path: String, _ names: [String]) -> String {
-        let name = path.split(separator: "/").last.map(String.init) ?? path
+        let name = fileName(path)
         return names.isEmpty ? name : "\(name) · \(names.joined(separator: ", "))"
+    }
+
+    /// "OrderService.java" of "src/main/java/acme/OrderService.java".
+    static func fileName(_ path: String) -> String {
+        path.split(separator: "/").last.map(String.init) ?? path
     }
 }

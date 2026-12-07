@@ -398,6 +398,9 @@ public final class CodeNavStore {
     public struct OpenRequest: Equatable {
         public var location: CodeNavLocation
         public var tick: Int
+        /// MARK: guide — §81.3: a link's jump (`openLink`) — the diff scrolls to the line or the first shown row after it,
+        /// never the file read-only instead; no line: the file's first change.
+        public var link = false
     }
 
     public private(set) var popup: Popup?
@@ -492,10 +495,17 @@ public final class CodeNavStore {
         go(to: target)
     }
 
-    private func go(to location: CodeNavLocation) {
+    /// MARK: guide — §81.3: a link to review file `path` at `line` (nil: its first change) — Back returns to `from`.
+    func openLink(_ path: String, line: Int?, from: CodeNavLocation?) {
+        let target = CodeNavLocation(view: .review, path: path, line: line)
+        if let from, from != target { history.push(from) }
+        go(to: target, link: true)
+    }
+
+    private func go(to location: CodeNavLocation, link: Bool = false) {
         caret = location
         tick += 1
-        openRequest = OpenRequest(location: location, tick: tick)
+        openRequest = OpenRequest(location: location, tick: tick, link: link)
     }
 
     public func dismissPopup() {

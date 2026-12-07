@@ -6641,6 +6641,22 @@
         }
       }
     },
+    "Could not show the lines: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not show the lines: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "줄을 보여 주지 못했어요: %@"
+          }
+        }
+      }
+    },
     "Couldn't clone the repository: %@": {
       "localizations": {
         "en": {
@@ -7473,6 +7489,22 @@
         }
       }
     },
+    "Lines of %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lines of %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@의 줄"
+          }
+        }
+      }
+    },
     "Link pattern": {
       "localizations": {
         "en": {
@@ -7597,6 +7629,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "위로 — 먼저 맞춰 봐요"
+          }
+        }
+      }
+    },
+    "Names in %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names in %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@의 이름"
           }
         }
       }
@@ -7889,6 +7937,38 @@
         }
       }
     },
+    "Open %@ at line %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open %@ at line %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ %2$lld번째 줄에서 열기"
+          }
+        }
+      }
+    },
+    "Open it at one of the names": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open it at one of the names"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이름을 골라 그 줄에서 열어요"
+          }
+        }
+      }
+    },
     "Opened the existing branch": {
       "localizations": {
         "en": {
@@ -7905,6 +7985,22 @@
         }
       }
     },
+    "Opens it at the line — Option-click shows the lines here": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens it at the line — Option-click shows the lines here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그 줄에서 열어요 — Option-클릭하면 여기서 줄을 보여 줘요"
+          }
+        }
+      }
+    },
     "Opens this task's workbench": {
       "localizations": {
         "en": {
@@ -7917,6 +8013,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 업무의 워크벤치를 열어요"
+          }
+        }
+      }
+    },
+    "Option-click shows the lines here": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Option-click shows the lines here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Option-클릭하면 여기서 줄을 보여 줘요"
           }
         }
       }
@@ -8269,6 +8381,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 리뷰의 파일 목록 보기"
+          }
+        }
+      }
+    },
+    "Show the lines here": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the lines here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여기서 줄 보기"
           }
         }
       }

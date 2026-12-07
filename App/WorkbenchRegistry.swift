@@ -10,6 +10,9 @@ struct DiffJump: Equatable {
     let tick: Int
     /// code-nav (§62): a line outside the diff's hunks opens the file read-only at that line instead.
     var orFile = false
+    /// MARK: guide — §81.3: a link (`AppState.openReviewLink`): its line or the first shown row after it, in the diff; no
+    /// line: the file's first change.
+    var link = false
 }
 
 /// Per-window view state that the menu bar needs to reach (`FocusedValues.workbenchWindow`).
@@ -83,9 +86,9 @@ final class WindowModel {
     var diffJump: DiffJump?
     private var diffJumpTick = 0
 
-    func showReviewDiff(path: String, line: Int?, orFile: Bool = false) {
+    func showReviewDiff(path: String, line: Int?, orFile: Bool = false, link: Bool = false) {
         diffJumpTick += 1
-        diffJump = DiffJump(path: path, line: line, tick: diffJumpTick, orFile: orFile)
+        diffJump = DiffJump(path: path, line: line, tick: diffJumpTick, orFile: orFile, link: link)
     }
     // The sidebar tabs rebuild their list when shown again: what the user opened there lives here, per window (`MainWindow`
     // empties it for another project).
