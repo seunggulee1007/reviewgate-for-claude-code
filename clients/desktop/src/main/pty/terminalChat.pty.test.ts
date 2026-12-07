@@ -113,7 +113,9 @@ describe("a fake claude through a real PTY drives one review turn (§57.17)", ()
       protocolVersion: 2,
       client: WIN ? "windows" : "test",
       ...(WIN ? { capabilities: { terminalChat: true } } : {}),
-      settings: { budget: { maxFiles: 0, maxLines: 0 }, ignorePatterns: [], autoAllowTools: [], loadUserSettings: false, systemPromptAppend: "", claudePath: claude, ghHost: "github.com" },
+      // §79: no automatic guide fork after the collection — it would run the fake claude as a side query, a process the
+      // "no orphans" check counts (engine/test/review.guide.test.ts covers the guide of a terminal chat).
+      settings: { budget: { maxFiles: 0, maxLines: 0 }, ignorePatterns: [], autoAllowTools: [], loadUserSettings: false, systemPromptAppend: "", claudePath: claude, ghHost: "github.com", guideAuto: false },
     });
     await engine.handle({ type: "open_project", path: repo });
     await until("the project", () => state().project !== null && state().session.open).catch((e: Error) => {
