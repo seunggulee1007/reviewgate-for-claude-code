@@ -5,7 +5,7 @@
  * head folds it; 이어서 묻기, 패널에서 열기, ×, and a stop while it answers. A card about an earlier version is folded and
  * says so.
  */
-import { useState, type SyntheticEvent } from "react";
+import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 import type { SideAnchor, SideThread } from "@reviewgate/engine";
 import { ASK_CHIPS, askPlace, chipLabel } from "../../explainQuestions";
 import { useGuide } from "../../guideStore";
@@ -40,6 +40,15 @@ function spotPlace(spot: AskSpot): string {
 /** A right-click in a composer or a card is theirs (not the line menu of the code above). */
 const keep = (e: SyntheticEvent) => e.stopPropagation();
 
+/** The field (disabled while it sends) takes the focus back when a refusal comes, to edit the question. */
+function useRefocusOn(error: string | null) {
+  const field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (error) field.current?.focus();
+  }, [error]);
+  return field;
+}
+
 /**
  * The field's keys: Enter sends (not the one confirming an IME composition; Shift+Enter is a new line), Esc closes — both
  * kept from the window's own keys (Esc would stop the running turn).
@@ -67,6 +76,7 @@ export function InlineComposer({ spot }: { spot: AskSpot }) {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const field = useRefocusOn(error);
   const send = async (question: string) => {
     if (sending || !question.trim()) return;
     setSending(true);
@@ -93,6 +103,7 @@ export function InlineComposer({ spot }: { spot: AskSpot }) {
       </div>
       <div className="inline-ask-row">
         <textarea
+          ref={field}
           autoFocus
           rows={1}
           value={text}
@@ -211,6 +222,7 @@ function FollowUp({ threadId, onDone }: { threadId: string; onDone: () => void }
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const field = useRefocusOn(error);
   const send = async () => {
     if (sending || !text.trim()) return;
     setSending(true);
@@ -224,12 +236,13 @@ function FollowUp({ threadId, onDone }: { threadId: string; onDone: () => void }
     <div className="inline-ask follow" data-testid="Inline card follow-up">
       <div className="inline-ask-row">
         <textarea
+          ref={field}
           autoFocus
           rows={1}
           value={text}
           disabled={sending}
           placeholder={t("Ask a follow-up…")}
-          aria-label={t("Ask a follow-up in this card")}
+          aria-label={t("Follow-up question")}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={fieldKeys(() => void send(), onDone)}
         />
