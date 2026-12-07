@@ -164,6 +164,30 @@ export class SideThreads {
     return this.running.size;
   }
 
+  /** §79.2: callbacks waiting for the next running side query to end (`onNextEnd`). */
+  private endWaiters: (() => void)[] = [];
+
+  /**
+   * §79.2: runs `cb` once, right after the next running side query (a question, a draft, a one-shot fork) ends — its slot
+   * is free then. Returns a function that drops it.
+   */
+  onNextEnd(cb: () => void): () => void {
+    const w = () => cb();
+    this.endWaiters.push(w);
+    return () => {
+      this.endWaiters = this.endWaiters.filter((x) => x !== w);
+    };
+  }
+
+  /** A running side query ended: its slot is free; what waits for one runs on the next macrotask. */
+  private ended(key: string): void {
+    if (!this.running.delete(key) || this.endWaiters.length === 0) return;
+    const waiting = this.endWaiters.splice(0);
+    setImmediate(() => {
+      for (const w of waiting) w();
+    });
+  }
+
   /** Binds the threads of `mainSessionId` (null: none). Running questions must be stopped first (`stopAll`). */
   async load(mainSessionId: string | null): Promise<void> {
     this.mainSessionId = mainSessionId;
@@ -330,7 +354,7 @@ export class SideThreads {
       ({ query, presetId } = start(reforked, text));
       result = await query.run();
     }
-    this.running.delete(thread.id);
+    this.ended(thread.id);
     if (!this.threads.includes(thread)) return; // closed meanwhile
     const at = new Date().toISOString();
     assistant.text = cap(assistant.text.trim() || result.text);
@@ -377,7 +401,7 @@ export class SideThreads {
     try {
       result = await query.run();
     } finally {
-      this.running.delete(thread.id);
+      this.ended(thread.id);
       release();
     }
     thread.costUSD += result.costUSD;
@@ -448,7 +472,7 @@ export class SideThreads {
       } catch (e) {
         result = { sessionId: null, text: "", costUSD: 0, durationMs: 0, stopReason: "error", error: e instanceof Error ? e.message : String(e), sawOutput: false };
       } finally {
-        this.running.delete(run.key);
+        this.ended(run.key);
         release();
       }
       if (result.costUSD > 0) this.host.onCost(result.costUSD);
@@ -480,7 +504,7 @@ export class SideThreads {
       await r.query.interrupt();
       await r.query.dispose();
     }
-    this.running.delete(threadId);
+    this.ended(threadId);
     this.host.emit({ type: "side_thread_closed", threadId });
     this.save();
     if (t.sessionId) this.deleteSide(t, t.sessionId); // MARK: wave4b w4b-side — §40.3

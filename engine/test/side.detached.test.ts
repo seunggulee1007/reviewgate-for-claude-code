@@ -115,4 +115,26 @@ describe("SideThreads.startDetached", () => {
     const side = new SideThreads(h);
     await expect(side.startDetached({ key: "x", prompt: "p" })).rejects.toThrow(/no_project/);
   });
+
+  it("§79.2 onNextEnd: once, after the next running side query ends (its slot free then); a dropped one never runs", async () => {
+    const { h } = host(() => ({ text: "ok", hold: true }));
+    const side = new SideThreads(h);
+    await side.load("chat-1");
+    const runs = [];
+    for (let i = 0; i < MAX_SIDE_RUNNING; i++) runs.push(await side.startDetached({ key: `k${i}`, prompt: "p" }));
+    const seen: number[] = [];
+    side.onNextEnd(() => seen.push(side.runningCount));
+    const drop = side.onNextEnd(() => seen.push(-1));
+    drop();
+    await runs[0]!.cancel();
+    await runs[0]!.done;
+    await new Promise((r) => setImmediate(r));
+    expect(seen).toEqual([MAX_SIDE_RUNNING - 1]);
+    // Once: the next end runs nothing more.
+    await runs[1]!.cancel();
+    await runs[1]!.done;
+    await new Promise((r) => setImmediate(r));
+    expect(seen).toEqual([MAX_SIDE_RUNNING - 1]);
+    await side.stopAll();
+  });
 });
