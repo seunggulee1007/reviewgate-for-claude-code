@@ -52,7 +52,8 @@ final class DiffPlanCache {
 }
 
 /// "+N줄 · 펼치기" under a folded hunk, "큰 diff · N줄 · 펼치기" above a large diff's hunks, "생성 파일 · +N줄 · 펼치기"
-/// for a generated file / lockfile — and once open, the way back ("접기").
+/// for a generated file / lockfile, "import만 바뀜 · 펼치기" / "공백만 바뀜 · 펼치기" under a mechanical hunk's header (§81.2)
+/// — and once open, the way back ("접기").
 struct DiffFoldRow: View {
     @Environment(\.colorScheme) private var colorScheme
 
@@ -60,6 +61,8 @@ struct DiffFoldRow: View {
         case hunk(lines: Int)
         case large(lines: Int)
         case generated(lines: Int)
+        /// MARK: guide — §81.2: a hunk that changes only imports or whitespace (`lines`: its body).
+        case mechanical(HunkMechanical, lines: Int)
     }
 
     let kind: Kind
@@ -93,6 +96,8 @@ struct DiffFoldRow: View {
         case let .hunk(lines): return String(localized: "+\(lines) lines · Expand")
         case let .large(lines): return String(localized: "Large diff · \(lines) lines · Expand")
         case let .generated(lines): return String(localized: "Generated file · +\(lines) lines · Expand")
+        case .mechanical(.import, _): return String(localized: "Imports only · Expand")
+        case .mechanical(.whitespace, _): return String(localized: "Whitespace only · Expand")
         }
     }
 
@@ -101,17 +106,21 @@ struct DiffFoldRow: View {
         case .hunk: String(localized: "Large diffs open one part at a time; syntax colours are left out")
         case .large: String(localized: "Over \(DiffDisplay.foldLineThreshold) lines: every part starts folded and syntax colours are left out")
         case .generated: String(localized: "Lockfiles and generated files start folded")
+        case let .mechanical(.import, lines): String(localized: "Only import lines change in this part (\(lines) lines) — it starts folded")
+        case let .mechanical(.whitespace, lines): String(localized: "Only whitespace changes in this part (\(lines) lines) — it starts folded")
         }
     }
 
     private var leading: CGFloat {
-        if case .hunk = kind { return DiffRow.gutterWidth * 2 + 20 }
-        return 12
+        switch kind {
+        case .hunk, .mechanical: DiffRow.gutterWidth * 2 + 20
+        case .large, .generated: 12
+        }
     }
 
     private var background: Color {
         switch kind {
-        case .hunk: Color.blue.wash(colorScheme, light: 0.04, dark: 0.08)
+        case .hunk, .mechanical: Color.blue.wash(colorScheme, light: 0.04, dark: 0.08)
         case .large, .generated: Color.orange.wash(colorScheme, light: 0.08, dark: 0.14)
         }
     }
@@ -121,6 +130,7 @@ struct DiffFoldRow: View {
         case .hunk: "Folded hunk"
         case .large: "Large diff fold"
         case .generated: "Generated file fold"
+        case .mechanical: "Mechanical hunk fold"
         }
     }
 }

@@ -33,6 +33,8 @@ struct DiffRowActions {
     var toggleFoldedHunk: (Int) -> Void
     var toggleFile: () -> Void
     var toggleLarge: () -> Void
+    /// MARK: guide — §81.2: a mechanical hunk (imports / whitespace only) opens or folds again.
+    var toggleMechanical: (Int) -> Void
 }
 
 /// The diff pane's list: the plan's items, one row each.
@@ -179,7 +181,7 @@ struct DiffPlanList: View, Equatable {
             row.contextLoading = contextLoading
             row.contextBlocked = contextBlocked
             row.canCollapseAll = anyRevealed
-        case .foldedHunk, .foldedFile, .largeDiff:
+        case .foldedHunk, .foldedFile, .largeDiff, .mechanicalHunk:
             break
         }
         return row
@@ -271,6 +273,8 @@ struct DiffPlanRow: View, Equatable {
                 DiffFoldRow(kind: .generated(lines: lines), open: open) { actions.toggleFile() }
             case let .largeDiff(lines, open):
                 DiffFoldRow(kind: .large(lines: lines), open: open) { actions.toggleLarge() }
+            case let .mechanicalHunk(hunkId, kind, lines, open):   // MARK: guide — §81.2
+                DiffFoldRow(kind: .mechanical(kind, lines: lines), open: open) { actions.toggleMechanical(hunkId) }
             }
         }
     }

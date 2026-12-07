@@ -410,7 +410,8 @@ struct DiffView: View {
             toggleLarge: {
                 fold.allOpen.toggle()
                 fold.openHunks = []
-            })
+            },
+            toggleMechanical: { id in fold.toggleMechanical(id) })   // MARK: guide — §81.2
     }
 }
 
@@ -528,7 +529,8 @@ extension DiffView {
         }
     }
 
-    /// Opens what hides the diff line `lineId` (the generated file's fold, its hunk of a large diff); true if anything opened.
+    /// Opens what hides the diff line `lineId` (the generated file's fold, its hunk of a large diff, a folded mechanical hunk —
+    /// §81.2); true if anything opened.
     @discardableResult
     private func unfold(lineId: Int) -> Bool {
         guard let file, let diff, lineId >= 0 else { return false }
@@ -540,6 +542,11 @@ extension DiffView {
         if DiffDisplay.isLarge(diff), !fold.allOpen, let hunk = DiffDisplay.hunkId(containingLine: lineId, in: diff),
            !fold.openHunks.contains(hunk) {
             fold.openHunks.insert(hunk)
+            opened = true
+        } else if !DiffDisplay.isLarge(diff), let id = DiffDisplay.hunkId(containingLine: lineId, in: diff),
+                  !fold.openMechanical.contains(id), let hunk = diff.hunks.first(where: { $0.id == id }), hunk.mechanical != nil,
+                  hunk.lines.first?.id != lineId {   // MARK: guide — §81.2: a line under a folded mechanical hunk's header
+            fold.openMechanical.insert(id)
             opened = true
         }
         return opened
@@ -597,7 +604,8 @@ extension DiffView {
             switch item.kind {
             case let .line(line), let .context(line):
                 rows.append(row(line))
-            case let .foldedHunk(hunkId, _, open) where !open:
+            case let .foldedHunk(hunkId, _, open) where !open,
+                 let .mechanicalHunk(hunkId, _, _, open) where !open:   // MARK: guide — §81.2: found inside, it opens
                 if let hunk = diff.hunks.first(where: { $0.id == hunkId }) {
                     rows.append(contentsOf: hunk.lines.filter { $0.kind != .hunkHeader }.map(row))
                 }

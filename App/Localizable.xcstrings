@@ -7393,6 +7393,22 @@
         }
       }
     },
+    "Imports only · Expand": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imports only · Expand"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "import만 바뀜 · 펼치기"
+          }
+        }
+      }
+    },
     "Its values come from the pattern, the task's read or what you type when the task starts; {id} and {title} are known": {
       "localizations": {
         "en": {
@@ -7741,6 +7757,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "폴더는 워크벤치에만 있어요"
+          }
+        }
+      }
+    },
+    "Only import lines change in this part (%lld lines) — it starts folded": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only import lines change in this part (%lld lines) — it starts folded"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 부분은 import 줄만 바뀌었어요(%lld줄) — 처음엔 접어 둬요"
+          }
+        }
+      }
+    },
+    "Only whitespace changes in this part (%lld lines) — it starts folded": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only whitespace changes in this part (%lld lines) — it starts folded"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 부분은 공백만 바뀌었어요(%lld줄) — 처음엔 접어 둬요"
           }
         }
       }
@@ -8605,6 +8653,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "규칙에 맞지 않을 때"
+          }
+        }
+      }
+    },
+    "Whitespace only · Expand": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whitespace only · Expand"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "공백만 바뀜 · 펼치기"
           }
         }
       }

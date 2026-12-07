@@ -13686,6 +13686,11 @@ the one changed. The engine now names the declaration a hunk changes.
   only · Expand", "Whitespace only · Expand"); a click unfolds it for the file's view. The list row of a mechanical-only file
   gets a small tag "import만" / "공백만" / "생성됨" (en "Imports only", "Whitespace only", "Generated") where the generated
   badge shows today.
+  - Mac: Core `DiffDisplayPlan` puts a `mechanicalHunk` row under the hunk's header (`DiffFoldState.openMechanical`: the ones
+    opened, reset with the diff; a large diff's hunks fold their own way, a generated file folds whole); Find in Diff and a
+    note's line open the fold they land in. A folded mechanical hunk is no stop for Next / Previous Change (⌥⌘] / ⌥⌘[, the
+    drawer's ↓ / ↑) — a reader skips it; open, its lines are changes. Tests `DiffDisplayTests` (mechanical hunks),
+    `DiffChangeNavigationTests.aFoldedMechanicalHunkIsNoStop`.
 - Not in this pass: comment-only, rename-only and moved-code classes; a per-file fold of everything mechanical.
 
 ### 81.3 Links keep your place

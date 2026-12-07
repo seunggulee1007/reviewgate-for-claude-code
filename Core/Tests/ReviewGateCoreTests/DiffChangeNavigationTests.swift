@@ -101,6 +101,18 @@ import Testing
         #expect(walk(Nav.rows(items: items(Self.diff, generated: .lockfile, fold: open)), .next, from: nil) == ["L2", "L6", "L9"])
     }
 
+    /// MARK: guide — §81.2: a folded import / whitespace hunk is what a reader skips — no stop; opened, its lines are changes.
+    @Test func aFoldedMechanicalHunkIsNoStop() {
+        let diff = DiffDisplayTests.marked(Self.diff, [0: .import])
+        #expect(walk(Nav.rows(items: items(diff)), .next, from: nil) == ["L9"])
+        var open = DiffFoldState()
+        open.toggleMechanical(0)
+        #expect(walk(Nav.rows(items: items(diff, fold: open)), .next, from: nil) == ["L2", "L6", "L9"])
+        // Every hunk mechanical: the file has no stop (Next Change goes on to the next file).
+        let all = DiffDisplayTests.marked(Self.diff, [0: .import, 1: .whitespace])
+        #expect(Nav.entry(.next, in: Nav.rows(items: items(all))) == nil)
+    }
+
     @Test func theNeighbourFileStopsAtTheListsEnds() {
         let files = ["a", "b", "c"]
         #expect(Nav.neighbour(.next, of: "a", in: files) == "b")
