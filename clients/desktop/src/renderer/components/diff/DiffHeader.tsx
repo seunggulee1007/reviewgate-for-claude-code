@@ -17,6 +17,7 @@ import { OpenInEditor } from "./OpenInEditor";
 import { NavHistoryButtons } from "../../nav/NavViews"; // §62
 import { useStore } from "../../store"; // §77
 import { summaryQuestion } from "../../explainQuestions"; // §77
+import { GuideHeaderMenu } from "../guide/GuideViews"; // MARK: guide — §79.7
 
 export type DiffHeaderProps = {
   file: ChangedFileState;
@@ -117,6 +118,7 @@ export function DiffHeader(props: DiffHeaderProps) {
           </button>
         )}
         <SummarizeButton path={file.path} /* §77 */ />
+        <GuideHeaderMenu path={file.path} /* MARK: guide — §79.7 해설 쓰기 / the quick actions */ />
         <NavHistoryButtons /* §62: after a Go to Definition */ />
         <OpenInEditor absolutePath={props.absolutePath} line={props.editorLine} ide={{ path: file.path, line: props.editorLine }} />
         <StateControls

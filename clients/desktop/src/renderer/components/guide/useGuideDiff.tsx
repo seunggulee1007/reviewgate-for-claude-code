@@ -4,31 +4,12 @@
  * 보이기" is on — the block rows above their first shown line and the ▲ of each risk line. Nothing without a guide.
  */
 import { useMemo, type ReactNode } from "react";
-import type { DiffLine, GuideBlock, GuideFile, GuideFileHead } from "@reviewgate/engine";
-import { freshGuideFile, guideOf, guidePrefsOf, placeGuideRows, riskLines, shownBlocks, shownHead, type GuidePrefs } from "../../guide";
+import type { DiffLine, GuideBlock } from "@reviewgate/engine";
+import { placeGuideRows, riskLines, shownBlocks } from "../../guide";
 import { useGuide } from "../../guideStore";
-import { useStore } from "../../store";
 import type { MenuItem } from "../Menu";
+import { useFileGuide, useGuidePrefs } from "./guideHooks";
 import { GuideBlockRow } from "./GuideViews";
-
-/** The settings' known-language rule as it is now. */
-export function useGuidePrefs(): GuidePrefs {
-  const known = useStore((s) => s.settings?.guideKnownLanguages);
-  const detail = useStore((s) => s.settings?.guideKnownDetail);
-  return useMemo(() => guidePrefsOf({ guideKnownLanguages: known, guideKnownDetail: detail }), [known, detail]);
-}
-
-/** The fresh guide of `path` as shown (null: none, or hidden by "해설 안 함"): its head, and its blocks once they came. */
-export function useFileGuide(path: string | null | undefined): { head: GuideFileHead; file: GuideFile | null } | null {
-  const guide = useStore((s) => guideOf(s.state.gate));
-  const cache = useGuide((s) => s.files);
-  const prefs = useGuidePrefs();
-  return useMemo(() => {
-    if (!path || !guide) return null;
-    const head = shownHead(guide.files.find((f) => f.path === path), prefs);
-    return head ? { head, file: freshGuideFile(cache, guide, path) } : null;
-  }, [path, guide, cache, prefs]);
-}
 
 export type GuideDiffOptions = {
   /** §80: a block row's own "⋯" entries ("여기에 묻기"). */

@@ -28,3 +28,16 @@ button.guide-risk:hover { background: var(--bg-3); }
 button.guide-risk:hover .guide-text { text-decoration: underline; }
 /* No wrap: the row stays in view while the code scrolls sideways (as the folds). */
 .unified.nowrap .guide-block { position: sticky; left: 0; width: 100cqw; }
+
+/* The file header's line in the "Why it changed" slot: one line, two once clicked. */
+.guide-summary { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 12px; font-size: 12px; line-height: 1.45; }
+.guide-summary.quiet { color: var(--fg-3); }
+.guide-summary.failed { color: var(--fg-2); }
+.guide-summary-main { display: flex; align-items: flex-start; gap: 6px; flex: 1 1 auto; min-width: 0; padding: 0 4px; margin-left: -4px; border: 0; border-radius: 4px; background: transparent; color: var(--fg); text-align: left; white-space: normal; line-height: 1.45; }
+button.guide-summary-main:hover:not(:disabled) { background: var(--bg-2); }
+.guide-summary-main .guide-level { margin-top: 4px; }
+.guide-summary-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.guide-summary-main.open .guide-summary-text { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+button.guide-link { padding: 0 2px; border: 0; background: transparent; color: var(--accent); cursor: pointer; }
+button.guide-link:hover:not(:disabled) { background: transparent; text-decoration: underline; }
+.change-cause .guide-summary + .cause-head, .change-cause.none .guide-summary + .cause-none { padding-top: 0; }

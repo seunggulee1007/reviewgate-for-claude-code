@@ -1,12 +1,13 @@
 /**
  * MARK: guide — the guide on screen (docs/PROTOCOL.md §79.7) as static markup from the store's state (the engine bridge
- * mocked; the §79 JSON shapes injected): the block rows over their code (unified and split), the risk lines' ▲, "diff에
- * 해설 보이기" off, and the known-language rule applied at once. In English (keys), so the words do not wait for ko.json.
+ * mocked; the §79 JSON shapes injected): the block rows over their code, the risk lines' ▲, "diff에 해설 보이기" off, the
+ * known-language rule applied at once; the file header's line in the "Why it changed" slot and its menu. (Split: the
+ * UnifiedDiff tests draw `above` full width.) In English (keys), so the words do not wait for ko.json.
  */
 import { beforeEach, describe, expect, it } from "vitest";
-import { createElement } from "react";
+import { createElement, type FunctionComponent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { ChangedFileState, EngineCommand, FileDiff, GateState, GuideFile, GuideState, ReviewState } from "@reviewgate/engine";
+import type { ChangedFileState, EngineCommand, FileDiff, GateState, GuideFile, GuideRun, GuideState, ReviewState } from "@reviewgate/engine";
 import { useGuide } from "./guideStore";
 
 async function loadStore() {
@@ -54,6 +55,8 @@ const headOf = (f: GuideFile) => {
 
 export const guideState = (files: GuideFile[], over: Partial<GuideState> = {}): GuideState => ({ run: null, queued: [], missing: [], overview: [], order: [], files: files.map(headOf), ...over });
 
+const run = (over: Partial<GuideRun> = {}): GuideRun => ({ guideId: "gd-0000000c", status: "running", trigger: "auto", paths: ["app/sync.py"], endTree: "B1", startedAt: "2026-01-01T00:00:00Z", ...over });
+
 const diff: FileDiff = {
   oldPath: "app/sync.py",
   newPath: "app/sync.py",
@@ -80,29 +83,39 @@ const gate = (p: Partial<GateState> = {}): GateState =>
   ({ phase: "reviewing", canSend: true, canRequestChanges: false, blockedReason: null, collectError: null, pendingCount: 1, changesRequestedCount: 0, isRequestingChanges: false, turnStartTree: "A", turnEndTree: "B1", reviewEndTree: "B1", lastReviewSummary: null, changedOutside: [], ignoredTouched: [], filteredByPattern: [], restored: false, reviewSummary: { files: 1, added: 2, deleted: 1 }, externalPendingCount: 0, ...p }) as GateState;
 
 let seq = 7000;
+let useStore: UseStore;
+
+beforeEach(async () => {
+  useStore = await loadStore();
+  const s = useStore.getState().state;
+  useStore.setState({
+    settings: { appearance: "system", budgetMaxFiles: 10, budgetMaxLines: 400 } as never,
+    selectedPath: "app/sync.py",
+    selectedDiff: { ...diff, truncated: false },
+    diffLoading: false,
+    diffSince: "review",
+    state: { ...s, seq: ++seq, changedFiles: [file], reviewNotes: [], gate: gate({ guide: guideState([guideFile()]) }), project: { path: "/p", root: "/p", name: "p", branch: "main", remoteURL: null } } as ReviewState,
+  });
+  useGuide.setState({ files: { "app/sync.py": guideFile() }, showInDiff: true, hiddenCards: {} });
+});
+
+/** The gate's guide as the engine would send it. */
+const setGuide = (guide: GuideState | undefined) => {
+  const s = useStore.getState().state;
+  useStore.setState({ state: { ...s, seq: ++seq, gate: gate({ guide }) } as ReviewState });
+};
+
+/** Server rendering reads zustand's initial state: copy the current ones into it (test-only). */
+const renderEl = (component: unknown, props: Record<string, unknown> = {}) => {
+  Object.assign(useStore.getInitialState(), useStore.getState());
+  Object.assign(useGuide.getInitialState(), useGuide.getState());
+  return renderToStaticMarkup(createElement(component as FunctionComponent, props as never));
+};
 
 describe("the guide in the diff (§79.7)", () => {
-  let useStore: UseStore;
-  beforeEach(async () => {
-    useStore = await loadStore();
-    const s = useStore.getState().state;
-    useStore.setState({
-      settings: { appearance: "system", budgetMaxFiles: 10, budgetMaxLines: 400 } as never,
-      selectedPath: "app/sync.py",
-      selectedDiff: { ...diff, truncated: false },
-      diffLoading: false,
-      diffSince: "review",
-      state: { ...s, seq: ++seq, changedFiles: [file], reviewNotes: [], gate: gate({ guide: guideState([guideFile()]) }), project: { path: "/p", root: "/p", name: "p", branch: "main", remoteURL: null } } as ReviewState,
-    });
-    useGuide.setState({ files: { "app/sync.py": guideFile() }, showInDiff: true, hiddenCards: {} });
-  });
-
-  /** Server rendering reads zustand's initial state: copy the current ones into it (test-only). */
   const render = async (props: Record<string, unknown> = {}) => {
-    Object.assign(useStore.getInitialState(), useStore.getState());
-    Object.assign(useGuide.getInitialState(), useGuide.getState());
     const { UnifiedView } = await import("./components/diff/UnifiedView");
-    return renderToStaticMarkup(createElement(UnifiedView, { diff, notes: [], composer: null, onOpenComposer: () => undefined, onCloseComposer: () => undefined, onAddNote: () => undefined, onRemoveNote: () => undefined, path: "app/sync.py", ...props } as never));
+    return renderEl(UnifiedView, { diff, notes: [], composer: null, onOpenComposer: () => undefined, onCloseComposer: () => undefined, onAddNote: () => undefined, onRemoveNote: () => undefined, path: "app/sync.py", ...props });
   };
   const rowsAndLines = (html: string) => [...html.matchAll(/data-testid="Guide row (\d+)"|<div class="line[^"]*" data-id="(\d+)"/g)].map((m) => (m[1] ? `guide ${m[1]}` : m[2]));
 
@@ -140,8 +153,84 @@ describe("the guide in the diff (§79.7)", () => {
   });
 
   it("a stale cache (another run wrote the state's head) shows nothing until the new guide comes", async () => {
-    const s = useStore.getState().state;
-    useStore.setState({ state: { ...s, gate: gate({ guide: guideState([guideFile({ guideId: "gd-0000000b" })]) }) } as ReviewState });
+    setGuide(guideState([guideFile({ guideId: "gd-0000000b" })]));
     expect(await render()).not.toContain("Guide row");
+  });
+});
+
+describe("the file header's guide (§79.7)", () => {
+  const cause = async (over: Partial<ChangedFileState> = {}) => {
+    const { ChangeCause } = await import("./components/diff/ChangeCause");
+    return renderEl(ChangeCause, { file: { ...file, ...over } });
+  };
+  /** The header menu's items as the header builds them: label, and its reason when it is off. */
+  const headerItems = async () => {
+    const { useGuideHeaderItems } = await import("./components/guide/GuideViews");
+    const Probe = () => createElement("pre", null, JSON.stringify(useGuideHeaderItems("app/sync.py").map((it) => (it.kind === "item" ? (it.disabled ? `${it.label} (off: ${it.title})` : it.label) : it.kind))));
+    return JSON.parse(renderEl(Probe).replace(/^<pre>|<\/pre>$/g, "").replace(/&quot;/g, '"')) as string[];
+  };
+
+  it("with no recorded cause and no why, the summary takes the section's place — one line, the whole text as the tooltip", async () => {
+    const html = await cause();
+    expect(html).toContain('data-testid="Guide summary"');
+    expect(html).toContain('title="Retries the sync with a fixed delay."><span class="guide-level red" title="Risk" aria-label="Risk" role="img">▲</span><span class="guide-summary-text">Retries the sync with a fixed delay.</span>');
+    expect(html).not.toContain('data-testid="Cause none"');
+    // an outside change still says so, under the summary
+    const outside = await cause({ origin: "external" } as Partial<ChangedFileState>);
+    expect(outside.indexOf('data-testid="Guide summary"')).toBeLessThan(outside.indexOf('data-testid="Cause external"'));
+  });
+
+  it("with recorded tool calls, it is the section's first line — one block, the fold after it", async () => {
+    const html = await cause({ toolUseIds: ["toolu_1"] });
+    expect(html.indexOf('data-testid="Guide summary"')).toBeGreaterThan(-1);
+    expect(html.indexOf('data-testid="Guide summary"')).toBeLessThan(html.indexOf('class="cause-head plain"'));
+    expect(html.match(/data-testid="Change cause"/g)).toHaveLength(1);
+  });
+
+  it("a file being written says so quietly in the slot; a failed one offers 다시; a superseded failure says nothing", async () => {
+    setGuide(guideState([], { run: run(), missing: ["app/sync.py"] }));
+    let html = await cause();
+    expect(html).toBe('<div class="change-cause none" data-testid="Change cause"><div class="guide-summary quiet" data-testid="Guide summary writing">Writing the guide…</div></div>');
+    setGuide(guideState([], { run: run({ status: "failed", error: "side_limit" }), missing: ["app/sync.py"] }));
+    html = await cause();
+    expect(html).toContain("<span>Couldn&#x27;t write the guide</span>");
+    expect(html).toContain('<button type="button" class="guide-link" title="Writes this file&#x27;s guide again" data-testid="Guide retry">Retry</button>');
+    // superseded by a newer B: not this round's failure — the slot is as before the guide
+    setGuide(guideState([], { run: run({ status: "failed", endTree: "B0" }), missing: ["app/sync.py"] }));
+    html = await cause();
+    expect(html).not.toContain("Guide summary");
+    expect(html).toContain('data-testid="Cause none"');
+  });
+
+  it("the header menu: the quick actions of a guided file, 해설 쓰기 for a missing one, nothing without a guide", async () => {
+    expect(await headerItems()).toEqual(["I know this language", "Rewrite the guide", "Hide the guide"]);
+    // a known language: not offered again
+    useStore.setState({ settings: { appearance: "system", guideKnownLanguages: ["python"] } as never });
+    expect(await headerItems()).toEqual(["Rewrite the guide", "Hide the guide"]);
+    // hidden in the diff: the way back instead of 숨기기
+    useGuide.setState({ showInDiff: false });
+    expect(await headerItems()).toEqual(["Rewrite the guide", "Show the guide in the diff"]);
+    // a missing file, no run: 해설 쓰기; while a run runs (another file's), off with its reason
+    setGuide(guideState([], { missing: ["app/sync.py"] }));
+    expect(await headerItems()).toEqual(["Write the guide"]);
+    setGuide(guideState([], { run: run({ paths: ["app/other.py"] }), missing: ["app/sync.py"] }));
+    expect(await headerItems()).toEqual(["Write the guide (off: The guide is being written)"]);
+    // being written / failed: the header line says it, the menu has nothing to add
+    setGuide(guideState([], { run: run(), missing: ["app/sync.py"] }));
+    expect(await headerItems()).toEqual([]);
+    // an older engine, or a file the guide does not write: no menu
+    setGuide(undefined);
+    expect(await headerItems()).toEqual([]);
+    setGuide(guideState([]));
+    expect(await headerItems()).toEqual([]);
+    const { GuideHeaderMenu } = await import("./components/guide/GuideViews");
+    expect(renderEl(GuideHeaderMenu, { path: "app/sync.py" })).toBe("");
+  });
+
+  it("the diff header carries the menu, named, after 변경 요약", async () => {
+    const { DiffHeader } = await import("./components/diff/DiffHeader");
+    const html = renderEl(DiffHeader, { file, noteCount: 0, absolutePath: "/p/app/sync.py", editorLine: 1, showFullFile: false, onToggleFullFile: () => undefined, sideBySide: false, onToggleSideBySide: () => undefined, collapseUnchanged: false, onToggleCollapseUnchanged: () => undefined, reviewLocked: false, onAccept: () => undefined, onReject: () => undefined });
+    expect(html.indexOf('data-testid="Summarize change"')).toBeLessThan(html.indexOf('data-testid="Guide header menu"'));
+    expect(html).toMatch(/title="Write, rewrite or hide this file&#x27;s guide" aria-label="Guide actions" aria-haspopup="menu" aria-expanded="false" data-testid="Guide header menu">Guide</);
   });
 });

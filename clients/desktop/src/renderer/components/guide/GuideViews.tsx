@@ -5,13 +5,14 @@
  */
 import { useState, type ReactNode, type SyntheticEvent } from "react";
 import type { GuideBlock, GuideFileHead, GuideLevel } from "@reviewgate/engine";
-import { blockLine, levelMark, levelTone, levelWord, rewriteGuideBlocker } from "../../guide";
+import { blockLine, guideFileStatus, guideOf, levelMark, levelTone, levelWord, rewriteGuideBlocker } from "../../guide";
 import { startGuide, useGuide } from "../../guideStore";
 import { t } from "../../i18n";
 import { currentLocation, useNav } from "../../nav/navStore";
 import { useStore } from "../../store";
 import { showToast } from "../../toast";
 import { Menu, type MenuItem } from "../Menu";
+import { useFileGuide } from "./guideHooks";
 import "./guide.css";
 
 /** The level mark (routine a faint dot, check ●, risk ▲) with its level in words. */
@@ -65,6 +66,93 @@ export function hideGuideInDiff(): void {
   const guide = useGuide.getState();
   guide.setShowInDiff(false);
   showToast(t("The guide is hidden in the diff"), { action: { label: t("Undo"), run: () => useGuide.getState().setShowInDiff(true) } });
+}
+
+// ---------------------------------------------------------------- the file header
+
+/** What the file header's guide line says: the summary, "해설 쓰는 중…", "해설을 못 썼어요 · 다시", or nothing. */
+export type GuideLine = { kind: "summary"; head: GuideFileHead } | { kind: "writing" } | { kind: "failed" } | null;
+
+export function useGuideLine(path: string): GuideLine {
+  const fileGuide = useFileGuide(path);
+  const status = useStore((s) => guideFileStatus(path, guideOf(s.state.gate), s.state.gate.reviewEndTree));
+  if (fileGuide) return { kind: "summary", head: fileGuide.head };
+  return status === "writing" ? { kind: "writing" } : status === "failed" ? { kind: "failed" } : null;
+}
+
+/**
+ * §79.7: one line in the "Why it changed" slot — the level mark and the summary (the whole text as the tooltip; a click
+ * shows two lines); while it is written a quiet "해설 쓰는 중…" (no spinner); "해설을 못 썼어요 · 다시" when it failed.
+ */
+export function GuideSummaryLine({ path, line }: { path: string; line: GuideLine }) {
+  const [open, setOpen] = useState(false);
+  if (!line) return null;
+  if (line.kind === "writing") {
+    return (
+      <div className="guide-summary quiet" data-testid="Guide summary writing">
+        {t("Writing the guide…")}
+      </div>
+    );
+  }
+  if (line.kind === "failed") return <GuideFailedLine path={path} />;
+  const { head } = line;
+  return (
+    <div className="guide-summary" data-testid="Guide summary">
+      <button type="button" className={`guide-summary-main ${open ? "open" : ""}`} aria-expanded={open} onClick={() => setOpen(!open)} title={head.summary}>
+        <GuideLevelMark level={head.level} />
+        <span className="guide-summary-text">{head.summary}</span>
+      </button>
+    </div>
+  );
+}
+
+/**
+ * "해설을 못 썼어요 · 다시": 다시 writes this file's guide again. (Failed is the latest run's verdict: once another run starts,
+ * the file is no longer "failed" — its header menu offers 해설 쓰기, off while that run runs.)
+ */
+function GuideFailedLine({ path }: { path: string }) {
+  const [said, retry] = t("Couldn't write the guide · Retry").split(" · ");
+  return (
+    <div className="guide-summary failed" data-testid="Guide summary failed">
+      <span>{said}</span>
+      <span aria-hidden="true">·</span>
+      <button type="button" className="guide-link" onClick={() => void startGuide({ paths: [path] })} title={t("Writes this file's guide again")} data-testid="Guide retry">
+        {retry ?? t("Retry")}
+      </button>
+    </div>
+  );
+}
+
+/**
+ * §79.7: the diff header's guide menu — "해설 쓰기" for a file in `missing` that is neither written nor failed (off while a
+ * run runs), the quick actions of a file with a guide, and "diff에 해설 보이기" to bring the rows back once hidden. Empty
+ * while there is nothing to do (an engine before the guide, a file the guide does not write, "해설 안 함").
+ */
+export function useGuideHeaderItems(path: string): MenuItem[] {
+  const guide = useStore((s) => guideOf(s.state.gate));
+  const writeOff = useStore((s) => rewriteGuideBlocker(s.state.gate));
+  const status = useStore((s) => guideFileStatus(path, guideOf(s.state.gate), s.state.gate.reviewEndTree));
+  const fileGuide = useFileGuide(path);
+  const shown = useGuide((s) => s.showInDiff);
+  const quick = useGuideQuickItems(path, fileGuide?.head ?? null);
+  if (!guide) return [];
+  if (!fileGuide && !guide.missing.includes(path)) return [];
+  const items: MenuItem[] = [];
+  if (!fileGuide && status === null) {
+    items.push({ kind: "item", label: t("Write the guide"), disabled: writeOff !== null, title: writeOff ?? t("Writes this file's guide"), onClick: () => void startGuide({ paths: [path] }), testId: "Guide write file" });
+  }
+  if (fileGuide) items.push(...(shown ? quick : quick.filter((it) => it.kind !== "item" || it.testId !== "Guide hide")));
+  if (fileGuide && !shown) {
+    items.push({ kind: "item", label: t("Show the guide in the diff"), title: t("Shows the guide's rows and risk marks in the diff again"), onClick: () => useGuide.getState().setShowInDiff(true), testId: "Guide show in diff" });
+  }
+  return items;
+}
+
+/** The diff header's "해설 ▾" (Windows' header has no general "⋯": a menu of its own, after 변경 요약). */
+export function GuideHeaderMenu({ path }: { path: string }) {
+  const items = useGuideHeaderItems(path);
+  if (items.length === 0) return null;
+  return <Menu label={t("Guide")} items={items} align="right" className="guide-header-menu" ariaLabel={t("Guide actions")} title={t("Write, rewrite or hide this file's guide")} testId="Guide header menu" />;
 }
 
 /**
