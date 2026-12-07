@@ -49,6 +49,8 @@
   "Ask about the selected lines — the answer opens under the first one": "고른 줄에 대해 물어요 — 답은 첫 줄 아래에 열려요",
   "Ask about this line — the answer opens right below": "이 줄에 대해 물어요 — 답은 바로 아래에 열려요",
   "Ask about this part — the answer opens right below": "이 부분에 대해 물어요 — 답은 바로 아래에 열려요",
+  "Ask Claude to explain the syntax here and how it works — the answer opens under the code; the main conversation is not affected": "여기 쓰인 문법과 동작 원리를 설명해 달라고 해요 — 답은 코드 아래에 열리고, 메인 대화에는 영향이 없어요",
+  "Ask Claude what changed in this file and why — the answer opens above the diff; the main conversation is not affected": "이 파일에서 무엇이 왜 바뀌었는지 요약해 달라고 해요 — 답은 diff 위에 열리고, 메인 대화에는 영향이 없어요",
   "Ask here": "여기에 묻기",
   "Ask here: {0}": "여기에 묻기: {0}",
   "Ask it now — the answer opens here": "바로 물어요 — 답은 여기에 열려요",

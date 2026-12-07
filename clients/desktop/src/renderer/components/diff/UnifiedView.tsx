@@ -20,7 +20,8 @@ import { useNav } from "../../nav/navStore"; // §62
 import type { LineMenuItem } from "./LineMenu"; // §77
 import { syntaxQuestion } from "../../explainQuestions"; // §77
 import { useGuideDiff } from "../guide/useGuideDiff"; // MARK: guide — §79.7
-import { useInlineDiff } from "../guide/useInlineDiff"; // MARK: guide — §80
+import { selectionSpot, useInlineDiff } from "../guide/useInlineDiff"; // MARK: guide — §80
+import { askAtCode } from "../guide/InlineAsk"; // MARK: guide — §80.2
 
 export type NoteTarget = LineKey & { excerpt: string };
 
@@ -87,22 +88,25 @@ export function UnifiedView(props: {
   const anchoredLines = useMemo(() => (inline.pinned.size === 0 ? side.anchoredLines : new Set([...side.anchoredLines, ...inline.pinned])), [side.anchoredLines, inline.pinned]);
   const hunkAside = side.hunkAside || inline.hunkButton ? (h: DiffHunk) => <>{side.hunkAside?.(h)}{inline.hunkButton?.(h)}</> : undefined;
 
-  // §80 "여기에 묻기", then §77 "문법 설명" (the selected text when there is one, else the line); the review's lines only
-  // (not a hunk header).
-  const askNow = useStore((s) => s.askNow);
+  // §80 "여기에 묻기", then §77 "문법 설명" — the selected text at its first line when there is one, else the line; its card
+  // opens under that line (§80.2). The review's lines only (not a hunk header).
   const hasProject = useStore((s) => s.state.project !== null);
   const explainItems = (line: DiffLine, selection: string): LineMenuItem[] => {
     if (!props.path || !hasProject || line.kind === "hunkHeader") return [];
-    const side = line.kind === "del" ? "old" : "new";
+    const side: "old" | "new" = line.kind === "del" ? "old" : "new";
     const no = side === "old" ? line.oldNo : line.newNo;
     const path = props.path;
+    // Read while the menu opens (a click on its item may clear the selection).
+    const picked = selection.trim() ? selectionSpot(path, wholeReview) : null;
+    const at = picked?.kind === "line" ? { line: picked.line, side: picked.side } : no !== null ? { line: no, side } : null;
+    const ask = () => void askAtCode({ path, ...at }, syntaxQuestion(path, at?.line ?? null, selection.trim() ? selection : line.text));
     return [
       ...inline.lineItems(line, selection),
       {
         label: t("Explain the Syntax"),
-        title: t("Ask Claude in a side question to explain the syntax here and how it works — the main conversation is not affected"),
+        title: t("Ask Claude to explain the syntax here and how it works — the answer opens under the code; the main conversation is not affected"),
         testId: "Explain syntax",
-        onClick: () => askNow({ path, ...(no !== null ? { line: no, side } : {}) }, syntaxQuestion(path, no, selection.trim() ? selection : line.text)),
+        onClick: ask,
       },
     ];
   };

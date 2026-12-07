@@ -322,12 +322,76 @@ describe("the ways to ask here (§80.1)", () => {
       (globalThis as unknown as { Node: unknown }).Node = { ELEMENT_NODE: 1 };
       (window as unknown as { getSelection: unknown }).getSelection = () => ({ isCollapsed: false, rangeCount: 1, toString: () => text, getRangeAt: () => ({ startContainer: node(start), endContainer: node(end) }) });
     };
-    select(row("new", "11"), row("new", "12"));
-    expect(selectionSpot(path, true)).toEqual({ kind: "line", path, side: "new", line: 11, last: 12, code: "    for _ in range(3): run()\n    else: pass" });
-    select(row("old", "11"), row("new", "12"), "run()");
-    expect(selectionSpot(path, true)).toEqual({ kind: "line", path, side: "old", line: 11, code: "run()" });
-    expect(selectionSpot(path, false)).toBeNull(); // §34.1
-    select(null, null);
-    expect(selectionSpot(path, true)).toBeNull();
+    try {
+      select(row("new", "11"), row("new", "12"));
+      expect(selectionSpot(path, true)).toEqual({ kind: "line", path, side: "new", line: 11, last: 12, code: "    for _ in range(3): run()\n    else: pass" });
+      select(row("old", "11"), row("new", "12"), "run()");
+      expect(selectionSpot(path, true)).toEqual({ kind: "line", path, side: "old", line: 11, code: "run()" });
+      expect(selectionSpot(path, false)).toBeNull(); // §34.1
+      select(null, null);
+      expect(selectionSpot(path, true)).toBeNull();
+    } finally {
+      delete (globalThis as unknown as { Node?: unknown }).Node;
+    }
+  });
+});
+
+describe("§77 answers at the code (§80.2)", () => {
+  let sent: EngineCommand[] = [];
+  /** The bridge answers `side_ask` with a running thread about the anchor (or refuses with `refuse`). */
+  const bridge = (refuse?: string) => {
+    sent = [];
+    (window as unknown as { rg: { requestDetailed: unknown } }).rg.requestDetailed = async (c: EngineCommand) => {
+      sent.push(c);
+      if (refuse) return { ok: false, error: refuse, code: refuse };
+      return { ok: true, reply: { type: "side_thread", thread: thread("t-new", c.type === "side_ask" ? (c.anchor ?? null) : null, { status: "running" }) } };
+    };
+  };
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+
+  it("문법 설명 on a hunk and 변경 요약 ask inline with the file's blob; the side panel stays closed; the card shows", async () => {
+    const { askAtCode } = await import("./components/guide/InlineAsk");
+    const { askSummary } = await import("./components/diff/DiffHeader");
+    const { summaryQuestion, syntaxQuestion } = await import("./explainQuestions");
+    useStore.setState({ sidePanelOpen: false });
+    bridge();
+    await askAtCode({ path, hunkId: 0 }, syntaxQuestion(path, null, null));
+    expect(sent).toEqual([{ type: "side_ask", question: syntaxQuestion(path, null, null), anchor: { path, hunkId: 0, inline: true, blob: "b1" } }]);
+    bridge();
+    askSummary(path, true);
+    await settle();
+    expect(sent).toEqual([{ type: "side_ask", question: summaryQuestion(path), anchor: { path, inline: true, blob: "b1" } }]);
+    expect(useStore.getState().sidePanelOpen).toBe(false);
+    expect(order(await renderView())[0]).toBe("card t-new");
+  });
+
+  it("where the view shows no cards (full file, whitespace ignored) 변경 요약 opens the side panel as before — still asked inline", async () => {
+    const { askSummary } = await import("./components/diff/DiffHeader");
+    useStore.setState({ sidePanelOpen: false });
+    bridge();
+    askSummary(path, false);
+    await settle();
+    expect(useStore.getState().sidePanelOpen).toBe(true);
+    expect(sent.at(-1)).toMatchObject({ type: "side_ask", anchor: { path, inline: true, blob: "b1" } });
+  });
+
+  it("a refusal is a toast (there is no composer to hold it)", async () => {
+    const { askAtCode } = await import("./components/guide/InlineAsk");
+    const { useToast } = await import("./toast");
+    bridge("side_limit");
+    await askAtCode({ path, line: 11, side: "new" }, "Q");
+    expect(useToast.getState().text).toEqual(expect.any(String));
+    expect(useToast.getState().text).not.toBe("");
+    useToast.getState().hide();
+  });
+
+  it("the tooltips say where the answer opens", async () => {
+    const html = await renderView();
+    expect(html).toContain('title="Ask Claude to explain the syntax here and how it works — the answer opens under the code; the main conversation is not affected" data-testid="Explain hunk 0"');
+    const { DiffHeader } = await import("./components/diff/DiffHeader");
+    const header = (cardsShown: boolean) =>
+      renderEl(DiffHeader, { file, noteCount: 0, absolutePath: "/p/app/sync.py", editorLine: 11, showFullFile: !cardsShown, onToggleFullFile: () => undefined, sideBySide: false, onToggleSideBySide: () => undefined, collapseUnchanged: false, onToggleCollapseUnchanged: () => undefined, reviewLocked: false, onAccept: () => undefined, onReject: () => undefined, cardsShown });
+    expect(header(true)).toContain('title="Ask Claude what changed in this file and why — the answer opens above the diff; the main conversation is not affected" data-testid="Summarize change"');
+    expect(header(false)).toContain('title="Ask Claude in a side question what changed in this file and why — the main conversation is not affected" data-testid="Summarize change"');
   });
 });

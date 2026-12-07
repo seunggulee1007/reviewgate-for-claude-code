@@ -6,7 +6,7 @@
  * says so.
  */
 import { useState, type SyntheticEvent } from "react";
-import type { SideThread } from "@reviewgate/engine";
+import type { SideAnchor, SideThread } from "@reviewgate/engine";
 import { ASK_CHIPS, askPlace, chipLabel } from "../../explainQuestions";
 import { useGuide } from "../../guideStore";
 import { t } from "../../i18n";
@@ -14,8 +14,21 @@ import { isComposing, isEnter, type ImeKeyLike } from "../../ime";
 import { spotAnchor, spotQuestion, useInlineAsk, type AskSpot } from "../../inlineAsk";
 import { lastAnswer } from "../../sideThreads";
 import { useStore } from "../../store";
+import { showToast } from "../../toast";
 import { Markdown } from "../chat/Markdown";
 import "./guide.css";
+
+/**
+ * §80.2: a question asked at once at the code (§77's 문법 설명 / 변경 요약) — `inline` and the file's current blob added, so
+ * its card opens under the anchor; the side panel stays as it is. A refusal is a toast (there is no composer to hold it).
+ */
+export function askAtCode(anchor: Omit<SideAnchor, "inline" | "blob"> & { path: string }, question: string): Promise<void> {
+  const s = useStore.getState();
+  const blob = s.state.changedFiles.find((f) => f.path === anchor.path)?.blob;
+  return s.askInline(question, { anchor: { ...anchor, inline: true, ...(blob ? { blob } : {}) } }).then((refusal) => {
+    if (refusal !== null) showToast(refusal);
+  });
+}
 
 /** What the spot is called in the field's placeholder: `sync.py:42`, `sync.py:40–52`, `sync.py`. */
 function spotPlace(spot: AskSpot): string {
