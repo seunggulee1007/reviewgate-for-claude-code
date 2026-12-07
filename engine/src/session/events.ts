@@ -123,7 +123,8 @@ export type SessionEvent =
    * `lastUuid`: chain uuid of the turn's last top-level assistant message — where a side question forks (§21).
    * `toolWindows`: the finished Bash / MCP execution windows of the turn (§31); optional for older test doubles.
    */
-  | { type: "turn_end"; stopReason: string; sessionId: string; usage: TurnUsage; toolFiles: ToolFileEntry[]; budget: BudgetUsage; changedOutside: string[]; planFiles: string[]; lastUuid?: string; toolWindows?: ToolWindow[] }
+  /** `report` (§81.5): a terminal chat's turn report from its Stop (no text streams there); the engine's `turnReport` then. */
+  | { type: "turn_end"; stopReason: string; sessionId: string; usage: TurnUsage; toolFiles: ToolFileEntry[]; budget: BudgetUsage; changedOutside: string[]; planFiles: string[]; lastUuid?: string; toolWindows?: ToolWindow[]; report?: string }
   | { type: "activity"; kind: ActivityKind; toolName?: string; detail?: string }
   /** `initializationResult()` did not resolve within `settings.initTimeoutMs` (user settings loaded; §16). */
   | { type: "init_timeout"; afterMs: number }

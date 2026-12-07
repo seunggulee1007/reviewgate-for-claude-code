@@ -13628,22 +13628,30 @@ the one changed. The engine now names the declaration a hunk changes.
 - **Engine** (`diff/hunkLabels.ts`, on review diffs: `file_diff` scope `turn`, every `since`, `-w` too; cached with the
   diff). The new side's symbols are `extractSymbols` (§65) of the file's B content; the old side's, of the content on the
   diff's old side (A for `review`, the range's base otherwise). A file over 1 MB, or not in a §62 language: no labels.
-  - A declaration's **span** starts at its leading block — the contiguous annotation (`@Transactional`), decorator
-    (`@lru_cache`), doc-comment and comment lines directly above its line (a blank line ends the block) — and ends at its
-    `endLine`; without one, on the line before the next declaration at the same or a shallower depth begins (its leading
-    block included), else at its container's end, else at the file's end. (Brace-language members have no `endLine` in §65;
-    this is why an annotation above a method belongs to that method, not to the one before.)
+  - A declaration's **span** (`files/symbols.ts` `declarationSpans`) starts at its leading block — the contiguous
+    annotation (`@Transactional`, its arguments over several lines too), decorator (`@lru_cache`), doc-comment and comment
+    lines directly above its line (a blank line or another declaration's line ends the block) — and ends at its `endLine`;
+    else where its body closes, when the body opens with a `{` on the declaration's own line(s) (a function, method,
+    constructor or member with a body; tracked for the spans only — §65's symbols keep `endLine` for containers); without
+    one, on the line before the next declaration at the same or a shallower depth begins (its leading block included) but
+    never past its container's end; else at its container's end, else at the file's end. (So an annotation above a
+    method belongs to that method, not to the one before.) A declaration on a shallower one's line (Kotlin's
+    primary-constructor properties) has no span.
   - A hunk's **changed lines**: its added lines (new numbers, the new side's symbols); a hunk with no added line: its
-    deleted lines (old numbers, the old side's symbols, `side: "old"`).
+    deleted lines (old numbers, the old side's symbols, `side: "old"`). Blank lines and lines of closing brackets only
+    (`}`, `);`) count last, and never for `more` (git may slide them onto the declaration before).
   - The **label** is the innermost declaration (the greatest depth; a tie, the later start) whose span holds the first
-    changed line that any span holds; none: no label. `change: "added"` when the declaration's own line is one of the
-    hunk's added lines; `"removed"` when (side old) it is one of its deleted lines. `more`: how many other innermost
-    declarations hold a changed line of the hunk.
+    changed line that any span holds; none: no label. A §81.2 `import` hunk has none. A constructor is named by its type
+    (JS `constructor`, Swift `init`). `change: "added"` when the declaration's own line is one of the hunk's added lines
+    and the old side declares fewer of that container, name and kind (a new method or overload; a changed signature is no
+    new method); `"removed"` when (side old) it is one of its deleted lines and the new side declares fewer. `more`: how
+    many other innermost declarations hold a changed line of the hunk.
   - Vectors (`engine/test/diff.hunkLabels.test.ts`): a change inside `cancelOrder` → `OrderService › cancelOrder` where git
     said `public class OrderService {` or `findPending`; `@Transactional` added above `cancelOrder` → `cancelOrder`; a
     decorator added above Python's `def refund` → `refund`; a hunk adding all of `cancelPending` → `cancelPending`,
     `added`; a hunk deleting `legacyCancel` → `legacyCancel`, side old, `removed`; one hunk touching two methods → the
-    first, `more: 1`; an import block → none; a field → the field (`kind: "field"`).
+    first, `more: 1`; an import block → none; a field → the field (`kind: "field"`). Also: a changed signature → no
+    `change`, a new overload → `added`; a new file → its type, `added`, its members as `more`.
 - **Clients**: where they show the hunk header text, `label` replaces git's function context (the text after the second
   `@@`): `container › name`, `()` after a function, method or constructor, then " · 새로 추가" / " · 삭제" for `change` and
   " 외 N개" for `more` (en "New", "Removed", "+N more"); the full `@@ -a,b +c,d @@` and git's own context in the tooltip.
@@ -13652,7 +13660,8 @@ the one changed. The engine now names the declaration a hunk changes.
 
 ### 81.2 Mechanical changes
 
-- **Hunk** (`DiffHunk.mechanical`, the engine, review diffs as 81.1; the classes are exact rules, no guessing):
+- **Hunk** (`DiffHunk.mechanical`, the engine — `diff/hunkClass.ts` —, review diffs as 81.1; the classes are exact rules,
+  no guessing):
   - `whitespace`: the hunk changes lines, and its removed lines joined with all whitespace removed equal its added lines
     joined with all whitespace removed (re-indented, re-wrapped, blank lines added or removed). Checked first.
   - `import`: every added and removed line, trimmed, is empty or an import line of the file's language (the table), and at
@@ -13663,7 +13672,7 @@ the one changed. The engine now names the declaration a hunk changes.
 | files | import lines (trimmed, whole line) |
 | --- | --- |
 | `.java .kt .kts .scala .groovy .gradle` | `import [static ]a.b.C[.*][ as D][;]` |
-| `.py .pyi` | `import a[.b][ as c][, …]`, `from a import …` |
+| `.py .pyi` | `import a[.b][ as c][, …]`, `from a import …` (on one line: its parentheses closed, no trailing `\`) |
 | `.js .jsx .mjs .cjs .ts .tsx .mts .cts .vue` | `import … from "x"[;]`, `import "x"[;]`, `import type … from "x"[;]`, `export * from "x"[;]`, `export { … } from "x"[;]`, `const\|let\|var <names> = require("x")[;]` |
 | `.go` | `import [alias ]"x"`; inside `import ( … )`: `[alias ]"x"` |
 | `.swift` | `[@testable ]import [kind ]A[.B]` |
@@ -13672,12 +13681,13 @@ the one changed. The engine now names the declaration a hunk changes.
 | `.rs` | `[pub ]use a::b[ as c];` |
 | `.rb` | `require "x"`, `require_relative "x"` (with or without parentheses) |
 | `.php` | `use A\B[ as C];`, `require[_once] "x";`, `include[_once] "x";` |
-| `.css .scss .sass .less` | `@import …;`, `@use …;`, `@forward …;` |
+| `.css .scss .sass .less` | `@import …;`, `@use …;`, `@forward …;` (`.sass`: the `;` optional) |
 
-- **File** (`changedFiles[].mechanical`, set at every rebuild of the list as `whitespaceOnly`, §34.7): `generated` when the
-  file is `generated`; else `whitespace` when it is `whitespaceOnly` or every hunk of its A → B diff is `whitespace`; else
-  `import` when every hunk is `import` or `whitespace`; else absent. From one `git diff-tree -p` of the list's text files
-  (deleted and binary files have none); over 300 files or 20 000 patch lines: none.
+- **File** (`changedFiles[].mechanical`, engine `review/mechanical.ts`; set at every rebuild of the list as `whitespaceOnly`,
+  §34.7, and again with it after `reject_hunks`, §37.5): `generated` when the file is `generated`; else `whitespace` when it
+  is `whitespaceOnly` or every hunk of its A → B diff is `whitespace`; else `import` when every hunk is `import` or
+  `whitespace`; else absent. From one `git diff-tree -p` of the list's text files (deleted and binary files have none);
+  over 300 files or 20 000 patch lines: none (`generated` and `whitespaceOnly` still count).
 - **Clients.** Mechanical-only files sort last in every order (stable, after §76 / §79.7, inside each group). A mechanical
   hunk is folded by default into one row under its header — "import만 바뀜 · 펼치기" / "공백만 바뀜 · 펼치기" (en "Imports
   only · Expand", "Whitespace only · Expand"); a click unfolds it for the file's view. The list row of a mechanical-only file
@@ -13688,8 +13698,9 @@ the one changed. The engine now names the declaration a hunk changes.
 ### 81.3 Links keep your place
 
 - **Engine** (`review/fileUses.ts`, §76): each `FileUse` gains `lines` — the B line of each of `names`' declarations in
-  `path` (its first, when declared twice) — and `usedAt` — the first added line of this file that uses that name; both the
-  length of `names` (a client ignores one of another length).
+  `path` (its first in a changed place, when declared twice: the one that made the name count) — and `usedAt` — the first
+  added line of this file that uses that name, strings and comments left out (an import line, §81.2's rules, only when no
+  other added line uses it); both the length of `names` (a client ignores one of another length).
 - **Clients.** Every link that opens another review file opens it at the right line and records Back history (the code
   navigation's Back / Forward, §62 / §65 — Back is Mac ⌃- / Windows Alt+← — as Go to Definition does): a "↳ 쓰는 코드" chip at
   `lines[i]` of its first name (each name in its menu at its own line); a "↰ 쓰는 곳" chip at the using file's `usedAt[i]`; a
@@ -13717,6 +13728,12 @@ subagent's report is taken from its Agent call's PostToolUse `tool_response` (it
 input carries it. No wire change. Clients: the drawer's diff shows the "Why it changed" section whenever it has text (with
 §79.7's summary line in the same slot).
 
+- **Engine** (`session/terminalSession.ts` `stopReport`, the internal `turn_end.report` → `engine.ts` `turnReport`): a
+  blank `last_assistant_message` counts as none; the transcript is read from its last 4 MB (the walk must reach the
+  turn's last tool call or its prompt — a user entry that is no tool result and no `isMeta` entry — inside them, else
+  none); API-error and `<synthetic>` assistant entries are skipped; text blocks join with a blank line. A `StopFailure`
+  gives no report. Not yet: the subagent report — a terminal chat's tool calls carry no `parentToolUseId` (their hook
+  input names `agent_id` only), so a subagent's edits cannot be tied to its Agent call yet.
 - **Owners** (§81): engine-quick (`diff/hunkLabels.ts`, `diff/hunkClass.ts` or `review/mechanical.ts`, the hunk pass in
   `review/gate.ts` `diffFor` / `diffRange`, `review/detail.ts`, `review/fileUses.ts`, `files/symbols.ts` member ends and
   leading blocks — §65's outline tests stay green —, `session/terminalSession.ts` and the report in `engine.ts`); mac-quick

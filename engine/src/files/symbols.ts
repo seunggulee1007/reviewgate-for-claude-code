@@ -151,7 +151,12 @@ type Options = {
   topAsBody?: boolean;
   /** `export default {` / `module.exports = {` opens a container of this name (a Vue component; the file's stem otherwise). */
   defaultObject?: { name: string; role: Role };
+  /** §81.1: collects the end line of each member's body (`line:column` → the line of its closing brace); never in the symbols. */
+  ends?: BodyEnds;
 };
+
+/** §81.1: where the body of a function / method / other non-container declaration ends, by its `line:column`. */
+type BodyEnds = Map<string, number>;
 
 const signatureOf = (raw: string): string => {
   const t = raw.trim().replace(/\s*\{\s*$/, "");
@@ -169,6 +174,10 @@ function braceSymbols(text: string, lang: "java" | "kotlin" | "js" | "swift" | "
   let depth = 0;
   let pending: Pending | null = null;
   const baseDepth = opts.base ? 1 : 0;
+  // §81.1 (only with `opts.ends`): a member's body opens with a `{` on its declaration's line(s) — the parameter list may
+  // span lines — and ends where that brace closes.
+  let body: { key: string; line: number; depth: number; parens: number; fromCol: number } | null = null;
+  const bodies: { key: string; line: number; bodyDepth: number }[] = [];
 
   const qualified = (): string | undefined => (stack.length ? stack[stack.length - 1]!.qname : opts.base);
   const depthOf = (): number => baseDepth + stack.filter((c) => c.sym >= 0).length;
@@ -178,7 +187,9 @@ function braceSymbols(text: string, lang: "java" | "kotlin" | "js" | "swift" | "
       const c = stack.pop()!;
       if (c.sym >= 0) out[c.sym]!.endLine = ln;
     }
+    while (bodies.length && bodies[bodies.length - 1]!.bodyDepth > depth) opts.ends?.set(bodies.pop()!.key, ln);
     if (pending && depth < pending.depth) pending = null;
+    if (body && depth < body.depth) body = null;
   };
 
   for (let i = 0; i < lines.length && out.length < FILE_SYMBOLS_MAX; i++) {
@@ -203,8 +214,13 @@ function braceSymbols(text: string, lang: "java" | "kotlin" | "js" | "swift" | "
         const c = stack.pop()!;
         if (c.sym >= 0) out[c.sym]!.endLine = Math.max(out[c.sym]!.line, ln - 1);
       }
+      while (bodies.length) {
+        const b = bodies.pop()!;
+        opts.ends?.set(b.key, Math.max(b.line, ln - 1));
+      }
       depth = 0;
       pending = null;
+      body = null;
     }
     const top = stack.length ? stack[stack.length - 1]! : null;
     const direct = top ? depth === top.bodyDepth : depth === 0;
@@ -226,6 +242,7 @@ function braceSymbols(text: string, lang: "java" | "kotlin" | "js" | "swift" | "
     }
     if (found) {
       if (pending) pending = null;
+      body = null;
       const container = found.nested ? undefined : found.container ?? (found.opens?.role === "group" ? undefined : qualified());
       let sym = -1;
       if (!found.opens?.noSymbol) {
@@ -233,6 +250,7 @@ function braceSymbols(text: string, lang: "java" | "kotlin" | "js" | "swift" | "
         // A function in a type's / object's body is a method (an extension function keeps `function`).
         const kind = found.kind === "function" && stack.length > 0 && !found.container && !found.nested ? "method" : found.kind;
         out.push({ name: found.name, kind, line: ln, column: found.column, ...(container ? { container } : {}), signature: signatureOf(raw), depth: depthOf() });
+        if (opts.ends && !found.opens) body = { key: `${ln}:${found.column}`, line: ln, depth, parens: 0, fromCol: found.column - 1 };
         // Kotlin `class A(val x: Int, …)`: the primary constructor's properties on the declaration's line.
         if (lang === "kotlin" && found.opens?.role === "type") {
           const qname = container ? `${container}.${found.name}` : found.name;
@@ -259,18 +277,30 @@ function braceSymbols(text: string, lang: "java" | "kotlin" | "js" | "swift" | "
         if (pending && depth - 1 === pending.depth && pending.parens <= pending.maxParens && (pending.line < ln || j >= pending.fromCol)) {
           stack.push({ ...pending.c, bodyDepth: depth });
           pending = null;
+        } else if (body && depth - 1 === body.depth && body.parens <= 0 && (body.line < ln || j >= body.fromCol) && !(lang === "js" && /:\s*$/.test(code.slice(0, j)))) {
+          // (TS: `): { a: number } {` — a `{` right after `:` is a type literal, not the body.)
+          bodies.push({ key: body.key, line: body.line, bodyDepth: depth });
+          body = null;
         }
       } else if (ch === "}") close(ln);
-      else if (ch === "(" && pending) pending.parens++;
-      else if (ch === ")" && pending) pending.parens--;
-      else if (ch === ";") {
+      else if (ch === "(") {
+        if (pending) pending.parens++;
+        if (body) body.parens++;
+      } else if (ch === ")") {
+        if (pending) pending.parens--;
+        if (body) body.parens--;
+      } else if (ch === ";") {
         if (pending && pending.parens <= 0 && depth === pending.depth) pending = null;
+        if (body && body.parens <= 0 && depth === body.depth) body = null;
         const t = stack[stack.length - 1];
         if (t && t.enumOpen && depth === t.bodyDepth) t.enumOpen = false;
       }
     }
+    // A body opens on the declaration's line(s) only: once its parameters are closed, a line without the `{` ends the wait.
+    if (body && body.parens <= 0) body = null;
   }
   for (const c of stack) if (c.sym >= 0 && out[c.sym]!.endLine === undefined) out[c.sym]!.endLine = lines.length;
+  for (const b of bodies) opts.ends?.set(b.key, lines.length);
   return out;
 }
 
@@ -491,7 +521,7 @@ const lineAt = (text: string, offset: number): number => {
   return n;
 };
 
-function vueSymbols(path: string, text: string): FileSymbol[] {
+function vueSymbols(path: string, text: string, ends?: BodyEnds): FileSymbol[] {
   const comp = PASCAL(stemOf(path)) || "Component";
   const total = text.split("\n").length;
   const first = /<(?:template|script)\b/.exec(text);
@@ -503,13 +533,13 @@ function vueSymbols(path: string, text: string): FileSymbol[] {
     const only = keepOnly(text, [[start, start + m[2]!.length]]);
     const setup = /\bsetup\b/.test(m[1]!);
     // Every symbol of a script is inside the SFC's component (`<script setup>`'s top level: its members).
-    const found = braceSymbols(only, "js", setup ? { base: comp } : { defaultObject: { name: comp, role: "component" } });
+    const found = braceSymbols(only, "js", { ...(setup ? { base: comp } : { defaultObject: { name: comp, role: "component" as const } }), ...(ends ? { ends } : {}) });
     for (const s of found) out.push(setup ? s : { ...s, depth: s.depth + 1 });
   }
   return out.sort((a, b) => a.line - b.line || a.column - b.column);
 }
 
-function jspSymbols(text: string): FileSymbol[] {
+function jspSymbols(text: string, ends?: BodyEnds): FileSymbol[] {
   const R = rules();
   const decl: [number, number][] = [];
   const script: [number, number][] = [];
@@ -520,11 +550,11 @@ function jspSymbols(text: string): FileSymbol[] {
     script.push([start, start + m[2]!.length]);
   }
   const out: FileSymbol[] = [];
-  if (decl.length) out.push(...braceSymbols(keepOnly(text, decl), "java", { topAsBody: true }));
+  if (decl.length) out.push(...braceSymbols(keepOnly(text, decl), "java", { topAsBody: true, ...(ends ? { ends } : {}) }));
   if (script.length) {
     // JSP inside a script (`<%= x %>`, `${x}`) reads as blanks.
     const js = keepOnly(text, script).replace(/<%[\s\S]*?%>/g, (s) => s.replace(/[^\n]/g, " ")).replace(/\$\{[^}\n]*\}/g, (s) => " ".repeat(s.length));
-    out.push(...braceSymbols(js, "js"));
+    out.push(...braceSymbols(js, "js", ends ? { ends } : {}));
   }
   const lines = text.split("\n");
   for (let i = 0; i < lines.length; i++) {
@@ -545,13 +575,102 @@ export function extractSymbols(path: string, text: string): FileSymbol[] {
   if (!lang || lang === "tld") return [];
   const t = text.includes("\r") ? text.replace(/\r\n?/g, "\n") : text;
   try {
-    if (lang === "python") return pythonSymbols(t);
-    if (lang === "vue") return vueSymbols(path, t);
-    if (lang === "jsp") return jspSymbols(t);
-    return braceSymbols(t, lang, lang === "js" ? { defaultObject: { name: stemOf(path), role: "object" } } : {});
+    return symbolsOf(path, t, lang);
   } catch {
     return [];
   }
+}
+
+/** The symbols of `t` (LF only) in `lang`; `ends` (§81.1) collects the members' body ends on the side. */
+function symbolsOf(path: string, t: string, lang: Exclude<Lang, "tld">, ends?: BodyEnds): FileSymbol[] {
+  if (lang === "python") return pythonSymbols(t);
+  if (lang === "vue") return vueSymbols(path, t, ends);
+  if (lang === "jsp") return jspSymbols(t, ends);
+  return braceSymbols(t, lang, { ...(lang === "js" ? { defaultObject: { name: stemOf(path), role: "object" as const } } : {}), ...(ends ? { ends } : {}) });
+}
+
+// ---------------------------------------------------------------- §81.1 declaration spans
+
+/** §81.1: a declaration of one file with the lines it spans (`start` … `end`, 1-based, inclusive). */
+export type DeclarationSpan = Pick<FileSymbol, "name" | "kind" | "container" | "line" | "depth"> & { start: number; end: number };
+
+const parenBalance = (s: string): number => {
+  let n = 0;
+  for (const ch of s) if (ch === "(") n++;
+  else if (ch === ")") n--;
+  return n;
+};
+
+/**
+ * §81.1 (docs/PROTOCOL.md): every declaration of the file with its span. It starts at its leading block — the contiguous
+ * annotation (`@Transactional`, with its arguments over several lines), decorator, doc-comment and comment lines directly
+ * above its line; a blank line or another declaration's line ends the block — and ends at its `endLine`, else where the
+ * body of a function, method or other member closes (a body that opens with a `{` on its declaration's lines — read here
+ * only, never part of §65's symbols), else on the line before the next declaration at its depth or above begins (its
+ * leading block included) — never past its container's end — else at its container's end, else at the file's end. A
+ * declaration on the line of a shallower one (Kotlin's primary-constructor properties) has no span. Never throws.
+ */
+export function declarationSpans(path: string, text: string): DeclarationSpan[] {
+  const lang = langOf(path);
+  if (!lang || lang === "tld") return [];
+  const t = text.includes("\r") ? text.replace(/\r\n?/g, "\n") : text;
+  const ends: BodyEnds = new Map();
+  let symbols: FileSymbol[];
+  try {
+    symbols = symbolsOf(path, t, lang, ends);
+  } catch {
+    return [];
+  }
+  const lines = t.split("\n");
+  const total = t.endsWith("\n") ? lines.length - 1 : lines.length;
+  const masked = maskLines(t, lang);
+  const shallowest = new Map<number, number>();
+  for (const s of symbols) shallowest.set(s.line, Math.min(shallowest.get(s.line) ?? s.depth, s.depth));
+  // Lines that may lead a declaration: comments (nothing left once masked), annotations / decorators and their arguments.
+  const lead = new Uint8Array(lines.length + 2);
+  let open = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i]!;
+    const code = (masked[i] ?? "").trim();
+    if (raw.trim() === "" || raw.length > LONG_LINE || shallowest.has(i + 1)) {
+      open = 0;
+      continue;
+    }
+    if (open > 0) {
+      lead[i + 1] = 1;
+      open = Math.max(0, open + parenBalance(code));
+    } else if (code === "") lead[i + 1] = 1;
+    else if (code.startsWith("@")) {
+      lead[i + 1] = 1;
+      open = Math.max(0, parenBalance(code));
+    }
+  }
+  const kept = symbols.filter((s) => shallowest.get(s.line) === s.depth);
+  const starts = kept.map((s) => {
+    let start = s.line;
+    while (start > 1 && lead[start - 1]) start--;
+    return start;
+  });
+  const known = kept.map((s) => s.endLine ?? ends.get(`${s.line}:${s.column}`));
+  return kept.map((s, i) => {
+    let end = known[i];
+    if (end === undefined) {
+      let cap = total;
+      for (let j = i - 1; j >= 0; j--) {
+        if (kept[j]!.depth >= s.depth) continue;
+        if (known[j] !== undefined) cap = known[j]!;
+        break;
+      }
+      let next = cap;
+      for (let j = i + 1; j < kept.length; j++) {
+        if (kept[j]!.depth > s.depth) continue;
+        next = starts[j]! - 1;
+        break;
+      }
+      end = Math.min(next, cap);
+    }
+    return { name: s.name, kind: s.kind, ...(s.container ? { container: s.container } : {}), line: s.line, depth: s.depth, start: starts[i]!, end: Math.max(s.line, end) };
+  });
 }
 
 /** Whether `kind` names a type (ranked first by `workspace_symbols`, a container for `find_definition`). */
