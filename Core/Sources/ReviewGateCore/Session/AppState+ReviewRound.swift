@@ -209,8 +209,9 @@ extension AppState {
     /// §76: "쓰이는 코드 먼저" — wins over the risk order (`@AppStorage` of the same key in the list).
     var fileListUsesOrder: Bool { settingsDefaults.bool(forKey: AppSettings.Key.changedFilesUsesOrder) }
 
-    /// The files in the order the Changes list shows them: its groups, risk first unless set to git order or used code first.
-    public var displayOrderedFiles: [ChangedFile] { navigationSections(riskOrder: fileListRiskOrder).flatMap(\.files) }   // wave4b w4b-files: + "묶기"
+    /// The files in the order the Changes list shows them: its groups, in `fileListOrder` (MARK: guide — §79.7 추천 순서 while
+    /// the round's guide suggests one, the mechanical-only files last, §81.2).
+    public var displayOrderedFiles: [ChangedFile] { navigationSections(order: fileListOrder).flatMap(\.files) }   // wave4b w4b-files: + "묶기"
 
     /// The pending file after `path` on screen, wrapping to the first one above it; nil when no other file is pending.
     func pendingAfter(_ path: String) -> ChangedFile? {
@@ -280,6 +281,7 @@ extension AppState {
             reviewDiffs = [:]
             lastAcceptedPath = nil   // Undo Accept is this review's
             selectionClearedByUser = false   // a cleared selection was the last review's
+            fileListOrderPick = nil   // MARK: guide — §79.7: an order picked for the last round
             Task { await SyntaxHighlighter.shared.clear() }   // wave7 w7-state (§45.2): the last round's coloured lines go
         }
         let tree = reviewTree
@@ -297,6 +299,7 @@ extension AppState {
 
     func resetReviewRound() {
         selectionClearedByUser = false
+        fileListOrderPick = nil   // MARK: guide — §79.7: the pick was this round's
         viewedContent = [:]
         rangeChoices = [:]
         reviewDiffs = [:]

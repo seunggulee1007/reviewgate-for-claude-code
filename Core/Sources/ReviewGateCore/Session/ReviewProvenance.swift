@@ -87,7 +87,13 @@ public struct ChangedFileSection: Identifiable, Equatable, Sendable {
     /// group riskiest first (`FileRisk.ordered`), else the files keep git's order; `usesFirst` (§76) puts each file after
     /// the files it uses, git's order otherwise.
     public static func build(_ files: [ChangedFile], riskOrder: Bool, usesFirst: Bool = false) -> [ChangedFileSection] {
-        let ordered = usesFirst ? FileUses.ordered(files) : riskOrder ? FileRisk.ordered(files) : files
+        build(files, order: usesFirst ? .uses : riskOrder ? .risk : .git)
+    }
+
+    /// MARK: guide — §79.7 / §81.2: the groups in `order` (`suggested`: the guide's reading order), the mechanical-only files
+    /// last inside each group (`FileListOrdering.ordered`).
+    public static func build(_ files: [ChangedFile], order: FileListOrder, suggested: [String] = []) -> [ChangedFileSection] {
+        let ordered = FileListOrdering.ordered(files, order: order, suggested: suggested)
         let groups: [(Kind, [ChangedFile])] = [
             (.mods, ordered.filter(\.isMods)),
             (.claude, ordered.filter { !$0.isMods && !$0.isExternal }),

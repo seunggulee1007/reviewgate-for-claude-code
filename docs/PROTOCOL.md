@@ -13453,7 +13453,10 @@ same table for Windows); only the engine reads the extensions.
   order as a small menu button — 추천 순서 with the tooltip "AI가 제안한 순서예요 — 클릭해서 바꿔요" — and one click opens
   the orders (추천 순서 while there is a guide order, 위험 우선, git 순서, 쓰이는 코드 먼저): the sidebar's list header and the
   drawer's (which had no order control) on both clients; Windows' cycling toggle becomes that menu. The drawer lists in the
-  sidebar's order.
+  sidebar's order. Mac: Core `FileListOrdering.ordered` (the base order, then the mechanical-only files) under
+  `ChangedFileSection.build(_:order:suggested:)`; `AppState.fileListOrder` is the order on screen (`fileListOrderPick`, in
+  memory, cleared by a new round), `setFileListOrder` picks one (위험 우선 / git 순서 / 쓰이는 코드 먼저 are also saved in
+  `changedFilesRiskOrder` / `changedFilesUsesOrder` as before); tests `FileListOrderTests`.
 - **Quick actions** (a block row's menu, the file header's "⋯"): "이 언어는 잘 알아요" — adds the file's `language` to
   `guideKnownLanguages` (`set_settings`; hidden when the file has no `language` or it is known already); "해설 다시 쓰기" —
   `guide_start {paths: [path]}` (off while a run runs: "해설을 쓰는 중이에요"); "해설 숨기기" — turns "diff에 해설 보이기"
