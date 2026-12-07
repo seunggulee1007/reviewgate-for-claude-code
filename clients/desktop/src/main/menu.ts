@@ -265,6 +265,9 @@ function reviewMenu(can: MenuEnabled, project: boolean): MenuItemConstructorOpti
       { type: "separator" },
       item(t("Next Pending File"), { type: "next_pending" }, can.pending, "CmdOrCtrl+]"),
       item(t("Previous Pending File"), { type: "prev_pending" }, can.pending, "CmdOrCtrl+["),
+      // §81.4: the diff on screen's next / previous change block, past a file's ends the next / previous file
+      item(t("Next Change"), { type: "next_change" }, project, "CmdOrCtrl+Alt+]"),
+      item(t("Previous Change"), { type: "prev_change" }, project, "CmdOrCtrl+Alt+["),
       { type: "separator" },
       item(t("Accept All…"), { type: "accept_all" }, can.acceptAll),
       item(t("Reject All…"), { type: "reject_all" }, can.rejectAll),

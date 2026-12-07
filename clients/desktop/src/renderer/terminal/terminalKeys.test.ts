@@ -80,6 +80,13 @@ describe("Windows: keys the app takes", () => {
     expect(terminalKeyAction(ev("0", { code: "Digit0", ctrlKey: true }), win)).toEqual({ kind: "font", step: 0 });
   });
 
+  it("§81.4: Ctrl+Alt+] / Ctrl+Alt+[ (next / previous change) are the app's; AltGr characters on those keys still type", () => {
+    expect(kind(ev("]", { code: "BracketRight", ctrlKey: true, altKey: true }))).toBe("app");
+    expect(kind(ev("[", { code: "BracketLeft", ctrlKey: true, altKey: true }))).toBe("app");
+    expect(kind(ev("~", { code: "BracketRight", ctrlKey: true, altKey: true }))).toBe("pty");
+    expect(kind(ev("]", { code: "Digit9", ctrlKey: true, altKey: true }))).toBe("pty");
+  });
+
   it("Ctrl+` (the physical Backquote, whatever the layout prints) is the terminal panel", () => {
     expect(kind(ev("`", { code: "Backquote", ctrlKey: true }))).toBe("app");
     expect(kind(ev("ö", { code: "Backquote", ctrlKey: true }))).toBe("app");

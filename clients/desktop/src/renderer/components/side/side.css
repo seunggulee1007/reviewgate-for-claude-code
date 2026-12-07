@@ -12,6 +12,8 @@
   background: var(--accent-bg); color: var(--accent); font-weight: 700; font-size: 10px;
 }
 .side-ask.icon-only { padding: 0 3px; }
+/* §81.4: the "문법" button's book — always there, so the button is never an empty pill when its label hides */
+.side-ask .side-ask-icon { flex: none; color: var(--accent); }
 /* Revealed on hover where they would add noise otherwise (file rows, tool rows, summary rows). */
 .side-ask.hover { opacity: 0; transition: opacity 0.12s; }
 li:hover > .file-row .side-ask.hover, .tool-row:hover .side-ask.hover, .ts-file:hover .side-ask.hover,

@@ -4,7 +4,8 @@
  * status letter, the folder dimmed and the name bold, +n −m; the file on screen marked, a click shows its diff. The header
  * says "변경 4개 · 대기 3개" ("변경 4개 · 모두 결정했어요"), folds the list away (remembered), and carries ‹ / › to the
  * previous / next file still waiting (Ctrl+[ / Ctrl+]) — off with the reason when no other file waits; once nothing waits,
- * the sidebar's Commit… in their place (the same dialog, tooltip and reason, commitEntry.ts).
+ * the sidebar's Commit… in their place (the same dialog, tooltip and reason, commitEntry.ts). §79.7: the header's order
+ * menu is the sidebar's (the drawer had no order control).
  */
 import { useUsesFirst } from "../../risk"; // §76
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -12,11 +13,13 @@ import type { ChangedFileState } from "@reviewgate/engine";
 import { statusWord } from "../../a11yText";
 import { commitEntry } from "../../commitEntry";
 import { t } from "../../i18n";
+import { suggestedNow, useRoundOrder } from "../../listOrder"; // §79.7
 import { useNav } from "../../nav/navStore";
 import { displayOrder } from "../../reviewRound";
 import { badgeStatus } from "../../sinceAccepted";
 import { useStore } from "../../store";
-import { StateIndicator, statusColor } from "../ChangedFiles";
+import { PathText, StateIndicator, statusColor } from "../ChangedFiles";
+import { OrderMenu } from "../OrderMenu";
 
 const FOLDED_KEY = "rg.terminalReviewFilesFolded";
 
@@ -56,7 +59,10 @@ export function TerminalReviewFiles() {
   const [folded, setFolded] = useState(readFolded);
   const files = state.changedFiles;
   const uses = useUsesFirst((s) => s.on); // §76
-  const order = useMemo(() => displayOrder(files, riskFirst, undefined, uses), [files, riskFirst, uses]);
+  const round = useRoundOrder((s) => s.round);
+  const picked = useRoundOrder((s) => s.picked);
+  const gate = state.gate;
+  const order = useMemo(() => displayOrder(files, riskFirst, undefined, uses, suggestedNow(gate, riskFirst, uses, { round, picked })), [files, gate, riskFirst, uses, round, picked]);
   const listRef = useRef<HTMLUListElement>(null);
   // The file on screen stays in view.
   useEffect(() => {
@@ -93,6 +99,7 @@ export function TerminalReviewFiles() {
           <span className="truncate">{summary}</span>
         </button>
         <span className="grow" />
+        {files.length > 1 && <OrderMenu testId="Review drawer order" /> /* ‹ / › follow it, folded or not */}
         {pending > 0 || requested > 0 ? <StepButtons /> : <CommitButton />}
       </div>
       {!folded && (
@@ -100,7 +107,6 @@ export function TerminalReviewFiles() {
           {order.map((f) => {
             const current = f.path === selected && !navFile && !historyOpen && !liveOpen;
             const status = badgeStatus(f);
-            const slash = f.path.lastIndexOf("/");
             return (
               <li key={f.path}>
                 <button
@@ -114,9 +120,8 @@ export function TerminalReviewFiles() {
                 >
                   <span className="mark"><StateIndicator state={f.state} /></span>
                   <span className={`status mono bold ${statusColor(status)}`} title={statusWord(status)}>{status}</span>
-                  <span className="path truncate">
-                    {slash >= 0 && <span className="dir">{f.path.slice(0, slash + 1)}</span>}
-                    <span className="name">{f.path.slice(slash + 1)}</span>
+                  <span className="path">
+                    <PathText path={f.path} /* §81.4: a long one gives way in the middle, the name's end stays */ />
                   </span>
                   <span className="counts num">
                     <span className="green">+{f.added}</span> <span className="red">−{f.deleted}</span>

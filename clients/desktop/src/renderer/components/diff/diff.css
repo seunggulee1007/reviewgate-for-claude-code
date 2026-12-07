@@ -30,6 +30,9 @@
 .file-uses { border-bottom: 1px solid var(--border); background: var(--panel); flex: none; padding: 4px 12px; display: flex; flex-direction: column; gap: 2px; }
 .file-uses-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .file-uses-line .link { padding: 0; }
+/* §81.3: a chip and, for two names or more, ▾ — each name at its own line */
+.file-use { display: inline-flex; align-items: baseline; gap: 1px; min-width: 0; }
+.file-use .file-use-names .menu-button { padding: 0 2px; align-self: center; }
 .change-cause { border-bottom: 1px solid var(--border); background: var(--panel); flex: none; }
 .change-cause .cause-head { display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 12px; border-radius: 0; font-size: 12px; text-align: left; }
 .change-cause .cause-head .chev { width: 10px; font-size: 10px; color: var(--fg-3); }

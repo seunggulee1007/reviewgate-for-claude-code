@@ -16,6 +16,7 @@ import { useDiffPrefs } from "../../diffPrefs"; // MARK: wave2 desktop-diff — 
 import { attachMonacoNav } from "../../nav/monacoNav"; // §62
 import { searchedWord } from "../../nav/navModel";
 import { useNav } from "../../nav/navStore";
+import { changeRowsShown, registerChangeNavigator, type ChangeNavigator } from "../../changeNav"; // §81.4
 
 type Zone = { id: string; key: string; node: HTMLElement; note: ReviewNote | null };
 
@@ -31,8 +32,8 @@ export function MonacoDiffView(props: {
   onCloseComposer: () => void;
   onAddNote: (target: NoteTarget, body: string) => void;
   onRemoveNote: (id: string) => void;
-  /** §62: a Go to Definition landing on this file — the new side's line brought into view and marked. */
-  reveal?: { line: number; symbol?: string; seq: number } | null;
+  /** §62: a Go to Definition landing on this file — the new side's line brought into view and marked (§81.3 `first`: the first change). */
+  reveal?: { line: number; symbol?: string; seq: number; mode?: "near" | "first" } | null;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const revealing = useRef(false);
@@ -133,6 +134,14 @@ export function MonacoDiffView(props: {
   useEffect(() => {
     const r = props.reveal;
     if (!editor || !r) return;
+    if (r.mode === "first") {
+      // §81.3: the file's first change — where a diff opens anyway (not computed yet: the scroll on the first diff update)
+      revealing.current = false;
+      const first = editor.getLineChanges()?.[0];
+      if (first) editor.getModifiedEditor().revealLineInCenter(Math.max(1, first.modifiedStartLineNumber || first.modifiedEndLineNumber || 1));
+      useNav.getState().revealDone(r.seq, true);
+      return;
+    }
     revealing.current = true;
     const mod = editor.getModifiedEditor();
     const model = mod.getModel();
@@ -153,6 +162,40 @@ export function MonacoDiffView(props: {
     useNav.getState().revealDone(r.seq, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor, revealSeq]);
+
+  // §81.4: Ctrl+Alt+] / Ctrl+Alt+[ step this file's line changes (changeNav.ts) — the one last gone to is the cursor; a file
+  // entered from the one before / after it lands on its first / last change once the diff is computed.
+  const pathRef = useRef(props.path);
+  pathRef.current = props.path;
+  useEffect(() => {
+    if (!editor) return;
+    const mod = editor.getModifiedEditor();
+    let cursor: number | null = null;
+    const go = (changes: monaco.editor.ILineChange[], index: number) => {
+      const c = changes[index];
+      if (!c) return false;
+      const line = Math.max(1, c.modifiedStartLineNumber || c.modifiedEndLineNumber || 1);
+      cursor = index;
+      mod.revealLineInCenter(line);
+      mod.setPosition({ lineNumber: line, column: 1 });
+      return true;
+    };
+    const nav: ChangeNavigator = {
+      path: () => pathRef.current,
+      root: () => hostRef.current,
+      step: (dir) => go(editor.getLineChanges() ?? [], dir === "next" ? (cursor ?? -1) + 1 : cursor === null ? -1 : cursor - 1),
+      enter: (dir) => {
+        const changes = editor.getLineChanges();
+        return changes !== null && go(changes, dir === "next" ? 0 : changes.length - 1);
+      },
+    };
+    const off = registerChangeNavigator(nav);
+    const computed = editor.onDidUpdateDiff(() => changeRowsShown(nav));
+    return () => {
+      off();
+      computed.dispose();
+    };
+  }, [editor]);
 
   useEffect(() => {
     editorRef.current?.updateOptions({ renderSideBySide: props.sideBySide });

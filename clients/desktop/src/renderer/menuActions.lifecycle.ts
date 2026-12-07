@@ -51,6 +51,8 @@ export const lifecycleMenuActions: MenuActionHandlers = {
   reject: press("R", "KeyR", { shift: true }),
   next_pending: stepPending(1),
   prev_pending: stepPending(-1),
+  next_change: press("]", "BracketRight", { alt: true }), // §81.4 (shortcuts.ts: keymap.ts `changeKey`)
+  prev_change: press("[", "BracketLeft", { alt: true }),
   accept_all: openReviewDialog("acceptAll"),
   reject_all: openReviewDialog("rejectAll"),
   finish_review: openReviewDialog("finishReview"),

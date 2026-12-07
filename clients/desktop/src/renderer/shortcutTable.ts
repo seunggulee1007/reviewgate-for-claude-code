@@ -97,8 +97,8 @@ export const SHORTCUT_SECTIONS: ShortcutSection[] = [
       { action: "Undo Accept", mac: "⌘⇧U", win: "—", note: "Mac app only" }, // MARK: polish p-lifecycle (P1-chrome-10)
       { action: "Next Pending File", mac: "⌘]", win: "Ctrl+]" },
       { action: "Previous Pending File", mac: "⌘[", win: "Ctrl+[" },
-      { action: "Next Change", mac: "⌥⌘]", win: "—", note: "Mac app only" }, // r2-review-flow (polish)
-      { action: "Previous Change", mac: "⌥⌘[", win: "—", note: "Mac app only" }, // r2-review-flow (polish)
+      { action: "Next Change", mac: "⌥⌘]", win: "Ctrl+Alt+]", note: "After a file’s last change, the next file" }, // §81.4
+      { action: "Previous Change", mac: "⌥⌘[", win: "Ctrl+Alt+[", note: "Before a file’s first change, the previous file" }, // §81.4
       { action: "Add a review note on the selected line", mac: "⌥⌘N", win: "Ctrl+Alt+N" },
       { action: "Ask About Selection…", mac: "⌥⌘/", win: "Ctrl+Alt+/" },
       { action: "Open in Editor", mac: "⌘⇧E", win: "—", note: "Mac app only" }, // r2-review-flow (polish)

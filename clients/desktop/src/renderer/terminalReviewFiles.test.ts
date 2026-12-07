@@ -95,4 +95,11 @@ describe("the terminal review drawer's files (sweep 2 m.2 / m.4)", () => {
     show([], null);
     expect(await render()).toBe("");
   });
+
+  it("§81.4: a long name gives way in the middle — its start can shrink, its last 12 characters stay (as in the list)", async () => {
+    show([file("app/src/main/kotlin/OrderCancellationServiceTest.kt"), file("README.md")], "README.md");
+    const html = await render();
+    expect(html).toContain('<span class="path-text"><span class="dir">app/src/main/kotlin/</span><span class="name split"><span class="name-head">OrderCancellationSe</span><span class="name-tail">rviceTest.kt</span></span></span>');
+    expect(html).toContain('<span class="path-text"><span class="name">README.md</span></span>');
+  });
 });

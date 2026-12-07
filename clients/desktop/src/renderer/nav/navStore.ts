@@ -92,7 +92,12 @@ export type HoverState = {
 };
 
 export type FileViewState = NavTarget & { seq: number; data: ProjectFileEvent | null; error: string | null };
-export type RevealState = NavTarget & { seq: number };
+/**
+ * §81.3: how a review link lands — `near`: the line, or the first line the diff shows after it (never the project file
+ * view); `first`: the file's first change. Absent: the line exactly (§62 — else the project file view shows it).
+ */
+export type RevealMode = "near" | "first";
+export type RevealState = NavTarget & { seq: number; mode?: RevealMode };
 
 type NavState = {
   peek: PeekState | null;
@@ -135,13 +140,17 @@ type NavState = {
   refreshReferences(): void;
   /** Opens a result: a changed file of the review in its diff at that line, any other file in the project file view. */
   openTarget(target: NavTarget, from: NavLocation | null): void;
+  /** §81.3: a link to a review file — its diff at `at` (near the line; "first": its first change), Back history recorded. */
+  openReview(path: string, at: number | "first", from: NavLocation | null): void;
+  /** §81.3: a link's Alt+click — the hover card of `path`'s `line` at (x, y), nothing opened. */
+  peekAt(q: { path: string; line: number; name: string; x: number; y: number }): void;
   back(): void;
   forward(): void;
   setPeekSelected(index: number): void;
   closePeek(): void;
   closeRefs(): void;
   closeFile(): void;
-  /** The review's diff showed the line (`found`), or could not — then the project file view shows it. */
+  /** The review's diff showed the line (`found`), or could not — then the project file view shows it (not for a §81.3 link). */
   revealDone(seq: number, found: boolean): void;
   setHere(path: string, line: number): void;
   reset(): void;
@@ -209,9 +218,9 @@ export const useNav = create<NavState>((set, get) => {
       });
   };
 
-  const showReview = (target: NavTarget) => {
+  const showReview = (target: NavTarget, mode?: RevealMode) => {
     const s = useStore.getState();
-    set({ file: null, reveal: { ...target, seq: ++revealSeq }, here: { path: target.path, line: target.line } });
+    set({ file: null, reveal: { ...target, seq: ++revealSeq, ...(mode ? { mode } : {}) }, here: { path: target.path, line: target.line } });
     s.revealFile(target.path);
   };
 
@@ -219,7 +228,8 @@ export const useNav = create<NavState>((set, get) => {
     const s = useStore.getState();
     if (to.kind === "file") return openFile({ path: to.path, line: to.line, column: to.column });
     if (to.kind === "review") {
-      if (s.state.changedFiles.some((f) => f.path === to.path)) return showReview({ path: to.path, line: to.line, column: 1 });
+      // §81.3: Back / Forward land on the line, or the first one the diff shows after it (the diff may have moved on)
+      if (s.state.changedFiles.some((f) => f.path === to.path)) return showReview({ path: to.path, line: to.line, column: 1 }, "near");
       return openFile({ path: to.path, line: to.line, column: 1 });
     }
     set({ file: null });
@@ -417,6 +427,23 @@ export const useNav = create<NavState>((set, get) => {
       else openFile(target);
     },
 
+    openReview(path, at, from) {
+      if (from) set((st) => ({ history: pushHistory(st.history, from) }));
+      set({ peek: null });
+      dropBand();
+      showReview({ path, line: at === "first" ? 1 : Math.max(1, at), column: 1 }, at === "first" ? "first" : "near");
+    },
+
+    peekAt({ path, line, name, x, y }) {
+      const seq = ++hoverSeq;
+      if (get().hover) set({ hover: null });
+      engineRequest({ type: "definition_preview", path, line, after: 8 })
+        .then((preview) => {
+          if (seq === hoverSeq) set({ hover: { seq, x, y, signature: preview.symbol?.signature ?? name, path, line, lines: bandLines(preview) } });
+        })
+        .catch(() => undefined); // nothing to show: the click opens it
+    },
+
     back() {
       const here = currentLocation();
       const step = here && goBack(get().history, here);
@@ -456,7 +483,8 @@ export const useNav = create<NavState>((set, get) => {
       const r = get().reveal;
       if (!r || r.seq !== seq) return;
       set({ reveal: null });
-      if (!found) openFile(r);
+      // §81.3: a link stays on the review's diff (it shows what it can); a definition goes to the project file view
+      if (!found && !r.mode) openFile(r);
     },
 
     setHere(path, line) {

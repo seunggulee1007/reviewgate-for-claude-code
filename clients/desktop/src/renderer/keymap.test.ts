@@ -1,7 +1,7 @@
 /** wave4 w4-input: the window's shortcuts (src/renderer/keymap.ts) and their hints on each platform. */
 import { afterAll, describe, expect, it } from "vitest";
 import { initI18n, t } from "./i18n";
-import { chatTabKey, isAskAboutKey, sideThreadKey } from "./keymap";
+import { changeKey, chatTabKey, isAskAboutKey, sideThreadKey } from "./keymap";
 
 const key = (k: string, over: Partial<{ code: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }> = {}) => ({
   key: k,
@@ -80,5 +80,21 @@ describe("side thread follow-up: ⌘↩ to the main conversation, ⌥⌘↩ as a
     expect(sideThreadKey(key("Enter"))).toBeNull();
     expect(sideThreadKey(key("Enter", { metaKey: true, shiftKey: true }))).toBeNull();
     expect(sideThreadKey({ ...key("Enter", { metaKey: true }), keyCode: 229 })).toBeNull();
+  });
+});
+
+describe("§81.4 next / previous change: ⌥⌘] / ⌥⌘[ (Ctrl+Alt+] / Ctrl+Alt+[)", () => {
+  it("the physical bracket keys with Ctrl+Alt (⌥⌘ on a Mac, where ⌥ turns ] into ‘)", () => {
+    expect(changeKey(key("]", { code: "BracketRight", ctrlKey: true, altKey: true }))).toBe("next");
+    expect(changeKey(key("[", { code: "BracketLeft", ctrlKey: true, altKey: true }))).toBe("previous");
+    expect(changeKey(key("‘", { code: "BracketRight", metaKey: true, altKey: true }))).toBe("next");
+    expect(changeKey(key("Unidentified", { code: "BracketLeft", ctrlKey: true, altKey: true }))).toBe("previous");
+  });
+
+  it("never a key that types: AltGr is Ctrl+Alt on Windows (a German ] is AltGr+9, AltGr on that key types ~)", () => {
+    expect(changeKey(key("]", { code: "Digit9", ctrlKey: true, altKey: true }))).toBeNull();
+    expect(changeKey(key("~", { code: "BracketRight", ctrlKey: true, altKey: true }))).toBeNull();
+    expect(changeKey(key("]", { code: "BracketRight", ctrlKey: true }))).toBeNull(); // Ctrl+] is the next pending file
+    expect(changeKey(key("}", { code: "BracketRight", ctrlKey: true, altKey: true, shiftKey: true }))).toBeNull();
   });
 });

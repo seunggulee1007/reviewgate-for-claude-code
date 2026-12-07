@@ -286,6 +286,9 @@ export type MenuAction =
   | { type: "reject" }
   | { type: "next_pending" }
   | { type: "prev_pending" }
+  // §81.4: Review › Next Change / Previous Change (Ctrl+Alt+] / Ctrl+Alt+[)
+  | { type: "next_change" }
+  | { type: "prev_change" }
   | { type: "accept_all" }
   | { type: "reject_all" }
   | { type: "finish_review" }

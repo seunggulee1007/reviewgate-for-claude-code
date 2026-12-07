@@ -87,7 +87,7 @@ import { restoredErrorFacts } from "./sessionErrors";
 import { beginSendAttempt, failsSend, sendTurnOver, type SendAttempt } from "./sendRecovery";
 // MARK: wave2 desktop-flow — §34 review round 2
 import type { ChangeTotals, DiffSince } from "@reviewgate/engine";
-import { acceptBlockedReason, contentKey, diffTreeOf, displayOrder, hunkRejectBlockedReason, isTurnActive, nextPendingAfter, rangeCacheKey, rangeFor, rejectBlockedReason, stepPending, turnEndReviewText, type RangeChoice } from "./reviewRound";
+import { acceptBlockedReason, contentKey, diffTreeOf, hunkRejectBlockedReason, isTurnActive, nextPendingAfter, rangeCacheKey, rangeFor, rejectBlockedReason, screenOrderOf, stepPending, turnEndReviewText, type RangeChoice } from "./reviewRound";
 import { createReviewRoundSlice, type LiveState, type LiveView } from "./storeReviewRound";
 // MARK: wave2 desktop-diff — §34.8 where a tool row's rationale came from (fileWhy.ts)
 import { rationaleMetaOf, type RationaleMeta } from "./fileWhy";
@@ -1124,14 +1124,17 @@ export const useStore = create<Store>((set, get, api) => {
     const wanted = get().wantedPath;
     const remembered = wanted ? snapshot.changedFiles.find((f) => f.path === wanted) : undefined;
     if (wanted && snapshot.changedFiles.length > 0) set({ wantedPath: null });
-    const order = displayOrder(snapshot.changedFiles, get().riskFirst);
+    const order = screenOrder(snapshot);
     return (remembered ?? order.find((f) => f.state === "pending") ?? order[0])?.path ?? null;
   };
+
+  /** The Changes list's screen order — groups, the active order (§79.7 / §76 / risky first), mechanical files last (§81.2). */
+  const screenOrder = (s: Pick<ReviewState, "changedFiles" | "gate">) => screenOrderOf(s, get().riskFirst);
 
   /** Accept / Reject on the selected file moves the selection to the next pending one on screen (below it, else the first). */
   const advanceFrom = (path: string) => {
     if (get().selectedPath !== path) return;
-    const next = nextPendingAfter(displayOrder(get().state.changedFiles, get().riskFirst), path);
+    const next = nextPendingAfter(screenOrder(get().state), path);
     if (next) get().selectFile(next);
   };
 
@@ -2279,8 +2282,8 @@ export const useStore = create<Store>((set, get, api) => {
     },
 
     selectPending(dir) {
-      // wave2 desktop-flow — comp-10: in the order the Changes list shows (groups, risky first).
-      const next = stepPending(displayOrder(get().state.changedFiles, get().riskFirst), get().selectedPath, dir);
+      // wave2 desktop-flow — comp-10: in the order the Changes list shows (groups, the active order — §79.7 / §81.2).
+      const next = stepPending(screenOrder(get().state), get().selectedPath, dir);
       if (next) get().selectFile(next);
     },
 

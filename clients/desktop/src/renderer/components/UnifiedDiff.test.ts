@@ -144,6 +144,64 @@ describe("20줄 더 보기", () => {
   });
 });
 
+describe("mechanical hunks (§81.2)", () => {
+  // an import hunk at the top, a real change further down
+  const diff: FileDiff = {
+    oldPath: "src/Cart.ts",
+    newPath: "src/Cart.ts",
+    isBinary: false,
+    hunks: [
+      {
+        id: 0,
+        header: "@@ -1,2 +1,3 @@",
+        mechanical: "import",
+        lines: [
+          { id: 0, kind: "hunkHeader", oldNo: null, newNo: null, text: "@@ -1,2 +1,3 @@" },
+          { id: 1, kind: "context", oldNo: 1, newNo: 1, text: 'import { a } from "./a";' },
+          { id: 2, kind: "add", oldNo: null, newNo: 2, text: 'import { stockOf } from "./stock";' },
+          { id: 3, kind: "context", oldNo: 2, newNo: 3, text: 'import { b } from "./b";' },
+        ],
+      },
+      {
+        id: 1,
+        header: "@@ -40,2 +41,2 @@",
+        lines: [
+          { id: 4, kind: "hunkHeader", oldNo: null, newNo: null, text: "@@ -40,2 +41,2 @@" },
+          { id: 5, kind: "del", oldNo: 40, newNo: null, text: "  return total;" },
+          { id: 6, kind: "add", oldNo: null, newNo: 41, text: "  return total - stockOf(id);" },
+        ],
+      },
+    ],
+  };
+  const source: DiffContextSource = { lines: Array.from({ length: 60 }, (_, i) => `l${i + 1}`), loading: false, unavailable: null, load: () => undefined };
+
+  it("folds an import hunk under its header with a label that says why; the other hunk is drawn", () => {
+    const html = render({ diff });
+    expect(html).toContain('data-testid="Mechanical fold 0"');
+    expect(html).toContain("Imports only · Expand");
+    expect(html).toContain('title="Only import lines changed in this part — click to show them"');
+    expect(html).not.toContain("./stock");
+    expect(html).toContain("return total - stockOf(id);");
+    // the header row stays (its controls with it)
+    expect(html).toContain("@@ -1,2 +1,3 @@");
+  });
+
+  it("names whitespace-only hunks too", () => {
+    const ws: FileDiff = { ...diff, hunks: [{ ...diff.hunks[0]!, mechanical: "whitespace" }, diff.hunks[1]!] };
+    expect(render({ diff: ws })).toContain("Whitespace only · Expand");
+  });
+
+  it("still offers the lines above the next hunk — not those under the fold", () => {
+    const html = render({ diff, context: source });
+    expect(html).toContain('data-testid="Expand context 1 up"');
+    expect(html).not.toContain('data-testid="Expand context 1 down"');
+    // without a class the gap opens both ways, as before
+    const plain = render({ diff: { ...diff, hunks: [{ ...diff.hunks[0]!, mechanical: undefined }, diff.hunks[1]!] }, context: source });
+    expect(plain).toContain('data-testid="Expand context 1 down"');
+    expect(plain).not.toContain("Mechanical fold");
+  });
+});
+
 describe("split (§34.11)", () => {
   const diff: FileDiff = {
     oldPath: "B.java",

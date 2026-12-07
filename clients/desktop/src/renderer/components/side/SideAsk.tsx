@@ -9,6 +9,7 @@ import { t } from "../../i18n";
 import { sortedThreads, threadsOnFile, threadsOnHunk, threadsOnTool } from "../../sideThreads";
 import { useStore } from "../../store";
 import { keyId, type LineKey } from "../UnifiedDiff";
+import { Icon } from "../../icons"; // §81.4
 import "./side.css";
 
 /** The current chat's threads, newest first (memoized on the thread map). */
@@ -64,8 +65,11 @@ export function useDiffSide(path: string | null, entryId?: string): {
   return { onAsk, hunkAside, anchoredLines, threads: fileThreads };
 }
 
-/** §77 "문법 설명" on a hunk: one click asks it (the hunk is the side context). */
-function ExplainHunkButton({ path, hunkId }: { path: string; hunkId: number }) {
+/**
+ * §77 "문법 설명" on a hunk: one click asks it (the hunk is the side context). §81.4: its book icon always shows — a narrow
+ * pane hides only the label (components/diff/diff.css), so it never becomes an empty pill; the tooltip names the action.
+ */
+export function ExplainHunkButton({ path, hunkId }: { path: string; hunkId: number }) {
   const askNow = useStore((s) => s.askNow);
   return (
     <button
@@ -81,6 +85,7 @@ function ExplainHunkButton({ path, hunkId }: { path: string; hunkId: number }) {
       data-testid={`Explain hunk ${hunkId}`}
       aria-label={t("Explain the Syntax of This Part")}
     >
+      <Icon name="book" size={12} className="side-ask-icon" />
       <span className="side-ask-label">{t("Syntax")}</span>
     </button>
   );

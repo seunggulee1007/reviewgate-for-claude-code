@@ -326,6 +326,14 @@ body.resizing { cursor: col-resize; user-select: none; }
 .file-row .path { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; }
 .file-row .dir { color: var(--fg-2); }
 .file-row .name { font-weight: 600; }
+/* §81.4: a long path gives way in the middle, as the Mac's — the folder first (it shrinks a thousand times faster), then the
+   start of the name; the name's last characters stay (components/ChangedFiles.tsx PathText / NameText) */
+.path-text { display: inline-flex; align-items: baseline; flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; }
+.path-text > .dir { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.path-text > .name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.path-text > .name.split { display: inline-flex; }
+.path-text .name-head { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.path-text .name-tail { flex: none; }
 .tools { display: flex; gap: 4px; margin-top: 2px; flex-wrap: wrap; }
 
 /* ---------------------------------------------------------------- menus & dialogs */
@@ -474,8 +482,11 @@ body.resizing { cursor: col-resize; user-select: none; }
 .review-progress .bar .decided { background: var(--green); }
 .viewed-dot { flex: none; width: 7px; height: 7px; margin-top: 6px; border-radius: 50%; border: 1.5px solid var(--fg-3); box-sizing: border-box; }
 .viewed-dot.on { background: var(--accent); border-color: var(--accent); }
-.list .section .sort-toggle { text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--fg-2); padding: 0 6px; }
-.list .section .sort-toggle.active { color: var(--accent); }
+/* §79.7: the list's order menu (the sidebar's header and the terminal drawer's) — one line, the AI's suggestion in accent. */
+.order-menu { flex: none; min-width: 0; }
+.order-menu .menu-button { text-transform: none; letter-spacing: 0; font-size: 11px; font-weight: 500; color: var(--fg-2); padding: 0 6px; white-space: nowrap; }
+.order-menu.suggested .menu-button { color: var(--accent); }
+.order-menu .rg-menu { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 12.5px; color: var(--fg); max-width: 300px; }
 .list .section .legend-btn { text-transform: none; font-weight: 600; color: var(--fg-3); padding: 0 6px; border-radius: 50%; }
 .risk-legend { width: 264px; white-space: normal; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--fg); padding: 6px; }
 .risk-legend .legend-item { display: flex; align-items: flex-start; gap: 8px; padding: 4px 8px; }

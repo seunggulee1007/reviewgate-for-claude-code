@@ -10,7 +10,7 @@
  */
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { DiffHunk, DiffLine, FileDiff } from "@reviewgate/engine";
+import type { DiffHunk, DiffLine, FileDiff, HunkMechanical } from "@reviewgate/engine";
 import { t } from "../i18n";
 // MARK: wave2 desktop-diff
 import { CONTEXT_STEP, contextMatches, contextRow, diffGaps, gapView, revealGap, type ContextState, type Gap } from "../diffContext";
@@ -34,6 +34,10 @@ import { navLineMenuItems } from "../nav/navMenu";
 import { searchedWord } from "../nav/navModel";
 import { newLineNear } from "../diffTools";
 import { setBandSlot, useDomBandRow } from "../nav/bandSlot"; // §65.8
+import { hunkHeaderParts, hunkLabelText, readHunkLabel } from "../hunkLabel"; // §81.1
+import { revealRow } from "../fileLinks"; // §81.3
+import type { RevealMode } from "../nav/navStore";
+import { changeRowsShown, domChangeNavigator, registerChangeNavigator } from "../changeNav"; // §81.4
 
 export type LineKey = { side: "old" | "new"; line: number };
 
@@ -113,8 +117,11 @@ export function UnifiedDiff(props: {
   revealedActions?: boolean;
   /** §34.11: this layout whatever the choice and the width (unset: the remembered choice, split only where it fits). */
   forceLayout?: DiffLayout;
-  /** §62: bring this new-side line into view and mark it (the review's diff after a Go to Definition). */
-  reveal?: { line: number; symbol?: string; seq: number } | null;
+  /**
+   * §62: bring this new-side line into view and mark it (the review's diff after a Go to Definition); §81.3 `mode` — a
+   * link's line or the first shown one after it (`near`), or the file's first change (`first`): fileLinks.ts `revealRow`.
+   */
+  reveal?: { line: number; symbol?: string; seq: number; mode?: RevealMode } | null;
   /** §62: whether the line was in the diff (false: it is not — the caller shows the file instead). */
   onRevealed?: (seq: number, found: boolean) => void;
 }) {
@@ -198,7 +205,7 @@ export function UnifiedDiff(props: {
   const pendingReveal = useRef<{ id: number; seq: number; symbol?: string } | null>(null);
   useEffect(() => {
     if (!revealAsk) return;
-    const hit = diff.hunks.flatMap((h) => h.lines).find((l) => l.newNo === revealAsk.line && l.kind !== "del" && l.kind !== "hunkHeader");
+    const hit = revealRow(diff, revealAsk);
     if (!hit) {
       latest.current.onRevealed?.(revealAsk.seq, false);
       return;
@@ -227,6 +234,12 @@ export function UnifiedDiff(props: {
     }, 2500);
     latest.current.onRevealed?.(p.seq, true);
   });
+
+  // ---- §81.4: Ctrl+Alt+] / Ctrl+Alt+[ step this list's change blocks (changeNav.ts); a file entered from the one before
+  // or after it lands on its first / last block once its rows are drawn
+  const changeNav = useMemo(() => domChangeNavigator(() => latest.current.path, () => paneRef.current, () => scrollRef.current?.querySelector(".unified-rows")), []);
+  useEffect(() => registerChangeNavigator(changeNav), [changeNav]);
+  useEffect(() => changeRowsShown(changeNav), [changeNav, props.path, diff]);
 
   // ---- "20줄 더 보기"
   const src = props.context;
@@ -359,6 +372,7 @@ export function UnifiedDiff(props: {
           onAdd={onAdd}
           onAsk={onAsk}
           header={hunk?.header}
+          label={line.kind === "hunkHeader" ? hunk?.label : undefined}
           actions={entry.actions}
         />
         {anchorHere && props.extra?.(line, key)}
@@ -421,9 +435,11 @@ export function UnifiedDiff(props: {
     const gapAt = new Map(gaps.map((g) => [g.index, g]));
     plan.hunks.forEach((fold, i) => {
       const h = fold.hunk;
-      const prevWhole = i === 0 || plan.hunks[i - 1]!.hidden === 0;
+      const prev = i === 0 ? null : plan.hunks[i - 1]!;
+      const prevWhole = prev === null || prev.hidden === 0;
       const gap = gapAt.get(i);
-      if (gap && prevWhole) gapRows(gap, i === 0 ? ["up"] : ["down", "up"], h);
+      // §81.2: above a hunk after a folded mechanical one, the lines over this hunk can still be shown (not those under the fold)
+      if (gap && (prevWhole || prev?.mechanical)) gapRows(gap, prevWhole && prev !== null ? ["down", "up"] : ["up"], h);
       const aside = props.hunkAside?.(h);
       const own = props.hunkActions?.(h);
       const actions =
@@ -439,7 +455,7 @@ export function UnifiedDiff(props: {
         rows.push(
           <div key={`head-${h.id}`} className={`line hunk${sel}`}>
             <span className="sr-only">{t("Changed part:")} </span>{/* MARK: wave4d w4d-speed — polish-10 */}
-            <span className="text">{h.header}</span>
+            <HunkHeaderText text={h.header} label={h.label} />
             <span className="hunk-actions">{actions}</span>
           </div>,
         );
@@ -448,7 +464,10 @@ export function UnifiedDiff(props: {
         const line = h.lines[k]!;
         codeRow(line, h, sel, line.kind === "hunkHeader" ? actions : undefined);
       }
-      if (fold.hidden > 0) {
+      if (fold.hidden > 0 && fold.mechanical) {
+        // §81.2: only import lines / only whitespace changed — one row under the header; a click opens it for this view
+        rows.push(<FoldRow key={`fold-${h.id}`} label={mechanicalFoldLabel(fold.mechanical)} title={mechanicalFoldHelp(fold.mechanical)} onClick={() => setFolds((f) => expandFold(f, fold))} testId={`Mechanical fold ${h.id}`} />);
+      } else if (fold.hidden > 0) {
         rows.push(<FoldRow key={`fold-${h.id}`} label={t("Large diff · {0} lines · Expand", fold.hidden)} onClick={() => setFolds((f) => expandFold(f, fold))} testId={`Large fold ${h.id}`} />);
       }
     });
@@ -537,6 +556,8 @@ type RowProps = {
   onAsk: (line: DiffLine, key: LineKey) => void;
   /** The hunk's header text (a header row whose own text is empty). */
   header?: string;
+  /** §81.1: a header row's declaration (`DiffHunk.label`) — named in place of git's function context. */
+  label?: unknown;
   /** Header rows: the hunk's controls at the row's right end. */
   actions?: ReactNode;
   /** MARK: wave3 desktop-flow — §36.13: a pre-review mark at the row's end (its title); null / absent: none. */
@@ -575,7 +596,7 @@ const Row = memo(function Row(p: RowProps) {
         </span>
       )}
       <span className="sign" aria-hidden="true">{line.kind === "add" ? "+" : line.kind === "del" ? "−" : ""}</span>
-      <LineText line={line} header={p.header} />
+      {line.kind === "hunkHeader" ? <HunkHeaderText text={line.text || p.header || ""} label={p.label} /> : <LineText line={line} />}
       {ws && <span className="sr-only">, {t("Only whitespace changed")}</span>}
       {line.kind === "hunkHeader" && p.actions && <span className="hunk-actions">{p.actions}</span>}
       {typeof p.mark === "string" && (
@@ -587,9 +608,25 @@ const Row = memo(function Row(p: RowProps) {
   );
 });
 
+/**
+ * §81.1: a hunk header — git's line as before, or with a label its range ("@@ -38,7 +38,9 @@", "+38" where the row is narrow —
+ * diffLines.css) and the declaration's name instead of git's context; git's whole line is the tooltip.
+ */
+function HunkHeaderText({ text, label: raw }: { text: string; label?: unknown }) {
+  const label = readHunkLabel(raw);
+  if (!label) return <span className="text">{text}</span>;
+  const parts = hunkHeaderParts(text);
+  return (
+    <span className="text hunk-head" title={text} data-testid="Hunk label">
+      <span className="hunk-range full">{parts.range}</span>
+      {parts.short && <span className="hunk-range short">{parts.short}</span>}
+      <span className="hunk-label">{hunkLabelText(label)}</span>
+    </span>
+  );
+}
+
 /** The code of a line, its §34.7 changed parts marked (`.seg`). */
-function LineText({ line, header }: { line: DiffLine; header?: string }) {
-  if (line.kind === "hunkHeader") return <span className="text">{line.text || header}</span>;
+function LineText({ line }: { line: DiffLine }) {
   const parts = line.segments ? segmentParts(line.text, line.segments) : null;
   if (!parts || (parts.length === 1 && !parts[0]!.changed)) return <span className="text">{line.text}</span>;
   return (
@@ -645,6 +682,15 @@ function ExpanderRow(props: {
       {props.blocked && props.showReason && <span className="tiny faint truncate">{props.blocked}</span>}
     </div>
   );
+}
+
+/** §81.2: the fold row of a mechanical hunk — "import만 바뀜 · 펼치기" / "공백만 바뀜 · 펼치기". */
+function mechanicalFoldLabel(kind: HunkMechanical): string {
+  return kind === "import" ? t("Imports only · Expand") : t("Whitespace only · Expand");
+}
+
+function mechanicalFoldHelp(kind: HunkMechanical): string {
+  return kind === "import" ? t("Only import lines changed in this part — click to show them") : t("Only whitespace changed in this part — click to show it");
 }
 
 function generatedHelp(kind: string): string | undefined {

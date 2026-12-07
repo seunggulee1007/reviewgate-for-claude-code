@@ -5,10 +5,14 @@
  * - a diff over `LARGE_DIFF_LINES` rows draws its first rows — whole hunks while they fit, the hunk crossing the limit
  *   shows its start — and every later hunk only its header row with a fold ("큰 diff · N줄 · 펼치기"); a click reveals
  *   `FOLD_STEP` more rows of that hunk; expanding one hunk never folds another;
- * - anything smaller is drawn whole, as before.
+ * - anything smaller is drawn whole, as before;
+ * - §81.2: a mechanical hunk (`DiffHunk.mechanical`: only import lines / only whitespace changed) starts as its header row
+ *   and one fold ("import만 바뀜 · 펼치기" / "공백만 바뀜 · 펼치기"); a click (or a line revealed in it) opens it for this view —
+ *   whole, or in a large diff `FOLD_STEP` rows at a time. Its body never counts toward the large diff's first rows, so
+ *   opening it never folds another hunk.
  * Pure and unit-tested (diffFold.test.ts); the fold state is per shown diff (UnifiedDiff resets it with the diff).
  */
-import type { DiffHunk, FileDiff } from "@reviewgate/engine";
+import type { DiffHunk, FileDiff, HunkMechanical } from "@reviewgate/engine";
 
 /** §34.7: "any diff over 3 000 lines" folds — rows counted with the hunk header rows. */
 export const LARGE_DIFF_LINES = 3000;
@@ -27,8 +31,11 @@ export type FoldState = {
 };
 export const NO_FOLDS: FoldState = { generatedOpen: false, shown: {} };
 
-/** `shown` rows of the hunk are drawn; `hidden` > 0 → a fold row follows them. */
-export type HunkFold = { hunk: DiffHunk; shown: number; hidden: number };
+/**
+ * `shown` rows of the hunk are drawn; `hidden` > 0 → a fold row follows them. `mechanical`: the hunk is folded because its
+ * change is mechanical (§81.2) — the fold row says which; absent, a large diff's fold.
+ */
+export type HunkFold = { hunk: DiffHunk; shown: number; hidden: number; mechanical?: HunkMechanical };
 
 export type FoldPlan =
   /** The whole diff is one fold; `lines`: its add / del / context lines. `generated`: the engine's kind (unknown ones too). */
@@ -36,6 +43,13 @@ export type FoldPlan =
   | { kind: "hunks"; large: boolean; hunks: HunkFold[] };
 
 const headerRows = (h: DiffHunk): number => (h.lines[0]?.kind === "hunkHeader" ? 1 : 0);
+
+/** §81.2: the hunk's mechanical class when it folds by default — only the two this client names; null without a body to fold. */
+export function mechanicalOf(hunk: DiffHunk): HunkMechanical | null {
+  const m: unknown = hunk.mechanical;
+  if (m !== "import" && m !== "whitespace") return null;
+  return hunk.lines.length > headerRows(hunk) ? m : null;
+}
 
 /** Any non-empty `generated` value folds — a kind this client does not know yet (a newer engine) included. */
 export const foldsAsGenerated = (v: unknown): v is string => typeof v === "string" && v.length > 0;
@@ -50,12 +64,22 @@ export function planFolds(diff: FileDiff, generated: unknown, state: FoldState):
   if (diff.hunks.length === 0) return { kind: "hunks", large: false, hunks: [] };
   if (foldsAsGenerated(generated) && !state.generatedOpen) return { kind: "generated", generated, lines: contentLines(diff) };
   const large = diffRows(diff) > LARGE_DIFF_LINES;
-  if (!large) return { kind: "hunks", large, hunks: diff.hunks.map((hunk) => ({ hunk, shown: hunk.lines.length, hidden: 0 })) };
   let budget = LARGE_DIFF_LINES;
   let cut = false;
   const hunks = diff.hunks.map((hunk, i): HunkFold => {
     const rows = hunk.lines.length;
     const min = headerRows(hunk);
+    // §81.2: a mechanical hunk shows its header row until opened (any "펼치기" / revealed line of it); it costs the large
+    // diff's first rows that row only, opened or not
+    const mechanical = mechanicalOf(hunk);
+    if (mechanical) {
+      budget -= min;
+      const opened = state.shown[hunk.id];
+      if (opened === undefined) return { hunk, shown: min, hidden: rows - min, mechanical };
+      const shown = large ? Math.min(rows, Math.max(min, opened)) : rows;
+      return { hunk, shown, hidden: rows - shown };
+    }
+    if (!large) return { hunk, shown: rows, hidden: 0 };
     let byDefault: number;
     if (!cut && rows <= budget) {
       byDefault = rows;

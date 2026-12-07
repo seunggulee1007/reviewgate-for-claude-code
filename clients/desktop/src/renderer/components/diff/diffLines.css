@@ -28,6 +28,17 @@
 /* wave3 check-clients: a note, a draft or a composer under a code line reads in the UI font, not the diff's monospace. */
 .unified .note-bubble, .unified .note-composer { font-family: var(--font); }
 
+/* §81.1: a hunk header with its declaration — git's range, then the name; where the code column is narrow the range shrinks
+   to the new start line ("+38") so the name stays in view (git's whole line is the tooltip). */
+.unified .line.hunk .text.hunk-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.unified .hunk-head .hunk-range { flex: none; }
+.unified .hunk-head .hunk-range.short { display: none; }
+.unified .hunk-head .hunk-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--fg); font-weight: 600; }
+@container (max-width: 560px) {
+  .unified .hunk-head .hunk-range.full { display: none; }
+  .unified .hunk-head .hunk-range.short { display: inline; }
+}
+
 /* Folds (generated file, large diff) and the context expanders between hunks. */
 .diff-fold, .diff-expander {
   display: flex; align-items: center; gap: 6px; min-width: 0;

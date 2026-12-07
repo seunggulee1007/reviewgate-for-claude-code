@@ -1,7 +1,7 @@
 // MARK: wave4b w4b-files — §40.2 (comp-12): the engine decides the badges and the order; the old rules are the fallback.
 import { describe, expect, it } from "vitest";
 import type { ChangedFileState } from "@reviewgate/engine";
-import { ALL_RISKS, fileUseChip, riskKinds, riskLabel, riskScore, sortByRisk, sortForList, usersOf, usesFirst } from "./risk";
+import { ALL_RISKS, fileUseChip, isMechanicalFile, mechanicalLast, mechanicalTag, riskKinds, riskLabel, riskScore, sortByRisk, sortForList, usersOf, usesFirst } from "./risk";
 import { displayOrder } from "./reviewRound";
 
 const file = (path: string, over: Partial<ChangedFileState> = {}): ChangedFileState =>
@@ -61,5 +61,40 @@ describe("used code first (§76)", () => {
   it("names a chip by the file and the names it uses", () => {
     expect(fileUseChip("src/acme/OrderService.java", ["findPending", "findAll"])).toBe("OrderService.java · findPending, findAll");
     expect(fileUseChip("Api.ts", [])).toBe("Api.ts");
+  });
+});
+
+// §81.2: mechanical-only files (generated, whitespace or imports only) go last in every order, each part as it came.
+describe("mechanical-only files last (§81.2)", () => {
+  const imports = file("src/a.ts", { mechanical: "import", riskScore: 50 });
+  const b = file("src/b.ts", { riskScore: 0 });
+  const lock = file("package-lock.json", { mechanical: "generated", riskScore: 15 });
+  const ws = file("src/d.ts", { mechanical: "whitespace" });
+  const e = file("src/e.ts", { riskScore: 20, uses: [{ path: "src/a.ts", names: ["x"] }] });
+  const files = [imports, b, lock, ws, e];
+  const order = (riskFirst: boolean, uses: boolean) => sortForList(files, riskFirst, uses).map((f) => f.path);
+
+  it("puts them after the others in git order, risky first and used code first — even a used or risky one", () => {
+    expect(order(false, false)).toEqual(["src/b.ts", "src/e.ts", "src/a.ts", "package-lock.json", "src/d.ts"]);
+    expect(order(true, false)).toEqual(["src/e.ts", "src/b.ts", "src/a.ts", "package-lock.json", "src/d.ts"]);
+    expect(order(false, true)).toEqual(["src/b.ts", "src/e.ts", "src/a.ts", "package-lock.json", "src/d.ts"]);
+    // inside each group, before the "묶기" sections, and so for ⌘] / ⌘[
+    expect(displayOrder(files, true, "none", false).map((f) => f.path)).toEqual(["src/e.ts", "src/b.ts", "src/a.ts", "package-lock.json", "src/d.ts"]);
+  });
+
+  it("keeps a list with none as it is; a class of a newer engine counts too", () => {
+    const plain = [b, e];
+    expect(mechanicalLast(plain)).toBe(plain);
+    expect(isMechanicalFile(file("x.ts", { mechanical: "comment" as never }))).toBe(true);
+    expect(isMechanicalFile(file("x.ts", { mechanical: "" as never }))).toBe(false);
+    expect(isMechanicalFile(b)).toBe(false);
+  });
+
+  it("tags the list row with why — none for a class this client does not name", () => {
+    expect(mechanicalTag(imports)).toEqual({ text: "Imports only", help: "Only import lines changed — it comes last in the list" });
+    expect(mechanicalTag(ws)?.text).toBe("Whitespace only");
+    expect(mechanicalTag(lock)?.text).toBe("Generated");
+    expect(mechanicalTag(file("x.ts", { mechanical: "comment" as never }))).toBeNull();
+    expect(mechanicalTag(b)).toBeNull();
   });
 });
