@@ -16,6 +16,11 @@ button.guide-row-main:hover:not(:disabled) { background: var(--bg-3); }
 .guide-does { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
 .guide-chip { flex: none; font-size: 10.5px; padding: 0 6px; line-height: 1.5; }
 .guide-row .guide-menu .menu-button { padding: 0 4px; color: var(--fg-2); }
+/* The row's menu sits in the diff's scroll area, which clips it: near the bottom it opens upwards; open, it is on top. */
+.guide-menu-wrap { flex: none; display: inline-flex; }
+.guide-menu-wrap.up .menu { top: auto; bottom: 100%; }
+.guide-block { position: relative; }
+.guide-block:focus-within { z-index: 3; }
 .guide-detail { display: flex; flex-direction: column; gap: 1px; padding: 0 12px 4px 78px; }
 .guide-risk, .guide-syntax { display: block; text-align: left; white-space: normal; overflow-wrap: anywhere; color: var(--fg); }
 button.guide-risk { padding: 0 4px; margin-left: -4px; border: 0; border-radius: 4px; background: transparent; cursor: pointer; }

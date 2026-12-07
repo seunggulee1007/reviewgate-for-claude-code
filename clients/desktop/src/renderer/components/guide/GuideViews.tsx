@@ -3,7 +3,7 @@
  * one line, "위험 N" / "문법 N"; a click expands it in place — a risk goes to its line, recorded for Back — and its "⋯": the
  * quick actions). The model's text is plain text, never markdown or HTML; every row is one line until opened.
  */
-import { useState, type ReactNode } from "react";
+import { useState, type ReactNode, type SyntheticEvent } from "react";
 import type { GuideBlock, GuideFileHead, GuideLevel } from "@reviewgate/engine";
 import { blockLine, levelMark, levelTone, levelWord, rewriteGuideBlocker } from "../../guide";
 import { startGuide, useGuide } from "../../guideStore";
@@ -67,6 +67,25 @@ export function hideGuideInDiff(): void {
   showToast(t("The guide is hidden in the diff"), { action: { label: t("Undo"), run: () => useGuide.getState().setShowInDiff(true) } });
 }
 
+/**
+ * A menu inside the diff's scroll area: its popover is clipped by that area, so near the bottom it opens upwards. Measured
+ * when it is pressed (before the click that opens it).
+ */
+function DiffMenu(props: Parameters<typeof Menu>[0]) {
+  const [up, setUp] = useState(false);
+  const measure = (e: SyntheticEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const box = e.currentTarget.closest(".unified")?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
+    const below = box.bottom - r.bottom;
+    setUp(below < 150 && r.top - box.top > below);
+  };
+  return (
+    <span className={`guide-menu-wrap ${up ? "up" : ""}`} onPointerDownCapture={measure} onKeyDownCapture={measure}>
+      <Menu {...props} />
+    </span>
+  );
+}
+
 /** §79.7: a risk goes to its line (in this file: a scroll and a flash), recorded for Back. */
 function goToLine(path: string, line: number): void {
   useNav.getState().openTarget({ path, line, column: 1 }, currentLocation());
@@ -117,7 +136,7 @@ export function GuideBlockRow(props: { path: string; block: GuideBlock; head: Pi
             {body}
           </div>
         )}
-        <Menu label="⋯" items={items} align="right" className="guide-menu" ariaLabel={t("Guide actions")} title={t("Guide actions")} testId={`Guide row menu ${block.start}`} />
+        <DiffMenu label="⋯" items={items} align="right" className="guide-menu" ariaLabel={t("Guide actions")} title={t("Guide actions")} testId={`Guide row menu ${block.start}`} />
       </div>
       {open && canOpen && (
         <div className="guide-detail" data-testid={`Guide row detail ${block.start}`}>
