@@ -6,6 +6,7 @@
  */
 import type { DiffLine, FileDiff, FileUse } from "@reviewgate/engine";
 import type { RevealMode } from "./nav/navStore";
+import { mechanicalOf } from "./diffFold";
 
 /**
  * `use.lines` / `use.usedAt` as sent — whole positive line numbers, as many as `names`; null for none, or for one of
@@ -19,12 +20,14 @@ export function linkLines(use: Pick<FileUse, "names" | "lines" | "usedAt">, key:
 
 /**
  * The diff row a reveal lands on: the line exactly (a new-side line); `near` — else the first new-side line after it, else
- * the last one before it, else the first change; `first` — the first added or removed line. Undefined: nothing to land on.
+ * the last one before it, else the first change; `first` — the first added or removed line, past the parts §81.2 folds
+ * (only imports / only whitespace) when another part has one. Undefined: nothing to land on.
  */
 export function revealRow(diff: FileDiff, ask: { line: number; mode?: RevealMode }): DiffLine | undefined {
   const all = diff.hunks.flatMap((h) => h.lines);
-  const firstChange = () => all.find((l) => l.kind === "add" || l.kind === "del");
-  if (ask.mode === "first") return firstChange();
+  const changeIn = (lines: readonly DiffLine[]) => lines.find((l) => l.kind === "add" || l.kind === "del");
+  const firstChange = () => changeIn(all);
+  if (ask.mode === "first") return changeIn(diff.hunks.filter((h) => mechanicalOf(h) === null).flatMap((h) => h.lines)) ?? firstChange();
   const shown = all.filter((l) => l.newNo !== null && l.kind !== "del" && l.kind !== "hunkHeader");
   const exact = shown.find((l) => l.newNo === ask.line);
   if (exact || ask.mode !== "near") return exact;

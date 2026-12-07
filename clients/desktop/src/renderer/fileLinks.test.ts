@@ -55,4 +55,11 @@ describe("the row a link lands on", () => {
     expect(revealRow(deleted, { line: 5, mode: "first" })?.id).toBe(1);
     expect(revealRow({ ...diff, hunks: [] }, { line: 5, mode: "near" })).toBeUndefined();
   });
+
+  it("first: past an import-only or whitespace-only part (§81.2 folds it) when another part changes; else that part", () => {
+    const imports = { id: 0, header: "@@ -1,2 +1,2 @@", mechanical: "import" as const, lines: [row(10, "hunkHeader", null, null), row(11, "del", 1, null), row(12, "add", null, 1), row(13, "context", 2, 2)] };
+    const code = { ...diff.hunks[1]!, id: 1 };
+    expect(revealRow({ ...diff, hunks: [imports, code] }, { line: 1, mode: "first" })?.id).toBe(7);
+    expect(revealRow({ ...diff, hunks: [imports] }, { line: 1, mode: "first" })?.id).toBe(11);
+  });
 });
