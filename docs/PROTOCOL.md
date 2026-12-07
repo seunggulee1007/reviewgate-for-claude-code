@@ -13733,20 +13733,29 @@ A task started "in this window" from `origin/develop` with uncommitted changes i
 "최신 코드 받는 중 (origin/develop)…" — with "작업 트리에 커밋하지 않은 변경이 있어요 — 브랜치를 바꾸기 전에 커밋하세요": a dead end
 (leave the sheet, commit somewhere, come back), while the location's own tooltip promised the changes would come along
 (§61's rule holds only for a branch from HEAD; `from` is a switch). And the branch the sheet showed (`feature/<the task's
-long id>`) could not be changed. Now the branch is a field, and uncommitted changes are a choice — GitHub Desktop's: leave
-them on the current branch, bring them to the new one, or start in a workbench and leave them untouched. Additive on the
-wire: one optional field on `create_branch`, one command, two optional state fields, five refusal codes.
+long id>`) could not be changed. Then, trying a workbench instead, Start stopped again — red "폴더가 이미 있어요: <path>" — because
+the rule's folder template had no per-task part and rendered the base project's own folder, while the steps showed the
+fetch paused (the wrong step). Now the way to start is chosen in the sheet (a new branch here, a new folder, or the current
+branch as it is), every generated value is a field, what Start would run into is said before Start with its fix, a failure
+marks the step that failed with its fix in place, and uncommitted changes are a choice — GitHub Desktop's: leave them on
+the current branch, bring them to the new one, or start in a workbench and leave them untouched. Additive on the wire:
+optional fields on `create_branch`, `switch_branch` and `workbench_create`, two commands, two optional state fields, six
+refusal codes.
 
 ```ts
-create_branch { name: string; from?: string; fetch?: boolean; changes?: "leave" | "bring" }
+create_branch { name: string; from?: string; fetch?: boolean; changes?: "leave" | "bring"; requireFetch?: boolean }
   → result { ok: true; changes?: "left" | "brought"; stash?: string }        // CreateBranchResultEvent
+switch_branch { name: string; changes?: "leave" | "bring" } → the same reply   // to an existing branch (82.1)
+workbench_create { …; requireFetch?: boolean }                                // an existing empty `path` is taken (82.1)
 restore_left_changes { stash: string } → result { ok: true }
+task_start_check { path: string; branch?: string; folder?: string; location?: WorkbenchLocation; taskId?: string }
+  → task_start_check { path; git; current; uncommitted; branches; remotes; remoteDefault; branch?; folder? }   // 82.3
 state.branches.uncommitted?: number          // git status entries the ignore patterns do not hide (untracked ones too)
 state.branches.leftChanges?: LeftChanges[]   // ReviewGate stashes left on the checked-out branch, newest first
 type LeftChanges = { stash: string; branch: string; at: string | null; paths: string[] };
 // refusals: changes_conflict:<files> (paths ≤ 20) · stash_failed:<git's line> · restore_conflict:local|branch (paths ≤ 20)
-//           · stash_not_found · restore_failed:<git's line>; as before switch_blocked:<kind>, invalid_branch_name:<name>,
-//           fetch_failed:<line>, branch_failed
+//           · stash_not_found · restore_failed:<git's line> · bad_task_start_check; as before switch_blocked:<kind>,
+//           invalid_branch_name:<name>, fetch_failed:<line>, branch_failed, path_exists:<path>
 ```
 
 ### 82.1 Engine: `create_branch {changes}`
@@ -13857,3 +13866,90 @@ task_start_check { path: string; branch?: string; folder?: string; location?: "m
   is the first free folder by **the free folder rule**: `<folder>-<taskId>` (else `-<the branch's last part>`; nothing is
   added when the name ends with that part already), then `-2`, `-3` … `-99`, each part made of `[A-Za-z0-9._-]` (other
   runs become `-`); an empty folder counts as free; null when none is free (or the folder above takes none).
+
+### 82.4 Clients: the task sheet ("업무로 시작") — both clients alike
+
+The §75.4 sheet, with these changes (Mac `App/UI/Start/TaskRunSheet.swift` over Core; Windows `TaskStartDialog.tsx` over
+`taskStart.ts`). Strings in 82.5.
+
+1. **How to start** — one segmented choice under the base project row, with one line describing the chosen one:
+   - **새 브랜치 · 이 창** — a branch from the base branch; this window (the base project's) switches to it.
+   - **새 폴더 · 워크벤치** — a separate folder (a git worktree) with its own branch and window; this folder's changes stay.
+   - **지금 브랜치 그대로** — no branch, no switch: the first prompt starts on the current branch (in the base project's
+     window; from the no-project window, that window becomes the project).
+   Preselected: the matching rule's `where`, else the last choice for this base project, else the Tasks settings' location.
+   A change applies to this run and becomes the base project's last choice (Mac `AppSettings` key `projectTaskStartMode`,
+   JSON `{<projectKey>: "branch" | "workbench" | "current"}`; Windows the same in its task settings). A base that is not a
+   git repository (`git` false) offers only the third (the others disabled, the reason as their tooltip).
+2. **Every generated value is a field**, prefilled with the suggestion and a small reset (↺) back to it: **기준 브랜치** (new
+   branch and workbench) — a picker of the check's `remotes` then `branches`; a remote one is fetched first (`fetch` +
+   `requireFetch`) and the field says so; the suggestion is §75.9's `from(remoteDefault:remotes:)` with the rule's base.
+   **브랜치 이름** (new branch and workbench) — the rule's / settings' name, checked inline with git's ref rules (the
+   reason under the field). **폴더** (workbench only) — the rule's folder template rendered, else the check's default
+   folder for the branch; editable, with "선택…" (a folder picker; the pick + the branch's last part). An edited value is
+   never overwritten by a later suggestion (the read, a new branch name); the folder follows the branch name until edited.
+3. **Pre-checks before Start** (`task_start_check` on the base project with the branch, the folder (only when the rule or
+   the user gives one) and the task's id, 0.3 s after a value stops changing, again on open and on each mode change), shown
+   quietly between the fields and the steps, each with its fix — never only red text, never a paused step:
+   - *Uncommitted changes* (`uncommitted > 0`; new branch, or opening an existing branch): "커밋하지 않은 변경이 있어요
+     (N개)" with the choice "<current>에 두기" (default; `changes: "leave"` — they come back with 되돌리기 on that branch,
+     item 6) / "새 브랜치로 가져가기" (`bring`), and the link "새 폴더로 시작" (switches 1). The choice is remembered per
+     project (`projectTaskStartChanges`, `{<projectKey>: "leave" | "bring"}`). Start always sends the choice.
+   - *A pending review or Claude working* in the base project's window (new branch; this window's or the other window's
+     state — `switchBlocker` `pendingReview` / `running`): said, with "리뷰로 가기" (the sheet closes, that window shows the
+     review) and "새 폴더로 시작"; Start disabled with the reason.
+   - *The branch exists* (`branch.exists`; new branch): "이미 있는 브랜치예요" with "그 브랜치 열기" (Start then runs
+     `switch_branch {name, changes}`; the notice turns into "있던 브랜치로 시작해요") / "다른 이름 쓰기" (fills the first
+     free `<name>-2`, `-3` … of `branches`). The branch checked out here already: "지금 이 브랜치예요" with "지금 브랜치 그대로"
+     (switches 1). Checked out in another folder (`branch.worktree`): "다른 폴더에서 열려 있어요" with "열기" (that folder's
+     window) / "다른 이름 쓰기". For a workbench an existing branch without a worktree is fine (checked out into it, §75.3).
+   - *This task's workbench exists* (workbench; `branch.worktree`, or `folder.state == "worktree"` on the task's branch):
+     "이 업무의 워크벤치가 이미 있어요" with "열기"; Start is disabled ("열기" is the way).
+   - *The folder is taken* (workbench; `taken`, `file`, or a worktree on another branch) and `free` exists: the free
+     folder is used — "폴더가 이미 있어서 <name>(으)로 만들어요" with "바꾸기" (focuses the folder field). Never a refusal
+     while a free name exists. No free one, or `unwritable` / a `file` with none: the reason under the folder field, Start
+     disabled with it.
+   - *An invalid branch name* or an unusable folder: the reason inline; Start disabled with that reason as its tooltip.
+4. **During the run** the steps are §75.4's; every failure marks the step that failed — not the one before — with a ✕ and its
+   fix right under that step: `fetch_failed` (the fetch step) → the reason with "다시 시도" and "가지고 있는 <base>로 시작"
+   (the same start without `fetch`; offered only when the check listed `<base>`); `changes_conflict` (the create step) → the
+   files and "<current>에 두기로 시작" / "새 폴더로 시작"; `stash_failed` → its words with "새 브랜치로 가져가기로 시작" /
+   "새 폴더로 시작"; `path_exists` that slipped through → the check again and "<free>(으)로 만들기"; `branch_in_use` → "이
+   업무의 워크벤치가 이미 있어요" + "열기"; any other refusal → its words (`EngineMessages` / `errorCodes`) and "다시 시도".
+   A branch's create step covers the fetch it asked for: while `create_branch {fetch}` runs the fetch step runs, then the
+   reply decides which step failed (`fetch_failed` → fetch, anything else → create). Cancel stops what has not started; a
+   created workbench stays and says so (§75.4.7).
+5. **Keys**: the link field is focused on open; Enter starts when Start is enabled, from any field; Esc cancels; Tab goes
+   link → mode → base branch → branch → folder → "선택…" → the notices' buttons → Cancel → Start. Every control has a
+   tooltip and an accessible name; a disabled one says why.
+6. **Coming back — 되돌리기**: when the checked-out branch has `leftChanges`, a quiet notice in the branch area (Mac: the
+   sidebar's project header, under the git-sync line; Windows: the notices bar): "이 브랜치에 두고 간 변경이 있어요 ·
+   되돌리기" (tooltip: when and the files). 되돌리기 sends `restore_left_changes {stash}` (the newest entry first);
+   `restore_conflict` keeps the entry and the notice says why under it. Never automatic.
+7. **The rule editor** (Settings › 업무 › 규칙): the folder field is the NEW folder made for each task — label "새 폴더
+   (업무마다)", placeholder `{repoParent}/{project}-{id}`, help says an empty field uses the workbench location setting. A
+   folder template without a per-task part — none of `{id}`, `{branch}`, or a capture the branch template also uses —
+   shows "업무마다 같은 폴더가 돼요" with a one-click fix that appends `-{<that capture>}` (the first capture the branch
+   uses), else `-{id}`. Without a rule the default settings keep making a per-task folder (the workbench location's, named
+   after the branch).
+8. **Words fixed**: Settings › 업무's location no longer says the changes come along; it says the start asks.
+
+### 82.5 Korean strings (both platforms, exact)
+
+시작 방법 · 새 브랜치 · 이 창 · 새 폴더 · 워크벤치 · 지금 브랜치 그대로 · %@에서 새 브랜치를 만들고 이 창이 그 브랜치로 바뀌어요 ·
+따로 폴더와 브랜치, 창을 만들어요 — 이 폴더의 변경은 그대로 둬요 · 브랜치를 만들거나 바꾸지 않고 %@에서 시작해요 · git 저장소가
+아니에요 · 기준 브랜치 · 브랜치 이름 · 폴더 · 선택… · 제안대로 되돌리기 · 시작할 때 최신 코드를 먼저 받아요 · 커밋하지 않은
+변경이 있어요 (%d개) · %@에 두기 · 새 브랜치로 가져가기 · 새 폴더로 시작 · 이 창에서 리뷰를 기다리는 변경이 %d개 있어요 · 이 창에서
+Claude가 작업 중이에요 · 리뷰로 가기 · 이미 있는 브랜치예요 · 그 브랜치 열기 · 다른 이름 쓰기 · 있던 브랜치로 시작해요 · 지금 이
+브랜치예요 · 다른 폴더에서 열려 있어요 · 폴더가 이미 있어서 %@(으)로 만들어요 · 바꾸기 · 이 폴더에는 만들 수 없어요: %@ ·
+최신 코드를 받지 못했어요: %@ · 가지고 있는 %@로 시작 · %@에 두기로 시작 · 새 브랜치로 가져가기로 시작 · %@(으)로 만들기 ·
+이 브랜치에 두고 간 변경이 있어요 · 되돌리기 · 새 폴더 (업무마다) · 업무마다 같은 폴더가 돼요 · %@ 붙이기
+English: How to start · New branch · this window · New folder · workbench · Current branch as it is · Makes a branch from
+%@; this window switches to it · A folder, branch and window of its own — this folder's changes stay as they are · No new
+branch, no switch: starts on %@ · Not a git repository · Base branch · Branch name · Folder · Choose… · Back to the
+Suggestion · The latest is fetched first · Uncommitted changes (%d) · Leave Them on %@ · Bring Them to the New Branch · Start
+in a New Folder · %d changes wait for review in this window · Claude is working in this window · Go to Review · That branch
+already exists · Open That Branch · Use Another Name · Starts on the existing branch · You're on this branch now · Open in
+another folder · The folder is taken — making %@ instead · Change · Can't make the workbench there: %@ · Couldn't get the
+latest code: %@ · Start from the %@ You Have · Start, Leaving Them on %@ · Start, Bringing Them Along · Make %@ Instead ·
+Changes were left on this branch · Restore · New folder (per task) · Every task gets the same folder · Append %@
