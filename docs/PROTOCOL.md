@@ -13258,8 +13258,9 @@ The heads ride in the state; the blocks do not (a round of 100 files would put a
 ### 79.1 Which files, when
 
 - **Eligible**: a review file (`changedFiles`) whose state is `pending` or `changesRequested`, not binary, not deleted, not
-  `generated`, not `whitespaceOnly`, not `mechanical` (§81.2), not a rename without a content change (`similarity` 100), and
-  not in a known language while `guideKnownDetail` is `"off"`.
+  `generated`, not `whitespaceOnly`, not `mechanical` (§81.2), not a rename without a content change (`similarity` 100), not
+  a stub (`uncaptured`, §32 / §39.1: no content to explain), with a `blob` to be fresh against, and not in a known language
+  while `guideKnownDetail` is `"off"`.
 - **Fresh**: a guide describes the file's B content (`blob`) on the round's A. Whenever a file's blob changes (a later turn,
   `reject_hunks`, `refresh`) or it leaves the list, its guide is dropped — a stale guide is never sent (state, `file_diff`,
   events). Every guide goes with the round, by §36.13's rule (a fresh `send` on a new A, nothing left to review,
