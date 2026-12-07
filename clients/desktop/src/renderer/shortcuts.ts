@@ -4,7 +4,8 @@
  * questions and ⌘. stops the turn — the Mac's keys (docs/SHORTCUTS.md, wave4d w4d-windows). Accept (⌘⇧A)
  * lives in DiffPane, Reject (⌘⇧R) in src/renderer/rejectShortcut.ts, the commit dialog (⌘⇧K) in ChangedFiles and ⌘⇧C
  * (focus composer / request changes) in Composer.
- * ⌥⌘/ asks a side question (§21) about the selected diff lines, else the selected file, else the conversation.
+ * ⌥⌘/ asks a side question (§21) about the selected diff lines, else the selected file, else the conversation — lines
+ * selected in the focused review diff open "여기에 묻기" there instead (§80.1).
  */
 import { useEffect } from "react";
 import type { SideAnchor } from "@reviewgate/engine";
@@ -14,6 +15,8 @@ import { windowKey } from "./keymap"; // MARK: wave4d w4d-windows
 import { runAcceptAll } from "./acceptAllAction"; // MARK: r2-review-flow (M28)
 import { diffCollapsedNow, liveTerminalChatId, stopLiveTerminal } from "./terminal/terminalChat"; // §57.5 / §57.17
 import { useDiffPrefs } from "./diffPrefs"; // §34.11
+import { selectionSpot, useInlineAsk, type AskSpot } from "./inlineAsk"; // MARK: guide — §80.1
+import { useIgnoreWhitespace } from "./reviewLeftovers"; // MARK: guide — §80.1
 
 /** The anchor of the current diff selection: the first selected line of the shown file (+ the selected text). */
 export function selectionAnchor(): { anchor: SideAnchor | null; context?: string } {
@@ -38,6 +41,21 @@ export function selectionAnchor(): { anchor: SideAnchor | null; context?: string
   return { anchor: Number.isFinite(hunk) ? { ...base, hunkId: hunk } : base, context };
 }
 
+/**
+ * MARK: guide — §80.1: ⌥⌘/ (Ctrl+Alt+/) with lines selected in the review diff (classic or the terminal chat's drawer —
+ * not history, live or PR diffs, not the full-file or whitespace-ignoring view) and the focus in it: the selection as the
+ * composer's spot. Null: the side panel asks as before.
+ */
+export function reviewSelectionSpot(): AskSpot | null {
+  const s = useStore.getState();
+  if (s.historyView || !s.selectedPath || useIgnoreWhitespace.getState().ignore || typeof document === "undefined") return null;
+  const active = document.activeElement;
+  const diff = active && typeof active.closest === "function" ? active.closest('[data-testid="Diff pane"] .unified') : null;
+  const sel = typeof window !== "undefined" && typeof window.getSelection === "function" ? window.getSelection() : null;
+  if (!diff || !sel?.anchorNode || !diff.contains(sel.anchorNode)) return null;
+  return selectionSpot(s.selectedPath, s.diffSince === "review");
+}
+
 export function useReviewShortcuts(): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -46,6 +64,12 @@ export function useReviewShortcuts(): void {
       if (isAskAboutKey(e)) {
         if (s.dialog || s.tab === "prs" || !s.state.project) return;
         e.preventDefault();
+        // MARK: guide — §80.1: lines selected in the review diff that has the focus — "여기에 묻기" opens right there
+        const spot = reviewSelectionSpot();
+        if (spot) {
+          useInlineAsk.getState().open(spot);
+          return;
+        }
         const { anchor, context } = selectionAnchor();
         s.askAbout(anchor, context ? { context } : {});
         return;

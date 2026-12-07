@@ -20,7 +20,8 @@ import { useNav } from "../../nav/navStore"; // §62
 import type { LineMenuItem } from "./LineMenu"; // §77
 import { syntaxQuestion } from "../../explainQuestions"; // §77
 import { useGuideDiff } from "../guide/useGuideDiff"; // MARK: guide — §79.7
-import { selectionSpot, useInlineDiff } from "../guide/useInlineDiff"; // MARK: guide — §80
+import { useInlineDiff } from "../guide/useInlineDiff"; // MARK: guide — §80
+import { selectionSpot } from "../../inlineAsk"; // MARK: guide — §80.1
 import { askAtCode } from "../guide/InlineAsk"; // MARK: guide — §80.2
 
 export type NoteTarget = LineKey & { excerpt: string };

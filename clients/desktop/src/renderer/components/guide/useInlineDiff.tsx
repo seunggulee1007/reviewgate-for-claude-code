@@ -9,7 +9,7 @@ import type { DiffHunk, DiffLine, FileDiff, GuideBlock } from "@reviewgate/engin
 import { inlineThreads, placeCards, type PlacedCards } from "../../guide";
 import { useGuide } from "../../guideStore";
 import { t } from "../../i18n";
-import { sameSpot, useInlineAsk, type AskSpot } from "../../inlineAsk";
+import { sameSpot, selectionSpot, useInlineAsk, type AskSpot } from "../../inlineAsk";
 import { useStore } from "../../store";
 import type { LineMenuItem } from "../diff/LineMenu";
 import type { MenuItem } from "../Menu";
@@ -19,29 +19,6 @@ import type { GuideDiffOptions } from "./useGuideDiff";
 import { InlineCards, InlineComposer } from "./InlineAsk";
 
 const NO_CARDS: PlacedCards = { lines: new Map(), hunks: new Map(), file: [], earlier: new Set() };
-
-/** §80.1: the selection in the diff as a spot — its first line and side, its last line on that side, its text (null: none). */
-export function selectionSpot(path: string, wholeReview: boolean): AskSpot | null {
-  const sel = typeof window !== "undefined" && typeof window.getSelection === "function" ? window.getSelection() : null;
-  if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
-  const text = sel.toString();
-  if (!text.trim()) return null;
-  const range = sel.getRangeAt(0);
-  const rowOf = (n: Node | null): HTMLElement | null => {
-    const el = n ? (n.nodeType === Node.ELEMENT_NODE ? (n as Element) : n.parentElement) : null;
-    return el?.closest<HTMLElement>(".unified .line[data-line]") ?? null;
-  };
-  const first = rowOf(range.startContainer) ?? rowOf(range.endContainer);
-  if (!first) return null;
-  const side = first.dataset["side"] === "old" ? "old" : "new";
-  if (side === "old" && !wholeReview) return null; // §34.1: an old side names the whole review's lines
-  const line = Number(first.dataset["line"]);
-  if (!Number.isFinite(line)) return null;
-  const end = rowOf(range.endContainer);
-  const last = end && end.dataset["side"] === first.dataset["side"] ? Number(end.dataset["line"]) : NaN;
-  const code = text.length > 4000 ? `${text.slice(0, 4000)}…` : text;
-  return { kind: "line", path, side, line, ...(last > line ? { last } : {}), code };
-}
 
 export type InlineDiff = {
   /** UnifiedDiff's `below`: the composer and the cards under a line or a hunk header. */
@@ -135,6 +112,8 @@ export function useInlineDiff(p: { path: string | undefined; diff: FileDiff; who
         title: picked ? t("Ask about the selected lines — the answer opens under the first one") : t("Ask about this line — the answer opens right below"),
         onClick: () => open(at),
         testId: "Ask here",
+        // §80.1: the selection's key opens the same composer (shortcuts.ts)
+        ...(picked ? { keys: "Ctrl+Alt+/" } : {}),
       },
     ];
   };

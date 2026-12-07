@@ -32,6 +32,32 @@ export function spotQuestion(chip: AskChip, spot: AskSpot): string {
   return chipQuestion(chip, spot.path, { line: spot.line, last: spot.last ?? null, code: spot.code ?? null, lineText: spot.lineText ?? null });
 }
 
+/**
+ * §80.1: the selection in a diff as a spot — its first line and side, its last line on that side, its text (null: none, or
+ * an old side outside the whole review, §34.1).
+ */
+export function selectionSpot(path: string, wholeReview: boolean): AskSpot | null {
+  const sel = typeof window !== "undefined" && typeof window.getSelection === "function" ? window.getSelection() : null;
+  if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
+  const text = sel.toString();
+  if (!text.trim()) return null;
+  const range = sel.getRangeAt(0);
+  const rowOf = (n: Node | null): HTMLElement | null => {
+    const el = n ? (n.nodeType === Node.ELEMENT_NODE ? (n as Element) : n.parentElement) : null;
+    return el?.closest<HTMLElement>(".unified .line[data-line]") ?? null;
+  };
+  const first = rowOf(range.startContainer) ?? rowOf(range.endContainer);
+  if (!first) return null;
+  const side = first.dataset["side"] === "old" ? "old" : "new";
+  if (side === "old" && !wholeReview) return null;
+  const line = Number(first.dataset["line"]);
+  if (!Number.isFinite(line)) return null;
+  const end = rowOf(range.endContainer);
+  const last = end && end.dataset["side"] === first.dataset["side"] ? Number(end.dataset["line"]) : NaN;
+  const code = text.length > 4000 ? `${text.slice(0, 4000)}…` : text;
+  return { kind: "line", path, side, line, ...(last > line ? { last } : {}), code };
+}
+
 /** The same place on screen (where the composer is drawn). */
 export function sameSpot(a: AskSpot | null, b: AskSpot): boolean {
   if (!a || a.path !== b.path || a.kind !== b.kind) return false;

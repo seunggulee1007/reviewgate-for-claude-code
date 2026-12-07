@@ -314,24 +314,71 @@ describe("the ways to ask here (§80.1)", () => {
     expect(p.hunkButton).toBeUndefined();
   });
 
+  /** A selection from the row `start` to the row `end` (rows: `{dataset}`), with its text (the DOM's shapes, test-only). */
+  const row = (side: string, line: string) => ({ dataset: { side, line } });
+  const node = (r: unknown) => ({ nodeType: 1, closest: () => r });
+  const both = "    for _ in range(3): run()\n    else: pass";
+  const select = (start: unknown, end: unknown, text = both) => {
+    (globalThis as unknown as { Node: unknown }).Node = { ELEMENT_NODE: 1 };
+    const anchorNode = node(start);
+    (window as unknown as { getSelection: unknown }).getSelection = () => ({ isCollapsed: false, rangeCount: 1, anchorNode, toString: () => text, getRangeAt: () => ({ startContainer: anchorNode, endContainer: node(end) }) });
+  };
+  const unselect = () => {
+    delete (globalThis as unknown as { Node?: unknown }).Node;
+    delete (window as unknown as { getSelection?: unknown }).getSelection;
+  };
+
   it("a selection asks at its first line, through its last on that side, with its text", async () => {
-    const { selectionSpot } = await import("./components/guide/useInlineDiff");
-    const row = (side: string, line: string) => ({ dataset: { side, line } });
-    const node = (r: unknown) => ({ nodeType: 1, closest: () => r });
-    const select = (start: unknown, end: unknown, text = "    for _ in range(3): run()\n    else: pass") => {
-      (globalThis as unknown as { Node: unknown }).Node = { ELEMENT_NODE: 1 };
-      (window as unknown as { getSelection: unknown }).getSelection = () => ({ isCollapsed: false, rangeCount: 1, toString: () => text, getRangeAt: () => ({ startContainer: node(start), endContainer: node(end) }) });
-    };
+    const { selectionSpot } = await import("./inlineAsk");
     try {
       select(row("new", "11"), row("new", "12"));
-      expect(selectionSpot(path, true)).toEqual({ kind: "line", path, side: "new", line: 11, last: 12, code: "    for _ in range(3): run()\n    else: pass" });
+      expect(selectionSpot(path, true)).toEqual({ kind: "line", path, side: "new", line: 11, last: 12, code: both });
       select(row("old", "11"), row("new", "12"), "run()");
       expect(selectionSpot(path, true)).toEqual({ kind: "line", path, side: "old", line: 11, code: "run()" });
       expect(selectionSpot(path, false)).toBeNull(); // §34.1
       select(null, null);
       expect(selectionSpot(path, true)).toBeNull();
     } finally {
-      delete (globalThis as unknown as { Node?: unknown }).Node;
+      unselect();
+    }
+  });
+
+  it("with a selection the line's item asks about the selected lines and shows the key that does the same", async () => {
+    try {
+      select(row("new", "11"), row("new", "12"));
+      const p = await probe();
+      const [item] = p.lineItems(lines[4]!, both);
+      expect(item).toMatchObject({ title: "Ask about the selected lines — the answer opens under the first one", keys: "Ctrl+Alt+/" });
+      item!.onClick();
+      expect(useInlineAsk.getState().spot).toEqual({ kind: "line", path, side: "new", line: 11, last: 12, code: both });
+    } finally {
+      unselect();
+    }
+  });
+
+  it("Ctrl+Alt+/ opens it at the selection when the focus is in the review diff — else the side panel asks, as before", async () => {
+    const { reviewSelectionSpot } = await import("./shortcuts");
+    const { useIgnoreWhitespace } = await import("./reviewLeftovers");
+    const doc = document as unknown as { activeElement: unknown };
+    const diffEl = { contains: () => true };
+    const focusIn = (where: string | null) => {
+      doc.activeElement = { closest: (q: string) => (where !== null && q === where ? diffEl : null) };
+    };
+    try {
+      select(row("new", "11"), row("new", "12"));
+      focusIn('[data-testid="Diff pane"] .unified');
+      expect(reviewSelectionSpot()).toEqual({ kind: "line", path, side: "new", line: 11, last: 12, code: both });
+      focusIn(null); // the focus elsewhere (the chat, a history diff)
+      expect(reviewSelectionSpot()).toBeNull();
+      focusIn('[data-testid="Diff pane"] .unified');
+      useIgnoreWhitespace.setState({ ignore: true });
+      expect(reviewSelectionSpot()).toBeNull();
+      useIgnoreWhitespace.setState({ ignore: false });
+      diffEl.contains = () => false; // the selection is not in that diff
+      expect(reviewSelectionSpot()).toBeNull();
+    } finally {
+      unselect();
+      doc.activeElement = undefined;
     }
   });
 });
