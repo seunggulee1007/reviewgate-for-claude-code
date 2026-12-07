@@ -449,6 +449,15 @@ export type Settings = {
    * server (default true; live). false: never started — a running one is stopped — and §62 answers (`fallback: "off"`).
    */
   languageServer?: boolean;
+  // MARK: guide — §79 the guide (코드 해설)
+  /** §79: write a guide of the round's files after each collection that leaves eligible files without one (default true; live). */
+  guideAuto?: boolean;
+  /** §79.6: `GuideLanguageId`s the user reads fluently (default []; unknown ids ignored; live — the next run). */
+  guideKnownLanguages?: string[];
+  /** §79: what a file in a known language gets — `risks` (default, also for unknown values: summary, level and risks) or `off` (no guide). */
+  guideKnownDetail?: GuideKnownDetail;
+  /** §79: the client's UI language — the language the guide is written in (default and unknown: `en`; live — the next run). */
+  uiLanguage?: UiLanguage;
 };
 
 /** §64: the review-first rule while it holds Claude back (`gate.reviewFirst`; null / absent: it does not). */
@@ -588,6 +597,8 @@ export type ChangedFileReview = {
   riskScore?: number;
   /** §76: the other review files whose added / changed code this file's added lines use (≤ 8, list order; ≤ 3 names each). */
   uses?: FileUse[];
+  /** §81.2: every change of the file is mechanical — generated, whitespace only, or imports (and whitespace) only; sorts last. */
+  mechanical?: FileMechanical;
   // MARK: wave4c w4c-trust
   /** §41.2: accepted by this repository's rule (state `accepted`); gone when the file is pending again. */
   autoAccepted?: AutoAcceptRule;
@@ -595,8 +606,12 @@ export type ChangedFileReview = {
   rejectScheduled?: true;
 };
 
-/** §76: a review file whose changed declarations `names` another file's added lines use. */
-export type FileUse = { path: string; names: string[] };
+/**
+ * §76: a review file whose changed declarations `names` another file's added lines use. §81.3 (optional, the length of
+ * `names` — a client ignores one of another length): `lines` the B line of each name's declaration in `path`; `usedAt` the
+ * first added line of THIS file that uses it.
+ */
+export type FileUse = { path: string; names: string[]; lines?: number[]; usedAt?: number[] };
 
 /** §34.6: one file of `live_changes` (the running turn's changes so far; never reviewable from here). */
 export type LiveChangedFile = {
@@ -916,6 +931,14 @@ export type EngineCommand =
   | Cmd<"prereview_start", { scope: PreReviewScope; paths?: string[]; effort: PreReviewEffort }>
   | Cmd<"prereview_cancel", { prereviewId: string }>
   | Cmd<"prereview_dismiss", { prereviewId: string; findingId: string }>
+  // MARK: guide — §79
+  /**
+   * §79: a guide of the round's files by a read-only fork; replies `guide` (run `running`). No field: the eligible files
+   * without a fresh guide; `rewrite`: every eligible file; `paths`: those files, written again.
+   */
+  | Cmd<"guide_start", { paths?: string[]; rewrite?: boolean }>
+  /** §79: stops a running guide run (it ends `cancelled`, the queue emptied). */
+  | Cmd<"guide_cancel", { guideId: string }>
   // MARK: wave4 w4-history — §38.3
   /** Older rows of a chat's transcript (default the current chat), ending before row `before`; replies `transcript_page`. */
   | Cmd<"transcript_page", { sessionId?: string; before: number; beforeAt?: string; limit?: number }>
@@ -1032,7 +1055,13 @@ export type EngineCommand =
  * What a side question is about; every field optional. `entryId`: a review-history entry (§14) instead of the current review.
  * §36.14 `pr`: a line / hunk of the PR open in the PR tab (the other fields are then ignored).
  */
-export type SideAnchor = { path?: string; hunkId?: number; line?: number; side?: DiffSide; toolUseId?: string; entryId?: string; pr?: SidePrAnchor; quote?: SideQuoteAnchor };
+export type SideAnchor = {
+  path?: string; hunkId?: number; line?: number; side?: DiffSide; toolUseId?: string; entryId?: string; pr?: SidePrAnchor; quote?: SideQuoteAnchor;
+  /** §80: asked at the code — the clients show the thread as a card under its anchor (kept with the thread; the prompt ignores it). */
+  inline?: true;
+  /** §80: the file's `changedFiles[].blob` when asked (a card about another version is shown folded). */
+  blob?: string;
+};
 /** A tool call the side session made (read-only tools only; `denied` when the read-only policy refused it). */
 export type SideToolCall = { id: string; name: string; input: Record<string, unknown>; isError?: boolean; preview?: string; denied?: true };
 export type SideMessage = {
@@ -1408,6 +1437,8 @@ export type GateState = {
   lastRequest?: ReviewRequestInfo | null;
   /** §36.13: the AI pre-reviews of the review in progress (round runs and the main chat's ReportFindings), newest first. */
   prereviews?: PreReviewRun[];
+  /** §79: the guide of the review in progress — always sent by this engine (empty arrays and `run: null` without one). */
+  guide?: GuideState;
   // MARK: wave4c w4c-trust
   /** §41.2: the last single-file reject while [되돌리기] can put it back; absent otherwise. */
   rejectUndo?: RejectUndoState;
@@ -1974,6 +2005,8 @@ export type FileDiffEvent = {
   stale?: true;
   /** MARK: wave4c w4c-review — §41.3: `select_file {ignoreWhitespace}` — a `-w` diff (read-only: no `reject_hunks`, no hunk side question). */
   ignoreWhitespace?: true;
+  /** §79: scope `turn` (any `since`, `-w` too): the file's guide while it is fresh (its blocks anchor to B's lines). */
+  guide?: GuideFile;
 };
 export type FullFileContentEvent = {
   type: "full_file_content";
@@ -2603,6 +2636,7 @@ export type EngineEvent =
   | WorkbenchDoneEvent // §75.3
   | WorkbenchProgressEvent
   | PreReviewEvent
+  | GuideEvent // §79
   | TranscriptPageEvent // MARK: wave4 w4-history (§38.3)
   | TranscriptSearchEvent
   | HistoryCleanupEvent // MARK: wave4b w4b-bigturn (§39.1)
@@ -2664,6 +2698,7 @@ export type ReplyFor<C extends EngineCommand> =
   : C extends { type: "workbench_remove" } ? WorkbenchRemoveResultEvent
   : C extends { type: "workbench_done_scan" } ? WorkbenchDoneEvent
   : C extends { type: "prereview_start" } ? PreReviewEvent
+  : C extends { type: "guide_start" } ? GuideEvent // §79
   : C extends { type: "transcript_page" } ? TranscriptPageEvent // MARK: wave4 w4-history (§38.3)
   : C extends { type: "transcript_search" } ? TranscriptSearchEvent
   : C extends { type: "history_cleanup" } ? HistoryCleanupEvent // MARK: wave4b w4b-bigturn (§39.1)
@@ -2708,6 +2743,7 @@ export type ReplyEvent = ReadyEvent | ResultEvent | FileDiffEvent | FullFileCont
   | SideThreadEvent | SideThreadsEvent | SidePromoteDraftEvent | McpStatusEvent | FilesEvent | AttachmentEvent | RewoundEvent | PermissionRulesEvent
   | LiveChangesEvent
   | AgentReportEvent | CliVersionsEvent | CliSessionsEvent | CommitDraftEvent | PRAiDraftEvent | WorkbenchPreviewEvent | WorkbenchDoneEvent | PreReviewEvent
+  | GuideEvent // §79
   | CommitHunksEvent | CommittedSeriesEvent | CommitSplitDraftEvent // §53
   | TaskBackgroundEvent | TaskOutputEvent
   | TranscriptPageEvent | TranscriptSearchEvent // MARK: wave4 w4-history (§38.3)
@@ -3779,3 +3815,155 @@ export type TaskFetchedEvent = { type: "task_fetched"; id?: string; task: { id: 
  * `cancelled`, `no JSON in the answer`, `mcp_server_missing:<name>`, the query's error).
  */
 export type TaskReadEvent = { type: "task_read"; id?: string; title: string; fields: Record<string, string>; summary: string };
+
+// ---------------------------------------------------------------- MARK: guide — §79 the guide, §80 ask at the code, §81 conveniences
+// Types only (docs/PROTOCOL.md §79–§81).
+
+/** §79: how careful to be — nothing notable, read carefully, likely a bug / data loss / a security hole / a breaking change. */
+export type GuideLevel = "routine" | "check" | "risk";
+export const GUIDE_LEVELS = ["routine", "check", "risk"] as const;
+/** §79 `settings.guideKnownDetail`: a known-language file gets summary, level and risks (`risks`) or no guide (`off`). */
+export type GuideKnownDetail = "risks" | "off";
+/** §79 `settings.uiLanguage`: the client's UI language. */
+export type UiLanguage = "ko" | "en";
+export type GuideRunStatus = "running" | "done" | "failed" | "cancelled";
+/** §79: `auto` — started by a collection (`settings.guideAuto`); `user` — `guide_start`. */
+export type GuideTrigger = "auto" | "user";
+
+/** §79: a concrete risk of a block; `line` a new-side (B) line inside the block (absent: about the whole block). Text ≤ 200. */
+export type GuideRisk = { line?: number; text: string };
+/** §79: an idiom explained for a reader of the user's languages (only in a language the user does not know). term ≤ 40, text ≤ 240. */
+export type GuideSyntax = { term: string; text: string };
+
+/** §79: one hunk (or logical group of hunks) of a file's guide, anchored to new-side (B) lines `start` … `end`. */
+export type GuideBlock = {
+  start: number;
+  end: number;
+  level: GuideLevel;
+  /** ONE line (≤ 120): what the block does. Absent for a known-language file (§79.5). */
+  does?: string;
+  /** ≤ 3 */
+  risks?: GuideRisk[];
+  /** ≤ 3; never for a known-language file */
+  syntax?: GuideSyntax[];
+};
+
+/** §79: one file's guide without its blocks (`state.gate.guide.files[]`). */
+export type GuideFileHead = {
+  path: string;
+  /** The B content it describes (`changedFiles[].blob`): the guide is dropped once the file's blob changes. */
+  blob: string;
+  /** §79.6: the file's language by its extension; absent when the extension is not in the table. */
+  language?: GuideLanguageId;
+  /** Written as a file in a known language: summary, level and risks only. */
+  known?: true;
+  level: GuideLevel;
+  /** 1–2 short sentences (≤ 200): what the change of this file does. */
+  summary: string;
+  blockCount: number;
+  riskCount: number;
+  syntaxCount: number;
+  /** The run that wrote it. */
+  guideId: string;
+};
+
+/** §79: one file's whole guide (the `guide` event, `file_diff.guide`): blocks sorted by `start`, never overlapping (≤ 40). */
+export type GuideFile = GuideFileHead & { blocks: GuideBlock[] };
+
+/** §79: one run of the guide fork. */
+export type GuideRun = {
+  /** `gd-` + 8 hex digits. */
+  guideId: string;
+  status: GuideRunStatus;
+  trigger: GuideTrigger;
+  /** The files this run writes, in the prompt's order. */
+  paths: string[];
+  /** The B the run describes (`gate.reviewEndTree` when it started). */
+  endTree: string;
+  /** ISO-8601 */
+  startedAt: string;
+  endedAt?: string;
+  /** `failed`: why (English) — `interrupted`, `interrupted (ReviewGate was closed)`, `superseded`, `no_guide`, `side_limit`, or the CLI's first line. */
+  error?: string;
+  costUSD?: number;
+  /** Files whose patch was cut at the 3 000-line cap. */
+  truncated?: string[];
+};
+
+/** §79: `state.gate.guide`. */
+export type GuideState = {
+  /** The latest run (running, or how the last one ended); null before the first of the round. */
+  run: GuideRun | null;
+  /** Files waiting for a following run (the cap left them out), in the order they go. */
+  queued: string[];
+  /** Eligible files (§79.1) without a fresh guide, in list order. */
+  missing: string[];
+  /** ≤ 3 short lines (≤ 160 each) about the latest turn's change as a whole; [] none. */
+  overview: string[];
+  /** The suggested reading order (review paths, each once); [] none. Files not in it follow (§79.7). */
+  order: string[];
+  /** Every fresh guide, in `changedFiles` order. */
+  files: GuideFileHead[];
+};
+
+/** §79: a run started, wrote a file (`file`) or ended; also the reply to `guide_start`. Mirrored in `state.gate.guide`. */
+export type GuideEvent = { type: "guide"; id?: string; run: GuideRun; file?: GuideFile };
+
+/** §79.6: the languages of the guide — `id` on the wire, `name` in the settings, `exts` read by the engine only. */
+export const GUIDE_LANGUAGES = [
+  { id: "java", name: "Java", exts: ["java"] },
+  { id: "kotlin", name: "Kotlin", exts: ["kt", "kts"] },
+  { id: "scala", name: "Scala", exts: ["scala", "sc"] },
+  { id: "groovy", name: "Groovy", exts: ["groovy", "gradle"] },
+  { id: "swift", name: "Swift", exts: ["swift"] },
+  { id: "objc", name: "Objective-C", exts: ["m", "mm"] },
+  { id: "c", name: "C", exts: ["c", "h"] },
+  { id: "cpp", name: "C++", exts: ["cpp", "cc", "cxx", "hpp", "hh", "hxx"] },
+  { id: "csharp", name: "C#", exts: ["cs"] },
+  { id: "go", name: "Go", exts: ["go"] },
+  { id: "rust", name: "Rust", exts: ["rs"] },
+  { id: "python", name: "Python", exts: ["py", "pyi"] },
+  { id: "ruby", name: "Ruby", exts: ["rb"] },
+  { id: "php", name: "PHP", exts: ["php"] },
+  { id: "javascript", name: "JavaScript", exts: ["js", "jsx", "mjs", "cjs"] },
+  { id: "typescript", name: "TypeScript", exts: ["ts", "tsx", "mts", "cts"] },
+  { id: "dart", name: "Dart", exts: ["dart"] },
+  { id: "lua", name: "Lua", exts: ["lua"] },
+  { id: "r", name: "R", exts: ["r"] },
+  { id: "perl", name: "Perl", exts: ["pl", "pm"] },
+  { id: "shell", name: "Shell", exts: ["sh", "bash", "zsh"] },
+  { id: "powershell", name: "PowerShell", exts: ["ps1", "psm1"] },
+  { id: "sql", name: "SQL", exts: ["sql"] },
+  { id: "html", name: "HTML", exts: ["html", "htm"] },
+  { id: "css", name: "CSS", exts: ["css", "scss", "sass", "less"] },
+  { id: "vue", name: "Vue", exts: ["vue"] },
+  { id: "jsp", name: "JSP", exts: ["jsp", "jspf", "jspx", "tag"] },
+  { id: "xml", name: "XML", exts: ["xml"] },
+  { id: "yaml", name: "YAML", exts: ["yml", "yaml"] },
+  { id: "json", name: "JSON", exts: ["json"] },
+  { id: "toml", name: "TOML", exts: ["toml"] },
+  { id: "properties", name: "Properties", exts: ["properties"] },
+  { id: "markdown", name: "Markdown", exts: ["md", "markdown"] },
+] as const satisfies readonly { id: string; name: string; exts: readonly string[] }[];
+export type GuideLanguageId = (typeof GUIDE_LANGUAGES)[number]["id"];
+
+/** §81.1: the declaration a hunk changes (`DiffHunk.label`, review diffs). */
+export type HunkLabel = {
+  /** `cancelOrder`; a constructor: its type's name. */
+  name: string;
+  kind: DefinitionKind;
+  /** The enclosing type as §65 names it (`OrderService`); absent at the top level. */
+  container?: string;
+  /** The declaration's line on its side. */
+  line: number;
+  /** `old`: labelled from the old side's symbols (a hunk that only deletes); absent: the new side (B). */
+  side?: "old";
+  /** The hunk adds the declaration (its line is an added line) / removes it (side `old`, its line a deleted line). */
+  change?: "added" | "removed";
+  /** How many other declarations the hunk's changed lines touch (absent: none). */
+  more?: number;
+};
+/** §81.2: a hunk whose every change is whitespace, or imports only (`DiffHunk.mechanical`). */
+export type HunkMechanical = "import" | "whitespace";
+/** §81.2: `changedFiles[].mechanical` — generated (§34.7), whitespace only, or imports (and whitespace) only. */
+export type FileMechanical = "import" | "whitespace" | "generated";

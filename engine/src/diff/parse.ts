@@ -3,6 +3,7 @@
  * Line numbers are 1-based; `id` is the index within `allLines(diff)` (hunk header rows included).
  */
 import { addSegments } from "./segments.js";
+import type { HunkLabel, HunkMechanical } from "../protocol.js"; // §81.1 / §81.2
 
 export type DiffLineKind = "context" | "add" | "del" | "hunkHeader";
 
@@ -30,6 +31,10 @@ export type DiffHunk = {
   id: number;
   header: string;
   lines: DiffLine[];
+  /** §81.1 (review diffs): the declaration the hunk changes, in place of git's function context. */
+  label?: HunkLabel;
+  /** §81.2 (review diffs): every change of the hunk is whitespace, or imports only — folded by default. */
+  mechanical?: HunkMechanical;
 };
 
 export type FileDiff = {

@@ -154,6 +154,8 @@ type EngineCommand =
   | Cmd<"workbench_preview", { branch: string; from?: string; location?: "managed" | "sibling" }>   // → workbench_preview (§36.12)
   | Cmd<"prereview_start", { scope: "round" | "files"; paths?: string[]; effort: "low" | "medium" | "high" }>   // → prereview (§36.13)
   | Cmd<"prereview_cancel", { prereviewId: string }> | Cmd<"prereview_dismiss", { prereviewId: string; findingId: string }>
+  | Cmd<"guide_start", { paths?: string[]; rewrite?: boolean }>   // → guide: the guide of the round's files, written by a read-only fork (§79)
+  | Cmd<"guide_cancel", { guideId: string }>                    // stops a running guide run (§79)
   | Cmd<"find_definition", { symbol: string; fromPath?: string; line?: number; column?: number; receiver?: string }>   // → definitions: ranked candidates, ≤ 50 (§62; column / receiver: §65; lane "nav")
   | Cmd<"find_references", { symbol: string; fromPath?: string; limit?: number }>  // → references: whole-word hits, ≤ limit (§62; lane "nav")
   | Cmd<"document_symbols", { path: string }>             // → document_symbols: one file's outline (§65; lane "nav")
@@ -382,7 +384,8 @@ type EngineEvent =
   | { type: "commit_draft"; id?: string; message: string }                                      // reply to commit_draft (§36.11)
   | { type: "workbench_preview"; id?: string; path: string; copy: { path: string; bytes: number }[]; totalBytes: number; count?: number; truncated?: true }   // §36.12
   | { type: "workbench_progress"; path: string; branch: string; step: "fetch" | "create" | "copy" | "setup" | "done"; logTail?: string; exitCode?: number | null }   // §36.12
-  | ({ type: "prereview"; id?: string } & PreReviewRun);                                        // §36.13; also the reply to prereview_start
+  | ({ type: "prereview"; id?: string } & PreReviewRun)                                         // §36.13; also the reply to prereview_start
+  | { type: "guide"; id?: string; run: GuideRun; file?: GuideFile };                             // §79; also the reply to guide_start
 
 type TurnUsage = { inputTokens: number; outputTokens: number; costUsd: number; durationMs: number;
                    cacheReadTokens: number; cacheCreationTokens: number; contextTokens: number; contextWindow?: number };
@@ -13180,3 +13183,545 @@ desktop. Each window now goes back to the desktop it was on at quit. Client-only
   "시작할 때 마지막 프로젝트 다시 열기" is off) — off: windows open on the current desktop, as before.
 - Windows: not in this pass (Electron has no virtual-desktop API).
 - Tests: Core `OpenWindowListTests.keepsEachWindowsDesktopAndReadsOldListsWithoutOne`.
+
+## 79. The guide (코드 해설)
+
+A reviewer who knows Java reads a Java change and sees at once what it does and what to watch; in a language they do not
+use every day (Python, say) the same change does not read at a glance. The guide writes that glance down. After each turn
+a read-only fork of the chat reads the round's change and writes, for every changed file, one or two lines on what the
+change does and how careful to be, and per hunk (or group of hunks) one line on what it does, the concrete risks and — for
+languages the user does not know — the idioms a reader of their languages would trip on. It shows on the diff lines, in
+the file header, on the list rows and above the list, on both clients and in the terminal chat's drawer. Additive on the
+wire: two commands, one event, one state field, one `file_diff` field and four settings.
+
+```ts
+// commands
+guide_start  { paths?: string[]; rewrite?: boolean } → guide (run.status "running")      // lane "side"
+guide_cancel { guideId: string }                       → result                            // lane "sidectl"
+// event — every change of a run (also the reply to guide_start)
+guide { run: GuideRun; file?: GuideFile }
+// state (always sent by this engine; empty arrays and run null without a review)
+gate.guide?: GuideState
+// file_diff (scope "turn", any `since`, `ignoreWhitespace` too): the shown file's guide while it is fresh
+guide?: GuideFile
+// settings (live: the next run)
+guideAuto?: boolean                   // write a guide after each collection (default true)
+guideKnownLanguages?: string[]        // GuideLanguageId[] the user reads fluently (default []; unknown ids ignored)
+guideKnownDetail?: "risks" | "off"    // what a file in a known language gets (default "risks")
+uiLanguage?: "ko" | "en"              // the client's UI language — the guide's language (default / unknown "en")
+
+type GuideLevel = "routine" | "check" | "risk";
+type GuideRisk = { line?: number; text: string };                // line: a new-side line inside its block
+type GuideSyntax = { term: string; text: string };
+type GuideBlock = {
+  start: number; end: number;                                    // new-side (B) lines, 1-based, start ≤ end
+  level: GuideLevel;
+  does?: string;                                                 // absent for a known-language file
+  risks?: GuideRisk[];                                           // ≤ 3
+  syntax?: GuideSyntax[];                                        // ≤ 3; never for a known-language file
+};
+type GuideFileHead = {
+  path: string;
+  blob: string;                                                  // the B content it describes (changedFiles[].blob)
+  language?: GuideLanguageId;                                    // 79.6; absent: none known
+  known?: true;                                                  // written as a known-language file (summary, level, risks)
+  level: GuideLevel;
+  summary: string;
+  blockCount: number; riskCount: number; syntaxCount: number;
+  guideId: string;                                               // the run that wrote it
+};
+type GuideFile = GuideFileHead & { blocks: GuideBlock[] };      // blocks sorted by start, never overlapping
+type GuideRun = {
+  guideId: string;                                               // "gd-" + 8 hex digits
+  status: "running" | "done" | "failed" | "cancelled";
+  trigger: "auto" | "user";
+  paths: string[];                                               // the files this run writes, in prompt order
+  endTree: string;                                               // the B it describes (gate.reviewEndTree at its start)
+  startedAt: string; endedAt?: string;                           // ISO-8601
+  error?: string;                                                // failed: why (English, 79.2)
+  costUSD?: number;
+  truncated?: string[];                                          // files whose patch was cut at the cap
+};
+type GuideState = {
+  run: GuideRun | null;                                          // the latest run (running, or how the last one ended)
+  queued: string[];                                              // files waiting for a following run (79.1 cap)
+  missing: string[];                                             // eligible files without a fresh guide (list order)
+  overview: string[];                                            // ≤ 3 short lines about the latest turn; [] none
+  order: string[];                                               // the suggested reading order (review paths); [] none
+  files: GuideFileHead[];                                        // every fresh guide, in changedFiles order
+};
+```
+
+The heads ride in the state; the blocks do not (a round of 100 files would put a few hundred KB into every snapshot,
+§45.2): they come with the `guide` event as each file is written and with the file's `file_diff`.
+
+### 79.1 Which files, when
+
+- **Eligible**: a review file (`changedFiles`) whose state is `pending` or `changesRequested`, not binary, not deleted, not
+  `generated`, not `whitespaceOnly`, not `mechanical` (§81.2), not a rename without a content change (`similarity` 100), and
+  not in a known language while `guideKnownDetail` is `"off"`.
+- **Fresh**: a guide describes the file's B content (`blob`) on the round's A. Whenever a file's blob changes (a later turn,
+  `reject_hunks`, `refresh`) or it leaves the list, its guide is dropped — a stale guide is never sent (state, `file_diff`,
+  events). Every guide goes with the round, by §36.13's rule (a fresh `send` on a new A, nothing left to review,
+  `finish_review`, `close_project` of a resolved review): `gate.guide` is empty again.
+- **Automatic** (`guideAuto`, default on): after every collection that leaves eligible files without a fresh guide — classic
+  and terminal chats alike; a turn that changed nothing collects nothing new — the engine starts a run (`trigger: "auto"`)
+  for them. Not after a `refresh` or a restore (cost): `missing` lists them and the clients offer "해설 쓰기".
+- **By hand** (`trigger: "user"`): `guide_start {}` — the eligible files without a fresh guide; `{rewrite: true}` — every
+  eligible file; `{paths}` — those files, written again even when fresh.
+- **One run at a time.** A collection that moved B while a run runs stops it (`failed`, `error: "superseded"`); the files it
+  already wrote stay while fresh, and the automatic start follows. `guide_start` while one runs: `guide_running`.
+- **Cap and continuation.** A run's prompt holds at most 3 000 numbered patch lines (79.3). Files are taken in importance
+  order — `riskScore` high first, then the list order — while they fit; one file alone over the cap is cut there (named in
+  `truncated`); the rest are `queued`, and the next run (same trigger) starts as soon as this one ends `done`. A run that
+  ends `failed` or `cancelled` empties the queue.
+
+### 79.2 The run
+
+- `guide_start` replies `guide` with the run `running` once the fork started (as `prereview_start`); an automatic run sends
+  the same event unsolicited. Then one `guide {run, file}` per file as soon as its line is read and checked (79.5), and
+  `guide {run}` at the end: `done`, `failed` with `error`, or `cancelled` (`guide_cancel` only). Every change is also in
+  `state.gate.guide` (the state is touched; the review file is saved, throttled).
+- **The fork** (engine `review/guide.ts`, started with `SideThreads.startDetached` as §36.13): a read-only fork of the main
+  chat — classic or terminal, fork source as §21 — with no web, no MCP server (`strictMcpConfig`, it reads an untrusted
+  patch), no session file, the side read-only tools only, `maxTurns` 12, the main chat's model (its prompt cache), effort
+  `low` (a new `SideQueryOptions.effort`, passed to the SDK query as the main session does, `session/claude.ts`), its own
+  system text. It counts in the three running side queries. An automatic start refused `side_limit` starts once the next side
+  query ends (once); any other refusal of an automatic start is logged and recorded as a `failed` run.
+- `error` (English; clients show their own words): `interrupted` (the engine stopped it: closing the project or the app, a
+  chat switch — the fork belongs to the chat), `interrupted (ReviewGate was closed)` (a restored review had it running),
+  `superseded`, `no_guide` (the answer held no valid line), `side_limit`, or the CLI's first error line (≤ 300 chars).
+  `costUSD` comes at the end; the cost also counts in `hud.sideCostUSD`, as a pre-review's does.
+- `guide_cancel {guideId}` stops a running run (`cancelled`, the queue emptied). Refused `unknown_guide`, `not_running`.
+- Refusals of `guide_start`: `no_project`, `no_review` (no `reviewEndTree`, or no files), `guide_running`, `guide_nothing`
+  (no eligible file needs one), `not_a_changed_file:<path>`, `guide_not_eligible:<path>` (79.1), `invalid_guide` (`paths`
+  not a non-empty array of strings, `rewrite` not a boolean), `side_limit`, `cli_not_found` / `cli_not_executable`.
+- **Persisted** with the review (the review file's optional `guide`: the fresh files with their blocks, `overview`, `order`
+  and the last run; `queued` is not kept). A restored run that was `running` is `failed` with `interrupted (ReviewGate was
+  closed)`; a restored file whose blob no longer matches is dropped.
+
+### 79.3 The prompt
+
+The engine's text (English; its exact words are the engine's, tests pin its parts) has five parts:
+
+1. **Who and why.** A fork of this conversation writing a reading guide for the user, who reviews Claude's change file by
+   file: explain each change in terms of what the user asked and why Claude made it when the conversation says so (this
+   turn's reasons only — an earlier turn's explanation is the reason for a different change, §34.8); risks concrete and
+   tied to a line — a likely bug, data loss, a security hole, a breaking change — never generic advice ("add tests" is not a
+   risk); `syntax` explains an idiom and never gives review advice ("이렇게 써라" belongs nowhere; a concern goes in
+   `risks`); answer from the patch and the conversation, reading a file only when a block cannot be understood otherwise.
+2. **Language.** `uiLanguage` `ko`: Korean, polite 해요체, short, no markdown, identifiers as written; `en`: plain English,
+   the same rules.
+3. **Known languages** (names, 79.6): "The user reads Java and Kotlin fluently." Files in them get `summary`, `level` and
+   `risks` only; a `syntax` note for any other file may explain by analogy to them ("자바라면 …").
+4. **The files.** Every review file — path, status, +/−, language, the §40.2 badges, and for a file with a fresh guide its
+   summary — for `order`; then the numbered patch of the run's files, one section each:
+
+   ```
+   ### api/src/main/java/com/acme/OrderService.java (modified, Java, +12 −3, badges: sql)
+   @@ -38,7 +38,9 @@ OrderService › cancelOrder()
+    38| public void cancel(Long id) {
+   -39| repo.delete(id);
+   +39| Order o = repo.find(id);
+   +40| o.cancel();
+    41| }
+   ```
+
+   A context (` `) or added (`+`) line carries its new-side (B) number, a deleted (`-`) line its old-side (A) number; the
+   text keeps its indentation after `| `. The hunk line is the A → B diff's (3 lines of context, the hunks `select_file`
+   shows), followed by the §81.1 label and the §81.2 class when the diff has them. Anchors are new-side numbers only: a
+   block that only deletes anchors to the new-side line just above the deletion.
+5. **The output format** (79.4).
+
+### 79.4 The output: one JSON object per line (NDJSON)
+
+Nothing but JSON lines — no prose, no markdown, no fences. `overview` first, then `order`, then one `file` line per file of
+the run in the patch's order (each written as soon as it is ready):
+
+```
+{"type":"overview","lines":["주문 취소 때 재고를 되돌리도록 바꿨어요.","취소 API에 권한 검사를 더했어요."]}
+{"type":"order","paths":["api/src/main/java/com/acme/OrderController.java","api/src/main/java/com/acme/OrderService.java","api/src/test/java/com/acme/OrderServiceTest.java"]}
+{"type":"file","path":"api/src/main/java/com/acme/OrderService.java","level":"check","summary":"주문을 취소하면 재고를 되돌려요.","blocks":[{"start":38,"end":46,"level":"risk","does":"주문 취소 때 재고를 되돌리는 로직을 새로 넣었어요","risks":[{"line":44,"text":"재고 복구가 트랜잭션 밖이라 실패하면 주문만 취소돼요"}]}]}
+{"type":"file","path":"tools/sync.py","level":"routine","summary":"동기화 결과를 캐시해요.","blocks":[{"start":12,"end":20,"level":"routine","does":"같은 인자의 동기화 결과를 캐시해요","syntax":[{"term":"@lru_cache","text":"같은 인자로 부르면 전에 계산한 값을 다시 써요 (자바라면 캐시 맵을 직접 두는 것과 비슷)"}]}]}
+```
+
+| line | fields |
+| --- | --- |
+| `overview` | `lines`: 2–3 short lines about this turn's change as a whole (`text` is read too, split at line breaks) |
+| `order` | `paths`: every review file in the suggested reading order — the entry point / request-facing code first, then the core logic, the wiring, tests, configuration and docs; mechanical-only files last; security-sensitive, schema / migration and settings changes early |
+| `file` | `path` (as listed), `level`, `summary` (1–2 short sentences: what this file's change does, in terms of the user's request when it can), `blocks` |
+| a block | `start`, `end` (new-side lines; one block per hunk or logical group of hunks), `level`, `does` (ONE line: what the block does or changes), `risks` (0–3 `{line?, text}`), `syntax` (0–3 `{term, text}`, only in a language the user does not know) |
+
+`level`: `routine` — nothing notable; `check` — read carefully; `risk` — likely a bug, data loss, a security hole or a
+breaking change.
+
+### 79.5 Reading and checking the lines (engine)
+
+- **Lenient reading.** The answer is read while it streams (`text_delta`): each completed line, trimmed; one that does not
+  start with `{` or `[` is skipped (prose, fences); `[` is a JSON array of such objects; a line over 64 KB is skipped. A
+  missing `type` is inferred (`path` → file, `paths` → order, `lines` / `text` → overview); an unknown one is skipped. At the
+  end, when no line was valid, the whole answer (fences removed) is read once more — a JSON array, or objects one after
+  another (pretty-printed); still nothing: the run `failed`, `no_guide`.
+- **Text** (every string): trimmed, every run of whitespace (line breaks too) one space, cut at its limit with "…":
+  `summary` 200, `does` 120, a risk's `text` 200, a syntax `term` 40 and `text` 240, an overview line 160 (≤ 3 lines). A
+  required text that is empty drops its object.
+- **file.** `path` normalised (`\` → `/`, a leading `./` dropped, an absolute path inside the repository made relative) and
+  one of the run's files, else dropped. A second line for the same file replaces the first. An empty `summary` takes the first
+  block's `does`; neither: dropped. `level` unknown or missing → the highest of its blocks' levels, else `routine`.
+- **block.** `start` / `end` positive integers (digit strings accepted; `end` missing → `start`; swapped when reversed). It
+  must overlap the new-side span of a hunk of the file's A → B diff (3 lines of context; the span of `@@ -a,b +c,d @@` is
+  `c … c+d−1`) and is cut to [the first overlapping hunk's first line, the last overlapping hunk's last line]; overlapping
+  none: dropped. Sorted by `start`; one that starts at or before the end of an earlier kept block is dropped; at most 40.
+  `level` unknown or missing → `risk` when it has risks, else `routine`. A block left with no `does`, risk or syntax note is
+  dropped.
+- **risks / syntax.** At most 3 each; one without its text (or term) is dropped; a risk's `line` outside its block is
+  removed (the risk stays, about the block).
+- **Known languages.** A file whose language (79.6) is in `guideKnownLanguages` is `known`: `does` and `syntax` removed,
+  blocks without risks dropped. With `guideKnownDetail: "off"` it is never sent (79.1). `syntax` is kept for other files only.
+- **overview / order.** The latest valid one replaces the earlier one (a run without one keeps it). `order` keeps review
+  files (any, not only the run's), each once; empty → ignored.
+- An accepted `file` line is stored (`blob`, `guideId`, the counts), sent (`guide {run, file}`) and in the next state.
+
+### 79.6 Languages
+
+`GuideLanguageId` (engine `GUIDE_LANGUAGES` in `protocol.ts`). A file's language is its extension's (case-insensitive),
+else none — no `language`, never known. The clients list `id` and `name` in the settings (Core `GuideLanguage.all`, the
+same table for Windows); only the engine reads the extensions.
+
+| id | name | extensions |
+| --- | --- | --- |
+| `java` | Java | java |
+| `kotlin` | Kotlin | kt, kts |
+| `scala` | Scala | scala, sc |
+| `groovy` | Groovy | groovy, gradle |
+| `swift` | Swift | swift |
+| `objc` | Objective-C | m, mm |
+| `c` | C | c, h |
+| `cpp` | C++ | cpp, cc, cxx, hpp, hh, hxx |
+| `csharp` | C# | cs |
+| `go` | Go | go |
+| `rust` | Rust | rs |
+| `python` | Python | py, pyi |
+| `ruby` | Ruby | rb |
+| `php` | PHP | php |
+| `javascript` | JavaScript | js, jsx, mjs, cjs |
+| `typescript` | TypeScript | ts, tsx, mts, cts |
+| `dart` | Dart | dart |
+| `lua` | Lua | lua |
+| `r` | R | r |
+| `perl` | Perl | pl, pm |
+| `shell` | Shell | sh, bash, zsh |
+| `powershell` | PowerShell | ps1, psm1 |
+| `sql` | SQL | sql |
+| `html` | HTML | html, htm |
+| `css` | CSS | css, scss, sass, less |
+| `vue` | Vue | vue |
+| `jsp` | JSP | jsp, jspf, jspx, tag |
+| `xml` | XML | xml |
+| `yaml` | YAML | yml, yaml |
+| `json` | JSON | json |
+| `toml` | TOML | toml |
+| `properties` | Properties | properties |
+| `markdown` | Markdown | md, markdown |
+
+### 79.7 Clients (Mac and Windows: the classic diff and the terminal chat's drawer, unified and split)
+
+- **Block rows.** One compact row above a block, placed above the first shown added or context line whose new number is in
+  [`start`, `end`] — moved up above the removed lines directly before that line in the same hunk; nothing shown in the
+  range (a fold, a narrower range, §66): no row. Full width in split, as hunk headers are. The row: the level mark (routine
+  a faint dot, check ●, risk ▲, in the clients' risk colours), `does` on one line (cut, the whole text as the tooltip; a
+  known file's block shows its risks' first text instead), and chips "위험 N" / "문법 N". A click expands it in place:
+  each risk (a click scrolls to its line and flashes it), each syntax note "term — text". A risk with a `line` also marks
+  that line's gutter (▲; its text as the tooltip). The row's menu: "여기에 묻기" (§80), the quick actions below.
+- **The file header.** One line: the level mark and the `summary` (the full text as the tooltip; a click expands it to
+  two lines). It sits in the "Why it changed" slot (§34.8): with no why text it takes that section's place; with one it is
+  that section's first line — one block, never two panels stacked. In the drawer this is the "what" line it never had.
+  For a file in `missing`: "해설 쓰는 중…" (quiet, no spinner) while writing, "해설을 못 썼어요 · 다시" when failed (다시 =
+  `guide_start {paths: [path]}`), else nothing but "해설 쓰기" in the header's "⋯".
+- **Per-file status** (the same rule on both): *writing* — `run.status` is `running`, the file is in `run.paths` or
+  `queued`, and it has no guide from this run; *failed* — not writing, the file is in `missing` and in the latest run's
+  `paths`, and that run's `endTree` is `gate.reviewEndTree` (a run superseded by a newer B does not count); otherwise none.
+- **List rows** (the sidebar list and the drawer's rows): the level mark before the name (nothing for routine) with the
+  summary as the tooltip.
+- **Overview.** Above the list and above the drawer's list: the first line of `overview`, a click shows all of them;
+  hidden when there is none.
+- **Order "추천 순서" (Suggested order).** The guide's `order` (its paths that are listed, in its order), then the other
+  files in the risky-first order (§40.2); mechanical-only files last (§81.2) — applied inside each group (설정·hook / Claude /
+  앱 밖) and before "묶기", and followed by ⌘] / ⌘[ and the move after a verdict, as §76. It is the list's order while
+  `gate.guide.order` is not empty, unless the user picked another order since the round began (kept in memory for the
+  round, keyed by `gate.turnStartTree`); without one the saved order applies as before. The list header names the active
+  order as a small menu button — 추천 순서 with the tooltip "AI가 제안한 순서예요 — 클릭해서 바꿔요" — and one click opens
+  the orders (추천 순서 while there is a guide order, 위험 우선, git 순서, 쓰이는 코드 먼저): the sidebar's list header and the
+  drawer's (which had no order control) on both clients; Windows' cycling toggle becomes that menu. The drawer lists in the
+  sidebar's order.
+- **Quick actions** (a block row's menu, the file header's "⋯"): "이 언어는 잘 알아요" — adds the file's `language` to
+  `guideKnownLanguages` (`set_settings`; hidden when the file has no `language` or it is known already); "해설 다시 쓰기" —
+  `guide_start {paths: [path]}` (off while a run runs: "해설을 쓰는 중이에요"); "해설 숨기기" — turns "diff에 해설 보이기"
+  off.
+- **The list header's "⋯".** "해설 쓰기" — `guide_start {}` (off with its reason: no review "리뷰할 파일이 없어요", a run
+  "해설을 쓰는 중이에요", `missing` empty "모든 파일에 해설이 있어요", an older engine "ReviewGate를 업데이트하면 해설을 쓸 수
+  있어요"); "해설 멈추기" while a run runs (`guide_cancel`).
+- **Settings › Review**, a "해설" group: "턴이 끝나면 자동으로 해설 쓰기" (`guideAuto`, default on), "잘 아는 언어"
+  (multi-select of 79.6; `guideKnownLanguages`), "잘 아는 언어 파일에는: 위험만 보기 | 해설 안 함" (`guideKnownDetail`), "diff에
+  해설 보이기" (client-only, default on: Mac UserDefaults `guideShowInDiff`, Windows localStorage `rg.guide.showInDiff`; off
+  hides block rows and gutter marks — the header line, the list marks and the overview stay). Mac UserDefaults `guideAuto`
+  (Bool), `guideKnownLanguages` ([String]), `guideKnownDetail` (String); Windows `AppSettings.guideAuto`,
+  `guideKnownLanguages`, `guideKnownDetail` (main `engineSettings`).
+- **`uiLanguage`.** Sent with every `hello` / `set_settings` that carries the settings: `ko` when the app's language starts
+  with "ko" (Mac `Bundle.main.preferredLocalizations.first`, Windows `currentLanguage()`), else `en`.
+- **Known languages, at once.** The clients apply 79.5's known rule when they show a guide, so a language added after its
+  guide was written shows only summary, level and risks (or no guide with "해설 안 함") without a new run.
+- **Detail cache.** The last `GuideFile` per path (from `guide` events and `file_diff.guide`); dropped when
+  `gate.guide.files` no longer lists that path with the same `blob` and `guideId`.
+- **Fits about 1000×637**: one-line rows, nothing pinned that takes height; text from the model is plain text (never
+  rendered as markdown or HTML).
+- **Strings** (English key → Korean; the same on both clients, Mac catalogs / Windows `ko.extra.json`):
+
+| English | Korean |
+| --- | --- |
+| Guide | 해설 |
+| Nothing notable | 특별한 것 없음 |
+| Check | 확인 |
+| Risk | 위험 |
+| Risks %lld | 위험 %lld |
+| Syntax %lld | 문법 %lld |
+| Writing the guide… | 해설 쓰는 중… |
+| Couldn't write the guide · Retry | 해설을 못 썼어요 · 다시 |
+| Write the guide | 해설 쓰기 |
+| Stop the guide | 해설 멈추기 |
+| Suggested order | 추천 순서 |
+| Suggested by AI — click to change | AI가 제안한 순서예요 — 클릭해서 바꿔요 |
+| I know this language | 이 언어는 잘 알아요 |
+| Rewrite the guide | 해설 다시 쓰기 |
+| Hide the guide | 해설 숨기기 |
+| Write a guide after each turn | 턴이 끝나면 자동으로 해설 쓰기 |
+| Languages I know | 잘 아는 언어 |
+| For languages I know: | 잘 아는 언어 파일에는: |
+| Risks only | 위험만 보기 |
+| No guide | 해설 안 함 |
+| Show the guide in the diff | diff에 해설 보이기 |
+| The guide is being written | 해설을 쓰는 중이에요 |
+| Every file has a guide | 모든 파일에 해설이 있어요 |
+| Update ReviewGate to write a guide | ReviewGate를 업데이트하면 해설을 쓸 수 있어요 |
+
+### 79.8 Limits, security, compatibility, tests
+
+- **Not in this pass.** A guide for PR, history and live diffs; guides kept across rounds; a guide of deleted, generated or
+  mechanical files; per-language detail beyond known / not known; the guide feeding the risk score.
+- **Security.** The fork is read-only (§21's policy, the side read-only tools), never the web or an MCP server, and changes
+  nothing; the guide is display only — nothing is accepted, skipped or reverted by it; the gate, the git guard and the
+  budget are unchanged.
+- **Compatibility.** Every field is optional. An older engine sends no `gate.guide` (the clients hide the guide and disable
+  "해설 쓰기" with "ReviewGate를 업데이트하면 해설을 쓸 수 있어요"), ignores the settings and refuses the commands
+  `unknown_command`. An older client ignores `gate.guide`, the `guide` event and `file_diff.guide` (both clients bundle
+  their engine, so the pair does not occur).
+- **Owners.** engine-guide (`review/guide.ts` and its tests; the `gate.guide` field in `review/gate.ts`, `review/persist.ts`,
+  `state.ts`; the commands, settings, the automatic start and `file_diff.guide` in `engine.ts`; `SideQueryOptions.effort` in
+  `side/sideQuery.ts` / `side/threads.ts`). mac-guide and win-guide: the screens.
+- **Tests.** `engine/test/review.guide.test.ts` (the side-query seam, no real CLI): reading (fenced, array, pretty-printed,
+  split lines), checking (clamping, limits, known rules, malformed), freshness (a changed blob drops one file, the others
+  stay), the automatic start after a classic and a terminal collection, superseded, cancel, restore (running → failed),
+  cap and continuation, cost. Core `GuideWireTests` (decoding); Core and Electron tests of the per-file status, the
+  suggested order and the row placement with the same vectors.
+
+## 80. Ask at the code
+
+Asking a side question (§21) meant leaving the diff for the side panel, typing where, and reading the answer somewhere
+else. Now a question starts at a line, a selection, a hunk or a guide row, and its answer streams in a card right under
+it. Additive on the wire: two optional `SideAnchor` fields — no command, event or setting; the engine keeps them with the
+thread and its prompt ignores them.
+
+```ts
+SideAnchor.inline?: true     // asked at the code: the clients show the thread as a card under its anchor
+SideAnchor.blob?: string     // changedFiles[].blob of the file when asked (a later version shows the card folded)
+```
+
+### 80.1 Asking
+
+- **Where** ("여기에 묻기"): a guide block row (§79.7; anchor: its `start` line, side `new`), a diff line's menu (the line and
+  its side, §34.11), a hunk header's menu (`hunkId`), a selection of lines or text (its first line; the code goes into the
+  question as §77 sends it), and the existing Ask About Selection… command (Mac ⌥⌘/, Windows Ctrl+Alt+/) when the diff has
+  the focus. The review diff only — classic and drawer, unified and split; not history, PR or live diffs.
+- **The composer**, a row right under the anchor (full width in split): one-click chips "뭐 하는 코드야?", "왜 이렇게
+  바꿨어?", "위험한 데 있어?", "문법 설명해 줘", and a text field (Enter sends, Shift+Enter a new line, Esc closes). A chip
+  sends at once.
+- It sends `side_ask {anchor: {path, line?, side?, hunkId?, inline: true, blob}, question}` — a new thread (§21; a refusal,
+  `side_limit` say, shows in the composer, which stays open).
+- **The questions** (Core `SideQuestionText`, Electron `explainQuestions.ts`; the same vectors). `{0}` is the place:
+  `OrderService.java:42`, `OrderService.java:40–52` for a selection, `OrderService.java` for a hunk. A chip's question is its
+  first line, a blank line, its body, then for a selection the code fenced as §77. "문법 설명해 줘" sends §77's syntax
+  question unchanged. Typed text is sent as typed.
+
+| English | Korean |
+| --- | --- |
+| What does this do? %@ | 뭐 하는 코드야? %@ |
+| Explain in a few short lines what this code does and what it is for in this change. No headings. | 이 코드가 무엇을 하는지, 이번 변경에서 어떤 역할인지 짧게 몇 줄로 설명해 줘. 제목은 붙이지 마. |
+| Why this change? %@ | 왜 이렇게 바꿨어? %@ |
+| Why was it changed this way? Answer from this conversation when it says so; otherwise say that it is a guess. A few short lines. | 왜 이렇게 바꿨는지 알려 줘. 이 대화에 이유가 있으면 그걸로, 없으면 추측이라고 밝혀 줘. 짧게 몇 줄로. |
+| Anything risky? %@ | 위험한 데 있어? %@ |
+| Could anything here break — a bug, lost data, security, behaviour callers rely on? Name the line for each. If nothing stands out, say so. A few short lines. | 여기서 깨질 만한 게 있어? 버그, 데이터 손실, 보안, 호출하는 쪽이 기대는 동작 변화 같은 것. 각각 줄을 짚어 줘. 눈에 띄는 게 없으면 없다고 말해 줘. 짧게 몇 줄로. |
+
+### 80.2 The card
+
+- **Under its anchor**: the question (one line) and the answer streaming in as the side panel renders it, compact, at most
+  about 220 pt (Mac) / 240 px (Windows) high with its own scroll; a click on its head folds it to one line (the question and
+  the answer's first words). Actions: "이어서 묻기" (an inline field: `side_ask {threadId, question}`), "패널에서 열기" (the side
+  panel on the thread), and × — hides the card from the diff (the thread stays in the side panel; remembered per thread for
+  the app's run). While it answers, a stop control (`side_cancel`).
+- **Which cards**: the current chat's threads with `anchor.inline` whose `anchor.path` is the shown file (no `entryId`,
+  `pr`, `quote`) — under `line` on its side, else under the hunk `hunkId`'s header, else under the file header; several at
+  one anchor, oldest first. They come back whenever the file is shown again (the threads are the store; nothing else is
+  kept). A card whose `blob` is not the file's current blob is folded and says "이전 버전에 대한 질문이에요"; with a `hunkId`
+  it then sits under the file header (hunk ids belong to one diff).
+- **§77 answers inline.** "문법 설명" (a line, a selection, a hunk) asks with `inline: true` and its card opens under the
+  code; "변경 요약" asks `{path, inline: true, blob}` and its card sits under the file header. Neither opens the side panel
+  any more; the panel lists their threads as before.
+- **The side panel** and its thread list are unchanged; a card's thread is an ordinary thread there.
+
+| English | Korean |
+| --- | --- |
+| Ask here | 여기에 묻기 |
+| What does this do? | 뭐 하는 코드야? |
+| Why this change? | 왜 이렇게 바꿨어? |
+| Anything risky? | 위험한 데 있어? |
+| Explain the syntax | 문법 설명해 줘 |
+| Ask more | 이어서 묻기 |
+| Open in panel | 패널에서 열기 |
+| Asked about an earlier version | 이전 버전에 대한 질문이에요 |
+
+- **Not in this pass.** Cards in history, PR or live diffs; asking about several places at once; a card's answer turned
+  into a note in one click (the panel's promotion to a note stays).
+- **Security.** Unchanged: §21's side question (read-only fork, the side web setting §40.3, its cost in `hud.sideCostUSD`).
+- **Compatibility.** An older engine keeps `inline` / `blob` with the anchor anyway (it stores the review fields as sent);
+  an older client shows such threads in the side panel only.
+- **Owners / tests.** mac-guide, win-guide; Core `SideQuestionsTests` and Electron `explainQuestions.test.ts` (the
+  questions, the same vectors), the card placement rule in both clients' tests.
+
+## 81. Review conveniences
+
+Five smaller things on the way through a review: hunk headers that name the method, mechanical changes folded and sent to
+the back, links that open at the line and can be undone with Back, the Windows client catching up with the Mac's keys, and
+"why" in terminal chats. Additive on the wire: three optional fields on existing types.
+
+```ts
+DiffHunk.label?: HunkLabel                                   // §81.1, review diffs
+DiffHunk.mechanical?: "import" | "whitespace"                // §81.2, review diffs
+changedFiles[].mechanical?: "import" | "whitespace" | "generated"   // §81.2
+FileUse.lines?: number[]; FileUse.usedAt?: number[]          // §81.3, parallel to `names`
+type HunkLabel = {
+  name: string;                       // "cancelOrder"; a constructor: its type's name
+  kind: DefinitionKind;               // §62's kinds
+  container?: string;                 // the enclosing type as §65 names it ("OrderService"); absent at the top level
+  line: number;                       // the declaration's line on its side
+  side?: "old";                       // labelled from the old side (a hunk that only deletes); absent: the new side (B)
+  change?: "added" | "removed";       // the hunk adds the declaration (its line is added) / removes it (side "old")
+  more?: number;                      // other declarations the hunk's changed lines touch (absent: none)
+};
+```
+
+### 81.1 Method labels on hunks
+
+git's function context names the line above a hunk's first context line that starts at column 0, so a change inside an
+indented Java / Kotlin / TypeScript member reads `public class OrderService {` — or, with `diff=java`, the method before
+the one changed. The engine now names the declaration a hunk changes.
+
+- **Engine** (`diff/hunkLabels.ts`, on review diffs: `file_diff` scope `turn`, every `since`, `-w` too; cached with the
+  diff). The new side's symbols are `extractSymbols` (§65) of the file's B content; the old side's, of the content on the
+  diff's old side (A for `review`, the range's base otherwise). A file over 1 MB, or not in a §62 language: no labels.
+  - A declaration's **span** starts at its leading block — the contiguous annotation (`@Transactional`), decorator
+    (`@lru_cache`), doc-comment and comment lines directly above its line (a blank line ends the block) — and ends at its
+    `endLine`; without one, on the line before the next declaration at the same or a shallower depth begins (its leading
+    block included), else at its container's end, else at the file's end. (Brace-language members have no `endLine` in §65;
+    this is why an annotation above a method belongs to that method, not to the one before.)
+  - A hunk's **changed lines**: its added lines (new numbers, the new side's symbols); a hunk with no added line: its
+    deleted lines (old numbers, the old side's symbols, `side: "old"`).
+  - The **label** is the innermost declaration (the greatest depth; a tie, the later start) whose span holds the first
+    changed line that any span holds; none: no label. `change: "added"` when the declaration's own line is one of the
+    hunk's added lines; `"removed"` when (side old) it is one of its deleted lines. `more`: how many other innermost
+    declarations hold a changed line of the hunk.
+  - Vectors (`engine/test/diff.hunkLabels.test.ts`): a change inside `cancelOrder` → `OrderService › cancelOrder` where git
+    said `public class OrderService {` or `findPending`; `@Transactional` added above `cancelOrder` → `cancelOrder`; a
+    decorator added above Python's `def refund` → `refund`; a hunk adding all of `cancelPending` → `cancelPending`,
+    `added`; a hunk deleting `legacyCancel` → `legacyCancel`, side old, `removed`; one hunk touching two methods → the
+    first, `more: 1`; an import block → none; a field → the field (`kind: "field"`).
+- **Clients**: where they show the hunk header text, `label` replaces git's function context (the text after the second
+  `@@`): `container › name`, `()` after a function, method or constructor, then " · 새로 추가" / " · 삭제" for `change` and
+  " 외 N개" for `more` (en "New", "Removed", "+N more"); the full `@@ -a,b +c,d @@` and git's own context in the tooltip.
+  The range may shrink to the new start line ("+18") to keep the label visible: the Mac's pending-file hunk row keeps its
+  controls on the right and must show the label at a diff width of about 296–440 pt.
+
+### 81.2 Mechanical changes
+
+- **Hunk** (`DiffHunk.mechanical`, the engine, review diffs as 81.1; the classes are exact rules, no guessing):
+  - `whitespace`: the hunk changes lines, and its removed lines joined with all whitespace removed equal its added lines
+    joined with all whitespace removed (re-indented, re-wrapped, blank lines added or removed). Checked first.
+  - `import`: every added and removed line, trimmed, is empty or an import line of the file's language (the table), and at
+    least one is an import line. A multi-line statement counts when the hunk shows both its first and its last line (`import
+    {` … `} from "x";`, Go's `import (` … `)`, Python's `from x import (` … `)`, Rust's `use a::{` … `};`): every line from
+    the first to the last is then an import line. A hunk that does not show the statement's ends is not `import`.
+
+| files | import lines (trimmed, whole line) |
+| --- | --- |
+| `.java .kt .kts .scala .groovy .gradle` | `import [static ]a.b.C[.*][ as D][;]` |
+| `.py .pyi` | `import a[.b][ as c][, …]`, `from a import …` |
+| `.js .jsx .mjs .cjs .ts .tsx .mts .cts .vue` | `import … from "x"[;]`, `import "x"[;]`, `import type … from "x"[;]`, `export * from "x"[;]`, `export { … } from "x"[;]`, `const\|let\|var <names> = require("x")[;]` |
+| `.go` | `import [alias ]"x"`; inside `import ( … )`: `[alias ]"x"` |
+| `.swift` | `[@testable ]import [kind ]A[.B]` |
+| `.cs` | `using [static ]A.B[ = C];` (not `using (` / `using var`) |
+| `.c .h .cpp .cc .cxx .hpp .m .mm` | `#include <x>` / `"x"`, `#import <x>` / `"x"`, `@import A;` |
+| `.rs` | `[pub ]use a::b[ as c];` |
+| `.rb` | `require "x"`, `require_relative "x"` (with or without parentheses) |
+| `.php` | `use A\B[ as C];`, `require[_once] "x";`, `include[_once] "x";` |
+| `.css .scss .sass .less` | `@import …;`, `@use …;`, `@forward …;` |
+
+- **File** (`changedFiles[].mechanical`, set at every rebuild of the list as `whitespaceOnly`, §34.7): `generated` when the
+  file is `generated`; else `whitespace` when it is `whitespaceOnly` or every hunk of its A → B diff is `whitespace`; else
+  `import` when every hunk is `import` or `whitespace`; else absent. From one `git diff-tree -p` of the list's text files
+  (deleted and binary files have none); over 300 files or 20 000 patch lines: none.
+- **Clients.** Mechanical-only files sort last in every order (stable, after §76 / §79.7, inside each group). A mechanical
+  hunk is folded by default into one row under its header — "import만 바뀜 · 펼치기" / "공백만 바뀜 · 펼치기" (en "Imports
+  only · Expand", "Whitespace only · Expand"); a click unfolds it for the file's view. The list row of a mechanical-only file
+  gets a small tag "import만" / "공백만" / "생성됨" (en "Imports only", "Whitespace only", "Generated") where the generated
+  badge shows today.
+- Not in this pass: comment-only, rename-only and moved-code classes; a per-file fold of everything mechanical.
+
+### 81.3 Links keep your place
+
+- **Engine** (`review/fileUses.ts`, §76): each `FileUse` gains `lines` — the B line of each of `names`' declarations in
+  `path` (its first, when declared twice) — and `usedAt` — the first added line of this file that uses that name; both the
+  length of `names` (a client ignores one of another length).
+- **Clients.** Every link that opens another review file opens it at the right line and records Back history (the code
+  navigation's Back / Forward, §62 / §65 — Back is Mac ⌃- / Windows Alt+← — as Go to Definition does): a "↳ 쓰는 코드" chip at
+  `lines[i]` of its first name (each name in its menu at its own line); a "↰ 쓰는 곳" chip at the using file's `usedAt[i]`; a
+  turn-summary row at the file's first change; a guide risk at its line (in the same file: a scroll, also recorded); a file
+  name in the overview (one that names exactly one review file, by path or by unique file name) at its first change. A
+  line not shown in the diff (folded, outside the range) scrolls to the first shown line after it. Where a look is enough,
+  the §65.5 peek stays the way (a chip's ⌥-click / Alt+click peeks).
+
+### 81.4 Windows parity (client-only)
+
+- Next / previous change (hunk): Ctrl+Alt+] / Ctrl+Alt+[ (the Mac's ⌥⌘] / ⌥⌘[), in the menu and the shortcut list (not
+  sent to the PTY of a terminal chat).
+- Long file names in the list and the drawer's rows truncate in the middle, as the Mac's (the name's end stays).
+- The hunk's "문법" button always shows its icon; the label hides only below its width, the button never becomes an empty pill;
+  its tooltip names the action.
+
+### 81.5 Why in terminal chats
+
+A terminal chat's turn has no streamed text, so §34.8's `reported` why was always empty there and most files read "원인
+기록 없음". At its Stop the engine now takes the turn's report from the hook input's `last_assistant_message` when the CLI
+sends it, else from the hook's `transcript_path` JSONL: the main agent's text blocks after its last tool call in this
+turn's assistant entries (no `isSidechain`; a missing, unreadable or partial file — a cut last line — gives none). With it
+`fileWhy` gives `reported` as in a classic chat; only this turn's message counts (never an earlier turn's, §34.8). A
+subagent's report is taken from its Agent call's PostToolUse `tool_response` (its text blocks, ≤ 4 000 chars) when the hook
+input carries it. No wire change. Clients: the drawer's diff shows the "Why it changed" section whenever it has text (with
+§79.7's summary line in the same slot).
+
+- **Owners** (§81): engine-quick (`diff/hunkLabels.ts`, `diff/hunkClass.ts` or `review/mechanical.ts`, the hunk pass in
+  `review/gate.ts` `diffFor` / `diffRange`, `review/detail.ts`, `review/fileUses.ts`, `files/symbols.ts` member ends and
+  leading blocks — §65's outline tests stay green —, `session/terminalSession.ts` and the report in `engine.ts`); mac-quick
+  and win-quick the screens.
+- **Tests.** `engine/test/diff.hunkLabels.test.ts`, `engine/test/review.mechanical.test.ts` (the table's vectors, the
+  multi-line rule, the file flag), `engine/test/review.fileUses.test.ts` (`lines`, `usedAt`), a terminal-chat test of the
+  report from `last_assistant_message` and from a transcript file (whole, missing, cut); Core `GuideWireTests` (decoding),
+  the clients' order and fold tests with the same vectors.
