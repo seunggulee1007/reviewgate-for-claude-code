@@ -121,6 +121,10 @@ public enum SettingsCatalog {
         public static let wrapLines = "Off: each line stays on one line and all lines of a diff scroll sideways together (trackpad, or Shift + scroll wheel)."
         public static let diffLayout = "Split shows the old version on the left and the new on the right — a narrow diff pane shows unified until it is wide enough."
         public static let languageServer = "Go to Definition and Find References in JavaScript, TypeScript and Vue files ask the TypeScript language server that comes with the app, so they find exactly what the name means. Off, or while it starts, they search the project by name instead."   // MARK: lsp (§73.5)
+        /// MARK: guide (§79.7)
+        public static let guideAuto = "When a turn ends, a read-only side session of the chat writes for each changed file what its change does and what to watch — on the diff's lines, in the file's header and in the list. It runs beside your work and its cost counts with the side questions."
+        public static let guideKnownLanguages = "Files in these languages get only a summary, how careful to be and the risks — no line-by-line explanation and no syntax notes. Syntax notes in other files may compare with them."
+        public static let guideShowInDiff = "Off: no rows above the code and no marks beside its lines; the file's summary, the marks in the list and the overview stay."
         public static let commandClick = "Peek shows the definition in a band under the line, so the place you read stays where it is; Go to Definition jumps there (Back returns). F12 always jumps, ⌥F12 always peeks."
         public static let peerInbound = "When another Claude session of yours (a terminal, the IDE) sends a message to this window's Claude: handle it as it arrives — once Claude is free, its changes reviewed like any other; a sender your session list does not show still asks — ask with a card first, or decline it. A project can choose its own in the project menu."
         public static let statusLine = "Your own status line (the statusLine command of your Claude Code settings, such as the OMC HUD) under the message box, colored as in the terminal. It runs while a project is open and the chat is on screen."
@@ -201,6 +205,11 @@ public enum SettingsCatalog {
         SettingEntry("diffLayout", .review, section: "Diff", title: "Diff layout", info: Info.diffLayout),
         SettingEntry("codeNavCommandClick", .review, section: "Diff", title: "⌘-click on a name", info: Info.commandClick),   // ide-nav (§65.8)
         SettingEntry("languageServer", .review, section: "Diff", title: "Use the language server for JS/TS/Vue", info: Info.languageServer),   // lsp (§73.5)
+        // MARK: guide (§79.7)
+        SettingEntry("guideAuto", .review, section: "Guide", title: "Write a guide after each turn", info: Info.guideAuto),
+        SettingEntry("guideKnownLanguages", .review, section: "Guide", title: "Languages I know", info: Info.guideKnownLanguages),
+        SettingEntry("guideKnownDetail", .review, section: "Guide", title: "For languages I know:"),
+        SettingEntry("guideShowInDiff", .review, section: "Guide", title: "Show the guide in the diff", info: Info.guideShowInDiff),
         SettingEntry("reviewFirst", .review, section: "Review first", title: "Claude waits for your review before its next work", info: Info.reviewFirst),
         SettingEntry("checkpointIgnorePatterns", .review, section: "Checkpoint ignore patterns", title: "Checkpoint ignore patterns", info: Info.ignorePatterns),
         SettingEntry("testCommandPatterns", .review, section: "Test command patterns", title: "Test command patterns", info: Info.testCommands),
