@@ -77,3 +77,7 @@
 /* The line menu (줄 복사 / 경로:줄 복사) opens at the pointer. */
 .line-menu { min-width: 180px; z-index: 60; }
 .line-menu .item .mono { margin-left: auto; padding-left: 12px; }
+
+/* MARK: guide — §79.7: a guide risk's line — ▲ at the gutter's left edge (where an added line has no old number). */
+.unified .line.guide-risk-line { position: relative; }
+.unified .guide-line-mark { position: absolute; left: 2px; top: 0; font-size: 9px; line-height: 18px; color: var(--red); cursor: default; user-select: none; }

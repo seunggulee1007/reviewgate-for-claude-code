@@ -210,6 +210,7 @@
   "Review restored": "리뷰를 복원했어요",
   "ReviewGate {0} is ready to install": "ReviewGate {0} 설치 준비가 됐어요",
   "Risk": "위험",
+  "Risk: {0}": "위험: {0}",
   "Rule: {0}": "규칙: {0}",
   "Run": "실행",
   "Running for {0}": "{0}째 실행 중",
