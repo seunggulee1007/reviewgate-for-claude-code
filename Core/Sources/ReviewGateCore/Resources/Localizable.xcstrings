@@ -657,6 +657,22 @@
         }
       }
     },
+    "%lld changes wait for review in this window": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld changes wait for review in this window"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 창에서 리뷰를 기다리는 변경이 %lld개 있어요"
+          }
+        }
+      }
+    },
     "%lld commands": {
       "localizations": {
         "en": {
@@ -4065,6 +4081,22 @@
         }
       }
     },
+    "Bring Them to the New Branch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bring Them to the New Branch"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 브랜치로 가져가기"
+          }
+        }
+      }
+    },
     "Building… %@": {
       "localizations": {
         "en": {
@@ -4237,6 +4269,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "브랜치 이름으로 쓸 수 없어요: %@"
+          }
+        }
+      }
+    },
+    "Can't make the workbench there: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't make the workbench there: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 폴더에는 만들 수 없어요: %@"
           }
         }
       }
@@ -4929,6 +4977,22 @@
         }
       }
     },
+    "Claude is working in this window": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude is working in this window"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 창에서 Claude가 작업 중이에요"
+          }
+        }
+      }
+    },
     "Claude is working — a new mode applies from its next step (plan mode: when this turn ends)": {
       "localizations": {
         "en": {
@@ -5217,6 +5281,22 @@
         }
       }
     },
+    "Leave Them on %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave Them on %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에 두기"
+          }
+        }
+      }
+    },
     "Makes a branch from %@; this window switches to it": {
       "localizations": {
         "en": {
@@ -5373,6 +5453,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "브랜치 이름에 쓸 수 없어요: %@"
+          }
+        }
+      }
+    },
+    "Open in another folder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in another folder"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 폴더에서 열려 있어요"
           }
         }
       }
@@ -5537,6 +5633,38 @@
         }
       }
     },
+    "Sets them aside on %@ — back on %@, Restore puts them back": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sets them aside on %@ — back on %@, Restore puts them back"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@에 따로 보관해요 — %2$@로 돌아오면 되돌리기로 다시 가져와요"
+          }
+        }
+      }
+    },
+    "Starts on the existing branch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starts on the existing branch"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "있던 브랜치로 시작해요"
+          }
+        }
+      }
+    },
     "Summarize the change: %@": {
       "localizations": {
         "en": {
@@ -5569,6 +5697,22 @@
         }
       }
     },
+    "That branch already exists": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That branch already exists"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미 있는 브랜치예요"
+          }
+        }
+      }
+    },
     "The %@ stopped on a conflict — it was undone and nothing changed": {
       "localizations": {
         "en": {
@@ -5581,6 +5725,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "충돌이 나서 %@하지 못했어요 — 되돌려서 아무것도 바뀌지 않았어요"
+          }
+        }
+      }
+    },
+    "The folder is taken — making %@ instead": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder is taken — making %@ instead"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폴더가 이미 있어서 %@(으)로 만들어요"
           }
         }
       }
@@ -5633,6 +5793,22 @@
         }
       }
     },
+    "They come along to the new branch — if a file differs there too, nothing changes and you choose again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They come along to the new branch — if a file differs there too, nothing changes and you choose again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 브랜치로 그대로 가져가요 — 그 브랜치에서도 바뀐 파일이 있으면 아무것도 바꾸지 않고 다시 고르게 해요"
+          }
+        }
+      }
+    },
     "This branch and its upstream have diverged (%lld local, %lld incoming commits) — a fast-forward is not possible. Merge or rebase it from the branch menu.": {
       "localizations": {
         "en": {
@@ -5665,6 +5841,38 @@
         }
       }
     },
+    "This task's workbench already exists": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This task's workbench already exists"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 업무의 워크벤치가 이미 있어요"
+          }
+        }
+      }
+    },
+    "Uncommitted changes (%lld)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uncommitted changes (%lld)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋하지 않은 변경이 있어요 (%lld개)"
+          }
+        }
+      }
+    },
     "Work on task {id}: {title}\n{url}\n\n{mcp}\n\n{summary}\n\n{body}\n\nSummarize the task first and tell me your plan before you change code.": {
       "localizations": {
         "en": {
@@ -5677,6 +5885,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "업무 {id}: {title}\n{url}\n\n{mcp}\n\n{summary}\n\n{body}\n\n먼저 업무를 요약하고, 코드를 바꾸기 전에 계획을 알려 주세요."
+          }
+        }
+      }
+    },
+    "You're on this branch now": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You're on this branch now"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 이 브랜치예요"
           }
         }
       }
