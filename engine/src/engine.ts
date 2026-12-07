@@ -17,7 +17,7 @@ import {
   type CheckpointRecord,
   type ForkPoint,
 } from "./review/checkpoints.js";
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -5808,7 +5808,8 @@ export class ReviewEngine {
     // §75.3: the worktree's path in the refusal's data too (the client offers to open it).
     if (inUse) throw new CommandRefused(`branch_in_use:${inUse.path}`, { paths: [inUse.path] });
     const path = this.workbenchPath(name, cmd.path ?? null, cmd.location, common, worktrees);
-    if (existsSync(path)) throw new CommandRefused(`path_exists:${path}`);
+    // §82: an empty folder is taken (git takes one too); anything else there is refused.
+    if (existsSync(path) && !isEmptyDirectory(path)) throw new CommandRefused(`path_exists:${path}`);
     const existing = await branchExists(cp.root, name);
     const ws = this.settings.workbenchSetup;
     const progress = (step: WorkbenchStep, extra: { logTail?: string; exitCode?: number | null } = {}): void => this.emit({ type: "workbench_progress", path, branch: name, step, ...extra });
@@ -10942,6 +10943,15 @@ const CHAT_MOVE_COLLECT_WAIT_MS = 120_000;
 async function listRepoFiles(cp: GitCheckpoint): Promise<string[]> {
   const out = await cp.git(["ls-files", "--cached", "--others", "--exclude-standard", "-z"]);
   return out.stdout.toString("utf8").split("\0").filter(Boolean);
+}
+
+/** §82: a directory with nothing in it (git makes a worktree in one); false for a file, a missing path or one it cannot read. */
+function isEmptyDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory() && readdirSync(path).length === 0;
+  } catch {
+    return false;
+  }
 }
 
 /** §59: the folder a hidden repository is kept for — its real path, native form (as git's toplevel would name it). */

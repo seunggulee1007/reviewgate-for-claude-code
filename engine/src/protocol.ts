@@ -844,7 +844,7 @@ export type EngineCommand =
   | Cmd<"workbench_list">
   /** §36.12: `from` may be a remote branch (`origin/develop`), fetched first unless `fetch: false`; `setup` (default true) copies files and runs the setup command; §36.14 `fromPr`. */
   /** §49: `task` — the new workbench's window starts a fresh chat with this message (in `mode`), apart from this chat. */
-  /** §82 `requireFetch`: a failed fetch of a remote `from` is refused `fetch_failed` even when a local copy exists. */
+  /** §82 `requireFetch`: a failed fetch of a remote `from` is refused `fetch_failed` even when a local copy exists; an existing empty `path` is taken. */
   | Cmd<"workbench_create", { branch: string; from?: string; path?: string; fetch?: boolean; setup?: boolean; location?: WorkbenchLocation; fromPr?: WorkbenchFromPr; task?: WorkbenchTask; requireFetch?: boolean }>
   /** §75.3 `deleteBranch`: then `git branch -d` (`-D` with `force`); a refused delete keeps the branch (`branchKept` in the reply). */
   | Cmd<"workbench_remove", { path: string; force?: boolean; deleteBranch?: boolean }>

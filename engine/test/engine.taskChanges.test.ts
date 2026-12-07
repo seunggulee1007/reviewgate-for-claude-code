@@ -1,4 +1,4 @@
-import { realpathSync } from "node:fs";
+import { mkdirSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runGit, type GitOptions } from "../src/git/exec.js";
@@ -335,6 +335,21 @@ describe("§82 requireFetch", () => {
     // Without requireFetch a failed fetch still goes on from the local copy (§75.3).
     await h.engine.request({ type: "create_branch", name: "feature/T-9", from: "origin/develop", fetch: true });
     expect(sh(dir, "rev-parse", "--abbrev-ref", "HEAD").trim()).toBe("feature/T-9");
+  });
+});
+
+describe("§82 workbench_create into a folder that is there", () => {
+  it("takes an empty folder; refuses one with something in it", async () => {
+    const dir = fixture();
+    const h = await open(dir);
+    const empty = join(dirname(dir), "acme-empty");
+    mkdirSync(empty);
+    await h.engine.request({ type: "workbench_create", branch: "feature/e-1", path: empty, setup: false });
+    expect(sh(empty, "rev-parse", "--abbrev-ref", "HEAD").trim()).toBe("feature/e-1");
+    const taken = join(dirname(dir), "acme-taken");
+    write(taken, "keep.txt", "k\n");
+    await expect(h.engine.request({ type: "workbench_create", branch: "feature/e-2", path: taken, setup: false })).rejects.toThrow(`path_exists:${taken}`);
+    expect(read(taken, "keep.txt")).toBe("k\n");
   });
 });
 
