@@ -875,6 +875,11 @@ struct DiffViewHeader: View {
         return String(localized: "Add a review note on the selected line (or the first changed line); send them with Request changes (⌘⇧C)") + " (⌥⌘N)"
     }
 
+    /// §77 "변경 요약": what changed in the file and why, asked in a side question (the whole diff is its context).
+    private func summarize() {
+        store.side.askNow(anchor: SideAnchor(path: file.path), question: SideQuestionText.summaryQuestion(path: file.path))
+    }
+
     /// The narrowest header: Revert selected and the file's verdict buttons, the rest in "⋯" (a menu keeps its items whole).
     private var foldedControls: some View {
         HStack(spacing: 6) {
@@ -909,6 +914,10 @@ struct DiffViewHeader: View {
                 Button("Add note", systemImage: "text.bubble") { onAddNote() }
                     .disabled(addNoteDisabled)
                     .help(addNoteHelp)
+                if store.side.isSupported {   // §77
+                    Button("Summarize", systemImage: "text.badge.star") { summarize() }
+                        .help("Ask Claude in a side question what changed in this file and why — the main conversation is not affected")
+                }
             }
             if !showFullFile, !file.isBinary {
                 Toggle("Ignore whitespace", systemImage: "space", isOn: $ignoreWhitespace)
@@ -959,6 +968,14 @@ struct DiffViewHeader: View {
                     .help("Revert the ticked parts to the start of the turn; the rest stays under review")
                     .accessibilityLabel("Revert selected")
                     .accessibilityIdentifier("Revert selected hunks")
+            }
+            if store.side.isSupported {   // §77 "변경 요약": a side question on the file
+                Button("Summarize", systemImage: "text.badge.star") { summarize() }
+                    .labelStyle(.iconOnly)
+                    .fixedSize()
+                    .help("Ask Claude in a side question what changed in this file and why — the main conversation is not affected")
+                    .accessibilityLabel("Summarize")
+                    .accessibilityIdentifier("Summarize change")
             }
             Button("Add note", systemImage: "text.bubble") { onAddNote() }
                 .fixedSize()

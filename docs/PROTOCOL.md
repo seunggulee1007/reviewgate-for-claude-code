@@ -13127,3 +13127,33 @@ type FileUse = { path: string; names: string[] };   // another review file; ≤ 
   unchanged.
 - Tests: `engine/test/review.fileUses.test.ts`, Core `FileListTests.readsUsesLenientlyAndPutsTheUsedCodeFirst`, Electron
   `riskEngine.test.ts` ("used code first (§76)") — the same vectors.
+
+## 77. Explain the syntax, summarize the change
+
+A reviewer reading a language they do not use every day stops at a comprehension or a decorator; a reviewer opening a file
+wonders why it changed at all. Both are now one click away, as side questions (§21) — read-only, a fork of the chat, the
+main conversation and the review untouched. Client-only: no command, event or setting; the engine sees a `side_ask`.
+
+- **"문법 설명" (Explain the Syntax).** On a diff line's menu (Mac: right-click; Windows: the line menu) — the selected lines
+  when several are picked or text is selected, else the line — and on a hunk (Mac: the hunk header's menu "이 부분 문법
+  설명"; Windows: the hunk's "문법" button, not in a history diff). Anchor: the line (`path`, `line`, `side`) or the hunk
+  (`path`, `hunkId`), so the side context (§21) carries the hunk. The question (Core `SideQuestionText.syntaxQuestion`,
+  Electron `explainQuestions.ts`, the same text): a first line "문법 설명: sync.py:42" (the thread's title), then — in the
+  app's language — explain the {language} syntax used here to someone who does not use it often: each construct (syntax,
+  keywords, operators, built-ins / libraries), how it actually works (execution order, how the value is built, when it is
+  evaluated), a very short example or what it resembles elsewhere where it helps; no review opinions. Then the code,
+  fenced with the extension as its tag (` ``` `, or `~~~` when the code holds a fence), blank lines around it trimmed, at
+  most 60 lines and 4 000 characters ("…" marks a cut); a hunk sends no code. The language comes from the extension
+  (py → Python, ts → TypeScript, kt → Kotlin, … — the same table on both clients); unknown: the extension, else the file
+  name.
+- **"변경 요약" (Summarize).** A button in the diff header (Mac: an icon beside Add note, and in "⋯" when the header is
+  narrow; Windows: beside Open in Editor). Anchor `{path}` (the side context carries the file's diff, ≤ 160 lines). The
+  question (`summaryQuestion`): "변경 요약: OrderService.java", then: what changed (3–5 short lines), why (from the
+  conversation when it says so, else marked a guess), where to look closely (1–2 places), short.
+- Both ask at once (Mac `SideThreadStore.askNow`, Windows store `askNow` — the new-question view first, so a refusal shows
+  with the question) and the side panel opens on the thread. Each click is a new side question (its cost counts in
+  `hud.sideCostUSD`); earlier ones stay in the side panel's list.
+- Not in this pass: an answer shown inline in the diff, a summary kept per file and refreshed when it changes, the full
+  file view's lines.
+- Tests: Core `SideQuestionsTests.buildsTheSyntaxAndSummaryQuestions`, Electron `explainQuestions.test.ts` — the same
+  vectors.

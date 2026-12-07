@@ -5009,6 +5009,38 @@
         }
       }
     },
+    "Explain the %@ syntax used here to someone who does not use the language often:\n- name each construct (syntax, keywords, operators, built-in functions or libraries) one by one\n- explain how it actually works (order of execution, how the value is built, when it is evaluated)\n- add a very short example, or what it resembles in other common languages, where it helps\nLeave out review opinions on whether the change is right — only the syntax and how it works.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explain the %@ syntax used here to someone who does not use the language often:\n- name each construct (syntax, keywords, operators, built-in functions or libraries) one by one\n- explain how it actually works (order of execution, how the value is built, when it is evaluated)\n- add a very short example, or what it resembles in other common languages, where it helps\nLeave out review opinions on whether the change is right — only the syntax and how it works."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 부분에 쓰인 %@ 문법을 이 언어에 익숙하지 않은 사람에게 친절하게 설명해 줘.\n- 쓰인 문법(구문, 키워드, 연산자, 내장 함수·라이브러리)을 하나씩 짚어 주고\n- 실제로 어떻게 동작하는지 원리(실행 순서, 값이 만들어지는 과정, 평가 시점)를 풀어 주고\n- 도움이 되면 아주 짧은 예시나, 다른 흔한 언어로 치면 무엇과 비슷한지도 알려 줘.\n변경이 맞는지에 대한 리뷰 의견은 빼고 문법과 동작만 설명해 줘."
+          }
+        }
+      }
+    },
+    "Explain the syntax: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explain the syntax: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "문법 설명: %@"
+          }
+        }
+      }
+    },
     "Getting the latest code (%@)…": {
       "localizations": {
         "en": {
@@ -5229,6 +5261,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "설정 명령 실행 중…"
+          }
+        }
+      }
+    },
+    "Summarize the change: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Summarize the change: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "변경 요약: %@"
+          }
+        }
+      }
+    },
+    "Summarize this file's change so a reviewer understands it quickly:\n1. What changed — 3 to 5 short lines, only what matters\n2. Why — from this conversation when it says so; otherwise say it is a guess\n3. Where to look closely when reviewing — one or two places, if any\nKeep it short.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Summarize this file's change so a reviewer understands it quickly:\n1. What changed — 3 to 5 short lines, only what matters\n2. Why — from this conversation when it says so; otherwise say it is a guess\n3. Where to look closely when reviewing — one or two places, if any\nKeep it short."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "리뷰하는 사람이 빨리 이해하도록 이 파일의 변경을 요약해 줘.\n1. 무엇이 바뀌었는지 — 핵심만 3~5줄\n2. 왜 바뀌었는지 — 이 대화에 근거가 있으면 그걸로, 없으면 추측이라고 밝혀 줘\n3. 리뷰할 때 특히 볼 곳 — 있으면 1~2군데\n짧게 써 줘."
           }
         }
       }

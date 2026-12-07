@@ -730,3 +730,81 @@ public enum SideAnchors {
         return SideAnchor(path: path, toolUseId: toolUseId)
     }
 }
+
+// MARK: - §77 Explain the syntax · summarize the change
+
+/// §77: two one-click side questions on a diff — "문법 설명" on a line, a selection or a hunk, and "변경 요약" on a file. Plain
+/// side questions (§21: read-only, a fork of the chat, the main conversation untouched); only the question is built here.
+/// The same text and rules as Electron's `explainQuestions.ts`.
+public extension SideQuestionText {
+    /// At most this many lines / characters of code go into the question (the side context carries the hunk anyway).
+    static let explainCodeMaxLines = 60
+    static let explainCodeMaxChars = 4000
+
+    /// The language a path is written in, by extension (nil: none known — the extension, else the file name, is used).
+    static func languageName(for path: String) -> String? {
+        let name = path.split(separator: "/").last.map(String.init) ?? path
+        guard let dot = name.lastIndex(of: "."), dot != name.startIndex else { return nil }
+        return explainLanguages[name[name.index(after: dot)...].lowercased()]
+    }
+
+    /// "문법 설명: OrderService.py:42" + what to explain + the code (`code` nil: the anchor's hunk is the context).
+    static func syntaxQuestion(path: String, line: Int?, code: String?) -> String {
+        let file = path.split(separator: "/").last.map(String.init) ?? path
+        let place = line.map { "\(file):\($0)" } ?? file
+        let language = languageName(for: path) ?? fallbackLanguage(path)
+        var out = String(localized: "Explain the syntax: \(place)", bundle: .module) + "\n"
+            + String(localized: "Explain the \(language) syntax used here to someone who does not use the language often:\n- name each construct (syntax, keywords, operators, built-in functions or libraries) one by one\n- explain how it actually works (order of execution, how the value is built, when it is evaluated)\n- add a very short example, or what it resembles in other common languages, where it helps\nLeave out review opinions on whether the change is right — only the syntax and how it works.", bundle: .module)
+        if let code = clippedCode(code) {
+            let fence = code.contains("```") ? "~~~" : "```"
+            out += "\n\n\(fence)\(fenceTag(path))\n\(code)\n\(fence)"
+        }
+        return out
+    }
+
+    /// "변경 요약: OrderService.py" + what the summary holds.
+    static func summaryQuestion(path: String) -> String {
+        let file = path.split(separator: "/").last.map(String.init) ?? path
+        return String(localized: "Summarize the change: \(file)", bundle: .module) + "\n"
+            + String(localized: "Summarize this file's change so a reviewer understands it quickly:\n1. What changed — 3 to 5 short lines, only what matters\n2. Why — from this conversation when it says so; otherwise say it is a guess\n3. Where to look closely when reviewing — one or two places, if any\nKeep it short.", bundle: .module)
+    }
+
+    /// The code as sent: trimmed of blank lines around it, at most `explainCodeMaxLines` lines and `explainCodeMaxChars`
+    /// characters ("…" marks a cut); nil when nothing is left.
+    static func clippedCode(_ code: String?) -> String? {
+        guard var lines = code?.components(separatedBy: "\n") else { return nil }
+        while let first = lines.first, first.trimmingCharacters(in: .whitespaces).isEmpty { lines.removeFirst() }
+        while let last = lines.last, last.trimmingCharacters(in: .whitespaces).isEmpty { lines.removeLast() }
+        guard !lines.isEmpty else { return nil }
+        var cut = lines.count > explainCodeMaxLines
+        var text = lines.prefix(explainCodeMaxLines).joined(separator: "\n")
+        if text.count > explainCodeMaxChars {
+            text = String(text.prefix(explainCodeMaxChars))
+            cut = true
+        }
+        return cut ? text + "\n…" : text
+    }
+
+    private static func fallbackLanguage(_ path: String) -> String {
+        let name = path.split(separator: "/").last.map(String.init) ?? path
+        if let dot = name.lastIndex(of: "."), dot != name.startIndex { return String(name[name.index(after: dot)...]) }
+        return name
+    }
+
+    private static func fenceTag(_ path: String) -> String {
+        let name = path.split(separator: "/").last.map(String.init) ?? path
+        guard let dot = name.lastIndex(of: "."), dot != name.startIndex else { return "" }
+        let ext = name[name.index(after: dot)...].lowercased()
+        return ext.allSatisfy { $0.isLetter || $0.isNumber } ? ext : ""
+    }
+
+    private static let explainLanguages: [String: String] = [
+        "py": "Python", "pyi": "Python", "js": "JavaScript", "mjs": "JavaScript", "cjs": "JavaScript", "jsx": "JavaScript (JSX)",
+        "ts": "TypeScript", "mts": "TypeScript", "cts": "TypeScript", "tsx": "TypeScript (TSX)", "java": "Java", "kt": "Kotlin",
+        "kts": "Kotlin", "swift": "Swift", "go": "Go", "rs": "Rust", "rb": "Ruby", "php": "PHP", "cs": "C#", "cpp": "C++",
+        "cc": "C++", "cxx": "C++", "hpp": "C++", "c": "C", "h": "C", "m": "Objective-C", "mm": "Objective-C++", "scala": "Scala",
+        "groovy": "Groovy", "gradle": "Gradle (Groovy)", "dart": "Dart", "lua": "Lua", "r": "R", "pl": "Perl", "sql": "SQL",
+        "sh": "Shell", "bash": "Bash", "zsh": "Zsh", "ps1": "PowerShell", "vue": "Vue", "jsp": "JSP", "html": "HTML", "css": "CSS",
+        "scss": "SCSS", "xml": "XML", "yml": "YAML", "yaml": "YAML", "json": "JSON", "toml": "TOML", "md": "Markdown",
+    ]
+}

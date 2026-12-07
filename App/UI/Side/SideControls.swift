@@ -76,10 +76,17 @@ struct SideQuestionMenuItems: View {
     let anchor: SideAnchor
     var whyTitle: LocalizedStringKey = "Ask Why It Changed"
     var composeTitle: LocalizedStringKey = "Side Question…"
+    /// §77 "문법 설명": the question to ask (built when chosen, so a selection is read then); nil = no such item.
+    var explainTitle: LocalizedStringKey = "Explain the Syntax"
+    var explain: (() -> String)? = nil
 
     var body: some View {
         if store.side.isSupported {
             Button(whyTitle, systemImage: "questionmark.bubble") { store.side.askNow(anchor: anchor) }
+            if let explain {
+                Button(explainTitle, systemImage: "character.book.closed") { store.side.askNow(anchor: anchor, question: explain()) }
+                    .help("Ask Claude in a side question to explain the syntax here and how it works — the main conversation is not affected")
+            }
             Button(composeTitle, systemImage: "bubble.left.and.text.bubble.right") { store.side.compose(anchor: anchor) }
         }
     }

@@ -5329,6 +5329,38 @@
         }
       }
     },
+    "Ask Claude in a side question to explain the syntax here and how it works — the main conversation is not affected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask Claude in a side question to explain the syntax here and how it works — the main conversation is not affected"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여기 쓰인 문법과 동작 원리를 side question으로 설명해 달라고 해요 — 메인 대화에는 영향이 없어요"
+          }
+        }
+      }
+    },
+    "Ask Claude in a side question what changed in this file and why — the main conversation is not affected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask Claude in a side question what changed in this file and why — the main conversation is not affected"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 파일에서 무엇이 왜 바뀌었는지 side question으로 요약해 달라고 해요 — 메인 대화에는 영향이 없어요"
+          }
+        }
+      }
+    },
     "Ask about the selection": {
       "localizations": {
         "en": {
@@ -6881,6 +6913,38 @@
         }
       }
     },
+    "Explain the Syntax": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explain the Syntax"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "문법 설명"
+          }
+        }
+      }
+    },
+    "Explain the Syntax of This Part": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explain the Syntax of This Part"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 부분 문법 설명"
+          }
+        }
+      }
+    },
     "Fetch": {
       "localizations": {
         "en": {
@@ -8093,6 +8157,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "지금 단계가 끝나면 멈춰요 — 이미 만든 워크벤치는 남아요"
+          }
+        }
+      }
+    },
+    "Summarize": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Summarize"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "변경 요약"
           }
         }
       }

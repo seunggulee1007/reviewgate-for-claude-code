@@ -367,7 +367,12 @@ private struct DiffLineStack: View {
                 .frame(maxHeight: .infinity)
                 .background(Color.blue.wash(colorScheme, light: 0.08, dark: 0.16))
             }
-            .contextMenu { SideQuestionMenuItems(anchor: SideAnchor(path: row.path, hunkId: hunk.id), whyTitle: "Ask Why This Part Changed") }
+            .contextMenu {
+                let path = row.path
+                SideQuestionMenuItems(anchor: SideAnchor(path: path, hunkId: hunk.id), whyTitle: "Ask Why This Part Changed",
+                                      explainTitle: "Explain the Syntax of This Part",
+                                      explain: { SideQuestionText.syntaxQuestion(path: path, line: nil, code: nil) })   // §77: the hunk is the context
+            }
         } else {
             lineRow
         }
@@ -463,7 +468,8 @@ private struct DiffLineStack: View {
                     if let anchor {
                         AddNoteMenuItem { row.actions.openComposer(line) }
                         Divider()
-                        SideQuestionMenuItems(anchor: anchor, whyTitle: "Ask Why This Line Changed", composeTitle: "Ask About This Line…")
+                        SideQuestionMenuItems(anchor: anchor, whyTitle: "Ask Why This Line Changed", composeTitle: "Ask About This Line…",
+                                              explain: explainQuestion(anchor))
                         Divider()
                     }
                     if line.kind != .hunkHeader {   // wave2 mac-diff (comp-19); also an old-side line outside the whole review
@@ -476,6 +482,14 @@ private struct DiffLineStack: View {
     /// A click on the row (`extend`: with ⇧); a hunk header picks nothing.
     private func pick(_ extend: Bool) {
         if line.kind != .hunkHeader { row.actions.clickLine(line, extend) }
+    }
+
+    /// §77 "문법 설명": the picked lines when this row is one of several, else this line.
+    private func explainQuestion(_ anchor: SideAnchor) -> () -> String {
+        let path = row.path
+        let text = line.text
+        let selection = row.inMultiSelection ? row.actions.copySelection : nil
+        return { SideQuestionText.syntaxQuestion(path: path, line: anchor.line, code: selection?() ?? text) }
     }
 
     /// "Copy selected lines" on a row of a several-line pick.

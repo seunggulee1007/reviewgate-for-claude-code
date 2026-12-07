@@ -493,4 +493,36 @@ import Testing
         #expect(McpSource.project.removableScope == .project)
         #expect(McpSource.claudeAI.removableScope == nil)
     }
+
+    // MARK: §77 explain the syntax · summarize the change (the same vectors as Electron's explainQuestions.test.ts)
+
+    @Test func buildsTheSyntaxAndSummaryQuestions() {
+        #expect(SideQuestionText.languageName(for: "app/jobs/sync.py") == "Python")
+        #expect(SideQuestionText.languageName(for: "web/App.TSX") == "TypeScript (TSX)")
+        #expect(SideQuestionText.languageName(for: "Makefile") == nil)
+        #expect(SideQuestionText.languageName(for: ".env") == nil)
+
+        let q = SideQuestionText.syntaxQuestion(path: "app/jobs/sync.py", line: 42, code: "\n  rows = [r for r in rows if r.ok]\n\n")
+        let lines = q.components(separatedBy: "\n")
+        #expect(lines.first?.hasSuffix("sync.py:42") == true)   // the thread's title
+        #expect(q.contains("Python"))
+        #expect(q.hasSuffix("```py\n  rows = [r for r in rows if r.ok]\n```"))
+        // A hunk: no code (the side context carries it), no line; an unknown language names the extension or the file.
+        let hunk = SideQuestionText.syntaxQuestion(path: "conf/app.properties", line: nil, code: nil)
+        #expect(hunk.components(separatedBy: "\n").first?.hasSuffix("app.properties") == true)
+        #expect(hunk.contains("properties") && !hunk.contains("```"))
+        #expect(SideQuestionText.syntaxQuestion(path: "Makefile", line: 1, code: "all:").contains("Makefile"))
+        // A fence inside the code: the other fence.
+        #expect(SideQuestionText.syntaxQuestion(path: "README.md", line: 3, code: "```sh\nls\n```").contains("~~~md\n```sh"))
+        // Long selections are cut, and say so.
+        let long = (1...70).map { "x\($0) = \($0)" }.joined(separator: "\n")
+        let clipped = SideQuestionText.clippedCode(long)!
+        #expect(clipped.components(separatedBy: "\n").count == 61 && clipped.hasSuffix("\n…"))
+        #expect(SideQuestionText.clippedCode(String(repeating: "a", count: 5000))!.count == 4002)
+        #expect(SideQuestionText.clippedCode(" \n \n") == nil)
+
+        let summary = SideQuestionText.summaryQuestion(path: "src/acme/OrderService.java")
+        #expect(summary.components(separatedBy: "\n").first?.hasSuffix("OrderService.java") == true)
+        #expect(summary.components(separatedBy: "\n").count > 3)
+    }
 }
