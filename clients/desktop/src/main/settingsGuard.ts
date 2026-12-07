@@ -9,7 +9,7 @@
 import { accessSync, constants, statSync } from "node:fs";
 import { basename, isAbsolute } from "node:path";
 import { win32 } from "node:path";
-import { isPeerInboundMode, isPermissionMode } from "@reviewgate/engine";
+import { GUIDE_LANGUAGES, isPeerInboundMode, isPermissionMode } from "@reviewgate/engine";
 import type { AppSettings } from "../shared/ipc.js";
 import { isCommitTemplate, isPrRespondCommand, isProjectMap, isWorkbenchSetup } from "../shared/flowSettings.js"; // MARK: wave3 desktop-flow
 import { isProjectRuns } from "../shared/runConfigs.js"; // MARK: c-panel (§57.18)
@@ -138,6 +138,10 @@ const RENDERER_WRITABLE: { [K in keyof AppSettings]?: Check } = {
   backgroundWork: bool,
   subagentsInTurn: bool, // §52.2
   reviewFirst: (v) => v === "edits" || v === "prompts" || v === "off", // §64
+  // MARK: guide — §79.7 Settings › Review › 해설: known language ids only (§79.6)
+  guideAuto: bool,
+  guideKnownLanguages: (v) => Array.isArray(v) && v.length <= GUIDE_LANGUAGES.length && v.every((id) => typeof id === "string" && GUIDE_LANGUAGES.some((l) => l.id === id)),
+  guideKnownDetail: oneOf("risks", "off"),
   projectStatusLineAllowed: (v) => projectShas(v),
   // MARK: wave4b w4-notify — §39.6
   notifyWaiting: bool,

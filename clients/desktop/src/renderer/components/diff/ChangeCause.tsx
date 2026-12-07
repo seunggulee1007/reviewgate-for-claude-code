@@ -26,6 +26,7 @@ import { linkLines } from "../../fileLinks"; // §81.3
 import { openReviewLink } from "../../nav/reviewLinks";
 import { useNav } from "../../nav/navStore";
 import { Menu } from "../Menu";
+import { GuideSummaryLine, useGuideLine } from "../guide/GuideViews"; // MARK: guide — §79.7
 
 const EMPTY_AGENTS: AgentNode[] = [];
 const OPEN_KEY = "rg.diff.causeOpen";
@@ -65,6 +66,8 @@ export function ChangeCause({ file }: { file: ChangedFileState }) {
   const [silentOpen, setSilentOpen] = useState(false); // sweep 2 a.10
   const ids = file.toolUseIds ?? [];
   const why = useMemo(() => readFileWhy(file.why), [file.why]); // MARK: wave2 desktop-diff
+  // MARK: guide — §79.7: the guide's summary line sits in this slot — the section's first line, or its place with no why
+  const guideLine = useGuideLine(file.path);
 
   const { uses, results } = useMemo(() => {
     const u = new Map<string, ToolUseItem>();
@@ -79,15 +82,20 @@ export function ChangeCause({ file }: { file: ChangedFileState }) {
   // wave1 desktop-review (§31, comp-13): no recorded cause is said, never hidden — and an outside change says so.
   const external = isExternalChange(file);
   if (ids.length === 0) {
+    // §79.7: with no why text the guide's line takes the "no recorded cause" line's place (an outside change still says so)
+    const guideTakesPlace = guideLine !== null && !external && (why === null || why.text === null);
     return (
       <div className="change-cause none" data-testid="Change cause">
-        <div className={`cause-none ${external ? "external" : ""}`} data-testid={external ? "Cause external" : "Cause none"}>
-          <span className="bold caption">{t("Why it changed")}</span>
-          <span className="why caption truncate" title={external ? t("Not changed by a Claude tool — it may be the IDE, another session or a git pull") : t("No tool call of this conversation is recorded as having changed this file")}>
-            {external ? t("Outside change — Claude may not have made it") : t("No recorded cause — ask a side question")}
-          </span>
-          <AskButton anchor={{ path: file.path }} title={t("Ask why {0} changed (side question)", file.path)} testId="Ask no cause" />
-        </div>
+        <GuideSummaryLine path={file.path} line={guideLine} />
+        {!guideTakesPlace && (
+          <div className={`cause-none ${external ? "external" : ""}`} data-testid={external ? "Cause external" : "Cause none"}>
+            <span className="bold caption">{t("Why it changed")}</span>
+            <span className="why caption truncate" title={external ? t("Not changed by a Claude tool — it may be the IDE, another session or a git pull") : t("No tool call of this conversation is recorded as having changed this file")}>
+              {external ? t("Outside change — Claude may not have made it") : t("No recorded cause — ask a side question")}
+            </span>
+            <AskButton anchor={{ path: file.path }} title={t("Ask why {0} changed (side question)", file.path)} testId="Ask no cause" />
+          </div>
+        )}
         {why && why.text !== null && <CauseWhy why={why} onReveal={revealToolUse} />}
       </div>
     );
@@ -122,6 +130,7 @@ export function ChangeCause({ file }: { file: ChangedFileState }) {
 
   return (
     <div className={`change-cause ${shown ? "open" : ""}`} data-testid="Change cause">
+      <GuideSummaryLine path={file.path} line={guideLine} /* MARK: guide — §79.7 the section's first line */ />
       <button type="button" className="cause-head plain" onClick={toggle} aria-expanded={shown}>
         <span className="chev" aria-hidden="true">{shown ? "▾" : "▸"}</span>
         <span className="bold">{t("Why it changed")}</span>

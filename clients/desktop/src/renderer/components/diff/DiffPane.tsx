@@ -191,6 +191,8 @@ export default function DiffPane() {
   // §34.1: line / hunk side questions name the whole review's lines and hunks — offered in that view only.
   const wholeReview = diffSince === "review";
   const rangeEmpty = !wholeReview && selectedDiff !== null && !selectedDiff.isBinary && selectedDiff.hunks.length === 0;
+  // MARK: guide — §80.2: the hunks below are drawn by UnifiedView, which shows the answer cards
+  const cardsShown = !showMonaco && !diffUnavailable && !diffLoading && selectedDiff !== null && !selectedDiff.isBinary && selectedDiff.hunks.length > 0 && !ignoreWhitespace;
 
   return (
     <div className="pane diff" data-testid="Diff pane">
@@ -212,6 +214,7 @@ export default function DiffPane() {
         onReject={() => reject(file.path)}
         roundRejectBlocked={roundRejectBlocked(file, state.gate, rejectBlocked)}
         onRejectToRound={() => reject(file.path, "round")}
+        cardsShown={cardsShown}
       />
       <DiffRound file={file} />
       <FileNotices file={file} />

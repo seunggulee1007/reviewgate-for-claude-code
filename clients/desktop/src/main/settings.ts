@@ -17,7 +17,8 @@ import { resolveWindowsClaude, type WinFs } from "./winClaude.js";
 import { allowedProjectStatusLineFor, loadLocalSettingsFor } from "./sessionSettings.js"; // MARK: wave3 desktop-session, wave6 w6-statusline
 import { BUDGET_PROMPT_SENTENCE, DEFAULT_SYSTEM_PROMPT_APPEND, isLegacySystemPromptAppend, renderSystemPrompt } from "../shared/systemPrompt.js"; // §54
 import { isTransientProjectPath } from "./recentProjects.js"; // MARK: wave4 w4-install
-import { t } from "../renderer/i18n"; // M05b: the engine's own chat moves send the follow-up in the UI language
+import { currentLanguage, t } from "../renderer/i18n"; // M05b: the engine's own chat moves send the follow-up in the UI language
+import { guideKnownDetailOf, guideKnownLanguagesOf } from "../shared/guideSettings.js"; // MARK: guide — §79.7
 
 export const DEFAULT_WORKTREE_ROOT = "~/.reviewgate/worktrees";
 export const DEFAULT_MAX_FILES = 10;
@@ -350,5 +351,11 @@ export function engineSettings(s: AppSettings = loadSettings(), projectRoot?: st
     loadLocalSettings: loadLocalSettingsFor(s.projectLoadLocalSettings, projectRoot),
     // MARK: terminal-win — §57.7 / §57.17: a terminal chat by default only while the preview is on and the user chose it
     newChatKind: newChatKindOf(s),
+    // MARK: guide — §79.7 the guide's settings (live: the next run; older engines ignore them) and the language it is
+    // written in: the UI's (`ko` when the app's language is Korean, else `en`).
+    guideAuto: s.guideAuto !== false,
+    guideKnownLanguages: guideKnownLanguagesOf(s.guideKnownLanguages),
+    guideKnownDetail: guideKnownDetailOf(s.guideKnownDetail),
+    uiLanguage: currentLanguage() === "ko" ? "ko" : "en",
   } as Settings;
 }

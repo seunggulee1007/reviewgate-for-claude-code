@@ -1,0 +1,317 @@
+/**
+ * MARK: guide — docs/PROTOCOL.md §79.7: the guide on screen. A block's row over its code (the level mark, what it does on
+ * one line, "위험 N" / "문법 N"; a click expands it in place — a risk goes to its line, recorded for Back — and its "⋯": the
+ * quick actions). The model's text is plain text, never markdown or HTML; every row is one line until opened.
+ */
+import { useState, type ReactNode, type SyntheticEvent } from "react";
+import type { GuideBlock, GuideFileHead, GuideLevel } from "@reviewgate/engine";
+import { blockLine, guideFileStatus, guideOf, levelMark, levelTone, levelWord, rewriteGuideBlocker, writeGuideBlocker } from "../../guide";
+import { cancelGuide, startGuide, useGuide } from "../../guideStore";
+import { t } from "../../i18n";
+import { currentLocation, useNav } from "../../nav/navStore";
+import { useStore } from "../../store";
+import { showToast } from "../../toast";
+import { Menu, type MenuItem } from "../Menu";
+import { useFileGuide, useGuideHead } from "./guideHooks";
+import "./guide.css";
+
+/** The level mark (routine a faint dot, check ●, risk ▲) with its level in words. */
+export function GuideLevelMark({ level, title }: { level: GuideLevel; title?: string }) {
+  return (
+    <span className={`guide-level ${levelTone(level)}`} title={title ?? levelWord(level)} aria-label={levelWord(level)} role="img">
+      {levelMark(level)}
+    </span>
+  );
+}
+
+/**
+ * The quick actions of a file's guide (a block row's "⋯", the diff header's "⋯"): "이 언어는 잘 알아요" (hidden without a
+ * language or once known), "해설 다시 쓰기" (off while a run runs), "해설 숨기기" (diff에 해설 보이기 off, with Undo).
+ */
+export function useGuideQuickItems(path: string, head: Pick<GuideFileHead, "language"> | null): MenuItem[] {
+  const known = useStore((s) => s.settings?.guideKnownLanguages);
+  const saveSettings = useStore((s) => s.saveSettings);
+  const rewriteOff = useStore((s) => rewriteGuideBlocker(s.state.gate));
+  const items: MenuItem[] = [];
+  const language = head?.language;
+  if (language && !(known ?? []).includes(language)) {
+    items.push({
+      kind: "item",
+      label: t("I know this language"),
+      title: t("Shows only the summary, level and risks for files in this language (Settings › Review › Guide)"),
+      onClick: () => void saveSettings({ guideKnownLanguages: [...(known ?? []), language] }),
+      testId: "Guide know language",
+    });
+  }
+  items.push({
+    kind: "item",
+    label: t("Rewrite the guide"),
+    disabled: rewriteOff !== null,
+    title: rewriteOff ?? t("Writes this file's guide again"),
+    onClick: () => void startGuide({ paths: [path] }),
+    testId: "Guide rewrite",
+  });
+  items.push({
+    kind: "item",
+    label: t("Hide the guide"),
+    title: t("Turns off \"Show the guide in the diff\" — the header line, the list marks and the overview stay"),
+    onClick: hideGuideInDiff,
+    testId: "Guide hide",
+  });
+  return items;
+}
+
+/** "해설 숨기기": the rows and gutter marks go; the toast takes it back. */
+export function hideGuideInDiff(): void {
+  const guide = useGuide.getState();
+  guide.setShowInDiff(false);
+  showToast(t("The guide is hidden in the diff"), { action: { label: t("Undo"), run: () => useGuide.getState().setShowInDiff(true) } });
+}
+
+// ---------------------------------------------------------------- the file header
+
+/** What the file header's guide line says: the summary, "해설 쓰는 중…", "해설을 못 썼어요 · 다시", or nothing. */
+export type GuideLine = { kind: "summary"; head: GuideFileHead } | { kind: "writing" } | { kind: "failed" } | null;
+
+export function useGuideLine(path: string): GuideLine {
+  const fileGuide = useFileGuide(path);
+  const status = useStore((s) => guideFileStatus(path, guideOf(s.state.gate), s.state.gate.reviewEndTree));
+  if (fileGuide) return { kind: "summary", head: fileGuide.head };
+  return status === "writing" ? { kind: "writing" } : status === "failed" ? { kind: "failed" } : null;
+}
+
+/**
+ * §79.7: one line in the "Why it changed" slot — the level mark and the summary (the whole text as the tooltip; a click
+ * shows two lines); while it is written a quiet "해설 쓰는 중…" (no spinner); "해설을 못 썼어요 · 다시" when it failed.
+ */
+export function GuideSummaryLine({ path, line }: { path: string; line: GuideLine }) {
+  const [open, setOpen] = useState(false);
+  if (!line) return null;
+  if (line.kind === "writing") {
+    return (
+      <div className="guide-summary quiet" data-testid="Guide summary writing">
+        {t("Writing the guide…")}
+      </div>
+    );
+  }
+  if (line.kind === "failed") return <GuideFailedLine path={path} />;
+  const { head } = line;
+  return (
+    <div className="guide-summary" data-testid="Guide summary">
+      <button type="button" className={`guide-summary-main ${open ? "open" : ""}`} aria-expanded={open} onClick={() => setOpen(!open)} title={head.summary}>
+        <GuideLevelMark level={head.level} />
+        <span className="guide-summary-text">{head.summary}</span>
+      </button>
+    </div>
+  );
+}
+
+/**
+ * "해설을 못 썼어요 · 다시": 다시 writes this file's guide again. (Failed is the latest run's verdict: once another run starts,
+ * the file is no longer "failed" — its header menu offers 해설 쓰기, off while that run runs.)
+ */
+function GuideFailedLine({ path }: { path: string }) {
+  const [said, retry] = t("Couldn't write the guide · Retry").split(" · ");
+  return (
+    <div className="guide-summary failed" data-testid="Guide summary failed">
+      <span>{said}</span>
+      <span aria-hidden="true">·</span>
+      <button type="button" className="guide-link" onClick={() => void startGuide({ paths: [path] })} title={t("Writes this file's guide again")} data-testid="Guide retry">
+        {retry ?? t("Retry")}
+      </button>
+    </div>
+  );
+}
+
+/**
+ * §79.7: the diff header's guide menu — "해설 쓰기" for a file in `missing` that is neither written nor failed (off while a
+ * run runs), the quick actions of a file with a guide, and "diff에 해설 보이기" to bring the rows back once hidden. Empty
+ * while there is nothing to do (an engine before the guide, a file the guide does not write, "해설 안 함").
+ */
+export function useGuideHeaderItems(path: string): MenuItem[] {
+  const guide = useStore((s) => guideOf(s.state.gate));
+  const writeOff = useStore((s) => rewriteGuideBlocker(s.state.gate));
+  const status = useStore((s) => guideFileStatus(path, guideOf(s.state.gate), s.state.gate.reviewEndTree));
+  const fileGuide = useFileGuide(path);
+  const shown = useGuide((s) => s.showInDiff);
+  const quick = useGuideQuickItems(path, fileGuide?.head ?? null);
+  if (!guide) return [];
+  if (!fileGuide && !guide.missing.includes(path)) return [];
+  const items: MenuItem[] = [];
+  if (!fileGuide && status === null) {
+    items.push({ kind: "item", label: t("Write the guide"), disabled: writeOff !== null, title: writeOff ?? t("Writes this file's guide"), onClick: () => void startGuide({ paths: [path] }), testId: "Guide write file" });
+  }
+  if (fileGuide) items.push(...(shown ? quick : quick.filter((it) => it.kind !== "item" || it.testId !== "Guide hide")));
+  if (fileGuide && !shown) {
+    items.push({ kind: "item", label: t("Show the guide in the diff"), title: t("Shows the guide's rows and risk marks in the diff again"), onClick: () => useGuide.getState().setShowInDiff(true), testId: "Guide show in diff" });
+  }
+  return items;
+}
+
+/** The diff header's "해설 ▾" (Windows' header has no general "⋯": a menu of its own, after 변경 요약). */
+export function GuideHeaderMenu({ path }: { path: string }) {
+  const items = useGuideHeaderItems(path);
+  if (items.length === 0) return null;
+  return <Menu label={t("Guide")} items={items} align="right" className="guide-header-menu" ariaLabel={t("Guide actions")} title={t("Write, rewrite or hide this file's guide")} testId="Guide header menu" />;
+}
+
+/**
+ * A menu inside the diff's scroll area: its popover is clipped by that area, so near the bottom it opens upwards. Measured
+ * when it is pressed (before the click that opens it).
+ */
+function DiffMenu(props: Parameters<typeof Menu>[0]) {
+  const [up, setUp] = useState(false);
+  const measure = (e: SyntheticEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const box = e.currentTarget.closest(".unified")?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
+    const below = box.bottom - r.bottom;
+    setUp(below < 150 && r.top - box.top > below);
+  };
+  return (
+    <span className={`guide-menu-wrap ${up ? "up" : ""}`} onPointerDownCapture={measure} onKeyDownCapture={measure}>
+      <Menu {...props} />
+    </span>
+  );
+}
+
+/** §79.7: a risk goes to its line (in this file: a scroll and a flash), recorded for Back. */
+function goToLine(path: string, line: number): void {
+  useNav.getState().openTarget({ path, line, column: 1 }, currentLocation());
+}
+
+/** §79.7: one block's row over its code (full width in split) — `extraItems` lead its "⋯" (§80 "여기에 묻기"). */
+export function GuideBlockRow(props: { path: string; block: GuideBlock; head: Pick<GuideFileHead, "language"> | null; extraItems?: MenuItem[]; after?: ReactNode }) {
+  const { path, block } = props;
+  const [open, setOpen] = useState(false);
+  const quick = useGuideQuickItems(path, props.head);
+  const risks = block.risks ?? [];
+  const syntax = block.syntax ?? [];
+  const line = blockLine(block) || levelWord(block.level);
+  const items: MenuItem[] = [...(props.extraItems ?? []), ...(props.extraItems?.length ? [{ kind: "sep" } as MenuItem] : []), ...quick];
+  const canOpen = risks.length > 0 || syntax.length > 0;
+  const body = (
+    <>
+      <GuideLevelMark level={block.level} />
+      <span className="guide-does">{line}</span>
+      {risks.length > 0 && (
+        <span className="pill red guide-chip" title={risks.map((r) => `• ${r.text}`).join("\n")}>
+          {t("Risks {0}", risks.length)}
+        </span>
+      )}
+      {syntax.length > 0 && (
+        <span className="pill gray guide-chip" title={syntax.map((s) => `• ${s.term}`).join("\n")}>
+          {t("Syntax {0}", syntax.length)}
+        </span>
+      )}
+    </>
+  );
+  return (
+    <div className={`guide-block level-${block.level}`} data-testid={`Guide row ${block.start}`}>
+      <div className="guide-row">
+        {canOpen ? (
+          <button
+            type="button"
+            className="guide-row-main"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+            title={`${line}\n${open ? t("Click to fold") : t("Click to show the risks and syntax notes")}`}
+            data-testid={`Guide row open ${block.start}`}
+          >
+            {body}
+          </button>
+        ) : (
+          <div className="guide-row-main static" title={line}>
+            {body}
+          </div>
+        )}
+        <DiffMenu label="⋯" items={items} align="right" className="guide-menu" ariaLabel={t("Guide actions")} title={t("Guide actions")} testId={`Guide row menu ${block.start}`} />
+      </div>
+      {open && canOpen && (
+        <div className="guide-detail" data-testid={`Guide row detail ${block.start}`}>
+          {risks.map((r, i) =>
+            typeof r.line === "number" ? (
+              <button key={`r${i}`} type="button" className="guide-risk link" onClick={() => goToLine(path, r.line!)} title={t("Go to line {0}", r.line)}>
+                <span className="red" aria-hidden="true">▲</span> <span className="guide-text">{r.text}</span> <span className="faint num">:{r.line}</span>
+              </button>
+            ) : (
+              <div key={`r${i}`} className="guide-risk">
+                <span className="red" aria-hidden="true">▲</span> <span className="guide-text">{r.text}</span>
+              </div>
+            ),
+          )}
+          {syntax.map((s, i) => (
+            <div key={`s${i}`} className="guide-syntax">
+              <span className="mono bold">{s.term}</span> — <span className="guide-text">{s.text}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {props.after}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- the lists
+
+/**
+ * §79.7: a list row's level mark before the name (the sidebar's and the drawer's; nothing for routine), the summary as its
+ * tooltip. While the round has a guide (a run, or a file written) a row without a mark keeps the mark's room, so the names
+ * stay in one column and do not move as the files' guides come in.
+ */
+export function GuideListMark({ path }: { path: string }) {
+  const head = useGuideHead(path);
+  const inUse = useStore((s) => {
+    const guide = guideOf(s.state.gate);
+    return guide !== null && (guide.run !== null || guide.files.length > 0);
+  });
+  if (head && head.level !== "routine") return <GuideLevelMark level={head.level} title={head.summary} />;
+  return inUse ? <span className="guide-level" aria-hidden="true" /> : null;
+}
+
+const NO_LINES: readonly string[] = [];
+
+/** §79.7: above the list (and the drawer's): the overview's first line; a click shows all of them. Nothing without one. */
+export function GuideOverview({ className }: { className?: string }) {
+  const lines = useStore((s) => guideOf(s.state.gate)?.overview ?? NO_LINES);
+  const [open, setOpen] = useState(false);
+  if (lines.length === 0) return null;
+  return (
+    <div className={`guide-overview ${className ?? ""}`} data-testid="Guide overview">
+      <button type="button" className={`guide-overview-main ${open ? "open" : ""}`} aria-expanded={open} onClick={() => setOpen(!open)} title={open ? t("Click to fold") : lines.join("\n")}>
+        <span className="guide-overview-label">{t("Guide")}</span>
+        {open ? (
+          <span className="guide-overview-lines">
+            {lines.map((line, i) => (
+              <span key={i}>{line}</span>
+            ))}
+          </span>
+        ) : (
+          <span className="guide-overview-text">{lines[0]}</span>
+        )}
+        {!open && lines.length > 1 && <span className="faint num">+{lines.length - 1}</span>}
+      </button>
+    </div>
+  );
+}
+
+/** §79.7: the Changes list header's "⋯" — 해설 쓰기 (`guide_start {}`, off with its reason), 해설 멈추기 while a run runs. */
+export function useGuideListItems(): MenuItem[] {
+  const blocked = useStore((s) => writeGuideBlocker(s.state.gate, s.state.changedFiles.length));
+  const running = useStore((s) => {
+    const run = guideOf(s.state.gate)?.run;
+    return run?.status === "running" ? run.guideId : null;
+  });
+  const items: MenuItem[] = [
+    { kind: "sep" },
+    {
+      kind: "item",
+      label: t("Write the guide"),
+      disabled: blocked !== null,
+      title: blocked ?? t("Writes a guide for the files without one — what each change does, what to watch, and syntax notes"),
+      onClick: () => void startGuide(),
+      testId: "Guide write",
+    },
+  ];
+  if (running) items.push({ kind: "item", label: t("Stop the guide"), title: t("Stops writing the guide — the files written so far keep theirs"), onClick: () => void cancelGuide(running), testId: "Guide stop" });
+  return items;
+}

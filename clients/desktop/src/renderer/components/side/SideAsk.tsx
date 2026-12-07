@@ -8,6 +8,7 @@ import type { DiffHunk, DiffLine, SideAnchor, SideThread } from "@reviewgate/eng
 import { t } from "../../i18n";
 import { sortedThreads, threadsOnFile, threadsOnHunk, threadsOnTool } from "../../sideThreads";
 import { useStore } from "../../store";
+import { askAtCode } from "../guide/InlineAsk"; // MARK: guide — §80.2
 import { keyId, type LineKey } from "../UnifiedDiff";
 import { Icon } from "../../icons"; // §81.4
 import "./side.css";
@@ -66,11 +67,11 @@ export function useDiffSide(path: string | null, entryId?: string): {
 }
 
 /**
- * §77 "문법 설명" on a hunk: one click asks it (the hunk is the side context). §81.4: its book icon always shows — a narrow
+ * §77 "문법 설명" on a hunk: one click asks it (the hunk is the side context) — MARK: guide — §80.2: at the code, its card
+ * under the hunk's header (`inline`, the file's blob); a refusal is a toast. §81.4: its book icon always shows — a narrow
  * pane hides only the label (components/diff/diff.css), so it never becomes an empty pill; the tooltip names the action.
  */
 export function ExplainHunkButton({ path, hunkId }: { path: string; hunkId: number }) {
-  const askNow = useStore((s) => s.askNow);
   return (
     <button
       type="button"
@@ -78,10 +79,10 @@ export function ExplainHunkButton({ path, hunkId }: { path: string; hunkId: numb
       onClick={(e) => {
         e.stopPropagation();
         e.preventDefault();
-        askNow({ path, hunkId }, syntaxQuestion(path, null, null));
+        void askAtCode({ path, hunkId }, syntaxQuestion(path, null, null));
       }}
       onMouseDown={(e) => e.stopPropagation()}
-      title={t("Ask Claude in a side question to explain the syntax here and how it works — the main conversation is not affected")}
+      title={t("Ask Claude to explain the syntax here and how it works — the answer opens under the code; the main conversation is not affected")}
       data-testid={`Explain hunk ${hunkId}`}
       aria-label={t("Explain the Syntax of This Part")}
     >

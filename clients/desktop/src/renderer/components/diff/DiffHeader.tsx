@@ -17,6 +17,8 @@ import { OpenInEditor } from "./OpenInEditor";
 import { NavHistoryButtons } from "../../nav/NavViews"; // §62
 import { useStore } from "../../store"; // §77
 import { summaryQuestion } from "../../explainQuestions"; // §77
+import { askAtCode } from "../guide/InlineAsk"; // MARK: guide — §80.2
+import { GuideHeaderMenu } from "../guide/GuideViews"; // MARK: guide — §79.7
 
 export type DiffHeaderProps = {
   file: ChangedFileState;
@@ -44,6 +46,8 @@ export type DiffHeaderProps = {
   /** §66: why "라운드 시작으로 되돌리기" is off (null: on) and the reject it sends after its confirm. */
   roundRejectBlocked?: string | null;
   onRejectToRound?: () => void;
+  /** MARK: guide — §80.2: the view below shows the answer cards (not the full-file or the whitespace-ignoring one). */
+  cardsShown?: boolean;
 };
 
 export function DiffHeader(props: DiffHeaderProps) {
@@ -116,7 +120,8 @@ export function DiffHeader(props: DiffHeaderProps) {
             {t("Collapse unchanged")}
           </button>
         )}
-        <SummarizeButton path={file.path} /* §77 */ />
+        <SummarizeButton path={file.path} cardsShown={props.cardsShown === true} /* §77 */ />
+        <GuideHeaderMenu path={file.path} /* MARK: guide — §79.7 해설 쓰기 / the quick actions */ />
         <NavHistoryButtons /* §62: after a Go to Definition */ />
         <OpenInEditor absolutePath={props.absolutePath} line={props.editorLine} ide={{ path: file.path, line: props.editorLine }} />
         <StateControls
@@ -241,17 +246,34 @@ function RoundRejectMenu(props: { file: ChangedFileState; blocked: string | null
   );
 }
 
-/** §77 "변경 요약": what changed in the file and why, asked in a side question (the whole diff is its context). */
-function SummarizeButton({ path }: { path: string }) {
-  const askNow = useStore((s) => s.askNow);
+/**
+ * §77 "변경 요약": what changed in the file and why, asked in a side question (the whole diff is its context) — MARK: guide —
+ * §80.2: at the code, its card above the diff (`{path, inline, blob}`); a refusal is a toast. Where the view below shows no
+ * cards (the full-file or the whitespace-ignoring one) the side panel opens on it, as before.
+ */
+export function askSummary(path: string, cardsShown: boolean): void {
+  if (cardsShown) {
+    void askAtCode({ path }, summaryQuestion(path));
+    return;
+  }
+  const s = useStore.getState();
+  const blob = s.state.changedFiles.find((f) => f.path === path)?.blob;
+  s.askNow({ path, inline: true, ...(blob ? { blob } : {}) }, summaryQuestion(path));
+}
+
+function SummarizeButton({ path, cardsShown }: { path: string; cardsShown: boolean }) {
   const hasProject = useStore((s) => s.state.project !== null);
   if (!hasProject) return null;
   return (
     <button
       type="button"
       className="small"
-      onClick={() => askNow({ path }, summaryQuestion(path))}
-      title={t("Ask Claude in a side question what changed in this file and why — the main conversation is not affected")}
+      onClick={() => askSummary(path, cardsShown)}
+      title={
+        cardsShown
+          ? t("Ask Claude what changed in this file and why — the answer opens above the diff; the main conversation is not affected")
+          : t("Ask Claude in a side question what changed in this file and why — the main conversation is not affected")
+      }
       data-testid="Summarize change"
     >
       {t("Summarize")}

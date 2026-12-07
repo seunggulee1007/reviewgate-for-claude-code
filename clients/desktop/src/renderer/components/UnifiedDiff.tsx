@@ -124,6 +124,15 @@ export function UnifiedDiff(props: {
   reveal?: { line: number; symbol?: string; seq: number; mode?: RevealMode } | null;
   /** §62: whether the line was in the diff (false: it is not — the caller shows the file instead). */
   onRevealed?: (seq: number, found: boolean) => void;
+  // MARK: guide — §79.7 / §80
+  /** §79.7: rows right above shown code lines (the guide's block rows) by line id, given the shown lines in order (each hunk from its header). */
+  above?: (shown: readonly DiffLine[]) => ReadonlyMap<number, ReactNode>;
+  /** §80: rows right under a line (`key` null: a hunk header) — the pane's full width in split (the ask composer, the answer cards). */
+  below?: (line: DiffLine, key: LineKey | null) => ReactNode;
+  /** §80.2: rows above the first hunk that scroll with the lines (the file's answer cards). */
+  top?: ReactNode;
+  /** §79.7: lines (`keyId`) with a ▲ in the gutter, its text as the tooltip (the guide's risks). */
+  lineMarks?: ReadonlyMap<string, string>;
 }) {
   const { diff } = props;
   const wrap = useDiffPrefs((s) => s.wrap);
@@ -359,14 +368,16 @@ export function UnifiedDiff(props: {
     const anchored = id && props.anchoredLines?.has(id) ? " side-anchored" : "";
     const marked = id !== null && props.markedLines?.has(id) === true; // MARK: wave3 desktop-flow — §36.13
     const anchorHere = side === undefined || side === anchorSide(line);
+    const risk = id !== null && anchorHere ? (props.lineMarks?.get(id) ?? null) : null; // MARK: guide — §79.7
     return (
       <Fragment key={side ? `${side}-${line.id}` : line.id}>
         <Row
           line={line}
           side={side}
           hunkId={hunk && line.id >= 0 ? hunk.id : null}
-          flags={`${hl}${entry.flags}${anchored}${marked && anchorHere ? " prereview-line" : ""}`}
+          flags={`${hl}${entry.flags}${anchored}${marked && anchorHere ? " prereview-line" : ""}${risk !== null ? " guide-risk-line" : ""}`}
           mark={marked && anchorHere ? (props.markTitle ?? "") : null}
+          guide={risk}
           canAdd={props.onAdd !== undefined && (props.noteSides !== "new" || line.kind !== "del") && (props.revealedActions !== false || line.id >= 0)}
           canAsk={props.onAsk !== undefined && (props.revealedActions !== false || line.id >= 0)}
           onAdd={onAdd}
@@ -376,8 +387,15 @@ export function UnifiedDiff(props: {
           actions={entry.actions}
         />
         {anchorHere && props.extra?.(line, key)}
+        {side === undefined && props.below?.(line, key) /* MARK: guide — §80 (a split row's: under the whole row, drawRows) */}
       </Fragment>
     );
+  };
+  /** §80: what sits under a split row's side, drawn under the whole row (the anchor side's only). */
+  const belowSplit = (entry: CodeEntry | null, side: "old" | "new") => {
+    if (!entry || !props.below || anchorSide(entry.line) !== side) return null;
+    const node = props.below(entry.line, lineKey(entry.line));
+    return node ? <Fragment key={`below-${entry.line.id}`}>{node}</Fragment> : null;
   };
 
   // §65.8: the peek band's slot right under its row (a split row: under both sides), the pane's width wide.
@@ -397,6 +415,8 @@ export function UnifiedDiff(props: {
           </div>
           <div className="split-side new">{right ? drawCode(right, "new") : <div className="split-pad" />}</div>
         </div>,
+        belowSplit(left, "old"),
+        belowSplit(right, "new"),
         band([left?.line.id, right?.line.id]),
       ];
     });
@@ -427,12 +447,15 @@ export function UnifiedDiff(props: {
     for (const n of view.up) codeRow(contextRow(usable!, n, gap.oldOffset), near, " context-extra");
   };
 
+  if (props.top) rows.push(<Fragment key="top">{props.top}</Fragment>); // MARK: guide — §80.2 the file's cards
   if (plan.kind === "generated") {
     rows.push(
       <FoldRow key="generated" label={t("Generated file · +{0} lines · Expand", plan.lines)} title={generatedHelp(plan.generated)} onClick={() => setFolds(openGenerated)} testId="Generated fold" />,
     );
   } else {
     const gapAt = new Map(gaps.map((g) => [g.index, g]));
+    // MARK: guide — §79.7: the rows above shown lines (each hunk's shown lines from its header; a fold ends them)
+    const over = props.above?.(plan.hunks.flatMap((f) => f.hunk.lines.slice(0, f.shown)));
     plan.hunks.forEach((fold, i) => {
       const h = fold.hunk;
       const prev = i === 0 ? null : plan.hunks[i - 1]!;
@@ -462,6 +485,8 @@ export function UnifiedDiff(props: {
       }
       for (let k = 0; k < fold.shown; k++) {
         const line = h.lines[k]!;
+        const row = over?.get(line.id);
+        if (row) rows.push(<Fragment key={`above-${line.id}`}>{row}</Fragment>);
         codeRow(line, h, sel, line.kind === "hunkHeader" ? actions : undefined);
       }
       if (fold.hidden > 0 && fold.mechanical) {
@@ -562,6 +587,8 @@ type RowProps = {
   actions?: ReactNode;
   /** MARK: wave3 desktop-flow — §36.13: a pre-review mark at the row's end (its title); null / absent: none. */
   mark?: string | null;
+  /** MARK: guide — §79.7: a ▲ in the gutter (the guide's risk on this line, its text); null / absent: none. */
+  guide?: string | null;
 };
 
 const Row = memo(function Row(p: RowProps) {
@@ -580,6 +607,11 @@ const Row = memo(function Row(p: RowProps) {
     >
       {/* MARK: wave4d w4d-speed — polish-10: read as "추가된 줄 42: …" (the numbers and the sign are not read; the hover gutters are hidden until hovered) */}
       <span className="sr-only">{diffLinePrefix(line)} </span>
+      {typeof p.guide === "string" && (
+        <span className="guide-line-mark" title={p.guide} aria-label={t("Risk: {0}", p.guide)} data-testid="Guide risk mark">
+          ▲
+        </span>
+      )}
       {p.side !== "new" && <span className="no" aria-hidden="true">{line.oldNo ?? ""}</span>}
       {p.side !== "old" && <span className="no" aria-hidden="true">{line.newNo ?? ""}</span>}
       <span className="gutter-add" onClick={() => key && p.canAdd && p.onAdd(line, key)} title={p.canAdd && key ? t("{0} ({1})", t("Add note"), "⌥⌘N") : undefined}>

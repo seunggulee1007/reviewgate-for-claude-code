@@ -1,0 +1,222 @@
+/**
+ * MARK: guide — docs/PROTOCOL.md §79.7 / §80.2: the rules the guide's screens share, pure and unit-tested (guide.test.ts,
+ * the same vectors as Core): a file's status (writing / failed), the known-language rule applied at once, the detail
+ * cache's freshness, where a block's row goes among the shown lines, the gutter's risk marks, the level marks, the
+ * reasons "해설 쓰기" is off, and where an inline answer card sits (§80.2).
+ */
+import type { DiffLine, GateState, GuideBlock, GuideFile, GuideFileHead, GuideLevel, GuideState, SideThread } from "@reviewgate/engine";
+import { t } from "./i18n";
+import { guideKnownDetailOf, guideKnownLanguagesOf } from "../shared/guideSettings";
+
+// ---------------------------------------------------------------- the settings, at once
+
+/** What the settings say now (§79.7 "Known languages, at once"): the known ids and what such a file gets. */
+export type GuidePrefs = { known: readonly string[]; detail: "risks" | "off" };
+export const NO_GUIDE_PREFS: GuidePrefs = { known: [], detail: "risks" };
+
+export function guidePrefsOf(settings: { guideKnownLanguages?: unknown; guideKnownDetail?: unknown } | null | undefined): GuidePrefs {
+  if (!settings) return NO_GUIDE_PREFS;
+  return { known: guideKnownLanguagesOf(settings.guideKnownLanguages), detail: guideKnownDetailOf(settings.guideKnownDetail) };
+}
+
+/** The file is in a language the user reads fluently (by the settings now; a file without a language never is). */
+export function isKnownFile(head: Pick<GuideFileHead, "language">, prefs: GuidePrefs): boolean {
+  return head.language !== undefined && prefs.known.includes(head.language);
+}
+
+/** The head as shown: null with "해설 안 함" for a known file (no mark, no summary, no rows). */
+export function shownHead(head: GuideFileHead | null | undefined, prefs: GuidePrefs): GuideFileHead | null {
+  if (!head) return null;
+  return isKnownFile(head, prefs) && prefs.detail === "off" ? null : head;
+}
+
+/** The blocks as shown: a known file's keep their level and risks only (no `does`, no syntax; a block without risks goes). */
+export function shownBlocks(file: GuideFile | null | undefined, prefs: GuidePrefs): GuideBlock[] {
+  if (!file || !shownHead(file, prefs)) return [];
+  if (!isKnownFile(file, prefs)) return file.blocks;
+  const out: GuideBlock[] = [];
+  for (const b of file.blocks) {
+    if (!b.risks || b.risks.length === 0) continue;
+    out.push({ start: b.start, end: b.end, level: b.level, risks: b.risks });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- state
+
+/** `gate.guide` (absent: an engine before §79 — the guide is hidden and "해설 쓰기" says to update). */
+export function guideOf(gate: Pick<GateState, "guide">): GuideState | null {
+  const g = gate.guide;
+  return g && typeof g === "object" ? g : null;
+}
+
+/** The fresh guide's head of `path` (null: none). */
+export function guideHead(guide: GuideState | null | undefined, path: string): GuideFileHead | null {
+  return guide?.files.find((f) => f.path === path) ?? null;
+}
+
+export type GuideFileStatus = "writing" | "failed" | null;
+
+/**
+ * §79.7, the same rule on both clients. *writing*: the run is running, the file is in its `paths` or `queued`, and it has
+ * no guide from this run. *failed*: not writing, the file is in `missing` and in the latest run's `paths`, and that run
+ * described this B (`endTree` is `gate.reviewEndTree`: a run superseded by a newer B does not count). Otherwise none.
+ */
+export function guideFileStatus(path: string, guide: GuideState | null | undefined, reviewEndTree: string | null | undefined): GuideFileStatus {
+  const run = guide?.run;
+  if (!guide || !run) return null;
+  if (run.status === "running" && (run.paths.includes(path) || guide.queued.includes(path)) && guideHead(guide, path)?.guideId !== run.guideId) return "writing";
+  if (guide.missing.includes(path) && run.paths.includes(path) && run.endTree === reviewEndTree) return "failed";
+  return null;
+}
+
+/** §79.7 detail cache: the last `GuideFile` of `path` while `gate.guide.files` lists it with the same blob and run. */
+export function freshGuideFile(cache: Readonly<Record<string, GuideFile>>, guide: GuideState | null | undefined, path: string): GuideFile | null {
+  const file = cache[path];
+  const head = guideHead(guide, path);
+  return file && head && head.blob === file.blob && head.guideId === file.guideId ? file : null;
+}
+
+/** "해설 쓰기" (`guide_start {}`) is off with this reason, else null. */
+export function writeGuideBlocker(gate: Pick<GateState, "guide" | "reviewEndTree">, files: number): string | null {
+  const guide = guideOf(gate);
+  if (!guide) return t("Update ReviewGate to write a guide");
+  if (!gate.reviewEndTree || files === 0) return t("There are no files to review");
+  if (guide.run?.status === "running") return t("The guide is being written");
+  if (guide.missing.length === 0) return t("Every file has a guide");
+  return null;
+}
+
+/** "해설 다시 쓰기" of one file (`guide_start {paths}`): off while a run runs. */
+export function rewriteGuideBlocker(gate: Pick<GateState, "guide">): string | null {
+  const guide = guideOf(gate);
+  if (!guide) return t("Update ReviewGate to write a guide");
+  return guide.run?.status === "running" ? t("The guide is being written") : null;
+}
+
+// ---------------------------------------------------------------- marks
+
+/** The level mark: routine a faint dot, check ●, risk ▲. */
+export function levelMark(level: GuideLevel): string {
+  return level === "risk" ? "▲" : level === "check" ? "●" : "·";
+}
+
+/** The mark's colour class (the clients' risk colours). */
+export function levelTone(level: GuideLevel): string {
+  return level === "risk" ? "red" : level === "check" ? "orange" : "faint";
+}
+
+/** The level in words (the mark's accessible name). */
+export function levelWord(level: GuideLevel): string {
+  return level === "risk" ? t("Risk") : level === "check" ? t("Check") : t("Nothing notable");
+}
+
+/** One line of a block's row: what it does; a known file's block, its first risk instead. */
+export function blockLine(block: GuideBlock): string {
+  return block.does ?? block.risks?.[0]?.text ?? "";
+}
+
+// ---------------------------------------------------------------- placement
+
+/** A line of the diff as placement reads it. */
+export type PlacedLine = Pick<DiffLine, "id" | "kind" | "newNo">;
+
+/**
+ * §79.7 block rows: each block's row goes above the first shown added or context line whose new number is in
+ * [`start`, `end`], moved up above the removed lines directly before that line in the same hunk; a block with nothing
+ * shown in its range has no row. `shown`: the lines on screen in order, each hunk from its header (a fold ends a hunk's
+ * shown lines). Returns the row(s) above each line id.
+ */
+export function placeGuideRows(shown: readonly PlacedLine[], blocks: readonly GuideBlock[]): Map<number, GuideBlock[]> {
+  const out = new Map<number, GuideBlock[]>();
+  if (blocks.length === 0 || shown.length === 0) return out;
+  const sorted = [...blocks].sort((a, b) => a.start - b.start);
+  const placed = new Set<GuideBlock>();
+  for (let i = 0; i < shown.length && placed.size < sorted.length; i++) {
+    const line = shown[i]!;
+    if ((line.kind !== "add" && line.kind !== "context") || line.newNo === null) continue;
+    const block = blockAt(sorted, line.newNo);
+    if (!block || placed.has(block)) continue;
+    placed.add(block);
+    let at = i;
+    while (at > 0 && shown[at - 1]!.kind === "del") at--;
+    const id = shown[at]!.id;
+    out.set(id, [...(out.get(id) ?? []), block]);
+  }
+  return out;
+}
+
+/** The block whose range holds `line` (blocks sorted by start, never overlapping). */
+function blockAt(sorted: readonly GuideBlock[], line: number): GuideBlock | null {
+  let lo = 0;
+  let hi = sorted.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const b = sorted[mid]!;
+    if (line < b.start) hi = mid - 1;
+    else if (line > b.end) lo = mid + 1;
+    else return b;
+  }
+  return null;
+}
+
+/** §79.7: a risk with a `line` marks that new-side line's gutter (▲) — the risk texts of a line, one per line. */
+export function riskLines(blocks: readonly GuideBlock[]): Map<number, string> {
+  const out = new Map<number, string>();
+  for (const b of blocks) {
+    for (const r of b.risks ?? []) {
+      if (typeof r.line !== "number" || !r.text) continue;
+      const cur = out.get(r.line);
+      out.set(r.line, cur ? `${cur}\n${r.text}` : r.text);
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- §80.2 inline answer cards
+
+/** The current chat's threads asked at the code of `path` (no history, PR or quote anchor), not hidden, oldest first. */
+export function inlineThreads(threads: readonly SideThread[], path: string, hidden: Readonly<Record<string, true>> = {}): SideThread[] {
+  return threads
+    .filter((th) => {
+      const a = th.anchor;
+      return a?.inline === true && a.path === path && !a.entryId && !a.pr && !a.quote && !hidden[th.id];
+    })
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+/** Where the cards of a file sit: under a line (`side:line`), under a hunk's header, under the file's header. */
+export type PlacedCards = {
+  lines: Map<string, SideThread[]>;
+  hunks: Map<number, SideThread[]>;
+  file: SideThread[];
+  /** Asked about another version of the file (folded, "이전 버전에 대한 질문이에요"). */
+  earlier: Set<string>;
+};
+
+/**
+ * §80.2: under `line` on its side, else under the hunk `hunkId`'s header, else under the file header — oldest first. A card
+ * whose `blob` is not the file's current one is folded, and with a `hunkId` sits under the file header (hunk ids belong to
+ * one diff). A line or hunk the diff does not have, and (a range other than the whole review, §34.1) an old-side line or a
+ * hunk, go under the file header too: nothing disappears.
+ */
+export function placeCards(
+  threads: readonly SideThread[],
+  diff: { blob: string | undefined; lines: ReadonlySet<string>; hunks: ReadonlySet<number>; wholeReview: boolean },
+): PlacedCards {
+  const out: PlacedCards = { lines: new Map(), hunks: new Map(), file: [], earlier: new Set() };
+  const push = <K>(map: Map<K, SideThread[]>, key: K, th: SideThread) => map.set(key, [...(map.get(key) ?? []), th]);
+  for (const th of threads) {
+    const a = th.anchor!;
+    const earlier = a.blob !== undefined && a.blob !== diff.blob;
+    if (earlier) out.earlier.add(th.id);
+    if (typeof a.line === "number") {
+      const side = a.side === "old" ? "old" : "new";
+      const key = `${side}:${a.line}`;
+      if ((side === "new" || diff.wholeReview) && diff.lines.has(key)) push(out.lines, key, th);
+      else out.file.push(th);
+    } else if (typeof a.hunkId === "number" && !earlier && diff.wholeReview && diff.hunks.has(a.hunkId)) push(out.hunks, a.hunkId, th);
+    else out.file.push(th);
+  }
+  return out;
+}

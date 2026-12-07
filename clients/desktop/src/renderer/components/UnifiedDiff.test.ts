@@ -285,3 +285,57 @@ describe("split (§34.11)", () => {
     expect(wide).toMatch(/<button[^>]*aria-checked="true"[^>]*data-testid="Diff layout split"/);
   });
 });
+
+// MARK: guide — §79.7 / §80: rows above and under lines, the file's rows on top, the risk mark in the gutter
+describe("rows around the lines (§79.7, §80)", () => {
+  const diff: FileDiff = {
+    oldPath: "a.py",
+    newPath: "a.py",
+    isBinary: false,
+    hunks: [
+      {
+        id: 0,
+        header: "@@ -10,3 +10,3 @@",
+        lines: [
+          { id: 0, kind: "hunkHeader", oldNo: null, newNo: null, text: "@@ -10,3 +10,3 @@" },
+          { id: 1, kind: "context", oldNo: 10, newNo: 10, text: "keep" },
+          { id: 2, kind: "del", oldNo: 11, newNo: null, text: "gone" },
+          { id: 3, kind: "add", oldNo: null, newNo: 11, text: "came" },
+          { id: 4, kind: "context", oldNo: 12, newNo: 12, text: "tail" },
+        ],
+      },
+    ],
+  };
+  const row = (text: string) => createElement("div", { className: "probe" }, text);
+  const order = (html: string) => [...html.matchAll(/data-id="(\d+)"|class="probe">([^<]+)</g)].map((m) => m[1] ?? m[2]);
+
+  it("draws a row above a shown line and gives the shown lines in order, each hunk from its header", () => {
+    let seen: number[] = [];
+    const above = (shown: readonly DiffLine[]) => {
+      seen = shown.map((l) => l.id);
+      return new Map([[2, row("guide")]]);
+    };
+    expect(order(render({ diff, above }))).toEqual(["0", "1", "guide", "2", "3", "4"]);
+    expect(seen).toEqual([0, 1, 2, 3, 4]);
+    // split: the row is full width, before the removed line's row
+    const split = render({ diff, above, forceLayout: "split" });
+    expect(split).toMatch(/class="probe">guide<\/div><div class="split-row">/);
+  });
+
+  it("draws a row under a line — under the whole split row, on the anchor side only — and under a hunk header", () => {
+    const below = (line: DiffLine) => (line.kind === "context" && line.id !== 4 ? null : row(`under-${line.id}`));
+    expect(order(render({ diff, below }))).toEqual(["0", "under-0", "1", "2", "under-2", "3", "under-3", "4", "under-4"]);
+    const split = render({ diff, below, forceLayout: "split" });
+    expect((split.match(/under-4</g) ?? []).length).toBe(1);
+    // not inside a side: right after the split row closes (its two sides and the row)
+    expect(split).toContain('</span></div></div></div><div class="probe">under-2</div><div class="probe">under-3</div><div class="split-row">');
+    expect(order(split)).toEqual(["0", "under-0", "1", "1", "2", "3", "under-2", "under-3", "4", "4", "under-4"]);
+  });
+
+  it("puts the file's rows on top, and a ▲ with the risk's text on a marked line", () => {
+    const html = render({ diff, top: row("file card"), lineMarks: new Map([["new:11", "may return null"]]) });
+    expect(order(html)[0]).toBe("file card");
+    expect(html).toMatch(/<div class="line add guide-risk-line" data-id="3"[^>]*><span class="sr-only">[^<]*<\/span><span class="guide-line-mark" title="may return null" aria-label="Risk: may return null"/);
+    expect((html.match(/guide-line-mark/g) ?? []).length).toBe(1);
+  });
+});

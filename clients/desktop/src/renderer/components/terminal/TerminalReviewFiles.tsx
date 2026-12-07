@@ -20,6 +20,7 @@ import { badgeStatus } from "../../sinceAccepted";
 import { useStore } from "../../store";
 import { PathText, StateIndicator, statusColor } from "../ChangedFiles";
 import { OrderMenu } from "../OrderMenu";
+import { GuideListMark, GuideOverview } from "../guide/GuideViews"; // MARK: guide — §79.7
 
 const FOLDED_KEY = "rg.terminalReviewFilesFolded";
 
@@ -102,6 +103,7 @@ export function TerminalReviewFiles() {
         {files.length > 1 && <OrderMenu testId="Review drawer order" /> /* ‹ / › follow it, folded or not */}
         {pending > 0 || requested > 0 ? <StepButtons /> : <CommitButton />}
       </div>
+      {!folded && <GuideOverview /* MARK: guide — §79.7 above the drawer's list */ />}
       {!folded && (
         <ul className="drawer-files-list" ref={listRef} data-testid="Review drawer file list">
           {order.map((f) => {
@@ -120,6 +122,7 @@ export function TerminalReviewFiles() {
                 >
                   <span className="mark"><StateIndicator state={f.state} /></span>
                   <span className={`status mono bold ${statusColor(status)}`} title={statusWord(status)}>{status}</span>
+                  <GuideListMark path={f.path} /* MARK: guide — §79.7 */ />
                   <span className="path">
                     <PathText path={f.path} /* §81.4: a long one gives way in the middle, the name's end stays */ />
                   </span>

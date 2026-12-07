@@ -1,7 +1,8 @@
 /**
  * §77: two one-click side questions on a diff — "문법 설명" on a line, a selection or a hunk, and "변경 요약" on a file. Plain
  * side questions (§21: read-only, a fork of the chat, the main conversation untouched); only the question is built here.
- * The same text and rules as Core `SideQuestionText.syntaxQuestion` / `summaryQuestion` (Mac).
+ * The same text and rules as Core `SideQuestionText.syntaxQuestion` / `summaryQuestion` (Mac). §80.1: the ask composer's
+ * chips ("뭐 하는 코드야?" …) and the place they name, as Core `SideQuestionText` will build them (the same vectors).
  */
 import { t } from "./i18n";
 
@@ -49,25 +50,66 @@ export function clippedCode(code: string | null | undefined): string | null {
   return cut ? `${text}\n…` : text;
 }
 
+/** The code as the questions send it: a blank line, then fenced (``` or ~~~ when it holds ```), tagged by extension; "" without code. */
+function fencedCode(path: string, code: string | null | undefined): string {
+  const body = clippedCode(code);
+  if (body === null) return "";
+  const fence = body.includes("```") ? "~~~" : "```";
+  const ext = extOf(path).toLowerCase();
+  const tag = /^[a-z0-9]+$/.test(ext) ? ext : "";
+  return `\n\n${fence}${tag}\n${body}\n${fence}`;
+}
+
 /** "문법 설명: sync.py:42" + what to explain + the code (`code` null: the anchor's hunk is the context). */
 export function syntaxQuestion(path: string, line: number | null, code: string | null): string {
   const place = line === null ? fileName(path) : `${fileName(path)}:${line}`;
   const language = languageName(path) ?? (extOf(path) || fileName(path));
-  let out =
+  return (
     t("Explain the syntax: {0}", place) +
     "\n" +
     t(
       "Explain the {0} syntax used here to someone who does not use the language often:\n- name each construct (syntax, keywords, operators, built-in functions or libraries) one by one\n- explain how it actually works (order of execution, how the value is built, when it is evaluated)\n- add a very short example, or what it resembles in other common languages, where it helps\nLeave out review opinions on whether the change is right — only the syntax and how it works.",
       language,
-    );
-  const body = clippedCode(code);
-  if (body !== null) {
-    const fence = body.includes("```") ? "~~~" : "```";
-    const ext = extOf(path).toLowerCase();
-    const tag = /^[a-z0-9]+$/.test(ext) ? ext : "";
-    out += `\n\n${fence}${tag}\n${body}\n${fence}`;
-  }
-  return out;
+    ) +
+    fencedCode(path, code)
+  );
+}
+
+// ---------------------------------------------------------------- §80 ask at the code
+
+/** §80.1: the composer's one-click questions, in its order. */
+export const ASK_CHIPS = ["does", "why", "risky", "syntax"] as const;
+export type AskChip = (typeof ASK_CHIPS)[number];
+
+/** "뭐 하는 코드야?", "왜 이렇게 바꿨어?", "위험한 데 있어?", "문법 설명해 줘". */
+export function chipLabel(chip: AskChip): string {
+  return chip === "does" ? t("What does this do?") : chip === "why" ? t("Why this change?") : chip === "risky" ? t("Anything risky?") : t("Explain the syntax");
+}
+
+/** §80.1: the place a question names — `OrderService.java:42`, `OrderService.java:40–52` (a selection), `OrderService.java` (a hunk). */
+export function askPlace(path: string, line?: number | null, last?: number | null): string {
+  const name = fileName(path);
+  if (line == null) return name;
+  return last != null && last > line ? `${name}:${line}–${last}` : `${name}:${line}`;
+}
+
+/** Where a chip asks: the first line (none: a hunk), the last line of a selection, its code, the one line's code (§77). */
+export type AskAt = { line?: number | null; last?: number | null; code?: string | null; lineText?: string | null };
+
+/**
+ * §80.1: a chip's question — its first line naming the place, a blank line, its body, then a selection's code fenced as
+ * §77. "문법 설명해 줘" is §77's syntax question unchanged (a line's code is the line; a selection's, the selection).
+ */
+export function chipQuestion(chip: AskChip, path: string, at: AskAt): string {
+  if (chip === "syntax") return syntaxQuestion(path, at.line ?? null, at.code ?? at.lineText ?? null);
+  const place = askPlace(path, at.line, at.last);
+  const [head, body] =
+    chip === "does"
+      ? [t("What does this do? {0}", place), t("Explain in a few short lines what this code does and what it is for in this change. No headings.")]
+      : chip === "why"
+        ? [t("Why this change? {0}", place), t("Why was it changed this way? Answer from this conversation when it says so; otherwise say that it is a guess. A few short lines.")]
+        : [t("Anything risky? {0}", place), t("Could anything here break — a bug, lost data, security, behaviour callers rely on? Name the line for each. If nothing stands out, say so. A few short lines.")];
+  return `${head}\n\n${body}${fencedCode(path, at.code)}`;
 }
 
 /** "변경 요약: OrderService.java" + what the summary holds. */

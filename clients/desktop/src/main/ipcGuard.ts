@@ -117,6 +117,9 @@ const CLIENT_COMMANDS: ReadonlySet<EngineCommandType> = new Set<EngineCommandTyp
   "prereview_start",
   "prereview_cancel",
   "prereview_dismiss",
+  // MARK: guide — §79: write the guide (a read-only fork, as the pre-review) and stop it
+  "guide_start",
+  "guide_cancel",
   "shutdown",
   "refresh",
   "session_list",

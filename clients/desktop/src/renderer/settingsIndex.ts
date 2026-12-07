@@ -99,6 +99,11 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   e("systemPromptAppend", "session", "System prompt append", "System prompt append", "Added to Claude's system prompt in every session. Placeholders {maxFiles} and {maxLines} are substituted.", "nextSession"),
   // Review
   e("reviewFirst", "review", "Review first", "Claude waits for your review before its next work", "Until you accept or reject Claude's changes, it may fix the files under review — when you ask in the chat or send Request changes — but its edits to other files wait; Bash commands run. In chats and in terminal chats; a blocked edit's row can allow the rest of that turn. Block prompts too: every change and a new message wait until the review is done (Accept & Send accepts first). Turn off: a message during a review may change any file, as before."),
+  // MARK: guide — §79.7
+  e("guideAuto", "review", "Guide", "Write a guide after each turn", "After each turn a read-only side question reads the change and writes, for each file, what it does and how careful to be — and for each hunk its risks and, in a language you do not know, the syntax. It costs as a side question does. Off: \"Write the guide\" in the Changes list's ⋯ writes one when you ask."),
+  e("guideKnownLanguages", "review", "Guide", "Languages I know", "A file in a language you know gets its summary, level and risks only — or no guide at all. A change applies at once to the guides already written."),
+  e("guideKnownDetail", "review", "Guide", "For languages I know:", "A file in a language you know gets its summary, level and risks only — or no guide at all. A change applies at once to the guides already written."),
+  e("guideShowInDiff", "review", "Guide", "Show the guide in the diff", "Off: the rows over the code and the risk marks beside the lines go; the file header's line, the list marks and the overview stay."),
   e("checkpointIgnorePatterns", "review", "Checkpoint ignore patterns", "Checkpoint ignore patterns"),
   e("testCommandPatterns", "review", "Test command patterns", "Test command patterns"),
   e("navCtrlClick", "review", "Code navigation", "Ctrl+click a name", "Peek shows the definition under the line, without leaving the diff (Alt+F12 does it too); Go to opens it. F12 always goes to it."), // §65.8
