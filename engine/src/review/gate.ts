@@ -28,6 +28,8 @@ import { recheckWhitespaceOnly } from "./detail.js"; // MARK: wave3 check-engine
 import type { PreReviewRun } from "../protocol.js";
 import type { HistoryCommit } from "../protocol.js"; // MARK: wave4 w4-history (§38.3)
 import { restoreRuns } from "./prereview.js";
+import { emptyGuideStore, freshGuide, persistedGuide, pruneGuide, restoreGuide, type GuideStore } from "./guide.js"; // MARK: guide (§79)
+import type { GuideFile } from "../protocol.js";
 // MARK: wave4c w4c-trust (§41.2)
 import type { AutoAcceptedFile, RejectUndoBlock, RejectUndoState } from "../protocol.js";
 import type { RoundFile } from "./history.js";
@@ -206,6 +208,14 @@ export class ReviewGate {
    */
   prereviews: PreReviewRun[] = [];
 
+  // MARK: guide
+  /**
+   * §79: the guide of the review in progress (`review/guide.ts` writes it): the fresh files with their blocks — one goes
+   * when its blob changes or it leaves the list (`followB`) —, the overview, the order and the latest run; stored with the
+   * review, restored with it, gone when the round ends (as `prereviews`).
+   */
+  guide: GuideStore = emptyGuideStore();
+
   // MARK: wave2 engine-why
   /**
    * §34.7 / §34.8: runs on every rebuilt list (collection, refresh, restore) right after the mods annotation, before it
@@ -330,6 +340,7 @@ export class ReviewGate {
     this.turnInfo = null;
     this.resetRanges();
     this.prereviews = []; // MARK: wave3 engine-flow (§36.13)
+    this.guide = emptyGuideStore(); // MARK: guide (§79)
     // MARK: wave4c w4c-trust (§41.2)
     this.lastReject = null;
     this.rejectedBefore.clear();
@@ -377,6 +388,7 @@ export class ReviewGate {
       baseMerge: this.baseMerge,
       ranges: this.persistedRanges(),
       prereviews: structuredClone(this.prereviews), // MARK: wave3 engine-flow (§36.13)
+      ...persistedGuide(this.guide, this.changedFiles), // MARK: guide (§79.2)
       ...(this.ownCommits.length > 0 ? { ownCommits: [...this.ownCommits] } : {}), // MARK: r1-git (§46)
     };
   }
@@ -388,6 +400,7 @@ export class ReviewGate {
    */
   completeRound(finished = false): void {
     this.prereviews = []; // MARK: wave3 engine-flow — §36.13: a round's pre-reviews end with it
+    this.guide = emptyGuideStore(); // MARK: guide — §79.1: and its guide
     const round = this.round;
     this.round = null;
     if (!round) return;
@@ -551,6 +564,7 @@ export class ReviewGate {
     if (!this.round) this.round = newRound(null, start, end, saved.lastUserText);
     syncRound(this.round, this.changedFiles, end, null);
     this.prereviews = restoreRuns(saved.prereviews); // MARK: wave3 engine-flow (§36.13)
+    this.guide = restoreGuide(saved.guide); // MARK: guide — §79.2: a file whose blob no longer matches goes in followB
     await this.restoreRanges(cp, saved, end);
     await this.pinRefs();
     this.onChange();
@@ -1846,6 +1860,11 @@ export class ReviewGate {
     return { ...truncateDiff(diff), endTree: end, baseTree: start };
   }
 
+  /** MARK: guide — §79: `file_diff.guide` — the file's guide (a copy) while it describes the file's B content. */
+  freshGuide(path: string): GuideFile | undefined {
+    return freshGuide(this.guide, this.changedFiles, path);
+  }
+
   /**
    * New content of `path` — the worktree, falling back to B; §34.2: the held B's content while a turn runs (`stale`) — with
    * the changed line numbers of the range `since` (§34.1; A → B by default). `endTree`: the B it belongs to.
@@ -2280,6 +2299,7 @@ export class ReviewGate {
         if (asked && asked.get(f.path) !== blob) f.changedSinceRequest = true;
         else delete f.changedSinceRequest;
       }
+      pruneGuide(this.guide, files); // MARK: guide — §79.1: a changed blob, or a file no longer listed, drops its guide
       if (from === null || from === to) return;
       const noted = [...new Set(this.reviewNotes.filter((n) => n.side === "new" && n.line !== null && n.anchor !== "gone" && listed.has(n.path)).map((n) => n.path))];
       if (noted.length === 0) return;

@@ -20,7 +20,7 @@ import type { SessionLog } from "../session/events.js";
 import { AsyncQueue } from "../session/queue.js";
 import { PREVIEW_CHARS } from "../session/toolOutput.js";
 import { isReadMcpTool, isWriteMcpTool, matchesToolPattern, type McpToolHints, type UserRules } from "../session/permissionRules.js";
-import { SIDE_WEB_MODES, type SideWebMode } from "../protocol.js";
+import { SIDE_WEB_MODES, type EffortLevel, type SideWebMode } from "../protocol.js";
 
 /**
  * One question of a side thread (docs/PROTOCOL.md §21): a separate, short-lived Claude CLI process that
@@ -195,6 +195,8 @@ export type SideQueryOptions = {
   mcp?: { servers: Record<string, McpServerConfig>; denied: readonly string[]; hints?: McpToolHints; allowed?: SideMcpAllowed };
   /** §75.2: only these tools may run (name prefixes; `onlyToolsDenyReason`) — replaces the side policy. */
   onlyTools?: string[];
+  /** §79.2: the reasoning effort of the query (the SDK's `effort`, as the main session passes it); absent: the model's own. */
+  effort?: EffortLevel;
 };
 
 export type SideQueryResult = {
@@ -277,6 +279,7 @@ export class SideQuery {
       ...(fork ? { resume: o.forkFrom, forkSession: true, ...(o.forkAt ? { resumeSessionAt: o.forkAt } : {}) } : {}),
       ...(o.resume === undefined && o.sessionId ? { sessionId: o.sessionId } : {}),
       ...(o.model ? { model: o.model } : {}),
+      ...(o.effort ? { effort: o.effort } : {}), // §79.2: a guide fork runs at low effort
       env: exe.env ? { ...env, ...exe.env } : env,
       spawnClaudeCodeProcess: (so) => this.spawn(so),
     };

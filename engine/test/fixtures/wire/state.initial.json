@@ -137,6 +137,14 @@
     "lastTurnChanges": null,
     "lastRequest": null,
     "prereviews": [],
+    "guide": {
+      "run": null,
+      "queued": [],
+      "missing": [],
+      "overview": [],
+      "order": [],
+      "files": []
+    },
     "reviewFirst": null,
     "untoldDecisions": null
   },

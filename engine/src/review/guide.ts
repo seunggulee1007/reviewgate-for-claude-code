@@ -1,0 +1,1119 @@
+import { randomBytes } from "node:crypto";
+import { isAbsolute } from "node:path";
+import type { DiffHunk, FileDiff } from "../diff/parse.js";
+import { CommandRefused } from "../errors.js";
+import type { ChangedFile } from "../git/checkpoint.js";
+import { toRepoRelative } from "../platform/paths.js";
+import {
+  GUIDE_LANGUAGES,
+  GUIDE_LEVELS,
+  type GuideBlock,
+  type GuideEvent,
+  type GuideFile,
+  type GuideFileHead,
+  type GuideKnownDetail,
+  type GuideLanguageId,
+  type GuideLevel,
+  type GuideRisk,
+  type GuideRun,
+  type GuideRunStatus,
+  type GuideState,
+  type GuideSyntax,
+  type GuideTrigger,
+  type UiLanguage,
+} from "../protocol.js";
+import type { SessionLog } from "../session/events.js";
+import type { SideQueryResult } from "../side/sideQuery.js";
+import type { DetachedHandle, DetachedRun } from "../side/threads.js";
+import { fileRiskFields } from "./fileRisk.js";
+import type { ReviewGate } from "./gate.js";
+
+/**
+ * §79 the guide (코드 해설): after a collection a read-only fork of the main chat reads the round's change and writes, per
+ * file, what the change does and how carefully to read it, and per hunk (or group of hunks) one line on what it does, its
+ * concrete risks and — in a language the user does not know — the idioms a reader of their languages would trip on. This
+ * module holds the prompt (a numbered patch), the reader of the fork's JSON lines and their checks.
+ */
+
+/** §79.1: a run's prompt holds at most this many numbered patch lines; the files that do not fit go to a following run. */
+export const GUIDE_PATCH_LINES = 3000;
+/** §79.2: the fork answers from the patch and the conversation — a few turns to read a file when it must. */
+export const GUIDE_MAX_TURNS = 12;
+/** §79.2: speed over depth. */
+export const GUIDE_EFFORT = "low" as const;
+/** §79.5: a longer line of the answer is skipped (bytes). */
+export const GUIDE_LINE_MAX = 64 * 1024;
+/** §79.5: blocks per file. */
+export const GUIDE_MAX_BLOCKS = 40;
+/** §79.5: risks / syntax notes per block. */
+export const GUIDE_MAX_NOTES = 3;
+/** §79.5: overview lines. */
+export const GUIDE_OVERVIEW_LINES = 3;
+/** §79.5: text limits in characters ("…" ends a cut text). */
+export const GUIDE_TEXT = { summary: 200, does: 120, risk: 200, term: 40, syntax: 240, overview: 160 } as const;
+/** §79.3: a patch line's text longer than this is cut in the prompt (a minified line must not fill it). */
+export const GUIDE_PROMPT_LINE_CHARS = 400;
+
+/** §79.2 `GuideRun.error` (English; the clients show their own words). */
+export const GUIDE_INTERRUPTED = "interrupted";
+export const GUIDE_CLOSED = "interrupted (ReviewGate was closed)";
+export const GUIDE_SUPERSEDED = "superseded";
+export const GUIDE_NO_GUIDE = "no_guide";
+export const GUIDE_SIDE_LIMIT = "side_limit";
+
+/** §79.2: the fork's system-prompt append (replaces the side question's). */
+export const GUIDE_SYSTEM =
+  "You are writing a reading guide of the coding session's latest change for the user, in a separate read-only session. " +
+  "Do not modify files, run mutating commands or start agents — those calls are refused. Answer with JSON lines only.";
+
+// ---------------------------------------------------------------- §79.6 languages, settings
+
+const EXT_LANGUAGE = new Map<string, GuideLanguageId>(GUIDE_LANGUAGES.flatMap((l) => l.exts.map((e) => [e, l.id] as const)));
+const LANGUAGE_IDS = new Set<string>(GUIDE_LANGUAGES.map((l) => l.id));
+
+/** §79.6: the language of `path` by its extension (case-insensitive); undefined when the table has none. */
+export function guideLanguageOf(path: string): GuideLanguageId | undefined {
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  const dot = name.lastIndexOf(".");
+  if (dot <= 0 || dot === name.length - 1) return undefined;
+  return EXT_LANGUAGE.get(name.slice(dot + 1).toLowerCase());
+}
+
+export function guideLanguageName(id: GuideLanguageId): string {
+  return GUIDE_LANGUAGES.find((l) => l.id === id)?.name ?? id;
+}
+
+/** The four settings of §79 as a run reads them (live: each run reads them anew). */
+export type GuideSettings = { auto: boolean; known: GuideLanguageId[]; detail: GuideKnownDetail; ui: UiLanguage };
+
+/** `settings.guide*` / `uiLanguage` with their defaults: auto on, no known language, `risks`, `en`; unknown values ignored. */
+export function guideSettings(s: { guideAuto?: unknown; guideKnownLanguages?: unknown; guideKnownDetail?: unknown; uiLanguage?: unknown }): GuideSettings {
+  const known = Array.isArray(s.guideKnownLanguages) ? [...new Set(s.guideKnownLanguages.filter((x): x is GuideLanguageId => typeof x === "string" && LANGUAGE_IDS.has(x)))] : [];
+  return {
+    auto: s.guideAuto !== false,
+    known,
+    detail: s.guideKnownDetail === "off" ? "off" : "risks",
+    ui: typeof s.uiLanguage === "string" && /^ko/i.test(s.uiLanguage.trim()) ? "ko" : "en",
+  };
+}
+
+// ---------------------------------------------------------------- §79.1 which files
+
+/**
+ * §79.1: a review file the guide is written for — pending or changes requested, a text file with content on both sides
+ * as captured (not binary, deleted, generated, whitespace only, mechanical, a rename without a content change, a stub),
+ * a B blob to be fresh against, and not in a known language while `detail` is `off`.
+ */
+export function guideEligible(f: ChangedFile, s: Pick<GuideSettings, "known" | "detail">): boolean {
+  if (f.state !== "pending" && f.state !== "changesRequested") return false;
+  if (f.isBinary || f.status === "D" || f.generated !== undefined || f.whitespaceOnly === true || f.mechanical !== undefined || f.uncaptured === true) return false;
+  if (f.status === "R" && f.similarity === 100) return false;
+  if (typeof f.blob !== "string" || f.blob === "") return false;
+  const lang = guideLanguageOf(f.path);
+  return !(lang !== undefined && s.detail === "off" && s.known.includes(lang));
+}
+
+/** §79.1: a guide is fresh while it describes the file's current B content (its blob) — never sent otherwise. */
+export function guideIsFresh(g: Pick<GuideFileHead, "blob">, f: Pick<ChangedFile, "blob"> | undefined): boolean {
+  return f !== undefined && typeof f.blob === "string" && f.blob === g.blob;
+}
+
+/** §79.1: importance order — `riskScore` (§40.2) high first, then the list order. */
+export function guideImportance<T extends ChangedFile>(files: readonly T[]): T[] {
+  return files
+    .map((f, i) => ({ f, i, score: fileRiskFields(f).riskScore }))
+    .sort((a, b) => b.score - a.score || a.i - b.i)
+    .map((x) => x.f);
+}
+
+// ---------------------------------------------------------------- §79.3 the numbered patch
+
+export type GuideSpan = { start: number; end: number };
+
+const CALLABLE = new Set(["function", "method", "constructor"]);
+
+/** §79.3: a hunk's line — `@@ -a,b +c,d @@`, then the §81.1 label (else git's function context) and the §81.2 class. */
+export function guideHunkTitle(h: DiffHunk): string {
+  const close = h.header.indexOf(" @@", 3);
+  const range = close >= 0 ? h.header.slice(0, close + 3) : h.header;
+  const context = close >= 0 ? h.header.slice(close + 3).trim() : "";
+  const l = h.label;
+  const label = l
+    ? `${l.container ? `${l.container} › ` : ""}${l.name}${CALLABLE.has(l.kind) ? "()" : ""}${l.change === "added" ? " (new)" : l.change === "removed" ? " (removed)" : ""}${l.more ? ` (+${l.more} more)` : ""}`
+    : context;
+  const mechanical = h.mechanical === "import" ? "[imports only]" : h.mechanical === "whitespace" ? "[whitespace only]" : "";
+  return [range, label, mechanical].filter((s) => s !== "").join(" ");
+}
+
+/** §79.3: the hunks as numbered lines — a context (` `) or added (`+`) line with its new-side number, a deleted (`-`) one with its old-side number. */
+export function guideNumberedLines(diff: FileDiff): string[] {
+  const out: string[] = [];
+  const text = (t: string) => {
+    const s = t.replace(/\r$/, "");
+    return s.length > GUIDE_PROMPT_LINE_CHARS ? `${s.slice(0, GUIDE_PROMPT_LINE_CHARS)} …` : s;
+  };
+  for (const h of diff.hunks) {
+    out.push(guideHunkTitle(h));
+    for (const l of h.lines) {
+      if (l.kind === "context") out.push(` ${l.newNo}| ${text(l.text)}`);
+      else if (l.kind === "add") out.push(`+${l.newNo}| ${text(l.text)}`);
+      else if (l.kind === "del") out.push(`-${l.oldNo}| ${text(l.text)}`);
+    }
+  }
+  return out;
+}
+
+/** §79.5: each hunk's new-side span (`@@ -a,b +c,d @@` → `c … c+d−1`; none for `+c,0`), in order. */
+export function guideHunkSpans(diff: FileDiff): GuideSpan[] {
+  const out: GuideSpan[] = [];
+  for (const h of diff.hunks) {
+    const m = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(h.header);
+    if (!m) continue;
+    const c = Number(m[1]);
+    const d = m[2] === undefined ? 1 : Number(m[2]);
+    if (d > 0) out.push({ start: c, end: c + d - 1 });
+  }
+  return out;
+}
+
+export type GuidePlanned<T> = { file: T; lines: string[]; spans: GuideSpan[]; truncated: boolean };
+
+/**
+ * §79.1: the files of one run — `files` in the order given (importance order), each read (`read`: its numbered lines and
+ * hunk spans; null — skipped) as long as they fit in `cap` lines; a first file alone over the cap is cut there
+ * (`truncated`); the rest wait (`rest`, in order, not read).
+ */
+export async function guidePlan<T>(
+  files: readonly T[],
+  read: (file: T) => Promise<{ lines: string[]; spans: GuideSpan[] } | null>,
+  cap = GUIDE_PATCH_LINES,
+): Promise<{ take: GuidePlanned<T>[]; rest: T[] }> {
+  const take: GuidePlanned<T>[] = [];
+  let used = 0;
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i]!;
+    const r = await read(file);
+    if (r === null) continue;
+    if (used + r.lines.length <= cap) {
+      take.push({ file, lines: r.lines, spans: r.spans, truncated: false });
+      used += r.lines.length;
+      continue;
+    }
+    if (take.length === 0) {
+      take.push({ file, lines: r.lines.slice(0, cap), spans: r.spans, truncated: true });
+      return { take, rest: files.slice(i + 1) };
+    }
+    return { take, rest: files.slice(i) };
+  }
+  return { take, rest: [] };
+}
+
+// ---------------------------------------------------------------- §79.3 the prompt
+
+const STATUS_WORD: Record<string, string> = { A: "added", M: "modified", D: "deleted", R: "renamed", X: "changed" };
+
+/** `modified, Java, +12 −3, badges: sql` — what the file list and a patch section say of a file. */
+function fileFacts(f: ChangedFile, opts: { review: boolean }): string {
+  const lang = guideLanguageOf(f.path);
+  const status = f.status === "R" && f.oldPath && f.oldPath !== f.path ? `renamed from ${f.oldPath}` : STATUS_WORD[f.status] ?? f.status;
+  const badges = fileRiskFields(f).risks;
+  const facts = [status, ...(lang ? [guideLanguageName(lang)] : []), f.isBinary ? "binary" : `+${f.added} −${f.deleted}`];
+  if (badges.length > 0) facts.push(`badges: ${badges.join(", ")}`);
+  if (opts.review) {
+    if (f.generated) facts.push("generated");
+    else if (f.whitespaceOnly) facts.push("whitespace only");
+    else if (f.mechanical === "import") facts.push("imports only");
+    else if (f.mechanical === "whitespace") facts.push("whitespace only");
+    if (f.state === "accepted") facts.push("accepted");
+  }
+  return facts.join(", ");
+}
+
+/** A known-language analogy for the prompt, in the guide's language. */
+function analogy(ui: UiLanguage, name: string): string {
+  return ui === "ko" ? `"${name}에서는 …와 비슷해요"` : `"like … in ${name}"`;
+}
+
+/** §79.3: the fork's prompt (the engine's own English words; tests pin its parts). */
+export function guidePrompt(input: {
+  settings: Pick<GuideSettings, "known" | "ui">;
+  /** Every review file, in list order (for `order`). */
+  files: readonly ChangedFile[];
+  /** The fresh guides of the round by path (their summary goes with the file list). */
+  guides: ReadonlyMap<string, Pick<GuideFileHead, "summary">>;
+  /** The run's files in prompt order, each with its numbered lines. */
+  run: readonly GuidePlanned<ChangedFile>[];
+}): string {
+  const { settings, files, guides, run } = input;
+  const parts: string[] = [];
+  parts.push(
+    [
+      "[ReviewGate reading guide — read-only]",
+      "You are a fork of this conversation, in a separate read-only session. The user reviews the change Claude made in this " +
+        "review round file by file, in ReviewGate. Write them a reading guide of it: for each file, one or two sentences on " +
+        "what its change does and how carefully to read it; for each hunk (or logical group of hunks), one line on what it " +
+        "does, its concrete risks and — in a language the user does not know well — the idioms a reader of their languages " +
+        "would trip on.",
+      "- Explain each change in terms of what the user asked and why Claude made it, when this conversation says so. Use this " +
+        "turn's reasons only: an explanation from an earlier turn is the reason for a different change.",
+      "- risks: concrete and tied to a line — a likely bug, data loss, a security hole, a breaking change. Never generic advice " +
+        '("add tests" is not a risk). Write none when there is none.',
+      '- syntax: explains an idiom — what it does and how it works. Never review advice ("write it this way" belongs nowhere); ' +
+        "a concern goes in risks.",
+      "- level: routine — nothing notable; check — read carefully; risk — likely a bug, data loss, a security hole or a " +
+        "breaking change.",
+      "- Answer from the patches and this conversation; read a file only when a block cannot be understood otherwise. Change nothing.",
+    ].join("\n"),
+  );
+  parts.push(
+    settings.ui === "ko"
+      ? "Language: write every text in Korean, in the polite 해요체 — short, plain text (no markdown), identifiers (names in the code, files, commands) as written."
+      : "Language: write every text in plain English — short, plain text (no markdown), identifiers (names in the code, files, commands) as written.",
+  );
+  const known = settings.known.map(guideLanguageName);
+  parts.push(
+    known.length > 0
+      ? `Known languages: the user reads ${known.length === 1 ? known[0] : `${known.slice(0, -1).join(", ")} and ${known[known.length - 1]}`} fluently. ` +
+          `For a file in ${known.length === 1 ? "it" : "one of them"} write only summary, level and risks — no does, no syntax. ` +
+          `A syntax note for any other file may explain by analogy to ${known.length === 1 ? "it" : "them"} (for example ${analogy(settings.ui, known[0]!)}).`
+      : "Known languages: the user has not named languages they read fluently — write does, and syntax where an idiom needs it, for every file.",
+  );
+  parts.push(
+    [
+      "Files in this review round (every one, for the order):",
+      ...files.map((f) => {
+        const g = guides.get(f.path);
+        return `- ${f.path} (${fileFacts(f, { review: true })})${g ? ` — guide: ${g.summary}` : ""}`;
+      }),
+    ].join("\n"),
+  );
+  parts.push(
+    "Patches to write the guide for (a context or added line carries its new-side line number, a deleted line its old-side " +
+      "number; blocks anchor to new-side numbers only — a block that only deletes anchors to the new-side line just above " +
+      "the deletion):\n\n" +
+      run
+        .map((p) =>
+          [`### ${p.file.path} (${fileFacts(p.file, { review: false })})`, ...(p.lines.length > 0 ? p.lines : ["(no line changed)"]), ...(p.truncated ? ["(cut here: the rest of this file's patch is not shown)"] : [])].join("\n"),
+        )
+        .join("\n\n"),
+  );
+  parts.push(
+    [
+      "Output: nothing but JSON lines — one JSON object per line; no prose, no markdown, no code fences. First the overview " +
+        "line, then the order line, then one file line per file of the patches above, in their order, each written as soon " +
+        "as it is ready:",
+      '{"type":"overview","lines":["…","…"]}',
+      '{"type":"order","paths":["…"]}',
+      '{"type":"file","path":"…","level":"check","summary":"…","blocks":[{"start":38,"end":46,"level":"risk","does":"…","risks":[{"line":44,"text":"…"}],"syntax":[{"term":"…","text":"…"}]}]}',
+      "- overview: 2–3 short lines about this turn's change as a whole.",
+      "- order: every file of the review round listed above, in the suggested reading order — the entry point / " +
+        "request-facing code first, then the core logic, the wiring, tests, configuration and docs; mechanical-only files " +
+        "last; security-sensitive, schema / migration and settings changes early.",
+      "- file: path as listed; level; summary — 1–2 short sentences on what this file's change does, in terms of the user's " +
+        "request when it can; blocks — one per hunk or logical group of hunks, start and end new-side line numbers inside " +
+        "the hunks, not overlapping; does — ONE line on what the block does or changes; risks — 0–3 {line, text}, line a " +
+        "new-side line inside the block (left out for the block as a whole); syntax — 0–3 {term, text}, only in a language " +
+        "the user does not know.",
+    ].join("\n"),
+  );
+  return parts.join("\n\n");
+}
+
+// ---------------------------------------------------------------- §79.5 reading the answer
+
+type Obj = Record<string, unknown>;
+
+const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** A parsed value as the objects it holds: an object, or the objects of an array. */
+function objectsOf(v: unknown): Obj[] {
+  if (Array.isArray(v)) return v.filter(isObj);
+  return isObj(v) ? [v] : [];
+}
+
+/** The top-level `{…}` / `[…]` values of `text` in order (strings and escapes inside them respected). */
+function topLevelJson(text: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let start = -1;
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (c === "\\") escaped = true;
+      else if (c === '"') inString = false;
+      continue;
+    }
+    if (c === '"') {
+      if (depth > 0) inString = true;
+    } else if (c === "{" || c === "[") {
+      if (depth === 0) start = i;
+      depth += 1;
+    } else if ((c === "}" || c === "]") && depth > 0) {
+      depth -= 1;
+      if (depth === 0) out.push(text.slice(start, i + 1));
+    }
+  }
+  return out;
+}
+
+/** §79.5: the whole answer read once more — fences removed, a JSON array, an object, or objects one after another. */
+export function guideWholeAnswer(text: string): Obj[] {
+  const body = text
+    .split(/\r?\n/)
+    .filter((l) => !/^\s*(```|~~~)/.test(l))
+    .join("\n")
+    .trim();
+  if (!body) return [];
+  try {
+    return objectsOf(JSON.parse(body));
+  } catch {
+    // objects one after another (pretty-printed)
+  }
+  const out: Obj[] = [];
+  for (const chunk of topLevelJson(body)) {
+    try {
+      out.push(...objectsOf(JSON.parse(chunk)));
+    } catch {
+      // not JSON
+    }
+  }
+  return out;
+}
+
+/** The answer kept for the last reading (`guideWholeAnswer`); a longer one is not read again. */
+const ANSWER_MAX = 4 * 1024 * 1024;
+
+/**
+ * §79.5 lenient reading: the answer as it streams — each completed line, trimmed: one that does not start with `{` or `[`
+ * is skipped (prose, fences), `[` is an array of objects, a line over `GUIDE_LINE_MAX` bytes is skipped; `take` checks
+ * each object and says whether it was valid. `end()` reads the last line, then — when no line was valid — the whole
+ * answer once more.
+ */
+export class GuideReader {
+  private buffer = "";
+  private answer = "";
+  /** The current line grew past the limit: skipped up to its end. */
+  private skipping = false;
+  /** Objects `take` accepted. */
+  valid = 0;
+
+  constructor(private readonly take: (o: Obj) => boolean) {}
+
+  push(text: string): void {
+    if (this.answer.length < ANSWER_MAX) this.answer += text;
+    this.buffer += text;
+    for (let i = this.buffer.indexOf("\n"); i >= 0; i = this.buffer.indexOf("\n")) {
+      const line = this.buffer.slice(0, i);
+      this.buffer = this.buffer.slice(i + 1);
+      if (this.skipping) this.skipping = false;
+      else this.line(line);
+    }
+    if (Buffer.byteLength(this.buffer, "utf8") > GUIDE_LINE_MAX) {
+      this.buffer = "";
+      this.skipping = true;
+    }
+  }
+
+  /** The answer ended (`fallback`: the result's text when nothing streamed). */
+  end(fallback = ""): void {
+    const rest = this.buffer;
+    this.buffer = "";
+    if (!this.skipping && rest.trim()) this.line(rest);
+    this.skipping = false;
+    if (this.valid > 0) return;
+    const whole = this.answer.trim() ? this.answer : fallback;
+    if (whole.length <= ANSWER_MAX) for (const o of guideWholeAnswer(whole)) this.accept(o);
+  }
+
+  private line(raw: string): void {
+    const line = raw.trim();
+    if (!line.startsWith("{") && !line.startsWith("[")) return;
+    if (Buffer.byteLength(line, "utf8") > GUIDE_LINE_MAX) return;
+    let v: unknown;
+    try {
+      v = JSON.parse(line);
+    } catch {
+      return;
+    }
+    for (const o of objectsOf(v)) this.accept(o);
+  }
+
+  private accept(o: Obj): void {
+    if (this.take(o)) this.valid += 1;
+  }
+}
+
+// ---------------------------------------------------------------- §79.5 checking
+
+/** §79.5: trimmed, every run of whitespace one space, cut at `max` characters with "…"; not a string: "". */
+export function guideText(v: unknown, max: number): string {
+  if (typeof v !== "string") return "";
+  const s = v.replace(/\s+/g, " ").trim();
+  const chars = Array.from(s);
+  return chars.length > max ? `${chars.slice(0, max - 1).join("").trimEnd()}…` : s;
+}
+
+/** A positive integer (a digit string too); null otherwise. */
+function positive(v: unknown): number | null {
+  const n = typeof v === "number" ? v : typeof v === "string" && /^\s*\d+\s*$/.test(v) ? Number(v.trim()) : Number.NaN;
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+const LEVEL_RANK: Record<GuideLevel, number> = { routine: 0, check: 1, risk: 2 };
+
+function levelOf(v: unknown): GuideLevel | null {
+  const s = typeof v === "string" ? v.trim().toLowerCase() : "";
+  return (GUIDE_LEVELS as readonly string[]).includes(s) ? (s as GuideLevel) : null;
+}
+
+/** The highest level of `blocks`; `routine` without any. */
+export function guideMaxLevel(blocks: readonly Pick<GuideBlock, "level">[]): GuideLevel {
+  return blocks.reduce<GuideLevel>((top, b) => (LEVEL_RANK[b.level] > LEVEL_RANK[top] ? b.level : top), "routine");
+}
+
+/** §79.5: a path the fork wrote as the review names it — `\` → `/`, a leading `./` dropped, an absolute path inside `root` relative. */
+export function guidePath(raw: string, root: string | null): string {
+  const p = raw.trim();
+  if (root !== null && (isAbsolute(p) || /^[A-Za-z]:[\\/]/.test(p))) return toRepoRelative(p, root) ?? p.replace(/\\/g, "/");
+  return p.replace(/\\/g, "/").replace(/^(\.\/)+/, "");
+}
+
+/** What a run's file line is checked against. */
+export type GuideRunFile = { blob: string; spans: readonly GuideSpan[]; language?: GuideLanguageId; known: boolean };
+
+/** What every line of a run is checked against (§79.5). */
+export type GuideCheck = {
+  guideId: string;
+  /** The run's files by path. */
+  files: ReadonlyMap<string, GuideRunFile>;
+  /** Every review file (an `order` keeps these). */
+  listed: ReadonlySet<string>;
+  /** A path as the review names it (`guidePath`). */
+  rel: (path: string) => string;
+};
+
+export type GuideLine = { kind: "overview"; lines: string[] } | { kind: "order"; paths: string[] } | { kind: "file"; file: GuideFile };
+
+/** §79.5: one object of the answer, checked; null when it is dropped (unknown, malformed, empty, not the run's file). */
+export function guideCheckObject(o: Obj, ctx: GuideCheck): GuideLine | null {
+  const type = typeof o.type === "string" ? o.type.trim().toLowerCase() : o.type === undefined ? inferType(o) : "";
+  if (type === "overview") return checkOverview(o);
+  if (type === "order") return checkOrder(o, ctx);
+  if (type === "file") return checkFile(o, ctx);
+  return null;
+}
+
+function inferType(o: Obj): string {
+  if ("path" in o) return "file";
+  if ("paths" in o) return "order";
+  if ("lines" in o || "text" in o) return "overview";
+  return "";
+}
+
+function checkOverview(o: Obj): GuideLine | null {
+  const raw: unknown[] = Array.isArray(o.lines) ? o.lines : typeof o.lines === "string" ? o.lines.split(/\r?\n/) : typeof o.text === "string" ? o.text.split(/\r?\n/) : [];
+  const lines = raw.map((l) => guideText(l, GUIDE_TEXT.overview)).filter((l) => l !== "").slice(0, GUIDE_OVERVIEW_LINES);
+  return lines.length > 0 ? { kind: "overview", lines } : null;
+}
+
+function checkOrder(o: Obj, ctx: GuideCheck): GuideLine | null {
+  if (!Array.isArray(o.paths)) return null;
+  const paths: string[] = [];
+  for (const p of o.paths) {
+    if (typeof p !== "string" || !p.trim()) continue;
+    const r = ctx.rel(p);
+    if (ctx.listed.has(r) && !paths.includes(r)) paths.push(r);
+  }
+  return paths.length > 0 ? { kind: "order", paths } : null;
+}
+
+/** Up to `GUIDE_MAX_NOTES` of `raw`'s objects that `check` keeps. */
+function notes<T>(raw: unknown, check: (o: Obj) => T | null): T[] {
+  if (!Array.isArray(raw)) return [];
+  const out: T[] = [];
+  for (const v of raw) {
+    if (out.length >= GUIDE_MAX_NOTES) break;
+    const n = isObj(v) ? check(v) : null;
+    if (n !== null) out.push(n);
+  }
+  return out;
+}
+
+/** §79.5 blocks: positive lines inside the file's hunks (cut to them), sorted, never overlapping, ≤ 40, each saying something. */
+function checkBlocks(raw: unknown, spans: readonly GuideSpan[]): GuideBlock[] {
+  if (!Array.isArray(raw)) return [];
+  const found: GuideBlock[] = [];
+  for (const v of raw) {
+    if (!isObj(v)) continue;
+    let start = positive(v.start);
+    if (start === null) continue;
+    let end = v.end === undefined || v.end === null ? start : positive(v.end);
+    if (end === null) continue;
+    if (end < start) [start, end] = [end, start];
+    const lo = start;
+    const hi = end;
+    const over = spans.filter((s) => s.start <= hi && s.end >= lo);
+    if (over.length === 0) continue;
+    start = Math.max(start, over[0]!.start);
+    end = Math.min(end, over[over.length - 1]!.end);
+    const from = start;
+    const to = end;
+    const does = guideText(v.does, GUIDE_TEXT.does);
+    const risks = notes<GuideRisk>(v.risks, (r) => {
+      const text = guideText(r.text, GUIDE_TEXT.risk);
+      if (!text) return null;
+      const line = positive(r.line);
+      return line !== null && line >= from && line <= to ? { line, text } : { text };
+    });
+    const syntax = notes<GuideSyntax>(v.syntax, (s) => {
+      const term = guideText(s.term, GUIDE_TEXT.term);
+      const text = guideText(s.text, GUIDE_TEXT.syntax);
+      return term && text ? { term, text } : null;
+    });
+    if (!does && risks.length === 0 && syntax.length === 0) continue;
+    const level = levelOf(v.level) ?? (risks.length > 0 ? "risk" : "routine");
+    found.push({ start, end, level, ...(does ? { does } : {}), ...(risks.length > 0 ? { risks } : {}), ...(syntax.length > 0 ? { syntax } : {}) });
+  }
+  found.sort((a, b) => a.start - b.start);
+  const out: GuideBlock[] = [];
+  for (const b of found) {
+    if (out.length >= GUIDE_MAX_BLOCKS) break;
+    const prev = out[out.length - 1];
+    if (prev && b.start <= prev.end) continue;
+    out.push(b);
+  }
+  return out;
+}
+
+function checkFile(o: Obj, ctx: GuideCheck): GuideLine | null {
+  const path = typeof o.path === "string" && o.path.trim() ? ctx.rel(o.path) : "";
+  const f = ctx.files.get(path);
+  if (!f) return null;
+  let blocks = checkBlocks(o.blocks, f.spans);
+  const summary = guideText(o.summary, GUIDE_TEXT.summary) || (blocks[0]?.does ?? "");
+  if (!summary) return null;
+  // §79.5 known languages: summary, level and risks only.
+  if (f.known) blocks = blocks.flatMap((b) => (b.risks && b.risks.length > 0 ? [{ start: b.start, end: b.end, level: b.level, risks: b.risks }] : []));
+  const file: GuideFile = {
+    path,
+    blob: f.blob,
+    ...(f.language ? { language: f.language } : {}),
+    ...(f.known ? { known: true as const } : {}),
+    level: levelOf(o.level) ?? guideMaxLevel(blocks),
+    summary,
+    blockCount: blocks.length,
+    riskCount: blocks.reduce((n, b) => n + (b.risks?.length ?? 0), 0),
+    syntaxCount: blocks.reduce((n, b) => n + (b.syntax?.length ?? 0), 0),
+    guideId: ctx.guideId,
+    blocks,
+  };
+  return { kind: "file", file };
+}
+
+/** A file's guide without its blocks (`state.gate.guide.files[]`). */
+export function guideHead(g: GuideFile): GuideFileHead {
+  const { blocks: _blocks, ...head } = g;
+  return { ...head };
+}
+
+// ---------------------------------------------------------------- §79.1 / §79.2 the round's guide (`gate.guide`)
+
+/** What the gate keeps of the round's guide: the fresh files with their blocks (the state sends their heads). */
+export type GuideStore = {
+  run: GuideRun | null;
+  queued: string[];
+  overview: string[];
+  order: string[];
+  /** By path; dropped once the file's blob changes or it leaves the list (`pruneGuide`). */
+  files: Map<string, GuideFile>;
+};
+
+/** §79.2: the review file's `guide` — the fresh files with their blocks, `overview`, `order` and the last run (no queue). */
+export type PersistedGuide = { run: GuideRun | null; overview: string[]; order: string[]; files: GuideFile[] };
+
+export function emptyGuideStore(): GuideStore {
+  return { run: null, queued: [], overview: [], order: [], files: new Map() };
+}
+
+export function cloneGuideRun(r: GuideRun): GuideRun {
+  return { ...r, paths: [...r.paths], ...(r.truncated ? { truncated: [...r.truncated] } : {}) };
+}
+
+/** The fresh guide of `path` (a copy), if any. */
+export function freshGuide(store: GuideStore, files: readonly ChangedFile[], path: string): GuideFile | undefined {
+  const g = store.files.get(path);
+  return g && guideIsFresh(g, files.find((f) => f.path === path)) ? structuredClone(g) : undefined;
+}
+
+/** §79.1: drops the guides whose file left `files` or whose blob is no longer the file's; true when one went. */
+export function pruneGuide(store: GuideStore, files: readonly ChangedFile[]): boolean {
+  const byPath = new Map(files.map((f) => [f.path, f]));
+  let dropped = false;
+  for (const [path, g] of store.files) {
+    if (guideIsFresh(g, byPath.get(path))) continue;
+    store.files.delete(path);
+    dropped = true;
+  }
+  return dropped;
+}
+
+/** §79: `state.gate.guide` — heads only, fresh only, in `changedFiles` order; `order` / `queued` keep listed paths. */
+export function guideStateOf(store: GuideStore, files: readonly ChangedFile[], missing: readonly string[]): GuideState {
+  const listed = new Set(files.map((f) => f.path));
+  return {
+    run: store.run ? cloneGuideRun(store.run) : null,
+    queued: store.queued.filter((p) => listed.has(p)),
+    missing: [...missing],
+    overview: [...store.overview],
+    order: store.order.filter((p) => listed.has(p)),
+    files: files.flatMap((f) => {
+      const g = store.files.get(f.path);
+      return g && guideIsFresh(g, f) ? [guideHead(g)] : [];
+    }),
+  };
+}
+
+/** The review file's `guide` (absent when there is nothing to keep). */
+export function persistedGuide(store: GuideStore, files: readonly ChangedFile[]): { guide?: PersistedGuide } {
+  const kept = files.flatMap((f) => {
+    const g = store.files.get(f.path);
+    return g && guideIsFresh(g, f) ? [structuredClone(g)] : [];
+  });
+  if (store.run === null && kept.length === 0 && store.overview.length === 0 && store.order.length === 0) return {};
+  return { guide: { run: store.run ? cloneGuideRun(store.run) : null, overview: [...store.overview], order: [...store.order], files: kept } };
+}
+
+const RUN_STATUSES: readonly GuideRunStatus[] = ["running", "done", "failed", "cancelled"];
+const isString = (v: unknown): v is string => typeof v === "string";
+const isCount = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
+
+function restoreRun(v: unknown): GuideRun | null {
+  if (!isObj(v)) return null;
+  if (!isString(v.guideId) || !v.guideId || !RUN_STATUSES.includes(v.status as GuideRunStatus) || (v.trigger !== "auto" && v.trigger !== "user")) return null;
+  if (!Array.isArray(v.paths) || !isString(v.endTree) || !isString(v.startedAt)) return null;
+  const run: GuideRun = {
+    guideId: v.guideId,
+    status: v.status as GuideRunStatus,
+    trigger: v.trigger,
+    paths: v.paths.filter(isString),
+    endTree: v.endTree,
+    startedAt: v.startedAt,
+    ...(isString(v.endedAt) ? { endedAt: v.endedAt } : {}),
+    ...(isString(v.error) ? { error: v.error } : {}),
+    ...(typeof v.costUSD === "number" && Number.isFinite(v.costUSD) ? { costUSD: v.costUSD } : {}),
+    ...(Array.isArray(v.truncated) ? { truncated: v.truncated.filter(isString) } : {}),
+  };
+  if (run.status === "running") {
+    run.status = "failed";
+    run.error = GUIDE_CLOSED;
+    run.endedAt ??= new Date().toISOString();
+  }
+  return run;
+}
+
+function restoreBlock(v: unknown): GuideBlock | null {
+  if (!isObj(v) || !isCount(v.start) || !isCount(v.end) || v.end < v.start) return null;
+  const level = levelOf(v.level);
+  if (level === null) return null;
+  const risks = Array.isArray(v.risks)
+    ? v.risks.filter((r): r is GuideRisk => isObj(r) && isString(r.text) && (r.line === undefined || isCount(r.line))).map((r) => ({ ...(r.line !== undefined ? { line: r.line } : {}), text: r.text }))
+    : [];
+  const syntax = Array.isArray(v.syntax) ? v.syntax.filter((x): x is GuideSyntax => isObj(x) && isString(x.term) && isString(x.text)).map((x) => ({ term: x.term, text: x.text })) : [];
+  return { start: v.start, end: v.end, level, ...(isString(v.does) ? { does: v.does } : {}), ...(risks.length > 0 ? { risks } : {}), ...(syntax.length > 0 ? { syntax } : {}) };
+}
+
+function restoreFile(v: unknown): GuideFile | null {
+  if (!isObj(v) || !isString(v.path) || !v.path || !isString(v.blob) || !v.blob || !isString(v.summary) || !isString(v.guideId)) return null;
+  const level = levelOf(v.level);
+  if (level === null || !Array.isArray(v.blocks)) return null;
+  const blocks = v.blocks.map(restoreBlock).filter((b): b is GuideBlock => b !== null);
+  const language = isString(v.language) && LANGUAGE_IDS.has(v.language) ? (v.language as GuideLanguageId) : undefined;
+  return {
+    path: v.path,
+    blob: v.blob,
+    ...(language ? { language } : {}),
+    ...(v.known === true ? { known: true as const } : {}),
+    level,
+    summary: v.summary,
+    blockCount: blocks.length,
+    riskCount: blocks.reduce((n, b) => n + (b.risks?.length ?? 0), 0),
+    syntaxCount: blocks.reduce((n, b) => n + (b.syntax?.length ?? 0), 0),
+    guideId: v.guideId,
+    blocks,
+  };
+}
+
+/** §79.2: the review file's `guide`, read leniently (malformed entries dropped); a run still running has failed. */
+export function restoreGuide(raw: unknown): GuideStore {
+  const store = emptyGuideStore();
+  if (!isObj(raw)) return store;
+  store.run = restoreRun(raw.run);
+  store.overview = Array.isArray(raw.overview) ? raw.overview.filter(isString).slice(0, GUIDE_OVERVIEW_LINES) : [];
+  store.order = Array.isArray(raw.order) ? [...new Set(raw.order.filter(isString))] : [];
+  for (const v of Array.isArray(raw.files) ? raw.files : []) {
+    const f = restoreFile(v);
+    if (f) store.files.set(f.path, f);
+  }
+  return store;
+}
+
+// ---------------------------------------------------------------- §79.2 the runner
+
+/** What the runner needs from the engine. */
+export type GuideHost = {
+  gate: ReviewGate;
+  /** The §79 settings as they are now (each run reads them anew). */
+  settings(): GuideSettings;
+  /** `SideThreads.startDetached` (throws `side_limit` / `cli_not_found` / `cli_not_executable` / `no_project`). */
+  startFork(run: DetachedRun): Promise<DetachedHandle>;
+  /** The main chat's model (its prompt cache); null: the side questions' default. */
+  model(): string | null;
+  /** Runs `cb` once, after the next running side query ends; returns a function that drops it. */
+  onSideEnd(cb: () => void): () => void;
+  /** The chat the forks belong to (a start waiting for a free side query is dropped when it changed). */
+  chatId(): string | null;
+  /** The repository root (an absolute path in the answer is made relative to it). */
+  root(): string | null;
+  emit(ev: GuideEvent): void;
+  /** `gate.guide` changed: `final` — a run started or ended (saved now); else a file, the overview or the order (saved throttled). */
+  changed(final: boolean): void;
+  log: SessionLog;
+  now(): number;
+};
+
+/** The running run: its fork, why the engine stopped it, its reader, lines read before the run was stored. */
+type Live = {
+  guideId: string;
+  /** The B it describes. */
+  endTree: string;
+  handle: DetachedHandle | null;
+  stop: "cancelled" | "superseded" | "dropped" | null;
+  reader: GuideReader;
+  early: GuideLine[] | null;
+  ended: Promise<void>;
+  end: () => void;
+};
+
+function firstLine(s: string): string {
+  return (s.split(/\r?\n/).find((l) => l.trim()) ?? s).trim().slice(0, 300);
+}
+
+function newGuideId(): string {
+  return `gd-${randomBytes(4).toString("hex")}`;
+}
+
+/** Starts, continues, supersedes and cancels guide runs (one at a time) and keeps `gate.guide` (§79). */
+export class GuideRunner {
+  private live: Live | null = null;
+  /** Drops the start waiting for the next side query to end (refused `side_limit`). */
+  private retry: (() => void) | null = null;
+
+  constructor(private readonly host: GuideHost) {}
+
+  get running(): boolean {
+    return this.live !== null;
+  }
+
+  private iso(): string {
+    return new Date(this.host.now()).toISOString();
+  }
+
+  /** `files` that are eligible and have no fresh guide (in the order given). */
+  private needing(files: readonly ChangedFile[]): ChangedFile[] {
+    const g = this.host.gate;
+    const s = this.host.settings();
+    return files.filter((f) => {
+      const have = g.guide.files.get(f.path);
+      return guideEligible(f, s) && !(have && guideIsFresh(have, f));
+    });
+  }
+
+  /** §79.1: the eligible files without a fresh guide, in list order. */
+  private missingFiles(): ChangedFile[] {
+    const g = this.host.gate;
+    return g.reviewEndTree === null || g.turnStartTree === null ? [] : this.needing(g.changedFiles);
+  }
+
+  /** The queued files still needing one, in the queue's order. */
+  private queuedFiles(): ChangedFile[] {
+    const g = this.host.gate;
+    return this.needing(g.guide.queued.flatMap((p) => g.changedFiles.filter((f) => f.path === p)));
+  }
+
+  /** `state.gate.guide.missing`. */
+  missing(): string[] {
+    return this.missingFiles().map((f) => f.path);
+  }
+
+  /** `guide_start {paths?, rewrite?}`: resolves with the run `running` once its fork runs (the reply). */
+  async start(paths: unknown, rewrite: unknown): Promise<GuideEvent> {
+    if (paths !== undefined && (!Array.isArray(paths) || paths.length === 0 || !paths.every((p) => typeof p === "string"))) throw new CommandRefused("invalid_guide");
+    if (rewrite !== undefined && typeof rewrite !== "boolean") throw new CommandRefused("invalid_guide");
+    const g = this.host.gate;
+    if (!g.checkpoint) throw new CommandRefused("no_project");
+    if (g.reviewEndTree === null || g.turnStartTree === null || g.changedFiles.length === 0) throw new CommandRefused("no_review");
+    if (this.live) throw new CommandRefused("guide_running");
+    const s = this.host.settings();
+    let files: ChangedFile[];
+    if (Array.isArray(paths)) {
+      files = [];
+      for (const p of new Set(paths as string[])) {
+        const f = g.changedFiles.find((x) => x.path === p);
+        if (!f) throw new CommandRefused(`not_a_changed_file:${p}`, { code: "not_a_changed_file" });
+        if (!guideEligible(f, s)) throw new CommandRefused(`guide_not_eligible:${p}`, { code: "guide_not_eligible" });
+        files.push(f);
+      }
+    } else files = rewrite === true ? g.changedFiles.filter((f) => guideEligible(f, s)) : this.missingFiles();
+    if (files.length === 0) throw new CommandRefused("guide_nothing");
+    this.dropRetry();
+    const run = await this.launch("user", guideImportance(files));
+    return { type: "guide", run: cloneGuideRun(run) };
+  }
+
+  /** `guide_cancel {guideId}`: the run ends `cancelled`, its queue emptied. */
+  async cancel(guideId: unknown): Promise<void> {
+    const run = this.host.gate.guide.run;
+    if (typeof guideId !== "string" || !run || run.guideId !== guideId) throw new CommandRefused(`unknown_guide:${String(guideId)}`, { code: "unknown_guide" });
+    const live = this.live;
+    if (run.status !== "running" || !live || live.guideId !== guideId) throw new CommandRefused("not_running");
+    live.stop ??= "cancelled";
+    await live.handle?.cancel();
+    await live.ended;
+  }
+
+  /**
+   * §79.1: a collection is done; `before` is the B the review had before it (null for a new round). B did not move (a
+   * turn that changed nothing): nothing to do. Else a run on the old B stops (`superseded`) and, with `guideAuto`, a run
+   * starts for the eligible files without a fresh guide.
+   */
+  async afterCollection(before: string | null): Promise<void> {
+    const g = this.host.gate;
+    const end = g.reviewEndTree;
+    if (end === null || end === before) return;
+    const live = this.live;
+    if (live && live.endTree !== end) {
+      live.stop ??= "superseded";
+      await live.handle?.cancel().catch(() => undefined);
+      await live.ended;
+    }
+    if (this.live || g.reviewEndTree !== end || !this.host.settings().auto) return;
+    this.dropRetry();
+    const files = this.missingFiles();
+    if (files.length > 0) await this.startQuietly("auto", guideImportance(files), false);
+  }
+
+  /** On every review change (the engine's persist): the fork of a run no longer stored (its round ended) stops. */
+  sync(): void {
+    const live = this.live;
+    if (!live || !live.handle || live.stop || this.host.gate.guide.run?.guideId === live.guideId) return;
+    live.stop = "dropped";
+    void live.handle.cancel().catch(() => undefined);
+  }
+
+  /** The project closes: a start waiting for a free side query is dropped (the fork itself stops with the side queries). */
+  stop(): void {
+    this.dropRetry();
+  }
+
+  private dropRetry(): void {
+    const drop = this.retry;
+    this.retry = null;
+    drop?.();
+  }
+
+  /** An engine-made start (automatic, a continuation, the retry): a refusal is logged and recorded as a failed run. */
+  private async startQuietly(trigger: GuideTrigger, files: readonly ChangedFile[], retried: boolean): Promise<void> {
+    try {
+      const run = await this.launch(trigger, files);
+      this.host.emit({ type: "guide", run: cloneGuideRun(run) });
+    } catch (e) {
+      const code = e instanceof CommandRefused ? e.code : "";
+      const why = e instanceof Error ? e.message : String(e);
+      if (code === "side_limit" && !retried) {
+        this.waitForSide(trigger);
+        return;
+      }
+      this.host.log("warn", `guide: ${trigger} start refused: ${why}`);
+      if (code !== "no_review" && code !== "no_project" && code !== "guide_running") this.recordFailed(trigger, files, code === "side_limit" ? GUIDE_SIDE_LIMIT : firstLine(why));
+    }
+  }
+
+  /** §79.2: an engine-made start refused `side_limit` starts once the next side query ends (once). */
+  private waitForSide(trigger: GuideTrigger): void {
+    this.dropRetry();
+    const chat = this.host.chatId();
+    const end = this.host.gate.reviewEndTree;
+    this.retry = this.host.onSideEnd(() => {
+      this.retry = null;
+      if (this.live || this.host.chatId() !== chat || this.host.gate.reviewEndTree !== end) return;
+      if (trigger === "auto" && !this.host.settings().auto) return;
+      const queued = this.queuedFiles();
+      const files = queued.length > 0 ? queued : guideImportance(this.missingFiles());
+      if (files.length > 0) void this.startQuietly(trigger, files, true);
+    });
+  }
+
+  /** A start that never ran, recorded as the latest run (`failed`): the clients offer "다시" on its files. */
+  private recordFailed(trigger: GuideTrigger, files: readonly ChangedFile[], error: string): void {
+    const g = this.host.gate;
+    const end = g.reviewEndTree;
+    if (end === null) return;
+    const at = this.iso();
+    const run: GuideRun = { guideId: newGuideId(), status: "failed", trigger, paths: files.map((f) => f.path), endTree: end, startedAt: at, endedAt: at, error };
+    g.guide.run = run;
+    g.guide.queued = [];
+    this.host.changed(true);
+    this.host.emit({ type: "guide", run: cloneGuideRun(run) });
+  }
+
+  /**
+   * Plans a run of `files` (taken in this order) and starts its fork; resolves with the run stored `running` (its lines
+   * come as the fork writes them). Throws what `startFork` throws, `no_review` when the review went or B moved meanwhile,
+   * `guide_nothing` when no file could be read.
+   */
+  private async launch(trigger: GuideTrigger, files: readonly ChangedFile[]): Promise<GuideRun> {
+    const g = this.host.gate;
+    const end = g.reviewEndTree;
+    if (!g.checkpoint) throw new CommandRefused("no_project");
+    if (end === null || g.turnStartTree === null) throw new CommandRefused("no_review");
+    const guideId = newGuideId();
+    let markEnded: () => void = () => {};
+    const ended = new Promise<void>((r) => (markEnded = r));
+    const live: Live = { guideId, endTree: end, handle: null, stop: null, reader: new GuideReader(() => false), early: [], ended, end: () => markEnded() };
+    this.live = live; // one at a time, from here
+    try {
+      const plan = await guidePlan(files, async (f) => {
+        if (typeof f.blob !== "string") return null;
+        try {
+          const { diff } = await g.diffFor(f.path);
+          return { lines: guideNumberedLines(diff), spans: guideHunkSpans(diff) };
+        } catch {
+          return null; // it left the list meanwhile
+        }
+      });
+      if (plan.take.length === 0) throw new CommandRefused("guide_nothing");
+      if (g.reviewEndTree !== end) throw new CommandRefused("no_review"); // B moved while the patches were read
+      const s = this.host.settings();
+      const check: GuideCheck = {
+        guideId,
+        files: new Map(
+          plan.take.map((p) => {
+            const language = guideLanguageOf(p.file.path);
+            return [p.file.path, { blob: p.file.blob!, spans: p.spans, ...(language ? { language } : {}), known: language !== undefined && s.known.includes(language) }];
+          }),
+        ),
+        listed: new Set(g.changedFiles.map((f) => f.path)),
+        rel: (p) => guidePath(p, this.host.root()),
+      };
+      live.reader = new GuideReader((o) => {
+        const line = guideCheckObject(o, check);
+        if (line === null) return false;
+        this.apply(live, line);
+        return true;
+      });
+      const guides = new Map(
+        g.changedFiles.flatMap((f) => {
+          const have = g.guide.files.get(f.path);
+          return have && guideIsFresh(have, f) ? [[f.path, have] as const] : [];
+        }),
+      );
+      const model = this.host.model();
+      live.handle = await this.host.startFork({
+        key: `guide:${guideId}`,
+        prompt: guidePrompt({ settings: s, files: g.changedFiles, guides, run: plan.take }),
+        // No web and no MCP server (startDetached's default), no session file: the patch is untrusted text; nothing changes.
+        options: { persistSession: false, allowWeb: false, maxTurns: GUIDE_MAX_TURNS, system: GUIDE_SYSTEM, effort: GUIDE_EFFORT, ...(model ? { model } : {}) },
+        onEvent: (ev) => {
+          if (ev.type === "text_delta") live.reader.push(ev.text);
+        },
+      });
+      const truncated = plan.take.filter((p) => p.truncated).map((p) => p.file.path);
+      const run: GuideRun = { guideId, status: "running", trigger, paths: plan.take.map((p) => p.file.path), endTree: end, startedAt: this.iso(), ...(truncated.length > 0 ? { truncated } : {}) };
+      g.guide.run = run;
+      g.guide.queued = plan.rest.map((f) => f.path);
+      this.host.changed(true);
+      // Lines the fork wrote before the run was stored follow the reply.
+      setImmediate(() => this.flushEarly(live));
+      const handle = live.handle;
+      void handle.done.then((result) => this.finish(live, result));
+      if (live.stop) void handle.cancel().catch(() => undefined);
+      return cloneGuideRun(run);
+    } catch (e) {
+      if (this.live === live) this.live = null;
+      live.end();
+      throw e;
+    }
+  }
+
+  /** Lines read before the run was stored, applied now (in order). */
+  private flushEarly(live: Live): void {
+    const early = live.early;
+    live.early = null;
+    for (const line of early ?? []) this.apply(live, line);
+  }
+
+  /** §79.5: an accepted line — the overview / order replace the earlier one; a file is stored and sent while fresh. */
+  private apply(live: Live, line: GuideLine): void {
+    if (live.early) {
+      live.early.push(line);
+      return;
+    }
+    const g = this.host.gate;
+    const store = g.guide;
+    if (!store.run || store.run.guideId !== live.guideId) return; // the round ended meanwhile
+    if (line.kind === "overview") store.overview = line.lines;
+    else if (line.kind === "order") store.order = line.paths;
+    else {
+      if (!guideIsFresh(line.file, g.changedFiles.find((f) => f.path === line.file.path))) return; // B moved meanwhile
+      store.files.set(line.file.path, line.file);
+      this.host.emit({ type: "guide", run: cloneGuideRun(store.run), file: structuredClone(line.file) });
+    }
+    this.host.changed(false);
+  }
+
+  private finish(live: Live, result: SideQueryResult): void {
+    this.flushEarly(live);
+    live.reader.end(result.text);
+    if (this.live === live) this.live = null;
+    const g = this.host.gate;
+    const run = g.guide.run;
+    if (!run || run.guideId !== live.guideId) {
+      live.end(); // the round ended meanwhile
+      return;
+    }
+    const ended: GuideRun = { ...cloneGuideRun(run), endedAt: this.iso(), ...(result.costUSD > 0 ? { costUSD: result.costUSD } : {}) };
+    if (live.stop === "cancelled") ended.status = "cancelled";
+    else {
+      const error =
+        live.stop === "superseded" ? GUIDE_SUPERSEDED
+        : result.stopReason === "interrupted" ? GUIDE_INTERRUPTED
+        : result.error ? firstLine(result.error)
+        : live.reader.valid === 0 ? GUIDE_NO_GUIDE
+        : null;
+      ended.status = error === null ? "done" : "failed";
+      if (error !== null) ended.error = error;
+    }
+    if (ended.status === "failed") this.host.log("warn", `guide ${live.guideId} failed: ${ended.error}`);
+    g.guide.run = ended;
+    if (ended.status !== "done") g.guide.queued = [];
+    this.host.changed(true);
+    this.host.emit({ type: "guide", run: cloneGuideRun(ended) });
+    live.end();
+    if (ended.status === "done" && g.guide.queued.length > 0) void this.continueQueue(ended.trigger);
+  }
+
+  /** §79.1: the next run (same trigger) for the queued files still without a fresh guide. */
+  private async continueQueue(trigger: GuideTrigger): Promise<void> {
+    if (this.live) return;
+    const files = this.queuedFiles();
+    if (files.length === 0) {
+      this.host.gate.guide.queued = [];
+      this.host.changed(true);
+      return;
+    }
+    await this.startQuietly(trigger, files, false);
+  }
+}

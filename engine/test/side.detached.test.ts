@@ -43,6 +43,13 @@ describe("report-only tools (§36.13)", () => {
     const plain = new SideQuery({ cwd: "/tmp/p", claudePath: "/x", env: {}, platform: { killTree: async () => undefined, isWindows: false }, settingSources: ["project"], prompt: "q", allowWeb: true, emit: () => {}, log: () => {} }).queryOptions();
     expect(plain.persistSession).toBeUndefined();
     expect(plain.maxTurns).toBe(30);
+    expect(plain.effort).toBeUndefined();
+  });
+
+  it("§79.2 effort: a fork given one passes it to the SDK query as the main session does; none — the model's own", () => {
+    const base: SideQueryOptions = { cwd: "/tmp/p", claudePath: "/x", env: {}, platform: { killTree: async () => undefined, isWindows: false }, settingSources: ["project"], prompt: "q", allowWeb: false, emit: () => {}, log: () => {} };
+    expect(new SideQuery({ ...base, effort: "low", maxTurns: 12, persistSession: false }).queryOptions()).toMatchObject({ effort: "low", maxTurns: 12, persistSession: false });
+    expect("effort" in new SideQuery(base).queryOptions()).toBe(false);
   });
 });
 
@@ -72,10 +79,10 @@ describe("SideThreads.startDetached", () => {
     const { h, queries, costs } = host(() => ({ text: "fix: guard empty input", cost: 0.01, events: [{ type: "tool_use", id: "t1", name: "Read", input: {} }] }));
     const side = new SideThreads(h);
     await side.load("chat-1");
-    const run = await side.startDetached({ key: "commit_draft:1", prompt: "Draft it", options: { env: { CLAUDE_CODE_REPORT_FINDINGS: "1" }, persistSession: false, allowWeb: false }, onEvent: (e) => seen.push(e.type) });
+    const run = await side.startDetached({ key: "commit_draft:1", prompt: "Draft it", options: { env: { CLAUDE_CODE_REPORT_FINDINGS: "1" }, persistSession: false, allowWeb: false, effort: "low" }, onEvent: (e) => seen.push(e.type) });
     const r = await run.done;
     expect(r.text).toBe("fix: guard empty input");
-    expect(queries[0]!.opts).toMatchObject({ forkFrom: "main-1", forkAt: "uuid-1", prompt: "Draft it", persistSession: false, allowWeb: false, cwd: "/repo" });
+    expect(queries[0]!.opts).toMatchObject({ forkFrom: "main-1", forkAt: "uuid-1", prompt: "Draft it", persistSession: false, allowWeb: false, cwd: "/repo", effort: "low" });
     expect(queries[0]!.opts.env).toEqual({ PATH: "/bin", CLAUDE_CODE_REPORT_FINDINGS: "1" });
     expect(queries[0]!.opts.sessionId).toMatch(/^[0-9a-f-]{36}$/);
     expect(seen).toEqual(["session", "tool_use", "text_delta"]);
@@ -107,5 +114,27 @@ describe("SideThreads.startDetached", () => {
     const { h } = host(() => ({ text: "x" }));
     const side = new SideThreads(h);
     await expect(side.startDetached({ key: "x", prompt: "p" })).rejects.toThrow(/no_project/);
+  });
+
+  it("§79.2 onNextEnd: once, after the next running side query ends (its slot free then); a dropped one never runs", async () => {
+    const { h } = host(() => ({ text: "ok", hold: true }));
+    const side = new SideThreads(h);
+    await side.load("chat-1");
+    const runs = [];
+    for (let i = 0; i < MAX_SIDE_RUNNING; i++) runs.push(await side.startDetached({ key: `k${i}`, prompt: "p" }));
+    const seen: number[] = [];
+    side.onNextEnd(() => seen.push(side.runningCount));
+    const drop = side.onNextEnd(() => seen.push(-1));
+    drop();
+    await runs[0]!.cancel();
+    await runs[0]!.done;
+    await new Promise((r) => setImmediate(r));
+    expect(seen).toEqual([MAX_SIDE_RUNNING - 1]);
+    // Once: the next end runs nothing more.
+    await runs[1]!.cancel();
+    await runs[1]!.done;
+    await new Promise((r) => setImmediate(r));
+    expect(seen).toEqual([MAX_SIDE_RUNNING - 1]);
+    await side.stopAll();
   });
 });

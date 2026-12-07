@@ -240,6 +240,16 @@
     },
     "lastRequest": null,
     "prereviews": [],
+    "guide": {
+      "run": null,
+      "queued": [],
+      "missing": [
+        "README.md"
+      ],
+      "overview": [],
+      "order": [],
+      "files": []
+    },
     "reviewFirst": {
       "mode": "edits",
       "waiting": 1,

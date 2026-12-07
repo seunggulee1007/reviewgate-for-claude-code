@@ -5,6 +5,7 @@ import { samePath } from "../platform/paths.js";
 import type { ChangedFile } from "../git/checkpoint.js";
 import { isEffortLevel, isPeerInboundMode, isPermissionMode, type EffortLevel, type HeadInfo, type PeerInboundMode, type PermissionMode, type SessionCapabilities } from "../protocol.js";
 import type { PreReviewRun } from "../protocol.js"; // MARK: wave3 engine-flow
+import type { PersistedGuide } from "./guide.js"; // MARK: guide (§79.2)
 import type { ReviewNote } from "./notes.js";
 import { isRound, type HistoryRound } from "./history.js";
 import { parsePersistedRanges, type PersistedRanges } from "./ranges.js";
@@ -107,6 +108,8 @@ export type PersistedReview = {
   // MARK: wave3 engine-flow
   /** §36.13: the review's AI pre-reviews (`gate.prereviews`; read back leniently by `restoreRuns`); absent in older files. */
   prereviews?: PreReviewRun[];
+  /** MARK: guide — §79.2: the review's guide (`gate.guide` without its queue; read back leniently by `restoreGuide`); absent in older files. */
+  guide?: PersistedGuide;
   /** MARK: r1-git — §46: commits Claude's `git commit` made while the review stands (`gate.ownCommits`); absent in older files. */
   ownCommits?: string[];
   /**
@@ -191,6 +194,7 @@ export async function loadReview(gitDir: string): Promise<PersistedReview | null
     modsCaptured: o.modsCaptured === true,
     ranges: parsePersistedRanges(o.ranges),
     ...(Array.isArray(o.prereviews) ? { prereviews: o.prereviews } : {}), // MARK: wave3 engine-flow (validated by the gate's restore)
+    ...(o.guide && typeof o.guide === "object" && !Array.isArray(o.guide) ? { guide: o.guide } : {}), // MARK: guide (validated by the gate's restore)
     ...(Array.isArray(o.ownCommits) ? { ownCommits: o.ownCommits.filter((x): x is string => typeof x === "string" && /^[0-9a-f]{40,64}$/.test(x)) } : {}), // MARK: r1-git
     ...runningTurnOf(o.runningTurn), // sweep2 f.1
   };

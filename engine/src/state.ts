@@ -52,6 +52,7 @@ import type { ReviewFirstState } from "./protocol.js"; // §64
 import type { NavState } from "./protocol.js"; // MARK: ide-nav (§65)
 import type { TerminalSessionState } from "./protocol.js"; // §57
 import { anyAutoAcceptRule, normalizeAutoAcceptRules } from "./review/trust.js";
+import { guideStateOf } from "./review/guide.js"; // MARK: guide (§79)
 
 /** The engine's internal slices `buildState` derives the wire snapshot from. */
 export type EngineSlices = {
@@ -154,6 +155,8 @@ export type EngineSlices = {
   autoAcceptRules?: AutoAcceptRules;
   /** MARK: ide-nav — §65: the symbol index (while a project is open). */
   nav?: NavState;
+  /** MARK: guide — §79.1: the eligible review files without a fresh guide, in list order (`gate.guide.missing`; absent: none). */
+  guideMissing?: string[];
 };
 
 export function gatePhase(s: EngineSlices): GatePhase {
@@ -403,6 +406,7 @@ export function buildState(s: EngineSlices): ReviewState {
       lastRequest: g.lastRequest ? { ...g.lastRequest } : null,
       // MARK: wave3 engine-flow (§36.13)
       prereviews: structuredClone(g.prereviews),
+      guide: guideStateOf(g.guide, g.changedFiles, s.guideMissing ?? []), // MARK: guide — §79: heads only (copies)
       ...rejectUndoField(g), // MARK: wave4c w4c-trust (§41.2)
       reviewFirst: s.reviewFirst ? { ...s.reviewFirst } : null, // §64
       untoldDecisions: g.untoldDecisions, // §58.1

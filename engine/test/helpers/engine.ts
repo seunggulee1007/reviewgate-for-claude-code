@@ -299,6 +299,8 @@ export const testSettings: Settings = {
   // Must exist (the engine checks the override before starting the fake session): any executable will do.
   claudePath: process.platform === "win32" ? process.execPath : "/usr/bin/true",
   ghHost: "github.com",
+  // §79: no automatic guide fork after a collection (it would count in the side queries); the guide tests turn it on.
+  guideAuto: false,
 };
 
 export type Harness = {
