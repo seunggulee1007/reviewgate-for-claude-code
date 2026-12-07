@@ -20,7 +20,7 @@ beforeAll(async () => {
 describe("the hunk's 문법 button (§81.4)", () => {
   it("has its icon before the label, the action as tooltip and name", () => {
     const html = renderToStaticMarkup(createElement(ExplainHunkButton, { path: "app/cart.py", hunkId: 2 }));
-    expect(html).toMatch(/^<button type="button" class="side-ask" title="Ask Claude in a side question to explain the syntax here and how it works — the main conversation is not affected" data-testid="Explain hunk 2" aria-label="Explain the Syntax of This Part"><svg class="rg-icon side-ask-icon"/);
+    expect(html).toMatch(/^<button type="button" class="side-ask" title="Ask Claude to explain the syntax here and how it works — the answer opens under the code; the main conversation is not affected" data-testid="Explain hunk 2" aria-label="Explain the Syntax of This Part"><svg class="rg-icon side-ask-icon"/);
     expect(html).toMatch(/<\/svg><span class="side-ask-label">Syntax<\/span><\/button>$/);
   });
 });
