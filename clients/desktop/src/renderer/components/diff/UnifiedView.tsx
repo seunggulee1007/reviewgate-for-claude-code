@@ -20,6 +20,7 @@ import { useNav } from "../../nav/navStore"; // §62
 import type { LineMenuItem } from "./LineMenu"; // §77
 import { syntaxQuestion } from "../../explainQuestions"; // §77
 import { useGuideDiff } from "../guide/useGuideDiff"; // MARK: guide — §79.7
+import { useInlineDiff } from "../guide/useInlineDiff"; // MARK: guide — §80
 
 export type NoteTarget = LineKey & { excerpt: string };
 
@@ -79,10 +80,15 @@ export function UnifiedView(props: {
   // §62: a Go to Definition landing on this file's line (else the project file view shows it).
   const reveal = useNav((s) => (s.reveal && s.reveal.path === props.path ? s.reveal : null));
   const revealDone = useNav((s) => s.revealDone);
+  // MARK: guide — §80: the answer cards and the ask composer under their anchors, and the ways to open it
+  const inline = useInlineDiff({ path: props.path, diff: props.diff, wholeReview });
   // MARK: guide — §79.7: the block rows over their code and the risk lines' ▲ (while "diff에 해설 보이기" is on)
-  const guide = useGuideDiff(props.path);
+  const guide = useGuideDiff(props.path, inline.guide);
+  const anchoredLines = useMemo(() => (inline.pinned.size === 0 ? side.anchoredLines : new Set([...side.anchoredLines, ...inline.pinned])), [side.anchoredLines, inline.pinned]);
+  const hunkAside = side.hunkAside || inline.hunkButton ? (h: DiffHunk) => <>{side.hunkAside?.(h)}{inline.hunkButton?.(h)}</> : undefined;
 
-  // §77 "문법 설명": the selected text when there is one, else the line; the review's lines only (not a hunk header).
+  // §80 "여기에 묻기", then §77 "문법 설명" (the selected text when there is one, else the line); the review's lines only
+  // (not a hunk header).
   const askNow = useStore((s) => s.askNow);
   const hasProject = useStore((s) => s.state.project !== null);
   const explainItems = (line: DiffLine, selection: string): LineMenuItem[] => {
@@ -91,6 +97,7 @@ export function UnifiedView(props: {
     const no = side === "old" ? line.oldNo : line.newNo;
     const path = props.path;
     return [
+      ...inline.lineItems(line, selection),
       {
         label: t("Explain the Syntax"),
         title: t("Ask Claude in a side question to explain the syntax here and how it works — the main conversation is not affected"),
@@ -136,8 +143,8 @@ export function UnifiedView(props: {
       hunkActions={props.hunkActions}
       selectedHunks={props.selectedHunks}
       onAsk={side.onAsk}
-      hunkAside={side.hunkAside}
-      anchoredLines={side.anchoredLines}
+      hunkAside={hunkAside}
+      anchoredLines={anchoredLines}
       path={props.path}
       generated={props.generated}
       truncated={props.truncated}
@@ -151,6 +158,8 @@ export function UnifiedView(props: {
       onRevealed={revealDone}
       above={guide.above}
       lineMarks={guide.lineMarks}
+      below={inline.below}
+      top={inline.top}
     />
   );
 }

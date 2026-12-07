@@ -56,3 +56,27 @@ button.guide-overview-main:hover:not(:disabled) { background: var(--bg-3); }
 .guide-lang { display: inline-flex; align-items: center; gap: 2px; padding: 0 2px 0 8px; }
 .guide-lang-x { flex: none; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: var(--fg-3); line-height: 16px; }
 .guide-lang-x:hover:not(:disabled) { background: var(--bg-3); color: var(--fg); }
+
+/* §80 ask at the code: the composer and the answer cards under their anchor — the code column's indent, the UI font. */
+.inline-ask, .inline-cards { margin: 3px 8px 5px 70px; font-family: var(--font); font-size: 12px; line-height: 1.45; white-space: normal; }
+.inline-ask { display: flex; flex-direction: column; gap: 4px; padding: 5px 6px; border: 1px solid var(--accent); border-radius: 8px; background: var(--bg); }
+.inline-ask-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.inline-ask textarea { flex: 1 1 180px; min-width: 0; min-height: 26px; max-height: 120px; resize: vertical; font: inherit; }
+.inline-ask-error { color: var(--red); font-size: 11.5px; overflow-wrap: anywhere; }
+.inline-ask.follow { margin: 0 6px 6px; border-color: var(--border); }
+.inline-cards { display: flex; flex-direction: column; gap: 4px; }
+.inline-card { min-width: 0; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 6px; background: var(--bg-2); }
+.inline-card.earlier { border-left-color: var(--fg-3); }
+.inline-card-head { display: flex; align-items: center; gap: 2px; min-width: 0; padding: 1px 2px; }
+.inline-card-head > button.plain { flex: none; padding: 0 6px; font-size: 11.5px; color: var(--fg-2); }
+.inline-card-title { display: flex; align-items: center; gap: 5px; flex: 1 1 auto; min-width: 0; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: var(--fg); text-align: left; font-size: 12px; line-height: 1.7; }
+button.inline-card-title:hover:not(:disabled) { background: var(--bg-3); }
+.inline-card-title .chev { flex: none; width: 10px; color: var(--fg-3); font-size: 10px; }
+.inline-card-q { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.inline-card-a { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-2); }
+.inline-card-earlier { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; }
+.inline-card-body { display: flex; flex-direction: column; max-height: 240px; overflow: auto; padding: 0 10px 6px 21px; font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; user-select: text; }
+.inline-card-body .markdown pre { font-size: 11.5px; }
+.inline-card-follow { align-self: flex-end; max-width: 88%; margin: 6px 0 2px; padding: 3px 8px; border-radius: 8px; background: var(--accent-bg); white-space: pre-wrap; }
+/* No wrap: they stay in view while the code scrolls sideways (as the notes). */
+.unified.nowrap .inline-ask, .unified.nowrap .inline-cards { position: sticky; left: 70px; max-width: calc(100cqw - 78px); }
