@@ -1,11 +1,11 @@
-import { mkdirSync, realpathSync } from "node:fs";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openCheckpoint } from "../src/git/checkpoint.js";
 import type { SessionEvent } from "../src/session/events.js";
 import { RETIRED_REASON } from "../src/session/hookServer.js";
 import { UNPROMPTED_REASON } from "../src/session/hooks.js";
-import { ADOPT_BUSY_REASON, BRIDGE_DENY_MESSAGE, permissionSummary, BACKGROUND_PROMPT_REASON, BACKGROUND_TOOL_REASON, configDirOfTranscript, movingReason, STOP_FEEDBACK_PREFIX, PROMPT_TIMEOUT_REASON, TerminalSession, type PromptAnswer } from "../src/session/terminalSession.js";
+import { ADOPT_BUSY_REASON, BRIDGE_DENY_MESSAGE, permissionSummary, BACKGROUND_PROMPT_REASON, BACKGROUND_TOOL_REASON, configDirOfTranscript, movingReason, STOP_FEEDBACK_PREFIX, PROMPT_TIMEOUT_REASON, TerminalSession, transcriptReport, type PromptAnswer } from "../src/session/terminalSession.js";
 import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
 
 // docs/PROTOCOL.md §57.4: how a terminal chat's hooks become review-turn events.
@@ -60,6 +60,23 @@ function rig(opts: { answer?: ((ev: Extract<SessionEvent, { type: "terminal_prom
   const base = { session_id: "chat-1", cwd: dir, permission_mode: "default", transcript_path: "/dev/null" };
   return { ts, events, dir, of, tree, hook: (input) => ts.handleHook({ ...base, ...input }) };
 }
+
+/** §81.5: a CLI transcript (JSONL) whose last turn wrote a file, then reported (a subagent and an API error around it). */
+const TRANSCRIPT: unknown[] = [
+  { type: "user", message: { role: "user", content: "first prompt" } },
+  { type: "assistant", message: { content: [{ type: "text", text: "An earlier turn's answer." }] } },
+  { type: "user", message: { role: "user", content: [{ type: "text", text: "do it" }] } },
+  { type: "assistant", message: { content: [{ type: "text", text: "I'll write the note." }] } },
+  { type: "assistant", message: { content: [{ type: "tool_use", id: "t1", name: "Write", input: { file_path: "notes.txt" } }] } },
+  { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t1", content: "ok" }] } },
+  { type: "user", isMeta: true, message: { content: "<system-reminder>meta</system-reminder>" } },
+  { type: "assistant", isSidechain: true, message: { content: [{ type: "text", text: "a subagent's words" }] } },
+  { type: "assistant", message: { content: [{ type: "thinking", thinking: "…" }] } },
+  { type: "assistant", message: { content: [{ type: "text", text: "Done." }] } },
+  { type: "assistant", message: { content: [{ type: "text", text: "- `notes.txt`: a note." }] } },
+  { type: "system", subtype: "stop_hook_summary" },
+  { type: "assistant", isApiErrorMessage: true, message: { model: "<synthetic>", content: [{ type: "text", text: "API Error: overloaded" }] } },
+];
 
 const ups = (promptId: string, prompt = "do it") => ({ hook_event_name: "UserPromptSubmit", prompt, prompt_id: promptId });
 const pre = (tool: string, input: Record<string, unknown>, id: string, promptId = "p1") => ({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: input, tool_use_id: id, prompt_id: promptId });
@@ -272,6 +289,47 @@ describe("TerminalSession", () => {
     await r.hook({ hook_event_name: "StopFailure", error: "rate_limit", error_details: "429" });
     expect(r.of("error")).toEqual([{ type: "error", message: "Claude Code stopped on an API error: rate_limit (429)", fatal: false, code: "api_error" }]);
     expect(r.of("turn_end").map((e) => e.stopReason)).toEqual(["stop_failure:rate_limit"]);
+  });
+
+  it("§81.5 Stop's report: last_assistant_message, else the transcript's (whole, missing, cut); a StopFailure has none", async () => {
+    const r = rig();
+    const last = () => r.of("turn_end").at(-1)!;
+    await r.hook(ups("p1"));
+    await r.hook({ hook_event_name: "Stop", last_assistant_message: "  Done.\n- `notes.txt`: a note.  ", transcript_path: "/nowhere/x.jsonl" });
+    expect(last().report).toBe("Done.\n- `notes.txt`: a note.");
+    const dir = realpathSync(makeTempDir("rg-transcript"));
+    dirs.push(dir);
+    const path = join(dir, "0b9d6f7e-1c2d-4e5f-8a9b-0c1d2e3f4a5b.jsonl");
+    writeFileSync(path, TRANSCRIPT.map((e) => JSON.stringify(e)).join("\n") + "\n");
+    await r.hook(ups("p2"));
+    await r.hook({ hook_event_name: "Stop", transcript_path: path, last_assistant_message: "" });
+    expect(last().report).toBe("Done.\n\n- `notes.txt`: a note.");
+    await r.hook(ups("p3"));
+    await r.hook({ hook_event_name: "Stop", transcript_path: join(dir, "missing.jsonl") });
+    expect(last()).not.toHaveProperty("report");
+    writeFileSync(path, TRANSCRIPT.map((e) => JSON.stringify(e)).join("\n") + '\n{"type":"assistant","message":{"content":[{"type":"text","text":"half');
+    await r.hook(ups("p4"));
+    await r.hook({ hook_event_name: "Stop", transcript_path: path });
+    expect(last()).not.toHaveProperty("report");
+    await r.hook(ups("p5"));
+    await r.hook({ hook_event_name: "StopFailure", error: "overloaded", last_assistant_message: "API Error", transcript_path: path });
+    expect(last()).toMatchObject({ stopReason: "stop_failure:overloaded" });
+    expect(last()).not.toHaveProperty("report");
+    expect(r.of("turn_end")).toHaveLength(5);
+  });
+
+  it("§81.5 transcriptReport: only this turn's text after its last tool call; never a sidechain, an API error or an earlier turn", () => {
+    const jsonl = (entries: unknown[]) => entries.map((e) => JSON.stringify(e)).join("\n") + "\n";
+    expect(transcriptReport(jsonl(TRANSCRIPT), true)).toBe("Done.\n\n- `notes.txt`: a note.");
+    // A turn that ends on its tool call, or says nothing at all: "" — never the turn before's answer.
+    const quiet = [{ type: "user", message: { content: "first" } }, { type: "assistant", message: { content: [{ type: "text", text: "Earlier." }] } }, { type: "user", message: { content: "second" } }];
+    expect(transcriptReport(jsonl(quiet), true)).toBe("");
+    expect(transcriptReport(jsonl([...quiet, { type: "assistant", message: { content: [{ type: "tool_use", id: "t9", name: "Bash", input: {} }] } }, { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t9", content: "ok" }] } }]), true)).toBe("");
+    // No prompt or tool call in sight: the whole file is the turn; a tail cannot tell.
+    const loose = jsonl([{ type: "assistant", message: { content: [{ type: "text", text: "Just text." }] } }]);
+    expect(transcriptReport(loose, true)).toBe("Just text.");
+    expect(transcriptReport("cut line from the middle\n" + loose, false)).toBeNull();
+    expect(transcriptReport(jsonl(TRANSCRIPT) + '{"type":"assist', true)).toBeNull();
   });
 
   it("Stop's background tasks go out before turn_end; a later Stop without any clears them", async () => {

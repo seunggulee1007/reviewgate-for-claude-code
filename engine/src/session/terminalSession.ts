@@ -8,7 +8,7 @@
 import type { HookInput } from "@anthropic-ai/claude-agent-sdk";
 import { randomUUID } from "node:crypto";
 import type { BackgroundTask, Budget, PermissionMode, TerminalElsewhere, TerminalPermission, TerminalPlace, TerminalRequestQueued, TerminalSessionState, TerminalStatus, TerminalWaiting } from "../protocol.js";
-import { statSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { openCheckpoint } from "../git/checkpoint.js";
 import { normalizeForCompare } from "../platform/paths.js";
@@ -155,6 +155,85 @@ const preToolAnswer = (g: GuardDecision): HookOutput => ({
 
 /** §57.8: the guard itself failed — the call asks (fail closed, but not a deny the user cannot get past). */
 export const TERMINAL_GUARD_FAILED_REASON = "ReviewGate could not check this call against the review — confirm it.";
+
+/** §81.5: at most this much of a transcript's end is read for a turn's report. */
+export const REPORT_TAIL_BYTES = 4 * 1024 * 1024;
+
+type TranscriptEntry = { type?: unknown; isSidechain?: unknown; isMeta?: unknown; isApiErrorMessage?: unknown; message?: { content?: unknown; model?: unknown } };
+type Block = { type?: unknown; text?: unknown };
+
+/**
+ * §81.5 (docs/PROTOCOL.md): the report of a CLI transcript's (JSONL) last turn — the main agent's text blocks after its
+ * last tool call in that turn's assistant entries (never a sidechain's, an API error's or a synthetic one's), "" when it
+ * said nothing after it. The turn starts after its prompt (a user entry that is no tool result and no meta entry). Null
+ * when that cannot be told: the last line cut (the file still being written), or — `whole` false, the tail of a longer
+ * file — the walk running off the text's start before the last tool call or the prompt.
+ */
+export function transcriptReport(text: string, whole: boolean): string | null {
+  const lines = text.split("\n");
+  if (lines[lines.length - 1] === "") lines.pop();
+  const parts: string[] = [];
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i]!.trim();
+    if (line === "") continue;
+    let o: TranscriptEntry;
+    try {
+      o = JSON.parse(line) as TranscriptEntry;
+    } catch {
+      if (i === lines.length - 1) return null; // cut at the end
+      continue; // cut at the tail's start, or not JSON
+    }
+    if (!o || typeof o !== "object" || o.isSidechain === true) continue;
+    const content = o.message?.content;
+    if (o.type === "user") {
+      if (o.isMeta === true || (Array.isArray(content) && content.some((b: Block) => b?.type === "tool_result"))) continue;
+      if (typeof content === "string" || Array.isArray(content)) return parts.join("\n\n").trim(); // the turn's prompt
+      continue;
+    }
+    if (o.type !== "assistant" || o.isApiErrorMessage === true || o.message?.model === "<synthetic>") continue;
+    if (typeof content === "string") {
+      parts.unshift(content);
+      continue;
+    }
+    if (!Array.isArray(content)) continue;
+    for (let j = content.length - 1; j >= 0; j--) {
+      const b = content[j] as Block;
+      if (b?.type === "tool_use" || b?.type === "server_tool_use") return parts.join("\n\n").trim(); // the last tool call
+      if (b?.type === "text" && typeof b.text === "string") parts.unshift(b.text);
+    }
+  }
+  return whole ? parts.join("\n\n").trim() : null;
+}
+
+/** §81.5: `transcriptReport` of the file at `path` (its last `REPORT_TAIL_BYTES`); null when it cannot be read. */
+export function readTranscriptReport(path: string): string | null {
+  let fd: number | null = null;
+  try {
+    fd = openSync(path, "r");
+    const st = fstatSync(fd);
+    if (!st.isFile()) return null;
+    const len = Math.min(st.size, REPORT_TAIL_BYTES);
+    const buf = Buffer.alloc(len);
+    readSync(fd, buf, 0, len, st.size - len);
+    return transcriptReport(buf.toString("utf8"), len === st.size);
+  } catch {
+    return null;
+  } finally {
+    if (fd !== null) closeSync(fd);
+  }
+}
+
+/**
+ * §81.5: a terminal turn's report at its Stop — the hook input's `last_assistant_message` when the CLI sends one, else
+ * its `transcript_path`'s (a `.jsonl` file); undefined when there is none to tell.
+ */
+export function stopReport(input: Record<string, unknown>): string | undefined {
+  const last = input.last_assistant_message;
+  if (typeof last === "string" && last.trim() !== "") return last.trim();
+  const path = input.transcript_path;
+  if (typeof path !== "string" || !isAbsolute(path) || !path.endsWith(".jsonl")) return undefined;
+  return readTranscriptReport(path) ?? undefined;
+}
 
 /** §57.16: `<configDir>` of `<configDir>/projects/<key>/<uuid>.jsonl` when it is that and `<configDir>/projects` is a directory; else null. */
 export function configDirOfTranscript(path: string): string | null {
@@ -793,7 +872,8 @@ export class TerminalSession implements ClaudeSessionLike, TerminalHookHandler {
 
   private onStop(input: Record<string, unknown>, stopReason: string): void {
     this.noteBackgroundTasks(input.background_tasks);
-    if (this.open) this.closeTurn(stopReason);
+    // §81.5: a Stop's turn report (the TUI streams no text); a StopFailure has none.
+    if (this.open) this.closeTurn(stopReason, input.hook_event_name === "Stop" ? stopReport(input) : undefined);
     else this.opts.log("debug", `terminal: ${String(input.hook_event_name)} with no review turn open`);
   }
 
@@ -928,7 +1008,7 @@ export class TerminalSession implements ClaudeSessionLike, TerminalHookHandler {
     this.open = turn;
   }
 
-  private closeTurn(stopReason: string): void {
+  private closeTurn(stopReason: string, report?: string): void {
     const turn = this.open;
     if (!turn) return;
     this.open = null;
@@ -953,6 +1033,7 @@ export class TerminalSession implements ClaudeSessionLike, TerminalHookHandler {
       changedOutside: [...this.changedOutside].sort(),
       planFiles: [],
       toolWindows: [...(this.ctx.toolWindows?.values() ?? [])].filter((w) => w.end !== null).map((w) => ({ ...w })),
+      ...(report !== undefined ? { report } : {}),
     });
   }
 

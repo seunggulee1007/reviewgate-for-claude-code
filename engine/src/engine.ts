@@ -9087,6 +9087,7 @@ export class ReviewEngine {
         }
         this.gate.running = false;
         this.endTurnWhy();
+        if (ev.report !== undefined) this.turnReport = ev.report; // §81.5: a terminal chat's report (from its Stop)
         // §52.2: a subagent working in the background can still wait on its card — the session holds that request until it
         // is answered or withdrawn (permission_cancelled); every other request ended with the turn.
         this.setPendingPermissions(this.sessionState.pendingPermissions.filter((p) => p.agent?.agentToolUseId !== undefined && this.agents.isLive(p.agent.agentToolUseId)));

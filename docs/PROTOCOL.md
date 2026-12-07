@@ -13728,6 +13728,12 @@ subagent's report is taken from its Agent call's PostToolUse `tool_response` (it
 input carries it. No wire change. Clients: the drawer's diff shows the "Why it changed" section whenever it has text (with
 §79.7's summary line in the same slot).
 
+- **Engine** (`session/terminalSession.ts` `stopReport`, the internal `turn_end.report` → `engine.ts` `turnReport`): a
+  blank `last_assistant_message` counts as none; the transcript is read from its last 4 MB (the walk must reach the
+  turn's last tool call or its prompt — a user entry that is no tool result and no `isMeta` entry — inside them, else
+  none); API-error and `<synthetic>` assistant entries are skipped; text blocks join with a blank line. A `StopFailure`
+  gives no report. Not yet: the subagent report — a terminal chat's tool calls carry no `parentToolUseId` (their hook
+  input names `agent_id` only), so a subagent's edits cannot be tied to its Agent call yet.
 - **Owners** (§81): engine-quick (`diff/hunkLabels.ts`, `diff/hunkClass.ts` or `review/mechanical.ts`, the hunk pass in
   `review/gate.ts` `diffFor` / `diffRange`, `review/detail.ts`, `review/fileUses.ts`, `files/symbols.ts` member ends and
   leading blocks — §65's outline tests stay green —, `session/terminalSession.ts` and the report in `engine.ts`); mac-quick

@@ -196,6 +196,21 @@ describe("terminal chats (§57)", () => {
     expect(r.h.engine.state.session.terminal?.promptId).toBe("p2");
   });
 
+  it("§81.5 a terminal turn's report (Stop's last_assistant_message) gives its files a reported why", async () => {
+    const r = await rig();
+    const id = await newTerminal(r);
+    const s = await spec(r, id);
+    await r.h.engine.handle({ type: "terminal_started", sessionId: id, pid: 4242 });
+    await hook(s, ups("p1"));
+    write(r.dir, "notes.txt", "note p1\n");
+    await hook(s, { hook_event_name: "PreToolUse", ...write_("notes.txt", "w-p1") });
+    await hook(s, { hook_event_name: "PostToolUse", ...write_("notes.txt", "w-p1"), tool_response: { type: "create", filePath: join(r.dir, "notes.txt") } });
+    expect(await hook(s, { hook_event_name: "Stop", stop_hook_active: false, last_assistant_message: "Done.\n- `notes.txt`: a note for the release.\n" })).toEqual({});
+    await r.h.waitFor((st) => st.gate.phase === "reviewing" && st.changedFiles.some((f) => f.path === "notes.txt"), "terminal turn collected");
+    await r.h.settle();
+    expect(r.h.engine.state.changedFiles.find((f) => f.path === "notes.txt")!.why).toMatchObject({ text: "a note for the release.", source: "reported", turn: 1 });
+  });
+
   it("§58.1 Continue: files accepted and rejected one by one reach Claude Code with the pasted Continue. prompt", async () => {
     const r = await rig();
     const id = await newTerminal(r);
