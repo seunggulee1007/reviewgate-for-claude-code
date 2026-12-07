@@ -10476,7 +10476,8 @@ review" whatever the reason.
   review's A is a tree, not a branch — the gate takes the new branch name as its `baseHead` at the next carry (same
   commit, nothing to carry). Only a turn / collection / revert in flight refuses it (`state.branches.createBlocker`
   `{kind:"running"}`, refusal `switch_blocked:running`). A `create_branch` with `from` may change the working tree, so
-  it keeps the full switch guard.
+  it keeps the full switch guard — unless its `changes` (§82) says what to do with uncommitted changes: leave them in a
+  stash on the current branch, or bring them.
 - **Switching to an existing branch** keeps its guard (`switchBlocker`): `running`, `pendingReview{count}` — the review's
   files would change under it — and `dirtyWorktree`, which now counts only tracked changes (staged or not; a rename by
   either path) the app's ignore patterns do not hide. Untracked files never block: git carries them along and refuses the
@@ -13725,3 +13726,80 @@ input carries it. No wire change. Clients: the drawer's diff shows the "Why it c
   multi-line rule, the file flag), `engine/test/review.fileUses.test.ts` (`lines`, `usedAt`), a terminal-chat test of the
   report from `last_assistant_message` and from a transcript file (whole, missing, cut); Core `GuideWireTests` (decoding),
   the clients' order and fold tests with the same vectors.
+
+## 82. Task start: the branch name and uncommitted changes
+
+A task started "in this window" from `origin/develop` with uncommitted changes in the project stopped at its first step —
+"최신 코드 받는 중 (origin/develop)…" — with "작업 트리에 커밋하지 않은 변경이 있어요 — 브랜치를 바꾸기 전에 커밋하세요": a dead end
+(leave the sheet, commit somewhere, come back), while the location's own tooltip promised the changes would come along
+(§61's rule holds only for a branch from HEAD; `from` is a switch). And the branch the sheet showed (`feature/<the task's
+long id>`) could not be changed. Now the branch is a field, and uncommitted changes are a choice — GitHub Desktop's: leave
+them on the current branch, bring them to the new one, or start in a workbench and leave them untouched. Additive on the
+wire: one optional field on `create_branch`, one command, two optional state fields, five refusal codes.
+
+```ts
+create_branch { name: string; from?: string; fetch?: boolean; changes?: "leave" | "bring" }
+  → result { ok: true; changes?: "left" | "brought"; stash?: string }        // CreateBranchResultEvent
+restore_left_changes { stash: string } → result { ok: true }
+state.branches.uncommitted?: number          // git status entries the ignore patterns do not hide (untracked ones too)
+state.branches.leftChanges?: LeftChanges[]   // ReviewGate stashes left on the checked-out branch, newest first
+type LeftChanges = { stash: string; branch: string; at: string | null; paths: string[] };
+// refusals: changes_conflict:<files> (paths ≤ 20) · stash_failed:<git's line> · restore_conflict:local|branch (paths ≤ 20)
+//           · stash_not_found · restore_failed:<git's line>; as before switch_blocked:<kind>, invalid_branch_name:<name>,
+//           fetch_failed:<line>, branch_failed
+```
+
+### 82.1 Engine: `create_branch {changes}`
+
+- **Absent**: exactly as before (§61, §75.3) — with `from`, a dirty tree refuses `switch_blocked:dirtyWorktree`.
+- **The guard** (`state.ts` `changesBlocker`): §61's switch guard without its dirty check — `running` (a turn / collection /
+  revert in flight, a session starting) and `pendingReview {count}` still refuse `switch_blocked:<kind>`; `bring` without
+  `from` keeps `createBlocker` (a branch from HEAD never touches the tree). `switchBlocker` is now `changesBlocker`, then
+  `dirtyWorktree`.
+- **Order**: the guard → `invalid_branch_name:<name>` (`git check-ref-format --branch`; a `from` that is empty or starts with
+  `-` too) → the fetch of a remote-tracking `from` with `fetch` (§75.3, its `fetch_failed`) → the stash (`leave`) →
+  `git switch -c <name> [<from>]`, never forced and never killed half-way.
+- **The changes** (`git/leftChanges.ts` `changedPaths`): `git status --porcelain -z --no-renames --untracked-files=all`, the
+  paths the app's ignore patterns (`settings.ignorePatterns`, `.omc/` by default) do not hide — a tool's own folder stays
+  where it is and comes along. Gitignored files are never listed, never stashed.
+- **`leave`**: with such paths, `git --literal-pathspecs stash push --include-untracked -m "ReviewGate: left on <name>" --
+  <paths>` (a long list through `--pathspec-from-file`; never `--all`) — `<name>` is the current branch, HEAD's short
+  commit on a detached HEAD. The new `refs/stash` commit is the reply's `stash`. A stash git cannot make is refused
+  `stash_failed:<git's line>` with nothing changed; a stash commit needs an identity, and when git finds none it is made as
+  `ReviewGate <reviewgate@localhost>` (it never leaves the repository). **A failed start never loses or hides them**: when
+  the switch fails after the stash, the stash is applied back (`git stash apply --index`, then that entry dropped) before
+  the refusal; should even that fail (logged), the stash stays and `leftChanges` offers it on that branch.
+- **`bring`**: no stash; the switch carries the changes as git does. When git refuses for local changes ("…would be
+  overwritten by checkout", tracked or untracked), the refusal is `changes_conflict:<the first five, …>` with every file git
+  named in `paths` (≤ 20) — git checks before it moves anything, so nothing changed and no branch was made. A `leave` whose
+  switch git refuses for a file the ignore patterns hide is the same refusal, after the stash was put back.
+- Any other failure of the switch is `branch_failed` with git's line (and the `error` event, as before).
+- **The reply** says what happened: `changes: "left"` with `stash`, or `"brought"` (a `bring` with `from` while there were
+  changes); nothing when there were none.
+- **`state.branches.uncommitted`**: of §61's one `git status --porcelain -z` (a new folder is one entry), the entries with a
+  path the ignore patterns do not hide; absent until the first refresh (and from an older engine). It is what the task
+  sheet asks about before Start.
+
+### 82.2 Engine: coming back — `leftChanges` and `restore_left_changes`
+
+- **`state.branches.leftChanges`** (refreshed with `branches`): the `git stash list` entries named "On <x>: ReviewGate: left
+  on <name>" whose `<name>` is the checked-out branch (HEAD's short commit when detached): `stash` (the stash commit), `branch`,
+  `at` (the stash commit's time, ISO-8601) and `paths` (its changed files `<stash>^1..<stash>` and its untracked ones
+  `<stash>^3`, sorted, ≤ 50). Absent when there are none. The stash list is the repository's: a stash left on `main` shows in
+  whichever worktree has `main` checked out. The user's own stashes are never listed and never touched; nothing is ever
+  popped by itself.
+- **`restore_left_changes {stash}`**: the guard `changesBlocker`; `stash` must be one of this branch's `leftChanges` now
+  (`stash_not_found` otherwise: dropped elsewhere, another branch's, not a commit id). Then, decided **before anything is
+  touched**:
+  - `restore_conflict:local` (the files in `paths`): a file of the stash has changes here, or one of its untracked files is
+    on disk;
+  - `restore_conflict:branch`: HEAD moved since the stash was made and a file changed on both sides does not merge — `git
+    merge-file -p` of the base (`<stash>^1`), HEAD's and the stash's version exits ≠ 0; a delete against a change, an add on
+    both sides, a symlink, a submodule or a binary file counts as a conflict; past 100 such files the rest do too.
+  - Then `git stash apply --index <stash>` (again without `--index` when git says the index conflicts — the staged part then
+    comes back unstaged) and `git stash drop` of exactly that entry, found again by its commit. `restore_failed:<git's
+    line>` keeps the stash. A refusal changes nothing: the stash stays, and so do the files.
+- Both commands are on the `git` lane (they write the working tree) and refused `not_a_git_repo` in a folder tracked
+  without git (§59). Tests: `engine/test/engine.taskChanges.test.ts` (real temporary repositories: bring, bring's conflict,
+  leave with staged, unstaged and untracked changes and the ignore patterns' folder, leave then a failed switch, the state,
+  restore, restore's two conflicts and a clean merge, `stash_not_found`).

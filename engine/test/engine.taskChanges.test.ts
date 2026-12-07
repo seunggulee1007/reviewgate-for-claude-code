@@ -1,0 +1,286 @@
+import { realpathSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { makeHarness, type Harness } from "./helpers/engine.js";
+import { fileExists, makeTempDir, read, removeDir, sh, write } from "./helpers/repo.js";
+
+/** docs/PROTOCOL.md §82: uncommitted changes at a task start — leave them on the branch, bring them, and coming back. */
+
+const dirs: string[] = [];
+const harnesses: Harness[] = [];
+afterEach(async () => {
+  for (const h of harnesses.splice(0)) await h.engine.dispose();
+  for (const d of dirs.splice(0)) removeDir(d);
+});
+
+/**
+ * A bare `origin` (main, develop) and its clone `acme` on main. develop changes `dev.txt` (main has it as "dev 0") and adds
+ * `develop-only.txt`; `README.md` is the same on both.
+ */
+function fixture(): string {
+  const base = realpathSync(makeTempDir("rg-changes"));
+  dirs.push(base);
+  const origin = join(base, "origin.git");
+  const seed = join(base, "seed");
+  sh(base, "init", "-q", "--bare", "-b", "main", origin);
+  sh(base, "clone", "-q", "--no-local", origin, seed);
+  sh(seed, "config", "user.email", "t@example.com");
+  sh(seed, "config", "user.name", "T");
+  write(seed, "README.md", "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\n");
+  write(seed, "dev.txt", "dev 0\n");
+  sh(seed, "add", "-A");
+  sh(seed, "commit", "-qm", "init");
+  sh(seed, "push", "-q", "origin", "HEAD:main");
+  sh(seed, "switch", "-q", "-c", "develop");
+  write(seed, "dev.txt", "dev 1\n");
+  write(seed, "develop-only.txt", "d\n");
+  sh(seed, "add", "-A");
+  sh(seed, "commit", "-qm", "develop 1");
+  sh(seed, "push", "-q", "origin", "develop");
+  const dir = join(base, "acme");
+  sh(base, "clone", "-q", "--no-local", origin, dir);
+  sh(dir, "config", "user.email", "t@example.com");
+  sh(dir, "config", "user.name", "T");
+  return dir;
+}
+
+async function open(dir: string): Promise<Harness> {
+  const h = makeHarness();
+  harnesses.push(h);
+  await h.hello();
+  await h.open(dir);
+  await h.engine.request({ type: "branches" });
+  return h;
+}
+
+const result = (h: Harness, id: string) => h.ofType("result").find((r) => r.id === id) as (Record<string, unknown> & { ok: boolean }) | undefined;
+const leftStashes = (dir: string) => sh(dir, "stash", "list", "--format=%gs").split("\n").filter((l) => l.includes("ReviewGate: left on"));
+const status = (dir: string) => sh(dir, "status", "--porcelain", "--untracked-files=all").trimEnd().split("\n").filter(Boolean).sort();
+
+describe("§82 state.branches.uncommitted", () => {
+  it("counts the changes a leave would stash — not the ones the ignore patterns hide", async () => {
+    const dir = fixture();
+    const h = await open(dir);
+    expect(h.engine.state.branches.uncommitted).toBe(0);
+    write(dir, ".omc/state.json", "{}\n");
+    await h.engine.request({ type: "branches" });
+    expect(h.engine.state.branches.uncommitted).toBe(0);
+    expect(h.engine.state.branches.isWorktreeDirty).toBe(true);
+    write(dir, "README.md", "edited\n");
+    write(dir, "notes.md", "n\n");
+    await h.engine.request({ type: "branches" });
+    expect(h.engine.state.branches.uncommitted).toBe(2);
+    expect(h.engine.state.branches.switchBlocker).toEqual({ kind: "dirtyWorktree" });
+  });
+});
+
+describe("§82 create_branch {changes: bring}", () => {
+  it("carries the changes over when git can; says it in the reply", async () => {
+    const dir = fixture();
+    const h = await open(dir);
+    write(dir, "README.md", "mine\n");
+    write(dir, "notes.md", "n\n");
+    await h.engine.request({ type: "branches" });
+    // Without `changes` it is refused as before.
+    await expect(h.engine.request({ type: "create_branch", name: "feature/T-1", from: "origin/develop" })).rejects.toThrow("switch_blocked:dirtyWorktree");
+    const reply = await h.engine.request({ type: "create_branch", name: "feature/T-1", from: "origin/develop", changes: "bring" });
+    expect(reply).toMatchObject({ ok: true, changes: "brought" });
+    expect(sh(dir, "rev-parse", "--abbrev-ref", "HEAD").trim()).toBe("feature/T-1");
+    expect(sh(dir, "rev-parse", "HEAD").trim()).toBe(sh(dir, "rev-parse", "origin/develop").trim());
+    expect(read(dir, "README.md")).toBe("mine\n");
+    expect(read(dir, "notes.md")).toBe("n\n");
+    expect(read(dir, "develop-only.txt")).toBe("d\n");
+    expect(leftStashes(dir)).toEqual([]);
+    expect(h.engine.state.project?.branch).toBe("feature/T-1");
+  });
+
+  it("refuses changes_conflict with the files when git cannot — nothing changed", async () => {
+    const dir = fixture();
+    const h = await open(dir);
+    write(dir, "dev.txt", "my dev\n");
+    write(dir, "develop-only.txt", "mine too\n"); // untracked here, tracked on develop
+    await h.engine.request({ type: "branches" });
+    await h.engine.handle({ type: "create_branch", name: "feature/T-2", from: "origin/develop", changes: "bring", id: "b" });
+    const r = result(h, "b");
+    expect(r).toMatchObject({ ok: false, code: "changes_conflict" });
+    expect(String(r?.error)).toMatch(/^changes_conflict:/);
+    expect([...(r?.paths as string[])].sort()).toEqual(["dev.txt", "develop-only.txt"]);
+    expect(sh(dir, "rev-parse", "--abbrev-ref", "HEAD").trim()).toBe("main");
+    expect(sh(dir, "branch", "--list", "feature/T-2").trim()).toBe("");
+    expect(read(dir, "dev.txt")).toBe("my dev\n");
+    expect(read(dir, "develop-only.txt")).toBe("mine too\n");
+  });
+
+  it("a turn in flight still refuses; from HEAD it is a plain new branch", async () => {
+    const dir = fixture();
+    const h = await open(dir);
+    write(dir, "README.md", "mine\n");
+    await h.engine.request({ type: "create_branch", name: "here", changes: "bring" });
+    expect(sh(dir, "rev-parse", "--abbrev-ref", "HEAD").trim()).toBe("here");
+    expect(read(dir, "README.md")).toBe("mine\n");
+    await h.engine.handle({ type: "send", text: "go" });
+    await h.engine.handle({ type: "create_branch", name: "later", from: "origin/develop", changes: "bring", id: "r" });
+    expect(result(h, "r")).toMatchObject({ ok: false, error: "switch_blocked:running" });
+    await h.engine.handle({ type: "create_branch", name: "later", from: "origin/develop", changes: "leave", id: "l" });
+    expect(result(h, "l")).toMatchObject({ ok: false, error: "switch_blocked:running" });
+    expect(leftStashes(dir)).toEqual([]);
+  });
+});
+
+describe("§82 create_branch {changes: leave}", () => {
+  it("stashes tracked (staged too) and untracked changes on the branch they were made on; the ignore patterns' files stay", async () => {
+    const dir = fixture();
+    const h = await open(dir);
+    write(dir, "README.md", "staged\n");
+    sh(dir, "add", "README.md");
+    write(dir, "dev.txt", "mine\n");
+    write(dir, "notes.md", "n\n");
+    write(dir, "docs/plan.md", "p\n");
+    write(dir, ".omc/state.json", "{}\n");
+    await h.engine.request({ type: "branches" });
+    const reply = await h.engine.request({ type: "create_branch", name: "feature/T-3", from: "origin/develop", fetch: true, changes: "leave" });
+    expect(reply).toMatchObject({ ok: true, changes: "left" });
+    const stash = (reply as { stash?: string }).stash!;
+    expect(stash).toMatch(/^[0-9a-f]{40}$/);
+    expect(sh(dir, "rev-parse", "--abbrev-ref", "HEAD").trim()).toBe("feature/T-3");
+    expect(read(dir, "dev.txt")).toBe("dev 1\n"); // develop's, not the change left behind
+    expect(fileExists(join(dir, "notes.md"))).toBe(false);
+    expect(fileExists(join(dir, "docs/plan.md"))).toBe(false);
+    expect(read(dir, ".omc/state.json")).toBe("{}\n"); // the tool's folder came along
+    expect(status(dir)).toEqual(["?? .omc/state.json"]);
+    expect(leftStashes(dir)).toEqual(["On main: ReviewGate: left on main"]);
+    expect(h.engine.state.branches.leftChanges).toBeUndefined(); // not this branch's
+
+    // Back on main: the state says what was left there.
+    await h.engine.request({ type: "switch_branch", name: "main" });
+    const left = h.engine.state.branches.leftChanges;
+    expect(left).toHaveLength(1);
+    expect(left![0]).toMatchObject({ stash, branch: "main" });
+    expect(left![0]!.paths).toEqual(["README.md", "dev.txt", "docs/plan.md", "notes.md"]);
+    expect(typeof left![0]!.at).toBe("string");
+
+    // 되돌리기: exactly that stash, the staged part staged again.
+    await h.engine.request({ type: "restore_left_changes", stash });
+    expect(read(dir, "README.md")).toBe("staged\n");
+    expect(read(dir, "dev.txt")).toBe("mine\n");
+    expect(read(dir, "notes.md")).toBe("n\n");
+    expect(read(dir, "docs/plan.md")).toBe("p\n");
+    expect(status(dir)).toEqual(["?? .omc/state.json", "?? docs/plan.md", "?? notes.md", "M  README.md", " M dev.txt"].sort());
+    expect(leftStashes(dir)).toEqual([]);
+    expect(h.engine.state.branches.leftChanges).toBeUndefined();
+  });
+
+  it("a clean tree stashes nothing; the reply says nothing about changes", async () => {
+    const dir = fixture();
+    const h = await open(dir);
+    const reply = await h.engine.request({ type: "create_branch", name: "feature/T-4", from: "origin/develop", changes: "leave" });
+    expect(reply).toEqual(expect.objectContaining({ ok: true }));
+    expect((reply as { changes?: string }).changes).toBeUndefined();
+    expect(leftStashes(dir)).toEqual([]);
+  });
+
+  it("a switch that fails after the stash puts the changes back before refusing", async () => {
+    const dir = fixture();
+    const h = await open(dir);
+    sh(dir, "branch", "taken");
+    write(dir, "README.md", "staged\n");
+    sh(dir, "add", "README.md");
+    write(dir, "dev.txt", "mine\n");
+    write(dir, "notes.md", "n\n");
+    const before = status(dir);
+    await h.engine.request({ type: "branches" });
+    await h.engine.handle({ type: "create_branch", name: "taken", from: "origin/develop", changes: "leave", id: "t" });
+    expect(result(h, "t")).toMatchObject({ ok: false, code: "branch_failed" });
+    expect(sh(dir, "rev-parse", "--abbrev-ref", "HEAD").trim()).toBe("main");
+    expect(status(dir)).toEqual(before);
+    expect(read(dir, "dev.txt")).toBe("mine\n");
+    expect(read(dir, "notes.md")).toBe("n\n");
+    expect(leftStashes(dir)).toEqual([]);
+
+    // A tracked file the ignore patterns hide stays (it is not left) — git refuses the switch for it: put back, changes_conflict.
+    sh(dir, "reset", "-q", "--hard");
+    sh(dir, "clean", "-qfd");
+    write(dir, ".omc/tracked.txt", "v1\n");
+    sh(dir, "add", "-f", ".omc/tracked.txt");
+    sh(dir, "commit", "-qm", "tool file");
+    sh(dir, "switch", "-q", "-c", "tool-v2", "origin/develop");
+    write(dir, ".omc/tracked.txt", "v2\n");
+    sh(dir, "add", "-f", ".omc/tracked.txt");
+    sh(dir, "commit", "-qm", "tool file v2");
+    sh(dir, "switch", "-q", "main");
+    write(dir, ".omc/tracked.txt", "mine\n");
+    write(dir, "notes.md", "n\n");
+    await h.engine.request({ type: "branches" });
+    await h.engine.handle({ type: "create_branch", name: "feature/T-5", from: "tool-v2", changes: "leave", id: "c" });
+    expect(result(h, "c")).toMatchObject({ ok: false, code: "changes_conflict", paths: [".omc/tracked.txt"] });
+    expect(read(dir, "notes.md")).toBe("n\n");
+    expect(read(dir, ".omc/tracked.txt")).toBe("mine\n");
+    expect(leftStashes(dir)).toEqual([]);
+    expect(sh(dir, "branch", "--list", "feature/T-5").trim()).toBe("");
+  });
+});
+
+describe("§82 restore_left_changes", () => {
+  async function leftOnMain(): Promise<{ dir: string; h: Harness; stash: string }> {
+    const dir = fixture();
+    const h = await open(dir);
+    write(dir, "README.md", "line 1 mine\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\n");
+    write(dir, "notes.md", "n\n");
+    await h.engine.request({ type: "branches" });
+    const reply = await h.engine.request({ type: "create_branch", name: "feature/T-6", from: "origin/develop", changes: "leave" });
+    await h.engine.request({ type: "switch_branch", name: "main" });
+    return { dir, h, stash: (reply as { stash: string }).stash };
+  }
+
+  it("local changes in its files refuse restore_conflict:local — the stash and the files stay", async () => {
+    const { dir, h, stash } = await leftOnMain();
+    write(dir, "README.md", "new work\n");
+    await h.engine.handle({ type: "restore_left_changes", stash, id: "r" });
+    expect(result(h, "r")).toMatchObject({ ok: false, error: "restore_conflict:local", code: "restore_conflict", paths: ["README.md"] });
+    expect(read(dir, "README.md")).toBe("new work\n");
+    expect(fileExists(join(dir, "notes.md"))).toBe(false);
+    expect(leftStashes(dir)).toHaveLength(1);
+    // An untracked file of the stash already on disk is in the way too.
+    sh(dir, "checkout", "--", "README.md");
+    write(dir, "notes.md", "other\n");
+    await h.engine.handle({ type: "restore_left_changes", stash, id: "u" });
+    expect(result(h, "u")).toMatchObject({ ok: false, code: "restore_conflict", paths: ["notes.md"] });
+    expect(read(dir, "notes.md")).toBe("other\n");
+    expect(leftStashes(dir)).toHaveLength(1);
+  });
+
+  it("the branch changed the same lines since: restore_conflict:branch, nothing changed; other lines merge", async () => {
+    const { dir, h, stash } = await leftOnMain();
+    write(dir, "README.md", "line 1 theirs\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\n");
+    sh(dir, "commit", "-qam", "main moves on");
+    await h.engine.request({ type: "branches" });
+    await h.engine.handle({ type: "restore_left_changes", stash, id: "b" });
+    expect(result(h, "b")).toMatchObject({ ok: false, error: "restore_conflict:branch", paths: ["README.md"] });
+    expect(status(dir)).toEqual([]);
+    expect(leftStashes(dir)).toHaveLength(1);
+    expect(h.engine.state.branches.leftChanges).toHaveLength(1);
+
+    // Undo that commit's line 1, change line 8 instead: the stash's line 1 merges with it.
+    write(dir, "README.md", "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8 theirs\n");
+    sh(dir, "commit", "-qam", "main changes another line");
+    await h.engine.request({ type: "restore_left_changes", stash });
+    expect(read(dir, "README.md")).toBe("line 1 mine\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8 theirs\n");
+    expect(read(dir, "notes.md")).toBe("n\n");
+    expect(leftStashes(dir)).toEqual([]);
+  });
+
+  it("a stash that is not this branch's ReviewGate stash is stash_not_found", async () => {
+    const { dir, h, stash } = await leftOnMain();
+    await expect(h.engine.request({ type: "restore_left_changes", stash: "0".repeat(40) })).rejects.toThrow("stash_not_found");
+    await expect(h.engine.request({ type: "restore_left_changes", stash: "not a sha" })).rejects.toThrow("stash_not_found");
+    await h.engine.request({ type: "switch_branch", name: "feature/T-6" });
+    await expect(h.engine.request({ type: "restore_left_changes", stash })).rejects.toThrow("stash_not_found");
+    write(dir, "x.txt", "user's own\n");
+    sh(dir, "stash", "push", "-q", "-u", "-m", "my own work");
+    await h.engine.request({ type: "branches" });
+    expect(h.engine.state.branches.leftChanges).toBeUndefined(); // the user's own stash is not ReviewGate's
+    sh(dir, "switch", "-q", "main");
+    await h.engine.request({ type: "branches" });
+    expect(h.engine.state.branches.leftChanges?.map((l) => l.stash)).toEqual([stash]);
+  });
+});

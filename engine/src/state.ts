@@ -39,6 +39,7 @@ import type { FileUse } from "./protocol.js"; // §76
 import type { StorageState } from "./protocol.js"; // MARK: wave4b w4b-bigturn
 import type { AutoModelChoice } from "./protocol.js"; // MARK: wave5 w5-model
 import type { FetchBlocker, GitOperation, PullBlocker, RemoteSyncState } from "./protocol.js"; // MARK: git-sync (§68)
+import type { LeftChanges } from "./protocol.js"; // §82
 import { suggestCommitMessage } from "./review/commitMessage.js";
 import type { ReviewGate } from "./review/gate.js";
 import type { ChangedFile } from "./git/checkpoint.js";
@@ -137,6 +138,10 @@ export type EngineSlices = {
     operation?: GitOperation | null;
     /** §68.5: `git status` entries (paths, untracked) — the count of changes outside the review. */
     entries?: { paths: string[]; untracked: boolean }[];
+    /** §82: `git status` entries the ignore patterns do not hide (absent until the first refresh). */
+    uncommitted?: number;
+    /** §82: the ReviewGate stashes left on the checked-out branch, newest first. */
+    leftChanges?: LeftChanges[];
   };
   /** MARK: git-sync — §68: a fetch / pull of this engine (absent: none yet, auto fetch on). */
   sync?: { fetching: boolean; pulling: boolean; lastFetchAt: string | null; lastFetchError: string | null; autoFetch: boolean };
@@ -231,11 +236,21 @@ export function canRequestChangesWithText(s: EngineSlices): boolean {
  * MARK: a-gitflow — §61: `dirtyWorktree` only for a tracked change the ignore patterns do not hide (`blocksSwitch`).
  */
 export function switchBlocker(s: EngineSlices): BranchSwitchBlocker | null {
+  const blocker = changesBlocker(s);
+  if (blocker) return blocker;
+  if (s.branches.blocksSwitch ?? s.branches.isWorktreeDirty) return { kind: "dirtyWorktree" };
+  return null;
+}
+
+/**
+ * §82: the switch guard without its dirty check — `create_branch {changes}` (the uncommitted changes are left in a stash or
+ * brought along) and `restore_left_changes`. A turn / collection / revert in flight and a pending review still refuse.
+ */
+export function changesBlocker(s: EngineSlices): BranchSwitchBlocker | null {
   const g = s.gate;
   if (g.running || s.session.starting || g.collecting || g.reverting) return { kind: "running" };
   const outstanding = g.pendingFiles.length + g.changesRequestedFiles.length;
   if (outstanding > 0) return { kind: "pendingReview", count: outstanding };
-  if (s.branches.blocksSwitch ?? s.branches.isWorktreeDirty) return { kind: "dirtyWorktree" };
   return null;
 }
 
@@ -430,6 +445,8 @@ export function buildState(s: EngineSlices): ReviewState {
       list: s.branches.list, isWorktreeDirty: s.branches.isWorktreeDirty, switchBlocker: switchBlocker(s), remotes: (s.branches.remotes ?? []).map((r) => ({ ...r })),
       createBlocker: createBlocker(s), defaultBranch: s.branches.defaultBranch ?? null, // MARK: a-gitflow — §61
       ...(s.branches.remoteDefault ? { remoteDefault: s.branches.remoteDefault } : {}), // §75.3
+      ...(s.branches.uncommitted !== undefined ? { uncommitted: s.branches.uncommitted } : {}), // §82
+      ...(s.branches.leftChanges && s.branches.leftChanges.length > 0 ? { leftChanges: s.branches.leftChanges.map((l) => ({ ...l, paths: [...l.paths] })) } : {}),
       ...(s.project && s.project.vcs !== "shadow" ? { sync: syncState(s) } : {}), // MARK: git-sync (§68)
     },
     pr: prState(s.pr),

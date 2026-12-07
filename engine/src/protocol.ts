@@ -759,8 +759,14 @@ export type EngineCommand =
   | Cmd<"tool_output", { toolUseId: string }>
   | Cmd<"branches">
   | Cmd<"switch_branch", { name: string }>
-  /** §75.3 `fetch`: a remote-tracking `from` (`origin/develop`) is fetched first, as `workbench_create` does (`fetch_failed` when it fails and there is no local ref). */
-  | Cmd<"create_branch", { name: string; from?: string; fetch?: boolean }>
+  /**
+   * §75.3 `fetch`: a remote-tracking `from` (`origin/develop`) is fetched first, as `workbench_create` does (`fetch_failed` when it fails and there is no local ref).
+   * §82 `changes`: what happens to uncommitted changes — `leave` stashes them on the current branch first, `bring` lets git carry
+   * them (`changes_conflict` when it cannot). Absent: as before (with `from`, a dirty tree refuses `switch_blocked:dirtyWorktree`).
+   */
+  | Cmd<"create_branch", { name: string; from?: string; fetch?: boolean; changes?: BranchChanges }>
+  /** §82: puts back exactly the ReviewGate stash `stash` (a `state.branches.leftChanges[].stash`) and drops it; `restore_conflict` changes nothing. */
+  | Cmd<"restore_left_changes", { stash: string }>
   | Cmd<"pr_list">
   | Cmd<"pr_open", { summaryId: string }>
   | Cmd<"pr_close">
@@ -1669,6 +1675,10 @@ export type BranchesState = {
   remoteDefault?: string;
   /** §36.12: remote-tracking branches (`origin/develop`) as bases for `workbench_create`; never in `list` (no switching to them). */
   remotes?: RemoteBranchInfo[];
+  /** §82: `git status` entries the app's ignore patterns do not hide (untracked ones too) — what `create_branch {changes: "leave"}` stashes; absent from an older engine. */
+  uncommitted?: number;
+  /** §82: changes a task start left on the checked-out branch (ReviewGate stashes), newest first; absent when there are none. */
+  leftChanges?: LeftChanges[];
   /** MARK: git-sync — §68: fetch / pull of the current branch; absent from an older engine. */
   sync?: RemoteSyncState;
 };
@@ -2303,6 +2313,8 @@ export type RejectSkip = { path: string; code: "not_captured" };
 export type RejectAllResultEvent = Extract<ResultEvent, { ok: true }> & { skipped?: RejectSkip[] };
 /** §75.3: `workbench_create`'s reply — `existingBranch` when the branch existed (without a worktree) and was checked out. */
 export type WorkbenchCreateResultEvent = Extract<ResultEvent, { ok: true }> & { existingBranch?: true };
+/** §82: `create_branch {changes}`'s reply — `left` (stashed as `stash` on the branch it left) or `brought`; absent: there were none. */
+export type CreateBranchResultEvent = Extract<ResultEvent, { ok: true }> & { changes?: "left" | "brought"; stash?: string };
 /** §75.3: `workbench_remove {deleteBranch}`'s reply — `branchKept` (git's line) when the branch could not be deleted (the worktree is gone). */
 export type WorkbenchRemoveResultEvent = Extract<ResultEvent, { ok: true }> & { branchKept?: string };
 /** §35.11: `rewound` of a file rewind that left files nothing of Claude's changed in those turns (`external`) as they are. */
@@ -2695,6 +2707,7 @@ export type ReplyFor<C extends EngineCommand> =
   : C extends { type: "task_output" } ? TaskOutputEvent
   : C extends { type: "workbench_preview" } ? WorkbenchPreviewEvent
   : C extends { type: "workbench_create" } ? WorkbenchCreateResultEvent // §75.3
+  : C extends { type: "create_branch" } ? CreateBranchResultEvent // §82
   : C extends { type: "workbench_remove" } ? WorkbenchRemoveResultEvent
   : C extends { type: "workbench_done_scan" } ? WorkbenchDoneEvent
   : C extends { type: "prereview_start" } ? PreReviewEvent
@@ -3001,6 +3014,16 @@ export type WorkbenchProgressEvent = { type: "workbench_progress"; path: string;
 
 /** §36.12: one entry of `state.branches.remotes` (`name` = `origin/develop`). */
 export type RemoteBranchInfo = BranchInfo & { remote: true };
+
+/** §82: what `create_branch` does with uncommitted changes — stash them on the current branch, or let git carry them. */
+export type BranchChanges = "leave" | "bring";
+
+/**
+ * §82: one ReviewGate stash left on the checked-out branch (`git stash push -m "ReviewGate: left on <branch>"`). `stash`: its
+ * commit (what `restore_left_changes` takes); `branch`: the name it was left on; `at`: ISO-8601, null when unknown; `paths`: its
+ * files (changed and untracked, at most 50, sorted).
+ */
+export type LeftChanges = { stash: string; branch: string; at: string | null; paths: string[] };
 
 /** §36.13 */
 export type PreReviewScope = "round" | "files";
