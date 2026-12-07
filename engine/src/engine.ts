@@ -240,7 +240,7 @@ import { isAbsolute } from "node:path";
 import { PreReviewRunner } from "./review/prereview.js";
 import { copyFiles, copyLog, copyPatternsFor, fetchRef, filesToCopy, firstLogLine, matchingFiles, PREVIEW_MAX_ENTRIES, refExists, remoteNames, runSetupCommand, siblingPath, splitRemoteRef, type SetupRun } from "./git/workbenchSetup.js";
 import { remoteBranches, type BranchSwitchBlocker } from "./git/branches.js";
-import { applyAndDrop, changedPaths, checkRestore, LEFT_ON, leftOnName, leftStashes, MAX_CHANGE_PATHS, MAX_LEFT_PATHS, StashError, stashFiles, stashPaths, switchCreate } from "./git/leftChanges.js"; // §82
+import { applyAndDrop, changedPaths, checkRestore, leftOnMessage, leftOnName, leftStashes, MAX_CHANGE_PATHS, MAX_LEFT_PATHS, StashError, stashFiles, stashPaths, switchCreate } from "./git/leftChanges.js"; // §82
 import { matchesIgnore } from "./git/ignore.js"; // §82
 import { runGit } from "./git/exec.js";
 import { readProjectFile, searchProject } from "./files/browse.js"; // MARK: code-browser (§47)
@@ -5610,8 +5610,8 @@ export class ReviewEngine {
   /**
    * §82 `create_branch {changes}`. `bring`: only the dirty check goes (a turn in flight or a pending review still refuse); git
    * carries the changes or refuses the switch, then `changes_conflict` names the files and nothing changed. `leave`: the changes
-   * the ignore patterns do not hide go into a stash on the current branch first ("ReviewGate: left on <branch>"); when anything
-   * after that fails they are put back before the refusal, so a failed start never loses or hides them.
+   * the ignore patterns do not hide go into a stash on the current branch first ("ReviewGate: left on <branch> (rg-<token>)");
+   * when anything after that fails they are put back before the refusal, so a failed start never loses or hides them.
    */
   private async createBranchWithChanges(name: string, from: string | null, fetch: boolean, changes: BranchChanges, id: string | undefined): Promise<CreateBranchResultEvent | undefined> {
     const cp = this.requireProject();
@@ -5625,7 +5625,7 @@ export class ReviewEngine {
     if (changes === "leave" && pending.length > 0) {
       const on = (await leftOnName(cp)) ?? "HEAD";
       try {
-        stash = await stashPaths(cp, pending, `${LEFT_ON}${on}`);
+        stash = await stashPaths(cp, pending, leftOnMessage(on));
       } catch (e) {
         await this.refreshBranches();
         const line = e instanceof StashError ? e.line : errorMessage(e);

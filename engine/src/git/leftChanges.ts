@@ -2,6 +2,10 @@
 // puts them in a stash on the branch they were made on ("ReviewGate: left on <branch>"), `bring` lets git carry them over
 // (and says which files when it cannot). Back on that branch, `restore_left_changes` puts exactly that stash back — never by
 // itself, and never half: a restore that would conflict changes nothing.
+// The stash stack is the repository's, shared by every worktree and by anything else that runs git there: a ReviewGate
+// stash is found by its commit and its message (which carries a token of its own), never by a position such as
+// `stash@{0}`, and an entry is dropped only through its position looked up again right before, checked after.
+import { randomBytes } from "node:crypto";
 import { lstatSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -12,8 +16,23 @@ import { matchesIgnore } from "./ignore.js";
 import { pathspecArgs } from "./pathspecs.js";
 import { gitErrorLine, overwrittenPaths } from "./remoteSync.js";
 
-/** The message of a `leave` stash is this, then the branch (or HEAD's short commit) the changes were left on. */
+/** The message of a `leave` stash is this, then the branch (or HEAD's short commit) the changes were left on, then its token. */
 export const LEFT_ON = "ReviewGate: left on ";
+
+/** `ReviewGate: left on <name> (rg-<8 hex>)` — the token tells this stash apart from every other entry of the shared stack. */
+export function leftOnMessage(on: string): string {
+  return `${LEFT_ON}${on} (rg-${randomBytes(4).toString("hex")})`;
+}
+
+/**
+ * The `<name>` of a ReviewGate stash's reflog subject ("On <branch>: ReviewGate: left on <name> (rg-…)"; the token is absent
+ * from the first version of §82), null for any other entry. A branch name holds no `:` and no space.
+ */
+export function leftOnOf(subject: string): string | null {
+  const m = /^On [^:]*: ReviewGate: left on (\S+)(?: \(rg-[0-9a-f]+\))?$/.exec(subject.trim());
+  return m ? m[1]! : null;
+}
+
 /** A refusal names at most this many files (`paths`). */
 export const MAX_CHANGE_PATHS = 20;
 /** `state.branches.leftChanges[].paths` lists at most this many files of a stash. */
@@ -49,10 +68,12 @@ export async function changedPaths(cp: Git, ignore: readonly string[]): Promise<
   return [...new Set((await statusPaths(cp)).filter((p) => !matchesIgnore(p, patterns)))].sort();
 }
 
-/** The newest stash's commit (`refs/stash`), null without one. */
-async function stashTop(cp: Git): Promise<string | null> {
-  const out = await cp.git(["rev-parse", "--verify", "--quiet", "refs/stash"], { allowFailure: true });
-  return out.status === 0 ? out.text.trim() || null : null;
+/** The stash list as it is now, newest first: each entry's commit and reflog subject. */
+async function stashEntries(cp: Git): Promise<{ sha: string; subject: string }[]> {
+  const out = await cp.git(["stash", "list", "--format=%H%x1f%gs"], { allowFailure: true });
+  if (out.status !== 0) return [];
+  return out.text.split("\n").map((l) => l.split("\x1f")).filter((p) => p[0] && p[1] !== undefined)
+    .map(([sha, subject]) => ({ sha: sha!.trim(), subject: (subject ?? "").trim() }));
 }
 
 /** A stash commit needs an identity: when git cannot find one, the stash is made as ReviewGate's (it never leaves this repository). */
@@ -68,11 +89,13 @@ export class StashError extends Error {
 
 /**
  * `git stash push --include-untracked -m <message> -- <paths>` (literal pathspecs; gitignored files stay, never `--all`).
- * Returns the new stash's commit; null when git made none (nothing left to stash). Throws `StashError` with git's line.
+ * Returns the new stash's commit — the entry that carries `message` (`leftOnMessage`: unique) and was not there before,
+ * wherever other stashes put it meanwhile; null when git made none (nothing left to stash). Throws `StashError` with
+ * git's line.
  */
 export async function stashPaths(cp: Git, paths: readonly string[], message: string): Promise<string | null> {
   if (paths.length === 0) return null;
-  const before = await stashTop(cp);
+  const before = new Set((await stashEntries(cp)).map((e) => e.sha));
   const spec = await pathspecArgs(paths);
   try {
     const args = ["--literal-pathspecs", "stash", "push", "--include-untracked", "-m", message, ...spec.args];
@@ -82,8 +105,8 @@ export async function stashPaths(cp: Git, paths: readonly string[], message: str
   } finally {
     await spec.cleanup();
   }
-  const after = await stashTop(cp);
-  return after !== null && after !== before ? after : null;
+  const mine = (await stashEntries(cp)).find((e) => !before.has(e.sha) && e.subject.endsWith(`: ${message}`));
+  return mine?.sha ?? null;
 }
 
 /** The ReviewGate stashes in `git stash list`, newest first. */
@@ -94,11 +117,11 @@ export async function leftStashes(cp: Git): Promise<LeftStash[]> {
   for (const line of out.text.split("\n")) {
     const [sha, subject, ct] = line.split("\x1f");
     if (!sha || !subject) continue;
-    // `git stash push -m <msg>` names the entry "On <branch>: <msg>" (a branch name holds no ":").
-    const m = /^On [^:]*: ReviewGate: left on (.+)$/.exec(subject.trim());
-    if (!m) continue;
+    // `git stash push -m <msg>` names the entry "On <branch>: <msg>".
+    const on = leftOnOf(subject);
+    if (on === null) continue;
     const secs = parseInt((ct ?? "").trim(), 10);
-    list.push({ stash: sha.trim(), on: m[1]!, at: Number.isNaN(secs) ? null : secs });
+    list.push({ stash: sha.trim(), on, at: Number.isNaN(secs) ? null : secs });
   }
   return list;
 }
@@ -200,12 +223,23 @@ async function mergesCleanly(cp: Git, base: string, head: string, stash: string,
   }
 }
 
-/** `stash@{n}` of the stash whose commit is `stash` now (the list shifts as stashes come and go); null when it is gone. */
-async function stashRef(cp: Git, stash: string): Promise<string | null> {
-  const out = await cp.git(["stash", "list", "--format=%H"], { allowFailure: true });
-  if (out.status !== 0) return null;
-  const at = out.text.split("\n").map((l) => l.trim()).indexOf(stash);
-  return at < 0 ? null : `stash@{${at}}`;
+/**
+ * Drops exactly the entry whose commit is `stash`. Its position (`stash@{n}`) is looked up right before the drop, and git's
+ * "Dropped stash@{n} (<commit>)" is checked after it: should another stash have come or gone between the two, the entry
+ * dropped by mistake is stored back at once under its own message (`git stash store`) and ours is looked up again.
+ */
+async function dropStash(cp: Git, stash: string): Promise<void> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const at = (await stashEntries(cp)).findIndex((e) => e.sha === stash);
+    if (at < 0) return;
+    const out = await cp.git(["stash", "drop", `stash@{${at}}`], { allowFailure: true });
+    if (out.status !== 0) continue; // the list moved under it: look again
+    const dropped = /\(([0-9a-f]{40,64})\)/.exec(`${out.text}\n${out.stderr}`)?.[1];
+    if (!dropped || dropped === stash) return;
+    // Someone else's entry: put it back as it was (the stash commit's own subject is its reflog message).
+    const subject = await cp.git(["log", "-1", "--format=%s", dropped], { allowFailure: true });
+    await cp.git(["stash", "store", "-m", subject.status === 0 ? subject.text.trim() : "On (unknown): restored by ReviewGate", dropped], { allowFailure: true });
+  }
 }
 
 /**
@@ -218,7 +252,6 @@ export async function applyAndDrop(cp: Git, stash: string): Promise<{ ok: true }
     out = await cp.git(["stash", "apply", stash], { allowFailure: true, timeoutMs: 0 });
   }
   if (out.status !== 0) return { ok: false, line: gitErrorLine(out) };
-  const ref = await stashRef(cp, stash);
-  if (ref) await cp.git(["stash", "drop", "--quiet", ref], { allowFailure: true });
+  await dropStash(cp, stash);
   return { ok: true };
 }

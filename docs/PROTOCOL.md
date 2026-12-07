@@ -13762,9 +13762,11 @@ type LeftChanges = { stash: string; branch: string; at: string | null; paths: st
 - **The changes** (`git/leftChanges.ts` `changedPaths`): `git status --porcelain -z --no-renames --untracked-files=all`, the
   paths the app's ignore patterns (`settings.ignorePatterns`, `.omc/` by default) do not hide — a tool's own folder stays
   where it is and comes along. Gitignored files are never listed, never stashed.
-- **`leave`**: with such paths, `git --literal-pathspecs stash push --include-untracked -m "ReviewGate: left on <name>" --
-  <paths>` (a long list through `--pathspec-from-file`; never `--all`) — `<name>` is the current branch, HEAD's short
-  commit on a detached HEAD. The new `refs/stash` commit is the reply's `stash`. A stash git cannot make is refused
+- **`leave`**: with such paths, `git --literal-pathspecs stash push --include-untracked -m "ReviewGate: left on <name>
+  (rg-<8 hex>)" -- <paths>` (a long list through `--pathspec-from-file`; never `--all`) — `<name>` is the current branch,
+  HEAD's short commit on a detached HEAD; the token makes the message this stash's own. The reply's `stash` is the commit of
+  the entry that carries that message and was not in the list before the push — wherever other stashes put it meanwhile
+  (82.2: the stack is shared). A stash git cannot make is refused
   `stash_failed:<git's line>` with nothing changed; a stash commit needs an identity, and when git finds none it is made as
   `ReviewGate <reviewgate@localhost>` (it never leaves the repository). **A failed start never loses or hides them**: when
   the switch fails after the stash, the stash is applied back (`git stash apply --index`, then that entry dropped) before
@@ -13782,8 +13784,14 @@ type LeftChanges = { stash: string; branch: string; at: string | null; paths: st
 
 ### 82.2 Engine: coming back — `leftChanges` and `restore_left_changes`
 
+- **The stash stack is shared** by every worktree of the repository (ReviewGate's workbenches are worktrees) and by anything
+  else that runs git there, so a ReviewGate entry is never found by a position (`stash@{0}` or an index read earlier): it is
+  found by its commit, and its message carries the token above. A drop looks the entry's position up again right before
+  `git stash drop stash@{n}` and checks git's "Dropped stash@{n} (<commit>)" after it: when another entry slipped in between
+  and was dropped instead, that one is stored back at once under its own subject (`git stash store -m <its subject>
+  <commit>`) and ours is looked up again (three tries; it is gone already: done).
 - **`state.branches.leftChanges`** (refreshed with `branches`): the `git stash list` entries named "On <x>: ReviewGate: left
-  on <name>" whose `<name>` is the checked-out branch (HEAD's short commit when detached): `stash` (the stash commit), `branch`,
+  on <name>" (with or without the ` (rg-…)` token) whose `<name>` is the checked-out branch (HEAD's short commit when detached): `stash` (the stash commit), `branch`,
   `at` (the stash commit's time, ISO-8601) and `paths` (its changed files `<stash>^1..<stash>` and its untracked ones
   `<stash>^3`, sorted, ≤ 50). Absent when there are none. The stash list is the repository's: a stash left on `main` shows in
   whichever worktree has `main` checked out. The user's own stashes are never listed and never touched; nothing is ever
@@ -13802,4 +13810,5 @@ type LeftChanges = { stash: string; branch: string; at: string | null; paths: st
 - Both commands are on the `git` lane (they write the working tree) and refused `not_a_git_repo` in a folder tracked
   without git (§59). Tests: `engine/test/engine.taskChanges.test.ts` (real temporary repositories: bring, bring's conflict,
   leave with staged, unstaged and untracked changes and the ignore patterns' folder, leave then a failed switch, the state,
-  restore, restore's two conflicts and a clean merge, `stash_not_found`).
+  restore, restore's two conflicts and a clean merge, `stash_not_found`; the shared stack — another entry pushed on top before a restore, another one landing right
+  after the push, and one pushed between the lookup and the drop, stored back).

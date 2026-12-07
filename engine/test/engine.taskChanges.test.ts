@@ -1,6 +1,8 @@
 import { realpathSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { runGit, type GitOptions } from "../src/git/exec.js";
+import { applyAndDrop, leftOnMessage, leftOnOf, stashPaths } from "../src/git/leftChanges.js";
 import { makeHarness, type Harness } from "./helpers/engine.js";
 import { fileExists, makeTempDir, read, removeDir, sh, write } from "./helpers/repo.js";
 
@@ -148,7 +150,7 @@ describe("§82 create_branch {changes: leave}", () => {
     expect(fileExists(join(dir, "docs/plan.md"))).toBe(false);
     expect(read(dir, ".omc/state.json")).toBe("{}\n"); // the tool's folder came along
     expect(status(dir)).toEqual(["?? .omc/state.json"]);
-    expect(leftStashes(dir)).toEqual(["On main: ReviewGate: left on main"]);
+    expect(leftStashes(dir)).toEqual([expect.stringMatching(/^On main: ReviewGate: left on main \(rg-[0-9a-f]{8}\)$/)]);
     expect(h.engine.state.branches.leftChanges).toBeUndefined(); // not this branch's
 
     // Back on main: the state says what was left there.
@@ -282,5 +284,85 @@ describe("§82 restore_left_changes", () => {
     sh(dir, "switch", "-q", "main");
     await h.engine.request({ type: "branches" });
     expect(h.engine.state.branches.leftChanges?.map((l) => l.stash)).toEqual([stash]);
+  });
+});
+
+describe("§82 the shared stash stack", () => {
+  /** The stash list as `<commit> <subject>` lines, newest first. */
+  const stashList = (dir: string) => sh(dir, "stash", "list", "--format=%H %gs").split("\n").filter(Boolean);
+  const git = (dir: string, before?: (args: string[]) => void) => ({
+    root: dir,
+    git: async (args: string[], opts: GitOptions = {}) => {
+      before?.(args);
+      return runGit(dir, args, { ...opts, allowFailure: true });
+    },
+  });
+
+  it("a ReviewGate stash carries a token of its own; the old message reads too", () => {
+    const a = leftOnMessage("main");
+    expect(a).toMatch(/^ReviewGate: left on main \(rg-[0-9a-f]{8}\)$/);
+    expect(leftOnMessage("main")).not.toBe(a);
+    expect(leftOnOf(`On main: ${a}`)).toBe("main");
+    expect(leftOnOf("On (no branch): ReviewGate: left on 1a2b3c4")).toBe("1a2b3c4");
+    expect(leftOnOf("On main: my own work")).toBeNull();
+    expect(leftOnOf("WIP on main: 1a2b3c4 init")).toBeNull();
+  });
+
+  it("restores and drops exactly its own entry with another one pushed on top in between", async () => {
+    const dir = fixture();
+    const h = await open(dir);
+    write(dir, "README.md", "mine\n");
+    await h.engine.request({ type: "branches" });
+    const { stash } = (await h.engine.request({ type: "create_branch", name: "feature/T-10", from: "origin/develop", changes: "leave" })) as { stash: string };
+    await h.engine.request({ type: "switch_branch", name: "main" });
+    write(dir, "own.txt", "user's own\n");
+    sh(dir, "stash", "push", "-q", "-u", "-m", "my own work");
+    const own = stashList(dir)[0]!;
+    expect(stashList(dir)[1]).toContain(stash); // ours is stash@{1} now
+    await h.engine.request({ type: "branches" });
+    await h.engine.request({ type: "restore_left_changes", stash });
+    expect(read(dir, "README.md")).toBe("mine\n");
+    expect(stashList(dir)).toEqual([own]);
+  });
+
+  it("finds its new entry by commit and message when another one lands on top right after the push", async () => {
+    const dir = fixture();
+    write(dir, "README.md", "mine\n");
+    write(dir, "other.txt", "another session\n");
+    let raced = false;
+    const cp = git(dir, (args) => {
+      if (raced || args[0] !== "stash" || args[1] !== "list") return;
+      if (!stashList(dir).some((l) => l.includes("ReviewGate: left on"))) return; // the list before the push
+      raced = true;
+      sh(dir, "stash", "push", "-q", "-u", "-m", "another session's work", "--", "other.txt");
+    });
+    const message = leftOnMessage("main");
+    const made = await stashPaths(cp, ["README.md"], message);
+    expect(raced).toBe(true);
+    const list = stashList(dir);
+    expect(list[0]).toContain("another session's work");
+    expect(list[1]).toBe(`${made} On main: ${message}`);
+  });
+
+  it("drops exactly its own entry when another one is pushed between the lookup and the drop; the other is stored back", async () => {
+    const dir = fixture();
+    write(dir, "a.txt", "user's older work\n");
+    sh(dir, "stash", "push", "-q", "-u", "-m", "older work");
+    write(dir, "README.md", "mine\n");
+    const ours = (await stashPaths(git(dir), ["README.md"], leftOnMessage("main")))!;
+    const older = stashList(dir)[1]!;
+    let pushed: string | null = null;
+    const cp = git(dir, (args) => {
+      if (pushed !== null || args[0] !== "stash" || args[1] !== "drop") return;
+      write(dir, "b.txt", "another session\n");
+      sh(dir, "stash", "push", "-q", "-u", "-m", "another session's work", "--", "b.txt");
+      pushed = stashList(dir)[0]!;
+    });
+    expect(await applyAndDrop(cp, ours)).toEqual({ ok: true });
+    expect(read(dir, "README.md")).toBe("mine\n");
+    expect(pushed).not.toBeNull();
+    const after = stashList(dir);
+    expect(after.some((l) => l.startsWith(ours))).toBe(false);
+    expect([...after].sort()).toEqual([pushed!, older].sort()); // both kept, the other one with its own subject
   });
 });
