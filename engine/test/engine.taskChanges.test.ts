@@ -287,6 +287,34 @@ describe("§82 restore_left_changes", () => {
   });
 });
 
+describe("§82 switch_branch {changes}", () => {
+  it("leave: the changes stay on the branch they were made on, the switch goes; bring: they come along", async () => {
+    const dir = fixture();
+    const h = await open(dir);
+    sh(dir, "branch", "feature/old", "origin/develop");
+    write(dir, "README.md", "mine\n");
+    write(dir, "notes.md", "n\n");
+    await h.engine.request({ type: "branches" });
+    await expect(h.engine.request({ type: "switch_branch", name: "feature/old" })).rejects.toThrow("switch_blocked:dirtyWorktree");
+    const reply = await h.engine.request({ type: "switch_branch", name: "feature/old", changes: "leave" });
+    expect(reply).toMatchObject({ ok: true, changes: "left" });
+    expect(sh(dir, "rev-parse", "--abbrev-ref", "HEAD").trim()).toBe("feature/old");
+    expect(read(dir, "README.md")).toBe("line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\n");
+    expect(fileExists(join(dir, "notes.md"))).toBe(false);
+    await h.engine.request({ type: "switch_branch", name: "main" });
+    expect(h.engine.state.branches.leftChanges?.map((l) => l.paths)).toEqual([["README.md", "notes.md"]]);
+
+    write(dir, "notes.md", "carried\n");
+    await h.engine.request({ type: "branches" });
+    expect(await h.engine.request({ type: "switch_branch", name: "feature/old", changes: "bring" })).toMatchObject({ ok: true, changes: "brought" });
+    expect(read(dir, "notes.md")).toBe("carried\n");
+    // To the branch that is checked out: nothing to do, nothing left.
+    expect(await h.engine.request({ type: "switch_branch", name: "feature/old", changes: "leave" })).toEqual(expect.objectContaining({ ok: true }));
+    expect(read(dir, "notes.md")).toBe("carried\n");
+    expect(leftStashes(dir)).toHaveLength(1);
+  });
+});
+
 describe("§82 the shared stash stack", () => {
   /** The stash list as `<commit> <subject>` lines, newest first. */
   const stashList = (dir: string) => sh(dir, "stash", "list", "--format=%H %gs").split("\n").filter(Boolean);

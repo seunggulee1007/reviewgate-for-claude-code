@@ -240,7 +240,7 @@ import { isAbsolute } from "node:path";
 import { PreReviewRunner } from "./review/prereview.js";
 import { copyFiles, copyLog, copyPatternsFor, fetchRef, filesToCopy, firstLogLine, matchingFiles, PREVIEW_MAX_ENTRIES, refExists, remoteNames, runSetupCommand, siblingPath, splitRemoteRef, type SetupRun } from "./git/workbenchSetup.js";
 import { remoteBranches, type BranchSwitchBlocker } from "./git/branches.js";
-import { applyAndDrop, changedPaths, checkRestore, leftOnMessage, leftOnName, leftStashes, MAX_CHANGE_PATHS, MAX_LEFT_PATHS, StashError, stashFiles, stashPaths, switchCreate } from "./git/leftChanges.js"; // §82
+import { applyAndDrop, changedPaths, checkRestore, leftOnMessage, leftOnName, leftStashes, MAX_CHANGE_PATHS, MAX_LEFT_PATHS, StashError, stashFiles, stashPaths, switchTo } from "./git/leftChanges.js"; // §82
 import { matchesIgnore } from "./git/ignore.js"; // §82
 import { runGit } from "./git/exec.js";
 import { readProjectFile, searchProject } from "./files/browse.js"; // MARK: code-browser (§47)
@@ -1470,11 +1470,15 @@ export class ReviewEngine {
         await this.refreshBranches();
         return;
       case "switch_branch":
+        // §82: `changes` — to an existing branch with uncommitted changes, as `create_branch {changes}` does.
+        if (cmd.changes === "leave" || cmd.changes === "bring") return this.branchWithChanges({ name: cmd.name, from: null, create: false, fetch: false, changes: cmd.changes, id: cmd.id });
         await this.withBranchGuard(cmd.name, "switch to", switchBlocker, (cp) => switchBranch(cp, cmd.name));
         return;
       case "create_branch":
         // §82: `changes` — the uncommitted changes are left in a stash or brought along (never a dead end).
-        if (cmd.changes === "leave" || cmd.changes === "bring") return this.createBranchWithChanges(cmd.name, cmd.from ?? null, cmd.fetch === true, cmd.changes, cmd.id);
+        if (cmd.changes === "leave" || cmd.changes === "bring") {
+          return this.branchWithChanges({ name: cmd.name, from: cmd.from ?? null, create: true, fetch: cmd.fetch === true, changes: cmd.changes, id: cmd.id });
+        }
         // MARK: a-gitflow — §61: from HEAD the changes come along (only a turn in flight blocks); `from` is a switch.
         // §75.3: `fetch` — a remote-tracking `from` is fetched first, as `workbench_create` does.
         await this.withBranchGuard(cmd.name, "create", cmd.from ? switchBlocker : createBlocker, (cp) => createBranch(cp, cmd.name, cmd.from ?? null),
@@ -5608,18 +5612,23 @@ export class ReviewEngine {
   }
 
   /**
-   * §82 `create_branch {changes}`. `bring`: only the dirty check goes (a turn in flight or a pending review still refuse); git
-   * carries the changes or refuses the switch, then `changes_conflict` names the files and nothing changed. `leave`: the changes
-   * the ignore patterns do not hide go into a stash on the current branch first ("ReviewGate: left on <branch> (rg-<token>)");
-   * when anything after that fails they are put back before the refusal, so a failed start never loses or hides them.
+   * §82 `create_branch {changes}` and `switch_branch {changes}` (`create` false: an existing branch). `bring`: only the dirty
+   * check goes (a turn in flight or a pending review still refuse); git carries the changes or refuses the switch, then
+   * `changes_conflict` names the files and nothing changed. `leave`: the changes the ignore patterns do not hide go into a
+   * stash on the current branch first ("ReviewGate: left on <branch> (rg-<token>)"); when anything after that fails they
+   * are put back before the refusal, so a failed start never loses or hides them.
    */
-  private async createBranchWithChanges(name: string, from: string | null, fetch: boolean, changes: BranchChanges, id: string | undefined): Promise<CreateBranchResultEvent | undefined> {
+  private async branchWithChanges(o: { name: string; from: string | null; create: boolean; fetch: boolean; changes: BranchChanges; id: string | undefined }): Promise<CreateBranchResultEvent | undefined> {
+    const { name, from, create, changes, id } = o;
+    const verb = create ? "create_branch" : "switch_branch";
     const cp = this.requireProject();
-    const blocker = changes === "bring" && from === null ? createBlocker(this.slices()) : changesBlocker(this.slices());
+    const blocker = changes === "bring" && create && from === null ? createBlocker(this.slices()) : changesBlocker(this.slices());
     if (blocker) throw new CommandRefused(`switch_blocked:${blocker.kind}`);
     if (!(await isValidBranchName(cp.root, name))) throw new CommandRefused(`invalid_branch_name:${name}`);
     if (from !== null && (from.length === 0 || from.startsWith("-"))) throw new CommandRefused(`invalid_branch_name:${from}`);
-    if (from !== null && fetch) await this.fetchRemoteBase(cp, from, true);
+    // Switching to the branch that is checked out already changes nothing (and leaves nothing).
+    if (!create && (await cp.branchName()) === name) return undefined;
+    if (from !== null && o.fetch) await this.fetchRemoteBase(cp, from, true);
     const pending = await changedPaths(cp, this.settings.ignorePatterns);
     let stash: string | null = null;
     if (changes === "leave" && pending.length > 0) {
@@ -5629,16 +5638,16 @@ export class ReviewEngine {
       } catch (e) {
         await this.refreshBranches();
         const line = e instanceof StashError ? e.line : errorMessage(e);
-        this.log("warn", `create_branch: the changes could not be left on ${on}: ${line}`);
+        this.log("warn", `${verb}: the changes could not be left on ${on}: ${line}`);
         throw new CommandRefused(`stash_failed:${line}`, { code: "stash_failed" });
       }
-      if (stash) this.log("info", `create_branch: ${pending.length} changed path(s) left on ${on} (stash ${stash.slice(0, 12)})`);
+      if (stash) this.log("info", `${verb}: ${pending.length} changed path(s) left on ${on} (stash ${stash.slice(0, 12)})`);
     }
-    const run = await switchCreate(cp, name, from);
+    const run = await switchTo(cp, name, from, create);
     if (!run.ok) {
       if (stash) {
         const back = await applyAndDrop(cp, stash);
-        if (!back.ok) this.log("warn", `create_branch: the left changes could not be put back (${back.line}) — they stay in stash ${stash}`);
+        if (!back.ok) this.log("warn", `${verb}: the left changes could not be put back (${back.line}) — they stay in stash ${stash}`);
       }
       this.fileIndex?.invalidate();
       await this.refreshBranches();
@@ -5646,13 +5655,13 @@ export class ReviewEngine {
         const shown = run.overwritten.slice(0, 5).join(", ") + (run.overwritten.length > 5 ? ", …" : "");
         throw new CommandRefused(`changes_conflict:${shown}`, { code: "changes_conflict", paths: run.overwritten.slice(0, MAX_CHANGE_PATHS) });
       }
-      this.fail(`Failed to create branch ${name}: ${run.line}`, false, "git", { code: "branch_failed" });
+      this.fail(`Failed to ${create ? "create" : "switch to"} branch ${name}: ${run.line}`, false, "git", { code: "branch_failed" });
       throw new CommandRefused(run.line, { code: "branch_failed" });
     }
     this.fileIndex?.invalidate();
     this.symbolIndex?.refresh(); // MARK: ide-nav (§65)
     await this.refreshBranches();
-    const outcome: "left" | "brought" | null = stash ? "left" : changes === "bring" && from !== null && pending.length > 0 ? "brought" : null;
+    const outcome: "left" | "brought" | null = stash ? "left" : changes === "bring" && pending.length > 0 ? "brought" : null;
     return id && outcome ? { type: "result", id, ok: true, changes: outcome, ...(stash ? { stash } : {}) } : undefined;
   }
 

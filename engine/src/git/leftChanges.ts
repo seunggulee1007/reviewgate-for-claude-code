@@ -140,9 +140,13 @@ export async function stashFiles(cp: Git, stash: string): Promise<{ tracked: str
 /** A switch that failed: git's line and the files it named as in the way ("would be overwritten"). */
 export type SwitchRun = { ok: true } | { ok: false; line: string; overwritten: string[] };
 
-/** `git switch -c <name> [from]` — never forced, never killed half-way (it moves the real index and HEAD). */
-export async function switchCreate(cp: Git, name: string, from: string | null): Promise<SwitchRun> {
-  const out = await cp.git(["switch", "-c", name, ...(from ? [from] : [])], { allowFailure: true, timeoutMs: 0 });
+/**
+ * `git switch -c <name> [from]` (`create`), else `git switch <name>` — never forced, never killed half-way (it moves the
+ * real index and HEAD).
+ */
+export async function switchTo(cp: Git, name: string, from: string | null, create: boolean): Promise<SwitchRun> {
+  const args = create ? ["switch", "-c", name, ...(from ? [from] : [])] : ["switch", "--", name];
+  const out = await cp.git(args, { allowFailure: true, timeoutMs: 0 });
   if (out.status === 0) return { ok: true };
   return { ok: false, line: gitErrorLine(out), overwritten: [...new Set(overwrittenPaths(out.stderr))] };
 }

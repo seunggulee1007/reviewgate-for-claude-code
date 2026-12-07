@@ -758,7 +758,8 @@ export type EngineCommand =
   /** The kept output of a Bash `tool_result` (≤ ~20k chars, this engine's lifetime only); replies `tool_output`. */
   | Cmd<"tool_output", { toolUseId: string }>
   | Cmd<"branches">
-  | Cmd<"switch_branch", { name: string }>
+  /** §82 `changes`: to an existing branch with uncommitted changes — left in a stash on the current branch, or brought along. */
+  | Cmd<"switch_branch", { name: string; changes?: BranchChanges }>
   /**
    * §75.3 `fetch`: a remote-tracking `from` (`origin/develop`) is fetched first, as `workbench_create` does (`fetch_failed` when it fails and there is no local ref).
    * §82 `changes`: what happens to uncommitted changes — `leave` stashes them on the current branch first, `bring` lets git carry
@@ -2313,7 +2314,7 @@ export type RejectSkip = { path: string; code: "not_captured" };
 export type RejectAllResultEvent = Extract<ResultEvent, { ok: true }> & { skipped?: RejectSkip[] };
 /** §75.3: `workbench_create`'s reply — `existingBranch` when the branch existed (without a worktree) and was checked out. */
 export type WorkbenchCreateResultEvent = Extract<ResultEvent, { ok: true }> & { existingBranch?: true };
-/** §82: `create_branch {changes}`'s reply — `left` (stashed as `stash` on the branch it left) or `brought`; absent: there were none. */
+/** §82: `create_branch {changes}`'s and `switch_branch {changes}`'s reply — `left` (stashed as `stash` on the branch it left) or `brought`; absent: there were none. */
 export type CreateBranchResultEvent = Extract<ResultEvent, { ok: true }> & { changes?: "left" | "brought"; stash?: string };
 /** §75.3: `workbench_remove {deleteBranch}`'s reply — `branchKept` (git's line) when the branch could not be deleted (the worktree is gone). */
 export type WorkbenchRemoveResultEvent = Extract<ResultEvent, { ok: true }> & { branchKept?: string };
@@ -2708,6 +2709,7 @@ export type ReplyFor<C extends EngineCommand> =
   : C extends { type: "workbench_preview" } ? WorkbenchPreviewEvent
   : C extends { type: "workbench_create" } ? WorkbenchCreateResultEvent // §75.3
   : C extends { type: "create_branch" } ? CreateBranchResultEvent // §82
+  : C extends { type: "switch_branch" } ? CreateBranchResultEvent // §82
   : C extends { type: "workbench_remove" } ? WorkbenchRemoveResultEvent
   : C extends { type: "workbench_done_scan" } ? WorkbenchDoneEvent
   : C extends { type: "prereview_start" } ? PreReviewEvent
