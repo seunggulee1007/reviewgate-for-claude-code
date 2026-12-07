@@ -130,7 +130,8 @@ extension AppState {
             markShown(file.path)
             return
         }
-        if let cached = reviewDiffs[ReviewDiffKey(path: file.path, since: since, tree: tree)] {
+        // MARK: guide (§79.7): a cached diff from before the file's guide was written brings no blocks — asked again.
+        if let cached = reviewDiffs[ReviewDiffKey(path: file.path, since: since, tree: tree)], !guide.needsDetail(file.path) {
             present(cached, since: since)
             markShown(file.path)
             return
@@ -160,6 +161,7 @@ extension AppState {
     }
 
     func present(_ entry: ReviewDiffEntry, since: DiffSince) {
+        guide.remember(entry.info.guide)   // MARK: guide (§79.7): the file's blocks, while fresh
         selectedDiff = entry.diff
         selectedDiffEndTree = entry.endTree
         selectedDiffTruncated = entry.truncated

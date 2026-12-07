@@ -2001,6 +2001,22 @@
         }
       }
     },
+    "A newer change came in while it was writing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A newer change came in while it was writing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "쓰는 중에 더 새로운 변경이 들어왔어요"
+          }
+        }
+      }
+    },
     "A plugin runs its hooks and MCP servers as you — install only one you trust. Claude Code fetches it and turns it on for the scope you pick.": {
       "localizations": {
         "en": {
@@ -5009,6 +5025,22 @@
         }
       }
     },
+    "Every file has a guide": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every file has a guide"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모든 파일에 해설이 있어요"
+          }
+        }
+      }
+    },
     "Explain the %@ syntax used here to someone who does not use the language often:\n- name each construct (syntax, keywords, operators, built-in functions or libraries) one by one\n- explain how it actually works (order of execution, how the value is built, when it is evaluated)\n- add a very short example, or what it resembles in other common languages, where it helps\nLeave out review opinions on whether the change is right — only the syntax and how it works.": {
       "localizations": {
         "en": {
@@ -5069,6 +5101,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "커밋 안 한 변경이 있어요"
+          }
+        }
+      }
+    },
+    "It was stopped": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It was stopped"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "중간에 멈췄어요"
           }
         }
       }
@@ -5249,6 +5297,22 @@
         }
       }
     },
+    "ReviewGate was closed while it was writing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ReviewGate was closed while it was writing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "쓰는 중에 ReviewGate가 닫혔어요"
+          }
+        }
+      }
+    },
     "Running the setup command…": {
       "localizations": {
         "en": {
@@ -5313,6 +5377,38 @@
         }
       }
     },
+    "The answer held no guide": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The answer held no guide"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "답에 해설이 없었어요"
+          }
+        }
+      }
+    },
+    "The guide is being written": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The guide is being written"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "해설을 쓰는 중이에요"
+          }
+        }
+      }
+    },
     "The pattern is empty": {
       "localizations": {
         "en": {
@@ -5361,6 +5457,22 @@
         }
       }
     },
+    "There are no files to review": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no files to review"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "리뷰할 파일이 없어요"
+          }
+        }
+      }
+    },
     "This branch and its upstream have diverged (%lld local, %lld incoming commits) — a fast-forward is not possible. Merge or rebase it from the branch menu.": {
       "localizations": {
         "en": {
@@ -5389,6 +5501,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 브랜치와 upstream이 갈라졌어요 — fast-forward할 수 없어요. 브랜치 메뉴에서 merge하거나 rebase하세요."
+          }
+        }
+      }
+    },
+    "Update ReviewGate to write a guide": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update ReviewGate to write a guide"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ReviewGate를 업데이트하면 해설을 쓸 수 있어요"
           }
         }
       }

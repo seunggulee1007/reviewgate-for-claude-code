@@ -458,6 +458,8 @@ public final class AppState {
     public let codeBrowser = CodeBrowserStore()
     /// code-nav (§62): Go to Definition / Find References and Back / Forward.
     public let codeNav = CodeNavStore()
+    /// MARK: guide — §79.7: the guide of the review in progress (GuideStore.swift).
+    public let guide = GuideStore()
     // MARK: wave4 w4-safety (AppState+Safety.swift)
     /// daily-14: why the running turn stopped (its `error` events); taken by the turn's "finished" notification.
     var turnStopReason: TurnStopReason?
@@ -550,6 +552,7 @@ public final class AppState {
         side.attach(self)
         mcp.attach(self)
         sessionTools.attach(self)   // wave3 mac-session
+        guide.attach(self)   // MARK: guide (§79.7)
         side.onAnswerFinished = { [weak self] thread in self?.onAttention?(.sideAnswer(thread)) }
         eventTask = Task { [weak self] in
             for await event in client.events {
@@ -2410,8 +2413,8 @@ public final class AppState {
             handleFlowEvent(event)
         case .commitDraft, .workbenchPreview:
             break
-        case .guide:   // §79: the guide's store comes with its screens
-            break
+        case let .guide(reply):   // MARK: guide — §79.7 (a `guide_start`'s own reply is consumed by it)
+            guide.apply(reply)
         case let .mcpStatus(_, servers, restartRequired):
             mcp.apply(servers: servers, restartRequired: restartRequired)
         case let .contextWarning(warning):
@@ -2662,6 +2665,7 @@ public final class AppState {
             diffLoadTask = nil
             resetReviewRound()   // wave2 mac-flow
             pr.apply(snapshot.pr)
+            guide.apply(gate: snapshot.gate)   // MARK: guide (§79.7): nothing to show without an engine
             turnInFlight = false
             pauseQueue(base)
             return
@@ -2701,6 +2705,7 @@ public final class AppState {
         if snapshot.project?.path != previous.project?.path { statusLine.reset() }   // MARK: wave6 w6-statusline (§44.2)
         if snapshot.project?.path != previous.project?.path { codeBrowser.reset(); codeNav.reset() }   // MARK: code-browser (§47), code-nav (§62)
         flowSnapshotApplied(previous: previous)   // wave3 mac-flow (§36.11–36.13)
+        guide.apply(gate: snapshot.gate)   // MARK: guide (§79.7)
         if contextWarning != nil {
             // §27: the warning re-arms below 80 % (after `compact`) and belongs to one chat.
             let window = snapshot.hud.contextWindow ?? 0
