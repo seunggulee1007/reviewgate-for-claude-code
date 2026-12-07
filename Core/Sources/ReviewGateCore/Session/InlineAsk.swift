@@ -126,6 +126,8 @@ public enum InlineCards {
         public var byItem: [String: [InlineCard]] = [:]
         public var file: [InlineCard] = []
 
+        public init() {}
+
         public var isEmpty: Bool { byItem.isEmpty && file.isEmpty }
     }
 
