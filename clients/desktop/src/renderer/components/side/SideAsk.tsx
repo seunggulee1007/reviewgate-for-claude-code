@@ -2,6 +2,7 @@
  * Entry points of the side questions (docs/PROTOCOL.md §21): the small "왜?" button that opens the side panel on a
  * new question about an anchor, and the "side question N" badge on a file / hunk / tool row that already has threads.
  */
+import { syntaxQuestion } from "../../explainQuestions"; // §77
 import { useCallback, useMemo, type MouseEvent, type ReactNode } from "react";
 import type { DiffHunk, DiffLine, SideAnchor, SideThread } from "@reviewgate/engine";
 import { t } from "../../i18n";
@@ -49,6 +50,7 @@ export function useDiffSide(path: string | null, entryId?: string): {
         <>
           <SideBadge threads={threadsOnHunk(fileThreads, path, h, entryId)} testId={`Side badge hunk ${h.id}`} />
           <AskButton anchor={{ path, hunkId: h.id, ...(entryId ? { entryId } : {}) }} title={t("Ask why this part changed (side question)")} testId={`Ask hunk ${h.id}`} />
+          {!entryId && <ExplainHunkButton path={path} hunkId={h.id} /> /* §77 */}
         </>
       ) : null,
     [path, entryId, fileThreads],
@@ -60,6 +62,28 @@ export function useDiffSide(path: string | null, entryId?: string): {
   }, [fileThreads]);
   if (!path || !hasProject) return { onAsk: undefined, hunkAside: undefined, anchoredLines, threads: fileThreads };
   return { onAsk, hunkAside, anchoredLines, threads: fileThreads };
+}
+
+/** §77 "문법 설명" on a hunk: one click asks it (the hunk is the side context). */
+function ExplainHunkButton({ path, hunkId }: { path: string; hunkId: number }) {
+  const askNow = useStore((s) => s.askNow);
+  return (
+    <button
+      type="button"
+      className="side-ask"
+      onClick={(e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        askNow({ path, hunkId }, syntaxQuestion(path, null, null));
+      }}
+      onMouseDown={(e) => e.stopPropagation()}
+      title={t("Ask Claude in a side question to explain the syntax here and how it works — the main conversation is not affected")}
+      data-testid={`Explain hunk ${hunkId}`}
+      aria-label={t("Explain the Syntax of This Part")}
+    >
+      <span className="side-ask-label">{t("Syntax")}</span>
+    </button>
+  );
 }
 
 export function AskButton(props: {

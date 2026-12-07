@@ -17,6 +17,8 @@ import { refusalMessage } from "../../errorCodes";
 import { newLineNear } from "../../diffTools";
 import { PreReviewCards, usePreReviewFile } from "../flow/PreReview"; // MARK: wave3 desktop-flow
 import { useNav } from "../../nav/navStore"; // §62
+import type { LineMenuItem } from "./LineMenu"; // §77
+import { syntaxQuestion } from "../../explainQuestions"; // §77
 
 export type NoteTarget = LineKey & { excerpt: string };
 
@@ -77,6 +79,24 @@ export function UnifiedView(props: {
   const reveal = useNav((s) => (s.reveal && s.reveal.path === props.path ? s.reveal : null));
   const revealDone = useNav((s) => s.revealDone);
 
+  // §77 "문법 설명": the selected text when there is one, else the line; the review's lines only (not a hunk header).
+  const askNow = useStore((s) => s.askNow);
+  const hasProject = useStore((s) => s.state.project !== null);
+  const explainItems = (line: DiffLine, selection: string): LineMenuItem[] => {
+    if (!props.path || !hasProject || line.kind === "hunkHeader") return [];
+    const side = line.kind === "del" ? "old" : "new";
+    const no = side === "old" ? line.oldNo : line.newNo;
+    const path = props.path;
+    return [
+      {
+        label: t("Explain the Syntax"),
+        title: t("Ask Claude in a side question to explain the syntax here and how it works — the main conversation is not affected"),
+        testId: "Explain syntax",
+        onClick: () => askNow({ path, ...(no !== null ? { line: no, side } : {}) }, syntaxQuestion(path, no, selection.trim() ? selection : line.text)),
+      },
+    ];
+  };
+
   const extra = (line: DiffLine, key: LineKey | null) => {
     if (!key) return null;
     const id = keyId(key);
@@ -121,6 +141,7 @@ export function UnifiedView(props: {
       context={context}
       toolbar={props.toolbar}
       onOpenLine={onOpenLine}
+      lineMenuItems={explainItems}
       markedLines={findings?.marked}
       markTitle={t("AI pre-review finding on this line")}
       reveal={reveal}

@@ -15,6 +15,8 @@ import { isExternalChange } from "../../reviewGate";
 import { statusColor } from "../ChangedFiles";
 import { OpenInEditor } from "./OpenInEditor";
 import { NavHistoryButtons } from "../../nav/NavViews"; // §62
+import { useStore } from "../../store"; // §77
+import { summaryQuestion } from "../../explainQuestions"; // §77
 
 export type DiffHeaderProps = {
   file: ChangedFileState;
@@ -114,6 +116,7 @@ export function DiffHeader(props: DiffHeaderProps) {
             {t("Collapse unchanged")}
           </button>
         )}
+        <SummarizeButton path={file.path} /* §77 */ />
         <NavHistoryButtons /* §62: after a Go to Definition */ />
         <OpenInEditor absolutePath={props.absolutePath} line={props.editorLine} ide={{ path: file.path, line: props.editorLine }} />
         <StateControls
@@ -235,5 +238,23 @@ function RoundRejectMenu(props: { file: ChangedFileState; blocked: string | null
         />
       )}
     </>
+  );
+}
+
+/** §77 "변경 요약": what changed in the file and why, asked in a side question (the whole diff is its context). */
+function SummarizeButton({ path }: { path: string }) {
+  const askNow = useStore((s) => s.askNow);
+  const hasProject = useStore((s) => s.state.project !== null);
+  if (!hasProject) return null;
+  return (
+    <button
+      type="button"
+      className="small"
+      onClick={() => askNow({ path }, summaryQuestion(path))}
+      title={t("Ask Claude in a side question what changed in this file and why — the main conversation is not affected")}
+      data-testid="Summarize change"
+    >
+      {t("Summarize")}
+    </button>
   );
 }

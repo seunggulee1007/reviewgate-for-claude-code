@@ -108,7 +108,7 @@ export function UnifiedDiff(props: {
   /** The mark's tooltip / accessible name. */
   markTitle?: string;
   /** §36.14: the pane's own entries of a line's right-click menu (the PR diff's "Ask in a side thread"). */
-  lineMenuItems?: (line: DiffLine) => LineMenuItem[];
+  lineMenuItems?: (line: DiffLine, selection: string) => LineMenuItem[];
   /** MARK: wave4c w4c-review — false: a line shown by "20줄 더 보기" takes no "+" / "?" (the PR diff: GitHub comments need a diff line). */
   revealedActions?: boolean;
   /** §34.11: this layout whatever the choice and the width (unset: the remembered choice, split only where it fits). */
@@ -491,7 +491,7 @@ export function UnifiedDiff(props: {
             onClose={closeMenu}
             onOpen={props.onOpenLine}
             // §62: Go to Definition / Find References on the name under the pointer, Open in IDE at the line (its new side)
-            items={[...navLineMenuItems(menu.nav ?? null, menu, props.path ? { path: props.path, line: newLineNear(diff, menu.line) ?? 1 } : null), ...(props.lineMenuItems?.(menu.line) ?? [])]}
+            items={[...navLineMenuItems(menu.nav ?? null, menu, props.path ? { path: props.path, line: newLineNear(diff, menu.line) ?? 1 } : null), ...(props.lineMenuItems?.(menu.line, menu.selection) ?? [])]}
           />,
           document.body,
         )}

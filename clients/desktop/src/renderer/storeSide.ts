@@ -84,6 +84,8 @@ export type SideSlice = {
   resetSide(): void;
   /** Opens the panel on a new question about `anchor` (prefilled `question`, `context` = what the anchor shows). */
   askAbout(anchor: SideAnchor | null, opts?: { question?: string; context?: string }): void;
+  /** §77: asks `question` about `anchor` right away ("문법 설명", "변경 요약"); the panel shows the thread, or the refusal. */
+  askNow(anchor: SideAnchor | null, question: string): void;
   openSideThread(threadId: string): void;
   showSideList(): void;
   toggleSidePanel(open?: boolean): void;
@@ -287,6 +289,11 @@ export const createSideSlice: StateCreator<Store, [], [], SideSlice> = (set, get
         sideNotice: null,
         sideView: { kind: "new", anchor, question: opts.question ?? "", ...(opts.context ? { context: opts.context } : {}), nonce: viewNonce++ },
       });
+    },
+
+    askNow(anchor, question) {
+      get().askAbout(anchor, { question });
+      void get().sideAsk(question, { anchor });
     },
 
     openSideThread(threadId) {
