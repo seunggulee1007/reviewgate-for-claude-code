@@ -34,6 +34,7 @@ import { navLineMenuItems } from "../nav/navMenu";
 import { searchedWord } from "../nav/navModel";
 import { newLineNear } from "../diffTools";
 import { setBandSlot, useDomBandRow } from "../nav/bandSlot"; // §65.8
+import { hunkHeaderParts, hunkLabelText, readHunkLabel } from "../hunkLabel"; // §81.1
 
 export type LineKey = { side: "old" | "new"; line: number };
 
@@ -359,6 +360,7 @@ export function UnifiedDiff(props: {
           onAdd={onAdd}
           onAsk={onAsk}
           header={hunk?.header}
+          label={line.kind === "hunkHeader" ? hunk?.label : undefined}
           actions={entry.actions}
         />
         {anchorHere && props.extra?.(line, key)}
@@ -439,7 +441,7 @@ export function UnifiedDiff(props: {
         rows.push(
           <div key={`head-${h.id}`} className={`line hunk${sel}`}>
             <span className="sr-only">{t("Changed part:")} </span>{/* MARK: wave4d w4d-speed — polish-10 */}
-            <span className="text">{h.header}</span>
+            <HunkHeaderText text={h.header} label={h.label} />
             <span className="hunk-actions">{actions}</span>
           </div>,
         );
@@ -537,6 +539,8 @@ type RowProps = {
   onAsk: (line: DiffLine, key: LineKey) => void;
   /** The hunk's header text (a header row whose own text is empty). */
   header?: string;
+  /** §81.1: a header row's declaration (`DiffHunk.label`) — named in place of git's function context. */
+  label?: unknown;
   /** Header rows: the hunk's controls at the row's right end. */
   actions?: ReactNode;
   /** MARK: wave3 desktop-flow — §36.13: a pre-review mark at the row's end (its title); null / absent: none. */
@@ -575,7 +579,7 @@ const Row = memo(function Row(p: RowProps) {
         </span>
       )}
       <span className="sign" aria-hidden="true">{line.kind === "add" ? "+" : line.kind === "del" ? "−" : ""}</span>
-      <LineText line={line} header={p.header} />
+      {line.kind === "hunkHeader" ? <HunkHeaderText text={line.text || p.header || ""} label={p.label} /> : <LineText line={line} />}
       {ws && <span className="sr-only">, {t("Only whitespace changed")}</span>}
       {line.kind === "hunkHeader" && p.actions && <span className="hunk-actions">{p.actions}</span>}
       {typeof p.mark === "string" && (
@@ -587,9 +591,25 @@ const Row = memo(function Row(p: RowProps) {
   );
 });
 
+/**
+ * §81.1: a hunk header — git's line as before, or with a label its range ("@@ -38,7 +38,9 @@", "+38" where the row is narrow —
+ * diffLines.css) and the declaration's name instead of git's context; git's whole line is the tooltip.
+ */
+function HunkHeaderText({ text, label: raw }: { text: string; label?: unknown }) {
+  const label = readHunkLabel(raw);
+  if (!label) return <span className="text">{text}</span>;
+  const parts = hunkHeaderParts(text);
+  return (
+    <span className="text hunk-head" title={text} data-testid="Hunk label">
+      <span className="hunk-range full">{parts.range}</span>
+      {parts.short && <span className="hunk-range short">{parts.short}</span>}
+      <span className="hunk-label">{hunkLabelText(label)}</span>
+    </span>
+  );
+}
+
 /** The code of a line, its §34.7 changed parts marked (`.seg`). */
-function LineText({ line, header }: { line: DiffLine; header?: string }) {
-  if (line.kind === "hunkHeader") return <span className="text">{line.text || header}</span>;
+function LineText({ line }: { line: DiffLine }) {
   const parts = line.segments ? segmentParts(line.text, line.segments) : null;
   if (!parts || (parts.length === 1 && !parts[0]!.changed)) return <span className="text">{line.text}</span>;
   return (
