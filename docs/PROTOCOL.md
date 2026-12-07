@@ -13698,8 +13698,9 @@ the one changed. The engine now names the declaration a hunk changes.
 ### 81.3 Links keep your place
 
 - **Engine** (`review/fileUses.ts`, §76): each `FileUse` gains `lines` — the B line of each of `names`' declarations in
-  `path` (its first, when declared twice) — and `usedAt` — the first added line of this file that uses that name; both the
-  length of `names` (a client ignores one of another length).
+  `path` (its first in a changed place, when declared twice: the one that made the name count) — and `usedAt` — the first
+  added line of this file that uses that name, strings and comments left out (an import line, §81.2's rules, only when no
+  other added line uses it); both the length of `names` (a client ignores one of another length).
 - **Clients.** Every link that opens another review file opens it at the right line and records Back history (the code
   navigation's Back / Forward, §62 / §65 — Back is Mac ⌃- / Windows Alt+← — as Go to Definition does): a "↳ 쓰는 코드" chip at
   `lines[i]` of its first name (each name in its menu at its own line); a "↰ 쓰는 곳" chip at the using file's `usedAt[i]`; a

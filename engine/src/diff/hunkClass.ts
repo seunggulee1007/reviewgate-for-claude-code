@@ -107,6 +107,12 @@ function importLines(seq: readonly string[], fam: Family): boolean[] {
   return flags;
 }
 
+/** §81.3: which lines of a whole file are import lines by the §81.2 rules (none in a file of no family). */
+export function importLineFlags(path: string, lines: readonly string[]): boolean[] {
+  const fam = familyOf(path);
+  return fam ? importLines(lines.map((l) => l.trim()), fam) : lines.map(() => false);
+}
+
 const squash = (lines: readonly ClassLine[]): string => lines.map((l) => l.text).join("").replace(/\s+/g, "");
 
 /**

@@ -1,6 +1,7 @@
 import type { GitCheckpoint } from "../git/checkpoint.js";
 import type { DefinitionKind, FileUse } from "../protocol.js";
 import { extractSymbols, maskLines, symbolLang, type FileSymbol } from "../files/symbols.js";
+import { importLineFlags } from "../diff/hunkClass.js";
 
 /**
  * §76 (docs/PROTOCOL.md): which review files use code another review file added or changed — `changedFiles[].uses`, so
@@ -84,11 +85,14 @@ export function unquoteGitPath(s: string): string {
   return Buffer.from(bytes).toString("utf8");
 }
 
-/** The names `symbols` declares in a changed place (`added`: the new-side lines that were added). */
-export function changedDeclarations(symbols: readonly FileSymbol[], added: ReadonlySet<number>): string[] {
-  const out: string[] = [];
+/**
+ * The names `symbols` declares in a changed place (`added`: the new-side lines that were added), in order, each with the
+ * line of its first declaration in a changed place (§81.3 `lines`).
+ */
+export function changedDeclarations(symbols: readonly FileSymbol[], added: ReadonlySet<number>): Map<string, number> {
+  const out = new Map<string, number>();
   for (const [i, s] of symbols.entries()) {
-    if (s.name.length < MIN_NAME || COMMON_NAMES.has(s.name)) continue;
+    if (s.name.length < MIN_NAME || COMMON_NAMES.has(s.name) || out.has(s.name)) continue;
     let hit = false;
     if (BODY_KINDS.has(s.kind)) {
       const end = s.endLine ?? bodyEnd(symbols, i);
@@ -96,7 +100,7 @@ export function changedDeclarations(symbols: readonly FileSymbol[], added: Reado
     } else if (LINE_KINDS.has(s.kind)) {
       hit = (s.kind !== "constant" && s.kind !== "variable") || s.depth === 0 ? added.has(s.line) : false;
     }
-    if (hit && !out.includes(s.name)) out.push(s.name);
+    if (hit) out.set(s.name, s.line);
   }
   return out;
 }
@@ -114,18 +118,29 @@ function bodyEnd(symbols: readonly FileSymbol[], i: number): number {
 
 const IDENT = /[A-Za-z_$][A-Za-z0-9_$]*/g;
 
-/** The identifiers on the added lines of `text`, strings and comments left out, in order of first appearance. */
-export function addedIdentifiers(path: string, text: string, added: ReadonlySet<number>): string[] {
+/**
+ * The identifiers on the added lines of `text`, strings and comments left out, in order of first appearance, each with
+ * the added line where it is first used (§81.3 `usedAt`): the first that is not an import line (§81.2's rules), else the
+ * first.
+ */
+export function addedIdentifiers(path: string, text: string, added: ReadonlySet<number>): Map<string, number> {
+  const seen = new Map<string, number>();
   const lang = symbolLang(path);
-  if (!lang) return [];
-  const lines = maskLines(text.includes("\r") ? text.replace(/\r\n?/g, "\n") : text, lang);
-  const seen = new Set<string>();
+  if (!lang) return seen;
+  const t = text.includes("\r") ? text.replace(/\r\n?/g, "\n") : text;
+  const lines = maskLines(t, lang);
+  const imports = importLineFlags(path, t.split("\n"));
+  const inCode = new Map<string, number>();
   for (const n of [...added].sort((a, b) => a - b)) {
     const line = lines[n - 1];
     if (!line) continue;
-    for (const m of line.matchAll(IDENT)) seen.add(m[0]);
+    for (const m of line.matchAll(IDENT)) {
+      if (!seen.has(m[0])) seen.set(m[0], n);
+      if (!imports[n - 1] && !inCode.has(m[0])) inCode.set(m[0], n);
+    }
   }
-  return [...seen];
+  for (const [id, n] of inCode) seen.set(id, n); // (an existing key keeps its place)
+  return seen;
 }
 
 /**
@@ -138,14 +153,17 @@ export function computeUses(
   added: ReadonlyMap<string, ReadonlySet<number>>,
 ): Map<string, FileUse[]> {
   const declarers = new Map<string, string[]>();
+  /** §81.3: `path\0name` → the B line of that name's (first changed) declaration in `path`. */
+  const declaredAt = new Map<string, number>();
   for (const f of files) {
     const text = contents.get(f.path);
     const lines = added.get(f.path);
     if (text === undefined || !lines || lines.size === 0) continue;
-    for (const name of changedDeclarations(extractSymbols(f.path, text), lines)) {
+    for (const [name, line] of changedDeclarations(extractSymbols(f.path, text), lines)) {
       const list = declarers.get(name) ?? [];
       list.push(f.path);
       declarers.set(name, list);
+      declaredAt.set(`${f.path}\0${name}`, line);
     }
   }
   const out = new Map<string, FileUse[]>();
@@ -155,19 +173,23 @@ export function computeUses(
     const text = contents.get(f.path);
     const lines = added.get(f.path);
     if (text === undefined || !lines || lines.size === 0) continue;
-    const byPath = new Map<string, string[]>();
-    for (const id of addedIdentifiers(f.path, text, lines)) {
+    const byPath = new Map<string, Required<Omit<FileUse, "path">>>();
+    for (const [id, usedAt] of addedIdentifiers(f.path, text, lines)) {
       const where = declarers.get(id);
       if (!where || where.length > MAX_DECLARERS) continue;
       for (const p of where) {
         if (p === f.path) continue;
-        const names = byPath.get(p) ?? [];
-        if (names.length < USES_MAX_NAMES) names.push(id);
-        byPath.set(p, names);
+        const use = byPath.get(p) ?? { names: [], lines: [], usedAt: [] };
+        if (use.names.length < USES_MAX_NAMES) {
+          use.names.push(id);
+          use.lines.push(declaredAt.get(`${p}\0${id}`)!);
+          use.usedAt.push(usedAt);
+        }
+        byPath.set(p, use);
       }
     }
     if (byPath.size === 0) continue;
-    const uses = [...byPath].sort((a, b) => rank.get(a[0])! - rank.get(b[0])!).slice(0, USES_MAX_PATHS).map(([path, names]) => ({ path, names }));
+    const uses = [...byPath].sort((a, b) => rank.get(a[0])! - rank.get(b[0])!).slice(0, USES_MAX_PATHS).map(([path, use]) => ({ path, ...use }));
     out.set(f.path, uses);
   }
   return out;

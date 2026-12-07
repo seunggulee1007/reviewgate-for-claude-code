@@ -413,7 +413,7 @@ export function buildState(s: EngineSlices): ReviewState {
       tools: [...f.tools],
       toolUseIds: [...f.toolUseIds],
       ...(f.risk ? { risk: [...f.risk] } : {}),
-      ...((f as { uses?: FileUse[] }).uses ? { uses: (f as { uses: FileUse[] }).uses.map((u) => ({ path: u.path, names: [...u.names] })) } : {}), // §76
+      ...((f as { uses?: FileUse[] }).uses ? { uses: (f as { uses: FileUse[] }).uses.map((u) => ({ path: u.path, names: [...u.names], ...(u.lines ? { lines: [...u.lines] } : {}), ...(u.usedAt ? { usedAt: [...u.usedAt] } : {}) })) } : {}), // §76, §81.3
       noteCount: g.noteCount(f.path),
       ...sentNotes(g.sentNoteCount(f.path)),
       origin: originOf(f),
