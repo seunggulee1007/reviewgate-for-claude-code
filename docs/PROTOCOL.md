@@ -13652,7 +13652,8 @@ the one changed. The engine now names the declaration a hunk changes.
 
 ### 81.2 Mechanical changes
 
-- **Hunk** (`DiffHunk.mechanical`, the engine, review diffs as 81.1; the classes are exact rules, no guessing):
+- **Hunk** (`DiffHunk.mechanical`, the engine — `diff/hunkClass.ts` —, review diffs as 81.1; the classes are exact rules,
+  no guessing):
   - `whitespace`: the hunk changes lines, and its removed lines joined with all whitespace removed equal its added lines
     joined with all whitespace removed (re-indented, re-wrapped, blank lines added or removed). Checked first.
   - `import`: every added and removed line, trimmed, is empty or an import line of the file's language (the table), and at
@@ -13663,7 +13664,7 @@ the one changed. The engine now names the declaration a hunk changes.
 | files | import lines (trimmed, whole line) |
 | --- | --- |
 | `.java .kt .kts .scala .groovy .gradle` | `import [static ]a.b.C[.*][ as D][;]` |
-| `.py .pyi` | `import a[.b][ as c][, …]`, `from a import …` |
+| `.py .pyi` | `import a[.b][ as c][, …]`, `from a import …` (on one line: its parentheses closed, no trailing `\`) |
 | `.js .jsx .mjs .cjs .ts .tsx .mts .cts .vue` | `import … from "x"[;]`, `import "x"[;]`, `import type … from "x"[;]`, `export * from "x"[;]`, `export { … } from "x"[;]`, `const\|let\|var <names> = require("x")[;]` |
 | `.go` | `import [alias ]"x"`; inside `import ( … )`: `[alias ]"x"` |
 | `.swift` | `[@testable ]import [kind ]A[.B]` |
@@ -13672,12 +13673,13 @@ the one changed. The engine now names the declaration a hunk changes.
 | `.rs` | `[pub ]use a::b[ as c];` |
 | `.rb` | `require "x"`, `require_relative "x"` (with or without parentheses) |
 | `.php` | `use A\B[ as C];`, `require[_once] "x";`, `include[_once] "x";` |
-| `.css .scss .sass .less` | `@import …;`, `@use …;`, `@forward …;` |
+| `.css .scss .sass .less` | `@import …;`, `@use …;`, `@forward …;` (`.sass`: the `;` optional) |
 
-- **File** (`changedFiles[].mechanical`, set at every rebuild of the list as `whitespaceOnly`, §34.7): `generated` when the
-  file is `generated`; else `whitespace` when it is `whitespaceOnly` or every hunk of its A → B diff is `whitespace`; else
-  `import` when every hunk is `import` or `whitespace`; else absent. From one `git diff-tree -p` of the list's text files
-  (deleted and binary files have none); over 300 files or 20 000 patch lines: none.
+- **File** (`changedFiles[].mechanical`, engine `review/mechanical.ts`; set at every rebuild of the list as `whitespaceOnly`,
+  §34.7, and again with it after `reject_hunks`, §37.5): `generated` when the file is `generated`; else `whitespace` when it
+  is `whitespaceOnly` or every hunk of its A → B diff is `whitespace`; else `import` when every hunk is `import` or
+  `whitespace`; else absent. From one `git diff-tree -p` of the list's text files (deleted and binary files have none);
+  over 300 files or 20 000 patch lines: none (`generated` and `whitespaceOnly` still count).
 - **Clients.** Mechanical-only files sort last in every order (stable, after §76 / §79.7, inside each group). A mechanical
   hunk is folded by default into one row under its header — "import만 바뀜 · 펼치기" / "공백만 바뀜 · 펼치기" (en "Imports
   only · Expand", "Whitespace only · Expand"); a click unfolds it for the file's view. The list row of a mechanical-only file
