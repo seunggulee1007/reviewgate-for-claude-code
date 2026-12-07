@@ -17,6 +17,8 @@ import { finishReviewBlocked, groupChanges, groupHelp, groupLabel, modsRiskHelp,
 import { ALL_RISKS, mechanicalTag, riskHelp, riskKinds, riskLabel, riskTone, sortForList, useUsesFirst } from "../risk";
 import { commitOf, pendingFiles, useStore } from "../store";
 import { GateNotices } from "./GateNotices";
+import { suggestedNow, useRoundOrder } from "../listOrder"; // §79.7
+import { OrderMenu } from "./OrderMenu";
 import { AskButton, SideBadge, useSideThreads } from "./side/SideAsk";
 import { threadsOnFile } from "../sideThreads";
 // MARK: wave2 desktop-flow
@@ -74,14 +76,15 @@ export function ChangedFiles() {
   const sentCount = (path: string) => state.reviewNotes.filter((n) => n.path === path && n.sent).length;
   const viewedPaths = useStore((s) => s.viewedPaths);
   const riskFirst = useStore((s) => s.riskFirst);
-  const setRiskFirst = useStore((s) => s.setRiskFirst);
   // MARK: accept-continue-ui — §58.1: accepted files (not committed yet) fold into one group at the bottom, out of the progress.
   const split = useMemo(() => splitAccepted(state.changedFiles), [state.changedFiles]);
-  // §76: "쓰이는 코드 먼저" wins over risky first.
+  // §76: "쓰이는 코드 먼저" wins over risky first; §79.7: the guide's order wins while it is the list's (OrderMenu).
   const usesFirst = useUsesFirst((s) => s.on);
-  const setUsesFirst = useUsesFirst((s) => s.set);
-  const groups = useMemo(() => groupChanges(split.open).map((g) => ({ ...g, files: sortForList(g.files, riskFirst, usesFirst) })), [riskFirst, usesFirst, split.open]);
-  const acceptedFiles = useMemo(() => groupChanges(split.accepted).flatMap((g) => sortForList(g.files, riskFirst, usesFirst)), [riskFirst, usesFirst, split.accepted]);
+  const round = useRoundOrder((s) => s.round);
+  const picked = useRoundOrder((s) => s.picked);
+  const suggested = useMemo(() => suggestedNow(state.gate, riskFirst, usesFirst, { round, picked }), [state.gate, riskFirst, usesFirst, round, picked]);
+  const groups = useMemo(() => groupChanges(split.open).map((g) => ({ ...g, files: sortForList(g.files, riskFirst, usesFirst, suggested) })), [riskFirst, usesFirst, suggested, split.open]);
+  const acceptedFiles = useMemo(() => groupChanges(split.accepted).flatMap((g) => sortForList(g.files, riskFirst, usesFirst, suggested)), [riskFirst, usesFirst, suggested, split.accepted]);
   const [acceptedOpen, setAcceptedOpen] = useState(false);
   const headers = showsGroupHeaders(groups);
   // §58.1: "Accept All & Continue" — the live chat's kind decides how Claude is told (the terminal's PTY and prompt too).
@@ -223,31 +226,8 @@ export function ChangedFiles() {
       >
         <li className="section row" style={{ gap: 4 }}>
           <span className="grow">{t("Changes")}</span>
-          {state.changedFiles.length > 1 && (
-            <button
-              type="button"
-              className={`plain tiny sort-toggle ${riskFirst || usesFirst ? "active" : ""}`}
-              aria-pressed={riskFirst || usesFirst}
-              onClick={() => {
-                // §76: risky first → git order → used code first → risky first
-                if (usesFirst) {
-                  setUsesFirst(false);
-                  setRiskFirst(true);
-                } else if (riskFirst) setRiskFirst(false);
-                else setUsesFirst(true);
-              }}
-              title={
-                usesFirst
-                  ? t("Code other files use comes before them — click to put risky files first")
-                  : riskFirst
-                    ? t("Sorted by risk — click for the original (git) order")
-                    : t("In git order — click to put the code other files use before them")
-              }
-              data-testid="Risk sort"
-            >
-              {usesFirst ? "⤵ " + t("Used code first") : riskFirst ? "⚑ " + t("Risky first") : "↕ " + t("Git order")}
-            </button>
-          )}
+          {/* §79.7: the active order as a menu (추천 순서 while the guide has one) — the cycling toggle it replaces */}
+          {state.changedFiles.length > 1 && <OrderMenu testId="Risk sort" />}
           {state.changedFiles.length > 1 && (
             <GroupByMenu value={groupBy} onChange={chooseGroupBy} disabledReason={bulkList ? t("A bulk change is folded by folder") : null} /> /* MARK: wave4b w4b-files */
           )}

@@ -10,7 +10,7 @@
 import { useMemo } from "react";
 import type { FileDiff, PreReviewEffort, ReviewState } from "@reviewgate/engine";
 import { t } from "../../i18n";
-import { displayOrder, isTurnActive } from "../../reviewRound";
+import { isTurnActive, screenOrderOf } from "../../reviewRound";
 import { findingCounts, findingQuestion, findingsByLine, findingsOfFile, firstFindingPath, headStatus, isStaleRun, unplacedFindings, type PreReviewItem } from "../../preReview";
 import { preReviewBlocker, supportsPreReview } from "../../storeFlow";
 import { updateReason } from "../../flowLogic";
@@ -78,7 +78,7 @@ export function PreReviewHead() {
               className="count"
               disabled={status.count === 0}
               onClick={() => {
-                const path = firstFindingPath(displayOrder(state.changedFiles, riskFirst).map((f) => f.path), counts);
+                const path = firstFindingPath(screenOrderOf(state, riskFirst).map((f) => f.path), counts);
                 if (path) revealFile(path);
               }}
               title={status.count > 0 ? t("Open the first file with a finding") : t("The pre-review found nothing")}

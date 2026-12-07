@@ -110,11 +110,22 @@ export function fileUseChip(path: string, names: readonly string[]): string {
 }
 
 /**
- * The Changes list's order inside a group: used code first (§76), else riskiest first, else git order — and in every one
- * §81.2's mechanical-only files last.
+ * The Changes list's order inside a group: §79.7 the guide's suggested order when `suggested` is given (listOrder.ts
+ * `suggestedNow`), else used code first (§76), else riskiest first, else git order — and in every one §81.2's
+ * mechanical-only files last.
  */
-export function sortForList(files: ChangedFileState[], riskFirst: boolean, uses: boolean = useUsesFirst.getState().on): ChangedFileState[] {
-  return mechanicalLast(uses ? usesFirst(files) : riskFirst ? sortByRisk(files) : files);
+export function sortForList(files: ChangedFileState[], riskFirst: boolean, uses: boolean = useUsesFirst.getState().on, suggested: readonly string[] | null = null): ChangedFileState[] {
+  return mechanicalLast(suggested ? suggestedFirst(files, suggested) : uses ? usesFirst(files) : riskFirst ? sortByRisk(files) : files);
+}
+
+/** §79.7 "추천 순서": the files `order` lists, in its order (a path listed twice counts once), then the others riskiest first. */
+export function suggestedFirst(files: ChangedFileState[], order: readonly string[]): ChangedFileState[] {
+  const rank = new Map<string, number>();
+  order.forEach((p, i) => {
+    if (!rank.has(p)) rank.set(p, i);
+  });
+  const listed = files.filter((f) => rank.has(f.path)).sort((a, b) => rank.get(a.path)! - rank.get(b.path)!);
+  return [...listed, ...sortByRisk(files.filter((f) => !rank.has(f.path)))];
 }
 
 /** §81.2: every change of the file is mechanical — generated, whitespace or imports only (a class of a newer engine too). */
