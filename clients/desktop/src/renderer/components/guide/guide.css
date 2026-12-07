@@ -41,3 +41,12 @@ button.guide-summary-main:hover:not(:disabled) { background: var(--bg-2); }
 button.guide-link { padding: 0 2px; border: 0; background: transparent; color: var(--accent); cursor: pointer; }
 button.guide-link:hover:not(:disabled) { background: transparent; text-decoration: underline; }
 .change-cause .guide-summary + .cause-head, .change-cause.none .guide-summary + .cause-none { padding-top: 0; }
+
+/* The overview above the list (and the drawer's): one line, all of them once clicked. */
+.guide-overview { padding: 2px 8px 4px; flex: none; }
+.guide-overview-main { display: flex; align-items: baseline; gap: 6px; width: 100%; min-width: 0; padding: 2px 4px; border: 0; border-radius: 5px; background: transparent; color: var(--fg); font-size: 12px; line-height: 1.45; text-align: left; white-space: normal; }
+button.guide-overview-main:hover:not(:disabled) { background: var(--bg-3); }
+.guide-overview-label { flex: none; font-weight: 600; color: var(--fg-2); }
+.guide-overview-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.guide-overview-lines { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.drawer-files .guide-overview { padding: 0 6px 2px; }

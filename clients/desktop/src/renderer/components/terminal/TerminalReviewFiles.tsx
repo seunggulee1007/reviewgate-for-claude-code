@@ -17,6 +17,7 @@ import { displayOrder } from "../../reviewRound";
 import { badgeStatus } from "../../sinceAccepted";
 import { useStore } from "../../store";
 import { StateIndicator, statusColor } from "../ChangedFiles";
+import { GuideListMark, GuideOverview } from "../guide/GuideViews"; // MARK: guide — §79.7
 
 const FOLDED_KEY = "rg.terminalReviewFilesFolded";
 
@@ -95,6 +96,7 @@ export function TerminalReviewFiles() {
         <span className="grow" />
         {pending > 0 || requested > 0 ? <StepButtons /> : <CommitButton />}
       </div>
+      {!folded && <GuideOverview /* MARK: guide — §79.7 above the drawer's list */ />}
       {!folded && (
         <ul className="drawer-files-list" ref={listRef} data-testid="Review drawer file list">
           {order.map((f) => {
@@ -114,6 +116,7 @@ export function TerminalReviewFiles() {
                 >
                   <span className="mark"><StateIndicator state={f.state} /></span>
                   <span className={`status mono bold ${statusColor(status)}`} title={statusWord(status)}>{status}</span>
+                  <GuideListMark path={f.path} /* MARK: guide — §79.7 */ />
                   <span className="path truncate">
                     {slash >= 0 && <span className="dir">{f.path.slice(0, slash + 1)}</span>}
                     <span className="name">{f.path.slice(slash + 1)}</span>

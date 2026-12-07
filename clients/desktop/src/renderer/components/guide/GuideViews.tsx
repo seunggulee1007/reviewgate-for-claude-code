@@ -5,14 +5,14 @@
  */
 import { useState, type ReactNode, type SyntheticEvent } from "react";
 import type { GuideBlock, GuideFileHead, GuideLevel } from "@reviewgate/engine";
-import { blockLine, guideFileStatus, guideOf, levelMark, levelTone, levelWord, rewriteGuideBlocker } from "../../guide";
-import { startGuide, useGuide } from "../../guideStore";
+import { blockLine, guideFileStatus, guideOf, levelMark, levelTone, levelWord, rewriteGuideBlocker, writeGuideBlocker } from "../../guide";
+import { cancelGuide, startGuide, useGuide } from "../../guideStore";
 import { t } from "../../i18n";
 import { currentLocation, useNav } from "../../nav/navStore";
 import { useStore } from "../../store";
 import { showToast } from "../../toast";
 import { Menu, type MenuItem } from "../Menu";
-import { useFileGuide } from "./guideHooks";
+import { useFileGuide, useGuideHead } from "./guideHooks";
 import "./guide.css";
 
 /** The level mark (routine a faint dot, check ●, risk ▲) with its level in words. */
@@ -249,4 +249,69 @@ export function GuideBlockRow(props: { path: string; block: GuideBlock; head: Pi
       {props.after}
     </div>
   );
+}
+
+// ---------------------------------------------------------------- the lists
+
+/**
+ * §79.7: a list row's level mark before the name (the sidebar's and the drawer's; nothing for routine), the summary as its
+ * tooltip. While the round has a guide (a run, or a file written) a row without a mark keeps the mark's room, so the names
+ * stay in one column and do not move as the files' guides come in.
+ */
+export function GuideListMark({ path }: { path: string }) {
+  const head = useGuideHead(path);
+  const inUse = useStore((s) => {
+    const guide = guideOf(s.state.gate);
+    return guide !== null && (guide.run !== null || guide.files.length > 0);
+  });
+  if (head && head.level !== "routine") return <GuideLevelMark level={head.level} title={head.summary} />;
+  return inUse ? <span className="guide-level" aria-hidden="true" /> : null;
+}
+
+const NO_LINES: readonly string[] = [];
+
+/** §79.7: above the list (and the drawer's): the overview's first line; a click shows all of them. Nothing without one. */
+export function GuideOverview({ className }: { className?: string }) {
+  const lines = useStore((s) => guideOf(s.state.gate)?.overview ?? NO_LINES);
+  const [open, setOpen] = useState(false);
+  if (lines.length === 0) return null;
+  return (
+    <div className={`guide-overview ${className ?? ""}`} data-testid="Guide overview">
+      <button type="button" className={`guide-overview-main ${open ? "open" : ""}`} aria-expanded={open} onClick={() => setOpen(!open)} title={open ? t("Click to fold") : lines.join("\n")}>
+        <span className="guide-overview-label">{t("Guide")}</span>
+        {open ? (
+          <span className="guide-overview-lines">
+            {lines.map((line, i) => (
+              <span key={i}>{line}</span>
+            ))}
+          </span>
+        ) : (
+          <span className="guide-overview-text">{lines[0]}</span>
+        )}
+        {!open && lines.length > 1 && <span className="faint num">+{lines.length - 1}</span>}
+      </button>
+    </div>
+  );
+}
+
+/** §79.7: the Changes list header's "⋯" — 해설 쓰기 (`guide_start {}`, off with its reason), 해설 멈추기 while a run runs. */
+export function useGuideListItems(): MenuItem[] {
+  const blocked = useStore((s) => writeGuideBlocker(s.state.gate, s.state.changedFiles.length));
+  const running = useStore((s) => {
+    const run = guideOf(s.state.gate)?.run;
+    return run?.status === "running" ? run.guideId : null;
+  });
+  const items: MenuItem[] = [
+    { kind: "sep" },
+    {
+      kind: "item",
+      label: t("Write the guide"),
+      disabled: blocked !== null,
+      title: blocked ?? t("Writes a guide for the files without one — what each change does, what to watch, and syntax notes"),
+      onClick: () => void startGuide(),
+      testId: "Guide write",
+    },
+  ];
+  if (running) items.push({ kind: "item", label: t("Stop the guide"), title: t("Stops writing the guide — the files written so far keep theirs"), onClick: () => void cancelGuide(running), testId: "Guide stop" });
+  return items;
 }

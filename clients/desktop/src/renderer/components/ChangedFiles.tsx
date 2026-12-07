@@ -42,6 +42,7 @@ import { useFileCauses } from "./FileCauses"; // MARK: wave4c w4c-review
 import { isBulk } from "../bigTurn"; // MARK: wave4b w4b-files
 import { ReviewListNotices } from "./StorageNotices";
 import { ViewingReviewNote } from "./chat/ViewingChat"; // MARK: wave4b w4b-tabs (§39.2)
+import { GuideListMark, GuideOverview, useGuideListItems } from "./guide/GuideViews"; // MARK: guide — §79.7
 import "./reviewGate.css";
 import "./reviewRound.css";
 import { AuthorFilterChips, FileAuthorChips, useAuthorFilter } from "./agents/AgentGlanceBits"; // MARK: wave4b w4b-agents
@@ -140,6 +141,7 @@ export function ChangedFiles() {
     leaveRest: primary ? { blocked: leaveRestBlocked, help: continueLeavingRestHelp(state, continueChat) } : null,
     openDialog,
   });
+  const guideItems = useGuideListItems(); // MARK: guide — §79.7
   return (
     <div className="col grow">
       {state.changedFiles.length > 0 && (
@@ -189,7 +191,7 @@ export function ChangedFiles() {
             title={t("More: Continue leaving the rest pending, Accept all, Reject all, Finish review")}
             align="right"
             testId="Changes header more"
-            items={more}
+            items={[...more, ...guideItems /* MARK: guide — §79.7 해설 쓰기 / 해설 멈추기 */]}
           />
         )}
       </div>
@@ -216,6 +218,7 @@ export function ChangedFiles() {
       {split.open.length > 0 && <ReviewProgress files={split.open} round={roundProgress(state.gate.reviewSummary, state.changedFiles)} isViewed={isViewed} changedAfterView={changedAfterView} />}
       {/* MARK: wave3 desktop-flow — §36.13 AI 사전 리뷰: status, cancel, effort */}
       <PreReviewHead />
+      <GuideOverview /* MARK: guide — §79.7 the overview's first line */ />
       <ul
         className={`list scroll ${previousRound ? "previous-round" : ""}`}
         title={previousRound ? t("From the previous round — a new review starts when this turn ends") : undefined}
@@ -470,6 +473,7 @@ function FileRow(props: {
         <span className="sr-only" data-find-skip>{statusWord(badgeStatus(f))}</span>
         <div className="grow col" style={{ gap: 2 }}>
           <div className="path">
+            <GuideListMark path={f.path} /* MARK: guide — §79.7 */ />
             <PathText path={compactPath(f.path) /* MARK: wave4b w4b-files — §40.2: the module kept, the title has it all */} />
             <span className="spacer" />
             <span className="tiny num green" aria-hidden="true">+{f.added}</span>
