@@ -65,6 +65,38 @@
         }
       }
     },
+    "%@ and %lld more files changed on this branch since and don't merge cleanly. The changes stay set aside.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ and %lld more files changed on this branch since and don't merge cleanly. The changes stay set aside."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그 뒤로 이 브랜치에서 바뀐 %@ 외 %lld개 파일과 깔끔하게 합칠 수 없어요. 보관한 변경은 그대로 있어요."
+          }
+        }
+      }
+    },
+    "%@ and %lld more files have changes here — commit them first. The changes stay set aside.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ and %lld more files have changes here — commit them first. The changes stay set aside."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 외 %lld개 파일에 지금 변경이 있어요 — 먼저 커밋하세요. 보관한 변경은 그대로 있어요."
+          }
+        }
+      }
+    },
     "%@ call": {
       "localizations": {
         "en": {
@@ -125,6 +157,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ 파일이 양쪽에서 바뀌어 %2$@하지 못했어요 — 되돌려서 아무것도 바뀌지 않았어요"
+          }
+        }
+      }
+    },
+    "%@ changed on this branch since and doesn't merge cleanly. The changes stay set aside.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ changed on this branch since and doesn't merge cleanly. The changes stay set aside."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그 뒤로 이 브랜치에서 바뀐 %@ 파일과 깔끔하게 합칠 수 없어요. 보관한 변경은 그대로 있어요."
           }
         }
       }
@@ -205,6 +253,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@이(가) 이번 턴 전 상태로 돌아가요."
+          }
+        }
+      }
+    },
+    "%@ has changes here — commit it first. The changes stay set aside.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ has changes here — commit it first. The changes stay set aside."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 파일에 지금 변경이 있어요 — 먼저 커밋하세요. 보관한 변경은 그대로 있어요."
           }
         }
       }
@@ -4433,6 +4497,22 @@
         }
       }
     },
+    "Changes were left on this branch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes were left on this branch"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 브랜치에 두고 간 변경이 있어요"
+          }
+        }
+      }
+    },
     "Check out a branch to rebase it (HEAD is detached)": {
       "localizations": {
         "en": {
@@ -5153,6 +5233,54 @@
         }
       }
     },
+    "Couldn't put the changes back — they stay set aside: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't put the changes back — they stay set aside: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "변경을 되돌리지 못했어요 — 보관한 변경은 그대로 있어요: %@"
+          }
+        }
+      }
+    },
+    "Couldn't set your changes aside — nothing changed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't set your changes aside — nothing changed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "변경을 따로 보관하지 못했어요 — 아무것도 바뀌지 않았어요"
+          }
+        }
+      }
+    },
+    "Couldn't set your changes aside — nothing changed: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't set your changes aside — nothing changed: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "변경을 따로 보관하지 못했어요 — 아무것도 바뀌지 않았어요: %@"
+          }
+        }
+      }
+    },
     "Creating the branch…": {
       "localizations": {
         "en": {
@@ -5293,6 +5421,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@에 두기"
+          }
+        }
+      }
+    },
+    "Left by a task start": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left by a task start"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "업무를 시작하며 두고 갔어요"
+          }
+        }
+      }
+    },
+    "Left by a task start %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left by a task start %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 업무를 시작하며 두고 갔어요"
           }
         }
       }
@@ -5585,6 +5745,22 @@
         }
       }
     },
+    "Puts back the changes left on %@ — never by itself": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puts back the changes left on %@ — never by itself"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에 두고 간 변경을 다시 가져와요 — 저절로 되돌리지는 않아요"
+          }
+        }
+      }
+    },
     "Reading the task…": {
       "localizations": {
         "en": {
@@ -5613,6 +5789,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "원격 브랜치가 지워졌어요"
+          }
+        }
+      }
+    },
+    "Restore": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "되돌리기"
           }
         }
       }
@@ -5857,6 +6049,22 @@
         }
       }
     },
+    "Those changes are no longer set aside — they were put back or removed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Those changes are no longer set aside — they were put back or removed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그 변경은 이제 보관돼 있지 않아요 — 이미 되돌렸거나 지워졌어요"
+          }
+        }
+      }
+    },
     "Uncommitted changes (%lld)": {
       "localizations": {
         "en": {
@@ -5901,6 +6109,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "지금 이 브랜치예요"
+          }
+        }
+      }
+    },
+    "Your changes can't come along — the new branch changes the same files. Nothing changed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your changes can't come along — the new branch changes the same files. Nothing changed."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "변경을 가져갈 수 없어요 — 새 브랜치에서도 같은 파일이 바뀌어 있어요. 아무것도 바뀌지 않았어요."
+          }
+        }
+      }
+    },
+    "Your changes to %@ and %lld more can't come along — the new branch changes them too. Nothing changed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your changes to %@ and %lld more can't come along — the new branch changes them too. Nothing changed."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 외 %lld개 파일의 변경은 가져갈 수 없어요 — 새 브랜치에서도 바뀐 파일이에요. 아무것도 바뀌지 않았어요."
+          }
+        }
+      }
+    },
+    "Your changes to %@ can't come along — the new branch changes it too. Nothing changed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your changes to %@ can't come along — the new branch changes it too. Nothing changed."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 파일의 변경은 가져갈 수 없어요 — 새 브랜치에서도 바뀐 파일이에요. 아무것도 바뀌지 않았어요."
           }
         }
       }
