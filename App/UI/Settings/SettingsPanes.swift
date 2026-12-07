@@ -378,6 +378,7 @@ struct ReviewSettingsPane: View {
             }
             .onChange(of: reviewFirst) { _, _ in for store in WorkbenchRegistry.shared.allStores { store.pushReviewFirst() } }
             DiffSettingsSection()   // wave2 mac-diff: 줄바꿈 (also the diff header's toggle)
+            GuideSettingsSection()   // MARK: guide — §79.7
             Section("Checkpoint ignore patterns") {
                 VStack(alignment: .leading, spacing: 6) {
                     SettingLabel("checkpointIgnorePatterns", title: Text("Hidden from the review"))

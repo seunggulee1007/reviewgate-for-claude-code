@@ -7089,6 +7089,22 @@
         }
       }
     },
+    "Files in these languages get only a summary, how careful to be and the risks — no line-by-line explanation and no syntax notes. Syntax notes in other files may compare with them.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files in these languages get only a summary, how careful to be and the risks — no line-by-line explanation and no syntax notes. Syntax notes in other files may compare with them."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 언어 파일에는 요약, 얼마나 조심할지, 위험만 보여요 — 줄마다의 설명과 문법 설명은 없어요. 다른 파일의 문법 설명이 이 언어와 비교해 줄 수 있어요."
+          }
+        }
+      }
+    },
     "Files in this review": {
       "localizations": {
         "en": {
@@ -7329,6 +7345,22 @@
         }
       }
     },
+    "For languages I know:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For languages I know:"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "잘 아는 언어 파일에는:"
+          }
+        }
+      }
+    },
     "GitHub issues are read with gh; any other tracker by Claude through an MCP server — ReviewGate keeps no token": {
       "localizations": {
         "en": {
@@ -7357,6 +7389,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 값으로 계속해요"
+          }
+        }
+      }
+    },
+    "Guide": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guide"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "해설"
           }
         }
       }
@@ -7405,6 +7453,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "값은 주소 형식, 업무 읽기, 또는 시작할 때 입력한 것에서 와요. {id}, {title}은 따로 알아요"
+          }
+        }
+      }
+    },
+    "Languages I know": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Languages I know"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "잘 아는 언어"
           }
         }
       }
@@ -7601,6 +7665,22 @@
         }
       }
     },
+    "No guide": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No guide"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "해설 안 함"
+          }
+        }
+      }
+    },
     "No other file is waiting for review": {
       "localizations": {
         "en": {
@@ -7677,6 +7757,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "아무것도 시작하지 않아요 — 규칙이 만드는 결과만 보여 줘요"
+          }
+        }
+      }
+    },
+    "Off: no rows above the code and no marks beside its lines; the file's summary, the marks in the list and the overview stay.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off: no rows above the code and no marks beside its lines; the file's summary, the marks in the list and the overview stay."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끄면 코드 위의 줄과 줄 옆의 표시가 사라져요. 파일 요약, 목록의 표시, 전체 요약은 남아요."
           }
         }
       }
@@ -7821,6 +7917,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "업무 주소나 번호를 붙여 넣으세요"
+          }
+        }
+      }
+    },
+    "Pick the languages you know first": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick the languages you know first"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "잘 아는 언어를 먼저 골라요"
+          }
+        }
+      }
+    },
+    "Pick the languages you read fluently": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick the languages you read fluently"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "잘 읽는 언어를 골라요"
           }
         }
       }
@@ -7985,6 +8113,22 @@
         }
       }
     },
+    "Risks only": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Risks only"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "위험만 보기"
+          }
+        }
+      }
+    },
     "Rule: %@": {
       "localizations": {
         "en": {
@@ -8109,6 +8253,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 리뷰의 파일 목록 보기"
+          }
+        }
+      }
+    },
+    "Show the guide in the diff": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the guide in the diff"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "diff에 해설 보이기"
           }
         }
       }
@@ -8561,6 +8721,22 @@
         }
       }
     },
+    "What a file in a language you know gets": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What a file in a language you know gets"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "잘 아는 언어 파일에 무엇을 보여 줄지 정해요"
+          }
+        }
+      }
+    },
     "What the start sheet shows when this rule matches": {
       "localizations": {
         "en": {
@@ -8589,6 +8765,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "값 설명"
+          }
+        }
+      }
+    },
+    "When a turn ends, a read-only side session of the chat writes for each changed file what its change does and what to watch — on the diff's lines, in the file's header and in the list. It runs beside your work and its cost counts with the side questions.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When a turn ends, a read-only side session of the chat writes for each changed file what its change does and what to watch — on the diff's lines, in the file's header and in the list. It runs beside your work and its cost counts with the side questions."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "턴이 끝나면 채팅의 읽기 전용 side session이 바뀐 파일마다 무엇이 바뀌었고 어디를 조심할지 써요 — diff의 줄, 파일 헤더, 목록에 보여요. 작업과 따로 돌고, 비용은 side question과 함께 계산돼요."
           }
         }
       }
@@ -8653,6 +8845,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "PR이 병합됐거나, 기준 브랜치에 합쳐졌거나, 원격 브랜치가 지워진 워크벤치를 찾아요"
+          }
+        }
+      }
+    },
+    "Write a guide after each turn": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write a guide after each turn"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "턴이 끝나면 자동으로 해설 쓰기"
           }
         }
       }
