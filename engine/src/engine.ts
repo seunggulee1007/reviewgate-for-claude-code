@@ -1471,18 +1471,18 @@ export class ReviewEngine {
         return;
       case "switch_branch":
         // §82: `changes` — to an existing branch with uncommitted changes, as `create_branch {changes}` does.
-        if (cmd.changes === "leave" || cmd.changes === "bring") return this.branchWithChanges({ name: cmd.name, from: null, create: false, fetch: false, changes: cmd.changes, id: cmd.id });
+        if (cmd.changes === "leave" || cmd.changes === "bring") return this.branchWithChanges({ name: cmd.name, from: null, create: false, fetch: false, requireFetch: false, changes: cmd.changes, id: cmd.id });
         await this.withBranchGuard(cmd.name, "switch to", switchBlocker, (cp) => switchBranch(cp, cmd.name));
         return;
       case "create_branch":
         // §82: `changes` — the uncommitted changes are left in a stash or brought along (never a dead end).
         if (cmd.changes === "leave" || cmd.changes === "bring") {
-          return this.branchWithChanges({ name: cmd.name, from: cmd.from ?? null, create: true, fetch: cmd.fetch === true, changes: cmd.changes, id: cmd.id });
+          return this.branchWithChanges({ name: cmd.name, from: cmd.from ?? null, create: true, fetch: cmd.fetch === true, requireFetch: cmd.requireFetch === true, changes: cmd.changes, id: cmd.id });
         }
         // MARK: a-gitflow — §61: from HEAD the changes come along (only a turn in flight blocks); `from` is a switch.
-        // §75.3: `fetch` — a remote-tracking `from` is fetched first, as `workbench_create` does.
+        // §75.3: `fetch` — a remote-tracking `from` is fetched first, as `workbench_create` does (§82 `requireFetch`: no stale fallback).
         await this.withBranchGuard(cmd.name, "create", cmd.from ? switchBlocker : createBlocker, (cp) => createBranch(cp, cmd.name, cmd.from ?? null),
-          cmd.from && cmd.fetch === true ? (cp) => this.fetchRemoteBase(cp, cmd.from!, true) : undefined);
+          cmd.from && cmd.fetch === true ? (cp) => this.fetchRemoteBase(cp, cmd.from!, true, undefined, cmd.requireFetch === true) : undefined);
         return;
       case "restore_left_changes": // §82
         await this.restoreLeftChanges(cmd.stash);
@@ -5618,7 +5618,7 @@ export class ReviewEngine {
    * stash on the current branch first ("ReviewGate: left on <branch> (rg-<token>)"); when anything after that fails they
    * are put back before the refusal, so a failed start never loses or hides them.
    */
-  private async branchWithChanges(o: { name: string; from: string | null; create: boolean; fetch: boolean; changes: BranchChanges; id: string | undefined }): Promise<CreateBranchResultEvent | undefined> {
+  private async branchWithChanges(o: { name: string; from: string | null; create: boolean; fetch: boolean; requireFetch: boolean; changes: BranchChanges; id: string | undefined }): Promise<CreateBranchResultEvent | undefined> {
     const { name, from, create, changes, id } = o;
     const verb = create ? "create_branch" : "switch_branch";
     const cp = this.requireProject();
@@ -5628,7 +5628,7 @@ export class ReviewEngine {
     if (from !== null && (from.length === 0 || from.startsWith("-"))) throw new CommandRefused(`invalid_branch_name:${from}`);
     // Switching to the branch that is checked out already changes nothing (and leaves nothing).
     if (!create && (await cp.branchName()) === name) return undefined;
-    if (from !== null && o.fetch) await this.fetchRemoteBase(cp, from, true);
+    if (from !== null && o.fetch) await this.fetchRemoteBase(cp, from, true, undefined, o.requireFetch);
     const pending = await changedPaths(cp, this.settings.ignorePatterns);
     let stash: string | null = null;
     if (changes === "leave" && pending.length > 0) {
@@ -5828,7 +5828,7 @@ export class ReviewEngine {
       from = (await cp.git(["rev-parse", "--verify", `${tempRef}^{commit}`])).text.trim();
       noTrack = true;
     } else if (from) {
-      noTrack = await this.fetchRemoteBase(cp, from, cmd.fetch ?? ws?.fetchBase ?? true, progress);
+      noTrack = await this.fetchRemoteBase(cp, from, cmd.fetch ?? ws?.fetchBase ?? true, progress, cmd.requireFetch === true);
     }
     progress("create");
     try {
@@ -5850,10 +5850,10 @@ export class ReviewEngine {
 
   /**
    * §36.12 / §75.3: a remote-tracking `from` (`origin/develop`) is fetched first when `fetch`; a failed fetch goes on from
-   * the local ref if there is one, else it is refused `fetch_failed`. True when `from` is remote-tracking (a new branch
-   * from it gets no upstream in a workbench).
+   * the local ref if there is one (not with `requireFetch`, §82), else it is refused `fetch_failed`. True when `from` is
+   * remote-tracking (a new branch from it gets no upstream in a workbench).
    */
-  private async fetchRemoteBase(cp: GitCheckpoint, from: string, fetch: boolean, progress?: (step: WorkbenchStep, extra?: { logTail?: string; exitCode?: number | null }) => void): Promise<boolean> {
+  private async fetchRemoteBase(cp: GitCheckpoint, from: string, fetch: boolean, progress?: (step: WorkbenchStep, extra?: { logTail?: string; exitCode?: number | null }) => void, requireFetch = false): Promise<boolean> {
     const remoteRef = splitRemoteRef(from, await remoteNames(cp.root));
     if (!remoteRef) return false;
     // The branch part goes into a refspec: a plain branch name only (no `:`, `*`, `^`, leading `-`, …).
@@ -5862,7 +5862,8 @@ export class ReviewEngine {
       progress?.("fetch");
       const r = await fetchRef(cp.root, remoteRef.remote, `+refs/heads/${remoteRef.branch}:refs/remotes/${remoteRef.remote}/${remoteRef.branch}`);
       progress?.("fetch", { logTail: r.logTail, exitCode: r.exitCode });
-      if (!r.ok && !(await refExists(cp.root, `refs/remotes/${from}`))) throw new CommandRefused(`fetch_failed:${firstLogLine(r.logTail)}`, { code: "fetch_failed" });
+      // §82 `requireFetch`: the client offers the local copy itself ("가지고 있는 <base>로 시작"), so no silent fallback.
+      if (!r.ok && (requireFetch || !(await refExists(cp.root, `refs/remotes/${from}`)))) throw new CommandRefused(`fetch_failed:${firstLogLine(r.logTail)}`, { code: "fetch_failed" });
     }
     return true;
   }

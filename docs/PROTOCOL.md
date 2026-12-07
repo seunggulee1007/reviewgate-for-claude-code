@@ -13776,6 +13776,11 @@ type LeftChanges = { stash: string; branch: string; at: string | null; paths: st
   named in `paths` (≤ 20) — git checks before it moves anything, so nothing changed and no branch was made. A `leave` whose
   switch git refuses for a file the ignore patterns hide is the same refusal, after the stash was put back.
 - Any other failure of the switch is `branch_failed` with git's line (and the `error` event, as before).
+- **`requireFetch`** (with `fetch` and a remote-tracking `from`; on `workbench_create` too): a failed fetch is refused
+  `fetch_failed:<line>` even when a local copy of `from` exists — before anything is stashed or made. Without it a failed
+  fetch still goes on from the local copy (§75.3). The task sheet sends it, so a fetch that fails (offline, a VPN) is said
+  with its fixes — 다시 시도, or "가지고 있는 <base>로 시작", which is the same command without `fetch` — never a silent start
+  from a stale base.
 - **`switch_branch {name, changes}`**: to an existing branch, as `create_branch {changes}` does — the same guard, stash,
   put-back and refusals, the same reply (`git switch -- <name>`). To the branch that is checked out already: nothing is done,
   nothing is left (`result {ok: true}`). Without `changes`: as before (§61's full switch guard). The task sheet's "그 브랜치
@@ -13814,5 +13819,5 @@ type LeftChanges = { stash: string; branch: string; at: string | null; paths: st
 - Both commands are on the `git` lane (they write the working tree) and refused `not_a_git_repo` in a folder tracked
   without git (§59). Tests: `engine/test/engine.taskChanges.test.ts` (real temporary repositories: bring, bring's conflict,
   leave with staged, unstaged and untracked changes and the ignore patterns' folder, leave then a failed switch, the state,
-  restore, restore's two conflicts and a clean merge, `stash_not_found`; `switch_branch {changes}`; the shared stack — another entry pushed on top before a restore, another one landing right
+  restore, restore's two conflicts and a clean merge, `stash_not_found`; `switch_branch {changes}`; `requireFetch`; the shared stack — another entry pushed on top before a restore, another one landing right
   after the push, and one pushed between the lookup and the drop, stored back).

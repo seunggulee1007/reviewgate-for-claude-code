@@ -1,5 +1,5 @@
 import { realpathSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runGit, type GitOptions } from "../src/git/exec.js";
 import { applyAndDrop, leftOnMessage, leftOnOf, stashPaths } from "../src/git/leftChanges.js";
@@ -312,6 +312,29 @@ describe("§82 switch_branch {changes}", () => {
     expect(await h.engine.request({ type: "switch_branch", name: "feature/old", changes: "leave" })).toEqual(expect.objectContaining({ ok: true }));
     expect(read(dir, "notes.md")).toBe("carried\n");
     expect(leftStashes(dir)).toHaveLength(1);
+  });
+});
+
+describe("§82 requireFetch", () => {
+  it("a failed fetch is refused even with a local copy; without it the local copy is used as before; nothing is left", async () => {
+    const dir = fixture();
+    const h = await open(dir);
+    sh(dir, "remote", "set-url", "origin", join(dirname(dir), "gone.git"));
+    write(dir, "notes.md", "n\n");
+    await h.engine.request({ type: "branches" });
+    await h.engine.handle({ type: "create_branch", name: "feature/T-7", from: "origin/develop", fetch: true, requireFetch: true, changes: "leave", id: "f" });
+    expect(result(h, "f")).toMatchObject({ ok: false, code: "fetch_failed" });
+    expect(sh(dir, "rev-parse", "--abbrev-ref", "HEAD").trim()).toBe("main");
+    expect(read(dir, "notes.md")).toBe("n\n");
+    expect(leftStashes(dir)).toEqual([]);
+    await h.engine.handle({ type: "workbench_create", branch: "feature/T-8", from: "origin/develop", fetch: true, requireFetch: true, setup: false, id: "w" });
+    expect(result(h, "w")).toMatchObject({ ok: false, code: "fetch_failed" });
+    // "가지고 있는 origin/develop로 시작": no fetch.
+    expect(await h.engine.request({ type: "create_branch", name: "feature/T-7", from: "origin/develop", changes: "leave" })).toMatchObject({ ok: true, changes: "left" });
+    expect(sh(dir, "rev-parse", "HEAD").trim()).toBe(sh(dir, "rev-parse", "origin/develop").trim());
+    // Without requireFetch a failed fetch still goes on from the local copy (§75.3).
+    await h.engine.request({ type: "create_branch", name: "feature/T-9", from: "origin/develop", fetch: true });
+    expect(sh(dir, "rev-parse", "--abbrev-ref", "HEAD").trim()).toBe("feature/T-9");
   });
 });
 

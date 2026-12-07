@@ -764,8 +764,9 @@ export type EngineCommand =
    * §75.3 `fetch`: a remote-tracking `from` (`origin/develop`) is fetched first, as `workbench_create` does (`fetch_failed` when it fails and there is no local ref).
    * §82 `changes`: what happens to uncommitted changes — `leave` stashes them on the current branch first, `bring` lets git carry
    * them (`changes_conflict` when it cannot). Absent: as before (with `from`, a dirty tree refuses `switch_blocked:dirtyWorktree`).
+   * §82 `requireFetch`: with `fetch`, a failed fetch is refused `fetch_failed` even when a local copy of `from` exists.
    */
-  | Cmd<"create_branch", { name: string; from?: string; fetch?: boolean; changes?: BranchChanges }>
+  | Cmd<"create_branch", { name: string; from?: string; fetch?: boolean; changes?: BranchChanges; requireFetch?: boolean }>
   /** §82: puts back exactly the ReviewGate stash `stash` (a `state.branches.leftChanges[].stash`) and drops it; `restore_conflict` changes nothing. */
   | Cmd<"restore_left_changes", { stash: string }>
   | Cmd<"pr_list">
@@ -843,7 +844,8 @@ export type EngineCommand =
   | Cmd<"workbench_list">
   /** §36.12: `from` may be a remote branch (`origin/develop`), fetched first unless `fetch: false`; `setup` (default true) copies files and runs the setup command; §36.14 `fromPr`. */
   /** §49: `task` — the new workbench's window starts a fresh chat with this message (in `mode`), apart from this chat. */
-  | Cmd<"workbench_create", { branch: string; from?: string; path?: string; fetch?: boolean; setup?: boolean; location?: WorkbenchLocation; fromPr?: WorkbenchFromPr; task?: WorkbenchTask }>
+  /** §82 `requireFetch`: a failed fetch of a remote `from` is refused `fetch_failed` even when a local copy exists. */
+  | Cmd<"workbench_create", { branch: string; from?: string; path?: string; fetch?: boolean; setup?: boolean; location?: WorkbenchLocation; fromPr?: WorkbenchFromPr; task?: WorkbenchTask; requireFetch?: boolean }>
   /** §75.3 `deleteBranch`: then `git branch -d` (`-D` with `force`); a refused delete keeps the branch (`branchKept` in the reply). */
   | Cmd<"workbench_remove", { path: string; force?: boolean; deleteBranch?: boolean }>
   | Cmd<"workbench_prune">
