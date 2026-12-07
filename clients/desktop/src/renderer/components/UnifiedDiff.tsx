@@ -10,7 +10,7 @@
  */
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { DiffHunk, DiffLine, FileDiff } from "@reviewgate/engine";
+import type { DiffHunk, DiffLine, FileDiff, HunkMechanical } from "@reviewgate/engine";
 import { t } from "../i18n";
 // MARK: wave2 desktop-diff
 import { CONTEXT_STEP, contextMatches, contextRow, diffGaps, gapView, revealGap, type ContextState, type Gap } from "../diffContext";
@@ -423,9 +423,11 @@ export function UnifiedDiff(props: {
     const gapAt = new Map(gaps.map((g) => [g.index, g]));
     plan.hunks.forEach((fold, i) => {
       const h = fold.hunk;
-      const prevWhole = i === 0 || plan.hunks[i - 1]!.hidden === 0;
+      const prev = i === 0 ? null : plan.hunks[i - 1]!;
+      const prevWhole = prev === null || prev.hidden === 0;
       const gap = gapAt.get(i);
-      if (gap && prevWhole) gapRows(gap, i === 0 ? ["up"] : ["down", "up"], h);
+      // §81.2: above a hunk after a folded mechanical one, the lines over this hunk can still be shown (not those under the fold)
+      if (gap && (prevWhole || prev?.mechanical)) gapRows(gap, prevWhole && prev !== null ? ["down", "up"] : ["up"], h);
       const aside = props.hunkAside?.(h);
       const own = props.hunkActions?.(h);
       const actions =
@@ -450,7 +452,10 @@ export function UnifiedDiff(props: {
         const line = h.lines[k]!;
         codeRow(line, h, sel, line.kind === "hunkHeader" ? actions : undefined);
       }
-      if (fold.hidden > 0) {
+      if (fold.hidden > 0 && fold.mechanical) {
+        // §81.2: only import lines / only whitespace changed — one row under the header; a click opens it for this view
+        rows.push(<FoldRow key={`fold-${h.id}`} label={mechanicalFoldLabel(fold.mechanical)} title={mechanicalFoldHelp(fold.mechanical)} onClick={() => setFolds((f) => expandFold(f, fold))} testId={`Mechanical fold ${h.id}`} />);
+      } else if (fold.hidden > 0) {
         rows.push(<FoldRow key={`fold-${h.id}`} label={t("Large diff · {0} lines · Expand", fold.hidden)} onClick={() => setFolds((f) => expandFold(f, fold))} testId={`Large fold ${h.id}`} />);
       }
     });
@@ -665,6 +670,15 @@ function ExpanderRow(props: {
       {props.blocked && props.showReason && <span className="tiny faint truncate">{props.blocked}</span>}
     </div>
   );
+}
+
+/** §81.2: the fold row of a mechanical hunk — "import만 바뀜 · 펼치기" / "공백만 바뀜 · 펼치기". */
+function mechanicalFoldLabel(kind: HunkMechanical): string {
+  return kind === "import" ? t("Imports only · Expand") : t("Whitespace only · Expand");
+}
+
+function mechanicalFoldHelp(kind: HunkMechanical): string {
+  return kind === "import" ? t("Only import lines changed in this part — click to show them") : t("Only whitespace changed in this part — click to show it");
 }
 
 function generatedHelp(kind: string): string | undefined {

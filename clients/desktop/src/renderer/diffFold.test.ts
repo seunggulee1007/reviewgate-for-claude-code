@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DiffHunk, DiffLine, FileDiff } from "@reviewgate/engine";
-import { FOLD_STEP, LARGE_DIFF_LINES, NO_FOLDS, expandFold, openGenerated, planFolds, renderedRows, revealLine } from "./diffFold";
+import { FOLD_STEP, LARGE_DIFF_LINES, NO_FOLDS, expandFold, mechanicalOf, openGenerated, planFolds, renderedRows, revealLine } from "./diffFold";
 
 /** A diff of hunks with `sizes[i]` content lines each (every hunk starts with its header row, as the engine's parser emits). */
 function diffOf(sizes: number[]): FileDiff {
@@ -92,5 +92,64 @@ describe("planFolds (§34.7 / comp-18)", () => {
   it("an empty diff is an empty hunk plan (the view shows its own 'no changes' state)", () => {
     const empty: FileDiff = { oldPath: "a", newPath: "a", isBinary: false, hunks: [] };
     expect(planFolds(empty, "lockfile", NO_FOLDS)).toEqual({ kind: "hunks", large: false, hunks: [] });
+  });
+});
+
+describe("mechanical hunks (§81.2)", () => {
+  /** `diffOf` with `mechanical` set on the hunks at `at` (the engine's class, or junk from a newer one). */
+  const withClass = (diff: FileDiff, at: Record<number, unknown>): FileDiff => ({
+    ...diff,
+    hunks: diff.hunks.map((h, i) => (i in at ? ({ ...h, mechanical: at[i] } as DiffHunk) : h)),
+  });
+  const kinds = (plan: ReturnType<typeof planFolds>) => (plan.kind === "hunks" ? plan.hunks.map((h) => h.mechanical ?? null) : []);
+
+  it("an import / whitespace hunk starts as its header row and one fold that names it; the others are drawn whole", () => {
+    const diff = withClass(diffOf([4, 6, 3]), { 0: "import", 2: "whitespace" });
+    const plan = planFolds(diff, undefined, NO_FOLDS);
+    expect(hunksOf(plan)).toEqual([[1, 4], [7, 0], [1, 3]]);
+    expect(kinds(plan)).toEqual(["import", null, "whitespace"]);
+    expect(renderedRows(plan)).toBe(2 + 7 + 2);
+  });
+
+  it("a click opens it for the view — the whole hunk; a revealed line (find, a reveal) opens it too", () => {
+    const diff = withClass(diffOf([4, 6]), { 0: "import" });
+    const plan = planFolds(diff, undefined, NO_FOLDS);
+    const opened = expandFold(NO_FOLDS, foldAt(plan, 0));
+    expect(hunksOf(planFolds(diff, undefined, opened))).toEqual([[5, 0], [7, 0]]);
+    expect(kinds(planFolds(diff, undefined, opened))).toEqual([null, null]);
+    const found = revealLine(NO_FOLDS, diff, diff.hunks[0]!.lines[2]!.id);
+    expect(hunksOf(planFolds(diff, undefined, found))).toEqual([[5, 0], [7, 0]]);
+  });
+
+  it("only the two classes this client names fold; a hunk with nothing under its header has nothing to fold", () => {
+    const diff = withClass(diffOf([4, 6, 2]), { 0: "comment", 1: 7 });
+    expect(hunksOf(planFolds(diff, undefined, NO_FOLDS))).toEqual([[5, 0], [7, 0], [3, 0]]);
+    const headerOnly: DiffHunk = { id: 9, header: "@@ -1 +1 @@", lines: [{ id: 0, kind: "hunkHeader", oldNo: null, newNo: null, text: "@@ -1 +1 @@" }], mechanical: "whitespace" };
+    expect(mechanicalOf(headerOnly)).toBeNull();
+    expect(mechanicalOf({ ...headerOnly, lines: [...headerOnly.lines, { id: 1, kind: "add", oldNo: null, newNo: 1, text: " " }] })).toBe("whitespace");
+  });
+
+  it("in a large diff a folded mechanical hunk costs one row of the budget; the other hunks fold as before", () => {
+    // the whitespace hunk's 2000 rows are not drawn: 1001 + 1 + 1501 fit, 497 rows are left for the last hunk's start
+    const diff = withClass(diffOf([1000, 2000, 1500, 1000]), { 1: "whitespace" });
+    const plan = planFolds(diff, undefined, NO_FOLDS);
+    expect(plan.kind === "hunks" && plan.large).toBe(true);
+    expect(hunksOf(plan)).toEqual([[1001, 0], [1, 2000], [1501, 0], [497, 504]]);
+    expect(kinds(plan)).toEqual([null, "whitespace", null, null]);
+    // opened (FOLD_STEP rows at a time), it never folds a hunk the first rows showed
+    const opened = planFolds(diff, undefined, expandFold(NO_FOLDS, foldAt(plan, 1)));
+    expect(hunksOf(opened)).toEqual([[1001, 0], [2001, 0], [1501, 0], [497, 504]]);
+    expect(kinds(opened)).toEqual([null, null, null, null]);
+    // a huge one opens FOLD_STEP rows at a time; what is left is a large diff's fold
+    const huge = withClass(diffOf([5000, 10]), { 0: "whitespace" });
+    const step = planFolds(huge, undefined, expandFold(NO_FOLDS, foldAt(planFolds(huge, undefined, NO_FOLDS), 0)));
+    expect(hunksOf(step)).toEqual([[1 + FOLD_STEP, 5000 - FOLD_STEP], [11, 0]]);
+    expect(kinds(step)).toEqual([null, null]);
+  });
+
+  it("a generated file stays one fold whatever its hunks' classes", () => {
+    const diff = withClass(diffOf([4, 6]), { 0: "import" });
+    expect(planFolds(diff, "generated", NO_FOLDS).kind).toBe("generated");
+    expect(kinds(planFolds(diff, "generated", openGenerated(NO_FOLDS)))).toEqual(["import", null]);
   });
 });
