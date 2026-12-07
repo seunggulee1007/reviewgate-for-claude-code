@@ -21,6 +21,11 @@ public struct SideAnchor: Codable, Sendable, Hashable {
     // MARK: wave4b w4b-side
     /// §40.3: a passage of Claude's answer (the fields above stay empty then); `SideAnchor(quote:)`.
     public var quote: SideQuoteAnchor?
+    // MARK: guide — §80 ask at the code (`SideAnchor(inlineAt:)`)
+    /// Asked at the code: the clients show the thread as a card under its anchor.
+    public var inline = false
+    /// The file's `changedFiles[].blob` when asked (a card about another version shows folded).
+    public var blob: String?
 
     public init(path: String? = nil, hunkId: Int? = nil, line: Int? = nil, side: DiffSide? = nil,
                 toolUseId: String? = nil, entryId: String? = nil) {
@@ -46,6 +51,7 @@ public struct SideAnchor: Codable, Sendable, Hashable {
                   entryId: try? c.decodeIfPresent(String.self, forKey: .entryId))
         decodePrField(from: decoder)   // wave3 mac-flow (§36.14)
         decodeQuoteField(from: decoder)   // wave4b w4b-side (§40.3)
+        decodeInlineFields(from: decoder)   // guide (§80)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -58,6 +64,7 @@ public struct SideAnchor: Codable, Sendable, Hashable {
         try c.encodeIfPresent(entryId, forKey: .entryId)
         try encodePrField(to: encoder)   // wave3 mac-flow (§36.14)
         try encodeQuoteField(to: encoder)   // wave4b w4b-side (§40.3)
+        try encodeInlineFields(to: encoder)   // guide (§80)
     }
 }
 

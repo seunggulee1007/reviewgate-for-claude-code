@@ -382,6 +382,15 @@ public struct EngineSettings: Encodable, Sendable, Equatable {
     public var reviewFirst: String?
     /// MARK: lsp — §73: Go to Definition / Find References of JS / TS / Vue from the bundled language server (engine default true; live).
     public var languageServer: Bool?
+    // MARK: guide — §79 (all live: the next run)
+    /// Write a guide of the round's files after each collection (engine default true).
+    public var guideAuto: Bool?
+    /// `GuideLanguage.id`s the user reads fluently (engine default []; unknown ids ignored).
+    public var guideKnownLanguages: [String]?
+    /// What a file in a known language gets — `GuideKnownDetail` raw value (engine default `risks`).
+    public var guideKnownDetail: String?
+    /// The app's language, the guide's language — `GuideUILanguage` raw value (engine default `en`).
+    public var uiLanguage: String?
 
     public init(budget: Budget? = nil, ignorePatterns: [String]? = nil, autoAllowTools: [String]? = nil,
                 loadUserSettings: Bool? = nil, systemPromptAppend: String? = nil, claudePath: String? = nil,
@@ -587,6 +596,12 @@ public enum EngineCommand: Sendable, Equatable {
     case prereviewStart(scope: PreReviewScope, paths: [String]? = nil, effort: PreReviewEffort)
     case prereviewCancel(prereviewId: String)
     case prereviewDismiss(prereviewId: String, findingId: String)
+    // MARK: guide — §79
+    /// §79: the guide of the round's files, written by a read-only fork → `.guide` (run running). No paths, no rewrite: the
+    /// eligible files without a fresh guide; `rewrite`: every eligible file; `paths`: those files, written again.
+    case guideStart(paths: [String]? = nil, rewrite: Bool = false)
+    /// §79: stops a running guide run (`cancelled`).
+    case guideCancel(guideId: String)
     // M15 (docs/M15-POLISH.md): `refresh` re-reads what `scope` names (nil → everything applicable, incl. a re-diff
     // of the pending review); chat sessions (history + tabs).
     case refresh(scope: [RefreshScope]? = nil)
@@ -885,6 +900,8 @@ public enum EngineCommand: Sendable, Equatable {
         case .prereviewStart: "prereview_start"
         case .prereviewCancel: "prereview_cancel"
         case .prereviewDismiss: "prereview_dismiss"
+        case .guideStart: "guide_start"   // §79
+        case .guideCancel: "guide_cancel"
         case .refresh: "refresh"
         case .sessionList: "session_list"
         case .sessionNew: "session_new"
@@ -1155,6 +1172,8 @@ extension EngineCommand: Encodable {
         // MARK: wave3 mac-flow
         case .commitDraft, .workbenchPreview, .prereviewStart, .prereviewCancel, .prereviewDismiss:
             try encodeFlowFields(to: encoder)
+        case .guideStart, .guideCancel:   // §79
+            try encodeGuideFields(to: encoder)
         case let .workbenchRemove(path, force, deleteBranch):
             try c.encode(path, forKey: .path)
             if force { try c.encode(true, forKey: .force) }
@@ -1789,6 +1808,8 @@ public struct GateInfo: Codable, Sendable, Equatable {
     public var reviewFirst: ReviewFirstInfo?
     /// §58.1: the decisions the next message tells Claude (nil: none, and on older engines — read `lastReviewSummary`).
     public var untoldDecisions: UntoldDecisions?
+    /// MARK: guide — §79: the guide of the review in progress (nil: an engine before §79).
+    public var guide: GuideState?
 
     public init(phase: GatePhase, canSend: Bool, canRequestChanges: Bool, blockedReason: BlockedReason?, collectError: String?,
                 pendingCount: Int, changesRequestedCount: Int, isRequestingChanges: Bool, turnStartTree: String?,
@@ -1859,6 +1880,7 @@ public struct GateInfo: Codable, Sendable, Equatable {
         rejectUndo = TrustWire.rejectUndo(from: decoder)   // MARK: wave4c w4c-trust (§41.2)
         reviewFirst = ReviewFirstWire.info(from: decoder)   // §64
         untoldDecisions = UntoldDecisionsWire.info(from: decoder)   // §58.1
+        guide = GuideWire.state(from: decoder)   // §79
     }
 }
 
@@ -1933,6 +1955,8 @@ public struct ChangedFile: Codable, Identifiable, Sendable, Hashable {
     public var similarity: Int?
     /// §76: the review files whose changed code this file's added lines use (empty on older engines).
     public var uses: [FileUse] = []
+    /// MARK: guide — §81.2: every change of the file is generated, whitespace or imports (nil: not, or an older engine); sorts last.
+    public var mechanical: FileMechanical?
     // MARK: wave4c w4c-trust — §41.2 (nil: accepted by the user, pending, or an older engine)
     /// The rule that accepted the file (`whitespace` / `lockfile` / `tests`; a newer engine's name kept as is).
     public var autoAccepted: String?
@@ -2015,6 +2039,7 @@ public struct ChangedFile: Codable, Identifiable, Sendable, Hashable {
         newMode = list.newMode
         similarity = list.similarity
         uses = list.uses   // §76
+        mechanical = GuideWire.fileMechanical(from: decoder)   // §81.2
         autoAccepted = TrustWire.autoAccepted(from: decoder)   // MARK: wave4c w4c-trust (§41.2)
         committedIn = GitWire.committedIn(from: decoder)   // MARK: r1-git (§46)
         rejectScheduled = ReviewFlowWire.rejectScheduled(from: decoder)   // MARK: r2-review-flow (M32, §34.2)
@@ -3131,6 +3156,8 @@ public enum EngineEvent: Sendable, Equatable {
     case workbenchProgress(WorkbenchProgress)
     /// §36.13: a pre-review started / progressed / ended (also the reply to `prereview_start`; mirrored in `gate.prereviews`).
     case prereview(PreReviewReply)
+    /// §79: a guide run started, wrote a file or ended (also the reply to `guide_start`; mirrored in `gate.guide`).
+    case guide(GuideReply)
     /// What the engine actually queued: the trimmed user text for `send`, the generated message for `request_changes`.
     /// wave5 w5-model — §43.4 `autoModel`: the model the turn was given (nil before §43.4 / when auto did not touch it).
     case userMessage(text: String, turn: Int, mentions: [String] = [], attachments: [AttachmentRef] = [], autoModel: AutoModelChoice? = nil)
@@ -3343,6 +3370,7 @@ public enum EngineEvent: Sendable, Equatable {
         case let .commitDraft(reply): reply.id   // wave3 mac-flow
         case let .workbenchPreview(reply): reply.id
         case let .prereview(reply): reply.id
+        case let .guide(reply): reply.id   // §79
         case let .permissionRules(reply): reply.id   // wave1 mac-perms
         case let .liveChanges(reply): reply.id   // wave2 contract
         case let .cliVersions(reply): reply.id   // wave3 mac-session
@@ -3488,6 +3516,8 @@ extension EngineEvent: Decodable {
             self = .workbenchProgress(try WorkbenchProgress(from: decoder))
         case "prereview":
             self = .prereview(try PreReviewReply(from: decoder))
+        case "guide":   // §79
+            self = .guide(try GuideReply(from: decoder))
         case "user_message":
             self = .userMessage(text: try c.decode(String.self, forKey: .text), turn: try c.decodeIfPresent(Int.self, forKey: .turn) ?? 0,
                                 mentions: Self.lenient([String].self, c, .mentions) ?? [],

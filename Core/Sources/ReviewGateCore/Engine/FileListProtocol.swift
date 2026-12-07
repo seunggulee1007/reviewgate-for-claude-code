@@ -43,10 +43,29 @@ enum FileListWire {
 public struct FileUse: Sendable, Hashable, Codable {
     public var path: String
     public var names: [String]
+    // MARK: guide — §81.3 (nil: not sent, an older engine, or not one per name)
+    /// The B line of each name's declaration in `path`.
+    public var lines: [Int]?
+    /// The first added line of the using file that uses each name.
+    public var usedAt: [Int]?
 
-    public init(path: String, names: [String]) {
+    public init(path: String, names: [String], lines: [Int]? = nil, usedAt: [Int]? = nil) {
         self.path = path
         self.names = names
+        self.lines = lines
+        self.usedAt = usedAt
+    }
+
+    private enum CodingKeys: String, CodingKey { case path, names, lines, usedAt }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let names = try c.decode([String].self, forKey: .names)
+        func parallel(_ key: CodingKeys) -> [Int]? {
+            guard let list = lenientValue([Int].self, c, key), list.count == names.count else { return nil }
+            return list
+        }
+        self.init(path: try c.decode(String.self, forKey: .path), names: names, lines: parallel(.lines), usedAt: parallel(.usedAt))
     }
 }
 

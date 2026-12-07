@@ -362,6 +362,8 @@ public struct FileDiffInfo: Sendable, Equatable {
     // MARK: wave4c w4c-review
     /// §41.3: a `select_file {ignoreWhitespace}` reply — the `-w` diff (read-only: no part revert, no hunk side question).
     public var ignoreWhitespace = false
+    /// MARK: guide — §79: the file's guide while it is fresh (scope `turn`; nil: none, or an older engine).
+    public var guide: GuideFile?
 
     public init(since: DiffSince? = nil, baseTree: String? = nil, stale: Bool = false) {
         self.since = since
@@ -369,13 +371,14 @@ public struct FileDiffInfo: Sendable, Equatable {
         self.stale = stale
     }
 
-    private enum CodingKeys: String, CodingKey { case since, baseTree, stale, ignoreWhitespace }
+    private enum CodingKeys: String, CodingKey { case since, baseTree, stale, ignoreWhitespace, guide }
 
     static func lenient(from decoder: Decoder) -> FileDiffInfo {
         guard let c = try? decoder.container(keyedBy: CodingKeys.self) else { return FileDiffInfo() }
         var info = FileDiffInfo(since: DiffSince(lenient: lenientValue(String.self, c, .since)), baseTree: lenientValue(String.self, c, .baseTree),
                                 stale: lenientValue(Bool.self, c, .stale) ?? false)
         info.ignoreWhitespace = lenientValue(Bool.self, c, .ignoreWhitespace) ?? false   // wave4c w4c-review
+        info.guide = lenientValue(GuideFile.self, c, .guide)   // §79
         return info
     }
 }

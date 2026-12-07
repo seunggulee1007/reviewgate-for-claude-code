@@ -55,11 +55,37 @@ public struct DiffHunk: Codable, Identifiable, Sendable, Equatable {
     public let id: Int
     public let header: String
     public let lines: [DiffLine]
+    // MARK: guide — §81 (review diffs; nil on other diffs and from older engines)
+    /// §81.1: the declaration the hunk changes, shown in place of git's function context.
+    public var label: HunkLabel?
+    /// §81.2: every change of the hunk is whitespace, or imports only (folded by default).
+    public var mechanical: HunkMechanical?
 
-    public init(id: Int, header: String, lines: [DiffLine]) {
+    public init(id: Int, header: String, lines: [DiffLine], label: HunkLabel? = nil, mechanical: HunkMechanical? = nil) {
         self.id = id
         self.header = header
         self.lines = lines
+        self.label = label
+        self.mechanical = mechanical
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, header, lines, label, mechanical }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(id: try c.decode(Int.self, forKey: .id), header: try c.decode(String.self, forKey: .header),
+                  lines: try c.decode([DiffLine].self, forKey: .lines),
+                  label: lenientValue(HunkLabel.self, c, .label),   // §81.1: a malformed label never fails the diff
+                  mechanical: lenientValue(String.self, c, .mechanical).flatMap(HunkMechanical.init(rawValue:)))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(header, forKey: .header)
+        try c.encode(lines, forKey: .lines)
+        try c.encodeIfPresent(label, forKey: .label)
+        try c.encodeIfPresent(mechanical?.rawValue, forKey: .mechanical)
     }
 }
 

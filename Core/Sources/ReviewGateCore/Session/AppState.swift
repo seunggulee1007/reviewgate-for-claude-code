@@ -2410,6 +2410,8 @@ public final class AppState {
             handleFlowEvent(event)
         case .commitDraft, .workbenchPreview:
             break
+        case .guide:   // §79: the guide's store comes with its screens
+            break
         case let .mcpStatus(_, servers, restartRequired):
             mcp.apply(servers: servers, restartRequired: restartRequired)
         case let .contextWarning(warning):
