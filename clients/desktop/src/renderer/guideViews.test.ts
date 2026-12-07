@@ -257,8 +257,8 @@ describe("the guide in the lists (§79.7)", () => {
     withTwo();
     const { ChangedFiles } = await import("./components/ChangedFiles");
     const html = renderEl(ChangedFiles);
-    expect(rowOf(html, "File app/sync.py")).toMatch(/<div class="path"><span class="guide-level red" title="Retries the sync with a fixed delay." aria-label="Risk" role="img">▲<\/span><span class="truncate"><span class="dir">app\/<\/span><span class="name">sync.py</);
-    expect(rowOf(html, "File app/util.py")).toMatch(/<div class="path"><span class="guide-level" aria-hidden="true"><\/span><span class="truncate"><span class="dir">app\/<\/span><span class="name">util.py</);
+    expect(rowOf(html, "File app/sync.py")).toMatch(/<div class="path"><span class="guide-level red" title="Retries the sync with a fixed delay." aria-label="Risk" role="img">▲<\/span><span class="path-text"><span class="dir">app\/<\/span><span class="name">sync.py</);
+    expect(rowOf(html, "File app/util.py")).toMatch(/<div class="path"><span class="guide-level" aria-hidden="true"><\/span><span class="path-text"><span class="dir">app\/<\/span><span class="name">util.py</);
     const overview = html.indexOf('data-testid="Guide overview"');
     expect(overview).toBeGreaterThan(-1);
     expect(overview).toBeLessThan(html.indexOf('data-testid="Changed files"'));
@@ -280,7 +280,7 @@ describe("the guide in the lists (§79.7)", () => {
     withTwo();
     const { TerminalReviewFiles } = await import("./components/terminal/TerminalReviewFiles");
     const html = renderEl(TerminalReviewFiles);
-    expect(html).toMatch(/data-testid="Review drawer file app\/sync.py">.*?<\/span><span class="guide-level red" title="Retries the sync with a fixed delay." aria-label="Risk" role="img">▲<\/span><span class="path truncate">/);
+    expect(html).toMatch(/data-testid="Review drawer file app\/sync.py">.*?<\/span><span class="guide-level red" title="Retries the sync with a fixed delay." aria-label="Risk" role="img">▲<\/span><span class="path"><span class="path-text"><span class="dir">app\/<\/span><span class="name">sync.py</);
     expect(html.indexOf('data-testid="Guide overview"')).toBeLessThan(html.indexOf('data-testid="Review drawer file list"'));
   });
 
