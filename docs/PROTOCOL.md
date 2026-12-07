@@ -13737,9 +13737,9 @@ the one changed. The engine now names the declaration a hunk changes.
     chat link's), else the first shown row after it — a closed fold (a large diff's hunk, a mechanical hunk, a generated
     file) stands for its lines and stays folded —, else the last line; no line: Next Change's first stop. The chips
     (`UseLinkChip`): a click opens the first name's line, the "⌄" menu and the context menu each name at its own line,
-    ⌥-click a popover of the lines (`AppState.linePreview`, `definition_preview`) with Open. The guide's risk links and
-    overview names should call `openReviewLink` too (in the same file it is a scroll, also recorded). Tests
-    `ReviewLinksTests`.
+    ⌥-click a popover of the lines (`AppState.linePreview`, `definition_preview`) with Open. The guide's risk links call
+    `openReviewLink` too (in the same file it is a scroll, also recorded); the overview's file names are not links yet.
+    Tests `ReviewLinksTests`.
 
 ### 81.4 Windows parity (client-only)
 

@@ -295,7 +295,6 @@ final class GuideRowMemory {
 /// its risk and syntax counts. A click opens its risks (a click goes to the line) and its syntax notes in place.
 struct GuideBlockRow: View {
     @Environment(AppState.self) private var store
-    @Environment(WindowModel.self) private var model
     @Environment(\.colorScheme) private var colorScheme
     let file: ChangedFile
     let block: GuideBlock
@@ -370,7 +369,8 @@ struct GuideBlockRow: View {
 
     private func riskRow(_ risk: GuideRisk) -> some View {
         Button {
-            if let line = risk.line { model.showReviewDiff(path: file.path, line: line) }
+            // §81.3: as every link to a review file — its line (or the first shown row after it), Back (⌃-) returns.
+            if let line = risk.line { store.openReviewLink(path: file.path, line: line) }
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Image(systemName: "triangle.fill").font(.system(size: 7, weight: .bold)).foregroundStyle(.red)
