@@ -1,0 +1,393 @@
+import SwiftUI
+import ReviewGateCore
+
+// MARK: guide — docs/PROTOCOL.md §79.7 on the Mac: the guide on screen. A level's mark before a file's name in the lists,
+// the round's overview above them, the file's summary in the diff header's "Why it changed" slot, a compact row above each
+// block of the diff (its risks and syntax notes open in place), a ▲ beside a line a risk names, and the guide's commands
+// (write, stop, the quick actions). The model's text is plain text: never rendered as Markdown.
+
+/// The words of a level (its mark's tooltip and accessibility).
+enum GuideWords {
+    static func level(_ level: GuideLevel) -> String {
+        switch level {
+        case .routine: String(localized: "Nothing notable")
+        case .check: String(localized: "Check")
+        case .risk: String(localized: "Risk")
+        }
+    }
+}
+
+/// A level's mark: routine a faint dot, check ●, risk ▲ — the risk colours.
+struct GuideLevelMark: View {
+    let level: GuideLevel
+
+    var body: some View {
+        Group {
+            switch level {
+            case .routine:
+                Circle().fill(Color.secondary.opacity(0.4)).frame(width: 5, height: 5)
+            case .check:
+                Circle().fill(Color.orange).frame(width: 7, height: 7)
+            case .risk:
+                Image(systemName: "triangle.fill").font(.system(size: 8, weight: .bold)).foregroundStyle(.red)
+            }
+        }
+        .frame(width: 10, height: 10)
+        .accessibilityElement()
+        .accessibilityLabel(Text(verbatim: GuideWords.level(level)))
+    }
+}
+
+/// The lists' mark (sidebar and drawer rows): the file's level before its name — nothing for a routine one; its summary is
+/// the tooltip.
+struct GuideListMark: View {
+    @Environment(AppState.self) private var store
+    let path: String
+
+    var body: some View {
+        if let head = store.guide.head(for: path), head.level != .routine {
+            GuideLevelMark(level: head.level)
+                .help(Text(verbatim: head.summary))
+                .accessibilityLabel(Text("Guide") + Text(verbatim: ": \(GuideWords.level(head.level)) — \(head.summary)"))
+                .accessibilityIdentifier("Guide level \(path)")
+        }
+    }
+}
+
+// MARK: - The file header's line
+
+/// §79.7: the file's guide in the diff header, in the "Why it changed" slot — one line: its level and summary (the whole
+/// text as the tooltip; a click shows two lines). Without a guide: "Writing the guide…" while it is written, "Couldn't
+/// write the guide · Retry" when the latest run on this version left it out.
+struct GuideHeaderLine: View {
+    @Environment(AppState.self) private var store
+    @Environment(\.colorScheme) private var colorScheme
+    let file: ChangedFile
+    @State private var expanded = false
+    @State private var refusal: String?
+
+    static func isShown(for file: ChangedFile, store: AppState) -> Bool {
+        guard store.guide.isAvailable else { return false }
+        return store.guide.head(for: file.path) != nil || store.guide.status(for: file.path) != .none
+    }
+
+    var body: some View {
+        Group {
+            if let head = store.guide.head(for: file.path) {
+                summary(head)
+            } else {
+                switch store.guide.status(for: file.path) {
+                case .writing: writing
+                case .failed: failed
+                case .none: EmptyView()
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.accentColor.wash(colorScheme, light: 0.04, dark: 0.07))
+        .onChange(of: file.path) { _, _ in
+            expanded = false
+            refusal = nil
+        }
+    }
+
+    private func summary(_ head: GuideFileHead) -> some View {
+        Button {
+            expanded.toggle()
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                GuideLevelMark(level: head.level)
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+                Text(verbatim: head.summary)
+                    .font(.caption)
+                    .lineLimit(expanded ? 2 : 1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if head.known {
+                    Text("Risks only").font(.caption2).foregroundStyle(.secondary).fixedSize()
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 12).padding(.vertical, 5)
+        .help(Text(verbatim: head.summary))
+        .contextMenu { GuideFileMenuItems(path: file.path) }
+        .accessibilityLabel(Text("Guide") + Text(verbatim: ": \(GuideWords.level(head.level)) — \(head.summary)"))
+        .accessibilityHint(expanded ? Text("Shows one line") : Text("Shows two lines"))
+        .accessibilityIdentifier("Guide summary")
+    }
+
+    /// Quiet: no spinner.
+    private var writing: some View {
+        Text("Writing the guide…")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .padding(.horizontal, 12).padding(.vertical, 5)
+            .help("The guide of this file is being written beside your work")
+            .accessibilityIdentifier("Guide writing")
+    }
+
+    private var failed: some View {
+        let blocker = store.guideFileBlocker
+        let reason = GuideText.runError(store.guide.run?.error)
+        return HStack(spacing: 6) {
+            Button("Couldn't write the guide · Retry") {
+                Task { refusal = await store.guide.start(paths: [file.path]) }
+            }
+            .buttonStyle(.link)
+            .font(.caption)
+            .disabled(blocker != nil)
+            .help(blocker ?? reason.map { String(localized: "Write this file's guide again — \($0)") } ?? String(localized: "Write this file's guide again"))
+            .accessibilityIdentifier("Guide retry")
+            if let refusal {
+                Text(verbatim: refusal).font(.caption).foregroundStyle(.orange).lineLimit(1).help(Text(verbatim: refusal))
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 5)
+    }
+}
+
+// MARK: - The round's overview
+
+/// §79.7: what the turn's change was about as a whole, above the lists (sidebar and drawer) — its first line; a click shows
+/// every line. Hidden when there is none.
+struct GuideOverviewLine: View {
+    @Environment(AppState.self) private var store
+    @State private var expanded = false
+    var horizontalPadding: CGFloat = 10
+
+    var body: some View {
+        let lines = store.guide.overview
+        if let first = lines.first {
+            Button {
+                expanded.toggle()
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "text.book.closed")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        if expanded {
+                            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                                Text(verbatim: line).fixedSize(horizontal: false, vertical: true)
+                            }
+                        } else {
+                            Text(verbatim: first).lineLimit(1).truncationMode(.tail)
+                        }
+                    }
+                    .font(.caption)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, horizontalPadding).padding(.vertical, 4)
+            .help(Text(verbatim: lines.joined(separator: "\n")))
+            .contextMenu { GuideListMenuItems() }
+            .accessibilityLabel(Text("Guide") + Text(verbatim: ": " + lines.joined(separator: " ")))
+            .accessibilityHint(expanded ? Text("Shows the first line") : Text("Shows every line"))
+            .accessibilityIdentifier("Guide overview")
+        }
+    }
+}
+
+// MARK: - Commands
+
+/// The list's "⋯": Write the guide (the files without one) or, while it is written, Stop the guide.
+struct GuideListMenuItems: View {
+    @Environment(AppState.self) private var store
+
+    var body: some View {
+        if store.guide.isRunning {
+            Button("Stop the guide", systemImage: "stop.circle") { Task { await store.guide.cancel() } }
+                .help("Stop writing the guide — the files it wrote keep theirs")
+                .accessibilityIdentifier("Stop the guide")
+        } else {
+            let blocker = store.guideStartBlocker
+            Button("Write the guide", systemImage: "text.book.closed") { Task { await store.guide.start() } }
+                .disabled(blocker != nil)
+                .help(blocker ?? String(localized: "Write a guide for the files that have none — beside your work, read-only"))
+                .accessibilityIdentifier("Write the guide")
+        }
+    }
+}
+
+/// §79.7's quick actions on a file's guide (its header line, its block rows' menu, the diff header's "⋯").
+struct GuideFileMenuItems: View {
+    @Environment(AppState.self) private var store
+    @AppStorage(AppSettings.Key.guideShowInDiff) private var showInDiff = true
+    let path: String
+
+    var body: some View {
+        if let language = store.guide.state?.head(for: path)?.language, let known = GuideLanguage.named(language),
+           !store.guide.isKnown(language) {
+            Button("I know this language", systemImage: "checkmark.seal") { Self.know(language) }
+                .help(String(localized: "Files in \(known.name) get only their summary and risks from now on (Settings › Review › Guide)"))
+                .accessibilityIdentifier("Guide know language")
+        }
+        let blocker = store.guideFileBlocker
+        Button("Rewrite the guide", systemImage: "arrow.clockwise") { Task { await store.guide.start(paths: [path]) } }
+            .disabled(blocker != nil)
+            .help(blocker ?? String(localized: "Write this file's guide again"))
+            .accessibilityIdentifier("Guide rewrite")
+        if showInDiff {
+            Button("Hide the guide", systemImage: "eye.slash") { showInDiff = false }
+                .help("No guide rows or marks in the diff — the summary and the list's marks stay (Settings › Review › Guide)")
+                .accessibilityIdentifier("Guide hide")
+        }
+    }
+
+    /// "이 언어는 잘 알아요": the language joins the known ones, and every window shows by it at once.
+    static func know(_ language: String) {
+        guard AppSettings.addGuideKnownLanguage(language) else { return }
+        for store in WorkbenchRegistry.shared.allStores { store.pushGuideSettings() }
+    }
+}
+
+/// The diff header's "⋯": the file's guide — write it when it has none, else the quick actions; the guide back in the diff.
+struct GuideHeaderMenuItems: View {
+    @Environment(AppState.self) private var store
+    @AppStorage(AppSettings.Key.guideShowInDiff) private var showInDiff = true
+    let file: ChangedFile
+
+    var body: some View {
+        if store.guide.isAvailable {
+            if store.guide.head(for: file.path) != nil {
+                GuideFileMenuItems(path: file.path)
+            } else if store.guide.missing.contains(file.path), store.guide.status(for: file.path) == .none {
+                let blocker = store.guideFileBlocker
+                Button("Write the guide", systemImage: "text.book.closed") { Task { await store.guide.start(paths: [file.path]) } }
+                    .disabled(blocker != nil)
+                    .help(blocker ?? String(localized: "Write this file's guide — beside your work, read-only"))
+                    .accessibilityIdentifier("Write the file's guide")
+            }
+            if !showInDiff {
+                Button("Show the guide in the diff", systemImage: "eye") { showInDiff = true }
+                    .help("The guide's rows above the code and its marks beside the lines")
+                    .accessibilityIdentifier("Guide show")
+            }
+        }
+    }
+}
+
+// MARK: - The diff's rows
+
+/// Which block rows are open (per file and block), for the window's life: a row drawn again keeps it.
+@MainActor
+@Observable
+final class GuideRowMemory {
+    static let shared = GuideRowMemory()
+    private(set) var open: Set<String> = []
+
+    func isOpen(_ path: String, _ block: GuideBlock) -> Bool { open.contains(Self.key(path, block)) }
+
+    func toggle(_ path: String, _ block: GuideBlock) {
+        let key = Self.key(path, block)
+        if open.contains(key) { open.remove(key) } else { open.insert(key) }
+    }
+
+    private static func key(_ path: String, _ block: GuideBlock) -> String { "\(path)#\(block.start)-\(block.end)" }
+}
+
+/// §79.7: one compact row above a block — its level, what it does on one line (a known language's block: its first risk),
+/// its risk and syntax counts. A click opens its risks (a click goes to the line) and its syntax notes in place.
+struct GuideBlockRow: View {
+    @Environment(WindowModel.self) private var model
+    @Environment(\.colorScheme) private var colorScheme
+    let file: ChangedFile
+    let block: GuideBlock
+    let known: Bool
+    let insets: EdgeInsets
+
+    var body: some View {
+        let open = GuideRowMemory.shared.isOpen(file.path, block)
+        VStack(alignment: .leading, spacing: 3) {
+            Button {
+                GuideRowMemory.shared.toggle(file.path, block)
+            } label: {
+                HStack(spacing: 6) {
+                    GuideLevelMark(level: block.level)
+                    Text(verbatim: headline)
+                        .font(.caption)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if !block.risks.isEmpty {
+                        TagChip(Text("Risks \(block.risks.count)"), tint: .red).fixedSize()
+                    }
+                    if !block.syntax.isEmpty {
+                        TagChip(Text("Syntax \(block.syntax.count)"), tint: .secondary).fixedSize()
+                    }
+                    if !block.risks.isEmpty || !block.syntax.isEmpty {
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .rotationEffect(.degrees(open ? 90 : 0))
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(Text(verbatim: headline))   // the whole line; the row cuts it
+            .accessibilityLabel(Text("Guide") + Text(verbatim: ": \(GuideWords.level(block.level)) — \(headline)"))
+            .accessibilityHint(open ? Text("Hides its risks and syntax notes") : Text("Shows its risks and syntax notes"))
+            .accessibilityIdentifier("Guide block \(block.start)")
+            if open {
+                ForEach(Array(block.risks.enumerated()), id: \.offset) { _, risk in riskRow(risk) }
+                ForEach(Array(block.syntax.enumerated()), id: \.offset) { _, note in
+                    Text(verbatim: "\(note.term) — \(note.text)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, 16)
+                        .textSelection(.enabled)
+                }
+            }
+        }
+        .padding(.horizontal, 8).padding(.vertical, 3)
+        .background(Color.accentColor.wash(colorScheme, light: 0.05, dark: 0.09), in: RoundedRectangle(cornerRadius: 5))
+        .padding(insets)
+        .contextMenu { GuideFileMenuItems(path: file.path) }
+    }
+
+    /// `does` on one line; a known language's block (only its risks are kept) shows its first risk.
+    private var headline: String {
+        if known || block.does == nil { return block.risks.first?.text ?? GuideWords.level(block.level) }
+        return block.does ?? ""
+    }
+
+    private func riskRow(_ risk: GuideRisk) -> some View {
+        Button {
+            if let line = risk.line { model.showReviewDiff(path: file.path, line: line) }
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Image(systemName: "triangle.fill").font(.system(size: 7, weight: .bold)).foregroundStyle(.red)
+                Text(verbatim: risk.line.map { "\($0)  " } ?? "").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    + Text(verbatim: risk.text).font(.caption)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(risk.line == nil)
+        .padding(.leading, 16)
+        .help(risk.line.map { String(localized: "Go to line \($0)") } ?? risk.text)
+        .accessibilityIdentifier("Guide risk")
+    }
+}
+
+/// §79.7: ▲ beside a line a risk names; the risks as its tooltip.
+struct GuideRiskMark: View {
+    let texts: [String]
+
+    var body: some View {
+        Image(systemName: "triangle.fill")
+            .font(.system(size: 8, weight: .bold))
+            .foregroundStyle(.red)
+            .padding(.trailing, 8)
+            .help(Text(verbatim: texts.joined(separator: "\n")))
+            .accessibilityLabel(Text("Risk") + Text(verbatim: ": " + texts.joined(separator: " ")))
+    }
+}

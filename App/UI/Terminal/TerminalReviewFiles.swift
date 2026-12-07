@@ -20,7 +20,10 @@ struct TerminalReviewFiles: View {
         let pending = store.pendingFiles.count
         VStack(spacing: 0) {
             header(files: files, pending: pending)
-            if !folded { list(files) }
+            if !folded {
+                GuideOverviewLine()   // MARK: guide — §79.7: the turn's change as a whole, one line
+                list(files)
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Files in this review"))
@@ -145,6 +148,7 @@ struct TerminalReviewFiles: View {
                     .font(.caption2.weight(.bold).monospaced())
                     .foregroundStyle(statusColor(file.badgeStatus))
                     .frame(width: 10)
+                GuideListMark(path: file.path)   // MARK: guide — §79.7
                 name(file.path)
                     .font(.callout)
                     .lineLimit(1)

@@ -35,6 +35,28 @@ struct DiffRowActions {
     var toggleLarge: () -> Void
 }
 
+/// MARK: guide — §79.7: what the guide adds to the list (`DiffView` builds it).
+struct DiffGuideLayer: Equatable {
+    /// The blocks whose row goes above each item (`GuidePlacement.rows`); none while the diff hides the guide.
+    var rows: [String: [GuideBlock]] = [:]
+    /// A new-side line → the risks naming it (the ▲ beside it).
+    var riskLines: [Int: [String]] = [:]
+    /// The file is in a language the user knows: a block row shows its first risk.
+    var known = false
+}
+
+/// MARK: guide — what one row shows around its item: block rows above it.
+struct DiffRowGuide: Equatable {
+    var blocks: [GuideBlock] = []
+
+    var hasTop: Bool { !blocks.isEmpty }
+
+    /// A split pair shows both sides' at full width.
+    mutating func merge(_ other: DiffRowGuide) {
+        blocks += other.blocks
+    }
+}
+
 /// The diff pane's list: the plan's items, one row each.
 struct DiffPlanList: View, Equatable {
     let file: ChangedFile
@@ -69,6 +91,8 @@ struct DiffPlanList: View, Equatable {
     let currentMatch: String?
     /// The lines picked for copying.
     let selection: DiffLineSelection
+    /// MARK: guide — §79.7: block rows and risk marks.
+    var guide = DiffGuideLayer()
     let actions: DiffRowActions
     // §34.11: split when it was chosen and the pane fits it; its rows are built only then, from `items`.
     @AppStorage(DiffPrefsKeys.diffLayout) private var layoutMode = DiffLayoutMode.unified
@@ -86,6 +110,7 @@ struct DiffPlanList: View, Equatable {
             && a.anyRevealed == b.anyRevealed
             && a.findQuery == b.findQuery && a.scrollTarget == b.scrollTarget && a.scrollTick == b.scrollTick
             && a.scrollColumn == b.scrollColumn && a.currentMatch == b.currentMatch && a.selection == b.selection
+            && a.guide == b.guide   // MARK: guide
     }
 
     var body: some View {
@@ -140,10 +165,18 @@ struct DiffPlanList: View, Equatable {
                 if DiffSplit.anchorSide(of: line) != side {
                     cell.showsExtras = false
                     cell.hasFindingMark = false
+                    cell.riskTexts = []   // MARK: guide: the ▲ on the new-side copy only
                 }
                 return cell
             }
-            return DiffSplitPlanRow(id: splitRow.id, left: side(left, .old), right: side(right, .new))
+            var leftCell = side(left, .old)
+            var rightCell = side(right, .new)
+            // MARK: guide: the pair's block rows at full width (an unchanged line's once).
+            var extras = leftCell?.guide ?? DiffRowGuide()
+            if let rightCell, rightCell.item.id != leftCell?.item.id { extras.merge(rightCell.guide) }
+            leftCell?.guide = DiffRowGuide()
+            rightCell?.guide = DiffRowGuide()
+            return DiffSplitPlanRow(id: splitRow.id, left: leftCell, right: rightCell, extras: extras)
         }
     }
 
@@ -152,6 +185,9 @@ struct DiffPlanList: View, Equatable {
 
     private func row(_ item: DiffDisplayItem, picked: Set<String>, actions: DiffRowActions? = nil) -> DiffPlanRow {
         var row = DiffPlanRow(item: item, file: file, generation: generation, wholeReview: wholeReview, actions: actions ?? self.actions)
+        // MARK: guide — §79.7: the block rows above this item.
+        row.known = guide.known
+        row.guide.blocks = guide.rows[item.id] ?? []
         switch item.kind {
         case let .line(line), let .context(line):
             row.highlight = highlight(for: line)
@@ -170,6 +206,9 @@ struct DiffPlanList: View, Equatable {
             if line.kind != .del, let number = line.newNo, let found = findings[number] {
                 row.hasFindingMark = true
                 if line.kind != .hunkHeader { row.findings = found }
+            }
+            if line.kind == .add || line.kind == .context, let number = line.newNo, let risks = guide.riskLines[number] {
+                row.riskTexts = risks   // MARK: guide (§79.7)
             }
             if line.kind == .hunkHeader, let hunkId = hunkByHeader[line.id] {
                 row.hunk = DiffPlanRow.HunkHeader(id: hunkId, hunk: diff.hunks.first { $0.id == hunkId }, selected: selectedHunks.contains(hunkId),
@@ -226,6 +265,10 @@ struct DiffPlanRow: View, Equatable {
     /// §34.11: one side of a split row, and whether its notes / findings / composer show here (a line's anchor side).
     var splitSide: DiffSide?
     var showsExtras = true
+    /// MARK: guide — §79.7: block rows above this item; the risks naming its line (▲).
+    var guide = DiffRowGuide()
+    var riskTexts: [String] = []
+    var known = false
     let actions: DiffRowActions
 
     init(item: DiffDisplayItem, file: ChangedFile, generation: Int, wholeReview: Bool, actions: DiffRowActions) {
@@ -245,6 +288,7 @@ struct DiffPlanRow: View, Equatable {
             && a.contextLoading == b.contextLoading && a.contextBlocked == b.contextBlocked && a.canCollapseAll == b.canCollapseAll
             && a.selected == b.selected && a.inMultiSelection == b.inMultiSelection
             && a.splitSide == b.splitSide && a.showsExtras == b.showsExtras
+            && a.guide == b.guide && a.riskTexts == b.riskTexts && a.known == b.known   // MARK: guide
     }
 
     static let bubbleInsets = EdgeInsets(top: 2, leading: DiffRow.gutterWidth * 2 + 20, bottom: 2, trailing: 12)
@@ -256,6 +300,7 @@ struct DiffPlanRow: View, Equatable {
     var body: some View {
         // One view, whatever the item: the List counts its rows without building them.
         VStack(alignment: .leading, spacing: 0) {
+            if guide.hasTop { DiffRowGuideTop(file: file, guide: guide, known: known, insets: bubbleInsets) }   // MARK: guide
             switch item.kind {
             case let .line(line), let .context(line):
                 DiffLineStack(row: self, line: line)
@@ -276,35 +321,61 @@ struct DiffPlanRow: View, Equatable {
     }
 }
 
+/// MARK: guide — above a row: the guide's block rows.
+private struct DiffRowGuideTop: View {
+    let file: ChangedFile
+    let guide: DiffRowGuide
+    let known: Bool
+    let insets: EdgeInsets
+
+    var body: some View {
+        ForEach(guide.blocks, id: \.self) { block in
+            GuideBlockRow(file: file, block: block, known: known, insets: insets)
+        }
+    }
+}
+
 /// §34.11: one row of a split list — a full-width item, or a pair's two sides (`DiffSplitPair`); equal inputs skip it.
 struct DiffSplitPlanRow: View, Equatable {
     let id: String
     var full: DiffPlanRow?
     var left: DiffPlanRow?
     var right: DiffPlanRow?
+    /// MARK: guide: the pair's block rows above it, at full width.
+    var extras = DiffRowGuide()
 
     init(id: String, full: DiffPlanRow) {
         self.id = id
         self.full = full
     }
 
-    init(id: String, left: DiffPlanRow?, right: DiffPlanRow?) {
+    init(id: String, left: DiffPlanRow?, right: DiffPlanRow?, extras: DiffRowGuide = DiffRowGuide()) {
         self.id = id
         self.left = left
         self.right = right
+        self.extras = extras
     }
 
     nonisolated static func == (a: DiffSplitPlanRow, b: DiffSplitPlanRow) -> Bool {
-        a.id == b.id && a.full == b.full && a.left == b.left && a.right == b.right
+        a.id == b.id && a.full == b.full && a.left == b.left && a.right == b.right && a.extras == b.extras
     }
 
     var body: some View {
         if let full {
             full
-        } else {
-            DiffSplitPair(left: left?.line, right: right?.line) { _, side in
-                if let cell = side == .old ? left : right { cell }
+        } else if let cell = left ?? right, extras.hasTop {
+            VStack(alignment: .leading, spacing: 0) {
+                DiffRowGuideTop(file: cell.file, guide: extras, known: cell.known, insets: DiffPlanRow.bubbleInsets)
+                pair
             }
+        } else {
+            pair
+        }
+    }
+
+    private var pair: some View {
+        DiffSplitPair(left: left?.line, right: right?.line) { _, side in
+            if let cell = side == .old ? left : right { cell }
         }
     }
 }
@@ -459,7 +530,10 @@ private struct DiffLineStack: View {
                     }
                 }
                 .overlay(alignment: .trailing) {
-                    if row.hasFindingMark { PreReviewLineMarkIcon() }   // wave3 mac-flow (§36.13)
+                    HStack(spacing: 0) {
+                        if !row.riskTexts.isEmpty { GuideRiskMark(texts: row.riskTexts) }   // MARK: guide (§79.7)
+                        if row.hasFindingMark { PreReviewLineMarkIcon() }   // wave3 mac-flow (§36.13)
+                    }
                 }
                 // A click picks the line (the "Add note" target too), ⇧-click / a drag the lines up to it, for ⌘C.
                 .diffLinePicking(select: pick, dragTo: row.actions.dragTo)

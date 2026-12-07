@@ -67,6 +67,8 @@ struct DiffView: View {
     @State private var scrollKey: String?
     @State private var scrollColumn: Int?
     @State private var scrollTick = 0
+    /// MARK: guide — §79.7: Settings › Review › Guide's "Show the guide in the diff" (the client's own; off hides the rows and marks).
+    @AppStorage(AppSettings.Key.guideShowInDiff) private var showGuideInDiff = true
 
     /// Changing any of these restarts (and cancels the previous) highlight task.
     private struct HighlightKey: Equatable {
@@ -104,8 +106,15 @@ struct DiffView: View {
                 StaleDiffBannerSlot()
                 HunkRefusalBannerSlot(file: file, isReviewLocked: isReviewLocked)
                 // Only with something to say: a reason, a call's own sentence, or where an outside change came from.
-                if WhyChangedSection.isShown(for: file, store: store) {
-                    WhyChangedSection(file: file)
+                // MARK: guide — §79.7: the file's guide line is that slot's first line, or the slot itself — one block, never
+                // two panels stacked.
+                let guideLine = GuideHeaderLine.isShown(for: file, store: store)
+                let why = WhyChangedSection.isShown(for: file, store: store)
+                if guideLine || why {
+                    VStack(spacing: 0) {
+                        if guideLine { GuideHeaderLine(file: file) }
+                        if why { WhyChangedSection(file: file) }
+                    }
                     Divider()
                 }
                 if FileUsesBar.isShown(for: file, store: store) {   // §76
@@ -308,6 +317,7 @@ struct DiffView: View {
                              findQuery: find.activeQuery,
                              scrollTarget: scrollKey, scrollTick: scrollTick, scrollColumn: scrollColumn,
                              currentMatch: find.visible ? find.state.currentKey : nil, selection: lineSelection,
+                             guide: guideLayer(file: file, items: plan.items),   // MARK: guide (§79.7)
                              actions: rowActions(file: file, diff: diff))
                     .equatable()
                     .diffFind(find, rows: { findRows(diff, plan: plan) },
@@ -411,6 +421,19 @@ struct DiffView: View {
                 fold.allOpen.toggle()
                 fold.openHunks = []
             })
+    }
+
+    // MARK: guide — §79.7
+
+    /// The guide's rows and risk marks, unless hidden.
+    private func guideLayer(file: ChangedFile, items: [DiffDisplayItem]) -> DiffGuideLayer {
+        var layer = DiffGuideLayer()
+        if showGuideInDiff, let guide = store.guide.file(for: file.path), !guide.blocks.isEmpty {
+            layer.rows = GuidePlacement.rows(items: items, blocks: guide.blocks)
+            layer.riskLines = GuidePlacement.riskLines(guide.blocks)
+            layer.known = guide.head.known
+        }
+        return layer
     }
 }
 
@@ -936,6 +959,10 @@ struct DiffViewHeader: View {
             if file.acceptedBase != nil, file.state == .pending {
                 Divider()
                 RoundRejectMenuItem(file: file)
+            }
+            if store.guide.isAvailable {   // MARK: guide — §79.7: write this file's guide, or its quick actions
+                Divider()
+                GuideHeaderMenuItems(file: file)
             }
             Divider()
             DiffEditorMenuItems(file: file, line: editorLine)

@@ -104,6 +104,7 @@ struct ChangedFilesList: View {
                 let split = AcceptedGroup.split(store.groupedListSections(riskOrder: riskOrder, keep: shownAuthor == nil ? nil : keep))
                 let sections = split.open
                 let accepted = split.accepted.filter(keep)
+                GuideOverviewLine()   // MARK: guide — §79.7: the turn's change as a whole, one line
                 AuthorFilterBar(offered: offered, selection: $model.changesAuthorFilter)
                 List(selection: listSelection) {
                     LiveChangesSection()   // wave2 mac-flow (§34.6): read-only, above the review
@@ -272,6 +273,7 @@ struct ChangedFilesList: View {
                 .accessibilityLabel("Reject all")
                 .accessibilityIdentifier("Reject all")
             PreReviewMenuItems()   // wave3 mac-flow (§36.13)
+            GuideListMenuItems()   // MARK: guide — §79.7: write the guide (or stop it)
             // §31.5: always here — empties the list (and its notes) without touching a file.
             Button("Finish review…", systemImage: "flag.checkered") { model.showFinishReview = true }
                 .disabled(!store.canFinishReview)
@@ -373,6 +375,7 @@ struct ChangedFilesList: View {
                 .accessibilityLabel(ReviewSpeech.status(file.badgeStatus))   // MARK: wave4d w4d-speed — polish-10: "Modified", not "M"
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 4) {
+                    GuideListMark(path: file.path)   // MARK: guide — §79.7: its level (nothing for routine), the summary as tooltip
                     pathText(FileGroups.compactPath(file.path))   // MARK: wave4b w4b-files — §40.2: the module kept
                         // polish PX-01: the full path (and a rename's old one) here — no longer a .help on the whole row,
                         // which hid every tooltip inside it.
