@@ -5,6 +5,7 @@
  * lives in DiffPane, Reject (⌘⇧R) in src/renderer/rejectShortcut.ts, the commit dialog (⌘⇧K) in ChangedFiles and ⌘⇧C
  * (focus composer / request changes) in Composer.
  * ⌥⌘/ asks a side question (§21) about the selected diff lines, else the selected file, else the conversation.
+ * §81.4: ⌥⌘] / ⌥⌘[ (Ctrl+Alt+] / Ctrl+Alt+[) go to the next / previous change (changeNavCommand.ts).
  */
 import { useEffect } from "react";
 import type { SideAnchor } from "@reviewgate/engine";
@@ -14,6 +15,8 @@ import { windowKey } from "./keymap"; // MARK: wave4d w4d-windows
 import { runAcceptAll } from "./acceptAllAction"; // MARK: r2-review-flow (M28)
 import { diffCollapsedNow, liveTerminalChatId, stopLiveTerminal } from "./terminal/terminalChat"; // §57.5 / §57.17
 import { useDiffPrefs } from "./diffPrefs"; // §34.11
+import { changeKey } from "./keymap"; // §81.4
+import { goToChange } from "./changeNavCommand";
 
 /** The anchor of the current diff selection: the first selected line of the shown file (+ the selected text). */
 export function selectionAnchor(): { anchor: SideAnchor | null; context?: string } {
@@ -92,6 +95,15 @@ export function useReviewShortcuts(): void {
         e.preventDefault();
         if (wk === "agentPanel") s.toggleAgentPanel();
         else s.toggleSidePanel();
+        return;
+      }
+      // §81.4: ⌥⌘] / ⌥⌘[ (Ctrl+Alt+] / Ctrl+Alt+[) — the next / previous change of the diff on screen; past a file's last /
+      // first one, the next / previous file of the Changes list (the Mac's Review › Next Change / Previous Change).
+      const change = changeKey(e);
+      if (change) {
+        if (s.dialog || !s.state.project) return;
+        e.preventDefault();
+        goToChange(change);
         return;
       }
       // MARK: r2-review-flow — M28: ⌥⌘⇧A (Ctrl+Alt+Shift+A) accepts every pending file — at once with an undo toast, the summary

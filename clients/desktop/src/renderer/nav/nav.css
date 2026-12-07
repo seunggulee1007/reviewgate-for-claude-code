@@ -9,6 +9,8 @@ body.rg-nav-pointer .unified .line .text { cursor: pointer; }
 .monaco-editor .rg-nav-target-line { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .monaco-editor .rg-nav-target-symbol { background: color-mix(in srgb, var(--accent) 32%, transparent); border-radius: 2px; }
 .unified .line.rg-nav-target { box-shadow: inset 3px 0 0 var(--accent); background-color: color-mix(in srgb, var(--accent) 12%, transparent); }
+/* §81.4: a folded block gone to by Next / Previous Change */
+.unified .diff-fold.rg-nav-target { box-shadow: inset 3px 0 0 var(--accent); }
 
 /* The peek list: a popover at the click. */
 .nav-peek {

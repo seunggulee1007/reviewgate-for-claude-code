@@ -15,6 +15,8 @@
  * Ctrl key is the program's.
  */
 
+import { changeKey } from "../keymap"; // §81.4
+
 export type TerminalKeyEvent = {
   type?: string;
   key: string;
@@ -81,6 +83,8 @@ function windowsAction(e: TerminalKeyEvent, ctx: TerminalKeyContext): TerminalKe
   if (!ctrl || e.metaKey) return PTY;
   const letter = letterCode(e);
   if (alt) {
+    // §81.4: Ctrl+Alt+] / Ctrl+Alt+[ — the next / previous change of the diff (keymap.ts `changeKey`: never a key that types)
+    if (changeKey(e)) return APP;
     // AltGr arrives as Ctrl+Alt on Windows: only the app's own letters, so AltGr characters still type.
     return letter && APP_CTRL_ALT_LETTERS.has(letter) ? APP : PTY;
   }

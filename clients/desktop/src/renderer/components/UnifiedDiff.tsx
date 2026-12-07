@@ -37,6 +37,7 @@ import { setBandSlot, useDomBandRow } from "../nav/bandSlot"; // §65.8
 import { hunkHeaderParts, hunkLabelText, readHunkLabel } from "../hunkLabel"; // §81.1
 import { revealRow } from "../fileLinks"; // §81.3
 import type { RevealMode } from "../nav/navStore";
+import { changeRowsShown, domChangeNavigator, registerChangeNavigator } from "../changeNav"; // §81.4
 
 export type LineKey = { side: "old" | "new"; line: number };
 
@@ -233,6 +234,12 @@ export function UnifiedDiff(props: {
     }, 2500);
     latest.current.onRevealed?.(p.seq, true);
   });
+
+  // ---- §81.4: Ctrl+Alt+] / Ctrl+Alt+[ step this list's change blocks (changeNav.ts); a file entered from the one before
+  // or after it lands on its first / last block once its rows are drawn
+  const changeNav = useMemo(() => domChangeNavigator(() => latest.current.path, () => paneRef.current, () => scrollRef.current?.querySelector(".unified-rows")), []);
+  useEffect(() => registerChangeNavigator(changeNav), [changeNav]);
+  useEffect(() => changeRowsShown(changeNav), [changeNav, props.path, diff]);
 
   // ---- "20줄 더 보기"
   const src = props.context;

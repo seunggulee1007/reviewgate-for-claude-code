@@ -72,6 +72,19 @@ export function windowKey(e: ShortcutKey): WindowKey | null {
 }
 
 /**
+ * §81.4: Ctrl+Alt+] / Ctrl+Alt+[ (⌥⌘] / ⌥⌘[) — the next / previous change of the diff on screen (changeNavCommand.ts). The
+ * physical key decides — and on Windows only while it types no other character: AltGr arrives as Ctrl+Alt, and AltGr on
+ * that key types "~" on a German layout (its "]" / "[" are AltGr+9 / AltGr+8, other keys — they type as before).
+ */
+export function changeKey(e: ShortcutKey): "next" | "previous" | null {
+  if (!mod(e) || !e.altKey || e.shiftKey) return null;
+  const dir = e.code === "BracketRight" ? "next" : e.code === "BracketLeft" ? "previous" : null;
+  if (!dir) return null;
+  const typesOther = e.key.length === 1 && e.key !== (dir === "next" ? "]" : "[");
+  return e.metaKey || !typesOther ? dir : null;
+}
+
+/**
  * §62 code navigation: F12, Shift+F12, Alt+← / Alt+→ (Back / Forward), Ctrl+Alt+O (Open in IDE — the physical O);
  * §65.8 Alt+F12 (Peek Definition), F4 / Shift+F4 (next / previous reference), and the palettes: Ctrl+P (Go to File),
  * Ctrl+F12 (Symbols in This File — Ctrl+Shift+O is Switch Project), Ctrl+Alt+Shift+N (Symbols in Project — Ctrl+T is New
