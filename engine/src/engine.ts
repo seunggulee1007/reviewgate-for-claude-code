@@ -137,6 +137,7 @@ import { appendCapped, completeRound, entryTreeRefs, historyView, loadHistory, s
 import { parseUnifiedDiff } from "./diff/parse.js";
 import { withFileMeta } from "./diff/fileMeta.js"; // MARK: wave4b w4b-files
 import { markMechanical } from "./diff/hunkClass.js"; // §81.2
+import { markLabels } from "./diff/hunkLabels.js"; // §81.1
 import { buildTurnSummary, parsePlanSteps, type PlanStep, type ToolCallInfo } from "./review/summary.js";
 import { acquireLock, isPidAlive, readLock, releaseLock, type LockOwner } from "./review/lock.js";
 import { findConcurrentClaude } from "./review/concurrent.js";
@@ -3895,6 +3896,7 @@ export class ReviewEngine {
     // Nothing but whitespace changed: still name the file (as an empty range does, §34.1).
     const named = parsed.hunks.length === 0 ? { ...parsed, oldPath: parsed.oldPath ?? file.oldPath ?? file.path, newPath: parsed.newPath ?? file.path } : parsed;
     markMechanical(named, file.path); // §81.2: a review diff, `-w` too
+    await markLabels(named, cp, { oldPath: parsed.oldPath, oldTree: ev.baseTree, newPath: parsed.newPath, newTree: ev.endTree }); // §81.1
     const { diff, truncated } = truncateDiff(named);
     const meta = { ...(ev.diff.oldMode !== undefined ? { oldMode: ev.diff.oldMode } : {}), ...(ev.diff.newMode !== undefined ? { newMode: ev.diff.newMode } : {}), ...(ev.diff.similarity !== undefined ? { similarity: ev.diff.similarity } : {}) };
     return { ...ev, diff: { ...diff, ...meta }, truncated, ignoreWhitespace: true };

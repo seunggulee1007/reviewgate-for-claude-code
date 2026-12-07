@@ -4,6 +4,7 @@ import { deriveFullFile, type FullFileView } from "../diff/fullfile.js";
 import { parseUnifiedDiff, type FileDiff } from "../diff/parse.js";
 import { HunkMismatchError, revertHunks } from "../diff/hunks.js";
 import { markMechanical } from "../diff/hunkClass.js"; // §81.2
+import { markLabels } from "../diff/hunkLabels.js"; // §81.1
 import { overlayTree } from "../git/series.js"; // §53
 import type { ChangedFile, GitCheckpoint, SkippedPath } from "../git/checkpoint.js";
 import { matchesIgnore } from "../git/ignore.js";
@@ -1839,6 +1840,7 @@ export class ReviewGate {
     const patch = await cp.patch(start, end, file.path, file.oldPath);
     const diff = parseUnifiedDiff(patch);
     markMechanical(diff, file.path); // §81.2: review diffs, cached with them
+    await markLabels(diff, cp, { oldPath: file.status === "A" ? null : (file.oldPath ?? file.path), oldTree: start, newPath: file.status === "D" ? null : file.path, newTree: end }); // §81.1
     // B may have moved while git ran (a reject, a refresh, a collection): never cache a diff under the newer B.
     if (this.reviewEndTree === end && this.turnStartTree === start) this.diffCache.set(path, diff);
     return { ...truncateDiff(diff), endTree: end, baseTree: start };
@@ -2057,6 +2059,7 @@ export class ReviewGate {
       // Nothing changed in this range: still name the file.
       diff = parsed.hunks.length === 0 && !parsed.isBinary ? { ...parsed, oldPath: parsed.oldPath ?? file.path, newPath: parsed.newPath ?? file.path } : parsed;
       markMechanical(diff, file.path); // §81.2
+      await markLabels(diff, cp, { oldPath: diff.oldPath, oldTree: base, newPath: diff.newPath, newTree: end }); // §81.1
       this.rangeCache.set(key, diff);
       if (this.rangeCache.size > RANGE_CACHE_MAX) this.rangeCache.delete(this.rangeCache.keys().next().value!);
     }
