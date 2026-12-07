@@ -179,6 +179,13 @@ export type AppSettings = {
   subagentsInTurn?: boolean;
   /** §64: what waits for the review — "edits" (absent: the default), "prompts", "off"; live. */
   reviewFirst?: "edits" | "prompts" | "off";
+  // MARK: guide — §79.7 Settings › Review › 해설 (live: the next run)
+  /** §79: write a guide of the round's files after each turn (absent = on). */
+  guideAuto?: boolean;
+  /** §79.6: the `GuideLanguageId`s the user reads fluently (absent = none; unknown ids are dropped). */
+  guideKnownLanguages?: string[];
+  /** §79: what a file in a known language gets — "risks" (absent: the default) or "off" (no guide). */
+  guideKnownDetail?: "risks" | "off";
   // MARK: wave6 w6-statusline
   /** §44.2: the user's Claude Code status line under the composer (default true; live). */
   showStatusLine?: boolean;
