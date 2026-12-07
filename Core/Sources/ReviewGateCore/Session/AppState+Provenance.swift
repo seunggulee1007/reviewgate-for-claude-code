@@ -15,7 +15,12 @@ extension AppState {
 
     /// The review list in its groups: the mods files, Claude's changes, the changes from outside the app.
     public func changedFileSections(riskOrder: Bool) -> [ChangedFileSection] {
-        ChangedFileSection.build(changedFiles, riskOrder: riskOrder, usesFirst: fileListUsesOrder)
+        changedFileSections(order: fileListUsesOrder ? .uses : riskOrder ? .risk : .git)
+    }
+
+    /// MARK: guide — §79.7: the groups in `order` (추천 순서: the round's guide order), mechanical-only files last (§81.2).
+    public func changedFileSections(order: FileListOrder) -> [ChangedFileSection] {
+        ChangedFileSection.build(changedFiles, order: order, suggested: suggestedFileOrder)
     }
 
     /// What "Reject all" reverts and what it leaves (the confirmation's numbers).

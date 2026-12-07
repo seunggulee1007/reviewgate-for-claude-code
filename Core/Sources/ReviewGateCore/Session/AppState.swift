@@ -354,6 +354,9 @@ public final class AppState {
     var viewedContent: [String: String] = [:]
     /// §34.1: the range each file's diff is shown in, with the content it was chosen on.
     var rangeChoices: [String: ReviewRangeChoice] = [:]
+    /// MARK: guide — §79.7: the order picked from the Changes list's order menu, for the round it was picked in; nil: none —
+    /// the list shows 추천 순서 while the round's guide suggests one, else the saved order (`fileListOrder`).
+    public internal(set) var fileListOrderPick: FileListOrderPick?
     /// Diffs per (path, range, B); a newer B drops the older ones, a turn without B keeps them (read-only).
     var reviewDiffs: [ReviewDiffKey: ReviewDiffEntry] = [:]
     /// The range `selectedDiff` shows, and its `file_diff` §34 fields (old side, served during a turn).

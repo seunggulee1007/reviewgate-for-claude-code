@@ -87,6 +87,8 @@ public struct DiffFoldState: Equatable, Sendable {
     public var fileOpen = false
     /// Per gap index: lines revealed at its top (below the previous hunk) and bottom (above the next hunk).
     public var revealed: [Int: Reveal] = [:]
+    /// MARK: guide — §81.2: the mechanical hunks (imports / whitespace only) opened ("import만 바뀜 · 펼치기"); the others fold.
+    public var openMechanical: Set<Int> = []
 
     public struct Reveal: Equatable, Sendable {
         public var top = 0
@@ -121,6 +123,11 @@ public struct DiffFoldState: Equatable, Sendable {
     public mutating func toggleHunk(_ id: Int) {
         if openHunks.contains(id) { openHunks.remove(id) } else { openHunks.insert(id) }
     }
+
+    /// MARK: guide — §81.2: a mechanical hunk opens or folds again.
+    public mutating func toggleMechanical(_ id: Int) {
+        if openMechanical.contains(id) { openMechanical.remove(id) } else { openMechanical.insert(id) }
+    }
 }
 
 /// One row of the diff pane.
@@ -141,6 +148,9 @@ public struct DiffDisplayItem: Identifiable, Hashable, Sendable {
         case foldedFile(lines: Int, open: Bool)
         /// Large diff: the notice above the folded hunks ("큰 diff · N줄 · 펼치기" / collapse all).
         case largeDiff(lines: Int, open: Bool)
+        /// MARK: guide — §81.2: a hunk whose every change is imports or whitespace (`DiffHunk.mechanical`), under its header:
+        /// folded ("import만 바뀜 · 펼치기" / "공백만 바뀜 · 펼치기", `lines` its body) or open (a collapse link above the lines).
+        case mechanicalHunk(hunkId: Int, kind: HunkMechanical, lines: Int, open: Bool)
     }
 
     public let id: String
@@ -229,6 +239,8 @@ public struct DiffDisplayPlan: Sendable, Equatable {
     /// Run the syntax highlighter (neither large nor folded).
     public let highlights: Bool
 
+    /// A mechanical hunk (§81.2, `DiffHunk.mechanical`) folds under its header unless `fold.openMechanical` holds it — not in a
+    /// large diff, whose hunks all fold anyway.
     /// - Parameters:
     ///   - generated: `ChangedFile.generated` (nil for history / PR diffs and older engines).
     ///   - fullFile: the file's lines (`full_file`) once loaded and matching the diff; context lines need it.
@@ -262,6 +274,17 @@ public struct DiffDisplayPlan: Sendable, Equatable {
         items.reserveCapacity(items.count + total + 8)
         for (i, hunk) in diff.hunks.enumerated() {
             if let gaps { appendGap(gaps[i], isFirst: i == 0, isLast: false, fold: fold, fullFile: fullFile, into: &items) }
+            // MARK: guide — §81.2: a mechanical hunk folds under its header until the user opens it.
+            if let kind = hunk.mechanical {
+                let open = fold.openMechanical.contains(hunk.id)
+                let body = hunk.lines.count { $0.kind != .hunkHeader }
+                for line in hunk.lines where line.kind == .hunkHeader { items.append(Self.line(line)) }
+                items.append(DiffDisplayItem(id: "M\(hunk.id)", kind: .mechanicalHunk(hunkId: hunk.id, kind: kind, lines: body, open: open)))
+                if open {
+                    for line in hunk.lines where line.kind != .hunkHeader { items.append(Self.line(line)) }
+                }
+                continue
+            }
             for line in hunk.lines { items.append(Self.line(line)) }
         }
         if let gaps, let final = gaps.last, !truncated {

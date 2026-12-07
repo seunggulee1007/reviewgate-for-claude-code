@@ -25,7 +25,12 @@ public extension AppState {
     /// "<folder>/ N" counts the files it opens to and a folder with none of them is not listed; the ordinary sections stay
     /// whole (the list filters their rows, the header keeps the group's count — as Electron's group header).
     func listSections(riskOrder: Bool, keep: ((ChangedFile) -> Bool)? = nil) -> [ChangedFileSection] {
-        let sections = changedFileSections(riskOrder: riskOrder)
+        listSections(order: fileListUsesOrder ? .uses : riskOrder ? .risk : .git, keep: keep)
+    }
+
+    /// MARK: guide — §79.7: `listSections` in `order`.
+    func listSections(order: FileListOrder, keep: ((ChangedFile) -> Bool)? = nil) -> [ChangedFileSection] {
+        let sections = changedFileSections(order: order)
         guard isBulkChange else { return sections }
         return sections.flatMap { section -> [ChangedFileSection] in
             let files = keep.map { section.files.filter($0) } ?? section.files

@@ -20,16 +20,26 @@ public extension AppState {
     /// "묶기" sections, built from the files `keep` (the §39.3 author filter) keeps — a section counts what it shows and
     /// one with none of them is not listed (as Electron's `GroupedFiles`).
     func groupedListSections(riskOrder: Bool, keep: ((ChangedFile) -> Bool)? = nil, by: FileGroupBy? = nil) -> [ChangedFileSection] {
+        groupedListSections(order: fileListUsesOrder ? .uses : riskOrder ? .risk : .git, keep: keep, by: by)
+    }
+
+    /// MARK: guide — §79.7: `groupedListSections` in `order` (the list passes `fileListOrder`).
+    func groupedListSections(order: FileListOrder, keep: ((ChangedFile) -> Bool)? = nil, by: FileGroupBy? = nil) -> [ChangedFileSection] {
         let by = by ?? fileGroupBy
-        guard by != .none, !isBulkChange else { return listSections(riskOrder: riskOrder, keep: keep) }
-        return Self.subgrouped(changedFileSections(riskOrder: riskOrder), by: by, keep: keep, cause: fileCauses(for: by))
+        guard by != .none, !isBulkChange else { return listSections(order: order, keep: keep) }
+        return Self.subgrouped(changedFileSections(order: order), by: by, keep: keep, cause: fileCauses(for: by))
     }
 
     /// What ⌘] / ⌘[ step through: the groups in order and, with a grouping, their sections in order.
     func navigationSections(riskOrder: Bool) -> [ChangedFileSection] {
+        navigationSections(order: fileListUsesOrder ? .uses : riskOrder ? .risk : .git)
+    }
+
+    /// MARK: guide — §79.7: `navigationSections` in `order` (`displayOrderedFiles` passes `fileListOrder`).
+    func navigationSections(order: FileListOrder) -> [ChangedFileSection] {
         let by = fileGroupBy
-        guard by != .none, !isBulkChange else { return changedFileSections(riskOrder: riskOrder) }
-        return Self.subgrouped(changedFileSections(riskOrder: riskOrder), by: by, keep: nil, cause: fileCauses(for: by))
+        guard by != .none, !isBulkChange else { return changedFileSections(order: order) }
+        return Self.subgrouped(changedFileSections(order: order), by: by, keep: nil, cause: fileCauses(for: by))
     }
 
     /// MARK: wave4c w4c-review — §41.3 "원인별": every changed file's cause, from the running chat's rows (one index); nil

@@ -410,7 +410,8 @@ struct DiffView: View {
             toggleLarge: {
                 fold.allOpen.toggle()
                 fold.openHunks = []
-            })
+            },
+            toggleMechanical: { id in fold.toggleMechanical(id) })   // MARK: guide — §81.2
     }
 }
 
@@ -496,6 +497,7 @@ extension DiffView {
     /// note" target too) and scrolled to. A diff that has just arrived resets the line state, so this waits for it; a line
     /// outside the diff's hunks leaves the diff as it is.
     private func showJump(_ jump: DiffJump) {
+        if jump.link { return showLink(jump) }   // MARK: guide — §81.3
         guard let line = jump.line else { return }
         fullFileOn = false   // the switches are the user's (`DiffPrefsKeys`): the View menu shows them off now too
         ignoreWhitespace = false
@@ -517,6 +519,27 @@ extension DiffView {
         }
     }
 
+    /// MARK: guide — §81.3: a link's line in the plain diff — its row (picked, as a chat link's) or, when the diff does not
+    /// show it, the first shown row after it (a fold stands for its lines and stays folded); no line: the first change.
+    private func showLink(_ jump: DiffJump) {
+        fullFileOn = false
+        ignoreWhitespace = false
+        Task {
+            try? await Task.sleep(for: .milliseconds(150))   // the pane may just have opened (0.15 s) with its list
+            guard let file, let diff, store.selectedPath == jump.path,
+                  let key = DiffLinkTarget.row(line: jump.line, items: displayPlan(diff, file: file).items, diff: diff) else { return }
+            if let line = jump.line, let target = diff.allLines.first(where: { $0.kind != .hunkHeader && $0.newNo == line }),
+               DiffDisplayItem.key(target) == key {
+                clickedLine = target
+                store.side.selectionAnchor = lineAnchor(target)
+                lineSelection.select(key, extend: false)
+            }
+            scrollKey = key
+            scrollColumn = nil
+            scrollTick += 1
+        }
+    }
+
     /// Find in diff landed on a row inside a fold: open it, then scroll to it once it exists.
     private func unfold(for key: String?) {
         guard let key, key.hasPrefix("L"), let id = Int(key.dropFirst()) else { return }
@@ -528,7 +551,8 @@ extension DiffView {
         }
     }
 
-    /// Opens what hides the diff line `lineId` (the generated file's fold, its hunk of a large diff); true if anything opened.
+    /// Opens what hides the diff line `lineId` (the generated file's fold, its hunk of a large diff, a folded mechanical hunk —
+    /// §81.2); true if anything opened.
     @discardableResult
     private func unfold(lineId: Int) -> Bool {
         guard let file, let diff, lineId >= 0 else { return false }
@@ -540,6 +564,11 @@ extension DiffView {
         if DiffDisplay.isLarge(diff), !fold.allOpen, let hunk = DiffDisplay.hunkId(containingLine: lineId, in: diff),
            !fold.openHunks.contains(hunk) {
             fold.openHunks.insert(hunk)
+            opened = true
+        } else if !DiffDisplay.isLarge(diff), let id = DiffDisplay.hunkId(containingLine: lineId, in: diff),
+                  !fold.openMechanical.contains(id), let hunk = diff.hunks.first(where: { $0.id == id }), hunk.mechanical != nil,
+                  hunk.lines.first?.id != lineId {   // MARK: guide — §81.2: a line under a folded mechanical hunk's header
+            fold.openMechanical.insert(id)
             opened = true
         }
         return opened
@@ -597,7 +626,8 @@ extension DiffView {
             switch item.kind {
             case let .line(line), let .context(line):
                 rows.append(row(line))
-            case let .foldedHunk(hunkId, _, open) where !open:
+            case let .foldedHunk(hunkId, _, open) where !open,
+                 let .mechanicalHunk(hunkId, _, _, open) where !open:   // MARK: guide — §81.2: found inside, it opens
                 if let hunk = diff.hunks.first(where: { $0.id == hunkId }) {
                     rows.append(contentsOf: hunk.lines.filter { $0.kind != .hunkHeader }.map(row))
                 }
@@ -1059,8 +1089,9 @@ struct DiffViewHeader: View {
     }
 }
 
-/// The icon alone when `on` (the one-line diff header's Reject / Undo Accept), else the icon and the title.
-private struct IconOnlyIf: LabelStyle {
+/// The icon alone when `on` (the one-line diff header's Reject / Undo Accept, a narrow pane's "Revert this part"), else the
+/// icon and the title.
+struct IconOnlyIf: LabelStyle {
     let on: Bool
     @ViewBuilder
     func makeBody(configuration: Configuration) -> some View {

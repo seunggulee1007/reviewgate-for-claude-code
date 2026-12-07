@@ -60,7 +60,8 @@ public enum DiffChangeNavigation {
     // MARK: The rows of each list
 
     /// The unified rows (`DiffDisplayPlan.items`, `DiffMoreLines.items`): an added / removed line is a change, and so is a
-    /// closed fold (a large diff's hunk, a generated file) — it holds changes, and the list scrolls to its row.
+    /// closed fold (a large diff's hunk, a generated file) — it holds changes, and the list scrolls to its row. A folded
+    /// mechanical hunk (§81.2, imports or whitespace only) is no stop: next / previous change go past it.
     public static func rows(items: [DiffDisplayItem]) -> [Row] {
         items.map { Row(key: $0.id, isChange: isChange($0)) }
     }
@@ -87,6 +88,7 @@ public enum DiffChangeNavigation {
         switch item.kind {
         case let .line(line): line.kind == .add || line.kind == .del
         case let .foldedHunk(_, _, open), let .foldedFile(_, open): !open
+        case .mechanicalHunk: false   // MARK: guide — §81.2: folded, it is what a reader skips; open, its lines are the changes
         default: false
         }
     }

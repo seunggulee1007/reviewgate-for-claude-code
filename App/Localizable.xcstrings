@@ -2161,6 +2161,22 @@
         }
       }
     },
+    "A generated file or lockfile — it is listed last": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A generated file or lockfile — it is listed last"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "생성 파일이나 lockfile이에요 — 목록 맨 뒤에 둬요"
+          }
+        }
+      }
+    },
     "A git command": {
       "localizations": {
         "en": {
@@ -6625,6 +6641,22 @@
         }
       }
     },
+    "Could not show the lines: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not show the lines: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "줄을 보여 주지 못했어요: %@"
+          }
+        }
+      }
+    },
     "Couldn't clone the repository: %@": {
       "localizations": {
         "en": {
@@ -7329,6 +7361,22 @@
         }
       }
     },
+    "Generated": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generated"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "생성됨"
+          }
+        }
+      }
+    },
     "GitHub issues are read with gh; any other tracker by Claude through an MCP server — ReviewGate keeps no token": {
       "localizations": {
         "en": {
@@ -7393,6 +7441,38 @@
         }
       }
     },
+    "Imports only": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imports only"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "import만"
+          }
+        }
+      }
+    },
+    "Imports only · Expand": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imports only · Expand"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "import만 바뀜 · 펼치기"
+          }
+        }
+      }
+    },
     "Its values come from the pattern, the task's read or what you type when the task starts; {id} and {title} are known": {
       "localizations": {
         "en": {
@@ -7405,6 +7485,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "값은 주소 형식, 업무 읽기, 또는 시작할 때 입력한 것에서 와요. {id}, {title}은 따로 알아요"
+          }
+        }
+      }
+    },
+    "Lines of %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lines of %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@의 줄"
           }
         }
       }
@@ -7533,6 +7629,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "위로 — 먼저 맞춰 봐요"
+          }
+        }
+      }
+    },
+    "Names in %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names in %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@의 이름"
           }
         }
       }
@@ -7745,6 +7857,70 @@
         }
       }
     },
+    "Only import lines change in this part (%lld lines) — it starts folded": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only import lines change in this part (%lld lines) — it starts folded"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 부분은 import 줄만 바뀌었어요(%lld줄) — 처음엔 접어 둬요"
+          }
+        }
+      }
+    },
+    "Only import lines changed in this file — it is listed last": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only import lines changed in this file — it is listed last"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 파일은 import 줄만 바뀌었어요 — 목록 맨 뒤에 둬요"
+          }
+        }
+      }
+    },
+    "Only whitespace changed in this file — it is listed last": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only whitespace changed in this file — it is listed last"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 파일은 공백만 바뀌었어요 — 목록 맨 뒤에 둬요"
+          }
+        }
+      }
+    },
+    "Only whitespace changes in this part (%lld lines) — it starts folded": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only whitespace changes in this part (%lld lines) — it starts folded"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 부분은 공백만 바뀌었어요(%lld줄) — 처음엔 접어 둬요"
+          }
+        }
+      }
+    },
     "Only workbenches without uncommitted changes or unpushed commits, open in no window, are removed — their branch too. The others wait in Clean Up…": {
       "localizations": {
         "en": {
@@ -7757,6 +7933,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "커밋 안 한 변경도, push 안 한 커밋도 없고 어느 창에도 열려 있지 않은 워크벤치만 지워요 — 브랜치도 함께. 나머지는 ‘정리…’에서 기다려요."
+          }
+        }
+      }
+    },
+    "Open %@ at line %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open %@ at line %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ %2$lld번째 줄에서 열기"
+          }
+        }
+      }
+    },
+    "Open it at one of the names": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open it at one of the names"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이름을 골라 그 줄에서 열어요"
           }
         }
       }
@@ -7777,6 +7985,22 @@
         }
       }
     },
+    "Opens it at the line — Option-click shows the lines here": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens it at the line — Option-click shows the lines here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그 줄에서 열어요 — Option-클릭하면 여기서 줄을 보여 줘요"
+          }
+        }
+      }
+    },
     "Opens this task's workbench": {
       "localizations": {
         "en": {
@@ -7789,6 +8013,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 업무의 워크벤치를 열어요"
+          }
+        }
+      }
+    },
+    "Option-click shows the lines here": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Option-click shows the lines here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Option-클릭하면 여기서 줄을 보여 줘요"
+          }
+        }
+      }
+    },
+    "Order of the files": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Order of the files"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일 순서"
+          }
+        }
+      }
+    },
+    "Order: %@ — click to change": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Order: %@ — click to change"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "순서: %@ — 클릭해서 바꿔요"
           }
         }
       }
@@ -8113,6 +8385,22 @@
         }
       }
     },
+    "Show the lines here": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the lines here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여기서 줄 보기"
+          }
+        }
+      }
+    },
     "Shows the files of this review": {
       "localizations": {
         "en": {
@@ -8205,6 +8493,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "지금 단계가 끝나면 멈춰요 — 이미 만든 워크벤치는 남아요"
+          }
+        }
+      }
+    },
+    "Suggested by AI — click to change": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggested by AI — click to change"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI가 제안한 순서예요 — 클릭해서 바꿔요"
+          }
+        }
+      }
+    },
+    "Suggested order": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggested order"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "추천 순서"
           }
         }
       }
@@ -8605,6 +8925,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "규칙에 맞지 않을 때"
+          }
+        }
+      }
+    },
+    "Whitespace only": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whitespace only"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "공백만"
+          }
+        }
+      }
+    },
+    "Whitespace only · Expand": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whitespace only · Expand"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "공백만 바뀜 · 펼치기"
           }
         }
       }

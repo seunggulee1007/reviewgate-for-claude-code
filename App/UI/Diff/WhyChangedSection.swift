@@ -15,7 +15,15 @@ struct WhyChangedSection: View {
         let causes = ChangeCause.causes(for: file, in: store.transcriptIndex)
         // wave2 mac-diff (§34.8): the engine's sourced reason for the file, above the calls.
         let why = WhyDisplay.line(for: file)
-        if causes.isEmpty {
+        // MARK: guide — §81.5: a terminal chat has no transcript to show the calls in — its turn's reported why (taken at
+        // Stop) is the section, one row, whenever it has text.
+        if store.isTerminalChat {
+            if let why, why.source != .noRecord {
+                whyOnlyRow(why)
+            } else if file.isExternal {
+                noCauseRow
+            }
+        } else if causes.isEmpty {
             if let why, why.source != .noRecord {
                 whyOnlyRow(why)
             } else if file.isExternal {
@@ -90,8 +98,9 @@ struct WhyChangedSection: View {
 
     /// Whether the panel draws anything for `file` — the diff view leaves out its divider when it does not.
     static func isShown(for file: ChangedFile, store: AppState) -> Bool {
-        let causes = ChangeCause.causes(for: file, in: store.transcriptIndex)
         let why = WhyDisplay.line(for: file)
+        if store.isTerminalChat { return (why != nil && why?.source != .noRecord) || file.isExternal }   // MARK: guide — §81.5
+        let causes = ChangeCause.causes(for: file, in: store.transcriptIndex)
         if causes.isEmpty { return (why != nil && why?.source != .noRecord) || file.isExternal }
         return hasContent(causes, why: why)
     }
@@ -275,15 +284,19 @@ struct FileUsesBar: View {
     var body: some View {
         let users = FileUses.users(of: file.path, in: store.changedFiles)
         VStack(alignment: .leading, spacing: 4) {
+            // MARK: guide — §81.3: "쓰는 코드" opens at each name's declaration, "쓰는 곳" at the user's first line using it.
             if !file.uses.isEmpty {
                 row(icon: "arrow.turn.down.right", label: String(localized: "Uses changed code in"),
                     help: String(localized: "This file's new lines call code another file of this review added or changed — read it first"),
-                    items: file.uses.map { ($0.path, $0.names) })
+                    items: file.uses.map { use in (use.path, use.names, use.names.indices.map { use.declarationLine($0) }) })
             }
             if !users.isEmpty {
                 row(icon: "arrow.turn.up.left", label: String(localized: "Used by"),
                     help: String(localized: "Files of this review whose new lines call this file's changed code"),
-                    items: users.map { user in (user.path, user.uses.first { $0.path == file.path }?.names ?? []) })
+                    items: users.map { user in
+                        let use = user.uses.first { $0.path == file.path }
+                        return (user.path, use?.names ?? [], use.map { use in use.names.indices.map { use.usedAtLine($0) } } ?? [])
+                    })
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
@@ -293,7 +306,7 @@ struct FileUsesBar: View {
         .accessibilityIdentifier("File uses")
     }
 
-    private func row(icon: String, label: String, help: String, items: [(String, [String])]) -> some View {
+    private func row(icon: String, label: String, help: String, items: [(String, [String], [Int?])]) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Label(label, systemImage: icon)
                 .font(.caption)
@@ -301,17 +314,8 @@ struct FileUsesBar: View {
                 .help(help)
                 .fixedSize()
             FlowLayout(spacing: 4) {
-                ForEach(items, id: \.0) { path, names in
-                    Button {
-                        store.selectFile(path: path)
-                    } label: {
-                        Text(verbatim: Self.chip(path, names))
-                            .font(.caption)
-                            .lineLimit(1)
-                    }
-                    .buttonStyle(.link)
-                    .help(String(localized: "Open \(path)") + (names.isEmpty ? "" : " — " + names.joined(separator: ", ")))
-                    .accessibilityLabel(Self.chip(path, names))
+                ForEach(items, id: \.0) { path, names, lines in
+                    UseLinkChip(path: path, names: names, lines: lines)   // MARK: guide — §81.3 (ReviewLinkViews.swift)
                 }
             }
         }
@@ -319,7 +323,12 @@ struct FileUsesBar: View {
 
     /// "OrderService.java · findPending, findAll".
     static func chip(_ path: String, _ names: [String]) -> String {
-        let name = path.split(separator: "/").last.map(String.init) ?? path
+        let name = fileName(path)
         return names.isEmpty ? name : "\(name) · \(names.joined(separator: ", "))"
+    }
+
+    /// "OrderService.java" of "src/main/java/acme/OrderService.java".
+    static func fileName(_ path: String) -> String {
+        path.split(separator: "/").last.map(String.init) ?? path
     }
 }

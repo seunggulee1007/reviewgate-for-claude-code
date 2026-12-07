@@ -13460,7 +13460,12 @@ same table for Windows); only the engine reads the extensions.
   order as a small menu button — 추천 순서 with the tooltip "AI가 제안한 순서예요 — 클릭해서 바꿔요" — and one click opens
   the orders (추천 순서 while there is a guide order, 위험 우선, git 순서, 쓰이는 코드 먼저): the sidebar's list header and the
   drawer's (which had no order control) on both clients; Windows' cycling toggle becomes that menu. The drawer lists in the
-  sidebar's order.
+  sidebar's order. Mac: Core `FileListOrdering.ordered` (the base order, then the mechanical-only files) under
+  `ChangedFileSection.build(_:order:suggested:)`; `AppState.fileListOrder` is the order on screen (`fileListOrderPick`, in
+  memory, cleared by a new round), `setFileListOrder` picks one (위험 우선 / git 순서 / 쓰이는 코드 먼저 are also saved in
+  `changedFilesRiskOrder` / `changedFilesUsesOrder` as before); tests `FileListOrderTests`. The menu (`FileListOrderMenu`)
+  ends the sidebar's progress row and sits in the drawer's header before ‹ / ›; its name gives way to its icon where the
+  row has no room; "⋯ › 정렬" offers the same orders.
 - **Quick actions** (a block row's menu, the file header's "⋯"): "이 언어는 잘 알아요" — adds the file's `language` to
   `guideKnownLanguages` (`set_settings`; hidden when the file has no `language` or it is known already); "해설 다시 쓰기" —
   `guide_start {paths: [path]}` (off while a run runs: "해설을 쓰는 중이에요"); "해설 숨기기" — turns "diff에 해설 보이기"
@@ -13664,6 +13669,11 @@ the one changed. The engine now names the declaration a hunk changes.
   " 외 N개" for `more` (en "New", "Removed", "+N more"); the full `@@ -a,b +c,d @@` and git's own context in the tooltip.
   The range may shrink to the new start line ("+18") to keep the label visible: the Mac's pending-file hunk row keeps its
   controls on the right and must show the label at a diff width of about 296–440 pt.
+  - Mac: Core `HunkHeaderText` (the range, "+18", the name, the label; "외 N개" is the keyed `hunk.label.more` — "+%lld
+    more" is another string's key); `DiffRow` draws the label (semibold, proportional) after the range and, as the row
+    narrows, shrinks the range to "+18", then the label to its name, then to the name without its type (cut at its end).
+    Under 560 pt of pane (`diffNarrow`, the drawer, a narrow window) the hunk's "Revert this part" is its icon (its title
+    the tooltip and the VoiceOver label). VoiceOver reads "Changed part: <label>". Tests `HunkHeaderTextTests`.
 
 ### 81.2 Mechanical changes
 
@@ -13700,6 +13710,12 @@ the one changed. The engine now names the declaration a hunk changes.
   only · Expand", "Whitespace only · Expand"); a click unfolds it for the file's view. The list row of a mechanical-only file
   gets a small tag "import만" / "공백만" / "생성됨" (en "Imports only", "Whitespace only", "Generated") where the generated
   badge shows today.
+  - Mac: the tag is `MechanicalFileTag` — a chip in the sidebar row, its words (dimmed) after the name in the drawer's row.
+    Core `DiffDisplayPlan` puts a `mechanicalHunk` row under the hunk's header (`DiffFoldState.openMechanical`: the ones
+    opened, reset with the diff; a large diff's hunks fold their own way, a generated file folds whole); Find in Diff and a
+    note's line open the fold they land in. A folded mechanical hunk is no stop for Next / Previous Change (⌥⌘] / ⌥⌘[, the
+    drawer's ↓ / ↑) — a reader skips it; open, its lines are changes. Tests `DiffDisplayTests` (mechanical hunks),
+    `DiffChangeNavigationTests.aFoldedMechanicalHunkIsNoStop`.
 - Not in this pass: comment-only, rename-only and moved-code classes; a per-file fold of everything mechanical.
 
 ### 81.3 Links keep your place
@@ -13715,6 +13731,15 @@ the one changed. The engine now names the declaration a hunk changes.
   name in the overview (one that names exactly one review file, by path or by unique file name) at its first change. A
   line not shown in the diff (folded, outside the range) scrolls to the first shown line after it. Where a look is enough,
   the §65.5 peek stays the way (a chip's ⌥-click / Alt+click peeks).
+  - Mac: `AppState.openReviewLink(path:line:)` (Core `ReviewLinks.swift`) pushes `readingPlace` — the file on screen, at the
+    caret's line when the caret is in it — and opens a link request (`CodeNavStore.OpenRequest.link`); a path outside the
+    review opens read-only at the line (Go to File). The diff lands with `DiffLinkTarget.row`: the line's row (picked, as a
+    chat link's), else the first shown row after it — a closed fold (a large diff's hunk, a mechanical hunk, a generated
+    file) stands for its lines and stays folded —, else the last line; no line: Next Change's first stop. The chips
+    (`UseLinkChip`): a click opens the first name's line, the "⌄" menu and the context menu each name at its own line,
+    ⌥-click a popover of the lines (`AppState.linePreview`, `definition_preview`) with Open. The guide's risk links and
+    overview names should call `openReviewLink` too (in the same file it is a scroll, also recorded). Tests
+    `ReviewLinksTests`.
 
 ### 81.4 Windows parity (client-only)
 
@@ -13733,7 +13758,8 @@ turn's assistant entries (no `isSidechain`; a missing, unreadable or partial fil
 `fileWhy` gives `reported` as in a classic chat; only this turn's message counts (never an earlier turn's, §34.8). A
 subagent's report is taken from its Agent call's PostToolUse `tool_response` (its text blocks, ≤ 4 000 chars) when the hook
 input carries it. No wire change. Clients: the drawer's diff shows the "Why it changed" section whenever it has text (with
-§79.7's summary line in the same slot).
+§79.7's summary line in the same slot). Mac: in a terminal chat the section is the one reason row (no call rows — the
+terminal has no transcript to show them in), shown whenever the file's why has text.
 
 - **Engine** (`session/terminalSession.ts` `stopReport`, the internal `turn_end.report` → `engine.ts` `turnReport`): a
   blank `last_assistant_message` counts as none; the transcript is read from its last 4 MB (the walk must reach the

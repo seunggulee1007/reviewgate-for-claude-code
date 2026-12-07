@@ -42,6 +42,15 @@ import Testing
         return FileDiff(oldPath: "a.txt", newPath: "a.txt", isBinary: false, hunks: hunks)
     }
 
+    /// MARK: guide — §81.2: `diff` with its hunks' `mechanical` classes set (by hunk id; the others none).
+    static func marked(_ diff: FileDiff, _ classes: [Int: HunkMechanical]) -> FileDiff {
+        FileDiff(oldPath: diff.oldPath, newPath: diff.newPath, isBinary: diff.isBinary, hunks: diff.hunks.map { hunk in
+            var hunk = hunk
+            hunk.mechanical = classes[hunk.id]
+            return hunk
+        })
+    }
+
     /// `n` numbered lines "l1" … "ln" (the full file).
     static func file(_ n: Int) -> [String] { (1...n).map { "l\($0)" } }
 
@@ -79,6 +88,7 @@ import Testing
             case let .foldedHunk(hunk, count, open): "f\(hunk):\(count):\(open)"
             case let .foldedFile(count, open): "g:\(count):\(open)"
             case let .largeDiff(count, open): "big:\(count):\(open)"
+            case let .mechanicalHunk(hunk, kind, count, open): "m\(hunk):\(kind.rawValue):\(count):\(open)"   // §81.2
             }
         }
     }
@@ -368,6 +378,29 @@ import Testing
         fold.fileOpen = true
         let open = DiffDisplayPlan.make(diff: Self.twoHunks, generated: .other("future"), fold: fold, fullFile: nil, truncated: false, contextEnabled: true)
         #expect(!open.foldsFile && open.highlights && kinds(open).first == "g:15:true")
+    }
+
+    // MARK: guide — §81.2 mechanical hunks
+
+    @Test func mechanicalHunksFoldUnderTheirHeaderUntilOpened() {
+        let diff = Self.marked(Self.twoHunks, [0: .import])
+        let plan = DiffDisplayPlan.make(diff: diff, generated: nil, fold: DiffFoldState(), fullFile: nil, truncated: false, contextEnabled: false)
+        // The header stays (with its label), the body is one row; the other hunk is as it was.
+        #expect(kinds(plan) == ["@@@ -8,7 +8", "m0:import:8:false", "@@@ -22,7 +", "c:l22", "c:l23", "c:l24", "d:l25", "c:l26", "c:l27", "c:l28"])
+        #expect(plan.highlights && !plan.foldsFile)
+        var fold = DiffFoldState()
+        fold.toggleMechanical(0)
+        let open = DiffDisplayPlan.make(diff: diff, generated: nil, fold: fold, fullFile: nil, truncated: false, contextEnabled: false)
+        #expect(kinds(open).prefix(4) == ["@@@ -8,7 +8", "m0:import:8:true", "c:l8", "c:l9"])
+        #expect(open.items.count == plan.items.count + 8)
+        fold.toggleMechanical(0)
+        #expect(fold.openMechanical.isEmpty)
+        // Whitespace too; the gaps around it stay; a large diff folds every hunk its own way; a generated file folds whole.
+        let marked = Self.marked(Self.twoHunks, [0: .import, 1: .whitespace])
+        let both = DiffDisplayPlan.make(diff: marked, generated: nil, fold: DiffFoldState(), fullFile: nil, truncated: false, contextEnabled: true)
+        #expect(kinds(both) == ["x0:7:u", "@@@ -8,7 +8", "m0:import:8:false", "x1:7:u", "@@@ -22,7 +", "m1:whitespace:7:false", "x2:?:d"])
+        let generated = DiffDisplayPlan.make(diff: marked, generated: .lockfile, fold: DiffFoldState(), fullFile: nil, truncated: false, contextEnabled: true)
+        #expect(kinds(generated) == ["g:15:false"])
     }
 
     @Test func lineIdsResolveToTheirHunk() {

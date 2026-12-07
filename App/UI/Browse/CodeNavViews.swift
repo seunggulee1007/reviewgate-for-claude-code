@@ -835,7 +835,7 @@ struct CodeNavObservers: ViewModifier {
                 if panelAvailable { model.shell.show(.references) } else { nav.referencesShown = true }
             }
             .onChange(of: nav.openRequest?.tick) { _, _ in
-                if let request = nav.openRequest { open(request.location) }
+                if let request = nav.openRequest { open(request.location, link: request.link) }
             }
             .popover(isPresented: Binding(get: { nav.popup?.anchor == CodeNavPointer.paneAnchor },
                                           set: { if !$0, nav.popup?.anchor == CodeNavPointer.paneAnchor { nav.dismissPopup() } }),
@@ -844,11 +844,12 @@ struct CodeNavObservers: ViewModifier {
             }
     }
 
-    private func open(_ location: CodeNavLocation) {
+    private func open(_ location: CodeNavLocation, link: Bool = false) {
         switch location.view {
         case .review:
             if store.selectFile(path: location.path) {
-                model.showReviewDiff(path: location.path, line: location.line, orFile: true)
+                // MARK: guide — §81.3: a link lands on its line or the first shown row after it, never the file read-only.
+                model.showReviewDiff(path: location.path, line: location.line, orFile: !link, link: link)
             } else {
                 store.openProjectFile(path: location.path, line: location.line)
             }
