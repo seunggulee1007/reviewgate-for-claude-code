@@ -15,7 +15,15 @@ struct WhyChangedSection: View {
         let causes = ChangeCause.causes(for: file, in: store.transcriptIndex)
         // wave2 mac-diff (§34.8): the engine's sourced reason for the file, above the calls.
         let why = WhyDisplay.line(for: file)
-        if causes.isEmpty {
+        // MARK: guide — §81.5: a terminal chat has no transcript to show the calls in — its turn's reported why (taken at
+        // Stop) is the section, one row, whenever it has text.
+        if store.isTerminalChat {
+            if let why, why.source != .noRecord {
+                whyOnlyRow(why)
+            } else if file.isExternal {
+                noCauseRow
+            }
+        } else if causes.isEmpty {
             if let why, why.source != .noRecord {
                 whyOnlyRow(why)
             } else if file.isExternal {
@@ -90,8 +98,9 @@ struct WhyChangedSection: View {
 
     /// Whether the panel draws anything for `file` — the diff view leaves out its divider when it does not.
     static func isShown(for file: ChangedFile, store: AppState) -> Bool {
-        let causes = ChangeCause.causes(for: file, in: store.transcriptIndex)
         let why = WhyDisplay.line(for: file)
+        if store.isTerminalChat { return (why != nil && why?.source != .noRecord) || file.isExternal }   // MARK: guide — §81.5
+        let causes = ChangeCause.causes(for: file, in: store.transcriptIndex)
         if causes.isEmpty { return (why != nil && why?.source != .noRecord) || file.isExternal }
         return hasContent(causes, why: why)
     }

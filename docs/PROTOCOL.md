@@ -13740,7 +13740,8 @@ turn's assistant entries (no `isSidechain`; a missing, unreadable or partial fil
 `fileWhy` gives `reported` as in a classic chat; only this turn's message counts (never an earlier turn's, §34.8). A
 subagent's report is taken from its Agent call's PostToolUse `tool_response` (its text blocks, ≤ 4 000 chars) when the hook
 input carries it. No wire change. Clients: the drawer's diff shows the "Why it changed" section whenever it has text (with
-§79.7's summary line in the same slot).
+§79.7's summary line in the same slot). Mac: in a terminal chat the section is the one reason row (no call rows — the
+terminal has no transcript to show them in), shown whenever the file's why has text.
 
 - **Owners** (§81): engine-quick (`diff/hunkLabels.ts`, `diff/hunkClass.ts` or `review/mechanical.ts`, the hunk pass in
   `review/gate.ts` `diffFor` / `diffRange`, `review/detail.ts`, `review/fileUses.ts`, `files/symbols.ts` member ends and
