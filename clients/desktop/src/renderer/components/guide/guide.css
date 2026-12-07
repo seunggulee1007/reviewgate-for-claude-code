@@ -50,3 +50,9 @@ button.guide-overview-main:hover:not(:disabled) { background: var(--bg-3); }
 .guide-overview-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .guide-overview-lines { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .drawer-files .guide-overview { padding: 0 6px 2px; }
+
+/* Settings › Review › 해설: the languages I know as chips, a list to add one. */
+.guide-langs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.guide-lang { display: inline-flex; align-items: center; gap: 2px; padding: 0 2px 0 8px; }
+.guide-lang-x { flex: none; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: var(--fg-3); line-height: 16px; }
+.guide-lang-x:hover:not(:disabled) { background: var(--bg-3); color: var(--fg); }

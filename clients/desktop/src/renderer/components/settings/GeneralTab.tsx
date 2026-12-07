@@ -26,6 +26,7 @@ import { TerminalSettingsSection } from "./TerminalSettings"; // MARK: terminal-
 import { UpdateSettingsSection } from "./UpdateSettings"; // §48 Windows
 import { AppliesBadge } from "./SettingsBits"; // §55.11
 import { REVIEW_FIRST_MODES, reviewFirstModeLabel, reviewFirstModeOf, type ReviewFirstMode } from "../../reviewFirst"; // §64
+import { GuideSettingsSection } from "./GuideSettings"; // MARK: guide — §79.7
 
 /** Mirrors src/main/settings.ts (which cannot be imported here: it pulls in `electron`). */
 const DEFAULT_IGNORE_PATTERNS = ".omc/\n.claude/settings.local.json";
@@ -243,6 +244,7 @@ export function ReviewPane({ settings }: PaneProps) {
         </div>
         <div className="note">{t("Until you accept or reject Claude's changes, it can answer questions, read and plan, but its edits and commands that change files are blocked — in chats and in terminal chats. Block prompts too: a new message waits until the review is done (Accept & Send accepts first). Turn off: a message during a review may change files, as before.")}</div>
       </section>
+      <GuideSettingsSection settings={settings} />{/* MARK: guide — §79.7 해설 */}
       <section data-setting="checkpointIgnorePatterns">
         <h4>{t("Checkpoint ignore patterns")}</h4>
         <TextArea value={settings.checkpointIgnorePatterns} mono rows={4} onCommit={(v) => patch({ checkpointIgnorePatterns: v })} testId="Checkpoint ignore patterns" />

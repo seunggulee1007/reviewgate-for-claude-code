@@ -298,3 +298,47 @@ describe("the guide in the lists (§79.7)", () => {
     expect(await listItems()).toEqual(["sep", "Write the guide (off: There are no files to review)"]);
   });
 });
+
+describe("Settings › Review › Guide (§79.7)", () => {
+  const section = async (over: Record<string, unknown> = {}) => {
+    const { GuideSettingsSection } = await import("./components/settings/GuideSettings");
+    return renderEl(GuideSettingsSection, { settings: { appearance: "system", ...over } });
+  };
+
+  /** The languages the add list offers. */
+  const offered = (html: string) => {
+    const list = html.slice(html.indexOf('data-testid="Guide known add"'), html.indexOf("</select>", html.indexOf('data-testid="Guide known add"')));
+    return [...list.matchAll(/<option value="([a-z]+)">/g)].map((m) => m[1]);
+  };
+
+  it("by default: the automatic guide on, no language known (what they get waits for one), the rows shown", async () => {
+    const html = await section();
+    expect(html).toContain('<input type="checkbox" data-testid="Guide auto" aria-label="Write a guide after each turn" checked=""/>');
+    expect(html).not.toContain("guide-lang-x");
+    expect(offered(html)).toHaveLength(33);
+    expect(html).toMatch(/<select disabled="" aria-label="For languages I know:" title="Add a language you know first" data-testid="Guide known detail">/);
+    expect(html).toContain('<input type="checkbox" data-testid="Guide show in diff setting" aria-label="Show the guide in the diff" checked=""/>');
+  });
+
+  it("the languages I know as chips, each with its named ×; the list offers the rest; off and 'no guide' as saved", async () => {
+    useGuide.setState({ showInDiff: false });
+    const html = await section({ guideAuto: false, guideKnownLanguages: ["python", "go", "klingon"], guideKnownDetail: "off" });
+    expect(html).toContain('<input type="checkbox" data-testid="Guide auto" aria-label="Write a guide after each turn"/>');
+    expect(html).toContain('<span class="pill gray guide-lang">Python<button type="button" class="guide-lang-x" aria-label="Remove Python" title="Remove Python from the languages you know" data-testid="Guide known remove python">×</button></span><span class="pill gray guide-lang">Go<button');
+    expect(html).not.toContain("klingon");
+    expect(offered(html)).toHaveLength(31);
+    expect(offered(html)).not.toContain("python");
+    expect(html).toContain('<option value="off" selected="">No guide</option>');
+    expect(html).toMatch(/<select aria-label="For languages I know:" title="What a file in a language you know gets" data-testid="Guide known detail">/);
+    expect(html).toContain('<input type="checkbox" data-testid="Guide show in diff setting" aria-label="Show the guide in the diff"/>');
+  });
+
+  it("the search finds each row, and each row is where the search jumps", async () => {
+    const { SETTINGS_INDEX, searchSettings } = await import("./settingsIndex");
+    const ids = ["guideAuto", "guideKnownLanguages", "guideKnownDetail", "guideShowInDiff"];
+    expect(SETTINGS_INDEX.filter((e) => e.section === "Guide").map((e) => [e.id, e.tab])).toEqual(ids.map((id) => [id, "review"]));
+    expect(searchSettings("languages I know").map((e) => e.id)).toContain("guideKnownLanguages");
+    const html = await section();
+    for (const id of ids) expect(html).toContain(`data-setting="${id}"`);
+  });
+});
