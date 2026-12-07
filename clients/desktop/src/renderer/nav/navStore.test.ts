@@ -353,3 +353,60 @@ describe("§73 the language server's answers (Windows)", () => {
     expect(m.useNav.getState().hover).toMatchObject({ signature: "function add(a: number): number", doc: "Adds." });
   });
 });
+
+describe("§81.3 links keep your place (Windows)", () => {
+  it("a chip opens the review file near its line and records Back; a line the diff cannot show stays on the diff", () => {
+    m.useNav.getState().setHere("src/A.java", 12);
+    m.useNav.getState().openReview("src/B.java", 42, m.currentLocation());
+    const r = m.useNav.getState().reveal!;
+    expect(r).toMatchObject({ path: "src/B.java", line: 42, mode: "near" });
+    expect(m.useStore.getState().selectedPath).toBe("src/B.java");
+    expect(m.useNav.getState().history.back).toEqual([{ kind: "review", path: "src/A.java", line: 12 }]);
+
+    m.useNav.getState().revealDone(r.seq, false);
+    expect(m.useNav.getState().file).toBeNull();
+    expect(m.useStore.getState().selectedPath).toBe("src/B.java");
+
+    // Back: the line that was being read (or the first one the diff shows after it), never the project file view
+    m.useNav.getState().back();
+    expect(m.useStore.getState().selectedPath).toBe("src/A.java");
+    const back = m.useNav.getState().reveal!;
+    expect(back).toMatchObject({ path: "src/A.java", line: 12, mode: "near" });
+    m.useNav.getState().revealDone(back.seq, false);
+    expect(m.useNav.getState().file).toBeNull();
+    expect(m.useNav.getState().history.forward).toEqual([{ kind: "review", path: "src/B.java", line: 42 }]);
+  });
+
+  it("a turn-summary row opens the file at its first change", () => {
+    m.useNav.getState().openReview("src/B.java", "first", null);
+    expect(m.useNav.getState().reveal).toMatchObject({ path: "src/B.java", line: 1, mode: "first" });
+    expect(m.useStore.getState().selectedPath).toBe("src/B.java");
+    expect(m.useNav.getState().history.back).toEqual([]);
+  });
+
+  it("openReviewLink: Back's 'from' is where the review was; a file outside the review opens nothing", async () => {
+    const { openReviewLink } = await import("./reviewLinks");
+    openReviewLink("src/B.java", "first");
+    expect(m.useNav.getState().reveal).toMatchObject({ path: "src/B.java", mode: "first" });
+    expect(m.useNav.getState().history.back).toEqual([{ kind: "review", path: "src/A.java", line: 1 }]);
+
+    const before = m.useNav.getState().reveal;
+    openReviewLink("lib/Other.java", 3);
+    expect(m.useNav.getState().reveal).toBe(before);
+    expect(m.useStore.getState().selectedPath).toBe("src/B.java");
+  });
+
+  it("Alt+click peeks: the hover card of that line with 8 after, nothing opened", async () => {
+    replies.set("definition_preview", (cmd) => {
+      const p = cmd as { path: string; line: number };
+      return { type: "definition_preview", path: p.path, line: p.line, startLine: 5, lines: ["fun total(): Int {"], totalLines: 30, language: "kotlin", truncated: false, symbol: { name: "total", kind: "method", path: p.path, line: 5, column: 5, signature: "fun total(): Int" } };
+    });
+    m.useNav.getState().peekAt({ path: "src/B.java", line: 5, name: "total", x: 3, y: 4 });
+    await flush();
+    await flush();
+    expect(sent).toEqual([{ type: "definition_preview", path: "src/B.java", line: 5, after: 8 }]);
+    expect(m.useNav.getState().hover).toMatchObject({ signature: "fun total(): Int", path: "src/B.java", line: 5, x: 3, y: 4 });
+    expect(m.useNav.getState().reveal).toBeNull();
+    expect(m.useStore.getState().selectedPath).toBe("src/A.java");
+  });
+});

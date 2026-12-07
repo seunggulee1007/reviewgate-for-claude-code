@@ -35,6 +35,8 @@ import { searchedWord } from "../nav/navModel";
 import { newLineNear } from "../diffTools";
 import { setBandSlot, useDomBandRow } from "../nav/bandSlot"; // §65.8
 import { hunkHeaderParts, hunkLabelText, readHunkLabel } from "../hunkLabel"; // §81.1
+import { revealRow } from "../fileLinks"; // §81.3
+import type { RevealMode } from "../nav/navStore";
 
 export type LineKey = { side: "old" | "new"; line: number };
 
@@ -114,8 +116,11 @@ export function UnifiedDiff(props: {
   revealedActions?: boolean;
   /** §34.11: this layout whatever the choice and the width (unset: the remembered choice, split only where it fits). */
   forceLayout?: DiffLayout;
-  /** §62: bring this new-side line into view and mark it (the review's diff after a Go to Definition). */
-  reveal?: { line: number; symbol?: string; seq: number } | null;
+  /**
+   * §62: bring this new-side line into view and mark it (the review's diff after a Go to Definition); §81.3 `mode` — a
+   * link's line or the first shown one after it (`near`), or the file's first change (`first`): fileLinks.ts `revealRow`.
+   */
+  reveal?: { line: number; symbol?: string; seq: number; mode?: RevealMode } | null;
   /** §62: whether the line was in the diff (false: it is not — the caller shows the file instead). */
   onRevealed?: (seq: number, found: boolean) => void;
 }) {
@@ -199,7 +204,7 @@ export function UnifiedDiff(props: {
   const pendingReveal = useRef<{ id: number; seq: number; symbol?: string } | null>(null);
   useEffect(() => {
     if (!revealAsk) return;
-    const hit = diff.hunks.flatMap((h) => h.lines).find((l) => l.newNo === revealAsk.line && l.kind !== "del" && l.kind !== "hunkHeader");
+    const hit = revealRow(diff, revealAsk);
     if (!hit) {
       latest.current.onRevealed?.(revealAsk.seq, false);
       return;

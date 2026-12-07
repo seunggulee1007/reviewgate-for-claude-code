@@ -30,7 +30,7 @@ import { FileMetaRow } from "./FileMetaRow"; // MARK: wave4b w4b-files
 import { isPreviewImage, useIgnoreWhitespace } from "../../reviewLeftovers";
 import { ImagePreview } from "./ImagePreview";
 import { WhitespaceDiffBody, WhitespaceToggle } from "./WhitespaceDiff";
-import { useNav } from "../../nav/navStore"; // §62
+import { useNav, type RevealState } from "../../nav/navStore"; // §62
 
 /** A boolean view preference remembered in localStorage (default true). */
 function usePersistedBool(key: string): [boolean, () => void] {
@@ -302,7 +302,7 @@ function FullFileBody(props: {
   onCloseComposer: () => void;
   onAddNote: (target: NoteTarget, body: string) => void;
   onRemoveNote: (id: string) => void;
-  reveal: { line: number; symbol?: string; seq: number } | null;
+  reveal: RevealState | null;
 }) {
   const { content } = props;
   if (!content || (!content.data && !content.error)) return <Loading label={t("Loading file…")} />;

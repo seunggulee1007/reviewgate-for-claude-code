@@ -8,7 +8,7 @@
  * explanation with its source (Claude 보고 / the call's own sentence / dimmed "앞선 설명" / 원인 기록 없음), the subagent
  * whose text it is and the delegation sentence apart; a call whose rationale came from earlier in the turn is dimmed.
  */
-import { useMemo, useState } from "react";
+import { useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
 import type { AgentNode, ChangedFileState } from "@reviewgate/engine";
 import { agentTypeLabel, isAgentTool, type ToolUseItem } from "../../agents";
 import { t } from "../../i18n";
@@ -22,6 +22,10 @@ import { readFileWhy, type WhyView } from "../../fileWhy";
 import { DelegationText, WhyText } from "./WhyText";
 import { transcriptShape } from "../../transcriptShape"; // MARK: wave4d w4d-speed
 import { fileUseChip, usersOf } from "../../risk"; // §76
+import { linkLines } from "../../fileLinks"; // §81.3
+import { openReviewLink } from "../../nav/reviewLinks";
+import { useNav } from "../../nav/navStore";
+import { Menu } from "../Menu";
 
 const EMPTY_AGENTS: AgentNode[] = [];
 const OPEN_KEY = "rg.diff.causeOpen";
@@ -222,25 +226,30 @@ function CauseWhy({ why, onReveal }: { why: WhyView; onReveal: (toolUseId: strin
 
 // MARK: §76 code this change uses
 
+/** A chip of the row: the file it opens, the names it shows and — §81.3, when the engine sent them — each name's line there. */
+type UseChip = { path: string; names: readonly string[]; lines: number[] | null };
+
 /**
  * §76: under "why it changed", the review files whose changed code this file's added lines use ("쓰는 코드") and the ones
  * that use this file's ("쓰는 곳") — a click opens that file, so a call is read next to what it calls. Hidden when neither.
+ * §81.3: a "쓰는 코드" chip opens the file at its first name's declaration (`lines`), a "쓰는 곳" chip the using file at its
+ * first use (`usedAt`), with Back history; ▾ lists each name at its own line; Alt+click peeks instead of opening.
  */
 export function FileUsesRow({ file }: { file: ChangedFileState }) {
   const files = useStore((s) => s.state.changedFiles);
-  const selectFile = useStore((s) => s.selectFile);
-  const uses = Array.isArray(file.uses) ? file.uses.filter((u) => typeof u?.path === "string") : [];
-  const users = usersOf(file.path, files).map((f) => ({ path: f.path, names: f.uses?.find((u) => u.path === file.path)?.names ?? [] }));
+  const uses: UseChip[] = (Array.isArray(file.uses) ? file.uses.filter((u) => typeof u?.path === "string") : []).map((u) => ({ path: u.path, names: Array.isArray(u.names) ? u.names : [], lines: linkLines(u, "lines") }));
+  const users: UseChip[] = usersOf(file.path, files).map((f) => {
+    const use = f.uses?.find((u) => u.path === file.path);
+    return { path: f.path, names: Array.isArray(use?.names) ? use.names : [], lines: use ? linkLines(use, "usedAt") : null };
+  });
   if (uses.length === 0 && users.length === 0) return null;
-  const line = (label: string, help: string, items: readonly { path: string; names: readonly string[] }[], testId: string) => (
+  const line = (label: string, help: string, items: readonly UseChip[], testId: string) => (
     <div className="file-uses-line" data-testid={testId}>
       <span className="caption muted" title={help}>
         {label}
       </span>
       {items.map((u) => (
-        <button key={u.path} type="button" className="link caption" title={`${u.path}${u.names.length ? " — " + u.names.join(", ") : ""}`} onClick={() => selectFile(u.path)}>
-          {fileUseChip(u.path, Array.isArray(u.names) ? u.names : [])}
-        </button>
+        <FileUseLink key={u.path} chip={u} />
       ))}
     </div>
   );
@@ -249,6 +258,45 @@ export function FileUsesRow({ file }: { file: ChangedFileState }) {
       {uses.length > 0 &&
         line("↳ " + t("Uses changed code in"), t("This file's new lines call code another file of this review added or changed — read it first"), uses, "File uses code")}
       {users.length > 0 && line("↰ " + t("Used by"), t("Files of this review whose new lines call this file's changed code"), users, "File used by")}
+    </div>
+  );
+}
+
+/** §81.3: one chip — opens the file at its first name's line (Back comes back here); Alt+click peeks; ▾ each name's line. */
+function FileUseLink({ chip }: { chip: UseChip }) {
+  const first = chip.lines?.[0] ?? null;
+  const open = (e: ReactMouseEvent<HTMLButtonElement>) => {
+    if (e.altKey && first !== null) {
+      // a look is enough: the hover card under the chip, nothing opened
+      const r = e.currentTarget.getBoundingClientRect();
+      useNav.getState().peekAt({ path: chip.path, line: first, name: chip.names[0] ?? chip.path, x: r.left, y: r.bottom });
+      return;
+    }
+    openReviewLink(chip.path, first ?? "first");
+  };
+  const lines = chip.lines;
+  const what = `${chip.path}${chip.names.length ? " — " + chip.names.join(", ") : ""}`;
+  return (
+    <div className="file-use">
+      <button
+        type="button"
+        className="link caption"
+        title={`${what}\n${first !== null ? t("Opens at line {0} · Alt+click to peek", first) : t("Opens at its first change")}`}
+        onClick={open}
+        data-testid={`File use ${chip.path}`}
+      >
+        {fileUseChip(chip.path, chip.names)}
+      </button>
+      {lines && chip.names.length > 1 && (
+        <Menu
+          label=""
+          ariaLabel={t("{0}: each name at its line", chip.path)}
+          title={t("Each name at its line")}
+          className="file-use-names"
+          testId={`File use names ${chip.path}`}
+          items={chip.names.map((name, i) => ({ kind: "item" as const, label: name, title: t("Opens at line {0}", lines[i]!), onClick: () => openReviewLink(chip.path, lines[i]!) }))}
+        />
+      )}
     </div>
   );
 }

@@ -31,8 +31,8 @@ export function MonacoDiffView(props: {
   onCloseComposer: () => void;
   onAddNote: (target: NoteTarget, body: string) => void;
   onRemoveNote: (id: string) => void;
-  /** §62: a Go to Definition landing on this file — the new side's line brought into view and marked. */
-  reveal?: { line: number; symbol?: string; seq: number } | null;
+  /** §62: a Go to Definition landing on this file — the new side's line brought into view and marked (§81.3 `first`: the first change). */
+  reveal?: { line: number; symbol?: string; seq: number; mode?: "near" | "first" } | null;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const revealing = useRef(false);
@@ -133,6 +133,14 @@ export function MonacoDiffView(props: {
   useEffect(() => {
     const r = props.reveal;
     if (!editor || !r) return;
+    if (r.mode === "first") {
+      // §81.3: the file's first change — where a diff opens anyway (not computed yet: the scroll on the first diff update)
+      revealing.current = false;
+      const first = editor.getLineChanges()?.[0];
+      if (first) editor.getModifiedEditor().revealLineInCenter(Math.max(1, first.modifiedStartLineNumber || first.modifiedEndLineNumber || 1));
+      useNav.getState().revealDone(r.seq, true);
+      return;
+    }
     revealing.current = true;
     const mod = editor.getModifiedEditor();
     const model = mod.getModel();

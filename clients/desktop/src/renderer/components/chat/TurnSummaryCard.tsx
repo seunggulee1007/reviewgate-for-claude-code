@@ -35,6 +35,10 @@ import { PlanBasisLine, PlanBasisMenu, usePlanBasis } from "./PlanBasisMenu"; //
 import type { PlanBasisMenuModel } from "../../planBasis"; // MARK: wave5 w5-fixes
 import { planStepWhy } from "../../whyQuestions"; // MARK: wave5 w5-fixes (§43.5)
 import "./why.css"; // MARK: wave5 w5-fixes
+import { openReviewLink } from "../../nav/reviewLinks"; // §81.3: at the first change, Back comes back
+
+/** §81.3: a file of the card opens at its first change, with Back history (Alt+← returns to what was being read). */
+const openAtFirstChange = (path: string) => openReviewLink(path, "first");
 
 /** The id of the newest summary row — the only one that starts expanded. */
 const latestSummaryId = (items: ChatItem[]): number | null => {
@@ -121,7 +125,6 @@ function SummaryFileRow({ file: f, unplanned, unplannedLabel, why, shared }: { f
   const live = useStore((s) => s.state.changedFiles.some((c) => c.path === f.path));
   const viewing = useViewing() !== null; // MARK: wave4b w4b-side — §40.3
   const selected = useStore((s) => s.selectedPath === f.path && s.historyView === null);
-  const revealFile = useStore((s) => s.revealFile);
   const revealToolUse = useStore((s) => s.revealToolUse);
   const kinds = riskKinds({ path: f.path, status: f.status, tools: f.tools, added: f.adds, deleted: f.dels, origin: f.origin, risks: f.risks /* MARK: wave4b w4b-files — §40.2 */ });
   // MARK: wave2 desktop-diff — the file's own why / delegation, or the number of the card's shared sentence
@@ -133,7 +136,7 @@ function SummaryFileRow({ file: f, unplanned, unplannedLabel, why, shared }: { f
         type="button"
         className="ts-file-main plain"
         disabled={!live}
-        onClick={() => revealFile(f.path)}
+        onClick={() => openAtFirstChange(f.path)}
         title={live ? t("Open the diff of {0}", f.path) : t("{0} — not in the current review", f.path)}
         data-testid={`Summary file ${f.path}`}
       >
@@ -192,7 +195,6 @@ const sharedTitle = (s: SharedWhy | undefined): string => (!s || s.view.text ===
 /** Sentences two or more of the card's files share — once, numbered, with the files that carry them. */
 function SharedWhyList({ shared }: { shared: SharedWhy[] }) {
   const revealToolUse = useStore((s) => s.revealToolUse);
-  const revealFile = useStore((s) => s.revealFile);
   const changed = useStore((s) => s.state.changedFiles);
   const live = (p: string) => changed.some((c) => c.path === p);
   return (
@@ -213,7 +215,7 @@ function SharedWhyList({ shared }: { shared: SharedWhy[] }) {
               )}
               <span className="chips">
                 {s.paths.slice(0, SHARED_CHIPS).map((p) => (
-                  <button key={p} type="button" className="ts-chip" disabled={!live(p)} onClick={() => revealFile(p)} title={p}>
+                  <button key={p} type="button" className="ts-chip" disabled={!live(p)} onClick={() => openAtFirstChange(p)} title={p}>
                     {baseName(p)}
                   </button>
                 ))}
@@ -271,11 +273,10 @@ function Commands({ summary }: { summary: TurnSummaryEvent }) {
 }
 
 function PlanVsActual({ plan, basis, askable }: { plan: NonNullable<TurnSummaryEvent["plan"]>; basis: PlanBasisMenuModel | null; askable: boolean /* MARK: wave5 w5-fixes */ }) {
-  const revealFile = useStore((s) => s.revealFile);
   const changed = useStore((s) => s.state.changedFiles);
   const live = (p: string) => changed.some((c) => c.path === p);
   const chip = (p: string, tone = "") => (
-    <button key={p} type="button" className={`ts-chip ${tone}`} disabled={!live(p)} onClick={() => revealFile(p)} title={p}>
+    <button key={p} type="button" className={`ts-chip ${tone}`} disabled={!live(p)} onClick={() => openAtFirstChange(p)} title={p}>
       {baseName(p)}
     </button>
   );
