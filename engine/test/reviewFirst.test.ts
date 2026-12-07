@@ -395,7 +395,7 @@ describe("terminal chat through the hook server (§57.4)", () => {
     const claude = makeFakeClaude(temp("rg-rf-bin"));
     const h = makeHarness({ platform, env: { CLAUDE_CONFIG_DIR: config }, dataDir: temp("rg-rf-data") });
     harnesses.push(h);
-    await h.engine.handle({ type: "hello", protocolVersion: 2, client: "mac", settings: { budget: { maxFiles: 0, maxLines: 0 }, ignorePatterns: [], autoAllowTools: [], loadUserSettings: false, systemPromptAppend: "", claudePath: claude, ghHost: "github.com", ...settings } });
+    await h.engine.handle({ type: "hello", protocolVersion: 2, client: "mac", settings: { budget: { maxFiles: 0, maxLines: 0 }, ignorePatterns: [], autoAllowTools: [], loadUserSettings: false, systemPromptAppend: "", claudePath: claude, ghHost: "github.com", guideAuto: false, ...settings } });
     await h.settle();
     await h.open(dir);
     await h.engine.handle({ type: "session_new", kind: "terminal" });

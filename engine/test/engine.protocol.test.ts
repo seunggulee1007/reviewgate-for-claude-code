@@ -182,6 +182,7 @@ describe("protocol v2 wire goldens", () => {
       lastTurnChanges: null,
       lastRequest: null,
       prereviews: [], // §36.13: always sent by this engine (an older one sends none: clients disable the pre-review)
+      guide: { run: null, queued: [], missing: [], overview: [], order: [], files: [] }, // §79: always sent by this engine
       reviewFirst: null, // §64: null while the rule holds nothing back
       untoldDecisions: null, // §58.1: nothing to tell Claude yet
     });

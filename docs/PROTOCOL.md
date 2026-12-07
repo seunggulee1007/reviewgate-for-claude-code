@@ -13266,8 +13266,9 @@ The heads ride in the state; the blocks do not (a round of 100 files would put a
   events). Every guide goes with the round, by §36.13's rule (a fresh `send` on a new A, nothing left to review,
   `finish_review`, `close_project` of a resolved review): `gate.guide` is empty again.
 - **Automatic** (`guideAuto`, default on): after every collection that leaves eligible files without a fresh guide — classic
-  and terminal chats alike; a turn that changed nothing collects nothing new — the engine starts a run (`trigger: "auto"`)
-  for them. Not after a `refresh` or a restore (cost): `missing` lists them and the clients offer "해설 쓰기".
+  and terminal chats alike; a turn that changed nothing collects nothing new (B, the held one included, did not move: no
+  run starts, none is superseded) — the engine starts a run (`trigger: "auto"`) for them. Not after a `refresh` or a restore
+  (cost): `missing` lists them and the clients offer "해설 쓰기".
 - **By hand** (`trigger: "user"`): `guide_start {}` — the eligible files without a fresh guide; `{rewrite: true}` — every
   eligible file; `{paths}` — those files, written again even when fresh.
 - **One run at a time.** A collection that moved B while a run runs stops it (`failed`, `error: "superseded"`); the files it
@@ -13282,13 +13283,17 @@ The heads ride in the state; the blocks do not (a round of 100 files would put a
 - `guide_start` replies `guide` with the run `running` once the fork started (as `prereview_start`); an automatic run sends
   the same event unsolicited. Then one `guide {run, file}` per file as soon as its line is read and checked (79.5), and
   `guide {run}` at the end: `done`, `failed` with `error`, or `cancelled` (`guide_cancel` only). Every change is also in
-  `state.gate.guide` (the state is touched; the review file is saved, throttled).
+  `state.gate.guide` (the state is touched; the review file is saved at a run's start and end, a file / overview / order
+  line at most once a second).
 - **The fork** (engine `review/guide.ts`, started with `SideThreads.startDetached` as §36.13): a read-only fork of the main
   chat — classic or terminal, fork source as §21 — with no web, no MCP server (`strictMcpConfig`, it reads an untrusted
   patch), no session file, the side read-only tools only, `maxTurns` 12, the main chat's model (its prompt cache), effort
   `low` (a new `SideQueryOptions.effort`, passed to the SDK query as the main session does, `session/claude.ts`), its own
   system text. It counts in the three running side queries. An automatic start refused `side_limit` starts once the next side
-  query ends (once); any other refusal of an automatic start is logged and recorded as a `failed` run.
+  query ends (once); any other refusal of an automatic start is logged and recorded as a `failed` run. A continuation (the
+  next run of the queue) is started the same way. The wait is dropped when a collection that moves B, a `guide_start`, a
+  chat switch or the project's close comes first; a recorded refusal's `paths` are the files it would have written (so the
+  clients offer "다시" on them).
 - `error` (English; clients show their own words): `interrupted` (the engine stopped it: closing the project or the app, a
   chat switch — the fork belongs to the chat), `interrupted (ReviewGate was closed)` (a restored review had it running),
   `superseded`, `no_guide` (the answer held no valid line), `side_limit`, or the CLI's first error line (≤ 300 chars).
@@ -13299,7 +13304,8 @@ The heads ride in the state; the blocks do not (a round of 100 files would put a
   not a non-empty array of strings, `rewrite` not a boolean), `side_limit`, `cli_not_found` / `cli_not_executable`.
 - **Persisted** with the review (the review file's optional `guide`: the fresh files with their blocks, `overview`, `order`
   and the last run; `queued` is not kept). A restored run that was `running` is `failed` with `interrupted (ReviewGate was
-  closed)`; a restored file whose blob no longer matches is dropped.
+  closed)` — so is one the app's quit stopped (nothing is saved while the engine stops); a restored file whose blob no
+  longer matches is dropped.
 
 ### 79.3 The prompt
 

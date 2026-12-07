@@ -59,7 +59,8 @@ async function rig(o: { client?: "mac" | "windows" | "test"; version?: string; m
   const claude = makeFakeClaude(temp("rg-term-bin"), o.version);
   const h = makeHarness({ platform, env: { CLAUDE_CONFIG_DIR: config }, managedPolicy: () => o.managed ?? NO_MANAGED_POLICY, dataDir: temp("rg-term-data"), ...(o.promptWaitMs ? { terminalPromptWaitMs: o.promptWaitMs } : {}), ...(o.maxBackground ? { maxBackgroundTerminals: o.maxBackground } : {}) });
   harnesses.push(h);
-  await h.engine.handle({ type: "hello", protocolVersion: 2, client: o.client ?? "mac", ...(o.capabilities ? { capabilities: o.capabilities } : {}), settings: { budget: { maxFiles: 0, maxLines: 0 }, ignorePatterns: [], autoAllowTools: [], loadUserSettings: false, systemPromptAppend: "", claudePath: claude, ghHost: "github.com", ...(o.newChatKind ? { newChatKind: o.newChatKind } : {}) } });
+  // §79: no automatic guide fork after a collection (review.guide.test.ts covers the terminal one).
+  await h.engine.handle({ type: "hello", protocolVersion: 2, client: o.client ?? "mac", ...(o.capabilities ? { capabilities: o.capabilities } : {}), settings: { budget: { maxFiles: 0, maxLines: 0 }, ignorePatterns: [], autoAllowTools: [], loadUserSettings: false, systemPromptAppend: "", claudePath: claude, ghHost: "github.com", guideAuto: false, ...(o.newChatKind ? { newChatKind: o.newChatKind } : {}) } });
   await h.settle();
   const opened = await h.open(dir);
   expect(opened.session.open).toBe(true);
@@ -293,7 +294,7 @@ describe("terminal chats (§57)", () => {
     expect(st.sessions.list.find((m) => m.id === st.sessions.currentId)?.kind).toBe("terminal");
 
     // A later hello without capabilities takes it back.
-    await first.h.engine.handle({ type: "hello", protocolVersion: 2, client: "windows", settings: { budget: { maxFiles: 0, maxLines: 0 }, ignorePatterns: [], autoAllowTools: [], loadUserSettings: false, systemPromptAppend: "", claudePath: first.claude, ghHost: "github.com" } });
+    await first.h.engine.handle({ type: "hello", protocolVersion: 2, client: "windows", settings: { budget: { maxFiles: 0, maxLines: 0 }, ignorePatterns: [], autoAllowTools: [], loadUserSettings: false, systemPromptAppend: "", claudePath: first.claude, ghHost: "github.com", guideAuto: false } });
     expect(await refusal(first.h, { type: "session_new", kind: "terminal" })).toMatchObject({ ok: false, code: "terminal_unsupported" });
 
     // On a mac client the capability changes nothing (false does not take terminal chats away).

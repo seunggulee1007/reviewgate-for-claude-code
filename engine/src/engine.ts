@@ -237,6 +237,7 @@ import { autoTurnPrompt, readTail } from "./session/background.js";
 import { cutPatch, findPRTemplate, parsePRAiDraft, PR_AI_DIFF_LINES, PR_AI_DRAFT_SYSTEM, prAiDraftPrompt } from "./review/prAiDraft.js";
 import { isAbsolute } from "node:path";
 import { PreReviewRunner } from "./review/prereview.js";
+import { GuideRunner, guideSettings } from "./review/guide.js"; // MARK: guide (§79)
 import { copyFiles, copyLog, copyPatternsFor, fetchRef, filesToCopy, firstLogLine, matchingFiles, PREVIEW_MAX_ENTRIES, refExists, remoteNames, runSetupCommand, siblingPath, splitRemoteRef, type SetupRun } from "./git/workbenchSetup.js";
 import { remoteBranches, type BranchSwitchBlocker } from "./git/branches.js";
 import { runGit } from "./git/exec.js";
@@ -496,7 +497,15 @@ export const DEFAULT_SETTINGS: Settings = {
   commitTrailer: "",
   autoAllowReadOnlyBash: true,
   bashAllowPatterns: [],
+  // MARK: guide — §79: a guide after each collection, no known language, a known one gets risks, English.
+  guideAuto: true,
+  guideKnownLanguages: [],
+  guideKnownDetail: "risks",
+  uiLanguage: "en",
 };
+
+/** §79.2: a guide's file / overview / order lines reach the review file at most this often (a run's start and end at once). */
+const GUIDE_PERSIST_MS = 1000;
 
 const ZERO_USAGE: BudgetUsage = { files: 0, lines: 0, denied: false };
 
@@ -943,6 +952,23 @@ export class ReviewEngine {
     log: (level, msg) => this.log(level, msg),
     now: () => this.now(),
   });
+  // MARK: guide
+  /** §79: the guide — a read-only fork of the chat writes a reading guide of the round's files (`gate.guide`). */
+  private readonly guide = new GuideRunner({
+    gate: this.gate,
+    settings: () => guideSettings(this.settings),
+    startFork: (run) => this.side.startDetached(run),
+    model: () => this.guideModel(),
+    onSideEnd: (cb) => this.side.onNextEnd(cb),
+    chatId: () => this.side.currentMainSessionId,
+    root: () => this.gate.checkpoint?.root ?? null,
+    emit: (ev) => this.emit(ev),
+    changed: (final) => this.guideChanged(final),
+    log: (level, msg) => this.log(level, msg),
+    now: () => this.now(),
+  });
+  /** §79.2: the throttled save of a running guide's lines (`GUIDE_PERSIST_MS`). */
+  private guidePersistTimer: NodeJS.Timeout | null = null;
 
   // MARK: wave5 w5-graph — §43.3
   /** The board's code graph: graphify's report, its freshness, `graphify update .` (built in the constructor: it needs the platform). */
@@ -1141,6 +1167,8 @@ export class ReviewEngine {
       this.cancelCollectRetry(); // M30 (§3)
       this.cancelExtensionsRetry(); // MARK: wave3 engine-session (§36.7)
       this.subBrain.close(); // MARK: wave5 w5-brain — §43.2: no re-read outlives the engine
+      this.guide.stop(); // MARK: guide — §79: nor a guide start waiting for a side slot, nor a throttled save
+      this.cancelGuidePersist();
       await this.side.stopAll().catch(() => undefined);
       for (const stop of this.setupStops) stop(); // MARK: wave3 engine-flow — §36.12: no setup outlives the engine
       this.cloneRun?.cancel(); // §74: nor a clone (its folder is removed)
@@ -1430,6 +1458,9 @@ export class ReviewEngine {
         const ev: FileDiffEvent = { type: "file_diff", scope: "turn", path: cmd.path, diff, truncated, endTree, ...(this.echoSince(cmd.path, since) ? { since } : {}), baseTree, ...(stale ? { stale: true as const } : {}) };
         // MARK: wave4b w4b-files — §40.2: a binary's sizes (and its modes / similarity, which no patch named).
         ev.diff = await withFileMeta(this.gate.checkpoint, this.gate.changedFiles.find((f) => f.path === cmd.path), diff, { baseTree, endTree, review: since === "review" });
+        // MARK: guide — §79: the file's guide while it is fresh (any `since`, `-w` too: its blocks anchor to B's lines).
+        const guide = this.gate.freshGuide(cmd.path);
+        if (guide) ev.guide = guide;
         // MARK: wave4c w4c-review — §41.3: the same range with whitespace ignored (read-only: its hunks are not A's hunks).
         if (cmd.ignoreWhitespace === true) return this.ignoringWhitespace(ev);
         return ev;
@@ -1742,6 +1773,12 @@ export class ReviewEngine {
         return;
       case "prereview_dismiss":
         this.prereviews.dismiss(cmd.prereviewId, cmd.findingId);
+        return;
+      // MARK: guide — §79
+      case "guide_start":
+        return this.guide.start(cmd.paths, cmd.rewrite);
+      case "guide_cancel":
+        await this.guide.cancel(cmd.guideId);
         return;
       // ---- §22 MCP
       case "mcp_status":
@@ -3678,6 +3715,7 @@ export class ReviewEngine {
   /** Mirrors the gate to `<gitdir>/reviewgate-review.json` + `refs/reviewgate/*` after every mutation (serialized, best effort). */
   private persistReview(): void {
     this.prereviews.sync(); // MARK: wave3 engine-flow — §36.13: a fork whose round ended stops; a turn's own report joins its review
+    this.guide.sync(); // MARK: guide — §79: so does a guide's
     const dir = this.projectGitDir;
     const cp = this.gate.checkpoint;
     if (!dir || !cp) return;
@@ -4110,6 +4148,8 @@ export class ReviewEngine {
 
   private resetProjectState(): void {
     this.gate.reset();
+    this.guide.stop(); // MARK: guide — §79: no start waits for a side slot of the closed project
+    this.cancelGuidePersist();
     this.shellPending = []; // §67.2
     this.autoAcceptRules = {}; // MARK: wave4c w4c-trust (§41.2)
     this.gate.checkpoint = null;
@@ -5049,6 +5089,7 @@ export class ReviewEngine {
     // MARK: wave5 w5-model — §43.4: this turn's model (held before the gate opens for the next one); a failure steers the next message.
     const autoModel = this.turnAutoModel;
     if (/^error/i.test(stopReason)) this.autoRetry = "failed";
+    const guideBefore = this.gate.reviewEndTree; // MARK: guide — §79.1: the B a guide may describe (the held one)
     const run = this.gate.finishTurn(toolFiles, stopReason, usage, windows);
     this.touch();
     try {
@@ -5075,6 +5116,8 @@ export class ReviewEngine {
           this.record({ kind: "turn_summary", ...summaryRow({ type: "turn_summary", ...withReviewTotals(summary, { files: r.files, totals: review, merged: r.merged }) }) });
         }
         if (r.rejects) this.reportScheduledRejects(r.rejects); // M32 (§34.2)
+        // MARK: guide — §79.1: a run on the old B stops; the files without a fresh guide get one (classic and terminal chats).
+        void this.guide.afterCollection(guideBefore).catch((e: unknown) => this.log("warn", `guide: ${errorMessage(e)}`));
         this.refreshPlanCandidates(); // MARK: wave4d w4d-plan (§42.1)
         // After turn_end (nothing may come between the collection and it: `interrupt` replies once it is out).
         const turn = this.turn;
@@ -6753,6 +6796,40 @@ export class ReviewEngine {
 
   private effectiveModel(): string | null {
     return this.modelChoice.model !== undefined ? this.modelChoice.model : this.settings.model?.trim() || null;
+  }
+
+  // MARK: guide — §79.2
+
+  /** The guide fork's model: the main chat's — the live / chosen one, else the one the CLI reported (its prompt cache). */
+  private guideModel(): string | null {
+    const session = this.session;
+    const chosen = session && this.liveModels.has(session) ? this.liveModels.get(session)! : this.effectiveModel();
+    return chosen || this.sessionState.model || null;
+  }
+
+  /**
+   * `gate.guide` changed: the state at once; the review file now for a run's start / end (`final`), else at most every
+   * `GUIDE_PERSIST_MS`. Nothing is saved while the engine stops (a run it stopped is restored as closed).
+   */
+  private guideChanged(final: boolean): void {
+    this.touch();
+    if (this.disposing) return;
+    if (final) {
+      this.cancelGuidePersist();
+      this.persistReview();
+      return;
+    }
+    if (this.guidePersistTimer) return;
+    this.guidePersistTimer = setTimeout(() => {
+      this.guidePersistTimer = null;
+      if (!this.disposing) this.persistReview();
+    }, GUIDE_PERSIST_MS);
+    this.guidePersistTimer.unref?.();
+  }
+
+  private cancelGuidePersist(): void {
+    if (this.guidePersistTimer) clearTimeout(this.guidePersistTimer);
+    this.guidePersistTimer = null;
   }
 
   private effectiveEffort(): EffortLevel | null {
@@ -10666,6 +10743,7 @@ export class ReviewEngine {
       storage: { saveFailed: this.saveHealth.view, disk: this.disk ? { ...this.disk } : null }, // MARK: wave4b w4b-bigturn (§39.1)
       autoAcceptRules: this.autoAcceptRules, // MARK: wave4c w4c-trust (§41.2)
       ...(this.project && this.symbolIndex ? { nav: { index: this.symbolIndex.state, ...(this.lsp?.state ? { lsp: this.lsp.state } : {}) } } : {}), // MARK: ide-nav (§65); lsp (§73.2)
+      guideMissing: this.guide.missing(), // MARK: guide (§79.1)
     };
   }
 
@@ -10947,9 +11025,11 @@ function laneOf(cmd: EngineCommand): Lane {
     case "commit_split_draft": // §53
     case "prereview_start":
     case "task_read": // §75.2: a read-only query, counted with the side ones
+    case "guide_start": // MARK: guide — §79: a read-only fork too
       return "side";
     case "prereview_cancel": // MARK: wave3 engine-flow — never stuck behind a start
     case "prereview_dismiss":
+    case "guide_cancel": // §79
       return "sidectl";
     case "side_promote":
       return typeof cmd.text === "string" && cmd.text.trim() ? "main" : "side";
@@ -11140,6 +11220,8 @@ function scopeOf(type: EngineCommand["type"]): ErrorScope {
     case "prereview_start":
     case "prereview_cancel":
     case "prereview_dismiss":
+    case "guide_start": // §79
+    case "guide_cancel":
     case "mcp_status":
     case "mcp_reconnect":
     case "mcp_toggle":
