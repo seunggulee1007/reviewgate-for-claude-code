@@ -50,7 +50,10 @@ struct TerminalReviewFiles: View {
             .accessibilityLabel(Text(verbatim: summary(count: files.count, pending: pending)))
             .accessibilityHint(folded ? Text("Shows the files of this review") : Text("Hides the file list"))
             .accessibilityIdentifier("Review drawer files fold")
+            .layoutPriority(1)   // the count stays whole; the order menu below shrinks to its icon first
             Spacer(minLength: 4)
+            // MARK: guide — §79.7: the drawer lists in the sidebar's order; it is named and switched here too.
+            if !files.isEmpty { FileListOrderMenu(place: "drawer") }
             if pending > 0 || store.changesRequestedFiles.count > 0 {
                 stepButtons(pending: pending)
             } else {
@@ -149,6 +152,7 @@ struct TerminalReviewFiles: View {
                     .font(.callout)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                if let mechanical = file.mechanical { MechanicalFileTag(kind: mechanical, compact: true) }   // MARK: guide — §81.2
                 Spacer(minLength: 4)
                 Text(verbatim: "+\(file.added) −\(file.deleted)")
                     .font(.caption2.monospacedDigit())
@@ -164,7 +168,8 @@ struct TerminalReviewFiles: View {
         .buttonStyle(.plain)
         .opacity(file.state == .pending || current ? 1 : 0.75)
         .help(Text(verbatim: "\(file.path) — \(state)"))
-        .accessibilityLabel(Text(verbatim: "\(file.path), \(ReviewSpeech.status(file.badgeStatus)), \(state)"))
+        .accessibilityLabel(Text(verbatim: "\(file.path), \(ReviewSpeech.status(file.badgeStatus)), \(state)"
+            + (file.mechanical.map { ", " + MechanicalFileTag.title($0) } ?? "")))
         .accessibilityAddTraits(current ? .isSelected : [])
         .accessibilityIdentifier("Review drawer file \(file.path)")
     }

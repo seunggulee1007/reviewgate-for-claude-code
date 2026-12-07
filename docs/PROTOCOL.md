@@ -13456,7 +13456,9 @@ same table for Windows); only the engine reads the extensions.
   sidebar's order. Mac: Core `FileListOrdering.ordered` (the base order, then the mechanical-only files) under
   `ChangedFileSection.build(_:order:suggested:)`; `AppState.fileListOrder` is the order on screen (`fileListOrderPick`, in
   memory, cleared by a new round), `setFileListOrder` picks one (위험 우선 / git 순서 / 쓰이는 코드 먼저 are also saved in
-  `changedFilesRiskOrder` / `changedFilesUsesOrder` as before); tests `FileListOrderTests`.
+  `changedFilesRiskOrder` / `changedFilesUsesOrder` as before); tests `FileListOrderTests`. The menu (`FileListOrderMenu`)
+  ends the sidebar's progress row and sits in the drawer's header before ‹ / ›; its name gives way to its icon where the
+  row has no room; "⋯ › 정렬" offers the same orders.
 - **Quick actions** (a block row's menu, the file header's "⋯"): "이 언어는 잘 알아요" — adds the file's `language` to
   `guideKnownLanguages` (`set_settings`; hidden when the file has no `language` or it is known already); "해설 다시 쓰기" —
   `guide_start {paths: [path]}` (off while a run runs: "해설을 쓰는 중이에요"); "해설 숨기기" — turns "diff에 해설 보이기"
@@ -13686,7 +13688,8 @@ the one changed. The engine now names the declaration a hunk changes.
   only · Expand", "Whitespace only · Expand"); a click unfolds it for the file's view. The list row of a mechanical-only file
   gets a small tag "import만" / "공백만" / "생성됨" (en "Imports only", "Whitespace only", "Generated") where the generated
   badge shows today.
-  - Mac: Core `DiffDisplayPlan` puts a `mechanicalHunk` row under the hunk's header (`DiffFoldState.openMechanical`: the ones
+  - Mac: the tag is `MechanicalFileTag` — a chip in the sidebar row, its words (dimmed) after the name in the drawer's row.
+    Core `DiffDisplayPlan` puts a `mechanicalHunk` row under the hunk's header (`DiffFoldState.openMechanical`: the ones
     opened, reset with the diff; a large diff's hunks fold their own way, a generated file folds whole); Find in Diff and a
     note's line open the fold they land in. A folded mechanical hunk is no stop for Next / Previous Change (⌥⌘] / ⌥⌘[, the
     drawer's ↓ / ↑) — a reader skips it; open, its lines are changes. Tests `DiffDisplayTests` (mechanical hunks),

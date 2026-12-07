@@ -2161,6 +2161,22 @@
         }
       }
     },
+    "A generated file or lockfile — it is listed last": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A generated file or lockfile — it is listed last"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "생성 파일이나 lockfile이에요 — 목록 맨 뒤에 둬요"
+          }
+        }
+      }
+    },
     "A git command": {
       "localizations": {
         "en": {
@@ -7329,6 +7345,22 @@
         }
       }
     },
+    "Generated": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generated"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "생성됨"
+          }
+        }
+      }
+    },
     "GitHub issues are read with gh; any other tracker by Claude through an MCP server — ReviewGate keeps no token": {
       "localizations": {
         "en": {
@@ -7389,6 +7421,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "파일 목록을 숨겨요"
+          }
+        }
+      }
+    },
+    "Imports only": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imports only"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "import만"
           }
         }
       }
@@ -7777,6 +7825,38 @@
         }
       }
     },
+    "Only import lines changed in this file — it is listed last": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only import lines changed in this file — it is listed last"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 파일은 import 줄만 바뀌었어요 — 목록 맨 뒤에 둬요"
+          }
+        }
+      }
+    },
+    "Only whitespace changed in this file — it is listed last": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only whitespace changed in this file — it is listed last"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 파일은 공백만 바뀌었어요 — 목록 맨 뒤에 둬요"
+          }
+        }
+      }
+    },
     "Only whitespace changes in this part (%lld lines) — it starts folded": {
       "localizations": {
         "en": {
@@ -7837,6 +7917,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 업무의 워크벤치를 열어요"
+          }
+        }
+      }
+    },
+    "Order of the files": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Order of the files"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일 순서"
+          }
+        }
+      }
+    },
+    "Order: %@ — click to change": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Order: %@ — click to change"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "순서: %@ — 클릭해서 바꿔요"
           }
         }
       }
@@ -8257,6 +8369,38 @@
         }
       }
     },
+    "Suggested by AI — click to change": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggested by AI — click to change"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI가 제안한 순서예요 — 클릭해서 바꿔요"
+          }
+        }
+      }
+    },
+    "Suggested order": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggested order"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "추천 순서"
+          }
+        }
+      }
+    },
     "Summarize": {
       "localizations": {
         "en": {
@@ -8653,6 +8797,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "규칙에 맞지 않을 때"
+          }
+        }
+      }
+    },
+    "Whitespace only": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whitespace only"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "공백만"
           }
         }
       }

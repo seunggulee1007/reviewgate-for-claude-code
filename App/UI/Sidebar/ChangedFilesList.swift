@@ -24,13 +24,9 @@ struct ChangedFilesList: View {
     /// §58.1: the folded "Accepted · not committed" group is open.
     @State private var acceptedExpanded = false
 
-    /// §76: the list's three orders over the two stored keys (risk first · git order · used code first).
-    private var orderChoice: Binding<Int> {
-        Binding(get: { usesOrder ? 2 : riskOrder ? 0 : 1 },
-                set: { choice in
-                    usesOrder = choice == 2
-                    if choice != 2 { riskOrder = choice == 0 }
-                })
+    /// §76 / §79.7: the list's order — 추천 순서 while the round's guide has one, else the saved one (Core `fileListOrder`).
+    private var orderChoice: Binding<FileListOrder> {
+        Binding(get: { store.fileListOrder }, set: { store.setFileListOrder($0) })
     }
 
     var body: some View {
@@ -99,9 +95,10 @@ struct ChangedFilesList: View {
                 // wave4b w4b-bigturn: a bulk list by folder (§39.1) — folded from the files the author filter keeps, so a
                 // folder's "<folder>/ N" counts what it opens to and a folder with none of them is not listed.
                 // MARK: wave4b w4b-files — §40.2: + the "묶기" sections inside each group (`groupByTick`: a new choice redraws).
-                let _ = (groupByTick, usesOrder)
+                let _ = (groupByTick, usesOrder, riskOrder)
                 // MARK: accept-continue-ui (§58.1): accepted files (not committed yet) fold into one group at the bottom.
-                let split = AcceptedGroup.split(store.groupedListSections(riskOrder: riskOrder, keep: shownAuthor == nil ? nil : keep))
+                // MARK: guide — §79.7 / §81.2: in the order on screen (추천 순서 while the guide has one), mechanical files last.
+                let split = AcceptedGroup.split(store.groupedListSections(order: store.fileListOrder, keep: shownAuthor == nil ? nil : keep))
                 let sections = split.open
                 let accepted = split.accepted.filter(keep)
                 AuthorFilterBar(offered: offered, selection: $model.changesAuthorFilter)
@@ -281,9 +278,12 @@ struct ChangedFilesList: View {
             Divider()
             Menu("Order", systemImage: "arrow.up.arrow.down") {
                 Picker("Order", selection: orderChoice) {
-                    Text("Risk first").tag(0)
-                    Text("Git order").tag(1)
-                    Text("Used code first").tag(2)
+                    if store.offersSuggestedOrder {   // MARK: guide — §79.7
+                        Text(verbatim: FileListOrderText.title(.suggested)).tag(FileListOrder.suggested)
+                    }
+                    Text("Risk first").tag(FileListOrder.risk)
+                    Text("Git order").tag(FileListOrder.git)
+                    Text("Used code first").tag(FileListOrder.uses)
                 }
                 .pickerStyle(.inline)
                 .labelsHidden()
@@ -315,41 +315,52 @@ struct ChangedFilesList: View {
         .accessibilityIdentifier("Changes header more")
     }
 
-    /// "3/7 viewed · 2 pending": how much of the review the user has actually looked at (diffs shown this review).
+    /// "3/7 viewed · 2 pending": how much of the review the user has actually looked at (diffs shown this review) — and, at
+    /// its end, the list's order (§79.7: named while the row has room, its icon otherwise; one click switches it).
     @ViewBuilder
     private func reviewProgress(pending: Int) -> some View {
         // accept-continue-ui (§58.1): accepted files are in their folded group — out of "3/7 viewed".
         let total = store.openChangedFiles.count
-        if total > 0 {
-            let viewed = store.viewedOpenCount
+        if total > 0 || !store.changedFiles.isEmpty {
             HStack(spacing: 8) {
-                ProgressView(value: Double(viewed), total: Double(total))
-                    .progressViewStyle(.linear)
-                    .tint(viewed == total ? .green : .accentColor)
-                    .controlSize(.small)
-                // Sweep 3.7 / sweep2 a.4: "1개 중 1개 확인 · 3개 중 2개 결정" — the words both platforms use; decided counts the
-                // whole round (a rejected or committed file left the list but was decided).
-                let round = (store.gate.reviewSummary ?? ReviewSummary(files: 0, added: 0, deleted: 0))
-                    .roundProgress(listed: store.changedFiles.count, pending: pending)
-                Text("\(viewed)/\(total) viewed · \(round.decided) of \(round.files) decided")
-                    .font(.caption.weight(.medium).monospacedDigit())
-                    .foregroundStyle(viewed == total ? Color.green : Color.secondary)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .help("Files whose diff you have opened in this review · Next pending file ⌘] · previous ⌘[")
-                // wave2 mac-flow (§34.5): viewed is per content — files that changed after you looked are counted apart.
-                // wave3 check-clients: pending ones only, as the rows and Electron (a decided file has nothing left to look at).
-                let changed = store.changedSinceViewedPendingFiles.count
-                if changed > 0 {
-                    Text("\(changed) changed since viewed")
-                        .font(.caption.weight(.medium).monospacedDigit())
-                        .foregroundStyle(.blue)
-                        .fixedSize()
-                        .accessibilityIdentifier("Changed since viewed count")
+                if total > 0 {
+                    let viewed = store.viewedOpenCount
+                    HStack(spacing: 8) {
+                        ProgressView(value: Double(viewed), total: Double(total))
+                            .progressViewStyle(.linear)
+                            .tint(viewed == total ? .green : .accentColor)
+                            .controlSize(.small)
+                            .frame(minWidth: 24)
+                        // Sweep 3.7 / sweep2 a.4: "1개 중 1개 확인 · 3개 중 2개 결정" — the words both platforms use; decided
+                        // counts the whole round (a rejected or committed file left the list but was decided).
+                        let round = (store.gate.reviewSummary ?? ReviewSummary(files: 0, added: 0, deleted: 0))
+                            .roundProgress(listed: store.changedFiles.count, pending: pending)
+                        Text("\(viewed)/\(total) viewed · \(round.decided) of \(round.files) decided")
+                            .font(.caption.weight(.medium).monospacedDigit())
+                            .foregroundStyle(viewed == total ? Color.green : Color.secondary)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .help("Files whose diff you have opened in this review · Next pending file ⌘] · previous ⌘[")
+                        // wave2 mac-flow (§34.5): viewed is per content — files that changed after you looked are counted
+                        // apart. wave3 check-clients: pending ones only, as the rows and Electron.
+                        let changed = store.changedSinceViewedPendingFiles.count
+                        if changed > 0 {
+                            Text("\(changed) changed since viewed")
+                                .font(.caption.weight(.medium).monospacedDigit())
+                                .foregroundStyle(.blue)
+                                .fixedSize()
+                                .accessibilityIdentifier("Changed since viewed count")
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("Review progress")
+                } else {
+                    Spacer(minLength: 0)
                 }
+                // MARK: guide — §79.7: offered its room first, so it keeps its name until the bar is at its narrowest.
+                FileListOrderMenu(place: "sidebar")
+                    .layoutPriority(1)
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("Review progress")
         }
     }
 
@@ -423,6 +434,7 @@ struct ChangedFilesList: View {
                 FlowLayout(spacing: 4) {
                     SideBadge(threads: store.side.threads(onPath: file.path))
                     PreReviewFileBadge(path: file.path)   // wave3 mac-flow (§36.13)
+                    if let mechanical = file.mechanical { MechanicalFileTag(kind: mechanical) }   // MARK: guide — §81.2
                     // wave2 mac-flow: accepted, then changed again (opens "수락 이후"); changed after you viewed it.
                     if file.rejectScheduled, file.state == .pending {   // r2-review-flow M32 (§34.2)
                         TagChip(Text(verbatim: ReviewFlowText.scheduledBadge), systemImage: "clock.arrow.circlepath", tint: .red)
