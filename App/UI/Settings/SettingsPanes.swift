@@ -12,6 +12,7 @@ struct GeneralSettingsPane: View {
     @AppStorage(AppSettings.Key.appearance) private var appearance = Appearance.system.rawValue
     /// M19: reopen last session's project windows on launch.
     @AppStorage(AppSettings.Key.reopenLastProjects) private var reopenLastProjects = true
+    @AppStorage(AppSettings.Key.restoreWindowSpaces) private var restoreWindowSpaces = true   // §78
     // MARK: wave4 w4-safety
     @AppStorage(AppSettings.Key.confirmQuit) private var confirmQuit = true   // polish P1-chrome-01: closing the last window / ⌘Q asks
     @AppStorage(AppSettings.Key.confirmCloseWhileWorking) private var confirmCloseWhileWorking = true
@@ -34,6 +35,11 @@ struct GeneralSettingsPane: View {
                     .help("On launch, reopens the project windows that were open at last quit (up to \(AppSettings.maxRestoredWindows)). Off: the app starts with the empty state.")
                     .accessibilityIdentifier("Reopen last projects on launch")
                     .settingAnchor("reopenLastProjects")
+                Toggle(isOn: $restoreWindowSpaces) { SettingLabel("restoreWindowSpaces") }   // §78
+                    .disabled(!reopenLastProjects)
+                    .help(reopenLastProjects ? "Each reopened window goes back to the Mission Control desktop it was on at quit" : "Turn on Reopen last projects on launch first")
+                    .accessibilityIdentifier("Reopen windows on their desktops")
+                    .settingAnchor("restoreWindowSpaces")
             }
             // §69: where New (no folder open) makes each project's folder.
             Section("Starting without a folder") {

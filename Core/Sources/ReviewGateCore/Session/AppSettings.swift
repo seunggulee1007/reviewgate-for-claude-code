@@ -58,6 +58,8 @@ public enum AppSettings {
         public static let openWindows = "openWindows"
         /// M19: reopen those windows on the next launch (Bool, default true).
         public static let reopenLastProjects = "reopenLastProjects"
+        /// §78: a restored window goes back to the Mission Control desktop it was on (Bool, default true).
+        public static let restoreWindowSpaces = "restoreWindowSpaces"
         /// M20: JSON `[projectKey: PermissionMode.rawValue]` — the last mode used per project. The reserved
         /// `"*"` entry is the last mode used anywhere and is what `hello` carries (see `permissionMode(root:)`).
         public static let permissionMode = "permissionMode"
@@ -395,11 +397,31 @@ public enum AppSettings {
         public var path: String
         /// `NSStringFromRect` form (`{{x, y}, {w, h}}`); nil when the window's frame was unknown.
         public var frame: String?
+        /// §78: the Mission Control desktop the window was on (nil: unknown, several, or a full-screen one).
+        public var space: WindowSpace?
 
-        public init(path: String, frame: String? = nil) {
+        public init(path: String, frame: String? = nil, space: WindowSpace? = nil) {
             self.path = path
             self.frame = frame
+            self.space = space
         }
+    }
+
+    /// §78: one Mission Control desktop — its id and its uuid as the window server lists them ("" for a display's first
+    /// desktop). A window goes back only to a desktop whose id and uuid both still match (a restart renumbers them).
+    public struct WindowSpace: Codable, Sendable, Equatable {
+        public var id: UInt64
+        public var uuid: String
+
+        public init(id: UInt64, uuid: String) {
+            self.id = id
+            self.uuid = uuid
+        }
+    }
+
+    /// §78: put restored windows back on their desktops (default on).
+    public static func restoreWindowSpaces(defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: Key.restoreWindowSpaces) == nil ? true : defaults.bool(forKey: Key.restoreWindowSpaces)
     }
 
     /// Stored under `Key.openWindows` as a JSON array, in window order.

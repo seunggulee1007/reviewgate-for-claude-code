@@ -18,4 +18,22 @@ import Testing
     @Test func aWindowThatClosedItsProjectWritesTheShorterList() {
         #expect(OpenWindowList.toWrite([nil], terminating: false) == [])
     }
+
+    // MARK: §78 windows back on their desktops
+
+    @Test func keepsEachWindowsDesktopAndReadsOldListsWithoutOne() throws {
+        let defaults = UserDefaults(suiteName: "OpenWindowListTests.\(UUID().uuidString)")!
+        let space = AppSettings.WindowSpace(id: 42, uuid: "B3F1-AAAA")
+        AppSettings.setOpenWindows([.init(path: "/work/acme/api", frame: "{{0, 0}, {800, 600}}", space: space),
+                                    .init(path: "/work/acme/web")], defaults: defaults)
+        let back = AppSettings.openWindows(defaults: defaults)
+        #expect(back.map(\.space) == [space, nil])
+        // A list written by an older version (no `space`) still reads.
+        defaults.set(Data(#"[{"path":"/work/acme/api","frame":"{{0, 0}, {800, 600}}"}]"#.utf8), forKey: AppSettings.Key.openWindows)
+        #expect(AppSettings.openWindows(defaults: defaults) == [.init(path: "/work/acme/api", frame: "{{0, 0}, {800, 600}}")])
+        // On by default; the user can turn it off.
+        #expect(AppSettings.restoreWindowSpaces(defaults: defaults))
+        defaults.set(false, forKey: AppSettings.Key.restoreWindowSpaces)
+        #expect(!AppSettings.restoreWindowSpaces(defaults: defaults))
+    }
 }

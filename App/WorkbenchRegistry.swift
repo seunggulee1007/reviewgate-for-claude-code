@@ -309,7 +309,8 @@ final class WorkbenchWindowEntry {
     var openWindowState: AppSettings.OpenWindowState? {
         guard let url = store.projectURL else { return nil }
         return AppSettings.OpenWindowState(path: AppSettings.projectKey(url),
-                                           frame: window.map { NSStringFromRect($0.frame) })
+                                           frame: window.map { NSStringFromRect($0.frame) },
+                                           space: window.flatMap(WindowSpaces.space(of:)))   // §78
     }
 
     /// M19 (spec 3): restores the frame `root` was last seen at, clamped to the screen it lands on.
@@ -529,3 +530,91 @@ struct WindowAttacher: NSViewRepresentable {
         }
     }
 }
+
+// MARK: - §78 Windows back on their desktops
+
+/// The Mission Control desktop a window is on, and moving it back there on launch. macOS has no public API for either:
+/// these are the window server's private SkyLight calls (the ones yabai uses), loaded by name — any symbol missing, or any
+/// call failing, and the window simply stays on the current desktop. On macOS 14.5+ a window is moved by giving the target
+/// desktop a temporary compatibility id and putting the window in that workspace; before that, `SLSMoveWindowsToManagedSpace`.
+@MainActor
+enum WindowSpaces {
+    private typealias MainConnection = @convention(c) () -> Int32
+    private typealias CopySpacesForWindows = @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?
+    private typealias CopyManagedDisplaySpaces = @convention(c) (Int32) -> Unmanaged<CFArray>?
+    private typealias MoveWindowsToManagedSpace = @convention(c) (Int32, CFArray, UInt64) -> Void
+    private typealias SpaceSetCompatID = @convention(c) (Int32, UInt64, Int32) -> Int32
+    private typealias SetWindowListWorkspace = @convention(c) (Int32, UnsafeMutablePointer<UInt32>, Int32, Int32) -> Int32
+
+    private struct API {
+        let connection: MainConnection
+        let spacesForWindows: CopySpacesForWindows
+        let displaySpaces: CopyManagedDisplaySpaces
+        let moveLegacy: MoveWindowsToManagedSpace?
+        let setCompatID: SpaceSetCompatID?
+        let setWorkspace: SetWindowListWorkspace?
+    }
+
+    private static let api: API? = {
+        guard let handle = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY) else { return nil }
+        func symbol<T>(_ name: String, _: T.Type) -> T? { dlsym(handle, name).map { unsafeBitCast($0, to: T.self) } }
+        guard let connection = symbol("SLSMainConnectionID", MainConnection.self),
+              let spaces = symbol("SLSCopySpacesForWindows", CopySpacesForWindows.self),
+              let displays = symbol("SLSCopyManagedDisplaySpaces", CopyManagedDisplaySpaces.self) else { return nil }
+        return API(connection: connection, spacesForWindows: spaces, displaySpaces: displays,
+                   moveLegacy: symbol("SLSMoveWindowsToManagedSpace", MoveWindowsToManagedSpace.self),
+                   setCompatID: symbol("SLSSpaceSetCompatID", SpaceSetCompatID.self),
+                   setWorkspace: symbol("SLSSetWindowListWorkspace", SetWindowListWorkspace.self))
+    }()
+
+    /// yabai's marker ("yabe"): the compatibility id the target desktop holds for the instant of the move.
+    private static let compatID: Int32 = 0x7961_6265
+    /// All desktops a window is on (current, other and user ones).
+    private static let allSpacesMask: Int32 = 0x7
+
+    /// The user desktops of every display (full-screen ones left out): id → uuid.
+    private static func userSpaces(_ api: API, _ cid: Int32) -> [UInt64: String] {
+        guard let displays = api.displaySpaces(cid)?.takeRetainedValue() as? [[String: Any]] else { return [:] }
+        var out: [UInt64: String] = [:]
+        for display in displays {
+            for space in display["Spaces"] as? [[String: Any]] ?? [] {
+                guard (space["type"] as? NSNumber)?.intValue == 0, let id = (space["id64"] as? NSNumber)?.uint64Value else { continue }
+                out[id] = space["uuid"] as? String ?? ""
+            }
+        }
+        return out
+    }
+
+    /// The one user desktop `window` is on; nil when it is on none or several, on a full-screen one, or unknown.
+    static func space(of window: NSWindow) -> AppSettings.WindowSpace? {
+        guard let api, window.windowNumber > 0, window.isVisible else { return nil }
+        let cid = api.connection()
+        guard let ids = api.spacesForWindows(cid, allSpacesMask, [NSNumber(value: window.windowNumber)] as CFArray)?
+            .takeRetainedValue() as? [NSNumber], ids.count == 1 else { return nil }
+        let id = ids[0].uint64Value
+        guard let uuid = userSpaces(api, cid)[id] else { return nil }
+        return AppSettings.WindowSpace(id: id, uuid: uuid)
+    }
+
+    /// Moves `window` to `space` when that desktop is still there (same id and uuid) and the window is elsewhere; true when
+    /// it was moved. Never throws: a failing call leaves the window where it is.
+    @discardableResult
+    static func move(_ window: NSWindow, to space: AppSettings.WindowSpace?) -> Bool {
+        guard let space, AppSettings.restoreWindowSpaces(), let api, window.windowNumber > 0 else { return false }
+        let cid = api.connection()
+        guard userSpaces(api, cid)[space.id] == space.uuid, self.space(of: window)?.id != space.id else { return false }
+        var wid = UInt32(truncatingIfNeeded: window.windowNumber)
+        if ProcessInfo.processInfo.isOperatingSystemAtLeast(OperatingSystemVersion(majorVersion: 14, minorVersion: 5, patchVersion: 0)) {
+            guard let setCompatID = api.setCompatID, let setWorkspace = api.setWorkspace else { return false }
+            guard setCompatID(cid, space.id, compatID) == 0 else { return false }
+            let err = setWorkspace(cid, &wid, 1, compatID)
+            _ = setCompatID(cid, space.id, 0)
+            guard err == 0 else { return false }
+        } else {
+            guard let moveLegacy = api.moveLegacy else { return false }
+            moveLegacy(cid, [NSNumber(value: wid)] as CFArray, space.id)
+        }
+        return self.space(of: window)?.id == space.id
+    }
+}
+

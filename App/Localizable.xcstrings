@@ -6817,6 +6817,38 @@
         }
       }
     },
+    "Each reopened window goes back to the Mission Control desktop it was on at quit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each reopened window goes back to the Mission Control desktop it was on at quit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 여는 창을 종료할 때 있던 Mission Control 데스크탑으로 돌려놓아요"
+          }
+        }
+      }
+    },
+    "Each reopened window goes back to the Mission Control desktop it was on at quit, when that desktop is still there. macOS has no public way to do this, so it may stop working after a macOS update — the window then opens on the current desktop.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each reopened window goes back to the Mission Control desktop it was on at quit, when that desktop is still there. macOS has no public way to do this, so it may stop working after a macOS update — the window then opens on the current desktop."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 여는 창을 종료할 때 있던 Mission Control 데스크탑으로 돌려놓아요(그 데스크탑이 아직 있을 때). macOS에 공식 방법이 없어서 macOS 업데이트 뒤에는 안 될 수 있어요 — 그러면 지금 데스크탑에 열려요."
+          }
+        }
+      }
+    },
     "Earlier searches": {
       "localizations": {
         "en": {
@@ -7921,6 +7953,22 @@
         }
       }
     },
+    "Reopen windows on their desktops": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopen windows on their desktops"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "창을 원래 데스크탑에 다시 열기"
+          }
+        }
+      }
+    },
     "Revert the whole file to how it was before the turn": {
       "localizations": {
         "en": {
@@ -8429,6 +8477,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "시험해 보기"
+          }
+        }
+      }
+    },
+    "Turn on Reopen last projects on launch first": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on Reopen last projects on launch first"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "먼저 \"시작할 때 마지막 프로젝트 다시 열기\"를 켜 주세요"
           }
         }
       }

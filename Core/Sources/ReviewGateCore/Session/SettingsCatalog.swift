@@ -148,6 +148,7 @@ public enum SettingsCatalog {
         public static let taskMcpServer = "The MCP server Claude reads Jira, Linear and other tasks with (its mcp__<server>__* tools). The list is this project's servers; you can type another name."
         /// MARK: task-rules (§75)
         public static let taskRules = "A link pattern → how the task is read → the branch and folder names → where it starts. The first rule that matches a pasted task is used; with none, the settings under When no rule matches."
+        public static let restoreWindowSpaces = "Each reopened window goes back to the Mission Control desktop it was on at quit, when that desktop is still there. macOS has no public way to do this, so it may stop working after a macOS update — the window then opens on the current desktop."
         public static let autoCleanDone = "Only workbenches without uncommitted changes or unpushed commits, open in no window, are removed — their branch too. The others wait in Clean Up…"
         public static let taskPromptTemplate = "The first message, put into the message box (or the terminal's prompt) and never sent by itself. {id}, {title}, {url}, {body} are the task's; {mcp} is how Claude reads it. A line whose placeholders are all empty is left out."
     }
@@ -157,6 +158,7 @@ public enum SettingsCatalog {
         // General
         SettingEntry("appearance", .general, section: "Appearance", title: "Appearance", info: Info.appearance),
         SettingEntry("reopenLastProjects", .general, section: "Appearance", title: "Reopen last projects on launch"),
+        SettingEntry("restoreWindowSpaces", .general, section: "Appearance", title: "Reopen windows on their desktops", info: Info.restoreWindowSpaces),   // §78
         SettingEntry("newProjectParent", .general, section: "Starting without a folder", title: "Folder for new projects", info: Info.newProjectParent),   // §69
         SettingEntry("returnSends", .general, section: "Typing and the chat", title: "Return sends the message", info: Info.returnSends),
         SettingEntry("showExploreDetail", .general, section: "Typing and the chat", title: "Show exploration rows in detail", info: Info.exploreDetail),

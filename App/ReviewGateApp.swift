@@ -589,6 +589,7 @@ private struct WorkbenchWindow: View {
         entry.applySavedFrame(root: first.path, preferred: first.frame)
         entry.model.suppressNextStartScreen = true   // MARK: task-start (§63): restored windows open into their chat
         await entry.store.openProject(URL(fileURLWithPath: first.path))
+        var moved: [(WorkbenchWindowEntry, AppSettings.WindowSpace?)] = [(entry, first.space)]
 
         for item in restore.dropFirst() {
             let target = URL(fileURLWithPath: item.path).standardizedFileURL
@@ -597,7 +598,10 @@ private struct WorkbenchWindow: View {
             openWindow(id: "workbench", value: ProjectOpener.newWindowValue(target))
             // Sequentially: two windows must never race for one worktree lock.
             await Self.waitForProject(at: target)
+            if let opened = registry.entry(for: target) { moved.append((opened, item.space)) }
         }
+        // §78: each window back on the desktop it was on (best effort; the first one last, as it takes the focus).
+        for (window, space) in moved.reversed() { if let w = window.window { WindowSpaces.move(w, to: space) } }
         entry.focus()
     }
 
