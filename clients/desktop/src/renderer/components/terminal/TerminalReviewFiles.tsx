@@ -18,7 +18,7 @@ import { useNav } from "../../nav/navStore";
 import { displayOrder } from "../../reviewRound";
 import { badgeStatus } from "../../sinceAccepted";
 import { useStore } from "../../store";
-import { StateIndicator, statusColor } from "../ChangedFiles";
+import { PathText, StateIndicator, statusColor } from "../ChangedFiles";
 import { OrderMenu } from "../OrderMenu";
 
 const FOLDED_KEY = "rg.terminalReviewFilesFolded";
@@ -107,7 +107,6 @@ export function TerminalReviewFiles() {
           {order.map((f) => {
             const current = f.path === selected && !navFile && !historyOpen && !liveOpen;
             const status = badgeStatus(f);
-            const slash = f.path.lastIndexOf("/");
             return (
               <li key={f.path}>
                 <button
@@ -121,9 +120,8 @@ export function TerminalReviewFiles() {
                 >
                   <span className="mark"><StateIndicator state={f.state} /></span>
                   <span className={`status mono bold ${statusColor(status)}`} title={statusWord(status)}>{status}</span>
-                  <span className="path truncate">
-                    {slash >= 0 && <span className="dir">{f.path.slice(0, slash + 1)}</span>}
-                    <span className="name">{f.path.slice(slash + 1)}</span>
+                  <span className="path">
+                    <PathText path={f.path} /* §81.4: a long one gives way in the middle, the name's end stays */ />
                   </span>
                   <span className="counts num">
                     <span className="green">+{f.added}</span> <span className="red">−{f.deleted}</span>

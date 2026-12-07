@@ -623,14 +623,30 @@ function RiskLegend() {
   );
 }
 
-/** Directory in secondary color, last path component bold. */
+/**
+ * Directory in secondary color, last path component bold. §81.4: a long one gives way in the middle, as the Mac's — the
+ * folder first, then the start of the name, so the name's end (its type, the extension) stays (`.path-text`, styles.css).
+ */
 export function PathText({ path }: { path: string }) {
   const slash = path.lastIndexOf("/");
-  if (slash < 0) return <span className="name truncate">{path}</span>;
   return (
-    <span className="truncate">
-      <span className="dir">{path.slice(0, slash + 1)}</span>
-      <span className="name">{path.slice(slash + 1)}</span>
+    <span className="path-text">
+      {slash >= 0 && <span className="dir">{path.slice(0, slash + 1)}</span>}
+      <NameText name={path.slice(slash + 1)} />
+    </span>
+  );
+}
+
+/** §81.4: the characters of a long file name that always stay — "Service.java" of "OrderServiceImpl…Service.java". */
+export const NAME_TAIL = 12;
+
+/** A file name: past NAME_TAIL + 4 characters its start can shrink to "…" while its last NAME_TAIL stay. */
+export function NameText({ name }: { name: string }) {
+  if (name.length <= NAME_TAIL + 4) return <span className="name">{name}</span>;
+  return (
+    <span className="name split">
+      <span className="name-head">{name.slice(0, -NAME_TAIL)}</span>
+      <span className="name-tail">{name.slice(-NAME_TAIL)}</span>
     </span>
   );
 }
