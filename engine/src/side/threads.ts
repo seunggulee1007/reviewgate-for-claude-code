@@ -98,7 +98,7 @@ export type DetachedRun = {
   key: string;
   prompt: string;
   /** On top of `SideHost.launch()` (`env` is merged). */
-  options?: Partial<Pick<SideQueryOptions, "env" | "extraTools" | "allowWeb" | "maxTurns" | "system" | "persistSession" | "model" | "tools" | "onlyTools">>;
+  options?: Partial<Pick<SideQueryOptions, "env" | "extraTools" | "allowWeb" | "maxTurns" | "system" | "persistSession" | "model" | "tools" | "onlyTools" | "effort">>;
   onEvent?: (ev: SideQueryEvent) => void;
   /** §75.2: a fresh query in the project's cwd, no fork of the main session (needs no chat). */
   fresh?: true;
