@@ -26,6 +26,7 @@
   "A chat can have at most 20 added directories.": "채팅 하나에 디렉터리는 20개까지 추가할 수 있어요.",
   "A copy of this rule under it": "이 규칙의 복사본을 바로 아래에 만들어요",
   "A folder, branch and window of its own — this folder's changes stay as they are": "따로 폴더와 브랜치, 창을 만들어요 — 이 폴더의 변경은 그대로 둬요",
+  "A new branch in this window, or a new workbench — its own folder, branch and window. With uncommitted changes, the start asks what to do with them.": "이 창에서 새 브랜치, 또는 새 워크벤치 — 폴더, 브랜치, 창이 따로 생겨요. 커밋하지 않은 변경이 있으면 시작할 때 어떻게 할지 물어봐요.",
   "A new branch is made in this window's own project — choose {0}, or start the task in a workbench": "새 브랜치는 이 창의 프로젝트({0})에서만 만들 수 있어요 — 기준 프로젝트를 바꾸거나 워크벤치로 시작하세요",
   "A new rule at the end of the list": "목록 끝에 새 규칙을 추가해요",
   "A new workbench (its own folder, branch and window), or a new branch in this window": "새 워크벤치(자기 폴더·브랜치·창), 또는 이 창의 새 브랜치",

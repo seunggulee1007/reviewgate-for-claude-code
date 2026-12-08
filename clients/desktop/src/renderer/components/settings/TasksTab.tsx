@@ -124,7 +124,8 @@ export function TasksTab({ settings }: { settings: AppSettings }) {
             <option value="workbench">{t("A new workbench")}</option>
           </select>
         </div>
-        <div className="note">{t("A new branch in this window (your uncommitted changes come along), or a new workbench — its own folder, branch and window.")}</div>
+        {/* MARK: task-changes — §82.4 item 8: the start asks about uncommitted changes (they no longer simply come along) */}
+        <div className="note">{t("A new branch in this window, or a new workbench — its own folder, branch and window. With uncommitted changes, the start asks what to do with them.")}</div>
         <div className="field-row" data-setting="taskMcpServer" title={serverHelp}>
           <span>{t("MCP server for tasks")}</span>
           <div className="row" style={{ gap: 6 }}>
