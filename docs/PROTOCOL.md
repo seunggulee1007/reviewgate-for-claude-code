@@ -13970,3 +13970,6 @@ Changes were left on this branch · Restore · New folder (per task) · Every ta
 - **Cancel** before the create closes at once. While a create is on its way it waits for it (git is never stopped half-way):
   a workbench made says so with 열기, a branch made says so (with 열기 when another window or an engine opened for the run
   made it) — the first prompt is what had not started; a create refused after Cancel just closes.
+- **되돌리기** is `App/UI/Sidebar/LeftChangesNotice.swift`, in the sidebar's project header under the git-sync line: the newest
+  of `leftChanges` (the tooltip: when, and its files); 되돌리기 waits — disabled, the reason as its tooltip — while Claude
+  works or a review waits (the engine's guard), and a refusal stays under the notice for that entry.

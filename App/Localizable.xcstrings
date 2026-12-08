@@ -8049,6 +8049,22 @@
         }
       }
     },
+    "Putting them back…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Putting them back…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "되돌리는 중…"
+          }
+        }
+      }
+    },
     "Read the task": {
       "localizations": {
         "en": {
