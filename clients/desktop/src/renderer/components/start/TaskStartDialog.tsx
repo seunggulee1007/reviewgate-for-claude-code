@@ -36,9 +36,11 @@ import {
   folderNameFor,
   folderPathProblem,
   freeBranchName,
+  fromRemoteHelp,
   hasPlaceholder,
   makeFolderLabel,
   movedFolderText,
+  onRemoteOnlyText,
   preselectWay,
   sheetBase,
   sheetChoices,
@@ -848,9 +850,9 @@ function Notice(p: {
     case "branchOnRemote":
       return (
         <div className="row task-notice" style={{ gap: 8, flexWrap: "wrap" }} role="status" data-testid="Task notice branch on remote">
-          <span className="grow truncate" title={n.remote}>{n.from ? t("Starts from the remote branch {0}", n.remote) : t("That branch is on the remote only")}</span>
+          <span className="grow truncate" title={n.remote}>{n.from ? t("Starts from the remote branch {0}", n.remote) : onRemoteOnlyText(n.remote)}</span>
           {!n.from && (
-            <button type="button" className="small" title={t("Makes the branch from {0} so it tracks it — the latest is fetched first", n.remote)} onClick={() => p.onRemoteBase(n.remote)} data-testid="Task notice start from remote">
+            <button type="button" className="small" title={fromRemoteHelp(n.remote)} onClick={() => p.onRemoteBase(n.remote)} data-testid="Task notice start from remote">
               {t("Start from {0}", shortName(n.remote))}
             </button>
           )}
@@ -1029,7 +1031,7 @@ function FailedStep(p: {
     case "branchOnRemote":
       buttons = (
         <>
-          <button type="button" className="small primary" title={t("Makes the branch from {0} so it tracks it — the latest is fetched first", fix.remote)} onClick={() => p.onRemoteBase(fix.remote)} data-testid="Task fix start from remote">
+          <button type="button" className="small primary" title={fromRemoteHelp(fix.remote)} onClick={() => p.onRemoteBase(fix.remote)} data-testid="Task fix start from remote">
             {t("Start from {0}", shortName(fix.remote))}
           </button>
           {otherName}

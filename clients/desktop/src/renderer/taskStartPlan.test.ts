@@ -17,12 +17,14 @@ import {
   folderPathProblem,
   folderTemplateWarning,
   freeBranchName,
+  fromRemoteHelp,
   hasPlaceholder,
   leftChangesHelp,
   leftFileCount,
   localCopyOf,
   makeFolderLabel,
   movedFolderText,
+  otherRemoteOf,
   preselectWay,
   sheetBase,
   sheetChoices,
@@ -170,6 +172,17 @@ describe("the task sheet's plan (§82.4)", () => {
     // The changes are asked first; an older engine (no `remote`) says nothing.
     expect(startChecks(choice(), { ...remote, uncommitted: 2 }, null, same).notices.map((n) => n.kind)).toEqual(["changes", "branchOnRemote"]);
     expect(startChecks(choice(), { ...base, branch: { name: "feature/ACME-7", valid: true, exists: false, worktree: null } }, null, same).notices).toEqual([]);
+  });
+
+  it("0.6.1: a branch only on another remote (a fork's upstream) is named, and starting from it does not track it", () => {
+    const up = { ...base, branch: { name: "feature/ACME-7", valid: true, exists: false, worktree: null, remote: "upstream/feature/ACME-7" } };
+    const waits = startChecks(choice(), up, null, same);
+    expect(waits.blocker).toBe("That branch is only on upstream, not on origin");
+    expect(otherRemoteOf("upstream/feature/ACME-7")).toBe("upstream");
+    expect(otherRemoteOf("origin/feature/ACME-7")).toBeNull();
+    expect(otherRemoteOf("")).toBeNull();
+    expect(fromRemoteHelp("upstream/x")).toBe("Makes the branch from upstream/x without tracking it — pushes go to origin. The latest is fetched first");
+    expect(fromRemoteHelp("origin/x")).toBe("Makes the branch from origin/x so it tracks it — the latest is fetched first");
   });
 
   it("a workbench: this task's workbench (Open, Start off), a taken folder gives way to the free one, none free or no folder possible is off", () => {

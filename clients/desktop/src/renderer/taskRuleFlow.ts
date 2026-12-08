@@ -22,7 +22,7 @@ import { hideStartScreen, useStartScreen } from "./startScreen";
 import { lastComponent, useStore } from "./store";
 import { taskFetchRefusal } from "./taskStart";
 import { sendFirstPromptHere, startTaskOnBranch } from "./taskStartFlow";
-import { hasPlaceholder, movedFolderText, startFailure, wayBlocker, type StartCheck, type StartChoices, type StartFix } from "./taskStartPlan";
+import { hasPlaceholder, movedFolderText, onRemoteOnlyText, startFailure, wayBlocker, type StartCheck, type StartChoices, type StartFix } from "./taskStartPlan";
 import { existingBranchOf } from "./storeFlow";
 import {
   askChanges,
@@ -218,7 +218,7 @@ export function createTaskStart(spec: TaskStartSpec, basePath: string, io: TaskS
     const b = checked?.branch?.name === names.branch ? checked.branch : null;
     if (b && !b.valid) return set(runFailedAt(run, "create", t("Git doesn't take {0} as a branch name", names.branch), { kind: "branchName" }));
     // §82.3 (0.6.1): only on the remote — a new branch of that name from another base would part from it.
-    if (b && !b.exists && b.remote && !b.worktree && from !== b.remote) return set(runFailedAt(run, "create", t("That branch is on the remote only"), { kind: "branchOnRemote", remote: b.remote }));
+    if (b && !b.exists && b.remote && !b.worktree && from !== b.remote) return set(runFailedAt(run, "create", onRemoteOnlyText(b.remote), { kind: "branchOnRemote", remote: b.remote }));
     if (c.way === "branch") {
       const onIt = checked?.current === names.branch;
       // The branch checked out here already (a name known only after the read): nothing to make — 지금 브랜치 그대로 is the way

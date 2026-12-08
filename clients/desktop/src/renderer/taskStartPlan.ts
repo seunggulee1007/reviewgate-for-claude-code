@@ -140,6 +140,29 @@ export function baseRef(name: string, remotes: readonly string[]): { from: strin
   return { from: n, fetch: remote };
 }
 
+/**
+ * §82.3 (0.6.1): the remote of a remote-tracking branch (`upstream/x` → `upstream`) when it is not origin — a fork's upstream:
+ * a branch made from it does not track it (ReviewGate pushes to origin). Null for origin or no remote.
+ */
+export function otherRemoteOf(remote: string): string | null {
+  const slash = remote.indexOf("/");
+  const name = slash > 0 ? remote.slice(0, slash) : "";
+  return name && name !== "origin" ? name : null;
+}
+
+/** "Only on the remote", naming the remote when it is not origin (as the Mac). */
+export function onRemoteOnlyText(remote: string): string {
+  const other = otherRemoteOf(remote);
+  return other ? t("That branch is only on {0}, not on origin", other) : t("That branch is on the remote only");
+}
+
+/** The tooltip of "<remote>에서 시작": made from it and tracking it — or, from another remote than origin, not tracking it. */
+export function fromRemoteHelp(remote: string): string {
+  return otherRemoteOf(remote)
+    ? t("Makes the branch from {0} without tracking it — pushes go to origin. The latest is fetched first", remote)
+    : t("Makes the branch from {0} so it tracks it — the latest is fetched first", remote);
+}
+
 /** The copy a failed fetch can start from instead (가지고 있는 <base>로 시작): `from` when the check listed it, else the local branch of its name. */
 export function localCopyOf(from: string, local: readonly string[], remotes: readonly string[]): string | null {
   if (remotes.includes(from)) return from;
@@ -338,7 +361,7 @@ export function startChecks(c: SheetChoice, check: StartCheck | null, win: Windo
     if (br.exists || !br.remote) return;
     const from = c.from === br.remote;
     plan.notices.push({ kind: "branchOnRemote", name, remote: br.remote, free: freeBranchName(name, [...(check?.branches ?? []), name]), from });
-    if (!from) block(t("That branch is on the remote only"));
+    if (!from) block(onRemoteOnlyText(br.remote));
   };
   if (c.way === "branch") {
     const onIt = named && !!check && check.current === name;
