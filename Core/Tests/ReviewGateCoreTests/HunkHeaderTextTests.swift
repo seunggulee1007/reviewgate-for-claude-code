@@ -33,6 +33,21 @@ import Testing
         #expect(HunkHeaderText.name(HunkLabel(name: "OrderService", kind: .class, line: 1)) == "OrderService")
     }
 
+    /// The "공백 무시" (-w) view lists a diff's lines without a plan: its headers find their hunk's label by the line's id.
+    @Test func aDiffsHeaderLinesFindTheirHunksLabel() {
+        let cancel = HunkLabel(name: "cancelOrder", kind: .method, container: "OrderService", line: 18)
+        let lines = { (id: Int, header: String) -> [DiffLine] in
+            [DiffLine(id: id, kind: .hunkHeader, oldNo: nil, newNo: nil, text: header),
+             DiffLine(id: id + 1, kind: .add, oldNo: nil, newNo: 18, text: "stock.restore(order);")]
+        }
+        let diff = FileDiff(oldPath: "OrderService.java", newPath: "OrderService.java", isBinary: false, hunks: [
+            DiffHunk(id: 0, header: "@@ -18,7 +18,9 @@", lines: lines(0, "@@ -18,7 +18,9 @@"), label: cancel),
+            DiffHunk(id: 1, header: "@@ -40 +42 @@", lines: lines(2, "@@ -40 +42 @@")),   // no label: git's context stays
+        ])
+        #expect(HunkHeaderText.labels(of: diff) == [0: cancel])
+        #expect(HunkHeaderText.labels(of: FileDiff(oldPath: nil, newPath: "a.txt", isBinary: true, hunks: [])).isEmpty)
+    }
+
     @Test func aNewOrRemovedDeclarationAndTheOthersTouchedAreSaid() {
         let added = HunkLabel(name: "cancelPending", kind: .method, container: "OrderService", line: 40, change: .added)
         #expect(HunkHeaderText.label(added) == "OrderService › cancelPending() · New")
