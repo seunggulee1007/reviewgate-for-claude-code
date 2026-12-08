@@ -13687,7 +13687,8 @@ the one changed. The engine now names the declaration a hunk changes.
   `@@`): `container › name`, `()` after a function, method or constructor, then " · 새로 추가" / " · 삭제" for `change` and
   " 외 N개" for `more` (en "New", "Removed", "+N more"); the full `@@ -a,b +c,d @@` and git's own context in the tooltip.
   The range may shrink to the new start line ("+18") to keep the label visible: the Mac's pending-file hunk row keeps its
-  controls on the right and must show the label at a diff width of about 296–440 pt.
+  controls on the right and must show the label at a diff width of about 296–440 pt. The Mac's "공백 무시" view labels its
+  headers too (`HunkHeaderText.labels(of:)`, the `-w` diff's own labels).
   - Mac: Core `HunkHeaderText` (the range, "+18", the name, the label; "외 N개" is the keyed `hunk.label.more` — "+%lld
     more" is another string's key); `DiffRow` draws the label (semibold, proportional) after the range and, as the row
     narrows, shrinks the range to "+18", then the label to its name, then to the name without its type (cut at its end).
