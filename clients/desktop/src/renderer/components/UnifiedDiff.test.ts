@@ -323,6 +323,29 @@ describe("rows around the lines (§79.7, §80)", () => {
     expect(split).toMatch(/class="probe">guide<\/div><div class="split-row">/);
   });
 
+  it("split: a row above the second added line of a change sits before its pair — the second removed line stays beside it", () => {
+    const two: FileDiff = {
+      ...diff,
+      hunks: [
+        {
+          id: 0,
+          header: "@@ -10,2 +10,2 @@",
+          lines: [
+            { id: 0, kind: "hunkHeader", oldNo: null, newNo: null, text: "@@ -10,2 +10,2 @@" },
+            { id: 1, kind: "del", oldNo: 10, newNo: null, text: "old1" },
+            { id: 2, kind: "del", oldNo: 11, newNo: null, text: "old2" },
+            { id: 3, kind: "add", oldNo: null, newNo: 10, text: "new1" },
+            { id: 4, kind: "add", oldNo: null, newNo: 11, text: "new2" },
+          ],
+        },
+      ],
+    };
+    const split = render({ diff: two, above: () => new Map([[4, row("second block")]]), forceLayout: "split" });
+    // pairs: old1|new1, then the row, then old2|new2 (not old2|_ and _|new2)
+    expect(order(split)).toEqual(["0", "1", "3", "second block", "2", "4"]);
+    expect((split.match(/class="split-pad"/g) ?? []).length).toBe(0);
+  });
+
   it("draws a row under a line — under the whole split row, on the anchor side only — and under a hunk header", () => {
     const below = (line: DiffLine) => (line.kind === "context" && line.id !== 4 ? null : row(`under-${line.id}`));
     expect(order(render({ diff, below }))).toEqual(["0", "under-0", "1", "2", "under-2", "3", "under-3", "4", "under-4"]);

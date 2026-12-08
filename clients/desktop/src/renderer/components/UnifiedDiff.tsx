@@ -353,6 +353,8 @@ export function UnifiedDiff(props: {
   linesById.current = byId;
   // The rows in display order: code lines (drawn below, one column or two — §34.11) and every other row as it is.
   const rows: RowEntry[] = [];
+  /** §79.7: the guide rows among them — in split they sit between a change's pairs, never end its run (diffSplit.ts). */
+  const between = new Set<RowEntry>();
 
   const codeRow = (line: DiffLine, hunk: DiffHunk | null, flags: string, actions?: ReactNode) => {
     byId.set(line.id, line);
@@ -404,7 +406,7 @@ export function UnifiedDiff(props: {
   const drawRows = (): ReactNode[] => {
     const draw = (entry: RowEntry) => (isCode(entry) ? [drawCode(entry), band([entry.line.id])] : entry);
     if (layout !== "split") return rows.flatMap(draw);
-    return splitRows(rows, (entry) => (isCode(entry) && entry.line.kind !== "hunkHeader" ? entry.line : null)).flatMap((row) => {
+    return splitRows(rows, (entry) => (isCode(entry) && entry.line.kind !== "hunkHeader" ? entry.line : null), (entry) => between.has(entry)).flatMap((row) => {
       if (row.kind === "full") return draw(row.row);
       const left = row.left as CodeEntry | null;
       const right = row.right as CodeEntry | null;
@@ -486,7 +488,11 @@ export function UnifiedDiff(props: {
       for (let k = 0; k < fold.shown; k++) {
         const line = h.lines[k]!;
         const row = over?.get(line.id);
-        if (row) rows.push(<Fragment key={`above-${line.id}`}>{row}</Fragment>);
+        if (row) {
+          const node = <Fragment key={`above-${line.id}`}>{row}</Fragment>;
+          between.add(node);
+          rows.push(node);
+        }
         codeRow(line, h, sel, line.kind === "hunkHeader" ? actions : undefined);
       }
       if (fold.hidden > 0 && fold.mechanical) {

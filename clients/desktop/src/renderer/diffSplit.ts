@@ -14,15 +14,28 @@ export type DiffLayout = "unified" | "split";
 /** One split row over `T` (a unified row): a pair of sides (null = padded) or a full-width row. */
 export type SplitRow<T> = { kind: "pair"; left: T | null; right: T | null } | { kind: "full"; row: T };
 
-/** `lineOf(row)`: the row's code line, or null for a row that is no line (a fold, an expander, a hunk's own header row). */
-export function splitRows<T>(rows: readonly T[], lineOf: (row: T) => DiffLine | null): SplitRow<T>[] {
+/**
+ * `lineOf(row)`: the row's code line, or null for a row that is no line (a fold, an expander, a hunk's own header row).
+ * `between(row)`: a row that sits between lines without ending their run (§79.7's guide row above a line): inside a run it
+ * goes full width right before the pair of the line it was above, and the run pairs as if it were not there (a guide
+ * row above the second added line keeps the second removed line beside it).
+ */
+export function splitRows<T>(rows: readonly T[], lineOf: (row: T) => DiffLine | null, between?: (row: T) => boolean): SplitRow<T>[] {
   const out: SplitRow<T>[] = [];
   let dels: T[] = [];
   let adds: T[] = [];
+  /** The run's between rows, each before pair `at`. */
+  let held: { at: number; row: T }[] = [];
   const flush = () => {
-    for (let i = 0; i < Math.max(dels.length, adds.length); i++) out.push({ kind: "pair", left: dels[i] ?? null, right: adds[i] ?? null });
+    const n = Math.max(dels.length, adds.length);
+    for (let i = 0; i < n; i++) {
+      for (const h of held) if (h.at === i) out.push({ kind: "full", row: h.row });
+      out.push({ kind: "pair", left: dels[i] ?? null, right: adds[i] ?? null });
+    }
+    for (const h of held) if (h.at >= n) out.push({ kind: "full", row: h.row });
     dels = [];
     adds = [];
+    held = [];
   };
   for (const row of rows) {
     const line = lineOf(row);
@@ -35,6 +48,8 @@ export function splitRows<T>(rows: readonly T[], lineOf: (row: T) => DiffLine | 
     } else if (line?.kind === "context") {
       flush();
       out.push({ kind: "pair", left: row, right: row });
+    } else if (line === null && (dels.length > 0 || adds.length > 0) && between?.(row) === true) {
+      held.push({ at: adds.length > 0 ? adds.length : dels.length, row });
     } else {
       flush();
       out.push({ kind: "full", row });
