@@ -547,6 +547,11 @@ private struct DiffLineStack: View {
                         if store.side.isSupported { Button("Ask about this line") { store.side.compose(anchor: anchor) } }
                     }
                 }
+                // MARK: guide (§79.7): a risk's ▲ in the gutter's left edge (an added line has no old number there), beside the
+                // line's first row when it wraps; the hover buttons below cover it while the pointer is on the line.
+                .overlay(alignment: .topLeading) {
+                    if !row.riskTexts.isEmpty { GuideRiskMark(texts: row.riskTexts).padding(.top, 4) }
+                }
                 .overlay(alignment: .leading) {
                     if anchor != nil, hovered {   // wave2 mac-flow: no old-side note outside the whole review
                         HStack(spacing: 2) {
@@ -585,10 +590,7 @@ private struct DiffLineStack: View {
                     }
                 }
                 .overlay(alignment: .trailing) {
-                    HStack(spacing: 0) {
-                        if !row.riskTexts.isEmpty { GuideRiskMark(texts: row.riskTexts) }   // MARK: guide (§79.7)
-                        if row.hasFindingMark { PreReviewLineMarkIcon() }   // wave3 mac-flow (§36.13)
-                    }
+                    if row.hasFindingMark { PreReviewLineMarkIcon() }   // wave3 mac-flow (§36.13)
                 }
                 // A click picks the line (the "Add note" target too), ⇧-click / a drag the lines up to it, for ⌘C.
                 .diffLinePicking(select: pick, dragTo: row.actions.dragTo)

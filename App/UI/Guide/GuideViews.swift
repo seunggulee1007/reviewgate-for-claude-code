@@ -454,7 +454,7 @@ struct GuideBlockRow: View {
     }
 }
 
-/// §79.7: ▲ beside a line a risk names; the risks as its tooltip.
+/// §79.7: ▲ in the gutter of a line a risk names (its left edge, as Windows'); the risks as its tooltip.
 struct GuideRiskMark: View {
     let texts: [String]
 
@@ -462,7 +462,7 @@ struct GuideRiskMark: View {
         Image(systemName: "triangle.fill")
             .font(.system(size: 8, weight: .bold))
             .foregroundStyle(.red)
-            .padding(.trailing, 8)
+            .padding(.leading, 3)
             .help(Text(verbatim: texts.joined(separator: "\n")))
             .accessibilityLabel(Text("Risk") + Text(verbatim: ": " + texts.joined(separator: " ")))
     }
