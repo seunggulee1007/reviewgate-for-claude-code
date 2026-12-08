@@ -14010,7 +14010,8 @@ The §75.4 sheet, with these changes (Mac `App/UI/Start/TaskRunSheet.swift` over
   with the same run only for the same task on the same base project. The base-branch label's English key is "Base Branch"
   ("Base branch" is 베이스 브랜치 elsewhere in this client).
 - *되돌리기* — `LeftChangesNotice` in the window notices bar (`windowNoticesOf`'s last; with other notices it folds into the
-  chip): the newest entry first; a refusal stays under the notice, the entry kept.
+  chip): the newest entry first; a refusal stays under the notice, the entry kept. As the Mac, it waits — disabled, the
+  reason as its tooltip — while Claude works or a review waits (`switchBlocker` but `dirtyWorktree`).
 - *The rule editor* — `TaskRulesSection.tsx`, its warning and fix from `taskStartPlan.ts` `folderTemplateWarning`.
 
 ### 82.5 Korean strings (both platforms, exact)

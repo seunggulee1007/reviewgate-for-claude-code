@@ -11,13 +11,16 @@ import { engineRequest, refusalOf } from "../engineRequest";
 import { refusalMessage } from "../errorCodes";
 import { relativeTime, t } from "../i18n";
 import { useStore } from "../store";
-import { leftChangesHelp } from "../taskStartPlan";
+import { busyText, leftChangesHelp } from "../taskStartPlan";
 
 /** The entry 되돌리기 puts back: the newest one left on this branch (null: none). */
 export const leftChangesOf = (list: readonly LeftChanges[] | undefined): LeftChanges | null => list?.[0] ?? null;
 
 export function LeftChangesNotice() {
   const entry = useStore((s) => leftChangesOf(s.state.branches.leftChanges));
+  // The engine's guard (§82.2): it waits while Claude works or a review waits — said before the click, not after it.
+  const blocker = useStore((s) => s.state.branches.switchBlocker);
+  const waits = blocker && blocker.kind !== "dirtyWorktree" ? busyText(blocker.kind === "pendingReview" ? blocker.count : null) : null;
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState<{ stash: string; text: string } | null>(null);
   if (!entry) return null;
@@ -39,7 +42,7 @@ export function LeftChangesNotice() {
     <div className="banner col left-changes" style={{ alignItems: "stretch", gap: 4 }} role="status" data-testid="Left changes notice">
       <div className="row" style={{ gap: 8 }}>
         <span className="grow truncate" title={help}>{t("Changes were left on this branch")}</span>
-        <button type="button" className="small" disabled={busy} title={busy ? t("Putting them back…") : `${t("Puts the changes back on this branch")}\n${help}`} onClick={() => void restore()} data-testid="Left changes restore">
+        <button type="button" className="small" disabled={busy || waits !== null} title={busy ? t("Putting them back…") : (waits ?? `${t("Puts the changes back on this branch")}\n${help}`)} onClick={() => void restore()} data-testid="Left changes restore">
           {t("Restore")}
         </button>
       </div>
