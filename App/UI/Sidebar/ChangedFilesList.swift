@@ -312,7 +312,7 @@ struct ChangedFilesList: View {
         .menuIndicator(.hidden)
         .controlSize(.small)
         .fixedSize()
-        .help("More: Continue leaving the rest pending, Accept all, Reject all, AI pre-review, Finish review, order and grouping of the list")
+        .help("More: Continue leaving the rest pending, Accept all, Reject all, AI pre-review, Write the guide, Finish review, order and grouping of the list")
         .accessibilityLabel("More review actions")
         .accessibilityIdentifier("Changes header more")
     }

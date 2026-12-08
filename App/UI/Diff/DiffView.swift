@@ -1017,6 +1017,24 @@ struct DiffViewHeader: View {
 
     /// "⋯": whitespace, wrapping, find, the full file and the editors — at every width. `folded`: the narrowest header, where
     /// the note and the unified / split choice come in here too.
+    /// The "⋯" tooltip: what it holds — with "해설" while the guide's items are in it (MARK: guide — §79.7).
+    private func moreHelp(folded: Bool, range: Bool) -> LocalizedStringKey {
+        let guide = store.guide.isAvailable
+        if range {
+            return guide
+                ? "More: Diff range, Add note (⌥⌘N), Ignore whitespace, Wrap lines, Split diff (⌥⌘L), Find in diff (⌥⌘F), Full file, the guide, Open in Editor (⇧⌘E)"
+                : "More: Diff range, Add note (⌥⌘N), Ignore whitespace, Wrap lines, Split diff (⌥⌘L), Find in diff (⌥⌘F), Full file, Open in Editor (⇧⌘E)"
+        }
+        if folded {
+            return guide
+                ? "More: Add note (⌥⌘N), Ignore whitespace, Wrap lines, Split diff (⌥⌘L), Find in diff (⌥⌘F), Full file, the guide, Open in Editor (⇧⌘E)"
+                : "More: Add note (⌥⌘N), Ignore whitespace, Wrap lines, Split diff (⌥⌘L), Find in diff (⌥⌘F), Full file, Open in Editor (⇧⌘E)"
+        }
+        return guide
+            ? "More: Ignore whitespace, Wrap lines, Find in diff (⌥⌘F), Full file, the guide, Open in Editor (⇧⌘E)"
+            : "More: Ignore whitespace, Wrap lines, Find in diff (⌥⌘F), Full file, Open in Editor (⇧⌘E)"
+    }
+
     private func moreMenu(folded: Bool, range: Bool = false) -> some View {
         Menu {
             if range, store.availableRanges(for: file).count > 1 {
@@ -1067,11 +1085,7 @@ struct DiffViewHeader: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help(range
-              ? "More: Diff range, Add note (⌥⌘N), Ignore whitespace, Wrap lines, Split diff (⌥⌘L), Find in diff (⌥⌘F), Full file, Open in Editor (⇧⌘E)"
-              : folded
-              ? "More: Add note (⌥⌘N), Ignore whitespace, Wrap lines, Split diff (⌥⌘L), Find in diff (⌥⌘F), Full file, Open in Editor (⇧⌘E)"
-              : "More: Ignore whitespace, Wrap lines, Find in diff (⌥⌘F), Full file, Open in Editor (⇧⌘E)")
+        .help(moreHelp(folded: folded, range: range))
         .accessibilityLabel("More diff options")
         .accessibilityIdentifier("Diff header more")
     }
