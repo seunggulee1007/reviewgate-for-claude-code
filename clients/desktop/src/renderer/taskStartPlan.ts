@@ -193,9 +193,13 @@ export function sheetBase(
   edits: SheetEdits,
   remotes: readonly string[],
   remoteDefault: string | null,
+  branchRemote: string | null = null,
 ): { suggested: { from: string | null; fetch: boolean }; picked: { from: string; fetch: boolean } | null; from: string | null; fetches: boolean } {
   const suggested = taskStartRef(spec.base, remoteDefault, remotes);
-  const picked = edits.base === undefined ? null : edits.base ? { from: edits.base, fetch: baseRef(edits.base, remotes).fetch && !edits.noFetch } : { from: "", fetch: false };
+  // §82.3 (0.6.1): the task branch's copy on the remote (`branch.remote`) — known as of the last fetch — is fetched first
+  // even when the remote list does not show it (as the Mac).
+  const fetchable = branchRemote ? [...remotes, branchRemote] : remotes;
+  const picked = edits.base === undefined ? null : edits.base ? { from: edits.base, fetch: baseRef(edits.base, fetchable).fetch && !edits.noFetch } : { from: "", fetch: false };
   return { suggested, picked, from: picked ? picked.from || null : suggested.from, fetches: picked ? picked.fetch : suggested.fetch && !!suggested.from };
 }
 

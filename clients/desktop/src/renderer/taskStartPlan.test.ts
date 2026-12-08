@@ -175,6 +175,14 @@ describe("the task sheet's plan (§82.4)", () => {
     expect(startChecks(choice(), { ...base, branch: { name: "feature/ACME-7", valid: true, exists: false, worktree: null } }, null, same).notices).toEqual([]);
   });
 
+  it("0.6.1: starting from the task branch's copy on the remote fetches it first, even when the remote list does not show it", () => {
+    const spec = { base: "main" };
+    expect(sheetBase(spec, { base: "upstream/feature/ACME-7" }, ["origin/main"], "origin/main").picked).toEqual({ from: "upstream/feature/ACME-7", fetch: false });
+    expect(sheetBase(spec, { base: "upstream/feature/ACME-7" }, ["origin/main"], "origin/main", "upstream/feature/ACME-7").picked).toEqual({ from: "upstream/feature/ACME-7", fetch: true });
+    // "가지고 있는 …로 시작" still goes without.
+    expect(sheetBase(spec, { base: "upstream/feature/ACME-7", noFetch: true }, ["origin/main"], "origin/main", "upstream/feature/ACME-7").picked?.fetch).toBe(false);
+  });
+
   it("0.6.1: another name next to a branch only on the remote is no remote branch either", () => {
     const remote = { ...base, remotes: ["origin/main", "origin/feature/ACME-7-2", "upstream/feature/ACME-7-3"], branch: { name: "feature/ACME-7", valid: true, exists: false, worktree: null, remote: "origin/feature/ACME-7" } };
     expect(startChecks(choice(), remote, null, same).notices).toEqual([{ kind: "branchOnRemote", name: "feature/ACME-7", remote: "origin/feature/ACME-7", free: "feature/ACME-7-4", from: false }]);

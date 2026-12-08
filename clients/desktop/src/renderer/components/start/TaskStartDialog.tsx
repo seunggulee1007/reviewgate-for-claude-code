@@ -130,7 +130,7 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
   const remoteDefault = last?.remoteDefault ?? (windowBase ? (state.branches.remoteDefault ?? null) : null);
   const current = last?.current ?? (windowBase ? (state.project?.branch ?? null) : null);
   // The values: the suggestion (the rule's or the settings'), the user's own over it (taskStartPlan.ts sheetBase / sheetNames).
-  const baseBranch = spec ? sheetBase(spec, edits, remotes, remoteDefault) : null;
+  const baseBranch = spec ? sheetBase(spec, edits, remotes, remoteDefault, last?.branch?.remote ?? null) : null;
   const from = baseBranch?.from ?? null;
   const fetchesBase = baseBranch?.fetches ?? false;
   // What the last run read is its task's: another task (or base) typed after a failure shows its own suggestion.
