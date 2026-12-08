@@ -392,6 +392,58 @@ describe("§82 restore_left_changes", () => {
   });
 });
 
+describe("§82.2 (0.6.1) left changes whose branch is gone", () => {
+  /** Changes left on feature/T-7, then the user is on main. */
+  async function leftOnFeature(): Promise<{ dir: string; h: Harness; stash: string }> {
+    const dir = fixture();
+    const h = await open(dir);
+    sh(dir, "switch", "-q", "-c", "feature/T-7");
+    write(dir, "notes.md", "n\n");
+    write(dir, "README.md", "line 1 mine\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\n");
+    await h.engine.request({ type: "branches" });
+    const reply = await h.engine.request({ type: "switch_branch", name: "main", changes: "leave" });
+    return { dir, h, stash: (reply as { stash: string }).stash };
+  }
+
+  it("renamed or deleted: still listed (orphaned, its old name, after this branch's own) — restored onto this branch", async () => {
+    const { dir, h, stash } = await leftOnFeature();
+    expect(h.engine.state.branches.leftChanges).toBeUndefined(); // feature/T-7 is there: its entries are its own
+    sh(dir, "branch", "-m", "feature/T-7", "feature/T-7-renamed");
+    await h.engine.request({ type: "branches" });
+    expect(h.engine.state.branches.leftChanges).toEqual([{ stash, branch: "feature/T-7", at: expect.any(String), paths: ["README.md", "notes.md"], orphaned: true }]);
+    // This branch's own come first.
+    write(dir, "dev.txt", "here\n");
+    const own = (await h.engine.request({ type: "create_branch", name: "feature/T-8", changes: "leave" })) as { stash: string };
+    await h.engine.request({ type: "switch_branch", name: "main" });
+    expect(h.engine.state.branches.leftChanges?.map((l) => [l.branch, l.orphaned ?? false])).toEqual([["main", false], ["feature/T-7", true]]);
+    expect(h.engine.state.branches.leftChanges?.[0]?.stash).toBe(own.stash);
+    // 되돌리기 puts it back on the branch checked out now.
+    await h.engine.request({ type: "restore_left_changes", stash });
+    expect(read(dir, "notes.md")).toBe("n\n");
+    expect(read(dir, "README.md")).toContain("line 1 mine");
+    expect(h.engine.state.branches.leftChanges?.map((l) => l.stash)).toEqual([own.stash]);
+  });
+
+  it("drop_left_changes: 버리기 drops exactly that entry, nothing else changes; not a listed entry is stash_not_found", async () => {
+    const { dir, h, stash } = await leftOnFeature();
+    // While its branch is there it is not listed here: not this window's to drop.
+    await expect(h.engine.request({ type: "drop_left_changes", stash })).rejects.toThrow("stash_not_found");
+    sh(dir, "branch", "-D", "-q", "feature/T-7");
+    write(dir, "x.txt", "user's own\n");
+    sh(dir, "stash", "push", "-q", "-u", "-m", "my own work");
+    await h.engine.request({ type: "branches" });
+    expect(h.engine.state.branches.leftChanges?.map((l) => l.stash)).toEqual([stash]);
+    write(dir, "README.md", "work in progress\n");
+    await h.engine.request({ type: "drop_left_changes", stash });
+    expect(h.engine.state.branches.leftChanges).toBeUndefined();
+    expect(sh(dir, "stash", "list", "--format=%gs").trim()).toBe("On main: my own work"); // the user's own stays
+    expect(read(dir, "README.md")).toBe("work in progress\n");
+    expect(fileExists(join(dir, "notes.md"))).toBe(false);
+    await expect(h.engine.request({ type: "drop_left_changes", stash })).rejects.toThrow("stash_not_found");
+    await expect(h.engine.request({ type: "drop_left_changes", stash: "not a sha" })).rejects.toThrow("stash_not_found");
+  });
+});
+
 describe("§82 switch_branch {changes}", () => {
   it("leave: the changes stay on the branch they were made on, the switch goes; bring: they come along", async () => {
     const dir = fixture();

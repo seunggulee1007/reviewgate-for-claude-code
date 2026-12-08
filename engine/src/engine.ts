@@ -243,7 +243,7 @@ import { PreReviewRunner } from "./review/prereview.js";
 import { GuideRunner, guideSettings } from "./review/guide.js"; // MARK: guide (§79)
 import { copyFiles, copyLog, copyPatternsFor, fetchRef, filesToCopy, firstLogLine, matchingFiles, PREVIEW_MAX_ENTRIES, refExists, remoteNames, runSetupCommand, siblingPath, splitRemoteRef, type SetupRun } from "./git/workbenchSetup.js";
 import { remoteBranches, type BranchSwitchBlocker } from "./git/branches.js";
-import { applyAndDrop, changedPaths, checkRestore, leftOnMessage, leftOnName, leftStashes, MAX_CHANGE_PATHS, MAX_LEFT_PATHS, StashError, stashFiles, stashPaths, switchTo } from "./git/leftChanges.js"; // §82
+import { applyAndDrop, changedPaths, checkRestore, dropLeftStash, leftOnMessage, leftOnName, leftStashes, MAX_CHANGE_PATHS, MAX_LEFT_PATHS, StashError, stashFiles, stashPaths, switchTo } from "./git/leftChanges.js"; // §82
 import { matchesIgnore } from "./git/ignore.js"; // §82
 import { taskStartCheck } from "./git/taskStartCheck.js"; // §82.3
 import { runGit } from "./git/exec.js";
@@ -400,7 +400,7 @@ const TERMINAL_REFUSED: ReadonlySet<string> = new Set([
  * (`state.project.vcs == "shadow"`); `plan_response {into: "workbench"}` too.
  */
 const SHADOW_REFUSED: ReadonlySet<string> = new Set([
-  "branches", "switch_branch", "create_branch", "restore_left_changes",
+  "branches", "switch_branch", "create_branch", "restore_left_changes", "drop_left_changes",
   "workbench_list", "workbench_create", "workbench_preview", "workbench_remove", "workbench_prune", "workbench_done_scan", "chat_move",
   "commit", "commit_hunks", "commit_series", "commit_draft", "commit_split_draft", "commit_format", "push",
   "git_fetch", "git_pull", "commit_others", // MARK: git-sync (§68)
@@ -1515,6 +1515,9 @@ export class ReviewEngine {
         // §75.3: `fetch` — a remote-tracking `from` is fetched first, as `workbench_create` does (§82 `requireFetch`: no stale fallback).
         await this.withBranchGuard(cmd.name, "create", cmd.from ? switchBlocker : createBlocker, (cp) => createBranch(cp, cmd.name, cmd.from ?? null),
           cmd.from && cmd.fetch === true ? (cp) => this.fetchRemoteBase(cp, cmd.from!, true, undefined, cmd.requireFetch === true) : undefined);
+        return;
+      case "drop_left_changes": // §82.2 (0.6.1)
+        await this.dropLeftChanges(cmd.stash);
         return;
       case "restore_left_changes": // §82
         await this.restoreLeftChanges(cmd.stash);
@@ -5667,16 +5670,41 @@ export class ReviewEngine {
 
   // ------------------------------------------------------------------ §82 uncommitted changes at a task start
 
-  /** §82: the ReviewGate stashes left on the checked-out branch (its name, else HEAD's short commit), newest first, with their files. */
+  /**
+   * §82: the ReviewGate stashes left on the checked-out branch (its name, else HEAD's short commit), newest first, with their
+   * files — then (0.6.1) the ones left on a name no local branch has any more (renamed or deleted: `orphaned`), newest first,
+   * so they stay reachable. A branch checked out in another worktree is still a branch: its entries are not listed here.
+   */
   private async leftChangesHere(cp: GitCheckpoint): Promise<LeftChanges[]> {
     const [on, stashes] = await Promise.all([leftOnName(cp), leftStashes(cp)]);
-    if (on === null) return [];
+    if (stashes.length === 0) return [];
+    const heads = await cp.git(["for-each-ref", "--format=%(refname:short)", "refs/heads"]);
+    const local = new Set(heads.text.split("\n").map((n) => n.trim()).filter(Boolean));
     const here = stashes.filter((s) => s.on === on);
-    return Promise.all(here.map(async (s) => {
+    const orphaned = stashes.filter((s) => s.on !== on && !local.has(s.on));
+    return Promise.all([...here, ...orphaned].map(async (s) => {
       const files = await stashFiles(cp, s.stash).catch(() => ({ tracked: [] as string[], untracked: [] as string[] }));
       const paths = [...new Set([...files.tracked, ...files.untracked])].sort().slice(0, MAX_LEFT_PATHS);
-      return { stash: s.stash, branch: s.on, at: s.at === null ? null : new Date(s.at * 1000).toISOString(), paths };
+      return { stash: s.stash, branch: s.on, at: s.at === null ? null : new Date(s.at * 1000).toISOString(), paths, ...(s.on !== on ? { orphaned: true as const } : {}) };
     }));
+  }
+
+  /**
+   * §82.2 (0.6.1) `drop_left_changes`: 버리기 — exactly the ReviewGate stash `stash` listed in `leftChanges` now is dropped
+   * (found again by its commit, as a restore's drop). Nothing in the working tree changes, so no review guard applies.
+   */
+  private async dropLeftChanges(stash: string): Promise<void> {
+    const cp = this.requireProject();
+    const wanted = typeof stash === "string" ? stash.trim() : "";
+    const left = /^[0-9a-f]{40,64}$/.test(wanted) ? await this.leftChangesHere(cp) : [];
+    if (!left.some((l) => l.stash === wanted)) {
+      await this.refreshBranches();
+      throw new CommandRefused("stash_not_found");
+    }
+    const run = await dropLeftStash(cp, wanted);
+    this.lostStashes("drop_left_changes", run.lost);
+    await this.refreshBranches();
+    this.log("info", `drop_left_changes: dropped stash ${wanted.slice(0, 12)}`);
   }
 
   /**
@@ -11449,6 +11477,7 @@ function scopeOf(type: EngineCommand["type"]): ErrorScope {
     case "switch_branch":
     case "create_branch":
     case "restore_left_changes": // §82: it writes the working tree
+    case "drop_left_changes": // §82.2: it writes the stash ref
     case "workbench_list":
     case "workbench_create":
     case "workbench_remove":

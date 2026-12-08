@@ -338,6 +338,15 @@ async function storeBack(cp: Git, commit: string, subject: string): Promise<bool
 }
 
 /**
+ * §82.2 (0.6.1) 버리기: drops exactly the entry whose commit is `stash` (as a restore does, found again by its commit). `lost`:
+ * another session's entries dropped by mistake on the way that could not be stored back.
+ */
+export async function dropLeftStash(cp: Git, stash: string): Promise<{ lost?: string[] }> {
+  const lost = await dropStash(cp, stash);
+  return lost.length > 0 ? { lost } : {};
+}
+
+/**
  * `git stash apply --index <stash>` (without `--index` when git cannot put the staged part back on this index), then drops
  * exactly that entry. A failed apply drops nothing. `lost`: another session's entries dropped by mistake on the way that
  * could not be stored back (their commits, still in the repository until git collects them).

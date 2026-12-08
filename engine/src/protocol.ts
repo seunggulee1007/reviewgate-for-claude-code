@@ -769,6 +769,8 @@ export type EngineCommand =
   | Cmd<"create_branch", { name: string; from?: string; fetch?: boolean; changes?: BranchChanges; requireFetch?: boolean }>
   /** §82: puts back exactly the ReviewGate stash `stash` (a `state.branches.leftChanges[].stash`) and drops it; `restore_conflict` changes nothing. */
   | Cmd<"restore_left_changes", { stash: string }>
+  /** §82.2 (0.6.1): drops exactly the ReviewGate stash `stash` (a `state.branches.leftChanges[].stash`) — 버리기; nothing else changes. */
+  | Cmd<"drop_left_changes", { stash: string }>
   /**
    * §82.3: what a task start would meet in the base project at `path` (any folder; read-only, no project needed) → replies
    * `task_start_check`. `branch`: the branch the task would get; `folder`: the workbench folder the client would use (absent:
@@ -3033,10 +3035,11 @@ export type BranchChanges = "leave" | "bring";
 
 /**
  * §82: one ReviewGate stash left on the checked-out branch (`git stash push -m "ReviewGate: left on <branch>"`). `stash`: its
- * commit (what `restore_left_changes` takes); `branch`: the name it was left on; `at`: ISO-8601, null when unknown; `paths`: its
- * files (changed and untracked, at most 50, sorted).
+ * commit (what `restore_left_changes` / `drop_left_changes` take); `branch`: the name it was left on; `at`: ISO-8601, null when
+ * unknown; `paths`: its files (changed and untracked, at most 50, sorted). `orphaned` (0.6.1): no local branch has that name
+ * any more (renamed or deleted) — listed after this branch's own, so the changes stay reachable from any branch.
  */
-export type LeftChanges = { stash: string; branch: string; at: string | null; paths: string[] };
+export type LeftChanges = { stash: string; branch: string; at: string | null; paths: string[]; orphaned?: true };
 
 /**
  * §82.3 reply to `task_start_check`. `path`: the repository's top level (git's), else `path` as asked; `git` false: no git

@@ -13934,6 +13934,7 @@ create_branch { name: string; from?: string; fetch?: boolean; changes?: "leave" 
 switch_branch { name: string; changes?: "leave" | "bring" } → the same reply   // to an existing branch (82.1)
 workbench_create { …; requireFetch?: boolean }                                // an existing empty `path` is taken (82.1)
 restore_left_changes { stash: string } → result { ok: true }
+drop_left_changes { stash: string } → result { ok: true }                    // 0.6.1: 버리기 (82.2)
 task_start_check { path: string; branch?: string; folder?: string; location?: WorkbenchLocation; taskId?: string }
   → task_start_check { path; git; current; uncommitted; branches; remotes; remoteDefault; branch?; folder? }   // 82.3
 state.branches.uncommitted?: number          // git status entries the ignore patterns do not hide (untracked ones too)
@@ -14025,6 +14026,16 @@ type LeftChanges = { stash: string; branch: string; at: string | null; paths: st
   `<stash>^3`, sorted, ≤ 50). Absent when there are none. The stash list is the repository's: a stash left on `main` shows in
   whichever worktree has `main` checked out. The user's own stashes are never listed and never touched; nothing is ever
   popped by itself.
+- **Left on a branch that is gone** (0.6.1): an entry is keyed by the name it was left on, so a branch renamed or deleted
+  since made its changes unreachable (the stash was still there). After this branch's own entries, `leftChanges` now lists
+  — newest first, `orphaned: true`, `branch` still the old name — every ReviewGate entry whose name no local branch has
+  (`for-each-ref refs/heads`; a branch checked out in another worktree is still a branch, its entries stay its own). They
+  show in every worktree of the repository, so they are reachable from any branch: `restore_left_changes` puts one back on
+  the branch checked out now (the same checks and refusals), and `drop_left_changes {stash}` (버리기) drops it.
+- **`drop_left_changes {stash}`** (0.6.1): `stash` must be one of `leftChanges` now (`stash_not_found` otherwise); exactly
+  that entry is dropped, found again by its commit as a restore's drop is (another session's entry dropped by mistake is
+  stored back; `stash_lost` when it cannot be). Nothing in the working tree changes, so no review guard applies. Clients
+  offer it only for an `orphaned` entry, after a confirmation (82.4 item 6).
 - **`restore_left_changes {stash}`**: the guard `changesBlocker`; `stash` must be one of this branch's `leftChanges` now
   (`stash_not_found` otherwise: dropped elsewhere, another branch's, not a commit id). Then, decided **before anything is
   touched**:
@@ -14038,8 +14049,8 @@ type LeftChanges = { stash: string; branch: string; at: string | null; paths: st
   - Then `git stash apply --index <stash>` (again without `--index` when git says the index conflicts — the staged part then
     comes back unstaged) and `git stash drop` of exactly that entry, found again by its commit. `restore_failed:<git's
     line>` keeps the stash. A refusal changes nothing: the stash stays, and so do the files.
-- Both commands are on the `git` lane (they write the working tree) and refused `not_a_git_repo` in a folder tracked
-  without git (§59). Tests: `engine/test/engine.taskChanges.test.ts` (real temporary repositories: bring, bring's conflict,
+- The three commands are on the `git` lane (they write the working tree or the stash ref) and refused `not_a_git_repo` in
+  a folder tracked without git (§59). Tests: `engine/test/engine.taskChanges.test.ts` (real temporary repositories: bring, bring's conflict,
   leave with staged, unstaged and untracked changes and the ignore patterns' folder, leave then a failed switch, the state,
   restore, restore's two conflicts and a clean merge, `stash_not_found`; `switch_branch {changes}`; `requireFetch`; an empty
   folder for `workbench_create`; the shared stack — another entry pushed on top before a restore, another one landing right
@@ -14165,7 +14176,11 @@ The §75.4 sheet, with these changes (Mac `App/UI/Start/TaskRunSheet.swift` over
 6. **Coming back — 되돌리기**: when the checked-out branch has `leftChanges`, a quiet notice in the branch area (Mac: the
    sidebar's project header, under the git-sync line; Windows: the notices bar): "이 브랜치에 두고 간 변경이 있어요 ·
    되돌리기" (tooltip: when and the files). 되돌리기 sends `restore_left_changes {stash}` (the newest entry first);
-   `restore_conflict` keeps the entry and the notice says why under it. Never automatic.
+   `restore_conflict` keeps the entry and the notice says why under it. Never automatic. An entry whose branch is gone
+   (`orphaned`, 0.6.1) shows when this branch has none: "<name>에 두고 간 변경이 있어요 — 그 브랜치는 이제 없어요" (tooltip:
+   when and the files) with 되돌리기 (onto this branch, the same guard) and 버리기 — a confirmation first ("두고 간 변경을
+   버릴까요?", "<name>에 두고 간 변경 N개 파일을 지워요. 되돌릴 수 없어요.", 버리기 / 취소; Cancel focused), then
+   `drop_left_changes`; a refusal stays under the notice. Mac and Windows alike.
 7. **The rule editor** (Settings › 업무 › 규칙): the folder field is the NEW folder made for each task — label "새 폴더
    (업무마다)", placeholder `{repoParent}/{repo}-{id}` (values the app knows without the task's read — a `{project}` the
    pattern does not capture would be asked at every start), help says an empty field uses the workbench location setting.
@@ -14229,7 +14244,9 @@ Claude가 작업 중이에요 · 리뷰로 가기 · 이미 있는 브랜치예�
 브랜치예요 · 다른 폴더에서 열려 있어요 · 폴더가 이미 있어서 %@(으)로 만들어요 · 바꾸기 · 이 폴더에는 만들 수 없어요: %@ ·
 최신 코드를 받지 못했어요: %@ · 가지고 있는 %@로 시작 · %@에 두기로 시작 · 새 브랜치로 가져가기로 시작 · %@(으)로 만들기 ·
 이 브랜치에 두고 간 변경이 있어요 · 되돌리기 · 새 폴더 (업무마다) · 업무마다 같은 폴더가 돼요 · %@ 붙이기 · 원격에만 있는
-브랜치예요 · %@에서 시작 · 원격 브랜치 %@에서 시작해요 · %@에서 브랜치를 만들고 그 브랜치를 추적해요 — 최신 코드를 먼저 받아요
+브랜치예요 · %@에서 시작 · 원격 브랜치 %@에서 시작해요 · %@에서 브랜치를 만들고 그 브랜치를 추적해요 — 최신 코드를 먼저 받아요 ·
+%@에 두고 간 변경이 있어요 — 그 브랜치는 이제 없어요 · 버리기 · 두고 간 변경을 버릴까요? · %1$@에 두고 간 변경 %2$lld개 파일을
+지워요. 되돌릴 수 없어요. · 지워요 — 되돌릴 수 없어요
 English: How to start · New branch · this window · New folder · workbench · Current branch as it is · Makes a branch from
 %@; this window switches to it · A folder, branch and window of its own — this folder's changes stay as they are · No new
 branch, no switch: starts on %@ · Not a git repository · Base branch · Branch name · Folder · Choose… · Back to the
@@ -14240,7 +14257,9 @@ another folder · The folder is taken — making %@ instead · Change · Can't m
 latest code: %@ · Start from the %@ You Have · Start, Leaving Them on %@ · Start, Bringing Them Along · Make %@ Instead ·
 Changes were left on this branch · Restore · New folder (per task) · Every task gets the same folder · Append %@ · That
 branch is on the remote only · Start from %@ · Starts from the remote branch %@ · Makes the branch from %@ so it tracks it —
-the latest is fetched first
+the latest is fetched first · Changes were left on %@ — that branch is gone · Discard · Discard the Left Changes? · Deletes
+the changes left on %1$@ (%2$lld files). This can't be undone. · Deletes them — this can't be
+undone
 
 ### 82.6 The Mac
 
