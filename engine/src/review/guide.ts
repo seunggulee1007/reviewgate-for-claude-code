@@ -359,7 +359,7 @@ export function guidePrompt(input: {
       "the deletion, or the line just above it when the deletion ends the file):\n\n" +
       run
         .map((p) =>
-          [`### ${p.file.path} (${fileFacts(p.file, { review: false, turns })})`,...(p.lines.length > 0 ? p.lines : ["(no line changed)"]), ...(p.truncated ? ["(cut here: the rest of this file's patch is not shown)"] : [])].join("\n"),
+          [`### ${p.file.path} (${fileFacts(p.file, { review: false, turns })})`, ...(p.lines.length > 0 ? p.lines : ["(no line changed)"]), ...(p.truncated ? ["(cut here: the rest of this file's patch is not shown)"] : [])].join("\n"),
         )
         .join("\n\n"),
   );
