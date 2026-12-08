@@ -115,6 +115,26 @@ describe("§82 create_branch {changes: bring}", () => {
     expect(read(dir, "develop-only.txt")).toBe("mine too\n");
   });
 
+  it("never overwrites a gitignored file the new branch tracks — changes_conflict names it, it stays", async () => {
+    const dir = fixture();
+    write(dir, ".gitignore", "local.cfg\n");
+    sh(dir, "add", ".gitignore");
+    sh(dir, "commit", "-qm", "ignore the local config");
+    sh(dir, "switch", "-q", "-c", "tracks-cfg");
+    write(dir, "local.cfg", "shared\n");
+    sh(dir, "add", "-f", "local.cfg");
+    sh(dir, "commit", "-qm", "a shared config");
+    sh(dir, "switch", "-q", "main");
+    write(dir, "local.cfg", "mine\n"); // gitignored here: no stash keeps it
+    const h = await open(dir);
+    for (const changes of ["bring", "leave"] as const) {
+      await h.engine.handle({ type: "create_branch", name: `feature/cfg-${changes}`, from: "tracks-cfg", changes, id: changes });
+      expect(result(h, changes)).toMatchObject({ ok: false, code: "changes_conflict", paths: ["local.cfg"] });
+      expect(read(dir, "local.cfg")).toBe("mine\n");
+      expect(sh(dir, "rev-parse", "--abbrev-ref", "HEAD").trim()).toBe("main");
+    }
+  });
+
   it("a turn in flight still refuses; from HEAD it is a plain new branch", async () => {
     const dir = fixture();
     const h = await open(dir);

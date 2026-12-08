@@ -195,10 +195,11 @@ export type SwitchRun = { ok: true } | { ok: false; line: string; overwritten: s
 
 /**
  * `git switch -c <name> [from]` (`create`), else `git switch <name>` — never forced, never killed half-way (it moves the
- * real index and HEAD).
+ * real index and HEAD), and never over a gitignored file the branch tracks (`--no-overwrite-ignore`: a local `.env` or
+ * config is the user's, kept by no stash — git names it as in the way instead).
  */
 export async function switchTo(cp: Git, name: string, from: string | null, create: boolean): Promise<SwitchRun> {
-  const args = create ? ["switch", "-c", name, ...(from ? [from] : [])] : ["switch", "--", name];
+  const args = create ? ["switch", "--no-overwrite-ignore", "-c", name, ...(from ? [from] : [])] : ["switch", "--no-overwrite-ignore", "--", name];
   const out = await cp.git(args, { allowFailure: true, timeoutMs: 0 });
   if (out.status === 0) return { ok: true };
   return { ok: false, line: gitErrorLine(out), overwritten: [...new Set(overwrittenPaths(out.stderr))] };
