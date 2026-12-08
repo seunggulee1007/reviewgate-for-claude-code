@@ -13949,7 +13949,7 @@ task_start_check { path: string; branch?: string; folder?: string; location?: Wo
   → task_start_check { path; git; current; uncommitted; branches; remotes; remoteDefault; branch?; folder? }   // 82.3
 state.branches.uncommitted?: number          // git status entries the ignore patterns do not hide (untracked ones too)
 state.branches.leftChanges?: LeftChanges[]   // ReviewGate stashes left on the checked-out branch, newest first
-type LeftChanges = { stash: string; branch: string; at: string | null; paths: string[] };
+type LeftChanges = { stash: string; branch: string; at: string | null; paths: string[]; fileCount?: number; orphaned?: true }
 // refusals: changes_conflict:<files> (paths ≤ 20) · stash_failed:<git's line> · restore_conflict:local|branch (paths ≤ 20)
 //           · stash_not_found · restore_failed:<git's line> · bad_task_start_check · task_start_check_failed:<git's line>;
 //           as before switch_blocked:<kind>,
@@ -14034,7 +14034,8 @@ type LeftChanges = { stash: string; branch: string; at: string | null; paths: st
 - **`state.branches.leftChanges`** (refreshed with `branches`): the `git stash list` entries named "On <x>: ReviewGate: left
   on <name>" (with or without the ` (rg-…)` token) whose `<name>` is the checked-out branch (HEAD's short commit when detached): `stash` (the stash commit), `branch`,
   `at` (the stash commit's time, ISO-8601) and `paths` (its changed files `<stash>^1..<stash>` and its untracked ones
-  `<stash>^3`, sorted, ≤ 50). Absent when there are none. The stash list is the repository's: a stash left on `main` shows in
+  `<stash>^3`, sorted, ≤ 50), and `fileCount` (0.6.1: how many files it holds — all of them, past the 50 of `paths`;
+  absent when git could not read them, so a client never shows a count it does not know). Absent when there are none. The stash list is the repository's: a stash left on `main` shows in
   whichever worktree has `main` checked out. The user's own stashes are never listed and never touched; nothing is ever
   popped by itself.
 - **Left on a branch that is gone** (0.6.1): an entry is keyed by the name it was left on, so a branch renamed or deleted

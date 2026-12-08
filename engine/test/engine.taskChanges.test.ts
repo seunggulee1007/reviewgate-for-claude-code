@@ -410,7 +410,7 @@ describe("§82.2 (0.6.1) left changes whose branch is gone", () => {
     expect(h.engine.state.branches.leftChanges).toBeUndefined(); // feature/T-7 is there: its entries are its own
     sh(dir, "branch", "-m", "feature/T-7", "feature/T-7-renamed");
     await h.engine.request({ type: "branches" });
-    expect(h.engine.state.branches.leftChanges).toEqual([{ stash, branch: "feature/T-7", at: expect.any(String), paths: ["README.md", "notes.md"], orphaned: true }]);
+    expect(h.engine.state.branches.leftChanges).toEqual([{ stash, branch: "feature/T-7", at: expect.any(String), paths: ["README.md", "notes.md"], fileCount: 2, orphaned: true }]);
     // This branch's own come first.
     write(dir, "dev.txt", "here\n");
     const own = (await h.engine.request({ type: "create_branch", name: "feature/T-8", changes: "leave" })) as { stash: string };
@@ -434,7 +434,18 @@ describe("§82.2 (0.6.1) left changes whose branch is gone", () => {
     await h.engine.request({ type: "branches" });
     const left = h.engine.state.branches.leftChanges ?? [];
     expect(left.map((l) => l.branch)).toEqual(["main", ...Array.from({ length: 20 }, (_, k) => `gone/${23 - k}`)]);
-    expect(left.every((l) => l.paths.length === 1)).toBe(true);
+    expect(left.every((l) => l.paths.length === 1 && l.fileCount === 1)).toBe(true);
+  });
+
+  it("fileCount counts every file of an entry; paths stops at 50", async () => {
+    const dir = fixture();
+    const h = await open(dir);
+    for (let i = 0; i < 55; i++) write(dir, `many/f${String(i).padStart(2, "0")}.txt`, `${i}\n`);
+    sh(dir, "stash", "push", "-q", "-u", "-m", leftOnMessage("gone/many"));
+    await h.engine.request({ type: "branches" });
+    const [entry] = h.engine.state.branches.leftChanges ?? [];
+    expect(entry?.paths).toHaveLength(50);
+    expect(entry?.fileCount).toBe(55);
   });
 
   it("a branch with a tag of the same name is still that branch: left on `release`, not `heads/release`, and its own", async () => {

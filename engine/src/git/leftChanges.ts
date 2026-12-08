@@ -190,14 +190,18 @@ export async function leftStashes(cp: Git): Promise<LeftStash[]> {
   return list;
 }
 
-/** The files a stash holds: changed tracked ones (its worktree commit against its base) and its untracked ones. */
-export async function stashFiles(cp: Git, stash: string): Promise<{ tracked: string[]; untracked: string[] }> {
+/**
+ * The files a stash holds: changed tracked ones (its worktree commit against its base) and its untracked ones. `ok`: git
+ * read them all (else the lists may be short).
+ */
+export async function stashFiles(cp: Git, stash: string): Promise<{ tracked: string[]; untracked: string[]; ok: boolean }> {
   const tracked = await cp.git(["diff", "--name-only", "--no-renames", "-z", `${stash}^1`, stash], { allowFailure: true });
   const third = await cp.git(["rev-parse", "--verify", "--quiet", `${stash}^3`], { allowFailure: true });
   const untracked = third.status === 0 ? await cp.git(["ls-tree", "-r", "-z", "--name-only", `${stash}^3`], { allowFailure: true }) : null;
   return {
     tracked: tracked.status === 0 ? nulSplit(tracked.stdout) : [],
     untracked: untracked && untracked.status === 0 ? nulSplit(untracked.stdout) : [],
+    ok: tracked.status === 0 && (untracked === null || untracked.status === 0),
   };
 }
 

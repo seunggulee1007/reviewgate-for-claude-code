@@ -5698,9 +5698,13 @@ export class ReviewEngine {
     const listed = [...here, ...orphaned];
     const out: LeftChanges[] = new Array(listed.length);
     await mapLimit(listed.map((s, i) => ({ s, i })), LEFT_FILES_CONCURRENCY, async ({ s, i }) => {
-      const files = await stashFiles(cp, s.stash).catch(() => ({ tracked: [] as string[], untracked: [] as string[] }));
-      const paths = [...new Set([...files.tracked, ...files.untracked])].sort().slice(0, MAX_LEFT_PATHS);
-      out[i] = { stash: s.stash, branch: s.on, at: s.at === null ? null : new Date(s.at * 1000).toISOString(), paths, ...(s.on !== on ? { orphaned: true as const } : {}) };
+      const files = await stashFiles(cp, s.stash).catch(() => ({ tracked: [] as string[], untracked: [] as string[], ok: false }));
+      const all = [...new Set([...files.tracked, ...files.untracked])].sort();
+      // 0.6.1: `fileCount` all of them (`paths` stops at MAX_LEFT_PATHS); absent when git could not read them.
+      out[i] = {
+        stash: s.stash, branch: s.on, at: s.at === null ? null : new Date(s.at * 1000).toISOString(), paths: all.slice(0, MAX_LEFT_PATHS),
+        ...(files.ok ? { fileCount: all.length } : {}), ...(s.on !== on ? { orphaned: true as const } : {}),
+      };
     });
     return out;
   }
