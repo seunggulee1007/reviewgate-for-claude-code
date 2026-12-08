@@ -505,6 +505,7 @@
   "Windows: Ctrl+T is New chat": "Windows 는 Ctrl+T 가 새 채팅이에요",
   "Write a guide after each turn": "턴이 끝나면 자동으로 해설 쓰기",
   "Write the guide": "해설 쓰기",
+  "Write the guide for the files without one, or stop it while it is written": "해설이 없는 파일에 해설을 쓰거나, 쓰는 중인 해설을 멈춰요",
   "Write, rewrite or hide this file's guide": "이 파일의 해설을 쓰거나 다시 쓰거나 숨겨요",
   "Writes a guide for the files without one — what each change does, what to watch, and syntax notes": "해설이 없는 파일에 해설을 써요 — 무엇을 하는 변경인지, 무엇을 살펴야 하는지, 문법 설명까지",
   "Writes this file's guide": "이 파일의 해설을 써요",

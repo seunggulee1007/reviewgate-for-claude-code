@@ -298,16 +298,16 @@ describe("the guide in the lists (§79.7)", () => {
 
   it("the header's ⋯: 해설 쓰기 off with each reason, 해설 멈추기 while a run runs", async () => {
     withTwo({ missing: ["app/sync.py"] });
-    expect(await listItems()).toEqual(["sep", "Write the guide"]);
+    expect(await listItems()).toEqual(["Write the guide"]);
     withTwo({ missing: [] });
-    expect(await listItems()).toEqual(["sep", "Write the guide (off: Every file has a guide)"]);
+    expect(await listItems()).toEqual(["Write the guide (off: Every file has a guide)"]);
     withTwo({ missing: ["app/sync.py"], run: run() });
-    expect(await listItems()).toEqual(["sep", "Write the guide (off: The guide is being written)", "Stop the guide"]);
+    expect(await listItems()).toEqual(["Write the guide (off: The guide is being written)", "Stop the guide"]);
     setGuide(undefined);
-    expect(await listItems()).toEqual(["sep", "Write the guide (off: Update ReviewGate to write a guide)"]);
+    expect(await listItems()).toEqual(["Write the guide (off: Update ReviewGate to write a guide)"]);
     const s = useStore.getState().state;
     useStore.setState({ state: { ...s, changedFiles: [], gate: gate({ guide: guideState([]) }) } as ReviewState });
-    expect(await listItems()).toEqual(["sep", "Write the guide (off: There are no files to review)"]);
+    expect(await listItems()).toEqual(["Write the guide (off: There are no files to review)"]);
   });
 });
 

@@ -91,6 +91,11 @@ describe("the terminal review drawer's files (sweep 2 m.2 / m.4)", () => {
     expect(html).not.toContain("Review drawer next pending");
   });
 
+  it("§79.7: the header's ⋯ — the sidebar's guide items, so a run can be stopped with the sidebar hidden", async () => {
+    show([file("src/a.ts")], "src/a.ts");
+    expect(await render()).toMatch(/<div class="menu-anchor drawer-guide-menu"><button[^>]*title="Write the guide for the files without one, or stop it while it is written" aria-label="Guide actions"[^>]*data-testid="Review drawer guide">⋯/);
+  });
+
   it("nothing in the review: no list", async () => {
     show([], null);
     expect(await render()).toBe("");

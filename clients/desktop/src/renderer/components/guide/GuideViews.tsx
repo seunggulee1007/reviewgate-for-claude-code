@@ -325,7 +325,10 @@ export function GuideOverviewOpen({ lines, className, onFold }: { lines: readonl
   );
 }
 
-/** §79.7: the Changes list header's "⋯" — 해설 쓰기 (`guide_start {}`, off with its reason), 해설 멈추기 while a run runs. */
+/**
+ * §79.7: the list's guide items — 해설 쓰기 (`guide_start {}`, off with its reason), 해설 멈추기 while a run runs: in the
+ * Changes list header's "⋯" (after its review actions) and in the terminal drawer's own "⋯" (TerminalReviewFiles.tsx).
+ */
 export function useGuideListItems(): MenuItem[] {
   const blocked = useStore((s) => writeGuideBlocker(s.state.gate, s.state.changedFiles.length));
   const running = useStore((s) => {
@@ -333,7 +336,6 @@ export function useGuideListItems(): MenuItem[] {
     return run?.status === "running" ? run.guideId : null;
   });
   const items: MenuItem[] = [
-    { kind: "sep" },
     {
       kind: "item",
       label: t("Write the guide"),

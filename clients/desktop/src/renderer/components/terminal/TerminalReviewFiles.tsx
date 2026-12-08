@@ -5,7 +5,8 @@
  * says "변경 4개 · 대기 3개" ("변경 4개 · 모두 결정했어요"), folds the list away (remembered), and carries ‹ / › to the
  * previous / next file still waiting (Ctrl+[ / Ctrl+]) — off with the reason when no other file waits; once nothing waits,
  * the sidebar's Commit… in their place (the same dialog, tooltip and reason, commitEntry.ts). §79.7: the header's order
- * menu is the sidebar's (the drawer had no order control).
+ * menu is the sidebar's (the drawer had no order control), and its "⋯" the sidebar's guide items (해설 쓰기 / 해설 멈추기,
+ * the same reasons) — with the sidebar hidden a long run can still be stopped.
  */
 import { useUsesFirst } from "../../risk"; // §76
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -19,8 +20,9 @@ import { displayOrder } from "../../reviewRound";
 import { badgeStatus } from "../../sinceAccepted";
 import { useStore } from "../../store";
 import { PathText, StateIndicator, statusColor } from "../ChangedFiles";
+import { Menu } from "../Menu";
 import { OrderMenu } from "../OrderMenu";
-import { GuideListMark, GuideOverview } from "../guide/GuideViews"; // MARK: guide — §79.7
+import { GuideListMark, GuideOverview, useGuideListItems } from "../guide/GuideViews"; // MARK: guide — §79.7
 
 const FOLDED_KEY = "rg.terminalReviewFilesFolded";
 
@@ -64,6 +66,7 @@ export function TerminalReviewFiles() {
   const picked = useRoundOrder((s) => s.picked);
   const gate = state.gate;
   const order = useMemo(() => displayOrder(files, riskFirst, undefined, uses, suggestedNow(gate, riskFirst, uses, { round, picked })), [files, gate, riskFirst, uses, round, picked]);
+  const guideItems = useGuideListItems(); // §79.7
   const listRef = useRef<HTMLUListElement>(null);
   // The file on screen stays in view.
   useEffect(() => {
@@ -101,6 +104,15 @@ export function TerminalReviewFiles() {
         </button>
         <span className="grow" />
         {files.length > 1 && <OrderMenu testId="Review drawer order" /> /* ‹ / › follow it, folded or not */}
+        <Menu
+          label="⋯"
+          className="drawer-guide-menu"
+          ariaLabel={t("Guide actions")}
+          title={t("Write the guide for the files without one, or stop it while it is written")}
+          align="right"
+          testId="Review drawer guide"
+          items={guideItems /* §79.7: the sidebar's, with their reasons */}
+        />
         {pending > 0 || requested > 0 ? <StepButtons /> : <CommitButton />}
       </div>
       {!folded && <GuideOverview /* MARK: guide — §79.7 above the drawer's list */ />}

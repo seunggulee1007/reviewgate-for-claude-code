@@ -194,7 +194,7 @@ export function ChangedFiles() {
             title={t("More: Continue leaving the rest pending, Accept all, Reject all, Finish review")}
             align="right"
             testId="Changes header more"
-            items={[...more, ...guideItems /* MARK: guide — §79.7 해설 쓰기 / 해설 멈추기 */]}
+            items={[...more, { kind: "sep" }, ...guideItems /* MARK: guide — §79.7 해설 쓰기 / 해설 멈추기 */]}
           />
         )}
       </div>
