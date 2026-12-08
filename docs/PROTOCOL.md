@@ -13719,7 +13719,9 @@ the one changed. The engine now names the declaration a hunk changes.
     note's line open the fold they land in. A folded mechanical hunk is no stop for Next / Previous Change (⌥⌘] / ⌥⌘[, the
     drawer's ↓ / ↑) — a reader skips it; open, its lines are changes. Tests `DiffDisplayTests` (mechanical hunks),
     `DiffChangeNavigationTests.aFoldedMechanicalHunkIsNoStop`.
-  - Windows: `UnifiedDiff.tsx` draws the fold as a `.diff-fold.mechanical` row under the hunk's header (opened for the
+  - Windows: the tag is the sidebar row's gray pill (`risk.ts` `mechanicalTag`) and, in the terminal chat's drawer, its
+    words dimmed right after the name (the name gives way first; `TerminalReviewFiles.tsx`).
+    `UnifiedDiff.tsx` draws the fold as a `.diff-fold.mechanical` row under the hunk's header (opened for the
     file's view; a large diff's hunks and a generated file fold their own way). A folded mechanical hunk is no stop for
     Next / Previous Change (Ctrl+Alt+] / [, `changeNav.ts` `changeRowOf`) — open, its lines are changes as any; a large
     diff's fold and a generated file's stay stops (they hold changes). Tests `UnifiedDiff.test.ts` (mechanical hunks),

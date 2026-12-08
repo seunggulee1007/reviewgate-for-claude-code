@@ -6,9 +6,10 @@
  * previous / next file still waiting (Ctrl+[ / Ctrl+]) — off with the reason when no other file waits; once nothing waits,
  * the sidebar's Commit… in their place (the same dialog, tooltip and reason, commitEntry.ts). §79.7: the header's order
  * menu is the sidebar's (the drawer had no order control), and its "⋯" the sidebar's guide items (해설 쓰기 / 해설 멈추기,
- * the same reasons) — with the sidebar hidden a long run can still be stopped.
+ * the same reasons) — with the sidebar hidden a long run can still be stopped. §81.2: a mechanical-only file's row says so
+ * after its name, dimmed (the sidebar's tag).
  */
-import { useUsesFirst } from "../../risk"; // §76
+import { mechanicalTag, useUsesFirst } from "../../risk"; // §76 / §81.2
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangedFileState } from "@reviewgate/engine";
 import { statusWord } from "../../a11yText";
@@ -121,6 +122,7 @@ export function TerminalReviewFiles() {
           {order.map((f) => {
             const current = f.path === selected && !navFile && !historyOpen && !liveOpen;
             const status = badgeStatus(f);
+            const mechanical = mechanicalTag(f); // §81.2
             return (
               <li key={f.path}>
                 <button
@@ -138,6 +140,11 @@ export function TerminalReviewFiles() {
                   <span className="path">
                     <PathText path={f.path} /* §81.4: a long one gives way in the middle, the name's end stays */ />
                   </span>
+                  {mechanical && (
+                    <span className="mech" title={mechanical.help} data-testid={`Review drawer mechanical ${f.path}`}>
+                      {mechanical.text}
+                    </span>
+                  )}
                   <span className="counts num">
                     <span className="green">+{f.added}</span> <span className="red">−{f.deleted}</span>
                   </span>

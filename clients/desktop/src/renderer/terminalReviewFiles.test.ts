@@ -96,6 +96,14 @@ describe("the terminal review drawer's files (sweep 2 m.2 / m.4)", () => {
     expect(await render()).toMatch(/<div class="menu-anchor drawer-guide-menu"><button[^>]*title="Write the guide for the files without one, or stop it while it is written" aria-label="Guide actions"[^>]*data-testid="Review drawer guide">⋯/);
   });
 
+  it("§81.2: a mechanical-only file says so after its name, dimmed, with the sidebar tag's tooltip", async () => {
+    show([file("src/a.ts", { mechanical: "import" } as Partial<ChangedFileState>), file("pkg/lock.json", { mechanical: "generated" } as Partial<ChangedFileState>), file("src/b.ts")], "src/b.ts");
+    const html = await render();
+    expect(html).toContain('<span class="name">a.ts</span></span></span><span class="mech" title="Only import lines changed — it comes last in the list" data-testid="Review drawer mechanical src/a.ts">Imports only</span><span class="counts num">');
+    expect(html).toContain('data-testid="Review drawer mechanical pkg/lock.json">Generated</span>');
+    expect(html).not.toContain("Review drawer mechanical src/b.ts");
+  });
+
   it("nothing in the review: no list", async () => {
     show([], null);
     expect(await render()).toBe("");

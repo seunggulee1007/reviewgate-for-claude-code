@@ -113,7 +113,9 @@
 .drawer-file.decided { opacity: 0.75; }
 .drawer-file .mark { width: 10px; flex: none; display: inline-flex; justify-content: center; }
 .drawer-file .status { width: 10px; flex: none; font-size: 11px; text-align: center; }
-.drawer-file .path { flex: 1 1 auto; min-width: 0; }
+.drawer-file .path { flex: 0 1 auto; min-width: 0; }
 .drawer-file .path .dir { color: var(--fg-3); }
 .drawer-file .path .name { font-weight: 600; }
-.drawer-file .counts { flex: none; font-size: 11px; color: var(--fg-2); }
+/* §81.2: "import만" / "공백만" / "생성됨" right after the name, dimmed; the name gives way first */
+.drawer-file .mech { flex: none; font-size: 11px; color: var(--fg-3); white-space: nowrap; }
+.drawer-file .counts { flex: none; margin-left: auto; font-size: 11px; color: var(--fg-2); }
