@@ -19,6 +19,7 @@ import {
   freeBranchName,
   hasPlaceholder,
   leftChangesHelp,
+  leftFileCount,
   localCopyOf,
   makeFolderLabel,
   movedFolderText,
@@ -248,6 +249,13 @@ describe("the task sheet's plan (§82.4)", () => {
     expect(changesOutcomeText({ changes: "brought" }, "main")).toBe("Your changes came along to the new branch");
     expect(changesOutcomeText({ ok: true }, "main")).toBeNull();
     expect(leftChangesHelp({ at: "2026-01-01T00:00:00Z", paths: ["a.txt", "b.txt"] }, () => "3 hours ago")).toBe("Left 3 hours ago\na.txt\nb.txt");
+    // 0.6.1: every file of the entry (fileCount past the 50 listed); unknown — no number, never 0 or a cut 50.
+    const fifty = Array.from({ length: 50 }, (_, i) => `f${i}.txt`);
+    expect(leftChangesHelp({ at: null, paths: fifty, fileCount: 120 }, () => "")).toMatch(/\n110 more$/);
+    expect(leftFileCount({ paths: fifty, fileCount: 120 })).toBe(120);
+    expect(leftFileCount({ paths: fifty })).toBeNull();
+    expect(leftFileCount({ paths: [] })).toBeNull();
+    expect(leftFileCount({ paths: ["a.txt", "b.txt"] })).toBe(2);
     expect(folderNameFor("feature/ACME 7")).toBe("ACME-7");
   });
 

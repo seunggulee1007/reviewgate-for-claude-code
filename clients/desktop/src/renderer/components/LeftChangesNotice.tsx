@@ -14,7 +14,7 @@ import { engineRequest, refusalOf } from "../engineRequest";
 import { refusalMessage } from "../errorCodes";
 import { relativeTime, t } from "../i18n";
 import { useStore } from "../store";
-import { busyText, leftChangesHelp } from "../taskStartPlan";
+import { busyText, leftChangesHelp, leftFileCount } from "../taskStartPlan";
 import { ConfirmDialog } from "./dialogs/ConfirmDialog";
 
 /** The entry the notice shows: the newest one left on this branch, else (0.6.1) the newest whose branch is gone (null: none). */
@@ -63,7 +63,9 @@ export function LeftChangesNotice() {
       {discarding && (
         <ConfirmDialog
           title={t("Discard the Left Changes?")}
-          message={t("Deletes the changes left on {0} ({1} files). This can't be undone.", leftOn(discarding), discarding.paths.length)}
+          message={leftFileCount(discarding) === null
+            ? t("Deletes the changes left on {0}. This can't be undone.", leftOn(discarding))
+            : t("Deletes the changes left on {0} ({1} files). This can't be undone.", leftOn(discarding), leftFileCount(discarding)!)}
           confirmLabel={t("Discard")}
           danger
           onConfirm={() => {

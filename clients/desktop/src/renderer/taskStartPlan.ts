@@ -549,7 +549,18 @@ export function changesOutcomeText(reply: unknown, current: string): string | nu
 }
 
 /** §82.4 item 6: the notice's tooltip — when they were left and their files. */
-export function leftChangesHelp(entry: { at: string | null; paths: readonly string[] }, when: (iso: string) => string): string {
-  const files = entry.paths.slice(0, 10).join("\n") + (entry.paths.length > 10 ? `\n${t("{0} more", entry.paths.length - 10)}` : "");
+export function leftChangesHelp(entry: { at: string | null; paths: readonly string[]; fileCount?: number }, when: (iso: string) => string): string {
+  // 0.6.1: "N more" of all its files (`fileCount`), past the 50 `paths` lists.
+  const all = Math.max(entry.fileCount ?? entry.paths.length, entry.paths.length);
+  const files = entry.paths.slice(0, 10).join("\n") + (all > 10 ? `\n${t("{0} more", all - Math.min(entry.paths.length, 10))}` : "");
   return entry.at ? `${t("Left {0}", when(entry.at))}\n${files}` : files;
+}
+
+/**
+ * 0.6.1: how many files an entry holds — the engine's `fileCount`; from an older engine `paths` when it was not cut at 50 (nor
+ * empty: a list git could not read); null when unknown, and then no number is said.
+ */
+export function leftFileCount(entry: { paths: readonly string[]; fileCount?: number }): number | null {
+  if (entry.fileCount !== undefined) return entry.fileCount;
+  return entry.paths.length > 0 && entry.paths.length < 50 ? entry.paths.length : null;
 }
