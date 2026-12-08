@@ -1944,8 +1944,12 @@ Bash permission card open, the queued message answered, the command never ran).
   tool error. An error result before the stop, or in a later turn, has no `stoppedBy`.
 - **A CLI that never answers the stop** (0.6.1): the SDK waits for the CLI's answer to `Query.interrupt()` with no limit, so
   a stuck CLI (or one not reading its input) held the Stop — and every command queued behind it on the main lane — for
-  good. The session now waits at most `INTERRUPT_ANSWER_MS` (3 s, `session/claude.ts`, as §79.2 does for a side query),
-  then ends the CLI (`dispose`): the messages put into the turn that Claude never started come back first
+  good. The session now waits at most `INTERRUPT_ANSWER_MS` (5 s, `session/claude.ts`; a side query waits 3 s, §79.2 —
+  ending the main CLI costs a restart, and a busy one, compacting or with its event loop blocked, answers late rather than
+  never). When the time runs out, an answer already in the pipe still counts: the session lets the event loop read its
+  input once more (one `setImmediate`) before it decides, so a CLI that answered just in time is not ended and a message
+  it started just then (`steer_read`) is not also taken back. Only then does it end the CLI (`dispose`, at most
+  `DISPOSE_CAP_MS` 2.5 s), so such a Stop takes up to about 7.5 s: the messages put into the turn that Claude never started come back first
   (`steer_withdrawn`; `interrupt {takeBack: true}` lists them under `takenBack`, §56.2), the turn ends
   `turn_end{stopReason:"interrupted"}` and is collected like any stopped turn, and the session's `closed` carries
   `reason: "interrupt_unanswered"`. That is no crash: no error row, and the engine resumes the conversation in a new CLI

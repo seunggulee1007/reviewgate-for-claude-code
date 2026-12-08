@@ -94,6 +94,38 @@ describe("a main session whose CLI never answers its interrupt (§28)", () => {
     expect(events.at(-1)).toEqual({ type: "closed", code: 0, reason: "interrupt_unanswered" });
   }, 20_000);
 
+  it("an answer that comes in right as the time runs out still counts: the CLI is not ended", async () => {
+    let asked = 0;
+    const queryFn = (args: { options?: Options }): Query => {
+      const abort = args.options?.abortController;
+      const q = {
+        next: () => new Promise((r) => abort?.signal.addEventListener("abort", () => r({ done: true, value: undefined }), { once: true })),
+        return: async () => ({ done: true, value: undefined }),
+        [Symbol.asyncIterator]() {
+          return this;
+        },
+        // Answered by a timer of the same length started just after the session's own: it fires in the same timers phase,
+        // right after the session's ran out — an answer that arrives after the bound but before the CLI is ended.
+        interrupt: () => {
+          asked += 1;
+          return new Promise<void>((r) => queueMicrotask(() => setTimeout(r, INTERRUPT_ANSWER_MS)));
+        },
+      };
+      return q as unknown as Query;
+    };
+    const events: SessionEvent[] = [];
+    const s = session("/tmp", "/nonexistent/claude", events, queryFn as never);
+    await s.start();
+    s.sendUser("hi");
+    const waiting = s.steerUser("and the tests");
+    await s.interrupt();
+    expect(asked).toBe(1);
+    expect(events.filter((e) => e.type === "steer_withdrawn" || e.type === "closed")).toEqual([]);
+    expect(s.isTurnActive).toBe(true);
+    expect(waiting).toBeTruthy();
+    await s.dispose();
+  }, 20_000);
+
   it("a CLI that answers keeps running: no reason on a later close", async () => {
     let answered = 0;
     const queryFn = (args: { options?: Options }): Query => {

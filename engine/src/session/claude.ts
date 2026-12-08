@@ -353,9 +353,10 @@ const KILL_AFTER_ABORT_MS = 1000;
 /**
  * §28: how long a Stop waits for the CLI to answer its interrupt before it ends the CLI (`dispose`), as §79.2 does for a
  * side query. The SDK waits for that answer with no limit: a CLI that never answers (stuck, or not reading its input) would
- * otherwise hold the Stop, and every command queued behind it on the engine's lane, forever.
+ * otherwise hold the Stop, and every command queued behind it on the engine's lane, forever. Longer than a side query's
+ * (3 s): ending the main CLI costs a restart, and a busy one (compacting, a blocked event loop) answers late, not never.
  */
-export const INTERRUPT_ANSWER_MS = 3000;
+export const INTERRUPT_ANSWER_MS = 5000;
 /** Each post-initialize probe (`getContextUsage`, `mcpServerStatus`) gives up after this long. */
 const PROBE_TIMEOUT_MS = 5000;
 /** Default of `SessionSettings.startSlowHintMs`. */
@@ -1029,11 +1030,15 @@ export class ClaudeSession implements ClaudeSessionLike {
    */
   private async interruptAnswered(ask: () => Promise<void>): Promise<string[] | null> {
     let timer: NodeJS.Timeout | undefined;
-    const answered = await Promise.race([
-      ask().then(() => true),
-      new Promise<false>((r) => (timer = setTimeout(() => r(false), INTERRUPT_ANSWER_MS))),
-    ]);
+    let answered = false;
+    const asked = ask().then(() => {
+      answered = true;
+    });
+    await Promise.race([asked, new Promise<void>((r) => (timer = setTimeout(r, INTERRUPT_ANSWER_MS)))]);
     clearTimeout(timer);
+    // An answer already in the pipe when the time ran out (and a lifecycle frame before it) is read in the event loop's
+    // poll phase, before this check phase: a CLI that answered just in time is not ended, nor a message it started taken back.
+    if (!answered) await new Promise<void>((r) => setImmediate(r));
     if (answered) return null;
     if (this.disposing) return [];
     this.opts.log("warn", `claude did not answer its interrupt within ${INTERRUPT_ANSWER_MS} ms; stopping it (the conversation is resumed)`);
