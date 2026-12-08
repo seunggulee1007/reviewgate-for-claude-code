@@ -13,6 +13,7 @@ import { t } from "../../i18n";
 import { useIgnoreWhitespace, whitespaceEmptyText, whitespaceViewNote } from "../../reviewLeftovers";
 import { UnifiedDiff, type DiffContextSource } from "../UnifiedDiff";
 import { useGuideDiff } from "../guide/useGuideDiff"; // §79.7
+import { useNav } from "../../nav/navStore"; // §62 / §81.3
 import { useFullFileContext } from "./UnifiedView";
 
 /** The toolbar's "공백 무시" switch (shared by the normal and the whitespace-ignoring view). */
@@ -65,6 +66,12 @@ export function WhitespaceDiffBody(props: { file: ChangedFileState; since: DiffS
   const { file } = props;
   const loaded = useWhitespaceDiff(file.path, props.since, props.tree, file.changedSinceAccepted === true);
   const context = useFullFileContext(file.path);
+  // §81.3: a link (or a definition) to this file while no rows show here — an error, nothing but whitespace — is done.
+  const reveal = useNav((s) => (s.reveal && s.reveal.path === file.path ? s.reveal : null));
+  const noRows = loaded !== null && (loaded.error !== null || (loaded.diff !== null && loaded.diff.hunks.length === 0));
+  useEffect(() => {
+    if (reveal && noRows) useNav.getState().revealDone(reveal.seq, false);
+  }, [reveal, noRows]);
   const toolbar = (
     <>
       <span className="pill gray diff-tools-note" title={whitespaceViewNote()} data-testid="Whitespace view note">
@@ -104,6 +111,9 @@ export function WhitespaceDiffBody(props: { file: ChangedFileState; since: DiffS
  */
 export function WhitespaceRows(props: { path: string; diff: FileDiff; truncated: boolean; context?: DiffContextSource; toolbar?: ReactNode }) {
   const guide = useGuideDiff(props.path);
+  // §81.3: a risk's link (or Go to Definition) lands here as in the review's own diff — the same B, so the same new line.
+  const reveal = useNav((s) => (s.reveal && s.reveal.path === props.path ? s.reveal : null));
+  const revealDone = useNav((s) => s.revealDone);
   return (
     <UnifiedDiff
       diff={props.diff}
@@ -113,6 +123,8 @@ export function WhitespaceRows(props: { path: string; diff: FileDiff; truncated:
       toolbar={props.toolbar}
       above={guide.above}
       lineMarks={guide.lineMarks}
+      reveal={reveal}
+      onRevealed={revealDone}
     />
   );
 }

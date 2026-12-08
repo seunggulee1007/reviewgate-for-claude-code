@@ -13474,6 +13474,9 @@ same table for Windows); only the engine reads the extensions.
   —: "여기에 묻기" (§80), the quick actions below.
   - Windows: the whitespace-ignoring view (§41.3, the same B) shows the rows and ▲ too, placed by new line the same way;
     read-only, so its rows' menu has no "여기에 묻기" and no answer cards show there (`WhitespaceDiff.tsx` `WhitespaceRows`).
+    A risk's link (and Go to Definition) lands in it as in the review's diff — the same B, the same new line — scrolled
+    and flashed; with no rows there (nothing but whitespace, an error) it is done without a move. The Mac's whitespace
+    view (`WhitespaceDiffBody`) shows no guide rows yet: the guide is read in the review's own diff.
 - **The file header.** One line: the level mark and the `summary` (the full text as the tooltip; a click expands it to
   two lines). It sits in the "Why it changed" slot (§34.8): with no why text it takes that section's place; with one it is
   that section's first line — one block, never two panels stacked. In the drawer this is the "what" line it never had.

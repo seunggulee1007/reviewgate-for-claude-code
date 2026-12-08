@@ -139,9 +139,9 @@ export default function DiffPane() {
     return () => document.removeEventListener("keydown", onKey);
   }, [file, showFullFile, diffLoading, selectedDiff, diffUnavailable, diffSince, ignoreWhitespace]);
 
-  // §62: a Go to Definition landing on this file — the unified rows and the full-file view bring the line into view; a
-  // view that cannot (the whitespace-ignoring one, a range without changes, a binary, no diff to read) hands it to the
-  // project file view.
+  // §62: a Go to Definition landing on this file — the unified rows (the whitespace-ignoring ones too: the same B, §81.3)
+  // and the full-file view bring the line into view; a view that cannot (a range without changes, a binary, no diff to
+  // read) hands it to the project file view — the whitespace-ignoring view says so itself when it has no rows.
   const reveal = useNav((s) => (s.reveal && file && s.reveal.path === file.path ? s.reveal : null));
   useEffect(() => {
     if (!reveal || !file || diffLoading) return;
@@ -152,9 +152,9 @@ export default function DiffPane() {
     }
     if (!selectedDiff && !diffUnavailable) return;
     const rangeIsEmpty = diffSince !== "review" && selectedDiff !== null && !selectedDiff.isBinary && selectedDiff.hunks.length === 0;
-    const rowsShow = selectedDiff !== null && !diffUnavailable && !rangeIsEmpty && !selectedDiff.isBinary && !ignoreWhitespace;
+    const rowsShow = selectedDiff !== null && !diffUnavailable && !rangeIsEmpty && !selectedDiff.isBinary;
     if (!rowsShow) useNav.getState().revealDone(reveal.seq, false);
-  }, [reveal, file, diffLoading, showFullFile, selectedDiff, diffUnavailable, diffSince, ignoreWhitespace, content]);
+  }, [reveal, file, diffLoading, showFullFile, selectedDiff, diffUnavailable, diffSince, content]);
 
   const onAddNote = useCallback(
     (target: NoteTarget, body: string) => {
