@@ -6,7 +6,7 @@
 import { accessSync, constants, lstatSync, readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { TaskStartBranchCheck, TaskStartCheckEvent, TaskStartFolderCheck, TaskStartFolderState } from "../protocol.js";
-import { samePath } from "../platform/paths.js";
+import { samePath, toNativeAbs } from "../platform/paths.js";
 import { MAX_REMOTE_BRANCHES, remoteBranches, remoteDefaultBranch, worktreeStatus } from "./branches.js";
 import type { GitCheckpoint } from "./checkpoint.js";
 import { runGit } from "./exec.js";
@@ -119,7 +119,9 @@ export async function taskStartCheck(
   defaultFolder: (branch: string, common: string, worktrees: GitWorktree[]) => string,
 ): Promise<Omit<TaskStartCheckEvent, "type" | "id">> {
   const top = await runGit(path, ["rev-parse", "--show-toplevel"], { allowFailure: true, discover: true, timeoutMs: CHECK_TIMEOUT_MS }).catch(() => null);
-  const root = top && top.status === 0 ? top.text.trim() : "";
+  // git prints `C:/x` on Windows; everything answered and used below is the native form.
+  const printed = top && top.status === 0 ? top.text.trim() : "";
+  const root = printed ? toNativeAbs(printed) : "";
   if (!root) return { path, git: false, current: null, uncommitted: 0, branches: [], remotes: [], remoteDefault: null };
   const g = gitAt(root);
   const [head, status, local, remotes, remoteDefault, worktrees, common] = await Promise.all([
