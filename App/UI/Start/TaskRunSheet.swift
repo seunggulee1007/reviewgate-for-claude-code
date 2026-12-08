@@ -1415,14 +1415,15 @@ struct TaskRunSheet: View {
                 createdURL = url
                 run?.complete(setup ? .setup : .create)
                 run?.existingBranch = existing
+                if existing || run?.freeFolder != nil, !cancelled { try? await Task.sleep(for: .milliseconds(1200)) }   // the note stays readable
                 if cancelled {
-                    // The workbench stays with the first prompt in its message box — not sent, as Cancel asked.
+                    // Cancel during the create or the pause after it: the workbench stays with the first prompt in its
+                    // message box — not sent, as Cancel asked.
                     run?.stop = .cancelled(created: true)
                     return
                 }
                 if plan.autoSend { TaskStartHandoff.shared.sendDraft(for: url) }
                 run?.begin(.open)
-                if existing || run?.freeFolder != nil { try? await Task.sleep(for: .milliseconds(1200)) }   // the note stays readable
                 finish(model.isEmptyWindow(store) ? .switchTo(url) : .openWindow(url))
             }
         case .branch:
@@ -1442,15 +1443,16 @@ struct TaskRunSheet: View {
             case let .created(changed):
                 run?.changed = changed
                 run?.complete(.create)
+                if changed != nil, !cancelled { try? await Task.sleep(for: .milliseconds(1200)) }   // where the changes went stays readable
                 if cancelled {
-                    // Made already: it stays (this window is on it); the prompt is what had not started.
+                    // Cancel during the create or the pause after it — made already: it stays (this window is on it); the
+                    // prompt is what had not started.
                     createdBranch = branch
                     if engine.kind != .thisWindow { createdURL = base }
                     run?.stop = .cancelled(created: true)
                     return
                 }
                 run?.begin(.open)
-                if changed != nil { try? await Task.sleep(for: .milliseconds(1200)) }   // where the changes went stays readable
                 await openTask(engine: engine, base: base, prompt: prompt, send: plan.autoSend)
             }
         case .current:
