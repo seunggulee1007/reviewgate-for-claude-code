@@ -396,6 +396,17 @@ export function startChecks(c: SheetChoice, check: StartCheck | null, win: Windo
   return plan;
 }
 
+/**
+ * The check as far as it speaks for this start's folder: a folder the rule or the user gives (`given`) that was not asked
+ * about (`asked` absent — a `{value}` still unknown, or no full path yet) is never the location's default folder the engine
+ * answered about: its free neighbour would skip the rule's folder. The run checks the real one at Start.
+ */
+export function checkForFolder(check: StartCheck | null, given: string, asked: string | undefined): StartCheck | null {
+  if (!check || !given.trim() || asked) return check;
+  const { folder: _default, ...rest } = check;
+  return rest;
+}
+
 /** The pending review / Claude working line. */
 export function busyText(review: number | null): string {
   return review !== null ? t("{0} changes wait for review in this window", review) : t("Claude is working in this window");

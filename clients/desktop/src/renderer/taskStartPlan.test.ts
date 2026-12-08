@@ -12,6 +12,7 @@ import {
   branchNameProblem,
   changesOutcomeText,
   changesRefusalText,
+  checkForFolder,
   folderNameFor,
   folderPathProblem,
   folderTemplateWarning,
@@ -273,6 +274,17 @@ describe("the task sheet's plan (§82.4)", () => {
     expect(sheetChoices({ way: "workbench", picked: null, edits: { folder: "/work/x" }, plan: { ...plan, folder: "/work/x-7" }, changes: "leave", changesPicked: null }).folder).toBe("/work/x-7");
     expect(sheetChoices({ way: "workbench", picked: null, edits: { folder: "/work/x" }, plan, changes: "leave", changesPicked: null }).folder).toBe("/work/x");
     expect(sheetChoices({ way: "branch", picked: null, edits: { folder: "/work/x" }, plan, changes: "leave", changesPicked: null }).folder).toBeNull();
+  });
+
+  it("a rule folder that still waits for a value: the engine's answer about the location's default folder is not this start's", () => {
+    const answered: StartCheck = { ...base, folder: { path: "/work/acme-123", state: "taken", branch: null, free: "/work/acme-123-2" } };
+    const waiting = startChecks(choice({ way: "workbench" }), checkForFolder(answered, "{repoParent}/acme-{project}-{taskId}", undefined), null, same);
+    expect(waiting.folder).toBeNull();
+    expect(waiting.notices).toEqual([]);
+    // Asked about, its answer stands; no folder given, the location's default is this start's.
+    expect(checkForFolder(answered, "/work/acme-123", "/work/acme-123")).toBe(answered);
+    expect(checkForFolder(answered, "", undefined)).toBe(answered);
+    expect(startChecks(choice({ way: "workbench" }), checkForFolder(answered, "", undefined), null, same).folder).toBe("/work/acme-123-2");
   });
 
   it("a long branch name in a button keeps its start and end — the whole name is the tooltip's", () => {

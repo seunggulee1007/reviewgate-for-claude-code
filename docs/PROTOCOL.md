@@ -13941,7 +13941,9 @@ The §75.4 sheet, with these changes (Mac `App/UI/Start/TaskRunSheet.swift` over
      "이 업무의 워크벤치가 이미 있어요" with "열기"; Start is disabled ("열기" is the way).
    - *The folder is taken* (workbench; `taken`, `file`, or a worktree on another branch) and `free` exists: the free
      folder is used — "폴더가 이미 있어서 <name>(으)로 만들어요" with "바꾸기" (focuses the folder field). Never a refusal
-     while a free name exists. No free one, or `unwritable` / a `file` with none: the reason under the folder field, Start
+     while a free name exists. A folder the rule or the user gives that still waits for a value (the rule's `{ticket}`
+     before the read) is not asked about, and the answer about the location's default folder is then not used (its free
+     neighbour would skip the rule's folder) — the run checks the rendered one at Start. No free one, or `unwritable` / a `file` with none: the reason under the folder field, Start
      disabled with it.
    - *An invalid branch name* or an unusable folder: the reason inline; Start disabled with that reason as its tooltip.
 4. **During the run** the steps are §75.4's; every failure marks the step that failed — not the one before — with a ✕ and its
@@ -14051,9 +14053,6 @@ Changes were left on this branch · Restore · New folder (per task) · Every ta
   shown as run. A value the rule's branch still waits for pauses the create step (the read before it is done); a branch name
   typed whole needs none. An emptied folder field is the workbench location's folder, as its placeholder says — the check
   asks about that one, the run makes it (`TaskStartPlan.folder` nil), and the rule's folder values are not asked.
-- **A folder that still waits for a value** (the rule's `{ticket}` before the read): the check is asked without it, and
-  its answer about the location's default folder is not used for the notices or Start (a free folder there would skip the
-  rule's); the run checks the rendered folder at Start.
 - **The free folder** Start went with (the one asked for was taken) is what the folder field shows while the run goes,
   and "폴더가 이미 있어서 <name>(으)로 만들었어요" stays under the create step for a moment — whether the sheet or the check
   at Start found it.
