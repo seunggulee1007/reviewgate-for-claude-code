@@ -13934,6 +13934,10 @@ The §75.4 sheet, with these changes (Mac `App/UI/Start/TaskRunSheet.swift` over
    after the branch).
 8. **Words fixed**: Settings › 업무's location no longer says the changes come along; it says the start asks.
 
+**Windows** (`clients/desktop`):
+- *Remembered choices* — `AppSettings` `projectTaskStartMode` / `projectTaskStartChanges`, keyed by `projectRootHash` like
+  `projectTaskStartSettings`; `settingsGuard` stores known values only.
+
 ### 82.5 Korean strings (both platforms, exact)
 
 시작 방법 · 새 브랜치 · 이 창 · 새 폴더 · 워크벤치 · 지금 브랜치 그대로 · %@에서 새 브랜치를 만들고 이 창이 그 브랜치로 바뀌어요 ·
