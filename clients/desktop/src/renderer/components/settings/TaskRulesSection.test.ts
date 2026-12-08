@@ -39,11 +39,11 @@ describe("the rule editor's folder (§82.4 item 7)", () => {
     expect(out).not.toContain('data-testid="Task rule folder warning"');
   });
 
-  it("a template that is the same for every task says so; the fix appends the branch's capture", () => {
+  it("a template that is the same for every task says so; the fix appends -{id}, the task's own key", () => {
     const out = render(m, { folder: "{repoParent}/acme-wt" });
     expect(out).toContain('data-testid="Task rule folder warning"');
     expect(out).toContain("Every task gets the same folder");
-    expect(out).toMatch(/title="Adds -\{taskId\} so each task gets its own folder: \{repoParent\}\/acme-wt-\{taskId\}"[^>]*data-testid="Task rule folder fix">Append -\{taskId\}</);
+    expect(out).toMatch(/title="Adds -\{id\} so each task gets its own folder: \{repoParent\}\/acme-wt-\{id\}"[^>]*data-testid="Task rule folder fix">Append -\{id\}</);
     // A per-task part, or a rule that starts in this window: nothing to say.
     expect(render(m, { folder: "{repoParent}/acme-{taskId}" })).not.toContain("Every task gets the same folder");
     expect(render(m, { folder: "{repoParent}/acme-wt", where: "branch" })).not.toContain("Every task gets the same folder");

@@ -274,14 +274,20 @@ describe("the task sheet's plan (§82.4)", () => {
     expect(sheetChoices({ way: "branch", picked: null, edits: { folder: "/work/x" }, plan, changes: "leave", changesPicked: null }).folder).toBeNull();
   });
 
-  it("the rule editor: a folder template without a per-task part is the same for every task — the fix appends the branch's capture, else {id}", () => {
+  it("the rule editor: a folder template without a per-task part is the same for every task — the fix appends {id}", () => {
     const rule = { match: "https://tasks.example.com/task/{projectId}/{taskId}", branch: "feature/{taskId}", folder: "{repoParent}/acme-wt", where: "workbench" as const };
-    expect(folderTemplateWarning(rule)).toEqual({ suffix: "-{taskId}", fix: "{repoParent}/acme-wt-{taskId}" });
+    expect(folderTemplateWarning(rule)).toEqual({ suffix: "-{id}", fix: "{repoParent}/acme-wt-{id}" });
     expect(folderTemplateWarning({ ...rule, branch: "feature/{title}" })).toEqual({ suffix: "-{id}", fix: "{repoParent}/acme-wt-{id}" });
     expect(folderTemplateWarning({ ...rule, folder: "{repoParent}/acme-{taskId}" })).toBeNull();
     expect(folderTemplateWarning({ ...rule, folder: "{repoParent}/{branch}" })).toBeNull();
     expect(folderTemplateWarning({ ...rule, folder: "{repoParent}/x-{id}" })).toBeNull();
+    expect(folderTemplateWarning({ ...rule, folder: "{repoParent}/x-{title}", branch: "feature/{id}" })).toBeNull();
     expect(folderTemplateWarning({ ...rule, folder: "" })).toBeNull(); // the location setting's folder is per task
     expect(folderTemplateWarning({ ...rule, where: "branch" })).toBeNull();
+    // The project key first in the branch: the fix is the task's id, never that key — and the key alone stays flagged.
+    const keyed = { match: "https://tasks.example.com/project/{projectCode}/task/{taskId}", branch: "feature/{projectCode}-{taskId}", folder: "{repoParent}/{repo}", where: "workbench" as const };
+    expect(folderTemplateWarning(keyed)).toEqual({ suffix: "-{id}", fix: "{repoParent}/{repo}-{id}" });
+    expect(folderTemplateWarning({ ...keyed, folder: "{repoParent}/{repo}-{projectCode}" })).not.toBeNull();
+    expect(folderTemplateWarning({ ...keyed, folder: "{repoParent}/{repo}-{taskId}" })).toBeNull();
   });
 });

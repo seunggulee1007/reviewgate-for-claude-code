@@ -11,7 +11,7 @@
 import type { BranchSwitchBlocker, TaskStartCheckEvent } from "@reviewgate/engine";
 import { t } from "./i18n";
 import type { TaskRule, TaskStartChanges, TaskStartWay } from "../shared/taskStartSettings";
-import { patternVariables, startNames, taskStartRef, templateVariables, type StartStepId, type TaskStartSpec } from "./taskRules";
+import { patternLines, patternVariables, startNames, taskStartRef, templateVariables, type StartStepId, type TaskStartSpec } from "./taskRules";
 
 /** `task_start_check`'s answer without its envelope. */
 export type StartCheck = Omit<TaskStartCheckEvent, "type" | "id">;
@@ -237,18 +237,18 @@ export const movedFolderText = (path: string): string => t("The folder is taken 
 export const makeFolderLabel = (path: string): string => t("Make {0} Instead", lastPart(path));
 
 /**
- * §82.4 item 7: a rule's folder template without a per-task part — none of `{id}`, `{branch}`, or a capture the branch
- * template also uses — renders the same folder for every task. The fix appends `-{<the first capture the branch uses>}`,
- * else `-{id}`. Null: it has one, the rule names no folder (the location setting's folder is per task), or a branch rule.
+ * §82.4 item 7: a rule's folder template without a per-task part — none of `{id}`, `{branch}`, `{title}`, or a pattern
+ * line's last capture (where a link puts the task's own key or number; one before it, such as a project key, is the same
+ * for every task of that project) — renders the same folder for every task. The fix appends `-{id}` (the task's key or
+ * number). Null: it has one, the rule names no folder (the location setting's folder is per task), or a branch rule.
  */
 export function folderTemplateWarning(rule: Pick<TaskRule, "match" | "branch" | "folder" | "where">): { suffix: string; fix: string } | null {
   const folder = rule.folder?.trim() ?? "";
   if (!folder || rule.where === "branch") return null;
   const used = templateVariables(folder);
-  const captures = patternVariables(rule.match);
-  const branchCaptures = templateVariables(rule.branch).filter((v) => captures.includes(v));
-  if (used.some((v) => v === "id" || v === "branch" || branchCaptures.includes(v))) return null;
-  const suffix = `-{${branchCaptures[0] ?? "id"}}`;
+  const taskCaptures = patternLines(rule.match).map((line) => patternVariables(line).at(-1)).filter((v): v is string => !!v);
+  if (used.some((v) => v === "id" || v === "branch" || v === "title" || taskCaptures.includes(v))) return null;
+  const suffix = "-{id}";
   return { suffix, fix: `${folder.replace(/[\\/]+$/, "")}${suffix}` };
 }
 
