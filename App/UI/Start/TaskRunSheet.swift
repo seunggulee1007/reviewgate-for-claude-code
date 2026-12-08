@@ -141,6 +141,29 @@ struct TaskRunSheet: View {
 
     private var busy: Bool { run != nil && run?.stop == nil && !(run?.finished ?? false) }
 
+    /// Paused before the create — a value asked, the read failed: what the sheet says now is what Continue goes on with.
+    private var paused: Bool {
+        switch run?.stop {
+        case .missing?, .readFailed?: true
+        default: false
+        }
+    }
+
+    /// Why the way, the base branch and the names cannot change now (nil: they can): a run on its way, or one cancelled after
+    /// it made something.
+    private var choicesLocked: String? {
+        if busy { return String(localized: "Starting…") }
+        if case .cancelled? = run?.stop { return String(localized: "Cancelled — what was made stays; close this sheet") }
+        return nil
+    }
+
+    /// Why the task and the base project cannot change now (nil: they can) — a paused run goes on with its own.
+    private var baseLocked: String? {
+        guard run != nil, !canRestart else { return nil }
+        return choicesLocked ?? (paused ? String(localized: "Continue or Cancel first — this start goes on with this task and project")
+                                        : String(localized: "Starting…"))
+    }
+
     private var values: TaskRuleValues {
         guard let plan else { return TaskRuleValues() }
         // What the last run read is that task's: another task typed after a refusal shows its own values.
@@ -224,7 +247,6 @@ struct TaskRunSheet: View {
             editedBranch = value
             opensExisting = false
             // Waiting for a value the rule's name needs: a name typed whole needs none (Continue goes on with it).
-            if case .missing? = run?.stop { started?.plan.editedBranch = TaskBranchName.clean(value) }
             editedAfterFailure()
         })
     }
@@ -233,17 +255,26 @@ struct TaskRunSheet: View {
         Binding(get: { folderText }, set: { value in
             guard value != folderText else { return }
             editedFolder = value
-            if case .missing? = run?.stop {
-                let folder = value.trimmingCharacters(in: .whitespacesAndNewlines)
-                started?.plan.editedFolder = folder.isEmpty ? nil : (folder as NSString).expandingTildeInPath
-            }
             editedAfterFailure()
         })
     }
 
-    /// A value changed after a refusal: the sheet is back before Start — the checks say what is in the way now.
+    /// A value changed. After a refusal the sheet is back before Start — the checks say what is in the way now; while the run
+    /// is paused (a value asked, the read failed) it goes on with the sheet's choices.
     private func editedAfterFailure() {
-        if canRestart { run = nil }
+        if canRestart { run = nil } else if paused { takeChoices() }
+    }
+
+    /// The sheet's way, base branch, names and changes into the paused run (§82.4.2: what is shown is what is made).
+    private func takeChoices() {
+        guard var now = started else { return }
+        now.mode = mode
+        now.changes = changes
+        now.opensExisting = opensExisting && mode == .branch
+        now.plan.editedBranch = editedBranch.map(TaskBranchName.clean)
+        now.plan.editedBase = editedBase
+        now.plan.editedFolder = editedFolder.map { ($0 as NSString).expandingTildeInPath }
+        started = now
     }
 
     // MARK: §82.4.3 What Start would run into
@@ -301,9 +332,9 @@ struct TaskRunSheet: View {
             TextField("Paste a task link or number", text: $refText, prompt: Text("Paste a task link or number"))
                 .textFieldStyle(.roundedBorder)
                 .focused($focus, equals: .ref)
-                .disabled(run != nil && !canRestart)
+                .disabled(baseLocked != nil)
                 .onSubmit { startIfReady() }
-                .help(run != nil ? String(localized: "Starting…") : String(localized: "A task link, key or number — the first rule that matches it says what happens"))
+                .help(baseLocked ?? String(localized: "A task link, key or number — the first rule that matches it says what happens"))
                 .accessibilityLabel(Text("Paste a task link or number"))
                 .accessibilityIdentifier("Task run reference")
             ruleLine
@@ -459,8 +490,8 @@ struct TaskRunSheet: View {
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
-            .disabled(busy)
-            .help(busy ? String(localized: "Starting…") : String(localized: "The project the branch or workbench is made from"))
+            .disabled(baseLocked != nil)
+            .help(baseLocked ?? String(localized: "The project the branch or workbench is made from"))
             .accessibilityLabel(Text("Change the base project"))
             .accessibilityIdentifier("Task run change base")
             Spacer(minLength: 0)
@@ -473,9 +504,9 @@ struct TaskRunSheet: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Text("How to start").font(.subheadline.weight(.semibold))
-                TaskStartModePicker(selection: mode, unavailable: { busy ? String(localized: "Starting…") : $0.unavailable(git: check?.git) },
+                TaskStartModePicker(selection: mode, unavailable: { choicesLocked ?? $0.unavailable(git: check?.git) },
                                     summary: { $0.summary(base: baseText, current: currentBranch) }) { pick($0) }
-                    .disabled(busy)
+                    .disabled(choicesLocked != nil)
             }
             Text(verbatim: modeSummary)
                 .font(.caption).foregroundStyle(.secondary)
@@ -503,7 +534,7 @@ struct TaskRunSheet: View {
                 branchField
                 if mode == .workbench { folderField }
             }
-            .disabled(busy)
+            .disabled(choicesLocked != nil)
         }
     }
 
@@ -525,8 +556,8 @@ struct TaskRunSheet: View {
         }
     }
 
-    /// A field's tooltip — "Starting…" while a run goes (the fields wait for it).
-    private func fieldHelp(_ text: String) -> String { busy ? String(localized: "Starting…") : text }
+    /// A field's tooltip — why it waits while a run goes (or was cancelled).
+    private func fieldHelp(_ text: String) -> String { choicesLocked ?? text }
 
     private var baseField: some View {
         let choices = TaskStartPlan.baseChoices(check: check, keep: [baseText])
@@ -666,6 +697,7 @@ struct TaskRunSheet: View {
                     Picker(selection: Binding(get: { changes }, set: { choice in
                         changesChoice = choice
                         AppSettings.setTaskStartChanges(choice, root: basePath)
+                        editedAfterFailure()
                     })) {
                         ForEach(BranchChanges.allCases, id: \.self) { choice in
                             Text(verbatim: choice.label(current: Self.short(current))).tag(choice)
@@ -976,7 +1008,7 @@ struct TaskRunSheet: View {
             Button("Start") { start() }
                 .keyboardShortcut(.defaultAction)
                 .disabled(startBlocker != nil || (run != nil && !canRestart))
-                .help(startBlocker ?? (run != nil && !canRestart ? String(localized: "Starting…") : startHelp))
+                .help(startBlocker ?? baseLocked ?? startHelp)
                 .accessibilityIdentifier("Task run start")
         }
     }
@@ -1000,10 +1032,12 @@ struct TaskRunSheet: View {
         }
     }
 
-    /// After a refusal the run can start over.
+    /// After a refusal (or a clone that failed) the run can start over.
     private var canRestart: Bool {
-        if case .failed? = run?.stop { return true }
-        return false
+        switch run?.stop {
+        case .failed?, .cloneFailed?: true
+        default: false
+        }
     }
 
     private var missingNow: [String] {

@@ -6065,6 +6065,22 @@
         }
       }
     },
+    "Cancelled — what was made stays; close this sheet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelled — what was made stays; close this sheet"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "취소했어요 — 만든 것은 그대로 있어요. 닫아 주세요"
+          }
+        }
+      }
+    },
     "Change": {
       "localizations": {
         "en": {
@@ -6765,6 +6781,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "계속"
+          }
+        }
+      }
+    },
+    "Continue or Cancel first — this start goes on with this task and project": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue or Cancel first — this start goes on with this task and project"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "먼저 계속하거나 취소하세요 — 지금 업무와 프로젝트로 이어서 시작해요"
           }
         }
       }
