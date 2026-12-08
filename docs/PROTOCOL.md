@@ -13487,7 +13487,9 @@ same table for Windows); only the engine reads the extensions.
   해설 보이기" (client-only, default on: Mac UserDefaults `guideShowInDiff`, Windows localStorage `rg.guide.showInDiff`; off
   hides block rows and gutter marks — the header line, the list marks and the overview stay). Mac UserDefaults `guideAuto`
   (Bool), `guideKnownLanguages` ([String]), `guideKnownDetail` (String); Windows `AppSettings.guideAuto`,
-  `guideKnownLanguages`, `guideKnownDetail` (main `engineSettings`).
+  `guideKnownLanguages`, `guideKnownDetail` (main `engineSettings`). A checkbox of "잘 아는 언어" puts its language in or
+  out of the list as stored now, and the open pane follows the stored list, so "이 언어는 잘 알아요" from a diff is never
+  lost to the pane's older copy (Mac `AppSettings.setGuideKnownLanguage`).
 - **`uiLanguage`.** Sent with every `hello` / `set_settings` that carries the settings: `ko` when the app's language starts
   with "ko" (Mac `Bundle.main.preferredLocalizations.first`, Windows `currentLanguage()`), else `en`.
 - **Known languages, at once.** The clients apply 79.5's known rule when they show a guide, so a language added after its
