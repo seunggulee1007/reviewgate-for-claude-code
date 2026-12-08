@@ -5663,6 +5663,7 @@ export class ReviewEngine {
     }
     this.fileIndex?.invalidate();
     this.symbolIndex?.refresh(); // MARK: ide-nav (§65)
+    if (stash) await this.changesMoved(verb);
     await this.refreshBranches();
     const outcome: "left" | "brought" | null = stash ? "left" : changes === "bring" && pending.length > 0 ? "brought" : null;
     return id && outcome ? { type: "result", id, ok: true, changes: outcome, ...(stash ? { stash } : {}) } : undefined;
@@ -5687,12 +5688,22 @@ export class ReviewEngine {
     if (!check.ok) throw new CommandRefused(`restore_conflict:${check.kind}`, { code: "restore_conflict", paths: check.paths });
     const run = await applyAndDrop(cp, wanted);
     this.fileIndex?.invalidate();
+    if (run.ok) await this.changesMoved("restore_left_changes");
     await this.refreshBranches();
     if (!run.ok) {
       this.log("warn", `restore_left_changes: ${run.line} — the stash stays`);
       throw new CommandRefused(`restore_failed:${run.line}`, { code: "restore_failed" });
     }
     this.log("info", `restore_left_changes: put back stash ${wanted.slice(0, 12)}`);
+  }
+
+  /**
+   * §82: the user's changes were set aside or put back by ReviewGate — the review's trees (a carried base, a review standing
+   * with nothing pending) are taken again, so the next turn never lists them as Claude's (`ReviewGate.changesMoved`).
+   */
+  private async changesMoved(verb: string): Promise<void> {
+    await this.gate.changesMoved(this.bgCarry || (this.sessionState.backgroundTasks ?? []).length > 0)
+      .catch((e) => this.log("warn", `${verb}: the review's base could not be taken again: ${errorMessage(e)}`));
   }
 
   /**

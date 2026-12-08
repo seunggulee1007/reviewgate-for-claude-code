@@ -13780,6 +13780,11 @@ type LeftChanges = { stash: string; branch: string; at: string | null; paths: st
   `ReviewGate <reviewgate@localhost>` (it never leaves the repository). **A failed start never loses or hides them**: when
   the switch fails after the stash, the stash is applied back (`git stash apply --index`, then that entry dropped) before
   the refusal; should even that fail (logged), the stash stays and `leftChanges` offers it on that branch.
+- **The review after a `leave`** (and after a restore, 82.2): the user's changes moved by ReviewGate are never a turn's. The
+  gate's trees are taken again (`ReviewGate.changesMoved`): a review standing with nothing pending ends (as
+  `finish_review`), and a carried base — a `!` command's (§67.2) or a review finished while background work ran (§52.2) —
+  is snapshotted again from the tree as it is now (when the next turn carries anyway, a fresh one is taken), so the next
+  turn's review lists what it changed, not the changes set aside (or put back) as `external` files.
 - **`bring`**: no stash; the switch carries the changes as git does. When git refuses for local changes ("…would be
   overwritten by checkout", tracked or untracked), the refusal is `changes_conflict:<the first five, …>` with every file git
   named in `paths` (≤ 20) — git checks before it moves anything, so nothing changed and no branch was made. A `leave` whose

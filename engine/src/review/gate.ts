@@ -1022,6 +1022,26 @@ export class ReviewGate {
     return tree;
   }
 
+  /**
+   * §82: ReviewGate itself set the uncommitted changes aside (a `leave` stash, then another branch) or put them back
+   * (`restore_left_changes`) — the user's files, never Claude's. The trees the gate holds no longer describe the worktree: a
+   * review standing with nothing pending ends (as `finish_review`), and a carried base (§52.2, §67.2) is taken again from
+   * the tree as it is now — taken as it was, the next turn would list the moved changes as its own. `keep`: the next turn
+   * carries anyway (background work, a `!` command) — what is written from here on is still reviewed.
+   */
+  async changesMoved(keep: boolean): Promise<void> {
+    const cp = this.checkpoint;
+    if (!cp || this.running || this.collecting || this.reverting || this.hasPendingReview) return;
+    const carried = this.carryBase !== null;
+    if (this.turnStartTree !== null || this.turnEndTree !== null) this.finishReview(false);
+    this.carryBase = null;
+    if (!carried && !keep) return;
+    const tree = (await cp.snapshotDetailed(this.ignorePatterns())).tree;
+    const baseHead = await cp.head().catch(() => null);
+    const baseMerge = (await cp.mergeInProgress().catch(() => null))?.head ?? null;
+    this.carryBase = { tree, baseHead, baseMerge, ownCommits: [], replacedCommits: [], ownCopies: new Map() };
+  }
+
   /** §67.2: the project files changed since `tree` (a `noteShellBase` snapshot), repo-relative, in path order. */
   async changedSince(tree: string): Promise<string[]> {
     const cp = this.checkpoint;

@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { runGit, type GitOptions } from "../src/git/exec.js";
 import { applyAndDrop, leftOnMessage, leftOnOf, stashPaths } from "../src/git/leftChanges.js";
 import { folderPart, freeFolder } from "../src/git/taskStartCheck.js";
-import { makeHarness, type Harness } from "./helpers/engine.js";
+import type { Platform } from "../src/platform/index.js";
+import { fakePlatform, makeHarness, type Harness } from "./helpers/engine.js";
 import { fileExists, makeTempDir, read, removeDir, sh, write } from "./helpers/repo.js";
 
 /** docs/PROTOCOL.md §82: uncommitted changes at a task start — leave them on the branch, bring them, and coming back. */
@@ -220,6 +221,57 @@ describe("§82 create_branch {changes: leave}", () => {
     expect(read(dir, ".omc/tracked.txt")).toBe("mine\n");
     expect(leftStashes(dir)).toEqual([]);
     expect(sh(dir, "branch", "--list", "feature/T-5").trim()).toBe("");
+  });
+});
+
+/** Kills a `!` command's process group (it runs detached), as the real platform's tree kill does. */
+const shellPlatform: Platform = {
+  ...fakePlatform,
+  killTree: async (pid) => {
+    try {
+      process.kill(-pid, "SIGKILL");
+    } catch {
+      /* gone */
+    }
+  },
+};
+
+describe.runIf(process.platform !== "win32")("§82 the review after changes were set aside or put back", () => {
+  /** What the next turn's review lists after `!true` made the gate carry its base (§67.2), then `act`. */
+  async function nextReview(h: Harness, act: () => Promise<unknown>): Promise<string[]> {
+    await h.engine.request({ type: "shell_run", command: "true" });
+    await h.waitFor((st) => st.session.shell === null, "the command ended");
+    await act();
+    await h.engine.request({ type: "send", text: "go" });
+    await h.waitFor((st) => st.gate.phase === "running", "the turn running");
+    h.session().emitTurnEnd();
+    const s = await h.waitFor((st) => st.gate.turnEndTree !== null && st.gate.phase !== "collecting" && st.gate.phase !== "running", "the collection");
+    return s.changedFiles.map((f) => f.path);
+  }
+
+  it("the changes left behind (and put back) are never the next turn's — a carried base is taken again", async () => {
+    const h = makeHarness({ platform: shellPlatform, env: { CLAUDE_CONFIG_DIR: "/nonexistent/reviewgate-test-claude-config", SHELL: "/bin/sh", PATH: process.env.PATH ?? "/usr/bin:/bin" } });
+    harnesses.push(h);
+    const dir = fixture();
+    await h.hello();
+    await h.open(dir);
+    write(dir, "README.md", "my work in progress\n");
+    write(dir, "notes.md", "n\n");
+    await h.engine.request({ type: "branches" });
+    let stash = "";
+    const left = await nextReview(h, async () => {
+      stash = ((await h.engine.request({ type: "create_branch", name: "feature/T-9", from: "origin/develop", changes: "leave" })) as { stash: string }).stash;
+    });
+    expect(left).toEqual([]);
+    expect(read(dir, "README.md")).toBe("line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\n");
+
+    // Back on main, 되돌리기 after another `!` command: the changes put back are not the next turn's either.
+    await h.engine.request({ type: "finish_review" });
+    await h.engine.request({ type: "switch_branch", name: "main" });
+    const back = await nextReview(h, () => h.engine.request({ type: "restore_left_changes", stash }));
+    expect(back).toEqual([]);
+    expect(read(dir, "README.md")).toBe("my work in progress\n");
+    expect(read(dir, "notes.md")).toBe("n\n");
   });
 });
 
