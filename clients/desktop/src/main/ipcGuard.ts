@@ -72,6 +72,7 @@ const CLIENT_COMMANDS: ReadonlySet<EngineCommandType> = new Set<EngineCommandTyp
   "switch_branch",
   "create_branch",
   "restore_left_changes", // §82: 되돌리기 — the changes a task start left on this branch
+  "drop_left_changes", // §82.2: 버리기 — left changes whose branch is gone
   "task_start_check", // §82.3: what a task start would run into, before Start (read-only, any folder)
   "pr_list",
   "pr_open",

@@ -80,5 +80,21 @@ describe("changes left on this branch (§82)", () => {
     expect(html).toContain("이 브랜치에 두고 간 변경이 있어요");
     expect(html).toMatch(/<button[^>]*title="두고 간 변경을 이 브랜치에 되돌려요\nsrc\/a.ts\nnotes.md"[^>]*data-testid="Left changes restore">되돌리기</);
     expect(html).toContain('role="status"');
+    expect(html).not.toContain("Left changes discard");
+  });
+
+  it("0.6.1: changes left on a branch that is gone show when this branch has none — 되돌리기 and 버리기 (asked first)", async () => {
+    const { useStore } = await import("../store");
+    const { LeftChangesNotice, leftChangesOf } = await import("./LeftChangesNotice");
+    const init = useStore.getInitialState();
+    const own = { stash: "0123456789abcdef0123456789abcdef01234567", branch: "main", at: null, paths: ["src/a.ts"] };
+    const gone = { stash: "89abcdef0123456789abcdef0123456789abcdef", branch: "feature/acme-3", at: null, paths: ["b.txt"], orphaned: true as const };
+    expect(leftChangesOf([own, gone])).toBe(own);
+    expect(leftChangesOf([gone])).toBe(gone);
+    Object.assign(init, { state: { ...init.state, branches: { ...init.state.branches, leftChanges: [gone] } } });
+    const html = renderToStaticMarkup(createElement(LeftChangesNotice));
+    expect(html).toContain("feature/acme-3에 두고 간 변경이 있어요 — 그 브랜치는 이제 없어요");
+    expect(html).toMatch(/data-testid="Left changes restore">되돌리기</);
+    expect(html).toMatch(/<button[^>]*title="지워요 — 되돌릴 수 없어요"[^>]*data-testid="Left changes discard">버리기</);
   });
 });

@@ -130,6 +130,7 @@ describe("isSafeExternalURL / validateCommand", () => {
     // §82: a new branch with the uncommitted changes left or brought, and 되돌리기 on the branch they were left on
     expect(validateCommand({ type: "create_branch", name: "feature/a", from: "origin/develop", fetch: true, changes: "leave" }).ok).toBe(true);
     expect(validateCommand({ type: "restore_left_changes", stash: "0123456789abcdef0123456789abcdef01234567" }).ok).toBe(true);
+    expect(validateCommand({ type: "drop_left_changes", stash: "0123456789abcdef0123456789abcdef01234567" }).ok).toBe(true); // 0.6.1: 버리기
     expect(validateCommand({ type: "switch_branch", name: "feature/a", changes: "bring" }).ok).toBe(true);
     expect(validateCommand({ type: "task_start_check", path: "/work/acme", branch: "feature/a", taskId: "123" }).ok).toBe(true);
   });
