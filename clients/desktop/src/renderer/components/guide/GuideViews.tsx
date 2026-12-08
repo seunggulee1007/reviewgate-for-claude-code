@@ -8,7 +8,7 @@ import type { GuideBlock, GuideFileHead, GuideLevel } from "@reviewgate/engine";
 import { blockLine, guideFileStatus, guideOf, levelMark, levelTone, levelWord, rewriteGuideBlocker, writeGuideBlocker } from "../../guide";
 import { cancelGuide, startGuide, useGuide } from "../../guideStore";
 import { t } from "../../i18n";
-import { currentLocation, useNav } from "../../nav/navStore";
+import { openLineLink } from "../../nav/reviewLinks"; // §81.3
 import { useStore } from "../../store";
 import { showToast } from "../../toast";
 import { Menu, type MenuItem } from "../Menu";
@@ -174,11 +174,6 @@ function DiffMenu(props: Parameters<typeof Menu>[0]) {
   );
 }
 
-/** §79.7: a risk goes to its line (in this file: a scroll and a flash), recorded for Back. */
-function goToLine(path: string, line: number): void {
-  useNav.getState().openTarget({ path, line, column: 1 }, currentLocation());
-}
-
 /** §79.7: one block's row over its code (full width in split) — `extraItems` lead its "⋯" (§80 "여기에 묻기"). */
 export function GuideBlockRow(props: { path: string; block: GuideBlock; head: Pick<GuideFileHead, "language"> | null; extraItems?: MenuItem[]; after?: ReactNode }) {
   const { path, block } = props;
@@ -230,7 +225,7 @@ export function GuideBlockRow(props: { path: string; block: GuideBlock; head: Pi
         <div className="guide-detail" data-testid={`Guide row detail ${block.start}`}>
           {risks.map((r, i) =>
             typeof r.line === "number" ? (
-              <button key={`r${i}`} type="button" className="guide-risk link" onClick={() => goToLine(path, r.line!)} title={t("Go to line {0}", r.line)}>
+              <button key={`r${i}`} type="button" className="guide-risk link" onClick={() => openLineLink(path, r.line!) /* §81.3: in this file a scroll and a flash, recorded for Back */} title={t("Go to line {0}", r.line)}>
                 <span className="red" aria-hidden="true">▲</span> <span className="guide-text">{r.text}</span> <span className="faint num">:{r.line}</span>
               </button>
             ) : (

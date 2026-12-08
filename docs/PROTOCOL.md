@@ -13741,6 +13741,12 @@ the one changed. The engine now names the declaration a hunk changes.
     ⌥-click a popover of the lines (`AppState.linePreview`, `definition_preview`) with Open. The guide's risk links call
     `openReviewLink` too (in the same file it is a scroll, also recorded); the overview's file names are not links yet.
     Tests `ReviewLinksTests`.
+  - Windows: `nav/reviewLinks.ts` `openReviewLink(path, at)` first sets Back's place to the new-side line at the top of the
+    diff on screen (`readingLine`: scrolling alone counts, no click needed), then opens the review diff with a reveal of
+    mode `near` (the line, else the first shown line after it, else the last; never the project file view) or `first`
+    (the first change past the folded mechanical hunks) — `fileLinks.ts` `revealRow`; a line inside a fold opens that
+    fold. The chips, the turn-summary rows and the guide's risk links (`openLineLink`: a path outside the review opens
+    as Go to Definition does) go through it. Tests `navStore.test.ts`, `fileLinks.test.ts`.
 
 ### 81.4 Windows parity (client-only)
 
