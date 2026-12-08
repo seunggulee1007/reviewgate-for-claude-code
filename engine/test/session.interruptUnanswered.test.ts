@@ -8,7 +8,8 @@ import type { SessionEvent } from "../src/session/events.js";
 
 /** §28: a Stop the CLI never answers ends the CLI (the SDK's interrupt waits for that answer with no limit). */
 
-const settings: ClaudeSessionOptions["settings"] = { budget: { maxFiles: 5, maxLines: 200 }, ignorePatterns: [], autoAllowTools: [], loadUserSettings: false, systemPromptAppend: "" };
+// No "still starting" hint (cli_start_slow, 8 s by default): a slow CI start would put an event after `closed`.
+const settings: ClaudeSessionOptions["settings"] = { budget: { maxFiles: 5, maxLines: 200 }, ignorePatterns: [], autoAllowTools: [], loadUserSettings: false, systemPromptAppend: "", startSlowHintMs: 0 };
 
 function session(cwd: string, claudePath: string, events: SessionEvent[], queryFn?: ClaudeSessionOptions["queryFn"]): ClaudeSession {
   return new ClaudeSession({
