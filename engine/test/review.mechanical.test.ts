@@ -2,7 +2,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { realpathSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
-import { fileMechanicalOf, hunkMechanical, markMechanical, type ClassLine } from "../src/diff/hunkClass.js";
+import { fileMechanicalOf, hunkMechanical, importLineFlags, markMechanical, type ClassLine } from "../src/diff/hunkClass.js";
 import { parseUnifiedDiff } from "../src/diff/parse.js";
 import { GitCheckpoint } from "../src/git/checkpoint.js";
 import { annotateDetail, type DetailedFile } from "../src/review/detail.js";
@@ -61,7 +61,7 @@ describe("§81.2 hunk classes — the import table", () => {
     ["app.py", "import os, sys as system", "from .models import Order, Refund"],
     ["types.pyi", "import a.b.c", "from typing import Any"],
     ["app.ts", 'import { a, b } from "./x";', "import type { T } from './t'"],
-    ["app.tsx", 'import "./styles.css";', 'export * from "./all";'],
+    ["app.tsx", 'import Card, { Row } from "./Card";', 'export * from "./all";'],
     ["index.js", 'export { a as b } from "./c";', 'const { x, y } = require("z");'],
     ["util.cjs", "var fs = require('fs')", 'import * as path from "path"'],
     ["Comp.vue", 'import Card from "./Card.vue"', 'import { ref } from "vue";'],
@@ -107,6 +107,20 @@ describe("§81.2 hunk classes — the import table", () => {
     expect(hunkMechanical(hunk(" use std::{", "     io,", "+    fs,", " };"), "lib.rs")).toBe("import");
     // The whole statement added (both ends are added lines).
     expect(hunkMechanical(hunk("+import {", "+  a,", "+} from 'x';", " "), "a.ts")).toBe("import");
+  });
+
+  it("a line that runs a module for its side effect, or PHP's use of a trait in a class body, is not import", () => {
+    // JS: a polyfill or a stylesheet runs; Go: `_` imports a package for its init (pprof registers its handlers).
+    expect(hunkMechanical(hunk(' import a from "a";', '+import "./polyfill";'), "main.js")).toBeUndefined();
+    expect(hunkMechanical(hunk("+import './styles.css'"), "App.tsx")).toBeUndefined();
+    expect(hunkMechanical(hunk(" import (", ' \t"fmt"', '+\t_ "net/http/pprof"', " )"), "main.go")).toBeUndefined();
+    expect(hunkMechanical(hunk('+import _ "net/http/pprof"'), "main.go")).toBeUndefined();
+    // The rest of the block is still imports.
+    expect(hunkMechanical(hunk(" import (", ' \t_ "net/http/pprof"', '+\t"strings"', " )"), "main.go")).toBe("import");
+    // PHP: `use SoftDeletes;` inside a class turns deletes into soft deletes; at the line's start it is a namespace import.
+    expect(hunkMechanical(hunk(" class Post extends Model", " {", "+    use SoftDeletes;", " "), "Post.php")).toBeUndefined();
+    expect(hunkMechanical(hunk(" namespace App;", "+use Illuminate\\Database\\Eloquent\\SoftDeletes;", " "), "Post.php")).toBe("import");
+    expect(importLineFlags("Post.php", ["<?php", "use App\\Models\\User;", "class Post {", "    use SoftDeletes;", "}"])).toEqual([false, true, false, false, false]);
   });
 
   it("each side is read on its own: a statement whose end the other side lost is not import", () => {

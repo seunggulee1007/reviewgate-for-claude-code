@@ -50,7 +50,6 @@ const SINGLE: Readonly<Record<Family, readonly RegExp[]>> = {
   python: [rx(String.raw`import\s+${PY_ID}(?:\.${PY_ID})*(?:\s+as\s+${PY_ID})?(?:\s*,\s*${PY_ID}(?:\.${PY_ID})*(?:\s+as\s+${PY_ID})?)*`)],
   js: [
     rx(String.raw`import\s+[^'"]+?\s+from\s*${STR}\s*;?`),
-    rx(String.raw`import\s*${STR}\s*;?`),
     rx(String.raw`export\s+\*(?:\s+as\s+${ID})?\s+from\s*${STR}\s*;?`),
     rx(String.raw`export\s+(?:type\s+)?\{[^}]*\}\s*from\s*${STR}\s*;?`),
     rx(String.raw`(?:const|let|var)\s+(?:${ID}|\{[^}]*\})\s*=\s*require\(\s*${STR}\s*\)\s*;?`),
@@ -71,6 +70,18 @@ const SINGLE: Readonly<Record<Family, readonly RegExp[]>> = {
 
 /** Python's `from a import …`: one line unless it opens parentheses it does not close or ends with a `\`. */
 const PY_FROM = rx(String.raw`from\s+\.*(?:${PY_ID}(?:\.${PY_ID})*)?\s+import\s+(.+)`);
+
+/**
+ * Lines that load a module for its side effect only — it runs code, it binds no name: never an import line, even inside
+ * a multi-line statement (JS's `import "./polyfill"`, Go's `_ "net/http/pprof"`).
+ */
+const SIDE_EFFECT: Readonly<Partial<Record<Family, RegExp>>> = {
+  js: rx(String.raw`import\s*${STR}\s*;?`),
+  go: rx(String.raw`(?:import\s+)?_\s+"[^"]*"`),
+};
+
+/** PHP's `use` off the line's start is a trait's use in a class body (`    use SoftDeletes;`): no import. */
+const PHP_USE = /^use\b/;
 
 /** Multi-line statements: the line that opens one and the line that closes it (§81.2). */
 const MULTI: Readonly<Partial<Record<Family, readonly { open: RegExp; close: RegExp }[]>>> = {
@@ -98,10 +109,12 @@ function singleImport(t: string, fam: Family): boolean {
 }
 
 /**
- * Which lines of one side's run of the hunk (its context lines and its changed lines of that side, in order) are import
- * lines: each line on its own, then every line of a multi-line statement whose opening and closing lines both show.
+ * Which lines of one side's run of the hunk (its context lines and its changed lines of that side, in order, as written)
+ * are import lines: each line on its own, then every line of a multi-line statement whose opening and closing lines both
+ * show; never a line for a side effect only (`SIDE_EFFECT`) nor PHP's `use` off the line's start (`PHP_USE`).
  */
-function importLines(seq: readonly string[], fam: Family): boolean[] {
+function importLines(raw: readonly string[], fam: Family): boolean[] {
+  const seq = raw.map((l) => l.trim());
   const flags = seq.map((t) => singleImport(t, fam));
   const multi = MULTI[fam] ?? [];
   for (let i = 0; i < seq.length; i++) {
@@ -113,13 +126,18 @@ function importLines(seq: readonly string[], fam: Family): boolean[] {
     for (let k = i; k <= j; k++) flags[k] = true;
     i = j;
   }
+  const effect = SIDE_EFFECT[fam];
+  for (let k = 0; k < seq.length; k++) {
+    if (!flags[k]) continue;
+    if (effect?.test(seq[k]!) || (fam === "php" && PHP_USE.test(seq[k]!) && raw[k] !== raw[k]!.trimStart())) flags[k] = false;
+  }
   return flags;
 }
 
 /** §81.3: which lines of a whole file are import lines by the §81.2 rules (none in a file of no family). */
 export function importLineFlags(path: string, lines: readonly string[]): boolean[] {
   const fam = familyOf(path);
-  return fam ? importLines(lines.map((l) => l.trim()), fam) : lines.map(() => false);
+  return fam ? importLines(lines, fam) : lines.map(() => false);
 }
 
 /** A string that may run on over the next lines: a backtick (JS's template, Go's raw string) or a triple quote. */
@@ -225,7 +243,7 @@ export function hunkMechanical(lines: readonly ClassLine[], path: string): HunkM
   for (const side of ["del", "add"] as const) {
     const seq = lines.filter((l) => l.kind === side || l.kind === "context");
     const trimmed = seq.map((l) => l.text.trim());
-    const flags = importLines(trimmed, fam);
+    const flags = importLines(seq.map((l) => l.text), fam);
     for (let i = 0; i < seq.length; i++) {
       if (seq[i]!.kind !== side || trimmed[i] === "") continue;
       if (!flags[i]) return undefined;

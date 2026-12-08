@@ -13693,20 +13693,22 @@ the one changed. The engine now names the declaration a hunk changes.
   - `import`: every added and removed line, trimmed, is empty or an import line of the file's language (the table), and at
     least one is an import line. A multi-line statement counts when the hunk shows both its first and its last line (`import
     {` … `} from "x";`, Go's `import (` … `)`, Python's `from x import (` … `)`, Rust's `use a::{` … `};`): every line from
-    the first to the last is then an import line. A hunk that does not show the statement's ends is not `import`.
+    the first to the last is then an import line. A hunk that does not show the statement's ends is not `import`. A line
+    that loads a module for its side effect only — JS's `import "./polyfill"`, Go's `_ "net/http/pprof"` — is never an
+    import line, inside a statement too: it runs code and binds no name.
 
 | files | import lines (trimmed, whole line) |
 | --- | --- |
 | `.java .kt .kts .scala .groovy .gradle` | `import [static ]a.b.C[.*][ as D][;]` |
 | `.py .pyi` | `import a[.b][ as c][, …]`, `from a import …` (on one line: its parentheses closed, no trailing `\`) |
-| `.js .jsx .mjs .cjs .ts .tsx .mts .cts .vue` | `import … from "x"[;]`, `import "x"[;]`, `import type … from "x"[;]`, `export * from "x"[;]`, `export { … } from "x"[;]`, `const\|let\|var <names> = require("x")[;]` |
-| `.go` | `import [alias ]"x"`; inside `import ( … )`: `[alias ]"x"` |
+| `.js .jsx .mjs .cjs .ts .tsx .mts .cts .vue` | `import … from "x"[;]`, `import type … from "x"[;]`, `export * from "x"[;]`, `export { … } from "x"[;]`, `const\|let\|var <names> = require("x")[;]` |
+| `.go` | `import [alias ]"x"`; inside `import ( … )`: `[alias ]"x"` (an alias, not `_`) |
 | `.swift` | `[@testable ]import [kind ]A[.B]` |
 | `.cs` | `using [static ]A.B[ = C];` (not `using (` / `using var`) |
 | `.c .h .cpp .cc .cxx .hpp .m .mm` | `#include <x>` / `"x"`, `#import <x>` / `"x"`, `@import A;` |
 | `.rs` | `[pub ]use a::b[ as c];` |
 | `.rb` | `require "x"`, `require_relative "x"` (with or without parentheses) |
-| `.php` | `use A\B[ as C];`, `require[_once] "x";`, `include[_once] "x";` |
+| `.php` | `use A\B[ as C];` at the line's start (indented, `use` is a trait's in a class body: `use SoftDeletes;`), `require[_once] "x";`, `include[_once] "x";` |
 | `.css .scss .sass .less` | `@import …;`, `@use …;`, `@forward …;` (`.sass`: the `;` optional) |
 
 - **File** (`changedFiles[].mechanical`, engine `review/mechanical.ts`; set at every rebuild of the list as `whitespaceOnly`,
