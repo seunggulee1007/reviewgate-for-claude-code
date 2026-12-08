@@ -37,6 +37,10 @@ export function leftOnOf(subject: string): string | null {
 export const MAX_CHANGE_PATHS = 20;
 /** `state.branches.leftChanges[].paths` lists at most this many files of a stash. */
 export const MAX_LEFT_PATHS = 50;
+/** `state.branches.leftChanges` lists at most this many entries left on a name no branch has (the newest). */
+export const MAX_ORPHANED_LEFT = 20;
+/** The files of at most this many listed entries are read at once (a few git runs each). */
+export const LEFT_FILES_CONCURRENCY = 4;
 /** A restore weighs at most this many files the branch changed since (the rest count as conflicts). */
 const MAX_MERGE_CHECKS = 100;
 

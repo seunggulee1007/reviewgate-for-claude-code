@@ -424,6 +424,19 @@ describe("§82.2 (0.6.1) left changes whose branch is gone", () => {
     expect(h.engine.state.branches.leftChanges?.map((l) => l.stash)).toEqual([own.stash]);
   });
 
+  it("lists the newest 20 left on a name that is gone — after this branch's own, which are never cut", async () => {
+    const dir = fixture();
+    const h = await open(dir);
+    for (let i = 1; i <= 23; i++) {
+      write(dir, "notes.md", `n ${i}\n`);
+      sh(dir, "stash", "push", "-q", "-u", "-m", leftOnMessage(i === 2 ? "main" : `gone/${i}`));
+    }
+    await h.engine.request({ type: "branches" });
+    const left = h.engine.state.branches.leftChanges ?? [];
+    expect(left.map((l) => l.branch)).toEqual(["main", ...Array.from({ length: 20 }, (_, k) => `gone/${23 - k}`)]);
+    expect(left.every((l) => l.paths.length === 1)).toBe(true);
+  });
+
   it("a branch with a tag of the same name is still that branch: left on `release`, not `heads/release`, and its own", async () => {
     const dir = fixture();
     const h = await open(dir);

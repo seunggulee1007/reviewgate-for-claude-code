@@ -14039,7 +14039,9 @@ type LeftChanges = { stash: string; branch: string; at: string | null; paths: st
   popped by itself.
 - **Left on a branch that is gone** (0.6.1): an entry is keyed by the name it was left on, so a branch renamed or deleted
   since made its changes unreachable (the stash was still there). After this branch's own entries, `leftChanges` now lists
-  — newest first, `orphaned: true`, `branch` still the old name — every ReviewGate entry whose name no local branch has
+  — newest first, `orphaned: true`, `branch` still the old name, at most the newest 20 (`MAX_ORPHANED_LEFT`; this branch's
+  own are never cut, and each entry's files are read at most 4 entries at a time, as this runs with every `branches`
+  refresh) — every ReviewGate entry whose name no local branch has
   (`for-each-ref --format=%(refname:lstrip=2) refs/heads` — not `:short`, for the same reason; a branch checked out in another worktree is still a branch, its entries stay its own). They
   show in every worktree of the repository, so they are reachable from any branch: `restore_left_changes` puts one back on
   the branch checked out now (the same checks and refusals), and `drop_left_changes {stash}` (버리기) drops it.

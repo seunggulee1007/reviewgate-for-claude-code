@@ -45,7 +45,7 @@ import {
   type GitWorktree,
 } from "./git/worktrees.js";
 import { createPlatform, type Platform } from "./platform/index.js";
-import { DirtyScanner } from "./git/dirtyScan.js"; // MARK: wave4 w4-install (daily-08)
+import { DirtyScanner, mapLimit } from "./git/dirtyScan.js"; // MARK: wave4 w4-install (daily-08)
 import { CodeGraph, findGraphify } from "./board/codeGraph.js"; // MARK: wave5 w5-graph (§43.3)
 import { listUserMods, settingsPluginDirs } from "./board/mods.js"; // MARK: wave5 w5-graph (§43.3)
 import { locateToolchain, type Toolchain } from "./platform/toolchain.js";
@@ -243,7 +243,7 @@ import { PreReviewRunner } from "./review/prereview.js";
 import { GuideRunner, guideSettings } from "./review/guide.js"; // MARK: guide (§79)
 import { copyFiles, copyLog, copyPatternsFor, fetchRef, filesToCopy, firstLogLine, matchingFiles, PREVIEW_MAX_ENTRIES, refExists, remoteNames, runSetupCommand, siblingPath, splitRemoteRef, type SetupRun } from "./git/workbenchSetup.js";
 import { remoteBranches, type BranchSwitchBlocker } from "./git/branches.js";
-import { applyAndDrop, changedPaths, checkRestore, dropLeftStash, leftOnMessage, leftOnName, leftStashes, MAX_CHANGE_PATHS, MAX_LEFT_PATHS, StashError, stashFiles, stashPaths, switchTo } from "./git/leftChanges.js"; // §82
+import { applyAndDrop, changedPaths, checkRestore, dropLeftStash, LEFT_FILES_CONCURRENCY, leftOnMessage, leftOnName, leftStashes, MAX_CHANGE_PATHS, MAX_LEFT_PATHS, MAX_ORPHANED_LEFT, StashError, stashFiles, stashPaths, switchTo } from "./git/leftChanges.js"; // §82
 import { matchesIgnore } from "./git/ignore.js"; // §82
 import { taskStartCheck } from "./git/taskStartCheck.js"; // §82.3
 import { runGit } from "./git/exec.js";
@@ -5683,7 +5683,9 @@ export class ReviewEngine {
   /**
    * §82: the ReviewGate stashes left on the checked-out branch (its name, else HEAD's short commit), newest first, with their
    * files — then (0.6.1) the ones left on a name no local branch has any more (renamed or deleted: `orphaned`), newest first,
-   * so they stay reachable. A branch checked out in another worktree is still a branch: its entries are not listed here.
+   * so they stay reachable — the newest MAX_ORPHANED_LEFT of them. A branch checked out in another worktree is still a
+   * branch: its entries are not listed here. Each entry's files cost a few git runs: never more than
+   * LEFT_FILES_CONCURRENCY entries at once (this runs with every `branches` refresh).
    */
   private async leftChangesHere(cp: GitCheckpoint): Promise<LeftChanges[]> {
     const [on, stashes] = await Promise.all([leftOnName(cp), leftStashes(cp)]);
@@ -5692,12 +5694,15 @@ export class ReviewEngine {
     const heads = await cp.git(["for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"]);
     const local = new Set(heads.text.split("\n").map((n) => n.trim()).filter(Boolean));
     const here = stashes.filter((s) => s.on === on);
-    const orphaned = stashes.filter((s) => s.on !== on && !local.has(s.on));
-    return Promise.all([...here, ...orphaned].map(async (s) => {
+    const orphaned = stashes.filter((s) => s.on !== on && !local.has(s.on)).slice(0, MAX_ORPHANED_LEFT);
+    const listed = [...here, ...orphaned];
+    const out: LeftChanges[] = new Array(listed.length);
+    await mapLimit(listed.map((s, i) => ({ s, i })), LEFT_FILES_CONCURRENCY, async ({ s, i }) => {
       const files = await stashFiles(cp, s.stash).catch(() => ({ tracked: [] as string[], untracked: [] as string[] }));
       const paths = [...new Set([...files.tracked, ...files.untracked])].sort().slice(0, MAX_LEFT_PATHS);
-      return { stash: s.stash, branch: s.on, at: s.at === null ? null : new Date(s.at * 1000).toISOString(), paths, ...(s.on !== on ? { orphaned: true as const } : {}) };
-    }));
+      out[i] = { stash: s.stash, branch: s.on, at: s.at === null ? null : new Date(s.at * 1000).toISOString(), paths, ...(s.on !== on ? { orphaned: true as const } : {}) };
+    });
+    return out;
   }
 
   /**
