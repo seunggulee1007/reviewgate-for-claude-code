@@ -13487,7 +13487,9 @@ same table for Windows); only the engine reads the extensions.
 - **Detail cache.** The last `GuideFile` per path (from `guide` events and `file_diff.guide`); dropped when
   `gate.guide.files` no longer lists that path with the same `blob` and `guideId`.
 - **Fits about 1000×637**: one-line rows, nothing pinned that takes height; text from the model is plain text (never
-  rendered as markdown or HTML).
+  rendered as markdown or HTML). Mac: under 560 pt of pane (`diffNarrow` — the drawer, a classic diff beside the chat) the
+  block rows, the answer cards and the composer start 12 pt from the pane's edge instead of past the line numbers
+  (`DiffPlanRow.guideInsets`), and a row's chips are their icon and count; an open row shows its whole `does`.
 - **Strings** (English key → Korean; the same on both clients, Mac catalogs / Windows `ko.extra.json`):
 
 | English | Korean |

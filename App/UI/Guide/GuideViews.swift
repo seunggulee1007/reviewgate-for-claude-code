@@ -357,6 +357,8 @@ final class GuideRowMemory {
 struct GuideBlockRow: View {
     @Environment(AppState.self) private var store
     @Environment(\.colorScheme) private var colorScheme
+    /// A narrow pane (the drawer, a classic diff beside the chat): the chips are their icon and count, so `does` keeps the room.
+    @Environment(\.diffNarrow) private var narrow
     let file: ChangedFile
     let block: GuideBlock
     let known: Bool
@@ -368,18 +370,21 @@ struct GuideBlockRow: View {
             Button {
                 GuideRowMemory.shared.toggle(file.path, block)
             } label: {
-                HStack(spacing: 6) {
+                HStack(alignment: open ? .top : .center, spacing: 6) {
                     GuideLevelMark(level: block.level)
-                    Text(verbatim: headline)
+                    Text(verbatim: headline)   // open: the whole line, wrapped
                         .font(.caption)
-                        .lineLimit(1)
+                        .lineLimit(open ? nil : 1)
                         .truncationMode(.tail)
+                        .fixedSize(horizontal: false, vertical: open)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if !block.risks.isEmpty {
-                        TagChip(Text("Risks \(block.risks.count)"), tint: .red).fixedSize()
+                        TagChip(narrow ? Text(verbatim: "\(block.risks.count)") : Text("Risks \(block.risks.count)"),
+                                systemImage: narrow ? "exclamationmark.triangle.fill" : nil, tint: .red).fixedSize()
                     }
                     if !block.syntax.isEmpty {
-                        TagChip(Text("Syntax \(block.syntax.count)"), tint: .secondary).fixedSize()
+                        TagChip(narrow ? Text(verbatim: "\(block.syntax.count)") : Text("Syntax \(block.syntax.count)"),
+                                systemImage: narrow ? "character.book.closed" : nil, tint: .secondary).fixedSize()
                     }
                     if !block.risks.isEmpty || !block.syntax.isEmpty {
                         Image(systemName: "chevron.right")

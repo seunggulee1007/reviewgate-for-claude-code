@@ -5,8 +5,10 @@ import ReviewGateCore
 // row (four one-click questions and a field), and the cards of the threads asked there, their answers streaming in as the
 // side panel shows them. The side panel lists the same threads; nothing here opens it unless asked to.
 
-/// The cards and the open composer at one place of the diff, oldest card first, the composer last.
+/// The cards and the open composer at one place of the diff, oldest card first, the composer last — near the pane's edge in a
+/// narrow pane (`DiffPlanRow.guideInsets`).
 struct InlineAskStack: View {
+    @Environment(\.diffNarrow) private var narrow
     let file: ChangedFile
     let cards: [InlineCard]
     let composer: InlineComposer?
@@ -17,7 +19,7 @@ struct InlineAskStack: View {
             ForEach(cards) { card in InlineAnswerCard(file: file, card: card) }
             if let composer { InlineComposerView(file: file, composer: composer) }
         }
-        .padding(insets)
+        .padding(DiffPlanRow.guideInsets(insets, narrow: narrow))
     }
 }
 

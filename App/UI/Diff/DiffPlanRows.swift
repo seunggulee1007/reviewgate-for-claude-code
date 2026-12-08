@@ -323,6 +323,16 @@ struct DiffPlanRow: View, Equatable {
 
     var bubbleInsets: EdgeInsets { splitSide == nil ? Self.bubbleInsets : Self.splitBubbleInsets }
 
+    /// MARK: guide — §79.7 / §80: under `DiffCodeMetrics.narrowWidth` of pane (the drawer, a classic diff beside the chat at
+    /// about 1000 pt) the guide's rows, the answer cards and the composer start near the pane's edge: past the line numbers
+    /// (108 pt of a 296 pt pane) a row kept two or three characters of what its block does.
+    static func guideInsets(_ insets: EdgeInsets, narrow: Bool) -> EdgeInsets {
+        guard narrow else { return insets }
+        var near = insets
+        near.leading = min(insets.leading, 12)
+        return near
+    }
+
     var body: some View {
         // One view, whatever the item: the List counts its rows without building them.
         VStack(alignment: .leading, spacing: 0) {
@@ -354,6 +364,7 @@ struct DiffPlanRow: View, Equatable {
 
 /// MARK: guide — above a row: the file header's cards and composer (the list's first row), then the guide's block rows.
 private struct DiffRowGuideTop: View {
+    @Environment(\.diffNarrow) private var narrow
     let file: ChangedFile
     let guide: DiffRowGuide
     let known: Bool
@@ -365,7 +376,7 @@ private struct DiffRowGuideTop: View {
                            insets: EdgeInsets(top: 6, leading: 12, bottom: 4, trailing: 12))
         }
         ForEach(guide.blocks, id: \.self) { block in
-            GuideBlockRow(file: file, block: block, known: known, insets: insets)
+            GuideBlockRow(file: file, block: block, known: known, insets: DiffPlanRow.guideInsets(insets, narrow: narrow))
         }
     }
 }
