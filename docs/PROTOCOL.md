@@ -13945,7 +13945,11 @@ The §75.4 sheet, with these changes (Mac `App/UI/Start/TaskRunSheet.swift` over
   checked out here already is "지금 브랜치 그대로" / "다른 이름 쓰기" — for a workbench too (git checks a branch out in one
   folder only; "열기" would open this very folder). A `changes_conflict` after `leave` (a file the ignore patterns keep is
   in the way) offers only "새 폴더로 시작". The decisions are pure in `taskStartPlan.ts` (`startFailure` → the failed step and
-  its fix; §82's refusals in the user's words, for `errorCodes.ts` too).
+  its fix; §82's refusals in the user's words, for `errorCodes.ts` too). Cancel, as the Mac: before a create it ends the run
+  at once; while `create_branch` / `switch_branch` / `workbench_create` (or the open after it) is on its way it waits — the
+  Cancel button off, its tooltip "지금 단계가 끝나면 멈춰요 — 이미 만든 브랜치(워크벤치)는 남아요" — and then a workbench made
+  says "워크벤치는 만들어졌어요" with 열기 (the first prompt waits there unsent), a branch made "브랜치는 만들어졌어요 — 업무
+  프롬프트는 보내지 않았어요" (`startTaskOnBranch {stopped}` skips the fresh chat and the prompt); a refusal just closes.
 - *The sheet* — `components/start/TaskStartDialog.tsx` over `taskStartPlan.ts`: the preselection, git's ref rules, the base
   list, the values (`sheetBase` / `sheetNames` / `sheetFolder` / `sheetChoices` — the user's own over the suggestion, the
   folder following the branch until edited) and `startChecks` → the notices and Start's blocker. `task_start_check` goes to

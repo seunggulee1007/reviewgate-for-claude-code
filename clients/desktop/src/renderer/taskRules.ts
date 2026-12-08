@@ -312,7 +312,8 @@ export type StartPhase = "editing" | "running" | "paused" | "readFailed" | "aski
 /**
  * `values`: what the read and the user gave so far (the sheet's branch / folder line shows them filled in). §82: `fix` — what
  * the failed step offers in place; `note` — what the run decided on its own (a free folder next to a taken one); `from` — the
- * base the branch or workbench came from (the steps' words, the fixes).
+ * base the branch or workbench came from (the steps' words, the fixes). `created`: the branch or workbench was made (a run
+ * cancelled while it was being made keeps it — `createdPath` is that workbench, for the sheet's 열기).
  */
 export type StartRun = {
   phase: StartPhase;
@@ -321,6 +322,7 @@ export type StartRun = {
   missing: string[];
   existingPath: string | null;
   created: boolean;
+  createdPath?: string;
   existingBranch: boolean;
   values: Record<string, string>;
   fix: StartFix | null;

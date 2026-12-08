@@ -143,7 +143,7 @@ export type TaskStartIO = {
     fetch: boolean,
     prompt: string,
     send: boolean,
-    extra?: { changes?: TaskStartChanges; existing?: boolean; requireFetch?: boolean },
+    extra?: { changes?: TaskStartChanges; existing?: boolean; requireFetch?: boolean; stopped?: () => boolean },
   ): Promise<string | StartRefusal | null>;
 };
 
@@ -160,7 +160,11 @@ export type TaskStart = {
    * develop로 시작`, a free folder or name, …) over the sheet's choices for this try — what is done (the read) stays done.
    */
   retry(patch?: Partial<StartChoices>): Promise<void>;
-  /** Esc / 취소: what has not started stays not started (a workbench already made stays). */
+  /**
+   * Esc / 취소: what has not started stays not started. A create on its way (`create_branch`, `switch_branch`,
+   * `workbench_create`) finishes — git is never stopped half-way — and the run then ends cancelled with what it made
+   * (`created`, `createdPath`); its first prompt is not sent. Anything else ends at once.
+   */
   cancel(): void;
   readonly run: StartRun;
 };
@@ -175,6 +179,7 @@ export function createTaskStart(spec: TaskStartSpec, basePath: string, io: TaskS
   let read: TaskReadResult | null = null;
   let typed: Record<string, string> = {};
   let stopped = false;
+  let making = false; // a create (and the open after it) is on its way: Cancel waits for it
   let here = false; // the window had no project: it switches to the new workbench itself
   const set = (next: StartRun) => {
     run = next;
@@ -195,7 +200,8 @@ export function createTaskStart(spec: TaskStartSpec, basePath: string, io: TaskS
     if (stopped) return;
     if (io.shadow() || c.way === "current") {
       set(stepRunning(run, "open"));
-      const why = await io.startHere(null, null, false, names.prompt, spec.autoSend);
+      const why = await io.startHere(null, null, false, names.prompt, spec.autoSend, { stopped: () => stopped });
+      if (stopped) return; // ended at Cancel; the prompt, not started then, was not put in
       return set(why ? runFailedAt(run, "open", refusalWords(why), { kind: "retry" }) : { ...stepDone(run, "open"), phase: "done" });
     }
     const { refs, from, fetch } = baseOf(c);
@@ -221,11 +227,21 @@ export function createTaskStart(spec: TaskStartSpec, basePath: string, io: TaskS
       const fetches = fetch && !existing;
       if (!fetches) run = stepDone(run, "fetch", "skipped");
       set(stepRunning(run, fetches ? "fetch" : "create"));
-      const why = await io.startHere(names.branch, existing ? null : from, fetches, names.prompt, spec.autoSend, {
-        ...(c.changes && !onIt ? { changes: c.changes } : {}),
-        ...(existing ? { existing: true } : {}),
-        ...(c.requireFetch && fetches ? { requireFetch: true } : {}),
-      });
+      making = true;
+      let why: string | StartRefusal | null;
+      try {
+        why = await io.startHere(names.branch, existing ? null : from, fetches, names.prompt, spec.autoSend, {
+          ...(c.changes && !onIt ? { changes: c.changes } : {}),
+          ...(existing ? { existing: true } : {}),
+          ...(c.requireFetch && fetches ? { requireFetch: true } : {}),
+          stopped: () => stopped,
+        });
+      } finally {
+        making = false;
+      }
+      // Cancelled while it ran: a refusal made nothing; a branch made stays (this window is on it) — the prompt, which had
+      // not started, was not put anywhere.
+      if (stopped) return set(cancelRun(why ? run : { ...stepDone(fetches ? stepDone(run, "fetch") : run, "create"), created: true, existingBranch: existing }));
       if (why) return set(failed(why, from, local, refs.remotes, c));
       return set({ ...stepDone(stepRunning(run, "open"), "open"), phase: "done", existingBranch: existing });
     }
@@ -242,7 +258,16 @@ export function createTaskStart(spec: TaskStartSpec, basePath: string, io: TaskS
       run = { ...run, note: movedFolderText(f.free) };
     }
     set(stepRunning(run, fetch ? "fetch" : "create"));
-    const made = await io.createWorkbench({ branch: names.branch, from, fetch, path, prompt: names.prompt, ...(c.requireFetch && fetch ? { requireFetch: true } : {}) }, (p) => set(withCreateProgress(run, p)));
+    making = true;
+    let made: Awaited<ReturnType<TaskStartIO["createWorkbench"]>>;
+    try {
+      made = await io.createWorkbench({ branch: names.branch, from, fetch, path, prompt: names.prompt, ...(c.requireFetch && fetch ? { requireFetch: true } : {}) }, (p) => set(withCreateProgress(run, p)));
+    } finally {
+      making = false;
+    }
+    // Cancelled while it ran (git is never stopped half-way): nothing made ends it; a workbench made stays with its first
+    // prompt unsent — the sheet says so, with 열기.
+    if (stopped) return set(cancelRun("path" in made ? { ...stepDone(run, "create"), created: true, createdPath: made.path, existingBranch: made.existingBranch } : run));
     if ("inUse" in made) return set(runExists(run, made.inUse));
     if ("error" in made) {
       if (!made.refusal) return set(runFailedAt(run, "create", made.error, { kind: "retry" }));
@@ -255,9 +280,13 @@ export function createTaskStart(spec: TaskStartSpec, basePath: string, io: TaskS
       return set(next);
     }
     run = { ...run, created: true, existingBranch: made.existingBranch };
-    if (stopped) return set(cancelRun(run));
     set(stepRunning(run, "open"));
-    await io.openWorkbench(made.path, here, spec.autoSend);
+    making = true; // the open has started: Cancel lets it finish
+    try {
+      await io.openWorkbench(made.path, here, spec.autoSend);
+    } finally {
+      making = false;
+    }
     set({ ...stepDone(run, "open"), phase: "done" });
   };
 
@@ -333,7 +362,7 @@ export function createTaskStart(spec: TaskStartSpec, basePath: string, io: TaskS
     },
     cancel() {
       stopped = true;
-      set(cancelRun(run));
+      if (!making) set(cancelRun(run)); // else the create on its way ends the run with what it made
     },
   };
 }

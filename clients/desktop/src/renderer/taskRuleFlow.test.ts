@@ -237,7 +237,7 @@ describe("one start with the sheet's choices (§82)", () => {
   const clean = { path: "/work/acme", git: true, current: "main", uncommitted: 0, branches: ["main", "develop"], remotes: ["origin/main", "origin/develop"], remoteDefault: "origin/main" };
   type Extra = { changes?: string; existing?: boolean; requireFetch?: boolean };
 
-  function io82(o: { check?: (req: { branch?: string; folder?: string; taskId?: string }) => unknown; here?: (extra: Extra) => unknown; create?: () => unknown } = {}) {
+  function io82(o: { check?: (req: { branch?: string; folder?: string; taskId?: string }) => unknown; here?: (extra: Extra, stopped?: () => boolean) => unknown; create?: () => unknown } = {}) {
     const { io, calls } = fakeIO({ project: true, create: o.create });
     const checks: unknown[] = [];
     const extras: Extra[] = [];
@@ -249,10 +249,10 @@ describe("one start with the sheet's choices (§82)", () => {
         ...io,
         refs: () => ({ remoteDefault: "origin/main", remotes: ["origin/main", "origin/develop"], local: ["main", "develop"] }),
         check: async (req: { branch?: string; folder?: string; taskId?: string }) => (checks.push(req), (o.check?.(req) ?? clean) as never),
-        startHere: async (branch: string | null, from: string | null, fetch: boolean, prompt: string, send: boolean, extra: Extra = {}) => {
+        startHere: async (branch: string | null, from: string | null, fetch: boolean, prompt: string, send: boolean, { stopped, ...extra }: Extra & { stopped?: () => boolean } = {}) => {
           calls.here.push([branch, from, fetch, prompt, send]);
           extras.push(extra);
-          return (o.here?.(extra) ?? null) as never;
+          return (o.here?.(extra, stopped) ?? null) as never;
         },
       },
     };
@@ -377,6 +377,69 @@ describe("one start with the sheet's choices (§82)", () => {
     expect(calls.created).toEqual([]);
     expect(checks).toEqual([]);
     expect(steps(s.run)).toBe("read:skipped fetch:skipped create:skipped setup:skipped open:done");
+  });
+
+  // §82.4 item 4: Cancel stops what has not started; a create on its way finishes (git is never stopped half-way) — as the Mac.
+  it("Cancel while the branch is made: the run waits for it; the branch stays and the prompt is not put in; refused, it just ends", async () => {
+    const phases: string[] = [];
+    let s: ReturnType<typeof m.createTaskStart> | null = null;
+    let stoppedThen: boolean | undefined;
+    const made = io82({
+      here: (_e, stopped) => {
+        s!.cancel();
+        expect(phases.at(-1)).toBe("running"); // nothing said yet: the sheet waits
+        stoppedThen = stopped?.(); // startTaskOnBranch skips the fresh chat and the prompt
+        return null;
+      },
+    });
+    s = m.createTaskStart(specOf([branchRule], "ACME-12"), "/work/acme", made.io, (r) => phases.push(r.phase));
+    await s.start();
+    expect(stoppedThen).toBe(true);
+    expect(s.run).toMatchObject({ phase: "cancelled", created: true, existingBranch: false });
+    expect(steps(s.run)).toBe("read:skipped fetch:done create:done setup:skipped open:skipped");
+    expect(phases.filter((p) => p === "cancelled")).toHaveLength(1);
+    expect(phases).not.toContain("done");
+
+    let t2: ReturnType<typeof m.createTaskStart> | null = null;
+    const refused = io82({ here: () => (t2!.cancel(), { message: "x", code: "branch_failed", detail: "", error: "", paths: [] }) });
+    t2 = m.createTaskStart(specOf([branchRule], "ACME-12"), "/work/acme", refused.io, () => undefined);
+    await t2.start();
+    expect(t2.run).toMatchObject({ phase: "cancelled", created: false, fix: null });
+  });
+
+  it("Cancel while the workbench is made: what it made stays — its folder for 열기, nothing opens; refused or this task's, it just ends; nothing on its way ends at once", async () => {
+    const phases: string[] = [];
+    let s: ReturnType<typeof m.createTaskStart> | null = null;
+    const made = io82({
+      create: () => {
+        s!.cancel();
+        expect(phases.at(-1)).toBe("running");
+        return { path: "/work/acme-ACME-12", existingBranch: false };
+      },
+    });
+    s = m.createTaskStart(specOf([wbRule], "ACME-12"), "/work/acme", made.io, (r) => phases.push(r.phase));
+    await s.start();
+    expect(s.run).toMatchObject({ phase: "cancelled", created: true, createdPath: "/work/acme-ACME-12" });
+    expect(steps(s.run)).toBe("read:skipped fetch:done create:done setup:skipped open:skipped");
+    expect(made.calls.shown).toEqual([]);
+    expect(phases.filter((p) => p === "cancelled")).toHaveLength(1);
+
+    for (const answer of [{ error: "boom", refusal: { message: "boom", code: "worktree_failed", detail: "", error: "", paths: [] } }, { inUse: "/work/acme-old" }]) {
+      let t2: ReturnType<typeof m.createTaskStart> | null = null;
+      const io = io82({ create: () => (t2!.cancel(), answer) });
+      t2 = m.createTaskStart(specOf([wbRule], "ACME-12"), "/work/acme", io.io, () => undefined);
+      await t2.start();
+      expect(t2.run).toMatchObject({ phase: "cancelled", created: false, existingPath: null });
+      expect(t2.run.createdPath).toBeUndefined();
+    }
+
+    // Asking about the changes (nothing on its way): Cancel ends the run at once.
+    const asking = io82({ check: () => ({ ...clean, uncommitted: 2 }) });
+    const t3 = m.createTaskStart(specOf([branchRule], "ACME-12"), "/work/acme", asking.io, () => undefined);
+    await t3.start();
+    expect(t3.run.phase).toBe("asking");
+    t3.cancel();
+    expect(t3.run).toMatchObject({ phase: "cancelled", created: false });
   });
 
   it("a typed name that kept a {value} is filled in like the rule's template", async () => {

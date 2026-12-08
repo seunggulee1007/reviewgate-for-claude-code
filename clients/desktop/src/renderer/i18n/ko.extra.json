@@ -317,7 +317,6 @@
   "Steps": "단계",
   "Stop the shell command": "셸 명령 중지",
   "Stop the shell command (esc)": "셸 명령 중지 (esc)",
-  "Stops what has not started yet — a workbench already made stays": "아직 시작하지 않은 단계를 멈춰요 — 이미 만든 워크벤치는 남아요",
   "Switching the model…": "모델을 바꾸는 중…",
   "Symbol name — camel humps work: UsrSvc, Cart.tot": "심볼 이름 — 대문자 약자도 돼요: UsrSvc, Cart.tot",
   "Symbols in Project": "프로젝트 심볼",

@@ -77,6 +77,8 @@ export type StartOnBranchOptions = {
   existing?: boolean;
   /** §82: a failed fetch is refused even when a local copy is there (the sheet offers that copy itself). */
   requireFetch?: boolean;
+  /** §82.4 item 4: Cancel was pressed — what has not started (a fresh chat, the prompt) does not; the branch made stays. */
+  stopped?: () => boolean;
 };
 
 /**
@@ -119,12 +121,14 @@ export async function startTaskOnBranch(name: string | null, prompt: string, bri
       return { message: refusalMessage(r), code: r.code, detail: r.detail, error: r.error, paths: r.paths ?? [] };
     }
   }
+  if (opts.stopped?.()) return null;
   const s = useStore.getState();
   let terminal = currentChat(s.state)?.kind === "terminal";
   if (needsNewChat(currentChat(s.state))) {
     if (!(await s.newChat())) return useStore.getState().lastError ?? t("Could not open a new chat");
     terminal = defaultChatKind(useStore.getState().settings, ptyAvailable()) === "terminal";
   }
+  if (opts.stopped?.()) return null;
   deliverFirstPrompt(prompt, terminal, liveIO, opts.send === true);
   return null;
 }

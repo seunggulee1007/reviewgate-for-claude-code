@@ -147,6 +147,21 @@ describe("starting from a task (§63.3)", () => {
     expect(asked.filter((c) => c.type === "switch_branch" || c.type === "create_branch")).toEqual([]);
   });
 
+  it("§82.4 item 4: Cancel while the branch was made — the branch stays; the fresh chat and the prompt, not started, do not happen", async () => {
+    scene(meta("s1", { turns: 2 }));
+    expect(await m.startTaskOnBranch("feature/ACME-1", "x", bridge, { from: "origin/develop", fetch: true, send: true, stopped: () => true })).toBeNull();
+    expect(asked[0]).toMatchObject({ type: "create_branch", name: "feature/ACME-1" });
+    expect(newChats).toBe(0);
+    expect(inserted).toEqual([]);
+    expect([...asked, ...fired].some((c) => c.type === "send")).toBe(false);
+    // Cancelled while the fresh chat opened: the prompt does not follow it.
+    let stop = false;
+    m.useStore.setState({ newChat: async () => ((newChats += 1), (stop = true), true) });
+    expect(await m.startTaskOnBranch(null, "y", bridge, { stopped: () => stop })).toBeNull();
+    expect(newChats).toBe(1);
+    expect(inserted).toEqual([]);
+  });
+
   it("§82: a refused branch comes back whole (the run marks its step and offers its fix); startTaskHere keeps the words", async () => {
     scene(meta("s1"));
     respond = () => ({ ok: false, error: "changes_conflict:a.txt", code: "changes_conflict", paths: ["a.txt"] } as Reply);

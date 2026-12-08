@@ -80,6 +80,7 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
   const [changesPicked, setChangesPicked] = useState<TaskStartChanges | null>(null);
   const [openingFor, setOpeningFor] = useState<string | null>(null); // 그 브랜치 열기: for this branch name
   const [checked, setChecked] = useState<{ key: string; path: string; check: StartCheck | null } | null>(null);
+  const [cancelling, setCancelling] = useState(false); // Cancel waits for the create on its way (§82.4 item 4)
   const starter = useRef<TaskStart | null>(null);
   const startedFor = useRef<string | null>(null);
   const io = useRef<TaskStartIO | null>(null); // the run's: this window, or an engine on another base project
@@ -248,15 +249,30 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
       if (run.existingBranch) showToast(t("Opened the existing branch"));
       onClose();
     } else if (run.phase === "cancelled") {
-      if (run.created) showToast(t("The workbench was created"));
+      // What a cancelled run made stays, and says so: a workbench with 열기 (its first prompt waits there, unsent), a branch —
+      // this window is on it — without the prompt.
+      const made = run.createdPath;
+      if (made) {
+        const here = !hadProject.current;
+        const opener = io.current ?? liveTaskStartIO(); // the run's own: another base project's setup report comes with it
+        showToast(t("The workbench was created"), { action: { label: t("Open"), run: () => void opener.openWorkbench(made, here, false) } });
+      } else if (run.created) showToast(run.existingBranch ? t("Opened the existing branch") : t("The branch was created — the task's prompt was not sent"));
       onClose();
     }
-  }, [run.phase, run.existingBranch, run.created, onClose]);
+  }, [run.phase, run.existingBranch, run.created, run.createdPath, onClose]);
 
+  // A create on its way (the fetch it asked for, the create, the open after it): Cancel lets it finish.
+  const making = running && run.steps.some((s) => s.status === "running" && (s.id === "fetch" || s.id === "create" || s.id === "setup" || (s.id === "open" && way === "workbench")));
   const close = () => {
-    if (starter.current && locked) starter.current.cancel();
-    else onClose();
+    if (!starter.current || !locked) return onClose();
+    if (making) setCancelling(true);
+    starter.current.cancel();
   };
+  const cancelHelp = making || cancelling
+    ? way === "workbench"
+      ? t("Stops after the step that runs now — a workbench already made stays")
+      : t("Stops after the step that runs now — a branch already made stays")
+    : t("Closes without starting");
 
   const chooseOther = async () => {
     const path = await window.rg.chooseDirectory();
@@ -692,7 +708,7 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
       <div className="actions">
         <span className="spacer" />
         {running && <span className="spinner" aria-hidden="true" />}
-        <button type="button" onClick={close} title={locked ? t("Stops what has not started yet — a workbench already made stays") : t("Closes without starting")} data-testid="Task start cancel">
+        <button type="button" onClick={close} disabled={cancelling} title={cancelHelp} data-testid="Task start cancel">
           {t("Cancel")}
         </button>
         <button type="button" className="primary" disabled={blocker !== null || locked} title={startHelp} onClick={start} data-testid="Task start">
