@@ -2471,7 +2471,7 @@ export class ReviewEngine {
   private async openProject(path: string, takeover: boolean): Promise<void> {
     await this.stopShell(); // §67.2
     this.cancelAutoRestart();
-    await this.side.stopAll();
+    await this.stopSideQueries();
     await this.side.load(null);
     if (this.parked) await this.disposeParked(this.parked, "another project opened"); // r2-chats-cards M33 (§9.1)
     await this.disposeBackgroundTerminals("another project opened"); // §57.10
@@ -2904,7 +2904,7 @@ export class ReviewEngine {
     await this.stopShell(); // §67.2: its row lands in the chat it ran in
     this.shellPending = [];
     this.cancelAutoRestart();
-    await this.side.stopAll();
+    await this.stopSideQueries();
     const back = this.takeParked(meta.id);
     await this.parkOrStopSession();
     this.recordOnlyNext = null; // MARK: wave2 check-engine — §35.4: leaving a record before a turn made nothing
@@ -3597,7 +3597,7 @@ export class ReviewEngine {
     this.emit({ type: "transcript_restore", items: [] });
     this.touch();
     // The record's side questions stay with it.
-    return this.side.stopAll().then(() => this.side.load(id)).catch((e: unknown) => this.log("warn", `side threads: ${errorMessage(e)}`));
+    return this.stopSideQueries().then(() => this.side.load(id)).catch((e: unknown) => this.log("warn", `side threads: ${errorMessage(e)}`));
   }
 
   /**
@@ -3708,7 +3708,7 @@ export class ReviewEngine {
   private async closeProject(): Promise<void> {
     await this.stopShell(); // §67.2
     this.cancelAutoRestart();
-    await this.side.stopAll();
+    await this.stopSideQueries();
     await this.side.load(null);
     if (this.parked) await this.disposeParked(this.parked, "the project closed"); // r2-chats-cards M33 (§9.1)
     await this.disposeBackgroundTerminals("the project closed"); // §57.10
@@ -4163,6 +4163,15 @@ export class ReviewEngine {
       kept: plan.keptHistory.length,
       applied: apply,
     };
+  }
+
+  /**
+   * MARK: guide — §79.2: stops every side query, the guide's starts first: a guide start in progress (reading its patches)
+   * would otherwise start its fork after `stopAll` took its list, and that fork would run on for a closed project or chat.
+   */
+  private async stopSideQueries(): Promise<void> {
+    this.guide.stop();
+    await this.side.stopAll();
   }
 
   private resetProjectState(): void {
@@ -7417,7 +7426,7 @@ export class ReviewEngine {
     this.openTabIds = this.openTabIds.map((id) => (id === old.id ? meta.id : id));
     this.log("info", `rewind: chat ${old.id} → ${meta.id} before turn ${turn} (${before.mode})`);
     // MARK: wave4b w4b-side — §40.3: the side threads go on with the conversation (the rewound record keeps none).
-    await this.side.stopAll();
+    await this.stopSideQueries();
     await this.side.moveTo(meta.id).catch((e: unknown) => this.log("warn", `side threads: ${errorMessage(e)}`));
     await this.switchSession(meta, before.mode === "at");
   }
@@ -10065,7 +10074,7 @@ export class ReviewEngine {
     }
     const pid = this.session?.pid ?? null;
     this.cancelAutoRestart();
-    await this.side.stopAll();
+    await this.stopSideQueries();
     await this.stopSession();
     if (pid !== null && !(await waitForExit(pid, CHAT_MOVE_EXIT_WAIT_MS))) {
       this.log("warn", `chat_move: claude (pid ${pid}) has not exited; the chat stays here`);
@@ -10189,7 +10198,7 @@ export class ReviewEngine {
     if (ts.state.running) ts.ptyExited(); // its open turn ends: collected (and reviewed) here
     await this.settleForMove();
     this.guardMoveReview();
-    await this.side.stopAll();
+    await this.stopSideQueries();
     await this.stopSession();
     await this.persistChain.catch(() => undefined);
     const at = new Date().toISOString();

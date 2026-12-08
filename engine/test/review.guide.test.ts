@@ -1,17 +1,19 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { parseUnifiedDiff } from "../src/diff/parse.js";
+import { parseUnifiedDiff, type FileDiff } from "../src/diff/parse.js";
 import type { ChangedFile } from "../src/git/checkpoint.js";
 import type { GuideFile, GuideRun } from "../src/protocol.js";
 import {
   GUIDE_AUTO_RUNS,
   GUIDE_CLOSED,
+  GUIDE_INTERRUPTED,
   GUIDE_LINE_MAX,
   GUIDE_LIST_MAX,
   GUIDE_PATCH_LINES,
   GUIDE_SYSTEM,
   GuideReader,
+  GuideRunner,
   emptyGuideStore,
   guideCheckObject,
   guideEligible,
@@ -33,7 +35,8 @@ import {
   restoreGuide,
   type GuideCheck,
 } from "../src/review/guide.js";
-import type { SideQueryOptions } from "../src/side/sideQuery.js";
+import type { ReviewGate } from "../src/review/gate.js";
+import type { SideQueryOptions, SideQueryResult } from "../src/side/sideQuery.js";
 import { NO_MANAGED_POLICY } from "../src/statusline/managed.js";
 import { fakePlatform, makeHarness, type Harness } from "./helpers/engine.js";
 import { makeFakeClaude } from "./helpers/fakeClaude.js";
@@ -282,6 +285,63 @@ describe("§79.3 the numbered patch and the prompt", () => {
     expect(guideLatestHunks(diff, patch("@@ -40,1 +40,1 @@", "-    o.close();", "+    o.cancel();"))).toEqual([true, false, false]);
     // It changed a line the round shows as context only (put back as it was): no hunk.
     expect(guideLatestHunks(diff, patch("@@ -42,1 +42,1 @@", "-//", "+"))).toEqual([false, false, false]);
+  });
+});
+
+describe("§79.2 stop: no fork outlives the side queries' stop", () => {
+  const diff = parseUnifiedDiff(JAVA_PATCH);
+  function runnerWith(diffFor: () => Promise<{ diff: FileDiff }>, forkReady: () => Promise<void>) {
+    const gate = { checkpoint: {}, reviewEndTree: "tree-b", turnStartTree: "tree-a", turnBaseTree: "tree-a", changedFiles: [cf("api/OrderService.java")], guide: emptyGuideStore(), diffFor };
+    const started: string[] = [];
+    let cancelled = 0;
+    const runner = new GuideRunner({
+      gate: gate as unknown as ReviewGate,
+      settings: () => guideSettings({}),
+      startFork: async (run) => {
+        started.push(run.key);
+        await forkReady();
+        return { source: { mode: "fresh" }, done: new Promise<SideQueryResult>(() => {}), cancel: async () => void cancelled++ };
+      },
+      model: () => null,
+      onSideEnd: () => () => {},
+      chatId: () => "chat-1",
+      root: () => "/work/acme",
+      emit: () => {},
+      changed: () => {},
+      log: () => {},
+      now: () => 0,
+    });
+    return { runner, gate, started, cancelled: () => cancelled };
+  }
+
+  it("a start reading its patches when stop() comes starts no fork; one whose fork was starting cancels it; a later start runs", async () => {
+    let readDone!: () => void;
+    const reading = new Promise<void>((r) => (readDone = r));
+    const a = runnerWith(async () => {
+      await reading;
+      return { diff };
+    }, async () => {});
+    const p = a.runner.start(undefined, undefined);
+    await new Promise((r) => setImmediate(r));
+    a.runner.stop(); // the engine, before SideThreads.stopAll()
+    readDone();
+    await expect(p).rejects.toThrow(GUIDE_INTERRUPTED);
+    expect(a.started).toEqual([]);
+    expect(a.gate.guide.run).toBeNull();
+
+    let forkGo!: () => void;
+    const forking = new Promise<void>((r) => (forkGo = r));
+    const b = runnerWith(async () => ({ diff }), () => forking);
+    const q = b.runner.start(undefined, undefined);
+    while (b.started.length === 0) await new Promise((r) => setImmediate(r));
+    b.runner.stop();
+    forkGo();
+    await expect(q).rejects.toThrow(GUIDE_INTERRUPTED);
+    expect(b.cancelled()).toBe(1);
+    expect(b.gate.guide.run).toBeNull();
+    // stop() is no lasting state: the next start runs.
+    const next = await b.runner.start(undefined, undefined);
+    expect(next.run).toMatchObject({ status: "running", trigger: "user", paths: ["api/OrderService.java"] });
   });
 });
 

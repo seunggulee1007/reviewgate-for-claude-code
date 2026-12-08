@@ -926,6 +926,8 @@ export class GuideRunner {
   private chainRuns = 0;
   /** §79.1: the current chain writes its queued files even when fresh (`guide_start {rewrite}` / `{paths}`). */
   private chainAgain = false;
+  /** §79.2: bumped by `stop()` — a start that began before it starts no fork. */
+  private epoch = 0;
 
   constructor(private readonly host: GuideHost) {}
 
@@ -1032,8 +1034,13 @@ export class GuideRunner {
     void live.handle.cancel().catch(() => undefined);
   }
 
-  /** The project closes: a start waiting for a free side query is dropped (the fork itself stops with the side queries). */
+  /**
+   * §79.2: the engine is about to stop every side query (a project closes or opens, the chat changes) — called before
+   * `SideThreads.stopAll()`: a start waiting for a free side query is dropped and a start in progress starts no fork, so
+   * none outlives them. The running fork stops with the side queries.
+   */
   stop(): void {
+    this.epoch++;
     this.dropRetry();
   }
 
@@ -1099,6 +1106,7 @@ export class GuideRunner {
     if (!g.checkpoint) throw new CommandRefused("no_project");
     if (end === null || g.turnStartTree === null) throw new CommandRefused("no_review");
     const guideId = newGuideId();
+    const epoch = this.epoch;
     let markEnded: () => void = () => {};
     const ended = new Promise<void>((r) => (markEnded = r));
     const live: Live = { guideId, endTree: end, startTree: g.turnStartTree, handle: null, stop: null, reader: new GuideReader(() => false), early: [], ended, end: () => markEnded() };
@@ -1125,6 +1133,7 @@ export class GuideRunner {
           return null; // it left the list meanwhile
         }
       });
+      if (this.epoch !== epoch) throw new CommandRefused(GUIDE_INTERRUPTED); // stopped while the patches were read
       if (plan.take.length === 0) throw new CommandRefused("guide_nothing");
       if (g.reviewEndTree !== end) throw new CommandRefused("no_review"); // B moved while the patches were read
       const s = this.host.settings();
@@ -1161,6 +1170,11 @@ export class GuideRunner {
           if (ev.type === "text_delta") live.reader.push(ev.text);
         },
       });
+      if (this.epoch !== epoch) {
+        // Stopped while it started: the side queries' stop may have missed it.
+        void live.handle.cancel().catch(() => undefined);
+        throw new CommandRefused(GUIDE_INTERRUPTED);
+      }
       const truncated = plan.take.filter((p) => p.truncated).map((p) => p.file.path);
       const run: GuideRun = { guideId, status: "running", trigger, paths: plan.take.map((p) => p.file.path), endTree: end, startedAt: this.iso(), ...(truncated.length > 0 ? { truncated } : {}) };
       g.guide.run = run;

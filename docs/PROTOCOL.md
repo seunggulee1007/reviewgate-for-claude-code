@@ -13299,11 +13299,16 @@ The heads ride in the state; the blocks do not (a round of 100 files would put a
   patch), no session file, the side read-only tools only, `maxTurns` 12, the main chat's model, effort `low` (a new
   `SideQueryOptions.effort`, passed to the SDK query as the main session does, `session/claude.ts`), its own system text.
   Its system text and tools differ from the main session's, so it does not reuse the main chat's prompt cache: a run reads
-  the conversation as new input — one reason the prompt's file list and an automatic chain are capped (79.1, 79.3). It counts in the three running side queries. An automatic start refused `side_limit` starts once the next side
-  query ends (once); any other refusal of an automatic start is logged and recorded as a `failed` run. A continuation (the
-  next run of the queue) is started the same way. The wait is dropped when a collection that moves B, a `guide_start`, a
-  chat switch or the project's close comes first; a recorded refusal's `paths` are the files it would have written (so the
-  clients offer "다시" on them).
+  the conversation as new input — one reason the prompt's file list and an automatic chain are capped (79.1, 79.3). It
+  counts in the three running side queries. An automatic start refused `side_limit` starts once the next side query ends
+  (once); any other refusal of an automatic start is logged and recorded as a `failed` run. A continuation (the next run of
+  the queue) is started the same way. The wait is dropped when a collection that moves B, a `guide_start`, a chat switch or
+  the project's close comes first; a recorded refusal's `paths` are the files it would have written (so the clients offer
+  "다시" on them).
+- **Stopping.** Whenever the engine stops every side query (a project closes or opens, the chat changes, a rewind, a chat
+  move, the engine stops) it stops the guide's starts first: a start still reading its patches starts no fork, and a fork
+  that was starting is cancelled — the start ends `interrupted` (refused, or recorded `failed`). So no fork outlives the
+  stop, and the running one stops with the side queries.
 - `error` (English; clients show their own words): `interrupted` (the engine stopped it: closing the project or the app, a
   chat switch — the fork belongs to the chat), `interrupted (ReviewGate was closed)` (a restored review had it running),
   `superseded`, `no_guide` (the answer held no valid line), `side_limit`, or the CLI's first error line (≤ 300 chars).
