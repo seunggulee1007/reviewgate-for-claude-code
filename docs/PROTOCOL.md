@@ -13588,7 +13588,10 @@ SideAnchor.blob?: string     // changedFiles[].blob of the file when asked (a la
   it then sits under the file header (hunk ids belong to one diff).
 - **§77 answers inline.** "문법 설명" (a line, a selection, a hunk) asks with `inline: true` and its card opens under the
   code; "변경 요약" asks `{path, inline: true, blob}` and its card sits under the file header. Neither opens the side panel
-  any more; the panel lists their threads as before.
+  any more; the panel lists their threads as before. Where the view under the header draws no cards — the full file, the
+  "공백 무시" view, a binary or empty diff, the turn's "no diff" screen, a diff still loading — "변경 요약" opens the side
+  panel on its question (same anchor: its card shows once the diff's lines are back) and its tooltip says so (Windows
+  `cardsShown`, Mac Core `InlineCards.areShown` / `SideThreadStore.askSummary`, tests `InlineAskTests`).
 - **The side panel** and its thread list are unchanged; a card's thread is an ordinary thread there.
 
 | English | Korean |

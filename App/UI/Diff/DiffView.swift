@@ -978,10 +978,23 @@ struct DiffViewHeader: View {
     }
 
     /// §77 "변경 요약": what changed in the file and why, asked in a side question (the whole diff is its context). MARK: guide
-    /// — §80.2: answered in a card under the file header; the side panel lists it, it does not open.
+    /// — §80.2: answered in a card under the file header (the side panel lists it, it does not open) — where the view below
+    /// draws cards; over the full file, the -w view, a binary or empty diff or during the turn, the side panel opens on it.
     private func summarize() {
-        let anchor = SideAnchor(inlineAt: file.path, blob: file.blob)
-        Task { await store.side.askInlineNow(SideQuestionText.summaryQuestion(path: file.path), anchor: anchor) }
+        let shown = cardsShown
+        Task { await store.side.askSummary(path: file.path, blob: file.blob, cardsShown: shown) }
+    }
+
+    /// MARK: guide — §80.2: the view under this header draws the answers' cards (the review diff's lines).
+    private var cardsShown: Bool {
+        InlineCards.areShown(diff: diff, fullFile: showFullFile, ignoreWhitespace: ignoreWhitespace, diffUnavailable: store.isDiffUnavailable)
+    }
+
+    /// Summarize's tooltip: where its answer opens.
+    private var summarizeHelp: String {
+        cardsShown
+            ? String(localized: "Ask Claude what changed in this file and why — the answer opens under the file header; the main conversation is not affected")
+            : String(localized: "Ask Claude in a side question what changed in this file and why — the main conversation is not affected")
     }
 
     /// The narrowest header: Revert selected and the file's verdict buttons, the rest in "⋯" (a menu keeps its items whole).
@@ -1020,7 +1033,7 @@ struct DiffViewHeader: View {
                     .help(addNoteHelp)
                 if store.side.isSupported {   // §77
                     Button("Summarize", systemImage: "text.badge.star") { summarize() }
-                        .help("Ask Claude what changed in this file and why — the answer opens under the file header; the main conversation is not affected")
+                        .help(summarizeHelp)
                 }
             }
             if !showFullFile, !file.isBinary {
@@ -1081,7 +1094,7 @@ struct DiffViewHeader: View {
                 Button("Summarize", systemImage: "text.badge.star") { summarize() }
                     .labelStyle(.iconOnly)
                     .fixedSize()
-                    .help("Ask Claude what changed in this file and why — the answer opens under the file header; the main conversation is not affected")
+                    .help(summarizeHelp)
                     .accessibilityLabel("Summarize")
                     .accessibilityIdentifier("Summarize change")
             }
