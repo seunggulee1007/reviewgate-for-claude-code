@@ -5625,13 +5625,19 @@ export class ReviewEngine {
     const { name, from, create, changes, id } = o;
     const verb = create ? "create_branch" : "switch_branch";
     const cp = this.requireProject();
-    const blocker = changes === "bring" && create && from === null ? createBlocker(this.slices()) : changesBlocker(this.slices());
-    if (blocker) throw new CommandRefused(`switch_blocked:${blocker.kind}`);
+    const guard = () => {
+      const blocker = changes === "bring" && create && from === null ? createBlocker(this.slices()) : changesBlocker(this.slices());
+      if (blocker) throw new CommandRefused(`switch_blocked:${blocker.kind}`);
+    };
+    guard();
     if (!(await isValidBranchName(cp.root, name))) throw new CommandRefused(`invalid_branch_name:${name}`);
     if (from !== null && (from.length === 0 || from.startsWith("-"))) throw new CommandRefused(`invalid_branch_name:${from}`);
     // Switching to the branch that is checked out already changes nothing (and leaves nothing).
     if (!create && (await cp.branchName()) === name) return undefined;
     if (from !== null && o.fetch) await this.fetchRemoteBase(cp, from, true, undefined, o.requireFetch);
+    // Again right before anything is set aside or switched: a turn may have started meanwhile (one the CLI started itself,
+    // §52.1, or a prompt typed in a terminal chat, §57) — its files are never stashed or switched under it.
+    guard();
     const changed = await changedPaths(cp, this.settings.ignorePatterns);
     const pending = changed.paths;
     let stash: string | null = null;

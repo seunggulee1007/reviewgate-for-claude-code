@@ -13766,7 +13766,8 @@ type LeftChanges = { stash: string; branch: string; at: string | null; paths: st
   `from` keeps `createBlocker` (a branch from HEAD never touches the tree). `switchBlocker` is now `changesBlocker`, then
   `dirtyWorktree`.
 - **Order**: the guard → `invalid_branch_name:<name>` (`git check-ref-format --branch`; a `from` that is empty or starts with
-  `-` too) → the fetch of a remote-tracking `from` with `fetch` (§75.3, its `fetch_failed`) → the stash (`leave`) →
+  `-` too) → the fetch of a remote-tracking `from` with `fetch` (§75.3, its `fetch_failed`) → the guard again (a turn the
+  CLI started itself, §52.1, or one typed in a terminal chat, §57, may have begun during the fetch) → the stash (`leave`) →
   `git switch -c <name> [<from>]`, never forced and never killed half-way.
 - **The changes** (`git/leftChanges.ts` `changedPaths`): `git status --porcelain -z --no-renames --untracked-files=all`, the
   paths the app's ignore patterns (`settings.ignorePatterns`, `.omc/` by default) do not hide — a tool's own folder stays
