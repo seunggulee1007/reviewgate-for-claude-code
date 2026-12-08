@@ -148,7 +148,8 @@ export async function taskStartCheck(
       name,
       valid,
       exists: valid && local.includes(name),
-      worktree: valid ? worktrees.find((w) => w.branch === name)?.path ?? null : null,
+      // A worktree whose folder was deleted (`prunable`) is nobody's: workbench_create clears it (§82.1).
+      worktree: valid ? worktrees.find((w) => w.branch === name && !w.prunable)?.path ?? null : null,
     };
     out.branch = branch;
   }

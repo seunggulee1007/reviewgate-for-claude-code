@@ -5856,12 +5856,14 @@ export class ReviewEngine {
     if (task && task.mode !== undefined && !isPermissionMode(task.mode)) throw new CommandRefused("invalid_mode");
     if (!(await isValidBranchName(cp.root, name))) throw new CommandRefused(`invalid_branch_name:${cmd.branch}`);
     const [common, worktrees] = await Promise.all([commonDir(cp.root), listWorktrees(cp.root)]);
-    const inUse = worktrees.find((w) => w.branch === name);
+    // §82: a worktree whose folder was deleted (`prunable`) has nothing to open: it never holds the branch or the folder.
+    const inUse = worktrees.find((w) => w.branch === name && !w.prunable);
     // §75.3: the worktree's path in the refusal's data too (the client offers to open it).
     if (inUse) throw new CommandRefused(`branch_in_use:${inUse.path}`, { paths: [inUse.path] });
     const path = this.workbenchPath(name, cmd.path ?? null, cmd.location, common, worktrees);
     // §82: an empty folder is taken (git takes one too); anything else there is refused.
     if (existsSync(path) && !isEmptyDirectory(path)) throw new CommandRefused(`path_exists:${path}`);
+    const replaceMissing = worktrees.some((w) => w.prunable && !w.locked && (w.branch === name || samePath(w.path, path)));
     const existing = await branchExists(cp.root, name);
     const ws = this.settings.workbenchSetup;
     const progress = (step: WorkbenchStep, extra: { logTail?: string; exitCode?: number | null } = {}): void => this.emit({ type: "workbench_progress", path, branch: name, step, ...extra });
@@ -5885,7 +5887,7 @@ export class ReviewEngine {
     }
     progress("create");
     try {
-      await addWorktree(cp.root, { path, branch: name, from, existingBranch: existing, noTrack });
+      await addWorktree(cp.root, { path, branch: name, from, existingBranch: existing, noTrack, ...(replaceMissing ? { replaceMissing: true } : {}) });
     } catch (e) {
       this.fail(`Failed to create workbench ${name}: ${errorMessage(e)}`, false, "git", { code: "workbench_failed" });
       throw new CommandRefused(errorMessage(e), { code: "workbench_failed" });

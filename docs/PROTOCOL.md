@@ -13811,7 +13811,10 @@ type LeftChanges = { stash: string; branch: string; at: string | null; paths: st
   nothing is left (`result {ok: true}`). Without `changes`: as before (§61's full switch guard). The task sheet's "그 브랜치
   열기" (82.4) is this.
 - **`workbench_create` into a folder that is there**: an empty folder is taken (git makes the worktree in it); anything
-  else there is still `path_exists:<path>` — the last guard behind the sheet's free folder (82.4).
+  else there is still `path_exists:<path>` — the last guard behind the sheet's free folder (82.4). A worktree whose folder
+  was deleted (`prunable` in `git worktree list`) holds neither its branch nor its folder: `branch_in_use` and
+  `task_start_check`'s `branch.worktree` leave it out, and the create clears its registration (`git worktree add -f`, never
+  for a locked one) instead of failing on it.
 - **The reply** says what happened: `changes: "left"` with `stash`, or `"brought"` (a `bring` with `from` while there were
   changes); nothing when there were none.
 - **`state.branches.uncommitted`**: of §61's one `git status --porcelain -z` (a new folder is one entry), the entries with a

@@ -437,6 +437,23 @@ describe("§82 workbench_create into a folder that is there", () => {
     await expect(h.engine.request({ type: "workbench_create", branch: "feature/e-2", path: taken, setup: false })).rejects.toThrow(`path_exists:${taken}`);
     expect(read(taken, "keep.txt")).toBe("k\n");
   });
+
+  it("a workbench whose folder was deleted holds neither its branch nor its folder — the check says so, the create clears it", async () => {
+    const dir = fixture();
+    const h = await open(dir);
+    const gone = join(dirname(dir), "acme-gone");
+    sh(dir, "worktree", "add", "-q", "-b", "feature/g-1", gone);
+    removeDir(gone);
+    const check = (await h.engine.request({ type: "task_start_check", path: dir, branch: "feature/g-1", folder: gone })) as Record<string, any>;
+    expect(check.branch).toMatchObject({ exists: true, worktree: null });
+    expect(check.folder).toMatchObject({ path: gone, state: "free" });
+    await h.engine.request({ type: "workbench_create", branch: "feature/g-1", path: gone, setup: false });
+    expect(sh(gone, "rev-parse", "--abbrev-ref", "HEAD").trim()).toBe("feature/g-1");
+    // A new branch into the folder of a deleted one.
+    removeDir(gone);
+    await h.engine.request({ type: "workbench_create", branch: "feature/g-2", path: gone, setup: false });
+    expect(sh(gone, "rev-parse", "--abbrev-ref", "HEAD").trim()).toBe("feature/g-2");
+  });
 });
 
 describe("§82 the shared stash stack", () => {
