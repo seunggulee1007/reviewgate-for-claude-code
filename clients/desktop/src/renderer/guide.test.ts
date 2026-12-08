@@ -1,5 +1,6 @@
 // §79.7 / §80.2 the guide's shared rules — the same vectors as Core (a file's status, the row placement, the known-language
 // rule, the detail cache, the card placement), in English.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { GuideBlock, GuideFile, GuideFileHead, GuideRun, GuideState, SideAnchor, SideThread } from "@reviewgate/engine";
 import {
@@ -169,32 +170,18 @@ describe("해설 쓰기 and 해설 다시 쓰기, off with their reasons (§79.7
 });
 
 describe("the overview's file names (§81.3)", () => {
-  const paths = ["src/order/OrderService.java", "src/order/OrderController.java", "web/index.ts", "api/index.ts", "README.md", "Dockerfile"];
-  const links = (line: string) => overviewParts(line, paths).filter((p) => p.path !== undefined).map((p) => `${p.text} → ${p.path}`);
+  // The vectors the Mac's ReviewLinksTests reads too: one rule on both clients.
+  const fixture = JSON.parse(readFileSync(new URL("../../../../engine/test/fixtures/overviewLinks.json", import.meta.url), "utf8")) as {
+    paths: string[];
+    cases: { line: string; parts: { text: string; path?: string }[] }[];
+  };
 
-  it("a file name of one review file, its path or a tail of the path is a link; the rest stays text, whole", () => {
-    const line = "OrderService.java에서 재시도하고, src/order/OrderController.java가 그 값을 써요.";
-    const parts = overviewParts(line, paths);
-    expect(parts).toEqual([
-      { text: "OrderService.java", path: "src/order/OrderService.java" },
-      { text: "에서 재시도하고, " },
-      { text: "src/order/OrderController.java", path: "src/order/OrderController.java" },
-      { text: "가 그 값을 써요." },
-    ]);
-    expect(parts.map((p) => p.text).join("")).toBe(line);
-    expect(links("order/OrderService.java now retries")).toEqual(["order/OrderService.java → src/order/OrderService.java"]);
-    expect(links("See README.md.")).toEqual(["README.md → README.md"]);
-    expect(links("(`OrderService.java`, OrderService.java:42)")).toEqual(["OrderService.java → src/order/OrderService.java", "OrderService.java → src/order/OrderService.java"]);
-  });
-
-  it("not a link: a name two review files share, a longer name, another case, no name at all", () => {
-    expect(links("index.ts changed twice")).toEqual([]); // web/ and api/
-    expect(links("web/index.ts only")).toEqual(["web/index.ts → web/index.ts"]);
-    expect(links("OrderService.javascript, MyOrderService.java, orderservice.java, xOrderService.java.bak")).toEqual([]);
-    expect(links("lib/order/OrderService.java is elsewhere")).toEqual([]); // not a tail of the review's path
-    expect(links("the Dockerfile and version 1.2.3, e.g. example.com")).toEqual([]); // a name needs a "." or a "/"
-    expect(overviewParts("No files here.", paths)).toEqual([{ text: "No files here." }]);
-    expect(overviewParts("", paths)).toEqual([]);
+  it("cuts each line of the shared vectors into its text and names, the text whole", () => {
+    expect(fixture.cases.length).toBeGreaterThan(10);
+    for (const c of fixture.cases) {
+      expect(overviewParts(c.line, fixture.paths), c.line).toEqual(c.parts);
+      expect(c.parts.map((p) => p.text).join("")).toBe(c.line);
+    }
   });
 });
 

@@ -179,11 +179,13 @@ export function riskLines(blocks: readonly GuideBlock[]): Map<number, string> {
 export type OverviewPart = { text: string; path?: string };
 
 /**
- * §81.3: the file names in an overview line that name exactly one review file — its path, a tail of it from a folder on
- * ("order/OrderService.java"), or its file name when no other review file has that name; each a link to its first change.
- * A name is a whole run of ASCII path characters (letters, digits, _ - . / @) with a "." or a "/" in it: the words around
- * it — a Korean particle too ("OrderService.java에서") — and a sentence's closing "." are not part of it. Exact case;
- * nothing else in the line is parsed (plain text, §79.7).
+ * §81.3: the file names in an overview line that name exactly one review file — its path with a folder in it (first,
+ * whatever else ends with it), a tail of it from a folder on ("order/OrderService.java"), or its file name when no other
+ * review file has that name (a root file's path is its name: two `README.md`, none); each a link to its first change. A name is a whole run of ASCII path characters (letters, digits, _ - . / @) with
+ * a "." or a "/" in it, a leading "./" dropped: the words around it — a Korean particle ("OrderService.java에서"), a
+ * ":42" — and a sentence's closing "." are not part of it; one that starts with "/" (a web address's "//host") is none.
+ * Exact case; nothing else in the line is parsed (plain text, §79.7). The Mac's Core `GuideOverviewLinks` keeps the same
+ * rule: both read the vectors in `engine/test/fixtures/overviewLinks.json`.
  */
 export function overviewParts(line: string, paths: readonly string[]): OverviewPart[] {
   const out: OverviewPart[] = [];
@@ -202,10 +204,10 @@ export function overviewParts(line: string, paths: readonly string[]): OverviewP
 
 /** The one review file `name` names (overviewParts' rule); null when none or more than one. */
 function reviewFileNamed(name: string, paths: readonly string[]): string | null {
-  const key = name.replace(/^\.?\//, "");
-  if (!/[./]/.test(key)) return null;
-  const tail = key.includes("/");
-  const hits = paths.filter((p) => p === key || (tail ? p.endsWith(`/${key}`) : p.slice(p.lastIndexOf("/") + 1) === key));
+  const key = name.startsWith("./") ? name.slice(2) : name;
+  if (key === "" || key.startsWith("/") || !/[./]/.test(key)) return null;
+  if (key.includes("/") && paths.includes(key)) return key;
+  const hits = key.includes("/") ? paths.filter((p) => p.endsWith(`/${key}`)) : paths.filter((p) => p.slice(p.lastIndexOf("/") + 1) === key);
   return hits.length === 1 ? hits[0]! : null;
 }
 
