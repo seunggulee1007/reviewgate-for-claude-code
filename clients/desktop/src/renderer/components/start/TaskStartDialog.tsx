@@ -105,8 +105,10 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
   const spec = taskStartSpec(rules, taskStartSettingsFor(settings, base ?? windowRoot), settled);
   const running = run.phase === "running";
   const locked = running || run.phase === "paused" || run.phase === "readFailed" || run.phase === "asking";
+  // A branch made whose new chat did not open (that step's ✕): only the open is left — what made the branch stays as it was.
+  const made = run.created && run.phase === "failed" ? t("The branch is made — Try Again opens its chat") : null;
   // After a failed step, or this task's workbench found there, the values can change and Start goes on with them.
-  const editable = run.phase === "editing" || run.phase === "failed" || run.phase === "exists";
+  const editable = made === null && (run.phase === "editing" || run.phase === "failed" || run.phase === "exists");
   const elsewhere = windowRoot !== null && base !== null && !samePathLoose(base, windowRoot); // §75.10: another base project
   const shadow = state.project !== null && !elsewhere && isShadowProject(state);
   const windowBase = state.project !== null && base !== null && !elsewhere; // this window shows the base
@@ -378,11 +380,12 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
     blocker ??
     (locked
       ? t("The task is starting")
-      : way === "current"
-        ? describeWay("current")
-        : spec?.autoSend
-          ? t("Reads the task, gets the latest code, makes the workbench or branch and sends the first prompt")
-          : t("Reads the task, gets the latest code, makes the workbench or branch and puts the first prompt into the message box"));
+      : (made ??
+        (way === "current"
+          ? describeWay("current")
+          : spec?.autoSend
+            ? t("Reads the task, gets the latest code, makes the workbench or branch and sends the first prompt")
+            : t("Reads the task, gets the latest code, makes the workbench or branch and puts the first prompt into the message box"))));
   const isMatch = (p: string) => match.repo !== null && match.matches.some((m) => samePathLoose(m, p));
   const onFieldKey = (e: React.KeyboardEvent) => {
     if (isEnter(e)) {
@@ -390,7 +393,7 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
       start();
     }
   };
-  const fieldOff = locked ? t("The task is starting") : undefined;
+  const fieldOff = locked ? t("The task is starting") : (made ?? undefined);
   const branchProblem = plan.notices.find((n): n is Extract<StartNotice, { kind: "branchName" }> => n.kind === "branchName")?.why ?? null;
   const folderProblem = plan.notices.find((n): n is Extract<StartNotice, { kind: "folder" }> => n.kind === "folder")?.why ?? null;
   const runBranch = names?.rendered ?? branch;
@@ -419,7 +422,7 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
           disabled={!editable}
           placeholder={t("Paste a task link or number")}
           aria-label={t("Paste a task link or number")}
-          title={editable ? t("A tracker link, a key (ACME-123), #42 or a GitHub issue link") : t("The task is starting")}
+          title={editable ? t("A tracker link, a key (ACME-123), #42 or a GitHub issue link") : (made ?? t("The task is starting"))}
           onChange={(e) => setRefText(e.target.value)}
           onPaste={(e) => {
             const pasted = e.clipboardData.getData("text");
@@ -455,8 +458,8 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
           <button
             type="button"
             className="small"
-            disabled={locked}
-            title={locked ? t("The task is starting") : t("Choose another project to start from")}
+            disabled={locked || made !== null}
+            title={locked ? t("The task is starting") : (made ?? t("Choose another project to start from"))}
             aria-expanded={picking}
             onClick={() => setPicking((p) => !p)}
             data-testid="Task change base"
@@ -503,7 +506,7 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
           <div className="col task-how" style={{ gap: 4 }} data-testid="Task start way">
             <div className="segmented task-ways" role="radiogroup" aria-label={t("How to start")}>
               {TASK_START_WAYS.map((w) => {
-                const off = locked ? t("The task is starting") : baseBlocker(base, windowRoot, w, git);
+                const off = locked ? t("The task is starting") : (made ?? baseBlocker(base, windowRoot, w, git));
                 return (
                   <button
                     key={w}

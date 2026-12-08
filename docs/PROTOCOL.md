@@ -13994,7 +13994,9 @@ The §75.4 sheet, with these changes (Mac `App/UI/Start/TaskRunSheet.swift` over
   says "워크벤치는 만들어졌어요" with 열기 (the first prompt waits there unsent), a branch made "브랜치는 만들어졌어요 — 업무
   프롬프트는 보내지 않았어요" (`startTaskOnBranch {stopped}` skips the fresh chat and the prompt); a refusal just closes. A
   branch made whose new chat did not open is the open step's ✕ (the create ✓): "다시 시도" opens the chat and puts the
-  prompt in again, never the create, and Cancel there says the branch stays.
+  prompt in again, never the create, and Cancel there says the branch stays. The task, the base project, the way and the
+  names lock then — "브랜치는 만들었어요 — 다시 시도하면 채팅을 열어요" as their tooltip — so nothing typed is silently
+  dropped.
 - *The sheet* — `components/start/TaskStartDialog.tsx` over `taskStartPlan.ts`: the preselection, git's ref rules, the base
   list, the values (`sheetBase` / `sheetNames` / `sheetFolder` / `sheetChoices` — the user's own over the suggestion, the
   folder following the branch until edited) and `startChecks` → the notices and Start's blocker. Another task (the link
