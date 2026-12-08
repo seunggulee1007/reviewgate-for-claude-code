@@ -110,7 +110,11 @@ import Testing
         #expect(folderPlan.ruleFolder(values, branch: "fix/x") == "/work/acme-wt/fix/x")
         folderPlan.editedFolder = "~/wt/x"
         #expect(folderPlan.folder(values, branch: "fix/x") == NSHomeDirectory() + "/wt/x")
+        // An emptied field is the workbench location setting (its placeholder says so), never the rule's folder — whose
+        // values are then not asked either.
         folderPlan.editedFolder = "  "
+        #expect(folderPlan.folder(values, branch: "fix/x") == nil)
+        folderPlan.editedFolder = nil
         #expect(folderPlan.folder(values, branch: "fix/x") == "/work/acme-wt/fix/x")
 
         // The base the user picked: fetched first when it is a remote branch, as it is when local.

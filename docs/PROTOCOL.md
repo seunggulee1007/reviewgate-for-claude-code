@@ -14031,7 +14031,8 @@ Changes were left on this branch · Restore · New folder (per task) · Every ta
   base's lists from that answer, so the base it starts from is the one the field showed (without an answer: the base
   project's branch list, as before). What stands in the way then is the create step's ✕ with its fix, and no fetch step is
   shown as run. A value the rule's branch still waits for pauses the create step (the read before it is done); a branch name
-  typed whole needs none.
+  typed whole needs none. An emptied folder field is the workbench location's folder, as its placeholder says — the check
+  asks about that one, the run makes it (`TaskStartPlan.folder` nil), and the rule's folder values are not asked.
 - **Cancel** before the create closes at once. While a create is on its way it waits for it (git is never stopped half-way):
   a workbench made says so with 열기, a branch made says so (with 열기 when another window or an engine opened for the run
   made it) — the first prompt is what had not started; a create refused after Cancel just closes.

@@ -33,7 +33,8 @@ public struct TaskStartPlan: Equatable, Sendable {
     public var editedBranch: String? = nil
     /// §82.4.2: the base branch the user picked (nil: the suggestion, `from(remoteDefault:remotes:)`).
     public var editedBase: String? = nil
-    /// §82.4.2: the workbench folder the user typed or picked (nil: the rule's, else the workbench location's).
+    /// §82.4.2: the workbench folder the user typed or picked (nil: the rule's, else the workbench location's; emptied: the
+    /// workbench location's, as the empty field's placeholder says).
     public var editedFolder: String? = nil
 
     /// nil when there is nothing to start from: no rule matches and the text holds no task id.
@@ -88,10 +89,11 @@ public struct TaskStartPlan: Equatable, Sendable {
         return TaskRuleTemplate.branch(rule.branch, values: values.all)
     }
 
-    /// The workbench's folder: the one the user typed (§82), else the rule's; nil = the workbench location setting (§36.12).
+    /// The workbench's folder: the one the user typed (§82), else the rule's; nil = the workbench location setting (§36.12)
+    /// — a field the user emptied too (the check asks about that one; the rule's values are not asked for it, `missing`).
     public func folder(_ values: TaskRuleValues, branch: String) -> String? {
-        if let editedFolder = editedFolder?.trimmingCharacters(in: .whitespacesAndNewlines), !editedFolder.isEmpty {
-            return TaskRuleTemplate.folder(editedFolder, values: [:])
+        if let editedFolder = editedFolder?.trimmingCharacters(in: .whitespacesAndNewlines) {
+            return editedFolder.isEmpty ? nil : TaskRuleTemplate.folder(editedFolder, values: [:])
         }
         return ruleFolder(values, branch: branch)
     }
