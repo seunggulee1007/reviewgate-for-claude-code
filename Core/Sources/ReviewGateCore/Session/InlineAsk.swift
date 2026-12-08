@@ -223,18 +223,29 @@ public final class InlineCardMemory {
 extension SideThreadStore {
     /// "여기에 묻기": the composer under `anchor` (a selection brings its last line and code; `lineCode` is the line's text).
     public func openInlineComposer(_ anchor: SideAnchor, lastLine: Int? = nil, code: String? = nil, lineCode: String? = nil) {
+        // The text a snapshot's close left on this file comes back; another place starts empty.
+        inlineDraft = inlineLeftover.flatMap { $0.path == anchor.path ? $0.text : nil } ?? ""
+        inlineLeftover = nil
         inlineComposer = InlineComposer(anchor: anchor, lastLine: lastLine, code: code, lineCode: lineCode)
     }
 
-    public func closeInlineComposer() { inlineComposer = nil }
+    public func closeInlineComposer() {
+        inlineComposer = nil
+        inlineDraft = ""
+    }
 
     /// A snapshot moved the open composer's file to new content (a part reverted, a new turn collected): the line it names
     /// is other code now and its question would go out about an earlier version (its card folded "이전 버전에 대한
-    /// 질문이에요" at once) — it closes. Unknown on either side (no blob): it stays, as `InlineCards` keeps such a card.
+    /// 질문이에요" at once) — it closes, keeps what was typed for the next composer on that file, and counts the close
+    /// (the window's toast). Unknown on either side (no blob): it stays, as `InlineCards` keeps such a card.
     func closeStaleInlineComposer(files: [ChangedFile]) {
         guard let composer = inlineComposer, let path = composer.anchor.path, let asked = composer.anchor.blob,
               let now = files.first(where: { $0.path == path })?.blob, now != asked else { return }
+        let typed = inlineDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : inlineDraft
+        inlineLeftover = typed.map { (path: path, text: $0) }
+        inlineDraft = ""
         inlineComposer = nil
+        inlineStaleCloses += 1
     }
 
     /// The open composer's field took the keyboard: it does not take it again until a composer opens anew.
@@ -267,6 +278,7 @@ extension SideThreadStore {
             return false
         }
         inlineComposer = nil
+        inlineDraft = ""
         return true
     }
 

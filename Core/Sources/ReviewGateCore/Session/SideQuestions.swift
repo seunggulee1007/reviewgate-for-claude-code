@@ -249,6 +249,13 @@ public final class SideThreadStore {
     public var selectionAnchor: SideAnchor?
     /// MARK: guide — §80.1: the composer open under a place of the review diff (InlineAsk.swift).
     public internal(set) var inlineComposer: InlineComposer?
+    /// Its field's text, kept off observation (every key would draw the diff again): a composer drawn again — the list
+    /// scrolled, the drawer reopened — starts with it.
+    @ObservationIgnored public var inlineDraft = ""
+    /// The text a snapshot's close left (`closeStaleInlineComposer`): the next composer on that file starts with it.
+    @ObservationIgnored var inlineLeftover: (path: String, text: String)?
+    /// Counts the composers a snapshot closed — the window says so in a toast.
+    public internal(set) var inlineStaleCloses = 0
     /// False once the engine answered `unknown_command` (an engine without §21): entry points hide.
     public private(set) var isSupported = true
     /// Called when an answer finished (notification while the window is in the background).

@@ -103,6 +103,7 @@ import Testing
         }
         let anchor = SideAnchor(inlineAt: Self.path, line: 42, side: .new, blob: "b2")
         app.side.openInlineComposer(anchor)
+        app.side.inlineDraft = "why three retries?"
         // This file as it was, another one changed: it stays.
         app.handle(.state(snapshot(1, [file(Self.path, blob: "b2"), file("web/src/App.tsx", blob: "x1")])))
         app.handle(.state(snapshot(2, [file(Self.path, blob: "b2"), file("web/src/App.tsx", blob: "x2")])))
@@ -110,6 +111,14 @@ import Testing
         // A part reverted, a new turn collected: line 42 is other code now — it closes.
         app.handle(.state(snapshot(3, [file(Self.path, blob: "b3"), file("web/src/App.tsx", blob: "x2")])))
         #expect(app.side.inlineComposer == nil)
+        #expect(app.side.inlineStaleCloses == 1)   // the window says so
+        // What was typed is back in the next composer on that file (another file's starts empty, and takes it away).
+        app.side.openInlineComposer(SideAnchor(inlineAt: Self.path, line: 44, side: .new, blob: "b3"))
+        #expect(app.side.inlineDraft == "why three retries?")
+        app.side.closeInlineComposer()
+        #expect(app.side.inlineDraft.isEmpty)
+        app.side.openInlineComposer(SideAnchor(inlineAt: Self.path, line: 44, side: .new, blob: "b3"))
+        #expect(app.side.inlineDraft.isEmpty)
         // No way to tell (the file has no blob in B, or the composer none): it stays, as such a card does.
         app.side.openInlineComposer(SideAnchor(inlineAt: Self.path, line: 42, side: .new, blob: "b3"))
         app.handle(.state(snapshot(4, [file(Self.path, blob: nil)])))
