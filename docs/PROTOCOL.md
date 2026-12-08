@@ -13929,7 +13929,9 @@ The §75.4 sheet, with these changes (Mac `App/UI/Start/TaskRunSheet.swift` over
      state — `switchBlocker` `pendingReview` / `running`): said, with "리뷰로 가기" (the sheet closes, that window shows the
      review) and "새 폴더로 시작"; Start disabled with the reason.
    - *The branch exists* (`branch.exists`; new branch): "이미 있는 브랜치예요" with "그 브랜치 열기" (Start then runs
-     `switch_branch {name, changes}`; the notice turns into "있던 브랜치로 시작해요") / "다른 이름 쓰기" (fills the first
+     `switch_branch {name, changes}`; the notice turns into "있던 브랜치로 시작해요", the base branch field and its fetch line
+     go — nothing is started from or fetched — and the line under the ways says "이 창이 이미 있는 브랜치 <name>(으)로
+     바뀌어요"; a Cancel after it says the prompt was not sent) / "다른 이름 쓰기" (fills the first
      free `<name>-2`, `-3` … of `branches`). The branch checked out here already: "지금 이 브랜치예요" with "지금 브랜치 그대로"
      (switches 1) / "다른 이름 쓰기" — for a workbench too (git checks a branch out in one folder only; "열기" would open this
      very folder). Checked out in another folder (`branch.worktree`): "다른 폴더에서 열려 있어요" with "열기" (that folder's

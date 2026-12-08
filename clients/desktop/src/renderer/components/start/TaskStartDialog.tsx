@@ -188,6 +188,9 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
       ? t("No task id in this — use a key (ACME-123), a number or a link")
       : (wayOff ?? plan.blocker);
   const choices: StartChoices = sheetChoices({ way, picked: baseBranch?.picked ?? null, edits, plan, changes, changesPicked });
+  // "그 브랜치 열기": Start switches to the branch that is there — no base to start from, nothing fetched (as the Mac).
+  const opensExisting = way === "branch" && plan.existing;
+  const wayLine = opensExisting ? t("This window switches to {0}, the branch that is there", branch.trim()) : wayDescription(way, { from, current });
   const choicesRef = useRef(choices);
   choicesRef.current = choices;
   // A failed start goes on from its failed step (다시 시도) only for the same task on the same base project.
@@ -283,7 +286,7 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
         const here = !hadProject.current;
         const opener = io.current ?? liveTaskStartIO(); // the run's own: another base project's setup report comes with it
         showToast(t("The workbench was created"), { action: { label: t("Open"), run: () => void opener.openWorkbench(made, here, false) } });
-      } else if (run.created) showToast(run.existingBranch ? t("Opened the existing branch") : t("The branch was created — the task's prompt was not sent"));
+      } else if (run.created) showToast(run.existingBranch ? t("Opened the existing branch — the task's prompt was not sent") : t("The branch was created — the task's prompt was not sent"));
       onClose();
     }
   }, [run.phase, run.existingBranch, run.created, run.createdPath, onClose]);
@@ -514,11 +517,12 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
                 );
               })}
             </div>
-            <span className="caption muted" data-testid="Task way description">{wayOff ?? wayDescription(way, { from, current })}</span>
+            <span className="caption muted" title={opensExisting ? branch.trim() : undefined} data-testid="Task way description">{wayOff ?? wayLine}</span>
           </div>
         )}
         {spec && !shadow && way !== "current" && (
           <div className="task-fields" data-testid="Task fields">
+            {!opensExisting && (
             <label className="task-field">
               <span className="task-field-label">{t("Base Branch")}</span>
               <select
@@ -540,7 +544,8 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
               </select>
               <ResetButton shown={edits.base !== undefined} suggestion={baseBranch?.suggested.from ?? t("The current branch (HEAD)")} disabled={!editable} onReset={() => edit("base", undefined)} testId="Task base branch reset" />
             </label>
-            {fetchesBase && from && <span className="caption muted task-field-hint" data-testid="Task base fetched">{t("The latest is fetched first")}</span>}
+            )}
+            {!opensExisting && fetchesBase && from && <span className="caption muted task-field-hint" data-testid="Task base fetched">{t("The latest is fetched first")}</span>}
             <label className="task-field">
               <span className="task-field-label">{t("Branch name")}</span>
               <input
