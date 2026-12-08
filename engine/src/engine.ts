@@ -965,8 +965,6 @@ export class ReviewEngine {
     settings: () => guideSettings(this.settings),
     startFork: (run) => this.side.startDetached(run),
     model: () => this.guideModel(),
-    onSideEnd: (cb) => this.side.onNextEnd(cb),
-    chatId: () => this.side.currentMainSessionId,
     root: () => this.gate.checkpoint?.root ?? null,
     emit: (ev) => this.emit(ev),
     changed: (final) => this.guideChanged(final),
@@ -1173,7 +1171,7 @@ export class ReviewEngine {
       this.cancelCollectRetry(); // M30 (§3)
       this.cancelExtensionsRetry(); // MARK: wave3 engine-session (§36.7)
       this.subBrain.close(); // MARK: wave5 w5-brain — §43.2: no re-read outlives the engine
-      this.guide.stop(); // MARK: guide — §79: nor a guide start waiting for a side slot, nor a throttled save
+      this.guide.stop(); // MARK: guide — §79: nor a guide start in progress, nor a throttled save
       this.cancelGuidePersist();
       await this.side.stopAll().catch(() => undefined);
       for (const stop of this.setupStops) stop(); // MARK: wave3 engine-flow — §36.12: no setup outlives the engine
@@ -4176,7 +4174,7 @@ export class ReviewEngine {
 
   private resetProjectState(): void {
     this.gate.reset();
-    this.guide.stop(); // MARK: guide — §79: no start waits for a side slot of the closed project
+    this.guide.stop(); // MARK: guide — §79: no guide start of the closed project
     this.cancelGuidePersist();
     this.shellPending = []; // §67.2
     this.autoAcceptRules = {}; // MARK: wave4c w4c-trust (§41.2)

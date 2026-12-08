@@ -303,8 +303,6 @@ describe("§79.2 stop: no fork outlives the side queries' stop", () => {
         return { source: { mode: "fresh" }, done: new Promise<SideQueryResult>(() => {}), cancel: async () => void cancelled++ };
       },
       model: () => null,
-      onSideEnd: () => () => {},
-      chatId: () => "chat-1",
       root: () => "/work/acme",
       emit: () => {},
       changed: () => {},
@@ -918,10 +916,11 @@ describe("§79 the guide through the engine", () => {
     expect(h.engine.state.gate.guide).toMatchObject({ queued: [], missing: [] });
   });
 
-  it("an automatic start refused side_limit starts once the next side query ends", async () => {
+  it("the guide's fork runs beside the side questions: it starts while three run, and a third question is not refused for it", async () => {
     const dir = makeSideRepo("rg-guide");
     dirs.push(dir);
-    const { h } = setup((o) => (isGuide(o) ? { text: answerFor(o.prompt) } : { text: "an answer", hold: true }));
+    let holdGuide = false;
+    const { h, sides } = setup((o) => (isGuide(o) ? { text: answerFor(o.prompt), hold: holdGuide } : { text: "an answer", hold: true }));
     await h.hello({ guideAuto: true });
     await h.open(dir);
     await h.engine.handle({ type: "send", text: "Change README and add util.js" });
@@ -931,13 +930,19 @@ describe("§79 the guide through the engine", () => {
     const threads: string[] = [];
     for (const q of ["q1", "q2", "q3"]) threads.push((await h.engine.request({ type: "side_ask", question: q })).thread.id);
     await reviewedTurn(h, dir, false);
-    await h.settle();
-    await new Promise((r) => setTimeout(r, 50));
-    expect(h.ofType("guide")).toEqual([]); // waiting for a side slot, nothing recorded
-    await h.engine.request({ type: "side_cancel", threadId: threads[0]! });
     const run = await waitForEvent(h, "guide", (e) => e.run.status === "running" && !e.file);
     expect(run.run.trigger).toBe("auto");
     await runEnded(h, run.run.guideId, "done");
+
+    // While the guide writes, the user asks three questions: none is refused side_limit; a fourth is.
+    for (const t of threads) await h.engine.request({ type: "side_cancel", threadId: t });
+    holdGuide = true;
+    const held = await h.engine.request({ type: "guide_start", rewrite: true });
+    for (const q of ["q4", "q5", "q6"]) await h.engine.request({ type: "side_ask", question: q });
+    await expect(h.engine.request({ type: "side_ask", question: "q7" })).rejects.toThrow(/side_limit/);
+    expect(sides.filter((s) => isGuide(s.opts))).toHaveLength(2);
+    await h.engine.request({ type: "guide_cancel", guideId: held.run.guideId });
+    await runEnded(h, held.run.guideId, "cancelled");
   });
 
   it("restore: a run that was running has failed (ReviewGate was closed); a file whose blob changed meanwhile is dropped; no automatic start", async () => {

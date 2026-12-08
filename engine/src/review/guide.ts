@@ -63,7 +63,6 @@ export const GUIDE_INTERRUPTED = "interrupted";
 export const GUIDE_CLOSED = "interrupted (ReviewGate was closed)";
 export const GUIDE_SUPERSEDED = "superseded";
 export const GUIDE_NO_GUIDE = "no_guide";
-export const GUIDE_SIDE_LIMIT = "side_limit";
 
 /** §79.2: the fork's system-prompt append (replaces the side question's). */
 export const GUIDE_SYSTEM =
@@ -877,14 +876,10 @@ export type GuideHost = {
   gate: ReviewGate;
   /** The §79 settings as they are now (each run reads them anew). */
   settings(): GuideSettings;
-  /** `SideThreads.startDetached` (throws `side_limit` / `cli_not_found` / `cli_not_executable` / `no_project`). */
+  /** `SideThreads.startDetached` (throws `cli_not_found` / `cli_not_executable` / `no_project`; never `side_limit`: `beside`). */
   startFork(run: DetachedRun): Promise<DetachedHandle>;
   /** The main chat's model (not its prompt cache: the fork's system text and tools differ); null: the side questions' default. */
   model(): string | null;
-  /** Runs `cb` once, after the next running side query ends; returns a function that drops it. */
-  onSideEnd(cb: () => void): () => void;
-  /** The chat the forks belong to (a start waiting for a free side query is dropped when it changed). */
-  chatId(): string | null;
   /** The repository root (an absolute path in the answer is made relative to it). */
   root(): string | null;
   emit(ev: GuideEvent): void;
@@ -920,8 +915,6 @@ function newGuideId(): string {
 /** Starts, continues, supersedes and cancels guide runs (one at a time) and keeps `gate.guide` (§79). */
 export class GuideRunner {
   private live: Live | null = null;
-  /** Drops the start waiting for the next side query to end (refused `side_limit`). */
-  private retry: (() => void) | null = null;
   /** §79.1: the runs of the current chain so far (its first run and its continuations). */
   private chainRuns = 0;
   /** §79.1: the current chain writes its queued files even when fresh (`guide_start {rewrite}` / `{paths}`). */
@@ -989,7 +982,6 @@ export class GuideRunner {
       }
     } else files = rewrite === true ? g.changedFiles.filter((f) => guideEligible(f, s)) : this.missingFiles();
     if (files.length === 0) throw new CommandRefused("guide_nothing");
-    this.dropRetry();
     const run = await this.launch("user", guideImportance(files), false, Array.isArray(paths) || rewrite === true);
     return { type: "guide", run: cloneGuideRun(run) };
   }
@@ -1021,9 +1013,8 @@ export class GuideRunner {
       await live.ended;
     }
     if (this.live || g.reviewEndTree !== end || !this.host.settings().auto) return;
-    this.dropRetry();
     const files = this.missingFiles();
-    if (files.length > 0) await this.startQuietly("auto", guideImportance(files), false);
+    if (files.length > 0) await this.startQuietly("auto", guideImportance(files));
   }
 
   /** On every review change (the engine's persist): the fork of a run no longer stored (its round ended) stops. */
@@ -1036,50 +1027,24 @@ export class GuideRunner {
 
   /**
    * §79.2: the engine is about to stop every side query (a project closes or opens, the chat changes) — called before
-   * `SideThreads.stopAll()`: a start waiting for a free side query is dropped and a start in progress starts no fork, so
-   * none outlives them. The running fork stops with the side queries.
+   * `SideThreads.stopAll()`: a start in progress starts no fork, so none outlives them. The running fork stops with the
+   * side queries.
    */
   stop(): void {
     this.epoch++;
-    this.dropRetry();
   }
 
-  private dropRetry(): void {
-    const drop = this.retry;
-    this.retry = null;
-    drop?.();
-  }
-
-  /** An engine-made start (automatic, a continuation, the retry): a refusal is logged and recorded as a failed run. */
-  private async startQuietly(trigger: GuideTrigger, files: readonly ChangedFile[], retried: boolean, continued = false): Promise<void> {
+  /** An engine-made start (automatic, a continuation): a refusal is logged and recorded as a failed run. */
+  private async startQuietly(trigger: GuideTrigger, files: readonly ChangedFile[], continued = false): Promise<void> {
     try {
       const run = await this.launch(trigger, files, continued);
       this.host.emit({ type: "guide", run: cloneGuideRun(run) });
     } catch (e) {
       const code = e instanceof CommandRefused ? e.code : "";
       const why = e instanceof Error ? e.message : String(e);
-      if (code === "side_limit" && !retried) {
-        this.waitForSide(trigger);
-        return;
-      }
       this.host.log("warn", `guide: ${trigger} start refused: ${why}`);
-      if (code !== "no_review" && code !== "no_project" && code !== "guide_running") this.recordFailed(trigger, files, code === "side_limit" ? GUIDE_SIDE_LIMIT : firstLine(why));
+      if (code !== "no_review" && code !== "no_project" && code !== "guide_running") this.recordFailed(trigger, files, firstLine(why));
     }
-  }
-
-  /** §79.2: an engine-made start refused `side_limit` starts once the next side query ends (once). */
-  private waitForSide(trigger: GuideTrigger): void {
-    this.dropRetry();
-    const chat = this.host.chatId();
-    const end = this.host.gate.reviewEndTree;
-    this.retry = this.host.onSideEnd(() => {
-      this.retry = null;
-      if (this.live || this.host.chatId() !== chat || this.host.gate.reviewEndTree !== end) return;
-      if (trigger === "auto" && !this.host.settings().auto) return;
-      const queued = this.queuedFiles();
-      const files = queued.length > 0 ? queued : guideImportance(this.missingFiles());
-      if (files.length > 0) void this.startQuietly(trigger, files, true, queued.length > 0);
-    });
   }
 
   /** A start that never ran, recorded as the latest run (`failed`): the clients offer "다시" on its files. */
@@ -1163,6 +1128,7 @@ export class GuideRunner {
       const model = this.host.model();
       live.handle = await this.host.startFork({
         key: `guide:${guideId}`,
+        beside: true, // §79.2: the user's side questions keep their three slots
         prompt: guidePrompt({ settings: s, files: g.changedFiles, guides, run: plan.take, turns, continued }),
         // No web and no MCP server (startDetached's default), no session file: the patch is untrusted text; nothing changes.
         options: { persistSession: false, allowWeb: false, maxTurns: GUIDE_MAX_TURNS, system: GUIDE_SYSTEM, effort: GUIDE_EFFORT, ...(model ? { model } : {}) },
@@ -1267,6 +1233,6 @@ export class GuideRunner {
       this.host.changed(true);
       return;
     }
-    await this.startQuietly(trigger, files, false, true);
+    await this.startQuietly(trigger, files, true);
   }
 }

@@ -1629,7 +1629,8 @@ type SideThread = {
   {threadId, costUSD, durationMs, stopReason}` and a final `side_thread`. Works while the main turn is idle **or
   running**, during a review and with a permission card open — it is a separate CLI process. Refusals: `no_project`,
   `empty_question`, `question_too_long` (> 20 000 chars), `unknown_side_thread:<id>`, `side_busy` (that thread is
-  answering), `side_limit` (3 questions running at once), `cli_not_found` / `cli_not_executable`, and (2026-11, r2 M18)
+  answering), `side_limit` (3 questions running at once; §79's guide fork runs beside them), `cli_not_found` /
+  `cli_not_executable`, and (2026-11, r2 M18)
   `side_command:<name>` — the question starts with a slash command the session lists (`capabilities` commands, skills or
   an alias; never "any /word" while no list is known: `/tmp 지워도 돼?` is a question): a skill runs in the main
   conversation only, so the clients offer [메인 대화로 보내기], which sends the text as typed (no side prefix) as a main `send`
@@ -13300,23 +13301,23 @@ The heads ride in the state; the blocks do not (a round of 100 files would put a
   `SideQueryOptions.effort`, passed to the SDK query as the main session does, `session/claude.ts`), its own system text.
   Its system text and tools differ from the main session's, so it does not reuse the main chat's prompt cache: a run reads
   the conversation as new input — one reason the prompt's file list and an automatic chain are capped (79.1, 79.3). It
-  counts in the three running side queries. An automatic start refused `side_limit` starts once the next side query ends
-  (once); any other refusal of an automatic start is logged and recorded as a `failed` run. A continuation (the next run of
-  the queue) is started the same way. The wait is dropped when a collection that moves B, a `guide_start`, a chat switch or
-  the project's close comes first; a recorded refusal's `paths` are the files it would have written (so the clients offer
-  "다시" on them).
+  runs beside the three running side queries (`DetachedRun.beside`), not in them: it starts right when the user starts
+  asking (§80), and their questions keep their three; it is never refused `side_limit`, and `stopAll` stops it with them.
+  A refusal of an automatic start or a continuation is logged and recorded as a `failed` run whose `paths` are the files it
+  would have written (so the clients offer "다시" on them).
 - **Stopping.** Whenever the engine stops every side query (a project closes or opens, the chat changes, a rewind, a chat
   move, the engine stops) it stops the guide's starts first: a start still reading its patches starts no fork, and a fork
   that was starting is cancelled — the start ends `interrupted` (refused, or recorded `failed`). So no fork outlives the
   stop, and the running one stops with the side queries.
 - `error` (English; clients show their own words): `interrupted` (the engine stopped it: closing the project or the app, a
   chat switch — the fork belongs to the chat), `interrupted (ReviewGate was closed)` (a restored review had it running),
-  `superseded`, `no_guide` (the answer held no valid line), `side_limit`, or the CLI's first error line (≤ 300 chars).
+  `superseded`, `no_guide` (the answer held no valid line), or the CLI's first error line (≤ 300 chars).
   `costUSD` comes at the end; the cost also counts in `hud.sideCostUSD`, as a pre-review's does.
 - `guide_cancel {guideId}` stops a running run (`cancelled`, the queue emptied). Refused `unknown_guide`, `not_running`.
 - Refusals of `guide_start`: `no_project`, `no_review` (no `reviewEndTree`, or no files), `guide_running`, `guide_nothing`
   (no eligible file needs one), `not_a_changed_file:<path>`, `guide_not_eligible:<path>` (79.1), `invalid_guide` (`paths`
-  not a non-empty array of strings, `rewrite` not a boolean), `side_limit`, `cli_not_found` / `cli_not_executable`.
+  not a non-empty array of strings, `rewrite` not a boolean), `cli_not_found` / `cli_not_executable`, `interrupted` (79.2
+  Stopping).
 - **Persisted** with the review (the review file's optional `guide`: the fresh files with their blocks, `overview`, `order`
   and the last run; `queued` is not kept). A restored run that was `running` is `failed` with `interrupted (ReviewGate was
   closed)` — so is one the app's quit stopped (nothing is saved while the engine stops); a restored file whose blob no
