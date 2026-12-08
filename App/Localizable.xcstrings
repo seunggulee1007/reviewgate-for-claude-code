@@ -8737,6 +8737,22 @@
         }
       }
     },
+    "The new folder made when a task starts in a new folder (a git worktree) — any rule can, from the task sheet. {repoParent} {repo} {branch} {id} and the values. Empty: the workbench location setting, named after the branch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The new folder made when a task starts in a new folder (a git worktree) — any rule can, from the task sheet. {repoParent} {repo} {branch} {id} and the values. Empty: the workbench location setting, named after the branch"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "업무를 새 폴더로 시작할 때 만드는 폴더예요 (git worktree) — 어떤 규칙이든 업무 시트에서 새 폴더를 고를 수 있어요. {repoParent} {repo} {branch} {id}와 값을 쓸 수 있어요. 비워 두면 워크벤치 위치 설정을 따르고 브랜치 이름으로 만들어요"
+          }
+        }
+      }
+    },
     "The project the branch or workbench is made from": {
       "localizations": {
         "en": {

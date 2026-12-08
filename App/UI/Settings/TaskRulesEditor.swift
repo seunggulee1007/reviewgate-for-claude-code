@@ -199,15 +199,15 @@ struct TaskRulesSections: View {
                 .font(.body.monospaced())
                 .help(String(localized: "Its values come from the pattern, the task's read or what you type when the task starts; {id} and {title} are known"))
                 .accessibilityIdentifier("Task rule branch")
-            // §82.4.7: the NEW folder each task gets — one with no per-task part would be the same folder for every task.
+            // §82.4.7: the NEW folder each task gets — one with no per-task part would be the same folder for every task. Any
+            // rule can start in a new folder from the task sheet (§82.4.1): the field and its warning are there for a branch
+            // rule too.
             TextField(text: optional(index, \.folder), prompt: Text(verbatim: Self.folderPlaceholder)) { Text("New folder (per task)").font(.body) }
                 .font(.body.monospaced())
-                .disabled(rule.where == .branch)
-                .help(rule.where == .branch ? String(localized: "Only a workbench has a folder of its own")
-                      : String(localized: "The new folder made for each task (a git worktree); {repoParent} {repo} {branch} {id} and the values. Empty: the workbench location setting, named after the branch"))
+                .help(String(localized: "The new folder made when a task starts in a new folder (a git worktree) — any rule can, from the task sheet. {repoParent} {repo} {branch} {id} and the values. Empty: the workbench location setting, named after the branch"))
                 .accessibilityLabel(Text("New folder (per task)"))
                 .accessibilityIdentifier("Task rule folder")
-            if rule.where == .workbench, let fixed = rule.perTaskFolder {
+            if let fixed = rule.perTaskFolder {
                 HStack(spacing: 6) {
                     Label("Every task gets the same folder", systemImage: "exclamationmark.triangle.fill")
                         .font(.caption).foregroundStyle(.orange)

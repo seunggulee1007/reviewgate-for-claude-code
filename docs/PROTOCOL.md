@@ -14058,5 +14058,6 @@ Changes were left on this branch · Restore · New folder (per task) · Every ta
   of `leftChanges` (the tooltip: when, and its files); 되돌리기 waits — disabled, the reason as its tooltip — while Claude
   works or a review waits (the engine's guard), and a refusal stays under the notice for that entry.
 - **The rule editor** (`App/UI/Settings/TaskRulesEditor.swift`): the folder field is "새 폴더 (업무마다)" with the placeholder
-  `{repoParent}/{repo}-{id}`; for a workbench rule whose folder is the same for every task (`TaskRule.perTaskFolder`),
-  "업무마다 같은 폴더가 돼요" and "-{…} 붙이기" right under it (the tooltip: the folder it makes).
+  `{repoParent}/{repo}-{id}`, open for every rule (a branch rule's task can start in a new folder from the sheet, which
+  uses this folder); for a rule whose folder is the same for every task (`TaskRule.perTaskFolder`), "업무마다 같은 폴더가
+  돼요" and "-{…} 붙이기" right under it (the tooltip: the folder it makes), whatever its "시작하는 곳".
