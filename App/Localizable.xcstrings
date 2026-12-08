@@ -8385,6 +8385,38 @@
         }
       }
     },
+    "More: Stop the guide": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More: Stop the guide"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "더 보기: 해설 멈추기"
+          }
+        }
+      }
+    },
+    "More: Write the guide": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More: Write the guide"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "더 보기: 해설 쓰기"
+          }
+        }
+      }
+    },
     "Move Down": {
       "localizations": {
         "en": {
