@@ -13986,7 +13986,10 @@ The §75.4 sheet, with these changes (Mac `App/UI/Start/TaskRunSheet.swift` over
   프롬프트는 보내지 않았어요" (`startTaskOnBranch {stopped}` skips the fresh chat and the prompt); a refusal just closes.
 - *The sheet* — `components/start/TaskStartDialog.tsx` over `taskStartPlan.ts`: the preselection, git's ref rules, the base
   list, the values (`sheetBase` / `sheetNames` / `sheetFolder` / `sheetChoices` — the user's own over the suggestion, the
-  folder following the branch until edited) and `startChecks` → the notices and Start's blocker. `task_start_check` goes to
+  folder following the branch until edited) and `startChecks` → the notices and Start's blocker. Another task (the link
+  changed) forgets the branch name, the folder and the values typed for the last one and "그 브랜치 열기"; another base
+  project, the base branch picked (and "가지고 있는 <base>로 시작") — as the Mac; what a failed run read is shown only for
+  its own task and base. `task_start_check` goes to
   this window's own engine (no project needed); its `path` is this window's folder when the window shows the base (in a
   workbench window, the workbench — the branch is made there), else the chosen base project, and `location` is the base
   repository's workbench location, which `workbench_create` then gets too. Until the answer comes, a window that shows the

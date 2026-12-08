@@ -58,6 +58,8 @@ import "../dialogs/dialogs.css";
 import "./start.css";
 
 const DEFAULT_WORKTREE_ROOT = "~/.reviewgate/worktrees";
+/** One run per task on one base project (다시 시도 goes on with it; another one starts afresh). */
+const runKeyOf = (settled: string, base: string | null) => `${settled}\n${base ?? ""}`;
 /** §82.4: the check runs once a value has stopped changing for this long. */
 const CHECK_DELAY_MS = 300;
 
@@ -124,7 +126,8 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
   const baseBranch = spec ? sheetBase(spec, edits, remotes, remoteDefault) : null;
   const from = baseBranch?.from ?? null;
   const fetchesBase = baseBranch?.fetches ?? false;
-  const names = spec && base ? sheetNames(spec, base, run.values, edits) : null;
+  // What the last run read is its task's: another task (or base) typed after a failure shows its own suggestion.
+  const names = spec && base ? sheetNames(spec, base, startedFor.current === runKeyOf(settled, base) ? run.values : {}, edits) : null;
   const branch = names?.branch ?? "";
   const location = workbenchSetupFor(settings, base ?? windowRoot).location;
   const askedFolder = (edits.folder ?? names?.ruleFolder ?? "").trim(); // only the rule's or the user's goes into the check
@@ -188,7 +191,27 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
   const choicesRef = useRef(choices);
   choicesRef.current = choices;
   // A failed start goes on from its failed step (다시 시도) only for the same task on the same base project.
-  const runKey = `${settled}\n${base ?? ""}`;
+  const runKey = runKeyOf(settled, base);
+
+  // Another task: what was typed for the last one does not go with it; another base project: its branches are not the
+  // last one's (as the Mac).
+  const forget = (keys: readonly (keyof SheetEdits)[]) =>
+    setEdits((e) => (keys.some((k) => k in e) ? (Object.fromEntries(Object.entries(e).filter(([k]) => !keys.includes(k as keyof SheetEdits))) as SheetEdits) : e));
+  const firstTask = useRef(true);
+  useEffect(() => {
+    if (firstTask.current) return void (firstTask.current = false);
+    forget(["branch", "folder"]);
+    setOpeningFor(null);
+    setValues({});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settled]);
+  const firstBase = useRef(true);
+  useEffect(() => {
+    if (firstBase.current) return void (firstBase.current = false);
+    forget(["base", "noFetch"]);
+    setOpeningFor(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [base]);
 
   // Typing settles after 0.3 s; a paste matches at once (onPaste).
   useEffect(() => {
