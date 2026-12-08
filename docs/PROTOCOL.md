@@ -13751,7 +13751,9 @@ the one changed. The engine now names the declaration a hunk changes.
   line not shown in the diff (folded, outside the range) scrolls to the first shown line after it. Where a look is enough,
   the §65.5 peek stays the way (a chip's ⌥-click / Alt+click peeks).
   - Mac: `AppState.openReviewLink(path:line:)` (Core `ReviewLinks.swift`) pushes `readingPlace` — the file on screen, at the
-    caret's line when the caret is in it — and opens a link request (`CodeNavStore.OpenRequest.link`); a path outside the
+    caret's line while the caret is in it and on screen, else at the middle of the diff's rows on screen (scrolled there
+    without a click; the rows report as they come and go, `AppState.reviewRowsOnScreen`, as Windows' `readingLine`), else
+    at the caret's line — and opens a link request (`CodeNavStore.OpenRequest.link`); a path outside the
     review opens read-only at the line (Go to File). The diff lands with `DiffLinkTarget.row`: the line's row (picked, as a
     chat link's), else the first shown row after it — a closed fold (a large diff's hunk, a mechanical hunk, a generated
     file) stands for its lines and stays folded —, else the last line; no line: Next Change's first stop. The chips

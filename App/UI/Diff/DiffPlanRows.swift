@@ -117,6 +117,8 @@ struct DiffPlanList: View, Equatable {
     @AppStorage(DiffPrefsKeys.diffLayout) private var layoutMode = DiffLayoutMode.unified
     @Environment(\.diffSplitFits) private var splitFits
     @State private var splitCache = DiffSplitCache()
+    /// MARK: guide — §81.3: only its `reviewRowsOnScreen` (never observed: scrolling redraws nothing).
+    @Environment(AppState.self) private var store
 
     /// Every input but `actions` (Sendable values only: SwiftUI may compare off the body's isolation).
     nonisolated static func == (a: DiffPlanList, b: DiffPlanList) -> Bool {
@@ -135,6 +137,9 @@ struct DiffPlanList: View, Equatable {
     var body: some View {
         let picked = selection.isEmpty ? [] : selection.keys(in: items.map(Self.rowKey))
         let split = layoutMode == .split && splitFits ? splitCache.layout(items) : nil
+        // §81.3: each row says when it comes on screen and leaves, with its new-side line — a link's Back returns there.
+        let onScreen = store.reviewRowsOnScreen
+        let path = file.path
         DiffLinesList(wrap: wrap, maxColumns: maxColumns, gutter: split == nil ? DiffCodeMetrics.diffGutter : DiffCodeMetrics.splitGutter,
                       resetKey: AnyHashable(file.path), scrollTarget: split?.rowId(forLineKey: scrollTarget) ?? scrollTarget,
                       scrollTick: scrollTick, scrollColumn: scrollColumn, split: split != nil) {
@@ -146,6 +151,8 @@ struct DiffPlanList: View, Equatable {
                         .equatable()
                         .listRowInsets(EdgeInsets())
                         .listRowSeparator(.hidden)
+                        .onAppear { onScreen.appeared(splitRow.id, line: Self.newLine(splitRow), path: path) }   // MARK: guide (§81.3)
+                        .onDisappear { onScreen.disappeared(splitRow.id, path: path) }
                 }
             } else {
                 // The item's id is the row's key (what find in diff scrolls to): no `.id()` on the row, which would make the
@@ -155,6 +162,8 @@ struct DiffPlanList: View, Equatable {
                         .equatable()
                         .listRowInsets(EdgeInsets())
                         .listRowSeparator(.hidden)
+                        .onAppear { onScreen.appeared(item.id, line: Self.newLine(item), path: path) }   // MARK: guide (§81.3)
+                        .onDisappear { onScreen.disappeared(item.id, path: path) }
                 }
             }
         }
@@ -201,6 +210,22 @@ struct DiffPlanList: View, Equatable {
 
     /// A row's key: the item's id, which for a line is its `DiffDisplayItem.key` (what find in diff scrolls to).
     static func rowKey(_ item: DiffDisplayItem) -> String { item.id }
+
+    /// MARK: guide — §81.3: the new-side line a row shows (nil: a removed line, a hunk header, a fold, an expander).
+    static func newLine(_ item: DiffDisplayItem) -> Int? {
+        switch item.kind {
+        case let .line(line), let .context(line): line.kind == .hunkHeader ? nil : line.newNo
+        default: nil
+        }
+    }
+
+    /// A split row's: its right side's line, or its full-width item's.
+    static func newLine(_ row: DiffSplitRow) -> Int? {
+        switch row.kind {
+        case let .pair(_, right): right?.newNo
+        case let .item(item): newLine(item)
+        }
+    }
 
     private func row(_ item: DiffDisplayItem, picked: Set<String>, actions: DiffRowActions? = nil) -> DiffPlanRow {
         var row = DiffPlanRow(item: item, file: file, generation: generation, wholeReview: wholeReview, actions: actions ?? self.actions)
