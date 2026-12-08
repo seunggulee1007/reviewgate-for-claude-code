@@ -27,18 +27,21 @@ public struct LeftChanges: Codable, Sendable, Equatable, Identifiable {
     public var paths: [String]
     /// 0.6.1: no local branch has `branch` any more (renamed or deleted) — 되돌리기 onto this branch, or 버리기.
     public var orphaned: Bool
+    /// 0.6.1 (with `orphaned`): left on a detached HEAD — `branch` is that commit's short id; no branch is gone.
+    public var detached: Bool
 
     public var id: String { stash }
 
-    public init(stash: String, branch: String, at: String? = nil, paths: [String] = [], orphaned: Bool = false) {
+    public init(stash: String, branch: String, at: String? = nil, paths: [String] = [], orphaned: Bool = false, detached: Bool = false) {
         self.stash = stash
         self.branch = branch
         self.at = at
         self.paths = paths
         self.orphaned = orphaned
+        self.detached = detached
     }
 
-    private enum CodingKeys: String, CodingKey { case stash, branch, at, paths, orphaned }
+    private enum CodingKeys: String, CodingKey { case stash, branch, at, paths, orphaned, detached }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -47,6 +50,7 @@ public struct LeftChanges: Codable, Sendable, Equatable, Identifiable {
         at = lenientValue(String.self, c, .at)
         paths = lenientElements(String.self, c, .paths)
         orphaned = lenientValue(Bool.self, c, .orphaned) ?? false
+        detached = lenientValue(Bool.self, c, .detached) ?? false
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -56,6 +60,7 @@ public struct LeftChanges: Codable, Sendable, Equatable, Identifiable {
         try c.encodeIfPresent(at, forKey: .at)
         try c.encode(paths, forKey: .paths)
         if orphaned { try c.encode(true, forKey: .orphaned) }
+        if detached { try c.encode(true, forKey: .detached) }
     }
 
     /// §82.4.6: the entry the notice shows — the newest left on this branch, else (0.6.1) the newest whose branch is gone.

@@ -4545,6 +4545,22 @@
         }
       }
     },
+    "Changes were left at commit %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes were left at commit %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋 %@에 두고 간 변경이 있어요"
+          }
+        }
+      }
+    },
     "Changes were left on %@ — that branch is gone": {
       "localizations": {
         "en": {
@@ -10227,6 +10243,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "폴더를 추가했어요 — 다음 메시지부터 Claude가 여기서도 일해요"
+          }
+        }
+      }
+    },
+    "commit %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "commit %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커밋 %@"
           }
         }
       }

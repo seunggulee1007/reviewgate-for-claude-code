@@ -87,4 +87,19 @@ import Testing
         store.replySink = { _ in throw EngineClientError.refused("stash_not_found") }
         #expect(await store.dropLeftChanges(gone)?.isEmpty == false)
     }
+
+    @Test func leftOnADetachedHead() throws {
+        // 0.6.1: named after a commit, not a branch — said as left at that commit, never "that branch is gone".
+        let raw = #"[{"stash":"3333333333333333333333333333333333333333","branch":"a1b2c3d","at":null,"paths":["a.txt"],"orphaned":true,"detached":true}]"#
+        let at = try #require(try JSONDecoder().decode([LeftChanges].self, from: Data(raw.utf8)).first)
+        #expect(at.detached && at.orphaned)
+        var gone = at
+        gone.detached = false
+        #expect(TaskChangesText.orphanNotice(at).contains("a1b2c3d") && TaskChangesText.orphanNotice(at) != TaskChangesText.orphanNotice(gone))
+        #expect(TaskChangesText.discardMessage(at).contains("a1b2c3d") && TaskChangesText.discardMessage(at) != TaskChangesText.discardMessage(gone))
+        #expect(TaskChangesText.restoreHelp(at).contains("a1b2c3d"))
+        let back = try JSONSerialization.jsonObject(with: JSONEncoder().encode(at)) as? [String: Any]
+        #expect(back?["detached"] as? Bool == true)
+        #expect(LeftChanges(stash: at.stash, branch: "main").detached == false)
+    }
 }

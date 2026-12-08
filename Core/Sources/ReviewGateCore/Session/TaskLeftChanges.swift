@@ -90,9 +90,16 @@ public enum TaskChangesText {
         return files.isEmpty ? when : when + "\n" + files
     }
 
-    /// 0.6.1: the notice for changes left on a branch that is gone (renamed or deleted).
+    /// 0.6.1: the notice for changes left on a branch that is gone (renamed or deleted) — or at a commit, from a detached
+    /// HEAD (no branch was ever there to be gone).
     public static func orphanNotice(_ left: LeftChanges) -> String {
-        String(localized: "Changes were left on \(left.branch) — that branch is gone", bundle: .module)
+        left.detached ? String(localized: "Changes were left at commit \(left.branch)", bundle: .module)
+            : String(localized: "Changes were left on \(left.branch) — that branch is gone", bundle: .module)
+    }
+
+    /// 0.6.1: where they were left, as the sentences around it say it — the branch, or "commit <sha>" from a detached HEAD.
+    static func leftOn(_ left: LeftChanges) -> String {
+        left.detached ? String(localized: "commit \(left.branch)", bundle: .module) : left.branch
     }
 
     /// 0.6.1 버리기: the button, its tooltip and the confirmation before it.
@@ -100,11 +107,11 @@ public enum TaskChangesText {
     public static var discardHelp: String { String(localized: "Deletes them — this can't be undone", bundle: .module) }
     public static var discardTitle: String { String(localized: "Discard the Left Changes?", bundle: .module) }
     public static func discardMessage(_ left: LeftChanges) -> String {
-        String(localized: "Deletes the changes left on \(left.branch) (\(left.paths.count) files). This can't be undone.", bundle: .module)
+        String(localized: "Deletes the changes left on \(leftOn(left)) (\(left.paths.count) files). This can't be undone.", bundle: .module)
     }
 
     /// The restore button's tooltip.
     public static func restoreHelp(_ left: LeftChanges) -> String {
-        String(localized: "Puts back the changes left on \(left.branch) — never by itself", bundle: .module)
+        String(localized: "Puts back the changes left on \(leftOn(left)) — never by itself", bundle: .module)
     }
 }
