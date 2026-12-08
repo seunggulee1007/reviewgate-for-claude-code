@@ -47,9 +47,12 @@ if (process.platform === "win32") {
 }
 
 const userData = dir("user-data");
+// guideAuto off: the guide's automatic fork (PROTOCOL §79.2) would run this fake, which speaks only the TUI's line
+// protocol, never the SDK's stream-json — it would sit there unanswered for the whole run. A fork that never answers
+// holds nothing (§79.2 Stopping, engine side.detached / review.guide tests); this run covers the terminal chat, not the guide.
 writeFileSync(
   join(userData, "settings.json"),
-  JSON.stringify({ claudePath: claude, terminalChatPreview: true, newChatKind: "chat", reopenLastProjects: false, notifications: false, autoCheckUpdates: false, confirmQuit: false }),
+  JSON.stringify({ claudePath: claude, terminalChatPreview: true, newChatKind: "chat", reopenLastProjects: false, notifications: false, autoCheckUpdates: false, confirmQuit: false, guideAuto: false }),
 );
 const out = join(root, "report.json");
 // REVIEWGATE_E2E_FAKE_CLAUDE: the harness refuses to start unless the claude it was given is this fake.
