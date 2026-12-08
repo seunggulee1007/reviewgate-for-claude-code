@@ -377,6 +377,23 @@ describe("one start with the sheet's choices (§82)", () => {
     expect(calls.created).toEqual([]);
     expect(checks).toEqual([]);
     expect(steps(s.run)).toBe("read:skipped fetch:skipped create:skipped setup:skipped open:done");
+    // Values only the branch or the folder would need are never asked — nor after a failed read's "직접 입력".
+    const unread: TaskRule = { ...wbRule, match: "https://tasks.example.com/task/{projectId}/{taskId}", branch: "feature/{ticket}-{taskId}" };
+    const asIs = () => ({ ...m.specChoices(specOf([unread], "https://tasks.example.com/task/12/34")), way: "current" as const });
+    const quiet = io82();
+    const q = m.createTaskStart(specOf([unread], "https://tasks.example.com/task/12/34"), "/work/acme", quiet.io, () => undefined, asIs);
+    await q.start();
+    expect(q.run.phase).toBe("done");
+    expect(quiet.calls.here).toHaveLength(1);
+    const failedRead = io82();
+    const mcpRule: TaskRule = { ...unread, read: "mcp", mcpServer: "tracker" };
+    const r = m.createTaskStart(specOf([mcpRule], "https://tasks.example.com/task/12/34"), "/work/acme", { ...failedRead.io, read: async () => ({ ok: false, why: "offline" }) as never }, () => undefined,
+      () => ({ ...m.specChoices(specOf([mcpRule], "https://tasks.example.com/task/12/34")), way: "current" as const }));
+    await r.start();
+    expect(r.run.phase).toBe("readFailed");
+    await r.enterByHand();
+    expect(r.run.phase).toBe("done");
+    expect(failedRead.calls.here).toHaveLength(1);
   });
 
   // §82.4 item 4: Cancel stops what has not started; a create on its way finishes (git is never stopped half-way) — as the Mac.

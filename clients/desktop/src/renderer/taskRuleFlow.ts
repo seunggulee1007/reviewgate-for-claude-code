@@ -196,9 +196,11 @@ export function createTaskStart(spec: TaskStartSpec, basePath: string, io: TaskS
     const c = choices();
     const names = startNames(spec, read, typed, basePath, { branch: c.branch, folder: c.way === "workbench" ? c.folder : null });
     run = { ...run, values: names.values };
-    if (names.missing.length > 0) return set(pauseForValues(run, names.missing));
+    // The current branch as it is makes no branch and no folder: the values they would need are never asked (as the Mac).
+    const asIs = io.shadow() || c.way === "current";
+    if (!asIs && names.missing.length > 0) return set(pauseForValues(run, names.missing));
     if (stopped) return;
-    if (io.shadow() || c.way === "current") {
+    if (asIs) {
       set(stepRunning(run, "open"));
       const why = await io.startHere(null, null, false, names.prompt, spec.autoSend, { stopped: () => stopped });
       if (stopped) return; // ended at Cancel; the prompt, not started then, was not put in
@@ -338,6 +340,8 @@ export function createTaskStart(spec: TaskStartSpec, basePath: string, io: TaskS
     async enterByHand() {
       read = null;
       const c = choices();
+      // The current branch as it is names nothing: no value to ask.
+      if (io.shadow() || c.way === "current") return create();
       const names = startNames(spec, null, typed, basePath, { branch: c.branch, folder: c.way === "workbench" ? c.folder : null });
       // The templates still to fill: the rule's, or a typed name that kept a `{name}` of the suggestion.
       const own = (v: string | null) => (v && hasPlaceholder(v) ? v : "");

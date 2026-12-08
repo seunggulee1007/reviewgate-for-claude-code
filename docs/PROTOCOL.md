@@ -13904,7 +13904,8 @@ The §75.4 sheet, with these changes (Mac `App/UI/Start/TaskRunSheet.swift` over
    - **새 브랜치 · 이 창** — a branch from the base branch; this window (the base project's) switches to it.
    - **새 폴더 · 워크벤치** — a separate folder (a git worktree) with its own branch and window; this folder's changes stay.
    - **지금 브랜치 그대로** — no branch, no switch: the first prompt starts on the current branch (in the base project's
-     window; from the no-project window, that window becomes the project).
+     window; from the no-project window, that window becomes the project). A value only the branch or the folder name would
+     need is never asked (nor after "직접 입력").
    Preselected: the matching rule's `where`, else the last choice for this base project, else the Tasks settings' location.
    A change applies to this run and becomes the base project's last choice (Mac `AppSettings` key `projectTaskStartMode`,
    JSON `{<projectKey>: "branch" | "workbench" | "current"}`; Windows the same in its task settings). A base that is not a
