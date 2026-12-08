@@ -278,6 +278,25 @@ describe("§81.2 annotateDetail: changedFiles[].mechanical", () => {
     expect(files.find((f) => f.path === "src/Mixed.java")!.mechanical).toBeUndefined();
   });
 
+  it("a big re-indent is read apart: it costs the round's other files no flag, and over the limits only it falls back", async () => {
+    const dir = repo();
+    const body = Array.from({ length: 10_001 }, (_, i) => `const v${i} = ${i};`).join("\n") + "\n";
+    write(dir, "src/big.ts", body);
+    write(dir, "src/imp.ts", 'import { a } from "./a";\nexport const x = a;\n');
+    sh(dir, "add", "-A");
+    sh(dir, "commit", "-qm", "init");
+    const cp = new GitCheckpoint(dir);
+    const a = await cp.snapshot();
+    write(dir, "src/big.ts", body.replace(/^/gm, "  ").replace(/  $/, ""));
+    write(dir, "src/imp.ts", 'import { a } from "./a";\nimport { b } from "./b";\nexport const x = a;\n');
+    const b = await cp.snapshot();
+    const files: DetailedFile[] = await cp.changes(a, b);
+    await annotateDetail(cp, files, a, b);
+    const by = Object.fromEntries(files.map((f) => [f.path, [f.mechanical ?? null, f.whitespaceOnly ?? false]]));
+    // big.ts alone is over 20 000 patch lines: its hunks are not read, and `whitespaceOnly` stands in.
+    expect(by).toEqual({ "src/big.ts": ["whitespace", true], "src/imp.ts": ["import", false] });
+  });
+
   it("review diffs carry each hunk's class — `-w` too — and the state each file's flag", async () => {
     const dir = repo();
     write(dir, "src/Imp.java", JAVA);

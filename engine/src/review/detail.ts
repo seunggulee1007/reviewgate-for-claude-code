@@ -239,16 +239,22 @@ export async function recheckWhitespaceOnly(cp: GitCheckpoint, file: DetailedFil
 /**
  * Sets (or clears) `generated` / `whitespaceOnly` / §81.2 `mechanical` on `files` for the A → B change. Never throws. A
  * generated file is not diffed again for `whitespaceOnly` (a regenerated lockfile is folded anyway, and its `-w` diff is
- * the costly one), nor for `mechanical` (it is `generated`); a whitespace-only one is `mechanical` by its hunks too.
+ * the costly one), nor for `mechanical` (it is `generated`); a whitespace-only one is `mechanical` by its hunks too, read
+ * apart from the others (their own limits).
  */
 export async function annotateDetail(cp: GitCheckpoint, files: DetailedFile[], a: string, b: string): Promise<void> {
   let kinds = new Map<string, GeneratedKind>();
   let ws = new Set<string>();
   let mech: Map<string, FileMechanical> | null = null;
+  let wsMech: Map<string, FileMechanical> | null = null;
   try {
     kinds = await classifyGenerated(cp, files);
-    ws = await whitespaceOnlyPaths(cp, a, b, files.filter((f) => !kinds.has(f.path)));
-    mech = await mechanicalPaths(cp, a, b, files.filter((f) => !kinds.has(f.path))); // §81.2
+    const read = files.filter((f) => !kinds.has(f.path));
+    ws = await whitespaceOnlyPaths(cp, a, b, read);
+    // §81.2: the whitespace-only files are read in a call of their own, under limits of their own — one big re-indent
+    // must not put the round's other files over them (their import flags lost); over its limits only they fall back.
+    mech = await mechanicalPaths(cp, a, b, read.filter((f) => !ws.has(f.path)));
+    wsMech = await mechanicalPaths(cp, a, b, read.filter((f) => ws.has(f.path)));
   } catch {
     // best effort (§34.7): an unreadable list stays unannotated
   }
@@ -258,7 +264,8 @@ export async function annotateDetail(cp: GitCheckpoint, files: DetailedFile[], a
     else delete f.generated;
     if (ws.has(f.path)) f.whitespaceOnly = true;
     else delete f.whitespaceOnly;
-    setMechanical(f, mech === null ? null : mech.get(f.path));
+    const from = ws.has(f.path) ? wsMech : mech;
+    setMechanical(f, from === null ? null : from.get(f.path));
   }
   await annotateUses(cp, files, a, b); // §76
 }

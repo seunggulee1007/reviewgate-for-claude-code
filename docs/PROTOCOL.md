@@ -13782,8 +13782,9 @@ the one changed. The engine now names the declaration a hunk changes.
   every hunk of its A → B diff is `whitespace`; else `import` when every hunk is `import` or `whitespace`; else absent. From
   one `git diff-tree -p` of the list's text files (deleted and binary files have none), a `whitespaceOnly` one too: `git -w`
   also ignores a dedent and a space inside a string, so a whitespace-only Python file or a re-spaced SQL string is no
-  mechanical change. Over 300 files or 20 000 patch lines no hunk is read: `generated` still counts, and `whitespaceOnly`
-  gives `whitespace` except where whitespace is syntax.
+  mechanical change. The `whitespaceOnly` files are one read and the others another, each under its own limits — one big
+  re-indent never costs the round's other files their flags. Over 300 files or 20 000 patch lines that read's hunks are not
+  read: `generated` still counts, and `whitespaceOnly` gives `whitespace` except where whitespace is syntax.
 - **Clients.** Mechanical-only files sort last in every order (stable, after §76 / §79.7, inside each group). A mechanical
   hunk is folded by default into one row under its header — "import만 바뀜 · 펼치기" / "공백만 바뀜 · 펼치기" (en "Imports
   only · Expand", "Whitespace only · Expand"); a click unfolds it for the file's view. The list row of a mechanical-only file
