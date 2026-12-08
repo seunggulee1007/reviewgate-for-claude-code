@@ -922,6 +922,8 @@ export class GuideRunner {
   private retry: (() => void) | null = null;
   /** §79.1: the runs of the current chain so far (its first run and its continuations). */
   private chainRuns = 0;
+  /** §79.1: the current chain writes its queued files even when fresh (`guide_start {rewrite}` / `{paths}`). */
+  private chainAgain = false;
 
   constructor(private readonly host: GuideHost) {}
 
@@ -949,10 +951,13 @@ export class GuideRunner {
     return g.reviewEndTree === null || g.turnStartTree === null ? [] : this.needing(g.changedFiles);
   }
 
-  /** The queued files still needing one, in the queue's order. */
+  /** The queued files still needing one (still eligible, in a chain that writes them again), in the queue's order. */
   private queuedFiles(): ChangedFile[] {
     const g = this.host.gate;
-    return this.needing(g.guide.queued.flatMap((p) => g.changedFiles.filter((f) => f.path === p)));
+    const queued = g.guide.queued.flatMap((p) => g.changedFiles.filter((f) => f.path === p));
+    if (!this.chainAgain) return this.needing(queued);
+    const s = this.host.settings();
+    return queued.filter((f) => guideEligible(f, s));
   }
 
   /** `state.gate.guide.missing`. */
@@ -981,7 +986,7 @@ export class GuideRunner {
     } else files = rewrite === true ? g.changedFiles.filter((f) => guideEligible(f, s)) : this.missingFiles();
     if (files.length === 0) throw new CommandRefused("guide_nothing");
     this.dropRetry();
-    const run = await this.launch("user", guideImportance(files));
+    const run = await this.launch("user", guideImportance(files), false, Array.isArray(paths) || rewrite === true);
     return { type: "guide", run: cloneGuideRun(run) };
   }
 
@@ -1086,7 +1091,7 @@ export class GuideRunner {
    * come as the fork writes them). `continued`: the next run of a chain (its prompt asks for file lines only). Throws what
    * `startFork` throws, `no_review` when the review went or B moved meanwhile, `guide_nothing` when no file could be read.
    */
-  private async launch(trigger: GuideTrigger, files: readonly ChangedFile[], continued = false): Promise<GuideRun> {
+  private async launch(trigger: GuideTrigger, files: readonly ChangedFile[], continued = false, again = false): Promise<GuideRun> {
     const g = this.host.gate;
     const end = g.reviewEndTree;
     if (!g.checkpoint) throw new CommandRefused("no_project");
@@ -1159,6 +1164,7 @@ export class GuideRunner {
       g.guide.run = run;
       g.guide.queued = plan.rest.map((f) => f.path);
       this.chainRuns = continued ? this.chainRuns + 1 : 1;
+      if (!continued) this.chainAgain = again;
       this.host.changed(true);
       // Lines the fork wrote before the run was stored follow the reply.
       setImmediate(() => this.flushEarly(live));

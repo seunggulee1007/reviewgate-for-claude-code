@@ -13272,7 +13272,8 @@ The heads ride in the state; the blocks do not (a round of 100 files would put a
   run starts, none is superseded) — the engine starts a run (`trigger: "auto"`) for them. Not after a `refresh` or a restore
   (cost): `missing` lists them and the clients offer "해설 쓰기".
 - **By hand** (`trigger: "user"`): `guide_start {}` — the eligible files without a fresh guide; `{rewrite: true}` — every
-  eligible file; `{paths}` — those files, written again even when fresh.
+  eligible file; `{paths}` — those files, written again even when fresh (by every run of the chain: a continuation of
+  `{rewrite}` / `{paths}` writes its queued files though their guides are fresh).
 - **One run at a time.** A collection that moved B while a run runs stops it (`failed`, `error: "superseded"`); the files it
   already wrote stay while fresh, and the automatic start follows. `guide_start` while one runs: `guide_running`.
 - **Cap and continuation.** A run's prompt holds at most 3 000 numbered patch lines (79.3). Files are taken in importance

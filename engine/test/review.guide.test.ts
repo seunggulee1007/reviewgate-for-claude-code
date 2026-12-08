@@ -724,6 +724,17 @@ describe("§79 the guide through the engine", () => {
     await runEnded(h, held.run.guideId, "cancelled");
     await h.settle();
     expect(h.engine.state.gate.guide!.queued).toEqual([]);
+
+    // {rewrite} writes every file again — the continuation's too, though small.txt's guide is still fresh.
+    hold = false;
+    const again = await h.engine.request({ type: "guide_start", rewrite: true });
+    expect(again.run.paths).toEqual(["huge.txt"]);
+    await runEnded(h, again.run.guideId, "done");
+    const rest = await waitForEvent(h, "guide", (e) => e.run.trigger === "user" && e.run.status === "running" && !e.file && ![held.run.guideId, again.run.guideId].includes(e.run.guideId));
+    expect(rest.run.paths).toEqual(["small.txt"]);
+    await runEnded(h, rest.run.guideId, "done");
+    await h.settle();
+    expect(h.engine.state.gate.guide!.files.map((f) => f.guideId)).toEqual([again.run.guideId, rest.run.guideId]);
   });
 
   it("guideAuto turned off stops an automatic chain (its files stay missing); a chain the user started goes on", async () => {
