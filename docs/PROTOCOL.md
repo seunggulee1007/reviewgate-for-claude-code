@@ -13956,10 +13956,11 @@ The §75.4 sheet, with these changes (Mac `App/UI/Start/TaskRunSheet.swift` over
    `restore_conflict` keeps the entry and the notice says why under it. Never automatic.
 7. **The rule editor** (Settings › 업무 › 규칙): the folder field is the NEW folder made for each task — label "새 폴더
    (업무마다)", placeholder `{repoParent}/{project}-{id}`, help says an empty field uses the workbench location setting. A
-   folder template without a per-task part — none of `{id}`, `{branch}`, or a capture the branch template also uses —
-   shows "업무마다 같은 폴더가 돼요" with a one-click fix that appends `-{<that capture>}` (the first capture the branch
-   uses), else `-{id}`. Without a rule the default settings keep making a per-task folder (the workbench location's, named
-   after the branch).
+   folder template without a per-task part — none of `{id}`, `{branch}`, `{title}`, or a pattern line's last capture (where
+   a link puts the task's own key or number; a capture before it, such as a project key, is the same for every task of
+   that project) — shows "업무마다 같은 폴더가 돼요" with a one-click fix that appends `-{id}` (the task's key or number,
+   never a capture that may be the project's). Without a rule the default settings keep making a per-task folder (the
+   workbench location's, named after the branch).
 8. **Words fixed**: Settings › 업무's location no longer says the changes come along; it says the start asks.
 
 **Windows** (`clients/desktop`):
