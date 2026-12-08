@@ -9535,9 +9535,11 @@ chat's id);
   - *The drawer and the keyboard.* It opens and closes as the panel does (the edge tab, ⌘⇧D, by itself on each new review,
     closed when the review empties). Opened by the user (the edge tab, ⌘⇧D) it takes the keyboard at once: ↓ / ↑ the next /
     previous change (Review › Next / Previous Change), ⌘↩ accepts the file on screen and goes on to the next pending one (as
-    ⌘⇧A), Esc closes it (`onExitCommand`). Opened by itself for a new review it takes nothing — the terminal keeps the
-    keyboard (Esc there stays the TUI's); a click in it gives it the keyboard. Closing the drawer that holds the keyboard (Esc,
-    ⌘⇧D, the last file accepted) gives it back to the terminal, and so does the window widening into side by side under it.
+    ⌘⇧A), Esc closes it (`onExitCommand`). A field in it that has the keyboard ("여기에 묻기", "이어서 묻기", a note, the
+    find bar) keeps ↑ / ↓ and ⌘↩ (its caret, its own keys: the first responder is an `NSText`). Opened by itself for a new
+    review it takes nothing — the terminal keeps the keyboard (Esc there stays the TUI's); a click in it gives it the
+    keyboard. Closing the drawer that holds the keyboard (Esc, ⌘⇧D, the last file accepted) gives it back to the terminal,
+    and so does the window widening into side by side under it.
     VoiceOver: "터미널 위 리뷰 패널", with the hint "↑ / ↓로 변경을 오가고, ⌘↩로 파일을 수락하고, Esc나 ⌘⇧D로 닫아요".
   - *The files in the panel* (`TerminalReviewFiles`, sweep 2 m.2). While the file list is stepped aside (the drawer, or
     side by side once the sidebar made room) the panel starts with the review's files in a compact list, in the sidebar's
