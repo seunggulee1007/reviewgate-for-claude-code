@@ -272,6 +272,19 @@ describe("the composer (§80.1)", () => {
     key("Escape");
     expect(calls.splice(0)).toEqual(["prevent", "stop", "close"]);
   });
+
+  it("Esc on a chip or a button of the composer closes it — kept from the terminal drawer around it and the window", async () => {
+    const { groupEscape } = await import("./components/guide/InlineAsk");
+    const calls: string[] = [];
+    const onKey = groupEscape(() => calls.push("close"));
+    const key = (k: string, over: Record<string, unknown> = {}) => onKey({ key: k, preventDefault: () => calls.push("prevent"), stopPropagation: () => calls.push("stop"), ...over });
+    key("Escape");
+    expect(calls.splice(0)).toEqual(["prevent", "stop", "close"]);
+    key("Escape", { nativeEvent: { isComposing: true } });
+    key("Enter");
+    key("Tab");
+    expect(calls).toEqual([]);
+  });
 });
 
 describe("the ways to ask here (§80.1)", () => {
@@ -316,7 +329,7 @@ describe("the ways to ask here (§80.1)", () => {
 
   /** A selection from the row `start` to the row `end` (rows: `{dataset}`), with its text (the DOM's shapes, test-only). */
   const row = (side: string, line: string) => ({ dataset: { side, line } });
-  const node = (r: unknown) => ({ nodeType: 1, closest: () => r });
+  const node = (r: unknown) => ({ nodeType: 1, closest: (q: string) => (q.includes(".line") ? r : null) });
   const both = "    for _ in range(3): run()\n    else: pass";
   const select = (start: unknown, end: unknown, text = both) => {
     (globalThis as unknown as { Node: unknown }).Node = { ELEMENT_NODE: 1 };

@@ -8,7 +8,8 @@
  * (⌘F while the diff has the focus; folded hits unfold). Code rows are memoized: a state snapshot re-renders the pane,
  * not every row.
  */
-import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { copyDiffCode, diffSelectionCode } from "../diffSelection"; // §80
 import { createPortal } from "react-dom";
 import type { DiffHunk, DiffLine, FileDiff, HunkMechanical } from "@reviewgate/engine";
 import { t } from "../i18n";
@@ -34,7 +35,7 @@ import { navLineMenuItems } from "../nav/navMenu";
 import { searchedWord } from "../nav/navModel";
 import { newLineNear } from "../diffTools";
 import { setBandSlot, useDomBandRow } from "../nav/bandSlot"; // §65.8
-import { hunkHeaderParts, hunkLabelText, readHunkLabel } from "../hunkLabel"; // §81.1
+import { hunkHeaderParts, hunkLabelParts, readHunkLabel } from "../hunkLabel"; // §81.1
 import { revealRow } from "../fileLinks"; // §81.3
 import type { RevealMode } from "../nav/navStore";
 import { changeRowsShown, domChangeNavigator, registerChangeNavigator } from "../changeNav"; // §81.4
@@ -323,10 +324,13 @@ export function UnifiedDiff(props: {
     if (!line || line.kind === "hunkHeader") return;
     e.preventDefault();
     const sel = window.getSelection();
-    const selection = sel && !sel.isCollapsed && scrollRef.current?.contains(sel.anchorNode) ? sel.toString() : "";
+    // the code only: no guide row, card or note between the lines, no other side in split (diffSelection.ts)
+    const selection = sel && !sel.isCollapsed && scrollRef.current?.contains(sel.anchorNode) ? (diffSelectionCode(sel, true) ?? sel.toString()) : "";
     setMenu({ x: e.clientX, y: e.clientY, line, selection, nav: latest.current.path ? domTargetAt(e.clientX, e.clientY) : null });
   }, []);
   const closeMenu = useCallback(() => setMenu(null), []);
+  /** Ctrl+C over lines copies their code, as "선택 영역 복사" (diffSelection.ts). */
+  const onCopy = useCallback((e: ReactClipboardEvent) => copyDiffCode(e, window.getSelection()), []);
 
   // MARK: wave4b w4b-files — §40.2 (comp-11): a move, a mode change or a binary's sizes say what changed.
   const meta = diff.isBinary || diff.hunks.length === 0 ? fileMetaLines(diff) : [];
@@ -353,6 +357,8 @@ export function UnifiedDiff(props: {
   linesById.current = byId;
   // The rows in display order: code lines (drawn below, one column or two — §34.11) and every other row as it is.
   const rows: RowEntry[] = [];
+  /** §79.7: the guide rows among them — in split they sit between a change's pairs, never end its run (diffSplit.ts). */
+  const between = new Set<RowEntry>();
 
   const codeRow = (line: DiffLine, hunk: DiffHunk | null, flags: string, actions?: ReactNode) => {
     byId.set(line.id, line);
@@ -404,7 +410,7 @@ export function UnifiedDiff(props: {
   const drawRows = (): ReactNode[] => {
     const draw = (entry: RowEntry) => (isCode(entry) ? [drawCode(entry), band([entry.line.id])] : entry);
     if (layout !== "split") return rows.flatMap(draw);
-    return splitRows(rows, (entry) => (isCode(entry) && entry.line.kind !== "hunkHeader" ? entry.line : null)).flatMap((row) => {
+    return splitRows(rows, (entry) => (isCode(entry) && entry.line.kind !== "hunkHeader" ? entry.line : null), (entry) => between.has(entry)).flatMap((row) => {
       if (row.kind === "full") return draw(row.row);
       const left = row.left as CodeEntry | null;
       const right = row.right as CodeEntry | null;
@@ -486,12 +492,16 @@ export function UnifiedDiff(props: {
       for (let k = 0; k < fold.shown; k++) {
         const line = h.lines[k]!;
         const row = over?.get(line.id);
-        if (row) rows.push(<Fragment key={`above-${line.id}`}>{row}</Fragment>);
+        if (row) {
+          const node = <Fragment key={`above-${line.id}`}>{row}</Fragment>;
+          between.add(node);
+          rows.push(node);
+        }
         codeRow(line, h, sel, line.kind === "hunkHeader" ? actions : undefined);
       }
       if (fold.hidden > 0 && fold.mechanical) {
         // §81.2: only import lines / only whitespace changed — one row under the header; a click opens it for this view
-        rows.push(<FoldRow key={`fold-${h.id}`} label={mechanicalFoldLabel(fold.mechanical)} title={mechanicalFoldHelp(fold.mechanical)} onClick={() => setFolds((f) => expandFold(f, fold))} testId={`Mechanical fold ${h.id}`} />);
+        rows.push(<FoldRow key={`fold-${h.id}`} label={mechanicalFoldLabel(fold.mechanical)} title={mechanicalFoldHelp(fold.mechanical)} onClick={() => setFolds((f) => expandFold(f, fold))} testId={`Mechanical fold ${h.id}`} mechanical />);
       } else if (fold.hidden > 0) {
         rows.push(<FoldRow key={`fold-${h.id}`} label={t("Large diff · {0} lines · Expand", fold.hidden)} onClick={() => setFolds((f) => expandFold(f, fold))} testId={`Large fold ${h.id}`} />);
       }
@@ -523,6 +533,7 @@ export function UnifiedDiff(props: {
         ref={scrollRef}
         tabIndex={0}
         onContextMenu={onContextMenu}
+        onCopy={onCopy}
       >
         <div className="unified-rows">{drawRows()}</div>
       </div>
@@ -642,17 +653,24 @@ const Row = memo(function Row(p: RowProps) {
 
 /**
  * §81.1: a hunk header — git's line as before, or with a label its range ("@@ -38,7 +38,9 @@", "+38" where the row is narrow —
- * diffLines.css) and the declaration's name instead of git's context; git's whole line is the tooltip.
+ * diffLines.css) and the declaration's name instead of git's context, in pieces that give way container first and the
+ * name last (`hunkLabelParts`); git's whole line is the tooltip.
  */
 function HunkHeaderText({ text, label: raw }: { text: string; label?: unknown }) {
   const label = readHunkLabel(raw);
   if (!label) return <span className="text">{text}</span>;
   const parts = hunkHeaderParts(text);
+  const name = hunkLabelParts(label);
   return (
     <span className="text hunk-head" title={text} data-testid="Hunk label">
       <span className="hunk-range full">{parts.range}</span>
       {parts.short && <span className="hunk-range short">{parts.short}</span>}
-      <span className="hunk-label">{hunkLabelText(label)}</span>
+      <span className="hunk-label">
+        {name.before && <span className="hunk-label-more">{name.before}</span>}
+        {name.container && <span className="hunk-label-in">{name.container}</span>}
+        <span className="hunk-label-name">{name.name}</span>
+        {name.after && <span className="hunk-label-more">{name.after}</span>}
+      </span>
     </span>
   );
 }
@@ -668,9 +686,10 @@ function LineText({ line }: { line: DiffLine }) {
   );
 }
 
-function FoldRow(props: { label: string; title?: string; onClick: () => void; testId: string }) {
+/** A fold's row; `mechanical`: a §81.2 hunk folded because a reader skips it — no stop for Ctrl+Alt+] / [ (changeNav.ts). */
+function FoldRow(props: { label: string; title?: string; onClick: () => void; testId: string; mechanical?: boolean }) {
   return (
-    <div className="diff-fold" data-testid={props.testId}>
+    <div className={props.mechanical ? "diff-fold mechanical" : "diff-fold"} data-testid={props.testId}>
       <button type="button" className="plain small" onClick={props.onClick} title={props.title}>
         <span aria-hidden="true">⋯</span> {props.label}
       </button>

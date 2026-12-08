@@ -3,15 +3,16 @@
  * `select_file {ignoreWhitespace}`). Its hunks are not the review's hunks, so this view is read-only: no part revert, no
  * line / part side question, no note — the row above the lines says so and the toggle goes back. Copy, find, the editor
  * and "20줄 더 보기" (the same B) stay. A file whose every change is whitespace (§34.7 `whitespaceOnly`) reads
- * "공백만 바뀌었어요" here.
+ * "공백만 바뀌었어요" here. The guide's block rows and ▲ (§79.7) sit over the same new-side lines, without "여기에 묻기".
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { ChangedFileState, DiffSince, FileDiff } from "@reviewgate/engine";
 import { engineRequest, refusalOf } from "../../engineRequest";
 import { refusalMessage } from "../../errorCodes";
 import { t } from "../../i18n";
 import { useIgnoreWhitespace, whitespaceEmptyText, whitespaceViewNote } from "../../reviewLeftovers";
-import { UnifiedDiff } from "../UnifiedDiff";
+import { UnifiedDiff, type DiffContextSource } from "../UnifiedDiff";
+import { useGuideDiff } from "../guide/useGuideDiff"; // §79.7
 import { useFullFileContext } from "./UnifiedView";
 
 /** The toolbar's "공백 무시" switch (shared by the normal and the whitespace-ignoring view). */
@@ -94,5 +95,24 @@ export function WhitespaceDiffBody(props: { file: ChangedFileState; since: DiffS
       </div>
     );
   }
-  return <UnifiedDiff diff={diff} path={file.path} truncated={loaded.truncated} context={context} toolbar={toolbar} />;
+  return <WhitespaceRows path={file.path} diff={diff} truncated={loaded.truncated} context={context} toolbar={toolbar} />;
+}
+
+/**
+ * The loaded rows, with the guide's block rows and risk ▲ (§79.7) placed by new-side line as in the review's own diff — the
+ * same B. Read-only: their "⋯" has no "여기에 묻기", and no answer cards show here.
+ */
+export function WhitespaceRows(props: { path: string; diff: FileDiff; truncated: boolean; context?: DiffContextSource; toolbar?: ReactNode }) {
+  const guide = useGuideDiff(props.path);
+  return (
+    <UnifiedDiff
+      diff={props.diff}
+      path={props.path}
+      truncated={props.truncated}
+      context={props.context}
+      toolbar={props.toolbar}
+      above={guide.above}
+      lineMarks={guide.lineMarks}
+    />
+  );
 }

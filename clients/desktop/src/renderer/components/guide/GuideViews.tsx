@@ -3,12 +3,12 @@
  * one line, "위험 N" / "문법 N"; a click expands it in place — a risk goes to its line, recorded for Back — and its "⋯": the
  * quick actions). The model's text is plain text, never markdown or HTML; every row is one line until opened.
  */
-import { useState, type ReactNode, type SyntheticEvent } from "react";
+import { Fragment, useMemo, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type SyntheticEvent } from "react";
 import type { GuideBlock, GuideFileHead, GuideLevel } from "@reviewgate/engine";
-import { blockLine, guideFileStatus, guideOf, levelMark, levelTone, levelWord, rewriteGuideBlocker, writeGuideBlocker } from "../../guide";
+import { blockLine, guideFileStatus, guideOf, levelMark, levelTone, levelWord, overviewParts, rewriteGuideBlocker, writeGuideBlocker } from "../../guide";
 import { cancelGuide, startGuide, useGuide } from "../../guideStore";
 import { t } from "../../i18n";
-import { currentLocation, useNav } from "../../nav/navStore";
+import { openLineLink, openReviewLink } from "../../nav/reviewLinks"; // §81.3
 import { useStore } from "../../store";
 import { showToast } from "../../toast";
 import { Menu, type MenuItem } from "../Menu";
@@ -174,11 +174,6 @@ function DiffMenu(props: Parameters<typeof Menu>[0]) {
   );
 }
 
-/** §79.7: a risk goes to its line (in this file: a scroll and a flash), recorded for Back. */
-function goToLine(path: string, line: number): void {
-  useNav.getState().openTarget({ path, line, column: 1 }, currentLocation());
-}
-
 /** §79.7: one block's row over its code (full width in split) — `extraItems` lead its "⋯" (§80 "여기에 묻기"). */
 export function GuideBlockRow(props: { path: string; block: GuideBlock; head: Pick<GuideFileHead, "language"> | null; extraItems?: MenuItem[]; after?: ReactNode }) {
   const { path, block } = props;
@@ -230,7 +225,7 @@ export function GuideBlockRow(props: { path: string; block: GuideBlock; head: Pi
         <div className="guide-detail" data-testid={`Guide row detail ${block.start}`}>
           {risks.map((r, i) =>
             typeof r.line === "number" ? (
-              <button key={`r${i}`} type="button" className="guide-risk link" onClick={() => goToLine(path, r.line!)} title={t("Go to line {0}", r.line)}>
+              <button key={`r${i}`} type="button" className="guide-risk link" onClick={() => openLineLink(path, r.line!) /* §81.3: in this file a scroll and a flash, recorded for Back */} title={t("Go to line {0}", r.line)}>
                 <span className="red" aria-hidden="true">▲</span> <span className="guide-text">{r.text}</span> <span className="faint num">:{r.line}</span>
               </button>
             ) : (
@@ -270,31 +265,70 @@ export function GuideListMark({ path }: { path: string }) {
 
 const NO_LINES: readonly string[] = [];
 
-/** §79.7: above the list (and the drawer's): the overview's first line; a click shows all of them. Nothing without one. */
+/**
+ * §79.7: above the list (and the drawer's): the overview's first line; a click shows all of them, where a file name that
+ * names one review file is a link to its first change (§81.3, Back recorded) — the lines sit beside the fold button, not in
+ * it. Nothing without a line.
+ */
 export function GuideOverview({ className }: { className?: string }) {
   const lines = useStore((s) => guideOf(s.state.gate)?.overview ?? NO_LINES);
   const [open, setOpen] = useState(false);
   if (lines.length === 0) return null;
+  if (open) return <GuideOverviewOpen lines={lines} className={className} onFold={() => setOpen(false)} />;
   return (
     <div className={`guide-overview ${className ?? ""}`} data-testid="Guide overview">
-      <button type="button" className={`guide-overview-main ${open ? "open" : ""}`} aria-expanded={open} onClick={() => setOpen(!open)} title={open ? t("Click to fold") : lines.join("\n")}>
+      <button type="button" className="guide-overview-main " aria-expanded={false} onClick={() => setOpen(true)} title={lines.join("\n")}>
         <span className="guide-overview-label">{t("Guide")}</span>
-        {open ? (
-          <span className="guide-overview-lines">
-            {lines.map((line, i) => (
-              <span key={i}>{line}</span>
-            ))}
-          </span>
-        ) : (
-          <span className="guide-overview-text">{lines[0]}</span>
-        )}
-        {!open && lines.length > 1 && <span className="faint num">+{lines.length - 1}</span>}
+        <span className="guide-overview-text">{lines[0]}</span>
+        {lines.length > 1 && <span className="faint num">+{lines.length - 1}</span>}
       </button>
     </div>
   );
 }
 
-/** §79.7: the Changes list header's "⋯" — 해설 쓰기 (`guide_start {}`, off with its reason), 해설 멈추기 while a run runs. */
+/** The overview opened: "Guide" folds it (so does a click on the text outside a link); each line with its file links. */
+export function GuideOverviewOpen({ lines, className, onFold }: { lines: readonly string[]; className?: string; onFold: () => void }) {
+  const files = useStore((s) => s.state.changedFiles);
+  const paths = useMemo(() => files.map((f) => f.path), [files]);
+  const foldUnlessLink = (e: ReactMouseEvent) => {
+    const target = e.target as Element | null;
+    if (!target?.closest?.(".guide-overview-link")) onFold();
+  };
+  return (
+    <div className={`guide-overview open ${className ?? ""}`} data-testid="Guide overview">
+      <button type="button" className="guide-overview-main open" aria-expanded={true} onClick={onFold} title={t("Click to fold")}>
+        <span className="guide-overview-label">{t("Guide")}</span>
+      </button>
+      <div className="guide-overview-lines" onClick={foldUnlessLink}>
+        {lines.map((line, i) => (
+          <span key={i}>
+            {overviewParts(line, paths).map((part, j) =>
+              part.path === undefined ? (
+                <Fragment key={j}>{part.text}</Fragment>
+              ) : (
+                <button
+                  key={j}
+                  type="button"
+                  className="guide-overview-link"
+                  onClick={() => openReviewLink(part.path!, "first")}
+                  title={`${part.path}\n${t("Opens at its first change")}`}
+                  data-testid={`Guide overview link ${part.path}`}
+                >
+                  {part.text}
+                </button>
+              ),
+            )}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * §79.7: the list's guide items — 해설 쓰기 (`guide_start {}`, off with its reason), 해설 멈추기 while a run runs: in the
+ * Changes list header's "⋯" (after its review actions) and in the terminal drawer's own "⋯" (TerminalReviewFiles.tsx).
+ */
 export function useGuideListItems(): MenuItem[] {
   const blocked = useStore((s) => writeGuideBlocker(s.state.gate, s.state.changedFiles.length));
   const running = useStore((s) => {
@@ -302,7 +336,6 @@ export function useGuideListItems(): MenuItem[] {
     return run?.status === "running" ? run.guideId : null;
   });
   const items: MenuItem[] = [
-    { kind: "sep" },
     {
       kind: "item",
       label: t("Write the guide"),

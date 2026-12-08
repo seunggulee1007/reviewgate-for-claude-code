@@ -133,6 +133,15 @@ describe("the guide in the diff (§79.7)", () => {
     expect(html).toMatch(/<div class="line add guide-risk-line" data-id="3"[^>]*><span class="sr-only">[^<]*<\/span><span class="guide-line-mark" title="No backoff between retries"/);
   });
 
+  it("the whitespace-ignoring view (§41.3) has them too, over the same new-side lines", async () => {
+    const { WhitespaceRows } = await import("./components/diff/WhitespaceDiff");
+    const html = renderEl(WhitespaceRows, { path: "app/sync.py", diff, truncated: false });
+    expect(rowsAndLines(html)).toEqual(["0", "1", "guide 11", "2", "3", "4", "guide 13", "5"]);
+    expect(html).toMatch(/<div class="line add guide-risk-line" data-id="3"[^>]*><span class="sr-only">[^<]*<\/span><span class="guide-line-mark" title="No backoff between retries"/);
+    useGuide.setState({ showInDiff: false });
+    expect(renderEl(WhitespaceRows, { path: "app/sync.py", diff, truncated: false })).not.toContain("Guide row");
+  });
+
   it("'show the guide in the diff' off: no rows, no marks", async () => {
     useGuide.setState({ showInDiff: false });
     const html = await render();
@@ -265,6 +274,12 @@ describe("the guide in the lists (§79.7)", () => {
     expect(html).toContain('title="Sync now retries.\nA helper is renamed."><span class="guide-overview-label">Guide</span><span class="guide-overview-text">Sync now retries.</span><span class="faint num">+1</span>');
   });
 
+  it("the Changes header's ⋯ names the guide's items in its tooltip too (§79.7)", async () => {
+    withTwo();
+    const { ChangedFiles } = await import("./components/ChangedFiles");
+    expect(renderEl(ChangedFiles)).toMatch(/title="More: Continue leaving the rest pending, Accept all, Reject all, Finish review, Write or stop the guide" aria-label="More review actions"[^>]*data-testid="Changes header more"/);
+  });
+
   it("no guide this round (an older engine, or none written): no marks, no room kept, no overview", async () => {
     setGuide(undefined);
     const { ChangedFiles } = await import("./components/ChangedFiles");
@@ -284,18 +299,30 @@ describe("the guide in the lists (§79.7)", () => {
     expect(html.indexOf('data-testid="Guide overview"')).toBeLessThan(html.indexOf('data-testid="Review drawer file list"'));
   });
 
+  it("§81.3: opened, the lines sit beside the fold button — a file name of one review file is a link to its first change", async () => {
+    withTwo();
+    const { GuideOverviewOpen } = await import("./components/guide/GuideViews");
+    const html = renderEl(GuideOverviewOpen, { lines: ["sync.py now retries; app/util.py renames a helper.", "Nothing else changed."], onFold: () => undefined });
+    expect(html).toContain('<button type="button" class="guide-overview-main open" aria-expanded="true" title="Click to fold"><span class="guide-overview-label">Guide</span></button><div class="guide-overview-lines">');
+    expect(html).toContain(
+      '<span><button type="button" class="guide-overview-link" title="app/sync.py\nOpens at its first change" data-testid="Guide overview link app/sync.py">sync.py</button> now retries; ' +
+        '<button type="button" class="guide-overview-link" title="app/util.py\nOpens at its first change" data-testid="Guide overview link app/util.py">app/util.py</button> renames a helper.</span>' +
+        "<span>Nothing else changed.</span>",
+    );
+  });
+
   it("the header's ⋯: 해설 쓰기 off with each reason, 해설 멈추기 while a run runs", async () => {
     withTwo({ missing: ["app/sync.py"] });
-    expect(await listItems()).toEqual(["sep", "Write the guide"]);
+    expect(await listItems()).toEqual(["Write the guide"]);
     withTwo({ missing: [] });
-    expect(await listItems()).toEqual(["sep", "Write the guide (off: Every file has a guide)"]);
+    expect(await listItems()).toEqual(["Write the guide (off: Every file has a guide)"]);
     withTwo({ missing: ["app/sync.py"], run: run() });
-    expect(await listItems()).toEqual(["sep", "Write the guide (off: The guide is being written)", "Stop the guide"]);
+    expect(await listItems()).toEqual(["Write the guide (off: The guide is being written)", "Stop the guide"]);
     setGuide(undefined);
-    expect(await listItems()).toEqual(["sep", "Write the guide (off: Update ReviewGate to write a guide)"]);
+    expect(await listItems()).toEqual(["Write the guide (off: Update ReviewGate to write a guide)"]);
     const s = useStore.getState().state;
     useStore.setState({ state: { ...s, changedFiles: [], gate: gate({ guide: guideState([]) }) } as ReviewState });
-    expect(await listItems()).toEqual(["sep", "Write the guide (off: There are no files to review)"]);
+    expect(await listItems()).toEqual(["Write the guide (off: There are no files to review)"]);
   });
 });
 

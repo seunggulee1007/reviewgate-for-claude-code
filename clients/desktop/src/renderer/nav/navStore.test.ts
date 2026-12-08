@@ -391,9 +391,55 @@ describe("§81.3 links keep your place (Windows)", () => {
     expect(m.useNav.getState().history.back).toEqual([{ kind: "review", path: "src/A.java", line: 1 }]);
 
     const before = m.useNav.getState().reveal;
-    openReviewLink("lib/Other.java", 3);
+    expect(openReviewLink("lib/Other.java", 3)).toBe(false);
     expect(m.useNav.getState().reveal).toBe(before);
     expect(m.useStore.getState().selectedPath).toBe("src/B.java");
+  });
+
+  /** The review diff of `path` on screen, scrolled so that new-side line `top` is the first row in view (the DOM's shapes, test-only). */
+  const scrolledTo = (path: string, top: number) => {
+    const rows = [top - 2, top - 1, top, top + 1].map((line, i) => ({ dataset: { line: String(line) }, getBoundingClientRect: () => ({ bottom: 80 + 18 * i }) }));
+    const list = { getBoundingClientRect: () => ({ top: 99 }), querySelectorAll: () => rows };
+    (globalThis as unknown as { CSS: unknown }).CSS = { escape: (s: string) => s };
+    (document as unknown as { querySelector: unknown }).querySelector = (sel: string) => (sel === `.unified-pane[data-nav-path="${path}"] .unified` ? list : null);
+  };
+  const unscroll = () => {
+    delete (globalThis as unknown as { CSS?: unknown }).CSS;
+    delete (document as unknown as { querySelector?: unknown }).querySelector;
+  };
+
+  it("a guide risk in the file being read: a scroll near its line, and Back returns to the line that was at the top", async () => {
+    const { openLineLink } = await import("./reviewLinks");
+    try {
+      scrolledTo("src/A.java", 300); // read down to line 300 by scrolling only (no click: nothing set `here`)
+      openLineLink("src/A.java", 142);
+      const r = m.useNav.getState().reveal!;
+      expect(r).toMatchObject({ path: "src/A.java", line: 142, mode: "near" });
+      expect(m.useNav.getState().history.back).toEqual([{ kind: "review", path: "src/A.java", line: 300 }]);
+      // a line this diff does not show (another range, a fold): the diff stays — never the project file view
+      m.useNav.getState().revealDone(r.seq, false);
+      expect(m.useNav.getState().file).toBeNull();
+      m.useNav.getState().back();
+      expect(m.useNav.getState().reveal).toMatchObject({ path: "src/A.java", line: 300, mode: "near" });
+      expect(m.useStore.getState().selectedPath).toBe("src/A.java");
+    } finally {
+      unscroll();
+    }
+  });
+
+  it("a guide risk in another review file opens its diff near the line; a path outside the review opens as Go to Definition does", async () => {
+    const { openLineLink } = await import("./reviewLinks");
+    openLineLink("src/B.java", 7);
+    expect(m.useNav.getState().reveal).toMatchObject({ path: "src/B.java", line: 7, mode: "near" });
+    expect(m.useStore.getState().selectedPath).toBe("src/B.java");
+    expect(m.useNav.getState().history.back).toEqual([{ kind: "review", path: "src/A.java", line: 1 }]);
+
+    openLineLink("lib/Other.java", 3);
+    expect(m.useNav.getState().file).toMatchObject({ path: "lib/Other.java", line: 3 });
+    expect(m.useNav.getState().history.back).toEqual([
+      { kind: "review", path: "src/A.java", line: 1 },
+      { kind: "review", path: "src/B.java", line: 7 },
+    ]);
   });
 
   it("Alt+click peeks: the hover card of that line with 8 after, nothing opened", async () => {

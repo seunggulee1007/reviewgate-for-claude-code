@@ -17,7 +17,9 @@ import { runAcceptAll } from "./acceptAllAction"; // MARK: r2-review-flow (M28)
 import { diffCollapsedNow, liveTerminalChatId, stopLiveTerminal } from "./terminal/terminalChat"; // §57.5 / §57.17
 import { useDiffPrefs } from "./diffPrefs"; // §34.11
 import { changeKey } from "./keymap"; // §81.4
+import { readKeyboardLayout } from "./keyboardLayout"; // §81.4
 import { goToChange } from "./changeNavCommand";
+import { diffSelectionCode } from "./diffSelection"; // §80
 import { selectionSpot, useInlineAsk, type AskSpot } from "./inlineAsk"; // MARK: guide — §80.1
 import { useIgnoreWhitespace } from "./reviewLeftovers"; // MARK: guide — §80.1
 
@@ -37,7 +39,8 @@ export function selectionAnchor(): { anchor: SideAnchor | null; context?: string
   const lines = [startLine, el(range.endContainer)?.closest<HTMLElement>(".unified .line") ?? startLine];
   const first = lines.find((l) => l.dataset["line"]) ?? null;
   const hunk = Number(startLine.dataset["hunk"]);
-  const context = text.length > 4000 ? text.slice(0, 4000) + "…" : text;
+  const code = diffSelectionCode(sel) ?? text; // the code only — no guide row, card or other side (diffSelection.ts)
+  const context = code.length > 4000 ? code.slice(0, 4000) + "…" : code;
   if (first && first.dataset["line"]) {
     return { anchor: { ...base, line: Number(first.dataset["line"]), side: first.dataset["side"] === "old" ? "old" : "new" }, context };
   }
@@ -124,6 +127,8 @@ export function useReviewShortcuts(): void {
       // §81.4: ⌥⌘] / ⌥⌘[ (Ctrl+Alt+] / Ctrl+Alt+[) — the next / previous change of the diff on screen; past a file's last /
       // first one, the next / previous file of the Changes list (the Mac's Review › Next Change / Previous Change).
       const change = changeKey(e);
+      // a layout switched since it was read (keyboardLayout.ts): the next press knows
+      if (e.isTrusted && e.altKey && (e.code === "BracketRight" || e.code === "BracketLeft")) readKeyboardLayout();
       if (change) {
         if (s.dialog || !s.state.project) return;
         e.preventDefault();
@@ -151,6 +156,12 @@ export function useReviewShortcuts(): void {
       s.selectPending(e.key === "]" ? 1 : -1);
     };
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    // §81.4: the keyboard layout, for Ctrl+Alt+] / [ (keymap.ts `changeKey`) — read now and on each focus of the window
+    readKeyboardLayout();
+    window.addEventListener("focus", readKeyboardLayout);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("focus", readKeyboardLayout);
+    };
   }, []);
 }

@@ -100,7 +100,7 @@ export const SHORTCUT_SECTIONS: ShortcutSection[] = [
       { action: "Next Change", mac: "⌥⌘]", win: "Ctrl+Alt+]", note: "After a file’s last change, the next file" }, // §81.4
       { action: "Previous Change", mac: "⌥⌘[", win: "Ctrl+Alt+[", note: "Before a file’s first change, the previous file" }, // §81.4
       { action: "Add a review note on the selected line", mac: "⌥⌘N", win: "Ctrl+Alt+N" },
-      { action: "Ask About Selection…", mac: "⌥⌘/", win: "Ctrl+Alt+/" },
+      { action: "Ask About Selection…", mac: "⌥⌘/", win: "Ctrl+Alt+/", note: "With lines selected in the review diff, the ask box opens under them instead of the side panel" }, // §80.1, as docs/SHORTCUTS.md
       { action: "Open in Editor", mac: "⌘⇧E", win: "—", note: "Mac app only" }, // r2-review-flow (polish)
       { action: "Copy Path", mac: "⌥⌘C", win: "—", note: "Mac app only" }, // r2-review-flow (polish)
       { action: "Request Changes", mac: "⌘⇧C", win: "Ctrl+Shift+C" },

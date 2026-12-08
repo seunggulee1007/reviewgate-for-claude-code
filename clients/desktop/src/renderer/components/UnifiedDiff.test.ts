@@ -177,7 +177,8 @@ describe("mechanical hunks (§81.2)", () => {
 
   it("folds an import hunk under its header with a label that says why; the other hunk is drawn", () => {
     const html = render({ diff });
-    expect(html).toContain('data-testid="Mechanical fold 0"');
+    // `.mechanical`: Next Change / Previous Change pass it by (changeNav.ts)
+    expect(html).toContain('<div class="diff-fold mechanical" data-testid="Mechanical fold 0">');
     expect(html).toContain("Imports only · Expand");
     expect(html).toContain('title="Only import lines changed in this part — click to show them"');
     expect(html).not.toContain("./stock");
@@ -320,6 +321,29 @@ describe("rows around the lines (§79.7, §80)", () => {
     // split: the row is full width, before the removed line's row
     const split = render({ diff, above, forceLayout: "split" });
     expect(split).toMatch(/class="probe">guide<\/div><div class="split-row">/);
+  });
+
+  it("split: a row above the second added line of a change sits before its pair — the second removed line stays beside it", () => {
+    const two: FileDiff = {
+      ...diff,
+      hunks: [
+        {
+          id: 0,
+          header: "@@ -10,2 +10,2 @@",
+          lines: [
+            { id: 0, kind: "hunkHeader", oldNo: null, newNo: null, text: "@@ -10,2 +10,2 @@" },
+            { id: 1, kind: "del", oldNo: 10, newNo: null, text: "old1" },
+            { id: 2, kind: "del", oldNo: 11, newNo: null, text: "old2" },
+            { id: 3, kind: "add", oldNo: null, newNo: 10, text: "new1" },
+            { id: 4, kind: "add", oldNo: null, newNo: 11, text: "new2" },
+          ],
+        },
+      ],
+    };
+    const split = render({ diff: two, above: () => new Map([[4, row("second block")]]), forceLayout: "split" });
+    // pairs: old1|new1, then the row, then old2|new2 (not old2|_ and _|new2)
+    expect(order(split)).toEqual(["0", "1", "3", "second block", "2", "4"]);
+    expect((split.match(/class="split-pad"/g) ?? []).length).toBe(0);
   });
 
   it("draws a row under a line — under the whole split row, on the anchor side only — and under a hunk header", () => {

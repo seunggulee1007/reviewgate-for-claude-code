@@ -9,8 +9,10 @@
  *   (Ctrl+Alt+Enter) adds it as a review note (polish-06) — the composer keeps its own ⌘↩.
  */
 import { isEnter, type ImeKeyLike } from "./ime";
+import { layoutChar } from "./keyboardLayout"; // §81.4
 
-export type ShortcutKey = { key: string; code?: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean };
+/** `isTrusted`: the keyboard's (a key the menu sends is not). */
+export type ShortcutKey = { key: string; code?: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; isTrusted?: boolean };
 
 const mod = (e: ShortcutKey) => e.metaKey || e.ctrlKey;
 
@@ -73,15 +75,17 @@ export function windowKey(e: ShortcutKey): WindowKey | null {
 
 /**
  * §81.4: Ctrl+Alt+] / Ctrl+Alt+[ (⌥⌘] / ⌥⌘[) — the next / previous change of the diff on screen (changeNavCommand.ts). The
- * physical key decides — and on Windows only while it types no other character: AltGr arrives as Ctrl+Alt, and AltGr on
- * that key types "~" on a German layout (its "]" / "[" are AltGr+9 / AltGr+8, other keys — they type as before).
+ * physical key decides — and on Windows only while Ctrl+Alt types nothing on it: AltGr arrives as Ctrl+Alt, and Ctrl+Alt
+ * types what AltGr types. A key from the keyboard is the shortcut when the character it reports is that key's own on the
+ * layout (`own`, keyboardLayout.ts — "]" on a US key: Ctrl+Alt added nothing); "]" / "[" typed with AltGr on a Spanish,
+ * Italian, Swiss or Belgian layout (keys whose own characters are "+" / "è" / "¨" / "$" …) and "~" on a German one type as
+ * before. With the layout unknown, and for the menu's Review › Next Change (a key it sends), the bracket itself counts.
  */
-export function changeKey(e: ShortcutKey): "next" | "previous" | null {
+export function changeKey(e: ShortcutKey, own: string | undefined = e.isTrusted ? layoutChar(e.code) : undefined): "next" | "previous" | null {
   if (!mod(e) || !e.altKey || e.shiftKey) return null;
   const dir = e.code === "BracketRight" ? "next" : e.code === "BracketLeft" ? "previous" : null;
-  if (!dir) return null;
-  const typesOther = e.key.length === 1 && e.key !== (dir === "next" ? "]" : "[");
-  return e.metaKey || !typesOther ? dir : null;
+  if (!dir || e.metaKey || e.key.length !== 1) return dir;
+  return e.key === (own ?? (dir === "next" ? "]" : "[")) ? dir : null;
 }
 
 /**

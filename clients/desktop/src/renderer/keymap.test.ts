@@ -1,5 +1,5 @@
 /** wave4 w4-input: the window's shortcuts (src/renderer/keymap.ts) and their hints on each platform. */
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { initI18n, t } from "./i18n";
 import { changeKey, chatTabKey, isAskAboutKey, sideThreadKey } from "./keymap";
 
@@ -96,5 +96,70 @@ describe("§81.4 next / previous change: ⌥⌘] / ⌥⌘[ (Ctrl+Alt+] / Ctrl+Al
     expect(changeKey(key("~", { code: "BracketRight", ctrlKey: true, altKey: true }))).toBeNull();
     expect(changeKey(key("]", { code: "BracketRight", ctrlKey: true }))).toBeNull(); // Ctrl+] is the next pending file
     expect(changeKey(key("}", { code: "BracketRight", ctrlKey: true, altKey: true, shiftKey: true }))).toBeNull();
+  });
+
+  // the keyboard's Ctrl+Alt (= AltGr on Windows) on the bracket keys, with the layout's own character of that key
+  const altGr = (k: string, code: string) => ({ ...key(k, { code, ctrlKey: true, altKey: true }), isTrusted: true });
+
+  it("where [ and ] are AltGr characters of those keys (Spanish, Italian, Swiss, Belgian), they type — not the shortcut", () => {
+    const layouts: [string, string, string][] = [
+      // [name, the own character of BracketLeft, of BracketRight]
+      ["es", "`", "+"],
+      ["it", "è", "+"],
+      ["ch", "ü", "¨"],
+      ["be", "^", "$"],
+    ];
+    for (const [name, left, right] of layouts) {
+      expect(changeKey(altGr("[", "BracketLeft"), left), name).toBeNull();
+      expect(changeKey(altGr("]", "BracketRight"), right), name).toBeNull();
+    }
+    // a German key: AltGr types ~ there
+    expect(changeKey(altGr("~", "BracketRight"), "+")).toBeNull();
+  });
+
+  it("where Ctrl+Alt adds nothing to the key (its own character comes back), it is the shortcut", () => {
+    expect(changeKey(altGr("]", "BracketRight"), "]")).toBe("next"); // US, UK, Korean
+    expect(changeKey(altGr("[", "BracketLeft"), "[")).toBe("previous");
+    expect(changeKey(altGr("ъ", "BracketRight"), "ъ")).toBe("next"); // Russian: no AltGr, the key's own letter
+    expect(changeKey(altGr("Unidentified", "BracketRight"), "+")).toBe("next");
+  });
+
+  it("reads the layout (keyboardLayout.ts) for the keyboard's keys only — the menu's Review › Next Change always goes", async () => {
+    const { readKeyboardLayout, resetKeyboardLayoutForTests } = await import("./keyboardLayout");
+    const es = new Map([
+      ["BracketLeft", "`"],
+      ["BracketRight", "+"],
+    ]);
+    vi.stubGlobal("navigator", { keyboard: { getLayoutMap: async () => es } });
+    try {
+      expect(changeKey(altGr("]", "BracketRight"))).toBe("next"); // not read yet: the bracket counts
+      readKeyboardLayout();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(changeKey(altGr("]", "BracketRight"))).toBeNull();
+      expect(changeKey(altGr("[", "BracketLeft"))).toBeNull();
+      // the menu sends Ctrl+Alt+] itself (menuActions.lifecycle.ts): not the keyboard's
+      expect(changeKey({ ...altGr("]", "BracketRight"), isTrusted: false })).toBe("next");
+      es.set("BracketRight", "]"); // switched to a US layout: known from the next read on
+      readKeyboardLayout();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(changeKey(altGr("]", "BracketRight"))).toBe("next");
+    } finally {
+      vi.unstubAllGlobals();
+      resetKeyboardLayoutForTests();
+    }
+  });
+
+  it("no Keyboard Map API: nothing read, the bracket counts", async () => {
+    const { layoutChar, readKeyboardLayout, resetKeyboardLayoutForTests } = await import("./keyboardLayout");
+    vi.stubGlobal("navigator", {});
+    try {
+      readKeyboardLayout();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(layoutChar("BracketRight")).toBeUndefined();
+      expect(changeKey(altGr("]", "BracketRight"))).toBe("next");
+    } finally {
+      vi.unstubAllGlobals();
+      resetKeyboardLayoutForTests();
+    }
   });
 });

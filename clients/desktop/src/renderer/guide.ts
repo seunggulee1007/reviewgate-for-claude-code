@@ -173,6 +173,42 @@ export function riskLines(blocks: readonly GuideBlock[]): Map<number, string> {
   return out;
 }
 
+// ---------------------------------------------------------------- §81.3 the overview's file names
+
+/** A piece of an overview line: plain text, or a file name that names one review file (`path`, a link). */
+export type OverviewPart = { text: string; path?: string };
+
+/**
+ * §81.3: the file names in an overview line that name exactly one review file — its path, a tail of it from a folder on
+ * ("order/OrderService.java"), or its file name when no other review file has that name; each a link to its first change.
+ * A name is a whole run of ASCII path characters (letters, digits, _ - . / @) with a "." or a "/" in it: the words around
+ * it — a Korean particle too ("OrderService.java에서") — and a sentence's closing "." are not part of it. Exact case;
+ * nothing else in the line is parsed (plain text, §79.7).
+ */
+export function overviewParts(line: string, paths: readonly string[]): OverviewPart[] {
+  const out: OverviewPart[] = [];
+  let from = 0;
+  for (const m of line.matchAll(/[A-Za-z0-9_@\-./]+/g)) {
+    const text = m[0].replace(/\.+$/, "");
+    const path = reviewFileNamed(text, paths);
+    if (path === null) continue;
+    if (m.index > from) out.push({ text: line.slice(from, m.index) });
+    out.push({ text, path });
+    from = m.index + text.length;
+  }
+  if (from < line.length) out.push({ text: line.slice(from) });
+  return out;
+}
+
+/** The one review file `name` names (overviewParts' rule); null when none or more than one. */
+function reviewFileNamed(name: string, paths: readonly string[]): string | null {
+  const key = name.replace(/^\.?\//, "");
+  if (!/[./]/.test(key)) return null;
+  const tail = key.includes("/");
+  const hits = paths.filter((p) => p === key || (tail ? p.endsWith(`/${key}`) : p.slice(p.lastIndexOf("/") + 1) === key));
+  return hits.length === 1 ? hits[0]! : null;
+}
+
 // ---------------------------------------------------------------- §80.2 inline answer cards
 
 /** The current chat's threads asked at the code of `path` (no history, PR or quote anchor), not hidden, oldest first. */

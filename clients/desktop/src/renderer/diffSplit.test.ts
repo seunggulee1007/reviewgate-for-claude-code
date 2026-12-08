@@ -31,6 +31,21 @@ describe("split rows (§34.11)", () => {
     expect(shape(splitRows(rows, lineOf))).toEqual(["x|X", "y|_", "H:@@ 2", "_|n1", "H:fold", "z|_"]);
   });
 
+  it("§79.7: a guide row above a line inside a change sits before that line's pair — the removed and added lines still pair", () => {
+    const guide = (s: string) => `guide ${s}`;
+    const between = (e: Entry) => typeof e === "string" && e.startsWith("guide ");
+    // the second block starts at the second added line: B stays beside b
+    const rows: Entry[] = [guide("1"), line("del", "a"), line("del", "b"), line("del", "c"), line("add", "A"), guide("2"), line("add", "B"), line("context", "d")];
+    expect(shape(splitRows(rows, lineOf, between))).toEqual(["H:guide 1", "a|A", "H:guide 2", "b|B", "c|_", "d|d"]);
+    // after the run's last added line (above the unchanged line that follows): after the run, as before
+    const after: Entry[] = [line("del", "x"), line("add", "X"), guide("3"), line("context", "y")];
+    expect(shape(splitRows(after, lineOf, between))).toEqual(["x|X", "H:guide 3", "y|y"]);
+    // without the predicate a guide row is any other row: it ends the run (the old pairing)
+    expect(shape(splitRows(rows, lineOf))).toEqual(["H:guide 1", "a|A", "b|_", "c|_", "H:guide 2", "_|B", "d|d"]);
+    // a fold is never between: it still ends the run
+    expect(shape(splitRows([line("del", "p"), "fold", line("add", "P")], lineOf, between))).toEqual(["p|_", "H:fold", "_|P"]);
+  });
+
   it("starts another change at a removal after additions", () => {
     const rows = [line("del", "a"), line("add", "A"), line("del", "b"), line("add", "B")];
     expect(shape(splitRows(rows, lineOf))).toEqual(["a|A", "b|B"]);

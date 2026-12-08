@@ -13464,12 +13464,16 @@ same table for Windows); only the engine reads the extensions.
 
 - **Block rows.** One compact row above a block, placed above the first shown added or context line whose new number is in
   [`start`, `end`] — moved up above the removed lines directly before that line in the same hunk; nothing shown in the
-  range (a fold, a narrower range, §66): no row. Full width in split, as hunk headers are. The row: the level mark (routine
+  range (a fold, a narrower range, §66): no row. Full width in split, as hunk headers are — but a row above an added line
+  inside a change does not end that change's pairing: it goes right before the pair of its line, and the removed and added
+  lines pair as without it (Windows `diffSplit.ts` `splitRows`, its `between` rows). The row: the level mark (routine
   a faint dot, check ●, risk ▲, in the clients' risk colours), `does` on one line (cut, the whole text as the tooltip; a
   known file's block shows its risks' first text instead), and chips "위험 N" / "문법 N". A click expands it in place:
   each risk (a click scrolls to its line and flashes it), each syntax note "term — text". A risk with a `line` also marks
   that line's gutter (▲; its text as the tooltip). The row's menu — a "⋯" at its end (on the Mac its context menu too)
   —: "여기에 묻기" (§80), the quick actions below.
+  - Windows: the whitespace-ignoring view (§41.3, the same B) shows the rows and ▲ too, placed by new line the same way;
+    read-only, so its rows' menu has no "여기에 묻기" and no answer cards show there (`WhitespaceDiff.tsx` `WhitespaceRows`).
 - **The file header.** One line: the level mark and the `summary` (the full text as the tooltip; a click expands it to
   two lines). It sits in the "Why it changed" slot (§34.8): with no why text it takes that section's place; with one it is
   that section's first line — one block, never two panels stacked. In the drawer this is the "what" line it never had.
@@ -13507,7 +13511,9 @@ same table for Windows); only the engine reads the extensions.
   업데이트하면 해설을 쓸 수 있어요"); "해설 멈추기" while a run runs (`guide_cancel`). A refusal that the reasons above
   could not see (`side_limit`: other side runs hold the places; a run started meanwhile) is said where the action was —
   the header's "다시" on its line, a menu item (this one, "해설 다시 쓰기", the diff header's "해설 쓰기") in a toast (Mac
-  `GuideMenuAction`).
+  `GuideMenuAction`). Windows: the drawer's "⋯" has the tooltip "해설이 없는 파일에 해설을 쓰거나, 쓰는 중인 해설을
+  멈춰요" (`TerminalReviewFiles.tsx`, `useGuideListItems`), and the sidebar's "⋯" tooltip names the two after the review's
+  own items ("…, 리뷰 끝내기, 해설 쓰기·멈추기").
 - **Settings › Review**, a "해설" group: "턴이 끝나면 자동으로 해설 쓰기" (`guideAuto`, default on), "잘 아는 언어"
   (multi-select of 79.6; `guideKnownLanguages`), "잘 아는 언어 파일에는: 위험만 보기 | 해설 안 함" (`guideKnownDetail`), "diff에
   해설 보이기" (client-only, default on: Mac UserDefaults `guideShowInDiff`, Windows localStorage `rg.guide.showInDiff`; off
@@ -13593,10 +13599,17 @@ SideAnchor.blob?: string     // changedFiles[].blob of the file when asked (a la
   its side, §34.11), a hunk header's menu (`hunkId`), a selection of lines or text (its first line; the code goes into the
   question as §77 sends it), and the existing Ask About Selection… command (Mac ⌥⌘/, Windows Ctrl+Alt+/) when the diff has
   the focus. The review diff only — classic and drawer, unified and split; not history, PR or live diffs.
+  - Windows: a selection's code is the code of the lines it reaches, cut where it starts and ends — never the guide rows,
+    cards, notes or hunk headers between them, nor in split the other side (the side it starts on; `diffSelection.ts`).
+    The side question's context, "선택 영역 복사" and Ctrl+C in a diff take the same code (a whole line copied keeps its
+    line break); a selection inside a guide row or a card copies as it is.
 - **The composer**, a row right under the anchor (full width in split): one-click chips "뭐 하는 코드야?", "왜 이렇게
   바꿨어?", "위험한 데 있어?", "문법 설명해 줘", and a text field (Enter sends, Shift+Enter a new line at the caret — a
-  syllable still being composed kept as typed —, Esc closes). A chip sends at once. The field takes the keyboard once, as the composer opens; drawn again later (the list scrolled, the
-  terminal's drawer opened again by itself) it leaves the keyboard where it is (Mac `InlineComposer.takesFocus`).
+  syllable still being composed kept as typed —, Esc closes). A chip sends at once. The field takes the keyboard once, as
+  the composer opens; drawn again later (the list scrolled, the terminal's drawer opened again by itself) it leaves the
+  keyboard where it is (Mac `InlineComposer.takesFocus`). Esc with the focus on a chip or a button of the composer (or of
+  a card's 이어서 묻기) closes that composer too — never the terminal chat's drawer around it, nor the running turn
+  (Windows `InlineAsk.tsx` `groupEscape`).
 - It sends `side_ask {anchor: {path, line?, side?, hunkId?, inline: true, blob}, question}` — a new thread (§21; a refusal,
   `side_limit` say, shows in the composer, which stays open). A snapshot that moves its file to another blob (a part
   reverted, a new turn collected) closes the composer: its line is other code now (Mac Core
@@ -13720,6 +13733,11 @@ the one changed. The engine now names the declaration a hunk changes.
     narrows, shrinks the range to "+18", then the label to its name, then to the name without its type (cut at its end).
     Under 560 pt of pane (`diffNarrow`, the drawer, a narrow window) the hunk's "Revert this part" is its icon (its title
     the tooltip and the VoiceOver label). VoiceOver reads "Changed part: <label>". Tests `HunkHeaderTextTests`.
+  - Windows: `UnifiedDiff.tsx` `HunkHeaderText` draws the range (both forms; under 560 px of diff the CSS shows "+18") and
+    the label in pieces (`hunkLabel.ts` `hunkLabelParts`): the container ("OrderService › ") gives way first, then the
+    words after the name (" · 새로 추가 외 N개"), the name last, cut at its end (`diffLines.css`). Under 560 px of diff the
+    hunk's buttons ("↳ 여기에 묻기", "이 부분 되돌리기", 문법) show their icons only — the words stay their tooltip and
+    accessible name — so the label keeps its room. Tests `hunkLabel.test.ts`.
 
 ### 81.2 Mechanical changes
 
@@ -13776,6 +13794,13 @@ the one changed. The engine now names the declaration a hunk changes.
     note's line open the fold they land in. A folded mechanical hunk is no stop for Next / Previous Change (⌥⌘] / ⌥⌘[, the
     drawer's ↓ / ↑) — a reader skips it; open, its lines are changes. Tests `DiffDisplayTests` (mechanical hunks),
     `DiffChangeNavigationTests.aFoldedMechanicalHunkIsNoStop`.
+  - Windows: the tag is the sidebar row's gray pill (`risk.ts` `mechanicalTag`) and, in the terminal chat's drawer, its
+    words dimmed right after the name (the name gives way first; `TerminalReviewFiles.tsx`).
+    `UnifiedDiff.tsx` draws the fold as a `.diff-fold.mechanical` row under the hunk's header (opened for the
+    file's view; a large diff's hunks and a generated file fold their own way). A folded mechanical hunk is no stop for
+    Next / Previous Change (Ctrl+Alt+] / [, `changeNav.ts` `changeRowOf`) — open, its lines are changes as any; a large
+    diff's fold and a generated file's stay stops (they hold changes). Tests `UnifiedDiff.test.ts` (mechanical hunks),
+    `changeNav.test.ts`.
 - Not in this pass: comment-only, rename-only and moved-code classes; a per-file fold of everything mechanical.
 
 ### 81.3 Links keep your place
@@ -13807,11 +13832,27 @@ the one changed. The engine now names the declaration a hunk changes.
     (two `README.md`: no link). With a name in it the overview's text is a SwiftUI `Text` whose names are links (no button
     around it), and its book icon shows every line; its context menu and VoiceOver's actions open the names too. Tests
     `ReviewLinksTests`.
+  - Windows: `nav/reviewLinks.ts` `openReviewLink(path, at)` first sets Back's place to the new-side line at the top of the
+    diff on screen (`readingLine`: scrolling alone counts, no click needed), then opens the review diff with a reveal of
+    mode `near` (the line, else the first shown line after it, else the last; never the project file view) or `first`
+    (the first change past the folded mechanical hunks) — `fileLinks.ts` `revealRow`; a line inside a fold opens that
+    fold. The chips, the turn-summary rows and the guide's risk links (`openLineLink`: a path outside the review opens
+    as Go to Definition does) go through it, and so do the overview's file names: opened, its lines sit beside the "Guide"
+    fold button (no link in a button) and `guide.ts` `overviewParts` links each name that names exactly one review file —
+    its path, a tail of the path from a folder on, or a file name no other review file has; a name is a whole run of ASCII
+    path characters (letters, digits, `_ - . / @`) with a "." or a "/", a closing "." and the words around it (a Korean
+    particle too) left out, exact case. Tests `navStore.test.ts`, `fileLinks.test.ts`, `guide.test.ts` (the overview's
+    names), `guideViews.test.ts`.
 
 ### 81.4 Windows parity (client-only)
 
 - Next / previous change (hunk): Ctrl+Alt+] / Ctrl+Alt+[ (the Mac's ⌥⌘] / ⌥⌘[), in the menu and the shortcut list (not
-  sent to the PTY of a terminal chat).
+  sent to the PTY of a terminal chat). Windows makes AltGr Ctrl+Alt (and Ctrl+Alt types what AltGr types), so a key from
+  the keyboard counts only while Ctrl+Alt adds no character to it: the character it reports is the key's own on the layout
+  (Chromium's Keyboard Map API, read at start, on each focus of the window and after such a key — `keyboardLayout.ts`;
+  unknown: the bracket itself). Where "[" / "]" are AltGr characters of those keys (Spanish, Italian, Swiss, Belgian
+  layouts …) they type — in the composer and in a terminal chat — and Review › Next Change / Previous Change in the menu
+  still go (`keymap.ts` `changeKey`).
 - Long file names in the list and the drawer's rows truncate in the middle, as the Mac's (the name's end stays).
 - The hunk's "문법" button always shows its icon; the label hides only below its width, the button never becomes an empty pill;
   its tooltip names the action.

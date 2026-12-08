@@ -68,6 +68,19 @@ export function fieldKeys(onSend: () => void, onClose: () => void) {
   };
 }
 
+/**
+ * Esc on a chip or a button of a composer (its field has its own keys) closes it as in the field — not the terminal drawer
+ * around it (TerminalSplit.tsx closes on an Esc outside text fields), not the running turn.
+ */
+export function groupEscape(onClose: () => void) {
+  return (e: ImeKeyLike & { preventDefault(): void; stopPropagation(): void }) => {
+    if (e.key !== "Escape" || isComposing(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    onClose();
+  };
+}
+
 /** §80.1: the composer right under its spot (the pane's full width in split). */
 export function InlineComposer({ spot }: { spot: AskSpot }) {
   const askInline = useStore((s) => s.askInline);
@@ -89,7 +102,7 @@ export function InlineComposer({ spot }: { spot: AskSpot }) {
   const onKey = fieldKeys(() => void send(text), close);
   const place = spotPlace(spot);
   return (
-    <div className="inline-ask" role="group" aria-label={t("Ask here: {0}", place)} data-testid="Inline ask" onContextMenu={keep}>
+    <div className="inline-ask" role="group" aria-label={t("Ask here: {0}", place)} data-testid="Inline ask" onContextMenu={keep} onKeyDown={groupEscape(close)}>
       <div className="inline-ask-row">
         {ASK_CHIPS.map((chip) => (
           <button key={chip} type="button" className="side-chip" disabled={sending} onClick={() => void send(spotQuestion(chip, spot))} title={sending ? t("Asking…") : t("Ask it now — the answer opens here")} data-testid={`Inline ask ${chip}`}>
@@ -233,7 +246,7 @@ function FollowUp({ threadId, onDone }: { threadId: string; onDone: () => void }
     else setError(refusal);
   };
   return (
-    <div className="inline-ask follow" data-testid="Inline card follow-up">
+    <div className="inline-ask follow" data-testid="Inline card follow-up" onKeyDown={groupEscape(onDone)}>
       <div className="inline-ask-row">
         <textarea
           ref={field}

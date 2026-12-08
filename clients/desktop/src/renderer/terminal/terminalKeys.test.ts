@@ -1,5 +1,5 @@
 /** §57.17 / plan §5.1: the keys a focused terminal keeps for Claude Code and the ones the app takes. */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { isTerminalPanelKey, isTerminalTarget, terminalKeyAction, xtermHandles, type TerminalKeyEvent } from "./terminalKeys";
 
 const ev = (key: string, over: Partial<TerminalKeyEvent> = {}): TerminalKeyEvent => ({
@@ -85,6 +85,31 @@ describe("Windows: keys the app takes", () => {
     expect(kind(ev("[", { code: "BracketLeft", ctrlKey: true, altKey: true }))).toBe("app");
     expect(kind(ev("~", { code: "BracketRight", ctrlKey: true, altKey: true }))).toBe("pty");
     expect(kind(ev("]", { code: "Digit9", ctrlKey: true, altKey: true }))).toBe("pty");
+  });
+
+  it("§81.4: where [ and ] are AltGr characters of the bracket keys (a Spanish layout), they reach Claude Code; on a US one Ctrl+Alt+] stays the app's", async () => {
+    const { readKeyboardLayout, resetKeyboardLayoutForTests } = await import("../keyboardLayout");
+    const layout = new Map([
+      ["BracketLeft", "`"],
+      ["BracketRight", "+"],
+    ]);
+    vi.stubGlobal("navigator", { keyboard: { getLayoutMap: async () => layout } });
+    const read = async () => {
+      readKeyboardLayout();
+      await new Promise((r) => setTimeout(r, 0));
+    };
+    try {
+      await read();
+      expect(kind(ev("]", { code: "BracketRight", ctrlKey: true, altKey: true, isTrusted: true }))).toBe("pty");
+      expect(kind(ev("[", { code: "BracketLeft", ctrlKey: true, altKey: true, isTrusted: true }))).toBe("pty");
+      layout.set("BracketLeft", "[").set("BracketRight", "]");
+      await read();
+      expect(kind(ev("]", { code: "BracketRight", ctrlKey: true, altKey: true, isTrusted: true }))).toBe("app");
+      expect(kind(ev("[", { code: "BracketLeft", ctrlKey: true, altKey: true, isTrusted: true }))).toBe("app");
+    } finally {
+      vi.unstubAllGlobals();
+      resetKeyboardLayoutForTests();
+    }
   });
 
   it("Ctrl+` (the physical Backquote, whatever the layout prints) is the terminal panel", () => {

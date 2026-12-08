@@ -97,7 +97,10 @@ describe("the rows of a DOM diff", () => {
     expect(changeRowOf(fake("line hunk"))).toEqual({ key: "line ", isChange: false });
     expect(changeRowOf(fake("split-row", {}, [line(7, "del"), line(8, "add")]))).toEqual({ key: "split 7", isChange: true });
     expect(changeRowOf(fake("split-row", {}, [line(9), line(9)]))).toEqual({ key: "split 9", isChange: false });
-    expect(changeRowOf(fake("diff-fold", { "data-testid": "Mechanical fold 2" }))).toEqual({ key: "fold Mechanical fold 2", isChange: true });
+    expect(changeRowOf(fake("diff-fold", { "data-testid": "Large fold 2" }))).toEqual({ key: "fold Large fold 2", isChange: true });
+    expect(changeRowOf(fake("diff-fold", { "data-testid": "Generated fold" }))).toEqual({ key: "fold Generated fold", isChange: true });
+    // §81.2: a folded mechanical hunk (only imports / only whitespace) is skipped by a reader — no change to stop at
+    expect(changeRowOf(fake("diff-fold mechanical", { "data-testid": "Mechanical fold 2" }))).toEqual({ key: "fold Mechanical fold 2", isChange: false });
     expect(changeRowOf(fake("diff-expander", { "data-testid": "Expand context 1" }))).toEqual({ key: "gap Expand context 1", isChange: false });
     expect(changeRowOf(fake("note-bubble"))).toBeNull();
   });
@@ -123,6 +126,27 @@ describe("the rows of a DOM diff", () => {
     expect(nav.step("previous")).toBe(false);
     expect(nav.enter("previous")).toBe(true);
     expect(els[6]!.scrolled).toBe(2);
+  });
+
+  it("§81.2: a folded mechanical hunk is no stop — Next Change goes from the file's start to the first real change; opened, its lines are", () => {
+    (globalThis as unknown as { window: unknown }).window = { setTimeout: () => 0 };
+    const imports = fake("diff-fold mechanical", { "data-testid": "Mechanical fold 0" });
+    const els = [fake("line hunk", { "data-id": "0" }), imports, fake("line hunk", { "data-id": "4" }), line(5, "del"), line(6, "add"), line(7), fake("diff-fold", { "data-testid": "Large fold 1" })];
+    const nav = domChangeNavigator(() => "src/A.kt", () => null, () => ({ children: els }) as unknown as Element);
+    expect(nav.enter("next")).toBe(true);
+    expect(imports.scrolled).toBe(0);
+    expect(els[3]!.scrolled).toBe(1);
+    // a large diff's fold holds changes: a stop
+    expect(nav.step("next")).toBe(true);
+    expect(els[6]!.scrolled).toBe(1);
+    expect(nav.step("previous")).toBe(true);
+    expect(nav.step("previous")).toBe(false);
+    expect(imports.scrolled).toBe(0);
+    // opened, the hunk's lines are drawn instead of the fold: changes as any
+    const opened = [fake("line hunk", { "data-id": "0" }), line(1, "add"), fake("line hunk", { "data-id": "4" }), line(5, "del")];
+    const nav2 = domChangeNavigator(() => "src/A.kt", () => null, () => ({ children: opened }) as unknown as Element);
+    expect(nav2.enter("next")).toBe(true);
+    expect(opened[1]!.scrolled).toBe(1);
   });
 });
 
