@@ -491,7 +491,7 @@ export function UnifiedDiff(props: {
       }
       if (fold.hidden > 0 && fold.mechanical) {
         // §81.2: only import lines / only whitespace changed — one row under the header; a click opens it for this view
-        rows.push(<FoldRow key={`fold-${h.id}`} label={mechanicalFoldLabel(fold.mechanical)} title={mechanicalFoldHelp(fold.mechanical)} onClick={() => setFolds((f) => expandFold(f, fold))} testId={`Mechanical fold ${h.id}`} />);
+        rows.push(<FoldRow key={`fold-${h.id}`} label={mechanicalFoldLabel(fold.mechanical)} title={mechanicalFoldHelp(fold.mechanical)} onClick={() => setFolds((f) => expandFold(f, fold))} testId={`Mechanical fold ${h.id}`} mechanical />);
       } else if (fold.hidden > 0) {
         rows.push(<FoldRow key={`fold-${h.id}`} label={t("Large diff · {0} lines · Expand", fold.hidden)} onClick={() => setFolds((f) => expandFold(f, fold))} testId={`Large fold ${h.id}`} />);
       }
@@ -668,9 +668,10 @@ function LineText({ line }: { line: DiffLine }) {
   );
 }
 
-function FoldRow(props: { label: string; title?: string; onClick: () => void; testId: string }) {
+/** A fold's row; `mechanical`: a §81.2 hunk folded because a reader skips it — no stop for Ctrl+Alt+] / [ (changeNav.ts). */
+function FoldRow(props: { label: string; title?: string; onClick: () => void; testId: string; mechanical?: boolean }) {
   return (
-    <div className="diff-fold" data-testid={props.testId}>
+    <div className={props.mechanical ? "diff-fold mechanical" : "diff-fold"} data-testid={props.testId}>
       <button type="button" className="plain small" onClick={props.onClick} title={props.title}>
         <span aria-hidden="true">⋯</span> {props.label}
       </button>

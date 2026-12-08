@@ -6,8 +6,9 @@
  *
  * The blocks are the Mac's (Core `DiffChangeNavigation`): a run of added / removed rows with no other row between them (an
  * unchanged line, a hunk header, an expander) — a hunk's removed lines and the added lines after them are one block — and a
- * closed fold holds changes, so it is one. The cursor is the block last gone to in that file (none: before the first row —
- * the next block is the first, there is no previous one).
+ * closed fold of a large diff or a generated file holds changes, so it is one; a folded mechanical hunk (§81.2: only
+ * imports / only whitespace) is none — a reader skips it (once opened, its lines are changes as any). The cursor is the
+ * block last gone to in that file (none: before the first row — the next block is the first, there is no previous one).
  *
  * Each diff view on screen registers a navigator while it shows a file (components/UnifiedDiff.tsx over its rows,
  * components/diff/MonacoDiffView.tsx over its line changes). Store-free: the DOM diff renders without the store in tests.
@@ -60,7 +61,8 @@ export type RowElement = {
 
 /**
  * A child of the rows as a change row: a code line or a split row (a change when it shows an added / removed line), a fold
- * (one: it holds changes), an expander (none). What sits under a row — notes, cards, the peek band — is no row (null).
+ * (one: it holds changes — but not a folded mechanical hunk, `.mechanical`), an expander (none). What sits under a row —
+ * notes, cards, the peek band — is no row (null).
  */
 export function changeRowOf(el: RowElement): ChangeRow | null {
   const has = (c: string) => el.classList.contains(c);
@@ -69,7 +71,7 @@ export function changeRowOf(el: RowElement): ChangeRow | null {
     const first = el.querySelector(".line[data-id]");
     return { key: `split ${first?.getAttribute("data-id") ?? ""}`, isChange: el.querySelector(".line.add, .line.del") !== null };
   }
-  if (has("diff-fold")) return { key: `fold ${el.getAttribute("data-testid") ?? ""}`, isChange: true };
+  if (has("diff-fold")) return { key: `fold ${el.getAttribute("data-testid") ?? ""}`, isChange: !has("mechanical") };
   if (has("diff-expander")) return { key: `gap ${el.getAttribute("data-testid") ?? ""}`, isChange: false };
   return null;
 }

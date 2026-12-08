@@ -177,7 +177,8 @@ describe("mechanical hunks (§81.2)", () => {
 
   it("folds an import hunk under its header with a label that says why; the other hunk is drawn", () => {
     const html = render({ diff });
-    expect(html).toContain('data-testid="Mechanical fold 0"');
+    // `.mechanical`: Next Change / Previous Change pass it by (changeNav.ts)
+    expect(html).toContain('<div class="diff-fold mechanical" data-testid="Mechanical fold 0">');
     expect(html).toContain("Imports only · Expand");
     expect(html).toContain('title="Only import lines changed in this part — click to show them"');
     expect(html).not.toContain("./stock");
