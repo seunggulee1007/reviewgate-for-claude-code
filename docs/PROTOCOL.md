@@ -13751,7 +13751,12 @@ the one changed. The engine now names the declaration a hunk changes.
     mode `near` (the line, else the first shown line after it, else the last; never the project file view) or `first`
     (the first change past the folded mechanical hunks) — `fileLinks.ts` `revealRow`; a line inside a fold opens that
     fold. The chips, the turn-summary rows and the guide's risk links (`openLineLink`: a path outside the review opens
-    as Go to Definition does) go through it. Tests `navStore.test.ts`, `fileLinks.test.ts`.
+    as Go to Definition does) go through it, and so do the overview's file names: opened, its lines sit beside the "Guide"
+    fold button (no link in a button) and `guide.ts` `overviewParts` links each name that names exactly one review file —
+    its path, a tail of the path from a folder on, or a file name no other review file has; a name is a whole run of ASCII
+    path characters (letters, digits, `_ - . / @`) with a "." or a "/", a closing "." and the words around it (a Korean
+    particle too) left out, exact case. Tests `navStore.test.ts`, `fileLinks.test.ts`, `guide.test.ts` (the overview's
+    names), `guideViews.test.ts`.
 
 ### 81.4 Windows parity (client-only)
 
