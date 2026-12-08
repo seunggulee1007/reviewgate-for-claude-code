@@ -13934,6 +13934,41 @@ The §75.4 sheet, with these changes (Mac `App/UI/Start/TaskRunSheet.swift` over
    after the branch).
 8. **Words fixed**: Settings › 업무's location no longer says the changes come along; it says the start asks.
 
+**Windows** (`clients/desktop`):
+- *Remembered choices* — `AppSettings` `projectTaskStartMode` / `projectTaskStartChanges`, keyed by `projectRootHash` like
+  `projectTaskStartSettings`; `settingsGuard` stores known values only.
+- *The run* — `taskRuleFlow.ts` `createTaskStart(…, choose)` reads the sheet's choices at each try, and `retry(patch)` goes
+  on from the failed step with a fix's change (the read stays done). Right before it makes anything it asks
+  `task_start_check` itself with the final names, so a Start pressed before the sheet's check answered never meets a dead
+  end: uncommitted changes with no answer yet pause the run (`asking` — the same choice under the steps, with the run's own
+  count); a branch or folder found there then is the create step's failure with the notice's fix. As the Mac, the branch
+  checked out here already is "지금 브랜치 그대로" / "다른 이름 쓰기" — for a workbench too (git checks a branch out in one
+  folder only; "열기" would open this very folder). A `changes_conflict` after `leave` (a file the ignore patterns keep is
+  in the way) offers only "새 폴더로 시작". The decisions are pure in `taskStartPlan.ts` (`startFailure` → the failed step and
+  its fix; §82's refusals in the user's words, for `errorCodes.ts` too). Cancel, as the Mac: before a create it ends the run
+  at once; while `create_branch` / `switch_branch` / `workbench_create` (or the open after it) is on its way it waits — the
+  Cancel button off, its tooltip "지금 단계가 끝나면 멈춰요 — 이미 만든 브랜치(워크벤치)는 남아요" — and then a workbench made
+  says "워크벤치는 만들어졌어요" with 열기 (the first prompt waits there unsent), a branch made "브랜치는 만들어졌어요 — 업무
+  프롬프트는 보내지 않았어요" (`startTaskOnBranch {stopped}` skips the fresh chat and the prompt); a refusal just closes.
+- *The sheet* — `components/start/TaskStartDialog.tsx` over `taskStartPlan.ts`: the preselection, git's ref rules, the base
+  list, the values (`sheetBase` / `sheetNames` / `sheetFolder` / `sheetChoices` — the user's own over the suggestion, the
+  folder following the branch until edited) and `startChecks` → the notices and Start's blocker. `task_start_check` goes to
+  this window's own engine (no project needed); its `path` is this window's folder when the window shows the base (in a
+  workbench window, the workbench — the branch is made there), else the chosen base project, and `location` is the base
+  repository's workbench location, which `workbench_create` then gets too. Until the answer comes, a window that shows the
+  base says what its own state knows (the branches, `uncommitted`, the workbenches); an answer about another base project
+  is dropped. The guard is this window's: `switchBlocker` minus `dirtyWorktree` for a start that touches the tree (a base,
+  an existing branch, or the changes set aside), else `createBlocker` (a branch from HEAD keeping them in place, §61); a
+  window that does not show the base knows no guard, and the engine's `switch_blocked` marks the create step instead (리뷰로
+  가기 / 다시 시도 / 새 폴더로 시작). A folder typed in the sheet must be a full path — a relative one would be resolved where
+  the engine runs, and the location's preview (`…/<repo>-…/…`) is not one: "새 폴더의 전체 경로를 입력하세요" under the
+  field, Start off. "다시 시도" — and Start after "이 업무의 워크벤치가 이미 있어요", with another way, name or folder — goes on
+  with the same run only for the same task on the same base project. The base-branch label's English key is "Base Branch"
+  ("Base branch" is 베이스 브랜치 elsewhere in this client).
+- *되돌리기* — `LeftChangesNotice` in the window notices bar (`windowNoticesOf`'s last; with other notices it folds into the
+  chip): the newest entry first; a refusal stays under the notice, the entry kept.
+- *The rule editor* — `TaskRulesSection.tsx`, its warning and fix from `taskStartPlan.ts` `folderTemplateWarning`.
+
 ### 82.5 Korean strings (both platforms, exact)
 
 시작 방법 · 새 브랜치 · 이 창 · 새 폴더 · 워크벤치 · 지금 브랜치 그대로 · %@에서 새 브랜치를 만들고 이 창이 그 브랜치로 바뀌어요 ·

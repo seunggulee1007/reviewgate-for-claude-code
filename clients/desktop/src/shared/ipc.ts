@@ -11,7 +11,7 @@ import type { WorkbenchSetupReport } from "./flowSettings.js";
 import type { CloseGuardExtras } from "./closeGuard.js"; // MARK: polish p-lifecycle (P1-chrome-01)
 import type { MenuEnabled } from "./menuState.js"; // MARK: polish p-lifecycle (P1-chrome-09)
 import type { ProjectRuns, RunConfig } from "./runConfigs.js"; // MARK: c-panel (§57.18)
-import type { TaskRule, TaskStartSettings } from "./taskStartSettings.js"; // MARK: task-start (§63, §75)
+import type { TaskRule, TaskStartChanges, TaskStartSettings, TaskStartWay } from "./taskStartSettings.js"; // MARK: task-start (§63, §75, §82)
 
 /** M18: UI theme. "system" follows the OS (`nativeTheme` in main, `prefers-color-scheme` in the renderer). */
 export type Appearance = "system" | "light" | "dark";
@@ -90,6 +90,10 @@ export type AppSettings = {
   projectTaskStartSettings?: Record<string, TaskStartSettings>;
   /** §75.1 Settings › Tasks › Rules: link pattern → read → branch / folder → where (ordered; the first match wins). */
   taskRules?: TaskRule[];
+  /** §82: how the task sheet last started a task on a repository (its `projectRootHash`) — the next one's preselection. */
+  projectTaskStartMode?: Record<string, TaskStartWay>;
+  /** §82: a repository's last answer about uncommitted changes at a task start (absent = leave them on the current branch). */
+  projectTaskStartChanges?: Record<string, TaskStartChanges>;
   /** §75.5 Settings › Git & Workbenches: finished workbenches without any warning are removed with their branch (absent = on). */
   autoCleanDoneWorkbenches?: boolean;
   claudePath: string;

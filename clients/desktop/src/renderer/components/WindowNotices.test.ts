@@ -11,7 +11,7 @@ import type { WindowNotice } from "./WindowNotices";
 
 type ChipProps = { count: number; children: ReactNode; initiallyOpen?: boolean };
 let Chip: FunctionComponent<ChipProps>;
-let noticesOf: (p: { cliVersion: boolean; notifications: boolean; setupReport: boolean }) => WindowNotice[];
+let noticesOf: (p: { cliVersion: boolean; notifications: boolean; setupReport: boolean; leftChanges?: boolean }) => WindowNotice[];
 let folds: (notices: readonly WindowNotice[]) => boolean;
 
 beforeAll(async () => {
@@ -35,6 +35,8 @@ describe("window notices (M27, §49.2)", () => {
     expect(noticesOf({ cliVersion: true, notifications: true, setupReport: true })).toEqual(["cliVersion", "notifications", "setupReport"]);
     expect(noticesOf({ cliVersion: false, notifications: true, setupReport: true })).toEqual(["notifications", "setupReport"]);
     expect(noticesOf({ cliVersion: false, notifications: false, setupReport: false })).toEqual([]);
+    // §82.4 item 6: changes a task start left on this branch — 되돌리기, last
+    expect(noticesOf({ cliVersion: true, notifications: false, setupReport: false, leftChanges: true })).toEqual(["cliVersion", "leftChanges"]);
   });
 
   it("one notice stays its banner; two or more fold into the chip", () => {
@@ -48,7 +50,7 @@ describe("window notices (M27, §49.2)", () => {
     const html = chip({ count: 2, children: createElement("div", { className: "banner orange" }, "새 CLI 2.1.308") });
     expect(html).toContain("알림 2개");
     const button = /<button[^>]*data-testid="Window notices chip"[^>]*>/.exec(html)?.[0];
-    expect(button).toContain('title="이 창의 알림 — CLI 버전, 알림 설정, 워크벤치 준비 — 클릭해서 보기"'); // what the popover holds
+    expect(button).toContain('title="이 창의 알림 — CLI 버전, 알림 설정, 워크벤치 준비, 이 브랜치에 두고 간 변경 — 클릭해서 보기"'); // what the popover holds
     expect(button).toContain('aria-expanded="false"');
     expect(html).not.toContain('data-testid="Window notices popover"');
     expect(html).not.toContain("새 CLI 2.1.308");
@@ -60,5 +62,23 @@ describe("window notices (M27, §49.2)", () => {
     expect(html).toContain('role="dialog"');
     expect(html).toContain('aria-label="알림 3개"');
     expect(html).toContain("새 CLI 2.1.308");
+  });
+});
+
+// MARK: task-changes — §82.4 item 6: the notice for changes a task start left on the checked-out branch.
+describe("changes left on this branch (§82)", () => {
+  it("says so with 되돌리기 (the tooltip: when and the files), and nothing without an entry", async () => {
+    const { useStore } = await import("../store");
+    const { LeftChangesNotice, leftChangesOf } = await import("./LeftChangesNotice");
+    const init = useStore.getInitialState();
+    const entry = { stash: "0123456789abcdef0123456789abcdef01234567", branch: "main", at: null, paths: ["src/a.ts", "notes.md"] };
+    expect(leftChangesOf(undefined)).toBeNull();
+    expect(leftChangesOf([entry])).toBe(entry);
+    expect(renderToStaticMarkup(createElement(LeftChangesNotice))).toBe("");
+    Object.assign(init, { state: { ...init.state, branches: { ...init.state.branches, leftChanges: [entry] } } });
+    const html = renderToStaticMarkup(createElement(LeftChangesNotice));
+    expect(html).toContain("이 브랜치에 두고 간 변경이 있어요");
+    expect(html).toMatch(/<button[^>]*title="두고 간 변경을 이 브랜치에 되돌려요\nsrc\/a.ts\nnotes.md"[^>]*data-testid="Left changes restore">되돌리기</);
+    expect(html).toContain('role="status"');
   });
 });

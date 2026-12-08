@@ -16,6 +16,7 @@ import { lastComponent, useStore } from "../../store";
 import { pendingRuleDraft } from "../../taskRuleFlow";
 import { matchPattern, patternError, patternLines, patternVariables, renderBranch, renderFolder, repoVariables, taskInputOf, templateVariables, BUILT_IN_VARIABLES } from "../../taskRules";
 import { defaultTaskTemplate } from "../../taskStart";
+import { folderTemplateWarning } from "../../taskStartPlan";
 
 const newRuleId = () => `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
@@ -93,6 +94,7 @@ function RuleForm({ rule, servers, onChange }: { rule: TaskRule; servers: string
   const needHints = [...templateVariables(rule.branch), ...templateVariables(rule.folder ?? "")].filter((n, i, all) => all.indexOf(n) === i && !captured.has(n) && !(BUILT_IN_VARIABLES as readonly string[]).includes(n));
   const projects = rule.project && !recents.includes(rule.project) ? [rule.project, ...recents] : recents;
   const builtInPrompt = rule.prompt === undefined;
+  const sameFolder = folderTemplateWarning(rule); // §82.4 item 7
 
   return (
     <div className="col rules-form" style={{ gap: 8 }} data-testid="Task rule form">
@@ -154,8 +156,19 @@ function RuleForm({ rule, servers, onChange }: { rule: TaskRule; servers: string
       <Row label={t("Branch name")} help={t("{name} from the pattern or the read; {id} {title} {repo} too. Values are cleaned for git (spaces → -, no ..)")}>
         <Field value={rule.branch} label={t("Branch name")} placeholder="feature/{project}/{number}" onCommit={(v) => v.trim() && onChange({ branch: v.trim() })} testId="Task rule branch" />
       </Row>
-      <Row label={t("Folder")} help={t("Where the workbench goes; {repoParent} {repo} {branch} and the values. Empty: the Worktree folder setting")}>
-        <Field value={rule.folder ?? ""} label={t("Folder")} placeholder="{repoParent}/{repo}-wt/{branch}" disabled={rule.where === "branch"} title={rule.where === "branch" ? t("A branch in this window has no folder of its own") : undefined} onCommit={(v) => onChange({ folder: v.trim() })} testId="Task rule folder" />
+      {/* MARK: task-changes — §82.4 item 7: the NEW folder each task gets; one without a per-task part is the same for every task */}
+      <Row label={t("New folder (per task)")} help={t("The new folder made for each task (a git worktree); {repoParent} {repo} {branch} {id} and the values. Empty: the workbench location setting, named after the branch")}>
+        <div className="col grow" style={{ gap: 3, minWidth: 0 }}>
+          <Field value={rule.folder ?? ""} label={t("New folder (per task)")} placeholder="{repoParent}/{project}-{id}" disabled={rule.where === "branch"} title={rule.where === "branch" ? t("A branch in this window has no folder of its own") : undefined} onCommit={(v) => onChange({ folder: v.trim() })} testId="Task rule folder" />
+          {sameFolder && (
+            <div className="row" style={{ gap: 6 }} role="status" data-testid="Task rule folder warning">
+              <span className="caption orange grow">{t("Every task gets the same folder")}</span>
+              <button type="button" className="small" title={t("Adds {0} so each task gets its own folder: {1}", sameFolder.suffix, sameFolder.fix)} onClick={() => onChange({ folder: sameFolder.fix })} data-testid="Task rule folder fix">
+                {t("Append {0}", sameFolder.suffix)}
+              </button>
+            </div>
+          )}
+        </div>
       </Row>
       <Row label={t("Starts in")} help={t("A new workbench (its own folder, branch and window), or a new branch in this window")}>
         <select value={rule.where} aria-label={t("Starts in")} onChange={(e) => onChange({ where: e.target.value as TaskRuleWhere })} data-testid="Task rule where">

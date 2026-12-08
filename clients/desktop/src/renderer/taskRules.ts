@@ -7,7 +7,8 @@
 import type { WorkbenchStep } from "@reviewgate/engine";
 import { t } from "./i18n";
 import { defaultTaskTemplate, fetchesFromGitHub, parseTaskReference, renderTaskPrompt, taskBranchName, taskHint, type TaskReference } from "./taskStart";
-import type { TaskRule, TaskRuleRead, TaskRuleWhere, TaskStartSettings } from "../shared/taskStartSettings";
+import type { TaskRule, TaskRuleRead, TaskRuleWhere, TaskStartSettings, TaskStartWay } from "../shared/taskStartSettings";
+import type { StartFix } from "./taskStartPlan";
 
 // ---------------------------------------------------------------- the input
 
@@ -302,26 +303,59 @@ export function taskStartRef(base: string | undefined, remoteDefault: string | n
 export type StartStepId = "read" | "fetch" | "create" | "setup" | "open";
 export type StartStepStatus = "waiting" | "running" | "done" | "warning" | "failed" | "skipped";
 export type StartStep = { id: StartStepId; status: StartStepStatus };
-/** editing: nothing started · running · paused (a value is missing) · readFailed · failed · exists (the task's workbench is there) · done · cancelled. */
-export type StartPhase = "editing" | "running" | "paused" | "readFailed" | "failed" | "exists" | "done" | "cancelled";
-/** `values`: what the read and the user gave so far (the sheet's branch / folder line shows them filled in). */
-export type StartRun = { phase: StartPhase; steps: StartStep[]; error: string | null; missing: string[]; existingPath: string | null; created: boolean; existingBranch: boolean; values: Record<string, string> };
+/**
+ * editing: nothing started · running · paused (a value is missing) · readFailed · asking (§82: uncommitted changes the
+ * sheet could not know of before the base opened — the choice, then 계속) · failed (the step that failed and `fix`) ·
+ * exists (the task's workbench is there) · done · cancelled.
+ */
+export type StartPhase = "editing" | "running" | "paused" | "readFailed" | "asking" | "failed" | "exists" | "done" | "cancelled";
+/**
+ * `values`: what the read and the user gave so far (the sheet's branch / folder line shows them filled in). §82: `fix` — what
+ * the failed step offers in place; `note` — what the run decided on its own (a free folder next to a taken one); `from` — the
+ * base the branch or workbench came from (the steps' words, the fixes). `created`: the branch or workbench was made (a run
+ * cancelled while it was being made keeps it — `createdPath` is that workbench, for the sheet's 열기).
+ */
+export type StartRun = {
+  phase: StartPhase;
+  steps: StartStep[];
+  error: string | null;
+  missing: string[];
+  existingPath: string | null;
+  created: boolean;
+  createdPath?: string;
+  existingBranch: boolean;
+  values: Record<string, string>;
+  fix: StartFix | null;
+  note: string | null;
+  from: string | null;
+};
 
-export const IDLE_RUN: StartRun = { phase: "editing", steps: [], error: null, missing: [], existingPath: null, created: false, existingBranch: false, values: {} };
+export const IDLE_RUN: StartRun = { phase: "editing", steps: [], error: null, missing: [], existingPath: null, created: false, existingBranch: false, values: {}, fix: null, note: null, from: null };
 
-/** The steps a start runs, in order; reading and fetching are skipped when nothing needs them, the setup until one runs. */
-export function beginRun(o: { read: boolean; fetch: boolean }): StartRun {
+/**
+ * The steps a start runs, in order; reading and fetching are skipped when nothing needs them, the setup until one runs.
+ * §82 `current` (the current branch as it is): no fetch and nothing made — the prompt only.
+ */
+export function beginRun(o: { read: boolean; fetch: boolean; way?: TaskStartWay }): StartRun {
+  const makes = o.way !== "current";
   return {
     ...IDLE_RUN,
     phase: "running",
     steps: [
       { id: "read", status: o.read ? "waiting" : "skipped" },
-      { id: "fetch", status: o.fetch ? "waiting" : "skipped" },
-      { id: "create", status: "waiting" },
+      { id: "fetch", status: o.fetch && makes ? "waiting" : "skipped" },
+      { id: "create", status: makes ? "waiting" : "skipped" },
       { id: "setup", status: "skipped" },
       { id: "open", status: "waiting" },
     ],
   };
+}
+
+/** §82: the steps again for another way (새 폴더로 시작 after a refused branch): what is done stays done. */
+export function rerunSteps(run: StartRun, o: { fetch: boolean; way: TaskStartWay }): StartRun {
+  const fresh = beginRun({ read: false, fetch: o.fetch, way: o.way });
+  const read = run.steps.find((s) => s.id === "read")?.status ?? "skipped";
+  return { ...run, phase: "running", error: null, fix: null, steps: fresh.steps.map((s) => (s.id === "read" ? { ...s, status: read === "failed" ? "done" : read } : s)) };
 }
 
 const setStep = (run: StartRun, id: StartStepId, status: StartStepStatus): StartRun => ({ ...run, steps: run.steps.map((s) => (s.id === id ? { ...s, status } : s)) });
@@ -341,6 +375,32 @@ export const pauseForValues = (run: StartRun, missing: string[]): StartRun => ({
 export const readFailed = (run: StartRun, why: string): StartRun => ({ ...setStep(run, "read", "failed"), phase: "readFailed", error: why });
 
 export const runFailed = (run: StartRun, id: StartStepId, why: string): StartRun => ({ ...setStep(run, id, "failed"), phase: "failed", error: why });
+
+/**
+ * §82: the step that failed is marked — not the one before it. A step still shown running that never ran goes back to
+ * waiting (a create_branch refused before its fetch); with `ranBefore` the steps before the failed one did run (done).
+ */
+export function runFailedAt(run: StartRun, id: StartStepId, why: string, fix: StartFix | null, ranBefore = false): StartRun {
+  const at = run.steps.findIndex((s) => s.id === id);
+  const steps = run.steps.map((s, i): StartStep => {
+    if (s.id === id) return { ...s, status: "failed" };
+    if (s.status !== "running") return s;
+    return { ...s, status: ranBefore && i < at ? "done" : "waiting" };
+  });
+  return { ...run, steps, phase: "failed", error: why, fix };
+}
+
+/**
+ * §82: the run waits for the answer about uncommitted changes (the base opened at Start had some): nothing failed. `seen`:
+ * how many and on which branch, when the run's own check said so.
+ */
+export const askChanges = (run: StartRun, seen: { count?: number; current?: string } = {}): StartRun => ({
+  ...run,
+  phase: "asking",
+  error: null,
+  fix: { kind: "changes", ...(seen.count ? { count: seen.count } : {}), ...(seen.current ? { current: seen.current } : {}) },
+  steps: run.steps.map((s) => (s.status === "running" ? { ...s, status: "waiting" } : s)),
+});
 
 /** `branch_in_use:<path>`: this task's workbench is there — "열기" instead of a new one. */
 export const runExists = (run: StartRun, path: string): StartRun => ({ ...run, phase: "exists", existingPath: path, steps: run.steps.map((s) => (s.status === "waiting" || s.status === "running" ? { ...s, status: "skipped" } : s)) });
@@ -363,7 +423,7 @@ export function withCreateProgress(run: StartRun, progress: readonly { step: Wor
 }
 
 /** A step's line, as it runs (§75.7). */
-export function startStepLabel(id: StartStepId, where: TaskRuleWhere, from: string | null): string {
+export function startStepLabel(id: StartStepId, where: TaskRuleWhere | TaskStartWay, from: string | null): string {
   switch (id) {
     case "read":
       return t("Reading the task…");
@@ -462,12 +522,24 @@ export const needsRead = (spec: TaskStartSpec): boolean => (spec.read === "githu
 
 const isAbsolutePath = (p: string) => p.startsWith("/") || p.startsWith("\\") || /^[A-Za-z]:[\\/]/.test(p);
 
+const PLACEHOLDER = /\{[A-Za-z_][A-Za-z0-9_]*\}/;
+
 /**
  * The names a start uses — the variables (captures, the read's fields, what the user typed, the built-ins), what is still
  * missing, the branch, the workbench folder ("" = the location setting) and the first prompt. Before the read (`read`
  * null) the unknown ones show as `{name}` (the sheet's preview).
  */
-export function startNames(spec: TaskStartSpec, read: TaskReadResult | null, typed: Record<string, string>, basePath: string | null): { values: Record<string, string>; missing: string[]; branch: string; folder: string; prompt: string } {
+export function startNames(
+  spec: TaskStartSpec,
+  read: TaskReadResult | null,
+  typed: Record<string, string>,
+  basePath: string | null,
+  /**
+   * §82: the branch / folder the user typed in the sheet — used as they are (their template's values are not asked for); one
+   * still holding a `{name}` of the suggestion is filled in like the rule's template.
+   */
+  own: { branch?: string | null; folder?: string | null } = {},
+): { values: Record<string, string>; missing: string[]; branch: string; folder: string; prompt: string } {
   const id = spec.ref?.id ?? Object.values(spec.captures).pop() ?? "";
   const url = LINK.test(spec.input) ? spec.input : (spec.ref?.url ?? "");
   // As the Mac: `{summary}` is Claude's read (task_read), `{body}` a GitHub issue's text (task_fetch) — never the same twice.
@@ -483,12 +555,14 @@ export function startNames(spec: TaskStartSpec, read: TaskReadResult | null, typ
   };
   const title = typed.title?.trim() || read?.title.trim() || "";
   if (title) values.title = title;
-  const missing = spec.branchTemplate ? missingVariables({ branch: spec.branchTemplate, folder: spec.folderTemplate }, values) : [];
-  const branch = spec.branchTemplate
-    ? renderBranch(spec.branchTemplate, values)
-    : taskBranchName(spec.fallback?.branchPrefix ?? "", id, title, read?.labels ?? []);
-  let folder = spec.folderTemplate ? renderFolder(spec.folderTemplate, { ...values, branch }) : "";
-  if (folder && !isAbsolutePath(folder) && values.repoParent) folder = `${values.repoParent}${values.repoParent.includes("\\") ? "\\" : "/"}${folder}`;
+  const ownBranch = own.branch?.trim() || null;
+  const ownFolder = own.folder?.trim() || null;
+  const branchTemplate = ownBranch === null ? spec.branchTemplate : PLACEHOLDER.test(ownBranch) ? ownBranch : null;
+  const folderTemplate = ownFolder === null ? (spec.branchTemplate ? spec.folderTemplate : "") : PLACEHOLDER.test(ownFolder) ? ownFolder : "";
+  const missing = branchTemplate || folderTemplate ? missingVariables({ branch: branchTemplate ?? "", folder: folderTemplate }, values) : [];
+  const branch = branchTemplate ? renderBranch(branchTemplate, values) : (ownBranch ?? taskBranchName(spec.fallback?.branchPrefix ?? "", id, title, read?.labels ?? []));
+  let folder = folderTemplate ? renderFolder(folderTemplate, { ...values, branch }) : (ownFolder ?? (spec.folderTemplate ? renderFolder(spec.folderTemplate, { ...values, branch }) : ""));
+  if (folder && !ownFolder && !isAbsolutePath(folder) && values.repoParent) folder = `${values.repoParent}${values.repoParent.includes("\\") ? "\\" : "/"}${folder}`;
   const task = { id, title, url, body: read?.body.trim() ?? "", labels: read?.labels ?? [] };
   const github = spec.read === "github";
   // How Claude gets the task when nothing read it: the fallback's §63.3 hint; a rule read by MCP whose read did not run.

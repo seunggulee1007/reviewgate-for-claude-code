@@ -85,6 +85,9 @@ describe("Settings: tabs, search, when a change applies (§55.11)", () => {
     expect(out).toMatch(/disabled=""[^>]*title="Only Jira, Linear and other trackers are read through an MCP server"/);
     expect(out).toMatch(/disabled=""[^>]*title="This is the built-in template"[^>]*data-testid="Reset task prompt template"/);
     expect(out).toContain("Summarize the task first and tell me your plan before you change code.");
+    // §82.4 item 8: the location no longer promises the uncommitted changes come along — the start asks.
+    expect(out).toContain("With uncommitted changes, the start asks what to do with them.");
+    expect(out).not.toContain("your uncommitted changes come along");
   });
 
   it("one banner on every tab names what waits for a restart, with Restart now", () => {

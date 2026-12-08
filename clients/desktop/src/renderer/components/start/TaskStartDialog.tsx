@@ -2,15 +2,19 @@
  * MARK: task-rules — docs/PROTOCOL.md §75.4 on Windows (the Mac's `TaskStartSheet`): "업무로 시작" in ONE step, from the
  * window with no project (card 2), the start screen (card 2) and the menu alike. One field for the task's link or number; at
  * once the rule it matches (or "no rule — the default settings" with "규칙 만들기…"), the base project ("바꾸기…": the
- * recent projects, `project_match`'s guess preselected) and the branch / folder it will make. Start runs everything with a
- * line per step (taskRuleFlow.ts): read → latest code → workbench / branch → setup → open. A missing value pauses with a
- * field each; a read that failed offers 다시 시도 / 직접 입력; the task's workbench already there offers 열기. The end is
- * ONE window on the new workbench — the no-project window switches to it — and never a second task sheet. A project window
- * may start from another base project: the run goes through an engine on it and this window stays as it was (§75.10).
+ * recent projects, `project_match`'s guess preselected) and what it will make. Start runs everything with a line per step
+ * (taskRuleFlow.ts): read → latest code → workbench / branch → setup → open. A missing value pauses with a field each; a
+ * read that failed offers 다시 시도 / 직접 입력; the task's workbench already there offers 열기. The end is ONE window on
+ * the new workbench — the no-project window switches to it — and never a second task sheet. A project window may start from
+ * another base project: the run goes through an engine on it and this window stays as it was (§75.10).
+ * MARK: task-changes — §82.4: how it starts is chosen here (새 브랜치 · 이 창 / 새 폴더 · 워크벤치 / 지금 브랜치 그대로 — the
+ * rule's, else this project's last, else Settings › Tasks); the base branch, the branch name and the folder are fields with
+ * their suggestion a click away (↺); what Start would run into (`task_start_check`, 0.3 s after a value settles) is said
+ * between the fields and the steps with its fix (taskStartPlan.ts `startChecks`); a step that fails offers its fix under it.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { flowRepoRoot, workbenchSetupFor } from "../../../shared/flowSettings";
-import { taskRulesOf, taskStartSettingsFor } from "../../../shared/taskStartSettings";
+import { lastTaskStartChanges, lastTaskStartWay, taskRulesOf, taskStartChoicePatch, taskStartSettingsFor, TASK_START_WAYS, type TaskStartChanges, type TaskStartWay } from "../../../shared/taskStartSettings";
 import { cloneURLForTask } from "../../cloneProject";
 import { t } from "../../i18n";
 import { Icon } from "../../icons";
@@ -18,22 +22,49 @@ import { isEnter } from "../../ime";
 import { matchProjects, preselectProject, samePathLoose } from "../../newProject";
 import { isShadowProject } from "../../noGit";
 import { useRecentEntries } from "../../recentProjects";
+import { hideStartScreen } from "../../startScreen";
 import { lastComponent, useStore } from "../../store";
-import { backgroundTaskStartIO, baseBlocker, createTaskStart, liveTaskStartIO, pendingRuleDraft, type TaskStart, type TaskStartIO } from "../../taskRuleFlow";
-import { IDLE_RUN, guessPattern, locationFolder, startNames, startStepLabel, taskStartRef, taskStartSpec, type StartRun } from "../../taskRules";
+import { backgroundTaskStartIO, baseBlocker, checkTaskStart, createTaskStart, liveTaskStartIO, pendingRuleDraft, type StartChoices, type StartCheckRequest, type TaskStart, type TaskStartIO } from "../../taskRuleFlow";
+import { IDLE_RUN, guessPattern, locationFolder, startStepLabel, taskStartSpec, type StartRun } from "../../taskRules";
+import {
+  baseOptions,
+  busyText,
+  changesHelp,
+  changesLabel,
+  changesText,
+  folderNameFor,
+  folderPathProblem,
+  freeBranchName,
+  hasPlaceholder,
+  makeFolderLabel,
+  movedFolderText,
+  preselectWay,
+  sheetBase,
+  sheetChoices,
+  sheetFolder,
+  sheetNames,
+  startChecks,
+  wayDescription,
+  wayLabel,
+  type SheetEdits,
+  type StartCheck,
+  type StartNotice,
+} from "../../taskStartPlan";
 import { showToast } from "../../toast";
-import { blockerReason } from "../BranchSwitcher";
 import { Modal } from "../Menu";
 import { displayPath } from "../Sidebar";
 import "../dialogs/dialogs.css";
 import "./start.css";
 
 const DEFAULT_WORKTREE_ROOT = "~/.reviewgate/worktrees";
+/** §82.4: the check runs once a value has stopped changing for this long. */
+const CHECK_DELAY_MS = 300;
 
 export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: () => void; initialRef?: string; autoStart?: boolean }) {
   const state = useStore((s) => s.state);
   const settings = useStore((s) => s.settings);
   const openDialog = useStore((s) => s.openDialog);
+  const saveSettings = useStore((s) => s.saveSettings);
   const entries = useRecentEntries();
   const [refText, setRefText] = useState(initialRef ?? "");
   const [settled, setSettled] = useState(initialRef ?? ""); // what the rules were matched against (a paste at once, typing after 0.3 s)
@@ -43,10 +74,21 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
   const [match, setMatch] = useState<{ repo: string | null; matches: string[]; guess: string | null }>({ repo: null, matches: [], guess: null });
   const [run, setRun] = useState<StartRun>(IDLE_RUN);
   const [values, setValues] = useState<Record<string, string>>({});
+  // §82: the user's own choices — never overwritten by a later suggestion; each field's ↺ forgets it.
+  const [wayPicked, setWayPicked] = useState<TaskStartWay | null>(null);
+  const [edits, setEdits] = useState<SheetEdits>({});
+  const [changesPicked, setChangesPicked] = useState<TaskStartChanges | null>(null);
+  const [openingFor, setOpeningFor] = useState<string | null>(null); // 그 브랜치 열기: for this branch name
+  const [checked, setChecked] = useState<{ key: string; path: string; check: StartCheck | null } | null>(null);
+  const [cancelling, setCancelling] = useState(false); // Cancel waits for the create on its way (§82.4 item 4)
   const starter = useRef<TaskStart | null>(null);
+  const startedFor = useRef<string | null>(null);
   const io = useRef<TaskStartIO | null>(null); // the run's: this window, or an engine on another base project
   const hadProject = useRef(state.project !== null);
   const seq = useRef(0);
+  const checkSeq = useRef(0);
+  const branchField = useRef<HTMLInputElement>(null);
+  const folderField = useRef<HTMLInputElement>(null);
 
   const windowRoot = state.project ? flowRepoRoot(state) : null;
   const rules = useMemo(() => taskRulesOf(settings?.taskRules), [settings?.taskRules]);
@@ -57,23 +99,92 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
   // Settings › Tasks are per repository: the fallback reads the base's.
   const spec = taskStartSpec(rules, taskStartSettingsFor(settings, base ?? windowRoot), settled);
   const running = run.phase === "running";
-  const busy = running || run.phase === "paused" || run.phase === "readFailed";
-  const preview = spec ? startNames(spec, null, run.values, base) : null; // filled in as the read and the fields give values
-  const refs = io.current?.refs() ?? { remoteDefault: (state.branches as { remoteDefault?: string | null }).remoteDefault ?? null, remotes: (state.branches.remotes ?? []).map((b) => b.name) };
-  const from = spec ? taskStartRef(spec.base, refs.remoteDefault, refs.remotes).from : null;
+  const locked = running || run.phase === "paused" || run.phase === "readFailed" || run.phase === "asking";
+  // After a failed step, or this task's workbench found there, the values can change and Start goes on with them.
+  const editable = run.phase === "editing" || run.phase === "failed" || run.phase === "exists";
   const elsewhere = windowRoot !== null && base !== null && !samePathLoose(base, windowRoot); // §75.10: another base project
   const shadow = state.project !== null && !elsewhere && isShadowProject(state);
-  // The folder: the rule's template, else the base project's workbench location (§36.12) — `{name}` until it is known.
-  const folder =
-    preview && base && spec?.where === "workbench"
-      ? preview.folder || locationFolder(workbenchSetupFor(settings, base).location, base, preview.branch, elsewhere || !state.project ? null : state.workbenches.managedRoot || null, settings?.worktreeRoot?.trim() || DEFAULT_WORKTREE_ROOT)
+  const windowBase = state.project !== null && base !== null && !elsewhere; // this window shows the base
+  // This window's own folder when it shows the base (a branch is made here — in this workbench, if it is one).
+  const checkPath = windowBase ? (state.project?.path ?? base) : base;
+
+  // §82.3: what the engine said about the base (an answer for older values keeps only what does not depend on them; one
+  // about another base project, nothing).
+  const last = checked && checked.path === checkPath ? checked.check : null;
+  const git = last ? last.git : null;
+  // How it starts: only as it is without git; else the user's pick, the rule's, this project's last, Settings › Tasks.
+  const way: TaskStartWay = shadow || git === false ? "current" : (wayPicked ?? (spec ? preselectWay(spec, lastTaskStartWay(settings, base), git) : "branch"));
+  const changes = changesPicked ?? lastTaskStartChanges(settings, base);
+  const remotes = last?.remotes ?? (windowBase ? (state.branches.remotes ?? []).map((b) => b.name) : []);
+  const local = last?.branches ?? (windowBase ? state.branches.list.map((b) => b.name) : []);
+  const remoteDefault = last?.remoteDefault ?? (windowBase ? (state.branches.remoteDefault ?? null) : null);
+  const current = last?.current ?? (windowBase ? (state.project?.branch ?? null) : null);
+  // The values: the suggestion (the rule's or the settings'), the user's own over it (taskStartPlan.ts sheetBase / sheetNames).
+  const baseBranch = spec ? sheetBase(spec, edits, remotes, remoteDefault) : null;
+  const from = baseBranch?.from ?? null;
+  const fetchesBase = baseBranch?.fetches ?? false;
+  const names = spec && base ? sheetNames(spec, base, run.values, edits) : null;
+  const branch = names?.branch ?? "";
+  const location = workbenchSetupFor(settings, base ?? windowRoot).location;
+  const askedFolder = (edits.folder ?? names?.ruleFolder ?? "").trim(); // only the rule's or the user's goes into the check
+  const checkable = (v: string) => v.length > 0 && !hasPlaceholder(v);
+  const request: StartCheckRequest | null =
+    checkPath && spec && !shadow
+      ? {
+          path: checkPath,
+          location,
+          ...(way !== "current" && checkable(branch.trim()) ? { branch: branch.trim() } : {}),
+          ...(way === "workbench" && checkable(askedFolder) && !folderPathProblem(askedFolder) ? { folder: askedFolder } : {}),
+          ...(names?.taskId ? { taskId: names.taskId } : {}),
+        }
       : null;
-  const createBlocker = spec?.where === "branch" && hadProject.current && state.branches.createBlocker ? blockerReason(state.branches.createBlocker) : null;
+  const checkKey = request ? JSON.stringify([request, way, windowBase ? (state.branches.uncommitted ?? null) : null]) : "";
+  // Before the engine answers, this window's own state when it shows the base (said at once, then confirmed).
+  const windowCheck: StartCheck | null =
+    windowBase && !shadow && checkPath
+      ? {
+          path: checkPath,
+          git: true,
+          current: state.project?.branch ?? null,
+          uncommitted: state.branches.uncommitted ?? (state.branches.isWorktreeDirty ? 1 : 0),
+          branches: state.branches.list.map((b) => b.name),
+          remotes: (state.branches.remotes ?? []).map((b) => b.name),
+          remoteDefault: state.branches.remoteDefault ?? null,
+          ...(request?.branch
+            ? {
+                branch: {
+                  name: request.branch,
+                  valid: true,
+                  exists: state.branches.list.some((b) => b.name === request.branch),
+                  // The branch checked out here is this folder's; another one's, the workbench that has it.
+                  worktree: state.project?.branch === request.branch ? checkPath : (state.workbenches.list.find((w) => w.branch === request.branch)?.path ?? null),
+                },
+              }
+            : {}),
+        }
+      : null;
+  const check: StartCheck | null = checked?.key === checkKey && last ? last : (windowCheck ?? (last ? { ...last, branch: undefined, folder: undefined } : null));
+  // The folder: the user's, else the rule's template, else the engine's default for this branch, else the location's.
+  const { folder, suggested: folderSuggestion } = sheetFolder(
+    edits.folder,
+    names?.ruleFolder ?? "",
+    check?.folder && !request?.folder ? check.folder.path : null,
+    base ? locationFolder(location, base, branch, windowBase ? state.workbenches.managedRoot || null : null, settings?.worktreeRoot?.trim() || DEFAULT_WORKTREE_ROOT) : "",
+  );
+
+  const win = windowBase ? { switchBlocker: state.branches.switchBlocker, createBlocker: state.branches.createBlocker ?? null } : null;
+  const plan = startChecks({ way, branch, from, changes, opening: openingFor !== null && openingFor === branch.trim(), ...(edits.folder !== undefined ? { folder: edits.folder } : {}) }, check, win, samePathLoose);
+  const wayOff = spec ? baseBlocker(base, windowRoot, way, git) : null;
   const blocker = !refText.trim()
     ? t("Paste a task link or number")
     : !spec
       ? t("No task id in this — use a key (ACME-123), a number or a link")
-      : (baseBlocker(base, windowRoot, spec.where) ?? createBlocker);
+      : (wayOff ?? plan.blocker);
+  const choices: StartChoices = sheetChoices({ way, picked: baseBranch?.picked ?? null, edits, plan, changes, changesPicked });
+  const choicesRef = useRef(choices);
+  choicesRef.current = choices;
+  // A failed start goes on from its failed step (다시 시도) only for the same task on the same base project.
+  const runKey = `${settled}\n${base ?? ""}`;
 
   // Typing settles after 0.3 s; a paste matches at once (onPaste).
   useEffect(() => {
@@ -92,12 +203,33 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settled, candidates.length, windowRoot]);
 
+  // §82.3: what Start would run into — on open, on each mode change, and once a value stopped changing (this window's engine).
+  useEffect(() => {
+    if (!request || !editable) return;
+    const mine = ++checkSeq.current;
+    const key = checkKey;
+    const timer = setTimeout(() => {
+      void checkTaskStart(request).then((answer) => {
+        if (mine === checkSeq.current) setChecked({ key, path: request.path, check: answer });
+      });
+    }, CHECK_DELAY_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkKey, run.phase]);
+
   const start = () => {
-    if (blocker !== null || busy || !spec || !base) return;
+    if (blocker !== null || locked || !spec || !base) return;
+    // §82: the same task after a failed step (or this task's workbench found there) goes on from there with what the fields
+    // changed — another way, name or folder (the read stays done).
+    if ((run.phase === "failed" || run.phase === "exists") && starter.current && startedFor.current === runKey) {
+      void starter.current.retry();
+      return;
+    }
     hadProject.current = useStore.getState().state.project !== null;
     io.current = hadProject.current && elsewhere ? backgroundTaskStartIO() : liveTaskStartIO();
-    const s = createTaskStart(spec, base, io.current, (next) => setRun(next));
+    const s = createTaskStart(spec, base, io.current, (next) => setRun(next), () => choicesRef.current);
     starter.current = s;
+    startedFor.current = runKey;
     setValues({});
     void s.start();
   };
@@ -117,15 +249,30 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
       if (run.existingBranch) showToast(t("Opened the existing branch"));
       onClose();
     } else if (run.phase === "cancelled") {
-      if (run.created) showToast(t("The workbench was created"));
+      // What a cancelled run made stays, and says so: a workbench with 열기 (its first prompt waits there, unsent), a branch —
+      // this window is on it — without the prompt.
+      const made = run.createdPath;
+      if (made) {
+        const here = !hadProject.current;
+        const opener = io.current ?? liveTaskStartIO(); // the run's own: another base project's setup report comes with it
+        showToast(t("The workbench was created"), { action: { label: t("Open"), run: () => void opener.openWorkbench(made, here, false) } });
+      } else if (run.created) showToast(run.existingBranch ? t("Opened the existing branch") : t("The branch was created — the task's prompt was not sent"));
       onClose();
     }
-  }, [run.phase, run.existingBranch, run.created, onClose]);
+  }, [run.phase, run.existingBranch, run.created, run.createdPath, onClose]);
 
+  // A create on its way (the fetch it asked for, the create, the open after it): Cancel lets it finish.
+  const making = running && run.steps.some((s) => s.status === "running" && (s.id === "fetch" || s.id === "create" || s.id === "setup" || (s.id === "open" && way === "workbench")));
   const close = () => {
-    if (starter.current && (running || run.phase === "paused" || run.phase === "readFailed")) starter.current.cancel();
-    else onClose();
+    if (!starter.current || !locked) return onClose();
+    if (making) setCancelling(true);
+    starter.current.cancel();
   };
+  const cancelHelp = making || cancelling
+    ? way === "workbench"
+      ? t("Stops after the step that runs now — a workbench already made stays")
+      : t("Stops after the step that runs now — a branch already made stays")
+    : t("Closes without starting");
 
   const chooseOther = async () => {
     const path = await window.rg.chooseDirectory();
@@ -140,17 +287,91 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
     openDialog({ kind: "settings", tab: "tasks", highlight: "taskRules" });
   };
 
-  const openExisting = () => {
-    const path = run.existingPath;
+  /** 열기: a folder's own window (this window switches to it when it had no project). */
+  const openFolder = (path: string | null) => {
     if (!path) return;
     void liveTaskStartIO().openWorkbench(path, !hadProject.current, false);
     if (hadProject.current) onClose();
   };
 
+  // §82: a change of way or of the changes answer is this run's and the base project's next preselection.
+  const remember = (choice: { way?: TaskStartWay; changes?: TaskStartChanges }) => {
+    const patch = taskStartChoicePatch(settings, base, choice);
+    if (patch) void saveSettings(patch);
+  };
+  const pickWay = (next: TaskStartWay) => {
+    setWayPicked(next);
+    remember({ way: next });
+  };
+  const pickChanges = (next: TaskStartChanges) => {
+    setChangesPicked(next);
+    remember({ changes: next });
+  };
+  const edit = (key: "base" | "branch" | "folder", value: string | undefined) =>
+    setEdits((e) => {
+      const next = { ...e };
+      if (value === undefined) delete next[key];
+      else next[key] = value;
+      if (key === "base") delete next.noFetch; // a base picked again is fetched as any
+      return next;
+    });
+  /** A fix during the run: the sheet keeps what it changed, the run goes on with it. */
+  const retry = (patch: Partial<StartChoices> = {}) => void starter.current?.retry(patch);
+  const inFolder = () => {
+    pickWay("workbench");
+    if (run.phase === "failed" || run.phase === "asking") retry({ way: "workbench", folder: null, existing: false });
+  };
+  const goToReview = () => {
+    hideStartScreen();
+    useStore.getState().setTab("changes");
+    onClose();
+  };
+  const focusField = (field: RefObject<HTMLInputElement | null>) =>
+    setTimeout(() => {
+      field.current?.focus();
+      field.current?.select();
+    }, 0);
+  const otherName = (name: string) => {
+    edit("branch", name);
+    setOpeningFor(null);
+  };
+
   const missingDone = run.missing.every((n) => (values[n] ?? "").trim());
-  const startLabel = shadow ? t("Start in This Folder") : t("Start");
-  const startHelp = blocker ?? (busy ? t("The task is starting") : spec?.autoSend ? t("Reads the task, gets the latest code, makes the workbench or branch and sends the first prompt") : t("Reads the task, gets the latest code, makes the workbench or branch and puts the first prompt into the message box"));
+  const startLabel = shadow ? t("Start in This Folder") : run.phase === "failed" && startedFor.current === runKey ? t("Try Again") : t("Start");
+  const startHelp =
+    blocker ??
+    (locked
+      ? t("The task is starting")
+      : way === "current"
+        ? wayDescription("current", { from, current })
+        : spec?.autoSend
+          ? t("Reads the task, gets the latest code, makes the workbench or branch and sends the first prompt")
+          : t("Reads the task, gets the latest code, makes the workbench or branch and puts the first prompt into the message box"));
   const isMatch = (p: string) => match.repo !== null && match.matches.some((m) => samePathLoose(m, p));
+  const onFieldKey = (e: React.KeyboardEvent) => {
+    if (isEnter(e)) {
+      e.preventDefault();
+      start();
+    }
+  };
+  const fieldOff = locked ? t("The task is starting") : undefined;
+  const branchProblem = plan.notices.find((n): n is Extract<StartNotice, { kind: "branchName" }> => n.kind === "branchName")?.why ?? null;
+  const folderProblem = plan.notices.find((n): n is Extract<StartNotice, { kind: "folder" }> => n.kind === "folder")?.why ?? null;
+  const runBranch = names?.rendered ?? branch;
+  // After a failed step its fix is said there: the notices it would repeat stay out.
+  const repeated: Record<string, readonly StartNotice["kind"][]> = { busy: ["busy"], branchExists: ["branchExists"], onBranch: ["onBranch"], otherFolder: ["otherFolder"], folder: ["folderMoved"], bring: ["changes"], stash: ["changes"], changes: ["changes"] };
+  const notices = plan.notices.filter(
+    (n) =>
+      n.kind !== "branchName" &&
+      n.kind !== "folder" &&
+      !(run.phase === "failed" && run.fix && (repeated[run.fix.kind] ?? []).includes(n.kind)) &&
+      !(run.phase === "exists" && n.kind === "taskWorkbench"), // said by the step list's own line
+  );
+  const baseList = baseOptions(local, remotes, remoteDefault, baseBranch?.suggested.from ?? null);
+  // The run asks only when its own check found some: its count and branch, else what the sheet knows.
+  const asked = run.fix?.kind === "changes" ? run.fix : null;
+  const askedCount = asked?.count || check?.uncommitted || state.branches.uncommitted || 1;
+  const askedOn = asked?.current ?? current ?? "HEAD";
 
   return (
     <Modal title={t("Start from a task")} onClose={close} wide testId="Task start dialog">
@@ -159,10 +380,10 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
           type="text"
           autoFocus
           value={refText}
-          disabled={run.phase !== "editing" && run.phase !== "failed"}
+          disabled={!editable}
           placeholder={t("Paste a task link or number")}
           aria-label={t("Paste a task link or number")}
-          title={t("A tracker link, a key (ACME-123), #42 or a GitHub issue link")}
+          title={editable ? t("A tracker link, a key (ACME-123), #42 or a GitHub issue link") : t("The task is starting")}
           onChange={(e) => setRefText(e.target.value)}
           onPaste={(e) => {
             const pasted = e.clipboardData.getData("text");
@@ -184,7 +405,7 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
             ) : (
               <>
                 <span className="muted truncate">{t("No rule matches — starting with the default settings")}</span>
-                <button type="button" className="plain small" disabled={busy} title={busy ? t("The task is starting") : t("Settings › Tasks › Rules, with a pattern made from this link")} onClick={makeRule} data-testid="Task make rule">
+                <button type="button" className="plain small" disabled={locked} title={locked ? t("The task is starting") : t("Settings › Tasks › Rules, with a pattern made from this link")} onClick={makeRule} data-testid="Task make rule">
                   {t("Make a Rule…")}
                 </button>
               </>
@@ -198,8 +419,8 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
           <button
             type="button"
             className="small"
-            disabled={busy}
-            title={busy ? t("The task is starting") : t("Choose another project to start from")}
+            disabled={locked}
+            title={locked ? t("The task is starting") : t("Choose another project to start from")}
             aria-expanded={picking}
             onClick={() => setPicking((p) => !p)}
             data-testid="Task change base"
@@ -210,7 +431,18 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
         {picking && (
           <div className="start-recent" role="listbox" aria-label={t("Base project")} style={{ maxHeight: 160, overflow: "auto" }} data-testid="Task project list">
             {candidates.map((p) => (
-              <button key={p} type="button" role="option" aria-selected={p === base} className={p === base ? "start-recent-row marked" : "start-recent-row"} title={displayPath(p)} onClick={() => { setPicked(p); setPicking(false); }}>
+              <button
+                key={p}
+                type="button"
+                role="option"
+                aria-selected={p === base}
+                className={p === base ? "start-recent-row marked" : "start-recent-row"}
+                title={displayPath(p)}
+                onClick={() => {
+                  setPicked(p);
+                  setPicking(false);
+                }}
+              >
                 <span className="col grow" style={{ gap: 1, minWidth: 0, alignItems: "flex-start" }}>
                   <span className="truncate" style={{ maxWidth: "100%" }}>{lastComponent(p)}</span>
                   <span className="caption muted truncate" style={{ maxWidth: "100%" }}>{displayPath(p)}</span>
@@ -231,25 +463,182 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
             </button>
           </div>
         )}
-        {preview && spec && !shadow && (
-          <div className="task-preview" data-testid="Task preview">
-            <div className="task-preview-row">
-              <span className="task-preview-label">{t("Branch")}</span>
-              <span className="mono truncate" title={preview.branch} data-testid="Task preview branch">{preview.branch}</span>
+        {spec && !shadow && (
+          <div className="col task-how" style={{ gap: 4 }} data-testid="Task start way">
+            <div className="segmented task-ways" role="radiogroup" aria-label={t("How to start")}>
+              {TASK_START_WAYS.map((w) => {
+                const off = locked ? t("The task is starting") : baseBlocker(base, windowRoot, w, git);
+                return (
+                  <button
+                    key={w}
+                    type="button"
+                    role="radio"
+                    aria-checked={way === w}
+                    className={way === w ? "active" : ""}
+                    disabled={off !== null && way !== w}
+                    title={off ?? wayDescription(w, { from, current })}
+                    onClick={() => pickWay(w)}
+                    data-testid={`Task way ${w}`}
+                  >
+                    {wayLabel(w)}
+                  </button>
+                );
+              })}
             </div>
-            {folder && (
-              <div className="task-preview-row">
-                <span className="task-preview-label">{t("Folder")}</span>
-                <span className="path" title={displayPath(folder)} data-testid="Task preview folder"><bdi>{displayPath(folder)}</bdi></span>
-              </div>
-            )}
-            <div className="task-preview-note">
-              <Icon name={spec.where === "workbench" ? "folder" : "branch"} size={12} />
-              <span className="truncate">{spec.where === "workbench" ? t("A new workbench") : t("A new branch in this window")} · {spec.autoSend ? t("Sent once the chat opens") : t("Goes into the message box — you send it")}</span>
-            </div>
+            <span className="caption muted" data-testid="Task way description">{wayOff ?? wayDescription(way, { from, current })}</span>
           </div>
         )}
-        {run.phase !== "editing" && <StepList run={run} where={spec?.where ?? "workbench"} from={from} />}
+        {spec && !shadow && way !== "current" && (
+          <div className="task-fields" data-testid="Task fields">
+            <label className="task-field">
+              <span className="task-field-label">{t("Base Branch")}</span>
+              <select
+                value={from ?? ""}
+                disabled={!editable}
+                aria-label={t("Base Branch")}
+                title={fieldOff ?? (from && edits.noFetch ? t("Starts from the copy of {0} already here — it may be behind the remote", from) : fetchesBase ? t("The latest is fetched first") : t("The branch the new branch starts from"))}
+                onChange={(e) => edit("base", e.target.value)}
+                onKeyDown={onFieldKey}
+                data-testid="Task base branch"
+              >
+                {baseList.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+                {from && !baseList.includes(from) && <option value={from}>{from}</option>}
+                <option value="">{t("The current branch (HEAD)")}</option>
+              </select>
+              <ResetButton shown={edits.base !== undefined} suggestion={baseBranch?.suggested.from ?? t("The current branch (HEAD)")} disabled={!editable} onReset={() => edit("base", undefined)} testId="Task base branch reset" />
+            </label>
+            {fetchesBase && from && <span className="caption muted task-field-hint" data-testid="Task base fetched">{t("The latest is fetched first")}</span>}
+            <label className="task-field">
+              <span className="task-field-label">{t("Branch name")}</span>
+              <input
+                ref={branchField}
+                type="text"
+                className="mono"
+                value={branch}
+                disabled={!editable}
+                aria-label={t("Branch name")}
+                aria-invalid={branchProblem !== null}
+                title={fieldOff ?? branchProblem ?? (hasPlaceholder(branch) ? t("The {name} parts are filled in once the task is read — or type the name yourself") : t("The new branch's name — edit it freely"))}
+                onChange={(e) => edit("branch", e.target.value)}
+                onKeyDown={onFieldKey}
+                data-testid="Task branch name"
+              />
+              <ResetButton shown={edits.branch !== undefined} suggestion={names?.suggested ?? ""} disabled={!editable} onReset={() => edit("branch", undefined)} testId="Task branch name reset" />
+            </label>
+            {branchProblem && <span className="hint error task-field-hint" role="alert" data-testid="Task branch name problem">{branchProblem}</span>}
+            {way === "workbench" && (
+              <>
+                <label className="task-field">
+                  <span className="task-field-label">{t("Folder")}</span>
+                  <input
+                    ref={folderField}
+                    type="text"
+                    className="mono"
+                    value={folder}
+                    placeholder={folderSuggestion}
+                    disabled={!editable}
+                    aria-label={t("Folder")}
+                    aria-invalid={folderProblem !== null}
+                    title={fieldOff ?? folderProblem ?? t("The new folder made for this task (a git worktree) — edit it freely")}
+                    onChange={(e) => edit("folder", e.target.value)}
+                    onKeyDown={onFieldKey}
+                    data-testid="Task folder"
+                  />
+                  <button
+                    type="button"
+                    className="small"
+                    disabled={!editable}
+                    title={fieldOff ?? t("Choose where the new folder goes — it is named after the branch")}
+                    onClick={() =>
+                      void window.rg.chooseDirectory().then((dir) => {
+                        if (dir) edit("folder", `${dir.replace(/[\\/]+$/, "")}${dir.includes("\\") && !dir.includes("/") ? "\\" : "/"}${folderNameFor(runBranch)}`);
+                      })
+                    }
+                    data-testid="Task folder choose"
+                  >
+                    {t("Choose…")}
+                  </button>
+                  <ResetButton shown={edits.folder !== undefined} suggestion={folderSuggestion} disabled={!editable} onReset={() => edit("folder", undefined)} testId="Task folder reset" />
+                </label>
+                {folderProblem && <span className="hint error task-field-hint" role="alert" data-testid="Task folder problem">{folderProblem}</span>}
+              </>
+            )}
+          </div>
+        )}
+        {spec && (
+          <div className="task-preview-note" data-testid="Task preview">
+            <Icon name={way === "workbench" ? "folder" : "branch"} size={12} />
+            <span className="truncate">{wayLabel(way)} · {spec.autoSend ? t("Sent once the chat opens") : t("Goes into the message box — you send it")}</span>
+          </div>
+        )}
+        {editable && notices.length > 0 && (
+          <div className="col task-notices" style={{ gap: 6 }} data-testid="Task notices">
+            {notices.map((n) => (
+              <Notice
+                key={n.kind}
+                notice={n}
+                onChanges={pickChanges}
+                onFolder={inFolder}
+                onReview={goToReview}
+                onOpening={() => setOpeningFor(branch.trim())}
+                onOtherName={otherName}
+                onOpen={openFolder}
+                onCurrent={() => pickWay("current")}
+                onChangeFolder={() => focusField(folderField)}
+              />
+            ))}
+          </div>
+        )}
+        {run.phase !== "editing" && (
+          <StepList
+            run={run}
+            way={way}
+            from={run.from ?? from}
+            failure={
+              run.phase === "failed" ? (
+                <FailedStep
+                  run={run}
+                  current={current ?? "HEAD"}
+                  freeBranch={freeBranchName(runBranch, local)}
+                  onRetry={retry}
+                  onFolder={inFolder}
+                  onReview={goToReview}
+                  onChanges={pickChanges}
+                  onOpen={openFolder}
+                  onOpening={() => {
+                    setOpeningFor(runBranch);
+                    retry({ existing: true });
+                  }}
+                  onEditBranch={(name) => {
+                    if (name) {
+                      otherName(name);
+                      retry({ branch: name, existing: false });
+                    } else focusField(branchField);
+                  }}
+                  onFolderPath={(path) => {
+                    if (path) {
+                      edit("folder", path);
+                      retry({ folder: path });
+                    } else focusField(folderField);
+                  }}
+                  onLocalBase={(name) => {
+                    setEdits((e) => ({ ...e, base: name, noFetch: true }));
+                    retry({ base: { from: name, fetch: false } });
+                  }}
+                  onCurrent={() => {
+                    pickWay("current");
+                    retry({ way: "current" });
+                  }}
+                />
+              ) : null
+            }
+          />
+        )}
+        {run.note && run.phase !== "editing" && <span className="caption muted" role="status" data-testid="Task run note">{run.note}</span>}
         {run.phase === "paused" && (
           <div className="col" style={{ gap: 6 }} data-testid="Task missing values">
             {run.missing.map((name) => (
@@ -287,21 +676,42 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
             <button type="button" className="small" title={t("Type the values yourself")} onClick={() => void starter.current?.enterByHand()} data-testid="Task enter by hand">{t("Enter by Hand")}</button>
           </div>
         )}
+        {run.phase === "asking" && (
+          <div className="col task-notice" style={{ gap: 6 }} role="group" aria-label={changesText(askedCount)} data-testid="Task asking changes">
+            <span className="bold">{changesText(askedCount)}</span>
+            <ChangesChoice value={changes} current={askedOn} onPick={pickChanges} />
+            <div className="row" style={{ gap: 8 }}>
+              <button type="button" className="link small" title={wayDescription("workbench", { from, current })} onClick={inFolder} data-testid="Task asking in folder">{t("Start in a New Folder")}</button>
+              <span className="spacer" />
+              <button
+                type="button"
+                className="primary small"
+                title={changesHelp(changes, askedOn)}
+                onClick={() => {
+                  setChangesPicked(changes); // this answer for the tries after this one too
+                  retry({ changes });
+                }}
+                data-testid="Task asking continue"
+              >
+                {t("Keep Going")}
+              </button>
+            </div>
+          </div>
+        )}
         {run.phase === "exists" && (
           <div className="row" style={{ gap: 8 }} role="status" data-testid="Task workbench exists">
             <span className="grow">{t("This task already has a workbench")}</span>
-            <button type="button" className="small primary" title={run.existingPath ? displayPath(run.existingPath) : undefined} onClick={openExisting} data-testid="Task open existing">{t("Open")}</button>
+            <button type="button" className="small primary" title={run.existingPath ? displayPath(run.existingPath) : undefined} onClick={() => openFolder(run.existingPath)} data-testid="Task open existing">{t("Open")}</button>
           </div>
         )}
-        {run.phase === "failed" && <div className="hint error" role="alert" data-testid="Task start error">{run.error}</div>}
       </div>
       <div className="actions">
         <span className="spacer" />
         {running && <span className="spinner" aria-hidden="true" />}
-        <button type="button" onClick={close} title={busy ? t("Stops what has not started yet — a workbench already made stays") : undefined} data-testid="Task start cancel">
+        <button type="button" onClick={close} disabled={cancelling} title={cancelHelp} data-testid="Task start cancel">
           {t("Cancel")}
         </button>
-        <button type="button" className="primary" disabled={blocker !== null || busy || run.phase === "exists"} title={run.phase === "exists" ? t("This task already has a workbench") : startHelp} onClick={start} data-testid="Task start">
+        <button type="button" className="primary" disabled={blocker !== null || locked} title={startHelp} onClick={start} data-testid="Task start">
           {startLabel}
         </button>
       </div>
@@ -309,18 +719,315 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
   );
 }
 
-/** The steps, a mark each: waiting · running · done · a warning (a fetch that failed: the local base was used) · failed. */
-function StepList({ run, where, from }: { run: StartRun; where: "workbench" | "branch"; from: string | null }) {
+/** The small ↺ after a field the user changed: back to the suggestion (shown in its tooltip). */
+function ResetButton({ shown, suggestion, disabled, onReset, testId }: { shown: boolean; suggestion: string; disabled: boolean; onReset: () => void; testId: string }) {
+  if (!shown) return null;
+  const label = t("Back to the Suggestion");
+  return (
+    <button type="button" className="plain small icon" disabled={disabled} title={disabled ? t("The task is starting") : suggestion ? `${label}: ${suggestion}` : label} aria-label={label} onClick={onReset} data-testid={testId}>
+      ↺
+    </button>
+  );
+}
+
+/** §82: leave the changes on the current branch (the default) or bring them — two radio buttons. */
+function ChangesChoice({ value, current, onPick }: { value: TaskStartChanges; current: string; onPick: (c: TaskStartChanges) => void }) {
+  return (
+    <div className="segmented mini task-changes" role="radiogroup" aria-label={t("What happens to your uncommitted changes")}>
+      {(["leave", "bring"] as const).map((c) => (
+        <button key={c} type="button" role="radio" aria-checked={value === c} className={value === c ? "active" : ""} title={changesHelp(c, current)} onClick={() => onPick(c)} data-testid={`Task changes ${c}`}>
+          {changesLabel(c, current)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** One thing Start would run into, said quietly with its fix (§82.4 item 3). */
+function Notice(p: {
+  notice: StartNotice;
+  onChanges: (c: TaskStartChanges) => void;
+  onFolder: () => void;
+  onReview: () => void;
+  onOpening: () => void;
+  onOtherName: (name: string) => void;
+  onOpen: (path: string) => void;
+  onCurrent: () => void;
+  onChangeFolder: () => void;
+}) {
+  const n = p.notice;
+  const inFolder = (
+    <button type="button" className="link small" title={t("A folder, branch and window of its own — this folder's changes stay as they are")} onClick={p.onFolder} data-testid="Task notice in folder">
+      {t("Start in a New Folder")}
+    </button>
+  );
+  const otherName = (free: string) => (
+    <button type="button" className="small" title={t("Uses {0} instead", free)} onClick={() => p.onOtherName(free)} data-testid="Task notice other name">
+      {t("Use Another Name")}
+    </button>
+  );
+  switch (n.kind) {
+    case "changes":
+      return (
+        <div className="col task-notice" style={{ gap: 6 }} role="group" aria-label={changesText(n.count)} data-testid="Task notice changes">
+          <span>{changesText(n.count)}</span>
+          <ChangesChoice value={n.choice} current={n.current} onPick={p.onChanges} />
+          <div className="row" style={{ gap: 8 }}>{inFolder}</div>
+        </div>
+      );
+    case "busy":
+      return (
+        <div className="row task-notice" style={{ gap: 8, flexWrap: "wrap" }} role="status" data-testid="Task notice busy">
+          <span className="grow">{busyText(n.review)}</span>
+          {n.review !== null && (
+            <button type="button" className="small" title={t("Closes this and shows the changes waiting for review")} onClick={p.onReview} data-testid="Task notice review">
+              {t("Go to Review")}
+            </button>
+          )}
+          {inFolder}
+        </div>
+      );
+    case "branchExists":
+      return (
+        <div className="row task-notice" style={{ gap: 8, flexWrap: "wrap" }} role="status" data-testid="Task notice branch exists">
+          <span className="grow truncate" title={n.name}>{n.opening ? t("Starts on the existing branch") : t("That branch already exists")}</span>
+          {!n.opening && (
+            <button type="button" className="small" title={t("Starts the task on {0} as it is — no new branch", n.name)} onClick={p.onOpening} data-testid="Task notice open branch">
+              {t("Open That Branch")}
+            </button>
+          )}
+          {otherName(n.free)}
+        </div>
+      );
+    case "onBranch":
+      return (
+        <div className="row task-notice" style={{ gap: 8, flexWrap: "wrap" }} role="status" data-testid="Task notice on branch">
+          <span className="grow truncate" title={n.name}>{t("You're on this branch now")}</span>
+          <button type="button" className="small" title={wayDescription("current", { from: null, current: n.name })} onClick={p.onCurrent} data-testid="Task notice current">
+            {t("Current branch as it is")}
+          </button>
+          {otherName(n.free)}
+        </div>
+      );
+    case "otherFolder":
+      return (
+        <div className="row task-notice" style={{ gap: 8, flexWrap: "wrap" }} role="status" data-testid="Task notice other folder">
+          <span className="grow truncate" title={displayPath(n.path)}>{t("Open in another folder")}</span>
+          <button type="button" className="small" title={displayPath(n.path)} onClick={() => p.onOpen(n.path)} data-testid="Task notice open folder">
+            {t("Open")}
+          </button>
+          {otherName(n.free)}
+        </div>
+      );
+    case "taskWorkbench":
+      return (
+        <div className="row task-notice" style={{ gap: 8, flexWrap: "wrap" }} role="status" data-testid="Task notice task workbench">
+          <span className="grow truncate" title={displayPath(n.path)}>{t("This task already has a workbench")}</span>
+          <button type="button" className="small primary" title={displayPath(n.path)} onClick={() => p.onOpen(n.path)} data-testid="Task notice open workbench">
+            {t("Open")}
+          </button>
+        </div>
+      );
+    case "folderMoved":
+      return (
+        <div className="row task-notice" style={{ gap: 8 }} role="status" data-testid="Task notice folder moved">
+          <span className="grow truncate" title={`${displayPath(n.wanted)}\n→ ${displayPath(n.path)}`}>{movedFolderText(n.path)}</span>
+          <button type="button" className="small" title={t("Type another folder")} onClick={p.onChangeFolder} data-testid="Task notice change folder">
+            {t("Change")}
+          </button>
+        </div>
+      );
+    case "branchName":
+    case "folder":
+      return null; // said under its field
+  }
+}
+
+/** §82.4 item 4: under the step that failed — why, and its fix in place. */
+function FailedStep(p: {
+  run: StartRun;
+  current: string;
+  freeBranch: string;
+  onRetry: (patch?: Partial<StartChoices>) => void;
+  onFolder: () => void;
+  onReview: () => void;
+  onChanges: (c: TaskStartChanges) => void;
+  onOpen: (path: string) => void;
+  onOpening: () => void;
+  onEditBranch: (name: string | null) => void;
+  onFolderPath: (path: string | null) => void;
+  onLocalBase: (name: string) => void;
+  onCurrent: () => void;
+}) {
+  const fix = p.run.fix ?? { kind: "retry" as const };
+  const retry = (
+    <button type="button" className="small" title={t("Tries this step again")} onClick={() => p.onRetry()} data-testid="Task fix retry">
+      {t("Try Again")}
+    </button>
+  );
+  const inFolder = (
+    <button type="button" className="small" title={t("A folder, branch and window of its own — this folder's changes stay as they are")} onClick={p.onFolder} data-testid="Task fix in folder">
+      {t("Start in a New Folder")}
+    </button>
+  );
+  const otherName = (
+    <button type="button" className="small" title={t("Uses {0} instead", p.freeBranch)} onClick={() => p.onEditBranch(p.freeBranch)} data-testid="Task fix other name">
+      {t("Use Another Name")}
+    </button>
+  );
+  let buttons: ReactNode;
+  switch (fix.kind) {
+    case "fetch":
+      buttons = (
+        <>
+          {retry}
+          {fix.local && (
+            <button type="button" className="small" title={t("Starts from the copy of {0} already here — it may be behind the remote", fix.local)} onClick={() => p.onLocalBase(fix.local!)} data-testid="Task fix local base">
+              {t("Start from the {0} You Have", fix.local)}
+            </button>
+          )}
+        </>
+      );
+      break;
+    case "bring":
+      // Leaving them failed too (a file the ignore patterns keep is in the way): bringing would meet the same files.
+      buttons = fix.left ? (
+        inFolder
+      ) : (
+        <>
+          <button
+            type="button"
+            className="small"
+            title={changesHelp("leave", p.current)}
+            onClick={() => {
+              p.onChanges("leave");
+              p.onRetry({ changes: "leave" });
+            }}
+            data-testid="Task fix leave"
+          >
+            {t("Start, Leaving Them on {0}", p.current)}
+          </button>
+          {inFolder}
+        </>
+      );
+      break;
+    case "stash":
+      buttons = (
+        <>
+          <button
+            type="button"
+            className="small"
+            title={changesHelp("bring", p.current)}
+            onClick={() => {
+              p.onChanges("bring");
+              p.onRetry({ changes: "bring" });
+            }}
+            data-testid="Task fix bring"
+          >
+            {t("Start, Bringing Them Along")}
+          </button>
+          {inFolder}
+        </>
+      );
+      break;
+    case "busy":
+      buttons = (
+        <>
+          {fix.review && (
+            <button type="button" className="small" title={t("Closes this and shows the changes waiting for review")} onClick={p.onReview} data-testid="Task fix review">
+              {t("Go to Review")}
+            </button>
+          )}
+          {retry}
+          {inFolder}
+        </>
+      );
+      break;
+    case "folder":
+      buttons = (
+        <>
+          {fix.free && (
+            <button type="button" className="small primary" title={displayPath(fix.free)} onClick={() => p.onFolderPath(fix.free)} data-testid="Task fix free folder">
+              {makeFolderLabel(fix.free)}
+            </button>
+          )}
+          <button type="button" className="small" title={t("Type another folder")} onClick={() => p.onFolderPath(null)} data-testid="Task fix change folder">
+            {t("Change")}
+          </button>
+        </>
+      );
+      break;
+    case "branchExists":
+      buttons = (
+        <>
+          <button type="button" className="small primary" title={t("Starts the task on {0} as it is — no new branch", fix.name)} onClick={p.onOpening} data-testid="Task fix open branch">
+            {t("Open That Branch")}
+          </button>
+          {otherName}
+        </>
+      );
+      break;
+    case "onBranch":
+      buttons = (
+        <>
+          <button type="button" className="small primary" title={wayDescription("current", { from: null, current: fix.name })} onClick={p.onCurrent} data-testid="Task fix current">
+            {t("Current branch as it is")}
+          </button>
+          {otherName}
+        </>
+      );
+      break;
+    case "otherFolder":
+      buttons = (
+        <>
+          <button type="button" className="small primary" title={displayPath(fix.path)} onClick={() => p.onOpen(fix.path)} data-testid="Task fix open folder">
+            {t("Open")}
+          </button>
+          {otherName}
+        </>
+      );
+      break;
+    case "branchName":
+      buttons = (
+        <button type="button" className="small" title={t("Edit the branch name, then start again")} onClick={() => p.onEditBranch(null)} data-testid="Task fix edit branch">
+          {t("Change")}
+        </button>
+      );
+      break;
+    case "changes":
+    case "retry":
+      buttons = retry;
+      break;
+    default: {
+      const unknown: never = fix; // every fix has its buttons
+      buttons = unknown;
+    }
+  }
+  const files = fix.kind === "bring" ? fix.paths : [];
+  return (
+    <div className="col task-notice failed" style={{ gap: 6 }} role="alert" data-testid="Task start error">
+      <span className="hint error" style={{ userSelect: "text" }}>{p.run.error}</span>
+      {files.length > 0 && <span className="tiny mono muted truncate" title={files.join("\n")} data-testid="Task fix files">{files.join(", ")}</span>}
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>{buttons}</div>
+    </div>
+  );
+}
+
+/** The steps, a mark each: waiting · running · done · a warning · failed — the failure's words and fix under the failed one. */
+function StepList({ run, way, from, failure }: { run: StartRun; way: TaskStartWay; from: string | null; failure: ReactNode }) {
   return (
     <ol className="task-steps" aria-label={t("Steps")} data-testid="Task steps">
       {run.steps
         .filter((s) => s.status !== "skipped")
         .map((s) => (
           <li key={s.id} className={`task-step ${s.status}`} data-testid={`Task step ${s.id}`}>
-            <span className="task-step-mark" aria-hidden="true">
-              {s.status === "running" ? <span className="spinner" /> : s.status === "done" ? <Icon name="check" size={13} /> : s.status === "failed" || s.status === "warning" ? <Icon name="warning" size={13} /> : <span className="task-step-dot" />}
-            </span>
-            <span className="truncate">{startStepLabel(s.id, where, from)}</span>
+            <div className="task-step-line">
+              <span className="task-step-mark" aria-hidden="true">
+                {s.status === "running" ? <span className="spinner" /> : s.status === "done" ? <Icon name="check" size={13} /> : s.status === "failed" ? <Icon name="close" size={13} /> : s.status === "warning" ? <Icon name="warning" size={13} /> : <span className="task-step-dot" />}
+              </span>
+              <span className="truncate">{startStepLabel(s.id, way, from)}</span>
+            </div>
+            {s.status === "failed" && failure}
           </li>
         ))}
     </ol>

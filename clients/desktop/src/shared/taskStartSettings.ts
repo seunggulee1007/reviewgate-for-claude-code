@@ -102,6 +102,48 @@ export function taskStartPatch(s: TaskStartMaps | null | undefined, root: string
 const KEYS = new Set(["platform", "branchPrefix", "location", "mcpServer", "promptTemplate"]);
 const line = (v: unknown, max: number) => typeof v === "string" && v.length <= max && !v.includes("\0") && !/[\r\n]/.test(v);
 
+// ---------------------------------------------------------------- §82 the sheet's remembered choices
+
+/** §82: how the task sheet starts a task — a new branch in this window, a new workbench, or the current branch as it is. */
+export type TaskStartWay = "branch" | "workbench" | "current";
+export const TASK_START_WAYS: readonly TaskStartWay[] = ["branch", "workbench", "current"];
+/** §82: what a new branch in this window does with uncommitted changes — left on the current branch, or brought along. */
+export type TaskStartChanges = "leave" | "bring";
+
+/** What `AppSettings` keeps of them, per repository (`projectRootHash` of its main worktree). */
+export type TaskStartChoiceMaps = {
+  projectTaskStartMode?: Record<string, TaskStartWay>;
+  projectTaskStartChanges?: Record<string, TaskStartChanges>;
+};
+
+const mapEntry = (map: unknown, root: string | null): unknown => (root && plainObject(map) ? map[projectRootHash(root)] : undefined);
+
+/** The way the sheet last started a task on `root` (null: never, or a value this app does not know). */
+export function lastTaskStartWay(s: TaskStartChoiceMaps | null | undefined, root: string | null): TaskStartWay | null {
+  const v = mapEntry(s?.projectTaskStartMode, root);
+  return TASK_START_WAYS.includes(v as TaskStartWay) ? (v as TaskStartWay) : null;
+}
+
+/** The project's last answer about uncommitted changes (default: leave them on the current branch). */
+export function lastTaskStartChanges(s: TaskStartChoiceMaps | null | undefined, root: string | null): TaskStartChanges {
+  return mapEntry(s?.projectTaskStartChanges, root) === "bring" ? "bring" : "leave";
+}
+
+/** The settings patch that remembers `way` / `changes` for `root` (null: nothing to store). */
+export function taskStartChoicePatch(s: TaskStartChoiceMaps | null | undefined, root: string | null, choice: { way?: TaskStartWay; changes?: TaskStartChanges }): TaskStartChoiceMaps | null {
+  if (!root) return null;
+  const key = projectRootHash(root);
+  const patch: TaskStartChoiceMaps = {};
+  if (choice.way && lastTaskStartWay(s, root) !== choice.way) patch.projectTaskStartMode = { ...(plainObject(s?.projectTaskStartMode) ? s!.projectTaskStartMode : {}), [key]: choice.way };
+  if (choice.changes && (mapEntry(s?.projectTaskStartChanges, root) ?? "") !== choice.changes) {
+    patch.projectTaskStartChanges = { ...(plainObject(s?.projectTaskStartChanges) ? s!.projectTaskStartChanges : {}), [key]: choice.changes };
+  }
+  return Object.keys(patch).length > 0 ? patch : null;
+}
+
+export const isTaskStartWay = (v: unknown): v is TaskStartWay => TASK_START_WAYS.includes(v as TaskStartWay);
+export const isTaskStartChanges = (v: unknown): v is TaskStartChanges => v === "leave" || v === "bring";
+
 /** A `TaskStartSettings` as the renderer may store it: known keys and values, single-line prefix and server, a template ≤ 20 000. */
 export function isTaskStartSettings(v: unknown): v is TaskStartSettings {
   if (!plainObject(v) || !Object.keys(v).every((k) => KEYS.has(k))) return false;
