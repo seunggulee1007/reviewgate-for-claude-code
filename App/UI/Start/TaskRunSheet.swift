@@ -18,6 +18,15 @@ struct TaskRunSheetShot {
     var rules: [TaskRule]?
     /// The repository the base row clones (nil: a project on this Mac).
     var cloneRepo: String?
+    /// §82.4.3: what the check says (nil: no check shown).
+    var check: TaskStartCheckReply?
+    /// §82.4.1: the way to start shown (nil: as preselected).
+    var mode: TaskStartMode?
+}
+
+/// The fields Tab and Enter move through (§82.4.5).
+private enum TaskRunField: Hashable {
+    case ref, branch, folder
 }
 
 struct TaskRunSheet: View {
@@ -29,6 +38,18 @@ struct TaskRunSheet: View {
         case switchTo(URL)
         /// `URL` opens in a window of its own (or the one that has it comes forward).
         case openWindow(URL)
+    }
+
+    /// What Start was pressed with — the plan with the user's values, the base, and the choices the fixes change (§82.4).
+    private struct Started {
+        var plan: TaskStartPlan
+        /// nil: cloned first.
+        var base: URL?
+        var mode: TaskStartMode
+        var changes: BranchChanges
+        var opensExisting: Bool
+        /// 가지고 있는 <base>로 시작: the same start without the fetch.
+        var withoutFetch = false
     }
 
     var initialRef: String = ""
@@ -51,9 +72,22 @@ struct TaskRunSheet: View {
     /// "<owner/repo> 클론…": the base project is this repository, cloned as the run's first step (§74.4).
     @State private var cloneRepo: String?
 
+    // §82.4.1 / §82.4.2: the way to start picked here (nil: preselected) and the values typed (nil: the suggestion).
+    @State private var modeChoice: TaskStartMode?
+    @State private var editedBase: String?
+    @State private var editedBranch: String?
+    @State private var editedFolder: String?
+    /// §82.4.3: the base project's check, and what it was asked with.
+    @State private var check: TaskStartCheckReply?
+    @State private var checkedKey: String?
+    @State private var checking = false
+    /// "그 브랜치 열기": Start checks the branch out (`switch_branch`).
+    @State private var opensExisting = false
+    /// The changes' choice made here (nil: the project's last one).
+    @State private var changesChoice: BranchChanges?
+
     @State private var run: TaskRun?
-    /// The plan and base frozen when Start was pressed (base nil: cloned first).
-    @State private var started: (plan: TaskStartPlan, base: URL?)?
+    @State private var started: Started?
     @State private var task: FetchedTask?
     @State private var readFields: [String: String] = [:]
     @State private var summary = ""
@@ -63,7 +97,11 @@ struct TaskRunSheet: View {
     @State private var worker: Task<Void, Never>?
     @State private var engine: TaskRunEngine?
     @State private var createdURL: URL?
-    @FocusState private var refFocused: Bool
+    /// The branch a cancelled run made before it stopped (said with the cancel).
+    @State private var createdBranch: String?
+    /// The create (`workbench_create`, `create_branch`, `switch_branch`) is on its way: Cancel waits for it.
+    @State private var making = false
+    @FocusState private var focus: TaskRunField?
     /// §75.11: this sheet among the task sheets on screen (`TaskLinkInbox`).
     @State private var sheetId = UUID()
 
@@ -87,9 +125,17 @@ struct TaskRunSheet: View {
         return TaskStartPlan.baseProject(rule: preliminary?.match?.rule.project, guess: matches.guess, window: windowRoot, recent: recent.map(\.path))
     }
 
-    /// The plan with the base project's own settings (the fallback's prefix and template are per project).
+    /// The plan with the base project's own settings (the fallback's prefix and template are per project), as suggested —
+    /// the user's values are the sheet's until Start.
     private var plan: TaskStartPlan? {
-        started?.plan ?? TaskStartPlan.make(input: matchedText, rules: rules, settings: settings(for: basePath))
+        if run != nil, let started {
+            var bare = started.plan
+            bare.editedBranch = nil
+            bare.editedBase = nil
+            bare.editedFolder = nil
+            return bare
+        }
+        return TaskStartPlan.make(input: matchedText, rules: rules, settings: settings(for: basePath))
     }
 
     private var busy: Bool { run != nil && run?.stop == nil && !(run?.finished ?? false) }
@@ -102,27 +148,162 @@ struct TaskRunSheet: View {
         return plan.values(task: task, fields: fields, repoPath: started?.base?.path ?? basePath, summary: summary)
     }
 
+    // MARK: §82.4.1 How to start
+
+    /// The base project is this window's.
+    private func isThisWindow(_ path: String) -> Bool {
+        guard store.projectURL != nil else { return false }
+        let key = AppSettings.projectKey(URL(fileURLWithPath: path))
+        return windowRoot.map { AppSettings.projectKey(URL(fileURLWithPath: $0)) } == key || store.projectURL.map(AppSettings.projectKey) == key
+    }
+
+    /// The folder the check asks about: this window's own when it shows the base project (a workbench window makes the
+    /// branch in its workbench — the run's engine is this window's), else the base project.
+    private func checkPath(_ base: String) -> String {
+        isThisWindow(base) ? store.projectURL?.path ?? base : base
+    }
+
+    /// The way to start: the one picked here, else the rule's, the project's last, the settings'; only the current branch
+    /// for a folder without git.
+    private var mode: TaskStartMode {
+        if check?.git == false { return .current }
+        if let modeChoice { return modeChoice }
+        if let shotMode = shot?.mode { return shotMode }
+        return plan?.preselectedMode(last: AppSettings.taskStartMode(root: basePath)) ?? .branch
+    }
+
+    private func pick(_ picked: TaskStartMode) {
+        guard picked.unavailable(git: check?.git) == nil else { return }
+        modeChoice = picked
+        AppSettings.setTaskStartMode(picked, root: basePath)
+        opensExisting = false
+        editedAfterFailure()
+    }
+
+    /// The checked-out branch of the base project (the check's, else this window's).
+    private var currentBranch: String? {
+        check?.current ?? (basePath.map(isThisWindow) == true ? store.projectInfo?.branch : nil)
+    }
+
+    // MARK: §82.4.2 The fields
+
+    private var suggestedBranch: String { plan?.suggestedBranch(values, labels: task?.labels ?? []) ?? "" }
+    private var branchText: String { editedBranch ?? suggestedBranch }
+
+    private var suggestedBase: String? { plan?.suggestedBase(check: check) }
+    /// The base shown: picked, else suggested, else the checked-out branch (a branch from HEAD).
+    private var baseText: String? { editedBase ?? suggestedBase ?? currentBranch }
+
+    private var suggestedFolder: String? { plan?.suggestedFolder(values, branch: branchText, check: check) }
+    private var folderText: String { editedFolder ?? suggestedFolder.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "" }
+
+    /// The folder the rule or the user gives, as asked of the check (nil: the location setting's default for the branch).
+    private var explicitFolder: String? {
+        let raw = editedFolder ?? plan?.ruleFolder(values, branch: branchText)
+        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty, !TaskRuleTemplate.hasUnknown(raw) else { return nil }
+        return (raw as NSString).expandingTildeInPath
+    }
+
+    private var baseBinding: Binding<String> {
+        Binding(get: { baseText ?? "" }, set: { value in
+            guard value != baseText else { return }
+            // The suggestion picked again is no edit: later suggestions go on showing.
+            editedBase = value == (suggestedBase ?? currentBranch) ? nil : value
+            editedAfterFailure()
+        })
+    }
+
+    private var branchBinding: Binding<String> {
+        Binding(get: { branchText }, set: { value in
+            guard value != branchText else { return }
+            editedBranch = value
+            opensExisting = false
+            // Waiting for a value the rule's name needs: a name typed whole needs none (Continue goes on with it).
+            if case .missing? = run?.stop { started?.plan.editedBranch = TaskBranchName.clean(value) }
+            editedAfterFailure()
+        })
+    }
+
+    private var folderBinding: Binding<String> {
+        Binding(get: { folderText }, set: { value in
+            guard value != folderText else { return }
+            editedFolder = value
+            if case .missing? = run?.stop {
+                let folder = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                started?.plan.editedFolder = folder.isEmpty ? nil : (folder as NSString).expandingTildeInPath
+            }
+            editedAfterFailure()
+        })
+    }
+
+    /// A value changed after a refusal: the sheet is back before Start — the checks say what is in the way now.
+    private func editedAfterFailure() {
+        if canRestart { run = nil }
+    }
+
+    // MARK: §82.4.3 What Start would run into
+
+    /// The base project's window's switch guard (a review waiting, Claude working); nil when no window has it open.
+    private var baseWindowBlocker: BranchSwitchBlocker? {
+        guard let basePath else { return nil }
+        if isThisWindow(basePath) { return store.branchesInfo.switchBlocker }
+        return WorkbenchRegistry.shared.entry(for: URL(fileURLWithPath: basePath))?.store.branchesInfo.switchBlocker
+    }
+
+    /// What the check is asked with — a new one 0.3 s after it changes.
+    private var checkKey: String {
+        [basePath ?? "", mode.rawValue, branchForCheck ?? "", explicitFolder ?? "", values.id].joined(separator: "\u{1}")
+    }
+
+    /// The branch asked about: only a name git takes and that waits for no value.
+    private var branchForCheck: String? {
+        guard mode != .current else { return nil }
+        let name = TaskBranchName.clean(branchText)
+        guard !TaskRuleTemplate.hasUnknown(name), TaskBranchName.problem(name) == nil else { return nil }
+        return name
+    }
+
+    /// The check as far as it answers what the fields say now (its branch and folder parts go once they changed).
+    private var currentCheck: TaskStartCheckReply? {
+        guard var check else { return nil }
+        if checkedKey != checkKey {
+            check.branch = nil
+            check.folder = nil
+        }
+        return check
+    }
+
+    private var readiness: TaskStartReadiness {
+        TaskStartChecks.evaluate(mode: mode, branch: branchText, check: currentCheck, windowBlocker: baseWindowBlocker, opensExisting: opensExisting)
+    }
+
+    private var changes: BranchChanges { changesChoice ?? AppSettings.taskStartChanges(root: basePath) }
+
     private var startBlocker: String? {
         if busy { return String(localized: "Starting…") }
         guard plan != nil else { return String(localized: "Enter a task id or link") }
         if basePath == nil, cloneRepo == nil { return String(localized: "Choose the project the task belongs to") }
-        return nil
+        return readiness.blocker
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             Text("Start from a task").font(.headline)
             TextField("Paste a task link or number", text: $refText, prompt: Text("Paste a task link or number"))
                 .textFieldStyle(.roundedBorder)
-                .focused($refFocused)
-                .disabled(run != nil)
-                .onSubmit { if startBlocker == nil, run == nil { start() } }
+                .focused($focus, equals: .ref)
+                .disabled(run != nil && !canRestart)
+                .onSubmit { startIfReady() }
                 .help(run != nil ? String(localized: "Starting…") : String(localized: "A task link, key or number — the first rule that matches it says what happens"))
+                .accessibilityLabel(Text("Paste a task link or number"))
                 .accessibilityIdentifier("Task run reference")
             ruleLine
             if plan != nil {
                 baseRow
-                previewLine
+                modeRow
+                fields
+                if run == nil { noticesList }
+                sendLine
             }
             if let run {
                 stepsList(run)
@@ -131,7 +312,7 @@ struct TaskRunSheet: View {
             buttons
         }
         .padding(20)
-        .frame(width: 540)
+        .frame(width: 560)
         .interactiveDismissDisabled(busy)
         .onAppear {
             rules = shot?.rules ?? AppSettings.taskRules()
@@ -140,8 +321,14 @@ struct TaskRunSheet: View {
                 refText = initialRef
                 matchedText = initialRef
             }
-            if let shot { run = shot.run; inline = shot.values; cloneRepo = shot.cloneRepo }
-            refFocused = true
+            if let shot {
+                run = shot.run
+                inline = shot.values
+                cloneRepo = shot.cloneRepo
+                check = shot.check
+                checkedKey = checkKey
+            }
+            focus = .ref
             TaskLinkInbox.shared.sheets.append(sheetId)
         }
         .onDisappear {
@@ -158,7 +345,22 @@ struct TaskRunSheet: View {
                 FolderHandoffRouter.logTaskLink("dropped: the task sheet has already started")
             }
         }
+        // Another task: what was typed for the last one does not go with it.
+        .onChange(of: plan?.input) { old, new in
+            guard old != nil, old != new, run == nil else { return }
+            editedBranch = nil
+            editedFolder = nil
+            opensExisting = false
+        }
+        // Another base project: its branches are not the last one's.
+        .onChange(of: basePath) { old, new in
+            guard old != nil, old != new, run == nil || canRestart else { return }
+            editedBase = nil
+            opensExisting = false
+        }
+        .onChange(of: refText) { _, _ in editedAfterFailure() }
         .task(id: refText) { await follow() }
+        .task(id: checkKey) { await askCheck() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("Task run sheet")
     }
@@ -184,8 +386,8 @@ struct TaskRunSheet: View {
                     Spacer(minLength: 4)
                     Button("Make a Rule…") { makeRule() }
                         .controlSize(.small)
-                        .disabled(run != nil)
-                        .help(run != nil ? String(localized: "Starting…") : String(localized: "Settings › Tasks › Rules, with a pattern made from this link"))
+                        .disabled(busy)
+                        .help(busy ? String(localized: "Starting…") : String(localized: "Settings › Tasks › Rules, with a pattern made from this link"))
                         .accessibilityIdentifier("Task run make rule")
                 }
             }
@@ -213,7 +415,7 @@ struct TaskRunSheet: View {
                     .help(basePath ?? String(localized: "Choose the project the task belongs to"))
                     .accessibilityIdentifier("Task run base project")
             }
-            if matching { ProgressView().controlSize(.mini) }
+            if matching || checking { ProgressView().controlSize(.mini) }
             if let repo = matches.repo, let basePath, matches.matches.contains(basePath) {
                 Text("Matches \(repo)").font(.caption).foregroundStyle(.green)
             }
@@ -223,6 +425,7 @@ struct TaskRunSheet: View {
                     Button {
                         chosenBase = url
                         cloneRepo = nil
+                        editedAfterFailure()
                     } label: {
                         if matches.matches.contains(url.path), let repo = matches.repo {
                             Text(verbatim: "\(url.lastPathComponent) — \(repo)")
@@ -238,50 +441,313 @@ struct TaskRunSheet: View {
                     Button(String(localized: "Clone \(repo)…")) {
                         chosenBase = nil
                         cloneRepo = repo
+                        editedAfterFailure()
                     }
                         .help(String(localized: "Clones \(repo) with your own git sign-in, then continues with this task"))
                 }
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
-            .disabled(run != nil)
-            .help(run != nil ? String(localized: "Starting…") : String(localized: "The project the branch or workbench is made from"))
+            .disabled(busy)
+            .help(busy ? String(localized: "Starting…") : String(localized: "The project the branch or workbench is made from"))
+            .accessibilityLabel(Text("Change the base project"))
             .accessibilityIdentifier("Task run change base")
             Spacer(minLength: 0)
         }
         .font(.callout)
     }
 
-    private var previewLine: some View {
-        let plan = self.plan
-        let branch = plan.map { $0.branch(values, labels: task?.labels ?? []) } ?? ""
-        let folder = plan?.location == .workbench ? plan?.folder(values, branch: branch) : nil
-        return VStack(alignment: .leading, spacing: 3) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text("Branch").foregroundStyle(.secondary).frame(width: 64, alignment: .leading)
-                Text(verbatim: branch).font(.callout.monospaced()).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                    .help(branch)
-                    .accessibilityIdentifier("Task run branch")
+    /// §82.4.1: the three ways, one line on the one chosen.
+    private var modeRow: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Text("How to start").font(.subheadline.weight(.semibold))
+                TaskStartModePicker(selection: mode, unavailable: { busy ? String(localized: "Starting…") : $0.unavailable(git: check?.git) },
+                                    summary: { $0.summary(base: baseText, current: currentBranch) }) { pick($0) }
+                    .disabled(busy)
             }
-            if let folder {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("Folder").foregroundStyle(.secondary).frame(width: 64, alignment: .leading)
-                    Text(verbatim: (folder as NSString).abbreviatingWithTildeInPath).font(.callout.monospaced())
-                        .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                        .help(folder)
-                        .accessibilityIdentifier("Task run folder")
-                }
+            Text(verbatim: modeSummary)
+                .font(.caption).foregroundStyle(.secondary)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("Task run mode summary")
+        }
+    }
+
+    /// The line on the way chosen: a folder without git starts as it is; "그 브랜치 열기" switches to the branch that is there.
+    private var modeSummary: String {
+        if check?.git == false { return String(localized: "Not a git repository — the task starts in this folder as it is") }
+        if mode == .branch, opensExisting {
+            return String(localized: "This window switches to \(TaskBranchName.clean(branchText)), the branch that is there")
+        }
+        return mode.summary(base: baseText, current: currentBranch)
+    }
+
+    /// §82.4.2: the base branch, the branch name and (a workbench) the folder — the suggestion until the user types.
+    @ViewBuilder
+    private var fields: some View {
+        if mode != .current {
+            VStack(alignment: .leading, spacing: 6) {
+                if !opensExisting { baseField }
+                branchField
+                if mode == .workbench { folderField }
             }
+            .disabled(busy)
+        }
+    }
+
+    private static let labelWidth: CGFloat = 96
+
+    /// A field's tooltip — "Starting…" while a run goes (the fields wait for it).
+    private func fieldHelp(_ text: String) -> String { busy ? String(localized: "Starting…") : text }
+
+    private var baseField: some View {
+        let choices = TaskStartPlan.baseChoices(check: check, keep: [baseText])
+        let fetches = TaskStartPlan.fetchesFirst(baseText, remotes: check?.remotes ?? [])
+        return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
-                Image(systemName: plan?.location == .workbench ? "square.stack.3d.up" : "arrow.triangle.branch").foregroundStyle(.secondary)
-                Text(plan?.location == .workbench ? "A new workbench" : "A new branch in this window")
-                Text(verbatim: "·").foregroundStyle(.secondary)
-                Text(plan?.autoSend == true ? "Sent once the chat opens" : "Goes into the message box — you send it")
+                Text("Base branch·rule").frame(width: Self.labelWidth, alignment: .leading)
+                if choices.count > 1 {
+                    Picker(selection: baseBinding) {
+                        ForEach(choices, id: \.self) { name in Text(verbatim: name).tag(name) }
+                    } label: { Text("Base branch·rule") }
+                    .labelsHidden()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .help(fieldHelp(String(localized: "The branch the new one starts from — a remote one is fetched first")))
+                    .accessibilityLabel(Text("Base branch·rule"))
+                    .accessibilityIdentifier("Task run base branch")
+                } else {
+                    Text(verbatim: baseText ?? "—").font(.callout.monospaced())
+                        .lineLimit(1).truncationMode(.middle)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .help(fieldHelp(String(localized: "The branch the new one starts from — a remote one is fetched first")))
+                        .accessibilityIdentifier("Task run base branch")
+                }
+                resetButton(shown: editedBase != nil, field: "base") { editedBase = nil; editedAfterFailure() }
             }
-            .font(.caption).foregroundStyle(.secondary)
+            if fetches {
+                Text("The latest is fetched first")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .padding(.leading, Self.labelWidth + 6)
+                    .accessibilityIdentifier("Task run fetches first")
+            }
         }
         .font(.callout)
     }
+
+    private var branchField: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Text("Branch name").frame(width: Self.labelWidth, alignment: .leading)
+                TextField("Branch name", text: branchBinding, prompt: Text(verbatim: TaskRule.defaultBranch))
+                    .textFieldStyle(.roundedBorder)
+                    .font(.callout.monospaced())
+                    .focused($focus, equals: .branch)
+                    .onSubmit { startIfReady() }
+                    .help(fieldHelp(String(localized: "The new branch's name — checked as git checks it")))
+                    .accessibilityLabel(Text("Branch name"))
+                    .accessibilityIdentifier("Task run branch")
+                resetButton(shown: editedBranch != nil, field: "branch") {
+                    editedBranch = nil
+                    opensExisting = false
+                    editedAfterFailure()
+                }
+            }
+            if let problem = readiness.branchProblem {
+                Label(problem, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(.orange)
+                    .padding(.leading, Self.labelWidth + 6)
+                    .accessibilityIdentifier("Task run branch problem")
+            }
+        }
+        .font(.callout)
+    }
+
+    private var folderField: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Text("Folder").frame(width: Self.labelWidth, alignment: .leading)
+                TextField("Folder", text: folderBinding, prompt: Text("Workbench location (Settings › Git & Workbenches)"))
+                    .textFieldStyle(.roundedBorder)
+                    .font(.callout.monospaced())
+                    .focused($focus, equals: .folder)
+                    .onSubmit { startIfReady() }
+                    .help(fieldHelp(String(localized: "The new folder made for this task — the workbench, its branch and its window")))
+                    .accessibilityLabel(Text("Folder"))
+                    .accessibilityIdentifier("Task run folder")
+                Button("Choose…") { chooseFolder() }
+                    .controlSize(.small)
+                    .help(fieldHelp(String(localized: "Pick the folder the workbench goes in — the branch's last part is added")))
+                    .accessibilityIdentifier("Task run choose folder")
+                resetButton(shown: editedFolder != nil, field: "folder") { editedFolder = nil; editedAfterFailure() }
+            }
+            if run == nil {
+                ForEach(readiness.notices.filter(\.isFolder), id: \.self) { notice in
+                    noticeRow(notice).padding(.leading, Self.labelWidth + 6)
+                }
+            }
+        }
+        .font(.callout)
+    }
+
+    /// ↺: back to the suggestion (shown once the value was changed).
+    @ViewBuilder
+    private func resetButton(shown: Bool, field: String, action: @escaping () -> Void) -> some View {
+        if shown {
+            Button(action: action) {
+                Image(systemName: "arrow.uturn.backward")
+            }
+            .buttonStyle(.borderless)
+            .help(fieldHelp(String(localized: "Back to the Suggestion")))
+            .accessibilityLabel(Text("Back to the Suggestion"))
+            .accessibilityIdentifier("Task run reset \(field)")
+        }
+    }
+
+    private var sendLine: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "text.bubble").foregroundStyle(.secondary)
+            Text(plan?.autoSend == true ? "Sent once the chat opens" : "Goes into the message box — you send it")
+        }
+        .font(.caption).foregroundStyle(.secondary)
+    }
+
+    // MARK: §82.4.3 The notices
+
+    @ViewBuilder
+    private var noticesList: some View {
+        let notices = readiness.notices.filter { !$0.isFolder }
+        if !notices.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(notices, id: \.self) { notice in noticeRow(notice) }
+            }
+            .padding(8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.08)))
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("Task run notices")
+        }
+    }
+
+    @ViewBuilder
+    private func noticeRow(_ notice: TaskStartNotice) -> some View {
+        switch notice {
+        case let .uncommitted(_, current):
+            VStack(alignment: .leading, spacing: 4) {
+                noticeLine(notice, symbol: "tray.full")
+                HStack(spacing: 8) {
+                    Picker(selection: Binding(get: { changes }, set: { choice in
+                        changesChoice = choice
+                        AppSettings.setTaskStartChanges(choice, root: basePath)
+                    })) {
+                        ForEach(BranchChanges.allCases, id: \.self) { choice in
+                            Text(verbatim: choice.label(current: current)).tag(choice)
+                        }
+                    } label: { Text(verbatim: notice.text) }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .fixedSize()
+                    .help(changes.help(current: current))
+                    .accessibilityIdentifier("Task run changes choice")
+                    Button(TaskRunFix.newFolder.label) { pick(.workbench) }
+                        .buttonStyle(.link)
+                        .help(TaskRunFix.newFolder.help)
+                        .accessibilityIdentifier("Task run changes new folder")
+                }
+                .padding(.leading, 20)
+            }
+        case .reviewPending, .working:
+            noticeLine(notice, symbol: "checklist") {
+                Button("Go to Review") { goToReview() }
+                    .controlSize(.small)
+                    .help(String(localized: "Closes this sheet and shows the review in that window"))
+                    .accessibilityIdentifier("Task run go to review")
+                Button(TaskRunFix.newFolder.label) { pick(.workbench) }
+                    .controlSize(.small)
+                    .help(TaskRunFix.newFolder.help)
+                    .accessibilityIdentifier("Task run review new folder")
+            }
+        case let .branchExists(_, free):
+            noticeLine(notice, symbol: "arrow.triangle.branch") {
+                Button(TaskRunFix.openExisting.label) { opensExisting = true }
+                    .controlSize(.small)
+                    .help(TaskRunFix.openExisting.help)
+                    .accessibilityIdentifier("Task run open that branch")
+                otherNameButton(free)
+            }
+        case let .opensExisting(name):
+            noticeLine(notice, symbol: "arrow.uturn.backward.circle") {
+                otherNameButton(TaskBranchName.free(name, taken: check?.branches ?? []))
+            }
+        case .branchIsCurrent:
+            noticeLine(notice, symbol: "arrow.triangle.branch") {
+                Button(TaskStartMode.current.title) { pick(.current) }
+                    .controlSize(.small)
+                    .help(TaskRunFix.currentBranch.help)
+                    .accessibilityIdentifier("Task run use current branch")
+            }
+        case let .branchElsewhere(_, path, free):
+            noticeLine(notice, symbol: "folder") {
+                openButton(path)
+                otherNameButton(free)
+            }
+        case let .workbenchExists(path):
+            noticeLine(notice, symbol: "square.stack.3d.up.fill") { openButton(path) }
+        case .freeFolder:
+            noticeLine(notice, symbol: "info.circle") {
+                Button("Change") { focus = .folder }
+                    .buttonStyle(.link)
+                    .help(String(localized: "Type another folder"))
+                    .accessibilityIdentifier("Task run change folder")
+            }
+        case .folderUnusable:
+            noticeLine(notice, symbol: "exclamationmark.triangle.fill", tint: .orange)
+        }
+    }
+
+    private func noticeLine<Actions: View>(_ notice: TaskStartNotice, symbol: String, tint: Color = .secondary,
+                                           @ViewBuilder actions: () -> Actions = { EmptyView() }) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: symbol).foregroundStyle(tint)
+            Text(verbatim: notice.text)
+                .foregroundStyle(notice.blocksStart ? .primary : .secondary)
+                .lineLimit(2).truncationMode(.middle)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            actions()
+        }
+        .font(.caption)
+        .help(noticeHelp(notice))
+        .accessibilityElement(children: .contain)
+    }
+
+    private func noticeHelp(_ notice: TaskStartNotice) -> String {
+        switch notice {
+        case let .branchElsewhere(_, path, _), let .workbenchExists(path): return path
+        case let .freeFolder(taken, free): return "\(taken) → \(free)"
+        case let .folderUnusable(path): return path
+        default: return notice.text
+        }
+    }
+
+    private func openButton(_ path: String) -> some View {
+        Button(TaskRunFix.open(path).label) { openExisting(URL(fileURLWithPath: path)) }
+            .controlSize(.small)
+            .help(path)
+            .accessibilityIdentifier("Task run open folder")
+    }
+
+    private func otherNameButton(_ free: String) -> some View {
+        Button(TaskRunFix.otherName(free).label) {
+            editedBranch = free
+            opensExisting = false
+        }
+        .controlSize(.small)
+        .help(TaskRunFix.otherName(free).help)
+        .accessibilityIdentifier("Task run other name")
+    }
+
+    // MARK: The steps
 
     private func stepsList(_ run: TaskRun) -> some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -294,6 +760,8 @@ struct TaskRunSheet: View {
                         ProgressView().controlSize(.small)
                     case .running:
                         Image(systemName: "pause.circle").foregroundStyle(.orange)
+                    case .failed:
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
                     case .waiting:
                         Image(systemName: "circle").foregroundStyle(.tertiary)
                     }
@@ -306,6 +774,19 @@ struct TaskRunSheet: View {
                 .frame(height: 18)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("Task run step \(step.rawValue)")
+                if run.state(step) == .failed, let stop = run.stop {
+                    failure(stop).padding(.leading, 24)
+                }
+                if let note = run.note(step) {
+                    Text(verbatim: note).font(.caption).foregroundStyle(.secondary)
+                        .padding(.leading, 24)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("Task run step note")
+                }
+            }
+            // A failure about a step this run does not list still says why, under the last one.
+            if let stop = run.stop, let step = stop.failedStep, !run.steps.contains(step) {
+                failure(stop).padding(.leading, 24)
             }
             if run.existingBranch {
                 Label("Opened the existing branch", systemImage: "arrow.uturn.backward.circle")
@@ -317,6 +798,87 @@ struct TaskRunSheet: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .controlBackgroundColor)))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.secondary.opacity(0.2)))
+    }
+
+    /// §82.4.4: the reason and the fixes, right under the step that failed.
+    @ViewBuilder
+    private func failure(_ stop: TaskRunStop) -> some View {
+        switch stop {
+        case let .readFailed(why):
+            VStack(alignment: .leading, spacing: 4) {
+                Text(String(localized: "Couldn't read the task: \(why)"))
+                    .font(.caption).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                    .accessibilityIdentifier("Task run read failed")
+                HStack(spacing: 8) {
+                    Button("Try Again") { retryRead() }
+                        .controlSize(.small)
+                        .help(String(localized: "Reads the task again"))
+                        .accessibilityIdentifier("Task run retry")
+                    Button("Enter by Hand") { enterByHand() }
+                        .controlSize(.small)
+                        .help(String(localized: "Starts without the read — type the values yourself"))
+                        .accessibilityIdentifier("Task run by hand")
+                }
+            }
+        case let .cloneFailed(why):
+            VStack(alignment: .leading, spacing: 4) {
+                Text(String(localized: "Couldn't clone the repository: \(why)"))
+                    .font(.caption).foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                    .accessibilityIdentifier("Task run clone failed")
+                HStack(spacing: 8) {
+                    // Sweep 1.6 as in the clone sheet: the command the reason names, ready to paste into Terminal.
+                    if let command = CloneProjectText.command(in: why) {
+                        Button("Copy Command") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(command, forType: .string)
+                        }
+                        .controlSize(.small)
+                        .help(String(localized: "Copies \(command) — paste it into Terminal, then try again"))
+                        .accessibilityIdentifier("Task run copy command")
+                    }
+                    Button("Try Again") { retryClone() }
+                        .controlSize(.small)
+                        .help(String(localized: "Clones the repository again"))
+                        .accessibilityIdentifier("Task run retry clone")
+                }
+            }
+        case let .failed(failure):
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: failure.why)
+                    .font(.caption).foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                    .accessibilityIdentifier("Task run error")
+                if !failure.paths.isEmpty {
+                    Text(verbatim: failure.paths.prefix(5).joined(separator: "\n") + (failure.paths.count > 5 ? "\n…" : ""))
+                        .font(.caption.monospaced()).foregroundStyle(.secondary)
+                        .lineLimit(6).truncationMode(.middle)
+                        .help(failure.paths.joined(separator: "\n"))
+                        .accessibilityIdentifier("Task run error files")
+                }
+                if !failure.fixes.isEmpty {
+                    HStack(spacing: 8) {
+                        ForEach(failure.fixes, id: \.self) { fix in
+                            Button(fix.label) { apply(fix, to: failure) }
+                                .controlSize(.small)
+                                .help(fix.help)
+                                .accessibilityIdentifier("Task run fix")
+                        }
+                    }
+                } else {
+                    // The way out is a field above (the branch name, the folder): the sheet is back before Start once it changes.
+                    Text("Change it above, then start again")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("Task run fix in fields")
+                }
+            }
+        case .missing, .cancelled:
+            EmptyView()
+        }
     }
 
     @ViewBuilder
@@ -332,6 +894,7 @@ struct TaskRunSheet: View {
                             .textFieldStyle(.roundedBorder)
                             .onSubmit { if missingNow.isEmpty { resume() } }
                             .help(plan?.match?.rule.fieldHints[name] ?? String(localized: "Fill in \(name) first"))
+                            .accessibilityLabel(Text(verbatim: name))
                             .accessibilityIdentifier("Task run value \(name)")
                     }
                 }
@@ -343,63 +906,9 @@ struct TaskRunSheet: View {
                         .accessibilityIdentifier("Task run continue")
                 }
             }
-        case let .readFailed(why)?:
-            HStack(alignment: .top, spacing: 8) {
-                Label(String(localized: "Couldn't read the task: \(why)"), systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption).foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("Task run read failed")
-                Spacer(minLength: 4)
-                Button("Try Again") { retryRead() }
-                    .controlSize(.small)
-                    .help(String(localized: "Reads the task again"))
-                    .accessibilityIdentifier("Task run retry")
-                Button("Enter by Hand") { enterByHand() }
-                    .controlSize(.small)
-                    .help(String(localized: "Starts without the read — type the values yourself"))
-                    .accessibilityIdentifier("Task run by hand")
-            }
-        case let .cloneFailed(why)?:
-            HStack(alignment: .top, spacing: 8) {
-                Label(String(localized: "Couldn't clone the repository: \(why)"), systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption).foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("Task run clone failed")
-                Spacer(minLength: 4)
-                // Sweep 1.6 as in the clone sheet: the command the reason names, ready to paste into Terminal.
-                if let command = CloneProjectText.command(in: why) {
-                    Button("Copy Command") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(command, forType: .string)
-                    }
-                    .controlSize(.small)
-                    .help(String(localized: "Copies \(command) — paste it into Terminal, then try again"))
-                    .accessibilityIdentifier("Task run copy command")
-                }
-                Button("Try Again") { retryClone() }
-                    .controlSize(.small)
-                    .help(String(localized: "Clones the repository again"))
-                    .accessibilityIdentifier("Task run retry clone")
-            }
-        case let .exists(path)?:
-            HStack(spacing: 8) {
-                Label("This task already has a workbench", systemImage: "square.stack.3d.up.fill")
-                    .font(.callout)
-                    .help(path)
-                    .accessibilityIdentifier("Task run exists")
-                Spacer()
-                Button("Open") { openExisting(URL(fileURLWithPath: path)) }
-                    .help(String(localized: "Opens this task's workbench"))
-                    .accessibilityIdentifier("Task run open existing")
-            }
-        case let .failed(why)?:
-            Text(verbatim: why).font(.caption).foregroundStyle(.red).textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("Task run error")
         case let .cancelled(created)?:
-            if created, let createdURL {
+            // Cancel stops what had not started: what was made already stays, and says so.
+            if created, run?.location == .workbench, let createdURL {
                 HStack(spacing: 8) {
                     Label("The workbench was created", systemImage: "info.circle").font(.callout)
                         .help(createdURL.path)
@@ -408,8 +917,20 @@ struct TaskRunSheet: View {
                         .help(String(localized: "Opens this task's workbench"))
                         .accessibilityIdentifier("Task run open created")
                 }
+            } else if created {
+                HStack(spacing: 8) {
+                    Label("The branch was created — the task's prompt was not sent", systemImage: "info.circle").font(.callout)
+                        .help(createdBranch ?? "")
+                        .accessibilityIdentifier("Task run branch created")
+                    Spacer()
+                    if let createdURL {
+                        Button("Open") { openExisting(createdURL) }
+                            .help(String(localized: "Opens the project on its new branch"))
+                            .accessibilityIdentifier("Task run open created")
+                    }
+                }
             }
-        case nil:
+        default:
             EmptyView()
         }
     }
@@ -423,15 +944,21 @@ struct TaskRunSheet: View {
             Spacer()
             Button("Cancel", role: .cancel) { cancel() }
                 .keyboardShortcut(.cancelAction)
-                .help(!busy ? "" : run?.running == .clone ? String(localized: "Stops git clone and removes the folder it was cloning into")
+                .help(!busy ? String(localized: "Closes this sheet — nothing is made") : run?.running == .clone ? String(localized: "Stops git clone and removes the folder it was cloning into")
                       : String(localized: "Stops after the step that runs now — a workbench already made stays"))
                 .accessibilityIdentifier("Task run cancel")
             Button("Start") { start() }
                 .keyboardShortcut(.defaultAction)
                 .disabled(startBlocker != nil || (run != nil && !canRestart))
-                .help(startBlocker ?? (run != nil && !canRestart ? String(localized: "Starting…")
-                                       : String(localized: "Reads the task, gets the latest code, makes the branch or workbench and opens it")))
+                .help(startBlocker ?? (run != nil && !canRestart ? String(localized: "Starting…") : startHelp))
                 .accessibilityIdentifier("Task run start")
+        }
+    }
+
+    private var startHelp: String {
+        switch mode {
+        case .current: String(localized: "Reads the task and starts on the current branch — nothing is made or switched")
+        case .branch, .workbench: String(localized: "Reads the task, gets the latest code, makes the branch or workbench and opens it")
         }
     }
 
@@ -442,7 +969,7 @@ struct TaskRunSheet: View {
     }
 
     private var missingNow: [String] {
-        guard let plan else { return [] }
+        guard let plan = started?.plan ?? plan else { return [] }
         return plan.missing(values)
     }
 
@@ -468,6 +995,28 @@ struct TaskRunSheet: View {
         if shot == nil, cloneRepo != nil, reply.repo != cloneRepo || !reply.matches.isEmpty { cloneRepo = nil }
     }
 
+    /// §82.4.3: the base project's check, 0.3 s after what it is asked with stops changing (on open, on a mode change).
+    private func askCheck() async {
+        guard shot == nil, !busy, let basePath, plan != nil else { return }
+        let key = checkKey
+        try? await Task.sleep(for: .milliseconds(300))
+        guard !Task.isCancelled else { return }
+        checking = true
+        defer { checking = false }
+        let outcome = await store.taskStartCheck(path: checkPath(basePath), branch: branchForCheck, folder: mode == .workbench ? explicitFolder : nil,
+                                                 location: AppSettings.workbenchSetup(root: basePath).location,
+                                                 taskId: values.id.isEmpty ? nil : values.id)
+        guard !Task.isCancelled, key == checkKey else { return }
+        switch outcome {
+        case let .checked(reply):
+            check = reply
+            checkedKey = key
+        case .unavailable:
+            check = nil
+            checkedKey = nil
+        }
+    }
+
     private func chooseOther() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
@@ -478,6 +1027,23 @@ struct TaskRunSheet: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         if !recent.contains(url) { recent.insert(url, at: 0) }
         chosenBase = url
+        editedAfterFailure()
+    }
+
+    /// "선택…": the folder the workbench goes in — the pick plus the branch's last part.
+    private func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = String(localized: "Choose")
+        panel.message = String(localized: "Choose where the workbench's folder is made")
+        if let basePath { panel.directoryURL = URL(fileURLWithPath: basePath).deletingLastPathComponent() }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        editedFolder = (TaskStartPlan.folder(picked: url, branch: TaskBranchName.clean(branchText)) as NSString).abbreviatingWithTildeInPath
+        editedAfterFailure()
+        focus = .folder
     }
 
     private func makeRule() {
@@ -485,20 +1051,54 @@ struct TaskRunSheet: View {
         SettingsNavigation.shared.open("taskRules", with: openSettings)
     }
 
+    /// "리뷰로 가기": the sheet closes and the base project's window shows its review.
+    private func goToReview() {
+        if let basePath, !isThisWindow(basePath), let entry = WorkbenchRegistry.shared.entry(for: URL(fileURLWithPath: basePath)) {
+            entry.model.showStartScreen = false
+            entry.model.tab = .changes
+            _ = entry.store.selectFirstPendingIfNoneSelected()
+            entry.focus()
+        } else {
+            model.tab = .changes
+            _ = store.selectFirstPendingIfNoneSelected()
+        }
+        releaseEngine()
+        dismiss()
+        onFinished(.done)
+    }
+
     // MARK: Running
 
+    private func startIfReady() {
+        guard startBlocker == nil, run == nil || canRestart else { return }
+        start()
+    }
+
     private func start() {
-        guard startBlocker == nil || canRestart, let plan, basePath != nil || cloneRepo != nil else { return }
+        guard startBlocker == nil, run == nil || canRestart, var plan, basePath != nil || cloneRepo != nil else { return }
         let base = basePath.map { URL(fileURLWithPath: $0) }
-        started = (plan, base)
-        task = nil
-        readFields = [:]
-        summary = ""
-        readDone = false
+        let sameTask = started?.plan.input == plan.input && started?.base == base
+        plan.editedBranch = editedBranch.map(TaskBranchName.clean)
+        plan.editedBase = editedBase
+        plan.editedFolder = editedFolder.map { ($0 as NSString).expandingTildeInPath }
+        // The free folder the check found when the one asked for is taken (§82.4.3: never a refusal while one is free).
+        if mode == .workbench, let free = readiness.folder { plan.editedFolder = free }
+        started = Started(plan: plan, base: base, mode: mode, changes: changes, opensExisting: opensExisting && mode == .branch)
+        // Starting again after a refusal keeps what was read.
+        if !(sameTask && readDone) {
+            task = nil
+            readFields = [:]
+            summary = ""
+            readDone = false
+        }
         cancelled = false
         createdURL = nil
-        run = TaskRun(clone: base == nil, read: plan.read != .none, fetch: nil, location: plan.location, setup: false)
-        run?.begin(run?.steps.first ?? .create)
+        createdBranch = nil
+        var fresh = TaskRun(clone: base == nil, read: plan.read != .none, fetch: nil, mode: mode, setup: false)
+        if readDone { fresh.skipRead() }
+        let firstStep = fresh.steps.first { fresh.state($0) != .done } ?? .open
+        fresh.begin(firstStep)
+        run = fresh
         worker = Task { await perform() }
     }
 
@@ -525,40 +1125,79 @@ struct TaskRunSheet: View {
         resume()
     }
 
-    private func cancel() {
-        guard busy else {
-            releaseEngine()
-            dismiss()
+    /// §82.4.4: a fix under a failed step — the start again with what it changes.
+    private func apply(_ fix: TaskRunFix, to failure: TaskRunFailure) {
+        guard started != nil else { return }
+        switch fix {
+        case .retry:
+            break
+        case .withoutFetch:
+            started?.withoutFetch = true
+        case .leave, .bring:
+            // The choice made here is the project's next default too, as in the notice before Start.
+            let choice: BranchChanges = fix == .bring ? .bring : .leave
+            started?.changes = choice
+            changesChoice = choice
+            AppSettings.setTaskStartChanges(choice, root: basePath)
+        case .newFolder:
+            started?.mode = .workbench
+            modeChoice = .workbench
+            AppSettings.setTaskStartMode(.workbench, root: basePath)
+        case .currentBranch:
+            started?.mode = .current
+            modeChoice = .current
+            AppSettings.setTaskStartMode(.current, root: basePath)
+        case let .folder(path):
+            started?.plan.editedFolder = path
+            editedFolder = (path as NSString).abbreviatingWithTildeInPath
+        case let .open(path):
+            openExisting(URL(fileURLWithPath: path))
             return
+        case .openExisting:
+            started?.opensExisting = true
+            opensExisting = true
+        case let .otherName(name):
+            started?.plan.editedBranch = name
+            started?.opensExisting = false
+            editedBranch = name
+            opensExisting = false
         }
-        cancelled = true
-        // Before anything is made the rest simply does not happen; a clone on its way is stopped and its folder removed.
-        if run?.created != true, [nil, .clone, .read].contains(run?.running) {
-            worker?.cancel()
-            if run?.running == .clone, let engine {
-                self.engine = nil
-                Task {
-                    await engine.store.cancelClone()
-                    await engine.store.closeProject()
-                    await engine.store.shutdown()
-                }
-            } else {
-                releaseEngine()
-            }
-            dismiss()
-        }
+        run?.begin(failure.step)
+        resume()
     }
 
-    /// The run from where it stands: the engine, the read, the values, the create, the open.
+    private func cancel() {
+        guard busy else { return close() }
+        cancelled = true
+        // Before anything is made the rest simply does not happen; a clone on its way is stopped and its folder removed. A
+        // create on its way finishes (git is never stopped half-way) and what it made stays — said where the steps are.
+        guard !making, run?.created != true else { return }
+        worker?.cancel()
+        if run?.running == .clone, let engine {
+            self.engine = nil
+            Task {
+                await engine.store.cancelClone()
+                await engine.store.closeProject()
+                await engine.store.shutdown()
+            }
+        } else {
+            releaseEngine()
+        }
+        dismiss()
+    }
+
+    /// The run from where it stands: the engine, the read, the values, the check, the create, the open.
     private func perform() async {
-        guard let (plan, startBase) = started else { return }
-        var base = startBase
+        guard let first = started else { return }
+        var base = first.base
         if base == nil {
             base = await cloneRepository()
-            if let base { started = (plan, base) }
+            if let base { started?.base = base }
         }
         guard let base, let engine = await acquireEngine(base) else { return }
         if Task.isCancelled || cancelled { return }
+        guard let current = started else { return }
+        let plan = current.plan
         // The read.
         if plan.read != .none, !readDone {
             run?.begin(.read)
@@ -578,42 +1217,106 @@ struct TaskRunSheet: View {
             if Task.isCancelled || cancelled { return }
         }
         if task == nil { task = FetchedTask(id: plan.reference?.id ?? "", url: plan.reference?.url ?? "") }
-        // The values the branch and folder still need: asked inline.
+        // The values the branch and folder still need: asked inline — the create step waits for them (not the read before it).
         let missing = plan.missing(values)
-        if !missing.isEmpty {
+        if !missing.isEmpty, current.mode != .current {
+            run?.begin(.create)
             run?.stop = .missing(missing)
             return
         }
-        // Where it starts, on the base project's freshest branch list.
-        await engine.store.refreshBranches()
-        let from = plan.from(remoteDefault: engine.store.branchesInfo.remoteDefault, remotes: engine.store.branchesInfo.remotes?.branches.map(\.name))
-        let setup = plan.location == .workbench && !AppSettings.workbenchSetup(root: engine.store.flowSettingsRoot ?? base.path).setupCommand
+        let v = values
+        let prompt = plan.prompt(v, task: task ?? FetchedTask(id: v.id), readFailed: summary.isEmpty && plan.read != .none)
+        let cloned = run?.steps.contains(.clone) == true
+        // §82.4.1: the current branch as it is — nothing made, the first prompt where it is.
+        if current.mode == .current {
+            var steps = TaskRun(clone: cloned, read: plan.read != .none, fetch: nil, mode: .current, setup: false)
+            steps.begin(.open)
+            run = steps
+            await openTask(engine: engine, base: base, prompt: prompt, send: plan.autoSend)
+            return
+        }
+        // The create step runs from here (a fix that started the fetch again keeps that one running meanwhile).
+        if run?.steps.contains(.fetch) != true { run?.begin(.create) }
+        let branch = plan.branch(v, labels: task?.labels ?? [])
+        var folder = current.mode == .workbench ? plan.folder(v, branch: branch) : nil
+        let location = AppSettings.workbenchSetup(root: base.path).location
+        let checkFolder = engine.store.projectURL?.path ?? base.path
+        // §82.4.3 again at Start — the read may have changed the branch, and time has passed — and the lists the base comes
+        // from, the same the sheet showed (the base project's branch list when the engine cannot check).
+        let checked: TaskStartCheckReply?
+        if case let .checked(reply) = await store.taskStartCheck(path: checkFolder, branch: branch, folder: folder, location: location,
+                                                                 taskId: v.id.isEmpty ? nil : v.id) {
+            checked = reply
+        } else {
+            checked = nil
+            await engine.store.refreshBranches()
+        }
+        if Task.isCancelled || cancelled { return }
+        let remotes = checked?.remotes ?? engine.store.branchesInfo.remotes?.branches.map(\.name)
+        var from = plan.from(remoteDefault: checked?.remoteDefault ?? engine.store.branchesInfo.remoteDefault, remotes: remotes)
+        if current.withoutFetch { from.fetch = false }
+        // "그 브랜치 열기" checks the branch that is there out: nothing to start from, nothing to fetch.
+        if current.mode == .branch, current.opensExisting { from = (nil, false) }
+        var context = TaskRunFailureContext(mode: current.mode, from: from.from, fetched: from.fetch, current: engine.store.projectInfo?.branch,
+                                            changes: current.mode == .branch ? current.changes : nil)
+        var freeFolder: String?
+        if let check = checked {
+            // What stands in the way now is the create step's; nothing was fetched, so no fetch step is shown as done.
+            let readiness = TaskStartChecks.evaluate(mode: current.mode, branch: branch, check: check,
+                                                     windowBlocker: engine.kind == .background ? nil : engine.store.branchesInfo.switchBlocker,
+                                                     opensExisting: current.opensExisting)
+            let blocked: TaskRunFailure? = readiness.branchProblem.map { TaskRunFailure(step: .create, why: $0, fixes: []) }
+                ?? readiness.notices.first(where: \.blocksStart).flatMap { TaskRunFailure.make($0) }
+            if let blocked {
+                var stopped = TaskRun(clone: cloned, read: plan.read != .none, fetch: nil, mode: current.mode, setup: false)
+                stopped.opensExisting = current.opensExisting
+                stopped.stop = .failed(blocked)
+                run = stopped
+                if readiness.branchProblem != nil { focus = .branch }
+                return
+            }
+            if let free = readiness.folder {
+                folder = free
+                freeFolder = free
+            }
+            context.hasBase = from.from.map { check.remotes.contains($0) || check.branches.contains($0) } ?? false
+            context.current = check.current ?? context.current
+        }
+        let setup = current.mode == .workbench && !AppSettings.workbenchSetup(root: engine.store.flowSettingsRoot ?? base.path).setupCommand
             .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        var steps = TaskRun(clone: run?.steps.contains(.clone) == true, read: plan.read != .none, fetch: from.fetch ? from.from : nil,
-                            location: plan.location, setup: setup)
-        if plan.read != .none { steps.complete(.read) }
+        var steps = TaskRun(clone: cloned, read: plan.read != .none, fetch: from.fetch ? from.from : nil, mode: current.mode, setup: setup)
+        steps.opensExisting = current.opensExisting
+        steps.freeFolder = freeFolder
+        // A branch's create covers the fetch it asks for: the fetch step runs until the reply says which step it came to.
         steps.begin(from.fetch ? .fetch : .create)
         run = steps
-        let v = values
-        let branch = plan.branch(v, labels: task?.labels ?? [])
-        let prompt = plan.prompt(v, task: task ?? FetchedTask(id: v.id), readFailed: summary.isEmpty && plan.read != .none)
-        switch plan.location {
+        switch current.mode {
         case .workbench:
-            let folder = plan.folder(v, branch: branch)
             let watch = Task { @MainActor in
                 while !Task.isCancelled {
                     if let last = engine.store.flow.progress.map(\.step).max() { run?.apply(last) }
                     try? await Task.sleep(for: .milliseconds(150))
                 }
             }
-            let outcome = await engine.store.createTaskWorkbench(branch: branch, from: from.from, fetch: from.fetch, path: folder, prompt: prompt)
+            making = true
+            let outcome = await engine.store.createTaskWorkbench(branch: branch, from: from.from, fetch: from.fetch, requireFetch: true,
+                                                                 path: folder, prompt: prompt)
+            making = false
             watch.cancel()
             switch outcome {
             case let .exists(path):
-                run?.stop = .exists(path: path)
+                run?.stop = .failed(TaskRunFailure(step: .create, why: TaskStartNotice.workbenchExists(path).text, fixes: [.open(path)]))
                 return
-            case let .failed(why):
-                run?.stop = .failed(why)
+            case let .refused(error):
+                if cancelled { return close() }   // cancelled while it ran, and nothing was made
+                if error.refusalCode == "path_exists" {
+                    // A folder made since the check: the check again for the first free one.
+                    if case let .checked(again) = await store.taskStartCheck(path: checkFolder, branch: branch, folder: folder, location: location,
+                                                                             taskId: v.id.isEmpty ? nil : v.id) {
+                        context.free = again.folder?.free
+                    }
+                }
+                run?.stop = .failed(TaskRunFailure.make(error, context))
                 return
             case let .created(url, existing):
                 createdURL = url
@@ -625,26 +1328,53 @@ struct TaskRunSheet: View {
                     return
                 }
                 run?.begin(.open)
-                if existing { try? await Task.sleep(for: .milliseconds(1200)) }   // "있던 브랜치를 열었어요" stays readable
+                if existing || run?.freeFolder != nil { try? await Task.sleep(for: .milliseconds(1200)) }   // the note stays readable
                 finish(model.isEmptyWindow(store) ? .switchTo(url) : .openWindow(url))
             }
         case .branch:
-            if let why = await engine.store.createTaskBranch(branch, from: from.from, fetch: from.fetch) {
-                run?.stop = .failed(why)
+            let outcome: TaskBranchOutcome
+            making = true
+            if current.opensExisting {
+                outcome = await engine.store.switchTaskBranch(branch, changes: current.changes)
+            } else {
+                outcome = await engine.store.createTaskBranch(branch, from: from.from, fetch: from.fetch, requireFetch: true, changes: current.changes)
+            }
+            making = false
+            switch outcome {
+            case let .refused(error):
+                if cancelled { return close() }   // cancelled while it ran, and nothing was made
+                run?.stop = .failed(TaskRunFailure.make(error, context))
                 return
+            case let .created(changed):
+                run?.changed = changed
+                run?.complete(.create)
+                if cancelled {
+                    // Made already: it stays (this window is on it); the prompt is what had not started.
+                    createdBranch = branch
+                    if engine.kind != .thisWindow { createdURL = base }
+                    run?.stop = .cancelled(created: true)
+                    return
+                }
+                run?.begin(.open)
+                if changed != nil { try? await Task.sleep(for: .milliseconds(1200)) }   // where the changes went stays readable
+                await openTask(engine: engine, base: base, prompt: prompt, send: plan.autoSend)
             }
-            run?.complete(.create)
-            run?.begin(.open)
-            switch engine.kind {
-            case .thisWindow, .otherWindow:
-                _ = await engine.store.startTaskChat(prompt: prompt, send: plan.autoSend)
-                if case let .otherWindow(entry) = engine.kind { entry.focus() }
-                finish(.done)
-            case .background:
-                // The project opens in a window on its new branch; that window takes the prompt (`AppState.open`).
-                TaskStartHandoff.shared.post(prompt, send: plan.autoSend, for: base)
-                finish(model.isEmptyWindow(store) ? .switchTo(base) : .openWindow(base))
-            }
+        case .current:
+            break
+        }
+    }
+
+    /// The work in its window: this window's or the other window's chat gets the first prompt; a project opened in the
+    /// background opens in a window that takes it (`AppState.open`).
+    private func openTask(engine: TaskRunEngine, base: URL, prompt: String, send: Bool) async {
+        switch engine.kind {
+        case .thisWindow, .otherWindow:
+            _ = await engine.store.startTaskChat(prompt: prompt, send: send)
+            if case let .otherWindow(entry) = engine.kind { entry.focus() }
+            finish(.done)
+        case .background:
+            TaskStartHandoff.shared.post(prompt, send: send, for: base)
+            finish(model.isEmptyWindow(store) ? .switchTo(base) : .openWindow(base))
         }
     }
 
@@ -653,6 +1383,12 @@ struct TaskRunSheet: View {
         releaseEngine()
         dismiss()
         onFinished(outcome)
+    }
+
+    /// Closes the sheet; nothing more happens.
+    private func close() {
+        releaseEngine()
+        dismiss()
     }
 
     private func openExisting(_ url: URL) {
@@ -705,8 +1441,7 @@ struct TaskRunSheet: View {
     /// The base project's engine: this window's, the window that has it open, or one opened in the background.
     private func acquireEngine(_ base: URL) async -> TaskRunEngine? {
         if let engine { return engine }
-        let key = AppSettings.projectKey(base)
-        if store.projectURL != nil, key == windowRoot.map({ AppSettings.projectKey(URL(fileURLWithPath: $0)) }) || store.projectURL.map(AppSettings.projectKey) == key {
+        if isThisWindow(base.path) {
             engine = TaskRunEngine(store: store, kind: .thisWindow)
             return engine
         }
@@ -726,7 +1461,7 @@ struct TaskRunSheet: View {
             let name = base.lastPathComponent
             let why = background.lockConflict != nil ? String(localized: "\(name) is open in another Claude session")
                 : String(localized: "Could not open \(name) in the background: \(background.lastError ?? background.errorBanner?.message ?? "")")
-            run?.stop = .failed(why)
+            run?.stop = .failed(TaskRunFailure(step: run?.running ?? run?.steps.first ?? .create, why: why))
             releaseEngine()
             return nil
         }
@@ -741,6 +1476,48 @@ struct TaskRunSheet: View {
             await engine.store.closeProject()
             await engine.store.shutdown()
         }
+    }
+}
+
+/// §82.4.1: the three ways to start as one segmented control — a way that cannot be chosen is disabled with its reason as
+/// its tooltip (a segmented `Picker` cannot disable one segment).
+private struct TaskStartModePicker: View {
+    let selection: TaskStartMode
+    let unavailable: (TaskStartMode) -> String?
+    let summary: (TaskStartMode) -> String
+    let onPick: (TaskStartMode) -> Void
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(TaskStartMode.allCases) { mode in
+                let why = unavailable(mode)
+                let chosen = mode == selection
+                Button { onPick(mode) } label: {
+                    Text(verbatim: mode.label)
+                        .font(.callout)
+                        .lineLimit(1)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .frame(maxWidth: .infinity)
+                        .foregroundStyle(chosen ? Color.white : why == nil && isEnabled ? Color.primary : Color.secondary)
+                        .background(RoundedRectangle(cornerRadius: 5).fill(chosen ? Color.accentColor : Color.clear))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(why != nil)
+                .help(why ?? summary(mode))
+                .accessibilityLabel(Text(verbatim: mode.label))
+                .accessibilityAddTraits(chosen ? .isSelected : [])
+                .accessibilityHint(Text(verbatim: why ?? summary(mode)))
+                .accessibilityIdentifier("Task run mode \(mode.rawValue)")
+            }
+        }
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: 7).fill(Color.secondary.opacity(0.12)))
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("How to start"))
+        .accessibilityIdentifier("Task run mode")
     }
 }
 

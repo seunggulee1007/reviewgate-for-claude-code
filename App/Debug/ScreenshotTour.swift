@@ -3486,15 +3486,38 @@ private final class Tour {
         running.apply(.create)
         var missing = TaskRun(read: false, fetch: "origin/main", location: .workbench, setup: false)
         missing.stop = .missing(["ticket"])
+        let existing = "/Users/Shared/acme-workbenches/acme-shop-wt/341"
         var exists = TaskRun(read: false, fetch: "origin/develop", location: .workbench, setup: true)
         exists.complete(.fetch)
-        exists.stop = .exists(path: "/Users/Shared/acme-workbenches/acme-shop-wt/341")
+        exists.stop = .failed(TaskRunFailure(step: .create, why: TaskStartNotice.workbenchExists(existing).text, fixes: [.open(existing)]))
         let size = NSSize(width: 560, height: 560)
         try await shot("task-rule", TaskRunSheet(initialRef: link, shot: TaskRunSheetShot(rules: [rule])) { _ in }, size: size)
         try await shot("task-running", TaskRunSheet(initialRef: link, shot: TaskRunSheetShot(run: running, rules: [rule])) { _ in }, size: size)
         try await shot("task-missing", TaskRunSheet(initialRef: link, shot: TaskRunSheetShot(run: missing, rules: [asking])) { _ in }, size: size)
         try await shot("task-exists", TaskRunSheet(initialRef: link, shot: TaskRunSheetShot(run: exists, rules: [rule])) { _ in }, size: size)
         try await shot("task-norule", TaskRunSheet(initialRef: link, shot: TaskRunSheetShot(rules: [])) { _ in }, size: size)
+        // MARK: task-changes — §82.4: what Start would run into, said before Start (uncommitted changes, the branch already
+        // there; a taken folder and the free one used instead), and a failed fetch marked on its own step with its fixes.
+        let here = TaskRule(name: "Tracker", match: "https://tasks.example.com/project/{projectCode}/task/{taskId}", base: "develop",
+                            branch: "feature/{projectCode}-{taskId}", where: .branch)
+        let checked = TaskStartCheckReply(path: "/Users/dev/work/acme-shop", current: "develop", uncommitted: 3,
+                                          branches: ["develop", "feature/ACME-341", "main"], remotes: ["origin/develop", "origin/main"],
+                                          remoteDefault: "origin/main", branch: .init(name: "feature/ACME-341", exists: true))
+        try await shot("task-checks", TaskRunSheet(initialRef: link, shot: TaskRunSheetShot(rules: [here], check: checked, mode: .branch)) { _ in },
+                       size: size)
+        let taken = TaskStartCheckReply(path: "/Users/dev/work/acme-shop", current: "develop", branches: ["develop", "main"],
+                                        remotes: ["origin/develop", "origin/main"], remoteDefault: "origin/main",
+                                        branch: .init(name: "feature/ACME-341"),
+                                        folder: .init(path: existing, state: .taken, free: existing + "-2"))
+        try await shot("task-freefolder", TaskRunSheet(initialRef: link, shot: TaskRunSheetShot(rules: [rule], check: taken, mode: .workbench)) { _ in },
+                       size: size)
+        var fetchFailed = TaskRun(read: false, fetch: "origin/develop", mode: .branch, setup: false)
+        fetchFailed.begin(.fetch)
+        fetchFailed.stop = .failed(TaskRunFailure.make(.refused("fetch_failed:Could not resolve host: git.example.com", code: "fetch_failed"),
+                                                       TaskRunFailureContext(mode: .branch, from: "origin/develop", fetched: true, hasBase: true,
+                                                                             current: "develop", changes: .leave)))
+        try await shot("task-fetchfail", TaskRunSheet(initialRef: link, shot: TaskRunSheetShot(run: fetchFailed, rules: [here], check: checked,
+                                                                                                mode: .branch)) { _ in }, size: size)
         // The task's repository is not on this Mac: Base project › Clone… makes the clone the run's first step (made-up
         // progress and refusal; nothing is cloned).
         var cloning = TaskRun(clone: true, read: false, fetch: nil, location: .workbench, setup: false)

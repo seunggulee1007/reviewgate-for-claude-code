@@ -5889,6 +5889,22 @@
         }
       }
     },
+    "Back to the Suggestion": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to the Suggestion"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제안대로 되돌리기"
+          }
+        }
+      }
+    },
     "Back to the built-in template": {
       "localizations": {
         "en": {
@@ -5981,6 +5997,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "원격의 새 커밋을 가져와 합쳐요 (git pull --no-rebase) — 그다음 push하세요"
+          }
+        }
+      }
+    },
+    "Change": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "바꾸기"
+          }
+        }
+      }
+    },
+    "Change it above, then start again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change it above, then start again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "위에서 고친 다음 다시 시작하세요"
+          }
+        }
+      }
+    },
+    "Change the base project": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change the base project"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기준 프로젝트 바꾸기"
           }
         }
       }
@@ -6093,6 +6157,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "프로젝트 폴더를 골라요"
+          }
+        }
+      }
+    },
+    "Choose where the workbench's folder is made": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose where the workbench's folder is made"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "워크벤치 폴더를 만들 곳을 고르세요"
           }
         }
       }
@@ -6477,6 +6557,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "검색 닫기 — 쓰던 초안은 그대로예요 (esc)"
+          }
+        }
+      }
+    },
+    "Closes this sheet and shows the review in that window": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Closes this sheet and shows the review in that window"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "닫고 그 창에서 리뷰를 기다리는 변경을 보여줘요"
+          }
+        }
+      }
+    },
+    "Closes this sheet — nothing is made": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Closes this sheet — nothing is made"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "닫아요 — 아무것도 만들지 않아요"
           }
         }
       }
@@ -7345,6 +7457,22 @@
         }
       }
     },
+    "Go to Review": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to Review"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "리뷰로 가기"
+          }
+        }
+      }
+    },
     "Goes on with these values": {
       "localizations": {
         "en": {
@@ -7389,6 +7517,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "파일 목록을 숨겨요"
+          }
+        }
+      }
+    },
+    "How to start": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How to start"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시작 방법"
           }
         }
       }
@@ -7649,6 +7793,22 @@
         }
       }
     },
+    "Not a git repository — the task starts in this folder as it is": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not a git repository — the task starts in this folder as it is"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "git 저장소가 아니에요 — 이 폴더 그대로 업무를 시작해요"
+          }
+        }
+      }
+    },
     "Notes go on the diff's lines — turn Full file off to add one": {
       "localizations": {
         "en": {
@@ -7777,6 +7937,22 @@
         }
       }
     },
+    "Opens the project on its new branch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the project on its new branch"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 브랜치로 바뀐 프로젝트를 열어요"
+          }
+        }
+      }
+    },
     "Opens this task's workbench": {
       "localizations": {
         "en": {
@@ -7821,6 +7997,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "업무 주소나 번호를 붙여 넣으세요"
+          }
+        }
+      }
+    },
+    "Pick the folder the workbench goes in — the branch's last part is added": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick the folder the workbench goes in — the branch's last part is added"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "워크벤치를 둘 폴더를 골라요 — 브랜치 이름의 마지막 부분이 붙어요"
           }
         }
       }
@@ -7885,6 +8077,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "업무를 다시 읽어요"
+          }
+        }
+      }
+    },
+    "Reads the task and starts on the current branch — nothing is made or switched": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reads the task and starts on the current branch — nothing is made or switched"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "업무를 읽고 지금 브랜치에서 시작해요 — 아무것도 만들거나 바꾸지 않아요"
           }
         }
       }
@@ -8225,6 +8433,22 @@
         }
       }
     },
+    "The branch the new one starts from — a remote one is fetched first": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The branch the new one starts from — a remote one is fetched first"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 브랜치가 시작할 브랜치예요 — 원격 브랜치면 최신 코드를 먼저 받아요"
+          }
+        }
+      }
+    },
     "The branch the new one starts from, fetched first (develop); empty: the remote's default branch": {
       "localizations": {
         "en": {
@@ -8241,6 +8465,22 @@
         }
       }
     },
+    "The branch was created — the task's prompt was not sent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The branch was created — the task's prompt was not sent"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브랜치는 만들어졌어요 — 업무 프롬프트는 보내지 않았어요"
+          }
+        }
+      }
+    },
     "The first rule whose pattern matches a pasted task is used.": {
       "localizations": {
         "en": {
@@ -8253,6 +8493,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "붙여 넣은 업무에 처음 맞는 규칙을 써요."
+          }
+        }
+      }
+    },
+    "The latest is fetched first": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The latest is fetched first"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시작할 때 최신 코드를 먼저 받아요"
+          }
+        }
+      }
+    },
+    "The new branch's name — checked as git checks it": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The new branch's name — checked as git checks it"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 브랜치의 이름이에요 — git과 같은 규칙으로 확인해요"
+          }
+        }
+      }
+    },
+    "The new folder made for this task — the workbench, its branch and its window": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The new folder made for this task — the workbench, its branch and its window"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 업무를 위해 새로 만드는 폴더예요 — 워크벤치와 그 브랜치, 창이 여기에 생겨요"
           }
         }
       }
@@ -8417,6 +8705,22 @@
         }
       }
     },
+    "This window switches to %@, the branch that is there": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This window switches to %@, the branch that is there"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 창이 이미 있는 브랜치 %@(으)로 바뀌어요"
+          }
+        }
+      }
+    },
     "Tick the workbenches to remove": {
       "localizations": {
         "en": {
@@ -8493,6 +8797,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "먼저 \"시작할 때 마지막 프로젝트 다시 열기\"를 켜 주세요"
+          }
+        }
+      }
+    },
+    "Type another folder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type another folder"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 폴더를 입력해요"
           }
         }
       }
