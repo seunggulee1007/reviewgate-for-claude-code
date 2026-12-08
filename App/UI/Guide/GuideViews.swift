@@ -152,7 +152,8 @@ struct GuideHeaderLine: View {
 // MARK: - The round's overview
 
 /// §79.7: what the turn's change was about as a whole, above the lists (sidebar and drawer) — its first line; a click shows
-/// every line. Hidden when there is none.
+/// every line. Hidden when there is none. §81.3: a file name in it that names one review file is a link to that file's first
+/// change (Back returns); then the line's book icon shows every line, as a click on the text no longer can.
 struct GuideOverviewLine: View {
     @Environment(AppState.self) private var store
     @State private var expanded = false
@@ -160,36 +161,96 @@ struct GuideOverviewLine: View {
 
     var body: some View {
         let lines = store.guide.overview
-        if let first = lines.first {
-            Button {
-                expanded.toggle()
-            } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Image(systemName: "text.book.closed")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    VStack(alignment: .leading, spacing: 2) {
-                        if expanded {
-                            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                                Text(verbatim: line).fixedSize(horizontal: false, vertical: true)
-                            }
-                        } else {
-                            Text(verbatim: first).lineLimit(1).truncationMode(.tail)
+        if !lines.isEmpty {
+            let paths = store.changedFiles.map(\.path)
+            let pieces = lines.map { GuideOverviewLinks.pieces($0, paths: paths) }
+            let named = GuideOverviewLinks.files(pieces)
+            Group {
+                if named.isEmpty {
+                    // Nothing to open: the whole line shows every line or the first one.
+                    Button { expanded.toggle() } label: {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            icon
+                            text(pieces)
                         }
+                        .contentShape(Rectangle())
                     }
-                    .font(.caption)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .buttonStyle(.plain)
+                    .help(Text(verbatim: lines.joined(separator: "\n")))
+                    .accessibilityLabel(Text("Guide") + Text(verbatim: ": " + lines.joined(separator: " ")))
+                    .accessibilityHint(expanded ? Text("Shows the first line") : Text("Shows every line"))
+                } else {
+                    // The names are links (a SwiftUI `Text`'s, as a table cell's in the chat): the text is no button, the
+                    // book is the line's toggle. Each part keeps its own tooltip (none on the row, which would hide them).
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Button { expanded.toggle() } label: { icon.contentShape(Rectangle()) }
+                            .buttonStyle(.plain)
+                            .help(expanded ? Text("Shows the first line") : Text("Shows every line"))
+                            .accessibilityLabel(expanded ? Text("Shows the first line") : Text("Shows every line"))
+                        text(pieces)
+                            .environment(\.openURL, OpenURLAction { url in
+                                guard let target = ChatLinks.fileTarget(url) else { return .discarded }
+                                store.openReviewLink(path: target.path, line: nil)   // its first change; Back (⌃-) returns
+                                return .handled
+                            })
+                            .help(Text(verbatim: lines.joined(separator: "\n")))
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(Text("Guide") + Text(verbatim: ": " + lines.joined(separator: " ")))
+                            .accessibilityActions {
+                                ForEach(named, id: \.self) { path in
+                                    Button(String(localized: "Open \(path)")) { store.openReviewLink(path: path, line: nil) }
+                                }
+                            }
+                    }
                 }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
             .padding(.horizontal, horizontalPadding).padding(.vertical, 4)
-            .help(Text(verbatim: lines.joined(separator: "\n")))
-            .contextMenu { GuideListMenuItems() }
-            .accessibilityLabel(Text("Guide") + Text(verbatim: ": " + lines.joined(separator: " ")))
-            .accessibilityHint(expanded ? Text("Shows the first line") : Text("Shows every line"))
+            .contextMenu {
+                GuideListMenuItems()
+                if !named.isEmpty {
+                    Divider()
+                    ForEach(named, id: \.self) { path in
+                        Button(String(localized: "Open \(path)"), systemImage: "arrow.right.circle") {
+                            store.openReviewLink(path: path, line: nil)
+                        }
+                        .help(String(localized: "Opens it at its first change — Back (⌃-) returns"))
+                    }
+                }
+            }
             .accessibilityIdentifier("Guide overview")
         }
+    }
+
+    private var icon: some View {
+        Image(systemName: "text.book.closed")
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+    }
+
+    /// The first line (cut), or every line; a name of one review file in it is a link (its file at its first change).
+    private func text(_ pieces: [[GuideOverviewLinks.Piece]]) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if expanded {
+                ForEach(Array(pieces.enumerated()), id: \.offset) { _, line in
+                    Text(Self.linked(line)).fixedSize(horizontal: false, vertical: true)
+                }
+            } else if let first = pieces.first {
+                Text(Self.linked(first)).lineLimit(1).truncationMode(.tail)
+            }
+        }
+        .font(.caption)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The model's text as plain text (never Markdown), its names linked in-app (`ChatLinks.fileURL`).
+    static func linked(_ pieces: [GuideOverviewLinks.Piece]) -> AttributedString {
+        var out = AttributedString()
+        for piece in pieces {
+            var part = AttributedString(piece.text)
+            if let path = piece.path { part.link = ChatLinks.fileURL(path: path, line: nil) }
+            out += part
+        }
+        return out
     }
 }
 

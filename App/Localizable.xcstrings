@@ -8897,6 +8897,22 @@
         }
       }
     },
+    "Opens it at its first change — Back (⌃-) returns": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens it at its first change — Back (⌃-) returns"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "첫 변경에서 열어요 — 뒤로(⌃-)로 돌아와요"
+          }
+        }
+      }
+    },
     "Opens it at the line — Option-click shows the lines here": {
       "localizations": {
         "en": {

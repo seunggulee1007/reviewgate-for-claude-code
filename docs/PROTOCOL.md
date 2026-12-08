@@ -13739,8 +13739,13 @@ the one changed. The engine now names the declaration a hunk changes.
     file) stands for its lines and stays folded —, else the last line; no line: Next Change's first stop. The chips
     (`UseLinkChip`): a click opens the first name's line, the "⌄" menu and the context menu each name at its own line,
     ⌥-click a popover of the lines (`AppState.linePreview`, `definition_preview`) with Open. The guide's risk links call
-    `openReviewLink` too (in the same file it is a scroll, also recorded); the overview's file names are not links yet.
-    Tests `ReviewLinksTests`.
+    `openReviewLink` too (in the same file it is a scroll, also recorded), and so do the overview's file names at their
+    file's first change: Core `GuideOverviewLinks` cuts an overview line into text and names — a name is what the chat's
+    `ChatLinks.scan` finds (an ASCII path with an extension, so the Korean right after it ends it; a web address is none),
+    `./` and `..` resolved, that is a review file's path or, without a folder, the file name of exactly one review file
+    (two `README.md`: no link). With a name in it the overview's text is a SwiftUI `Text` whose names are links (no button
+    around it), and its book icon shows every line; its context menu and VoiceOver's actions open the names too. Tests
+    `ReviewLinksTests`.
 
 ### 81.4 Windows parity (client-only)
 
