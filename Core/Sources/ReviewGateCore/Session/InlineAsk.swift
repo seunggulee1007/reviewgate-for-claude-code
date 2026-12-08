@@ -105,6 +105,14 @@ public struct InlineCard: Identifiable, Equatable, Sendable {
 
 /// §80.2: which cards a shown review file has and where they go.
 public enum InlineCards {
+    /// The diff on screen draws cards: the review diff's lines — not the full file, the "공백 무시" view, a binary or empty
+    /// diff, the "no diff during the turn" screen or a diff still loading. Elsewhere a question asked at the file ("변경
+    /// 요약") opens the side panel on its thread, or its answer would show nowhere (Electron's `cardsShown`).
+    public static func areShown(diff: FileDiff?, fullFile: Bool, ignoreWhitespace: Bool, diffUnavailable: Bool) -> Bool {
+        guard let diff, !fullFile, !ignoreWhitespace, !diffUnavailable else { return false }
+        return !diff.isBinary && !diff.hunks.isEmpty
+    }
+
     /// The current chat's threads asked at the code of `path` (`anchor.inline`; none of a past review, a PR or a quote),
     /// oldest first, each at its place. `blob`: the file's current `changedFiles[].blob`; `hidden`: the cards closed with ×.
     public static func cards(_ threads: [SideThread], path: String, blob: String?, hidden: Set<String> = []) -> [InlineCard] {
@@ -253,5 +261,18 @@ extension SideThreadStore {
         composer.refusal = refusal
         inlineComposer = composer
         return false
+    }
+
+    /// §77 "변경 요약" of the file `path` (its `blob` now): its card under the file header when the diff on screen draws
+    /// cards (`InlineCards.areShown`); else the side panel opens on the question — the thread keeps its inline anchor, so its
+    /// card shows once the diff's lines are back.
+    public func askSummary(path: String, blob: String?, cardsShown: Bool) async {
+        let anchor = SideAnchor(inlineAt: path, blob: blob)
+        let question = SideQuestionText.summaryQuestion(path: path)
+        if cardsShown {
+            await askInlineNow(question, anchor: anchor)
+        } else {
+            askNow(anchor: anchor, question: question)
+        }
     }
 }
