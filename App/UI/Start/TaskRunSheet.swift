@@ -1302,6 +1302,8 @@ struct TaskRunSheet: View {
                                                      opensExisting: current.opensExisting)
             let blocked: TaskRunFailure? = readiness.branchProblem.map { TaskRunFailure(step: .create, why: $0, fixes: []) }
                 ?? readiness.notices.first(where: \.blocksStart).flatMap { TaskRunFailure.make($0) }
+                // A folder without git (the sheet had no answer yet): no branch to make — the current branch as it is.
+                ?? readiness.blocker.map { TaskRunFailure(step: .create, why: $0, fixes: [.currentBranch]) }
             if let blocked {
                 var stopped = TaskRun(clone: cloned, read: plan.read != .none, fetch: nil, mode: current.mode, setup: false)
                 stopped.opensExisting = current.opensExisting
