@@ -1,0 +1,65 @@
+import Foundation
+import Testing
+@testable import ReviewGateCore
+
+/// docs/PROTOCOL.md §82.2 / §82.4.6: the changes a task start left on a branch come back with 되돌리기 — never by
+/// themselves; a refusal keeps them set aside and says why. §82's refusals in the user's words.
+@Suite @MainActor struct TaskLeftChangesTests {
+    private func defaults() -> UserDefaults { UserDefaults(suiteName: "TaskLeftChangesTests.\(UUID().uuidString)")! }
+    private func unbroken(_ s: String?) -> String? { s?.replacingOccurrences(of: "\u{2060}", with: "") }
+
+    private let left = LeftChanges(stash: "0123456789012345678901234567890123456789", branch: "main", at: "2026-12-07T09:00:00Z",
+                                   paths: ["a.txt", "src/b.swift"])
+
+    private func snapshot() -> ReviewState {
+        var s = ReviewState.empty
+        s.seq = 1
+        s.project = ProjectInfo(path: "/work/acme", root: "/work/acme", name: "acme", branch: "main", remoteURL: nil)
+        s.branches.uncommitted = 0
+        s.branches.leftChanges = [left]
+        return s
+    }
+
+    @Test func restoreIsAskedNeverAutomatic() async {
+        let store = AppState(engineScript: "/nonexistent/sidecar.mjs", defaults: defaults())
+        var asked: [EngineCommand] = []
+        store.replySink = { command in asked.append(command); return .result(id: "r", ok: true, error: nil) }
+        store.handle(.state(snapshot()))
+        #expect(store.branchesInfo.leftChanges == [left] && asked.isEmpty)   // seen, nothing sent
+        #expect(await store.restoreLeftChanges(left) == nil)
+        #expect(asked == [.restoreLeftChanges(stash: left.stash)])
+    }
+
+    @Test func aRefusalKeepsThemAndSaysWhy() async {
+        let store = AppState(engineScript: "/nonexistent/sidecar.mjs", defaults: defaults())
+        store.handle(.state(snapshot()))
+        store.replySink = { _ in throw EngineClientError.refused("restore_conflict:local", code: "restore_conflict", paths: ["a.txt", "b.txt"]) }
+        let local = unbroken(await store.restoreLeftChanges(left))
+        #expect(local?.contains("a.txt") == true && local?.contains("1") == true)
+        store.replySink = { _ in throw EngineClientError.refused("restore_conflict:branch", code: "restore_conflict", paths: ["a.txt"]) }
+        let branch = unbroken(await store.restoreLeftChanges(left))
+        #expect(branch?.contains("a.txt") == true && branch != local)
+        store.replySink = { _ in throw EngineClientError.refused("stash_not_found") }
+        #expect(await store.restoreLeftChanges(left)?.isEmpty == false)
+        store.replySink = { _ in throw EngineClientError.refused("restore_failed:index.lock exists", code: "restore_failed") }
+        #expect(await store.restoreLeftChanges(left)?.contains("index.lock") == true)
+        // No project: nothing is sent.
+        let empty = AppState(engineScript: "/nonexistent/sidecar.mjs", defaults: defaults())
+        #expect(await empty.restoreLeftChanges(left) != nil)
+    }
+
+    @Test func theWords() {
+        #expect(!TaskChangesText.leftNotice.isEmpty && !TaskChangesText.restore.isEmpty && TaskChangesText.restoreHelp(left).contains("main"))
+        let help = TaskChangesText.leftHelp(left)
+        #expect(help.contains("a.txt") && help.contains("src/b.swift"))
+        let many = LeftChanges(stash: left.stash, branch: "main", paths: (1...10).map { "f\($0).txt" })
+        let shown = TaskChangesText.leftHelp(many)
+        #expect(shown.contains("f8.txt") && !shown.contains("f9.txt") && shown.contains("2"))
+        #expect(!TaskChangesText.leftHelp(LeftChanges(stash: left.stash, branch: "main")).isEmpty)
+        // §82's refusals, wherever they are shown.
+        #expect(unbroken(EngineMessages.refusal(code: "changes_conflict", error: "changes_conflict:dev.txt", paths: ["dev.txt", "new.txt"]))?.contains("dev.txt") == true)
+        #expect(EngineMessages.refusal(code: "changes_conflict", error: "changes_conflict:dev.txt, new.txt").contains("1"))
+        #expect(EngineMessages.refusal(code: "stash_failed", error: "stash_failed:boom").contains("boom"))
+        #expect(!EngineMessages.refusal(error: "stash_not_found").isEmpty)
+    }
+}

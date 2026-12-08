@@ -125,17 +125,20 @@ public struct WorkbenchCreateOptions: Encodable, Sendable, Equatable {
     public var location: WorkbenchLocation?
     public var fromPr: WorkbenchFromPr?
     public var task: WorkbenchTask?
+    /// §82: a failed fetch of a remote `from` is refused even when a local copy exists (the task sheet offers it itself).
+    public var requireFetch: Bool?
 
     public init(fetch: Bool? = nil, setup: Bool? = nil, location: WorkbenchLocation? = nil, fromPr: WorkbenchFromPr? = nil,
-                task: WorkbenchTask? = nil) {
+                task: WorkbenchTask? = nil, requireFetch: Bool? = nil) {
         self.fetch = fetch
         self.setup = setup
         self.location = location
         self.fromPr = fromPr
         self.task = task
+        self.requireFetch = requireFetch
     }
 
-    private enum CodingKeys: String, CodingKey { case fetch, setup, location, fromPr, task }
+    private enum CodingKeys: String, CodingKey { case fetch, setup, location, fromPr, task, requireFetch }
 
     /// Next to the command's own fields (same keyed container of the envelope).
     public func encode(to encoder: Encoder) throws {
@@ -145,6 +148,7 @@ public struct WorkbenchCreateOptions: Encodable, Sendable, Equatable {
         try c.encodeIfPresent(location, forKey: .location)
         try c.encodeIfPresent(fromPr, forKey: .fromPr)
         try c.encodeIfPresent(task, forKey: .task)
+        try c.encodeIfPresent(requireFetch, forKey: .requireFetch)
     }
 }
 

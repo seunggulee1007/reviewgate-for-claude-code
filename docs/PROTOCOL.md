@@ -13984,3 +13984,27 @@ already exists · Open That Branch · Use Another Name · Starts on the existing
 another folder · The folder is taken — making %@ instead · Change · Can't make the workbench there: %@ · Couldn't get the
 latest code: %@ · Start from the %@ You Have · Start, Leaving Them on %@ · Start, Bringing Them Along · Make %@ Instead ·
 Changes were left on this branch · Restore · New folder (per task) · Every task gets the same folder · Append %@
+
+### 82.6 The Mac
+
+- **The sheet** is `App/UI/Start/TaskRunSheet.swift`; what it decides is Core's: `TaskStartMode` (the three ways, the
+  preselection, the per-project choices in `AppSettings`), `TaskStartFields` (git's ref rules, the base list, the folder
+  suggestion, "선택…"), `TaskStartChecks.evaluate` (the notices and Start's blocker) and `TaskRunFailure.make` (the failed
+  step and its fixes). `task_start_check` goes to this window's own engine (a window with no project too); its `path` is this
+  window's folder when the window shows the base project (in a workbench window, the workbench — the branch is made there),
+  else the base project. An answer about the base project chosen before is not used (its branches, changes and git are
+  not this one's).
+- **At Start** the run asks `task_start_check` again with the final names (the read may have changed them) and takes the
+  base's lists from that answer, so the base it starts from is the one the field showed (without an answer: the base
+  project's branch list, as before). What stands in the way then is the create step's ✕ with its fix, and no fetch step is
+  shown as run. A value the rule's branch still waits for pauses the create step (the read before it is done); a branch name
+  typed whole needs none.
+- **Cancel** before the create closes at once. While a create is on its way it waits for it (git is never stopped half-way):
+  a workbench made says so with 열기, a branch made says so (with 열기 when another window or an engine opened for the run
+  made it) — the first prompt is what had not started; a create refused after Cancel just closes.
+- **되돌리기** is `App/UI/Sidebar/LeftChangesNotice.swift`, in the sidebar's project header under the git-sync line: the newest
+  of `leftChanges` (the tooltip: when, and its files); 되돌리기 waits — disabled, the reason as its tooltip — while Claude
+  works or a review waits (the engine's guard), and a refusal stays under the notice for that entry.
+- **The rule editor** (`App/UI/Settings/TaskRulesEditor.swift`): the folder field is "새 폴더 (업무마다)" with the placeholder
+  `{repoParent}/{project}-{id}`; for a workbench rule whose folder is the same for every task (`TaskRule.perTaskFolder`),
+  "업무마다 같은 폴더가 돼요" and "-{…} 붙이기" right under it (the tooltip: the folder it makes).

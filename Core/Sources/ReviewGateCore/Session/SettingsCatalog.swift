@@ -144,7 +144,7 @@ public enum SettingsCatalog {
         public static let startScreen = "When a project opens in a window: start straight away, start from a task, or continue a recent chat (1 / 2 / 3, Esc starts straight away). Off: the window opens into its chat."
         public static let taskPlatform = "GitHub Issues are read with the GitHub CLI (gh). Jira, Linear and other trackers are read by Claude through the MCP server below — ReviewGate never calls the tracker and keeps no token."
         public static let taskBranchPrefix = "The task's branch is <prefix><id>-<title words>, e.g. feature/ACME-123-fix-cart-total. {type} becomes fix, docs, chore or feature from the issue's labels."
-        public static let taskLocation = "A new branch in this window (your uncommitted changes come along), or a new workbench — its own folder, branch and window."
+        public static let taskLocation = "A new branch in this window, or a new workbench — its own folder, branch and window. The task sheet can change it each time, and asks what to do with uncommitted changes."
         public static let taskMcpServer = "The MCP server Claude reads Jira, Linear and other tasks with (its mcp__<server>__* tools). The list is this project's servers; you can type another name."
         /// MARK: task-rules (§75)
         public static let taskRules = "A link pattern → how the task is read → the branch and folder names → where it starts. The first rule that matches a pasted task is used; with none, the settings under When no rule matches."

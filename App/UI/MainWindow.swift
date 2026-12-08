@@ -957,6 +957,7 @@ struct MainWindow: View {
                 }
             }
             gitSyncNoticeRow   // MARK: git-sync (§68)
+            LeftChangesNotice()   // MARK: task-changes (§82.4.6): changes a task start left on this branch · 되돌리기
             DoneWorkbenchesNotice()   // MARK: task-rules (§75.5)
             if let model = store.model {
                 Text(model).font(.caption2).foregroundStyle(.secondary)

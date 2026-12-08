@@ -112,7 +112,7 @@ import Testing
         run.apply(receiving)
         #expect(run.running == .clone && run.detail(.clone)?.hasSuffix("43%") == true && run.detail(.read) == nil)
         run.stop = .cloneFailed("Repository not found")
-        #expect(run.detail(.clone) == nil && run.state(.clone) == .running && !run.created)   // paused on it, Try Again begins it again
+        #expect(run.detail(.clone) == nil && run.state(.clone) == .failed && !run.created)   // ✕ on it (§82.4.4), Try Again begins it again
         run.begin(.clone)
         #expect(run.stop == nil)
         run.begin(.read)
@@ -182,11 +182,11 @@ import Testing
         store.replySink = { _ in throw EngineClientError.refused("branch_in_use:/work/acme-wt/feature/acme/7", code: "branch_in_use") }
         #expect(await store.createTaskWorkbench(branch: "feature/acme/7", from: nil, fetch: false, path: nil, prompt: "") == .exists("/work/acme-wt/feature/acme/7"))
         store.replySink = { _ in throw EngineClientError.refused("fetch_failed:could not read from remote", code: "fetch_failed") }
-        guard case .failed = await store.createTaskWorkbench(branch: "x", from: "origin/x", fetch: true, path: nil, prompt: "") else { Issue.record("not failed"); return }
+        guard case .refused = await store.createTaskWorkbench(branch: "x", from: "origin/x", fetch: true, path: nil, prompt: "") else { Issue.record("not refused"); return }
 
         asked = []
         store.replySink = { command in asked.append(command); return .result(id: "r", ok: true, error: nil) }
-        #expect(await store.createTaskBranch("feature/acme/7", from: "origin/develop", fetch: true) == nil)
+        #expect(await store.createTaskBranch("feature/acme/7", from: "origin/develop", fetch: true) == .created(nil))
         #expect(asked == [.createBranch(name: "feature/acme/7", from: "origin/develop", fetch: true)])
     }
 
