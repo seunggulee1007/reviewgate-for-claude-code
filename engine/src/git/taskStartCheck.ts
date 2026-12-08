@@ -7,7 +7,7 @@ import { accessSync, constants, lstatSync, readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { TaskStartBranchCheck, TaskStartCheckEvent, TaskStartFolderCheck, TaskStartFolderState } from "../protocol.js";
 import { samePath } from "../platform/paths.js";
-import { branches as localBranches, MAX_REMOTE_BRANCHES, remoteBranches, remoteDefaultBranch, worktreeStatus } from "./branches.js";
+import { MAX_REMOTE_BRANCHES, remoteBranches, remoteDefaultBranch, worktreeStatus } from "./branches.js";
 import type { GitCheckpoint } from "./checkpoint.js";
 import { runGit } from "./exec.js";
 import { matchesIgnore } from "./ignore.js";
@@ -90,8 +90,27 @@ export function freeFolder(path: string, id: string | null, branch: string | nul
 }
 
 /**
+ * The local branches by name only — the checked-out one first, then newest — without what `branches` adds (each one's
+ * ahead / behind its upstream is a walk of history: too much for a check asked at every pause in typing).
+ */
+async function branchNames(g: Git): Promise<string[]> {
+  const out = await g.git(["for-each-ref", "--format=%(refname:short)%00%(HEAD)%00%(committerdate:unix)", "refs/heads"]);
+  const list: { name: string; current: boolean; at: number }[] = [];
+  for (const line of out.text.split("\n")) {
+    const [name, head, at] = line.split("\0");
+    if (!name) continue;
+    const secs = parseInt((at ?? "").trim(), 10);
+    list.push({ name, current: head === "*", at: Number.isNaN(secs) ? Number.NEGATIVE_INFINITY : secs });
+  }
+  return list
+    .sort((a, b) => (a.current !== b.current ? (a.current ? -1 : 1) : a.at !== b.at ? b.at - a.at : a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    .map((b) => b.name);
+}
+
+/**
  * §82.3 `task_start_check`. `defaultFolder`: the folder `workbench_create` would choose for a branch without a `path`
- * (the engine's location rule, which knows the app's settings).
+ * (the engine's location rule, which knows the app's settings). A git read that fails throws (the command's refusal):
+ * the local branches and the worktrees are not guessed — an empty list would say "a new branch" or "a free folder".
  */
 export async function taskStartCheck(
   path: string,
@@ -106,10 +125,10 @@ export async function taskStartCheck(
   const [head, status, local, remotes, remoteDefault, worktrees, common] = await Promise.all([
     g.git(["symbolic-ref", "--quiet", "--short", "HEAD"], { allowFailure: true }),
     worktreeStatus(g, [...ignore]),
-    localBranches(g as GitCheckpoint).catch(() => []),
+    branchNames(g),
     remoteBranches(g).catch(() => []),
     remoteDefaultBranch(g).catch(() => null),
-    listWorktrees(root).catch(() => [] as GitWorktree[]),
+    listWorktrees(root),
     commonDir(root).catch(() => join(root, ".git")),
   ]);
   const patterns = [...ignore];
@@ -118,7 +137,7 @@ export async function taskStartCheck(
     git: true,
     current: head.status === 0 && head.text.trim() ? head.text.trim() : null,
     uncommitted: status.entries.filter((e) => e.paths.some((p) => !matchesIgnore(p, patterns))).length,
-    branches: local.map((b) => b.name).slice(0, MAX_REMOTE_BRANCHES),
+    branches: local.slice(0, MAX_REMOTE_BRANCHES),
     remotes: remotes.map((r) => r.name),
     remoteDefault,
   };
@@ -128,7 +147,7 @@ export async function taskStartCheck(
     const branch: TaskStartBranchCheck = {
       name,
       valid,
-      exists: valid && local.some((b) => b.name === name),
+      exists: valid && local.includes(name),
       worktree: valid ? worktrees.find((w) => w.branch === name)?.path ?? null : null,
     };
     out.branch = branch;

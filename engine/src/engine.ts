@@ -5735,8 +5735,12 @@ export class ReviewEngine {
     if (!path || !isAbsolute(path)) throw new CommandRefused("bad_task_start_check");
     const text = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
     const folder = text(cmd.folder);
+    // A git that fails is this command's refusal with git's line — never the `error` event (it is asked at every pause in typing).
     const check = await taskStartCheck(path, { branch: text(cmd.branch), folder: folder ? resolve(folder) : null, id: text(cmd.taskId) },
-      this.settings.ignorePatterns, (branch, common, worktrees) => this.workbenchPath(branch, null, cmd.location, common, worktrees));
+      this.settings.ignorePatterns, (branch, common, worktrees) => this.workbenchPath(branch, null, cmd.location, common, worktrees))
+      .catch((e: unknown) => {
+        throw e instanceof CommandRefused ? e : new CommandRefused(`task_start_check_failed:${errorMessage(e)}`);
+      });
     return { type: "task_start_check", ...check };
   }
 

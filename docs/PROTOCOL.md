@@ -13739,7 +13739,7 @@ fetch paused (the wrong step). Now the way to start is chosen in the sheet (a ne
 branch as it is), every generated value is a field, what Start would run into is said before Start with its fix, a failure
 marks the step that failed with its fix in place, and uncommitted changes are a choice — GitHub Desktop's: leave them on
 the current branch, bring them to the new one, or start in a workbench and leave them untouched. Additive on the wire:
-optional fields on `create_branch`, `switch_branch` and `workbench_create`, two commands, two optional state fields, six
+optional fields on `create_branch`, `switch_branch` and `workbench_create`, two commands, two optional state fields, seven
 refusal codes.
 
 ```ts
@@ -13754,7 +13754,8 @@ state.branches.uncommitted?: number          // git status entries the ignore pa
 state.branches.leftChanges?: LeftChanges[]   // ReviewGate stashes left on the checked-out branch, newest first
 type LeftChanges = { stash: string; branch: string; at: string | null; paths: string[] };
 // refusals: changes_conflict:<files> (paths ≤ 20) · stash_failed:<git's line> · restore_conflict:local|branch (paths ≤ 20)
-//           · stash_not_found · restore_failed:<git's line> · bad_task_start_check; as before switch_blocked:<kind>,
+//           · stash_not_found · restore_failed:<git's line> · bad_task_start_check · task_start_check_failed:<git's line>;
+//           as before switch_blocked:<kind>,
 //           invalid_branch_name:<name>, fetch_failed:<line>, branch_failed, path_exists:<path>
 ```
 
@@ -13870,7 +13871,10 @@ task_start_check { path: string; branch?: string; folder?: string; location?: "m
 
 - Read-only and for any folder: the window's own engine answers it with or without a project of its own (the no-project
   window's sheet too) — no lock, no session, no fetch. Lane `query`. `path` must be absolute (`bad_task_start_check`
-  otherwise). Every git read is capped at 15 s; a git that fails is the command's refusal with git's line.
+  otherwise). Every git read is capped at 15 s; a git that fails is the command's refusal with git's line
+  (`task_start_check_failed:<line>`, never the `error` event) — the local branches and the worktrees are never guessed
+  (an empty list would say "a new branch" or "a free folder"). The local branches are read by name only (`for-each-ref`
+  without `%(upstream:track)`, whose ahead / behind walks history), as the check is asked at every pause in typing.
 - `git` false (no repository, or a folder tracked without git — §59's hidden repository is not looked at): only `path` and
   empty lists come back.
 - `branch` (with `branch`): `valid` — `git check-ref-format --branch`; `exists` — a local branch of that name; `worktree` —
