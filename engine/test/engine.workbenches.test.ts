@@ -63,7 +63,9 @@ describe("ReviewEngine workbenches (docs/M10-WORKBENCHES.md)", () => {
     // Refusals before anything is created.
     await expect(a.engine.request({ type: "workbench_create", branch: "bad..name" })).rejects.toThrow("invalid_branch_name:bad..name");
     await expect(a.engine.request({ type: "workbench_create", branch: "main" })).rejects.toThrow(`branch_in_use:${repo}`);
+    // §82.1: an empty folder is taken (git makes the worktree in it); one with something in it is refused.
     mkdirSync(join(managed, "taken"));
+    writeFileSync(join(managed, "taken", "keep.txt"), "k\n");
     await expect(a.engine.request({ type: "workbench_create", branch: "x", path: join(managed, "taken") })).rejects.toThrow(`path_exists:${join(managed, "taken")}`);
     await expect(a.engine.request({ type: "workbench_remove", path: repo })).rejects.toThrow("cannot_remove_main");
     await expect(a.engine.request({ type: "workbench_remove", path: "/nowhere" })).rejects.toThrow("unknown_worktree:/nowhere");
