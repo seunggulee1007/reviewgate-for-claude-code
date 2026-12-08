@@ -1949,8 +1949,14 @@ Bash permission card open, the queued message answered, the command never ran).
   never). When the time runs out, an answer already in the pipe still counts: the session lets the event loop read its
   input once more (one `setImmediate`) before it decides, so a CLI that answered just in time is not ended and a message
   it started just then (`steer_read`) is not also taken back. Only then does it end the CLI (`dispose`, at most
-  `DISPOSE_CAP_MS` 2.5 s), so such a Stop takes up to about 7.5 s: the messages put into the turn that Claude never started come back first
-  (`steer_withdrawn`; `interrupt {takeBack: true}` lists them under `takenBack`, §56.2), the turn ends
+  `DISPOSE_CAP_MS` 2.5 s), so such a Stop takes up to about 7.5 s. The messages put into the turn that Claude never
+  started leave it first, and none is lost: `interrupt {takeBack: true}` gives them back under `takenBack` (§56.2, into
+  the message box); a plain `interrupt` — what "중단하고 보내기" sends, its `send` right behind it — takes nothing back,
+  so each gets its `user_message {steered: true}` row now, as a stopped turn's unread messages do (§50.2), and goes to
+  the resumed CLI in front of this chat's next message (once: kept until a message goes out, dropped with the chat or
+  project; a slash command leaves it for the next real message). A message put into the turn just before the Stop is on
+  the main lane ahead of it, so it is among them; one sent after it is refused `steer_unavailable` and the client queues
+  it. Then the turn ends
   `turn_end{stopReason:"interrupted"}` and is collected like any stopped turn, and the session's `closed` carries
   `reason: "interrupt_unanswered"`. That is no crash: no error row, and the engine resumes the conversation in a new CLI
   at once (`restart_session`, whatever `settings.autoRestartSession` says and not counted as the turn's automatic

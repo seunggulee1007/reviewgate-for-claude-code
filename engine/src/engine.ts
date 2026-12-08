@@ -871,7 +871,12 @@ export class ReviewEngine {
   /** A turn the CLI runs that is not ours (`state.session.externalTurn`). */
   private externalTurn: ExternalTurn | null = null;
   /** MARK: composer — §50.2: messages put into the running turn that Claude has not read yet (their rows wait for it). */
-  private steering: { id: string; text: string; mentions?: string[]; turn: number }[] = [];
+  private steering: { id: string; text: string; mentions?: string[]; turn: number; sent: string }[] = [];
+  /**
+   * §28: what was put into a turn whose CLI was ended for not answering a plain Stop (`steer_withdrawn {resend}`), as sent
+   * (oldest first): it goes to the resumed CLI in front of this chat's next message.
+   */
+  private steerResend: string[] = [];
   /** The running review turn is accepted peer messages. */
   private peerTurn: { messageIds: string[]; fromNames: string[] } | null = null;
   /** The unprompted turn running now delivered a peer message: a card says it, not the §18 banner. */
@@ -2904,6 +2909,7 @@ export class ReviewEngine {
     const project = this.project!;
     await this.stopShell(); // §67.2: its row lands in the chat it ran in
     this.shellPending = [];
+    this.steerResend = []; // §28: this chat's
     this.cancelAutoRestart();
     await this.stopSideQueries();
     const back = this.takeParked(meta.id);
@@ -4180,6 +4186,7 @@ export class ReviewEngine {
     this.guide.stop(); // MARK: guide — §79: no guide start of the closed project
     this.cancelGuidePersist();
     this.shellPending = []; // §67.2
+    this.steerResend = []; // §28
     this.autoAcceptRules = {}; // MARK: wave4c w4c-trust (§41.2)
     this.gate.checkpoint = null;
     this.projectGitDir = null;
@@ -4589,7 +4596,9 @@ export class ReviewEngine {
     // A slash command (`/compact`, §27) keeps the review summary for the next real message and is no instruction.
     // §64: files still wait (a question during a review) — Claude knows the rule before it tries; read before `beginSend`.
     const waiting = opts.command === true ? null : this.reviewFirstWaitingNow();
-    let outgoing = this.gate.beginSend(trimmed, opts.command === true);
+    // §28: what a CLI ended for not answering a plain Stop never read goes first (a slash command must start with "/").
+    const resent = opts.command === true ? [] : [...this.steerResend];
+    let outgoing = this.gate.beginSend([...resent, trimmed].join("\n\n"), opts.command === true);
     if (waiting) outgoing = `${reviewFirstContext(this.reviewFirstModeNow(), waiting)}\n\n${outgoing}`;
     // MARK: wave4 w4-longwork — daily-18: a budget Claude was not told about yet goes in front of the message.
     const budgetNote = opts.command === true ? null : budgetChangeNote(this.toldBudget, this.settings.budget);
@@ -4638,6 +4647,7 @@ export class ReviewEngine {
       session.sendUser(outgoing, hookTree, sessionImages, command ? { command } : {});
       if (budgetNote) this.toldBudget = budgetNumbers(this.settings.budget); // MARK: wave4 w4-longwork
       if (shellNote) this.shellPending = []; // §67.2: Claude has them now
+      if (resent.length > 0) this.steerResend = this.steerResend.slice(resent.length); // §28: and these
     } catch (e) {
       // The session went away while the turn was being prepared (snapshot A had succeeded).
       this.gate.abortTurn();
@@ -4674,7 +4684,7 @@ export class ReviewEngine {
     const id = session.steerUser(outgoing);
     // MARK: composer — §50.2: it waits above the input, as in the terminal, until Claude reads it (`steer_read`); its row
     // comes into the transcript then, where Claude read it.
-    this.steering.push({ id, text: trimmed, ...(mentions.length > 0 ? { mentions: mentions.map((m) => m.path) } : {}), turn: this.turn });
+    this.steering.push({ id, text: trimmed, ...(mentions.length > 0 ? { mentions: mentions.map((m) => m.path) } : {}), turn: this.turn, sent: outgoing });
     this.log("info", `message put into turn ${this.turn}`);
     this.touch();
   }
@@ -9180,9 +9190,19 @@ export class ReviewEngine {
       case "steer_read": // MARK: composer — §50.2
         this.flushSteering(ev.uuid);
         return;
-      case "steer_withdrawn": // §50.3
+      case "steer_withdrawn": { // §50.3
+        // §28: nobody took it back — its CLI is ended for not answering a plain Stop. Its row comes now, as with any stopped
+        // turn's unread messages, and the resumed CLI gets it with the next message: never lost, never twice.
+        const resend = ev.resend ? this.steering.find((m) => m.id === ev.uuid) : undefined;
+        if (resend) {
+          this.steerResend.push(resend.sent);
+          this.flushSteering(ev.uuid);
+          this.log("info", "a message put into the stopped turn goes to the resumed CLI with the next message");
+          return;
+        }
         this.dropSteering(ev.uuid);
         return;
+      }
       case "commands_info":
         // §36.5: initialize's commands (no message needed), then each commands_changed; cached with the lists.
         this.applyCommands(ev.commands);

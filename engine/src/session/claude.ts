@@ -955,12 +955,15 @@ export class ClaudeSession implements ClaudeSessionLike {
     return outcome;
   }
 
-  /** §50.3: the CLI dropped a message put into the turn: no row, and the turn's end no longer waits for it. */
-  private withdrawSteer(uuid: string): void {
+  /**
+   * §50.3: the CLI dropped a message put into the turn: no row, and the turn's end no longer waits for it. `resend` (§28):
+   * nobody took it back — the CLI is being ended for not answering a plain Stop, and the engine gives it to the resumed CLI.
+   */
+  private withdrawSteer(uuid: string, resend = false): void {
     if (!this.steerWaiting.delete(uuid)) return;
     this.steered.delete(uuid);
     this.ownCommands.delete(uuid);
-    this.emit({ type: "steer_withdrawn", uuid });
+    this.emit({ type: "steer_withdrawn", uuid, ...(resend ? { resend: true as const } : {}) });
     this.settleTakeBack(uuid, "taken");
     if (this.peerTurnDeferred && !this.peerTurnWaits()) this.finishDeferredPeerTurn();
   }
@@ -1013,22 +1016,24 @@ export class ClaudeSession implements ClaudeSessionLike {
     // A permission card still open would hold the turn until answered: the interrupt answers it (deny).
     for (const p of [...this.pendingPermissions.values()]) p.resolve({ behavior: "deny", message: "Interrupted by user", interrupt: true }, true);
     const q = this.q;
+    // A plain Stop takes nothing back: what still waits in the turn is the resumed CLI's if this one is ended (`resend`).
     await this.interruptAnswered(async () => {
       try {
         await q.interrupt();
       } catch (e) {
         this.opts.log("warn", `interrupt failed: ${String(e)}`);
       }
-    });
+    }, true);
   }
 
   /**
    * §28: runs the interrupt request `ask` (which never rejects); null when the CLI answered within INTERRUPT_ANSWER_MS.
-   * Else the CLI is ended (`dispose`): the messages put into the turn it never started are taken back first (each
-   * `steer_withdrawn`, their uuids returned), the running turn ends `interrupted`, `closed` carries `reason:
-   * "interrupt_unanswered"` and the engine resumes the conversation in a new CLI — what the CLI wrote of it stays.
+   * Else the CLI is ended (`dispose`): the messages put into the turn it never started leave it first (each
+   * `steer_withdrawn` — with `resend` for a plain Stop, whose messages the engine gives to the resumed CLI; their uuids
+   * returned), the running turn ends `interrupted`, `closed` carries `reason: "interrupt_unanswered"` and the engine
+   * resumes the conversation in a new CLI — what the CLI wrote of it stays.
    */
-  private async interruptAnswered(ask: () => Promise<void>): Promise<string[] | null> {
+  private async interruptAnswered(ask: () => Promise<void>, resend = false): Promise<string[] | null> {
     let timer: NodeJS.Timeout | undefined;
     let answered = false;
     const asked = ask().then(() => {
@@ -1044,7 +1049,7 @@ export class ClaudeSession implements ClaudeSessionLike {
     this.opts.log("warn", `claude did not answer its interrupt within ${INTERRUPT_ANSWER_MS} ms; stopping it (the conversation is resumed)`);
     this.interruptUnanswered = true;
     const taken = [...this.steerWaiting];
-    for (const id of taken) this.withdrawSteer(id);
+    for (const id of taken) this.withdrawSteer(id, resend);
     await this.dispose();
     return taken;
   }

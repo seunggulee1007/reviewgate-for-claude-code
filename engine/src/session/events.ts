@@ -138,8 +138,12 @@ export type SessionEvent =
   | { type: "commands_info"; commands: unknown[] }
   /** MARK: composer — §50.2: the CLI started a message `steerUser` put into the turn (its uuid): Claude reads it now. */
   | { type: "steer_read"; uuid: string }
-  /** §50.3: the CLI dropped a message `steerUser` put into the turn (taken back before Claude read it): it has no row. */
-  | { type: "steer_withdrawn"; uuid: string }
+  /**
+   * §50.3: the CLI dropped a message `steerUser` put into the turn (taken back before Claude read it): it has no row.
+   * `resend` (§28): no one took it back — the CLI was ended for not answering a plain Stop; the engine keeps it for the
+   * resumed CLI.
+   */
+  | { type: "steer_withdrawn"; uuid: string; resend?: true }
   /** MARK: wave4d w4d-config — §42.3: the subagents (raw `AgentInfo[]`) of `initializationResult().agents`. */
   | { type: "agents_info"; agents: unknown[] }
   /** §72.2: the session's output style and the styles it offers (`initializationResult()`, raw). */

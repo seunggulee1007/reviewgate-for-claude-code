@@ -88,9 +88,33 @@ describe("a main session whose CLI never answers its interrupt (§28)", () => {
     expect(Date.now() - t0).toBeLessThan(INTERRUPT_ANSWER_MS + 4000);
     for (const deadline = Date.now() + 5000; !events.some((e) => e.type === "closed") && Date.now() < deadline; ) await new Promise((r) => setTimeout(r, 20));
     const types = events.map((e) => e.type);
-    expect(types.indexOf("steer_withdrawn")).toBeGreaterThanOrEqual(0);
+    expect(events.filter((e) => e.type === "steer_withdrawn")).toEqual([{ type: "steer_withdrawn", uuid: waiting }]); // given back, not resent
     expect(types.indexOf("steer_withdrawn")).toBeLessThan(types.indexOf("turn_end"));
     expect(events.filter((e) => e.type === "turn_end")).toMatchObject([{ stopReason: "interrupted" }]);
+    expect(events.at(-1)).toEqual({ type: "closed", code: 0, reason: "interrupt_unanswered" });
+  }, 20_000);
+
+  it("a plain interrupt(): what Claude never started leaves the turn for the resumed CLI (steer_withdrawn with resend)", async () => {
+    const queryFn = (args: { options?: Options }): Query => {
+      const abort = args.options?.abortController;
+      const q = {
+        next: () => new Promise((r) => abort?.signal.addEventListener("abort", () => r({ done: true, value: undefined }), { once: true })),
+        return: async () => ({ done: true, value: undefined }),
+        [Symbol.asyncIterator]() {
+          return this;
+        },
+        interrupt: () => new Promise(() => {}),
+      };
+      return q as unknown as Query;
+    };
+    const events: SessionEvent[] = [];
+    const s = session("/tmp", "/nonexistent/claude", events, queryFn as never);
+    await s.start();
+    s.sendUser("rename the coupon field");
+    const waiting = s.steerUser("and keep the old name as an alias");
+    await s.interrupt();
+    for (const deadline = Date.now() + 5000; !events.some((e) => e.type === "closed") && Date.now() < deadline; ) await new Promise((r) => setTimeout(r, 20));
+    expect(events.filter((e) => e.type === "steer_withdrawn")).toEqual([{ type: "steer_withdrawn", uuid: waiting, resend: true }]);
     expect(events.at(-1)).toEqual({ type: "closed", code: 0, reason: "interrupt_unanswered" });
   }, 20_000);
 
