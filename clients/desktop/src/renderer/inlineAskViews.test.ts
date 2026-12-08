@@ -329,7 +329,7 @@ describe("the ways to ask here (§80.1)", () => {
 
   /** A selection from the row `start` to the row `end` (rows: `{dataset}`), with its text (the DOM's shapes, test-only). */
   const row = (side: string, line: string) => ({ dataset: { side, line } });
-  const node = (r: unknown) => ({ nodeType: 1, closest: () => r });
+  const node = (r: unknown) => ({ nodeType: 1, closest: (q: string) => (q.includes(".line") ? r : null) });
   const both = "    for _ in range(3): run()\n    else: pass";
   const select = (start: unknown, end: unknown, text = both) => {
     (globalThis as unknown as { Node: unknown }).Node = { ELEMENT_NODE: 1 };

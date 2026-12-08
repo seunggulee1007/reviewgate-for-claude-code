@@ -5,6 +5,7 @@
  */
 import { create } from "zustand";
 import type { SideAnchor } from "@reviewgate/engine";
+import { diffSelectionCode } from "./diffSelection";
 import { chipQuestion, type AskChip } from "./explainQuestions";
 
 /**
@@ -54,7 +55,8 @@ export function selectionSpot(path: string, wholeReview: boolean): AskSpot | nul
   if (!Number.isFinite(line)) return null;
   const end = rowOf(range.endContainer);
   const last = end && end.dataset["side"] === first.dataset["side"] ? Number(end.dataset["line"]) : NaN;
-  const code = text.length > 4000 ? `${text.slice(0, 4000)}…` : text;
+  const selected = diffSelectionCode(sel) ?? text; // the code only — no guide row, card or other side (diffSelection.ts)
+  const code = selected.length > 4000 ? `${selected.slice(0, 4000)}…` : selected;
   return { kind: "line", path, side, line, ...(last > line ? { last } : {}), code };
 }
 

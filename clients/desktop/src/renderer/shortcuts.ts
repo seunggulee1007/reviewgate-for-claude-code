@@ -19,6 +19,7 @@ import { useDiffPrefs } from "./diffPrefs"; // §34.11
 import { changeKey } from "./keymap"; // §81.4
 import { readKeyboardLayout } from "./keyboardLayout"; // §81.4
 import { goToChange } from "./changeNavCommand";
+import { diffSelectionCode } from "./diffSelection"; // §80
 import { selectionSpot, useInlineAsk, type AskSpot } from "./inlineAsk"; // MARK: guide — §80.1
 import { useIgnoreWhitespace } from "./reviewLeftovers"; // MARK: guide — §80.1
 
@@ -38,7 +39,8 @@ export function selectionAnchor(): { anchor: SideAnchor | null; context?: string
   const lines = [startLine, el(range.endContainer)?.closest<HTMLElement>(".unified .line") ?? startLine];
   const first = lines.find((l) => l.dataset["line"]) ?? null;
   const hunk = Number(startLine.dataset["hunk"]);
-  const context = text.length > 4000 ? text.slice(0, 4000) + "…" : text;
+  const code = diffSelectionCode(sel) ?? text; // the code only — no guide row, card or other side (diffSelection.ts)
+  const context = code.length > 4000 ? code.slice(0, 4000) + "…" : code;
   if (first && first.dataset["line"]) {
     return { anchor: { ...base, line: Number(first.dataset["line"]), side: first.dataset["side"] === "old" ? "old" : "new" }, context };
   }

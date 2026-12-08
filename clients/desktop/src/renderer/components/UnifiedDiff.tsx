@@ -8,7 +8,8 @@
  * (⌘F while the diff has the focus; folded hits unfold). Code rows are memoized: a state snapshot re-renders the pane,
  * not every row.
  */
-import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { copyDiffCode, diffSelectionCode } from "../diffSelection"; // §80
 import { createPortal } from "react-dom";
 import type { DiffHunk, DiffLine, FileDiff, HunkMechanical } from "@reviewgate/engine";
 import { t } from "../i18n";
@@ -323,10 +324,13 @@ export function UnifiedDiff(props: {
     if (!line || line.kind === "hunkHeader") return;
     e.preventDefault();
     const sel = window.getSelection();
-    const selection = sel && !sel.isCollapsed && scrollRef.current?.contains(sel.anchorNode) ? sel.toString() : "";
+    // the code only: no guide row, card or note between the lines, no other side in split (diffSelection.ts)
+    const selection = sel && !sel.isCollapsed && scrollRef.current?.contains(sel.anchorNode) ? (diffSelectionCode(sel, true) ?? sel.toString()) : "";
     setMenu({ x: e.clientX, y: e.clientY, line, selection, nav: latest.current.path ? domTargetAt(e.clientX, e.clientY) : null });
   }, []);
   const closeMenu = useCallback(() => setMenu(null), []);
+  /** Ctrl+C over lines copies their code, as "선택 영역 복사" (diffSelection.ts). */
+  const onCopy = useCallback((e: ReactClipboardEvent) => copyDiffCode(e, window.getSelection()), []);
 
   // MARK: wave4b w4b-files — §40.2 (comp-11): a move, a mode change or a binary's sizes say what changed.
   const meta = diff.isBinary || diff.hunks.length === 0 ? fileMetaLines(diff) : [];
@@ -529,6 +533,7 @@ export function UnifiedDiff(props: {
         ref={scrollRef}
         tabIndex={0}
         onContextMenu={onContextMenu}
+        onCopy={onCopy}
       >
         <div className="unified-rows">{drawRows()}</div>
       </div>

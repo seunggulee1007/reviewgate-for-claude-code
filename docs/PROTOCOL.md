@@ -13559,6 +13559,10 @@ SideAnchor.blob?: string     // changedFiles[].blob of the file when asked (a la
   its side, §34.11), a hunk header's menu (`hunkId`), a selection of lines or text (its first line; the code goes into the
   question as §77 sends it), and the existing Ask About Selection… command (Mac ⌥⌘/, Windows Ctrl+Alt+/) when the diff has
   the focus. The review diff only — classic and drawer, unified and split; not history, PR or live diffs.
+  - Windows: a selection's code is the code of the lines it reaches, cut where it starts and ends — never the guide rows,
+    cards, notes or hunk headers between them, nor in split the other side (the side it starts on; `diffSelection.ts`).
+    The side question's context, "선택 영역 복사" and Ctrl+C in a diff take the same code (a whole line copied keeps its
+    line break); a selection inside a guide row or a card copies as it is.
 - **The composer**, a row right under the anchor (full width in split): one-click chips "뭐 하는 코드야?", "왜 이렇게
   바꿨어?", "위험한 데 있어?", "문법 설명해 줘", and a text field (Enter sends, Shift+Enter a new line, Esc closes). A chip
   sends at once. Esc with the focus on a chip or a button of the composer (or of a card's 이어서 묻기) closes that composer
