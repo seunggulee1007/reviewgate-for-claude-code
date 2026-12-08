@@ -73,7 +73,7 @@ export function useReviewShortcuts(): void {
         // MARK: guide — §80.1: lines selected in the review diff that has the focus — "여기에 묻기" opens right there
         const spot = reviewSelectionSpot();
         if (spot) {
-          useInlineAsk.getState().open(spot);
+          useInlineAsk.getState().open(spot, s.state.changedFiles.find((f) => f.path === spot.path)?.blob);
           return;
         }
         const { anchor, context } = selectionAnchor();

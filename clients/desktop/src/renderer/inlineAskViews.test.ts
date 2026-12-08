@@ -236,7 +236,7 @@ describe("the composer (§80.1)", () => {
     const chips = [...html.matchAll(/data-testid="Inline ask (does|why|risky|syntax)">([^<]+)</g)].map((m) => `${m[1]}: ${m[2]}`);
     expect(chips).toEqual(["does: What does this do?", "why: Why this change?", "risky: Anything risky?", "syntax: Explain the syntax"]);
     expect(html).toContain('title="Ask it now — the answer opens here"');
-    expect(html).toMatch(/<textarea autofocus="" rows="1" placeholder="Ask about sync.py:12… \(Enter sends, Shift\+Enter a new line\)" aria-label="Your question about sync.py:12" data-testid="Inline ask field"/);
+    expect(html).toMatch(/<textarea rows="1" placeholder="Ask about sync.py:12… \(Enter sends, Shift\+Enter a new line\)" aria-label="Your question about sync.py:12" data-testid="Inline ask field"/);
     expect(html).toMatch(/<button type="button" class="primary small" disabled="" title="Type a question first" data-testid="Inline ask send">Ask<\/button>/);
     expect(html).toContain('title="Close (Esc)" aria-label="Close" data-testid="Inline ask close">×</button>');
   });

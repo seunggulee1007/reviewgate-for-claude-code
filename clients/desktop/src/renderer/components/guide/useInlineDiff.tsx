@@ -4,7 +4,7 @@
  * (guide.ts `placeCards`; their lines never folded away), the composer under its spot, and the ways to open it: a line's
  * menu (a selection's first line), a hunk header's "여기에 묻기", a guide block row's "⋯".
  */
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, type ReactNode } from "react";
 import type { DiffHunk, DiffLine, FileDiff, GuideBlock } from "@reviewgate/engine";
 import { inlineThreads, placeCards, type PlacedCards } from "../../guide";
 import { useGuide } from "../../guideStore";
@@ -42,7 +42,8 @@ export function useInlineDiff(p: { path: string | undefined; diff: FileDiff; who
   const blob = useStore((s) => (path ? s.state.changedFiles.find((f) => f.path === path)?.blob : undefined));
   const hasProject = useStore((s) => s.state.project !== null);
   const spot = useInlineAsk((s) => (s.spot && s.spot.path === path ? s.spot : null));
-  const open = useInlineAsk((s) => s.open);
+  const openAt = useInlineAsk((s) => s.open);
+  const open = useCallback((at: AskSpot) => openAt(at, blob), [openAt, blob]); // §80.1: the blob it asks about
   // Another file shown: a composer left open on the previous one closes (the question was about code no longer on screen).
   useEffect(() => {
     const s = useInlineAsk.getState();

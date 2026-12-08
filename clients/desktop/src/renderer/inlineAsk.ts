@@ -71,12 +71,43 @@ export function sameSpot(a: AskSpot | null, b: AskSpot): boolean {
 type InlineAskState = {
   /** Where the composer is open (null: nowhere). */
   spot: AskSpot | null;
-  open(spot: AskSpot): void;
+  /** The file's blob as the composer opened (null: unknown) — §80.1: a snapshot that moves the file to another closes it. */
+  blob: string | null;
+  /** The field's text, kept here so the composer drawn again (the terminal's drawer reopened) still holds it. */
+  draft: string;
+  /** Its field takes the keyboard once, as it opens; drawn again later it leaves the keyboard where it is (the terminal's). */
+  takesFocus: boolean;
+  /** The text a snapshot's close left behind: the field's again when a composer opens on that file. */
+  leftover: { path: string; text: string } | null;
+  open(spot: AskSpot, blob?: string): void;
   close(): void;
+  setDraft(text: string): void;
+  tookFocus(): void;
+  /** The open composer's file is at `blob` now: another one (both known) closes it, its text kept. True when it closed. */
+  closeIfStale(blob: string | undefined): boolean;
 };
 
-export const useInlineAsk = create<InlineAskState>((set) => ({
+export const useInlineAsk = create<InlineAskState>((set, get) => ({
   spot: null,
-  open: (spot) => set({ spot }),
-  close: () => set({ spot: null }),
+  blob: null,
+  draft: "",
+  takesFocus: false,
+  leftover: null,
+  open: (spot, blob) => {
+    const left = get().leftover;
+    const draft = left && left.path === spot.path ? left.text : "";
+    set({ spot, blob: blob ?? null, draft, takesFocus: true, leftover: null });
+  },
+  close: () => set({ spot: null, blob: null, draft: "", takesFocus: false }),
+  setDraft: (draft) => set({ draft }),
+  tookFocus: () => {
+    if (get().takesFocus) set({ takesFocus: false });
+  },
+  closeIfStale: (blob) => {
+    const s = get();
+    if (!s.spot || s.blob === null || !blob || blob === s.blob) return false;
+    const text = s.draft.trim() ? s.draft : null;
+    set({ spot: null, blob: null, draft: "", takesFocus: false, leftover: text ? { path: s.spot.path, text } : null });
+    return true;
+  },
 }));

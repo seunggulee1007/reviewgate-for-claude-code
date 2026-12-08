@@ -113,3 +113,48 @@ describe("askInline (§80)", () => {
     expect(await useStore.getState().askInline("   ", { threadId: "t-1" })).toBe("Type a question first.");
   });
 });
+
+describe("the composer's state (§80.1)", () => {
+  const spot: AskSpot = { kind: "line", path: "app/sync.py", side: "new", line: 12 };
+
+  it("takes the keyboard once, as it opens — not when drawn again", () => {
+    const s = () => useInlineAsk.getState();
+    s().open(spot, "b1");
+    expect(s().takesFocus).toBe(true);
+    s().tookFocus();
+    expect(s().takesFocus).toBe(false);
+    s().close();
+  });
+
+  it("closes when a snapshot moves its file to another blob, keeping the text for the next composer on that file", () => {
+    const s = () => useInlineAsk.getState();
+    s().open(spot, "b1");
+    s().setDraft("why three?");
+    expect(s().closeIfStale("b1")).toBe(false); // the same blob
+    expect(s().closeIfStale(undefined)).toBe(false); // unknown: it stays
+    expect(s().closeIfStale("b2")).toBe(true);
+    expect(s().spot).toBeNull();
+    s().open({ kind: "hunk", path: "other.py", hunkId: 1 }, "x");
+    expect(s().draft).toBe(""); // another file: not its text
+    s().close();
+    s().open({ ...spot, line: 14 }, "b2");
+    expect(s().draft).toBe(""); // the other file's open took the leftover away
+    s().close();
+    // opened without a blob (unknown), it never closes as stale
+    s().open(spot);
+    expect(s().closeIfStale("b9")).toBe(false);
+    s().close();
+  });
+
+  it("a stale close's text comes back on that file", () => {
+    const s = () => useInlineAsk.getState();
+    s().open(spot, "b1");
+    s().setDraft("why three?");
+    s().closeIfStale("b2");
+    s().open({ ...spot, line: 20 }, "b2");
+    expect(s().draft).toBe("why three?");
+    expect(s().leftover).toBeNull();
+    s().close();
+    expect(s().draft).toBe("");
+  });
+});

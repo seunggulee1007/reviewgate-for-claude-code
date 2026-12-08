@@ -86,15 +86,30 @@ export function InlineComposer({ spot }: { spot: AskSpot }) {
   const askInline = useStore((s) => s.askInline);
   const blob = useStore((s) => s.state.changedFiles.find((f) => f.path === spot.path)?.blob);
   const close = useInlineAsk((s) => s.close);
-  const [text, setText] = useState("");
+  const text = useInlineAsk((s) => s.draft);
+  const setText = useInlineAsk((s) => s.setDraft);
+  const opened = useInlineAsk((s) => s.blob);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const field = useRefocusOn(error);
+  // §80.1: the field takes the keyboard once, as the composer opens — not when it is drawn again later (the terminal's
+  // drawer reopened by itself after a turn: the keys typed to Claude stay Claude's).
+  useEffect(() => {
+    const s = useInlineAsk.getState();
+    if (!s.takesFocus) return;
+    field.current?.focus();
+    s.tookFocus();
+  }, [field]);
+  // §80.1: a snapshot moved the file to another blob (a part reverted, a new turn collected): the line is other code now —
+  // it closes, says so, and keeps the text for the next composer on this file.
+  useEffect(() => {
+    if (useInlineAsk.getState().closeIfStale(blob)) showToast(t("The file changed, so the ask box closed — what you typed is back when you ask here again"));
+  }, [blob]);
   const send = async (question: string) => {
     if (sending || !question.trim()) return;
     setSending(true);
     setError(null);
-    const refusal = await askInline(question, { anchor: spotAnchor(spot, blob) });
+    const refusal = await askInline(question, { anchor: spotAnchor(spot, opened ?? blob) });
     setSending(false);
     if (refusal === null) close();
     else setError(refusal);
@@ -117,7 +132,6 @@ export function InlineComposer({ spot }: { spot: AskSpot }) {
       <div className="inline-ask-row">
         <textarea
           ref={field}
-          autoFocus
           rows={1}
           value={text}
           disabled={sending}
@@ -250,7 +264,6 @@ function FollowUp({ threadId, onDone }: { threadId: string; onDone: () => void }
       <div className="inline-ask-row">
         <textarea
           ref={field}
-          autoFocus
           rows={1}
           value={text}
           disabled={sending}
