@@ -222,6 +222,13 @@ public enum TaskStartChecks {
         return base == remote ? .startsFromRemote(remote) : .branchOnRemote(name: found.name, remote: remote, free: free)
     }
 
+    /// §82.3 (0.6.1): the start goes from the task branch's own copy on the remote (`branch.remote`) — known only as of the
+    /// last fetch, so it is fetched first (with `requireFetch`) even when the remote list did not show it.
+    public static func startsFromRemoteCopy(from: String?, branch: String, check: TaskStartCheckReply?) -> Bool {
+        guard let from, let found = check?.branch, found.name == branch, let remote = found.remote, !remote.isEmpty else { return false }
+        return from == remote
+    }
+
     /// Two paths name one folder (a trailing `/` aside).
     static func samePath(_ a: String, _ b: String) -> Bool {
         URL(fileURLWithPath: a).standardizedFileURL.path == URL(fileURLWithPath: b).standardizedFileURL.path

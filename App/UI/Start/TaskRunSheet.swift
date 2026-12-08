@@ -835,6 +835,7 @@ struct TaskRunSheet: View {
     /// §82.3 (0.6.1): the base becomes the remote branch of the task branch's name — the branch is made from it and tracks it.
     private func useRemoteBase(_ remote: String) {
         editedBase = remote
+        started?.withoutFetch = false   // §82.3: a remote branch is fetched first, whatever an earlier fix chose for another base
         editedAfterFailure()
     }
 
@@ -1379,6 +1380,9 @@ struct TaskRunSheet: View {
         let remotes = checked?.remotes ?? engine.store.branchesInfo.remotes?.branches.map(\.name)
         var from = plan.from(remoteDefault: checked?.remoteDefault ?? engine.store.branchesInfo.remoteDefault, remotes: remotes)
         if current.withoutFetch { from.fetch = false }
+        // §82.3 (0.6.1): from the task branch's copy on the remote — known as of the last fetch: fetched first (a failed fetch
+        // says so, `requireFetch`) even when the remote list did not show it; "가지고 있는 …로 시작" still goes without.
+        if !current.withoutFetch, TaskStartChecks.startsFromRemoteCopy(from: from.from, branch: branch, check: checked) { from.fetch = true }
         // "그 브랜치 열기" checks the branch that is there out: nothing to start from, nothing to fetch.
         if current.mode == .branch, current.opensExisting { from = (nil, false) }
         var context = TaskRunFailureContext(mode: current.mode, from: from.from, fetched: from.fetch, current: engine.store.projectInfo?.branch,

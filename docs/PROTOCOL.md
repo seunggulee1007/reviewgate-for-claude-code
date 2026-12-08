@@ -14108,6 +14108,9 @@ task_start_check { path: string; branch?: string; folder?: string; location?: "m
   `origin`, the remote ReviewGate pushes a new branch to (`push -u origin`): a branch made from another remote's branch (a
   fork's `upstream`) never tracks it — `create_branch` (with or without `changes`) passes `--no-track`, `workbench_create`
   keeps its no-upstream rule — so its first push goes to origin, not to a remote that is rarely the user's to push to.
+  `remote` is as of the last fetch: a start from it fetches it first, with `requireFetch` (both clients, even when
+  `remotes` does not list it — Mac `TaskStartChecks.startsFromRemoteCopy`, Windows `sheetBase(…, branchRemote)`); only
+  "가지고 있는 <base>로 시작" after a failed fetch goes without.
 - `folder`: the given `folder` (resolved), else — with a valid `branch` — the folder `workbench_create` would choose for it
   without a `path` (`location`, else this engine's setting; the managed root is this engine's `worktreeRoot`). `state`:
   `free` (nothing there and the nearest existing folder above takes a new one), `empty` (an empty folder: taken as it is),

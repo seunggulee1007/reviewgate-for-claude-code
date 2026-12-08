@@ -107,6 +107,17 @@ import Testing
         #expect(TaskBranchName.remoteNames(["origin/feature/x", "upstream/y", "nohost", "origin/"]) == ["feature/x", "y"])
     }
 
+    @Test func startingFromTheRemoteCopyFetchesIt() {
+        // 0.6.1: remote refs are as of the last fetch — from the task branch's copy on the remote, fetched first (the list
+        // may not show it: `TaskStartPlan.from` would not know it is a remote branch).
+        let reply = check(branch: .init(name: "feature/acme/9", remote: "upstream/feature/acme/9"))
+        #expect(TaskStartChecks.startsFromRemoteCopy(from: "upstream/feature/acme/9", branch: "feature/acme/9", check: reply))
+        #expect(!TaskStartChecks.startsFromRemoteCopy(from: "origin/main", branch: "feature/acme/9", check: reply))
+        #expect(!TaskStartChecks.startsFromRemoteCopy(from: "upstream/feature/acme/9", branch: "feature/acme/10", check: reply))
+        #expect(!TaskStartChecks.startsFromRemoteCopy(from: nil, branch: "feature/acme/9", check: reply))
+        #expect(!TaskStartChecks.startsFromRemoteCopy(from: "upstream/feature/acme/9", branch: "feature/acme/9", check: nil))
+    }
+
     @Test func theBranchIsOnlyOnAnotherRemote() {
         // 0.6.1: a fork's upstream — named in the notice, and the branch made from it does not track it (pushes go to origin).
         let upstream = TaskStartCheckReply.Branch(name: "feature/acme/9", remote: "upstream/feature/acme/9")
