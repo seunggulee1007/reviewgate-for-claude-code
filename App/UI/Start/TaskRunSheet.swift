@@ -143,10 +143,14 @@ struct TaskRunSheet: View {
 
     private var values: TaskRuleValues {
         guard let plan else { return TaskRuleValues() }
-        var fields = readFields
+        // What the last run read is that task's: another task typed after a refusal shows its own values.
+        let read = run != nil || started?.plan.input == plan.input
+        var fields = read ? readFields : [:]
         for (k, v) in inline where !v.trimmingCharacters(in: .whitespaces).isEmpty { fields[k] = v }
         if let shot { for (k, v) in shot.values { fields[k] = v } }
-        return plan.values(task: task, fields: fields, repoPath: started?.base?.path ?? basePath, summary: summary)
+        // {repo} / {repoParent}: the run's base project while it runs, else the one the sheet shows now.
+        let repo = run != nil ? started?.base?.path ?? basePath : basePath
+        return plan.values(task: read ? task : nil, fields: fields, repoPath: repo, summary: read ? summary : "")
     }
 
     // MARK: §82.4.1 How to start
@@ -357,6 +361,7 @@ struct TaskRunSheet: View {
             editedBranch = nil
             editedFolder = nil
             opensExisting = false
+            inline = [:]
         }
         // Another base project: its branches are not the last one's.
         .onChange(of: basePath) { old, new in
@@ -1112,6 +1117,9 @@ struct TaskRunSheet: View {
     private func start() {
         guard startBlocker == nil, run == nil || canRestart, var plan, basePath != nil || cloneRepo != nil else { return }
         let base = basePath.map { URL(fileURLWithPath: $0) }
+        // Another base project (or the clone instead of one) than the last run's: that run's engine is its project's — the
+        // stash, the switch and the first prompt never go there.
+        if let started, started.base != base { releaseEngine() }
         let sameTask = started?.plan.input == plan.input && started?.base == base
         plan.editedBranch = editedBranch.map(TaskBranchName.clean)
         plan.editedBase = editedBase

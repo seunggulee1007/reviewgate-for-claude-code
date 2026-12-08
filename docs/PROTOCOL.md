@@ -14036,6 +14036,9 @@ Changes were left on this branch · Restore · New folder (per task) · Every ta
   shown as run. A value the rule's branch still waits for pauses the create step (the read before it is done); a branch name
   typed whole needs none. An emptied folder field is the workbench location's folder, as its placeholder says — the check
   asks about that one, the run makes it (`TaskStartPlan.folder` nil), and the rule's folder values are not asked.
+- **Starting again** after a refusal with another base project (or the clone instead of one) lets the last run's engine
+  go: the stash, the switch and the first prompt go to the project the sheet shows. Another task typed after a refusal
+  shows its own values, never what the last one read (nor the values typed for it).
 - **Cancel** before the create closes at once. While a create is on its way it waits for it (git is never stopped half-way):
   a workbench made says so with 열기, a branch made says so (with 열기 when another window or an engine opened for the run
   made it) — the first prompt is what had not started; a create refused after Cancel just closes.
