@@ -13961,7 +13961,8 @@ Changes were left on this branch · Restore · New folder (per task) · Every ta
   suggestion, "선택…"), `TaskStartChecks.evaluate` (the notices and Start's blocker) and `TaskRunFailure.make` (the failed
   step and its fixes). `task_start_check` goes to this window's own engine (a window with no project too); its `path` is this
   window's folder when the window shows the base project (in a workbench window, the workbench — the branch is made there),
-  else the base project.
+  else the base project. An answer about the base project chosen before is not used (its branches, changes and git are
+  not this one's).
 - **At Start** the run asks `task_start_check` again with the final names (the read may have changed them) and takes the
   base's lists from that answer, so the base it starts from is the one the field showed (without an answer: the base
   project's branch list, as before). What stands in the way then is the create step's ✕ with its fix, and no fetch step is

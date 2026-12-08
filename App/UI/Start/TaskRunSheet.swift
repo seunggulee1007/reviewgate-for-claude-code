@@ -77,9 +77,10 @@ struct TaskRunSheet: View {
     @State private var editedBase: String?
     @State private var editedBranch: String?
     @State private var editedFolder: String?
-    /// §82.4.3: the base project's check, and what it was asked with.
-    @State private var check: TaskStartCheckReply?
+    /// §82.4.3: the base project's last check, what it was asked with and the base project it is about.
+    @State private var lastCheck: TaskStartCheckReply?
     @State private var checkedKey: String?
+    @State private var checkedBase: String?
     @State private var checking = false
     /// "그 브랜치 열기": Start checks the branch out (`switch_branch`).
     @State private var opensExisting = false
@@ -263,6 +264,10 @@ struct TaskRunSheet: View {
         return name
     }
 
+    /// The check about the base project shown (nil: none yet, or one about the base project before — its branches, changes
+    /// and git are not this one's).
+    private var check: TaskStartCheckReply? { checkedBase == basePath ? lastCheck : nil }
+
     /// The check as far as it answers what the fields say now (its branch and folder parts go once they changed).
     private var currentCheck: TaskStartCheckReply? {
         guard var check else { return nil }
@@ -325,7 +330,8 @@ struct TaskRunSheet: View {
                 run = shot.run
                 inline = shot.values
                 cloneRepo = shot.cloneRepo
-                check = shot.check
+                lastCheck = shot.check
+                checkedBase = basePath
                 checkedKey = checkKey
             }
             focus = .ref
@@ -1009,11 +1015,13 @@ struct TaskRunSheet: View {
         guard !Task.isCancelled, key == checkKey else { return }
         switch outcome {
         case let .checked(reply):
-            check = reply
+            lastCheck = reply
             checkedKey = key
+            checkedBase = basePath
         case .unavailable:
-            check = nil
+            lastCheck = nil
             checkedKey = nil
+            checkedBase = nil
         }
     }
 
