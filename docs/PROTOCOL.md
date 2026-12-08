@@ -13756,7 +13756,12 @@ the one changed. The engine now names the declaration a hunk changes.
 ### 81.4 Windows parity (client-only)
 
 - Next / previous change (hunk): Ctrl+Alt+] / Ctrl+Alt+[ (the Mac's ⌥⌘] / ⌥⌘[), in the menu and the shortcut list (not
-  sent to the PTY of a terminal chat).
+  sent to the PTY of a terminal chat). Windows makes AltGr Ctrl+Alt (and Ctrl+Alt types what AltGr types), so a key from
+  the keyboard counts only while Ctrl+Alt adds no character to it: the character it reports is the key's own on the layout
+  (Chromium's Keyboard Map API, read at start, on each focus of the window and after such a key — `keyboardLayout.ts`;
+  unknown: the bracket itself). Where "[" / "]" are AltGr characters of those keys (Spanish, Italian, Swiss, Belgian
+  layouts …) they type — in the composer and in a terminal chat — and Review › Next Change / Previous Change in the menu
+  still go (`keymap.ts` `changeKey`).
 - Long file names in the list and the drawer's rows truncate in the middle, as the Mac's (the name's end stays).
 - The hunk's "문법" button always shows its icon; the label hides only below its width, the button never becomes an empty pill;
   its tooltip names the action.

@@ -27,6 +27,8 @@ export type TerminalKeyEvent = {
   metaKey: boolean;
   altKey: boolean;
   shiftKey: boolean;
+  /** The keyboard's (§81.4: its layout decides whether Ctrl+Alt+] types — keymap.ts `changeKey`). */
+  isTrusted?: boolean;
 };
 
 export type TerminalKeyAction =
