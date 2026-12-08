@@ -14036,6 +14036,9 @@ Changes were left on this branch · Restore · New folder (per task) · Every ta
   shown as run. A value the rule's branch still waits for pauses the create step (the read before it is done); a branch name
   typed whole needs none. An emptied folder field is the workbench location's folder, as its placeholder says — the check
   asks about that one, the run makes it (`TaskStartPlan.folder` nil), and the rule's folder values are not asked.
+- **The free folder** Start went with (the one asked for was taken) is what the folder field shows while the run goes,
+  and "폴더가 이미 있어서 <name>(으)로 만들었어요" stays under the create step for a moment — whether the sheet or the check
+  at Start found it.
 - **Paused** (a value the rule waits for, a read that failed): the way, the base branch, the names, ↺ and "선택…" stay
   open and the run goes on with what they say then (계속 / 다시 시도 / 직접 입력); the task and the base project wait —
   disabled, "먼저 계속하거나 취소하세요" as the reason. A clone that failed starts over as a refusal does. After a Cancel that

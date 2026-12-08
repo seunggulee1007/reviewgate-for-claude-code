@@ -50,6 +50,10 @@ struct TaskRunSheet: View {
         var opensExisting: Bool
         /// 가지고 있는 <base>로 시작: the same start without the fetch.
         var withoutFetch = false
+        /// §82.4.3: the free folder Start went with because the one asked for is taken (said under the create step).
+        var free: String?
+        /// The folder the create makes, once the run knows it (shown in the folder field while it runs).
+        var folder: String?
     }
 
     var initialRef: String = ""
@@ -223,7 +227,13 @@ struct TaskRunSheet: View {
     private var baseText: String? { editedBase ?? suggestedBase ?? currentBranch }
 
     private var suggestedFolder: String? { plan?.suggestedFolder(values, branch: branchText, check: check) }
-    private var folderText: String { editedFolder ?? suggestedFolder.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "" }
+    private var folderText: String {
+        // While it runs (or after a Cancel): the folder it makes — the free one Start went with, not the taken suggestion.
+        if choicesLocked != nil, let folder = started?.folder ?? started?.plan.editedFolder, !folder.isEmpty {
+            return (folder as NSString).abbreviatingWithTildeInPath
+        }
+        return editedFolder ?? suggestedFolder.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? ""
+    }
 
     /// The folder the rule or the user gives, as asked of the check (nil: the location setting's default for the branch).
     private var explicitFolder: String? {
@@ -1159,8 +1169,9 @@ struct TaskRunSheet: View {
         plan.editedBase = editedBase
         plan.editedFolder = editedFolder.map { ($0 as NSString).expandingTildeInPath }
         // The free folder the check found when the one asked for is taken (§82.4.3: never a refusal while one is free).
-        if mode == .workbench, let free = readiness.folder { plan.editedFolder = free }
-        started = Started(plan: plan, base: base, mode: mode, changes: changes, opensExisting: opensExisting && mode == .branch)
+        let free = mode == .workbench ? readiness.folder : nil
+        if let free { plan.editedFolder = free }
+        started = Started(plan: plan, base: base, mode: mode, changes: changes, opensExisting: opensExisting && mode == .branch, free: free)
         // Starting again after a refusal keeps what was read.
         if !(sameTask && readDone) {
             task = nil
@@ -1365,7 +1376,9 @@ struct TaskRunSheet: View {
             .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         var steps = TaskRun(clone: cloned, read: plan.read != .none, fetch: from.fetch ? from.from : nil, mode: current.mode, setup: setup)
         steps.opensExisting = current.opensExisting
-        steps.freeFolder = freeFolder
+        // The free folder found now, else the one Start went with (asked about again, it is free: no new one was found).
+        steps.freeFolder = freeFolder ?? (current.free != nil && folder == current.free ? current.free : nil)
+        started?.folder = folder
         // A branch's create covers the fetch it asks for: the fetch step runs until the reply says which step it came to.
         steps.begin(from.fetch ? .fetch : .create)
         run = steps
