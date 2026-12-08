@@ -4545,6 +4545,22 @@
         }
       }
     },
+    "Changes were left on %@ — that branch is gone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes were left on %@ — that branch is gone"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에 두고 간 변경이 있어요 — 그 브랜치는 이제 없어요"
+          }
+        }
+      }
+    },
     "Changes were left on this branch": {
       "localizations": {
         "en": {
@@ -5453,6 +5469,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "지금 브랜치 그대로"
+          }
+        }
+      }
+    },
+    "Deletes the changes left on %@ (%lld files). This can't be undone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deletes the changes left on %@ (%lld files). This can't be undone."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@에 두고 간 변경(파일 %2$lld개)을 지워요. 되돌릴 수 없어요."
+          }
+        }
+      }
+    },
+    "Deletes them — this can't be undone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deletes them — this can't be undone"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지워요 — 되돌릴 수 없어요"
+          }
+        }
+      }
+    },
+    "Discard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "버리기"
+          }
+        }
+      }
+    },
+    "Discard the Left Changes?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard the Left Changes?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "두고 간 변경을 버릴까요?"
           }
         }
       }

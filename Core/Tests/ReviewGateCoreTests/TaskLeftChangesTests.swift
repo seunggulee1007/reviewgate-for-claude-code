@@ -62,4 +62,29 @@ import Testing
         #expect(EngineMessages.refusal(code: "stash_failed", error: "stash_failed:boom").contains("boom"))
         #expect(!EngineMessages.refusal(error: "stash_not_found").isEmpty)
     }
+
+    @Test func leftOnABranchThatIsGone() async throws {
+        // 0.6.1: decoded (absent from an older engine: not orphaned); this branch's own entry is shown first.
+        let raw = #"[{"stash":"1111111111111111111111111111111111111111","branch":"main","at":null,"paths":["a.txt"]},{"stash":"2222222222222222222222222222222222222222","branch":"feature/acme-3","at":null,"paths":["b.txt","c.txt"],"orphaned":true}]"#
+        let list = try JSONDecoder().decode([LeftChanges].self, from: Data(raw.utf8))
+        #expect(list.map(\.orphaned) == [false, true])
+        #expect(LeftChanges.shown(list)?.branch == "main")
+        #expect(LeftChanges.shown([list[1]])?.branch == "feature/acme-3")
+        #expect(LeftChanges.shown([]) == nil && LeftChanges.shown(nil) == nil)
+        let gone = list[1]
+        #expect(TaskChangesText.orphanNotice(gone).contains("feature/acme-3"))
+        #expect(TaskChangesText.discardMessage(gone).contains("feature/acme-3") && TaskChangesText.discardMessage(gone).contains("2"))
+        #expect(!TaskChangesText.discard.isEmpty && !TaskChangesText.discardHelp.isEmpty && !TaskChangesText.discardTitle.isEmpty)
+        // 버리기 sends drop_left_changes for exactly that entry; a refusal is said.
+        let store = AppState(engineScript: "/nonexistent/sidecar.mjs", defaults: defaults())
+        var asked: [EngineCommand] = []
+        store.replySink = { command in asked.append(command); return .result(id: "d", ok: true, error: nil) }
+        store.handle(.state(snapshot()))
+        #expect(await store.dropLeftChanges(gone) == nil)
+        #expect(asked == [.dropLeftChanges(stash: gone.stash)])
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(EngineCommand.dropLeftChanges(stash: gone.stash))) as? [String: Any]
+        #expect(json?["type"] as? String == "drop_left_changes" && json?["stash"] as? String == gone.stash)
+        store.replySink = { _ in throw EngineClientError.refused("stash_not_found") }
+        #expect(await store.dropLeftChanges(gone)?.isEmpty == false)
+    }
 }

@@ -5,22 +5,26 @@ import ReviewGateCore
 // ReviewGate stash, `state.branches.leftChanges`) are said quietly where the branch is — the sidebar's project header, under
 // the git-sync line: "이 브랜치에 두고 간 변경이 있어요 · 되돌리기" (the tooltip: when, and the files). 되돌리기 sends
 // `restore_left_changes` for the newest entry; a refusal (a file changed since, or has changes now) keeps the entry and says
-// why under the notice. Never automatic.
+// why under the notice. Never automatic. 0.6.1: changes left on a branch that is gone (renamed or deleted) show when this
+// branch has none — "<name>에 두고 간 변경이 있어요 — 그 브랜치는 이제 없어요" — with 되돌리기 (onto this branch) and 버리기
+// (`drop_left_changes`, after a confirmation).
 
 struct LeftChangesNotice: View {
     @Environment(AppState.self) private var store
-    /// The stash being put back now.
+    /// The stash being put back or dropped now.
     @State private var restoring: String?
-    /// Why the last 되돌리기 did not happen, for the stash it was about.
+    /// Why the last 되돌리기 / 버리기 did not happen, for the stash it was about.
     @State private var refusal: (stash: String, text: String)?
+    /// 버리기 asks first: the entry it would drop.
+    @State private var discarding: LeftChanges?
 
     var body: some View {
-        if let left = store.branchesInfo.leftChanges?.first {
+        if let left = LeftChanges.shown(store.branchesInfo.leftChanges) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Image(systemName: "tray.and.arrow.up").foregroundStyle(.secondary)
-                    Text(verbatim: TaskChangesText.leftNotice)
-                        .lineLimit(1).truncationMode(.tail)
+                    Text(verbatim: left.orphaned ? TaskChangesText.orphanNotice(left) : TaskChangesText.leftNotice)
+                        .lineLimit(1).truncationMode(.middle)
                     Text(verbatim: "·").foregroundStyle(.secondary)
                     Button(TaskChangesText.restore) { restore(left) }
                         .buttonStyle(.link)
@@ -28,6 +32,15 @@ struct LeftChangesNotice: View {
                         .help(restoring != nil ? String(localized: "Putting them back…") : blocker ?? TaskChangesText.restoreHelp(left))
                         .accessibilityLabel(Text(verbatim: TaskChangesText.restore))
                         .accessibilityIdentifier("Left changes restore")
+                    if left.orphaned {
+                        Text(verbatim: "·").foregroundStyle(.secondary)
+                        Button(TaskChangesText.discard) { discarding = left }
+                            .buttonStyle(.link)
+                            .disabled(restoring != nil)
+                            .help(restoring != nil ? String(localized: "Putting them back…") : TaskChangesText.discardHelp)
+                            .accessibilityLabel(Text(verbatim: TaskChangesText.discard))
+                            .accessibilityIdentifier("Left changes discard")
+                    }
                     if restoring == left.stash { ProgressView().controlSize(.mini) }
                 }
                 .font(.caption)
@@ -44,6 +57,14 @@ struct LeftChangesNotice: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("Left changes notice")
+            .alert(TaskChangesText.discardTitle, isPresented: Binding(get: { discarding != nil }, set: { if !$0 { discarding = nil } }),
+                   presenting: discarding) { entry in
+                Button(TaskChangesText.discard, role: .destructive) { discard(entry) }
+                    .accessibilityIdentifier("Left changes discard confirm")
+                Button("Cancel", role: .cancel) { discarding = nil }
+            } message: { entry in
+                Text(verbatim: TaskChangesText.discardMessage(entry))
+            }
         }
     }
 
@@ -59,6 +80,16 @@ struct LeftChangesNotice: View {
         refusal = nil
         Task {
             if let why = await store.restoreLeftChanges(left) { refusal = (left.stash, why) }
+            restoring = nil
+        }
+    }
+
+    private func discard(_ left: LeftChanges) {
+        discarding = nil
+        restoring = left.stash
+        refusal = nil
+        Task {
+            if let why = await store.dropLeftChanges(left) { refusal = (left.stash, why) }
             restoring = nil
         }
     }

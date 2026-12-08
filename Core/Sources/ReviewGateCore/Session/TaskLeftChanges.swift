@@ -18,6 +18,20 @@ extension AppState {
             return error.localizedDescription
         }
     }
+
+    /// §82.2 (0.6.1): 버리기 — drops changes left on a branch that is gone (`drop_left_changes`). Returns why not (nil: done).
+    public func dropLeftChanges(_ left: LeftChanges) async -> String? {
+        guard projectInfo != nil else { return EngineMessages.refusal(error: "no_project") }
+        do {
+            _ = try await typedReply(.dropLeftChanges(stash: left.stash))
+            if replySink == nil { await settle() }
+            return nil
+        } catch let error as EngineClientError {
+            return error.userMessage
+        } catch {
+            return error.localizedDescription
+        }
+    }
 }
 
 public enum TaskChangesText {
@@ -74,6 +88,19 @@ public enum TaskChangesText {
         let when = left.date.map { String(localized: "Left by a task start \($0.formatted(.relative(presentation: .named, unitsStyle: .wide)))", bundle: .module) }
             ?? String(localized: "Left by a task start", bundle: .module)
         return files.isEmpty ? when : when + "\n" + files
+    }
+
+    /// 0.6.1: the notice for changes left on a branch that is gone (renamed or deleted).
+    public static func orphanNotice(_ left: LeftChanges) -> String {
+        String(localized: "Changes were left on \(left.branch) — that branch is gone", bundle: .module)
+    }
+
+    /// 0.6.1 버리기: the button, its tooltip and the confirmation before it.
+    public static var discard: String { String(localized: "Discard", bundle: .module) }
+    public static var discardHelp: String { String(localized: "Deletes them — this can't be undone", bundle: .module) }
+    public static var discardTitle: String { String(localized: "Discard the Left Changes?", bundle: .module) }
+    public static func discardMessage(_ left: LeftChanges) -> String {
+        String(localized: "Deletes the changes left on \(left.branch) (\(left.paths.count) files). This can't be undone.", bundle: .module)
     }
 
     /// The restore button's tooltip.

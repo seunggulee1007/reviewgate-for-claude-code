@@ -14,9 +14,10 @@ public enum BranchChanges: String, Codable, Sendable, Equatable, CaseIterable {
     case bring
 }
 
-/// §82: one ReviewGate stash left on the checked-out branch, newest first in `BranchesInfo.leftChanges`.
+/// §82: one ReviewGate stash left on the checked-out branch, newest first in `BranchesInfo.leftChanges` — then (0.6.1) the
+/// ones left on a branch that is gone (`orphaned`).
 public struct LeftChanges: Codable, Sendable, Equatable, Identifiable {
-    /// The stash commit — what `restore_left_changes` takes.
+    /// The stash commit — what `restore_left_changes` / `drop_left_changes` take.
     public var stash: String
     /// The branch (or short commit) the changes were left on.
     public var branch: String
@@ -24,17 +25,20 @@ public struct LeftChanges: Codable, Sendable, Equatable, Identifiable {
     public var at: String?
     /// Its files, changed and untracked (at most 50, sorted).
     public var paths: [String]
+    /// 0.6.1: no local branch has `branch` any more (renamed or deleted) — 되돌리기 onto this branch, or 버리기.
+    public var orphaned: Bool
 
     public var id: String { stash }
 
-    public init(stash: String, branch: String, at: String? = nil, paths: [String] = []) {
+    public init(stash: String, branch: String, at: String? = nil, paths: [String] = [], orphaned: Bool = false) {
         self.stash = stash
         self.branch = branch
         self.at = at
         self.paths = paths
+        self.orphaned = orphaned
     }
 
-    private enum CodingKeys: String, CodingKey { case stash, branch, at, paths }
+    private enum CodingKeys: String, CodingKey { case stash, branch, at, paths, orphaned }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -42,6 +46,21 @@ public struct LeftChanges: Codable, Sendable, Equatable, Identifiable {
         branch = lenientValue(String.self, c, .branch) ?? ""
         at = lenientValue(String.self, c, .at)
         paths = lenientElements(String.self, c, .paths)
+        orphaned = lenientValue(Bool.self, c, .orphaned) ?? false
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(stash, forKey: .stash)
+        try c.encode(branch, forKey: .branch)
+        try c.encodeIfPresent(at, forKey: .at)
+        try c.encode(paths, forKey: .paths)
+        if orphaned { try c.encode(true, forKey: .orphaned) }
+    }
+
+    /// §82.4.6: the entry the notice shows — the newest left on this branch, else (0.6.1) the newest whose branch is gone.
+    public static func shown(_ list: [LeftChanges]?) -> LeftChanges? {
+        list?.first { !$0.orphaned } ?? list?.first
     }
 
     /// `at` as a date (nil when unknown or unreadable).
@@ -168,7 +187,7 @@ public struct TaskStartCheckReply: Sendable, Equatable, Decodable {
 extension EngineCommand {
     private enum TaskChangesKeys: String, CodingKey { case changes, requireFetch, stash, path, branch, folder, location, taskId }
 
-    /// `create_branch {changes?, requireFetch?}`, `switch_branch {changes?}`, `restore_left_changes {stash}`,
+    /// `create_branch {changes?, requireFetch?}`, `switch_branch {changes?}`, `restore_left_changes {stash}`, `drop_left_changes {stash}`,
     /// `task_start_check {path, branch?, folder?, location?, taskId?}`.
     func encodeTaskChangesFields(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: TaskChangesKeys.self)
@@ -178,7 +197,7 @@ extension EngineCommand {
             try c.encodeIfPresent(requireFetch, forKey: .requireFetch)
         case let .switchBranch(_, changes):
             try c.encodeIfPresent(changes?.rawValue, forKey: .changes)
-        case let .restoreLeftChanges(stash):
+        case let .restoreLeftChanges(stash), let .dropLeftChanges(stash):
             try c.encode(stash, forKey: .stash)
         case let .taskStartCheck(path, branch, folder, location, taskId):
             try c.encode(path, forKey: .path)

@@ -565,6 +565,8 @@ public enum EngineCommand: Sendable, Equatable {
     case createBranch(name: String, from: String? = nil, fetch: Bool? = nil, changes: BranchChanges? = nil, requireFetch: Bool? = nil)
     /// §82: puts back exactly the ReviewGate stash `stash` left on this branch (`BranchesInfo.leftChanges`).
     case restoreLeftChanges(stash: String)
+    /// §82.2 (0.6.1): 버리기 — drops exactly that ReviewGate stash (a `leftChanges` entry whose branch is gone).
+    case dropLeftChanges(stash: String)
     /// §82.3: what a task start would meet in the base project at `path` (read-only, no project needed) → `.taskStartCheck`.
     case taskStartCheck(path: String, branch: String? = nil, folder: String? = nil, location: WorkbenchLocation? = nil, taskId: String? = nil)
     case prList
@@ -883,6 +885,7 @@ public enum EngineCommand: Sendable, Equatable {
         case .switchBranch: "switch_branch"
         case .createBranch: "create_branch"
         case .restoreLeftChanges: "restore_left_changes"   // §82
+        case .dropLeftChanges: "drop_left_changes"   // §82.2
         case .taskStartCheck: "task_start_check"   // §82.3
         case .prList: "pr_list"
         case .prOpen: "pr_open"
@@ -1427,7 +1430,7 @@ extension EngineCommand: Encodable {
             try c.encodeIfPresent(from, forKey: .from)
             try c.encodeIfPresent(fetch, forKey: .fetch)   // §75.3
             try encodeTaskChangesFields(to: encoder)   // §82
-        case .restoreLeftChanges, .taskStartCheck:
+        case .restoreLeftChanges, .dropLeftChanges, .taskStartCheck:
             try encodeTaskChangesFields(to: encoder)
         case let .prOpen(summaryId):
             try c.encode(summaryId, forKey: .summaryId)
