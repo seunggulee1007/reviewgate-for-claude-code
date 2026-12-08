@@ -13567,7 +13567,8 @@ SideAnchor.blob?: string     // changedFiles[].blob of the file when asked (a la
   the focus. The review diff only — classic and drawer, unified and split; not history, PR or live diffs.
 - **The composer**, a row right under the anchor (full width in split): one-click chips "뭐 하는 코드야?", "왜 이렇게
   바꿨어?", "위험한 데 있어?", "문법 설명해 줘", and a text field (Enter sends, Shift+Enter a new line, Esc closes). A chip
-  sends at once.
+  sends at once. The field takes the keyboard once, as the composer opens; drawn again later (the list scrolled, the
+  terminal's drawer opened again by itself) it leaves the keyboard where it is (Mac `InlineComposer.takesFocus`).
 - It sends `side_ask {anchor: {path, line?, side?, hunkId?, inline: true, blob}, question}` — a new thread (§21; a refusal,
   `side_limit` say, shows in the composer, which stays open).
 - **The questions** (Core `SideQuestionText`, Electron `explainQuestions.ts`; the same vectors). `{0}` is the place:

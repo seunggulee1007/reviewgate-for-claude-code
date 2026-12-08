@@ -106,7 +106,13 @@ struct InlineComposerView: View {
         .background(Color.teal.wash(colorScheme, light: 0.06, dark: 0.12), in: RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.teal.opacity(0.3)))
         .onExitCommand { store.side.closeInlineComposer() }
-        .onAppear { focused = true }
+        // The keyboard once, as it opens: drawn again later (the list scrolled, the drawer opened again by itself) it leaves
+        // the keyboard where it is — the terminal's, where what the user typed would have become a side question.
+        .onChange(of: composer.takesFocus, initial: true) { _, takes in
+            guard takes else { return }
+            focused = true
+            store.side.inlineComposerTookFocus()
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Ask here")
         .accessibilityIdentifier("Inline ask composer")
