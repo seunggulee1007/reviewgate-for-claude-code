@@ -504,6 +504,22 @@ struct TaskRunSheet: View {
 
     private static let labelWidth: CGFloat = 96
 
+    /// A long branch name in a control's words, its middle left out (the tooltip has it whole): the choices and fixes stay
+    /// inside the sheet.
+    private static func short(_ name: String) -> String {
+        guard name.count > 30 else { return name }
+        return String(name.prefix(14)) + "…" + String(name.suffix(14))
+    }
+
+    /// A fix's button title with the branch it names shortened.
+    private static func label(_ fix: TaskRunFix) -> String {
+        switch fix {
+        case let .leave(on): TaskRunFix.leave(on: short(on)).label
+        case let .withoutFetch(base): TaskRunFix.withoutFetch(short(base)).label
+        default: fix.label
+        }
+    }
+
     /// A field's tooltip — "Starting…" while a run goes (the fields wait for it).
     private func fieldHelp(_ text: String) -> String { busy ? String(localized: "Starting…") : text }
 
@@ -647,7 +663,7 @@ struct TaskRunSheet: View {
                         AppSettings.setTaskStartChanges(choice, root: basePath)
                     })) {
                         ForEach(BranchChanges.allCases, id: \.self) { choice in
-                            Text(verbatim: choice.label(current: current)).tag(choice)
+                            Text(verbatim: choice.label(current: Self.short(current))).tag(choice)
                         }
                     } label: { Text(verbatim: notice.text) }
                     .labelsHidden()
@@ -869,7 +885,7 @@ struct TaskRunSheet: View {
                 if !failure.fixes.isEmpty {
                     HStack(spacing: 8) {
                         ForEach(failure.fixes, id: \.self) { fix in
-                            Button(fix.label) { apply(fix, to: failure) }
+                            Button(Self.label(fix)) { apply(fix, to: failure) }
                                 .controlSize(.small)
                                 .help(fix.help)
                                 .accessibilityIdentifier("Task run fix")
@@ -1505,6 +1521,7 @@ private struct TaskStartModePicker: View {
                     Text(verbatim: mode.label)
                         .font(.callout)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.75)   // the English words are longer: three segments still fit
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .frame(maxWidth: .infinity)
                         .foregroundStyle(chosen ? Color.white : why == nil && isEnabled ? Color.primary : Color.secondary)
