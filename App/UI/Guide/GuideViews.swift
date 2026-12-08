@@ -445,9 +445,17 @@ struct GuideBlockRow: View {
         }
         .buttonStyle(.plain)
         .help(Text(verbatim: headline))   // the whole line; the row cuts it
-        .accessibilityLabel(Text("Guide") + Text(verbatim: ": \(GuideWords.level(block.level)) — \(headline)"))
+        .accessibilityLabel(speech)
         .accessibilityHint(open ? Text("Hides its risks and syntax notes") : Text("Shows its risks and syntax notes"))
         .accessibilityIdentifier("Guide block \(block.start)")
+    }
+
+    /// VoiceOver: the level, the line and the chips' counts ("해설: 위험 — …, 위험 2, 문법 1"), which the label stands in for.
+    private var speech: Text {
+        var text = Text("Guide") + Text(verbatim: ": \(GuideWords.level(block.level)) — \(headline)")
+        if !block.risks.isEmpty { text = text + Text(verbatim: ", ") + Text("Risks \(block.risks.count)") }
+        if !block.syntax.isEmpty { text = text + Text(verbatim: ", ") + Text("Syntax \(block.syntax.count)") }
+        return text
     }
 
     /// `does` on one line; a known language's block (only its risks are kept) shows its first risk.

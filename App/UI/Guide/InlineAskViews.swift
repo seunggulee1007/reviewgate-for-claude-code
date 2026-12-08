@@ -182,6 +182,7 @@ struct InlineAnswerCard: View {
         .background(Color.cardFill(colorScheme), in: RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.teal.opacity(0.25)))
         .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: firstLine(messages.first?.message.text ?? thread.title)))   // VoiceOver: the card is its question
         .accessibilityIdentifier("Inline answer \(card.id)")
     }
 
@@ -214,7 +215,10 @@ struct InlineAnswerCard: View {
             }
             .buttonStyle(.plain)
             .help(Text(verbatim: question))
-            .accessibilityLabel(Text(verbatim: firstLine(question)))
+            // The label stands in for the head's texts: the stale tag is said too.
+            .accessibilityLabel(card.stale
+                ? Text(verbatim: "\(firstLine(question)), ") + Text("Asked about an earlier version")
+                : Text(verbatim: firstLine(question)))
             .accessibilityHint(folded ? Text("Shows the answer") : Text("Folds the answer to one line"))
             Button {
                 InlineCardMemory.shared.hide(card.id)
