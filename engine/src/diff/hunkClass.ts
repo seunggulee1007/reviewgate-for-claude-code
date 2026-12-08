@@ -83,15 +83,39 @@ const SIDE_EFFECT: Readonly<Partial<Record<Family, RegExp>>> = {
 /** PHP's `use` off the line's start is a trait's use in a class body (`    use SoftDeletes;`): no import. */
 const PHP_USE = /^use\b/;
 
-/** Multi-line statements: the line that opens one and the line that closes it (§81.2). */
-const MULTI: Readonly<Partial<Record<Family, readonly { open: RegExp; close: RegExp }[]>>> = {
+/** A comma-separated list of `item`s, a trailing comma allowed (each item after a comma: no ambiguous split). */
+const list = (item: string): string => String.raw`${item}(?:\s*,\s*${item})*\s*,?`;
+
+/**
+ * Multi-line statements (§81.2): the line that opens one, the line that closes it, and what may come between — the
+ * statement's names only (comments and blank lines aside). Any other line ends the look: the statement does not show
+ * whole (a local `export { a };` and code after it are no import), and no line is looked at by two statements, so the
+ * whole-file reading (§81.3) stays linear.
+ */
+const MULTI: Readonly<Partial<Record<Family, readonly { open: RegExp; close: RegExp; inner: RegExp }[]>>> = {
   js: [
-    { open: rx(String.raw`(?:import|export)\s+(?:type\s+)?(?:${ID}\s*,\s*)?\{[^}]*`), close: rx(String.raw`[^{]*\}\s*from\s*${STR}\s*;?`) },
-    { open: rx(String.raw`(?:const|let|var)\s+\{[^}]*`), close: rx(String.raw`[^{]*\}\s*=\s*require\(\s*${STR}\s*\)\s*;?`) },
+    {
+      open: rx(String.raw`(?:import|export)\s+(?:type\s+)?(?:${ID}\s*,\s*)?\{[^}]*`),
+      close: rx(String.raw`[^{]*\}\s*from\s*${STR}\s*;?`),
+      inner: rx(list(String.raw`(?:type\s+)?${ID}(?:\s+as\s+${ID})?`)),
+    },
+    {
+      open: rx(String.raw`(?:const|let|var)\s+\{[^}]*`),
+      close: rx(String.raw`[^{]*\}\s*=\s*require\(\s*${STR}\s*\)\s*;?`),
+      inner: rx(list(String.raw`${ID}(?:\s*:\s*${ID})?`)),
+    },
   ],
-  go: [{ open: /^import\s*\($/, close: /^\)$/ }],
-  python: [{ open: rx(String.raw`from\s+\.*(?:${PY_ID}(?:\.${PY_ID})*)?\s+import\s*\([^)]*`), close: /^[^(]*\)$/ }],
-  rust: [{ open: rx(String.raw`(?:pub(?:\([\w\s:]*\))?\s+)?use\s+[^;]*\{[^};]*`), close: /^[^{;]*\}+\s*;$/ }],
+  go: [{ open: /^import\s*\($/, close: /^\)$/, inner: rx(String.raw`(?:[\w.]+\s+)?"[^"]*"`) }],
+  python: [{ open: rx(String.raw`from\s+\.*(?:${PY_ID}(?:\.${PY_ID})*)?\s+import\s*\([^)]*`), close: /^[^(]*\)$/, inner: rx(list(String.raw`${PY_ID}(?:\s+as\s+${PY_ID})?`)) }],
+  rust: [{ open: rx(String.raw`(?:pub(?:\([\w\s:]*\))?\s+)?use\s+[^;]*\{[^};]*`), close: /^[^{;]*\}+\s*;$/, inner: /^(?!(?:pub|use)\b)[\w:*{},\s]+$/ }],
+};
+
+/** A comment line inside a multi-line statement, and a line comment after its names (`a, // why`). */
+const COMMENT: Readonly<Partial<Record<Family, { line: RegExp; trailing: RegExp }>>> = {
+  js: { line: /^(?:\/\/|\/\*|\*)/, trailing: /\s*\/\/.*$/ },
+  go: { line: /^(?:\/\/|\/\*|\*)/, trailing: /\s*\/\/.*$/ },
+  rust: { line: /^(?:\/\/|\/\*|\*)/, trailing: /\s*\/\/.*$/ },
+  python: { line: /^#/, trailing: /\s*#.*$/ },
 };
 
 const count = (s: string, ch: string): number => {
@@ -117,12 +141,15 @@ function importLines(raw: readonly string[], fam: Family): boolean[] {
   const seq = raw.map((l) => l.trim());
   const flags = seq.map((t) => singleImport(t, fam));
   const multi = MULTI[fam] ?? [];
+  const comment = COMMENT[fam];
+  const part = (t: string, inner: RegExp): boolean => t === "" || comment?.line.test(t) === true || inner.test(comment ? t.replace(comment.trailing, "") : t);
   for (let i = 0; i < seq.length; i++) {
     const kind = multi.find((m) => m.open.test(seq[i]!));
     if (!kind) continue;
     let j = i + 1;
-    while (j < seq.length && !kind.close.test(seq[j]!)) j++;
-    if (j >= seq.length) continue; // the statement's end does not show: its lines stay what they are alone
+    while (j < seq.length && !kind.close.test(seq[j]!) && part(seq[j]!, kind.inner)) j++;
+    // The statement's end does not show (the hunk ends, or another line comes first): its lines stay what they are alone.
+    if (j >= seq.length || !kind.close.test(seq[j]!)) continue;
     for (let k = i; k <= j; k++) flags[k] = true;
     i = j;
   }

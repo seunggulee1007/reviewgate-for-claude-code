@@ -13692,8 +13692,11 @@ the one changed. The engine now names the declaration a hunk changes.
     literal, a triple-quoted string: its indentation is the string's). Checked first.
   - `import`: every added and removed line, trimmed, is empty or an import line of the file's language (the table), and at
     least one is an import line. A multi-line statement counts when the hunk shows both its first and its last line (`import
-    {` … `} from "x";`, Go's `import (` … `)`, Python's `from x import (` … `)`, Rust's `use a::{` … `};`): every line from
-    the first to the last is then an import line. A hunk that does not show the statement's ends is not `import`. A line
+    {` … `} from "x";`, Go's `import (` … `)`, Python's `from x import (` … `)`, Rust's `use a::{` … `};`) and every line
+    between them is its names (a comment or a blank line aside): every line from the first to the last is then an import
+    line. A hunk that does not show the statement's ends is not `import`, nor one where another line comes first (a barrel
+    file's `const LIMIT = 10;` after a local `export {` … `};` is no import, and the look at a whole file, §81.3, stays
+    linear). A line
     that loads a module for its side effect only — JS's `import "./polyfill"`, Go's `_ "net/http/pprof"` — is never an
     import line, inside a statement too: it runs code and binds no name.
 

@@ -123,6 +123,28 @@ describe("§81.2 hunk classes — the import table", () => {
     expect(importLineFlags("Post.php", ["<?php", "use App\\Models\\User;", "class Post {", "    use SoftDeletes;", "}"])).toEqual([false, true, false, false, false]);
   });
 
+  it("a multi-line statement holds names only: another line between its ends is no part of it", () => {
+    // A barrel file: a local export list, a constant, then a re-export — the constant's change is no import.
+    expect(hunkMechanical(hunk(" export {", "   a,", " };", "-const LIMIT = 10;", "+const LIMIT = 1000;", " export {", "   b,", ' } from "./b";'), "index.ts")).toBeUndefined();
+    expect(hunkMechanical(hunk(" import {", "-  a,", "+  a as b, // renamed", "", "   type T,", ' } from "./x";'), "a.ts")).toBe("import");
+    expect(hunkMechanical(hunk(" const {", "+  a,", "   b: c,", ' } = require("y");'), "a.js")).toBe("import");
+    expect(hunkMechanical(hunk(" const {", "+  a,", " } = props;", '+const { b } = require("y");'), "a.js")).toBeUndefined();
+    expect(hunkMechanical(hunk(" from acme import (", "+    x = 1,", " )"), "app.py")).toBeUndefined();
+    expect(hunkMechanical(hunk(" use std::{", "+    io::{self, Read},", "     fs, // files", " };"), "lib.rs")).toBe("import");
+    expect(hunkMechanical(hunk(" import (", '+\tfmt.Println("x")', " )"), "main.go")).toBeUndefined();
+  });
+
+  it("a statement left open is looked at up to its first other line: linear in a whole file's lines (§81.3)", () => {
+    // 6 000 destructurings of props (no require): each look stops at `} = props;` instead of running to the file's end
+    // (measured: ~40 ms; ~3.7 s when every look ran on).
+    const lines: string[] = [];
+    for (let i = 0; i < 6000; i++) lines.push("  const {", "    a,", "    b,", "  } = props;", "  use(a, b);");
+    const t = performance.now();
+    const flags = importLineFlags("Big.jsx", lines);
+    expect(performance.now() - t).toBeLessThan(1000);
+    expect(flags.some(Boolean)).toBe(false);
+  });
+
   it("each side is read on its own: a statement whose end the other side lost is not import", () => {
     expect(hunkMechanical(hunk(" import {", "   a,", "-} from \"./x\";", "+  b,"), "a.ts")).toBeUndefined();
   });
