@@ -40,6 +40,14 @@ extension AppSettings {
         return true
     }
 
+    /// Settings' checkbox for one language: `id` in or out of the list as stored now — never a copy of the list taken when
+    /// the pane opened, which would drop a language "이 언어는 잘 알아요" added in a diff meanwhile.
+    public static func setGuideKnownLanguage(_ id: String, known: Bool, defaults: UserDefaults = .standard) {
+        var ids = guideKnownLanguages(defaults: defaults)
+        if known { ids.append(id) } else { ids.removeAll { $0 == id } }
+        setGuideKnownLanguages(ids, defaults: defaults)
+    }
+
     public static func guideKnownDetail(defaults: UserDefaults = .standard) -> GuideKnownDetail {
         defaults.string(forKey: Key.guideKnownDetail).flatMap(GuideKnownDetail.init(rawValue:)) ?? .risks
     }
