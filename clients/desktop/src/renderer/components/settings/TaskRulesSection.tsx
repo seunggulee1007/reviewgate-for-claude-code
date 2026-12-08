@@ -157,9 +157,10 @@ function RuleForm({ rule, servers, onChange }: { rule: TaskRule; servers: string
         <Field value={rule.branch} label={t("Branch name")} placeholder="feature/{project}/{number}" onCommit={(v) => v.trim() && onChange({ branch: v.trim() })} testId="Task rule branch" />
       </Row>
       {/* MARK: task-changes — §82.4 item 7: the NEW folder each task gets; one without a per-task part is the same for every task */}
-      <Row label={t("New folder (per task)")} help={t("The new folder made for each task (a git worktree); {repoParent} {repo} {branch} {id} and the values. Empty: the workbench location setting, named after the branch")}>
+      {/* Any rule's task can start in a new folder from the sheet (§82.4 item 1): the field and its warning are there for a branch rule too. */}
+      <Row label={t("New folder (per task)")} help={t("The new folder made when a task starts in a new folder (a git worktree) — any rule can, from the task sheet. {repoParent} {repo} {branch} {id} and the values. Empty: the workbench location setting, named after the branch")}>
         <div className="col grow" style={{ gap: 3, minWidth: 0 }}>
-          <Field value={rule.folder ?? ""} label={t("New folder (per task)")} placeholder="{repoParent}/{repo}-{id}" disabled={rule.where === "branch"} title={rule.where === "branch" ? t("A branch in this window has no folder of its own") : undefined} onCommit={(v) => onChange({ folder: v.trim() })} testId="Task rule folder" />
+          <Field value={rule.folder ?? ""} label={t("New folder (per task)")} placeholder="{repoParent}/{repo}-{id}" onCommit={(v) => onChange({ folder: v.trim() })} testId="Task rule folder" />
           {sameFolder && (
             <div className="row" style={{ gap: 6 }} role="status" data-testid="Task rule folder warning">
               <span className="caption orange grow">{t("Every task gets the same folder")}</span>

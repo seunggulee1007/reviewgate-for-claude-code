@@ -283,7 +283,9 @@ describe("the task sheet's plan (§82.4)", () => {
     expect(folderTemplateWarning({ ...rule, folder: "{repoParent}/x-{id}" })).toBeNull();
     expect(folderTemplateWarning({ ...rule, folder: "{repoParent}/x-{title}", branch: "feature/{id}" })).toBeNull();
     expect(folderTemplateWarning({ ...rule, folder: "" })).toBeNull(); // the location setting's folder is per task
-    expect(folderTemplateWarning({ ...rule, where: "branch" })).toBeNull();
+    // A branch rule too: the sheet can start its task in a new folder, with this folder.
+    const branchRule = { ...rule, where: "branch" as const };
+    expect(folderTemplateWarning(branchRule)).toEqual({ suffix: "-{id}", fix: "{repoParent}/acme-wt-{id}" });
     // The project key first in the branch: the fix is the task's id, never that key — and the key alone stays flagged.
     const keyed = { match: "https://tasks.example.com/project/{projectCode}/task/{taskId}", branch: "feature/{projectCode}-{taskId}", folder: "{repoParent}/{repo}", where: "workbench" as const };
     expect(folderTemplateWarning(keyed)).toEqual({ suffix: "-{id}", fix: "{repoParent}/{repo}-{id}" });

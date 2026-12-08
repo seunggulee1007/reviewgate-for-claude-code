@@ -13962,7 +13962,9 @@ The §75.4 sheet, with these changes (Mac `App/UI/Start/TaskRunSheet.swift` over
    `restore_conflict` keeps the entry and the notice says why under it. Never automatic.
 7. **The rule editor** (Settings › 업무 › 규칙): the folder field is the NEW folder made for each task — label "새 폴더
    (업무마다)", placeholder `{repoParent}/{repo}-{id}` (values the app knows without the task's read — a `{project}` the
-   pattern does not capture would be asked at every start), help says an empty field uses the workbench location setting. A
+   pattern does not capture would be asked at every start), help says an empty field uses the workbench location setting.
+   It is open for every rule, and so is its warning below: the sheet can start any rule's task in a new folder, with this
+   folder. A
    folder template without a per-task part — none of `{id}`, `{branch}`, `{title}`, or a pattern line's last capture (where
    a link puts the task's own key or number; a capture before it, such as a project key, is the same for every task of
    that project) — shows "업무마다 같은 폴더가 돼요" with a one-click fix that appends `-{id}` (the task's key or number,
