@@ -5233,6 +5233,7 @@
   "Windows: Ctrl+Shift+O is Switch Project": "Windows 는 Ctrl+Shift+O 가 프로젝트 전환이에요",
   "Windows: Ctrl+T is New chat": "Windows 는 Ctrl+T 가 새 채팅이에요",
   "With a Claude subscription, the five-hour and weekly limits show here once Claude Code reports them — after Claude's first answer.": "Claude 구독이면 Claude Code가 알려 주는 5시간·주간 한도가 여기에 나와요 — Claude의 첫 답변 뒤부터예요.",
+  "With lines selected in the review diff, the ask box opens under them instead of the side panel": "리뷰 diff에서 고른 줄이 있으면 사이드 패널 대신 그 줄 아래에 묻기 창이 열려요",
   "With the card focused — a red card is never allowed by a digit": "카드에 포커스가 있을 때 — 빨간 카드는 숫자로 허용하지 않아요",
   "Work finished": "작업이 끝났어요",
   "Work on task {id}: {title}\n{url}\n\n{mcp}\n\n{summary}\n\n{body}\n\nSummarize the task first and tell me your plan before you change code.": "업무 {id}: {title}\n{url}\n\n{mcp}\n\n{summary}\n\n{body}\n\n먼저 업무를 요약하고, 코드를 바꾸기 전에 계획을 알려 주세요.",
