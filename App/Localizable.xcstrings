@@ -10657,6 +10657,22 @@
         }
       }
     },
+    "With lines selected in the review diff, the ask box opens under them instead of the side panel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With lines selected in the review diff, the ask box opens under them instead of the side panel"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "리뷰 diff에서 고른 줄이 있으면 사이드 패널 대신 그 줄 아래에 묻기 창이 열려요"
+          }
+        }
+      }
+    },
     "Workbench": {
       "localizations": {
         "en": {
