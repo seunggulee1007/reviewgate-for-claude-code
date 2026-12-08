@@ -35,7 +35,7 @@ describe("the rule editor's folder (§82.4 item 7)", () => {
   it("is named the new folder per task, its example has a per-task part", () => {
     const out = render(m, {});
     expect(out).toContain("New folder (per task)");
-    expect(out).toMatch(/placeholder="\{repoParent\}\/\{project\}-\{id\}" aria-label="New folder \(per task\)"[^>]*data-testid="Task rule folder"/);
+    expect(out).toMatch(/placeholder="\{repoParent\}\/\{repo\}-\{id\}" aria-label="New folder \(per task\)"[^>]*data-testid="Task rule folder"/);
     expect(out).not.toContain('data-testid="Task rule folder warning"');
   });
 
