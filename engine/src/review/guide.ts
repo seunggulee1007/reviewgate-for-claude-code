@@ -289,8 +289,8 @@ export function guidePrompt(input: {
   );
   parts.push(
     "Patches to write the guide for (a context or added line carries its new-side line number, a deleted line its old-side " +
-      "number; blocks anchor to new-side numbers only — a block that only deletes anchors to the new-side line just above " +
-      "the deletion):\n\n" +
+      "number; blocks anchor to new-side numbers only — a block that only deletes anchors to the new-side line just below " +
+      "the deletion, or the line just above it when the deletion ends the file):\n\n" +
       run
         .map((p) =>
           [`### ${p.file.path} (${fileFacts(p.file, { review: false })})`, ...(p.lines.length > 0 ? p.lines : ["(no line changed)"]), ...(p.truncated ? ["(cut here: the rest of this file's patch is not shown)"] : [])].join("\n"),
@@ -542,7 +542,19 @@ function notes<T>(raw: unknown, check: (o: Obj) => T | null): T[] {
   return out;
 }
 
-/** §79.5 blocks: positive lines inside the file's hunks (cut to them), sorted, never overlapping, ≤ 40, each saying something. */
+/** Up to `GUIDE_MAX_NOTES` of `a` then `b`. */
+const joinNotes = <T>(a: readonly T[] | undefined, b: readonly T[] | undefined): T[] => [...(a ?? []), ...(b ?? [])].slice(0, GUIDE_MAX_NOTES);
+
+/** `risks` with the line of each one outside [`start`, `end`] removed (the risk stays, about its block). */
+const risksWithin = (risks: readonly GuideRisk[], start: number, end: number): GuideRisk[] =>
+  risks.map((r) => (r.line !== undefined && (r.line < start || r.line > end) ? { text: r.text } : r));
+
+/**
+ * §79.5 blocks: positive lines inside the file's hunks (cut to them), sorted, never overlapping, ≤ 40, each saying
+ * something. One that starts inside the blocks kept so far starts after them; one that lies wholly inside them gives its
+ * risks and syntax notes to the block it starts in (a deletion anchored to the line an earlier block ends on, say: its
+ * risk is not lost).
+ */
 function checkBlocks(raw: unknown, spans: readonly GuideSpan[]): GuideBlock[] {
   if (!Array.isArray(raw)) return [];
   const found: GuideBlock[] = [];
@@ -577,12 +589,32 @@ function checkBlocks(raw: unknown, spans: readonly GuideSpan[]): GuideBlock[] {
     const level = levelOf(v.level) ?? (risks.length > 0 ? "risk" : "routine");
     found.push({ start, end, level, ...(does ? { does } : {}), ...(risks.length > 0 ? { risks } : {}), ...(syntax.length > 0 ? { syntax } : {}) });
   }
-  found.sort((a, b) => a.start - b.start);
+  found.sort((a, b) => a.start - b.start || a.end - b.end);
+  // From the kept block `b` starts in to the last one, the kept blocks cover every hunk line: each one kept after it
+  // started at or before `b.start` (the sort), so it was moved to start right after the one before it (or at the next
+  // hunk's first line).
   const out: GuideBlock[] = [];
   for (const b of found) {
-    if (out.length >= GUIDE_MAX_BLOCKS) break;
-    const prev = out[out.length - 1];
-    if (prev && b.start <= prev.end) continue;
+    const last = out[out.length - 1];
+    if (last && b.start <= last.end && b.end <= last.end) {
+      let at = out.length - 1;
+      while (at > 0 && out[at]!.start > b.start) at--;
+      const into = out[at]!;
+      const had = into.risks?.length ?? 0;
+      const risks = joinNotes(into.risks, b.risks && risksWithin(b.risks, into.start, into.end));
+      const syntax = joinNotes(into.syntax, b.syntax);
+      if (risks.length > 0) into.risks = risks;
+      if (syntax.length > 0) into.syntax = syntax;
+      if (risks.length > had && LEVEL_RANK[b.level] > LEVEL_RANK[into.level]) into.level = b.level;
+      continue;
+    }
+    if (out.length >= GUIDE_MAX_BLOCKS) continue;
+    if (last && b.start <= last.end) {
+      // Right after it, or at the next hunk's first line when that falls between hunks (b.end is in a hunk past it).
+      const next = last.end + 1;
+      b.start = Math.max(next, spans.find((s) => s.end >= next)?.start ?? next);
+      if (b.risks) b.risks = risksWithin(b.risks, b.start, b.end);
+    }
     out.push(b);
   }
   return out;

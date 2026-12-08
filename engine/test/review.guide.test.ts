@@ -215,6 +215,8 @@ describe("§79.3 the numbered patch and the prompt", () => {
     expect(ko).toContain("[ReviewGate reading guide — read-only]");
     expect(ko).toContain("this turn's reasons only");
     expect(ko).toContain('("add tests" is not a risk)');
+    // §79.7 puts a block's row above its first line, over the removed lines right before it: a deletion anchors below.
+    expect(ko).toContain("a block that only deletes anchors to the new-side line just below the deletion, or the line just above it when the deletion ends the file");
     expect(ko).toContain("Never review advice");
     expect(ko).toContain("in Korean, in the polite 해요체");
     expect(ko).toContain("the user reads Java and Kotlin fluently.");
@@ -311,24 +313,38 @@ describe("§79.5 checking the lines", () => {
     expect(file({ level: "severe" })).toMatchObject({ file: { level: "routine" } });
   });
 
-  it("blocks: positive (digit strings too), end defaults / swaps, cut to the overlapping hunks, sorted, overlaps dropped, ≤ 40, each saying something", () => {
+  it("blocks: positive (digit strings too), end defaults / swaps, cut to the overlapping hunks, sorted, overlaps cut or joined, ≤ 40, each saying something", () => {
     const f = file({
       blocks: [
         { start: "41", end: "43", does: "c" },
         { start: 25, end: 5, does: "cut to 10…20" },
         { start: 30, end: 35, does: "between hunks: dropped" },
-        { start: 15, end: 18, does: "inside an earlier block: dropped" },
+        { start: 15, end: 18, does: "inside an earlier block: nothing of it left" },
         { start: 0, does: "zero: dropped" },
         { start: 44, does: "" },
         { start: 44, level: "nope", risks: [{ line: 44, text: "r" }, { line: 9, text: "outside: no line" }, { text: "" }, { text: "3" }, { text: "4" }] },
-        { start: 15, end: 41, does: "spans both" },
+        { start: 15, end: 41, does: "spans both", risks: [{ line: 18, text: "before its new start: no line" }, { line: 41, text: "kept" }] },
       ],
     });
     if (f?.kind !== "file") throw new Error("file");
     expect(f.file.blocks).toEqual([
       { start: 10, end: 20, level: "routine", does: "cut to 10…20" },
-      { start: 41, end: 43, level: "routine", does: "c" },
+      // Starts after the block it overlapped — at the next hunk's first line, 21…39 being between hunks.
+      { start: 40, end: 41, level: "risk", does: "spans both", risks: [{ text: "before its new start: no line" }, { line: 41, text: "kept" }] },
+      { start: 42, end: 43, level: "routine", does: "c" },
       { start: 44, end: 44, level: "risk", risks: [{ line: 44, text: "r" }, { text: "outside: no line" }, { text: "3" }] },
+    ]);
+    // A deletion anchored to the last line of the block before it (the line above the deletion): its risk joins that block.
+    const del = file({ blocks: [{ start: 10, end: 12, level: "check", does: "a", risks: [{ text: "r1" }] }, { start: 12, level: "risk", does: "checkPermission removed", risks: [{ line: 12, text: "no permission check" }] }] });
+    if (del?.kind !== "file") throw new Error("file");
+    expect(del.file.blocks).toEqual([{ start: 10, end: 12, level: "risk", does: "a", risks: [{ text: "r1" }, { line: 12, text: "no permission check" }] }]);
+    expect(del.file).toMatchObject({ blockCount: 1, riskCount: 2 });
+    // One wholly inside the kept blocks gives its notes to the block it starts in — not the last one kept.
+    const inner = file({ blocks: [{ start: 10, end: 20, does: "a" }, { start: 15, end: 42, does: "b" }, { start: 18, end: 19, does: "c", risks: [{ line: 19, text: "r" }], syntax: [{ term: "t", text: "x" }] }] });
+    if (inner?.kind !== "file") throw new Error("file");
+    expect(inner.file.blocks).toEqual([
+      { start: 10, end: 20, level: "risk", does: "a", risks: [{ line: 19, text: "r" }], syntax: [{ term: "t", text: "x" }] },
+      { start: 40, end: 42, level: "routine", does: "b" },
     ]);
     const many = file({ blocks: Array.from({ length: 60 }, (_, i) => ({ start: i < 11 ? 10 + i : 40, does: `b${i}` })) });
     if (many?.kind !== "file") throw new Error("file");

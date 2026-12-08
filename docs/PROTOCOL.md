@@ -13339,7 +13339,8 @@ The engine's text (English; its exact words are the engine's, tests pin its part
    A context (` `) or added (`+`) line carries its new-side (B) number, a deleted (`-`) line its old-side (A) number; the
    text keeps its indentation after `| `. The hunk line is the A → B diff's (3 lines of context, the hunks `select_file`
    shows), followed by the §81.1 label and the §81.2 class when the diff has them. Anchors are new-side numbers only: a
-   block that only deletes anchors to the new-side line just above the deletion.
+   block that only deletes anchors to the new-side line just below the deletion — the client puts a block's row above the
+   removed lines right before its first line (79.7) — or the line just above it when the deletion ends the file.
 5. **The output format** (79.4).
 
 ### 79.4 The output: one JSON object per line (NDJSON)
@@ -13380,9 +13381,12 @@ breaking change.
 - **block.** `start` / `end` positive integers (digit strings accepted; `end` missing → `start`; swapped when reversed). It
   must overlap the new-side span of a hunk of the file's A → B diff (3 lines of context; the span of `@@ -a,b +c,d @@` is
   `c … c+d−1`) and is cut to [the first overlapping hunk's first line, the last overlapping hunk's last line]; overlapping
-  none: dropped. Sorted by `start`; one that starts at or before the end of an earlier kept block is dropped; at most 40.
-  `level` unknown or missing → `risk` when it has risks, else `routine`. A block left with no `does`, risk or syntax note is
-  dropped.
+  none: dropped. Sorted by `start` (then `end`), never overlapping: one that starts at or before the end of the blocks
+  kept so far and ends after it starts right after them (at the next hunk's first line when that falls between hunks);
+  one that lies wholly inside them gives its risks and syntax notes to the kept block it starts in (at most 3 each; that
+  block's `level` rises to its own when a risk joined) and is dropped — a deletion anchored to the line an earlier block
+  ends on keeps its risk. At most 40. `level` unknown or missing → `risk` when it has risks, else `routine`. A block left
+  with no `does`, risk or syntax note is dropped.
 - **risks / syntax.** At most 3 each; one without its text (or term) is dropped; a risk's `line` outside its block is
   removed (the risk stays, about the block).
 - **Known languages.** A file whose language (79.6) is in `guideKnownLanguages` is `known`: `does` and `syntax` removed,
