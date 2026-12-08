@@ -13279,7 +13279,9 @@ The heads ride in the state; the blocks do not (a round of 100 files would put a
   order — `riskScore` high first, then the list order — while they fit; one file alone over the cap is cut there (named in
   `truncated`); the rest are `queued`, and the next run (same trigger) starts as soon as this one ends `done`. A run that
   ends `failed` or `cancelled` empties the queue, and so does an automatic run that ends `done` after `guideAuto` went off
-  (its files stay `missing`: "해설 쓰기" writes them); a chain the user started goes on.
+  or as the third run of its chain (at most 3 automatic runs, ≤ 9 000 patch lines, per collection): its files stay
+  `missing` — "해설 쓰기" writes them. A chain the user started goes on to the end. A continuation's prompt asks for file
+  lines only: the chain's first run wrote the overview and the order.
 
 ### 79.2 The run
 
@@ -13290,9 +13292,10 @@ The heads ride in the state; the blocks do not (a round of 100 files would put a
   line at most once a second).
 - **The fork** (engine `review/guide.ts`, started with `SideThreads.startDetached` as §36.13): a read-only fork of the main
   chat — classic or terminal, fork source as §21 — with no web, no MCP server (`strictMcpConfig`, it reads an untrusted
-  patch), no session file, the side read-only tools only, `maxTurns` 12, the main chat's model (its prompt cache), effort
-  `low` (a new `SideQueryOptions.effort`, passed to the SDK query as the main session does, `session/claude.ts`), its own
-  system text. It counts in the three running side queries. An automatic start refused `side_limit` starts once the next side
+  patch), no session file, the side read-only tools only, `maxTurns` 12, the main chat's model, effort `low` (a new
+  `SideQueryOptions.effort`, passed to the SDK query as the main session does, `session/claude.ts`), its own system text.
+  Its system text and tools differ from the main session's, so it does not reuse the main chat's prompt cache: a run reads
+  the conversation as new input — one reason the prompt's file list and an automatic chain are capped (79.1, 79.3). It counts in the three running side queries. An automatic start refused `side_limit` starts once the next side
   query ends (once); any other refusal of an automatic start is logged and recorded as a `failed` run. A continuation (the
   next run of the queue) is started the same way. The wait is dropped when a collection that moves B, a `guide_start`, a
   chat switch or the project's close comes first; a recorded refusal's `paths` are the files it would have written (so the
@@ -13326,8 +13329,9 @@ The engine's text (English; its exact words are the engine's, tests pin its part
    the same rules.
 3. **Known languages** (names, 79.6): "The user reads Java and Kotlin fluently." Files in them get `summary`, `level` and
    `risks` only; a `syntax` note for any other file may explain by analogy to them ("자바라면 …").
-4. **The files.** Every review file — path, status, +/−, language, the §40.2 badges, and for a file with a fresh guide its
-   summary — for `order`; then the numbered patch of the run's files, one section each:
+4. **The files.** The review files — path, status, +/−, language, the §40.2 badges, and for a file with a fresh guide its
+   summary — for `order`: every one up to 200, else the run's files and then the most important (79.1's order) up to 200,
+   in list order, and "… and N more files, not listed"; then the numbered patch of the run's files, one section each:
 
    ```
    ### api/src/main/java/com/acme/OrderService.java (modified, Java, +12 −3, badges: sql)
@@ -13353,7 +13357,7 @@ The engine's text (English; its exact words are the engine's, tests pin its part
 ### 79.4 The output: one JSON object per line (NDJSON)
 
 Nothing but JSON lines — no prose, no markdown, no fences. `overview` first, then `order`, then one `file` line per file of
-the run in the patch's order (each written as soon as it is ready):
+the run in the patch's order (each written as soon as it is ready); a continuation (79.1) writes the `file` lines only:
 
 ```
 {"type":"overview","lines":["주문 취소 때 재고를 되돌리도록 바꿨어요.","취소 API에 권한 검사를 더했어요."]}
@@ -13365,7 +13369,7 @@ the run in the patch's order (each written as soon as it is ready):
 | line | fields |
 | --- | --- |
 | `overview` | `lines`: 2–3 short lines about this turn's change as a whole (`text` is read too, split at line breaks) |
-| `order` | `paths`: every review file in the suggested reading order — the entry point / request-facing code first, then the core logic, the wiring, tests, configuration and docs; mechanical-only files last; security-sensitive, schema / migration and settings changes early |
+| `order` | `paths`: every review file the prompt lists, in the suggested reading order — the entry point / request-facing code first, then the core logic, the wiring, tests, configuration and docs; mechanical-only files last; security-sensitive, schema / migration and settings changes early |
 | `file` | `path` (as listed), `level`, `summary` (1–2 short sentences: what this file's change does, in terms of the user's request when it can), `blocks` |
 | a block | `start`, `end` (new-side lines; one block per hunk or logical group of hunks), `level`, `does` (ONE line: what the block does or changes), `risks` (0–3 `{line?, text}`), `syntax` (0–3 `{term, text}`, only in a language the user does not know) |
 

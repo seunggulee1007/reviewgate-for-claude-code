@@ -6969,7 +6969,10 @@ export class ReviewEngine {
 
   // MARK: guide — §79.2
 
-  /** The guide fork's model: the main chat's — the live / chosen one, else the one the CLI reported (its prompt cache). */
+  /**
+   * The guide fork's model: the main chat's — the live / chosen one, else the one the CLI reported. Its system text and
+   * tools differ from the main session's, so the fork does not reuse the main chat's prompt cache (§79.2).
+   */
   private guideModel(): string | null {
     const session = this.session;
     const chosen = session && this.liveModels.has(session) ? this.liveModels.get(session)! : this.effectiveModel();

@@ -5,8 +5,10 @@ import { parseUnifiedDiff } from "../src/diff/parse.js";
 import type { ChangedFile } from "../src/git/checkpoint.js";
 import type { GuideFile, GuideRun } from "../src/protocol.js";
 import {
+  GUIDE_AUTO_RUNS,
   GUIDE_CLOSED,
   GUIDE_LINE_MAX,
+  GUIDE_LIST_MAX,
   GUIDE_PATCH_LINES,
   GUIDE_SYSTEM,
   GuideReader,
@@ -18,6 +20,7 @@ import {
   guideImportance,
   guideLanguageOf,
   guideLatestHunks,
+  guideListed,
   guideNumberedLines,
   guidePath,
   guidePlan,
@@ -238,6 +241,31 @@ describe("§79.3 the numbered patch and the prompt", () => {
     expect(two).toContain("this round has more than one turn, so the file list and each hunk line say which turn changed it ([latest turn] / [earlier turn]). When you cannot tell which turn made a change, say what it does without a reason.");
     expect(two).toContain("- api/OrderService.java (modified, Java, +2 −1, changed in the latest turn)\n- tools/sync.py (added, Python, +9 −0, changed in an earlier turn only)");
     expect(two).toContain("### api/OrderService.java (modified, Java, +2 −1, changed in the latest turn)\n@@ -38,4 +38,5 @@ public class OrderService { [earlier turn]\n");
+  });
+
+  it("a large round: the list holds the run's files and the most important others (200 in all, list order), the rest counted; a continuation asks for file lines only", () => {
+    const many = Array.from({ length: 250 }, (_, i) => cf(`src/f${String(i).padStart(3, "0")}.ts`));
+    many[120] = cf(".github/workflows/ci.yml");
+    many[240] = cf("db/migrations/1.sql");
+    const runFile = many[249]!;
+    const { listed, more } = guideListed(many, new Set([runFile.path]));
+    expect([listed.length, more]).toEqual([GUIDE_LIST_MAX, 50]);
+    const paths = listed.map((f) => f.path);
+    expect(paths.slice(0, 3)).toEqual(["src/f000.ts", "src/f001.ts", "src/f002.ts"]); // list order
+    expect(paths).toEqual(expect.arrayContaining([".github/workflows/ci.yml", "db/migrations/1.sql", runFile.path]));
+    expect(paths).not.toContain("src/f200.ts");
+    expect(guideListed(many.slice(0, 10), new Set()).more).toBe(0);
+    const plan = [{ file: runFile, lines: ["@@ -0,0 +1 @@", "+1| x"], spans: [{ start: 1, end: 1 }], truncated: false }];
+    const first = guidePrompt({ settings: { known: [], ui: "en" }, files: many, guides: new Map(), run: plan });
+    expect(first).toContain("Files in this review round (the most important, for the order):\n- src/f000.ts (");
+    expect(first).toContain("- … and 50 more files, not listed");
+    expect(first).not.toContain("- src/f200.ts (");
+    expect(first).toContain('{"type":"order","paths":["…"]}');
+    const next = guidePrompt({ settings: { known: [], ui: "en" }, files: many, guides: new Map(), run: plan, continued: true });
+    expect(next).toContain("an earlier run of this guide wrote the overview and the order: write neither.");
+    expect(next).not.toContain('{"type":"overview"');
+    expect(next).not.toContain('{"type":"order"');
+    expect(next).toContain('{"type":"file","path":"…"');
   });
 
   it("a round of more than one turn: a hunk is the latest turn's when that turn's own diff changes one of its places", () => {
@@ -679,6 +707,10 @@ describe("§79 the guide through the engine", () => {
     const next = await waitForEvent(h, "guide", (e) => e.run.guideId !== first.run.guideId && e.run.status === "running" && !e.file);
     expect(next.run).toMatchObject({ trigger: "auto", paths: ["small.txt"] });
     expect(next.run.truncated).toBeUndefined();
+    // The continuation asks for its file lines only; the first run wrote the overview and the order.
+    expect(sides[0]!.opts.prompt).toContain('{"type":"order","paths":["…"]}');
+    expect(sides[1]!.opts.prompt).toContain("write neither.");
+    expect(sides[1]!.opts.prompt).not.toContain('{"type":"order"');
     await runEnded(h, next.run.guideId, "done");
     await h.settle();
     expect(h.engine.state.gate.guide).toMatchObject({ queued: [], missing: [] });
@@ -734,6 +766,33 @@ describe("§79 the guide through the engine", () => {
     await release(2);
     await runEnded(h, next.run.guideId, "done");
     await h.settle();
+    expect(h.engine.state.gate.guide).toMatchObject({ queued: [], missing: [] });
+  });
+
+  it("an automatic chain is at most 3 runs (the rest stay missing); one the user starts writes every file", async () => {
+    const dir = makeSideRepo("rg-guide");
+    dirs.push(dir);
+    const { h, sides } = setup((o) => ({ text: answerFor(o.prompt) }));
+    const forks = () => sides.filter((s) => isGuide(s.opts));
+    await h.hello({ guideAuto: true });
+    await h.open(dir);
+    await h.engine.handle({ type: "send", text: "Add the data files" });
+    h.session().emitSessionInfo();
+    // 2 500 lines each: one file per run.
+    const rows = Array.from({ length: 2500 }, (_, i) => `row ${i}`).join("\n") + "\n";
+    const names = ["a", "b", "c", "d", "e", "f", "g"].map((n) => `${n}.txt`);
+    for (const n of names) write(dir, n, rows);
+    h.session().emitTurnEnd({ toolFiles: [], lastUuid: "uuid-1" });
+    await h.waitFor((s) => s.gate.guide?.run?.status === "done" && s.gate.guide.files.length === GUIDE_AUTO_RUNS, "the chain ended");
+    await h.settle();
+    expect(forks()).toHaveLength(GUIDE_AUTO_RUNS);
+    expect(h.engine.state.gate.guide).toMatchObject({ queued: [], missing: names.slice(GUIDE_AUTO_RUNS) });
+
+    const user = await h.engine.request({ type: "guide_start" });
+    expect(user.run).toMatchObject({ trigger: "user", paths: ["d.txt"] });
+    await h.waitFor((s) => s.gate.guide?.run?.status === "done" && s.gate.guide.files.length === names.length, "the user's chain ended");
+    await h.settle();
+    expect(forks()).toHaveLength(names.length); // 4 runs: no cap
     expect(h.engine.state.gate.guide).toMatchObject({ queued: [], missing: [] });
   });
 

@@ -37,6 +37,10 @@ import type { ReviewGate } from "./gate.js";
 
 /** §79.1: a run's prompt holds at most this many numbered patch lines; the files that do not fit go to a following run. */
 export const GUIDE_PATCH_LINES = 3000;
+/** §79.1: an automatic chain (a run and its continuations) is at most this many runs; the rest stay `missing`. */
+export const GUIDE_AUTO_RUNS = 3;
+/** §79.3: the prompt lists at most this many review files (the run's, then the most important); the rest are counted. */
+export const GUIDE_LIST_MAX = 200;
 /** §79.2: the fork answers from the patch and the conversation — a few turns to read a file when it must. */
 export const GUIDE_MAX_TURNS = 12;
 /** §79.2: speed over depth. */
@@ -269,10 +273,26 @@ function analogy(ui: UiLanguage, name: string): string {
   return ui === "ko" ? `"${name}에서는 …와 비슷해요"` : `"like … in ${name}"`;
 }
 
+/**
+ * §79.3: the review files the prompt lists, in list order — the run's files, then the most important others (79.1's
+ * order) up to `GUIDE_LIST_MAX` — and how many are left out.
+ */
+export function guideListed(files: readonly ChangedFile[], run: ReadonlySet<string>): { listed: ChangedFile[]; more: number } {
+  if (files.length <= GUIDE_LIST_MAX) return { listed: [...files], more: 0 };
+  const keep = new Set<string>();
+  for (const f of files) if (run.has(f.path) && keep.size < GUIDE_LIST_MAX) keep.add(f.path);
+  for (const f of guideImportance(files)) {
+    if (keep.size >= GUIDE_LIST_MAX) break;
+    keep.add(f.path);
+  }
+  const listed = files.filter((f) => keep.has(f.path));
+  return { listed, more: files.length - listed.length };
+}
+
 /** §79.3: the fork's prompt (the engine's own English words; tests pin its parts). */
 export function guidePrompt(input: {
   settings: Pick<GuideSettings, "known" | "ui">;
-  /** Every review file, in list order (for `order`). */
+  /** Every review file, in list order (for `order`; at most `GUIDE_LIST_MAX` are listed). */
   files: readonly ChangedFile[];
   /** The fresh guides of the round by path (their summary goes with the file list). */
   guides: ReadonlyMap<string, Pick<GuideFileHead, "summary">>;
@@ -280,9 +300,12 @@ export function guidePrompt(input: {
   run: readonly GuidePlanned<ChangedFile>[];
   /** The round has more than one turn: the files and hunks say which turn changed them. */
   turns?: boolean;
+  /** A continuation (79.1): the chain's first run wrote the overview and the order — file lines only. */
+  continued?: boolean;
 }): string {
   const { settings, files, guides, run } = input;
   const turns = input.turns === true;
+  const continued = input.continued === true;
   const parts: string[] = [];
   parts.push(
     [
@@ -320,13 +343,15 @@ export function guidePrompt(input: {
           `A syntax note for any other file may explain by analogy to ${known.length === 1 ? "it" : "them"} (for example ${analogy(settings.ui, known[0]!)}).`
       : "Known languages: the user has not named languages they read fluently — write does, and syntax where an idiom needs it, for every file.",
   );
+  const { listed, more } = guideListed(files, new Set(run.map((p) => p.file.path)));
   parts.push(
     [
-      "Files in this review round (every one, for the order):",
-      ...files.map((f) => {
+      continued ? "Files in this review round:" : `Files in this review round (${more > 0 ? "the most important" : "every one"}, for the order):`,
+      ...listed.map((f) => {
         const g = guides.get(f.path);
         return `- ${f.path} (${fileFacts(f, { review: true, turns })})${g ? ` — guide: ${g.summary}` : ""}`;
       }),
+      ...(more > 0 ? [`- … and ${more} more files, not listed`] : []),
     ].join("\n"),
   );
   parts.push(
@@ -339,18 +364,29 @@ export function guidePrompt(input: {
         )
         .join("\n\n"),
   );
+  const fileLine =
+    '{"type":"file","path":"…","level":"check","summary":"…","blocks":[{"start":38,"end":46,"level":"risk","does":"…","risks":[{"line":44,"text":"…"}],"syntax":[{"term":"…","text":"…"}]}]}';
   parts.push(
     [
-      "Output: nothing but JSON lines — one JSON object per line; no prose, no markdown, no code fences. First the overview " +
-        "line, then the order line, then one file line per file of the patches above, in their order, each written as soon " +
-        "as it is ready:",
-      '{"type":"overview","lines":["…","…"]}',
-      '{"type":"order","paths":["…"]}',
-      '{"type":"file","path":"…","level":"check","summary":"…","blocks":[{"start":38,"end":46,"level":"risk","does":"…","risks":[{"line":44,"text":"…"}],"syntax":[{"term":"…","text":"…"}]}]}',
-      "- overview: 2–3 short lines about this turn's change as a whole.",
-      "- order: every file of the review round listed above, in the suggested reading order — the entry point / " +
-        "request-facing code first, then the core logic, the wiring, tests, configuration and docs; mechanical-only files " +
-        "last; security-sensitive, schema / migration and settings changes early.",
+      ...(continued
+        ? [
+            "Output: nothing but JSON lines — one JSON object per line; no prose, no markdown, no code fences. One file line per " +
+              "file of the patches above, in their order, each written as soon as it is ready — an earlier run of this guide " +
+              "wrote the overview and the order: write neither.",
+            fileLine,
+          ]
+        : [
+            "Output: nothing but JSON lines — one JSON object per line; no prose, no markdown, no code fences. First the overview " +
+              "line, then the order line, then one file line per file of the patches above, in their order, each written as soon " +
+              "as it is ready:",
+            '{"type":"overview","lines":["…","…"]}',
+            '{"type":"order","paths":["…"]}',
+            fileLine,
+            "- overview: 2–3 short lines about this turn's change as a whole.",
+            "- order: every file of the review round listed above, in the suggested reading order — the entry point / " +
+              "request-facing code first, then the core logic, the wiring, tests, configuration and docs; mechanical-only files " +
+              "last; security-sensitive, schema / migration and settings changes early.",
+          ]),
       "- file: path as listed; level; summary — 1–2 short sentences on what this file's change does, in terms of the user's " +
         "request when it can; blocks — one per hunk or logical group of hunks, start and end new-side line numbers inside " +
         "the hunks, not overlapping; does — ONE line on what the block does or changes; risks — 0–3 {line, text}, line a " +
@@ -843,7 +879,7 @@ export type GuideHost = {
   settings(): GuideSettings;
   /** `SideThreads.startDetached` (throws `side_limit` / `cli_not_found` / `cli_not_executable` / `no_project`). */
   startFork(run: DetachedRun): Promise<DetachedHandle>;
-  /** The main chat's model (its prompt cache); null: the side questions' default. */
+  /** The main chat's model (not its prompt cache: the fork's system text and tools differ); null: the side questions' default. */
   model(): string | null;
   /** Runs `cb` once, after the next running side query ends; returns a function that drops it. */
   onSideEnd(cb: () => void): () => void;
@@ -884,6 +920,8 @@ export class GuideRunner {
   private live: Live | null = null;
   /** Drops the start waiting for the next side query to end (refused `side_limit`). */
   private retry: (() => void) | null = null;
+  /** §79.1: the runs of the current chain so far (its first run and its continuations). */
+  private chainRuns = 0;
 
   constructor(private readonly host: GuideHost) {}
 
@@ -999,9 +1037,9 @@ export class GuideRunner {
   }
 
   /** An engine-made start (automatic, a continuation, the retry): a refusal is logged and recorded as a failed run. */
-  private async startQuietly(trigger: GuideTrigger, files: readonly ChangedFile[], retried: boolean): Promise<void> {
+  private async startQuietly(trigger: GuideTrigger, files: readonly ChangedFile[], retried: boolean, continued = false): Promise<void> {
     try {
-      const run = await this.launch(trigger, files);
+      const run = await this.launch(trigger, files, continued);
       this.host.emit({ type: "guide", run: cloneGuideRun(run) });
     } catch (e) {
       const code = e instanceof CommandRefused ? e.code : "";
@@ -1026,7 +1064,7 @@ export class GuideRunner {
       if (trigger === "auto" && !this.host.settings().auto) return;
       const queued = this.queuedFiles();
       const files = queued.length > 0 ? queued : guideImportance(this.missingFiles());
-      if (files.length > 0) void this.startQuietly(trigger, files, true);
+      if (files.length > 0) void this.startQuietly(trigger, files, true, queued.length > 0);
     });
   }
 
@@ -1045,10 +1083,10 @@ export class GuideRunner {
 
   /**
    * Plans a run of `files` (taken in this order) and starts its fork; resolves with the run stored `running` (its lines
-   * come as the fork writes them). Throws what `startFork` throws, `no_review` when the review went or B moved meanwhile,
-   * `guide_nothing` when no file could be read.
+   * come as the fork writes them). `continued`: the next run of a chain (its prompt asks for file lines only). Throws what
+   * `startFork` throws, `no_review` when the review went or B moved meanwhile, `guide_nothing` when no file could be read.
    */
-  private async launch(trigger: GuideTrigger, files: readonly ChangedFile[]): Promise<GuideRun> {
+  private async launch(trigger: GuideTrigger, files: readonly ChangedFile[], continued = false): Promise<GuideRun> {
     const g = this.host.gate;
     const end = g.reviewEndTree;
     if (!g.checkpoint) throw new CommandRefused("no_project");
@@ -1109,7 +1147,7 @@ export class GuideRunner {
       const model = this.host.model();
       live.handle = await this.host.startFork({
         key: `guide:${guideId}`,
-        prompt: guidePrompt({ settings: s, files: g.changedFiles, guides, run: plan.take, turns }),
+        prompt: guidePrompt({ settings: s, files: g.changedFiles, guides, run: plan.take, turns, continued }),
         // No web and no MCP server (startDetached's default), no session file: the patch is untrusted text; nothing changes.
         options: { persistSession: false, allowWeb: false, maxTurns: GUIDE_MAX_TURNS, system: GUIDE_SYSTEM, effort: GUIDE_EFFORT, ...(model ? { model } : {}) },
         onEvent: (ev) => {
@@ -1120,6 +1158,7 @@ export class GuideRunner {
       const run: GuideRun = { guideId, status: "running", trigger, paths: plan.take.map((p) => p.file.path), endTree: end, startedAt: this.iso(), ...(truncated.length > 0 ? { truncated } : {}) };
       g.guide.run = run;
       g.guide.queued = plan.rest.map((f) => f.path);
+      this.chainRuns = continued ? this.chainRuns + 1 : 1;
       this.host.changed(true);
       // Lines the fork wrote before the run was stored follow the reply.
       setImmediate(() => this.flushEarly(live));
@@ -1192,17 +1231,19 @@ export class GuideRunner {
   }
 
   /**
-   * §79.1: the next run (same trigger) for the queued files still without a fresh guide. An automatic chain stops when
-   * `guideAuto` went off meanwhile: the queue empties and its files stay `missing` ("해설 쓰기").
+   * §79.1: the next run (same trigger) for the queued files still without a fresh guide. An automatic chain stops after
+   * `GUIDE_AUTO_RUNS` runs, or when `guideAuto` went off meanwhile: the queue empties and its files stay `missing`
+   * ("해설 쓰기").
    */
   private async continueQueue(trigger: GuideTrigger): Promise<void> {
     if (this.live) return;
-    const files = trigger === "auto" && !this.host.settings().auto ? [] : this.queuedFiles();
+    const stop = trigger === "auto" && (!this.host.settings().auto || this.chainRuns >= GUIDE_AUTO_RUNS);
+    const files = stop ? [] : this.queuedFiles();
     if (files.length === 0) {
       this.host.gate.guide.queued = [];
       this.host.changed(true);
       return;
     }
-    await this.startQuietly(trigger, files, false);
+    await this.startQuietly(trigger, files, false, true);
   }
 }
