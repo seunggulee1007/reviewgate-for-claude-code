@@ -803,6 +803,28 @@ describe("§82.3 task_start_check", () => {
     expect(() => sh(dir, "rev-parse", "--abbrev-ref", "feature/acme-14@{upstream}")).toThrow();
   });
 
+  it("0.6.1: a branch only on another remote (a fork's upstream) is started from without tracking it — pushes go to origin", async () => {
+    const dir = fixture();
+    const h = makeHarness();
+    harnesses.push(h);
+    await h.hello();
+    sh(dir, "remote", "add", "upstream", sh(dir, "remote", "get-url", "origin").trim());
+    sh(dir, "fetch", "-q", "upstream");
+    for (const n of [12, 13, 14]) sh(dir, "update-ref", `refs/remotes/upstream/feature/acme-${n}`, "refs/remotes/upstream/develop");
+    await h.open(dir);
+    await h.engine.request({ type: "create_branch", name: "feature/acme-12", from: "upstream/feature/acme-12" });
+    expect(sh(dir, "rev-parse", "HEAD").trim()).toBe(sh(dir, "rev-parse", "upstream/develop").trim());
+    expect(() => sh(dir, "rev-parse", "--abbrev-ref", "feature/acme-12@{upstream}")).toThrow();
+    // With the changes brought along (the §82 path) too.
+    write(dir, "notes.md", "n\n");
+    await h.engine.request({ type: "branches" });
+    await h.engine.request({ type: "create_branch", name: "feature/acme-13", from: "upstream/feature/acme-13", changes: "bring" });
+    expect(() => sh(dir, "rev-parse", "--abbrev-ref", "feature/acme-13@{upstream}")).toThrow();
+    // A workbench of its own name from it: no upstream either.
+    await h.engine.request({ type: "workbench_create", branch: "feature/acme-14", from: "upstream/feature/acme-14", setup: false, fetch: false });
+    expect(() => sh(dir, "rev-parse", "--abbrev-ref", "feature/acme-14@{upstream}")).toThrow();
+  });
+
   it("the free folder rule", () => {
     expect(folderPart("ACME 123")).toBe("ACME-123");
     expect(folderPart("../x")).toBe("x");

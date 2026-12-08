@@ -443,6 +443,8 @@ function terminalBlockedReason(code: string): string {
 
 /** Default of `EngineOptions.interruptWaitMs`. */
 export const INTERRUPT_WAIT_MS = 15_000;
+/** The remote ReviewGate pushes a new branch to (`git push -u origin`, git/commit.ts) — the only one a new branch tracks (§82.3). */
+const PUSH_REMOTE = "origin";
 /** Sweep2 a.5: default of `EngineOptions.rejectUndoMs` — a reject stays undoable this long. */
 export const REJECT_UNDO_MS = 10_000;
 /** Default of `EngineOptions.parkIdleMs` (§9.1): one idle CLI besides the live one, for five minutes at most. */
@@ -1518,7 +1520,7 @@ export class ReviewEngine {
         }
         // MARK: a-gitflow — §61: from HEAD the changes come along (only a turn in flight blocks); `from` is a switch.
         // §75.3: `fetch` — a remote-tracking `from` is fetched first, as `workbench_create` does (§82 `requireFetch`: no stale fallback).
-        await this.withBranchGuard(cmd.name, "create", cmd.from ? switchBlocker : createBlocker, (cp) => createBranch(cp, cmd.name, cmd.from ?? null),
+        await this.withBranchGuard(cmd.name, "create", cmd.from ? switchBlocker : createBlocker, async (cp) => createBranch(cp, cmd.name, cmd.from ?? null, true, await this.fromOtherRemote(cp, cmd.from ?? null)),
           cmd.from && cmd.fetch === true ? (cp) => this.fetchRemoteBase(cp, cmd.from!, true, undefined, cmd.requireFetch === true) : undefined);
         return;
       case "drop_left_changes": // §82.2 (0.6.1)
@@ -5768,7 +5770,7 @@ export class ReviewEngine {
       }
       if (stash) this.log("info", `${verb}: ${pending.length} changed path(s) left on ${on} (stash ${stash.slice(0, 12)})`);
     }
-    const run = await switchTo(cp, name, from, create);
+    const run = await switchTo(cp, name, from, create, create && (await this.fromOtherRemote(cp, from)));
     if (!run.ok) {
       if (stash) {
         const back = await applyAndDrop(cp, stash);
@@ -5999,8 +6001,10 @@ export class ReviewEngine {
       noTrack = true;
     } else if (from) {
       noTrack = await this.fetchRemoteBase(cp, from, cmd.fetch ?? ws?.fetchBase ?? true, progress, cmd.requireFetch === true);
-      // §82.3 (0.6.1): a branch made from the remote branch of its own name (`origin/<name>`) tracks it, as `git switch` would.
-      if (noTrack && splitRemoteRef(from, await remoteNames(cp.root))?.branch === name) noTrack = false;
+      // §82.3 (0.6.1): a branch made from the remote branch of its own name (`origin/<name>`) tracks it, as `git switch` would —
+      // on origin only: ReviewGate pushes there, and a fork's `upstream` is rarely the user's to push to.
+      const remoteRef = noTrack ? splitRemoteRef(from, await remoteNames(cp.root)) : null;
+      if (remoteRef?.branch === name && remoteRef.remote === PUSH_REMOTE) noTrack = false;
     }
     progress("create");
     try {
@@ -6025,6 +6029,16 @@ export class ReviewEngine {
    * the local ref if there is one (not with `requireFetch`, §82), else it is refused `fetch_failed`. True when `from` is
    * remote-tracking (a new branch from it gets no upstream in a workbench).
    */
+  /**
+   * §82.3 (0.6.1): `from` is a remote-tracking branch of another remote than origin (a fork's `upstream`): a branch made from
+   * it does not track it (`--no-track`) — ReviewGate pushes to origin, and `git push` would otherwise go to that remote.
+   */
+  private async fromOtherRemote(cp: GitCheckpoint, from: string | null): Promise<boolean> {
+    if (!from) return false;
+    const remoteRef = splitRemoteRef(from, await remoteNames(cp.root));
+    return remoteRef !== null && remoteRef.remote !== PUSH_REMOTE;
+  }
+
   private async fetchRemoteBase(cp: GitCheckpoint, from: string, fetch: boolean, progress?: (step: WorkbenchStep, extra?: { logTail?: string; exitCode?: number | null }) => void, requireFetch = false): Promise<boolean> {
     const remoteRef = splitRemoteRef(from, await remoteNames(cp.root));
     if (!remoteRef) return false;

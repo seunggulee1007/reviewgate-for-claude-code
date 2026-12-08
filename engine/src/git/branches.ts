@@ -160,16 +160,18 @@ export async function switchBranch(cp: GitCheckpoint, name: string): Promise<voi
 
 /**
  * Validates `name` with `git check-ref-format --branch`, then `git switch -c <name> [from]`
- * (or `git branch <name> [from]` when `checkout` is false).
+ * (or `git branch <name> [from]` when `checkout` is false). `noTrack`: `--no-track` (a remote branch of another remote
+ * than origin, §82.3).
  */
 export async function createBranch(
   cp: GitCheckpoint,
   name: string,
   from: string | null = null,
   checkout = true,
+  noTrack = false,
 ): Promise<void> {
   await cp.git(["check-ref-format", "--branch", name]);
-  const args = checkout ? ["switch", "-c", name] : ["branch", "--", name];
+  const args = checkout ? ["switch", ...(noTrack ? ["--no-track"] : []), "-c", name] : ["branch", ...(noTrack ? ["--no-track"] : []), "--", name];
   if (from) args.push(from);
   await cp.git(args);
 }

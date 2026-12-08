@@ -14104,7 +14104,10 @@ task_start_check { path: string; branch?: string; folder?: string; location?: "m
   in git's order, each read by its ref so a remote with more branches than `remotes` lists is still seen), else null. A
   new branch of that name from another base would part from it; started from it (`create_branch {from: <remote>}`, or
   `workbench_create {from: <remote>}`) the local branch tracks it — a workbench's new branch from a remote base otherwise
-  gets no upstream (§75.3), but one from the remote branch of its own name does, as `git switch <name>` would.
+  gets no upstream (§75.3), but one from the remote branch of its own name does, as `git switch <name>` would. Only on
+  `origin`, the remote ReviewGate pushes a new branch to (`push -u origin`): a branch made from another remote's branch (a
+  fork's `upstream`) never tracks it — `create_branch` (with or without `changes`) passes `--no-track`, `workbench_create`
+  keeps its no-upstream rule — so its first push goes to origin, not to a remote that is rarely the user's to push to.
 - `folder`: the given `folder` (resolved), else — with a valid `branch` — the folder `workbench_create` would choose for it
   without a `path` (`location`, else this engine's setting; the managed root is this engine's `worktreeRoot`). `state`:
   `free` (nothing there and the nearest existing folder above takes a new one), `empty` (an empty folder: taken as it is),
