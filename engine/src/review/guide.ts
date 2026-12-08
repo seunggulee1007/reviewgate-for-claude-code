@@ -322,8 +322,9 @@ export function guidePrompt(input: {
           : "this round has one turn."),
       "- risks: concrete and tied to a line — a likely bug, data loss, a security hole, a breaking change. Never generic advice " +
         '("add tests" is not a risk). Write none when there is none.',
-      '- syntax: explains an idiom — what it does and how it works. Never review advice ("write it this way" belongs nowhere); ' +
-        "a concern goes in risks.",
+      '- syntax: explains an idiom — what it does and how it works, for a reader of the languages the user knows (below). Never ' +
+        'review advice ("write it this way" belongs nowhere), and never the block\'s risks again: a concern goes in risks, ' +
+        "once, and the syntax note does not repeat it.",
       "- level: routine — nothing notable; check — read carefully; risk — likely a bug, data loss, a security hole or a " +
         "breaking change.",
       "- Answer from the patches and this conversation; read a file only when a block cannot be understood otherwise. Change nothing.",

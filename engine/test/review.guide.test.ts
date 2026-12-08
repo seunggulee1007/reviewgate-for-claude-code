@@ -227,6 +227,9 @@ describe("§79.3 the numbered patch and the prompt", () => {
     // §79.7 puts a block's row above its first line, over the removed lines right before it: a deletion anchors below.
     expect(ko).toContain("a block that only deletes anchors to the new-side line just below the deletion, or the line just above it when the deletion ends the file");
     expect(ko).toContain("Never review advice");
+    // A syntax note explains the idiom; the block's risk is said once, in risks (a real run restated a shared default's risk).
+    expect(ko).toContain("how it works, for a reader of the languages the user knows (below).");
+    expect(ko).toContain("never the block's risks again: a concern goes in risks, once, and the syntax note does not repeat it.");
     expect(ko).toContain("in Korean, in the polite 해요체");
     expect(ko).toContain("the user reads Java and Kotlin fluently.");
     expect(ko).toContain("- tools/sync.py (added, Python, +9 −0) — guide: 캐시를 더했어요.");

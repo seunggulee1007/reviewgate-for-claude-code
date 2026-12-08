@@ -13351,8 +13351,9 @@ The engine's text (English; its exact words are the engine's, tests pin its part
    so in a round of more than one turn (`turnBaseTree` ≠ A) the files and hunks say which turn changed them (part 4), and
    a change whose turn the fork cannot tell gets no reason; risks concrete and
    tied to a line — a likely bug, data loss, a security hole, a breaking change — never generic advice ("add tests" is not a
-   risk); `syntax` explains an idiom and never gives review advice ("이렇게 써라" belongs nowhere; a concern goes in
-   `risks`); answer from the patch and the conversation, reading a file only when a block cannot be understood otherwise.
+   risk); `syntax` explains an idiom — what it does and how it works, for a reader of the user's known languages (part 3)
+   — and never gives review advice ("이렇게 써라" belongs nowhere) nor restates the block's risks (a concern goes in
+   `risks`, once: 0.6.1, after a `cart=[]` note repeated its shared-default risk); answer from the patch and the conversation, reading a file only when a block cannot be understood otherwise.
 2. **Language.** `uiLanguage` `ko`: Korean, polite 해요체, short, no markdown, identifiers as written; `en`: plain English,
    the same rules.
 3. **Known languages** (names, 79.6): "The user reads Java and Kotlin fluently." Files in them get `summary`, `level` and
