@@ -433,8 +433,6 @@ struct GuideBlockRow: View {
         .contextMenu { menuItems }
     }
 
-    /// The row's menu ("⋯" and the context menu): "여기에 묻기", then the file's quick actions.
-    @ViewBuilder
     /// The "⋯" tooltip: what its menu holds now ("여기에 묻기" only where side questions run, "이 언어는 잘 알아요" only for a
     /// language not known yet; "해설 숨기기" always — a block row shows only while the guide shows in the diff).
     private var moreHelp: LocalizedStringKey {
@@ -446,6 +444,8 @@ struct GuideBlockRow: View {
         }
     }
 
+    /// The row's menu ("⋯" and the context menu): "여기에 묻기", then the file's quick actions.
+    @ViewBuilder
     private var menuItems: some View {
         if store.side.isSupported {
             Button("Ask here", systemImage: "bubble.left.and.text.bubble.right") {
