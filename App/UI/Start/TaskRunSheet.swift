@@ -333,7 +333,8 @@ struct TaskRunSheet: View {
     }
 
     private var readiness: TaskStartReadiness {
-        TaskStartChecks.evaluate(mode: mode, branch: branchText, check: currentCheck, windowBlocker: baseWindowBlocker, opensExisting: opensExisting)
+        TaskStartChecks.evaluate(mode: mode, branch: branchText, check: currentCheck, windowBlocker: baseWindowBlocker, opensExisting: opensExisting,
+                                 base: baseText)
     }
 
     private var changes: BranchChanges { changesChoice ?? AppSettings.taskStartChanges(root: basePath) }
@@ -571,6 +572,7 @@ struct TaskRunSheet: View {
         switch fix {
         case let .leave(on): TaskRunFix.leave(on: short(on)).label
         case let .withoutFetch(base): TaskRunFix.withoutFetch(short(base)).label
+        case let .fromRemote(remote): TaskRunFix.fromRemote(short(remote)).label
         default: fix.label
         }
     }
@@ -757,6 +759,19 @@ struct TaskRunSheet: View {
             noticeLine(notice, symbol: "arrow.uturn.backward.circle") {
                 otherNameButton(TaskBranchName.free(name, taken: check?.branches ?? []))
             }
+        case let .branchOnRemote(_, remote, free):
+            noticeLine(notice, symbol: "icloud.and.arrow.down") {
+                Button(TaskRunFix.fromRemote(Self.short(remote)).label) { useRemoteBase(remote) }
+                    .controlSize(.small)
+                    .help(TaskRunFix.fromRemote(remote).help)
+                    .accessibilityIdentifier("Task run start from remote")
+                otherNameButton(free)
+            }
+        case .startsFromRemote:
+            noticeLine(notice, symbol: "icloud.and.arrow.down") {
+                let name = TaskBranchName.clean(branchText)
+                otherNameButton(TaskBranchName.free(name, taken: (check?.branches ?? []) + [name]))
+            }
         case let .branchIsCurrent(name):
             noticeLine(notice, symbol: "arrow.triangle.branch") {
                 Button(TaskStartMode.current.title) { pick(.current) }
@@ -805,6 +820,7 @@ struct TaskRunSheet: View {
         case let .branchElsewhere(_, path, _), let .workbenchExists(path): return path
         case let .freeFolder(taken, free): return "\(taken) → \(free)"
         case let .folderUnusable(path): return path
+        case let .branchOnRemote(_, remote, _), let .startsFromRemote(remote): return remote
         default: return notice.text
         }
     }
@@ -814,6 +830,12 @@ struct TaskRunSheet: View {
             .controlSize(.small)
             .help(path)
             .accessibilityIdentifier("Task run open folder")
+    }
+
+    /// §82.3 (0.6.1): the base becomes the remote branch of the task branch's name — the branch is made from it and tracks it.
+    private func useRemoteBase(_ remote: String) {
+        editedBase = remote
+        editedAfterFailure()
     }
 
     private func otherNameButton(_ free: String) -> some View {
@@ -1254,6 +1276,10 @@ struct TaskRunSheet: View {
         case .openExisting:
             started?.opensExisting = true
             opensExisting = true
+        case let .fromRemote(remote):
+            started?.plan.editedBase = remote
+            started?.withoutFetch = false
+            editedBase = remote
         case let .otherName(name):
             started?.plan.editedBranch = name
             started?.opensExisting = false
@@ -1362,7 +1388,7 @@ struct TaskRunSheet: View {
             // What stands in the way now is the create step's; nothing was fetched, so no fetch step is shown as done.
             let readiness = TaskStartChecks.evaluate(mode: current.mode, branch: branch, check: check,
                                                      windowBlocker: engine.kind == .background ? nil : engine.store.branchesInfo.switchBlocker,
-                                                     opensExisting: current.opensExisting)
+                                                     opensExisting: current.opensExisting, base: from.from)
             let blocked: TaskRunFailure? = readiness.branchProblem.map { TaskRunFailure(step: .create, why: $0, fixes: []) }
                 ?? readiness.notices.first(where: \.blocksStart).flatMap { TaskRunFailure.make($0) }
                 // A folder without git (the sheet had no answer yet): no branch to make — the current branch as it is.

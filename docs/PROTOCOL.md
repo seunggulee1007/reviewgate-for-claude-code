@@ -14128,6 +14128,14 @@ The §75.4 sheet, with these changes (Mac `App/UI/Start/TaskRunSheet.swift` over
      (switches 1) / "다른 이름 쓰기" — for a workbench too (git checks a branch out in one folder only; "열기" would open this
      very folder). Checked out in another folder (`branch.worktree`): "다른 폴더에서 열려 있어요" with "열기" (that folder's
      window) / "다른 이름 쓰기". For a workbench an existing branch without a worktree is fine (checked out into it, §75.3).
+   - *The branch is only on the remote* (0.6.1; `branch.remote`, no local branch; new branch and workbench alike): a new
+     branch of that name from another base would part from it, so "원격에만 있는 브랜치예요" (tooltip: the remote branch)
+     with "<remote>에서 시작" (the base field becomes `<remote>` — fetched first, as any remote base; the branch made from
+     it tracks it, 82.3) / "다른 이름 쓰기" (the first free `<name>-2` … that neither a local branch nor this one has); Start
+     waits. With `<remote>` as the base the notice reads "원격 브랜치 <remote>에서 시작해요" and nothing waits. Found only by
+     the run's own check at Start: the create step's ✕ with the same two fixes (Mac `TaskRunFix.fromRemote`; Windows
+     `StartFix` `branchOnRemote`), "<remote>에서 시작" going on from it. Mac `TaskStartNotice.branchOnRemote` /
+     `.startsFromRemote` (`TaskStartChecks.evaluate(…, base:)`); Windows `StartNotice` `branchOnRemote {from}`.
    - *This task's workbench exists* (workbench; `branch.worktree`, or `folder.state == "worktree"` on the task's branch):
      "이 업무의 워크벤치가 이미 있어요" with "열기"; Start is disabled ("열기" is the way).
    - *The folder is taken* (workbench; `taken`, `file`, or a worktree on another branch) and `free` exists: the free
@@ -14220,7 +14228,8 @@ The §75.4 sheet, with these changes (Mac `App/UI/Start/TaskRunSheet.swift` over
 Claude가 작업 중이에요 · 리뷰로 가기 · 이미 있는 브랜치예요 · 그 브랜치 열기 · 다른 이름 쓰기 · 있던 브랜치로 시작해요 · 지금 이
 브랜치예요 · 다른 폴더에서 열려 있어요 · 폴더가 이미 있어서 %@(으)로 만들어요 · 바꾸기 · 이 폴더에는 만들 수 없어요: %@ ·
 최신 코드를 받지 못했어요: %@ · 가지고 있는 %@로 시작 · %@에 두기로 시작 · 새 브랜치로 가져가기로 시작 · %@(으)로 만들기 ·
-이 브랜치에 두고 간 변경이 있어요 · 되돌리기 · 새 폴더 (업무마다) · 업무마다 같은 폴더가 돼요 · %@ 붙이기
+이 브랜치에 두고 간 변경이 있어요 · 되돌리기 · 새 폴더 (업무마다) · 업무마다 같은 폴더가 돼요 · %@ 붙이기 · 원격에만 있는
+브랜치예요 · %@에서 시작 · 원격 브랜치 %@에서 시작해요 · %@에서 브랜치를 만들고 그 브랜치를 추적해요 — 최신 코드를 먼저 받아요
 English: How to start · New branch · this window · New folder · workbench · Current branch as it is · Makes a branch from
 %@; this window switches to it · A folder, branch and window of its own — this folder's changes stay as they are · No new
 branch, no switch: starts on %@ · Not a git repository · Base branch · Branch name · Folder · Choose… · Back to the
@@ -14229,7 +14238,9 @@ in a New Folder · %d changes wait for review in this window · Claude is workin
 already exists · Open That Branch · Use Another Name · Starts on the existing branch · You're on this branch now · Open in
 another folder · The folder is taken — making %@ instead · Change · Can't make the workbench there: %@ · Couldn't get the
 latest code: %@ · Start from the %@ You Have · Start, Leaving Them on %@ · Start, Bringing Them Along · Make %@ Instead ·
-Changes were left on this branch · Restore · New folder (per task) · Every task gets the same folder · Append %@
+Changes were left on this branch · Restore · New folder (per task) · Every task gets the same folder · Append %@ · That
+branch is on the remote only · Start from %@ · Starts from the remote branch %@ · Makes the branch from %@ so it tracks it —
+the latest is fetched first
 
 ### 82.6 The Mac
 

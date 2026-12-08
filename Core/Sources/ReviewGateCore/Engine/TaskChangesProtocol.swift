@@ -70,26 +70,30 @@ public enum TaskStartFolderState: String, Codable, Sendable, Equatable {
 
 /// §82.3 reply to `task_start_check`.
 public struct TaskStartCheckReply: Sendable, Equatable, Decodable {
-    /// The task's branch: git takes the name, a local branch has it, the worktree that has it checked out.
+    /// The task's branch: git takes the name, a local branch has it, the worktree that has it checked out; `remote` (0.6.1):
+    /// without a local branch, the remote-tracking branch of that name (`origin/<name>`) — nil from an older engine.
     public struct Branch: Sendable, Equatable, Decodable {
         public var name: String
         public var valid: Bool
         public var exists: Bool
         public var worktree: String?
+        public var remote: String?
 
-        public init(name: String, valid: Bool = true, exists: Bool = false, worktree: String? = nil) {
+        public init(name: String, valid: Bool = true, exists: Bool = false, worktree: String? = nil, remote: String? = nil) {
             self.name = name
             self.valid = valid
             self.exists = exists
             self.worktree = worktree
+            self.remote = remote
         }
 
-        private enum CodingKeys: String, CodingKey { case name, valid, exists, worktree }
+        private enum CodingKeys: String, CodingKey { case name, valid, exists, worktree, remote }
 
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.init(name: lenientValue(String.self, c, .name) ?? "", valid: lenientValue(Bool.self, c, .valid) ?? true,
-                      exists: lenientValue(Bool.self, c, .exists) ?? false, worktree: lenientValue(String.self, c, .worktree))
+                      exists: lenientValue(Bool.self, c, .exists) ?? false, worktree: lenientValue(String.self, c, .worktree),
+                      remote: lenientValue(String.self, c, .remote))
         }
     }
 

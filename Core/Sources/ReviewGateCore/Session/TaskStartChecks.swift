@@ -57,6 +57,11 @@ public enum TaskStartNotice: Equatable, Sendable, Hashable {
     case branchExists(name: String, free: String)
     /// "그 브랜치 열기" was chosen: Start checks the branch out (`switch_branch`).
     case opensExisting(String)
+    /// The branch is only on the remote (`remote`, `origin/<name>`): start from it (the base) / 다른 이름 쓰기. Start waits —
+    /// a new branch of that name from another base would part from it.
+    case branchOnRemote(name: String, remote: String, free: String)
+    /// The base is the remote branch of that name: the branch is made from it and tracks it.
+    case startsFromRemote(String)
     /// The branch is the one checked out here: 지금 브랜치 그대로. Start waits.
     case branchIsCurrent(String)
     /// The branch is checked out in another folder: 열기 (that folder) / 다른 이름 쓰기 (`free`). Start waits.
@@ -76,6 +81,8 @@ public enum TaskStartNotice: Equatable, Sendable, Hashable {
         case .working: String(localized: "Claude is working in this window", bundle: .module)
         case .branchExists: String(localized: "That branch already exists", bundle: .module)
         case .opensExisting: String(localized: "Starts on the existing branch", bundle: .module)
+        case .branchOnRemote: String(localized: "That branch is on the remote only", bundle: .module)
+        case let .startsFromRemote(remote): String(localized: "Starts from the remote branch \(remote)", bundle: .module)
         case .branchIsCurrent: String(localized: "You're on this branch now", bundle: .module)
         case .branchElsewhere: String(localized: "Open in another folder", bundle: .module)
         case .workbenchExists: String(localized: "This task's workbench already exists", bundle: .module)
@@ -88,8 +95,8 @@ public enum TaskStartNotice: Equatable, Sendable, Hashable {
     /// Start waits until it is resolved (its text is Start's tooltip).
     public var blocksStart: Bool {
         switch self {
-        case .uncommitted, .opensExisting, .freeFolder: false
-        case .reviewPending, .working, .branchExists, .branchIsCurrent, .branchElsewhere, .workbenchExists, .folderUnusable: true
+        case .uncommitted, .opensExisting, .startsFromRemote, .freeFolder: false
+        case .reviewPending, .working, .branchExists, .branchOnRemote, .branchIsCurrent, .branchElsewhere, .workbenchExists, .folderUnusable: true
         }
     }
 
@@ -123,9 +130,10 @@ public struct TaskStartReadiness: Equatable, Sendable {
 public enum TaskStartChecks {
     /// What Start would run into for `mode` with `branch` (as the field shows it), by the base project's `check` (nil: not
     /// asked yet) and the base project's window's switch guard (`windowBlocker`, nil: no window has it open).
-    /// `opensExisting`: "그 브랜치 열기" was chosen.
+    /// `opensExisting`: "그 브랜치 열기" was chosen. `base`: the base branch the start goes from (a branch only on the remote
+    /// is fine when it is that one).
     public static func evaluate(mode: TaskStartMode, branch rawBranch: String, check: TaskStartCheckReply?,
-                                windowBlocker: BranchSwitchBlocker?, opensExisting: Bool) -> TaskStartReadiness {
+                                windowBlocker: BranchSwitchBlocker?, opensExisting: Bool, base: String? = nil) -> TaskStartReadiness {
         var out = TaskStartReadiness()
         if let why = mode.unavailable(git: check?.git) {
             out.blocker = why
@@ -157,6 +165,8 @@ public enum TaskStartChecks {
                         out.notices.append(.branchElsewhere(name: found.name, path: path, free: free))
                     } else if found.exists {
                         out.notices.append(opensExisting ? .opensExisting(found.name) : .branchExists(name: found.name, free: free))
+                    } else if let notice = remoteNotice(found, base: base, taken: check.branches) {
+                        out.notices.append(notice)
                     }
                 }
                 if check.uncommitted > 0, !onCurrent {
@@ -166,6 +176,8 @@ public enum TaskStartChecks {
                 // Checked out right here: this window's branch, no workbench's — git checks a branch out in one folder only.
                 if let found, let path = found.worktree {
                     out.notices.append(samePath(path, check.path) ? .branchIsCurrent(found.name) : .workbenchExists(path))
+                } else if let found, !found.exists, let notice = remoteNotice(found, base: base, taken: check.branches) {
+                    out.notices.append(notice)
                 }
                 if let folder = check.folder {
                     switch folder.state {
@@ -190,6 +202,14 @@ public enum TaskStartChecks {
         }
         out.blocker = out.branchProblem ?? out.notices.first(where: \.blocksStart)?.text
         return out
+    }
+
+    /// A branch only on the remote: fine from that remote branch (it is made from it and tracks it), else Start waits.
+    /// Another name is one neither a local branch nor this remote one has.
+    private static func remoteNotice(_ found: TaskStartCheckReply.Branch, base: String?, taken: [String]) -> TaskStartNotice? {
+        guard !found.exists, let remote = found.remote, !remote.isEmpty else { return nil }
+        let free = TaskBranchName.free(found.name, taken: taken + [found.name])
+        return base == remote ? .startsFromRemote(remote) : .branchOnRemote(name: found.name, remote: remote, free: free)
     }
 
     /// Two paths name one folder (a trailing `/` aside).

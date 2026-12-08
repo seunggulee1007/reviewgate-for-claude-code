@@ -14,8 +14,8 @@ import Testing
     }
 
     private func evaluate(_ mode: TaskStartMode, _ check: TaskStartCheckReply?, branch: String = "feature/acme/7",
-                          blocker: BranchSwitchBlocker? = nil, opensExisting: Bool = false) -> TaskStartReadiness {
-        TaskStartChecks.evaluate(mode: mode, branch: branch, check: check, windowBlocker: blocker, opensExisting: opensExisting)
+                          blocker: BranchSwitchBlocker? = nil, opensExisting: Bool = false, base: String? = nil) -> TaskStartReadiness {
+        TaskStartChecks.evaluate(mode: mode, branch: branch, check: check, windowBlocker: blocker, opensExisting: opensExisting, base: base)
     }
 
     @Test func nothingInTheWay() {
@@ -77,6 +77,24 @@ import Testing
         #expect(evaluate(.branch, check(branch: .init(name: "feature/acme/7", exists: true)), branch: "feature/acme/8").notices.isEmpty)
         // A workbench checks out a branch that is there into its folder (§75.3): fine.
         #expect(evaluate(.workbench, check(branch: .init(name: "feature/acme/7", exists: true))).blocker == nil)
+    }
+
+    @Test func theBranchIsOnlyOnTheRemote() {
+        // 0.6.1: a new branch of that name from another base would part from it — start from it, or another name.
+        let remoteOnly = TaskStartCheckReply.Branch(name: "feature/acme/9", remote: "origin/feature/acme/9")
+        for mode in [TaskStartMode.branch, .workbench] {
+            let waits = evaluate(mode, check(branch: remoteOnly), branch: "feature/acme/9", base: "origin/main")
+            #expect(waits.notices == [.branchOnRemote(name: "feature/acme/9", remote: "origin/feature/acme/9", free: "feature/acme/9-2")])
+            #expect(waits.blocker == TaskStartNotice.branchOnRemote(name: "", remote: "", free: "").text)
+            // From it: said, nothing waits.
+            let from = evaluate(mode, check(branch: remoteOnly), branch: "feature/acme/9", base: "origin/feature/acme/9")
+            #expect(from.notices == [.startsFromRemote("origin/feature/acme/9")] && from.blocker == nil)
+            #expect(from.notices[0].text.contains("origin/feature/acme/9"))
+        }
+        // The changes are still asked about first; an older engine (no `remote`) says nothing.
+        let dirty = evaluate(.branch, check(uncommitted: 2, branch: remoteOnly), branch: "feature/acme/9")
+        #expect(dirty.notices.first == .uncommitted(count: 2, current: "main") && dirty.blocker != nil)
+        #expect(evaluate(.branch, check(branch: .init(name: "feature/acme/9")), branch: "feature/acme/9").notices.isEmpty)
     }
 
     @Test func thisTasksWorkbenchIsThere() {

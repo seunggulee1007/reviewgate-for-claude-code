@@ -395,6 +395,8 @@ public enum TaskRunFix: Equatable, Sendable, Hashable {
     case openExisting
     /// 다른 이름 쓰기: this free name instead.
     case otherName(String)
+    /// <remote>에서 시작: the base is the remote branch of the task branch's name (it is made from it and tracks it).
+    case fromRemote(String)
 
     public var label: String {
         switch self {
@@ -408,6 +410,7 @@ public enum TaskRunFix: Equatable, Sendable, Hashable {
         case .open: String(localized: "Open", bundle: .module)
         case .openExisting: String(localized: "Open That Branch", bundle: .module)
         case .otherName: String(localized: "Use Another Name", bundle: .module)
+        case let .fromRemote(remote): String(localized: "Start from \(remote)", bundle: .module)
         }
     }
 
@@ -424,6 +427,8 @@ public enum TaskRunFix: Equatable, Sendable, Hashable {
         case let .open(path): path
         case .openExisting: String(localized: "Checks out the branch that is there and starts on it", bundle: .module)
         case let .otherName(name): String(localized: "Starts with the branch name \(name)", bundle: .module)
+        case let .fromRemote(remote):
+            String(localized: "Makes the branch from \(remote) so it tracks it — the latest is fetched first", bundle: .module)
         }
     }
 }
@@ -525,12 +530,13 @@ public extension TaskRunFailure {
         guard notice.blocksStart else { return nil }
         switch notice {
         case let .branchExists(_, free): return TaskRunFailure(step: .create, why: notice.text, fixes: [.openExisting, .otherName(free)])
+        case let .branchOnRemote(_, remote, free): return TaskRunFailure(step: .create, why: notice.text, fixes: [.fromRemote(remote), .otherName(free)])
         case .branchIsCurrent: return TaskRunFailure(step: .create, why: notice.text, fixes: [.currentBranch])
         case let .branchElsewhere(_, path, free): return TaskRunFailure(step: .create, why: notice.text, fixes: [.open(path), .otherName(free)])
         case let .workbenchExists(path): return TaskRunFailure(step: .create, why: notice.text, fixes: [.open(path)])
         case .reviewPending, .working: return TaskRunFailure(step: .create, why: notice.text, fixes: [.retry, .newFolder])
         case .folderUnusable: return TaskRunFailure(step: .create, why: notice.text, fixes: [])
-        case .uncommitted, .opensExisting, .freeFolder: return nil
+        case .uncommitted, .opensExisting, .startsFromRemote, .freeFolder: return nil
         }
     }
 }

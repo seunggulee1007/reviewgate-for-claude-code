@@ -124,6 +124,9 @@ import Testing
 
     @Test func whatTheCheckFoundAtStart() {
         #expect(TaskRunFailure.make(.branchExists(name: "x", free: "x-2"))?.fixes == [.openExisting, .otherName("x-2")])
+        #expect(TaskRunFailure.make(.branchOnRemote(name: "x", remote: "origin/x", free: "x-2"))?.fixes == [.fromRemote("origin/x"), .otherName("x-2")])
+        #expect(TaskRunFailure.make(.startsFromRemote("origin/x")) == nil)
+        #expect(TaskRunFix.fromRemote("origin/x").label.contains("origin/x") && TaskRunFix.fromRemote("origin/x").help.contains("origin/x"))
         #expect(TaskRunFailure.make(.branchIsCurrent("main"))?.fixes == [.currentBranch])
         #expect(TaskRunFailure.make(.branchElsewhere(name: "x", path: "/work/x", free: "x-2"))?.fixes == [.open("/work/x"), .otherName("x-2")])
         #expect(TaskRunFailure.make(.workbenchExists("/work/x"))?.fixes == [.open("/work/x")])

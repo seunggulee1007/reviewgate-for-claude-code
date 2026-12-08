@@ -5665,6 +5665,22 @@
         }
       }
     },
+    "Makes the branch from %@ so it tracks it — the latest is fetched first": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Makes the branch from %@ so it tracks it — the latest is fetched first"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에서 브랜치를 만들고 그 브랜치를 추적해요 — 최신 코드를 먼저 받아요"
+          }
+        }
+      }
+    },
     "Merged %lld commit(s) from %@ · %lld file(s) changed": {
       "localizations": {
         "en": {
@@ -6145,6 +6161,22 @@
         }
       }
     },
+    "Start from %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start from %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에서 시작"
+          }
+        }
+      }
+    },
     "Start from the %@ You Have": {
       "localizations": {
         "en": {
@@ -6221,6 +6253,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 프로젝트에 이미 있는 %@에서 시작해요 — 원격보다 뒤처져 있을 수 있어요"
+          }
+        }
+      }
+    },
+    "Starts from the remote branch %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starts from the remote branch %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원격 브랜치 %@에서 시작해요"
           }
         }
       }
@@ -6333,6 +6381,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "이미 있는 브랜치예요"
+          }
+        }
+      }
+    },
+    "That branch is on the remote only": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That branch is on the remote only"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원격에만 있는 브랜치예요"
           }
         }
       }

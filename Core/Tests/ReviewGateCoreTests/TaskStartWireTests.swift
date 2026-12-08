@@ -56,6 +56,10 @@ import Testing
         #expect(check.branches == ["main", "develop"] && check.remotes == ["origin/main", "origin/develop"] && check.remoteDefault == "origin/main")
         #expect(check.branch == TaskStartCheckReply.Branch(name: "feature/acme/7", valid: true, exists: true, worktree: "/work/acme-wt/feature/acme/7"))
         #expect(check.folder == TaskStartCheckReply.Folder(path: "/work/acme-7", state: .taken, branch: nil, free: "/work/acme-7-ACME-7"))
+        // 0.6.1: a branch only on the remote.
+        let remote = try JSONDecoder().decode(TaskStartCheckReply.Branch.self, from: Data(#"{"name":"feature/acme/9","valid":true,"exists":false,"worktree":null,"remote":"origin/feature/acme/9"}"#.utf8))
+        #expect(remote == TaskStartCheckReply.Branch(name: "feature/acme/9", remote: "origin/feature/acme/9"))
+        #expect(check.branch?.remote == nil)
 
         // Not a git repository: nothing else; a state this client does not know reads as taken (never as free).
         let plain = try JSONDecoder().decode(TaskStartCheckReply.self, from: Data(#"{"path":"/work/notes","git":false,"current":null,"uncommitted":0,"branches":[],"remotes":[],"remoteDefault":null}"#.utf8))
