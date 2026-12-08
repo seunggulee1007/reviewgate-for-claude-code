@@ -8401,6 +8401,38 @@
         }
       }
     },
+    "More: Ask here, Rewrite the guide, Hide the guide": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More: Ask here, Rewrite the guide, Hide the guide"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "더 보기: 여기에 묻기, 해설 다시 쓰기, 해설 숨기기"
+          }
+        }
+      }
+    },
+    "More: Continue leaving the rest pending, Accept all, Reject all, AI pre-review, Write or stop the guide, Finish review, order and grouping of the list": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More: Continue leaving the rest pending, Accept all, Reject all, AI pre-review, Write or stop the guide, Finish review, order and grouping of the list"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "더 보기: 남은 파일은 그대로 두고 계속, 모두 수락, 모두 거절, AI 사전 리뷰, 해설 쓰기·멈추기, 리뷰 끝내기, 목록 정렬·묶기"
+          }
+        }
+      }
+    },
     "More: Continue leaving the rest pending, Accept all, Reject all, AI pre-review, Write the guide, Finish review, order and grouping of the list": {
       "localizations": {
         "en": {
@@ -8433,6 +8465,22 @@
         }
       }
     },
+    "More: I know this language, Rewrite the guide, Hide the guide": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More: I know this language, Rewrite the guide, Hide the guide"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "더 보기: 이 언어는 잘 알아요, 해설 다시 쓰기, 해설 숨기기"
+          }
+        }
+      }
+    },
     "More: Ignore whitespace, Wrap lines, Find in diff (⌥⌘F), Full file, the guide, Open in Editor (⇧⌘E)": {
       "localizations": {
         "en": {
@@ -8445,6 +8493,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "더 보기: 공백 무시, 줄바꿈, diff에서 찾기 (⌥⌘F), 전체 파일, 해설, 에디터에서 열기 (⇧⌘E)"
+          }
+        }
+      }
+    },
+    "More: Rewrite the guide, Hide the guide": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More: Rewrite the guide, Hide the guide"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "더 보기: 해설 다시 쓰기, 해설 숨기기"
           }
         }
       }

@@ -838,6 +838,7 @@ struct DiffViewHeader: View {
     @Binding var confirmRevertSelected: Bool
     let onAddNote: () -> Void
     @AppStorage(DiffCodeMetrics.wrapLinesKey) private var wrapLines = true
+    @AppStorage(AppSettings.Key.guideShowInDiff) private var showGuideInDiff = true   // MARK: guide: the "⋯" tooltip
     @Environment(\.diffSplitFits) private var splitFits
     /// The header's width: under `oneLineBelow` (a terminal chat's review drawer, ~360–440 pt; a laptop window's diff pane
     /// beside the chat) it is one line — the file, its counts, "⋯", Reject and Accept.
@@ -1017,9 +1018,9 @@ struct DiffViewHeader: View {
 
     /// "⋯": whitespace, wrapping, find, the full file and the editors — at every width. `folded`: the narrowest header, where
     /// the note and the unified / split choice come in here too.
-    /// The "⋯" tooltip: what it holds — with "해설" while the guide's items are in it (MARK: guide — §79.7).
+    /// The "⋯" tooltip: what it holds — with "해설" while the guide's items draw something in it (MARK: guide — §79.7).
     private func moreHelp(folded: Bool, range: Bool) -> LocalizedStringKey {
-        let guide = store.guide.isAvailable
+        let guide = GuideHeaderMenuItems.hasItems(store, file: file, showInDiff: showGuideInDiff)
         if range {
             return guide
                 ? "More: Diff range, Add note (⌥⌘N), Ignore whitespace, Wrap lines, Split diff (⌥⌘L), Find in diff (⌥⌘F), Full file, the guide, Open in Editor (⇧⌘E)"

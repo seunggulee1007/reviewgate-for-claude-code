@@ -295,6 +295,12 @@ struct GuideFileMenuItems: View {
     @AppStorage(AppSettings.Key.guideShowInDiff) private var showInDiff = true
     let path: String
 
+    /// Whether "이 언어는 잘 알아요" is in the menu: the file's language is one the guide names and not known yet.
+    static func offersKnow(_ store: AppState, path: String) -> Bool {
+        guard let language = store.guide.state?.head(for: path)?.language, GuideLanguage.named(language) != nil else { return false }
+        return !store.guide.isKnown(language)
+    }
+
     var body: some View {
         if let language = store.guide.state?.head(for: path)?.language, let known = GuideLanguage.named(language),
            !store.guide.isKnown(language) {
@@ -328,6 +334,15 @@ struct GuideHeaderMenuItems: View {
     @Environment(AppState.self) private var store
     @AppStorage(AppSettings.Key.guideShowInDiff) private var showInDiff = true
     let file: ChangedFile
+
+    /// Whether the items draw anything for `file` (the header's "⋯" tooltip names "해설" only then): its guide's actions, a
+    /// "해설 쓰기" for a file the guide is missing, or "diff에 해설 보이기".
+    static func hasItems(_ store: AppState, file: ChangedFile, showInDiff: Bool) -> Bool {
+        guard store.guide.isAvailable else { return false }
+        return store.guide.head(for: file.path) != nil
+            || (store.guide.missing.contains(file.path) && store.guide.status(for: file.path) == .none)
+            || !showInDiff
+    }
 
     var body: some View {
         if store.guide.isAvailable {
@@ -396,7 +411,7 @@ struct GuideBlockRow: View {
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .help("More: Ask here, I know this language, Rewrite the guide, Hide the guide")
+                .help(moreHelp)
                 .accessibilityLabel("More guide actions")
                 .accessibilityIdentifier("Guide block more \(block.start)")
             }
@@ -420,6 +435,17 @@ struct GuideBlockRow: View {
 
     /// The row's menu ("⋯" and the context menu): "여기에 묻기", then the file's quick actions.
     @ViewBuilder
+    /// The "⋯" tooltip: what its menu holds now ("여기에 묻기" only where side questions run, "이 언어는 잘 알아요" only for a
+    /// language not known yet; "해설 숨기기" always — a block row shows only while the guide shows in the diff).
+    private var moreHelp: LocalizedStringKey {
+        switch (store.side.isSupported, GuideFileMenuItems.offersKnow(store, path: file.path)) {
+        case (true, true): "More: Ask here, I know this language, Rewrite the guide, Hide the guide"
+        case (true, false): "More: Ask here, Rewrite the guide, Hide the guide"
+        case (false, true): "More: I know this language, Rewrite the guide, Hide the guide"
+        case (false, false): "More: Rewrite the guide, Hide the guide"
+        }
+    }
+
     private var menuItems: some View {
         if store.side.isSupported {
             Button("Ask here", systemImage: "bubble.left.and.text.bubble.right") {
