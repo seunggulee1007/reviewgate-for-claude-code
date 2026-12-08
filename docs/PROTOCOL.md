@@ -13259,7 +13259,8 @@ The heads ride in the state; the blocks do not (a round of 100 files would put a
 ### 79.1 Which files, when
 
 - **Eligible**: a review file (`changedFiles`) whose state is `pending` or `changesRequested`, not binary, not deleted, not
-  `generated`, not `whitespaceOnly`, not `mechanical` (§81.2), not a rename without a content change (`similarity` 100), not
+  `generated`, not `mechanical` (§81.2 — `whitespaceOnly` alone does not count: `git -w` also hides a Python dedent and a
+  space inside a string), not a rename without a content change (`similarity` 100), not
   a stub (`uncaptured`, §32 / §39.1: no content to explain), with a `blob` to be fresh against, and not in a known language
   while `guideKnownDetail` is `"off"`.
 - **Fresh**: a guide describes the file's B content (`blob`) on the round's A. Whenever a file's blob changes (a later turn,
@@ -13709,10 +13710,12 @@ the one changed. The engine now names the declaration a hunk changes.
 | `.css .scss .sass .less` | `@import …;`, `@use …;`, `@forward …;` (`.sass`: the `;` optional) |
 
 - **File** (`changedFiles[].mechanical`, engine `review/mechanical.ts`; set at every rebuild of the list as `whitespaceOnly`,
-  §34.7, and again with it after `reject_hunks`, §37.5): `generated` when the file is `generated`; else `whitespace` when it
-  is `whitespaceOnly` or every hunk of its A → B diff is `whitespace`; else `import` when every hunk is `import` or
-  `whitespace`; else absent. From one `git diff-tree -p` of the list's text files (deleted and binary files have none);
-  over 300 files or 20 000 patch lines: none (`generated` and `whitespaceOnly` still count).
+  §34.7, and again with it after `reject_hunks`, §37.5): `generated` when the file is `generated`; else `whitespace` when
+  every hunk of its A → B diff is `whitespace`; else `import` when every hunk is `import` or `whitespace`; else absent. From
+  one `git diff-tree -p` of the list's text files (deleted and binary files have none), a `whitespaceOnly` one too: `git -w`
+  also ignores a dedent and a space inside a string, so a whitespace-only Python file or a re-spaced SQL string is no
+  mechanical change. Over 300 files or 20 000 patch lines no hunk is read: `generated` still counts, and `whitespaceOnly`
+  gives `whitespace` except where whitespace is syntax.
 - **Clients.** Mechanical-only files sort last in every order (stable, after §76 / §79.7, inside each group). A mechanical
   hunk is folded by default into one row under its header — "import만 바뀜 · 펼치기" / "공백만 바뀜 · 펼치기" (en "Imports
   only · Expand", "Whitespace only · Expand"); a click unfolds it for the file's view. The list row of a mechanical-only file

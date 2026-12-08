@@ -101,12 +101,13 @@ export function guideSettings(s: { guideAuto?: unknown; guideKnownLanguages?: un
 
 /**
  * §79.1: a review file the guide is written for — pending or changes requested, a text file with content on both sides
- * as captured (not binary, deleted, generated, whitespace only, mechanical, a rename without a content change, a stub),
- * a B blob to be fresh against, and not in a known language while `detail` is `off`.
+ * as captured (not binary, deleted, generated, mechanical, a rename without a content change, a stub), a B blob to be
+ * fresh against, and not in a known language while `detail` is `off`. `whitespaceOnly` alone does not keep a file out
+ * (`git -w` also ignores a Python dedent and a space inside a string): §81.2's `mechanical` says when it is whitespace.
  */
 export function guideEligible(f: ChangedFile, s: Pick<GuideSettings, "known" | "detail">): boolean {
   if (f.state !== "pending" && f.state !== "changesRequested") return false;
-  if (f.isBinary || f.status === "D" || f.generated !== undefined || f.whitespaceOnly === true || f.mechanical !== undefined || f.uncaptured === true) return false;
+  if (f.isBinary || f.status === "D" || f.generated !== undefined || f.mechanical !== undefined || f.uncaptured === true) return false;
   if (f.status === "R" && f.similarity === 100) return false;
   if (typeof f.blob !== "string" || f.blob === "") return false;
   const lang = guideLanguageOf(f.path);
@@ -221,7 +222,6 @@ function fileFacts(f: ChangedFile, opts: { review: boolean }): string {
   if (badges.length > 0) facts.push(`badges: ${badges.join(", ")}`);
   if (opts.review) {
     if (f.generated) facts.push("generated");
-    else if (f.whitespaceOnly) facts.push("whitespace only");
     else if (f.mechanical === "import") facts.push("imports only");
     else if (f.mechanical === "whitespace") facts.push("whitespace only");
     if (f.state === "accepted") facts.push("accepted");

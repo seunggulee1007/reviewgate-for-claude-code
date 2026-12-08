@@ -106,18 +106,20 @@ describe("§79.6 languages and settings", () => {
 });
 
 describe("§79.1 which files", () => {
-  it("eligible: a pending / changes-requested text file with a B blob — not binary, deleted, generated, whitespace only, mechanical, a pure rename, a stub, nor a known language with detail off", () => {
+  it("eligible: a pending / changes-requested text file with a B blob — not binary, deleted, generated, mechanical, a pure rename, a stub, nor a known language with detail off", () => {
     const s = { known: ["java" as const], detail: "risks" as const };
     expect(guideEligible(cf("a.ts"), s)).toBe(true);
     expect(guideEligible(cf("a.ts", { state: "changesRequested" }), s)).toBe(true);
     expect(guideEligible(cf("a.ts", { status: "R", oldPath: "b.ts", similarity: 90 }), s)).toBe(true);
+    // `git -w` sees nothing in a Python dedent: whitespaceOnly without §81.2's mechanical is a change to explain.
+    expect(guideEligible(cf("app.py", { whitespaceOnly: true }), s)).toBe(true);
     const out: Partial<ChangedFile>[] = [
       { state: "accepted" },
       { state: "rejected" },
       { isBinary: true },
       { status: "D", blob: undefined },
       { generated: "lockfile" },
-      { whitespaceOnly: true },
+      { whitespaceOnly: true, mechanical: "whitespace" },
       { mechanical: "import" },
       { status: "R", oldPath: "b.ts", similarity: 100 },
       { uncaptured: true },

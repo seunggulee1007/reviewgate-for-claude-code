@@ -155,10 +155,11 @@ describe("§81.2 the file flag", () => {
     expect(by.get("한.ts")!.map((h) => hunkMechanical(h, "한.ts"))).toEqual(["whitespace"]);
   });
 
-  it("more than 300 candidate files: no file is diffed", async () => {
+  it("more than 300 candidate files: no file is diffed (null: the hunks were not read)", async () => {
     const many = Array.from({ length: MECHANICAL_MAX_FILES + 1 }, (_, i) => ({ path: `f${i}.ts`, oldPath: null, status: "M" as const, added: 1, deleted: 1, isBinary: false }));
     const cp = { git: () => Promise.reject(new Error("not called")) } as unknown as GitCheckpoint;
-    expect((await mechanicalPaths(cp, "a", "b", many)).size).toBe(0);
+    expect(await mechanicalPaths(cp, "a", "b", many)).toBeNull();
+    expect(await mechanicalPaths(cp, "a", "b", [])).toEqual(new Map()); // nothing to read: none mechanical
   });
 });
 
@@ -190,6 +191,8 @@ describe("§81.2 annotateDetail: changedFiles[].mechanical", () => {
     write(dir, "src/Mixed.java", JAVA);
     write(dir, "src/Gone.java", JAVA);
     write(dir, "package-lock.json", "{}\n");
+    write(dir, "src/dedent.py", "def f(x):\n    if x:\n        a()\n        b()\n");
+    write(dir, "src/Sql.ts", 'export const q = "SELECT * FROM t";\n');
     sh(dir, "add", "-A");
     sh(dir, "commit", "-qm", "init");
     const cp = new GitCheckpoint(dir);
@@ -201,6 +204,9 @@ describe("§81.2 annotateDetail: changedFiles[].mechanical", () => {
     removeDir(join(dir, "src/Gone.java"));
     write(dir, "package-lock.json", '{ "lockfileVersion": 3 }\n');
     write(dir, "src/New.py", "import os\nfrom acme import orders\n");
+    // `git -w` sees no change in either — yet `b()` now runs whatever x is, and the query reads table "t" no more.
+    write(dir, "src/dedent.py", "def f(x):\n    if x:\n        a()\n    b()\n");
+    write(dir, "src/Sql.ts", 'export const q = "SELECT * FROMt";\n');
     const b = await cp.snapshot();
     const files: DetailedFile[] = await cp.changes(a, b);
     await annotateDetail(cp, files, a, b);
@@ -212,10 +218,12 @@ describe("§81.2 annotateDetail: changedFiles[].mechanical", () => {
       "src/Indent.java": "whitespace",
       "src/Mixed.java": null,
       "src/New.py": "import",
+      "src/Sql.ts": null,
       "src/Wrap.ts": null, // a line split can end a statement: no whitespace change
+      "src/dedent.py": null,
     });
-    expect(files.find((f) => f.path === "src/Indent.java")!.whitespaceOnly).toBe(true);
-    expect(files.find((f) => f.path === "src/Wrap.ts")!.whitespaceOnly).toBeUndefined();
+    const ws = Object.fromEntries(files.map((f) => [f.path, f.whitespaceOnly ?? false]));
+    expect(ws).toMatchObject({ "src/Indent.java": true, "src/Wrap.ts": false, "src/dedent.py": true, "src/Sql.ts": true });
     // A rebuilt list drops what no longer holds.
     files.find((f) => f.path === "src/Mixed.java")!.mechanical = "import";
     await annotateDetail(cp, files, a, b);

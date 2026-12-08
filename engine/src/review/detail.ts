@@ -1,4 +1,5 @@
 import { lstat, open } from "node:fs/promises";
+import { whitespaceIsSyntax } from "../diff/hunkClass.js";
 import type { ChangedFile, GitCheckpoint } from "../git/checkpoint.js";
 import { nulSplit } from "../git/exec.js";
 import type { FileMechanical, FileUse, GeneratedKind } from "../protocol.js";
@@ -203,9 +204,16 @@ export const WS_SPEC_CHARS_MAX = 16_000;
 /** A changed file with the §34.7 detail fields (they ride on the review list's objects into the state and the review file). */
 export type DetailedFile = ChangedFile & { generated?: GeneratedKind; whitespaceOnly?: true; uses?: FileUse[]; mechanical?: FileMechanical };
 
-/** §81.2: `mechanical` from the file's own flags — generated, whitespace only — else what its hunks say (`fromHunks`). */
-function setMechanical(f: DetailedFile, fromHunks: FileMechanical | undefined): void {
-  const m: FileMechanical | undefined = f.generated ? "generated" : f.whitespaceOnly ? "whitespace" : fromHunks;
+/**
+ * §81.2: `mechanical` — `generated` for a generated file, else what its hunks say (`fromHunks`). When they were not read
+ * (null: over the limits, a failed git call) a `whitespaceOnly` file is `whitespace` unless whitespace is syntax in it:
+ * `git -w` also ignores a dedent and a space inside a string, which the hunk rule never takes for whitespace.
+ */
+function setMechanical(f: DetailedFile, fromHunks: FileMechanical | undefined | null): void {
+  const m: FileMechanical | undefined = f.generated ? "generated"
+    : fromHunks !== null ? fromHunks
+    : f.whitespaceOnly && !whitespaceIsSyntax(f.path) ? "whitespace"
+    : undefined;
   if (m) f.mechanical = m;
   else delete f.mechanical;
 }
@@ -221,7 +229,8 @@ export async function recheckWhitespaceOnly(cp: GitCheckpoint, file: DetailedFil
   try {
     if ((await whitespaceOnlyPaths(cp, a, b, [file])).has(file.path)) file.whitespaceOnly = true;
     else delete file.whitespaceOnly;
-    setMechanical(file, file.whitespaceOnly ? undefined : (await mechanicalPaths(cp, a, b, [file])).get(file.path));
+    const mech = await mechanicalPaths(cp, a, b, [file]);
+    setMechanical(file, mech === null ? null : mech.get(file.path));
   } catch {
     // best effort (§34.7)
   }
@@ -230,16 +239,16 @@ export async function recheckWhitespaceOnly(cp: GitCheckpoint, file: DetailedFil
 /**
  * Sets (or clears) `generated` / `whitespaceOnly` / §81.2 `mechanical` on `files` for the A → B change. Never throws. A
  * generated file is not diffed again for `whitespaceOnly` (a regenerated lockfile is folded anyway, and its `-w` diff is
- * the costly one), nor for `mechanical` (it is `generated`); a whitespace-only one is `whitespace` without its hunks.
+ * the costly one), nor for `mechanical` (it is `generated`); a whitespace-only one is `mechanical` by its hunks too.
  */
 export async function annotateDetail(cp: GitCheckpoint, files: DetailedFile[], a: string, b: string): Promise<void> {
   let kinds = new Map<string, GeneratedKind>();
   let ws = new Set<string>();
-  let mech = new Map<string, FileMechanical>();
+  let mech: Map<string, FileMechanical> | null = null;
   try {
     kinds = await classifyGenerated(cp, files);
     ws = await whitespaceOnlyPaths(cp, a, b, files.filter((f) => !kinds.has(f.path)));
-    mech = await mechanicalPaths(cp, a, b, files.filter((f) => !kinds.has(f.path) && !ws.has(f.path))); // §81.2
+    mech = await mechanicalPaths(cp, a, b, files.filter((f) => !kinds.has(f.path))); // §81.2
   } catch {
     // best effort (§34.7): an unreadable list stays unannotated
   }
@@ -249,7 +258,7 @@ export async function annotateDetail(cp: GitCheckpoint, files: DetailedFile[], a
     else delete f.generated;
     if (ws.has(f.path)) f.whitespaceOnly = true;
     else delete f.whitespaceOnly;
-    setMechanical(f, mech.get(f.path));
+    setMechanical(f, mech === null ? null : mech.get(f.path));
   }
   await annotateUses(cp, files, a, b); // §76
 }
