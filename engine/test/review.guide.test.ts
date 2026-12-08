@@ -17,6 +17,7 @@ import {
   guideHunkTitle,
   guideImportance,
   guideLanguageOf,
+  guideLatestHunks,
   guideNumberedLines,
   guidePath,
   guidePlan,
@@ -213,7 +214,8 @@ describe("§79.3 the numbered patch and the prompt", () => {
     const plan = await guidePlan([java], async () => ({ lines: guideNumberedLines(diff), spans: guideHunkSpans(diff) }));
     const ko = guidePrompt({ settings: { known: ["java", "kotlin"], ui: "ko" }, files: [java, py, cf("db/schema.sql", { state: "accepted" })], guides: new Map([["tools/sync.py", { summary: "캐시를 더했어요." }]]), run: plan.take });
     expect(ko).toContain("[ReviewGate reading guide — read-only]");
-    expect(ko).toContain("this turn's reasons only");
+    expect(ko).toContain("the request and the reasons of the turn that made that change, never another turn's: this round has one turn.");
+    expect(ko).not.toContain("changed in the latest turn");
     expect(ko).toContain('("add tests" is not a risk)');
     // §79.7 puts a block's row above its first line, over the removed lines right before it: a deletion anchors below.
     expect(ko).toContain("a block that only deletes anchors to the new-side line just below the deletion, or the line just above it when the deletion ends the file");
@@ -230,6 +232,28 @@ describe("§79.3 the numbered patch and the prompt", () => {
     expect(en).toContain("in plain English");
     expect(en).toContain("the user has not named languages");
     expect(en).toContain("(no line changed)\n(cut here: the rest of this file's patch is not shown)");
+    // A round of two turns: the reasons go by the turn that made each change; the files and hunks say which.
+    const latest = { ...java, changedThisTurn: true as const };
+    const two = guidePrompt({ settings: { known: [], ui: "en" }, files: [latest, py], guides: new Map(), run: [{ file: latest, lines: guideNumberedLines(diff, [false, true, true]), spans: guideHunkSpans(diff), truncated: false }], turns: true });
+    expect(two).toContain("this round has more than one turn, so the file list and each hunk line say which turn changed it ([latest turn] / [earlier turn]). When you cannot tell which turn made a change, say what it does without a reason.");
+    expect(two).toContain("- api/OrderService.java (modified, Java, +2 −1, changed in the latest turn)\n- tools/sync.py (added, Python, +9 −0, changed in an earlier turn only)");
+    expect(two).toContain("### api/OrderService.java (modified, Java, +2 −1, changed in the latest turn)\n@@ -38,4 +38,5 @@ public class OrderService { [earlier turn]\n");
+  });
+
+  it("a round of more than one turn: a hunk is the latest turn's when that turn's own diff changes one of its places", () => {
+    const patch = (...hunks: string[]) => parseUnifiedDiff(["diff --git a/api/OrderService.java b/api/OrderService.java", "--- a/api/OrderService.java", "+++ b/api/OrderService.java", ...hunks, ""].join("\n"));
+    // The latest turn removed a b c (after new line 61) and added y (81): the first hunk is an earlier turn's.
+    const turn = patch("@@ -58,3 +61,0 @@", "-a", "-b", "-c", "@@ -77,2 +80,3 @@", " x", "+y", " z");
+    expect(guideLatestHunks(diff, turn)).toEqual([false, true, true]);
+    expect(guideNumberedLines(diff, [false, true, true]).filter((l) => l.startsWith("@@"))).toEqual([
+      "@@ -38,4 +38,5 @@ public class OrderService { [earlier turn]",
+      "@@ -60,3 +61,0 @@ class Old [latest turn]",
+      "@@ -80,2 +80,3 @@ [latest turn]",
+    ]);
+    // It rewrote line 40 only (an earlier turn's `o.close()`): the first hunk.
+    expect(guideLatestHunks(diff, patch("@@ -40,1 +40,1 @@", "-    o.close();", "+    o.cancel();"))).toEqual([true, false, false]);
+    // It changed a line the round shows as context only (put back as it was): no hunk.
+    expect(guideLatestHunks(diff, patch("@@ -42,1 +42,1 @@", "-//", "+"))).toEqual([false, false, false]);
   });
 });
 
@@ -520,6 +544,12 @@ describe("§79 the guide through the engine", () => {
     await laterTurn(h, dir, "README.md", "line1\nline2 changed again\nline3\n", "uuid-2");
     const next = await waitForEvent(h, "guide", (e) => e.run.guideId !== id && e.run.status === "running" && !e.file);
     expect(next.run.paths).toEqual(["README.md"]);
+    // A round of two turns now: the prompt says which turn changed each file and hunk (§79.3).
+    expect(o.prompt).toContain("this round has one turn.");
+    const p2 = sides.filter((s) => isGuide(s.opts)).at(-1)!.opts.prompt;
+    expect(p2).toContain("this round has more than one turn");
+    expect(p2).toMatch(/- util\.js \([^)]*changed in an earlier turn only\)/);
+    expect(p2).toMatch(/### README\.md \([^)]*changed in the latest turn\)\n@@ -1,3 \+1,3 @@ \[latest turn\]\n 1\| line1\n-2\| line2\n\+2\| line2 changed again\n/);
     await h.settle();
     expect(h.engine.state.gate.guide!.files.map((f) => f.path)).toEqual(["util.js"]);
     expect(h.engine.state.gate.guide!.missing).toEqual(["README.md"]);

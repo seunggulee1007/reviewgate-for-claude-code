@@ -13314,8 +13314,10 @@ The heads ride in the state; the blocks do not (a round of 100 files would put a
 The engine's text (English; its exact words are the engine's, tests pin its parts) has five parts:
 
 1. **Who and why.** A fork of this conversation writing a reading guide for the user, who reviews Claude's change file by
-   file: explain each change in terms of what the user asked and why Claude made it when the conversation says so (this
-   turn's reasons only — an earlier turn's explanation is the reason for a different change, §34.8); risks concrete and
+   file: explain each change in terms of what the user asked and why Claude made it when the conversation says so — the
+   request and reasons of the turn that made that change, never another turn's (§34.8). The patch is the round's (A → B),
+   so in a round of more than one turn (`turnBaseTree` ≠ A) the files and hunks say which turn changed them (part 4), and
+   a change whose turn the fork cannot tell gets no reason; risks concrete and
    tied to a line — a likely bug, data loss, a security hole, a breaking change — never generic advice ("add tests" is not a
    risk); `syntax` explains an idiom and never gives review advice ("이렇게 써라" belongs nowhere; a concern goes in
    `risks`); answer from the patch and the conversation, reading a file only when a block cannot be understood otherwise.
@@ -13338,7 +13340,11 @@ The engine's text (English; its exact words are the engine's, tests pin its part
 
    A context (` `) or added (`+`) line carries its new-side (B) number, a deleted (`-`) line its old-side (A) number; the
    text keeps its indentation after `| `. The hunk line is the A → B diff's (3 lines of context, the hunks `select_file`
-   shows), followed by the §81.1 label and the §81.2 class when the diff has them. Anchors are new-side numbers only: a
+   shows), followed by the §81.1 label and the §81.2 class when the diff has them. In a round of more than one turn, a
+   file's facts (in the list and its section) end "changed in the latest turn" (`changedThisTurn`) or "changed in an
+   earlier turn only", and each hunk line ends `[latest turn]` when the latest turn's own diff (its start → B, `since:
+   "turn"`) changes one of the hunk's places — an added line's number, or a deletion's at the line after it — else
+   `[earlier turn]` (none when that diff cannot be read whole). Anchors are new-side numbers only: a
    block that only deletes anchors to the new-side line just below the deletion — the client puts a block's row above the
    removed lines right before its first line (79.7) — or the line just above it when the deletion ends the file.
 5. **The output format** (79.4).

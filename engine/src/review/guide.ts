@@ -146,15 +146,19 @@ export function guideHunkTitle(h: DiffHunk): string {
   return [range, label, mechanical].filter((s) => s !== "").join(" ");
 }
 
-/** §79.3: the hunks as numbered lines — a context (` `) or added (`+`) line with its new-side number, a deleted (`-`) one with its old-side number. */
-export function guideNumberedLines(diff: FileDiff): string[] {
+/**
+ * §79.3: the hunks as numbered lines — a context (` `) or added (`+`) line with its new-side number, a deleted (`-`) one
+ * with its old-side number. `latest` (a round of more than one turn): per hunk, whether the latest turn changed it — its
+ * line says `[latest turn]` or `[earlier turn]`.
+ */
+export function guideNumberedLines(diff: FileDiff, latest?: readonly boolean[]): string[] {
   const out: string[] = [];
   const text = (t: string) => {
     const s = t.replace(/\r$/, "");
     return s.length > GUIDE_PROMPT_LINE_CHARS ? `${s.slice(0, GUIDE_PROMPT_LINE_CHARS)} …` : s;
   };
-  for (const h of diff.hunks) {
-    out.push(guideHunkTitle(h));
+  for (const [i, h] of diff.hunks.entries()) {
+    out.push(latest ? `${guideHunkTitle(h)} ${latest[i] ? "[latest turn]" : "[earlier turn]"}` : guideHunkTitle(h));
     for (const l of h.lines) {
       if (l.kind === "context") out.push(` ${l.newNo}| ${text(l.text)}`);
       else if (l.kind === "add") out.push(`+${l.newNo}| ${text(l.text)}`);
@@ -162,6 +166,33 @@ export function guideNumberedLines(diff: FileDiff): string[] {
     }
   }
   return out;
+}
+
+/**
+ * The new-side places a hunk changes: each added line's number, and each run of deleted lines at the number of the line
+ * after it (one past the last new-side line when none follows) — the same place in any diff whose new side is the same B.
+ */
+function hunkPlaces(h: DiffHunk): number[] {
+  const out: number[] = [];
+  const m = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(h.header);
+  let next = m ? Number(m[1]) + (m[2] === "0" ? 1 : 0) : 0;
+  let deleting = false;
+  for (const l of h.lines) {
+    if (l.kind === "del") deleting = true;
+    if (l.newNo === null || (l.kind !== "context" && l.kind !== "add")) continue;
+    if (deleting) out.push(l.newNo);
+    deleting = false;
+    if (l.kind === "add") out.push(l.newNo);
+    next = l.newNo + 1;
+  }
+  if (deleting) out.push(next);
+  return out;
+}
+
+/** §79.3: which hunks of the round's diff (A → B) hold a change of the latest turn — a place its own diff (its start → B) changes too. */
+export function guideLatestHunks(round: FileDiff, turn: FileDiff): boolean[] {
+  const latest = new Set(turn.hunks.flatMap(hunkPlaces));
+  return round.hunks.map((h) => hunkPlaces(h).some((p) => latest.has(p)));
 }
 
 /** §79.5: each hunk's new-side span (`@@ -a,b +c,d @@` → `c … c+d−1`; none for `+c,0`), in order. */
@@ -213,13 +244,17 @@ export async function guidePlan<T>(
 
 const STATUS_WORD: Record<string, string> = { A: "added", M: "modified", D: "deleted", R: "renamed", X: "changed" };
 
-/** `modified, Java, +12 −3, badges: sql` — what the file list and a patch section say of a file. */
-function fileFacts(f: ChangedFile, opts: { review: boolean }): string {
+/**
+ * `modified, Java, +12 −3, badges: sql` — what the file list and a patch section say of a file; `turns` (a round of more
+ * than one turn): which turn changed it.
+ */
+function fileFacts(f: ChangedFile, opts: { review: boolean; turns: boolean }): string {
   const lang = guideLanguageOf(f.path);
   const status = f.status === "R" && f.oldPath && f.oldPath !== f.path ? `renamed from ${f.oldPath}` : STATUS_WORD[f.status] ?? f.status;
   const badges = fileRiskFields(f).risks;
   const facts = [status, ...(lang ? [guideLanguageName(lang)] : []), f.isBinary ? "binary" : `+${f.added} −${f.deleted}`];
   if (badges.length > 0) facts.push(`badges: ${badges.join(", ")}`);
+  if (opts.turns) facts.push(f.changedThisTurn ? "changed in the latest turn" : "changed in an earlier turn only");
   if (opts.review) {
     if (f.generated) facts.push("generated");
     else if (f.mechanical === "import") facts.push("imports only");
@@ -243,8 +278,11 @@ export function guidePrompt(input: {
   guides: ReadonlyMap<string, Pick<GuideFileHead, "summary">>;
   /** The run's files in prompt order, each with its numbered lines. */
   run: readonly GuidePlanned<ChangedFile>[];
+  /** The round has more than one turn: the files and hunks say which turn changed them. */
+  turns?: boolean;
 }): string {
   const { settings, files, guides, run } = input;
+  const turns = input.turns === true;
   const parts: string[] = [];
   parts.push(
     [
@@ -254,8 +292,12 @@ export function guidePrompt(input: {
         "what its change does and how carefully to read it; for each hunk (or logical group of hunks), one line on what it " +
         "does, its concrete risks and — in a language the user does not know well — the idioms a reader of their languages " +
         "would trip on.",
-      "- Explain each change in terms of what the user asked and why Claude made it, when this conversation says so. Use this " +
-        "turn's reasons only: an explanation from an earlier turn is the reason for a different change.",
+      "- Explain each change in terms of what the user asked and why Claude made it, when this conversation says so — the " +
+        "request and the reasons of the turn that made that change, never another turn's: " +
+        (turns
+          ? "this round has more than one turn, so the file list and each hunk line say which turn changed it ([latest turn] / " +
+            "[earlier turn]). When you cannot tell which turn made a change, say what it does without a reason."
+          : "this round has one turn."),
       "- risks: concrete and tied to a line — a likely bug, data loss, a security hole, a breaking change. Never generic advice " +
         '("add tests" is not a risk). Write none when there is none.',
       '- syntax: explains an idiom — what it does and how it works. Never review advice ("write it this way" belongs nowhere); ' +
@@ -283,7 +325,7 @@ export function guidePrompt(input: {
       "Files in this review round (every one, for the order):",
       ...files.map((f) => {
         const g = guides.get(f.path);
-        return `- ${f.path} (${fileFacts(f, { review: true })})${g ? ` — guide: ${g.summary}` : ""}`;
+        return `- ${f.path} (${fileFacts(f, { review: true, turns })})${g ? ` — guide: ${g.summary}` : ""}`;
       }),
     ].join("\n"),
   );
@@ -293,7 +335,7 @@ export function guidePrompt(input: {
       "the deletion, or the line just above it when the deletion ends the file):\n\n" +
       run
         .map((p) =>
-          [`### ${p.file.path} (${fileFacts(p.file, { review: false })})`, ...(p.lines.length > 0 ? p.lines : ["(no line changed)"]), ...(p.truncated ? ["(cut here: the rest of this file's patch is not shown)"] : [])].join("\n"),
+          [`### ${p.file.path} (${fileFacts(p.file, { review: false, turns })})`,...(p.lines.length > 0 ? p.lines : ["(no line changed)"]), ...(p.truncated ? ["(cut here: the rest of this file's patch is not shown)"] : [])].join("\n"),
         )
         .join("\n\n"),
   );
@@ -1017,11 +1059,23 @@ export class GuideRunner {
     const live: Live = { guideId, endTree: end, handle: null, stop: null, reader: new GuideReader(() => false), early: [], ended, end: () => markEnded() };
     this.live = live; // one at a time, from here
     try {
+      // §79.3: a round of more than one turn says which turn changed each file and hunk.
+      const turns = g.turnBaseTree !== null && g.turnBaseTree !== g.turnStartTree;
+      const latestOf = async (f: ChangedFile, diff: FileDiff): Promise<boolean[] | undefined> => {
+        if (!turns) return undefined;
+        if (!f.changedThisTurn) return diff.hunks.map(() => false);
+        try {
+          const own = await g.diffRange(f.path, "turn");
+          return own.truncated ? undefined : guideLatestHunks(diff, own.diff); // part of it unseen: no marks
+        } catch {
+          return undefined;
+        }
+      };
       const plan = await guidePlan(files, async (f) => {
         if (typeof f.blob !== "string") return null;
         try {
           const { diff } = await g.diffFor(f.path);
-          return { lines: guideNumberedLines(diff), spans: guideHunkSpans(diff) };
+          return { lines: guideNumberedLines(diff, await latestOf(f, diff)), spans: guideHunkSpans(diff) };
         } catch {
           return null; // it left the list meanwhile
         }
@@ -1055,7 +1109,7 @@ export class GuideRunner {
       const model = this.host.model();
       live.handle = await this.host.startFork({
         key: `guide:${guideId}`,
-        prompt: guidePrompt({ settings: s, files: g.changedFiles, guides, run: plan.take }),
+        prompt: guidePrompt({ settings: s, files: g.changedFiles, guides, run: plan.take, turns }),
         // No web and no MCP server (startDetached's default), no session file: the patch is untrusted text; nothing changes.
         options: { persistSession: false, allowWeb: false, maxTurns: GUIDE_MAX_TURNS, system: GUIDE_SYSTEM, effort: GUIDE_EFFORT, ...(model ? { model } : {}) },
         onEvent: (ev) => {
