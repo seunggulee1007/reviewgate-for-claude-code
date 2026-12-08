@@ -1,8 +1,8 @@
 import Foundation
 
 // MARK: guide — docs/PROTOCOL.md §81.3 "Links keep your place" on the Mac: a link to another review file — a "↳ 쓰는 코드" /
-// "↰ 쓰는 곳" chip, a turn-summary row, a guide risk — opens it at the right line and records Back history (⌃-), as Go to
-// Definition does; a line the diff does not show lands on the first shown row after it.
+// "↰ 쓰는 곳" chip, a turn-summary row, a guide risk, a file name in the guide's overview — opens it at the right line and
+// records Back history (⌃-), as Go to Definition does; a line the diff does not show lands on the first shown row after it.
 
 public extension FileUse {
     /// "↳ 쓰는 코드": the B line of `names[i]`'s declaration in `path` (nil: not sent, or no such name).
@@ -15,6 +15,55 @@ public extension FileUse {
     func usedAtLine(_ i: Int = 0) -> Int? {
         guard let usedAt, usedAt.indices.contains(i) else { return nil }
         return usedAt[i]
+    }
+}
+
+/// §81.3: the file names in a line of the guide's overview that are links — one names exactly one review file, by its path or
+/// by a file name only one review file has (`./` and `..` resolved); a click opens that file at its first change. A name is
+/// found as the chat finds one (`ChatLinks.scan`: an ASCII path with an extension, so the Korean right after it in
+/// "OrderService.java의" ends it; a web address is no name); anything else stays text. Tested in `ReviewLinksTests`.
+public enum GuideOverviewLinks {
+    /// A piece of an overview line: text, or a name and the review file it opens.
+    public struct Piece: Equatable, Sendable {
+        public var text: String
+        /// The review file the name opens (nil: plain text).
+        public var path: String?
+
+        public init(_ text: String, path: String? = nil) {
+            self.text = text
+            self.path = path
+        }
+    }
+
+    /// `line` cut into text and names of `paths` (the review's files), in order; one piece of text when it names none.
+    public static func pieces(_ line: String, paths: [String]) -> [Piece] {
+        var out: [Piece] = []
+        var cursor = line.startIndex
+        for match in ChatLinks.scan(line) {
+            guard case let .file(ref) = match.target, let range = Range(match.range, in: line), range.lowerBound >= cursor,
+                  let path = file(named: ref.path, among: paths) else { continue }
+            if cursor < range.lowerBound { out.append(Piece(String(line[cursor..<range.lowerBound]))) }
+            out.append(Piece(String(line[range]), path: path))
+            cursor = range.upperBound
+        }
+        if cursor < line.endIndex { out.append(Piece(String(line[cursor...]))) }
+        return out
+    }
+
+    /// The review files the lines name, each once, in the order they are first named.
+    public static func files(_ lines: [[Piece]]) -> [String] {
+        var seen: Set<String> = []
+        return lines.flatMap { $0.compactMap(\.path) }.filter { seen.insert($0).inserted }
+    }
+
+    /// The review file `name` names: the one whose path it is, else — a name without a folder — the only one with that file
+    /// name; nil when none or several do.
+    public static func file(named name: String, among paths: [String]) -> String? {
+        guard let name = ChatLinks.normalized(name) else { return nil }
+        if paths.contains(name) { return name }
+        guard !name.contains("/") else { return nil }
+        let found = paths.filter { ($0.split(separator: "/").last.map(String.init) ?? $0) == name }
+        return found.count == 1 ? found[0] : nil
     }
 }
 
