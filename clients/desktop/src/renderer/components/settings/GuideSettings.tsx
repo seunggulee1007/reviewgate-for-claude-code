@@ -3,9 +3,8 @@
  * languages the user reads fluently (`guideKnownLanguages`, §79.6: chips, and a list to add one) and what a file in one of
  * them gets (`guideKnownDetail`), and "diff에 해설 보이기" (this app's `rg.guide.showInDiff`, not the engine's).
  */
-import { GUIDE_LANGUAGES } from "@reviewgate/engine";
 import type { AppSettings } from "../../../shared/ipc";
-import { guideKnownDetailOf, guideKnownLanguagesOf } from "../../../shared/guideSettings";
+import { GUIDE_LANGUAGES, guideKnownDetailOf, guideKnownLanguagesOf } from "../../../shared/guideSettings";
 import { useGuide } from "../../guideStore";
 import { t } from "../../i18n";
 import { useStore } from "../../store";
