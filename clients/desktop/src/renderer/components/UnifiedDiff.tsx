@@ -34,7 +34,7 @@ import { navLineMenuItems } from "../nav/navMenu";
 import { searchedWord } from "../nav/navModel";
 import { newLineNear } from "../diffTools";
 import { setBandSlot, useDomBandRow } from "../nav/bandSlot"; // §65.8
-import { hunkHeaderParts, hunkLabelText, readHunkLabel } from "../hunkLabel"; // §81.1
+import { hunkHeaderParts, hunkLabelParts, readHunkLabel } from "../hunkLabel"; // §81.1
 import { revealRow } from "../fileLinks"; // §81.3
 import type { RevealMode } from "../nav/navStore";
 import { changeRowsShown, domChangeNavigator, registerChangeNavigator } from "../changeNav"; // §81.4
@@ -648,17 +648,24 @@ const Row = memo(function Row(p: RowProps) {
 
 /**
  * §81.1: a hunk header — git's line as before, or with a label its range ("@@ -38,7 +38,9 @@", "+38" where the row is narrow —
- * diffLines.css) and the declaration's name instead of git's context; git's whole line is the tooltip.
+ * diffLines.css) and the declaration's name instead of git's context, in pieces that give way container first and the
+ * name last (`hunkLabelParts`); git's whole line is the tooltip.
  */
 function HunkHeaderText({ text, label: raw }: { text: string; label?: unknown }) {
   const label = readHunkLabel(raw);
   if (!label) return <span className="text">{text}</span>;
   const parts = hunkHeaderParts(text);
+  const name = hunkLabelParts(label);
   return (
     <span className="text hunk-head" title={text} data-testid="Hunk label">
       <span className="hunk-range full">{parts.range}</span>
       {parts.short && <span className="hunk-range short">{parts.short}</span>}
-      <span className="hunk-label">{hunkLabelText(label)}</span>
+      <span className="hunk-label">
+        {name.before && <span className="hunk-label-more">{name.before}</span>}
+        {name.container && <span className="hunk-label-in">{name.container}</span>}
+        <span className="hunk-label-name">{name.name}</span>
+        {name.after && <span className="hunk-label-more">{name.after}</span>}
+      </span>
     </span>
   );
 }

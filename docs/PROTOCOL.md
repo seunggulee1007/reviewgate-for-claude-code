@@ -13680,6 +13680,11 @@ the one changed. The engine now names the declaration a hunk changes.
     narrows, shrinks the range to "+18", then the label to its name, then to the name without its type (cut at its end).
     Under 560 pt of pane (`diffNarrow`, the drawer, a narrow window) the hunk's "Revert this part" is its icon (its title
     the tooltip and the VoiceOver label). VoiceOver reads "Changed part: <label>". Tests `HunkHeaderTextTests`.
+  - Windows: `UnifiedDiff.tsx` `HunkHeaderText` draws the range (both forms; under 560 px of diff the CSS shows "+18") and
+    the label in pieces (`hunkLabel.ts` `hunkLabelParts`): the container ("OrderService › ") gives way first, then the
+    words after the name (" · 새로 추가 외 N개"), the name last, cut at its end (`diffLines.css`). Under 560 px of diff the
+    hunk's buttons ("↳ 여기에 묻기", "이 부분 되돌리기", 문법) show their icons only — the words stay their tooltip and
+    accessible name — so the label keeps its room. Tests `hunkLabel.test.ts`.
 
 ### 81.2 Mechanical changes
 

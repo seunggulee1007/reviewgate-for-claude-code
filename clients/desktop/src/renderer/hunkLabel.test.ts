@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { DiffHunk, DiffLine, FileDiff, HunkLabel } from "@reviewgate/engine";
-import { hunkHeaderParts, hunkLabelText, readHunkLabel } from "./hunkLabel";
+import { hunkHeaderParts, hunkLabelParts, hunkLabelText, readHunkLabel } from "./hunkLabel";
 import { UnifiedDiff } from "./components/UnifiedDiff";
 
 describe("the label's words (§81.1)", () => {
@@ -35,6 +35,28 @@ describe("the label's words (§81.1)", () => {
     expect(readHunkLabel({ name: "a", kind: "method", line: 3, side: "old", change: "removed", more: 2, container: "C" })).toEqual({ name: "a", kind: "method", line: 3, side: "old", change: "removed", more: 2, container: "C" });
   });
 
+  it("comes in the pieces a narrow row gives way in — container, then the words after the name, the name last; joined, the words", async () => {
+    const labels: HunkLabel[] = [
+      { name: "cancelPending", kind: "method", container: "OrderService", line: 60, change: "added", more: 2 },
+      { name: "cancelOrder", kind: "method", container: "OrderService", line: 42 },
+      { name: "refund", kind: "function", line: 7, more: 1 },
+    ];
+    expect(hunkLabelParts(labels[0]!)).toEqual({ before: "", container: "OrderService › ", name: "cancelPending()", after: " · New +2 more" });
+    expect(hunkLabelParts(labels[1]!)).toEqual({ before: "", container: "OrderService › ", name: "cancelOrder()", after: "" });
+    expect(hunkLabelParts(labels[2]!)).toEqual({ before: "", container: "", name: "refund()", after: " +1 more" });
+    const joined = (l: HunkLabel) => Object.values(hunkLabelParts(l)).join("");
+    for (const l of labels) expect(joined(l)).toBe(hunkLabelText(l));
+    // the Korean words too ("{0} · 새로 추가", "{0} 외 {1}개")
+    const { initI18n } = await import("./i18n");
+    initI18n("ko", "win32");
+    try {
+      expect(hunkLabelParts(labels[0]!)).toEqual({ before: "", container: "OrderService › ", name: "cancelPending()", after: " · 새로 추가 외 2개" });
+      for (const l of labels) expect(joined(l)).toBe(hunkLabelText(l));
+    } finally {
+      initI18n("en", "win32");
+    }
+  });
+
   it("splits git's header into its range, the new start line and git's own context", () => {
     expect(hunkHeaderParts("@@ -38,7 +38,9 @@ public class OrderService {")).toEqual({ range: "@@ -38,7 +38,9 @@", short: "+38", context: "public class OrderService {" });
     expect(hunkHeaderParts("@@ -1 +1,2 @@")).toEqual({ range: "@@ -1 +1,2 @@", short: "+1", context: "" });
@@ -58,7 +80,11 @@ describe("the hunk header row (§81.1)", () => {
   it("shows the declaration in place of git's context, both ranges for the CSS to pick, git's line as the tooltip", () => {
     const html = render(diff({ name: "cancelOrder", kind: "method", container: "OrderService", line: 38 }));
     expect(html).toContain('title="@@ -38,3 +38,4 @@ public class OrderService {"');
-    expect(html).toContain('<span class="hunk-range full">@@ -38,3 +38,4 @@</span><span class="hunk-range short">+38</span><span class="hunk-label">OrderService › cancelOrder()</span>');
+    expect(html).toContain(
+      '<span class="hunk-range full">@@ -38,3 +38,4 @@</span><span class="hunk-range short">+38</span><span class="hunk-label"><span class="hunk-label-in">OrderService › </span><span class="hunk-label-name">cancelOrder()</span></span>',
+    );
+    // the words after the name are a piece of their own (they give way before the name)
+    expect(render(diff({ name: "cancelPending", kind: "method", container: "OrderService", line: 38, change: "added" }))).toContain('<span class="hunk-label-name">cancelPending()</span><span class="hunk-label-more"> · New</span></span>');
     // git's context is not on the row itself any more (only in the tooltip)
     expect(html.match(/public class OrderService \{/g)).toHaveLength(1);
   });

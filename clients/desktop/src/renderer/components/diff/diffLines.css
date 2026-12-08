@@ -29,11 +29,17 @@
 .unified .note-bubble, .unified .note-composer { font-family: var(--font); }
 
 /* §81.1: a hunk header with its declaration — git's range, then the name; where the code column is narrow the range shrinks
-   to the new start line ("+38") so the name stays in view (git's whole line is the tooltip). */
+   to the new start line ("+38") so the name stays in view (git's whole line is the tooltip). Then, as the Mac's row, the
+   label gives way in turn: its container ("OrderService › ") first, the words after the name (" · New +1 more") next, the
+   name ("cancelOrder()") last, cut at its end — a flex-shrink far larger for the pieces that go first. */
 .unified .line.hunk .text.hunk-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .unified .hunk-head .hunk-range { flex: none; }
 .unified .hunk-head .hunk-range.short { display: none; }
-.unified .hunk-head .hunk-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--fg); font-weight: 600; }
+.unified .hunk-head .hunk-label { flex: 0 1 auto; display: flex; min-width: 0; overflow: hidden; color: var(--fg); font-weight: 600; }
+.unified .hunk-head .hunk-label > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.unified .hunk-head .hunk-label-in { flex: 0 10000 auto; }
+.unified .hunk-head .hunk-label-more { flex: 0 100 auto; }
+.unified .hunk-head .hunk-label-name { flex: 0 1 auto; }
 @container (max-width: 560px) {
   .unified .hunk-head .hunk-range.full { display: none; }
   .unified .hunk-head .hunk-range.short { display: inline; }
