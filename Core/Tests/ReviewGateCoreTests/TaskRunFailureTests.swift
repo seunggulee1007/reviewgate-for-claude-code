@@ -43,6 +43,13 @@ import Testing
         // The create step failed while the fetch it covers ran: the create is marked, the fetch is done.
         run.stop = .failed(TaskRunFailure(step: .create, why: "conflict"))
         #expect(run.state(.fetch) == .done && run.state(.create) == .failed)
+        // Refused before the fetch it asked for (§82.1's order): the fetch never ran — it waits, never ✓.
+        for refusal in ["path_exists:/work/acme-1", "branch_in_use:/work/acme-T-1", "invalid_branch_name:x..y", "switch_blocked:running"] {
+            var early = TaskRun(read: true, fetch: "origin/develop", mode: .workbench, setup: false)
+            early.begin(.fetch)
+            early.stop = .failed(TaskRunFailure.make(refused(refusal), TaskRunFailureContext(mode: .workbench, from: "origin/develop", fetched: true)))
+            #expect(early.state(.read) == .done && early.state(.fetch) == .waiting && early.state(.create) == .failed, "\(refusal)")
+        }
         // A fix starts the step again: the ✕ goes, what follows waits.
         run.begin(.fetch)
         #expect(run.state(.fetch) == .running && run.state(.create) == .waiting && run.stop == nil)

@@ -13945,7 +13945,9 @@ The §75.4 sheet, with these changes (Mac `App/UI/Start/TaskRunSheet.swift` over
    "새 폴더로 시작"; `path_exists` that slipped through → the check again and "<free>(으)로 만들기"; `branch_in_use` → "이
    업무의 워크벤치가 이미 있어요" + "열기"; any other refusal → its words (`EngineMessages` / `errorCodes`) and "다시 시도".
    A branch's create step covers the fetch it asked for: while `create_branch {fetch}` runs the fetch step runs, then the
-   reply decides which step failed (`fetch_failed` → fetch, anything else → create). Cancel stops what has not started; a
+   reply decides which step failed (`fetch_failed` → fetch, anything else → create). A refusal the engine makes before its
+   fetch (`invalid_branch_name`, `switch_blocked`, `branch_in_use`, `path_exists` — §82.1's order) leaves the fetch step
+   waiting, never ✓. Cancel stops what has not started; a
    created workbench stays and says so (§75.4.7).
 5. **Keys**: the link field is focused on open; Enter starts when Start is enabled, from any field; Esc cancels; Tab goes
    link → mode → base branch → branch → folder → "선택…" → the notices' buttons → Cancel → Start. Every control has a

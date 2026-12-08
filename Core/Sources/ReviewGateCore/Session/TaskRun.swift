@@ -205,9 +205,14 @@ public struct TaskRun: Equatable, Sendable {
     public private(set) var mode: TaskStartMode
     /// The base shown on the fetch step (`origin/develop`).
     public var base: String?
-    /// A stop that is a failure marks its step ✕ (§82.4.4).
+    /// A stop that is a failure marks its step ✕ (§82.4.4) — and a refusal that came before the fetch leaves that step
+    /// waiting: it never ran (§82.1's order).
     public var stop: TaskRunStop? {
-        didSet { if let step = stop?.failedStep { mark(step) } }
+        didSet {
+            guard let step = stop?.failedStep else { return }
+            mark(step)
+            if case let .failed(failure)? = stop, failure.beforeFetch, step != .fetch, states[.fetch] != nil { states[.fetch] = .waiting }
+        }
     }
     /// The branch was there without a worktree: it was checked out (§75.4.5 "있던 브랜치를 열었어요").
     public var existingBranch = false
@@ -429,6 +434,9 @@ public struct TaskRunFailure: Equatable, Sendable {
     public var why: String
     public var paths: [String]
     public var fixes: [TaskRunFix]
+    /// The engine refused before the fetch it was asked for (a name git refuses, the guard, a folder or worktree already
+    /// there — §82.1's order): the fetch step stays waiting, never ✓.
+    public var beforeFetch = false
 
     public init(step: TaskRunStep, why: String, paths: [String] = [], fixes: [TaskRunFix] = [.retry]) {
         self.step = step
@@ -471,6 +479,12 @@ public extension TaskRunFailure {
     /// on and its fixes. A branch's create step covers the fetch it asked for: `fetch_failed` is the fetch step's, anything
     /// else the create step's.
     static func make(_ error: EngineClientError, _ context: TaskRunFailureContext) -> TaskRunFailure {
+        var failure = refusal(error, context)
+        failure.beforeFetch = ["invalid_branch_name", "switch_blocked", "branch_in_use", "path_exists"].contains(error.refusalCode ?? "")
+        return failure
+    }
+
+    private static func refusal(_ error: EngineClientError, _ context: TaskRunFailureContext) -> TaskRunFailure {
         let code = error.refusalCode
         var message = ""
         var paths: [String] = []
