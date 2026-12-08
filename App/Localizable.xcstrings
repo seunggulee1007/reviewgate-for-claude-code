@@ -2289,6 +2289,22 @@
         }
       }
     },
+    "A new branch in this window, or a new workbench — its own folder, branch and window. The task sheet can change it each time, and asks what to do with uncommitted changes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A new branch in this window, or a new workbench — its own folder, branch and window. The task sheet can change it each time, and asks what to do with uncommitted changes."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 창에서 새 브랜치, 또는 새 워크벤치 — 폴더, 브랜치, 창이 따로 생겨요. 업무로 시작할 때 매번 바꿀 수 있고, 커밋하지 않은 변경은 어떻게 할지 물어봐요."
+          }
+        }
+      }
+    },
     "A new chat continues from before this message; the files stay as they are.": {
       "localizations": {
         "en": {
@@ -2605,6 +2621,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "업무의 브랜치와 첫 프롬프트"
+          }
+        }
+      }
+    },
+    "A workbench is its own folder, branch and window; a branch here switches this window. The task sheet can change it each time, and asks what to do with uncommitted changes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A workbench is its own folder, branch and window; a branch here switches this window. The task sheet can change it each time, and asks what to do with uncommitted changes."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "워크벤치는 폴더, 브랜치, 창이 따로 생겨요. 이 창에서 새 브랜치를 만들면 이 창이 그 브랜치로 바뀌어요. 업무로 시작할 때 매번 바꿀 수 있고, 커밋하지 않은 변경은 어떻게 할지 물어봐요."
           }
         }
       }

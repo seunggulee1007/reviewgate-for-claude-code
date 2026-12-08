@@ -223,7 +223,7 @@ struct TaskRulesSections: View {
                 Text("Workbench").tag(TaskStartLocation.workbench)
                 Text("A new branch in this window").tag(TaskStartLocation.branch)
             }
-            .help(String(localized: "A workbench is its own folder, branch and window; a branch here takes your uncommitted changes along"))
+            .help(String(localized: "A workbench is its own folder, branch and window; a branch here switches this window. The task sheet can change it each time, and asks what to do with uncommitted changes."))
             .accessibilityIdentifier("Task rule where")
             Toggle("Send it when it starts", isOn: binding(index, \.autoSend))
                 .help(String(localized: "On: the first prompt is sent once the chat opens, so Claude starts on the task. Off: it waits in the message box."))
