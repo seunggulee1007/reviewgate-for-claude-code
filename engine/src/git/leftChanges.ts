@@ -235,10 +235,30 @@ export async function checkRestore(cp: Git, stash: string): Promise<RestoreCheck
   const changedHere = new Set(moved.status === 0 ? nulSplit(moved.stdout) : files.tracked);
   const overlap = files.tracked.filter((p) => changedHere.has(p));
   const conflicts = overlap.slice(MAX_MERGE_CHECKS);
-  for (const p of overlap.slice(0, MAX_MERGE_CHECKS)) {
-    if (!(await mergesCleanly(cp, base, head, stash, p))) conflicts.push(p);
+  const weighed = overlap.slice(0, MAX_MERGE_CHECKS);
+  const ownMerge = await notTextMerged(cp, weighed);
+  for (const p of weighed) {
+    if (ownMerge.has(p) || !(await mergesCleanly(cp, base, head, stash, p))) conflicts.push(p);
   }
   return conflicts.length > 0 ? { ok: false, kind: "branch", paths: firstPaths(conflicts) } : { ok: true };
+}
+
+/**
+ * Of `paths`, those `git stash apply` would not merge as `git merge-file` does: a `merge` attribute (.gitattributes) other
+ * than git's text merge — `-merge` or `binary` (changed on both sides: a conflict), a driver of the user's. All of them
+ * when the attributes cannot be read.
+ */
+async function notTextMerged(cp: Git, paths: readonly string[]): Promise<Set<string>> {
+  if (paths.length === 0) return new Set();
+  const out = await cp.git(["check-attr", "-z", "--stdin", "merge"], { allowFailure: true, stdin: Buffer.from(paths.join("\0") + "\0") });
+  if (out.status !== 0) return new Set(paths);
+  const parts = nulSplit(out.stdout);
+  const special = new Set<string>();
+  for (let i = 0; i + 2 < parts.length; i += 3) {
+    const [path, , value] = [parts[i], parts[i + 1], parts[i + 2]];
+    if (path !== undefined && value !== undefined && !["unspecified", "set", "text"].includes(value)) special.add(path);
+  }
+  return special;
 }
 
 async function revParse(cp: Git, rev: string): Promise<string | null> {

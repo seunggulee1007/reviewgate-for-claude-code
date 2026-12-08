@@ -344,6 +344,19 @@ describe("§82 restore_left_changes", () => {
     expect(leftStashes(dir)).toEqual([]);
   });
 
+  it("a file .gitattributes keeps from merging (-merge, binary, a driver) is a conflict even when its lines would merge", async () => {
+    const { dir, h, stash } = await leftOnMain();
+    write(dir, ".gitattributes", "README.md -merge\n");
+    write(dir, "README.md", "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8 theirs\n");
+    sh(dir, "add", "-A");
+    sh(dir, "commit", "-qm", "main changes another line, and README.md is not merged");
+    await h.engine.request({ type: "branches" });
+    await h.engine.handle({ type: "restore_left_changes", stash, id: "a" });
+    expect(result(h, "a")).toMatchObject({ ok: false, error: "restore_conflict:branch", paths: ["README.md"] });
+    expect(status(dir)).toEqual([]);
+    expect(leftStashes(dir)).toHaveLength(1);
+  });
+
   it("a stash that is not this branch's ReviewGate stash is stash_not_found", async () => {
     const { dir, h, stash } = await leftOnMain();
     await expect(h.engine.request({ type: "restore_left_changes", stash: "0".repeat(40) })).rejects.toThrow("stash_not_found");

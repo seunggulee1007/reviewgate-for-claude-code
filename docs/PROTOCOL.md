@@ -13841,7 +13841,9 @@ type LeftChanges = { stash: string; branch: string; at: string | null; paths: st
     on disk;
   - `restore_conflict:branch`: HEAD moved since the stash was made and a file changed on both sides does not merge — `git
     merge-file -p` of the base (`<stash>^1`), HEAD's and the stash's version exits ≠ 0; a delete against a change, an add on
-    both sides, a symlink, a submodule or a binary file counts as a conflict; past 100 such files the rest do too.
+    both sides, a symlink, a submodule or a binary file counts as a conflict, and so does a file whose `merge` attribute
+    (`git check-attr`) is not git's text merge — `-merge`, `binary`, a driver of the user's — as `git stash apply` would
+    not merge it as `merge-file` does; past 100 such files the rest do too.
   - Then `git stash apply --index <stash>` (again without `--index` when git says the index conflicts — the staged part then
     comes back unstaged) and `git stash drop` of exactly that entry, found again by its commit. `restore_failed:<git's
     line>` keeps the stash. A refusal changes nothing: the stash stays, and so do the files.
