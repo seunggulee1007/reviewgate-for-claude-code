@@ -234,8 +234,8 @@ struct TaskRulesSections: View {
         }
     }
 
-    /// §82.4.7: a folder per task, next to the project.
-    private static let folderPlaceholder = "{repoParent}/{project}-{id}"
+    /// §82.4.7: a folder per task, next to the project — only values the app knows without the task's read.
+    private static let folderPlaceholder = "{repoParent}/{repo}-{id}"
 
     private func mcpRow(_ index: Int) -> some View {
         let names = store.taskMcpServerNames

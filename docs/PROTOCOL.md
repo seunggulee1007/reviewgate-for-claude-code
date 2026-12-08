@@ -13960,7 +13960,8 @@ The §75.4 sheet, with these changes (Mac `App/UI/Start/TaskRunSheet.swift` over
    되돌리기" (tooltip: when and the files). 되돌리기 sends `restore_left_changes {stash}` (the newest entry first);
    `restore_conflict` keeps the entry and the notice says why under it. Never automatic.
 7. **The rule editor** (Settings › 업무 › 규칙): the folder field is the NEW folder made for each task — label "새 폴더
-   (업무마다)", placeholder `{repoParent}/{project}-{id}`, help says an empty field uses the workbench location setting. A
+   (업무마다)", placeholder `{repoParent}/{repo}-{id}` (values the app knows without the task's read — a `{project}` the
+   pattern does not capture would be asked at every start), help says an empty field uses the workbench location setting. A
    folder template without a per-task part — none of `{id}`, `{branch}`, `{title}`, or a pattern line's last capture (where
    a link puts the task's own key or number; a capture before it, such as a project key, is the same for every task of
    that project) — shows "업무마다 같은 폴더가 돼요" with a one-click fix that appends `-{id}` (the task's key or number,
@@ -14057,5 +14058,5 @@ Changes were left on this branch · Restore · New folder (per task) · Every ta
   of `leftChanges` (the tooltip: when, and its files); 되돌리기 waits — disabled, the reason as its tooltip — while Claude
   works or a review waits (the engine's guard), and a refusal stays under the notice for that entry.
 - **The rule editor** (`App/UI/Settings/TaskRulesEditor.swift`): the folder field is "새 폴더 (업무마다)" with the placeholder
-  `{repoParent}/{project}-{id}`; for a workbench rule whose folder is the same for every task (`TaskRule.perTaskFolder`),
+  `{repoParent}/{repo}-{id}`; for a workbench rule whose folder is the same for every task (`TaskRule.perTaskFolder`),
   "업무마다 같은 폴더가 돼요" and "-{…} 붙이기" right under it (the tooltip: the folder it makes).
