@@ -13946,6 +13946,21 @@ The §75.4 sheet, with these changes (Mac `App/UI/Start/TaskRunSheet.swift` over
   folder only; "열기" would open this very folder). A `changes_conflict` after `leave` (a file the ignore patterns keep is
   in the way) offers only "새 폴더로 시작". The decisions are pure in `taskStartPlan.ts` (`startFailure` → the failed step and
   its fix; §82's refusals in the user's words, for `errorCodes.ts` too).
+- *The sheet* — `components/start/TaskStartDialog.tsx` over `taskStartPlan.ts`: the preselection, git's ref rules, the base
+  list, the values (`sheetBase` / `sheetNames` / `sheetFolder` / `sheetChoices` — the user's own over the suggestion, the
+  folder following the branch until edited) and `startChecks` → the notices and Start's blocker. `task_start_check` goes to
+  this window's own engine (no project needed); its `path` is this window's folder when the window shows the base (in a
+  workbench window, the workbench — the branch is made there), else the chosen base project, and `location` is the base
+  repository's workbench location, which `workbench_create` then gets too. Until the answer comes, a window that shows the
+  base says what its own state knows (the branches, `uncommitted`, the workbenches); an answer about another base project
+  is dropped. The guard is this window's: `switchBlocker` minus `dirtyWorktree` for a start that touches the tree (a base,
+  an existing branch, or the changes set aside), else `createBlocker` (a branch from HEAD keeping them in place, §61); a
+  window that does not show the base knows no guard, and the engine's `switch_blocked` marks the create step instead (리뷰로
+  가기 / 다시 시도 / 새 폴더로 시작). A folder typed in the sheet must be a full path — a relative one would be resolved where
+  the engine runs, and the location's preview (`…/<repo>-…/…`) is not one: "새 폴더의 전체 경로를 입력하세요" under the
+  field, Start off. "다시 시도" — and Start after "이 업무의 워크벤치가 이미 있어요", with another way, name or folder — goes on
+  with the same run only for the same task on the same base project. The base-branch label's English key is "Base Branch"
+  ("Base branch" is 베이스 브랜치 elsewhere in this client).
 
 ### 82.5 Korean strings (both platforms, exact)
 
