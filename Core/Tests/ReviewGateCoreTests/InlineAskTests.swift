@@ -68,6 +68,25 @@ import Testing
         #expect(InlineCards.place([], items: items, hunkByHeader: headers, wholeReview: true).isEmpty)
     }
 
+    @Test func theComposerTakesTheKeyboardOnceAsItOpens() {
+        let app = makeState()
+        let anchor = SideAnchor(inlineAt: Self.path, line: 42, side: .new, blob: "b2")
+        app.side.openInlineComposer(anchor)
+        #expect(app.side.inlineComposer?.takesFocus == true)
+        app.side.inlineComposerTookFocus()
+        #expect(app.side.inlineComposer?.takesFocus == false)
+        // Drawn again (the list scrolled, the drawer opened again by itself): the keyboard stays where it is.
+        app.side.inlineComposerTookFocus()
+        #expect(app.side.inlineComposer?.takesFocus == false)
+        #expect(app.side.inlineComposer?.anchor == anchor)
+        // Opened anew — here again or elsewhere — it takes it.
+        app.side.openInlineComposer(anchor)
+        #expect(app.side.inlineComposer?.takesFocus == true)
+        app.side.closeInlineComposer()
+        app.side.inlineComposerTookFocus()   // nothing open: nothing to do
+        #expect(app.side.inlineComposer == nil)
+    }
+
     @Test func cardsShowOnlyOnTheReviewDiffsLines() {
         let lines = [DiffLine(id: 0, kind: .hunkHeader, oldNo: nil, newNo: nil, text: "@@ -1 +1 @@"),
                      DiffLine(id: 1, kind: .add, oldNo: nil, newNo: 1, text: "stock.restore(order);")]

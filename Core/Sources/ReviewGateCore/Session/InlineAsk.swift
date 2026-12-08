@@ -58,6 +58,9 @@ public struct InlineComposer: Equatable, Sendable {
     /// Why the last question was not asked (the composer stays open with it).
     public var refusal: String?
     public var isSending = false
+    /// Its field takes the keyboard once, as it opens (the user asked here). Drawn again later — the list scrolled, the
+    /// terminal's drawer opened again by itself — it leaves the keyboard where it is (the terminal's, typing to Claude).
+    public var takesFocus = true
 
     public init(anchor: SideAnchor, lastLine: Int? = nil, code: String? = nil, lineCode: String? = nil) {
         self.anchor = anchor
@@ -224,6 +227,12 @@ extension SideThreadStore {
     }
 
     public func closeInlineComposer() { inlineComposer = nil }
+
+    /// The open composer's field took the keyboard: it does not take it again until a composer opens anew.
+    public func inlineComposerTookFocus() {
+        guard inlineComposer?.takesFocus == true else { return }
+        inlineComposer?.takesFocus = false
+    }
 
     /// A chip of the open composer (sent at once).
     @discardableResult
