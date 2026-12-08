@@ -1342,6 +1342,7 @@ struct TaskRunSheet: View {
             watch.cancel()
             switch outcome {
             case let .exists(path):
+                if cancelled { return close() }   // cancelled while it ran, and nothing was made
                 run?.stop = .failed(TaskRunFailure(step: .create, why: TaskStartNotice.workbenchExists(path).text, fixes: [.open(path)]))
                 return
             case let .refused(error):
@@ -1359,11 +1360,12 @@ struct TaskRunSheet: View {
                 createdURL = url
                 run?.complete(setup ? .setup : .create)
                 run?.existingBranch = existing
-                if plan.autoSend { TaskStartHandoff.shared.sendDraft(for: url) }
                 if cancelled {
+                    // The workbench stays with the first prompt in its message box — not sent, as Cancel asked.
                     run?.stop = .cancelled(created: true)
                     return
                 }
+                if plan.autoSend { TaskStartHandoff.shared.sendDraft(for: url) }
                 run?.begin(.open)
                 if existing || run?.freeFolder != nil { try? await Task.sleep(for: .milliseconds(1200)) }   // the note stays readable
                 finish(model.isEmptyWindow(store) ? .switchTo(url) : .openWindow(url))
