@@ -463,6 +463,8 @@ public final class AppState {
     public let codeNav = CodeNavStore()
     /// MARK: guide — §79.7: the guide of the review in progress (GuideStore.swift).
     public let guide = GuideStore()
+    /// MARK: guide — §81.3: the review diff's rows on screen, for a link's Back (ReviewLinks.swift).
+    public let reviewRowsOnScreen = ReviewRowsOnScreen()
     // MARK: wave4 w4-safety (AppState+Safety.swift)
     /// daily-14: why the running turn stopped (its `error` events); taken by the turn's "finished" notification.
     var turnStopReason: TurnStopReason?

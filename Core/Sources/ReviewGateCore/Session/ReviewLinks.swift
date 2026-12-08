@@ -94,9 +94,50 @@ public enum DiffLinkTarget {
     }
 }
 
+/// §81.3 on the Mac: the new-side lines of the review diff's rows on screen — its list reports each row as it comes and
+/// goes — so a link's Back returns to where the user read, scrolled there without a click (Windows' `readingLine`).
+/// Kept off observation: scrolling redraws nothing.
+@MainActor
+public final class ReviewRowsOnScreen {
+    /// The review file whose rows these are.
+    public private(set) var path: String?
+    /// Row id → its new-side line (rows without one — a removed line, a fold — are not kept).
+    private var lines: [String: Int] = [:]
+
+    public init() {}
+
+    /// A row of `path`'s diff came on screen; `line`: its new-side line (nil: none). Another file's row starts over.
+    public func appeared(_ row: String, line: Int?, path: String) {
+        if path != self.path {
+            self.path = path
+            lines = [:]
+        }
+        lines[row] = line
+    }
+
+    /// A row of `path`'s diff left the screen (a row of a file no longer shown changes nothing).
+    public func disappeared(_ row: String, path: String) {
+        guard path == self.path else { return }
+        lines[row] = nil
+    }
+
+    /// The new-side lines on screen, first to last (nil: none).
+    public var range: ClosedRange<Int>? {
+        guard let low = lines.values.min(), let high = lines.values.max() else { return nil }
+        return low...high
+    }
+
+    /// The line in the middle of the rows on screen: a link lands centred, so Back there shows what was on screen.
+    public var middleLine: Int? {
+        let sorted = lines.values.sorted()
+        return sorted.isEmpty ? nil : sorted[sorted.count / 2]
+    }
+}
+
 public extension AppState {
     /// Where the user reads now, for Back: the project file in front (at the caret's line when the caret is in it), else the
-    /// review file on screen (likewise), else the caret.
+    /// review file on screen — at the caret's line while it is on screen, else at the middle of the rows on screen (scrolled
+    /// there without a click), else at the caret's line, else at none (its first change) —, else the caret.
     var readingPlace: CodeNavLocation? {
         let caret = codeNav.caret
         if let shown = codeBrowser.selection {
@@ -104,7 +145,11 @@ public extension AppState {
             return CodeNavLocation(view: .projectFile, path: shown.path, line: line)
         }
         guard let path = selectedPath else { return caret }
-        return CodeNavLocation(view: .review, path: path, line: caret?.view == .review && caret?.path == path ? caret?.line : nil)
+        let caretLine = caret?.view == .review && caret?.path == path ? caret?.line : nil
+        if reviewRowsOnScreen.path == path, let shown = reviewRowsOnScreen.range, !(caretLine.map(shown.contains) ?? false) {
+            return CodeNavLocation(view: .review, path: path, line: reviewRowsOnScreen.middleLine)
+        }
+        return CodeNavLocation(view: .review, path: path, line: caretLine)
     }
 
     /// A link to `path` at `line` (nil: its first change): a review file opens in its diff there — a line the diff does not
