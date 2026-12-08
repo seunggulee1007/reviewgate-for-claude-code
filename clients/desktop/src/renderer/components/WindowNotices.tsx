@@ -13,14 +13,15 @@ import { useStore } from "../store";
 import { CliVersionBanner } from "./CliVersionBanner";
 import { WorkbenchSetupBanner } from "./flow/WorkbenchSetup";
 import { NotificationTroubleBanner, useNotificationTroubleShown } from "./NotificationNotices";
+import { LeftChangesNotice, leftChangesOf } from "./LeftChangesNotice"; // MARK: task-changes (§82.4 item 6)
 import "./windowNotices.css";
 import { isTerminalTarget } from "../terminal/terminalKeys"; // §57.17
 
-export type WindowNotice = "cliVersion" | "notifications" | "setupReport";
+export type WindowNotice = "cliVersion" | "notifications" | "setupReport" | "leftChanges";
 
 /** The information banners that stand, in the order they are drawn (each decides as its banner does). */
-export function windowNoticesOf(p: { cliVersion: boolean; notifications: boolean; setupReport: boolean }): WindowNotice[] {
-  const all: [WindowNotice, boolean][] = [["cliVersion", p.cliVersion], ["notifications", p.notifications], ["setupReport", p.setupReport]];
+export function windowNoticesOf(p: { cliVersion: boolean; notifications: boolean; setupReport: boolean; leftChanges?: boolean }): WindowNotice[] {
+  const all: [WindowNotice, boolean][] = [["cliVersion", p.cliVersion], ["notifications", p.notifications], ["setupReport", p.setupReport], ["leftChanges", p.leftChanges === true]];
   return all.filter(([, shown]) => shown).map(([notice]) => notice);
 }
 
@@ -35,7 +36,8 @@ export function WindowNotices({ changesTab }: { changesTab: boolean }) {
   const cliVersion = useStore((s) => s.state.project !== null && cliBannerOf(cliInfoOf({ cli: s.state.session.cli }), s.cliBannerDismissed, pinnedVersionOf(s.settings?.claudePath ?? "")) !== null);
   const notifications = useNotificationTroubleShown();
   const setupReport = useStore((s) => changesTab && s.flow.setupReport !== null);
-  const notices = windowNoticesOf({ cliVersion, notifications, setupReport });
+  const leftChanges = useStore((s) => leftChangesOf(s.state.branches.leftChanges) !== null);
+  const notices = windowNoticesOf({ cliVersion, notifications, setupReport, leftChanges });
   const banners = (
     <>
       {/* wave3 desktop-session — §36.8 "새 CLI x.y.z — 아직 검증 안 됨" (once per version) */}
@@ -44,6 +46,8 @@ export function WindowNotices({ changesTab }: { changesTab: boolean }) {
       <NotificationTroubleBanner />
       {/* MARK: wave3 desktop-flow — §36.12: this new workbench's setup failed — the exit and the log */}
       {changesTab && <WorkbenchSetupBanner />}
+      {/* MARK: task-changes — §82.4 item 6: changes a task start left on this branch — 되돌리기 */}
+      <LeftChangesNotice />
     </>
   );
   if (!foldsWindowNotices(notices)) return banners;
@@ -78,7 +82,7 @@ export function WindowNoticesChip({ count, children, initiallyOpen = false }: { 
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        title={t("The window's notices — the CLI version, notifications, a workbench's setup — click to see them")}
+        title={t("The window's notices — the CLI version, notifications, a workbench's setup, changes left on this branch — click to see them")}
         data-testid="Window notices chip"
       >
         <Icon name="warning" size={12} />

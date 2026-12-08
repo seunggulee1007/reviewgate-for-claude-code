@@ -13961,6 +13961,8 @@ The §75.4 sheet, with these changes (Mac `App/UI/Start/TaskRunSheet.swift` over
   field, Start off. "다시 시도" — and Start after "이 업무의 워크벤치가 이미 있어요", with another way, name or folder — goes on
   with the same run only for the same task on the same base project. The base-branch label's English key is "Base Branch"
   ("Base branch" is 베이스 브랜치 elsewhere in this client).
+- *되돌리기* — `LeftChangesNotice` in the window notices bar (`windowNoticesOf`'s last; with other notices it folds into the
+  chip): the newest entry first; a refusal stays under the notice, the entry kept.
 
 ### 82.5 Korean strings (both platforms, exact)
 
