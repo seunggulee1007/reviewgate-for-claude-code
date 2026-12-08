@@ -1,15 +1,19 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { parseUnifiedDiff } from "../src/diff/parse.js";
+import { parseUnifiedDiff, type FileDiff } from "../src/diff/parse.js";
 import type { ChangedFile } from "../src/git/checkpoint.js";
 import type { GuideFile, GuideRun } from "../src/protocol.js";
 import {
+  GUIDE_AUTO_RUNS,
   GUIDE_CLOSED,
+  GUIDE_INTERRUPTED,
   GUIDE_LINE_MAX,
+  GUIDE_LIST_MAX,
   GUIDE_PATCH_LINES,
   GUIDE_SYSTEM,
   GuideReader,
+  GuideRunner,
   emptyGuideStore,
   guideCheckObject,
   guideEligible,
@@ -17,6 +21,8 @@ import {
   guideHunkTitle,
   guideImportance,
   guideLanguageOf,
+  guideLatestHunks,
+  guideListed,
   guideNumberedLines,
   guidePath,
   guidePlan,
@@ -29,12 +35,13 @@ import {
   restoreGuide,
   type GuideCheck,
 } from "../src/review/guide.js";
-import type { SideQueryOptions } from "../src/side/sideQuery.js";
+import type { ReviewGate } from "../src/review/gate.js";
+import type { SideQueryOptions, SideQueryResult } from "../src/side/sideQuery.js";
 import { NO_MANAGED_POLICY } from "../src/statusline/managed.js";
 import { fakePlatform, makeHarness, type Harness } from "./helpers/engine.js";
 import { makeFakeClaude } from "./helpers/fakeClaude.js";
 import { FakeSide, makeSideRepo, waitForEvent, type SideScript } from "./helpers/fakeSide.js";
-import { makeTempDir, removeDir, write } from "./helpers/repo.js";
+import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
 import { WAIT_MS } from "./helpers/wait.js";
 
 /** docs/PROTOCOL.md §79: the guide (코드 해설) — the side-query seam only, never the real CLI. */
@@ -106,18 +113,20 @@ describe("§79.6 languages and settings", () => {
 });
 
 describe("§79.1 which files", () => {
-  it("eligible: a pending / changes-requested text file with a B blob — not binary, deleted, generated, whitespace only, mechanical, a pure rename, a stub, nor a known language with detail off", () => {
+  it("eligible: a pending / changes-requested text file with a B blob — not binary, deleted, generated, mechanical, a pure rename, a stub, nor a known language with detail off", () => {
     const s = { known: ["java" as const], detail: "risks" as const };
     expect(guideEligible(cf("a.ts"), s)).toBe(true);
     expect(guideEligible(cf("a.ts", { state: "changesRequested" }), s)).toBe(true);
     expect(guideEligible(cf("a.ts", { status: "R", oldPath: "b.ts", similarity: 90 }), s)).toBe(true);
+    // `git -w` sees nothing in a Python dedent: whitespaceOnly without §81.2's mechanical is a change to explain.
+    expect(guideEligible(cf("app.py", { whitespaceOnly: true }), s)).toBe(true);
     const out: Partial<ChangedFile>[] = [
       { state: "accepted" },
       { state: "rejected" },
       { isBinary: true },
       { status: "D", blob: undefined },
       { generated: "lockfile" },
-      { whitespaceOnly: true },
+      { whitespaceOnly: true, mechanical: "whitespace" },
       { mechanical: "import" },
       { status: "R", oldPath: "b.ts", similarity: 100 },
       { uncaptured: true },
@@ -211,8 +220,11 @@ describe("§79.3 the numbered patch and the prompt", () => {
     const plan = await guidePlan([java], async () => ({ lines: guideNumberedLines(diff), spans: guideHunkSpans(diff) }));
     const ko = guidePrompt({ settings: { known: ["java", "kotlin"], ui: "ko" }, files: [java, py, cf("db/schema.sql", { state: "accepted" })], guides: new Map([["tools/sync.py", { summary: "캐시를 더했어요." }]]), run: plan.take });
     expect(ko).toContain("[ReviewGate reading guide — read-only]");
-    expect(ko).toContain("this turn's reasons only");
+    expect(ko).toContain("the request and the reasons of the turn that made that change, never another turn's: this round has one turn.");
+    expect(ko).not.toContain("changed in the latest turn");
     expect(ko).toContain('("add tests" is not a risk)');
+    // §79.7 puts a block's row above its first line, over the removed lines right before it: a deletion anchors below.
+    expect(ko).toContain("a block that only deletes anchors to the new-side line just below the deletion, or the line just above it when the deletion ends the file");
     expect(ko).toContain("Never review advice");
     expect(ko).toContain("in Korean, in the polite 해요체");
     expect(ko).toContain("the user reads Java and Kotlin fluently.");
@@ -226,6 +238,108 @@ describe("§79.3 the numbered patch and the prompt", () => {
     expect(en).toContain("in plain English");
     expect(en).toContain("the user has not named languages");
     expect(en).toContain("(no line changed)\n(cut here: the rest of this file's patch is not shown)");
+    // A round of two turns: the reasons go by the turn that made each change; the files and hunks say which.
+    const latest = { ...java, changedThisTurn: true as const };
+    const two = guidePrompt({ settings: { known: [], ui: "en" }, files: [latest, py], guides: new Map(), run: [{ file: latest, lines: guideNumberedLines(diff, [false, true, true]), spans: guideHunkSpans(diff), truncated: false }], turns: true });
+    expect(two).toContain("this round has more than one turn, so the file list and each hunk line say which turn changed it ([latest turn] / [earlier turn]). When you cannot tell which turn made a change, say what it does without a reason.");
+    expect(two).toContain("- api/OrderService.java (modified, Java, +2 −1, changed in the latest turn)\n- tools/sync.py (added, Python, +9 −0, changed in an earlier turn only)");
+    expect(two).toContain("### api/OrderService.java (modified, Java, +2 −1, changed in the latest turn)\n@@ -38,4 +38,5 @@ public class OrderService { [earlier turn]\n");
+  });
+
+  it("a large round: the list holds the run's files and the most important others (200 in all, list order), the rest counted; a continuation asks for file lines only", () => {
+    const many = Array.from({ length: 250 }, (_, i) => cf(`src/f${String(i).padStart(3, "0")}.ts`));
+    many[120] = cf(".github/workflows/ci.yml");
+    many[240] = cf("db/migrations/1.sql");
+    const runFile = many[249]!;
+    const { listed, more } = guideListed(many, new Set([runFile.path]));
+    expect([listed.length, more]).toEqual([GUIDE_LIST_MAX, 50]);
+    const paths = listed.map((f) => f.path);
+    expect(paths.slice(0, 3)).toEqual(["src/f000.ts", "src/f001.ts", "src/f002.ts"]); // list order
+    expect(paths).toEqual(expect.arrayContaining([".github/workflows/ci.yml", "db/migrations/1.sql", runFile.path]));
+    expect(paths).not.toContain("src/f200.ts");
+    expect(guideListed(many.slice(0, 10), new Set()).more).toBe(0);
+    const plan = [{ file: runFile, lines: ["@@ -0,0 +1 @@", "+1| x"], spans: [{ start: 1, end: 1 }], truncated: false }];
+    const first = guidePrompt({ settings: { known: [], ui: "en" }, files: many, guides: new Map(), run: plan });
+    expect(first).toContain("Files in this review round (the most important, for the order):\n- src/f000.ts (");
+    expect(first).toContain("- … and 50 more files, not listed");
+    expect(first).not.toContain("- src/f200.ts (");
+    expect(first).toContain('{"type":"order","paths":["…"]}');
+    const next = guidePrompt({ settings: { known: [], ui: "en" }, files: many, guides: new Map(), run: plan, continued: true });
+    expect(next).toContain("an earlier run of this guide wrote the overview and the order: write neither.");
+    expect(next).not.toContain('{"type":"overview"');
+    expect(next).not.toContain('{"type":"order"');
+    expect(next).toContain('{"type":"file","path":"…"');
+  });
+
+  it("a round of more than one turn: a hunk is the latest turn's when that turn's own diff changes one of its places", () => {
+    const patch = (...hunks: string[]) => parseUnifiedDiff(["diff --git a/api/OrderService.java b/api/OrderService.java", "--- a/api/OrderService.java", "+++ b/api/OrderService.java", ...hunks, ""].join("\n"));
+    // The latest turn removed a b c (after new line 61) and added y (81): the first hunk is an earlier turn's.
+    const turn = patch("@@ -58,3 +61,0 @@", "-a", "-b", "-c", "@@ -77,2 +80,3 @@", " x", "+y", " z");
+    expect(guideLatestHunks(diff, turn)).toEqual([false, true, true]);
+    expect(guideNumberedLines(diff, [false, true, true]).filter((l) => l.startsWith("@@"))).toEqual([
+      "@@ -38,4 +38,5 @@ public class OrderService { [earlier turn]",
+      "@@ -60,3 +61,0 @@ class Old [latest turn]",
+      "@@ -80,2 +80,3 @@ [latest turn]",
+    ]);
+    // It rewrote line 40 only (an earlier turn's `o.close()`): the first hunk.
+    expect(guideLatestHunks(diff, patch("@@ -40,1 +40,1 @@", "-    o.close();", "+    o.cancel();"))).toEqual([true, false, false]);
+    // It changed a line the round shows as context only (put back as it was): no hunk.
+    expect(guideLatestHunks(diff, patch("@@ -42,1 +42,1 @@", "-//", "+"))).toEqual([false, false, false]);
+  });
+});
+
+describe("§79.2 stop: no fork outlives the side queries' stop", () => {
+  const diff = parseUnifiedDiff(JAVA_PATCH);
+  function runnerWith(diffFor: () => Promise<{ diff: FileDiff }>, forkReady: () => Promise<void>) {
+    const gate = { checkpoint: {}, reviewEndTree: "tree-b", turnStartTree: "tree-a", turnBaseTree: "tree-a", changedFiles: [cf("api/OrderService.java")], guide: emptyGuideStore(), diffFor };
+    const started: string[] = [];
+    let cancelled = 0;
+    const runner = new GuideRunner({
+      gate: gate as unknown as ReviewGate,
+      settings: () => guideSettings({}),
+      startFork: async (run) => {
+        started.push(run.key);
+        await forkReady();
+        return { source: { mode: "fresh" }, done: new Promise<SideQueryResult>(() => {}), cancel: async () => void cancelled++ };
+      },
+      model: () => null,
+      root: () => "/work/acme",
+      emit: () => {},
+      changed: () => {},
+      log: () => {},
+      now: () => 0,
+    });
+    return { runner, gate, started, cancelled: () => cancelled };
+  }
+
+  it("a start reading its patches when stop() comes starts no fork; one whose fork was starting cancels it; a later start runs", async () => {
+    let readDone!: () => void;
+    const reading = new Promise<void>((r) => (readDone = r));
+    const a = runnerWith(async () => {
+      await reading;
+      return { diff };
+    }, async () => {});
+    const p = a.runner.start(undefined, undefined);
+    await new Promise((r) => setImmediate(r));
+    a.runner.stop(); // the engine, before SideThreads.stopAll()
+    readDone();
+    await expect(p).rejects.toThrow(GUIDE_INTERRUPTED);
+    expect(a.started).toEqual([]);
+    expect(a.gate.guide.run).toBeNull();
+
+    let forkGo!: () => void;
+    const forking = new Promise<void>((r) => (forkGo = r));
+    const b = runnerWith(async () => ({ diff }), () => forking);
+    const q = b.runner.start(undefined, undefined);
+    while (b.started.length === 0) await new Promise((r) => setImmediate(r));
+    b.runner.stop();
+    forkGo();
+    await expect(q).rejects.toThrow(GUIDE_INTERRUPTED);
+    expect(b.cancelled()).toBe(1);
+    expect(b.gate.guide.run).toBeNull();
+    // stop() is no lasting state: the next start runs.
+    const next = await b.runner.start(undefined, undefined);
+    expect(next.run).toMatchObject({ status: "running", trigger: "user", paths: ["api/OrderService.java"] });
   });
 });
 
@@ -309,24 +423,38 @@ describe("§79.5 checking the lines", () => {
     expect(file({ level: "severe" })).toMatchObject({ file: { level: "routine" } });
   });
 
-  it("blocks: positive (digit strings too), end defaults / swaps, cut to the overlapping hunks, sorted, overlaps dropped, ≤ 40, each saying something", () => {
+  it("blocks: positive (digit strings too), end defaults / swaps, cut to the overlapping hunks, sorted, overlaps cut or joined, ≤ 40, each saying something", () => {
     const f = file({
       blocks: [
         { start: "41", end: "43", does: "c" },
         { start: 25, end: 5, does: "cut to 10…20" },
         { start: 30, end: 35, does: "between hunks: dropped" },
-        { start: 15, end: 18, does: "inside an earlier block: dropped" },
+        { start: 15, end: 18, does: "inside an earlier block: nothing of it left" },
         { start: 0, does: "zero: dropped" },
         { start: 44, does: "" },
         { start: 44, level: "nope", risks: [{ line: 44, text: "r" }, { line: 9, text: "outside: no line" }, { text: "" }, { text: "3" }, { text: "4" }] },
-        { start: 15, end: 41, does: "spans both" },
+        { start: 15, end: 41, does: "spans both", risks: [{ line: 18, text: "before its new start: no line" }, { line: 41, text: "kept" }] },
       ],
     });
     if (f?.kind !== "file") throw new Error("file");
     expect(f.file.blocks).toEqual([
       { start: 10, end: 20, level: "routine", does: "cut to 10…20" },
-      { start: 41, end: 43, level: "routine", does: "c" },
+      // Starts after the block it overlapped — at the next hunk's first line, 21…39 being between hunks.
+      { start: 40, end: 41, level: "risk", does: "spans both", risks: [{ text: "before its new start: no line" }, { line: 41, text: "kept" }] },
+      { start: 42, end: 43, level: "routine", does: "c" },
       { start: 44, end: 44, level: "risk", risks: [{ line: 44, text: "r" }, { text: "outside: no line" }, { text: "3" }] },
+    ]);
+    // A deletion anchored to the last line of the block before it (the line above the deletion): its risk joins that block.
+    const del = file({ blocks: [{ start: 10, end: 12, level: "check", does: "a", risks: [{ text: "r1" }] }, { start: 12, level: "risk", does: "checkPermission removed", risks: [{ line: 12, text: "no permission check" }] }] });
+    if (del?.kind !== "file") throw new Error("file");
+    expect(del.file.blocks).toEqual([{ start: 10, end: 12, level: "risk", does: "a", risks: [{ text: "r1" }, { line: 12, text: "no permission check" }] }]);
+    expect(del.file).toMatchObject({ blockCount: 1, riskCount: 2 });
+    // One wholly inside the kept blocks gives its notes to the block it starts in — not the last one kept.
+    const inner = file({ blocks: [{ start: 10, end: 20, does: "a" }, { start: 15, end: 42, does: "b" }, { start: 18, end: 19, does: "c", risks: [{ line: 19, text: "r" }], syntax: [{ term: "t", text: "x" }] }] });
+    if (inner?.kind !== "file") throw new Error("file");
+    expect(inner.file.blocks).toEqual([
+      { start: 10, end: 20, level: "risk", does: "a", risks: [{ line: 19, text: "r" }], syntax: [{ term: "t", text: "x" }] },
+      { start: 40, end: 42, level: "routine", does: "b" },
     ]);
     const many = file({ blocks: Array.from({ length: 60 }, (_, i) => ({ start: i < 11 ? 10 + i : 40, does: `b${i}` })) });
     if (many?.kind !== "file") throw new Error("file");
@@ -502,6 +630,12 @@ describe("§79 the guide through the engine", () => {
     await laterTurn(h, dir, "README.md", "line1\nline2 changed again\nline3\n", "uuid-2");
     const next = await waitForEvent(h, "guide", (e) => e.run.guideId !== id && e.run.status === "running" && !e.file);
     expect(next.run.paths).toEqual(["README.md"]);
+    // A round of two turns now: the prompt says which turn changed each file and hunk (§79.3).
+    expect(o.prompt).toContain("this round has one turn.");
+    const p2 = sides.filter((s) => isGuide(s.opts)).at(-1)!.opts.prompt;
+    expect(p2).toContain("this round has more than one turn");
+    expect(p2).toMatch(/- util\.js \([^)]*changed in an earlier turn only\)/);
+    expect(p2).toMatch(/### README\.md \([^)]*changed in the latest turn\)\n@@ -1,3 \+1,3 @@ \[latest turn\]\n 1\| line1\n-2\| line2\n\+2\| line2 changed again\n/);
     await h.settle();
     expect(h.engine.state.gate.guide!.files.map((f) => f.path)).toEqual(["util.js"]);
     expect(h.engine.state.gate.guide!.missing).toEqual(["README.md"]);
@@ -631,6 +765,10 @@ describe("§79 the guide through the engine", () => {
     const next = await waitForEvent(h, "guide", (e) => e.run.guideId !== first.run.guideId && e.run.status === "running" && !e.file);
     expect(next.run).toMatchObject({ trigger: "auto", paths: ["small.txt"] });
     expect(next.run.truncated).toBeUndefined();
+    // The continuation asks for its file lines only; the first run wrote the overview and the order.
+    expect(sides[0]!.opts.prompt).toContain('{"type":"order","paths":["…"]}');
+    expect(sides[1]!.opts.prompt).toContain("write neither.");
+    expect(sides[1]!.opts.prompt).not.toContain('{"type":"order"');
     await runEnded(h, next.run.guideId, "done");
     await h.settle();
     expect(h.engine.state.gate.guide).toMatchObject({ queued: [], missing: [] });
@@ -644,12 +782,145 @@ describe("§79 the guide through the engine", () => {
     await runEnded(h, held.run.guideId, "cancelled");
     await h.settle();
     expect(h.engine.state.gate.guide!.queued).toEqual([]);
+
+    // {rewrite} writes every file again — the continuation's too, though small.txt's guide is still fresh.
+    hold = false;
+    const again = await h.engine.request({ type: "guide_start", rewrite: true });
+    expect(again.run.paths).toEqual(["huge.txt"]);
+    await runEnded(h, again.run.guideId, "done");
+    const rest = await waitForEvent(h, "guide", (e) => e.run.trigger === "user" && e.run.status === "running" && !e.file && ![held.run.guideId, again.run.guideId].includes(e.run.guideId));
+    expect(rest.run.paths).toEqual(["small.txt"]);
+    await runEnded(h, rest.run.guideId, "done");
+    await h.settle();
+    expect(h.engine.state.gate.guide!.files.map((f) => f.guideId)).toEqual([again.run.guideId, rest.run.guideId]);
   });
 
-  it("an automatic start refused side_limit starts once the next side query ends", async () => {
+  it("guideAuto turned off stops an automatic chain (its files stay missing); a chain the user started goes on", async () => {
     const dir = makeSideRepo("rg-guide");
     dirs.push(dir);
-    const { h } = setup((o) => (isGuide(o) ? { text: answerFor(o.prompt) } : { text: "an answer", hold: true }));
+    const { h, sides } = setup((o) => ({ text: answerFor(o.prompt), hold: isGuide(o) }));
+    const forks = () => sides.filter((s) => isGuide(s.opts));
+    const release = async (i: number) => {
+      const deadline = Date.now() + WAIT_MS;
+      while (forks()[i]?.holding !== true) {
+        if (Date.now() > deadline) throw new Error(`fork ${i} never held`);
+        await new Promise((r) => setTimeout(r, 5));
+      }
+      forks()[i]!.releaseHold();
+    };
+    await h.hello({ guideAuto: true });
+    await h.open(dir);
+    await h.engine.handle({ type: "send", text: "Add the data files" });
+    h.session().emitSessionInfo();
+    write(dir, "huge.txt", Array.from({ length: 3500 }, (_, i) => `row ${i}`).join("\n") + "\n");
+    write(dir, "small.txt", "one\ntwo\n");
+    h.session().emitTurnEnd({ toolFiles: [], lastUuid: "uuid-1" });
+    const first = await waitForEvent(h, "guide", (e) => e.run.status === "running" && !e.file);
+    expect(first.run).toMatchObject({ trigger: "auto", paths: ["huge.txt"] });
+    await h.settle();
+    expect(h.engine.state.gate.guide!.queued).toEqual(["small.txt"]);
+    await h.engine.request({ type: "set_settings", settings: { guideAuto: false } });
+    await release(0);
+    await runEnded(h, first.run.guideId, "done");
+    await h.settle();
+    expect(forks()).toHaveLength(1);
+    expect(h.engine.state.gate.guide).toMatchObject({ run: { status: "done" }, queued: [], missing: ["small.txt"] });
+
+    const user = await h.engine.request({ type: "guide_start", rewrite: true });
+    expect(user.run).toMatchObject({ trigger: "user", paths: ["huge.txt"] });
+    await release(1);
+    await runEnded(h, user.run.guideId, "done");
+    const next = await waitForEvent(h, "guide", (e) => e.run.guideId !== user.run.guideId && e.run.status === "running" && !e.file && e.run.trigger === "user");
+    expect(next.run.paths).toEqual(["small.txt"]);
+    await release(2);
+    await runEnded(h, next.run.guideId, "done");
+    await h.settle();
+    expect(h.engine.state.gate.guide).toMatchObject({ queued: [], missing: [] });
+  });
+
+  it("A moves (part of a file committed outside, then a refresh): that file's guide goes though its B blob did not change; a run's line written meanwhile is dropped", async () => {
+    const dir = makeSideRepo("rg-guide");
+    dirs.push(dir);
+    let hold = false;
+    const { h, sides } = setup((o) => ({ text: answerFor(o.prompt), hold: hold && isGuide(o) }));
+    const forks = () => sides.filter((s) => isGuide(s.opts));
+    await h.hello({ guideAuto: true });
+    await h.open(dir);
+    const UTIL = "function first(a) { return a[0]; }\nfunction last(a) { return a[a.length]; }\n";
+    await h.engine.handle({ type: "send", text: "Change README and add util.js" });
+    h.session().emitSessionInfo();
+    write(dir, "README.md", "line1\nline2 changed\nline3\n");
+    write(dir, "util.js", UTIL);
+    h.session().emitTurnEnd({ toolFiles: [], lastUuid: "uuid-1" });
+    await h.waitFor((s) => s.gate.guide?.run?.status === "done" && s.gate.guide.files.length === 2, "both written");
+    const blob = h.engine.state.changedFiles.find((f) => f.path === "util.js")!.blob;
+
+    // The user commits util.js's first function only (`git add -p`), outside the app; the worktree keeps both.
+    const commitPart = (content: string, message: string) => {
+      write(dir, "util.js", content);
+      sh(dir, "add", "util.js");
+      sh(dir, "commit", "-qm", message);
+      write(dir, "util.js", UTIL);
+    };
+    commitPart("function first(a) { return a[0]; }\n", "first");
+    await h.engine.request({ type: "refresh", scope: ["review"] });
+    await h.settle();
+    const util = h.engine.state.changedFiles.find((f) => f.path === "util.js")!;
+    expect([util.status, util.blob]).toEqual(["M", blob]); // the same B, another round diff
+    expect(h.engine.state.gate.guide).toMatchObject({ missing: ["util.js"] });
+    expect(h.engine.state.gate.guide!.files.map((f) => f.path)).toEqual(["README.md"]);
+    expect((await h.engine.request({ type: "select_file", path: "util.js" })).guide).toBeUndefined();
+
+    // A run started now, and A moves again before it answers: its line describes the old patch — dropped.
+    hold = true;
+    const run = await h.engine.request({ type: "guide_start" });
+    expect(run.run.paths).toEqual(["util.js"]);
+    commitPart("function last(a) { return a[a.length]; }\n", "last instead");
+    await h.engine.request({ type: "refresh", scope: ["review"] });
+    const deadline = Date.now() + WAIT_MS;
+    while (forks()[1]?.holding !== true) {
+      if (Date.now() > deadline) throw new Error("the fork never held");
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    forks()[1]!.releaseHold();
+    await runEnded(h, run.run.guideId, "done");
+    await h.settle();
+    expect(h.engine.state.gate.guide).toMatchObject({ missing: ["util.js"] });
+    expect(h.engine.state.gate.guide!.files.map((f) => f.path)).toEqual(["README.md"]);
+  });
+
+  it("an automatic chain is at most 3 runs (the rest stay missing); one the user starts writes every file", async () => {
+    const dir = makeSideRepo("rg-guide");
+    dirs.push(dir);
+    const { h, sides } = setup((o) => ({ text: answerFor(o.prompt) }));
+    const forks = () => sides.filter((s) => isGuide(s.opts));
+    await h.hello({ guideAuto: true });
+    await h.open(dir);
+    await h.engine.handle({ type: "send", text: "Add the data files" });
+    h.session().emitSessionInfo();
+    // 2 500 lines each: one file per run.
+    const rows = Array.from({ length: 2500 }, (_, i) => `row ${i}`).join("\n") + "\n";
+    const names = ["a", "b", "c", "d", "e", "f", "g"].map((n) => `${n}.txt`);
+    for (const n of names) write(dir, n, rows);
+    h.session().emitTurnEnd({ toolFiles: [], lastUuid: "uuid-1" });
+    await h.waitFor((s) => s.gate.guide?.run?.status === "done" && s.gate.guide.files.length === GUIDE_AUTO_RUNS, "the chain ended");
+    await h.settle();
+    expect(forks()).toHaveLength(GUIDE_AUTO_RUNS);
+    expect(h.engine.state.gate.guide).toMatchObject({ queued: [], missing: names.slice(GUIDE_AUTO_RUNS) });
+
+    const user = await h.engine.request({ type: "guide_start" });
+    expect(user.run).toMatchObject({ trigger: "user", paths: ["d.txt"] });
+    await h.waitFor((s) => s.gate.guide?.run?.status === "done" && s.gate.guide.files.length === names.length, "the user's chain ended");
+    await h.settle();
+    expect(forks()).toHaveLength(names.length); // 4 runs: no cap
+    expect(h.engine.state.gate.guide).toMatchObject({ queued: [], missing: [] });
+  });
+
+  it("the guide's fork runs beside the side questions: it starts while three run, and a third question is not refused for it", async () => {
+    const dir = makeSideRepo("rg-guide");
+    dirs.push(dir);
+    let holdGuide = false;
+    const { h, sides } = setup((o) => (isGuide(o) ? { text: answerFor(o.prompt), hold: holdGuide } : { text: "an answer", hold: true }));
     await h.hello({ guideAuto: true });
     await h.open(dir);
     await h.engine.handle({ type: "send", text: "Change README and add util.js" });
@@ -659,13 +930,19 @@ describe("§79 the guide through the engine", () => {
     const threads: string[] = [];
     for (const q of ["q1", "q2", "q3"]) threads.push((await h.engine.request({ type: "side_ask", question: q })).thread.id);
     await reviewedTurn(h, dir, false);
-    await h.settle();
-    await new Promise((r) => setTimeout(r, 50));
-    expect(h.ofType("guide")).toEqual([]); // waiting for a side slot, nothing recorded
-    await h.engine.request({ type: "side_cancel", threadId: threads[0]! });
     const run = await waitForEvent(h, "guide", (e) => e.run.status === "running" && !e.file);
     expect(run.run.trigger).toBe("auto");
     await runEnded(h, run.run.guideId, "done");
+
+    // While the guide writes, the user asks three questions: none is refused side_limit; a fourth is.
+    for (const t of threads) await h.engine.request({ type: "side_cancel", threadId: t });
+    holdGuide = true;
+    const held = await h.engine.request({ type: "guide_start", rewrite: true });
+    for (const q of ["q4", "q5", "q6"]) await h.engine.request({ type: "side_ask", question: q });
+    await expect(h.engine.request({ type: "side_ask", question: "q7" })).rejects.toThrow(/side_limit/);
+    expect(sides.filter((s) => isGuide(s.opts))).toHaveLength(2);
+    await h.engine.request({ type: "guide_cancel", guideId: held.run.guideId });
+    await runEnded(h, held.run.guideId, "cancelled");
   });
 
   it("restore: a run that was running has failed (ReviewGate was closed); a file whose blob changed meanwhile is dropped; no automatic start", async () => {

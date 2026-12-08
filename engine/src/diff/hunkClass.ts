@@ -1,11 +1,20 @@
 // MARK: §81.2 — docs/PROTOCOL.md §81.2: mechanical hunks. Exact rules, no guessing: a hunk whose every change is whitespace
-// (re-indented, re-wrapped, blank lines), or whose every changed line is blank or an import line of the file's language
-// (a multi-line statement only when the hunk shows both its ends). Pure: the hunk's lines and the file's path only.
+// that cannot change what the code means (re-indented, re-spaced, blank lines — never inside a string, a line split or
+// joined, or a file where whitespace is syntax), or whose every changed line is blank or an import line of the file's
+// language (a multi-line statement only when the hunk shows both its ends). Pure: the hunk's lines and the file's path only.
 import type { FileMechanical, HunkMechanical } from "../protocol.js";
 import type { DiffLineKind, FileDiff } from "./parse.js";
 
 /** What the classes read of a hunk line. */
 export type ClassLine = { kind: DiffLineKind; text: string };
+
+/** Files where whitespace is syntax: indentation (Python, YAML, Pug …) or tabs (make) — `git diff -w` hides real changes there. */
+const WHITESPACE_SYNTAX = /(^|\/)(Makefile|GNUmakefile|makefile)$|\.(py|pyi|pyw|ya?ml|mk|make|pug|jade|haml|slim|sass|styl|coffee|nim|fs|fsx|hs|elm|rst|tsv)$/i;
+
+/** §41.2 / §81.2: whitespace is syntax in `path` — a re-indented line, a tab or a blank line can change what it means. */
+export function whitespaceIsSyntax(path: string): boolean {
+  return WHITESPACE_SYNTAX.test(path);
+}
 
 type Family = "jvm" | "python" | "js" | "go" | "swift" | "csharp" | "c" | "rust" | "ruby" | "php" | "css" | "sass";
 
@@ -41,7 +50,6 @@ const SINGLE: Readonly<Record<Family, readonly RegExp[]>> = {
   python: [rx(String.raw`import\s+${PY_ID}(?:\.${PY_ID})*(?:\s+as\s+${PY_ID})?(?:\s*,\s*${PY_ID}(?:\.${PY_ID})*(?:\s+as\s+${PY_ID})?)*`)],
   js: [
     rx(String.raw`import\s+[^'"]+?\s+from\s*${STR}\s*;?`),
-    rx(String.raw`import\s*${STR}\s*;?`),
     rx(String.raw`export\s+\*(?:\s+as\s+${ID})?\s+from\s*${STR}\s*;?`),
     rx(String.raw`export\s+(?:type\s+)?\{[^}]*\}\s*from\s*${STR}\s*;?`),
     rx(String.raw`(?:const|let|var)\s+(?:${ID}|\{[^}]*\})\s*=\s*require\(\s*${STR}\s*\)\s*;?`),
@@ -63,15 +71,51 @@ const SINGLE: Readonly<Record<Family, readonly RegExp[]>> = {
 /** Python's `from a import …`: one line unless it opens parentheses it does not close or ends with a `\`. */
 const PY_FROM = rx(String.raw`from\s+\.*(?:${PY_ID}(?:\.${PY_ID})*)?\s+import\s+(.+)`);
 
-/** Multi-line statements: the line that opens one and the line that closes it (§81.2). */
-const MULTI: Readonly<Partial<Record<Family, readonly { open: RegExp; close: RegExp }[]>>> = {
+/**
+ * Lines that load a module for its side effect only — it runs code, it binds no name: never an import line, even inside
+ * a multi-line statement (JS's `import "./polyfill"`, Go's `_ "net/http/pprof"`).
+ */
+const SIDE_EFFECT: Readonly<Partial<Record<Family, RegExp>>> = {
+  js: rx(String.raw`import\s*${STR}\s*;?`),
+  go: rx(String.raw`(?:import\s+)?_\s+"[^"]*"`),
+};
+
+/** PHP's `use` off the line's start is a trait's use in a class body (`    use SoftDeletes;`): no import. */
+const PHP_USE = /^use\b/;
+
+/** A comma-separated list of `item`s, a trailing comma allowed (each item after a comma: no ambiguous split). */
+const list = (item: string): string => String.raw`${item}(?:\s*,\s*${item})*\s*,?`;
+
+/**
+ * Multi-line statements (§81.2): the line that opens one, the line that closes it, and what may come between — the
+ * statement's names only (comments and blank lines aside). Any other line ends the look: the statement does not show
+ * whole (a local `export { a };` and code after it are no import), and no line is looked at by two statements, so the
+ * whole-file reading (§81.3) stays linear.
+ */
+const MULTI: Readonly<Partial<Record<Family, readonly { open: RegExp; close: RegExp; inner: RegExp }[]>>> = {
   js: [
-    { open: rx(String.raw`(?:import|export)\s+(?:type\s+)?(?:${ID}\s*,\s*)?\{[^}]*`), close: rx(String.raw`[^{]*\}\s*from\s*${STR}\s*;?`) },
-    { open: rx(String.raw`(?:const|let|var)\s+\{[^}]*`), close: rx(String.raw`[^{]*\}\s*=\s*require\(\s*${STR}\s*\)\s*;?`) },
+    {
+      open: rx(String.raw`(?:import|export)\s+(?:type\s+)?(?:${ID}\s*,\s*)?\{[^}]*`),
+      close: rx(String.raw`[^{]*\}\s*from\s*${STR}\s*;?`),
+      inner: rx(list(String.raw`(?:type\s+)?${ID}(?:\s+as\s+${ID})?`)),
+    },
+    {
+      open: rx(String.raw`(?:const|let|var)\s+\{[^}]*`),
+      close: rx(String.raw`[^{]*\}\s*=\s*require\(\s*${STR}\s*\)\s*;?`),
+      inner: rx(list(String.raw`${ID}(?:\s*:\s*${ID})?`)),
+    },
   ],
-  go: [{ open: /^import\s*\($/, close: /^\)$/ }],
-  python: [{ open: rx(String.raw`from\s+\.*(?:${PY_ID}(?:\.${PY_ID})*)?\s+import\s*\([^)]*`), close: /^[^(]*\)$/ }],
-  rust: [{ open: rx(String.raw`(?:pub(?:\([\w\s:]*\))?\s+)?use\s+[^;]*\{[^};]*`), close: /^[^{;]*\}+\s*;$/ }],
+  go: [{ open: /^import\s*\($/, close: /^\)$/, inner: rx(String.raw`(?:[\w.]+\s+)?"[^"]*"`) }],
+  python: [{ open: rx(String.raw`from\s+\.*(?:${PY_ID}(?:\.${PY_ID})*)?\s+import\s*\([^)]*`), close: /^[^(]*\)$/, inner: rx(list(String.raw`${PY_ID}(?:\s+as\s+${PY_ID})?`)) }],
+  rust: [{ open: rx(String.raw`(?:pub(?:\([\w\s:]*\))?\s+)?use\s+[^;]*\{[^};]*`), close: /^[^{;]*\}+\s*;$/, inner: /^(?!(?:pub|use)\b)[\w:*{},\s]+$/ }],
+};
+
+/** A comment line inside a multi-line statement, and a line comment after its names (`a, // why`). */
+const COMMENT: Readonly<Partial<Record<Family, { line: RegExp; trailing: RegExp }>>> = {
+  js: { line: /^(?:\/\/|\/\*|\*)/, trailing: /\s*\/\/.*$/ },
+  go: { line: /^(?:\/\/|\/\*|\*)/, trailing: /\s*\/\/.*$/ },
+  rust: { line: /^(?:\/\/|\/\*|\*)/, trailing: /\s*\/\/.*$/ },
+  python: { line: /^#/, trailing: /\s*#.*$/ },
 };
 
 const count = (s: string, ch: string): number => {
@@ -89,20 +133,30 @@ function singleImport(t: string, fam: Family): boolean {
 }
 
 /**
- * Which lines of one side's run of the hunk (its context lines and its changed lines of that side, in order) are import
- * lines: each line on its own, then every line of a multi-line statement whose opening and closing lines both show.
+ * Which lines of one side's run of the hunk (its context lines and its changed lines of that side, in order, as written)
+ * are import lines: each line on its own, then every line of a multi-line statement whose opening and closing lines both
+ * show; never a line for a side effect only (`SIDE_EFFECT`) nor PHP's `use` off the line's start (`PHP_USE`).
  */
-function importLines(seq: readonly string[], fam: Family): boolean[] {
+function importLines(raw: readonly string[], fam: Family): boolean[] {
+  const seq = raw.map((l) => l.trim());
   const flags = seq.map((t) => singleImport(t, fam));
   const multi = MULTI[fam] ?? [];
+  const comment = COMMENT[fam];
+  const part = (t: string, inner: RegExp): boolean => t === "" || comment?.line.test(t) === true || inner.test(comment ? t.replace(comment.trailing, "") : t);
   for (let i = 0; i < seq.length; i++) {
     const kind = multi.find((m) => m.open.test(seq[i]!));
     if (!kind) continue;
     let j = i + 1;
-    while (j < seq.length && !kind.close.test(seq[j]!)) j++;
-    if (j >= seq.length) continue; // the statement's end does not show: its lines stay what they are alone
+    while (j < seq.length && !kind.close.test(seq[j]!) && part(seq[j]!, kind.inner)) j++;
+    // The statement's end does not show (the hunk ends, or another line comes first): its lines stay what they are alone.
+    if (j >= seq.length || !kind.close.test(seq[j]!)) continue;
     for (let k = i; k <= j; k++) flags[k] = true;
     i = j;
+  }
+  const effect = SIDE_EFFECT[fam];
+  for (let k = 0; k < seq.length; k++) {
+    if (!flags[k]) continue;
+    if (effect?.test(seq[k]!) || (fam === "php" && PHP_USE.test(seq[k]!) && raw[k] !== raw[k]!.trimStart())) flags[k] = false;
   }
   return flags;
 }
@@ -110,28 +164,113 @@ function importLines(seq: readonly string[], fam: Family): boolean[] {
 /** §81.3: which lines of a whole file are import lines by the §81.2 rules (none in a file of no family). */
 export function importLineFlags(path: string, lines: readonly string[]): boolean[] {
   const fam = familyOf(path);
-  return fam ? importLines(lines.map((l) => l.trim()), fam) : lines.map(() => false);
+  return fam ? importLines(lines, fam) : lines.map(() => false);
 }
 
-const squash = (lines: readonly ClassLine[]): string => lines.map((l) => l.text).join("").replace(/\s+/g, "");
+/** A string that may run on over the next lines: a backtick (JS's template, Go's raw string) or a triple quote. */
+type OpenString = "`" | '"""' | "'''";
+
+/** Characters that join into another token once the space between them goes (`- -` → `--`, `/ /` → `//`, `< <` → `<<`). */
+const OPERATOR = new Set("+-*/%=<>!&|^~?:.#@");
+const WORD = /[\p{L}\p{N}_$]/u;
+const SPACE = /[ \t\r\f\v]/;
 
 /**
- * §81.2 the class of one hunk of `path`'s diff: `whitespace` — it changes lines and its removed lines equal its added ones
- * with all whitespace removed (checked first); `import` — every added and removed line, trimmed, is empty or an import
- * line of the file's language, and at least one is an import line; else none.
+ * §81.2: one line as the whitespace rule compares it — its spaces and tabs dropped, except one space between two word
+ * characters (`return x` is not `returnx`) or two operator characters (`a - -b` is not `a--b`), and every character inside
+ * a quoted string (`"…"`, `'…'`, `` `…` ``, `"""…"""`; a backslash escapes the next character; an unclosed `"` / `'` runs
+ * to the line's end). `open`: the line starts inside a string an earlier line opened (a backtick or a triple quote) — and
+ * at its end.
+ */
+function compactLine(text: string, open: OpenString | null): { text: string; open: OpenString | null } {
+  let out = "";
+  let multi = open;
+  let single: '"' | "'" | null = null;
+  for (let i = 0; i < text.length; ) {
+    const c = text[i]!;
+    const quote = multi ?? single;
+    if (quote !== null) {
+      if (c === "\\") {
+        out += text.slice(i, i + 2);
+        i += 2;
+      } else if (text.startsWith(quote, i)) {
+        out += quote;
+        i += quote.length;
+        multi = null;
+        single = null;
+      } else {
+        out += c;
+        i += 1;
+      }
+      continue;
+    }
+    if (SPACE.test(c)) {
+      let j = i + 1;
+      while (j < text.length && SPACE.test(text[j]!)) j++;
+      const before = out.slice(-1);
+      const after = text[j] ?? "";
+      if (before && after && ((WORD.test(before) && WORD.test(after)) || (OPERATOR.has(before) && OPERATOR.has(after)))) out += " ";
+      i = j;
+      continue;
+    }
+    if (text.startsWith('"""', i) || text.startsWith("'''", i)) {
+      multi = text.slice(i, i + 3) as OpenString;
+      out += multi;
+      i += 3;
+    } else {
+      if (c === "`") multi = "`";
+      else if (c === '"' || c === "'") single = c;
+      out += c;
+      i += 1;
+    }
+  }
+  return { text: out, open: multi };
+}
+
+/**
+ * §81.2 `whitespace`: not in a file where whitespace is syntax; leaving out blank lines, the hunk's removed and added lines
+ * are equally many (a line split or joined can end a statement: JS's and Go's automatic semicolons) and equal pair by
+ * pair as `compactLine` reads them; a changed line inside a string the hunk shows opening (a backtick, a triple quote) is
+ * the string's text, so the hunk is none.
+ */
+function whitespaceHunk(lines: readonly ClassLine[], path: string): boolean {
+  if (whitespaceIsSyntax(path)) return false;
+  const sides: string[][] = [];
+  for (const side of ["del", "add"] as const) {
+    const out: string[] = [];
+    let open: OpenString | null = null;
+    for (const l of lines) {
+      if (l.kind !== side && l.kind !== "context") continue;
+      const inString = open !== null;
+      const c = compactLine(l.text, open);
+      open = c.open;
+      if (l.kind !== side) continue;
+      if (inString) return false;
+      if (c.text !== "") out.push(c.text);
+    }
+    sides.push(out);
+  }
+  const [removed, added] = sides as [string[], string[]];
+  return removed.length === added.length && removed.every((t, i) => t === added[i]);
+}
+
+/**
+ * §81.2 the class of one hunk of `path`'s diff: `whitespace` — it changes lines, and only in whitespace that cannot change
+ * what they mean (`whitespaceHunk`; checked first); `import` — every added and removed line, trimmed, is empty or an
+ * import line of the file's language, and at least one is an import line; else none.
  */
 export function hunkMechanical(lines: readonly ClassLine[], path: string): HunkMechanical | undefined {
   const added = lines.filter((l) => l.kind === "add");
   const removed = lines.filter((l) => l.kind === "del");
   if (added.length + removed.length === 0) return undefined;
-  if (squash(removed) === squash(added)) return "whitespace";
+  if (whitespaceHunk(lines, path)) return "whitespace";
   const fam = familyOf(path);
   if (!fam) return undefined;
   let imports = 0;
   for (const side of ["del", "add"] as const) {
     const seq = lines.filter((l) => l.kind === side || l.kind === "context");
     const trimmed = seq.map((l) => l.text.trim());
-    const flags = importLines(trimmed, fam);
+    const flags = importLines(seq.map((l) => l.text), fam);
     for (let i = 0; i < seq.length; i++) {
       if (seq[i]!.kind !== side || trimmed[i] === "") continue;
       if (!flags[i]) return undefined;

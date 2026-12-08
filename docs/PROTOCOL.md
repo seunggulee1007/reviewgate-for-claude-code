@@ -1629,7 +1629,8 @@ type SideThread = {
   {threadId, costUSD, durationMs, stopReason}` and a final `side_thread`. Works while the main turn is idle **or
   running**, during a review and with a permission card open — it is a separate CLI process. Refusals: `no_project`,
   `empty_question`, `question_too_long` (> 20 000 chars), `unknown_side_thread:<id>`, `side_busy` (that thread is
-  answering), `side_limit` (3 questions running at once), `cli_not_found` / `cli_not_executable`, and (2026-11, r2 M18)
+  answering), `side_limit` (3 questions running at once; §79's guide fork runs beside them), `cli_not_found` /
+  `cli_not_executable`, and (2026-11, r2 M18)
   `side_command:<name>` — the question starts with a slash command the session lists (`capabilities` commands, skills or
   an alias; never "any /word" while no list is known: `/tmp 지워도 돼?` is a question): a skill runs in the main
   conversation only, so the clients offer [메인 대화로 보내기], which sends the text as typed (no side prefix) as a main `send`
@@ -13259,25 +13260,33 @@ The heads ride in the state; the blocks do not (a round of 100 files would put a
 ### 79.1 Which files, when
 
 - **Eligible**: a review file (`changedFiles`) whose state is `pending` or `changesRequested`, not binary, not deleted, not
-  `generated`, not `whitespaceOnly`, not `mechanical` (§81.2), not a rename without a content change (`similarity` 100), not
+  `generated`, not `mechanical` (§81.2 — `whitespaceOnly` alone does not count: `git -w` also hides a Python dedent and a
+  space inside a string), not a rename without a content change (`similarity` 100), not
   a stub (`uncaptured`, §32 / §39.1: no content to explain), with a `blob` to be fresh against, and not in a known language
   while `guideKnownDetail` is `"off"`.
 - **Fresh**: a guide describes the file's B content (`blob`) on the round's A. Whenever a file's blob changes (a later turn,
   `reject_hunks`, `refresh`) or it leaves the list, its guide is dropped — a stale guide is never sent (state, `file_diff`,
-  events). Every guide goes with the round, by §36.13's rule (a fresh `send` on a new A, nothing left to review,
+  events). So is it when A moves within the round and the file's A side changed (git's moves carried in, §46 / §68.2 — a
+  commit outside the app of part of the file, then a `refresh` —, or part of the file committed in the app, §53): its round
+  diff is another one though B is the same. A run's line is dropped when A moved after the run started. Every guide goes
+  with the round, by §36.13's rule (a fresh `send` on a new A, nothing left to review,
   `finish_review`, `close_project` of a resolved review): `gate.guide` is empty again.
 - **Automatic** (`guideAuto`, default on): after every collection that leaves eligible files without a fresh guide — classic
   and terminal chats alike; a turn that changed nothing collects nothing new (B, the held one included, did not move: no
   run starts, none is superseded) — the engine starts a run (`trigger: "auto"`) for them. Not after a `refresh` or a restore
   (cost): `missing` lists them and the clients offer "해설 쓰기".
 - **By hand** (`trigger: "user"`): `guide_start {}` — the eligible files without a fresh guide; `{rewrite: true}` — every
-  eligible file; `{paths}` — those files, written again even when fresh.
+  eligible file; `{paths}` — those files, written again even when fresh (by every run of the chain: a continuation of
+  `{rewrite}` / `{paths}` writes its queued files though their guides are fresh).
 - **One run at a time.** A collection that moved B while a run runs stops it (`failed`, `error: "superseded"`); the files it
   already wrote stay while fresh, and the automatic start follows. `guide_start` while one runs: `guide_running`.
 - **Cap and continuation.** A run's prompt holds at most 3 000 numbered patch lines (79.3). Files are taken in importance
   order — `riskScore` high first, then the list order — while they fit; one file alone over the cap is cut there (named in
   `truncated`); the rest are `queued`, and the next run (same trigger) starts as soon as this one ends `done`. A run that
-  ends `failed` or `cancelled` empties the queue.
+  ends `failed` or `cancelled` empties the queue, and so does an automatic run that ends `done` after `guideAuto` went off
+  or as the third run of its chain (at most 3 automatic runs, ≤ 9 000 patch lines, per collection): its files stay
+  `missing` — "해설 쓰기" writes them. A chain the user started goes on to the end. A continuation's prompt asks for file
+  lines only: the chain's first run wrote the overview and the order.
 
 ### 79.2 The run
 
@@ -13288,21 +13297,27 @@ The heads ride in the state; the blocks do not (a round of 100 files would put a
   line at most once a second).
 - **The fork** (engine `review/guide.ts`, started with `SideThreads.startDetached` as §36.13): a read-only fork of the main
   chat — classic or terminal, fork source as §21 — with no web, no MCP server (`strictMcpConfig`, it reads an untrusted
-  patch), no session file, the side read-only tools only, `maxTurns` 12, the main chat's model (its prompt cache), effort
-  `low` (a new `SideQueryOptions.effort`, passed to the SDK query as the main session does, `session/claude.ts`), its own
-  system text. It counts in the three running side queries. An automatic start refused `side_limit` starts once the next side
-  query ends (once); any other refusal of an automatic start is logged and recorded as a `failed` run. A continuation (the
-  next run of the queue) is started the same way. The wait is dropped when a collection that moves B, a `guide_start`, a
-  chat switch or the project's close comes first; a recorded refusal's `paths` are the files it would have written (so the
-  clients offer "다시" on them).
+  patch), no session file, the side read-only tools only, `maxTurns` 12, the main chat's model, effort `low` (a new
+  `SideQueryOptions.effort`, passed to the SDK query as the main session does, `session/claude.ts`), its own system text.
+  Its system text and tools differ from the main session's, so it does not reuse the main chat's prompt cache: a run reads
+  the conversation as new input — one reason the prompt's file list and an automatic chain are capped (79.1, 79.3). It
+  runs beside the three running side queries (`DetachedRun.beside`), not in them: it starts right when the user starts
+  asking (§80), and their questions keep their three; it is never refused `side_limit`, and `stopAll` stops it with them.
+  A refusal of an automatic start or a continuation is logged and recorded as a `failed` run whose `paths` are the files it
+  would have written (so the clients offer "다시" on them).
+- **Stopping.** Whenever the engine stops every side query (a project closes or opens, the chat changes, a rewind, a chat
+  move, the engine stops) it stops the guide's starts first: a start still reading its patches starts no fork, and a fork
+  that was starting is cancelled — the start ends `interrupted` (refused, or recorded `failed`). So no fork outlives the
+  stop, and the running one stops with the side queries.
 - `error` (English; clients show their own words): `interrupted` (the engine stopped it: closing the project or the app, a
   chat switch — the fork belongs to the chat), `interrupted (ReviewGate was closed)` (a restored review had it running),
-  `superseded`, `no_guide` (the answer held no valid line), `side_limit`, or the CLI's first error line (≤ 300 chars).
+  `superseded`, `no_guide` (the answer held no valid line), or the CLI's first error line (≤ 300 chars).
   `costUSD` comes at the end; the cost also counts in `hud.sideCostUSD`, as a pre-review's does.
 - `guide_cancel {guideId}` stops a running run (`cancelled`, the queue emptied). Refused `unknown_guide`, `not_running`.
 - Refusals of `guide_start`: `no_project`, `no_review` (no `reviewEndTree`, or no files), `guide_running`, `guide_nothing`
   (no eligible file needs one), `not_a_changed_file:<path>`, `guide_not_eligible:<path>` (79.1), `invalid_guide` (`paths`
-  not a non-empty array of strings, `rewrite` not a boolean), `side_limit`, `cli_not_found` / `cli_not_executable`.
+  not a non-empty array of strings, `rewrite` not a boolean), `cli_not_found` / `cli_not_executable`, `interrupted` (79.2
+  Stopping).
 - **Persisted** with the review (the review file's optional `guide`: the fresh files with their blocks, `overview`, `order`
   and the last run; `queued` is not kept). A restored run that was `running` is `failed` with `interrupted (ReviewGate was
   closed)` — so is one the app's quit stopped (nothing is saved while the engine stops); a restored file whose blob no
@@ -13313,8 +13328,10 @@ The heads ride in the state; the blocks do not (a round of 100 files would put a
 The engine's text (English; its exact words are the engine's, tests pin its parts) has five parts:
 
 1. **Who and why.** A fork of this conversation writing a reading guide for the user, who reviews Claude's change file by
-   file: explain each change in terms of what the user asked and why Claude made it when the conversation says so (this
-   turn's reasons only — an earlier turn's explanation is the reason for a different change, §34.8); risks concrete and
+   file: explain each change in terms of what the user asked and why Claude made it when the conversation says so — the
+   request and reasons of the turn that made that change, never another turn's (§34.8). The patch is the round's (A → B),
+   so in a round of more than one turn (`turnBaseTree` ≠ A) the files and hunks say which turn changed them (part 4), and
+   a change whose turn the fork cannot tell gets no reason; risks concrete and
    tied to a line — a likely bug, data loss, a security hole, a breaking change — never generic advice ("add tests" is not a
    risk); `syntax` explains an idiom and never gives review advice ("이렇게 써라" belongs nowhere; a concern goes in
    `risks`); answer from the patch and the conversation, reading a file only when a block cannot be understood otherwise.
@@ -13322,8 +13339,9 @@ The engine's text (English; its exact words are the engine's, tests pin its part
    the same rules.
 3. **Known languages** (names, 79.6): "The user reads Java and Kotlin fluently." Files in them get `summary`, `level` and
    `risks` only; a `syntax` note for any other file may explain by analogy to them ("자바라면 …").
-4. **The files.** Every review file — path, status, +/−, language, the §40.2 badges, and for a file with a fresh guide its
-   summary — for `order`; then the numbered patch of the run's files, one section each:
+4. **The files.** The review files — path, status, +/−, language, the §40.2 badges, and for a file with a fresh guide its
+   summary — for `order`: every one up to 200, else the run's files and then the most important (79.1's order) up to 200,
+   in list order, and "… and N more files, not listed"; then the numbered patch of the run's files, one section each:
 
    ```
    ### api/src/main/java/com/acme/OrderService.java (modified, Java, +12 −3, badges: sql)
@@ -13337,14 +13355,19 @@ The engine's text (English; its exact words are the engine's, tests pin its part
 
    A context (` `) or added (`+`) line carries its new-side (B) number, a deleted (`-`) line its old-side (A) number; the
    text keeps its indentation after `| `. The hunk line is the A → B diff's (3 lines of context, the hunks `select_file`
-   shows), followed by the §81.1 label and the §81.2 class when the diff has them. Anchors are new-side numbers only: a
-   block that only deletes anchors to the new-side line just above the deletion.
+   shows), followed by the §81.1 label and the §81.2 class when the diff has them. In a round of more than one turn, a
+   file's facts (in the list and its section) end "changed in the latest turn" (`changedThisTurn`) or "changed in an
+   earlier turn only", and each hunk line ends `[latest turn]` when the latest turn's own diff (its start → B, `since:
+   "turn"`) changes one of the hunk's places — an added line's number, or a deletion's at the line after it — else
+   `[earlier turn]` (none when that diff cannot be read whole). Anchors are new-side numbers only: a
+   block that only deletes anchors to the new-side line just below the deletion — the client puts a block's row above the
+   removed lines right before its first line (79.7) — or the line just above it when the deletion ends the file.
 5. **The output format** (79.4).
 
 ### 79.4 The output: one JSON object per line (NDJSON)
 
 Nothing but JSON lines — no prose, no markdown, no fences. `overview` first, then `order`, then one `file` line per file of
-the run in the patch's order (each written as soon as it is ready):
+the run in the patch's order (each written as soon as it is ready); a continuation (79.1) writes the `file` lines only:
 
 ```
 {"type":"overview","lines":["주문 취소 때 재고를 되돌리도록 바꿨어요.","취소 API에 권한 검사를 더했어요."]}
@@ -13356,7 +13379,7 @@ the run in the patch's order (each written as soon as it is ready):
 | line | fields |
 | --- | --- |
 | `overview` | `lines`: 2–3 short lines about this turn's change as a whole (`text` is read too, split at line breaks) |
-| `order` | `paths`: every review file in the suggested reading order — the entry point / request-facing code first, then the core logic, the wiring, tests, configuration and docs; mechanical-only files last; security-sensitive, schema / migration and settings changes early |
+| `order` | `paths`: every review file the prompt lists, in the suggested reading order — the entry point / request-facing code first, then the core logic, the wiring, tests, configuration and docs; mechanical-only files last; security-sensitive, schema / migration and settings changes early |
 | `file` | `path` (as listed), `level`, `summary` (1–2 short sentences: what this file's change does, in terms of the user's request when it can), `blocks` |
 | a block | `start`, `end` (new-side lines; one block per hunk or logical group of hunks), `level`, `does` (ONE line: what the block does or changes), `risks` (0–3 `{line?, text}`), `syntax` (0–3 `{term, text}`, only in a language the user does not know) |
 
@@ -13379,9 +13402,12 @@ breaking change.
 - **block.** `start` / `end` positive integers (digit strings accepted; `end` missing → `start`; swapped when reversed). It
   must overlap the new-side span of a hunk of the file's A → B diff (3 lines of context; the span of `@@ -a,b +c,d @@` is
   `c … c+d−1`) and is cut to [the first overlapping hunk's first line, the last overlapping hunk's last line]; overlapping
-  none: dropped. Sorted by `start`; one that starts at or before the end of an earlier kept block is dropped; at most 40.
-  `level` unknown or missing → `risk` when it has risks, else `routine`. A block left with no `does`, risk or syntax note is
-  dropped.
+  none: dropped. Sorted by `start` (then `end`), never overlapping: one that starts at or before the end of the blocks
+  kept so far and ends after it starts right after them (at the next hunk's first line when that falls between hunks);
+  one that lies wholly inside them gives its risks and syntax notes to the kept block it starts in (at most 3 each; that
+  block's `level` rises to its own when a risk joined) and is dropped — a deletion anchored to the line an earlier block
+  ends on keeps its risk. At most 40. `level` unknown or missing → `risk` when it has risks, else `routine`. A block left
+  with no `does`, risk or syntax note is dropped.
 - **risks / syntax.** At most 3 each; one without its text (or term) is dropped; a risk's `line` outside its block is
   removed (the risk stays, about the block).
 - **Known languages.** A file whose language (79.6) is in `guideKnownLanguages` is `known`: `does` and `syntax` removed,
@@ -13680,32 +13706,46 @@ the one changed. The engine now names the declaration a hunk changes.
 
 - **Hunk** (`DiffHunk.mechanical`, the engine — `diff/hunkClass.ts` —, review diffs as 81.1; the classes are exact rules,
   no guessing):
-  - `whitespace`: the hunk changes lines, and its removed lines joined with all whitespace removed equal its added lines
-    joined with all whitespace removed (re-indented, re-wrapped, blank lines added or removed). Checked first.
+  - `whitespace`: the hunk changes lines, and only in whitespace that cannot change what they mean (re-indented,
+    re-spaced, blank lines added or removed): leaving out blank lines, its removed and its added lines are equally many and
+    equal pair by pair once spaces and tabs are dropped — except one space between two word characters (`return x` is not
+    `returnx`) or two operator characters (`a - -b` is not `a--b`), and every character inside a quoted string (`"…"`,
+    `'…'`, `` `…` ``, `"""…"""`; a backslash escapes the next character, an unclosed `"` / `'` runs to the line's end).
+    Never in a file where whitespace is syntax (§41.2's list: Python, YAML, Makefiles, Pug, Haml, Sass …: a dedent moves a
+    line out of its block), for a line split or joined (a line break can end a statement — JS's and Go's automatic
+    semicolons, `return` alone on its line), nor for a changed line inside a string the hunk shows opening (a template
+    literal, a triple-quoted string: its indentation is the string's). Checked first.
   - `import`: every added and removed line, trimmed, is empty or an import line of the file's language (the table), and at
     least one is an import line. A multi-line statement counts when the hunk shows both its first and its last line (`import
-    {` … `} from "x";`, Go's `import (` … `)`, Python's `from x import (` … `)`, Rust's `use a::{` … `};`): every line from
-    the first to the last is then an import line. A hunk that does not show the statement's ends is not `import`.
+    {` … `} from "x";`, Go's `import (` … `)`, Python's `from x import (` … `)`, Rust's `use a::{` … `};`) and every line
+    between them is its names (a comment or a blank line aside): every line from the first to the last is then an import
+    line. A hunk that does not show the statement's ends is not `import`, nor one where another line comes first (a barrel
+    file's `const LIMIT = 10;` after a local `export {` … `};` is no import, and the look at a whole file, §81.3, stays
+    linear). A line
+    that loads a module for its side effect only — JS's `import "./polyfill"`, Go's `_ "net/http/pprof"` — is never an
+    import line, inside a statement too: it runs code and binds no name.
 
 | files | import lines (trimmed, whole line) |
 | --- | --- |
 | `.java .kt .kts .scala .groovy .gradle` | `import [static ]a.b.C[.*][ as D][;]` |
 | `.py .pyi` | `import a[.b][ as c][, …]`, `from a import …` (on one line: its parentheses closed, no trailing `\`) |
-| `.js .jsx .mjs .cjs .ts .tsx .mts .cts .vue` | `import … from "x"[;]`, `import "x"[;]`, `import type … from "x"[;]`, `export * from "x"[;]`, `export { … } from "x"[;]`, `const\|let\|var <names> = require("x")[;]` |
-| `.go` | `import [alias ]"x"`; inside `import ( … )`: `[alias ]"x"` |
+| `.js .jsx .mjs .cjs .ts .tsx .mts .cts .vue` | `import … from "x"[;]`, `import type … from "x"[;]`, `export * from "x"[;]`, `export { … } from "x"[;]`, `const\|let\|var <names> = require("x")[;]` |
+| `.go` | `import [alias ]"x"`; inside `import ( … )`: `[alias ]"x"` (an alias, not `_`) |
 | `.swift` | `[@testable ]import [kind ]A[.B]` |
 | `.cs` | `using [static ]A.B[ = C];` (not `using (` / `using var`) |
 | `.c .h .cpp .cc .cxx .hpp .m .mm` | `#include <x>` / `"x"`, `#import <x>` / `"x"`, `@import A;` |
 | `.rs` | `[pub ]use a::b[ as c];` |
 | `.rb` | `require "x"`, `require_relative "x"` (with or without parentheses) |
-| `.php` | `use A\B[ as C];`, `require[_once] "x";`, `include[_once] "x";` |
+| `.php` | `use A\B[ as C];` at the line's start (indented, `use` is a trait's in a class body: `use SoftDeletes;`), `require[_once] "x";`, `include[_once] "x";` |
 | `.css .scss .sass .less` | `@import …;`, `@use …;`, `@forward …;` (`.sass`: the `;` optional) |
 
 - **File** (`changedFiles[].mechanical`, engine `review/mechanical.ts`; set at every rebuild of the list as `whitespaceOnly`,
-  §34.7, and again with it after `reject_hunks`, §37.5): `generated` when the file is `generated`; else `whitespace` when it
-  is `whitespaceOnly` or every hunk of its A → B diff is `whitespace`; else `import` when every hunk is `import` or
-  `whitespace`; else absent. From one `git diff-tree -p` of the list's text files (deleted and binary files have none);
-  over 300 files or 20 000 patch lines: none (`generated` and `whitespaceOnly` still count).
+  §34.7, and again with it after `reject_hunks`, §37.5): `generated` when the file is `generated`; else `whitespace` when
+  every hunk of its A → B diff is `whitespace`; else `import` when every hunk is `import` or `whitespace`; else absent. From
+  one `git diff-tree -p` of the list's text files (deleted and binary files have none), a `whitespaceOnly` one too: `git -w`
+  also ignores a dedent and a space inside a string, so a whitespace-only Python file or a re-spaced SQL string is no
+  mechanical change. Over 300 files or 20 000 patch lines no hunk is read: `generated` still counts, and `whitespaceOnly`
+  gives `whitespace` except where whitespace is syntax.
 - **Clients.** Mechanical-only files sort last in every order (stable, after §76 / §79.7, inside each group). A mechanical
   hunk is folded by default into one row under its header — "import만 바뀜 · 펼치기" / "공백만 바뀜 · 펼치기" (en "Imports
   only · Expand", "Whitespace only · Expand"); a click unfolds it for the file's view. The list row of a mechanical-only file

@@ -965,8 +965,6 @@ export class ReviewEngine {
     settings: () => guideSettings(this.settings),
     startFork: (run) => this.side.startDetached(run),
     model: () => this.guideModel(),
-    onSideEnd: (cb) => this.side.onNextEnd(cb),
-    chatId: () => this.side.currentMainSessionId,
     root: () => this.gate.checkpoint?.root ?? null,
     emit: (ev) => this.emit(ev),
     changed: (final) => this.guideChanged(final),
@@ -1173,7 +1171,7 @@ export class ReviewEngine {
       this.cancelCollectRetry(); // M30 (§3)
       this.cancelExtensionsRetry(); // MARK: wave3 engine-session (§36.7)
       this.subBrain.close(); // MARK: wave5 w5-brain — §43.2: no re-read outlives the engine
-      this.guide.stop(); // MARK: guide — §79: nor a guide start waiting for a side slot, nor a throttled save
+      this.guide.stop(); // MARK: guide — §79: nor a guide start in progress, nor a throttled save
       this.cancelGuidePersist();
       await this.side.stopAll().catch(() => undefined);
       for (const stop of this.setupStops) stop(); // MARK: wave3 engine-flow — §36.12: no setup outlives the engine
@@ -2471,7 +2469,7 @@ export class ReviewEngine {
   private async openProject(path: string, takeover: boolean): Promise<void> {
     await this.stopShell(); // §67.2
     this.cancelAutoRestart();
-    await this.side.stopAll();
+    await this.stopSideQueries();
     await this.side.load(null);
     if (this.parked) await this.disposeParked(this.parked, "another project opened"); // r2-chats-cards M33 (§9.1)
     await this.disposeBackgroundTerminals("another project opened"); // §57.10
@@ -2904,7 +2902,7 @@ export class ReviewEngine {
     await this.stopShell(); // §67.2: its row lands in the chat it ran in
     this.shellPending = [];
     this.cancelAutoRestart();
-    await this.side.stopAll();
+    await this.stopSideQueries();
     const back = this.takeParked(meta.id);
     await this.parkOrStopSession();
     this.recordOnlyNext = null; // MARK: wave2 check-engine — §35.4: leaving a record before a turn made nothing
@@ -3597,7 +3595,7 @@ export class ReviewEngine {
     this.emit({ type: "transcript_restore", items: [] });
     this.touch();
     // The record's side questions stay with it.
-    return this.side.stopAll().then(() => this.side.load(id)).catch((e: unknown) => this.log("warn", `side threads: ${errorMessage(e)}`));
+    return this.stopSideQueries().then(() => this.side.load(id)).catch((e: unknown) => this.log("warn", `side threads: ${errorMessage(e)}`));
   }
 
   /**
@@ -3708,7 +3706,7 @@ export class ReviewEngine {
   private async closeProject(): Promise<void> {
     await this.stopShell(); // §67.2
     this.cancelAutoRestart();
-    await this.side.stopAll();
+    await this.stopSideQueries();
     await this.side.load(null);
     if (this.parked) await this.disposeParked(this.parked, "the project closed"); // r2-chats-cards M33 (§9.1)
     await this.disposeBackgroundTerminals("the project closed"); // §57.10
@@ -4165,9 +4163,18 @@ export class ReviewEngine {
     };
   }
 
+  /**
+   * MARK: guide — §79.2: stops every side query, the guide's starts first: a guide start in progress (reading its patches)
+   * would otherwise start its fork after `stopAll` took its list, and that fork would run on for a closed project or chat.
+   */
+  private async stopSideQueries(): Promise<void> {
+    this.guide.stop();
+    await this.side.stopAll();
+  }
+
   private resetProjectState(): void {
     this.gate.reset();
-    this.guide.stop(); // MARK: guide — §79: no start waits for a side slot of the closed project
+    this.guide.stop(); // MARK: guide — §79: no guide start of the closed project
     this.cancelGuidePersist();
     this.shellPending = []; // §67.2
     this.autoAcceptRules = {}; // MARK: wave4c w4c-trust (§41.2)
@@ -6969,7 +6976,10 @@ export class ReviewEngine {
 
   // MARK: guide — §79.2
 
-  /** The guide fork's model: the main chat's — the live / chosen one, else the one the CLI reported (its prompt cache). */
+  /**
+   * The guide fork's model: the main chat's — the live / chosen one, else the one the CLI reported. Its system text and
+   * tools differ from the main session's, so the fork does not reuse the main chat's prompt cache (§79.2).
+   */
   private guideModel(): string | null {
     const session = this.session;
     const chosen = session && this.liveModels.has(session) ? this.liveModels.get(session)! : this.effectiveModel();
@@ -7414,7 +7424,7 @@ export class ReviewEngine {
     this.openTabIds = this.openTabIds.map((id) => (id === old.id ? meta.id : id));
     this.log("info", `rewind: chat ${old.id} → ${meta.id} before turn ${turn} (${before.mode})`);
     // MARK: wave4b w4b-side — §40.3: the side threads go on with the conversation (the rewound record keeps none).
-    await this.side.stopAll();
+    await this.stopSideQueries();
     await this.side.moveTo(meta.id).catch((e: unknown) => this.log("warn", `side threads: ${errorMessage(e)}`));
     await this.switchSession(meta, before.mode === "at");
   }
@@ -10062,7 +10072,7 @@ export class ReviewEngine {
     }
     const pid = this.session?.pid ?? null;
     this.cancelAutoRestart();
-    await this.side.stopAll();
+    await this.stopSideQueries();
     await this.stopSession();
     if (pid !== null && !(await waitForExit(pid, CHAT_MOVE_EXIT_WAIT_MS))) {
       this.log("warn", `chat_move: claude (pid ${pid}) has not exited; the chat stays here`);
@@ -10186,7 +10196,7 @@ export class ReviewEngine {
     if (ts.state.running) ts.ptyExited(); // its open turn ends: collected (and reviewed) here
     await this.settleForMove();
     this.guardMoveReview();
-    await this.side.stopAll();
+    await this.stopSideQueries();
     await this.stopSession();
     await this.persistChain.catch(() => undefined);
     const at = new Date().toISOString();

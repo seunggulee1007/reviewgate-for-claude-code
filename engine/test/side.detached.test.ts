@@ -116,25 +116,19 @@ describe("SideThreads.startDetached", () => {
     await expect(side.startDetached({ key: "x", prompt: "p" })).rejects.toThrow(/no_project/);
   });
 
-  it("§79.2 onNextEnd: once, after the next running side query ends (its slot free then); a dropped one never runs", async () => {
+  it("§79.2 a beside run is not counted: three others run with it, it starts with three running, and stopAll stops it", async () => {
     const { h } = host(() => ({ text: "ok", hold: true }));
     const side = new SideThreads(h);
     await side.load("chat-1");
+    const guide = await side.startDetached({ key: "guide:1", prompt: "p", beside: true });
     const runs = [];
     for (let i = 0; i < MAX_SIDE_RUNNING; i++) runs.push(await side.startDetached({ key: `k${i}`, prompt: "p" }));
-    const seen: number[] = [];
-    side.onNextEnd(() => seen.push(side.runningCount));
-    const drop = side.onNextEnd(() => seen.push(-1));
-    drop();
-    await runs[0]!.cancel();
-    await runs[0]!.done;
-    await new Promise((r) => setImmediate(r));
-    expect(seen).toEqual([MAX_SIDE_RUNNING - 1]);
-    // Once: the next end runs nothing more.
-    await runs[1]!.cancel();
-    await runs[1]!.done;
-    await new Promise((r) => setImmediate(r));
-    expect(seen).toEqual([MAX_SIDE_RUNNING - 1]);
+    await expect(side.startDetached({ key: "one-more", prompt: "p" })).rejects.toThrow(/side_limit/);
+    await expect(side.ask(undefined, null, "a question")).rejects.toThrow(/side_limit/);
+    const another = await side.startDetached({ key: "guide:2", prompt: "p", beside: true });
+    expect(side.runningCount).toBe(MAX_SIDE_RUNNING + 2);
     await side.stopAll();
+    for (const r of [guide, another, ...runs]) expect((await r.done).stopReason).toBe("interrupted");
+    expect(side.runningCount).toBe(0);
   });
 });

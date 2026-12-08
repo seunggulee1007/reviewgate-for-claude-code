@@ -37,6 +37,10 @@ import type { ReviewGate } from "./gate.js";
 
 /** §79.1: a run's prompt holds at most this many numbered patch lines; the files that do not fit go to a following run. */
 export const GUIDE_PATCH_LINES = 3000;
+/** §79.1: an automatic chain (a run and its continuations) is at most this many runs; the rest stay `missing`. */
+export const GUIDE_AUTO_RUNS = 3;
+/** §79.3: the prompt lists at most this many review files (the run's, then the most important); the rest are counted. */
+export const GUIDE_LIST_MAX = 200;
 /** §79.2: the fork answers from the patch and the conversation — a few turns to read a file when it must. */
 export const GUIDE_MAX_TURNS = 12;
 /** §79.2: speed over depth. */
@@ -59,7 +63,6 @@ export const GUIDE_INTERRUPTED = "interrupted";
 export const GUIDE_CLOSED = "interrupted (ReviewGate was closed)";
 export const GUIDE_SUPERSEDED = "superseded";
 export const GUIDE_NO_GUIDE = "no_guide";
-export const GUIDE_SIDE_LIMIT = "side_limit";
 
 /** §79.2: the fork's system-prompt append (replaces the side question's). */
 export const GUIDE_SYSTEM =
@@ -101,12 +104,13 @@ export function guideSettings(s: { guideAuto?: unknown; guideKnownLanguages?: un
 
 /**
  * §79.1: a review file the guide is written for — pending or changes requested, a text file with content on both sides
- * as captured (not binary, deleted, generated, whitespace only, mechanical, a rename without a content change, a stub),
- * a B blob to be fresh against, and not in a known language while `detail` is `off`.
+ * as captured (not binary, deleted, generated, mechanical, a rename without a content change, a stub), a B blob to be
+ * fresh against, and not in a known language while `detail` is `off`. `whitespaceOnly` alone does not keep a file out
+ * (`git -w` also ignores a Python dedent and a space inside a string): §81.2's `mechanical` says when it is whitespace.
  */
 export function guideEligible(f: ChangedFile, s: Pick<GuideSettings, "known" | "detail">): boolean {
   if (f.state !== "pending" && f.state !== "changesRequested") return false;
-  if (f.isBinary || f.status === "D" || f.generated !== undefined || f.whitespaceOnly === true || f.mechanical !== undefined || f.uncaptured === true) return false;
+  if (f.isBinary || f.status === "D" || f.generated !== undefined || f.mechanical !== undefined || f.uncaptured === true) return false;
   if (f.status === "R" && f.similarity === 100) return false;
   if (typeof f.blob !== "string" || f.blob === "") return false;
   const lang = guideLanguageOf(f.path);
@@ -145,15 +149,19 @@ export function guideHunkTitle(h: DiffHunk): string {
   return [range, label, mechanical].filter((s) => s !== "").join(" ");
 }
 
-/** §79.3: the hunks as numbered lines — a context (` `) or added (`+`) line with its new-side number, a deleted (`-`) one with its old-side number. */
-export function guideNumberedLines(diff: FileDiff): string[] {
+/**
+ * §79.3: the hunks as numbered lines — a context (` `) or added (`+`) line with its new-side number, a deleted (`-`) one
+ * with its old-side number. `latest` (a round of more than one turn): per hunk, whether the latest turn changed it — its
+ * line says `[latest turn]` or `[earlier turn]`.
+ */
+export function guideNumberedLines(diff: FileDiff, latest?: readonly boolean[]): string[] {
   const out: string[] = [];
   const text = (t: string) => {
     const s = t.replace(/\r$/, "");
     return s.length > GUIDE_PROMPT_LINE_CHARS ? `${s.slice(0, GUIDE_PROMPT_LINE_CHARS)} …` : s;
   };
-  for (const h of diff.hunks) {
-    out.push(guideHunkTitle(h));
+  for (const [i, h] of diff.hunks.entries()) {
+    out.push(latest ? `${guideHunkTitle(h)} ${latest[i] ? "[latest turn]" : "[earlier turn]"}` : guideHunkTitle(h));
     for (const l of h.lines) {
       if (l.kind === "context") out.push(` ${l.newNo}| ${text(l.text)}`);
       else if (l.kind === "add") out.push(`+${l.newNo}| ${text(l.text)}`);
@@ -161,6 +169,33 @@ export function guideNumberedLines(diff: FileDiff): string[] {
     }
   }
   return out;
+}
+
+/**
+ * The new-side places a hunk changes: each added line's number, and each run of deleted lines at the number of the line
+ * after it (one past the last new-side line when none follows) — the same place in any diff whose new side is the same B.
+ */
+function hunkPlaces(h: DiffHunk): number[] {
+  const out: number[] = [];
+  const m = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(h.header);
+  let next = m ? Number(m[1]) + (m[2] === "0" ? 1 : 0) : 0;
+  let deleting = false;
+  for (const l of h.lines) {
+    if (l.kind === "del") deleting = true;
+    if (l.newNo === null || (l.kind !== "context" && l.kind !== "add")) continue;
+    if (deleting) out.push(l.newNo);
+    deleting = false;
+    if (l.kind === "add") out.push(l.newNo);
+    next = l.newNo + 1;
+  }
+  if (deleting) out.push(next);
+  return out;
+}
+
+/** §79.3: which hunks of the round's diff (A → B) hold a change of the latest turn — a place its own diff (its start → B) changes too. */
+export function guideLatestHunks(round: FileDiff, turn: FileDiff): boolean[] {
+  const latest = new Set(turn.hunks.flatMap(hunkPlaces));
+  return round.hunks.map((h) => hunkPlaces(h).some((p) => latest.has(p)));
 }
 
 /** §79.5: each hunk's new-side span (`@@ -a,b +c,d @@` → `c … c+d−1`; none for `+c,0`), in order. */
@@ -212,16 +247,19 @@ export async function guidePlan<T>(
 
 const STATUS_WORD: Record<string, string> = { A: "added", M: "modified", D: "deleted", R: "renamed", X: "changed" };
 
-/** `modified, Java, +12 −3, badges: sql` — what the file list and a patch section say of a file. */
-function fileFacts(f: ChangedFile, opts: { review: boolean }): string {
+/**
+ * `modified, Java, +12 −3, badges: sql` — what the file list and a patch section say of a file; `turns` (a round of more
+ * than one turn): which turn changed it.
+ */
+function fileFacts(f: ChangedFile, opts: { review: boolean; turns: boolean }): string {
   const lang = guideLanguageOf(f.path);
   const status = f.status === "R" && f.oldPath && f.oldPath !== f.path ? `renamed from ${f.oldPath}` : STATUS_WORD[f.status] ?? f.status;
   const badges = fileRiskFields(f).risks;
   const facts = [status, ...(lang ? [guideLanguageName(lang)] : []), f.isBinary ? "binary" : `+${f.added} −${f.deleted}`];
   if (badges.length > 0) facts.push(`badges: ${badges.join(", ")}`);
+  if (opts.turns) facts.push(f.changedThisTurn ? "changed in the latest turn" : "changed in an earlier turn only");
   if (opts.review) {
     if (f.generated) facts.push("generated");
-    else if (f.whitespaceOnly) facts.push("whitespace only");
     else if (f.mechanical === "import") facts.push("imports only");
     else if (f.mechanical === "whitespace") facts.push("whitespace only");
     if (f.state === "accepted") facts.push("accepted");
@@ -234,17 +272,39 @@ function analogy(ui: UiLanguage, name: string): string {
   return ui === "ko" ? `"${name}에서는 …와 비슷해요"` : `"like … in ${name}"`;
 }
 
+/**
+ * §79.3: the review files the prompt lists, in list order — the run's files, then the most important others (79.1's
+ * order) up to `GUIDE_LIST_MAX` — and how many are left out.
+ */
+export function guideListed(files: readonly ChangedFile[], run: ReadonlySet<string>): { listed: ChangedFile[]; more: number } {
+  if (files.length <= GUIDE_LIST_MAX) return { listed: [...files], more: 0 };
+  const keep = new Set<string>();
+  for (const f of files) if (run.has(f.path) && keep.size < GUIDE_LIST_MAX) keep.add(f.path);
+  for (const f of guideImportance(files)) {
+    if (keep.size >= GUIDE_LIST_MAX) break;
+    keep.add(f.path);
+  }
+  const listed = files.filter((f) => keep.has(f.path));
+  return { listed, more: files.length - listed.length };
+}
+
 /** §79.3: the fork's prompt (the engine's own English words; tests pin its parts). */
 export function guidePrompt(input: {
   settings: Pick<GuideSettings, "known" | "ui">;
-  /** Every review file, in list order (for `order`). */
+  /** Every review file, in list order (for `order`; at most `GUIDE_LIST_MAX` are listed). */
   files: readonly ChangedFile[];
   /** The fresh guides of the round by path (their summary goes with the file list). */
   guides: ReadonlyMap<string, Pick<GuideFileHead, "summary">>;
   /** The run's files in prompt order, each with its numbered lines. */
   run: readonly GuidePlanned<ChangedFile>[];
+  /** The round has more than one turn: the files and hunks say which turn changed them. */
+  turns?: boolean;
+  /** A continuation (79.1): the chain's first run wrote the overview and the order — file lines only. */
+  continued?: boolean;
 }): string {
   const { settings, files, guides, run } = input;
+  const turns = input.turns === true;
+  const continued = input.continued === true;
   const parts: string[] = [];
   parts.push(
     [
@@ -254,8 +314,12 @@ export function guidePrompt(input: {
         "what its change does and how carefully to read it; for each hunk (or logical group of hunks), one line on what it " +
         "does, its concrete risks and — in a language the user does not know well — the idioms a reader of their languages " +
         "would trip on.",
-      "- Explain each change in terms of what the user asked and why Claude made it, when this conversation says so. Use this " +
-        "turn's reasons only: an explanation from an earlier turn is the reason for a different change.",
+      "- Explain each change in terms of what the user asked and why Claude made it, when this conversation says so — the " +
+        "request and the reasons of the turn that made that change, never another turn's: " +
+        (turns
+          ? "this round has more than one turn, so the file list and each hunk line say which turn changed it ([latest turn] / " +
+            "[earlier turn]). When you cannot tell which turn made a change, say what it does without a reason."
+          : "this round has one turn."),
       "- risks: concrete and tied to a line — a likely bug, data loss, a security hole, a breaking change. Never generic advice " +
         '("add tests" is not a risk). Write none when there is none.',
       '- syntax: explains an idiom — what it does and how it works. Never review advice ("write it this way" belongs nowhere); ' +
@@ -278,37 +342,50 @@ export function guidePrompt(input: {
           `A syntax note for any other file may explain by analogy to ${known.length === 1 ? "it" : "them"} (for example ${analogy(settings.ui, known[0]!)}).`
       : "Known languages: the user has not named languages they read fluently — write does, and syntax where an idiom needs it, for every file.",
   );
+  const { listed, more } = guideListed(files, new Set(run.map((p) => p.file.path)));
   parts.push(
     [
-      "Files in this review round (every one, for the order):",
-      ...files.map((f) => {
+      continued ? "Files in this review round:" : `Files in this review round (${more > 0 ? "the most important" : "every one"}, for the order):`,
+      ...listed.map((f) => {
         const g = guides.get(f.path);
-        return `- ${f.path} (${fileFacts(f, { review: true })})${g ? ` — guide: ${g.summary}` : ""}`;
+        return `- ${f.path} (${fileFacts(f, { review: true, turns })})${g ? ` — guide: ${g.summary}` : ""}`;
       }),
+      ...(more > 0 ? [`- … and ${more} more files, not listed`] : []),
     ].join("\n"),
   );
   parts.push(
     "Patches to write the guide for (a context or added line carries its new-side line number, a deleted line its old-side " +
-      "number; blocks anchor to new-side numbers only — a block that only deletes anchors to the new-side line just above " +
-      "the deletion):\n\n" +
+      "number; blocks anchor to new-side numbers only — a block that only deletes anchors to the new-side line just below " +
+      "the deletion, or the line just above it when the deletion ends the file):\n\n" +
       run
         .map((p) =>
-          [`### ${p.file.path} (${fileFacts(p.file, { review: false })})`, ...(p.lines.length > 0 ? p.lines : ["(no line changed)"]), ...(p.truncated ? ["(cut here: the rest of this file's patch is not shown)"] : [])].join("\n"),
+          [`### ${p.file.path} (${fileFacts(p.file, { review: false, turns })})`, ...(p.lines.length > 0 ? p.lines : ["(no line changed)"]), ...(p.truncated ? ["(cut here: the rest of this file's patch is not shown)"] : [])].join("\n"),
         )
         .join("\n\n"),
   );
+  const fileLine =
+    '{"type":"file","path":"…","level":"check","summary":"…","blocks":[{"start":38,"end":46,"level":"risk","does":"…","risks":[{"line":44,"text":"…"}],"syntax":[{"term":"…","text":"…"}]}]}';
   parts.push(
     [
-      "Output: nothing but JSON lines — one JSON object per line; no prose, no markdown, no code fences. First the overview " +
-        "line, then the order line, then one file line per file of the patches above, in their order, each written as soon " +
-        "as it is ready:",
-      '{"type":"overview","lines":["…","…"]}',
-      '{"type":"order","paths":["…"]}',
-      '{"type":"file","path":"…","level":"check","summary":"…","blocks":[{"start":38,"end":46,"level":"risk","does":"…","risks":[{"line":44,"text":"…"}],"syntax":[{"term":"…","text":"…"}]}]}',
-      "- overview: 2–3 short lines about this turn's change as a whole.",
-      "- order: every file of the review round listed above, in the suggested reading order — the entry point / " +
-        "request-facing code first, then the core logic, the wiring, tests, configuration and docs; mechanical-only files " +
-        "last; security-sensitive, schema / migration and settings changes early.",
+      ...(continued
+        ? [
+            "Output: nothing but JSON lines — one JSON object per line; no prose, no markdown, no code fences. One file line per " +
+              "file of the patches above, in their order, each written as soon as it is ready — an earlier run of this guide " +
+              "wrote the overview and the order: write neither.",
+            fileLine,
+          ]
+        : [
+            "Output: nothing but JSON lines — one JSON object per line; no prose, no markdown, no code fences. First the overview " +
+              "line, then the order line, then one file line per file of the patches above, in their order, each written as soon " +
+              "as it is ready:",
+            '{"type":"overview","lines":["…","…"]}',
+            '{"type":"order","paths":["…"]}',
+            fileLine,
+            "- overview: 2–3 short lines about this turn's change as a whole.",
+            "- order: every file of the review round listed above, in the suggested reading order — the entry point / " +
+              "request-facing code first, then the core logic, the wiring, tests, configuration and docs; mechanical-only files " +
+              "last; security-sensitive, schema / migration and settings changes early.",
+          ]),
       "- file: path as listed; level; summary — 1–2 short sentences on what this file's change does, in terms of the user's " +
         "request when it can; blocks — one per hunk or logical group of hunks, start and end new-side line numbers inside " +
         "the hunks, not overlapping; does — ONE line on what the block does or changes; risks — 0–3 {line, text}, line a " +
@@ -542,7 +619,19 @@ function notes<T>(raw: unknown, check: (o: Obj) => T | null): T[] {
   return out;
 }
 
-/** §79.5 blocks: positive lines inside the file's hunks (cut to them), sorted, never overlapping, ≤ 40, each saying something. */
+/** Up to `GUIDE_MAX_NOTES` of `a` then `b`. */
+const joinNotes = <T>(a: readonly T[] | undefined, b: readonly T[] | undefined): T[] => [...(a ?? []), ...(b ?? [])].slice(0, GUIDE_MAX_NOTES);
+
+/** `risks` with the line of each one outside [`start`, `end`] removed (the risk stays, about its block). */
+const risksWithin = (risks: readonly GuideRisk[], start: number, end: number): GuideRisk[] =>
+  risks.map((r) => (r.line !== undefined && (r.line < start || r.line > end) ? { text: r.text } : r));
+
+/**
+ * §79.5 blocks: positive lines inside the file's hunks (cut to them), sorted, never overlapping, ≤ 40, each saying
+ * something. One that starts inside the blocks kept so far starts after them; one that lies wholly inside them gives its
+ * risks and syntax notes to the block it starts in (a deletion anchored to the line an earlier block ends on, say: its
+ * risk is not lost).
+ */
 function checkBlocks(raw: unknown, spans: readonly GuideSpan[]): GuideBlock[] {
   if (!Array.isArray(raw)) return [];
   const found: GuideBlock[] = [];
@@ -577,12 +666,32 @@ function checkBlocks(raw: unknown, spans: readonly GuideSpan[]): GuideBlock[] {
     const level = levelOf(v.level) ?? (risks.length > 0 ? "risk" : "routine");
     found.push({ start, end, level, ...(does ? { does } : {}), ...(risks.length > 0 ? { risks } : {}), ...(syntax.length > 0 ? { syntax } : {}) });
   }
-  found.sort((a, b) => a.start - b.start);
+  found.sort((a, b) => a.start - b.start || a.end - b.end);
+  // From the kept block `b` starts in to the last one, the kept blocks cover every hunk line: each one kept after it
+  // started at or before `b.start` (the sort), so it was moved to start right after the one before it (or at the next
+  // hunk's first line).
   const out: GuideBlock[] = [];
   for (const b of found) {
-    if (out.length >= GUIDE_MAX_BLOCKS) break;
-    const prev = out[out.length - 1];
-    if (prev && b.start <= prev.end) continue;
+    const last = out[out.length - 1];
+    if (last && b.start <= last.end && b.end <= last.end) {
+      let at = out.length - 1;
+      while (at > 0 && out[at]!.start > b.start) at--;
+      const into = out[at]!;
+      const had = into.risks?.length ?? 0;
+      const risks = joinNotes(into.risks, b.risks && risksWithin(b.risks, into.start, into.end));
+      const syntax = joinNotes(into.syntax, b.syntax);
+      if (risks.length > 0) into.risks = risks;
+      if (syntax.length > 0) into.syntax = syntax;
+      if (risks.length > had && LEVEL_RANK[b.level] > LEVEL_RANK[into.level]) into.level = b.level;
+      continue;
+    }
+    if (out.length >= GUIDE_MAX_BLOCKS) continue;
+    if (last && b.start <= last.end) {
+      // Right after it, or at the next hunk's first line when that falls between hunks (b.end is in a hunk past it).
+      const next = last.end + 1;
+      b.start = Math.max(next, spans.find((s) => s.end >= next)?.start ?? next);
+      if (b.risks) b.risks = risksWithin(b.risks, b.start, b.end);
+    }
     out.push(b);
   }
   return out;
@@ -767,14 +876,10 @@ export type GuideHost = {
   gate: ReviewGate;
   /** The §79 settings as they are now (each run reads them anew). */
   settings(): GuideSettings;
-  /** `SideThreads.startDetached` (throws `side_limit` / `cli_not_found` / `cli_not_executable` / `no_project`). */
+  /** `SideThreads.startDetached` (throws `cli_not_found` / `cli_not_executable` / `no_project`; never `side_limit`: `beside`). */
   startFork(run: DetachedRun): Promise<DetachedHandle>;
-  /** The main chat's model (its prompt cache); null: the side questions' default. */
+  /** The main chat's model (not its prompt cache: the fork's system text and tools differ); null: the side questions' default. */
   model(): string | null;
-  /** Runs `cb` once, after the next running side query ends; returns a function that drops it. */
-  onSideEnd(cb: () => void): () => void;
-  /** The chat the forks belong to (a start waiting for a free side query is dropped when it changed). */
-  chatId(): string | null;
   /** The repository root (an absolute path in the answer is made relative to it). */
   root(): string | null;
   emit(ev: GuideEvent): void;
@@ -789,6 +894,8 @@ type Live = {
   guideId: string;
   /** The B it describes. */
   endTree: string;
+  /** The A its patches start from (§79.1: a guide describes the round's change, A → B). */
+  startTree: string;
   handle: DetachedHandle | null;
   stop: "cancelled" | "superseded" | "dropped" | null;
   reader: GuideReader;
@@ -808,8 +915,12 @@ function newGuideId(): string {
 /** Starts, continues, supersedes and cancels guide runs (one at a time) and keeps `gate.guide` (§79). */
 export class GuideRunner {
   private live: Live | null = null;
-  /** Drops the start waiting for the next side query to end (refused `side_limit`). */
-  private retry: (() => void) | null = null;
+  /** §79.1: the runs of the current chain so far (its first run and its continuations). */
+  private chainRuns = 0;
+  /** §79.1: the current chain writes its queued files even when fresh (`guide_start {rewrite}` / `{paths}`). */
+  private chainAgain = false;
+  /** §79.2: bumped by `stop()` — a start that began before it starts no fork. */
+  private epoch = 0;
 
   constructor(private readonly host: GuideHost) {}
 
@@ -837,10 +948,13 @@ export class GuideRunner {
     return g.reviewEndTree === null || g.turnStartTree === null ? [] : this.needing(g.changedFiles);
   }
 
-  /** The queued files still needing one, in the queue's order. */
+  /** The queued files still needing one (still eligible, in a chain that writes them again), in the queue's order. */
   private queuedFiles(): ChangedFile[] {
     const g = this.host.gate;
-    return this.needing(g.guide.queued.flatMap((p) => g.changedFiles.filter((f) => f.path === p)));
+    const queued = g.guide.queued.flatMap((p) => g.changedFiles.filter((f) => f.path === p));
+    if (!this.chainAgain) return this.needing(queued);
+    const s = this.host.settings();
+    return queued.filter((f) => guideEligible(f, s));
   }
 
   /** `state.gate.guide.missing`. */
@@ -868,8 +982,7 @@ export class GuideRunner {
       }
     } else files = rewrite === true ? g.changedFiles.filter((f) => guideEligible(f, s)) : this.missingFiles();
     if (files.length === 0) throw new CommandRefused("guide_nothing");
-    this.dropRetry();
-    const run = await this.launch("user", guideImportance(files));
+    const run = await this.launch("user", guideImportance(files), false, Array.isArray(paths) || rewrite === true);
     return { type: "guide", run: cloneGuideRun(run) };
   }
 
@@ -900,9 +1013,8 @@ export class GuideRunner {
       await live.ended;
     }
     if (this.live || g.reviewEndTree !== end || !this.host.settings().auto) return;
-    this.dropRetry();
     const files = this.missingFiles();
-    if (files.length > 0) await this.startQuietly("auto", guideImportance(files), false);
+    if (files.length > 0) await this.startQuietly("auto", guideImportance(files));
   }
 
   /** On every review change (the engine's persist): the fork of a run no longer stored (its round ended) stops. */
@@ -913,47 +1025,26 @@ export class GuideRunner {
     void live.handle.cancel().catch(() => undefined);
   }
 
-  /** The project closes: a start waiting for a free side query is dropped (the fork itself stops with the side queries). */
+  /**
+   * §79.2: the engine is about to stop every side query (a project closes or opens, the chat changes) — called before
+   * `SideThreads.stopAll()`: a start in progress starts no fork, so none outlives them. The running fork stops with the
+   * side queries.
+   */
   stop(): void {
-    this.dropRetry();
+    this.epoch++;
   }
 
-  private dropRetry(): void {
-    const drop = this.retry;
-    this.retry = null;
-    drop?.();
-  }
-
-  /** An engine-made start (automatic, a continuation, the retry): a refusal is logged and recorded as a failed run. */
-  private async startQuietly(trigger: GuideTrigger, files: readonly ChangedFile[], retried: boolean): Promise<void> {
+  /** An engine-made start (automatic, a continuation): a refusal is logged and recorded as a failed run. */
+  private async startQuietly(trigger: GuideTrigger, files: readonly ChangedFile[], continued = false): Promise<void> {
     try {
-      const run = await this.launch(trigger, files);
+      const run = await this.launch(trigger, files, continued);
       this.host.emit({ type: "guide", run: cloneGuideRun(run) });
     } catch (e) {
       const code = e instanceof CommandRefused ? e.code : "";
       const why = e instanceof Error ? e.message : String(e);
-      if (code === "side_limit" && !retried) {
-        this.waitForSide(trigger);
-        return;
-      }
       this.host.log("warn", `guide: ${trigger} start refused: ${why}`);
-      if (code !== "no_review" && code !== "no_project" && code !== "guide_running") this.recordFailed(trigger, files, code === "side_limit" ? GUIDE_SIDE_LIMIT : firstLine(why));
+      if (code !== "no_review" && code !== "no_project" && code !== "guide_running") this.recordFailed(trigger, files, firstLine(why));
     }
-  }
-
-  /** §79.2: an engine-made start refused `side_limit` starts once the next side query ends (once). */
-  private waitForSide(trigger: GuideTrigger): void {
-    this.dropRetry();
-    const chat = this.host.chatId();
-    const end = this.host.gate.reviewEndTree;
-    this.retry = this.host.onSideEnd(() => {
-      this.retry = null;
-      if (this.live || this.host.chatId() !== chat || this.host.gate.reviewEndTree !== end) return;
-      if (trigger === "auto" && !this.host.settings().auto) return;
-      const queued = this.queuedFiles();
-      const files = queued.length > 0 ? queued : guideImportance(this.missingFiles());
-      if (files.length > 0) void this.startQuietly(trigger, files, true);
-    });
   }
 
   /** A start that never ran, recorded as the latest run (`failed`): the clients offer "다시" on its files. */
@@ -971,29 +1062,43 @@ export class GuideRunner {
 
   /**
    * Plans a run of `files` (taken in this order) and starts its fork; resolves with the run stored `running` (its lines
-   * come as the fork writes them). Throws what `startFork` throws, `no_review` when the review went or B moved meanwhile,
-   * `guide_nothing` when no file could be read.
+   * come as the fork writes them). `continued`: the next run of a chain (its prompt asks for file lines only). Throws what
+   * `startFork` throws, `no_review` when the review went or B moved meanwhile, `guide_nothing` when no file could be read.
    */
-  private async launch(trigger: GuideTrigger, files: readonly ChangedFile[]): Promise<GuideRun> {
+  private async launch(trigger: GuideTrigger, files: readonly ChangedFile[], continued = false, again = false): Promise<GuideRun> {
     const g = this.host.gate;
     const end = g.reviewEndTree;
     if (!g.checkpoint) throw new CommandRefused("no_project");
     if (end === null || g.turnStartTree === null) throw new CommandRefused("no_review");
     const guideId = newGuideId();
+    const epoch = this.epoch;
     let markEnded: () => void = () => {};
     const ended = new Promise<void>((r) => (markEnded = r));
-    const live: Live = { guideId, endTree: end, handle: null, stop: null, reader: new GuideReader(() => false), early: [], ended, end: () => markEnded() };
+    const live: Live = { guideId, endTree: end, startTree: g.turnStartTree, handle: null, stop: null, reader: new GuideReader(() => false), early: [], ended, end: () => markEnded() };
     this.live = live; // one at a time, from here
     try {
+      // §79.3: a round of more than one turn says which turn changed each file and hunk.
+      const turns = g.turnBaseTree !== null && g.turnBaseTree !== g.turnStartTree;
+      const latestOf = async (f: ChangedFile, diff: FileDiff): Promise<boolean[] | undefined> => {
+        if (!turns) return undefined;
+        if (!f.changedThisTurn) return diff.hunks.map(() => false);
+        try {
+          const own = await g.diffRange(f.path, "turn");
+          return own.truncated ? undefined : guideLatestHunks(diff, own.diff); // part of it unseen: no marks
+        } catch {
+          return undefined;
+        }
+      };
       const plan = await guidePlan(files, async (f) => {
         if (typeof f.blob !== "string") return null;
         try {
           const { diff } = await g.diffFor(f.path);
-          return { lines: guideNumberedLines(diff), spans: guideHunkSpans(diff) };
+          return { lines: guideNumberedLines(diff, await latestOf(f, diff)), spans: guideHunkSpans(diff) };
         } catch {
           return null; // it left the list meanwhile
         }
       });
+      if (this.epoch !== epoch) throw new CommandRefused(GUIDE_INTERRUPTED); // stopped while the patches were read
       if (plan.take.length === 0) throw new CommandRefused("guide_nothing");
       if (g.reviewEndTree !== end) throw new CommandRefused("no_review"); // B moved while the patches were read
       const s = this.host.settings();
@@ -1023,17 +1128,25 @@ export class GuideRunner {
       const model = this.host.model();
       live.handle = await this.host.startFork({
         key: `guide:${guideId}`,
-        prompt: guidePrompt({ settings: s, files: g.changedFiles, guides, run: plan.take }),
+        beside: true, // §79.2: the user's side questions keep their three slots
+        prompt: guidePrompt({ settings: s, files: g.changedFiles, guides, run: plan.take, turns, continued }),
         // No web and no MCP server (startDetached's default), no session file: the patch is untrusted text; nothing changes.
         options: { persistSession: false, allowWeb: false, maxTurns: GUIDE_MAX_TURNS, system: GUIDE_SYSTEM, effort: GUIDE_EFFORT, ...(model ? { model } : {}) },
         onEvent: (ev) => {
           if (ev.type === "text_delta") live.reader.push(ev.text);
         },
       });
+      if (this.epoch !== epoch) {
+        // Stopped while it started: the side queries' stop may have missed it.
+        void live.handle.cancel().catch(() => undefined);
+        throw new CommandRefused(GUIDE_INTERRUPTED);
+      }
       const truncated = plan.take.filter((p) => p.truncated).map((p) => p.file.path);
       const run: GuideRun = { guideId, status: "running", trigger, paths: plan.take.map((p) => p.file.path), endTree: end, startedAt: this.iso(), ...(truncated.length > 0 ? { truncated } : {}) };
       g.guide.run = run;
       g.guide.queued = plan.rest.map((f) => f.path);
+      this.chainRuns = continued ? this.chainRuns + 1 : 1;
+      if (!continued) this.chainAgain = again;
       this.host.changed(true);
       // Lines the fork wrote before the run was stored follow the reply.
       setImmediate(() => this.flushEarly(live));
@@ -1067,7 +1180,8 @@ export class GuideRunner {
     if (line.kind === "overview") store.overview = line.lines;
     else if (line.kind === "order") store.order = line.paths;
     else {
-      if (!guideIsFresh(line.file, g.changedFiles.find((f) => f.path === line.file.path))) return; // B moved meanwhile
+      // B moved meanwhile, or A did (a commit outside carried in, §79.1): the line describes another patch.
+      if (g.turnStartTree !== live.startTree || !guideIsFresh(line.file, g.changedFiles.find((f) => f.path === line.file.path))) return;
       store.files.set(line.file.path, line.file);
       this.host.emit({ type: "guide", run: cloneGuideRun(store.run), file: structuredClone(line.file) });
     }
@@ -1105,15 +1219,20 @@ export class GuideRunner {
     if (ended.status === "done" && g.guide.queued.length > 0) void this.continueQueue(ended.trigger);
   }
 
-  /** §79.1: the next run (same trigger) for the queued files still without a fresh guide. */
+  /**
+   * §79.1: the next run (same trigger) for the queued files still without a fresh guide. An automatic chain stops after
+   * `GUIDE_AUTO_RUNS` runs, or when `guideAuto` went off meanwhile: the queue empties and its files stay `missing`
+   * ("해설 쓰기").
+   */
   private async continueQueue(trigger: GuideTrigger): Promise<void> {
     if (this.live) return;
-    const files = this.queuedFiles();
+    const stop = trigger === "auto" && (!this.host.settings().auto || this.chainRuns >= GUIDE_AUTO_RUNS);
+    const files = stop ? [] : this.queuedFiles();
     if (files.length === 0) {
       this.host.gate.guide.queued = [];
       this.host.changed(true);
       return;
     }
-    await this.startQuietly(trigger, files, false);
+    await this.startQuietly(trigger, files, true);
   }
 }

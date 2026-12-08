@@ -586,8 +586,25 @@ export class ReviewGate {
     this.turnStartTree = carried!;
     if (this.round) this.round.turnStartTree = carried!;
     this.diffCache = new Map();
+    await this.dropGuidesOnStart(cp, start, carried!);
     await this.pinRefs();
     return true;
+  }
+
+  /**
+   * MARK: guide — §79.1: A moved within the round (`from` → `to`): a file whose A side changed has another round diff, so
+   * its guide goes — its B blob alone would keep it fresh. A git failure drops every guide.
+   */
+  private async dropGuidesOnStart(cp: GitCheckpoint, from: string, to: string): Promise<void> {
+    if (from === to || this.guide.files.size === 0) return;
+    const sideA = new Map([...this.guide.files.keys()].map((p) => [p, this.changedFiles.find((f) => f.path === p)?.oldPath ?? p]));
+    const paths = [...new Set(sideA.values())];
+    try {
+      const [was, now] = await Promise.all([treeEntryIds(cp, from, paths), treeEntryIds(cp, to, paths)]);
+      for (const [p, a] of sideA) if (was.get(a) !== now.get(a)) this.guide.files.delete(p);
+    } catch {
+      this.guide.files.clear();
+    }
   }
 
   /**
@@ -620,6 +637,7 @@ export class ReviewGate {
     this.turnStartTree = carried;
     if (this.round) this.round.turnStartTree = carried;
     this.diffCache = new Map();
+    await this.dropGuidesOnStart(cp, start, carried);
     await this.pinRefs();
     return true;
   }
@@ -1234,9 +1252,11 @@ export class ReviewGate {
       const ownStart = this.runningTurnBase ?? this.heldEndTree ?? start;
       const carried = await this.carryGitMoves(cp, ownStart === start ? [start] : [start, ownStart]);
       if (carried[0] !== start) {
+        const was = start;
         start = carried[0]!;
         this.turnStartTree = start;
         if (this.round) this.round.turnStartTree = start;
+        await this.dropGuidesOnStart(cp, was, start);
       }
       this.runningTurnBase = carried[carried.length - 1]!;
       const ignore = this.ignorePatterns();
@@ -1718,9 +1738,11 @@ export class ReviewGate {
     const kept = this.changedFiles.filter((f) => series?.kept.includes(f.path));
     for (const f of kept) this.acceptedPatchHashes.delete(f.path); // its patch is the rest now
     if (this.turnStartTree !== null) {
+      const was = this.turnStartTree;
       this.turnStartTree = series
         ? await overlayTree(cp, this.turnStartTree, [...specs, ...kept.map((f) => f.path)], "HEAD")
         : await cp.overlayWorktree(this.turnStartTree, [...new Set([...specs, ...others])]); // §68.5: files committed along
+      await this.dropGuidesOnStart(cp, was, this.turnStartTree); // a file kept with the rest of its hunks
     }
     // A holds what the commit holds now: when HEAD moved by just this commit (a merge it concluded included; §53: these
     // commits), there is nothing of it left to carry. Any other move (a pull before it) is still carried by `followHead`.

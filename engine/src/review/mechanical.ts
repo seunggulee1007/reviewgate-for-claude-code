@@ -1,6 +1,6 @@
 // MARK: §81.2 — docs/PROTOCOL.md §81.2: which review files changed mechanically only (`changedFiles[].mechanical`): every
 // hunk of the file's A → B diff is whitespace, or imports and whitespace. One `git diff-tree -p` of the list's text files;
-// best effort — a failing git call, more than 300 files or a patch over 20 000 lines leaves every file without it.
+// best effort — a failing git call, more than 300 files or a patch over 20 000 lines reads no file's hunks.
 import type { ChangedFile, GitCheckpoint } from "../git/checkpoint.js";
 import type { FileMechanical } from "../protocol.js";
 import { fileMechanicalOf, hunkMechanical, type ClassLine } from "../diff/hunkClass.js";
@@ -66,14 +66,16 @@ export function hunksByPath(patch: string): Map<string, ClassLine[][]> {
 
 /**
  * §81.2 `import` / `whitespace` of each candidate whose every hunk is mechanical (the caller has already flagged the
- * generated and whitespace-only files). The pathspecs go in calls of at most `maxSpecChars` characters (§37.9), a rename's
- * two names in the same call. Never throws.
+ * generated files; a whitespace-only one is read like any other — `git -w` ignores what can be syntax). The pathspecs go
+ * in calls of at most `maxSpecChars` characters (§37.9), a rename's two names in the same call. Null when the hunks were
+ * not read: over the limits, or a git call failed. Never throws.
  */
-export async function mechanicalPaths(cp: GitCheckpoint, a: string, b: string, files: readonly Candidate[], maxSpecChars = 16_000): Promise<Map<string, Exclude<FileMechanical, "generated">>> {
+export async function mechanicalPaths(cp: GitCheckpoint, a: string, b: string, files: readonly Candidate[], maxSpecChars = 16_000): Promise<Map<string, Exclude<FileMechanical, "generated">> | null> {
   const out = new Map<string, Exclude<FileMechanical, "generated">>();
   const candidates = files.filter((f) => f.status !== "D" && !f.isBinary && f.added + f.deleted > 0);
-  if (candidates.length === 0 || candidates.length > MECHANICAL_MAX_FILES) return out;
-  if (candidates.reduce((n, f) => n + f.added + f.deleted, 0) > MECHANICAL_MAX_LINES) return out;
+  if (candidates.length === 0) return out;
+  if (candidates.length > MECHANICAL_MAX_FILES) return null;
+  if (candidates.reduce((n, f) => n + f.added + f.deleted, 0) > MECHANICAL_MAX_LINES) return null;
   const calls: { specs: string[]; files: Candidate[] }[] = [];
   let cur: { specs: string[]; files: Candidate[] } = { specs: [], files: [] };
   let size = 0;
@@ -95,14 +97,14 @@ export async function mechanicalPaths(cp: GitCheckpoint, a: string, b: string, f
   try {
     for (const call of calls) {
       const r = await cp.git(["-c", "core.quotePath=false", "diff-tree", "-r", "-M", "-p", "--no-color", "--no-ext-diff", "--no-textconv", a, b, "--", ...call.specs], { allowFailure: true });
-      if (r.status !== 0) return new Map();
+      if (r.status !== 0) return null;
       const text = r.stdout.toString("utf8");
       for (let i = text.indexOf("\n"); i >= 0; i = text.indexOf("\n", i + 1)) lines++;
-      if (lines > MECHANICAL_MAX_LINES) return new Map();
+      if (lines > MECHANICAL_MAX_LINES) return null;
       for (const [p, hs] of hunksByPath(text)) hunks.set(p, hs);
     }
   } catch {
-    return new Map();
+    return null;
   }
   for (const f of candidates) {
     const hs = hunks.get(f.path);

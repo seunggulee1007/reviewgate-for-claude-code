@@ -104,6 +104,11 @@ export type DetachedRun = {
   fresh?: true;
   /** §75.2: the user's MCP servers start as in a side question (`SideHost.launch().mcp`); without it none starts. */
   withMcp?: true;
+  /**
+   * §79.2: not counted in `MAX_SIDE_RUNNING` and never refused `side_limit` — the guide's fork, which the engine starts on
+   * its own (one at a time) right when the user starts asking: the user's questions keep their three. `stopAll` stops it.
+   */
+  beside?: true;
 };
 
 export type DetachedHandle = {
@@ -149,7 +154,7 @@ export class SideThreads {
   private readonly host: SideHost;
   private mainSessionId: string | null = null;
   private threads: SideThread[] = [];
-  private readonly running = new Map<string, { query: SideQueryLike; done: Promise<void> }>();
+  private readonly running = new Map<string, { query: SideQueryLike; done: Promise<void>; beside?: true }>();
   private saveChain: Promise<void> = Promise.resolve();
 
   constructor(host: SideHost) {
@@ -164,28 +169,16 @@ export class SideThreads {
     return this.running.size;
   }
 
-  /** §79.2: callbacks waiting for the next running side query to end (`onNextEnd`). */
-  private endWaiters: (() => void)[] = [];
-
-  /**
-   * §79.2: runs `cb` once, right after the next running side query (a question, a draft, a one-shot fork) ends — its slot
-   * is free then. Returns a function that drops it.
-   */
-  onNextEnd(cb: () => void): () => void {
-    const w = () => cb();
-    this.endWaiters.push(w);
-    return () => {
-      this.endWaiters = this.endWaiters.filter((x) => x !== w);
-    };
+  /** The running side queries `MAX_SIDE_RUNNING` counts (not a `beside` fork, §79.2). */
+  private get counted(): number {
+    let n = 0;
+    for (const r of this.running.values()) if (!r.beside) n++;
+    return n;
   }
 
-  /** A running side query ended: its slot is free; what waits for one runs on the next macrotask. */
+  /** A running side query ended: its slot is free. */
   private ended(key: string): void {
-    if (!this.running.delete(key) || this.endWaiters.length === 0) return;
-    const waiting = this.endWaiters.splice(0);
-    setImmediate(() => {
-      for (const w of waiting) w();
-    });
+    this.running.delete(key);
   }
 
   /** Binds the threads of `mainSessionId` (null: none). Running questions must be stopped first (`stopAll`). */
@@ -230,7 +223,7 @@ export class SideThreads {
     if (question.length > MAX_SIDE_QUESTION) throw new CommandRefused("question_too_long");
     let thread = threadId !== undefined ? this.get(threadId) : undefined;
     if (thread && this.running.has(thread.id)) throw new CommandRefused("side_busy");
-    if (this.running.size >= MAX_SIDE_RUNNING) throw new CommandRefused("side_limit");
+    if (this.counted >= MAX_SIDE_RUNNING) throw new CommandRefused("side_limit");
     const launch = await this.host.launch();
     const now = new Date().toISOString();
     if (!thread) {
@@ -426,15 +419,17 @@ export class SideThreads {
 
   /**
    * Starts a read-only fork that is no thread (a commit draft, a pre-review): same fork source and launch options as a
-   * first question (`forkSource()` / `launch()`, the fork_at → fork_full retry), counted in `MAX_SIDE_RUNNING` and stopped
-   * by `stopAll`, its cost to `onCost`. Resolves once it runs; `done` settles with its result (never rejects).
+   * first question (`forkSource()` / `launch()`, the fork_at → fork_full retry), counted in `MAX_SIDE_RUNNING` (unless
+   * `beside`) and stopped by `stopAll`, its cost to `onCost`. Resolves once it runs; `done` settles with its result (never
+   * rejects).
    */
   async startDetached(run: DetachedRun): Promise<DetachedHandle> {
     if (!this.mainSessionId && !run.fresh) throw new CommandRefused("no_project");
     if (this.running.has(run.key)) throw new CommandRefused("side_busy");
-    if (this.running.size >= MAX_SIDE_RUNNING) throw new CommandRefused("side_limit");
+    const full = () => run.beside !== true && this.counted >= MAX_SIDE_RUNNING;
+    if (full()) throw new CommandRefused("side_limit");
     const launch = await this.host.launch();
-    if (this.running.size >= MAX_SIDE_RUNNING) throw new CommandRefused("side_limit");
+    if (full()) throw new CommandRefused("side_limit");
     const source: ForkSource = run.fresh ? { mode: "fresh" } : this.host.forkSource();
     let release: () => void = () => {};
     const settled = new Promise<void>((r) => (release = r));
@@ -456,7 +451,7 @@ export class SideThreads {
         sessionId: randomUUID(),
       };
       const query = (this.host.makeQuery ?? ((o) => new SideQuery(o)))(opts);
-      this.running.set(run.key, { query, done: settled });
+      this.running.set(run.key, { query, done: settled, ...(run.beside ? { beside: true as const } : {}) });
       return query;
     };
     let query = start(source);
