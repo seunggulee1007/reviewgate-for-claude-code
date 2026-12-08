@@ -25,6 +25,8 @@ public struct LeftChanges: Codable, Sendable, Equatable, Identifiable {
     public var at: String?
     /// Its files, changed and untracked (at most 50, sorted).
     public var paths: [String]
+    /// 0.6.1: how many files it holds — all of them; nil when the engine could not read them (or is older).
+    public var fileCount: Int?
     /// 0.6.1: no local branch has `branch` any more (renamed or deleted) — 되돌리기 onto this branch, or 버리기.
     public var orphaned: Bool
     /// 0.6.1 (with `orphaned`): left on a detached HEAD — `branch` is that commit's short id; no branch is gone.
@@ -32,16 +34,18 @@ public struct LeftChanges: Codable, Sendable, Equatable, Identifiable {
 
     public var id: String { stash }
 
-    public init(stash: String, branch: String, at: String? = nil, paths: [String] = [], orphaned: Bool = false, detached: Bool = false) {
+    public init(stash: String, branch: String, at: String? = nil, paths: [String] = [], fileCount: Int? = nil, orphaned: Bool = false,
+                detached: Bool = false) {
         self.stash = stash
         self.branch = branch
         self.at = at
         self.paths = paths
+        self.fileCount = fileCount
         self.orphaned = orphaned
         self.detached = detached
     }
 
-    private enum CodingKeys: String, CodingKey { case stash, branch, at, paths, orphaned, detached }
+    private enum CodingKeys: String, CodingKey { case stash, branch, at, paths, fileCount, orphaned, detached }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -49,6 +53,7 @@ public struct LeftChanges: Codable, Sendable, Equatable, Identifiable {
         branch = lenientValue(String.self, c, .branch) ?? ""
         at = lenientValue(String.self, c, .at)
         paths = lenientElements(String.self, c, .paths)
+        fileCount = lenientValue(Int.self, c, .fileCount)
         orphaned = lenientValue(Bool.self, c, .orphaned) ?? false
         detached = lenientValue(Bool.self, c, .detached) ?? false
     }
@@ -59,6 +64,7 @@ public struct LeftChanges: Codable, Sendable, Equatable, Identifiable {
         try c.encode(branch, forKey: .branch)
         try c.encodeIfPresent(at, forKey: .at)
         try c.encode(paths, forKey: .paths)
+        try c.encodeIfPresent(fileCount, forKey: .fileCount)
         if orphaned { try c.encode(true, forKey: .orphaned) }
         if detached { try c.encode(true, forKey: .detached) }
     }

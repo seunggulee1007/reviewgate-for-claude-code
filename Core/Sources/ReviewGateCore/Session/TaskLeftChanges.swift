@@ -80,10 +80,10 @@ public enum TaskChangesText {
     public static var leftNotice: String { String(localized: "Changes were left on this branch", bundle: .module) }
     public static var restore: String { String(localized: "Restore", bundle: .module) }
 
-    /// The notice's tooltip: when, then the files (at most 8, then how many more).
+    /// The notice's tooltip: when, then the files (at most 8, then how many more — of all its files, past the 50 listed).
     public static func leftHelp(_ left: LeftChanges) -> String {
         let shown = left.paths.prefix(8).joined(separator: "\n")
-        let more = left.paths.count - min(left.paths.count, 8)
+        let more = max(left.fileCount ?? left.paths.count, left.paths.count) - min(left.paths.count, 8)
         let files = more > 0 ? shown + "\n" + String(localized: "and \(more) more", bundle: .module) : shown
         let when = left.date.map { String(localized: "Left by a task start \($0.formatted(.relative(presentation: .named, unitsStyle: .wide)))", bundle: .module) }
             ?? String(localized: "Left by a task start", bundle: .module)
@@ -107,7 +107,17 @@ public enum TaskChangesText {
     public static var discardHelp: String { String(localized: "Deletes them — this can't be undone", bundle: .module) }
     public static var discardTitle: String { String(localized: "Discard the Left Changes?", bundle: .module) }
     public static func discardMessage(_ left: LeftChanges) -> String {
-        String(localized: "Deletes the changes left on \(leftOn(left)) (\(left.paths.count) files). This can't be undone.", bundle: .module)
+        guard let count = fileCount(left) else {
+            return String(localized: "Deletes the changes left on \(leftOn(left)). This can't be undone.", bundle: .module)
+        }
+        return String(localized: "Deletes the changes left on \(leftOn(left)) (\(count) files). This can't be undone.", bundle: .module)
+    }
+
+    /// 0.6.1: how many files an entry holds — the engine's `fileCount`; from an older engine `paths` when it was not cut at 50
+    /// (nor empty: a list git could not read); nil when unknown, and then no number is said.
+    static func fileCount(_ left: LeftChanges) -> Int? {
+        if let count = left.fileCount { return count }
+        return left.paths.isEmpty || left.paths.count >= 50 ? nil : left.paths.count
     }
 
     /// The restore button's tooltip.

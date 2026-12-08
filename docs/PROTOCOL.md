@@ -14201,7 +14201,9 @@ The §75.4 sheet, with these changes (Mac `App/UI/Start/TaskRunSheet.swift` over
    when and the files) — one left on a detached HEAD (`detached`) says "커밋 <sha>에 두고 간 변경이 있어요" instead, and
    its confirmation and tooltip say "커밋 <sha>" where they name the branch — with 되돌리기 (onto this branch, the same
    guard) and 버리기 — a confirmation first ("두고 간 변경을
-   버릴까요?", "<name>에 두고 간 변경(파일 N개)을 지워요. 되돌릴 수 없어요.", 버리기 / 취소 — Windows opens it with 취소
+   버릴까요?", "<name>에 두고 간 변경(파일 N개)을 지워요. 되돌릴 수 없어요." — N is `fileCount`, every file of the entry
+   (from an older engine, `paths` when it is under 50); unknown, it says no number: "<name>에 두고 간 변경을 지워요. 되돌릴
+   수 없어요." — and the tooltip's "N more" counts the same way; 버리기 / 취소 — Windows opens it with 취소
    focused), then `drop_left_changes`; a refusal stays under the notice. Mac (`LeftChanges.shown`, `TaskChangesText`,
    `AppState.dropLeftChanges`) and Windows (`leftChangesOf`) alike.
 7. **The rule editor** (Settings › 업무 › 규칙): the folder field is the NEW folder made for each task — label "새 폴더
@@ -14269,7 +14271,7 @@ Claude가 작업 중이에요 · 리뷰로 가기 · 이미 있는 브랜치예�
 이 브랜치에 두고 간 변경이 있어요 · 되돌리기 · 새 폴더 (업무마다) · 업무마다 같은 폴더가 돼요 · %@ 붙이기 · 원격에만 있는
 브랜치예요 · %@에서 시작 · 원격 브랜치 %@에서 시작해요 · %@에서 브랜치를 만들고 그 브랜치를 추적해요 — 최신 코드를 먼저 받아요 ·
 %@에 두고 간 변경이 있어요 — 그 브랜치는 이제 없어요 · 버리기 · 두고 간 변경을 버릴까요? · %1$@에 두고 간 변경(파일
-%2$lld개)을 지워요. 되돌릴 수 없어요. · 지워요 — 되돌릴 수 없어요 · 커밋 %@에 두고 간 변경이 있어요 · 커밋 %@
+%2$lld개)을 지워요. 되돌릴 수 없어요. · 지워요 — 되돌릴 수 없어요 · 커밋 %@에 두고 간 변경이 있어요 · 커밋 %@ · %@에 두고 간 변경을 지워요. 되돌릴 수 없어요.
 English: How to start · New branch · this window · New folder · workbench · Current branch as it is · Makes a branch from
 %@; this window switches to it · A folder, branch and window of its own — this folder's changes stay as they are · No new
 branch, no switch: starts on %@ · Not a git repository · Base branch · Branch name · Folder · Choose… · Back to the
@@ -14282,7 +14284,7 @@ Changes were left on this branch · Restore · New folder (per task) · Every ta
 branch is on the remote only · Start from %@ · Starts from the remote branch %@ · Makes the branch from %@ so it tracks it —
 the latest is fetched first · Changes were left on %@ — that branch is gone · Discard · Discard the Left Changes? · Deletes
 the changes left on %@ (%lld files). This can't be undone. · Deletes them — this can't be
-undone · Changes were left at commit %@ · commit %@
+undone · Changes were left at commit %@ · commit %@ · Deletes the changes left on %@. This can't be undone.
 
 ### 82.6 The Mac
 

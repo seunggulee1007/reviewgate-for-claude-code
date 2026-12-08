@@ -5505,6 +5505,22 @@
         }
       }
     },
+    "Deletes the changes left on %@. This can't be undone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deletes the changes left on %@. This can't be undone."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에 두고 간 변경을 지워요. 되돌릴 수 없어요."
+          }
+        }
+      }
+    },
     "Deletes them — this can't be undone": {
       "localizations": {
         "en": {

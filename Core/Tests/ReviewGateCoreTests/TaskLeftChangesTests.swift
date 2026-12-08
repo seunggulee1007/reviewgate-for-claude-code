@@ -88,6 +88,20 @@ import Testing
         #expect(await store.dropLeftChanges(gone)?.isEmpty == false)
     }
 
+    @Test func theDiscardCountIsEveryFileOrNone() throws {
+        // 0.6.1: the engine's fileCount (past the 50 listed); unknown — no number, never 0 or a cut 50.
+        let raw = #"[{"stash":"4444444444444444444444444444444444444444","branch":"feature/acme-4","at":null,"paths":["a.txt"],"fileCount":120,"orphaned":true}]"#
+        let many = try #require(try JSONDecoder().decode([LeftChanges].self, from: Data(raw.utf8)).first)
+        #expect(many.fileCount == 120 && TaskChangesText.discardMessage(many).contains("120"))
+        #expect(TaskChangesText.leftHelp(many).contains("119"))
+        let unread = LeftChanges(stash: many.stash, branch: "feature/acme-4", orphaned: true)
+        let cut = LeftChanges(stash: many.stash, branch: "feature/acme-4", paths: (1...50).map { "f\($0).txt" }, orphaned: true)
+        let older = LeftChanges(stash: many.stash, branch: "feature/acme-4", paths: ["a.txt", "b.txt"], orphaned: true)
+        #expect(!TaskChangesText.discardMessage(unread).contains("0") && !TaskChangesText.discardMessage(cut).contains("50"))
+        #expect(TaskChangesText.discardMessage(unread) == TaskChangesText.discardMessage(cut))
+        #expect(TaskChangesText.discardMessage(older).contains("2") && TaskChangesText.discardMessage(older) != TaskChangesText.discardMessage(unread))
+    }
+
     @Test func leftOnADetachedHead() throws {
         // 0.6.1: named after a commit, not a branch — said as left at that commit, never "that branch is gone".
         let raw = #"[{"stash":"3333333333333333333333333333333333333333","branch":"a1b2c3d","at":null,"paths":["a.txt"],"orphaned":true,"detached":true}]"#
