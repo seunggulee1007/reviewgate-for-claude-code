@@ -235,10 +235,16 @@ struct TaskRunSheet: View {
         return editedFolder ?? suggestedFolder.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? ""
     }
 
-    /// The folder the rule or the user gives, as asked of the check (nil: the location setting's default for the branch).
+    /// The folder the rule or the user gives, as typed (nil: none — the location setting's default for the branch).
+    private var givenFolder: String? {
+        let raw = (editedFolder ?? plan?.ruleFolder(values, branch: branchText))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return raw?.isEmpty == false ? raw : nil
+    }
+
+    /// The folder the rule or the user gives, as asked of the check (nil: the location setting's default for the branch, or
+    /// a folder that still waits for a value).
     private var explicitFolder: String? {
-        let raw = editedFolder ?? plan?.ruleFolder(values, branch: branchText)
-        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty, !TaskRuleTemplate.hasUnknown(raw) else { return nil }
+        guard let raw = givenFolder, !TaskRuleTemplate.hasUnknown(raw) else { return nil }
         return (raw as NSString).expandingTildeInPath
     }
 
@@ -320,6 +326,9 @@ struct TaskRunSheet: View {
             check.branch = nil
             check.folder = nil
         }
+        // A folder that still waits for a value was not asked about: the answer is the location's default folder — never
+        // the one this start makes (its free folder would skip the rule's). The run checks the real one at Start.
+        if givenFolder != nil, explicitFolder == nil { check.folder = nil }
         return check
     }
 

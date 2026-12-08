@@ -14036,6 +14036,9 @@ Changes were left on this branch · Restore · New folder (per task) · Every ta
   shown as run. A value the rule's branch still waits for pauses the create step (the read before it is done); a branch name
   typed whole needs none. An emptied folder field is the workbench location's folder, as its placeholder says — the check
   asks about that one, the run makes it (`TaskStartPlan.folder` nil), and the rule's folder values are not asked.
+- **A folder that still waits for a value** (the rule's `{ticket}` before the read): the check is asked without it, and
+  its answer about the location's default folder is not used for the notices or Start (a free folder there would skip the
+  rule's); the run checks the rendered folder at Start.
 - **The free folder** Start went with (the one asked for was taken) is what the folder field shows while the run goes,
   and "폴더가 이미 있어서 <name>(으)로 만들었어요" stays under the create step for a moment — whether the sheet or the check
   at Start found it.
