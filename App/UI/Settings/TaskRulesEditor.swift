@@ -199,12 +199,26 @@ struct TaskRulesSections: View {
                 .font(.body.monospaced())
                 .help(String(localized: "Its values come from the pattern, the task's read or what you type when the task starts; {id} and {title} are known"))
                 .accessibilityIdentifier("Task rule branch")
-            TextField(text: optional(index, \.folder), prompt: Text(folderPlaceholder)) { Text("Folder").font(.body) }
+            // §82.4.7: the NEW folder each task gets — one with no per-task part would be the same folder for every task.
+            TextField(text: optional(index, \.folder), prompt: Text(verbatim: Self.folderPlaceholder)) { Text("New folder (per task)").font(.body) }
                 .font(.body.monospaced())
                 .disabled(rule.where == .branch)
                 .help(rule.where == .branch ? String(localized: "Only a workbench has a folder of its own")
-                      : String(localized: "{repoParent}, {repo} and {branch} too; empty: where Settings › Git & Workbenches puts workbenches"))
+                      : String(localized: "The new folder made for each task (a git worktree); {repoParent} {repo} {branch} {id} and the values. Empty: the workbench location setting, named after the branch"))
+                .accessibilityLabel(Text("New folder (per task)"))
                 .accessibilityIdentifier("Task rule folder")
+            if rule.where == .workbench, let fixed = rule.perTaskFolder {
+                HStack(spacing: 6) {
+                    Label("Every task gets the same folder", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundStyle(.orange)
+                        .accessibilityIdentifier("Task rule folder warning")
+                    Spacer(minLength: 4)
+                    Button(String(localized: "Append \(rule.perTaskFolderPart)")) { rules[index].folder = fixed }
+                        .controlSize(.small)
+                        .help(String(localized: "Adds \(rule.perTaskFolderPart) so each task gets its own folder: \(fixed)"))
+                        .accessibilityIdentifier("Task rule folder fix")
+                }
+            }
             Picker("Start in·rule", selection: binding(index, \.where)) {
                 Text("Workbench").tag(TaskStartLocation.workbench)
                 Text("A new branch in this window").tag(TaskStartLocation.branch)
@@ -220,9 +234,8 @@ struct TaskRulesSections: View {
         }
     }
 
-    private var folderPlaceholder: String {
-        String(localized: "Workbench location (Settings › Git & Workbenches)")
-    }
+    /// §82.4.7: a folder per task, next to the project.
+    private static let folderPlaceholder = "{repoParent}/{project}-{id}"
 
     private func mcpRow(_ index: Int) -> some View {
         let names = store.taskMcpServerNames
