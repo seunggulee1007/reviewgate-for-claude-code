@@ -334,6 +334,10 @@ struct MainWindow: View {
             }
         }
         .onChange(of: store.needsGitInit, initial: true) { _, needs in showGitInit = needs }
+        .onChange(of: store.side.inlineStaleCloses) { _, _ in   // MARK: guide (§80.1): a snapshot closed the ask box
+            Toast.show(String(localized: "The file changed, so the ask box closed — what you typed is back when you ask here again"),
+                       systemImage: "bubble.left.and.text.bubble.right")
+        }
         .onChange(of: store.projectInfo?.root, initial: true) { _, root in restoreUIState(root: root) }
         .onChange(of: tab) { _, new in updateUIState { $0.sidebarTab = new.rawValue } }
         .onChange(of: tab == .prs && store.isShadowProject, initial: true) { _, hidden in if hidden { tab = .changes } }   // §59

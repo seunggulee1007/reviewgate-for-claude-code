@@ -10081,6 +10081,22 @@
         }
       }
     },
+    "The file changed, so the ask box closed — what you typed is back when you ask here again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file changed, so the ask box closed — what you typed is back when you ask here again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일이 바뀌어 묻기 창을 닫았어요 — 여기서 다시 물으면 쓰던 글이 그대로 있어요"
+          }
+        }
+      }
+    },
     "The first rule whose pattern matches a pasted task is used.": {
       "localizations": {
         "en": {

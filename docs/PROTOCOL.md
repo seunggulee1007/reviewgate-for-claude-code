@@ -13611,15 +13611,15 @@ SideAnchor.blob?: string     // changedFiles[].blob of the file when asked (a la
   바꿨어?", "위험한 데 있어?", "문법 설명해 줘", and a text field (Enter sends, Shift+Enter a new line at the caret — a
   syllable still being composed kept as typed —, Esc closes). A chip sends at once. The field takes the keyboard once, as
   the composer opens; drawn again later (the list scrolled, the terminal's drawer opened again by itself) it leaves the
-  keyboard where it is (Mac `InlineComposer.takesFocus`, Windows `inlineAsk.ts` `takesFocus`; Windows keeps the field's
-  text in that store too, so the drawer reopened still holds it). Esc with the focus on a chip or a button of the composer (or of
+  keyboard where it is (Mac `InlineComposer.takesFocus`, Windows `inlineAsk.ts` `takesFocus`). The field's text is kept
+  beside it (Mac `SideThreadStore.inlineDraft`, Windows that store's `draft`): the composer drawn again still holds it. Esc with the focus on a chip or a button of the composer (or of
   a card's 이어서 묻기) closes that composer too — never the terminal chat's drawer around it, nor the running turn
   (Windows `InlineAsk.tsx` `groupEscape`).
 - It sends `side_ask {anchor: {path, line?, side?, hunkId?, inline: true, blob}, question}` — a new thread (§21; a refusal,
   `side_limit` say, shows in the composer, which stays open). The blob is the file's as the composer opened. A snapshot
   that moves its file to another blob (a part reverted, a new turn collected) closes the composer: its line is other code
   now (Mac Core `SideThreadStore.closeStaleInlineComposer`, Windows `inlineAsk.ts` `closeIfStale`; unknown on either
-  side, it stays). Windows says so in a toast, "파일이 바뀌어 묻기 창을 닫았어요 — 여기서 다시 물으면 쓰던 글이 그대로
+  side, it stays). It says so in a toast, "파일이 바뀌어 묻기 창을 닫았어요 — 여기서 다시 물으면 쓰던 글이 그대로
   있어요", and the next composer on that file starts with the text typed.
 - **The questions** (Core `SideQuestionText`, Electron `explainQuestions.ts`; the same vectors). `{0}` is the place:
   `OrderService.java:42`, `OrderService.java:40–52` for a selection, `OrderService.java` for a hunk. A chip's question is its
