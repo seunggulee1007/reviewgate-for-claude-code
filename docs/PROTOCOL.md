@@ -1942,6 +1942,18 @@ Bash permission card open, the queued message answered, the command never ran).
   for tool use]"), the call whose card it denied — carries `stoppedBy: "user"` (event and transcript row), as an agent's
   `stop_agent` result does (§36.2); not a hook's denial (§38.2). Clients show it as "Stopped" in a neutral tone, not as a
   tool error. An error result before the stop, or in a later turn, has no `stoppedBy`.
+- **A CLI that never answers the stop** (0.6.1): the SDK waits for the CLI's answer to `Query.interrupt()` with no limit, so
+  a stuck CLI (or one not reading its input) held the Stop — and every command queued behind it on the main lane — for
+  good. The session now waits at most `INTERRUPT_ANSWER_MS` (3 s, `session/claude.ts`, as §79.2 does for a side query),
+  then ends the CLI (`dispose`): the messages put into the turn that Claude never started come back first
+  (`steer_withdrawn`; `interrupt {takeBack: true}` lists them under `takenBack`, §56.2), the turn ends
+  `turn_end{stopReason:"interrupted"}` and is collected like any stopped turn, and the session's `closed` carries
+  `reason: "interrupt_unanswered"`. That is no crash: no error row, and the engine resumes the conversation in a new CLI
+  at once (`restart_session`, whatever `settings.autoRestartSession` says and not counted as the turn's automatic
+  restart, §30), so the next message goes on with it — what the CLI wrote of the conversation stays. A terminal chat has
+  no such wait: its session's `interrupt()` asks nothing (the stop is the TUI's own Esc, §57.4). Tests
+  `engine/test/session.interruptUnanswered.test.ts` (the real SDK against a CLI that never answers),
+  `engine/test/engine.stopUnanswered.test.ts`.
 
 ## 29. Peer messages
 

@@ -4474,10 +4474,21 @@ export class ReviewEngine {
    * (with a notice) — and any other death before initialize is not retried with the same arguments (it would fail the
    * same way; `restart_session` / a new chat are the user's). Otherwise one automatic restart per turn after a short
    * backoff (`settings.autoRestartSession !== false`); a resume that initialized resumes again.
+   *
+   * §28 `interrupt_unanswered`: the session ended a CLI that never answered a Stop. No crash: the conversation is resumed
+   * at once (whatever `autoRestartSession` says, not counted as the turn's restart), so the next message goes on with it.
    */
-  private onSessionDied(): void {
+  private onSessionDied(reason?: "interrupt_unanswered"): void {
     if (this.closed || this.disposing || !this.project || this.autoRestartTimer) return;
     const start = this.sessionStart;
+    if (reason === "interrupt_unanswered") {
+      this.log("warn", "Claude Code did not answer the stop and was ended; resuming the conversation");
+      this.autoRestartTimer = setTimeout(() => {
+        this.autoRestartTimer = null;
+        void this.handle({ type: "restart_session" });
+      }, 0);
+      return;
+    }
     if (start.failure === "session_id_in_use" && this.currentSessionId) {
       this.inUseResumed = this.currentSessionId;
       this.forceResumeId = this.currentSessionId;
@@ -9489,7 +9500,7 @@ export class ReviewEngine {
         // §30: a message the refused CLI never took goes to the resumed one (restart_session re-sends it).
         if (this.resendAfterRestart === null) this.endTurnAbnormally("session closed");
         this.endPeerState();
-        this.onSessionDied();
+        this.onSessionDied(ev.reason);
         return;
     }
   }

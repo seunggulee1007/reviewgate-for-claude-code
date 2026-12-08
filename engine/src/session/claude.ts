@@ -350,6 +350,12 @@ export const RATIONALE_CHARS = 400;
 /** §34.8: an Agent / Task result kept as the subagent's report (its first N chars). */
 export const AGENT_REPORT_CHARS = 4000;
 const KILL_AFTER_ABORT_MS = 1000;
+/**
+ * §28: how long a Stop waits for the CLI to answer its interrupt before it ends the CLI (`dispose`), as §79.2 does for a
+ * side query. The SDK waits for that answer with no limit: a CLI that never answers (stuck, or not reading its input) would
+ * otherwise hold the Stop, and every command queued behind it on the engine's lane, forever.
+ */
+export const INTERRUPT_ANSWER_MS = 3000;
 /** Each post-initialize probe (`getContextUsage`, `mcpServerStatus`) gives up after this long. */
 const PROBE_TIMEOUT_MS = 5000;
 /** Default of `SessionSettings.startSlowHintMs`. */
@@ -386,6 +392,8 @@ export class ClaudeSession implements ClaudeSessionLike {
   private currentModel: string | undefined;
   private turnActive = false;
   private interruptRequested = false;
+  /** §28: the CLI never answered an interrupt and was ended: `closed` says so (`reason: "interrupt_unanswered"`). */
+  private interruptUnanswered = false;
   private disposing = false;
   private disposed: Promise<void> | undefined;
   private closedEmitted = false;
@@ -1003,11 +1011,37 @@ export class ClaudeSession implements ClaudeSessionLike {
     this.interruptRequested = true;
     // A permission card still open would hold the turn until answered: the interrupt answers it (deny).
     for (const p of [...this.pendingPermissions.values()]) p.resolve({ behavior: "deny", message: "Interrupted by user", interrupt: true }, true);
-    try {
-      await this.q.interrupt();
-    } catch (e) {
-      this.opts.log("warn", `interrupt failed: ${String(e)}`);
-    }
+    const q = this.q;
+    await this.interruptAnswered(async () => {
+      try {
+        await q.interrupt();
+      } catch (e) {
+        this.opts.log("warn", `interrupt failed: ${String(e)}`);
+      }
+    });
+  }
+
+  /**
+   * §28: runs the interrupt request `ask` (which never rejects); null when the CLI answered within INTERRUPT_ANSWER_MS.
+   * Else the CLI is ended (`dispose`): the messages put into the turn it never started are taken back first (each
+   * `steer_withdrawn`, their uuids returned), the running turn ends `interrupted`, `closed` carries `reason:
+   * "interrupt_unanswered"` and the engine resumes the conversation in a new CLI — what the CLI wrote of it stays.
+   */
+  private async interruptAnswered(ask: () => Promise<void>): Promise<string[] | null> {
+    let timer: NodeJS.Timeout | undefined;
+    const answered = await Promise.race([
+      ask().then(() => true),
+      new Promise<false>((r) => (timer = setTimeout(() => r(false), INTERRUPT_ANSWER_MS))),
+    ]);
+    clearTimeout(timer);
+    if (answered) return null;
+    if (this.disposing) return [];
+    this.opts.log("warn", `claude did not answer its interrupt within ${INTERRUPT_ANSWER_MS} ms; stopping it (the conversation is resumed)`);
+    this.interruptUnanswered = true;
+    const taken = [...this.steerWaiting];
+    for (const id of taken) this.withdrawSteer(id);
+    await this.dispose();
+    return taken;
   }
 
   /**
@@ -1022,13 +1056,17 @@ export class ClaudeSession implements ClaudeSessionLike {
     this.interruptRequested = true;
     for (const p of [...this.pendingPermissions.values()]) p.resolve({ behavior: "deny", message: "Interrupted by user", interrupt: true }, true);
     let cancelled: string[] = [];
-    try {
-      const interrupt = this.q.interrupt as unknown as (o: { cancelQueued: boolean }) => Promise<{ cancelled?: unknown } | undefined>;
-      const receipt = await interrupt.call(this.q, { cancelQueued: true });
-      cancelled = Array.isArray(receipt?.cancelled) ? receipt.cancelled.filter((id): id is string => typeof id === "string") : [];
-    } catch (e) {
-      this.opts.log("warn", `interrupt (cancel_queued) failed: ${String(e)}`);
-    }
+    const q = this.q;
+    const ended = await this.interruptAnswered(async () => {
+      try {
+        const interrupt = q.interrupt as unknown as (o: { cancelQueued: boolean }) => Promise<{ cancelled?: unknown } | undefined>;
+        const receipt = await interrupt.call(q, { cancelQueued: true });
+        cancelled = Array.isArray(receipt?.cancelled) ? receipt.cancelled.filter((id): id is string => typeof id === "string") : [];
+      } catch (e) {
+        this.opts.log("warn", `interrupt (cancel_queued) failed: ${String(e)}`);
+      }
+    });
+    if (ended !== null) cancelled = ended; // §28: the CLI was ended for not answering; what still waited came back
     const taken = cancelled.filter((id) => waiting.has(id));
     for (const id of taken) this.withdrawSteer(id); // a no-op for one its `cancelled` frame withdrew already
     return taken;
@@ -1307,7 +1345,7 @@ export class ClaudeSession implements ClaudeSessionLike {
       await this.dispose().catch(() => undefined);
       if (!this.closedEmitted) {
         this.closedEmitted = true;
-        this.emit({ type: "closed", code });
+        this.emit({ type: "closed", code, ...(this.interruptUnanswered ? { reason: "interrupt_unanswered" as const } : {}) });
       }
     }
   }

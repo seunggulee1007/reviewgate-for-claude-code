@@ -189,7 +189,8 @@ export type SessionEvent =
   | { type: "terminal_config_dir"; dir: string }
   /** §57.12: CwdChanged — the TUI's shell went to `cwd`; the engine resolves `elsewhere`. */
   | { type: "terminal_cwd"; cwd: string }
-  | { type: "closed"; code: number };
+  /** `reason` "interrupt_unanswered" (§28): the session ended the CLI because it never answered a Stop — not a crash. */
+  | { type: "closed"; code: number; reason?: "interrupt_unanswered" };
 
 export type SessionLog = (level: LogLevel, message: string) => void;
 
