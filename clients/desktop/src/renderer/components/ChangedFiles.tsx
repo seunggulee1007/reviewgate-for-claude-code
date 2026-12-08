@@ -191,7 +191,7 @@ export function ChangedFiles() {
           <Menu
             label="⋯"
             ariaLabel={t("More review actions")}
-            title={t("More: Continue leaving the rest pending, Accept all, Reject all, Finish review")}
+            title={t("More: Continue leaving the rest pending, Accept all, Reject all, Finish review, Write or stop the guide")}
             align="right"
             testId="Changes header more"
             items={[...more, { kind: "sep" }, ...guideItems /* MARK: guide — §79.7 해설 쓰기 / 해설 멈추기 */]}

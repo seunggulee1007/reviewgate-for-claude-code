@@ -13479,7 +13479,8 @@ same table for Windows); only the engine reads the extensions.
   "해설을 쓰는 중이에요", `missing` empty "모든 파일에 해설이 있어요", an older engine "ReviewGate를 업데이트하면 해설을 쓸 수
   있어요"); "해설 멈추기" while a run runs (`guide_cancel`). Windows: the terminal chat's drawer has the same two items in a
   "⋯" of its own in its header, after the order menu (tooltip "해설이 없는 파일에 해설을 쓰거나, 쓰는 중인 해설을 멈춰요"; the
-  same reasons), so a run can be stopped with the sidebar hidden (`TerminalReviewFiles.tsx`, `useGuideListItems`).
+  same reasons), so a run can be stopped with the sidebar hidden (`TerminalReviewFiles.tsx`, `useGuideListItems`). The
+  sidebar's "⋯" tooltip names them after the review's own items ("…, 리뷰 끝내기, 해설 쓰기·멈추기").
 - **Settings › Review**, a "해설" group: "턴이 끝나면 자동으로 해설 쓰기" (`guideAuto`, default on), "잘 아는 언어"
   (multi-select of 79.6; `guideKnownLanguages`), "잘 아는 언어 파일에는: 위험만 보기 | 해설 안 함" (`guideKnownDetail`), "diff에
   해설 보이기" (client-only, default on: Mac UserDefaults `guideShowInDiff`, Windows localStorage `rg.guide.showInDiff`; off

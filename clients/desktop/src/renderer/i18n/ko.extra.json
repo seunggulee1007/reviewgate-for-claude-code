@@ -1658,7 +1658,7 @@
   "If Claude Code asks whether to trust this folder, choose Yes": "Claude Code가 이 폴더를 신뢰할지 물으면 Yes를 골라 주세요",
   "If it asked whether to trust this folder, choose Yes after restarting — ReviewGate cannot review a folder Claude Code does not trust": "이 폴더를 신뢰할지 물었다면, 다시 시작한 뒤 Yes를 골라 주세요 — Claude Code가 신뢰하지 않는 폴더는 ReviewGate가 리뷰할 수 없어요",
   "Load user settings (skills, plugins, MCP, hooks from ~/.claude)": "사용자 설정 불러오기 (~/.claude의 스킬, 플러그인, MCP, hook)",
-  "More: Continue leaving the rest pending, Accept all, Reject all, Finish review": "더 보기: 남은 파일은 그대로 두고 계속, 모두 수락, 모두 거절, 리뷰 끝내기",
+  "More: Continue leaving the rest pending, Accept all, Reject all, Finish review, Write or stop the guide": "더 보기: 남은 파일은 그대로 두고 계속, 모두 수락, 모두 거절, 리뷰 끝내기, 해설 쓰기·멈추기",
   "MultiEdit (tool tag)": "수정",
   "No files to commit": "커밋할 파일이 없어요",
   "No hooks": "hook 없음",

@@ -274,6 +274,12 @@ describe("the guide in the lists (§79.7)", () => {
     expect(html).toContain('title="Sync now retries.\nA helper is renamed."><span class="guide-overview-label">Guide</span><span class="guide-overview-text">Sync now retries.</span><span class="faint num">+1</span>');
   });
 
+  it("the Changes header's ⋯ names the guide's items in its tooltip too (§79.7)", async () => {
+    withTwo();
+    const { ChangedFiles } = await import("./components/ChangedFiles");
+    expect(renderEl(ChangedFiles)).toMatch(/title="More: Continue leaving the rest pending, Accept all, Reject all, Finish review, Write or stop the guide" aria-label="More review actions"[^>]*data-testid="Changes header more"/);
+  });
+
   it("no guide this round (an older engine, or none written): no marks, no room kept, no overview", async () => {
     setGuide(undefined);
     const { ChangedFiles } = await import("./components/ChangedFiles");
