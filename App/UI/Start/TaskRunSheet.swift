@@ -757,12 +757,13 @@ struct TaskRunSheet: View {
             noticeLine(notice, symbol: "arrow.uturn.backward.circle") {
                 otherNameButton(TaskBranchName.free(name, taken: check?.branches ?? []))
             }
-        case .branchIsCurrent:
+        case let .branchIsCurrent(name):
             noticeLine(notice, symbol: "arrow.triangle.branch") {
                 Button(TaskStartMode.current.title) { pick(.current) }
                     .controlSize(.small)
                     .help(TaskRunFix.currentBranch.help)
                     .accessibilityIdentifier("Task run use current branch")
+                otherNameButton(TaskBranchName.free(name, taken: check?.branches ?? []))
             }
         case let .branchElsewhere(_, path, free):
             noticeLine(notice, symbol: "folder") {
