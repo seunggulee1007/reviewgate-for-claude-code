@@ -212,6 +212,12 @@ export type SideQueryResult = {
 };
 
 const DISPOSE_CAP_MS = 2500;
+/**
+ * §79.2: how long `interrupt()` waits for the CLI to answer before it ends the process (`dispose`). The SDK waits for that
+ * answer with no limit: a CLI that never answers (stuck, or not reading its input) would otherwise hold every caller — a
+ * guide's cancel, `stopAll` on a chat switch or a project close (the engine's main lane), the engine's stop.
+ */
+export const INTERRUPT_ANSWER_MS = 3000;
 const KILL_AFTER_ABORT_MS = 1000;
 
 export class SideQuery {
@@ -345,12 +351,22 @@ export class SideQuery {
 
   async interrupt(): Promise<void> {
     this.interrupted = true;
-    try {
-      await this.q?.interrupt();
-    } catch (e) {
-      this.opts.log("debug", `side interrupt: ${String(e)}`);
-    }
+    const asked = (async () => {
+      try {
+        await this.q?.interrupt();
+      } catch (e) {
+        this.opts.log("debug", `side interrupt: ${String(e)}`);
+      }
+      return true;
+    })();
+    let timer: NodeJS.Timeout | undefined;
+    const answered = await Promise.race([asked, new Promise<false>((r) => (timer = setTimeout(() => r(false), INTERRUPT_ANSWER_MS)))]);
+    clearTimeout(timer);
     this.inbox.end();
+    if (answered) return;
+    // §79.2: no answer — the CLI is stuck or not reading its input; it is ended so `run()` (and every caller) ends.
+    this.opts.log("warn", `side claude did not answer its interrupt within ${INTERRUPT_ANSWER_MS} ms; stopping it`);
+    await this.dispose();
   }
 
   dispose(): Promise<void> {

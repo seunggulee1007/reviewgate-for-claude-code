@@ -36,7 +36,8 @@ import {
   type GuideCheck,
 } from "../src/review/guide.js";
 import type { ReviewGate } from "../src/review/gate.js";
-import type { SideQueryOptions, SideQueryResult } from "../src/side/sideQuery.js";
+import type { Options, Query } from "@anthropic-ai/claude-agent-sdk";
+import { INTERRUPT_ANSWER_MS, SideQuery, type SideQueryOptions, type SideQueryResult } from "../src/side/sideQuery.js";
 import { NO_MANAGED_POLICY } from "../src/statusline/managed.js";
 import { fakePlatform, makeHarness, type Harness } from "./helpers/engine.js";
 import { makeFakeClaude } from "./helpers/fakeClaude.js";
@@ -1027,4 +1028,82 @@ describe("§79 after a terminal chat's collection", () => {
     expect(h.engine.state.gate.guide!.files.map((f) => [f.path, f.summary])).toEqual([["notes.txt", "notes.txt summary"]]);
     expect(sides[0]!.opts).toMatchObject({ effort: "low", allowWeb: false, persistSession: false });
   });
+
+  it("a guide fork whose CLI never answers holds nothing: the next prompt, guide_cancel, a new chat and the engine's stop all go on", async () => {
+    const dir = makeSideRepo("rg-guide-silent");
+    const config = realpathSync(makeTempDir("rg-guide-config"));
+    const bin = realpathSync(makeTempDir("rg-guide-bin"));
+    const data = realpathSync(makeTempDir("rg-guide-data"));
+    dirs.push(dir, config, bin, data);
+    const claude = makeFakeClaude(bin);
+    // The real SideQuery over an SDK query whose CLI never answers: no message, and its interrupt's control request is
+    // never answered (the SDK waits for it with no limit); only the abort (SideQuery.dispose) ends it.
+    const silent = (args: { options?: Options }): Query => {
+      const signal = args.options!.abortController!.signal;
+      const aborted = new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true }));
+      aborted.catch(() => undefined);
+      return { next: () => aborted, return: async () => ({ done: true, value: undefined }), [Symbol.asyncIterator]() { return this; }, interrupt: () => new Promise<never>(() => {}) } as unknown as Query;
+    };
+    let forks = 0;
+    const h = makeHarness({
+      platform: { ...fakePlatform, isWindows: process.platform === "win32" },
+      env: { CLAUDE_CONFIG_DIR: config },
+      managedPolicy: () => NO_MANAGED_POLICY,
+      dataDir: data,
+      sideQueryFactory: (o) => {
+        forks++;
+        return new SideQuery({ ...o, queryFn: silent as never });
+      },
+    });
+    harnesses.push(h);
+    await h.engine.handle({ type: "hello", protocolVersion: 2, client: "mac", settings: { budget: { maxFiles: 0, maxLines: 0 }, ignorePatterns: [], autoAllowTools: [], loadUserSettings: false, systemPromptAppend: "", claudePath: claude, ghHost: "github.com", guideAuto: true } });
+    await h.settle();
+    await h.open(dir);
+    await h.engine.handle({ type: "session_new", kind: "terminal" });
+    await h.waitFor((st) => st.session.terminal !== undefined && st.session.open, "terminal chat");
+    const sessionId = h.engine.state.sessions.currentId!;
+    const ev = await h.engine.request({ type: "terminal_spec", sessionId });
+    const settings = JSON.parse(ev.argv[ev.argv.indexOf("--settings") + 1]!) as { hooks: { Stop: { hooks: { url: string }[] }[] } };
+    const url = settings.hooks.Stop[0]!.hooks[0]!.url;
+    const hook = async (body: Record<string, unknown>) => {
+      const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "X-ReviewGate-Token": ev.env.RG_HOOK_TOKEN! }, body: JSON.stringify({ session_id: ev.sessionId, cwd: ev.cwd, transcript_path: "/dev/null", permission_mode: "default", ...body }) });
+      expect(res.status).toBe(200);
+      return res.json() as Promise<{ hookSpecificOutput?: { additionalContext?: string } }>;
+    };
+    const call = { tool_name: "Write", tool_input: { file_path: "notes.txt", content: "note\n" }, tool_use_id: "w-1", prompt_id: "p1" };
+    await hook({ hook_event_name: "UserPromptSubmit", prompt: "add a note", prompt_id: "p1" });
+    write(dir, "notes.txt", "note\n");
+    await hook({ hook_event_name: "PreToolUse", ...call });
+    await hook({ hook_event_name: "PostToolUse", ...call, tool_response: { type: "create", filePath: join(dir, "notes.txt") } });
+    await hook({ hook_event_name: "Stop", stop_hook_active: false });
+    await h.waitFor((st) => st.gate.phase === "reviewing" && st.changedFiles.some((f) => f.path === "notes.txt"), "terminal turn collected");
+    const run = await waitForEvent(h, "guide", (e) => e.run.status === "running" && !e.file);
+    expect(forks).toBe(1);
+    // The next prompt never waits for the guide.
+    let t0 = Date.now();
+    await hook({ hook_event_name: "UserPromptSubmit", prompt: "again", prompt_id: "p2" });
+    await hook({ hook_event_name: "Stop", stop_hook_active: false });
+    expect(Date.now() - t0).toBeLessThan(5000);
+    expect(h.engine.state.gate.guide!.run).toMatchObject({ guideId: run.run.guideId, status: "running" });
+    // "Stop the guide" ends it: the CLI's missing answer is waited for at most INTERRUPT_ANSWER_MS, then its process ends.
+    t0 = Date.now();
+    await h.engine.request({ type: "guide_cancel", guideId: run.run.guideId });
+    expect(Date.now() - t0).toBeLessThan(INTERRUPT_ANSWER_MS + 5000);
+    await runEnded(h, run.run.guideId, "cancelled");
+    // Another run: the review's decisions go on beside it, and a new chat (every side query stopped on the main lane)
+    // and the engine's stop are not held by it.
+    await h.engine.request({ type: "guide_start", rewrite: true });
+    const again = await waitForEvent(h, "guide", (e) => e.run.status === "running" && e.run.guideId !== run.run.guideId && !e.file);
+    t0 = Date.now();
+    await h.engine.request({ type: "reject", paths: ["notes.txt"] });
+    expect(Date.now() - t0).toBeLessThan(5000);
+    t0 = Date.now();
+    await h.engine.request({ type: "session_new", kind: "terminal" });
+    expect(Date.now() - t0).toBeLessThan(INTERRUPT_ANSWER_MS + 5000);
+    expect(h.engine.state.gate.guide?.run?.status === "running" && h.engine.state.gate.guide.run.guideId === again.run.guideId).toBe(false);
+    t0 = Date.now();
+    await h.engine.dispose();
+    expect(Date.now() - t0).toBeLessThan(10_000);
+    expect(forks).toBe(2);
+  }, 60_000);
 });

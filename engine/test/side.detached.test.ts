@@ -1,6 +1,9 @@
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { HookCallback, HookInput } from "@anthropic-ai/claude-agent-sdk";
-import { SIDE_READ_ONLY_REASON, SideQuery, sideToolDenyReason, type SideQueryOptions } from "../src/side/sideQuery.js";
+import { INTERRUPT_ANSWER_MS, SIDE_READ_ONLY_REASON, SideQuery, sideToolDenyReason, type SideQueryOptions } from "../src/side/sideQuery.js";
 import { MAX_SIDE_RUNNING, SideThreads, type ForkSource, type SideHost } from "../src/side/threads.js";
 import { FakeSide, type SideScript } from "./helpers/fakeSide.js";
 
@@ -131,4 +134,46 @@ describe("SideThreads.startDetached", () => {
     for (const r of [guide, another, ...runs]) expect((await r.done).stopReason).toBe("interrupted");
     expect(side.runningCount).toBe(0);
   });
+});
+
+describe("a side CLI that never answers (§79.2: the guide's fork)", () => {
+  it("interrupt() ends it after INTERRUPT_ANSWER_MS: the SDK's interrupt waits for an answer that never comes, run() ends interrupted, the process is gone", async () => {
+    // A stand-in that never speaks the stream-json protocol (as the e2e's terminal fake): a banner, then it reads forever.
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "rg-side-silent-")));
+    try {
+      const cli = join(dir, "cli.js");
+      writeFileSync(cli, `require("node:fs").writeFileSync(${JSON.stringify(join(dir, "pid"))}, String(process.pid));\nprocess.stdout.write("fake-claude session=x\\r\\n");\nprocess.stdin.on("data", () => {});\n`);
+      const q = new SideQuery({ cwd: dir, claudePath: cli, env: {}, platform: { killTree: async () => undefined, isWindows: false }, settingSources: [], prompt: "p", allowWeb: false, emit: () => {}, log: () => {} });
+      let result: Awaited<ReturnType<SideQuery["run"]>> | null = null;
+      const run = q.run().then((r) => (result = r));
+      let pid = 0;
+      for (const deadline = Date.now() + 20_000; !pid && Date.now() < deadline; await new Promise((r) => setTimeout(r, 50))) {
+        try {
+          pid = Number(readFileSync(join(dir, "pid"), "utf8"));
+        } catch {
+          pid = 0;
+        }
+      }
+      expect(pid).toBeGreaterThan(0);
+      await new Promise((r) => setTimeout(r, 300));
+      expect(result).toBeNull(); // running: it never answers
+      const t0 = Date.now();
+      await q.interrupt();
+      expect(Date.now() - t0).toBeLessThan(INTERRUPT_ANSWER_MS + 4000);
+      await run;
+      expect(result).toMatchObject({ stopReason: "interrupted", error: null });
+      const alive = () => {
+        try {
+          process.kill(pid, 0);
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      for (const deadline = Date.now() + 5000; alive() && Date.now() < deadline; ) await new Promise((r) => setTimeout(r, 50));
+      expect(alive()).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+  }, 40_000);
 });

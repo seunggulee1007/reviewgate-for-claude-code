@@ -13310,7 +13310,11 @@ The heads ride in the state; the blocks do not (a round of 100 files would put a
 - **Stopping.** Whenever the engine stops every side query (a project closes or opens, the chat changes, a rewind, a chat
   move, the engine stops) it stops the guide's starts first: a start still reading its patches starts no fork, and a fork
   that was starting is cancelled — the start ends `interrupted` (refused, or recorded `failed`). So no fork outlives the
-  stop, and the running one stops with the side queries.
+  stop, and the running one stops with the side queries. **Nothing waits on a fork that does not answer**: every stop of a
+  side query (`side_cancel`, `guide_cancel`, a superseded run, `stopAll`) asks the CLI to interrupt and waits for its answer
+  at most `INTERRUPT_ANSWER_MS` (3 s, `side/sideQuery.ts`); with none (the CLI stuck, or not reading its input) its process
+  is ended and the run ends `interrupted` — so a stuck guide never holds a chat switch, a project close or the engine's stop
+  (the main lane). The chat's turns, the review's decisions and the next prompt never wait on the guide at all.
 - `error` (English; clients show their own words): `interrupted` (the engine stopped it: closing the project or the app, a
   chat switch — the fork belongs to the chat), `interrupted (ReviewGate was closed)` (a restored review had it running),
   `superseded`, `no_guide` (the answer held no valid line), or the CLI's first error line (≤ 300 chars).
