@@ -314,7 +314,8 @@ export function startChecks(c: SheetChoice, check: StartCheck | null, win: Windo
   const name = c.branch.trim();
   const named = name.length > 0 && !hasPlaceholder(name);
   const b = named && check?.branch?.name === name ? check.branch : null;
-  if (named) {
+  // An emptied name is a name to fix — never the suggestion the run would make in its place.
+  if (named || !name) {
     const why = branchNameProblem(name) ?? (b && !b.valid ? t("Git doesn't take {0} as a branch name", name) : null);
     if (why) {
       plan.notices.push({ kind: "branchName", why });

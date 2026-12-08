@@ -49,6 +49,7 @@ import {
   type SheetEdits,
   type StartCheck,
   type StartNotice,
+  type StartPlan,
 } from "../../taskStartPlan";
 import { showToast } from "../../toast";
 import { Modal } from "../Menu";
@@ -173,7 +174,10 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
   );
 
   const win = windowBase ? { switchBlocker: state.branches.switchBlocker, createBlocker: state.branches.createBlocker ?? null } : null;
-  const plan = startChecks({ way, branch, from, changes, opening: openingFor !== null && openingFor === branch.trim(), ...(edits.folder !== undefined ? { folder: edits.folder } : {}) }, check, win, samePathLoose);
+  // Without a base there are no names to check yet (the base row says what is missing).
+  const plan: StartPlan = names
+    ? startChecks({ way, branch, from, changes, opening: openingFor !== null && openingFor === branch.trim(), ...(edits.folder !== undefined ? { folder: edits.folder } : {}) }, check, win, samePathLoose)
+    : { notices: [], blocker: null, folder: null, existing: false, asksChanges: false };
   const wayOff = spec ? baseBlocker(base, windowRoot, way, git) : null;
   const blocker = !refText.trim()
     ? t("Paste a task link or number")

@@ -13913,7 +13913,8 @@ The §75.4 sheet, with these changes (Mac `App/UI/Start/TaskRunSheet.swift` over
    branch and workbench) — a picker of the check's `remotes` then `branches`; a remote one is fetched first (`fetch` +
    `requireFetch`) and the field says so; the suggestion is §75.9's `from(remoteDefault:remotes:)` with the rule's base.
    **브랜치 이름** (new branch and workbench) — the rule's / settings' name, checked inline with git's ref rules (the
-   reason under the field). **폴더** (workbench only) — the rule's folder template rendered, else the check's default
+   reason under the field; an emptied field is "브랜치 이름을 입력하세요" with Start off — never the suggestion made in its
+   place). **폴더** (workbench only) — the rule's folder template rendered, else the check's default
    folder for the branch; editable, with "선택…" (a folder picker; the pick + the branch's last part). An edited value is
    never overwritten by a later suggestion (the read, a new branch name); the folder follows the branch name until edited.
 3. **Pre-checks before Start** (`task_start_check` on the base project with the branch, the folder (only when the rule or

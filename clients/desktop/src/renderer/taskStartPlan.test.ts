@@ -103,6 +103,15 @@ describe("the task sheet's plan (§82.4)", () => {
     expect(dirty).toMatchObject({ blocker: null, asksChanges: true });
     // The current branch as it is: nothing is checked.
     expect(startChecks(choice({ way: "current" }), { ...base, uncommitted: 3 }, null, same).notices).toEqual([]);
+    // An emptied branch name is said under the field and Start waits — the run never makes the suggestion in its place.
+    for (const way of ["branch", "workbench"] as const) {
+      for (const empty of ["", "   "]) {
+        const plan = startChecks(choice({ way, branch: empty }), base, null, same);
+        expect(plan.notices).toEqual([{ kind: "branchName", why: "Enter a branch name" }]);
+        expect(plan.blocker).toBe("Enter a branch name");
+      }
+    }
+    expect(startChecks(choice({ way: "current", branch: "" }), base, null, same).blocker).toBeNull();
     // A workbench leaves this folder's changes alone.
     expect(startChecks(choice({ way: "workbench" }), { ...base, uncommitted: 3 }, null, same).notices).toEqual([]);
   });
