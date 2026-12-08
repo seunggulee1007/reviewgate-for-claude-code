@@ -5949,6 +5949,8 @@ export class ReviewEngine {
       noTrack = true;
     } else if (from) {
       noTrack = await this.fetchRemoteBase(cp, from, cmd.fetch ?? ws?.fetchBase ?? true, progress, cmd.requireFetch === true);
+      // §82.3 (0.6.1): a branch made from the remote branch of its own name (`origin/<name>`) tracks it, as `git switch` would.
+      if (noTrack && splitRemoteRef(from, await remoteNames(cp.root))?.branch === name) noTrack = false;
     }
     progress("create");
     try {

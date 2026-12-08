@@ -630,10 +630,12 @@ describe("§82.3 task_start_check", () => {
     expect(plain.folder).toBeUndefined();
 
     // The branch: there (checked out in the main worktree), there without a worktree, new, not a name git takes.
-    expect((await ask({ branch: "main" })).branch).toEqual({ name: "main", valid: true, exists: true, worktree: dir });
-    expect((await ask({ branch: "feature/acme/7" })).branch).toEqual({ name: "feature/acme/7", valid: true, exists: true, worktree: null });
-    expect((await ask({ branch: "feature/new" })).branch).toMatchObject({ exists: false, worktree: null });
-    expect((await ask({ branch: "my branch" })).branch).toMatchObject({ valid: false, exists: false });
+    expect((await ask({ branch: "main" })).branch).toEqual({ name: "main", valid: true, exists: true, worktree: dir, remote: null });
+    expect((await ask({ branch: "feature/acme/7" })).branch).toEqual({ name: "feature/acme/7", valid: true, exists: true, worktree: null, remote: null });
+    expect((await ask({ branch: "feature/new" })).branch).toMatchObject({ exists: false, worktree: null, remote: null });
+    expect((await ask({ branch: "my branch" })).branch).toMatchObject({ valid: false, exists: false, remote: null });
+    // 0.6.1: only on the remote (no local develop) — said, so the sheet can start from it instead of parting from it.
+    expect((await ask({ branch: "develop" })).branch).toEqual({ name: "develop", valid: true, exists: false, worktree: null, remote: "origin/develop" });
 
     // The folder: a rule that renders the base project's own folder — a worktree on another branch — gets <folder>-<id>.
     const own = await ask({ branch: "feature/acme/8", folder: dir, taskId: "ACME-8" });
@@ -666,6 +668,31 @@ describe("§82.3 task_start_check", () => {
     mkdirSync(loose);
     expect(await ask({ path: loose, branch: "x" })).toMatchObject({ git: false, current: null, uncommitted: 0, branches: [], remotes: [] });
     await expect(h.engine.request({ type: "task_start_check", path: "relative/path" })).rejects.toThrow("bad_task_start_check");
+  });
+
+  it("0.6.1: a branch only on the remote — another remote too, origin first; starting from it makes the local branch that tracks it", async () => {
+    const dir = fixture();
+    const h = makeHarness();
+    harnesses.push(h);
+    await h.hello();
+    const ask = async (branch: string) => ((await h.engine.request({ type: "task_start_check", path: dir, branch })) as Record<string, any>).branch;
+    // A second remote with the same branch and one of its own: origin wins for develop, the other answers for its own.
+    sh(dir, "remote", "add", "upstream", sh(dir, "remote", "get-url", "origin").trim());
+    sh(dir, "fetch", "-q", "upstream");
+    sh(dir, "update-ref", "refs/remotes/upstream/feature/acme-12", "refs/remotes/upstream/develop");
+    expect((await ask("develop")).remote).toBe("origin/develop");
+    expect((await ask("feature/acme-12")).remote).toBe("upstream/feature/acme-12");
+    // The sheet's "start from it": a new branch of that name from the remote one — it tracks it.
+    await h.open(dir);
+    await h.engine.request({ type: "create_branch", name: "develop", from: "origin/develop", fetch: true, requireFetch: true });
+    expect(sh(dir, "rev-parse", "--abbrev-ref", "develop@{upstream}").trim()).toBe("origin/develop");
+    expect(await ask("develop")).toMatchObject({ exists: true, remote: null });
+    // A workbench from it tracks it too; one from another base does not (a new feature branch never pushes to develop).
+    sh(dir, "update-ref", "refs/remotes/origin/feature/acme-13", "refs/remotes/origin/develop");
+    await h.engine.request({ type: "workbench_create", branch: "feature/acme-13", from: "origin/feature/acme-13", setup: false, fetch: false });
+    expect(sh(dir, "rev-parse", "--abbrev-ref", "feature/acme-13@{upstream}").trim()).toBe("origin/feature/acme-13");
+    await h.engine.request({ type: "workbench_create", branch: "feature/acme-14", from: "origin/develop", setup: false, fetch: false });
+    expect(() => sh(dir, "rev-parse", "--abbrev-ref", "feature/acme-14@{upstream}")).toThrow();
   });
 
   it("the free folder rule", () => {

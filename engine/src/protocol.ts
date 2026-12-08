@@ -3058,8 +3058,12 @@ export type TaskStartCheckEvent = {
   folder?: TaskStartFolderCheck;
 };
 
-/** §82.3: the task's branch — git takes the name (`valid`), a local branch has it (`exists`), the worktree that has it checked out. */
-export type TaskStartBranchCheck = { name: string; valid: boolean; exists: boolean; worktree: string | null };
+/**
+ * §82.3: the task's branch — git takes the name (`valid`), a local branch has it (`exists`), the worktree that has it checked
+ * out; `remote` (0.6.1): without a local branch, the remote-tracking branch of that name (`origin/<name>`, origin first) —
+ * starting from it makes the local branch that tracks it. Absent from an older engine.
+ */
+export type TaskStartBranchCheck = { name: string; valid: boolean; exists: boolean; worktree: string | null; remote?: string | null };
 
 /** §82.3: what is at a workbench folder — nothing (`free`), an empty folder, a worktree of this repository, a folder with something in it, a file, or nothing but a parent that takes no folder. */
 export type TaskStartFolderState = "free" | "empty" | "worktree" | "taken" | "file" | "unwritable";

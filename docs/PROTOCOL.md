@@ -14057,7 +14057,7 @@ task_start_check { path: string; branch?: string; folder?: string; location?: "m
   branches: string[];           // local branches: the current first, then newest (≤ 300)
   remotes: string[];            // remote-tracking branches (origin/develop), newest first, without <remote>/HEAD
   remoteDefault: string | null; // origin/main (§75.3's rule)
-  branch?: { name: string; valid: boolean; exists: boolean; worktree: string | null };
+  branch?: { name: string; valid: boolean; exists: boolean; worktree: string | null; remote?: string | null };
   folder?: { path: string; state: "free" | "empty" | "worktree" | "taken" | "file" | "unwritable"; branch: string | null; free: string | null };
 }
 ```
@@ -14071,7 +14071,12 @@ task_start_check { path: string; branch?: string; folder?: string; location?: "m
 - `git` false (no repository, or a folder tracked without git — §59's hidden repository is not looked at): only `path` and
   empty lists come back.
 - `branch` (with `branch`): `valid` — `git check-ref-format --branch`; `exists` — a local branch of that name; `worktree` —
-  the worktree that has it checked out (the main one included), else null.
+  the worktree that has it checked out (the main one included), else null; `remote` (0.6.1; absent from an older engine) —
+  without a local branch, the remote-tracking branch of that name (`origin/<name>`; `origin` first, then the other remotes
+  in git's order, each read by its ref so a remote with more branches than `remotes` lists is still seen), else null. A
+  new branch of that name from another base would part from it; started from it (`create_branch {from: <remote>}`, or
+  `workbench_create {from: <remote>}`) the local branch tracks it — a workbench's new branch from a remote base otherwise
+  gets no upstream (§75.3), but one from the remote branch of its own name does, as `git switch <name>` would.
 - `folder`: the given `folder` (resolved), else — with a valid `branch` — the folder `workbench_create` would choose for it
   without a `path` (`location`, else this engine's setting; the managed root is this engine's `worktreeRoot`). `state`:
   `free` (nothing there and the nearest existing folder above takes a new one), `empty` (an empty folder: taken as it is),

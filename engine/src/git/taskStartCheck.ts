@@ -108,6 +108,20 @@ async function branchNames(g: Git): Promise<string[]> {
 }
 
 /**
+ * §82.3: the remote-tracking branch named `name` on one of the repository's remotes (`origin` first, then in git's order) —
+ * read by its ref, so a remote with more branches than the check lists is still seen; null when none has it.
+ */
+async function remoteBranchNamed(g: Git, name: string): Promise<string | null> {
+  const listed = await g.git(["remote"], { allowFailure: true }).catch(() => null);
+  const remotes = (listed?.status === 0 ? listed.text : "").split("\n").map((r) => r.trim()).filter(Boolean);
+  for (const remote of [...remotes.filter((r) => r === "origin"), ...remotes.filter((r) => r !== "origin")]) {
+    const ref = await g.git(["rev-parse", "--verify", "--quiet", `refs/remotes/${remote}/${name}`], { allowFailure: true }).catch(() => null);
+    if (ref?.status === 0) return `${remote}/${name}`;
+  }
+  return null;
+}
+
+/**
  * §82.3 `task_start_check`. `defaultFolder`: the folder `workbench_create` would choose for a branch without a `path`
  * (the engine's location rule, which knows the app's settings). A git read that fails throws (the command's refusal):
  * the local branches and the worktrees are not guessed — an empty list would say "a new branch" or "a free folder".
@@ -146,12 +160,15 @@ export async function taskStartCheck(
   const name = want.branch?.trim() ?? "";
   if (name) {
     const valid = await isValidBranchName(root, name);
+    const exists = valid && local.includes(name);
     const branch: TaskStartBranchCheck = {
       name,
       valid,
-      exists: valid && local.includes(name),
+      exists,
       // A worktree whose folder was deleted (`prunable`) is nobody's: workbench_create clears it (§82.1).
       worktree: valid ? worktrees.find((w) => w.branch === name && !w.prunable)?.path ?? null : null,
+      // 0.6.1: only on a remote — a new branch of that name from another base would part from it; the sheet offers it as the base.
+      remote: valid && !exists ? await remoteBranchNamed(g, name) : null,
     };
     out.branch = branch;
   }
