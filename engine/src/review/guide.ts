@@ -899,6 +899,8 @@ type Live = {
   guideId: string;
   /** The B it describes. */
   endTree: string;
+  /** The A its patches start from (§79.1: a guide describes the round's change, A → B). */
+  startTree: string;
   handle: DetachedHandle | null;
   stop: "cancelled" | "superseded" | "dropped" | null;
   reader: GuideReader;
@@ -1099,7 +1101,7 @@ export class GuideRunner {
     const guideId = newGuideId();
     let markEnded: () => void = () => {};
     const ended = new Promise<void>((r) => (markEnded = r));
-    const live: Live = { guideId, endTree: end, handle: null, stop: null, reader: new GuideReader(() => false), early: [], ended, end: () => markEnded() };
+    const live: Live = { guideId, endTree: end, startTree: g.turnStartTree, handle: null, stop: null, reader: new GuideReader(() => false), early: [], ended, end: () => markEnded() };
     this.live = live; // one at a time, from here
     try {
       // §79.3: a round of more than one turn says which turn changed each file and hunk.
@@ -1198,7 +1200,8 @@ export class GuideRunner {
     if (line.kind === "overview") store.overview = line.lines;
     else if (line.kind === "order") store.order = line.paths;
     else {
-      if (!guideIsFresh(line.file, g.changedFiles.find((f) => f.path === line.file.path))) return; // B moved meanwhile
+      // B moved meanwhile, or A did (a commit outside carried in, §79.1): the line describes another patch.
+      if (g.turnStartTree !== live.startTree || !guideIsFresh(line.file, g.changedFiles.find((f) => f.path === line.file.path))) return;
       store.files.set(line.file.path, line.file);
       this.host.emit({ type: "guide", run: cloneGuideRun(store.run), file: structuredClone(line.file) });
     }

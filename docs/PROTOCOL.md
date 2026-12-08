@@ -13265,7 +13265,10 @@ The heads ride in the state; the blocks do not (a round of 100 files would put a
   while `guideKnownDetail` is `"off"`.
 - **Fresh**: a guide describes the file's B content (`blob`) on the round's A. Whenever a file's blob changes (a later turn,
   `reject_hunks`, `refresh`) or it leaves the list, its guide is dropped — a stale guide is never sent (state, `file_diff`,
-  events). Every guide goes with the round, by §36.13's rule (a fresh `send` on a new A, nothing left to review,
+  events). So is it when A moves within the round and the file's A side changed (git's moves carried in, §46 / §68.2 — a
+  commit outside the app of part of the file, then a `refresh` —, or part of the file committed in the app, §53): its round
+  diff is another one though B is the same. A run's line is dropped when A moved after the run started. Every guide goes
+  with the round, by §36.13's rule (a fresh `send` on a new A, nothing left to review,
   `finish_review`, `close_project` of a resolved review): `gate.guide` is empty again.
 - **Automatic** (`guideAuto`, default on): after every collection that leaves eligible files without a fresh guide — classic
   and terminal chats alike; a turn that changed nothing collects nothing new (B, the held one included, did not move: no

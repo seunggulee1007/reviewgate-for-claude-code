@@ -38,7 +38,7 @@ import { NO_MANAGED_POLICY } from "../src/statusline/managed.js";
 import { fakePlatform, makeHarness, type Harness } from "./helpers/engine.js";
 import { makeFakeClaude } from "./helpers/fakeClaude.js";
 import { FakeSide, makeSideRepo, waitForEvent, type SideScript } from "./helpers/fakeSide.js";
-import { makeTempDir, removeDir, write } from "./helpers/repo.js";
+import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
 import { WAIT_MS } from "./helpers/wait.js";
 
 /** docs/PROTOCOL.md §79: the guide (코드 해설) — the side-query seam only, never the real CLI. */
@@ -778,6 +778,57 @@ describe("§79 the guide through the engine", () => {
     await runEnded(h, next.run.guideId, "done");
     await h.settle();
     expect(h.engine.state.gate.guide).toMatchObject({ queued: [], missing: [] });
+  });
+
+  it("A moves (part of a file committed outside, then a refresh): that file's guide goes though its B blob did not change; a run's line written meanwhile is dropped", async () => {
+    const dir = makeSideRepo("rg-guide");
+    dirs.push(dir);
+    let hold = false;
+    const { h, sides } = setup((o) => ({ text: answerFor(o.prompt), hold: hold && isGuide(o) }));
+    const forks = () => sides.filter((s) => isGuide(s.opts));
+    await h.hello({ guideAuto: true });
+    await h.open(dir);
+    const UTIL = "function first(a) { return a[0]; }\nfunction last(a) { return a[a.length]; }\n";
+    await h.engine.handle({ type: "send", text: "Change README and add util.js" });
+    h.session().emitSessionInfo();
+    write(dir, "README.md", "line1\nline2 changed\nline3\n");
+    write(dir, "util.js", UTIL);
+    h.session().emitTurnEnd({ toolFiles: [], lastUuid: "uuid-1" });
+    await h.waitFor((s) => s.gate.guide?.run?.status === "done" && s.gate.guide.files.length === 2, "both written");
+    const blob = h.engine.state.changedFiles.find((f) => f.path === "util.js")!.blob;
+
+    // The user commits util.js's first function only (`git add -p`), outside the app; the worktree keeps both.
+    const commitPart = (content: string, message: string) => {
+      write(dir, "util.js", content);
+      sh(dir, "add", "util.js");
+      sh(dir, "commit", "-qm", message);
+      write(dir, "util.js", UTIL);
+    };
+    commitPart("function first(a) { return a[0]; }\n", "first");
+    await h.engine.request({ type: "refresh", scope: ["review"] });
+    await h.settle();
+    const util = h.engine.state.changedFiles.find((f) => f.path === "util.js")!;
+    expect([util.status, util.blob]).toEqual(["M", blob]); // the same B, another round diff
+    expect(h.engine.state.gate.guide).toMatchObject({ missing: ["util.js"] });
+    expect(h.engine.state.gate.guide!.files.map((f) => f.path)).toEqual(["README.md"]);
+    expect((await h.engine.request({ type: "select_file", path: "util.js" })).guide).toBeUndefined();
+
+    // A run started now, and A moves again before it answers: its line describes the old patch — dropped.
+    hold = true;
+    const run = await h.engine.request({ type: "guide_start" });
+    expect(run.run.paths).toEqual(["util.js"]);
+    commitPart("function last(a) { return a[a.length]; }\n", "last instead");
+    await h.engine.request({ type: "refresh", scope: ["review"] });
+    const deadline = Date.now() + WAIT_MS;
+    while (forks()[1]?.holding !== true) {
+      if (Date.now() > deadline) throw new Error("the fork never held");
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    forks()[1]!.releaseHold();
+    await runEnded(h, run.run.guideId, "done");
+    await h.settle();
+    expect(h.engine.state.gate.guide).toMatchObject({ missing: ["util.js"] });
+    expect(h.engine.state.gate.guide!.files.map((f) => f.path)).toEqual(["README.md"]);
   });
 
   it("an automatic chain is at most 3 runs (the rest stay missing); one the user starts writes every file", async () => {
