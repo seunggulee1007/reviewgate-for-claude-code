@@ -48,6 +48,14 @@ export class FakeSide implements SideQueryLike {
     this.interrupted = true;
     this.release?.();
   }
+  /** It holds its answer now (`hold`). */
+  get holding(): boolean {
+    return this.release !== null;
+  }
+  /** A held answer goes on as scripted (not interrupted). */
+  releaseHold(): void {
+    this.release?.();
+  }
   async dispose(): Promise<void> {}
 }
 

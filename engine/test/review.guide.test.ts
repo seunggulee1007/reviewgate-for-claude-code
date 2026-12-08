@@ -694,6 +694,49 @@ describe("§79 the guide through the engine", () => {
     expect(h.engine.state.gate.guide!.queued).toEqual([]);
   });
 
+  it("guideAuto turned off stops an automatic chain (its files stay missing); a chain the user started goes on", async () => {
+    const dir = makeSideRepo("rg-guide");
+    dirs.push(dir);
+    const { h, sides } = setup((o) => ({ text: answerFor(o.prompt), hold: isGuide(o) }));
+    const forks = () => sides.filter((s) => isGuide(s.opts));
+    const release = async (i: number) => {
+      const deadline = Date.now() + WAIT_MS;
+      while (forks()[i]?.holding !== true) {
+        if (Date.now() > deadline) throw new Error(`fork ${i} never held`);
+        await new Promise((r) => setTimeout(r, 5));
+      }
+      forks()[i]!.releaseHold();
+    };
+    await h.hello({ guideAuto: true });
+    await h.open(dir);
+    await h.engine.handle({ type: "send", text: "Add the data files" });
+    h.session().emitSessionInfo();
+    write(dir, "huge.txt", Array.from({ length: 3500 }, (_, i) => `row ${i}`).join("\n") + "\n");
+    write(dir, "small.txt", "one\ntwo\n");
+    h.session().emitTurnEnd({ toolFiles: [], lastUuid: "uuid-1" });
+    const first = await waitForEvent(h, "guide", (e) => e.run.status === "running" && !e.file);
+    expect(first.run).toMatchObject({ trigger: "auto", paths: ["huge.txt"] });
+    await h.settle();
+    expect(h.engine.state.gate.guide!.queued).toEqual(["small.txt"]);
+    await h.engine.request({ type: "set_settings", settings: { guideAuto: false } });
+    await release(0);
+    await runEnded(h, first.run.guideId, "done");
+    await h.settle();
+    expect(forks()).toHaveLength(1);
+    expect(h.engine.state.gate.guide).toMatchObject({ run: { status: "done" }, queued: [], missing: ["small.txt"] });
+
+    const user = await h.engine.request({ type: "guide_start", rewrite: true });
+    expect(user.run).toMatchObject({ trigger: "user", paths: ["huge.txt"] });
+    await release(1);
+    await runEnded(h, user.run.guideId, "done");
+    const next = await waitForEvent(h, "guide", (e) => e.run.guideId !== user.run.guideId && e.run.status === "running" && !e.file && e.run.trigger === "user");
+    expect(next.run.paths).toEqual(["small.txt"]);
+    await release(2);
+    await runEnded(h, next.run.guideId, "done");
+    await h.settle();
+    expect(h.engine.state.gate.guide).toMatchObject({ queued: [], missing: [] });
+  });
+
   it("an automatic start refused side_limit starts once the next side query ends", async () => {
     const dir = makeSideRepo("rg-guide");
     dirs.push(dir);

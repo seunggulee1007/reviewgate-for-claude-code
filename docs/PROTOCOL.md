@@ -13278,7 +13278,8 @@ The heads ride in the state; the blocks do not (a round of 100 files would put a
 - **Cap and continuation.** A run's prompt holds at most 3 000 numbered patch lines (79.3). Files are taken in importance
   order — `riskScore` high first, then the list order — while they fit; one file alone over the cap is cut there (named in
   `truncated`); the rest are `queued`, and the next run (same trigger) starts as soon as this one ends `done`. A run that
-  ends `failed` or `cancelled` empties the queue.
+  ends `failed` or `cancelled` empties the queue, and so does an automatic run that ends `done` after `guideAuto` went off
+  (its files stay `missing`: "해설 쓰기" writes them); a chain the user started goes on.
 
 ### 79.2 The run
 

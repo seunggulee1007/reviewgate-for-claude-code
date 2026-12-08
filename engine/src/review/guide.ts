@@ -1191,10 +1191,13 @@ export class GuideRunner {
     if (ended.status === "done" && g.guide.queued.length > 0) void this.continueQueue(ended.trigger);
   }
 
-  /** §79.1: the next run (same trigger) for the queued files still without a fresh guide. */
+  /**
+   * §79.1: the next run (same trigger) for the queued files still without a fresh guide. An automatic chain stops when
+   * `guideAuto` went off meanwhile: the queue empties and its files stay `missing` ("해설 쓰기").
+   */
   private async continueQueue(trigger: GuideTrigger): Promise<void> {
     if (this.live) return;
-    const files = this.queuedFiles();
+    const files = trigger === "auto" && !this.host.settings().auto ? [] : this.queuedFiles();
     if (files.length === 0) {
       this.host.gate.guide.queued = [];
       this.host.changed(true);
