@@ -228,6 +228,15 @@ extension SideThreadStore {
 
     public func closeInlineComposer() { inlineComposer = nil }
 
+    /// A snapshot moved the open composer's file to new content (a part reverted, a new turn collected): the line it names
+    /// is other code now and its question would go out about an earlier version (its card folded "이전 버전에 대한
+    /// 질문이에요" at once) — it closes. Unknown on either side (no blob): it stays, as `InlineCards` keeps such a card.
+    func closeStaleInlineComposer(files: [ChangedFile]) {
+        guard let composer = inlineComposer, let path = composer.anchor.path, let asked = composer.anchor.blob,
+              let now = files.first(where: { $0.path == path })?.blob, now != asked else { return }
+        inlineComposer = nil
+    }
+
     /// The open composer's field took the keyboard: it does not take it again until a composer opens anew.
     public func inlineComposerTookFocus() {
         guard inlineComposer?.takesFocus == true else { return }

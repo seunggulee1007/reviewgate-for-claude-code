@@ -87,6 +87,38 @@ import Testing
         #expect(app.side.inlineComposer == nil)
     }
 
+    @Test func aComposerOverAnEarlierVersionOfItsFileCloses() {
+        let app = makeState()
+        func file(_ path: String, blob: String?) -> ChangedFile {
+            var file = ChangedFile(path: path, oldPath: nil, status: .modified, added: 1, deleted: 1, isBinary: false)
+            file.blob = blob
+            return file
+        }
+        func snapshot(_ seq: Int, _ files: [ChangedFile]) -> ReviewState {
+            var state = ReviewState.empty
+            state.seq = seq
+            state.project = ProjectInfo(path: "/work/acme", root: "/work/acme", name: "acme", branch: "main", remoteURL: nil)
+            state.changedFiles = files
+            return state
+        }
+        let anchor = SideAnchor(inlineAt: Self.path, line: 42, side: .new, blob: "b2")
+        app.side.openInlineComposer(anchor)
+        // This file as it was, another one changed: it stays.
+        app.handle(.state(snapshot(1, [file(Self.path, blob: "b2"), file("web/src/App.tsx", blob: "x1")])))
+        app.handle(.state(snapshot(2, [file(Self.path, blob: "b2"), file("web/src/App.tsx", blob: "x2")])))
+        #expect(app.side.inlineComposer?.anchor == anchor)
+        // A part reverted, a new turn collected: line 42 is other code now — it closes.
+        app.handle(.state(snapshot(3, [file(Self.path, blob: "b3"), file("web/src/App.tsx", blob: "x2")])))
+        #expect(app.side.inlineComposer == nil)
+        // No way to tell (the file has no blob in B, or the composer none): it stays, as such a card does.
+        app.side.openInlineComposer(SideAnchor(inlineAt: Self.path, line: 42, side: .new, blob: "b3"))
+        app.handle(.state(snapshot(4, [file(Self.path, blob: nil)])))
+        #expect(app.side.inlineComposer != nil)
+        app.side.openInlineComposer(SideAnchor(inlineAt: Self.path, line: 42, side: .new, blob: nil))
+        app.handle(.state(snapshot(5, [file(Self.path, blob: "b4")])))
+        #expect(app.side.inlineComposer != nil)
+    }
+
     @Test func cardsShowOnlyOnTheReviewDiffsLines() {
         let lines = [DiffLine(id: 0, kind: .hunkHeader, oldNo: nil, newNo: nil, text: "@@ -1 +1 @@"),
                      DiffLine(id: 1, kind: .add, oldNo: nil, newNo: 1, text: "stock.restore(order);")]

@@ -2709,6 +2709,7 @@ public final class AppState {
         if snapshot.project?.path != previous.project?.path { codeBrowser.reset(); codeNav.reset() }   // MARK: code-browser (§47), code-nav (§62)
         flowSnapshotApplied(previous: previous)   // wave3 mac-flow (§36.11–36.13)
         guide.apply(gate: snapshot.gate)   // MARK: guide (§79.7)
+        side.closeStaleInlineComposer(files: snapshot.changedFiles)   // MARK: guide (§80.1)
         if contextWarning != nil {
             // §27: the warning re-arms below 80 % (after `compact`) and belongs to one chat.
             let window = snapshot.hud.contextWindow ?? 0

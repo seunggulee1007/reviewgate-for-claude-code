@@ -13570,7 +13570,9 @@ SideAnchor.blob?: string     // changedFiles[].blob of the file when asked (a la
   sends at once. The field takes the keyboard once, as the composer opens; drawn again later (the list scrolled, the
   terminal's drawer opened again by itself) it leaves the keyboard where it is (Mac `InlineComposer.takesFocus`).
 - It sends `side_ask {anchor: {path, line?, side?, hunkId?, inline: true, blob}, question}` — a new thread (§21; a refusal,
-  `side_limit` say, shows in the composer, which stays open).
+  `side_limit` say, shows in the composer, which stays open). A snapshot that moves its file to another blob (a part
+  reverted, a new turn collected) closes the composer: its line is other code now (Mac Core
+  `SideThreadStore.closeStaleInlineComposer`; unknown on either side, it stays).
 - **The questions** (Core `SideQuestionText`, Electron `explainQuestions.ts`; the same vectors). `{0}` is the place:
   `OrderService.java:42`, `OrderService.java:40–52` for a selection, `OrderService.java` for a hunk. A chip's question is its
   first line, a blank line, its body, then for a selection the code fenced as §77. "문법 설명해 줘" sends §77's syntax
