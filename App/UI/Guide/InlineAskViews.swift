@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import ReviewGateCore
 
 // MARK: guide — docs/PROTOCOL.md §80 on the Mac: ask at the code. The composer under a line, a selection, a hunk or a guide
@@ -20,6 +21,22 @@ struct InlineAskStack: View {
             if let composer { InlineComposerView(file: file, composer: composer) }
         }
         .padding(DiffPlanRow.guideInsets(insets, narrow: narrow))
+    }
+}
+
+/// ⇧↩ in the composer's and the follow-up's field: a new line where the caret is — the field editor's own ⌥↩ — not at
+/// the end of the text; a syllable an input method still composes (Korean) is kept as typed first, as the chat's composer
+/// does, never overwritten through the binding. False with no field editor (the caller appends one).
+@MainActor
+enum InlineFieldKeys {
+    static func newLineAtCaret() -> Bool {
+        guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView else { return false }
+        if editor.hasMarkedText() {
+            editor.inputContext?.discardMarkedText()
+            editor.unmarkText()
+        }
+        editor.insertNewlineIgnoringFieldEditor(nil)
+        return true
     }
 }
 
@@ -75,7 +92,7 @@ struct InlineComposerView: View {
                     .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(focused ? Color.teal.opacity(0.6) : Color.secondary.opacity(0.2)))
                     .onKeyPress(.return, phases: .down) { press in
                         guard press.modifiers.contains(.shift) else { return .ignored }
-                        text += "\n"   // ⇧↩: a new line; ↩ asks (onSubmit)
+                        if !InlineFieldKeys.newLineAtCaret() { text += "\n" }   // ⇧↩: a new line; ↩ asks (onSubmit)
                         return .handled
                     }
                     .onSubmit(send)
@@ -298,7 +315,7 @@ struct InlineAnswerCard: View {
                 .background(Color.panelFill(colorScheme), in: RoundedRectangle(cornerRadius: 6))
                 .onKeyPress(.return, phases: .down) { press in
                     guard press.modifiers.contains(.shift) else { return .ignored }
-                    followUp += "\n"
+                    if !InlineFieldKeys.newLineAtCaret() { followUp += "\n" }
                     return .handled
                 }
                 .onSubmit { askMore(thread.id, ready: ready) }
