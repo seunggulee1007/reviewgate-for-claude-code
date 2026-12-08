@@ -242,6 +242,25 @@ describe("§82 create_branch {changes: leave}", () => {
     expect(leftStashes(dir)).toEqual([]);
     expect(sh(dir, "branch", "--list", "feature/T-5").trim()).toBe("");
   });
+
+  it("a staged change the ignore patterns hide is left with the rest — a stash records the whole index", async () => {
+    const dir = fixture();
+    write(dir, ".omc/tracked.txt", "v1\n");
+    sh(dir, "add", "-f", ".omc/tracked.txt");
+    sh(dir, "commit", "-qm", "tool file");
+    const h = await open(dir);
+    write(dir, ".omc/tracked.txt", "v2\n");
+    sh(dir, "add", "-f", ".omc/tracked.txt");
+    write(dir, "README.md", "mine\n");
+    await h.engine.request({ type: "branches" });
+    const reply = (await h.engine.request({ type: "create_branch", name: "feature/T-11", from: "origin/develop", changes: "leave" })) as { stash: string };
+    expect(status(dir)).toEqual([]);
+    await h.engine.request({ type: "switch_branch", name: "main" });
+    expect([...(h.engine.state.branches.leftChanges?.[0]?.paths ?? [])].sort()).toEqual([".omc/tracked.txt", "README.md"]);
+    await h.engine.request({ type: "restore_left_changes", stash: reply.stash });
+    expect(status(dir)).toEqual([" M README.md", "M  .omc/tracked.txt"]);
+    expect(leftStashes(dir)).toEqual([]);
+  });
 });
 
 /** Kills a `!` command's process group (it runs detached), as the real platform's tree kill does. */

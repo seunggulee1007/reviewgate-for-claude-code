@@ -13774,7 +13774,9 @@ type LeftChanges = { stash: string; branch: string; at: string | null; paths: st
   the way, `changes_conflict` below).
 - **The changes** (`git/leftChanges.ts` `changedPaths`): `git status --porcelain -z --no-renames --untracked-files=all`, the
   paths the app's ignore patterns (`settings.ignorePatterns`, `.omc/` by default) do not hide — a tool's own folder stays
-  where it is and comes along. Gitignored files are never listed, never stashed.
+  where it is and comes along — and every staged path even where they hide it (a stash records the whole index: a staged
+  file left in place would be in the stash too, and 되돌리기 would meet it as a local change). Gitignored files are never
+  listed, never stashed.
 - **`leave`**: with such paths, `git --literal-pathspecs stash push --include-untracked -m "ReviewGate: left on <name>
   (rg-<8 hex>)" -- <paths>` (a long list through `--pathspec-from-file`; never `--all`) — without the paths (and without
   `--literal-pathspecs`, which would make git's own `clean :/` match nothing) when they are every change there is, so no

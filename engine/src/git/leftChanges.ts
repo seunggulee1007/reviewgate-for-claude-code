@@ -66,14 +66,17 @@ async function statusPaths(cp: Git): Promise<string[]> {
 
 /**
  * The paths `leave` stashes (and whose presence makes a `bring` "brought"): every changed or untracked file the app's ignore
- * patterns do not hide — a tool's own folder (`.omc/`) stays where it is. Gitignored files are never listed. `everything`:
- * the ignore patterns hid none — the stash can take every change without naming them (`stashPaths`).
+ * patterns do not hide — a tool's own folder (`.omc/`) stays where it is — and every staged one even where they hide it: a
+ * stash records the whole index, so a staged file left in place would be in the stash too (되돌리기 would meet it as a local
+ * change, and bring it back after it was dropped). Gitignored files are never listed. `everything`: the ignore patterns hid
+ * none — the stash can take every change without naming them (`stashPaths`).
  */
 export async function changedPaths(cp: Git, ignore: readonly string[]): Promise<{ paths: string[]; everything: boolean }> {
   const patterns = [...ignore];
-  const all = await statusPaths(cp);
-  const paths = [...new Set(all.filter((p) => !matchesIgnore(p, patterns)))].sort();
-  return { paths, everything: paths.length === new Set(all).size };
+  const all = await statusEntries(cp);
+  const staged = (xy: string) => xy[0] !== " " && xy[0] !== "?" && xy[0] !== "!";
+  const paths = [...new Set(all.filter((e) => staged(e.xy) || !matchesIgnore(e.path, patterns)).map((e) => e.path))].sort();
+  return { paths, everything: paths.length === new Set(all.map((e) => e.path)).size };
 }
 
 /** The stash list as it is now, newest first: each entry's commit and reflog subject. */
