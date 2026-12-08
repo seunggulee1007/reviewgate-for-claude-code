@@ -109,4 +109,11 @@ describe("changes left on this branch (§82)", () => {
     expect(html).not.toContain("그 브랜치는 이제 없어요");
     expect(html).toMatch(/data-testid="Left changes discard">버리기</);
   });
+
+  it("0.6.1: while one runs, the buttons say which — putting them back, or discarding them", async () => {
+    const { runningText } = await import("./LeftChangesNotice");
+    expect(runningText("restore")).toBe("되돌리는 중…");
+    expect(runningText("drop")).toBe("버리는 중…");
+    expect(runningText(null)).toBeNull();
+  });
 });

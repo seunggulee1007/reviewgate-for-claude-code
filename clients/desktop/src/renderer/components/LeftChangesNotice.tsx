@@ -20,6 +20,10 @@ import { ConfirmDialog } from "./dialogs/ConfirmDialog";
 /** The entry the notice shows: the newest one left on this branch, else (0.6.1) the newest whose branch is gone (null: none). */
 export const leftChangesOf = (list: readonly LeftChanges[] | undefined): LeftChanges | null => list?.find((l) => !l.orphaned) ?? list?.[0] ?? null;
 
+/** What the disabled buttons say while one runs: putting them back, or discarding them (null: nothing runs). */
+export const runningText = (busy: "restore" | "drop" | null): string | null =>
+  busy === "drop" ? t("Discarding them…") : busy === "restore" ? t("Putting them back…") : null;
+
 /** Where an entry was left, as the sentences around it say it: the branch, or "커밋 <sha>" from a detached HEAD (0.6.1). */
 const leftOn = (l: LeftChanges): string => (l.detached ? t("commit {0}", l.branch) : l.branch);
 
@@ -28,12 +32,13 @@ export function LeftChangesNotice() {
   // The engine's guard (§82.2): it waits while Claude works or a review waits — said before the click, not after it.
   const blocker = useStore((s) => s.state.branches.switchBlocker);
   const waits = blocker && blocker.kind !== "dirtyWorktree" ? busyText(blocker.kind === "pendingReview" ? blocker.count : null) : null;
-  const [busy, setBusy] = useState(false);
+  // What runs now — 되돌리기 or 버리기: both buttons wait, and say which.
+  const [busy, setBusy] = useState<"restore" | "drop" | null>(null);
   const [why, setWhy] = useState<{ stash: string; text: string } | null>(null);
   const [discarding, setDiscarding] = useState<LeftChanges | null>(null);
   if (!entry) return null;
   const send = async (type: "restore_left_changes" | "drop_left_changes", stash: string) => {
-    setBusy(true);
+    setBusy(type === "drop_left_changes" ? "drop" : "restore");
     setWhy(null);
     try {
       await engineRequest({ type, stash });
@@ -41,20 +46,21 @@ export function LeftChangesNotice() {
     } catch (e) {
       setWhy({ stash, text: refusalMessage(refusalOf(e)) });
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
   const help = leftChangesHelp(entry, relativeTime);
+  const running = runningText(busy);
   const reason = why?.stash === entry.stash ? why.text : null;
   return (
     <div className="banner col left-changes" style={{ alignItems: "stretch", gap: 4 }} role="status" data-testid="Left changes notice">
       <div className="row" style={{ gap: 8 }}>
         <span className="grow truncate" title={help}>{!entry.orphaned ? t("Changes were left on this branch") : entry.detached ? t("Changes were left at commit {0}", entry.branch) : t("Changes were left on {0} — that branch is gone", entry.branch)}</span>
-        <button type="button" className="small" disabled={busy || waits !== null} title={busy ? t("Putting them back…") : (waits ?? `${t("Puts the changes back on this branch")}\n${help}`)} onClick={() => void send("restore_left_changes", entry.stash)} data-testid="Left changes restore">
+        <button type="button" className="small" disabled={busy !== null || waits !== null} title={running ?? waits ?? `${t("Puts the changes back on this branch")}\n${help}`} onClick={() => void send("restore_left_changes", entry.stash)} data-testid="Left changes restore">
           {t("Restore")}
         </button>
         {entry.orphaned && (
-          <button type="button" className="small" disabled={busy} title={busy ? t("Putting them back…") : t("Deletes them — this can't be undone")} onClick={() => setDiscarding(entry)} data-testid="Left changes discard">
+          <button type="button" className="small" disabled={busy !== null} title={running ?? t("Deletes them — this can't be undone")} onClick={() => setDiscarding(entry)} data-testid="Left changes discard">
             {t("Discard")}
           </button>
         )}
