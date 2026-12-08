@@ -57,7 +57,17 @@ const env = { ...process.env, REVIEWGATE_PROJECT: repo, REVIEWGATE_DATA_DIR: dir
 delete env.ELECTRON_RUN_AS_NODE;
 
 const child = spawn(electron, [appDir, "--e2e-terminal", `--rg-user-data=${userData}`, `--rg-e2e-out=${out}`], { env, stdio: ["ignore", "inherit", "inherit"] });
+// The run ends itself (each step and the engines' stop are bounded, the whole run within 5 min); should Electron still hang,
+// it is killed here so the job fails with a message instead of waiting for the CI's timeout.
+const WATCHDOG_MS = 8 * 60 * 1000;
+let killed = false;
+const watchdog = setTimeout(() => {
+  killed = true;
+  console.error(`e2e:terminal: Electron still running after ${WATCHDOG_MS / 60_000} min — killed`);
+  child.kill("SIGKILL");
+}, WATCHDOG_MS);
 child.on("exit", (code) => {
+  clearTimeout(watchdog);
   let report = null;
   try {
     report = JSON.parse(readFileSync(out, "utf8"));
@@ -70,5 +80,5 @@ child.on("exit", (code) => {
   } catch {
     /* a file still held by an exiting process: the runner is thrown away */
   }
-  process.exit(report && report.ok === true && code === 0 ? 0 : code || 1);
+  process.exit(report && report.ok === true && code === 0 && !killed ? 0 : code || (killed ? 2 : 1));
 });

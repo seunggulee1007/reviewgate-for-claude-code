@@ -482,7 +482,9 @@ installer ships node-pty unpacked with only what it needs; a fake claude (npm's 
 never through cmd.exe) drives a review turn through ConPTY in vitest (`terminalChat.pty.test.ts`: banner, Write → review,
 the git guard, a rejected file's context, resize, 한글 bytes, ESC CR, /exit, resume, no orphans) and in a hidden Electron
 window over the real IPC (`npm run e2e:terminal`: the page cannot get `terminal_spec`, a shell tab starts in the project,
-no child left — OpenConsole counted; IME composition through CDP and Ctrl+` once the page has its terminal). Turn on
+no child left — OpenConsole counted; IME composition through CDP and Ctrl+` once the page has its terminal; each step
+fails with its name past its own limit, the engines' stop at the end is bounded and the launcher kills a stuck Electron).
+Turn on
 Settings › Session › "Terminal chat (preview)" for the items below.
 - [ ] Korean IME (Microsoft 한국어 IME / TSF) in a terminal chat: composing mid-line; Enter, Esc, Ctrl+C, arrows and
       Backspace while composing; Hanja conversion and where the candidate window sits; a composition committed when the

@@ -8,7 +8,8 @@
  * guard and the window's PtyHub), plus CDP for the IME and `sendInputEvent` for Ctrl+`. Steps that need the renderer's
  * terminal (an xterm in the page: IME composition, the Ctrl+` panel) run when the page has one and are reported as
  * skipped otherwise. The JSON report goes to stdout and to `--rg-e2e-out=<file>`; the exit code is 0 / 1, 2 on timeout;
- * a child process left after every engine stopped (OpenConsole.exe counted) fails the run.
+ * a child process left after every engine stopped (OpenConsole.exe counted) fails the run. Nothing may hang the job: each
+ * step has its own limit (a step that runs past it fails with its name), and the engines' stop at the end is bounded too.
  */
 import { app, type BrowserWindow } from "electron";
 import { realpathSync, writeFileSync } from "node:fs";
@@ -17,6 +18,10 @@ import type { PtyExit, PtyOpenResult } from "../shared/ipc.js";
 import { countOrphans } from "./orphans.js";
 
 const TIMEOUT_MS = 5 * 60 * 1000;
+/** One step's limit (its own waits are shorter): past it the step fails with its name instead of holding the run. */
+const STEP_MS = 90_000;
+/** The engines' stop at the end: past it the report says so and the run fails (it never holds the job). */
+const DISPOSE_MS = 30_000;
 
 /** `--rg-user-data=<dir>`: honoured only together with an e2e flag (a normal launch always uses the real userData). */
 export function e2eUserDataArg(argv: readonly string[]): string | null {
@@ -46,16 +51,26 @@ export function plainTerminalText(s: string): string {
 type Win = { win: BrowserWindow; engine: ReviewEngine };
 /** `claudePath`: the stored override, which must be the launcher's fake (`REVIEWGATE_E2E_FAKE_CLAUDE`) — never the real CLI. */
 type Deps = { createWindow: (opts: { project: string }) => Win; disposeAll: () => Promise<void>; claudePath: () => string };
-type Step = { name: string; ok: boolean; ms: number; detail?: string };
+export type Step = { name: string; ok: boolean; ms: number; detail?: string };
 
 export function installTerminalE2E(project: string, deps: Deps, out: string | null): void {
   const steps: Step[] = [];
   const skipped: string[] = [];
+  const current = { name: "" };
   let done = false;
   const finish = async (report: Record<string, unknown>, code: number) => {
     if (done) return;
     done = true;
-    await deps.disposeAll().catch(() => undefined);
+    let disposeTimer: NodeJS.Timeout | undefined;
+    const disposed = await Promise.race([
+      deps.disposeAll().then(() => true, () => true),
+      new Promise<false>((r) => (disposeTimer = setTimeout(() => r(false), DISPOSE_MS))),
+    ]);
+    clearTimeout(disposeTimer);
+    if (!disposed) {
+      report = { ...report, ok: false, error: `${String(report.error ?? "")}${report.error ? "; " : ""}the engines did not stop within ${DISPOSE_MS / 1000} s` };
+      code = code === 0 ? 1 : code;
+    }
     let { orphans, orphanNames } = countOrphans();
     for (const deadline = Date.now() + 8000; orphans > 0 && Date.now() < deadline; ) {
       await new Promise((r) => setTimeout(r, 500));
@@ -72,8 +87,8 @@ export function installTerminalE2E(project: string, deps: Deps, out: string | nu
     }
     app.exit(orphans !== 0 && code === 0 ? 1 : code);
   };
-  const timer = setTimeout(() => void finish({ ok: false, error: "e2e-terminal timeout" }, 2), TIMEOUT_MS);
-  void run(project, deps, steps, skipped)
+  const timer = setTimeout(() => void finish({ ok: false, error: `e2e-terminal timeout${current.name ? ` in step "${current.name}"` : ""}` }, 2), TIMEOUT_MS);
+  void run(project, deps, steps, skipped, current)
     .then(() => finish({ ok: true }, 0))
     .catch((err: unknown) => finish({ ok: false, error: err instanceof Error ? err.message : String(err) }, 1))
     .finally(() => clearTimeout(timer));
@@ -102,17 +117,34 @@ const sameFolder = (a: string, b: string): boolean => {
   return process.platform === "win32" ? x.toLowerCase() === y.toLowerCase() : x === y;
 };
 
-async function run(project: string, deps: Deps, steps: Step[], skipped: string[]): Promise<void> {
-  const step = async (name: string, f: () => Promise<string | void>) => {
-    const t0 = Date.now();
-    try {
-      const detail = await f();
-      steps.push({ name, ok: true, ms: Date.now() - t0, ...(detail ? { detail } : {}) });
-    } catch (err) {
-      steps.push({ name, ok: false, ms: Date.now() - t0, detail: err instanceof Error ? err.message : String(err) });
-      throw err;
-    }
-  };
+/**
+ * Runs one step within `ms`, recording it in `steps` (`current` names it while it runs). Past `ms` it fails with
+ * `step "<name>" timed out after N s` instead of holding the run; the abandoned work's later failure is swallowed (an
+ * unhandled rejection is main's crash path).
+ */
+export async function e2eStep(steps: Step[], current: { name: string }, name: string, f: () => Promise<string | void>, ms: number): Promise<void> {
+  const t0 = Date.now();
+  current.name = name;
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    const work = f();
+    work.catch(() => undefined);
+    const detail = await Promise.race([
+      work,
+      new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error(`step "${name}" timed out after ${ms / 1000} s`)), ms))),
+    ]);
+    steps.push({ name, ok: true, ms: Date.now() - t0, ...(detail ? { detail } : {}) });
+  } catch (err) {
+    steps.push({ name, ok: false, ms: Date.now() - t0, detail: err instanceof Error ? err.message : String(err) });
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    current.name = "";
+  }
+}
+
+async function run(project: string, deps: Deps, steps: Step[], skipped: string[], current: { name: string }): Promise<void> {
+  const step = (name: string, f: () => Promise<string | void>, ms = STEP_MS) => e2eStep(steps, current, name, f, ms);
   const fake = process.env.REVIEWGATE_E2E_FAKE_CLAUDE ?? "";
   if (!fake || deps.claudePath() !== fake) throw new Error("settings.claudePath is not the launcher's fake claude: refusing to run (never the real claude)");
   const { win, engine } = deps.createWindow({ project });
@@ -133,7 +165,7 @@ async function run(project: string, deps: Deps, steps: Step[], skipped: string[]
     await until("the project", () => state().project !== null && state().session.open, 60_000);
     const info = await js<{ available: boolean; reason: string | null }>("window.rg.pty.info()");
     if (!info.available) throw new Error(`no PTY: ${info.reason}`);
-  });
+  }, 150_000);
 
   let sessionId = "";
   let chat = "";

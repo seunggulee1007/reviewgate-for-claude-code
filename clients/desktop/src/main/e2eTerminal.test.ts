@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("electron", () => ({ app: { exit: () => undefined } }));
 
-import { e2eOutArg, e2eUserDataArg, plainTerminalText } from "./e2eTerminal";
+import { e2eOutArg, e2eStep, e2eUserDataArg, plainTerminalText, type Step } from "./e2eTerminal";
 
 describe("--e2e-terminal flags (§57.17)", () => {
   it("--rg-user-data only with --e2e or --e2e-terminal", () => {
@@ -17,5 +17,22 @@ describe("--e2e-terminal flags (§57.17)", () => {
 
   it("reads a terminal's text without escape sequences or wrap breaks", () => {
     expect(plainTerminalText("\x1b[?9001h\x1b]0;title\x07\x1b[1;1Hfake-claude ses\r\nsion=1 \x1b[32mok\x1b[0m")).toBe("fake-claude session=1 ok");
+  });
+
+  it("a step that runs past its limit fails with its name instead of holding the run; one in time is recorded", async () => {
+    const steps: Step[] = [];
+    const current = { name: "" };
+    await e2eStep(steps, current, "banner in the terminal", async () => "seen", 1000);
+    let late: (e: Error) => void = () => undefined;
+    const stuck = e2eStep(steps, current, "write → reviewing", () => new Promise<void>((_, reject) => (late = reject)), 50);
+    expect(current.name).toBe("write → reviewing");
+    await expect(stuck).rejects.toThrow('step "write → reviewing" timed out after 0.05 s');
+    late(new Error("the abandoned wait failing later is no unhandled rejection"));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(current.name).toBe("");
+    expect(steps.map((s) => [s.name, s.ok, s.detail])).toEqual([
+      ["banner in the terminal", true, "seen"],
+      ["write → reviewing", false, 'step "write → reviewing" timed out after 0.05 s'],
+    ]);
   });
 });
