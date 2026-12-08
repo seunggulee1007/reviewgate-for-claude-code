@@ -25,14 +25,17 @@ export function splitRows<T>(rows: readonly T[], lineOf: (row: T) => DiffLine | 
   let dels: T[] = [];
   let adds: T[] = [];
   /** The run's between rows, each before pair `at`. */
-  let held: { at: number; row: T }[] = [];
+  let held: { at: number; afterAdd: boolean; row: T }[] = [];
   const flush = () => {
     const n = Math.max(dels.length, adds.length);
+    // A row held after the run's last added line sits after every pair: the removed lines left unpaired are the change
+    // before it, not the code it is above (3 lines made 1, then a block from the unchanged line after).
+    const at = (h: { at: number; afterAdd: boolean }) => (h.afterAdd && h.at >= adds.length ? n : h.at);
     for (let i = 0; i < n; i++) {
-      for (const h of held) if (h.at === i) out.push({ kind: "full", row: h.row });
+      for (const h of held) if (at(h) === i) out.push({ kind: "full", row: h.row });
       out.push({ kind: "pair", left: dels[i] ?? null, right: adds[i] ?? null });
     }
-    for (const h of held) if (h.at >= n) out.push({ kind: "full", row: h.row });
+    for (const h of held) if (at(h) >= n) out.push({ kind: "full", row: h.row });
     dels = [];
     adds = [];
     held = [];
@@ -49,7 +52,7 @@ export function splitRows<T>(rows: readonly T[], lineOf: (row: T) => DiffLine | 
       flush();
       out.push({ kind: "pair", left: row, right: row });
     } else if (line === null && (dels.length > 0 || adds.length > 0) && between?.(row) === true) {
-      held.push({ at: adds.length > 0 ? adds.length : dels.length, row });
+      held.push({ at: adds.length > 0 ? adds.length : dels.length, afterAdd: adds.length > 0, row });
     } else {
       flush();
       out.push({ kind: "full", row });

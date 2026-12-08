@@ -40,6 +40,11 @@ describe("split rows (§34.11)", () => {
     // after the run's last added line (above the unchanged line that follows): after the run, as before
     const after: Entry[] = [line("del", "x"), line("add", "X"), guide("3"), line("context", "y")];
     expect(shape(splitRows(after, lineOf, between))).toEqual(["x|X", "H:guide 3", "y|y"]);
+    // …also when the run removed more lines than it added (3 lines made 1, 3 made 2): never among the unpaired removals
+    const shrunk: Entry[] = [line("del", "a"), line("del", "b"), line("del", "c"), line("add", "A"), guide("4"), line("context", "d")];
+    expect(shape(splitRows(shrunk, lineOf, between))).toEqual(["a|A", "b|_", "c|_", "H:guide 4", "d|d"]);
+    const twoOfThree: Entry[] = [line("del", "a"), line("del", "b"), line("del", "c"), line("add", "A"), line("add", "B"), guide("5"), line("context", "d")];
+    expect(shape(splitRows(twoOfThree, lineOf, between))).toEqual(["a|A", "b|B", "c|_", "H:guide 5", "d|d"]);
     // without the predicate a guide row is any other row: it ends the run (the old pairing)
     expect(shape(splitRows(rows, lineOf))).toEqual(["H:guide 1", "a|A", "b|_", "c|_", "H:guide 2", "_|B", "d|d"]);
     // a fold is never between: it still ends the run
