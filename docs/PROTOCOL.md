@@ -13977,7 +13977,8 @@ type LeftChanges = { stash: string; branch: string; at: string | null; paths: st
 - **`leave`**: with such paths, `git --literal-pathspecs stash push --include-untracked -m "ReviewGate: left on <name>
   (rg-<8 hex>)" -- <paths>` (a long list through `--pathspec-from-file`; never `--all`) — without the paths (and without
   `--literal-pathspecs`, which would make git's own `clean :/` match nothing) when they are every change there is, so no
-  step git runs names them on a command line. `<name>` is the current branch,
+  step git runs names them on a command line. `<name>` is the current branch (`symbolic-ref HEAD` without its
+  `refs/heads/`, never `--short`, which says `heads/<name>` when a tag has the same name — 0.6.1),
   HEAD's short commit on a detached HEAD; the token makes the message this stash's own. The reply's `stash` is the commit of
   the entry that carries that message and was not in the list before the push — wherever other stashes put it meanwhile
   (82.2: the stack is shared). A stash git cannot make is refused
@@ -14039,7 +14040,7 @@ type LeftChanges = { stash: string; branch: string; at: string | null; paths: st
 - **Left on a branch that is gone** (0.6.1): an entry is keyed by the name it was left on, so a branch renamed or deleted
   since made its changes unreachable (the stash was still there). After this branch's own entries, `leftChanges` now lists
   — newest first, `orphaned: true`, `branch` still the old name — every ReviewGate entry whose name no local branch has
-  (`for-each-ref refs/heads`; a branch checked out in another worktree is still a branch, its entries stay its own). They
+  (`for-each-ref --format=%(refname:lstrip=2) refs/heads` — not `:short`, for the same reason; a branch checked out in another worktree is still a branch, its entries stay its own). They
   show in every worktree of the repository, so they are reachable from any branch: `restore_left_changes` puts one back on
   the branch checked out now (the same checks and refusals), and `drop_left_changes {stash}` (버리기) drops it.
 - **`drop_left_changes {stash}`** (0.6.1): `stash` must be one of `leftChanges` now (`stash_not_found` otherwise); exactly

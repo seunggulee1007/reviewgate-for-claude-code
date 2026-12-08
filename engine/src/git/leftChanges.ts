@@ -45,12 +45,16 @@ type Git = Pick<GitCheckpoint, "git" | "root">;
 /** A ReviewGate stash: its commit, the name it was left on, when (unix seconds). */
 export type LeftStash = { stash: string; on: string; at: number | null };
 
-/** What a `leave` stash is named after: the branch, else HEAD's short commit (detached); null without a commit. */
+/**
+ * What a `leave` stash is named after: the branch, else HEAD's short commit (detached); null without a commit. The branch is
+ * `refs/heads/` stripped by hand: `--short` gives `heads/<name>` when a tag (or another ref) has the same name.
+ */
 export async function leftOnName(cp: Git): Promise<string | null> {
-  const branch = await cp.git(["symbolic-ref", "--quiet", "--short", "HEAD"], { allowFailure: true });
+  const branch = await cp.git(["symbolic-ref", "--quiet", "HEAD"], { allowFailure: true });
   const head = await cp.git(["rev-parse", "--verify", "--quiet", "--short", "HEAD"], { allowFailure: true });
   if (head.status !== 0 || !head.text.trim()) return null;
-  return branch.status === 0 && branch.text.trim() ? branch.text.trim() : head.text.trim();
+  const ref = branch.status === 0 ? branch.text.trim() : "";
+  return ref.startsWith("refs/heads/") && ref.length > "refs/heads/".length ? ref.slice("refs/heads/".length) : head.text.trim();
 }
 
 /** `git status` entries one by one (untracked files each, a rename as both paths): the two status letters and the path. */

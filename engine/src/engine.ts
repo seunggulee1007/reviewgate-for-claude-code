@@ -5688,7 +5688,8 @@ export class ReviewEngine {
   private async leftChangesHere(cp: GitCheckpoint): Promise<LeftChanges[]> {
     const [on, stashes] = await Promise.all([leftOnName(cp), leftStashes(cp)]);
     if (stashes.length === 0) return [];
-    const heads = await cp.git(["for-each-ref", "--format=%(refname:short)", "refs/heads"]);
+    // Not `refname:short`: a branch with a tag of the same name would read `heads/<name>`.
+    const heads = await cp.git(["for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"]);
     const local = new Set(heads.text.split("\n").map((n) => n.trim()).filter(Boolean));
     const here = stashes.filter((s) => s.on === on);
     const orphaned = stashes.filter((s) => s.on !== on && !local.has(s.on));

@@ -424,6 +424,20 @@ describe("§82.2 (0.6.1) left changes whose branch is gone", () => {
     expect(h.engine.state.branches.leftChanges?.map((l) => l.stash)).toEqual([own.stash]);
   });
 
+  it("a branch with a tag of the same name is still that branch: left on `release`, not `heads/release`, and its own", async () => {
+    const dir = fixture();
+    const h = await open(dir);
+    sh(dir, "switch", "-q", "-c", "release");
+    sh(dir, "tag", "release");
+    write(dir, "notes.md", "n\n");
+    await h.engine.request({ type: "branches" });
+    await h.engine.request({ type: "switch_branch", name: "main", changes: "leave" });
+    expect(leftStashes(dir)).toEqual([expect.stringMatching(/ReviewGate: left on release \(rg-[0-9a-f]+\)$/)]);
+    expect(h.engine.state.branches.leftChanges).toBeUndefined(); // the branch is there: not orphaned
+    await h.engine.request({ type: "switch_branch", name: "release" });
+    expect(h.engine.state.branches.leftChanges?.map((l) => [l.branch, l.orphaned ?? false])).toEqual([["release", false]]);
+  });
+
   it("drop_left_changes: 버리기 drops exactly that entry, nothing else changes; not a listed entry is stash_not_found", async () => {
     const { dir, h, stash } = await leftOnFeature();
     // While its branch is there it is not listed here: not this window's to drop.
