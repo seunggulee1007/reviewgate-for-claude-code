@@ -13933,8 +13933,10 @@ The §75.4 sheet, with these changes (Mac `App/UI/Start/TaskRunSheet.swift` over
    - *An invalid branch name* or an unusable folder: the reason inline; Start disabled with that reason as its tooltip.
 4. **During the run** the steps are §75.4's; every failure marks the step that failed — not the one before — with a ✕ and its
    fix right under that step: `fetch_failed` (the fetch step) → the reason with "다시 시도" and "가지고 있는 <base>로 시작"
-   (the same start without `fetch`; offered only when the check listed `<base>`); `changes_conflict` (the create step) → the
-   files and "<current>에 두기로 시작" / "새 폴더로 시작"; `stash_failed` → its words with "새 브랜치로 가져가기로 시작" /
+   (the same start without `fetch`; offered only when the check listed `<base>`); `changes_conflict` (the create step) after
+   `bring` → the files and "<current>에 두기로 시작" / "새 폴더로 시작"; after `leave` — a file the ignore patterns keep, or a
+   gitignored one the branch tracks, is in the way, and leaving again or bringing would meet the same files — the files and
+   "새 폴더로 시작" only; `stash_failed` → its words with "새 브랜치로 가져가기로 시작" /
    "새 폴더로 시작"; `path_exists` that slipped through → the check again and "<free>(으)로 만들기"; `branch_in_use` → "이
    업무의 워크벤치가 이미 있어요" + "열기"; any other refusal → its words (`EngineMessages` / `errorCodes`) and "다시 시도".
    A branch's create step covers the fetch it asked for: while `create_branch {fetch}` runs the fetch step runs, then the
