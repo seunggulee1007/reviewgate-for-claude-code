@@ -17,7 +17,7 @@ import {
   type CheckpointRecord,
   type ForkPoint,
 } from "./review/checkpoints.js";
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -175,8 +175,9 @@ import { SideThreads, type ForkSource, type SideQueryLike } from "./side/threads
 import { loadMcpPrefs, mcpAddArgs, mcpRemoveArgs, sdkMcpConfig, toServerInfo, validateMcpConfig, validateMcpName, validateMcpScope, validateServerRef, type RawMcpStatus } from "./mcp/mcp.js";
 import { resolveClaudeExecutable } from "./session/claude.js";
 import { claudeConfigDir, claudeMdStatus, discoverHooks, pluginIdFromPath, pluginList, resolveDisabledPlugins } from "./session/extensions.js";
-import { acceptedPaths, blockedReason, buildState, canRequestChanges, canRequestChangesWithText, canSend, createBlocker, gatePhase, switchBlocker, type EngineSlices } from "./state.js";
+import { acceptedPaths, blockedReason, buildState, canRequestChanges, canRequestChangesWithText, canSend, changesBlocker, createBlocker, gatePhase, switchBlocker, type EngineSlices } from "./state.js";
 import type { RejectAllResultEvent, RewoundKeptEvent, WorkbenchCreateResultEvent, WorkbenchRemoveResultEvent } from "./protocol.js"; // MARK: wave2 check-engine (§35.2, §35.11)
+import type { BranchChanges, CreateBranchResultEvent, LeftChanges, TaskStartCheckEvent } from "./protocol.js"; // §82
 import type { TranscriptPageEvent, TranscriptRestoreEvent, TranscriptSearchEvent, TranscriptSearchMatch } from "./protocol.js"; // MARK: wave4 w4-history (§38.3)
 import { errorRow } from "./review/errorRow.js"; // MARK: wave2 check-engine (§35.3)
 // MARK: wave4c w4c-trust (§41.2)
@@ -242,6 +243,9 @@ import { PreReviewRunner } from "./review/prereview.js";
 import { GuideRunner, guideSettings } from "./review/guide.js"; // MARK: guide (§79)
 import { copyFiles, copyLog, copyPatternsFor, fetchRef, filesToCopy, firstLogLine, matchingFiles, PREVIEW_MAX_ENTRIES, refExists, remoteNames, runSetupCommand, siblingPath, splitRemoteRef, type SetupRun } from "./git/workbenchSetup.js";
 import { remoteBranches, type BranchSwitchBlocker } from "./git/branches.js";
+import { applyAndDrop, changedPaths, checkRestore, leftOnMessage, leftOnName, leftStashes, MAX_CHANGE_PATHS, MAX_LEFT_PATHS, StashError, stashFiles, stashPaths, switchTo } from "./git/leftChanges.js"; // §82
+import { matchesIgnore } from "./git/ignore.js"; // §82
+import { taskStartCheck } from "./git/taskStartCheck.js"; // §82.3
 import { runGit } from "./git/exec.js";
 import { readProjectFile, searchProject } from "./files/browse.js"; // MARK: code-browser (§47)
 import { findDefinition, findReferences } from "./files/navigate.js"; // MARK: code-nav (§62)
@@ -396,7 +400,7 @@ const TERMINAL_REFUSED: ReadonlySet<string> = new Set([
  * (`state.project.vcs == "shadow"`); `plan_response {into: "workbench"}` too.
  */
 const SHADOW_REFUSED: ReadonlySet<string> = new Set([
-  "branches", "switch_branch", "create_branch",
+  "branches", "switch_branch", "create_branch", "restore_left_changes",
   "workbench_list", "workbench_create", "workbench_preview", "workbench_remove", "workbench_prune", "workbench_done_scan", "chat_move",
   "commit", "commit_hunks", "commit_series", "commit_draft", "commit_split_draft", "commit_format", "push",
   "git_fetch", "git_pull", "commit_others", // MARK: git-sync (§68)
@@ -1500,14 +1504,25 @@ export class ReviewEngine {
         await this.refreshBranches();
         return;
       case "switch_branch":
+        // §82: `changes` — to an existing branch with uncommitted changes, as `create_branch {changes}` does.
+        if (cmd.changes === "leave" || cmd.changes === "bring") return this.branchWithChanges({ name: cmd.name, from: null, create: false, fetch: false, requireFetch: false, changes: cmd.changes, id: cmd.id });
         await this.withBranchGuard(cmd.name, "switch to", switchBlocker, (cp) => switchBranch(cp, cmd.name));
         return;
       case "create_branch":
+        // §82: `changes` — the uncommitted changes are left in a stash or brought along (never a dead end).
+        if (cmd.changes === "leave" || cmd.changes === "bring") {
+          return this.branchWithChanges({ name: cmd.name, from: cmd.from ?? null, create: true, fetch: cmd.fetch === true, requireFetch: cmd.requireFetch === true, changes: cmd.changes, id: cmd.id });
+        }
         // MARK: a-gitflow — §61: from HEAD the changes come along (only a turn in flight blocks); `from` is a switch.
-        // §75.3: `fetch` — a remote-tracking `from` is fetched first, as `workbench_create` does.
+        // §75.3: `fetch` — a remote-tracking `from` is fetched first, as `workbench_create` does (§82 `requireFetch`: no stale fallback).
         await this.withBranchGuard(cmd.name, "create", cmd.from ? switchBlocker : createBlocker, (cp) => createBranch(cp, cmd.name, cmd.from ?? null),
-          cmd.from && cmd.fetch === true ? (cp) => this.fetchRemoteBase(cp, cmd.from!, true) : undefined);
+          cmd.from && cmd.fetch === true ? (cp) => this.fetchRemoteBase(cp, cmd.from!, true, undefined, cmd.requireFetch === true) : undefined);
         return;
+      case "restore_left_changes": // §82
+        await this.restoreLeftChanges(cmd.stash);
+        return;
+      case "task_start_check": // §82.3 (read-only, any folder: the query lane)
+        return this.taskStartCheck(cmd);
       case "pr_list":
         await this.pr.refresh();
         return;
@@ -5598,12 +5613,14 @@ export class ReviewEngine {
       // MARK: a-gitflow — §61: one status for both the raw dirty flag and the switch guard (ignore patterns applied).
       // MARK: git-sync — §68: the remotes, the upstream and an unfinished operation (pull's guard) ride along.
       // §75.3: the remote's default branch (`origin/main`) rides along.
-      const [list, status, name, remotes, remoteNames, operation, remoteDefault] = await Promise.all([listBranches(cp), worktreeStatus(cp, this.settings.ignorePatterns), cp.branchName(), remoteBranches(cp).catch(() => []),
-        remoteList(cp.root), gitOperation(cp.root), remoteDefaultBranch(cp).catch(() => null)]);
+      const [list, status, name, remotes, remoteNames, operation, remoteDefault, leftChanges] = await Promise.all([listBranches(cp), worktreeStatus(cp, this.settings.ignorePatterns), cp.branchName(), remoteBranches(cp).catch(() => []),
+        remoteList(cp.root), gitOperation(cp.root), remoteDefaultBranch(cp).catch(() => null), this.leftChangesHere(cp).catch(() => [])]);
       const base = await defaultBranch(cp, list, remotes).catch(() => null);
       const upstream = list.find((b) => b.isCurrent)?.upstream ?? null;
       if (this.gate.checkpoint !== cp) return;
-      this.branches = { list, isWorktreeDirty: status.dirty, remotes, blocksSwitch: status.blocksSwitch, defaultBranch: base, remoteDefault, remoteNames, upstream, operation, entries: status.entries };
+      // §82: what a `leave` would stash (the ignore patterns' files stay) and what was left on this branch before.
+      const uncommitted = status.entries.filter((e) => e.paths.some((p) => !matchesIgnore(p, this.settings.ignorePatterns))).length;
+      this.branches = { list, isWorktreeDirty: status.dirty, remotes, blocksSwitch: status.blocksSwitch, defaultBranch: base, remoteDefault, remoteNames, upstream, operation, entries: status.entries, uncommitted, leftChanges };
       if (this.project) this.project = { ...this.project, branch: name };
     } catch (e) {
       this.log("warn", `refreshBranches: ${errorMessage(e)}`);
@@ -5628,6 +5645,150 @@ export class ReviewEngine {
     this.fileIndex?.invalidate();
     this.symbolIndex?.refresh(); // MARK: ide-nav (§65)
     await this.refreshBranches();
+  }
+
+  // ------------------------------------------------------------------ §82 uncommitted changes at a task start
+
+  /** §82: the ReviewGate stashes left on the checked-out branch (its name, else HEAD's short commit), newest first, with their files. */
+  private async leftChangesHere(cp: GitCheckpoint): Promise<LeftChanges[]> {
+    const [on, stashes] = await Promise.all([leftOnName(cp), leftStashes(cp)]);
+    if (on === null) return [];
+    const here = stashes.filter((s) => s.on === on);
+    return Promise.all(here.map(async (s) => {
+      const files = await stashFiles(cp, s.stash).catch(() => ({ tracked: [] as string[], untracked: [] as string[] }));
+      const paths = [...new Set([...files.tracked, ...files.untracked])].sort().slice(0, MAX_LEFT_PATHS);
+      return { stash: s.stash, branch: s.on, at: s.at === null ? null : new Date(s.at * 1000).toISOString(), paths };
+    }));
+  }
+
+  /**
+   * §82 `create_branch {changes}` and `switch_branch {changes}` (`create` false: an existing branch). `bring`: only the dirty
+   * check goes (a turn in flight or a pending review still refuse); git carries the changes or refuses the switch, then
+   * `changes_conflict` names the files and nothing changed. `leave`: the changes the ignore patterns do not hide go into a
+   * stash on the current branch first ("ReviewGate: left on <branch> (rg-<token>)"); when anything after that fails they
+   * are put back before the refusal, so a failed start never loses or hides them.
+   */
+  private async branchWithChanges(o: { name: string; from: string | null; create: boolean; fetch: boolean; requireFetch: boolean; changes: BranchChanges; id: string | undefined }): Promise<CreateBranchResultEvent | undefined> {
+    const { name, from, create, changes, id } = o;
+    const verb = create ? "create_branch" : "switch_branch";
+    const cp = this.requireProject();
+    const guard = () => {
+      const blocker = changes === "bring" && create && from === null ? createBlocker(this.slices()) : changesBlocker(this.slices());
+      if (blocker) throw new CommandRefused(`switch_blocked:${blocker.kind}`);
+    };
+    guard();
+    if (!(await isValidBranchName(cp.root, name))) throw new CommandRefused(`invalid_branch_name:${name}`);
+    if (from !== null && (from.length === 0 || from.startsWith("-"))) throw new CommandRefused(`invalid_branch_name:${from}`);
+    // Switching to the branch that is checked out already changes nothing (and leaves nothing).
+    if (!create && (await cp.branchName()) === name) return undefined;
+    if (from !== null && o.fetch) await this.fetchRemoteBase(cp, from, true, undefined, o.requireFetch);
+    // Again right before anything is set aside or switched: a turn may have started meanwhile (one the CLI started itself,
+    // §52.1, or a prompt typed in a terminal chat, §57) — its files are never stashed or switched under it.
+    guard();
+    const changed = await changedPaths(cp, this.settings.ignorePatterns);
+    const pending = changed.paths;
+    let stash: string | null = null;
+    if (changes === "leave" && pending.length > 0) {
+      const on = (await leftOnName(cp)) ?? "HEAD";
+      try {
+        stash = await stashPaths(cp, pending, leftOnMessage(on), { everything: changed.everything });
+      } catch (e) {
+        await this.refreshBranches();
+        const line = e instanceof StashError ? e.line : errorMessage(e);
+        this.log("warn", `${verb}: the changes could not be left on ${on}: ${line}`);
+        throw new CommandRefused(`stash_failed:${line}`, { code: "stash_failed" });
+      }
+      if (stash) this.log("info", `${verb}: ${pending.length} changed path(s) left on ${on} (stash ${stash.slice(0, 12)})`);
+    }
+    const run = await switchTo(cp, name, from, create);
+    if (!run.ok) {
+      if (stash) {
+        const back = await applyAndDrop(cp, stash);
+        if (!back.ok) this.log("warn", `${verb}: the left changes could not be put back (${back.line}) — they stay in stash ${stash}`);
+        else this.lostStashes(verb, back.lost);
+      }
+      this.fileIndex?.invalidate();
+      await this.refreshBranches();
+      if (run.overwritten.length > 0) {
+        const shown = run.overwritten.slice(0, 5).join(", ") + (run.overwritten.length > 5 ? ", …" : "");
+        throw new CommandRefused(`changes_conflict:${shown}`, { code: "changes_conflict", paths: run.overwritten.slice(0, MAX_CHANGE_PATHS) });
+      }
+      this.fail(`Failed to ${create ? "create" : "switch to"} branch ${name}: ${run.line}`, false, "git", { code: "branch_failed" });
+      throw new CommandRefused(run.line, { code: "branch_failed" });
+    }
+    this.fileIndex?.invalidate();
+    this.symbolIndex?.refresh(); // MARK: ide-nav (§65)
+    if (stash) await this.changesMoved(verb);
+    await this.refreshBranches();
+    const outcome: "left" | "brought" | null = stash ? "left" : changes === "bring" && pending.length > 0 ? "brought" : null;
+    return id && outcome ? { type: "result", id, ok: true, changes: outcome, ...(stash ? { stash } : {}) } : undefined;
+  }
+
+  /**
+   * §82 `restore_left_changes`: exactly the ReviewGate stash `stash` left on this branch is applied (its staged part too when
+   * git can) and dropped. Decided before anything is touched: changes here in its files, or the branch having changed them in
+   * a way that does not merge, refuse `restore_conflict:<local|branch>` with the files, and the stash stays.
+   */
+  private async restoreLeftChanges(stash: string): Promise<void> {
+    const cp = this.requireProject();
+    const blocker = changesBlocker(this.slices());
+    if (blocker) throw new CommandRefused(`switch_blocked:${blocker.kind}`);
+    const wanted = typeof stash === "string" ? stash.trim() : "";
+    const left = /^[0-9a-f]{40,64}$/.test(wanted) ? await this.leftChangesHere(cp) : [];
+    if (!left.some((l) => l.stash === wanted)) {
+      await this.refreshBranches();
+      throw new CommandRefused("stash_not_found");
+    }
+    const check = await checkRestore(cp, wanted);
+    if (!check.ok) throw new CommandRefused(`restore_conflict:${check.kind}`, { code: "restore_conflict", paths: check.paths });
+    const run = await applyAndDrop(cp, wanted);
+    this.fileIndex?.invalidate();
+    if (run.ok) this.lostStashes("restore_left_changes", run.lost);
+    if (run.ok) await this.changesMoved("restore_left_changes");
+    await this.refreshBranches();
+    if (!run.ok) {
+      this.log("warn", `restore_left_changes: ${run.line} — the stash stays`);
+      throw new CommandRefused(`restore_failed:${run.line}`, { code: "restore_failed" });
+    }
+    this.log("info", `restore_left_changes: put back stash ${wanted.slice(0, 12)}`);
+  }
+
+  /**
+   * §82.2: another session's stash entries a drop took by mistake (the shared stack moved between the lookup and the drop)
+   * and `git stash store` could not put back — said with their commits, so `git stash store <commit>` brings each back.
+   */
+  private lostStashes(verb: string, lost: readonly string[] | undefined): void {
+    for (const commit of lost ?? []) {
+      this.fail(`${verb}: another stash entry was dropped by mistake and could not be stored back — \`git stash store ${commit}\` puts it back`, false, "git", { code: "stash_lost" });
+    }
+  }
+
+  /**
+   * §82: the user's changes were set aside or put back by ReviewGate — the review's trees (a carried base, a review standing
+   * with nothing pending) are taken again, so the next turn never lists them as Claude's (`ReviewGate.changesMoved`).
+   */
+  private async changesMoved(verb: string): Promise<void> {
+    await this.gate.changesMoved(this.bgCarry || (this.sessionState.backgroundTasks ?? []).length > 0)
+      .catch((e) => this.log("warn", `${verb}: the review's base could not be taken again: ${errorMessage(e)}`));
+  }
+
+  /**
+   * §82.3 `task_start_check`: what a task start would meet in the base project at `path` — read-only, for any folder (the
+   * window's own engine answers it with or without a project). The default workbench folder is `workbenchPath`'s, with the
+   * client's `location` (a base project's own setting) or this engine's.
+   */
+  private async taskStartCheck(cmd: Extract<EngineCommand, { type: "task_start_check" }>): Promise<TaskStartCheckEvent> {
+    const path = typeof cmd.path === "string" ? cmd.path.trim() : "";
+    if (!path || !isAbsolute(path)) throw new CommandRefused("bad_task_start_check");
+    const text = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
+    const folder = text(cmd.folder);
+    // A git that fails is this command's refusal with git's line — never the `error` event (it is asked at every pause in typing).
+    const check = await taskStartCheck(path, { branch: text(cmd.branch), folder: folder ? resolve(folder) : null, id: text(cmd.taskId) },
+      this.settings.ignorePatterns, (branch, common, worktrees) => this.workbenchPath(branch, null, cmd.location, common, worktrees))
+      .catch((e: unknown) => {
+        throw e instanceof CommandRefused ? e : new CommandRefused(`task_start_check_failed:${errorMessage(e)}`);
+      });
+    return { type: "task_start_check", ...check };
   }
 
   // ------------------------------------------------------------------ workbenches (docs/M10-WORKBENCHES.md)
@@ -5742,11 +5903,14 @@ export class ReviewEngine {
     if (task && task.mode !== undefined && !isPermissionMode(task.mode)) throw new CommandRefused("invalid_mode");
     if (!(await isValidBranchName(cp.root, name))) throw new CommandRefused(`invalid_branch_name:${cmd.branch}`);
     const [common, worktrees] = await Promise.all([commonDir(cp.root), listWorktrees(cp.root)]);
-    const inUse = worktrees.find((w) => w.branch === name);
+    // §82: a worktree whose folder was deleted (`prunable`) has nothing to open: it never holds the branch or the folder.
+    const inUse = worktrees.find((w) => w.branch === name && !w.prunable);
     // §75.3: the worktree's path in the refusal's data too (the client offers to open it).
     if (inUse) throw new CommandRefused(`branch_in_use:${inUse.path}`, { paths: [inUse.path] });
     const path = this.workbenchPath(name, cmd.path ?? null, cmd.location, common, worktrees);
-    if (existsSync(path)) throw new CommandRefused(`path_exists:${path}`);
+    // §82: an empty folder is taken (git takes one too); anything else there is refused.
+    if (existsSync(path) && !isEmptyDirectory(path)) throw new CommandRefused(`path_exists:${path}`);
+    const replaceMissing = worktrees.some((w) => w.prunable && !w.locked && (w.branch === name || samePath(w.path, path)));
     const existing = await branchExists(cp.root, name);
     const ws = this.settings.workbenchSetup;
     const progress = (step: WorkbenchStep, extra: { logTail?: string; exitCode?: number | null } = {}): void => this.emit({ type: "workbench_progress", path, branch: name, step, ...extra });
@@ -5766,11 +5930,11 @@ export class ReviewEngine {
       from = (await cp.git(["rev-parse", "--verify", `${tempRef}^{commit}`])).text.trim();
       noTrack = true;
     } else if (from) {
-      noTrack = await this.fetchRemoteBase(cp, from, cmd.fetch ?? ws?.fetchBase ?? true, progress);
+      noTrack = await this.fetchRemoteBase(cp, from, cmd.fetch ?? ws?.fetchBase ?? true, progress, cmd.requireFetch === true);
     }
     progress("create");
     try {
-      await addWorktree(cp.root, { path, branch: name, from, existingBranch: existing, noTrack });
+      await addWorktree(cp.root, { path, branch: name, from, existingBranch: existing, noTrack, ...(replaceMissing ? { replaceMissing: true } : {}) });
     } catch (e) {
       this.fail(`Failed to create workbench ${name}: ${errorMessage(e)}`, false, "git", { code: "workbench_failed" });
       throw new CommandRefused(errorMessage(e), { code: "workbench_failed" });
@@ -5788,10 +5952,10 @@ export class ReviewEngine {
 
   /**
    * §36.12 / §75.3: a remote-tracking `from` (`origin/develop`) is fetched first when `fetch`; a failed fetch goes on from
-   * the local ref if there is one, else it is refused `fetch_failed`. True when `from` is remote-tracking (a new branch
-   * from it gets no upstream in a workbench).
+   * the local ref if there is one (not with `requireFetch`, §82), else it is refused `fetch_failed`. True when `from` is
+   * remote-tracking (a new branch from it gets no upstream in a workbench).
    */
-  private async fetchRemoteBase(cp: GitCheckpoint, from: string, fetch: boolean, progress?: (step: WorkbenchStep, extra?: { logTail?: string; exitCode?: number | null }) => void): Promise<boolean> {
+  private async fetchRemoteBase(cp: GitCheckpoint, from: string, fetch: boolean, progress?: (step: WorkbenchStep, extra?: { logTail?: string; exitCode?: number | null }) => void, requireFetch = false): Promise<boolean> {
     const remoteRef = splitRemoteRef(from, await remoteNames(cp.root));
     if (!remoteRef) return false;
     // The branch part goes into a refspec: a plain branch name only (no `:`, `*`, `^`, leading `-`, …).
@@ -5800,7 +5964,8 @@ export class ReviewEngine {
       progress?.("fetch");
       const r = await fetchRef(cp.root, remoteRef.remote, `+refs/heads/${remoteRef.branch}:refs/remotes/${remoteRef.remote}/${remoteRef.branch}`);
       progress?.("fetch", { logTail: r.logTail, exitCode: r.exitCode });
-      if (!r.ok && !(await refExists(cp.root, `refs/remotes/${from}`))) throw new CommandRefused(`fetch_failed:${firstLogLine(r.logTail)}`, { code: "fetch_failed" });
+      // §82 `requireFetch`: the client offers the local copy itself ("가지고 있는 <base>로 시작"), so no silent fallback.
+      if (!r.ok && (requireFetch || !(await refExists(cp.root, `refs/remotes/${from}`)))) throw new CommandRefused(`fetch_failed:${firstLogLine(r.logTail)}`, { code: "fetch_failed" });
     }
     return true;
   }
@@ -10917,6 +11082,15 @@ async function listRepoFiles(cp: GitCheckpoint): Promise<string[]> {
   return out.stdout.toString("utf8").split("\0").filter(Boolean);
 }
 
+/** §82: a directory with nothing in it (git makes a worktree in one); false for a file, a missing path or one it cannot read. */
+function isEmptyDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory() && readdirSync(path).length === 0;
+  } catch {
+    return false;
+  }
+}
+
 /** §59: the folder a hidden repository is kept for — its real path, native form (as git's toplevel would name it). */
 function shadowFolder(path: string): string {
   return toNativeAbs(realpathLenient(path));
@@ -11107,6 +11281,7 @@ function laneOf(cmd: EngineCommand): Lane {
     case "project_name":
     case "project_match":
     case "project_clone_preview": // §74
+    case "task_start_check": // §82.3: git reads of a folder, never behind a turn or an open
       return "query";
     // §74: a cancel never waits behind the clone it stops (that one runs on the main lane).
     case "project_clone_cancel":
@@ -11250,6 +11425,7 @@ function scopeOf(type: EngineCommand["type"]): ErrorScope {
     case "branches":
     case "switch_branch":
     case "create_branch":
+    case "restore_left_changes": // §82: it writes the working tree
     case "workbench_list":
     case "workbench_create":
     case "workbench_remove":

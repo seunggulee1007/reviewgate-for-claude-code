@@ -404,6 +404,7 @@
     "remotes": [],
     "createBlocker": null,
     "defaultBranch": "main",
+    "uncommitted": 2,
     "sync": {
       "fetching": false,
       "pulling": false,

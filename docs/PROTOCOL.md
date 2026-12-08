@@ -10476,7 +10476,8 @@ review" whatever the reason.
   review's A is a tree, not a branch — the gate takes the new branch name as its `baseHead` at the next carry (same
   commit, nothing to carry). Only a turn / collection / revert in flight refuses it (`state.branches.createBlocker`
   `{kind:"running"}`, refusal `switch_blocked:running`). A `create_branch` with `from` may change the working tree, so
-  it keeps the full switch guard.
+  it keeps the full switch guard — unless its `changes` (§82) says what to do with uncommitted changes: leave them in a
+  stash on the current branch, or bring them.
 - **Switching to an existing branch** keeps its guard (`switchBlocker`): `running`, `pendingReview{count}` — the review's
   files would change under it — and `dirtyWorktree`, which now counts only tracked changes (staged or not; a rename by
   either path) the app's ignore patterns do not hide. Untracked files never block: git carries them along and refuses the
@@ -13775,3 +13776,353 @@ terminal has no transcript to show them in), shown whenever the file's why has t
   multi-line rule, the file flag), `engine/test/review.fileUses.test.ts` (`lines`, `usedAt`), a terminal-chat test of the
   report from `last_assistant_message` and from a transcript file (whole, missing, cut); Core `GuideWireTests` (decoding),
   the clients' order and fold tests with the same vectors.
+
+## 82. Task start: the branch name and uncommitted changes
+
+A task started "in this window" from `origin/develop` with uncommitted changes in the project stopped at its first step —
+"최신 코드 받는 중 (origin/develop)…" — with "작업 트리에 커밋하지 않은 변경이 있어요 — 브랜치를 바꾸기 전에 커밋하세요": a dead end
+(leave the sheet, commit somewhere, come back), while the location's own tooltip promised the changes would come along
+(§61's rule holds only for a branch from HEAD; `from` is a switch). And the branch the sheet showed (`feature/<the task's
+long id>`) could not be changed. Then, trying a workbench instead, Start stopped again — red "폴더가 이미 있어요: <path>" — because
+the rule's folder template had no per-task part and rendered the base project's own folder, while the steps showed the
+fetch paused (the wrong step). Now the way to start is chosen in the sheet (a new branch here, a new folder, or the current
+branch as it is), every generated value is a field, what Start would run into is said before Start with its fix, a failure
+marks the step that failed with its fix in place, and uncommitted changes are a choice — GitHub Desktop's: leave them on
+the current branch, bring them to the new one, or start in a workbench and leave them untouched. Additive on the wire:
+optional fields on `create_branch`, `switch_branch` and `workbench_create`, two commands, two optional state fields, seven
+refusal codes.
+
+```ts
+create_branch { name: string; from?: string; fetch?: boolean; changes?: "leave" | "bring"; requireFetch?: boolean }
+  → result { ok: true; changes?: "left" | "brought"; stash?: string }        // CreateBranchResultEvent
+switch_branch { name: string; changes?: "leave" | "bring" } → the same reply   // to an existing branch (82.1)
+workbench_create { …; requireFetch?: boolean }                                // an existing empty `path` is taken (82.1)
+restore_left_changes { stash: string } → result { ok: true }
+task_start_check { path: string; branch?: string; folder?: string; location?: WorkbenchLocation; taskId?: string }
+  → task_start_check { path; git; current; uncommitted; branches; remotes; remoteDefault; branch?; folder? }   // 82.3
+state.branches.uncommitted?: number          // git status entries the ignore patterns do not hide (untracked ones too)
+state.branches.leftChanges?: LeftChanges[]   // ReviewGate stashes left on the checked-out branch, newest first
+type LeftChanges = { stash: string; branch: string; at: string | null; paths: string[] };
+// refusals: changes_conflict:<files> (paths ≤ 20) · stash_failed:<git's line> · restore_conflict:local|branch (paths ≤ 20)
+//           · stash_not_found · restore_failed:<git's line> · bad_task_start_check · task_start_check_failed:<git's line>;
+//           as before switch_blocked:<kind>,
+//           invalid_branch_name:<name>, fetch_failed:<line>, branch_failed, path_exists:<path>
+```
+
+### 82.1 Engine: `create_branch {changes}`
+
+- **Absent**: exactly as before (§61, §75.3) — with `from`, a dirty tree refuses `switch_blocked:dirtyWorktree`.
+- **The guard** (`state.ts` `changesBlocker`): §61's switch guard without its dirty check — `running` (a turn / collection /
+  revert in flight, a session starting) and `pendingReview {count}` still refuse `switch_blocked:<kind>`; `bring` without
+  `from` keeps `createBlocker` (a branch from HEAD never touches the tree). `switchBlocker` is now `changesBlocker`, then
+  `dirtyWorktree`.
+- **Order**: the guard → `invalid_branch_name:<name>` (`git check-ref-format --branch`; a `from` that is empty or starts with
+  `-` too) → the fetch of a remote-tracking `from` with `fetch` (§75.3, its `fetch_failed`) → the guard again (a turn the
+  CLI started itself, §52.1, or one typed in a terminal chat, §57, may have begun during the fetch) → the stash (`leave`) →
+  `git switch --no-overwrite-ignore -c <name> [<from>]`, never forced and never killed half-way — and never over a
+  gitignored file the new branch tracks (a local `.env` or config is the user's and no stash keeps it: git names it as in
+  the way, `changes_conflict` below).
+- **The changes** (`git/leftChanges.ts` `changedPaths`): `git status --porcelain -z --no-renames --untracked-files=all`, the
+  paths the app's ignore patterns (`settings.ignorePatterns`, `.omc/` by default) do not hide — a tool's own folder stays
+  where it is and comes along — and every staged path even where they hide it (a stash records the whole index: a staged
+  file left in place would be in the stash too, and 되돌리기 would meet it as a local change). Gitignored files are never
+  listed, never stashed.
+- **`leave`**: with such paths, `git --literal-pathspecs stash push --include-untracked -m "ReviewGate: left on <name>
+  (rg-<8 hex>)" -- <paths>` (a long list through `--pathspec-from-file`; never `--all`) — without the paths (and without
+  `--literal-pathspecs`, which would make git's own `clean :/` match nothing) when they are every change there is, so no
+  step git runs names them on a command line. `<name>` is the current branch,
+  HEAD's short commit on a detached HEAD; the token makes the message this stash's own. The reply's `stash` is the commit of
+  the entry that carries that message and was not in the list before the push — wherever other stashes put it meanwhile
+  (82.2: the stack is shared). A stash git cannot make is refused
+  `stash_failed:<git's line>` with nothing changed. One git stored but could not finish setting aside — the steps it runs
+  after the store get the paths on their command line (past Windows' 32 767 characters with a few hundred files), or
+  another git held the index — is finished by the engine: the asked paths the stash holds that still differ go back to
+  HEAD (`git restore --source=HEAD --staged --worktree`, a long list from a file) and its untracked files are removed; the
+  start goes on. Should even that fail, the refusal is `stash_failed` and the stash stays (`leftChanges` offers it). A
+  stash commit needs an identity, and when git finds none it is made as
+  `ReviewGate <reviewgate@localhost>` (it never leaves the repository). **A failed start never loses or hides them**: when
+  the switch fails after the stash, the stash is applied back (`git stash apply --index`, then that entry dropped) before
+  the refusal; should even that fail (logged), the stash stays and `leftChanges` offers it on that branch.
+- **The review after a `leave`** (and after a restore, 82.2): the user's changes moved by ReviewGate are never a turn's. The
+  gate's trees are taken again (`ReviewGate.changesMoved`): a review standing with nothing pending ends (as
+  `finish_review`), and a carried base — a `!` command's (§67.2) or a review finished while background work ran (§52.2) —
+  is snapshotted again from the tree as it is now (when the next turn carries anyway, a fresh one is taken), so the next
+  turn's review lists what it changed, not the changes set aside (or put back) as `external` files.
+- **`bring`**: no stash; the switch carries the changes as git does. When git refuses for local changes ("…would be
+  overwritten by checkout", tracked or untracked), the refusal is `changes_conflict:<the first five, …>` with every file git
+  named in `paths` (≤ 20) — git checks before it moves anything, so nothing changed and no branch was made. A `leave` whose
+  switch git refuses for a file the ignore patterns hide is the same refusal, after the stash was put back.
+- Any other failure of the switch is `branch_failed` with git's line (and the `error` event, as before).
+- **`requireFetch`** (with `fetch` and a remote-tracking `from`; on `workbench_create` too): a failed fetch is refused
+  `fetch_failed:<line>` even when a local copy of `from` exists — before anything is stashed or made. Without it a failed
+  fetch still goes on from the local copy (§75.3). The task sheet sends it, so a fetch that fails (offline, a VPN) is said
+  with its fixes — 다시 시도, or "가지고 있는 <base>로 시작", which is the same command without `fetch` — never a silent start
+  from a stale base.
+- **`switch_branch {name, changes}`**: to an existing branch, as `create_branch {changes}` does — the same guard, stash,
+  put-back and refusals, the same reply (`git switch -- <name>`). To the branch that is checked out already: nothing is done,
+  nothing is left (`result {ok: true}`). Without `changes`: as before (§61's full switch guard). The task sheet's "그 브랜치
+  열기" (82.4) is this.
+- **`workbench_create` into a folder that is there**: an empty folder is taken (git makes the worktree in it); anything
+  else there is still `path_exists:<path>` — the last guard behind the sheet's free folder (82.4). A worktree whose folder
+  was deleted (`prunable` in `git worktree list`) holds neither its branch nor its folder: `branch_in_use` and
+  `task_start_check`'s `branch.worktree` leave it out, and the create clears its registration (`git worktree add -f`, never
+  for a locked one) instead of failing on it.
+- **The reply** says what happened: `changes: "left"` with `stash`, or `"brought"` (a `bring` with `from` while there were
+  changes); nothing when there were none.
+- **`state.branches.uncommitted`**: of §61's one `git status --porcelain -z` (a new folder is one entry), the entries with a
+  path the ignore patterns do not hide; absent until the first refresh (and from an older engine). It is what the task
+  sheet asks about before Start.
+
+### 82.2 Engine: coming back — `leftChanges` and `restore_left_changes`
+
+- **The stash stack is shared** by every worktree of the repository (ReviewGate's workbenches are worktrees) and by anything
+  else that runs git there, so a ReviewGate entry is never found by a position (`stash@{0}` or an index read earlier): it is
+  found by its commit, and its message carries the token above. A drop looks the entry's position up again right before
+  `git stash drop stash@{n}` and checks git's "Dropped stash@{n} (<commit>)" after it: when another entry slipped in between
+  and was dropped instead, that one is stored back at once under its own subject (`git stash store -m <its subject>
+  <commit>`, tried again while another git holds the stash ref) and ours is looked up again (three tries; it is gone
+  already: done). Should the store never go (two races at once), the `error` event (`stash_lost`) and the log name that
+  commit, so `git stash store <commit>` brings it back before git collects it.
+- **`state.branches.leftChanges`** (refreshed with `branches`): the `git stash list` entries named "On <x>: ReviewGate: left
+  on <name>" (with or without the ` (rg-…)` token) whose `<name>` is the checked-out branch (HEAD's short commit when detached): `stash` (the stash commit), `branch`,
+  `at` (the stash commit's time, ISO-8601) and `paths` (its changed files `<stash>^1..<stash>` and its untracked ones
+  `<stash>^3`, sorted, ≤ 50). Absent when there are none. The stash list is the repository's: a stash left on `main` shows in
+  whichever worktree has `main` checked out. The user's own stashes are never listed and never touched; nothing is ever
+  popped by itself.
+- **`restore_left_changes {stash}`**: the guard `changesBlocker`; `stash` must be one of this branch's `leftChanges` now
+  (`stash_not_found` otherwise: dropped elsewhere, another branch's, not a commit id). Then, decided **before anything is
+  touched**:
+  - `restore_conflict:local` (the files in `paths`): a file of the stash has changes here, or one of its untracked files is
+    on disk;
+  - `restore_conflict:branch`: HEAD moved since the stash was made and a file changed on both sides does not merge — `git
+    merge-file -p` of the base (`<stash>^1`), HEAD's and the stash's version exits ≠ 0; a delete against a change, an add on
+    both sides, a symlink, a submodule or a binary file counts as a conflict, and so does a file whose `merge` attribute
+    (`git check-attr`) is not git's text merge — `-merge`, `binary`, a driver of the user's — as `git stash apply` would
+    not merge it as `merge-file` does; past 100 such files the rest do too.
+  - Then `git stash apply --index <stash>` (again without `--index` when git says the index conflicts — the staged part then
+    comes back unstaged) and `git stash drop` of exactly that entry, found again by its commit. `restore_failed:<git's
+    line>` keeps the stash. A refusal changes nothing: the stash stays, and so do the files.
+- Both commands are on the `git` lane (they write the working tree) and refused `not_a_git_repo` in a folder tracked
+  without git (§59). Tests: `engine/test/engine.taskChanges.test.ts` (real temporary repositories: bring, bring's conflict,
+  leave with staged, unstaged and untracked changes and the ignore patterns' folder, leave then a failed switch, the state,
+  restore, restore's two conflicts and a clean merge, `stash_not_found`; `switch_branch {changes}`; `requireFetch`; an empty
+  folder for `workbench_create`; the shared stack — another entry pushed on top before a restore, another one landing right
+  after the push, and one pushed between the lookup and the drop, stored back; `task_start_check` and the free folder rule).
+
+### 82.3 Engine: `task_start_check` — what Start would run into, before Start
+
+```ts
+task_start_check { path: string; branch?: string; folder?: string; location?: "managed" | "sibling"; taskId?: string }
+→ task_start_check {
+  path: string;                 // the repository's top level (git's), else `path` as asked
+  git: boolean;                 // false: no git repository there (a task starts as it is: no branch, no workbench)
+  current: string | null;       // the checked-out branch; null: detached
+  uncommitted: number;          // what create_branch {changes: "leave"} would stash (82.1's rule)
+  branches: string[];           // local branches: the current first, then newest (≤ 300)
+  remotes: string[];            // remote-tracking branches (origin/develop), newest first, without <remote>/HEAD
+  remoteDefault: string | null; // origin/main (§75.3's rule)
+  branch?: { name: string; valid: boolean; exists: boolean; worktree: string | null };
+  folder?: { path: string; state: "free" | "empty" | "worktree" | "taken" | "file" | "unwritable"; branch: string | null; free: string | null };
+}
+```
+
+- Read-only and for any folder: the window's own engine answers it with or without a project of its own (the no-project
+  window's sheet too) — no lock, no session, no fetch. Lane `query`. `path` must be absolute (`bad_task_start_check`
+  otherwise). Every git read is capped at 15 s; a git that fails is the command's refusal with git's line
+  (`task_start_check_failed:<line>`, never the `error` event) — the local branches and the worktrees are never guessed
+  (an empty list would say "a new branch" or "a free folder"). The local branches are read by name only (`for-each-ref`
+  without `%(upstream:track)`, whose ahead / behind walks history), as the check is asked at every pause in typing.
+- `git` false (no repository, or a folder tracked without git — §59's hidden repository is not looked at): only `path` and
+  empty lists come back.
+- `branch` (with `branch`): `valid` — `git check-ref-format --branch`; `exists` — a local branch of that name; `worktree` —
+  the worktree that has it checked out (the main one included), else null.
+- `folder`: the given `folder` (resolved), else — with a valid `branch` — the folder `workbench_create` would choose for it
+  without a `path` (`location`, else this engine's setting; the managed root is this engine's `worktreeRoot`). `state`:
+  `free` (nothing there and the nearest existing folder above takes a new one), `empty` (an empty folder: taken as it is),
+  `worktree` (a worktree of this repository; `branch` is what it has checked out), `taken` (a folder with something in it),
+  `file`, `unwritable` (nothing there, and the folder above cannot take one). `free` — for `worktree`, `taken` and `file` —
+  is the first free folder by **the free folder rule**: `<folder>-<taskId>` (else `-<the branch's last part>`; nothing is
+  added when the name ends with that part already), then `-2`, `-3` … `-99`, each part made of `[A-Za-z0-9._-]` (other
+  runs become `-`); an empty folder counts as free; null when none is free (or the folder above takes none).
+
+### 82.4 Clients: the task sheet ("업무로 시작") — both clients alike
+
+The §75.4 sheet, with these changes (Mac `App/UI/Start/TaskRunSheet.swift` over Core; Windows `TaskStartDialog.tsx` over
+`taskStart.ts`). Strings in 82.5.
+
+1. **How to start** — one segmented choice under the base project row, with one line describing the chosen one:
+   - **새 브랜치 · 이 창** — a branch from the base branch; this window (the base project's) switches to it.
+   - **새 폴더 · 워크벤치** — a separate folder (a git worktree) with its own branch and window; this folder's changes stay.
+   - **지금 브랜치 그대로** — no branch, no switch: the first prompt starts on the current branch (in the base project's
+     window; from the no-project window, that window becomes the project). A value only the branch or the folder name would
+     need is never asked (nor after "직접 입력").
+   Preselected: the matching rule's `where`, else the last choice for this base project, else the Tasks settings' location.
+   A change applies to this run and becomes the base project's last choice (Mac `AppSettings` key `projectTaskStartMode`,
+   JSON `{<projectKey>: "branch" | "workbench" | "current"}`; Windows the same in its task settings). A base that is not a
+   git repository (`git` false) offers only the third (the others disabled, the reason as their tooltip), and its line says
+   "git 저장소가 아니에요 — 이 폴더 그대로 업무를 시작해요" (never a branch it would start on).
+2. **Every generated value is a field**, prefilled with the suggestion and a small reset (↺) back to it: **기준 브랜치** (new
+   branch and workbench) — a picker of the check's `remotes` then `branches`; a remote one is fetched first (`fetch` +
+   `requireFetch`) and the field says so; the suggestion is §75.9's `from(remoteDefault:remotes:)` with the rule's base.
+   **브랜치 이름** (new branch and workbench) — the rule's / settings' name, checked inline with git's ref rules (the
+   reason under the field; an emptied field is "브랜치 이름을 입력하세요" with Start off — never the suggestion made in its
+   place). **폴더** (workbench only) — the rule's folder template rendered, else the check's default
+   folder for the branch; editable, with "선택…" (a folder picker; the pick + the branch's last part). An edited value is
+   never overwritten by a later suggestion (the read, a new branch name); the folder follows the branch name until edited.
+3. **Pre-checks before Start** (`task_start_check` on the base project with the branch, the folder (only when the rule or
+   the user gives one) and the task's id, 0.3 s after a value stops changing, again on open and on each mode change), shown
+   quietly between the fields and the steps, each with its fix — never only red text, never a paused step:
+   - *Uncommitted changes* (`uncommitted > 0`; new branch, or opening an existing branch): "커밋하지 않은 변경이 있어요
+     (N개)" with the choice "<current>에 두기" (default; `changes: "leave"` — they come back with 되돌리기 on that branch,
+     item 6) / "새 브랜치로 가져가기" (`bring`), and the link "새 폴더로 시작" (switches 1). The choice is remembered per
+     project (`projectTaskStartChanges`, `{<projectKey>: "leave" | "bring"}`). Start always sends the choice.
+   - *A pending review or Claude working* in the base project's window (new branch; this window's or the other window's
+     state — `switchBlocker` `pendingReview` / `running`): said, with "리뷰로 가기" (the sheet closes, that window shows the
+     review — or the turn Claude is working on) and "새 폴더로 시작"; Start disabled with the reason.
+   - *The branch exists* (`branch.exists`; new branch): "이미 있는 브랜치예요" with "그 브랜치 열기" (Start then runs
+     `switch_branch {name, changes}`; the notice turns into "있던 브랜치로 시작해요", the base branch field and its fetch line
+     go — nothing is started from or fetched — and the line under the ways says "이 창이 이미 있는 브랜치 <name>(으)로
+     바뀌어요"; a Cancel after it says the prompt was not sent) / "다른 이름 쓰기" (fills the first
+     free `<name>-2`, `-3` … of `branches`). The branch checked out here already: "지금 이 브랜치예요" with "지금 브랜치 그대로"
+     (switches 1) / "다른 이름 쓰기" — for a workbench too (git checks a branch out in one folder only; "열기" would open this
+     very folder). Checked out in another folder (`branch.worktree`): "다른 폴더에서 열려 있어요" with "열기" (that folder's
+     window) / "다른 이름 쓰기". For a workbench an existing branch without a worktree is fine (checked out into it, §75.3).
+   - *This task's workbench exists* (workbench; `branch.worktree`, or `folder.state == "worktree"` on the task's branch):
+     "이 업무의 워크벤치가 이미 있어요" with "열기"; Start is disabled ("열기" is the way).
+   - *The folder is taken* (workbench; `taken`, `file`, or a worktree on another branch) and `free` exists: the free
+     folder is used — "폴더가 이미 있어서 <name>(으)로 만들어요" with "바꾸기" (focuses the folder field). Never a refusal
+     while a free name exists. A folder the rule or the user gives that still waits for a value (the rule's `{ticket}`
+     before the read) is not asked about, and the answer about the location's default folder is then not used (its free
+     neighbour would skip the rule's folder) — the run checks the rendered one at Start. No free one, or `unwritable` / a `file` with none: the reason under the folder field, Start
+     disabled with it.
+   - *An invalid branch name* or an unusable folder: the reason inline; Start disabled with that reason as its tooltip.
+4. **During the run** the steps are §75.4's; every failure marks the step that failed — not the one before — with a ✕ and its
+   fix right under that step: `fetch_failed` (the fetch step) → the reason with "다시 시도" and "가지고 있는 <base>로 시작"
+   (the same start without `fetch`; offered only when the check listed `<base>`); `changes_conflict` (the create step) after
+   `bring` → the files and "<current>에 두기로 시작" / "새 폴더로 시작"; after `leave` — a file the ignore patterns keep, or a
+   gitignored one the branch tracks, is in the way, and leaving again or bringing would meet the same files — the files and
+   "새 폴더로 시작" only; `stash_failed` → its words with "새 브랜치로 가져가기로 시작" /
+   "새 폴더로 시작"; `path_exists` that slipped through → the check again and "<free>(으)로 만들기"; `branch_in_use` → "이
+   업무의 워크벤치가 이미 있어요" + "열기"; any other refusal → its words (`EngineMessages` / `errorCodes`) and "다시 시도".
+   A branch's create step covers the fetch it asked for: while `create_branch {fetch}` runs the fetch step runs, then the
+   reply decides which step failed (`fetch_failed` → fetch, anything else → create). A refusal the engine makes before its
+   fetch (`invalid_branch_name`, `switch_blocked`, `branch_in_use`, `path_exists` — §82.1's order) leaves the fetch step
+   waiting, never ✓. Cancel stops what has not started; a
+   created workbench stays and says so (§75.4.7).
+5. **Keys**: the link field is focused on open; Enter starts when Start is enabled, from any field; Esc cancels; Tab goes
+   link → mode → base branch → branch → folder → "선택…" → the notices' buttons → Cancel → Start. Every control has a
+   tooltip and an accessible name; a disabled one says why. A branch name over 30 characters in a button's words keeps its
+   first and last 14 with "…" between (the tooltip has it whole), so the choices and fixes stay inside the sheet.
+6. **Coming back — 되돌리기**: when the checked-out branch has `leftChanges`, a quiet notice in the branch area (Mac: the
+   sidebar's project header, under the git-sync line; Windows: the notices bar): "이 브랜치에 두고 간 변경이 있어요 ·
+   되돌리기" (tooltip: when and the files). 되돌리기 sends `restore_left_changes {stash}` (the newest entry first);
+   `restore_conflict` keeps the entry and the notice says why under it. Never automatic.
+7. **The rule editor** (Settings › 업무 › 규칙): the folder field is the NEW folder made for each task — label "새 폴더
+   (업무마다)", placeholder `{repoParent}/{repo}-{id}` (values the app knows without the task's read — a `{project}` the
+   pattern does not capture would be asked at every start), help says an empty field uses the workbench location setting.
+   It is open for every rule, and so is its warning below: the sheet can start any rule's task in a new folder, with this
+   folder. A
+   folder template without a per-task part — none of `{id}`, `{branch}`, `{title}`, or a pattern line's last capture (where
+   a link puts the task's own key or number; a capture before it, such as a project key, is the same for every task of
+   that project) — shows "업무마다 같은 폴더가 돼요" with a one-click fix that appends `-{id}` (the task's key or number,
+   never a capture that may be the project's). Without a rule the default settings keep making a per-task folder (the
+   workbench location's, named after the branch).
+8. **Words fixed**: Settings › 업무's location no longer says the changes come along; it says the start asks.
+
+**Windows** (`clients/desktop`):
+- *Remembered choices* — `AppSettings` `projectTaskStartMode` / `projectTaskStartChanges`, keyed by `projectRootHash` like
+  `projectTaskStartSettings`; `settingsGuard` stores known values only.
+- *The run* — `taskRuleFlow.ts` `createTaskStart(…, choose)` reads the sheet's choices at each try, and `retry(patch)` goes
+  on from the failed step with a fix's change (the read stays done). Right before it makes anything it asks
+  `task_start_check` itself with the final names, so a Start pressed before the sheet's check answered never meets a dead
+  end: uncommitted changes with no answer yet pause the run (`asking` — the same choice under the steps, with the run's own
+  count); a branch or folder found there then is the create step's failure with the notice's fix. A `changes_conflict` after `leave` (a file the ignore patterns keep is
+  in the way) offers only "새 폴더로 시작". The decisions are pure in `taskStartPlan.ts` (`startFailure` → the failed step and
+  its fix; §82's refusals in the user's words, for `errorCodes.ts` too). Cancel, as the Mac: before a create it ends the run
+  at once; while `create_branch` / `switch_branch` / `workbench_create` (or the open after it) is on its way it waits — the
+  Cancel button off, its tooltip "지금 단계가 끝나면 멈춰요 — 이미 만든 브랜치(워크벤치)는 남아요" — and then a workbench made
+  says "워크벤치는 만들어졌어요" with 열기 (the first prompt waits there unsent), a branch made "브랜치는 만들어졌어요 — 업무
+  프롬프트는 보내지 않았어요" (`startTaskOnBranch {stopped}` skips the fresh chat and the prompt); a refusal just closes. A
+  branch made whose new chat did not open is the open step's ✕ (the create ✓): "다시 시도" opens the chat and puts the
+  prompt in again, never the create, and Cancel there says the branch stays. The task, the base project, the way and the
+  names lock then — "브랜치는 만들었어요 — 다시 시도하면 채팅을 열어요" as their tooltip — so nothing typed is silently
+  dropped.
+- *The sheet* — `components/start/TaskStartDialog.tsx` over `taskStartPlan.ts`: the preselection, git's ref rules, the base
+  list, the values (`sheetBase` / `sheetNames` / `sheetFolder` / `sheetChoices` — the user's own over the suggestion, the
+  folder following the branch until edited) and `startChecks` → the notices and Start's blocker. Another task (the link
+  changed) forgets the branch name, the folder and the values typed for the last one and "그 브랜치 열기"; another base
+  project, the base branch picked (and "가지고 있는 <base>로 시작") — as the Mac; what a failed run read is shown only for
+  its own task and base. `task_start_check` goes to
+  this window's own engine (no project needed); its `path` is this window's folder when the window shows the base (in a
+  workbench window, the workbench — the branch is made there), else the chosen base project, and `location` is the base
+  repository's workbench location, which `workbench_create` then gets too. Until the answer comes, a window that shows the
+  base says what its own state knows (the branches, `uncommitted`, the workbenches); an answer about another base project
+  is dropped. The guard is this window's: `switchBlocker` minus `dirtyWorktree` for a start that touches the tree (a base,
+  an existing branch, or the changes set aside), else `createBlocker` (a branch from HEAD keeping them in place, §61); a
+  window that does not show the base knows no guard, and the engine's `switch_blocked` marks the create step instead (리뷰로
+  가기 / 다시 시도 / 새 폴더로 시작). A folder typed in the sheet must be a full path — a relative one would be resolved where
+  the engine runs, and the location's preview (`…/<repo>-…/…`) is not one: "새 폴더의 전체 경로를 입력하세요" under the
+  field, Start off. "다시 시도" — and Start after "이 업무의 워크벤치가 이미 있어요", with another way, name or folder — goes on
+  with the same run only for the same task on the same base project. The base-branch label's English key is "Base Branch"
+  ("Base branch" is 베이스 브랜치 elsewhere in this client).
+- *되돌리기* — `LeftChangesNotice` in the window notices bar (`windowNoticesOf`'s last; with other notices it folds into the
+  chip): the newest entry first; a refusal stays under the notice, the entry kept. As the Mac, it waits — disabled, the
+  reason as its tooltip — while Claude works or a review waits (`switchBlocker` but `dirtyWorktree`).
+- *The rule editor* — `TaskRulesSection.tsx`, its warning and fix from `taskStartPlan.ts` `folderTemplateWarning`.
+
+### 82.5 Korean strings (both platforms, exact)
+
+시작 방법 · 새 브랜치 · 이 창 · 새 폴더 · 워크벤치 · 지금 브랜치 그대로 · %@에서 새 브랜치를 만들고 이 창이 그 브랜치로 바뀌어요 ·
+따로 폴더와 브랜치, 창을 만들어요 — 이 폴더의 변경은 그대로 둬요 · 브랜치를 만들거나 바꾸지 않고 %@에서 시작해요 · git 저장소가
+아니에요 · 기준 브랜치 · 브랜치 이름 · 폴더 · 선택… · 제안대로 되돌리기 · 시작할 때 최신 코드를 먼저 받아요 · 커밋하지 않은
+변경이 있어요 (%d개) · %@에 두기 · 새 브랜치로 가져가기 · 새 폴더로 시작 · 이 창에서 리뷰를 기다리는 변경이 %d개 있어요 · 이 창에서
+Claude가 작업 중이에요 · 리뷰로 가기 · 이미 있는 브랜치예요 · 그 브랜치 열기 · 다른 이름 쓰기 · 있던 브랜치로 시작해요 · 지금 이
+브랜치예요 · 다른 폴더에서 열려 있어요 · 폴더가 이미 있어서 %@(으)로 만들어요 · 바꾸기 · 이 폴더에는 만들 수 없어요: %@ ·
+최신 코드를 받지 못했어요: %@ · 가지고 있는 %@로 시작 · %@에 두기로 시작 · 새 브랜치로 가져가기로 시작 · %@(으)로 만들기 ·
+이 브랜치에 두고 간 변경이 있어요 · 되돌리기 · 새 폴더 (업무마다) · 업무마다 같은 폴더가 돼요 · %@ 붙이기
+English: How to start · New branch · this window · New folder · workbench · Current branch as it is · Makes a branch from
+%@; this window switches to it · A folder, branch and window of its own — this folder's changes stay as they are · No new
+branch, no switch: starts on %@ · Not a git repository · Base branch · Branch name · Folder · Choose… · Back to the
+Suggestion · The latest is fetched first · Uncommitted changes (%d) · Leave Them on %@ · Bring Them to the New Branch · Start
+in a New Folder · %d changes wait for review in this window · Claude is working in this window · Go to Review · That branch
+already exists · Open That Branch · Use Another Name · Starts on the existing branch · You're on this branch now · Open in
+another folder · The folder is taken — making %@ instead · Change · Can't make the workbench there: %@ · Couldn't get the
+latest code: %@ · Start from the %@ You Have · Start, Leaving Them on %@ · Start, Bringing Them Along · Make %@ Instead ·
+Changes were left on this branch · Restore · New folder (per task) · Every task gets the same folder · Append %@
+
+### 82.6 The Mac
+
+- **The sheet** is `App/UI/Start/TaskRunSheet.swift`; what it decides is Core's: `TaskStartMode` (the three ways, the
+  preselection, the per-project choices in `AppSettings`), `TaskStartFields` (git's ref rules, the base list, the folder
+  suggestion, "선택…"), `TaskStartChecks.evaluate` (the notices and Start's blocker) and `TaskRunFailure.make` (the failed
+  step and its fixes). `task_start_check` goes to this window's own engine (a window with no project too); its `path` is this
+  window's folder when the window shows the base project (in a workbench window, the workbench — the branch is made there),
+  else the base project. An answer about the base project chosen before is not used (its branches, changes and git are
+  not this one's).
+- **At Start** the run asks `task_start_check` again with the final names (the read may have changed them) and takes the
+  base's lists from that answer, so the base it starts from is the one the field showed (without an answer: the base
+  project's branch list, as before). What stands in the way then is the create step's ✕ with its fix, and no fetch step is
+  shown as run. A value the rule's branch still waits for pauses the create step (the read before it is done); a branch name
+  typed whole needs none. An emptied folder field is the workbench location's folder, as its placeholder says — the check
+  asks about that one, the run makes it (`TaskStartPlan.folder` nil), and the rule's folder values are not asked.
+- **The free folder** Start went with (the one asked for was taken) is what the folder field shows while the run goes,
+  and "폴더가 이미 있어서 <name>(으)로 만들었어요" stays under the create step for a moment — whether the sheet or the check
+  at Start found it.
+- **Paused** (a value the rule waits for, a read that failed): the way, the base branch, the names, ↺ and "선택…" stay
+  open and the run goes on with what they say then (계속 / 다시 시도 / 직접 입력); the task and the base project wait —
+  disabled, "먼저 계속하거나 취소하세요" as the reason. A clone that failed starts over as a refusal does. After a Cancel that
+  left something made, every choice is off with that reason.
+- **Starting again** after a refusal with another base project (or the clone instead of one) lets the last run's engine
+  go: the stash, the switch and the first prompt go to the project the sheet shows. Another task typed after a refusal
+  shows its own values, never what the last one read (nor the values typed for it).
+- **Cancel** before the create closes at once. While a create is on its way it waits for it (git is never stopped half-way):
+  a workbench made says so with 열기, a branch made says so (with 열기 when another window or an engine opened for the run
+  made it) — the first prompt is what had not started; a create refused after Cancel just closes. A Cancel during the
+  moment after the create (its note under it) is the same: nothing opens, nothing is sent.
+- **되돌리기** is `App/UI/Sidebar/LeftChangesNotice.swift`, in the sidebar's project header under the git-sync line: the newest
+  of `leftChanges` (the tooltip: when, and its files); 되돌리기 waits — disabled, the reason as its tooltip — while Claude
+  works or a review waits (the engine's guard), and a refusal stays under the notice for that entry.
+- **The rule editor** (`App/UI/Settings/TaskRulesEditor.swift`): the folder field is "새 폴더 (업무마다)" with the placeholder
+  `{repoParent}/{repo}-{id}`, open for every rule (a branch rule's task can start in a new folder from the sheet, which
+  uses this folder); for a rule whose folder is the same for every task (`TaskRule.perTaskFolder`), "업무마다 같은 폴더가
+  돼요" and "-{…} 붙이기" right under it (the tooltip: the folder it makes), whatever its "시작하는 곳".

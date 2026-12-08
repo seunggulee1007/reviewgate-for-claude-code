@@ -117,19 +117,24 @@ public struct WorkbenchDoneReply: Sendable, Equatable, Decodable {
 
 /// §75.3 what a `result` may carry besides `ok`: `existingBranch` (a `workbench_create` that checked out a branch that was
 /// there), `branchKept` (a `workbench_remove` whose branch could not be deleted), `path` (the worktree a `branch_in_use`
-/// refusal names). Read at the top level and in a `data` object alike.
+/// refusal names). Read at the top level and in a `data` object alike. §82: `changes` (`left` / `brought`) and `stash` of
+/// a `create_branch {changes}`.
 public struct ResultExtras: Sendable, Equatable, Decodable {
     public var existingBranch: Bool?
     public var branchKept: String?
     public var path: String?
+    public var changes: String?
+    public var stash: String?
 
-    public init(existingBranch: Bool? = nil, branchKept: String? = nil, path: String? = nil) {
+    public init(existingBranch: Bool? = nil, branchKept: String? = nil, path: String? = nil, changes: String? = nil, stash: String? = nil) {
         self.existingBranch = existingBranch
         self.branchKept = branchKept
         self.path = path
+        self.changes = changes
+        self.stash = stash
     }
 
-    private enum CodingKeys: String, CodingKey { case existingBranch, branchKept, path, data }
+    private enum CodingKeys: String, CodingKey { case existingBranch, branchKept, path, changes, stash, data }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -137,6 +142,8 @@ public struct ResultExtras: Sendable, Equatable, Decodable {
         existingBranch = lenientValue(Bool.self, c, .existingBranch) ?? data.flatMap { lenientValue(Bool.self, $0, .existingBranch) }
         branchKept = lenientValue(String.self, c, .branchKept) ?? data.flatMap { lenientValue(String.self, $0, .branchKept) }
         path = lenientValue(String.self, c, .path) ?? data.flatMap { lenientValue(String.self, $0, .path) }
+        changes = lenientValue(String.self, c, .changes) ?? data.flatMap { lenientValue(String.self, $0, .changes) }
+        stash = lenientValue(String.self, c, .stash) ?? data.flatMap { lenientValue(String.self, $0, .stash) }
     }
 
     /// nil when it carries nothing.

@@ -124,7 +124,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   e("taskRules", "tasks", "Rules", "Rules", "A pasted task link that matches a rule's pattern starts the way the rule says — the first rule that matches wins."),
   e("taskPlatform", "tasks", "When no rule matches", "Task platform", "GitHub Issues are read with the GitHub CLI (gh). Jira, Linear and other trackers are read by Claude through the MCP server below — ReviewGate never calls the tracker and keeps no token."),
   e("taskBranchPrefix", "tasks", "When no rule matches", "Branch prefix", "The task's branch is <prefix><id>-<title words>, e.g. feature/ACME-123-fix-cart-total. {type} becomes fix, docs, chore or feature from the issue's labels."),
-  e("taskStartLocation", "tasks", "When no rule matches", "Start in", "A new branch in this window (your uncommitted changes come along), or a new workbench — its own folder, branch and window."),
+  e("taskStartLocation", "tasks", "When no rule matches", "Start in", "A new branch in this window, or a new workbench — its own folder, branch and window. With uncommitted changes, the start asks what to do with them."),
   e("taskMcpServer", "tasks", "When no rule matches", "MCP server for tasks", "The MCP server Claude reads Jira, Linear and other tasks with (its mcp__<server>__* tools). The list is this project's servers; you can type another name."),
   e("taskPromptTemplate", "tasks", "First prompt", "First prompt template", "The first message, put into the message box (or the terminal's prompt) and never sent by itself. {id}, {title}, {url}, {body} are the task's; {mcp} is how Claude reads it. A line whose placeholders are all empty is left out."),
   // Project · Accounts

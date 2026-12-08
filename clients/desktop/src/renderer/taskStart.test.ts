@@ -23,7 +23,7 @@ import {
   MAX_TASK_SLUG,
   type FetchedTask,
 } from "./taskStart";
-import { DEFAULT_TASK_START, globalTaskStartSettings, hasProjectTaskStartSettings, isTaskStartSettings, taskStartPatch, taskStartSettingsFor, taskStartSettingsOf } from "../shared/taskStartSettings";
+import { DEFAULT_TASK_START, globalTaskStartSettings, hasProjectTaskStartSettings, isTaskStartSettings, lastTaskStartChanges, lastTaskStartWay, taskStartChoicePatch, taskStartPatch, taskStartSettingsFor, taskStartSettingsOf } from "../shared/taskStartSettings";
 
 // MARK: task-start — docs/PROTOCOL.md §63 on Windows: the same cases as the Mac's Core TaskStartTests — the reference, the
 // branch, the first prompt, the settings, when the start screen shows, what it lists and its keys.
@@ -183,6 +183,21 @@ describe("settings: a repository's own, else the default (§63.3)", () => {
     // Lenient: an unknown platform from a newer app falls back on its own.
     expect(globalTaskStartSettings({ taskStartSettings: { platform: "someday", branchPrefix: "fix/" } as never })).toEqual({ ...DEFAULT_TASK_START, branchPrefix: "fix/" });
     expect(taskStartSettingsOf(null)).toEqual(DEFAULT_TASK_START);
+  });
+
+  it("§82: the sheet's way and changes answer are remembered per repository (leave until answered otherwise)", () => {
+    expect(lastTaskStartWay({}, "/work/acme")).toBeNull();
+    expect(lastTaskStartChanges({}, "/work/acme")).toBe("leave");
+    let s = { ...taskStartChoicePatch({}, "/work/acme", { way: "current", changes: "bring" }) };
+    expect(lastTaskStartWay(s, "/work/acme/")).toBe("current");
+    expect(lastTaskStartChanges(s, "/work/acme")).toBe("bring");
+    expect(lastTaskStartWay(s, "/work/other")).toBeNull();
+    s = { ...s, ...taskStartChoicePatch(s, "/work/other", { way: "workbench" }) };
+    expect(lastTaskStartWay(s, "/work/acme")).toBe("current");
+    expect(lastTaskStartWay(s, "/work/other")).toBe("workbench");
+    expect(taskStartChoicePatch(s, "/work/acme", { way: "current" })).toBeNull(); // nothing new to store
+    expect(taskStartChoicePatch(s, null, { way: "branch" })).toBeNull();
+    expect(lastTaskStartWay({ projectTaskStartMode: { x: "someday" } as never }, "/work/acme")).toBeNull();
   });
 
   it("main stores only well-formed entries", () => {

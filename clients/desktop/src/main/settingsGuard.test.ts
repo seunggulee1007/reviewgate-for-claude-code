@@ -55,6 +55,14 @@ describe("sanitizeSettingsPatch", () => {
     expect(bad.rejected).toHaveLength(3);
   });
 
+  it("§82: the task sheet's last way and changes answer per repository hash — known values only", () => {
+    const good = { projectTaskStartMode: { "0a1b2c3d": "current", "1a2b3c4d": "workbench" }, projectTaskStartChanges: { "0a1b2c3d": "bring" } };
+    expect(sanitizeSettingsPatch(good)).toEqual({ patch: good, rejected: [] });
+    const bad = sanitizeSettingsPatch({ projectTaskStartMode: { "0a1b2c3d": "elsewhere" }, projectTaskStartChanges: { "not-a-hash": "leave" } });
+    expect(bad.patch).toEqual({});
+    expect(bad.rejected).toEqual(["projectTaskStartMode", "projectTaskStartChanges"]);
+  });
+
   it("§75.1 / §75.5: task rules are stored only well-formed; auto clean-up is a boolean", () => {
     const rule = { id: "r1", name: "Tracker", match: "https://tasks.example.com/task/{projectId}/{taskId}", read: "mcp", mcpServer: "tracker", fieldHints: { project: "the task's project code" }, project: "/work/acme", base: "develop", branch: "feature/{project}/{number}", folder: "", where: "workbench", autoSend: true, prompt: "Work on {summary}" };
     const good = { taskRules: [rule, { id: "r2", name: "", match: "{project}-{number}", read: "none", branch: "fix/{number}", where: "branch", autoSend: false }], autoCleanDoneWorkbenches: false };

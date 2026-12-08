@@ -38,11 +38,14 @@
 .task-start fieldset { border: 0; margin: 0; padding: 0; display: flex; gap: 14px; flex-wrap: wrap; }
 /* MARK: task-rules — §75.4 the one-step sheet's steps (TaskStartDialog.tsx): a mark and a line each */
 .task-start .task-steps { list-style: none; margin: 0; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
-.task-start .task-step { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12.5px; }
+.task-start .task-step { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 12.5px; }
+.task-start .task-step-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .task-start .task-step.waiting { color: var(--fg-3, var(--fg-2)); }
 .task-start .task-step.done .task-step-mark { color: var(--green); }
 .task-start .task-step.warning .task-step-mark { color: var(--orange); }
-.task-start .task-step.failed { color: var(--red); }
+.task-start .task-step.failed .task-step-line { color: var(--red); }
+/* §82.4 item 4: the failure's words and fix right under the step that failed */
+.task-start .task-step > .task-notice { margin-left: 24px; color: var(--fg); }
 .task-start .task-step-mark { width: 16px; flex: none; display: inline-flex; justify-content: center; align-items: center; }
 .task-start .task-step-mark .spinner { width: 11px; height: 11px; }
 .task-start .task-step-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--border-strong); }
@@ -53,6 +56,21 @@
 .task-start .task-preview-row > .mono, .task-start .task-preview-row > .path { min-width: 0; font-size: 12px; }
 .task-start .task-preview-label { flex: none; width: 64px; color: var(--fg-2); }
 .task-start .task-preview-note { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11.5px; color: var(--fg-2); }
+/* MARK: task-changes — §82 how it starts (three ways, a line under them), the values with their suggestion a click away,
+   and what stands in the way said quietly with its fix (TaskStartDialog.tsx) */
+.task-start .segmented.task-ways { margin: 0; }
+.task-start .segmented.task-ways button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.task-start .segmented.mini { display: inline-flex; align-self: flex-start; max-width: 100%; }
+.task-start .segmented.mini button { flex: none; padding: 2px 10px; font-size: 12px; }
+.task-start .task-fields { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.task-start .task-field { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12.5px; }
+.task-start .task-field-label { flex: none; width: 92px; color: var(--fg-2); }
+.task-start .task-field > input, .task-start .task-field > select { flex: 1; min-width: 0; }
+.task-start .task-field > button { flex: none; }
+.task-start .task-field-hint { margin-left: 98px; font-size: 11.5px; }
+.task-start .task-notice { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-2); font-size: 12.5px; min-width: 0; }
+.task-start .task-notice.failed { border-color: var(--red); background: var(--red-bg); }
+.task-start .task-notice .hint.error { margin: 0; }
 
 /* §69.4: the cards and the recent projects can be taller than a short window — scroll then, centred while they fit
    ("safe": never cut off above the top, as plain centring does when the content overflows). */

@@ -15,6 +15,7 @@ import { reviewFlowNoticeText } from "./rejectSchedule"; // MARK: r2-review-flow
 import { terminalStartRefusal } from "./terminalStrip"; // MARK: terminal-win (§57.17)
 import { folderTooLargeText, notGitRepoReason, trackFailedText } from "./noGit"; // §59
 import { gitSyncRefusalText } from "./gitSync"; // MARK: git-sync (§68)
+import { changesRefusalText } from "./taskStartPlan"; // MARK: task-changes (§82)
 
 /** `error` event codes (§19.6 "Claude CLI / API failures" + "Other engine error codes"). */
 export const ERROR_EVENT_CODES = [
@@ -157,6 +158,12 @@ export const REFUSAL_CODES = [
   "stale_diff",
   "starting",
   "switch_blocked",
+  // MARK: task-changes — §82 a task start's uncommitted changes (left / brought) and 되돌리기 (taskStartPlan.ts has their words)
+  "changes_conflict",
+  "stash_failed",
+  "stash_not_found",
+  "restore_conflict",
+  "restore_failed",
   "unknown_command",
   "unknown_history_entry",
   "unknown_hunk",
@@ -591,6 +598,8 @@ export function refusalCodeText(code: string, detail: string, paths?: string[]):
   const d = detail.trim();
   const sync = gitSyncRefusalText(code, d); // MARK: git-sync (§68)
   if (sync !== null) return sync;
+  const changes = changesRefusalText(code, d, paths ?? []); // MARK: task-changes (§82)
+  if (changes !== null) return changes;
   switch (code) {
     case "terminal_chat":
     case "terminal_unsupported":

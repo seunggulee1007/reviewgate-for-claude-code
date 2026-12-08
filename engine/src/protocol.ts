@@ -758,9 +758,23 @@ export type EngineCommand =
   /** The kept output of a Bash `tool_result` (≤ ~20k chars, this engine's lifetime only); replies `tool_output`. */
   | Cmd<"tool_output", { toolUseId: string }>
   | Cmd<"branches">
-  | Cmd<"switch_branch", { name: string }>
-  /** §75.3 `fetch`: a remote-tracking `from` (`origin/develop`) is fetched first, as `workbench_create` does (`fetch_failed` when it fails and there is no local ref). */
-  | Cmd<"create_branch", { name: string; from?: string; fetch?: boolean }>
+  /** §82 `changes`: to an existing branch with uncommitted changes — left in a stash on the current branch, or brought along. */
+  | Cmd<"switch_branch", { name: string; changes?: BranchChanges }>
+  /**
+   * §75.3 `fetch`: a remote-tracking `from` (`origin/develop`) is fetched first, as `workbench_create` does (`fetch_failed` when it fails and there is no local ref).
+   * §82 `changes`: what happens to uncommitted changes — `leave` stashes them on the current branch first, `bring` lets git carry
+   * them (`changes_conflict` when it cannot). Absent: as before (with `from`, a dirty tree refuses `switch_blocked:dirtyWorktree`).
+   * §82 `requireFetch`: with `fetch`, a failed fetch is refused `fetch_failed` even when a local copy of `from` exists.
+   */
+  | Cmd<"create_branch", { name: string; from?: string; fetch?: boolean; changes?: BranchChanges; requireFetch?: boolean }>
+  /** §82: puts back exactly the ReviewGate stash `stash` (a `state.branches.leftChanges[].stash`) and drops it; `restore_conflict` changes nothing. */
+  | Cmd<"restore_left_changes", { stash: string }>
+  /**
+   * §82.3: what a task start would meet in the base project at `path` (any folder; read-only, no project needed) → replies
+   * `task_start_check`. `branch`: the branch the task would get; `folder`: the workbench folder the client would use (absent:
+   * the one `workbench_create` chooses for `branch`, with `location`); `taskId`: the task's id, what a free folder gets first.
+   */
+  | Cmd<"task_start_check", { path: string; branch?: string; folder?: string; location?: WorkbenchLocation; taskId?: string }>
   | Cmd<"pr_list">
   | Cmd<"pr_open", { summaryId: string }>
   | Cmd<"pr_close">
@@ -836,7 +850,8 @@ export type EngineCommand =
   | Cmd<"workbench_list">
   /** §36.12: `from` may be a remote branch (`origin/develop`), fetched first unless `fetch: false`; `setup` (default true) copies files and runs the setup command; §36.14 `fromPr`. */
   /** §49: `task` — the new workbench's window starts a fresh chat with this message (in `mode`), apart from this chat. */
-  | Cmd<"workbench_create", { branch: string; from?: string; path?: string; fetch?: boolean; setup?: boolean; location?: WorkbenchLocation; fromPr?: WorkbenchFromPr; task?: WorkbenchTask }>
+  /** §82 `requireFetch`: a failed fetch of a remote `from` is refused `fetch_failed` even when a local copy exists; an existing empty `path` is taken. */
+  | Cmd<"workbench_create", { branch: string; from?: string; path?: string; fetch?: boolean; setup?: boolean; location?: WorkbenchLocation; fromPr?: WorkbenchFromPr; task?: WorkbenchTask; requireFetch?: boolean }>
   /** §75.3 `deleteBranch`: then `git branch -d` (`-D` with `force`); a refused delete keeps the branch (`branchKept` in the reply). */
   | Cmd<"workbench_remove", { path: string; force?: boolean; deleteBranch?: boolean }>
   | Cmd<"workbench_prune">
@@ -1669,6 +1684,10 @@ export type BranchesState = {
   remoteDefault?: string;
   /** §36.12: remote-tracking branches (`origin/develop`) as bases for `workbench_create`; never in `list` (no switching to them). */
   remotes?: RemoteBranchInfo[];
+  /** §82: `git status` entries the app's ignore patterns do not hide (untracked ones too) — what `create_branch {changes: "leave"}` stashes; absent from an older engine. */
+  uncommitted?: number;
+  /** §82: changes a task start left on the checked-out branch (ReviewGate stashes), newest first; absent when there are none. */
+  leftChanges?: LeftChanges[];
   /** MARK: git-sync — §68: fetch / pull of the current branch; absent from an older engine. */
   sync?: RemoteSyncState;
 };
@@ -2303,6 +2322,8 @@ export type RejectSkip = { path: string; code: "not_captured" };
 export type RejectAllResultEvent = Extract<ResultEvent, { ok: true }> & { skipped?: RejectSkip[] };
 /** §75.3: `workbench_create`'s reply — `existingBranch` when the branch existed (without a worktree) and was checked out. */
 export type WorkbenchCreateResultEvent = Extract<ResultEvent, { ok: true }> & { existingBranch?: true };
+/** §82: `create_branch {changes}`'s and `switch_branch {changes}`'s reply — `left` (stashed as `stash` on the branch it left) or `brought`; absent: there were none. */
+export type CreateBranchResultEvent = Extract<ResultEvent, { ok: true }> & { changes?: "left" | "brought"; stash?: string };
 /** §75.3: `workbench_remove {deleteBranch}`'s reply — `branchKept` (git's line) when the branch could not be deleted (the worktree is gone). */
 export type WorkbenchRemoveResultEvent = Extract<ResultEvent, { ok: true }> & { branchKept?: string };
 /** §35.11: `rewound` of a file rewind that left files nothing of Claude's changed in those turns (`external`) as they are. */
@@ -2657,6 +2678,7 @@ export type EngineEvent =
   | DocumentSymbolsEvent | WorkspaceSymbolsEvent | SymbolPreviewEvent | NavIndexEvent // MARK: ide-nav (§65)
   | TaskFetchedEvent // MARK: task-start (§63)
   | TaskReadEvent // §75.2
+  | TaskStartCheckEvent // §82.3
   | ProjectNameEvent | ProjectCreatedEvent | ProjectMatchesEvent // §69
   | ProjectClonePreviewEvent | ProjectCloneProgressEvent | ProjectClonedEvent // §74
   | FetchedEvent | PulledEvent | CommitOthersEvent; // MARK: git-sync (§68)
@@ -2695,6 +2717,8 @@ export type ReplyFor<C extends EngineCommand> =
   : C extends { type: "task_output" } ? TaskOutputEvent
   : C extends { type: "workbench_preview" } ? WorkbenchPreviewEvent
   : C extends { type: "workbench_create" } ? WorkbenchCreateResultEvent // §75.3
+  : C extends { type: "create_branch" } ? CreateBranchResultEvent // §82
+  : C extends { type: "switch_branch" } ? CreateBranchResultEvent // §82
   : C extends { type: "workbench_remove" } ? WorkbenchRemoveResultEvent
   : C extends { type: "workbench_done_scan" } ? WorkbenchDoneEvent
   : C extends { type: "prereview_start" } ? PreReviewEvent
@@ -2719,6 +2743,7 @@ export type ReplyFor<C extends EngineCommand> =
   : C extends { type: "nav_index_build" } ? NavIndexEvent
   : C extends { type: "task_fetch" } ? TaskFetchedEvent // MARK: task-start (§63)
   : C extends { type: "task_read" } ? TaskReadEvent // §75.2
+  : C extends { type: "task_start_check" } ? TaskStartCheckEvent // §82.3
   : C extends { type: "project_name" } ? ProjectNameEvent // §69
   : C extends { type: "project_create" } ? ProjectCreatedEvent
   : C extends { type: "project_match" } ? ProjectMatchesEvent
@@ -2759,6 +2784,7 @@ export type ReplyEvent = ReadyEvent | ResultEvent | FileDiffEvent | FullFileCont
   | DocumentSymbolsEvent | WorkspaceSymbolsEvent | SymbolPreviewEvent | NavIndexEvent // MARK: ide-nav (§65)
   | TaskFetchedEvent // MARK: task-start (§63)
   | TaskReadEvent // §75.2
+  | TaskStartCheckEvent // §82.3
   | ProjectNameEvent | ProjectCreatedEvent | ProjectMatchesEvent // §69
   | ProjectClonePreviewEvent | ProjectClonedEvent // §74
   | FetchedEvent | PulledEvent | CommitOthersEvent // MARK: git-sync (§68)
@@ -3001,6 +3027,49 @@ export type WorkbenchProgressEvent = { type: "workbench_progress"; path: string;
 
 /** §36.12: one entry of `state.branches.remotes` (`name` = `origin/develop`). */
 export type RemoteBranchInfo = BranchInfo & { remote: true };
+
+/** §82: what `create_branch` does with uncommitted changes — stash them on the current branch, or let git carry them. */
+export type BranchChanges = "leave" | "bring";
+
+/**
+ * §82: one ReviewGate stash left on the checked-out branch (`git stash push -m "ReviewGate: left on <branch>"`). `stash`: its
+ * commit (what `restore_left_changes` takes); `branch`: the name it was left on; `at`: ISO-8601, null when unknown; `paths`: its
+ * files (changed and untracked, at most 50, sorted).
+ */
+export type LeftChanges = { stash: string; branch: string; at: string | null; paths: string[] };
+
+/**
+ * §82.3 reply to `task_start_check`. `path`: the repository's top level (git's), else `path` as asked; `git` false: no git
+ * repository there (a task starts as it is — no branch, no workbench); `current`: the checked-out branch (null: detached);
+ * `uncommitted`: what `create_branch {changes: "leave"}` would stash (§82.1); `branches`: the local branches, the current
+ * first, then newest; `remotes`: the remote-tracking ones (`origin/develop`), newest first, without `<remote>/HEAD`.
+ */
+export type TaskStartCheckEvent = {
+  type: "task_start_check";
+  id?: string;
+  path: string;
+  git: boolean;
+  current: string | null;
+  uncommitted: number;
+  branches: string[];
+  remotes: string[];
+  remoteDefault: string | null;
+  branch?: TaskStartBranchCheck;
+  folder?: TaskStartFolderCheck;
+};
+
+/** §82.3: the task's branch — git takes the name (`valid`), a local branch has it (`exists`), the worktree that has it checked out. */
+export type TaskStartBranchCheck = { name: string; valid: boolean; exists: boolean; worktree: string | null };
+
+/** §82.3: what is at a workbench folder — nothing (`free`), an empty folder, a worktree of this repository, a folder with something in it, a file, or nothing but a parent that takes no folder. */
+export type TaskStartFolderState = "free" | "empty" | "worktree" | "taken" | "file" | "unwritable";
+
+/**
+ * §82.3: the workbench folder. `branch`: the branch a `worktree` has checked out (null: detached, or not a worktree); `free`:
+ * for `worktree`, `taken` and `file`, the first free folder — `<path>-<taskId>` (else the branch's last part), then `-2`, `-3` …
+ * (null: none up to `-99`).
+ */
+export type TaskStartFolderCheck = { path: string; state: TaskStartFolderState; branch: string | null; free: string | null };
 
 /** §36.13 */
 export type PreReviewScope = "round" | "files";

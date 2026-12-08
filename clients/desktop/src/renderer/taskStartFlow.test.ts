@@ -21,7 +21,7 @@ vi.mock("./composerBridge", () => ({
   useTaskLeftComposer: () => undefined,
 }));
 
-type Reply = { ok: true; reply: unknown } | { ok: false; error: string; code?: string };
+type Reply = { ok: true; reply: unknown } | { ok: false; error: string; code?: string; paths?: string[] };
 const asked: EngineCommand[] = [];
 const fired: EngineCommand[] = [];
 let respond: (cmd: EngineCommand) => Reply = () => ({ ok: true, reply: { type: "result", ok: true } });
@@ -130,6 +130,46 @@ describe("starting from a task (§63.3)", () => {
     expect(asked.filter((c) => c.type === "create_branch")).toHaveLength(1);
     expect(newChats).toBe(0);
     expect(inserted).toEqual(["Work on task 9"]);
+  });
+
+  // MARK: task-changes — §82: the sheet's answer about uncommitted changes, the fetch it requires, an existing branch opened.
+  it("§82: a new branch takes the changes answer and requireFetch; an existing branch is switched to with it; the reply's outcome is said", async () => {
+    scene(meta("s1"));
+    respond = (c) => ({ ok: true, reply: { type: "result", ok: true, ...(c.type === "create_branch" ? { changes: "left", stash: "0123456789abcdef0123456789abcdef01234567" } : {}) } });
+    expect(await m.startTaskOnBranch("feature/ACME-1", "x", bridge, { from: "origin/develop", fetch: true, changes: "leave", requireFetch: true })).toBeNull();
+    expect(asked[0]).toEqual({ type: "create_branch", name: "feature/ACME-1", from: "origin/develop", fetch: true, changes: "leave", requireFetch: true });
+    asked.length = 0;
+    expect(await m.startTaskOnBranch("feature/ACME-1", "x", bridge, { existing: true, changes: "bring" })).toBeNull();
+    expect(asked[0]).toEqual({ type: "switch_branch", name: "feature/ACME-1", changes: "bring" });
+    asked.length = 0;
+    // Already on it: nothing to switch, the prompt only.
+    expect(await m.startTaskOnBranch("main", "y", bridge, { existing: true })).toBeNull();
+    expect(asked.filter((c) => c.type === "switch_branch" || c.type === "create_branch")).toEqual([]);
+  });
+
+  it("§82.4 item 4: Cancel while the branch was made — the branch stays; the fresh chat and the prompt, not started, do not happen", async () => {
+    scene(meta("s1", { turns: 2 }));
+    expect(await m.startTaskOnBranch("feature/ACME-1", "x", bridge, { from: "origin/develop", fetch: true, send: true, stopped: () => true })).toBeNull();
+    expect(asked[0]).toMatchObject({ type: "create_branch", name: "feature/ACME-1" });
+    expect(newChats).toBe(0);
+    expect(inserted).toEqual([]);
+    expect([...asked, ...fired].some((c) => c.type === "send")).toBe(false);
+    // Cancelled while the fresh chat opened: the prompt does not follow it.
+    let stop = false;
+    m.useStore.setState({ newChat: async () => ((newChats += 1), (stop = true), true) });
+    expect(await m.startTaskOnBranch(null, "y", bridge, { stopped: () => stop })).toBeNull();
+    expect(newChats).toBe(1);
+    expect(inserted).toEqual([]);
+  });
+
+  it("§82: a refused branch comes back whole (the run marks its step and offers its fix); startTaskHere keeps the words", async () => {
+    scene(meta("s1"));
+    respond = () => ({ ok: false, error: "changes_conflict:a.txt", code: "changes_conflict", paths: ["a.txt"] } as Reply);
+    const why = await m.startTaskOnBranch("feature/ACME-1", "x", bridge, { from: "origin/develop", fetch: true, changes: "bring" });
+    expect(why).toMatchObject({ code: "changes_conflict", detail: "a.txt", paths: ["a.txt"] });
+    expect((why as { message: string }).message).toBe("Your changes to a.txt can't come along — the new branch changes it too. Nothing changed.");
+    expect(await m.startTaskHere("feature/ACME-1", "x", bridge, { changes: "bring" })).toBe("Your changes to a.txt can't come along — the new branch changes it too. Nothing changed.");
+    expect(inserted).toEqual([]);
   });
 
   it("a new chat that cannot open stops the start with its reason", async () => {

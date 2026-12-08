@@ -35,6 +35,11 @@ export type AddWorktreeOptions = {
    * upstream: the first push / `pr_create` publishes it under its own name instead of tracking the base).
    */
   noTrack?: boolean;
+  /**
+   * §82: `-f` — a registration whose folder was deleted (`prunable`) holds the path or the branch; it is cleared rather than
+   * refused. Only when no live worktree has the branch (git's force would check it out twice).
+   */
+  replaceMissing?: boolean;
 };
 
 export const DIRTY_TIMEOUT_MS = 2000;
@@ -99,6 +104,7 @@ export async function listWorktrees(root: string): Promise<GitWorktree[]> {
 export async function addWorktree(root: string, opts: AddWorktreeOptions): Promise<void> {
   await mkdir(dirname(opts.path), { recursive: true });
   const args = ["worktree", "add"];
+  if (opts.replaceMissing) args.push("-f");
   if (opts.existingBranch) {
     args.push("--", opts.path, opts.branch);
   } else {
