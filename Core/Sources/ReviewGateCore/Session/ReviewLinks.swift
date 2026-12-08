@@ -18,10 +18,13 @@ public extension FileUse {
     }
 }
 
-/// §81.3: the file names in a line of the guide's overview that are links — one names exactly one review file, by its path or
-/// by a file name only one review file has (`./` and `..` resolved); a click opens that file at its first change. A name is
-/// found as the chat finds one (`ChatLinks.scan`: an ASCII path with an extension, so the Korean right after it in
-/// "OrderService.java의" ends it; a web address is no name); anything else stays text. Tested in `ReviewLinksTests`.
+/// §81.3: the file names in a line of the guide's overview that are links — one names exactly one review file: by its path
+/// with a folder in it (first, whatever else ends with it), a tail of a path from a folder on ("order/OrderService.java"),
+/// or a file name only one review file has (a root file's path is its name: two `README.md`, none); a click opens that file
+/// at its first change. A name is a whole run of ASCII path characters (letters, digits, `_ - . / @`) with a "." or a "/",
+/// a leading "./" dropped: the words around it — a Korean particle ("OrderService.java의"), a ":42" — and a sentence's
+/// closing "." are not part of it; one that starts with "/" (a web address's "//host") is none. Exact case. Electron's
+/// `guide.ts` `overviewParts` keeps the same rule: both read `engine/test/fixtures/overviewLinks.json` (`ReviewLinksTests`).
 public enum GuideOverviewLinks {
     /// A piece of an overview line: text, or a name and the review file it opens.
     public struct Piece: Equatable, Sendable {
@@ -39,12 +42,22 @@ public enum GuideOverviewLinks {
     public static func pieces(_ line: String, paths: [String]) -> [Piece] {
         var out: [Piece] = []
         var cursor = line.startIndex
-        for match in ChatLinks.scan(line) {
-            guard case let .file(ref) = match.target, let range = Range(match.range, in: line), range.lowerBound >= cursor,
-                  let path = file(named: ref.path, among: paths) else { continue }
-            if cursor < range.lowerBound { out.append(Piece(String(line[cursor..<range.lowerBound]))) }
-            out.append(Piece(String(line[range]), path: path))
-            cursor = range.upperBound
+        var i = line.startIndex
+        while i < line.endIndex {
+            guard isNameCharacter(line[i]) else {
+                i = line.index(after: i)
+                continue
+            }
+            var runEnd = i
+            while runEnd < line.endIndex, isNameCharacter(line[runEnd]) { runEnd = line.index(after: runEnd) }
+            var end = runEnd
+            while end > i, line[line.index(before: end)] == "." { end = line.index(before: end) }   // a closing "."
+            if end > i, let path = file(named: String(line[i..<end]), among: paths) {
+                if cursor < i { out.append(Piece(String(line[cursor..<i]))) }
+                out.append(Piece(String(line[i..<end]), path: path))
+                cursor = end
+            }
+            i = runEnd
         }
         if cursor < line.endIndex { out.append(Piece(String(line[cursor...]))) }
         return out
@@ -56,14 +69,24 @@ public enum GuideOverviewLinks {
         return lines.flatMap { $0.compactMap(\.path) }.filter { seen.insert($0).inserted }
     }
 
-    /// The review file `name` names: the one whose path it is, else — a name without a folder — the only one with that file
-    /// name; nil when none or several do.
+    /// The one review file `name` names (the rule above); nil when none or several do.
     public static func file(named name: String, among paths: [String]) -> String? {
-        guard let name = ChatLinks.normalized(name) else { return nil }
-        if paths.contains(name) { return name }
-        guard !name.contains("/") else { return nil }
-        let found = paths.filter { ($0.split(separator: "/").last.map(String.init) ?? $0) == name }
+        let key = name.hasPrefix("./") ? String(name.dropFirst(2)) : name
+        guard !key.isEmpty, !key.hasPrefix("/"), key.contains(where: { $0 == "." || $0 == "/" }) else { return nil }
+        let found: [String]
+        if key.contains("/") {
+            if paths.contains(key) { return key }
+            found = paths.filter { $0.hasSuffix("/" + key) }
+        } else {
+            found = paths.filter { ($0.split(separator: "/").last.map(String.init) ?? $0) == key }
+        }
         return found.count == 1 ? found[0] : nil
+    }
+
+    /// A character a name is made of: an ASCII letter or digit, or one of `_ - . / @`.
+    private static func isNameCharacter(_ c: Character) -> Bool {
+        guard let a = c.asciiValue, c.unicodeScalars.count == 1 else { return false }
+        return (a >= 48 && a <= 57) || (a >= 65 && a <= 90) || (a >= 97 && a <= 122) || "_-./@".contains(c)
     }
 }
 

@@ -1,0 +1,25 @@
+{
+  "about": "§81.3 the guide overview's file names: both clients must cut these lines into these parts — the Mac (Core/Sources/ReviewGateCore/Session/ReviewLinks.swift GuideOverviewLinks, Core/Tests/ReviewGateCoreTests/ReviewLinksTests.swift) and Electron (clients/desktop/src/renderer/guide.ts overviewParts, guide.test.ts). A part is {text, path?}: path is the review file the name opens. A name is a whole run of ASCII path characters (letters, digits, _ - . / @) with a \".\" or a \"/\", a closing \".\" and a leading \"./\" left out, never starting with \"/\"; it names a review file by its path with a folder in it (first), a tail of a path from a folder on, or a file name only one review file has — exactly one, else it stays text.",
+  "paths": ["src/order/OrderService.java", "src/order/OrderController.java", "web/index.ts", "api/index.ts", "src/index.ts", "packages/web/src/index.ts", "README.md", "docs/README.md", "Dockerfile", "docker/Dockerfile", "scripts/deploy", ".gitignore"],
+  "cases": [
+    { "line": "OrderService.java에서 재시도하고, src/order/OrderController.java가 그 값을 써요.", "parts": [{"text": "OrderService.java", "path": "src/order/OrderService.java"}, {"text": "에서 재시도하고, "}, {"text": "src/order/OrderController.java", "path": "src/order/OrderController.java"}, {"text": "가 그 값을 써요."}] },
+    { "line": "order/OrderService.java now retries", "parts": [{"text": "order/OrderService.java", "path": "src/order/OrderService.java"}, {"text": " now retries"}] },
+    { "line": "OrderService.java:42에서 멈춰요", "parts": [{"text": "OrderService.java", "path": "src/order/OrderService.java"}, {"text": ":42에서 멈춰요"}] },
+    { "line": "(`OrderService.java`, ./src/order/OrderController.java)", "parts": [{"text": "(`"}, {"text": "OrderService.java", "path": "src/order/OrderService.java"}, {"text": "`, "}, {"text": "./src/order/OrderController.java", "path": "src/order/OrderController.java"}, {"text": ")"}] },
+    { "line": "See .gitignore.", "parts": [{"text": "See "}, {"text": ".gitignore", "path": ".gitignore"}, {"text": "."}] },
+    { "line": "src/index.ts에서 라우팅을 바꿨어요", "parts": [{"text": "src/index.ts", "path": "src/index.ts"}, {"text": "에서 라우팅을 바꿨어요"}] },
+    { "line": "web/src/index.ts와 web/index.ts", "parts": [{"text": "web/src/index.ts", "path": "packages/web/src/index.ts"}, {"text": "와 "}, {"text": "web/index.ts", "path": "web/index.ts"}] },
+    { "line": "index.ts changed four times", "parts": [{"text": "index.ts changed four times"}] },
+    { "line": "README.md를 고쳤어요", "parts": [{"text": "README.md를 고쳤어요"}] },
+    { "line": "docker/Dockerfile과 scripts/deploy를 바꿨어요", "parts": [{"text": "docker/Dockerfile", "path": "docker/Dockerfile"}, {"text": "과 "}, {"text": "scripts/deploy", "path": "scripts/deploy"}, {"text": "를 바꿨어요"}] },
+    { "line": "the Dockerfile and version 1.2.3, e.g. example.com", "parts": [{"text": "the Dockerfile and version 1.2.3, e.g. example.com"}] },
+    { "line": "OrderService.javascript, MyOrderService.java, orderservice.java, xOrderService.java.bak", "parts": [{"text": "OrderService.javascript, MyOrderService.java, orderservice.java, xOrderService.java.bak"}] },
+    { "line": "lib/order/OrderService.java is elsewhere", "parts": [{"text": "lib/order/OrderService.java is elsewhere"}] },
+    { "line": "acme/OrderService.java를 봐요", "parts": [{"text": "acme/OrderService.java를 봐요"}] },
+    { "line": "https://example.com/OrderService.java 참고", "parts": [{"text": "https://example.com/OrderService.java 참고"}] },
+    { "line": "/src/index.ts is absolute", "parts": [{"text": "/src/index.ts is absolute"}] },
+    { "line": "../order/OrderService.java", "parts": [{"text": "../order/OrderService.java"}] },
+    { "line": "주문 취소 때 재고를 되돌려요", "parts": [{"text": "주문 취소 때 재고를 되돌려요"}] },
+    { "line": "", "parts": [] }
+  ]
+}

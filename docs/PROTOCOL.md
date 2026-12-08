@@ -13828,24 +13828,25 @@ the one changed. The engine now names the declaration a hunk changes.
     (`UseLinkChip`): a click opens the first name's line, the "⌄" menu and the context menu each name at its own line,
     ⌥-click a popover of the lines (`AppState.linePreview`, `definition_preview`) with Open. The guide's risk links call
     `openReviewLink` too (in the same file it is a scroll, also recorded), and so do the overview's file names at their
-    file's first change: Core `GuideOverviewLinks` cuts an overview line into text and names — a name is what the chat's
-    `ChatLinks.scan` finds (an ASCII path with an extension, so the Korean right after it ends it; a web address is none),
-    `./` and `..` resolved, that is a review file's path or, without a folder, the file name of exactly one review file
-    (two `README.md`: no link). Folded, the line is one button (its names plain, as Windows); opened with a name in it,
+    file's first change: Core `GuideOverviewLinks` cuts an overview line into text and names by the rule Windows'
+    `overviewParts` keeps (below). Folded, the line is one button (its names plain, as Windows); opened with a name in it,
     its text is a SwiftUI `Text` whose names are links (no button around it), and its book icon folds it again; its
-    context menu and VoiceOver's actions open the names too. Tests
-    `ReviewLinksTests`.
+    context menu and VoiceOver's actions open the names too. Tests `ReviewLinksTests`.
   - Windows: `nav/reviewLinks.ts` `openReviewLink(path, at)` first sets Back's place to the new-side line at the top of the
     diff on screen (`readingLine`: scrolling alone counts, no click needed), then opens the review diff with a reveal of
     mode `near` (the line, else the first shown line after it, else the last; never the project file view) or `first`
     (the first change past the folded mechanical hunks) — `fileLinks.ts` `revealRow`; a line inside a fold opens that
     fold. The chips, the turn-summary rows and the guide's risk links (`openLineLink`: a path outside the review opens
     as Go to Definition does) go through it, and so do the overview's file names: opened, its lines sit beside the "Guide"
-    fold button (no link in a button) and `guide.ts` `overviewParts` links each name that names exactly one review file —
-    its path, a tail of the path from a folder on, or a file name no other review file has; a name is a whole run of ASCII
-    path characters (letters, digits, `_ - . / @`) with a "." or a "/", a closing "." and the words around it (a Korean
-    particle too) left out, exact case. Tests `navStore.test.ts`, `fileLinks.test.ts`, `guide.test.ts` (the overview's
-    names), `guideViews.test.ts`.
+    fold button (no link in a button) and `guide.ts` `overviewParts` links each name that names exactly one review file.
+  - The overview's names, both clients: a name is a whole run of ASCII path characters (letters, digits, `_ - . / @`)
+    with a "." or a "/", a closing "." and a leading `./` left out — the words around it (a Korean particle, a `:42`) are
+    not part of it, and one starting with "/" (a web address's `//host`) is none; exact case. It names a review file by
+    its path with a folder in it (first, whatever else ends with it: `src/index.ts` beside `packages/web/src/index.ts`), a
+    tail of a path from a folder on (`order/OrderService.java`), or a file name only one review file has (a root file's
+    path is its name: two `README.md`, no link); a path without an extension counts (`docker/Dockerfile`). Both clients
+    read the vectors `engine/test/fixtures/overviewLinks.json` (`ReviewLinksTests`, `guide.test.ts`). Tests also
+    `navStore.test.ts`, `fileLinks.test.ts`, `guideViews.test.ts`.
 
 ### 81.4 Windows parity (client-only)
 
