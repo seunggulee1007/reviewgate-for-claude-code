@@ -13453,7 +13453,8 @@ same table for Windows); only the engine reads the extensions.
   `queued`, and it has no guide from this run; *failed* — not writing, the file is in `missing` and in the latest run's
   `paths`, and that run's `endTree` is `gate.reviewEndTree` (a run superseded by a newer B does not count); otherwise none.
 - **List rows** (the sidebar list and the drawer's rows): the level mark before the name (nothing for routine) with the
-  summary as the tooltip.
+  summary as the tooltip — no tooltip on the whole row, which would hide it (the path's goes on the name); a row's spoken
+  name ends with the level and the summary (Mac: `TerminalReviewFiles`, as the sidebar).
 - **Overview.** Above the list and above the drawer's list: the first line of `overview`, a click shows all of them;
   hidden when there is none.
 - **Order "추천 순서" (Suggested order).** The guide's `order` (its paths that are listed, in its order), then the other
