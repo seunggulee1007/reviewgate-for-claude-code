@@ -13831,8 +13831,9 @@ the one changed. The engine now names the declaration a hunk changes.
     file's first change: Core `GuideOverviewLinks` cuts an overview line into text and names — a name is what the chat's
     `ChatLinks.scan` finds (an ASCII path with an extension, so the Korean right after it ends it; a web address is none),
     `./` and `..` resolved, that is a review file's path or, without a folder, the file name of exactly one review file
-    (two `README.md`: no link). With a name in it the overview's text is a SwiftUI `Text` whose names are links (no button
-    around it), and its book icon shows every line; its context menu and VoiceOver's actions open the names too. Tests
+    (two `README.md`: no link). Folded, the line is one button (its names plain, as Windows); opened with a name in it,
+    its text is a SwiftUI `Text` whose names are links (no button around it), and its book icon folds it again; its
+    context menu and VoiceOver's actions open the names too. Tests
     `ReviewLinksTests`.
   - Windows: `nav/reviewLinks.ts` `openReviewLink(path, at)` first sets Back's place to the new-side line at the top of the
     diff on screen (`readingLine`: scrolling alone counts, no click needed), then opens the review diff with a reveal of

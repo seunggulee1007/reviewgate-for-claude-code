@@ -152,8 +152,9 @@ struct GuideHeaderLine: View {
 // MARK: - The round's overview
 
 /// §79.7: what the turn's change was about as a whole, above the lists (sidebar and drawer) — its first line; a click shows
-/// every line. Hidden when there is none. §81.3: a file name in it that names one review file is a link to that file's first
-/// change (Back returns); then the line's book icon shows every line, as a click on the text no longer can.
+/// every line. Hidden when there is none. §81.3: opened, a file name in it that names one review file is a link to that
+/// file's first change (Back returns), and the line's book icon shows the first line again, as a click on the text no
+/// longer can (as Windows: the folded line is one button, its names plain).
 struct GuideOverviewLine: View {
     @Environment(AppState.self) private var store
     @State private var expanded = false
@@ -166,12 +167,12 @@ struct GuideOverviewLine: View {
             let pieces = lines.map { GuideOverviewLinks.pieces($0, paths: paths) }
             let named = GuideOverviewLinks.files(pieces)
             Group {
-                if named.isEmpty {
-                    // Nothing to open: the whole line shows every line or the first one.
+                if named.isEmpty || !expanded {
+                    // Nothing to open, or folded: the whole line shows every line or the first one.
                     Button { expanded.toggle() } label: {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             icon
-                            text(pieces)
+                            text(pieces, links: false)
                         }
                         .contentShape(Rectangle())
                     }
@@ -187,7 +188,7 @@ struct GuideOverviewLine: View {
                             .buttonStyle(.plain)
                             .help(expanded ? Text("Shows the first line") : Text("Shows every line"))
                             .accessibilityLabel(expanded ? Text("Shows the first line") : Text("Shows every line"))
-                        text(pieces)
+                        text(pieces, links: true)
                             .environment(\.openURL, OpenURLAction { url in
                                 guard let target = ChatLinks.fileTarget(url) else { return .discarded }
                                 store.openReviewLink(path: target.path, line: nil)   // its first change; Back (⌃-) returns
@@ -227,15 +228,16 @@ struct GuideOverviewLine: View {
             .foregroundStyle(.secondary)
     }
 
-    /// The first line (cut), or every line; a name of one review file in it is a link (its file at its first change).
-    private func text(_ pieces: [[GuideOverviewLinks.Piece]]) -> some View {
+    /// The first line (cut), or every line; with `links`, a name of one review file in it is a link (its file at its first
+    /// change).
+    private func text(_ pieces: [[GuideOverviewLinks.Piece]], links: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             if expanded {
                 ForEach(Array(pieces.enumerated()), id: \.offset) { _, line in
-                    Text(Self.linked(line)).fixedSize(horizontal: false, vertical: true)
+                    Text(Self.linked(line, links: links)).fixedSize(horizontal: false, vertical: true)
                 }
             } else if let first = pieces.first {
-                Text(Self.linked(first)).lineLimit(1).truncationMode(.tail)
+                Text(Self.linked(first, links: links)).lineLimit(1).truncationMode(.tail)
             }
         }
         .font(.caption)
@@ -243,11 +245,11 @@ struct GuideOverviewLine: View {
     }
 
     /// The model's text as plain text (never Markdown), its names linked in-app (`ChatLinks.fileURL`).
-    static func linked(_ pieces: [GuideOverviewLinks.Piece]) -> AttributedString {
+    static func linked(_ pieces: [GuideOverviewLinks.Piece], links: Bool = true) -> AttributedString {
         var out = AttributedString()
         for piece in pieces {
             var part = AttributedString(piece.text)
-            if let path = piece.path { part.link = ChatLinks.fileURL(path: path, line: nil) }
+            if links, let path = piece.path { part.link = ChatLinks.fileURL(path: path, line: nil) }
             out += part
         }
         return out
