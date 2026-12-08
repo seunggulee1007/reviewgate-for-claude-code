@@ -463,6 +463,38 @@ describe("§82 the shared stash stack", () => {
     expect(list[1]).toBe(`${made} On main: ${message}`);
   });
 
+  it("a stash git stored but could not finish setting aside is finished here — never a stray entry with nothing changed", async () => {
+    const dir = fixture();
+    write(dir, "README.md", "staged\n");
+    sh(dir, "add", "README.md");
+    write(dir, "dev.txt", "mine\n");
+    write(dir, "notes/a.md", "a\n");
+    write(dir, ".omc/state.json", "{}\n"); // not asked for: it stays
+    const paths = ["README.md", "dev.txt", "notes/a.md"];
+    // As when the steps git runs after the store fail (their command line past Windows' limit, a locked index): stored,
+    // then the files are as they were.
+    const cp = {
+      root: dir,
+      git: async (args: string[], opts: GitOptions = {}) => {
+        const out = await runGit(dir, args, { ...opts, allowFailure: true });
+        if (!(args.includes("stash") && args.includes("push")) || out.status !== 0) return out;
+        sh(dir, "stash", "apply", "-q", "--index", stashList(dir)[0]!.split(" ")[0]!);
+        return { ...out, status: 1, stderr: "fatal: cannot exec 'add': Argument list too long\n", text: "" };
+      },
+    };
+    const message = leftOnMessage("main");
+    const made = await stashPaths(cp, paths, message);
+    expect(made).toMatch(/^[0-9a-f]{40}$/);
+    expect(stashList(dir)).toEqual([`${made} On main: ${message}`]);
+    expect(status(dir)).toEqual(["?? .omc/state.json"]);
+    expect(fileExists(join(dir, "notes"))).toBe(false);
+    // Nothing lost: the stash puts every change back, the staged one staged.
+    expect(await applyAndDrop(git(dir), made!)).toEqual({ ok: true });
+    expect(status(dir)).toEqual(["?? .omc/state.json", "?? notes/a.md", "M  README.md", " M dev.txt"].sort());
+    expect(read(dir, "notes/a.md")).toBe("a\n");
+    expect(stashList(dir)).toEqual([]);
+  });
+
   it("drops exactly its own entry when another one is pushed between the lookup and the drop; the other is stored back", async () => {
     const dir = fixture();
     write(dir, "a.txt", "user's older work\n");

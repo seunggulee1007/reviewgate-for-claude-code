@@ -7,9 +7,9 @@
 // `stash@{0}`, and an entry is dropped only through its position looked up again right before, checked after.
 import { randomBytes } from "node:crypto";
 import { lstatSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, rmdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import type { GitCheckpoint } from "./checkpoint.js";
 import { nulSplit } from "./exec.js";
 import { matchesIgnore } from "./ignore.js";
@@ -53,19 +53,27 @@ export async function leftOnName(cp: Git): Promise<string | null> {
   return branch.status === 0 && branch.text.trim() ? branch.text.trim() : head.text.trim();
 }
 
+/** `git status` entries one by one (untracked files each, a rename as both paths): the two status letters and the path. */
+async function statusEntries(cp: Git): Promise<{ xy: string; path: string }[]> {
+  const out = await cp.git(["--no-optional-locks", "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"]);
+  return nulSplit(out.stdout).filter((e) => e.length > 3).map((e) => ({ xy: e.slice(0, 2), path: e.slice(3) }));
+}
+
 /** `git status` paths one by one (untracked files each, a rename as both paths). */
 async function statusPaths(cp: Git): Promise<string[]> {
-  const out = await cp.git(["--no-optional-locks", "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"]);
-  return nulSplit(out.stdout).filter((e) => e.length > 3).map((e) => e.slice(3));
+  return (await statusEntries(cp)).map((e) => e.path);
 }
 
 /**
  * The paths `leave` stashes (and whose presence makes a `bring` "brought"): every changed or untracked file the app's ignore
- * patterns do not hide — a tool's own folder (`.omc/`) stays where it is. Gitignored files are never listed.
+ * patterns do not hide — a tool's own folder (`.omc/`) stays where it is. Gitignored files are never listed. `everything`:
+ * the ignore patterns hid none — the stash can take every change without naming them (`stashPaths`).
  */
-export async function changedPaths(cp: Git, ignore: readonly string[]): Promise<string[]> {
+export async function changedPaths(cp: Git, ignore: readonly string[]): Promise<{ paths: string[]; everything: boolean }> {
   const patterns = [...ignore];
-  return [...new Set((await statusPaths(cp)).filter((p) => !matchesIgnore(p, patterns)))].sort();
+  const all = await statusPaths(cp);
+  const paths = [...new Set(all.filter((p) => !matchesIgnore(p, patterns)))].sort();
+  return { paths, everything: paths.length === new Set(all).size };
 }
 
 /** The stash list as it is now, newest first: each entry's commit and reflog subject. */
@@ -88,25 +96,70 @@ export class StashError extends Error {
 }
 
 /**
- * `git stash push --include-untracked -m <message> -- <paths>` (literal pathspecs; gitignored files stay, never `--all`).
- * Returns the new stash's commit — the entry that carries `message` (`leftOnMessage`: unique) and was not there before,
- * wherever other stashes put it meanwhile; null when git made none (nothing left to stash). Throws `StashError` with
- * git's line.
+ * `git stash push --include-untracked -m <message> -- <paths>` (literal pathspecs; gitignored files stay, never `--all`) —
+ * without the paths when they are every change there is (`everything`: git then sets them aside with `reset --hard` and
+ * `clean`, no path list on any command line). Returns the new stash's commit — the entry that carries `message`
+ * (`leftOnMessage`: unique) and was not there before, wherever other stashes put it meanwhile; null when git made none
+ * (nothing left to stash). When git stored the stash but a step after it failed — the steps git runs after the store get
+ * the paths on their command line (past Windows' 32 767 characters with a few hundred files), or another git held the
+ * index — the stash holds every change, so it is finished here (`finishStash`) and returned as made. Throws `StashError`
+ * with git's line when no stash was made, or when even finishing failed (the stash then stays, `leftChanges` offers it).
  */
-export async function stashPaths(cp: Git, paths: readonly string[], message: string): Promise<string | null> {
+export async function stashPaths(cp: Git, paths: readonly string[], message: string, o: { everything?: boolean } = {}): Promise<string | null> {
   if (paths.length === 0) return null;
   const before = new Set((await stashEntries(cp)).map((e) => e.sha));
-  const spec = await pathspecArgs(paths);
+  const spec = o.everything ? null : await pathspecArgs(paths);
+  let failed: string | null = null;
   try {
-    const args = ["--literal-pathspecs", "stash", "push", "--include-untracked", "-m", message, ...spec.args];
+    // Not `--literal-pathspecs` without paths: git's own `clean :/` after the store would take `:/` as a file name.
+    const args = spec ? ["--literal-pathspecs", "stash", "push", "--include-untracked", "-m", message, ...spec.args] : ["stash", "push", "--include-untracked", "-m", message];
     let out = await cp.git(args, { allowFailure: true, timeoutMs: 0 });
     if (out.status !== 0 && NO_IDENTITY.test(out.stderr)) out = await cp.git(args, { allowFailure: true, timeoutMs: 0, env: FALLBACK_IDENTITY });
-    if (out.status !== 0) throw new StashError(gitErrorLine(out));
+    if (out.status !== 0) failed = gitErrorLine(out);
   } finally {
-    await spec.cleanup();
+    await spec?.cleanup();
   }
   const mine = (await stashEntries(cp)).find((e) => !before.has(e.sha) && e.subject.endsWith(`: ${message}`));
-  return mine?.sha ?? null;
+  if (failed === null) return mine?.sha ?? null;
+  if (!mine) throw new StashError(failed);
+  await finishStash(cp, mine.sha, failed, paths);
+  return mine.sha;
+}
+
+/**
+ * The stash `stash` of `paths` was stored but git did not finish setting them aside (none of them, or some): they are set
+ * aside here as git would have — those of its tracked paths that still differ back to HEAD in the index and the worktree
+ * (`git restore`, a long list from a file), its untracked files (and a tracked one git left untracked) removed; a path the
+ * stash holds only because git records the whole index stays as it is, as with git. Nothing is lost: the stash holds them
+ * all. Throws `StashError` (git's first line, then the restore's).
+ */
+async function finishStash(cp: Git, stash: string, line: string, paths: readonly string[]): Promise<void> {
+  const names = async (from: string, to: string): Promise<string[]> => {
+    const out = await cp.git(["diff", "--name-only", "--no-renames", "-z", from, to], { allowFailure: true });
+    if (out.status !== 0) throw new StashError(line);
+    return nulSplit(out.stdout);
+  };
+  const asked = new Set(paths);
+  const stashed = new Set([...(await names(`${stash}^1`, stash)), ...(await names(`${stash}^1`, `${stash}^2`))].filter((p) => asked.has(p)));
+  const status = new Map((await statusEntries(cp)).map((e) => [e.path, e.xy]));
+  const restore = [...stashed].filter((p) => status.has(p) && status.get(p) !== "??").sort();
+  const remove = [...(await stashFiles(cp, stash)).untracked.filter((p) => asked.has(p)), ...[...stashed].filter((p) => status.get(p) === "??")];
+  if (restore.length > 0) {
+    const spec = await pathspecArgs(restore);
+    try {
+      const out = await cp.git(["--literal-pathspecs", "restore", "--source=HEAD", "--staged", "--worktree", ...spec.args], { allowFailure: true, timeoutMs: 0 });
+      if (out.status !== 0) throw new StashError(`${line} — ${gitErrorLine(out)}`);
+    } finally {
+      await spec.cleanup();
+    }
+  }
+  const folders = new Set<string>();
+  for (const p of remove) {
+    await rm(join(cp.root, p), { force: true });
+    for (let d = posix.dirname(p); d !== "." && d !== "/" && d !== ""; d = posix.dirname(d)) folders.add(d);
+  }
+  // The folders the untracked files were in, when nothing else is left in them (as `git clean -d` / `apply -R` leave it).
+  for (const d of [...folders].sort((a, b) => b.length - a.length)) await rmdir(join(cp.root, d)).catch(() => undefined);
 }
 
 /** The ReviewGate stashes in `git stash list`, newest first. */

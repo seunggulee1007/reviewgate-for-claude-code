@@ -13772,11 +13772,18 @@ type LeftChanges = { stash: string; branch: string; at: string | null; paths: st
   paths the app's ignore patterns (`settings.ignorePatterns`, `.omc/` by default) do not hide — a tool's own folder stays
   where it is and comes along. Gitignored files are never listed, never stashed.
 - **`leave`**: with such paths, `git --literal-pathspecs stash push --include-untracked -m "ReviewGate: left on <name>
-  (rg-<8 hex>)" -- <paths>` (a long list through `--pathspec-from-file`; never `--all`) — `<name>` is the current branch,
+  (rg-<8 hex>)" -- <paths>` (a long list through `--pathspec-from-file`; never `--all`) — without the paths (and without
+  `--literal-pathspecs`, which would make git's own `clean :/` match nothing) when they are every change there is, so no
+  step git runs names them on a command line. `<name>` is the current branch,
   HEAD's short commit on a detached HEAD; the token makes the message this stash's own. The reply's `stash` is the commit of
   the entry that carries that message and was not in the list before the push — wherever other stashes put it meanwhile
   (82.2: the stack is shared). A stash git cannot make is refused
-  `stash_failed:<git's line>` with nothing changed; a stash commit needs an identity, and when git finds none it is made as
+  `stash_failed:<git's line>` with nothing changed. One git stored but could not finish setting aside — the steps it runs
+  after the store get the paths on their command line (past Windows' 32 767 characters with a few hundred files), or
+  another git held the index — is finished by the engine: the asked paths the stash holds that still differ go back to
+  HEAD (`git restore --source=HEAD --staged --worktree`, a long list from a file) and its untracked files are removed; the
+  start goes on. Should even that fail, the refusal is `stash_failed` and the stash stays (`leftChanges` offers it). A
+  stash commit needs an identity, and when git finds none it is made as
   `ReviewGate <reviewgate@localhost>` (it never leaves the repository). **A failed start never loses or hides them**: when
   the switch fails after the stash, the stash is applied back (`git stash apply --index`, then that entry dropped) before
   the refusal; should even that fail (logged), the stash stays and `leftChanges` offers it on that branch.

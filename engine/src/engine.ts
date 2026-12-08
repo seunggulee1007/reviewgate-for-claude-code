@@ -5632,12 +5632,13 @@ export class ReviewEngine {
     // Switching to the branch that is checked out already changes nothing (and leaves nothing).
     if (!create && (await cp.branchName()) === name) return undefined;
     if (from !== null && o.fetch) await this.fetchRemoteBase(cp, from, true, undefined, o.requireFetch);
-    const pending = await changedPaths(cp, this.settings.ignorePatterns);
+    const changed = await changedPaths(cp, this.settings.ignorePatterns);
+    const pending = changed.paths;
     let stash: string | null = null;
     if (changes === "leave" && pending.length > 0) {
       const on = (await leftOnName(cp)) ?? "HEAD";
       try {
-        stash = await stashPaths(cp, pending, leftOnMessage(on));
+        stash = await stashPaths(cp, pending, leftOnMessage(on), { everything: changed.everything });
       } catch (e) {
         await this.refreshBranches();
         const line = e instanceof StashError ? e.line : errorMessage(e);
