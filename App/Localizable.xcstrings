@@ -8353,6 +8353,134 @@
         }
       }
     },
+    "More guide actions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More guide actions"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "해설 동작 더 보기"
+          }
+        }
+      }
+    },
+    "More: Add note (⌥⌘N), Ignore whitespace, Wrap lines, Split diff (⌥⌘L), Find in diff (⌥⌘F), Full file, the guide, Open in Editor (⇧⌘E)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More: Add note (⌥⌘N), Ignore whitespace, Wrap lines, Split diff (⌥⌘L), Find in diff (⌥⌘F), Full file, the guide, Open in Editor (⇧⌘E)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "더 보기: 메모 추가 (⌥⌘N), 공백 무시, 줄바꿈, 나란히 보기 (⌥⌘L), diff에서 찾기 (⌥⌘F), 전체 파일, 해설, 에디터에서 열기 (⇧⌘E)"
+          }
+        }
+      }
+    },
+    "More: Ask here, I know this language, Rewrite the guide, Hide the guide": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More: Ask here, I know this language, Rewrite the guide, Hide the guide"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "더 보기: 여기에 묻기, 이 언어는 잘 알아요, 해설 다시 쓰기, 해설 숨기기"
+          }
+        }
+      }
+    },
+    "More: Continue leaving the rest pending, Accept all, Reject all, AI pre-review, Write the guide, Finish review, order and grouping of the list": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More: Continue leaving the rest pending, Accept all, Reject all, AI pre-review, Write the guide, Finish review, order and grouping of the list"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "더 보기: 남은 파일은 그대로 두고 계속, 모두 수락, 모두 거절, AI 사전 리뷰, 해설 쓰기, 리뷰 끝내기, 목록 정렬·묶기"
+          }
+        }
+      }
+    },
+    "More: Diff range, Add note (⌥⌘N), Ignore whitespace, Wrap lines, Split diff (⌥⌘L), Find in diff (⌥⌘F), Full file, the guide, Open in Editor (⇧⌘E)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More: Diff range, Add note (⌥⌘N), Ignore whitespace, Wrap lines, Split diff (⌥⌘L), Find in diff (⌥⌘F), Full file, the guide, Open in Editor (⇧⌘E)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "더 보기: diff 범위, 메모 추가 (⌥⌘N), 공백 무시, 줄바꿈, 나란히 보기 (⌥⌘L), diff에서 찾기 (⌥⌘F), 전체 파일, 해설, 에디터에서 열기 (⇧⌘E)"
+          }
+        }
+      }
+    },
+    "More: Ignore whitespace, Wrap lines, Find in diff (⌥⌘F), Full file, the guide, Open in Editor (⇧⌘E)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More: Ignore whitespace, Wrap lines, Find in diff (⌥⌘F), Full file, the guide, Open in Editor (⇧⌘E)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "더 보기: 공백 무시, 줄바꿈, diff에서 찾기 (⌥⌘F), 전체 파일, 해설, 에디터에서 열기 (⇧⌘E)"
+          }
+        }
+      }
+    },
+    "More: Stop the guide": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More: Stop the guide"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "더 보기: 해설 멈추기"
+          }
+        }
+      }
+    },
+    "More: Write the guide": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More: Write the guide"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "더 보기: 해설 쓰기"
+          }
+        }
+      }
+    },
     "Move Down": {
       "localizations": {
         "en": {
@@ -8893,6 +9021,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "있던 브랜치를 열었어요"
+          }
+        }
+      }
+    },
+    "Opens it at its first change — Back (⌃-) returns": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens it at its first change — Back (⌃-) returns"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "첫 변경에서 열어요 — 뒤로(⌃-)로 돌아와요"
           }
         }
       }

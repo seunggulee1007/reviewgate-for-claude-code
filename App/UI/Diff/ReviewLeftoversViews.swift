@@ -195,6 +195,7 @@ struct WhitespaceDiffBody: View {
 
     private func rows(_ result: WhitespaceIgnoredDiff) -> some View {
         let lines = result.diff.allLines
+        let labels = HunkHeaderText.labels(of: result.diff)   // MARK: guide — §81.1: the headers named as in the diff
         return VStack(spacing: 0) {
             if result.truncated {
                 Label("Diff truncated at \(DiffView.collapseThreshold.formatted()) lines", systemImage: "exclamationmark.triangle.fill")
@@ -214,7 +215,7 @@ struct WhitespaceDiffBody: View {
                                 case let .pair(left, right):
                                     DiffSplitPair(left: left, right: right) { line, side in lineRow(line, side: side) }
                                 case let .item(item):
-                                    if case let .line(line) = item.kind { lineRow(line, side: nil) }
+                                    if case let .line(line) = item.kind { lineRow(line, side: nil, label: labels[line.id]) }
                                 }
                             }
                             .id(row.id)
@@ -223,7 +224,7 @@ struct WhitespaceDiffBody: View {
                         }
                     } else {
                         ForEach(lines) { line in
-                            lineRow(line, side: nil)
+                            lineRow(line, side: nil, label: labels[line.id])
                                 .id(DiffDisplayItem.key(line))
                                 .listRowInsets(EdgeInsets())
                                 .listRowSeparator(.hidden)
@@ -239,10 +240,11 @@ struct WhitespaceDiffBody: View {
         .accessibilityIdentifier("Whitespace diff")
     }
 
-    /// A read-only line (`side`: one side of a split row, §34.11).
-    private func lineRow(_ line: DiffLine, side: DiffSide?) -> some View {
+    /// A read-only line (`side`: one side of a split row, §34.11; `label`: a hunk header's, §81.1).
+    private func lineRow(_ line: DiffLine, side: DiffSide?, label: HunkLabel? = nil) -> some View {
         DiffRow(line: line, highlighted: highlighted.flatMap { $0.indices.contains(line.id) ? $0[line.id] : nil },
-                findQuery: find.activeQuery, isCurrentMatch: find.isCurrent(DiffDisplayItem.key(line)), splitSide: side)
+                findQuery: find.activeQuery, isCurrentMatch: find.isCurrent(DiffDisplayItem.key(line)), splitSide: side,
+                hunkLabel: label)
             .contextMenu {
                 CodeNavMenuItems(line, side: side)   // MARK: code-nav (§62)
                 if line.kind != .hunkHeader {

@@ -31,6 +31,21 @@ import Testing
         #expect(AppSettings.guideKnownLanguages(defaults: d).isEmpty)
     }
 
+    /// Settings is open (it read java); a diff's "이 언어는 잘 알아요" adds python; a checkbox in Settings then turns kotlin
+    /// on and java off — python stays (the list as stored now, not the pane's copy).
+    @Test func aCheckboxChangesItsLanguageInTheListAsStoredNow() {
+        let d = defaults()
+        AppSettings.setGuideKnownLanguages(["java"], defaults: d)
+        #expect(AppSettings.addGuideKnownLanguage("python", defaults: d))
+        AppSettings.setGuideKnownLanguage("kotlin", known: true, defaults: d)
+        AppSettings.setGuideKnownLanguage("java", known: false, defaults: d)
+        #expect(AppSettings.guideKnownLanguages(defaults: d) == ["kotlin", "python"])
+        AppSettings.setGuideKnownLanguage("kotlin", known: true, defaults: d)   // twice: once
+        AppSettings.setGuideKnownLanguage("go", known: false, defaults: d)   // not there: nothing
+        AppSettings.setGuideKnownLanguage("cobol", known: true, defaults: d)   // not in the table: nothing
+        #expect(AppSettings.guideKnownLanguages(defaults: d) == ["kotlin", "python"])
+    }
+
     @Test func theUILanguageIsKoreanOnlyForAKoreanApp() {
         #expect(GuideUILanguage.of(appLanguage: "ko") == .ko)
         #expect(AppSettings.guideUILanguage(appLanguage: "ko-KR") == .ko)

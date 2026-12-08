@@ -1,12 +1,15 @@
 import SwiftUI
+import AppKit
 import ReviewGateCore
 
 // MARK: guide — docs/PROTOCOL.md §80 on the Mac: ask at the code. The composer under a line, a selection, a hunk or a guide
 // row (four one-click questions and a field), and the cards of the threads asked there, their answers streaming in as the
 // side panel shows them. The side panel lists the same threads; nothing here opens it unless asked to.
 
-/// The cards and the open composer at one place of the diff, oldest card first, the composer last.
+/// The cards and the open composer at one place of the diff, oldest card first, the composer last — near the pane's edge in a
+/// narrow pane (`DiffPlanRow.guideInsets`).
 struct InlineAskStack: View {
+    @Environment(\.diffNarrow) private var narrow
     let file: ChangedFile
     let cards: [InlineCard]
     let composer: InlineComposer?
@@ -17,7 +20,23 @@ struct InlineAskStack: View {
             ForEach(cards) { card in InlineAnswerCard(file: file, card: card) }
             if let composer { InlineComposerView(file: file, composer: composer) }
         }
-        .padding(insets)
+        .padding(DiffPlanRow.guideInsets(insets, narrow: narrow))
+    }
+}
+
+/// ⇧↩ in the composer's and the follow-up's field: a new line where the caret is — the field editor's own ⌥↩ — not at
+/// the end of the text; a syllable an input method still composes (Korean) is kept as typed first, as the chat's composer
+/// does, never overwritten through the binding. False with no field editor (the caller appends one).
+@MainActor
+enum InlineFieldKeys {
+    static func newLineAtCaret() -> Bool {
+        guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView else { return false }
+        if editor.hasMarkedText() {
+            editor.inputContext?.discardMarkedText()
+            editor.unmarkText()
+        }
+        editor.insertNewlineIgnoringFieldEditor(nil)
+        return true
     }
 }
 
@@ -73,7 +92,7 @@ struct InlineComposerView: View {
                     .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(focused ? Color.teal.opacity(0.6) : Color.secondary.opacity(0.2)))
                     .onKeyPress(.return, phases: .down) { press in
                         guard press.modifiers.contains(.shift) else { return .ignored }
-                        text += "\n"   // ⇧↩: a new line; ↩ asks (onSubmit)
+                        if !InlineFieldKeys.newLineAtCaret() { text += "\n" }   // ⇧↩: a new line; ↩ asks (onSubmit)
                         return .handled
                     }
                     .onSubmit(send)
@@ -104,7 +123,13 @@ struct InlineComposerView: View {
         .background(Color.teal.wash(colorScheme, light: 0.06, dark: 0.12), in: RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.teal.opacity(0.3)))
         .onExitCommand { store.side.closeInlineComposer() }
-        .onAppear { focused = true }
+        // The keyboard once, as it opens: drawn again later (the list scrolled, the drawer opened again by itself) it leaves
+        // the keyboard where it is — the terminal's, where what the user typed would have become a side question.
+        .onChange(of: composer.takesFocus, initial: true) { _, takes in
+            guard takes else { return }
+            focused = true
+            store.side.inlineComposerTookFocus()
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Ask here")
         .accessibilityIdentifier("Inline ask composer")
@@ -180,6 +205,7 @@ struct InlineAnswerCard: View {
         .background(Color.cardFill(colorScheme), in: RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.teal.opacity(0.25)))
         .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: firstLine(messages.first?.message.text ?? thread.title)))   // VoiceOver: the card is its question
         .accessibilityIdentifier("Inline answer \(card.id)")
     }
 
@@ -212,7 +238,10 @@ struct InlineAnswerCard: View {
             }
             .buttonStyle(.plain)
             .help(Text(verbatim: question))
-            .accessibilityLabel(Text(verbatim: firstLine(question)))
+            // The label stands in for the head's texts: the stale tag is said too.
+            .accessibilityLabel(card.stale
+                ? Text(verbatim: "\(firstLine(question)), ") + Text("Asked about an earlier version")
+                : Text(verbatim: firstLine(question)))
             .accessibilityHint(folded ? Text("Shows the answer") : Text("Folds the answer to one line"))
             Button {
                 InlineCardMemory.shared.hide(card.id)
@@ -286,7 +315,7 @@ struct InlineAnswerCard: View {
                 .background(Color.panelFill(colorScheme), in: RoundedRectangle(cornerRadius: 6))
                 .onKeyPress(.return, phases: .down) { press in
                     guard press.modifiers.contains(.shift) else { return .ignored }
-                    followUp += "\n"
+                    if !InlineFieldKeys.newLineAtCaret() { followUp += "\n" }
                     return .handled
                 }
                 .onSubmit { askMore(thread.id, ready: ready) }

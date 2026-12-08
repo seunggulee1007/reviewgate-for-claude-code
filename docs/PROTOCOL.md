@@ -9536,9 +9536,11 @@ chat's id);
   - *The drawer and the keyboard.* It opens and closes as the panel does (the edge tab, ⌘⇧D, by itself on each new review,
     closed when the review empties). Opened by the user (the edge tab, ⌘⇧D) it takes the keyboard at once: ↓ / ↑ the next /
     previous change (Review › Next / Previous Change), ⌘↩ accepts the file on screen and goes on to the next pending one (as
-    ⌘⇧A), Esc closes it (`onExitCommand`). Opened by itself for a new review it takes nothing — the terminal keeps the
-    keyboard (Esc there stays the TUI's); a click in it gives it the keyboard. Closing the drawer that holds the keyboard (Esc,
-    ⌘⇧D, the last file accepted) gives it back to the terminal, and so does the window widening into side by side under it.
+    ⌘⇧A), Esc closes it (`onExitCommand`). A field in it that has the keyboard ("여기에 묻기", "이어서 묻기", a note, the
+    find bar) keeps ↑ / ↓ and ⌘↩ (its caret, its own keys: the first responder is an `NSText`). Opened by itself for a new
+    review it takes nothing — the terminal keeps the keyboard (Esc there stays the TUI's); a click in it gives it the
+    keyboard. Closing the drawer that holds the keyboard (Esc, ⌘⇧D, the last file accepted) gives it back to the terminal,
+    and so does the window widening into side by side under it.
     VoiceOver: "터미널 위 리뷰 패널", with the hint "↑ / ↓로 변경을 오가고, ⌘↩로 파일을 수락하고, Esc나 ⌘⇧D로 닫아요".
   - *The files in the panel* (`TerminalReviewFiles`, sweep 2 m.2). While the file list is stepped aside (the drawer, or
     side by side once the sidebar made room) the panel starts with the review's files in a compact list, in the sidebar's
@@ -13466,7 +13468,8 @@ same table for Windows); only the engine reads the extensions.
   a faint dot, check ●, risk ▲, in the clients' risk colours), `does` on one line (cut, the whole text as the tooltip; a
   known file's block shows its risks' first text instead), and chips "위험 N" / "문법 N". A click expands it in place:
   each risk (a click scrolls to its line and flashes it), each syntax note "term — text". A risk with a `line` also marks
-  that line's gutter (▲; its text as the tooltip). The row's menu: "여기에 묻기" (§80), the quick actions below.
+  that line's gutter (▲; its text as the tooltip). The row's menu — a "⋯" at its end (on the Mac its context menu too)
+  —: "여기에 묻기" (§80), the quick actions below.
 - **The file header.** One line: the level mark and the `summary` (the full text as the tooltip; a click expands it to
   two lines). It sits in the "Why it changed" slot (§34.8): with no why text it takes that section's place; with one it is
   that section's first line — one block, never two panels stacked. In the drawer this is the "what" line it never had.
@@ -13476,7 +13479,8 @@ same table for Windows); only the engine reads the extensions.
   `queued`, and it has no guide from this run; *failed* — not writing, the file is in `missing` and in the latest run's
   `paths`, and that run's `endTree` is `gate.reviewEndTree` (a run superseded by a newer B does not count); otherwise none.
 - **List rows** (the sidebar list and the drawer's rows): the level mark before the name (nothing for routine) with the
-  summary as the tooltip.
+  summary as the tooltip — no tooltip on the whole row, which would hide it (the path's goes on the name); a row's spoken
+  name ends with the level and the summary (Mac: `TerminalReviewFiles`, as the sidebar).
 - **Overview.** Above the list and above the drawer's list: the first line of `overview`, a click shows all of them;
   hidden when there is none.
 - **Order "추천 순서" (Suggested order).** The guide's `order` (its paths that are listed, in its order), then the other
@@ -13497,15 +13501,21 @@ same table for Windows); only the engine reads the extensions.
   `guideKnownLanguages` (`set_settings`; hidden when the file has no `language` or it is known already); "해설 다시 쓰기" —
   `guide_start {paths: [path]}` (off while a run runs: "해설을 쓰는 중이에요"); "해설 숨기기" — turns "diff에 해설 보이기"
   off.
-- **The list header's "⋯".** "해설 쓰기" — `guide_start {}` (off with its reason: no review "리뷰할 파일이 없어요", a run
-  "해설을 쓰는 중이에요", `missing` empty "모든 파일에 해설이 있어요", an older engine "ReviewGate를 업데이트하면 해설을 쓸 수
-  있어요"); "해설 멈추기" while a run runs (`guide_cancel`).
+- **The list header's "⋯"** (and the terminal drawer's: a "⋯" after its order menu, the same items, so the sidebar
+  stepped aside still writes or stops the guide). "해설 쓰기" — `guide_start {}` (off with its reason: no review "리뷰할
+  파일이 없어요", a run "해설을 쓰는 중이에요", `missing` empty "모든 파일에 해설이 있어요", an older engine "ReviewGate를
+  업데이트하면 해설을 쓸 수 있어요"); "해설 멈추기" while a run runs (`guide_cancel`). A refusal that the reasons above
+  could not see (`side_limit`: other side runs hold the places; a run started meanwhile) is said where the action was —
+  the header's "다시" on its line, a menu item (this one, "해설 다시 쓰기", the diff header's "해설 쓰기") in a toast (Mac
+  `GuideMenuAction`).
 - **Settings › Review**, a "해설" group: "턴이 끝나면 자동으로 해설 쓰기" (`guideAuto`, default on), "잘 아는 언어"
   (multi-select of 79.6; `guideKnownLanguages`), "잘 아는 언어 파일에는: 위험만 보기 | 해설 안 함" (`guideKnownDetail`), "diff에
   해설 보이기" (client-only, default on: Mac UserDefaults `guideShowInDiff`, Windows localStorage `rg.guide.showInDiff`; off
   hides block rows and gutter marks — the header line, the list marks and the overview stay). Mac UserDefaults `guideAuto`
   (Bool), `guideKnownLanguages` ([String]), `guideKnownDetail` (String); Windows `AppSettings.guideAuto`,
-  `guideKnownLanguages`, `guideKnownDetail` (main `engineSettings`).
+  `guideKnownLanguages`, `guideKnownDetail` (main `engineSettings`). A checkbox of "잘 아는 언어" puts its language in or
+  out of the list as stored now, and the open pane follows the stored list, so "이 언어는 잘 알아요" from a diff is never
+  lost to the pane's older copy (Mac `AppSettings.setGuideKnownLanguage`).
 - **`uiLanguage`.** Sent with every `hello` / `set_settings` that carries the settings: `ko` when the app's language starts
   with "ko" (Mac `Bundle.main.preferredLocalizations.first`, Windows `currentLanguage()`), else `en`.
 - **Known languages, at once.** The clients apply 79.5's known rule when they show a guide, so a language added after its
@@ -13513,7 +13523,9 @@ same table for Windows); only the engine reads the extensions.
 - **Detail cache.** The last `GuideFile` per path (from `guide` events and `file_diff.guide`); dropped when
   `gate.guide.files` no longer lists that path with the same `blob` and `guideId`.
 - **Fits about 1000×637**: one-line rows, nothing pinned that takes height; text from the model is plain text (never
-  rendered as markdown or HTML).
+  rendered as markdown or HTML). Mac: under 560 pt of pane (`diffNarrow` — the drawer, a classic diff beside the chat) the
+  block rows, the answer cards and the composer start 12 pt from the pane's edge instead of past the line numbers
+  (`DiffPlanRow.guideInsets`), and a row's chips are their icon and count; an open row shows its whole `does`.
 - **Strings** (English key → Korean; the same on both clients, Mac catalogs / Windows `ko.extra.json`):
 
 | English | Korean |
@@ -13582,10 +13594,13 @@ SideAnchor.blob?: string     // changedFiles[].blob of the file when asked (a la
   question as §77 sends it), and the existing Ask About Selection… command (Mac ⌥⌘/, Windows Ctrl+Alt+/) when the diff has
   the focus. The review diff only — classic and drawer, unified and split; not history, PR or live diffs.
 - **The composer**, a row right under the anchor (full width in split): one-click chips "뭐 하는 코드야?", "왜 이렇게
-  바꿨어?", "위험한 데 있어?", "문법 설명해 줘", and a text field (Enter sends, Shift+Enter a new line, Esc closes). A chip
-  sends at once.
+  바꿨어?", "위험한 데 있어?", "문법 설명해 줘", and a text field (Enter sends, Shift+Enter a new line at the caret — a
+  syllable still being composed kept as typed —, Esc closes). A chip sends at once. The field takes the keyboard once, as the composer opens; drawn again later (the list scrolled, the
+  terminal's drawer opened again by itself) it leaves the keyboard where it is (Mac `InlineComposer.takesFocus`).
 - It sends `side_ask {anchor: {path, line?, side?, hunkId?, inline: true, blob}, question}` — a new thread (§21; a refusal,
-  `side_limit` say, shows in the composer, which stays open).
+  `side_limit` say, shows in the composer, which stays open). A snapshot that moves its file to another blob (a part
+  reverted, a new turn collected) closes the composer: its line is other code now (Mac Core
+  `SideThreadStore.closeStaleInlineComposer`; unknown on either side, it stays).
 - **The questions** (Core `SideQuestionText`, Electron `explainQuestions.ts`; the same vectors). `{0}` is the place:
   `OrderService.java:42`, `OrderService.java:40–52` for a selection, `OrderService.java` for a hunk. A chip's question is its
   first line, a blank line, its body, then for a selection the code fenced as §77. "문법 설명해 줘" sends §77's syntax
@@ -13614,7 +13629,10 @@ SideAnchor.blob?: string     // changedFiles[].blob of the file when asked (a la
   it then sits under the file header (hunk ids belong to one diff).
 - **§77 answers inline.** "문법 설명" (a line, a selection, a hunk) asks with `inline: true` and its card opens under the
   code; "변경 요약" asks `{path, inline: true, blob}` and its card sits under the file header. Neither opens the side panel
-  any more; the panel lists their threads as before.
+  any more; the panel lists their threads as before. Where the view under the header draws no cards — the full file, the
+  "공백 무시" view, a binary or empty diff, the turn's "no diff" screen, a diff still loading — "변경 요약" opens the side
+  panel on its question (same anchor: its card shows once the diff's lines are back) and its tooltip says so (Windows
+  `cardsShown`, Mac Core `InlineCards.areShown` / `SideThreadStore.askSummary`, tests `InlineAskTests`).
 - **The side panel** and its thread list are unchanged; a card's thread is an ordinary thread there.
 
 | English | Korean |
@@ -13695,7 +13713,8 @@ the one changed. The engine now names the declaration a hunk changes.
   `@@`): `container › name`, `()` after a function, method or constructor, then " · 새로 추가" / " · 삭제" for `change` and
   " 외 N개" for `more` (en "New", "Removed", "+N more"); the full `@@ -a,b +c,d @@` and git's own context in the tooltip.
   The range may shrink to the new start line ("+18") to keep the label visible: the Mac's pending-file hunk row keeps its
-  controls on the right and must show the label at a diff width of about 296–440 pt.
+  controls on the right and must show the label at a diff width of about 296–440 pt. The Mac's "공백 무시" view labels its
+  headers too (`HunkHeaderText.labels(of:)`, the `-w` diff's own labels).
   - Mac: Core `HunkHeaderText` (the range, "+18", the name, the label; "외 N개" is the keyed `hunk.label.more` — "+%lld
     more" is another string's key); `DiffRow` draws the label (semibold, proportional) after the range and, as the row
     narrows, shrinks the range to "+18", then the label to its name, then to the name without its type (cut at its end).
@@ -13773,14 +13792,21 @@ the one changed. The engine now names the declaration a hunk changes.
   line not shown in the diff (folded, outside the range) scrolls to the first shown line after it. Where a look is enough,
   the §65.5 peek stays the way (a chip's ⌥-click / Alt+click peeks).
   - Mac: `AppState.openReviewLink(path:line:)` (Core `ReviewLinks.swift`) pushes `readingPlace` — the file on screen, at the
-    caret's line when the caret is in it — and opens a link request (`CodeNavStore.OpenRequest.link`); a path outside the
+    caret's line while the caret is in it and on screen, else at the middle of the diff's rows on screen (scrolled there
+    without a click; the rows report as they come and go, `AppState.reviewRowsOnScreen`, as Windows' `readingLine`), else
+    at the caret's line — and opens a link request (`CodeNavStore.OpenRequest.link`); a path outside the
     review opens read-only at the line (Go to File). The diff lands with `DiffLinkTarget.row`: the line's row (picked, as a
     chat link's), else the first shown row after it — a closed fold (a large diff's hunk, a mechanical hunk, a generated
     file) stands for its lines and stays folded —, else the last line; no line: Next Change's first stop. The chips
     (`UseLinkChip`): a click opens the first name's line, the "⌄" menu and the context menu each name at its own line,
     ⌥-click a popover of the lines (`AppState.linePreview`, `definition_preview`) with Open. The guide's risk links call
-    `openReviewLink` too (in the same file it is a scroll, also recorded); the overview's file names are not links yet.
-    Tests `ReviewLinksTests`.
+    `openReviewLink` too (in the same file it is a scroll, also recorded), and so do the overview's file names at their
+    file's first change: Core `GuideOverviewLinks` cuts an overview line into text and names — a name is what the chat's
+    `ChatLinks.scan` finds (an ASCII path with an extension, so the Korean right after it ends it; a web address is none),
+    `./` and `..` resolved, that is a review file's path or, without a folder, the file name of exactly one review file
+    (two `README.md`: no link). With a name in it the overview's text is a SwiftUI `Text` whose names are links (no button
+    around it), and its book icon shows every line; its context menu and VoiceOver's actions open the names too. Tests
+    `ReviewLinksTests`.
 
 ### 81.4 Windows parity (client-only)
 

@@ -187,6 +187,29 @@ import Testing
         #expect(app.guideStartBlocker == GuideText.updateReason)
     }
 
+    /// The menus' "해설 쓰기 / 다시 쓰기 / 멈추기" are on (no blocker) when the engine still refuses — another side run holds
+    /// its place: what start / cancel answer is what the app says (a toast), never nothing.
+    @Test func aRefusalNoBlockerSawIsAnsweredInTheUsersWords() async {
+        let app = makeState()
+        app.handle(.state(snapshot(seq: 1, guide: GuideState(missing: [Self.script]))))
+        #expect(app.guideStartBlocker == nil)
+        #expect(app.guideFileBlocker == nil)
+        app.replySink = { _ in throw EngineClientError.refused("side_limit", code: "side_limit") }
+        let limit = FlowText.refusal(code: "side_limit", detail: "")
+        #expect(limit != nil)
+        #expect(await app.guide.start() == limit)
+        #expect(await app.guide.start(paths: [Self.script]) == limit)
+        // A run of the engine's that this window has not heard of yet: "해설 쓰기" answers it is being written.
+        app.replySink = { _ in throw EngineClientError.refused("guide_running", code: "guide_running") }
+        #expect(await app.guide.start(paths: [Self.script]) == GuideText.running)
+        // Stop refused for another reason than "it ended": said too; "it ended meanwhile" is no refusal.
+        app.handle(.state(snapshot(seq: 2, guide: GuideState(run: run(paths: [Self.script]), missing: [Self.script]))))
+        app.replySink = { _ in throw EngineClientError.refused("engine busy", code: "busy") }
+        #expect(await app.guide.cancel()?.isEmpty == false)
+        app.replySink = { _ in throw EngineClientError.refused("not_running", code: "not_running") }
+        #expect(await app.guide.cancel() == nil)
+    }
+
     @Test func theSettingsGoToTheEngineLive() {
         let d = defaults()
         let app = makeState(d)

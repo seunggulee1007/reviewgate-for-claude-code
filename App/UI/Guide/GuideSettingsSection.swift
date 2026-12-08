@@ -38,14 +38,24 @@ struct GuideSettingsSection: View {
                 .accessibilityIdentifier("Settings guide in diff")
                 .settingAnchor("guideShowInDiff")
         }
-        // "이 언어는 잘 알아요" in a diff may have added one since this pane was built.
-        .onAppear { known = Set(AppSettings.guideKnownLanguages()) }
+        // The stored list is the truth: "이 언어는 잘 알아요" in a diff may add one while this pane is open (its summary
+        // follows), and a checkbox changes only its own language in it.
+        .onAppear { reloadKnown() }
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in reloadKnown() }
         .onChange(of: auto) { _, _ in Self.push() }
         .onChange(of: knownDetail) { _, _ in Self.push() }
-        .onChange(of: known) { _, ids in
-            AppSettings.setGuideKnownLanguages(Array(ids))
-            Self.push()
-        }
+    }
+
+    private func reloadKnown() {
+        let stored = Set(AppSettings.guideKnownLanguages())
+        if stored != known { known = stored }
+    }
+
+    /// A checkbox: its language in or out of the list as stored now, then every window's engine.
+    private func setKnown(_ id: String, _ on: Bool) {
+        AppSettings.setGuideKnownLanguage(id, known: on)
+        reloadKnown()
+        Self.push()
     }
 
     /// "Java, Kotlin" — or "None".
@@ -59,8 +69,7 @@ struct GuideSettingsSection: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(GuideLanguage.all, id: \.id) { language in
-                    Toggle(isOn: Binding(get: { known.contains(language.id) },
-                                         set: { on in if on { known.insert(language.id) } else { known.remove(language.id) } })) {
+                    Toggle(isOn: Binding(get: { known.contains(language.id) }, set: { on in setKnown(language.id, on) })) {
                         Text(verbatim: language.name)
                     }
                     .toggleStyle(.checkbox)

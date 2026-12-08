@@ -58,6 +58,9 @@ public struct InlineComposer: Equatable, Sendable {
     /// Why the last question was not asked (the composer stays open with it).
     public var refusal: String?
     public var isSending = false
+    /// Its field takes the keyboard once, as it opens (the user asked here). Drawn again later — the list scrolled, the
+    /// terminal's drawer opened again by itself — it leaves the keyboard where it is (the terminal's, typing to Claude).
+    public var takesFocus = true
 
     public init(anchor: SideAnchor, lastLine: Int? = nil, code: String? = nil, lineCode: String? = nil) {
         self.anchor = anchor
@@ -105,6 +108,14 @@ public struct InlineCard: Identifiable, Equatable, Sendable {
 
 /// §80.2: which cards a shown review file has and where they go.
 public enum InlineCards {
+    /// The diff on screen draws cards: the review diff's lines — not the full file, the "공백 무시" view, a binary or empty
+    /// diff, the "no diff during the turn" screen or a diff still loading. Elsewhere a question asked at the file ("변경
+    /// 요약") opens the side panel on its thread, or its answer would show nowhere (Electron's `cardsShown`).
+    public static func areShown(diff: FileDiff?, fullFile: Bool, ignoreWhitespace: Bool, diffUnavailable: Bool) -> Bool {
+        guard let diff, !fullFile, !ignoreWhitespace, !diffUnavailable else { return false }
+        return !diff.isBinary && !diff.hunks.isEmpty
+    }
+
     /// The current chat's threads asked at the code of `path` (`anchor.inline`; none of a past review, a PR or a quote),
     /// oldest first, each at its place. `blob`: the file's current `changedFiles[].blob`; `hidden`: the cards closed with ×.
     public static func cards(_ threads: [SideThread], path: String, blob: String?, hidden: Set<String> = []) -> [InlineCard] {
@@ -217,6 +228,21 @@ extension SideThreadStore {
 
     public func closeInlineComposer() { inlineComposer = nil }
 
+    /// A snapshot moved the open composer's file to new content (a part reverted, a new turn collected): the line it names
+    /// is other code now and its question would go out about an earlier version (its card folded "이전 버전에 대한
+    /// 질문이에요" at once) — it closes. Unknown on either side (no blob): it stays, as `InlineCards` keeps such a card.
+    func closeStaleInlineComposer(files: [ChangedFile]) {
+        guard let composer = inlineComposer, let path = composer.anchor.path, let asked = composer.anchor.blob,
+              let now = files.first(where: { $0.path == path })?.blob, now != asked else { return }
+        inlineComposer = nil
+    }
+
+    /// The open composer's field took the keyboard: it does not take it again until a composer opens anew.
+    public func inlineComposerTookFocus() {
+        guard inlineComposer?.takesFocus == true else { return }
+        inlineComposer?.takesFocus = false
+    }
+
     /// A chip of the open composer (sent at once).
     @discardableResult
     public func sendInline(_ chip: InlineQuestion) async -> Bool {
@@ -253,5 +279,18 @@ extension SideThreadStore {
         composer.refusal = refusal
         inlineComposer = composer
         return false
+    }
+
+    /// §77 "변경 요약" of the file `path` (its `blob` now): its card under the file header when the diff on screen draws
+    /// cards (`InlineCards.areShown`); else the side panel opens on the question — the thread keeps its inline anchor, so its
+    /// card shows once the diff's lines are back.
+    public func askSummary(path: String, blob: String?, cardsShown: Bool) async {
+        let anchor = SideAnchor(inlineAt: path, blob: blob)
+        let question = SideQuestionText.summaryQuestion(path: path)
+        if cardsShown {
+            await askInlineNow(question, anchor: anchor)
+        } else {
+            askNow(anchor: anchor, question: question)
+        }
     }
 }

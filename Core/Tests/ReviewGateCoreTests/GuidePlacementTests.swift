@@ -63,6 +63,23 @@ import Testing
         #expect(rows["L5"] == [second])   // 11 is not shown: its first shown line is 12
     }
 
+    /// A block that only removes lines has no new-side line of its own. Anchored at the new line just below the removal, its
+    /// row sits right above the removed lines; anchored at the line above (the engine's prompt so far), one line too high,
+    /// above unchanged code — the engine is to anchor below (the line above only at the file's end, where none follows).
+    @Test func aRemovalOnlyBlockAnchoredJustBelowItHasItsRowAboveTheRemovedLines() {
+        // 36 · 37 · −38 checkPermission(user); · 38 (was 39)
+        let middle = [line(0, .hunkHeader), line(1, .context, old: 36, new: 36), line(2, .context, old: 37, new: 37),
+                      line(3, .del, old: 38), line(4, .context, old: 39, new: 38)]
+        let below = GuideBlock(start: 38, end: 38, level: .risk, risks: [GuideRisk(line: 38, text: "권한 검사를 지웠어요")])
+        #expect(GuidePlacement.rows(items: middle, blocks: [below]) == ["L3": [below]])   // above −38
+        #expect(GuidePlacement.riskLines([below]) == [38: ["권한 검사를 지웠어요"]])   // ▲ on the line the removal now runs into
+        let above = GuideBlock(start: 37, end: 37, level: .risk)
+        #expect(GuidePlacement.rows(items: middle, blocks: [above]) == ["L2": [above]])   // above the unchanged 37
+        // The file's end: nothing follows the removal, the line above takes it.
+        let atEnd = [line(0, .hunkHeader), line(1, .context, old: 36, new: 36), line(2, .context, old: 37, new: 37), line(3, .del, old: 38)]
+        #expect(GuidePlacement.rows(items: atEnd, blocks: [above]) == ["L2": [above]])
+    }
+
     @Test func aRiskMarksItsLineInsideItsBlock() {
         let blocks = [
             GuideBlock(start: 38, end: 46, level: .risk, risks: [GuideRisk(line: 44, text: "트랜잭션 밖이에요"), GuideRisk(text: "줄 없음"),

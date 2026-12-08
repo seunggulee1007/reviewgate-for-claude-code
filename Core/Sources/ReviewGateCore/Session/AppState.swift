@@ -463,6 +463,8 @@ public final class AppState {
     public let codeNav = CodeNavStore()
     /// MARK: guide — §79.7: the guide of the review in progress (GuideStore.swift).
     public let guide = GuideStore()
+    /// MARK: guide — §81.3: the review diff's rows on screen, for a link's Back (ReviewLinks.swift).
+    public let reviewRowsOnScreen = ReviewRowsOnScreen()
     // MARK: wave4 w4-safety (AppState+Safety.swift)
     /// daily-14: why the running turn stopped (its `error` events); taken by the turn's "finished" notification.
     var turnStopReason: TurnStopReason?
@@ -2709,6 +2711,7 @@ public final class AppState {
         if snapshot.project?.path != previous.project?.path { codeBrowser.reset(); codeNav.reset() }   // MARK: code-browser (§47), code-nav (§62)
         flowSnapshotApplied(previous: previous)   // wave3 mac-flow (§36.11–36.13)
         guide.apply(gate: snapshot.gate)   // MARK: guide (§79.7)
+        side.closeStaleInlineComposer(files: snapshot.changedFiles)   // MARK: guide (§80.1)
         if contextWarning != nil {
             // §27: the warning re-arms below 80 % (after `compact`) and belongs to one chat.
             let window = snapshot.hud.contextWindow ?? 0

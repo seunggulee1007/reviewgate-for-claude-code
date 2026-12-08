@@ -152,7 +152,8 @@ struct GuideHeaderLine: View {
 // MARK: - The round's overview
 
 /// §79.7: what the turn's change was about as a whole, above the lists (sidebar and drawer) — its first line; a click shows
-/// every line. Hidden when there is none.
+/// every line. Hidden when there is none. §81.3: a file name in it that names one review file is a link to that file's first
+/// change (Back returns); then the line's book icon shows every line, as a click on the text no longer can.
 struct GuideOverviewLine: View {
     @Environment(AppState.self) private var store
     @State private var expanded = false
@@ -160,40 +161,112 @@ struct GuideOverviewLine: View {
 
     var body: some View {
         let lines = store.guide.overview
-        if let first = lines.first {
-            Button {
-                expanded.toggle()
-            } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Image(systemName: "text.book.closed")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    VStack(alignment: .leading, spacing: 2) {
-                        if expanded {
-                            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                                Text(verbatim: line).fixedSize(horizontal: false, vertical: true)
-                            }
-                        } else {
-                            Text(verbatim: first).lineLimit(1).truncationMode(.tail)
+        if !lines.isEmpty {
+            let paths = store.changedFiles.map(\.path)
+            let pieces = lines.map { GuideOverviewLinks.pieces($0, paths: paths) }
+            let named = GuideOverviewLinks.files(pieces)
+            Group {
+                if named.isEmpty {
+                    // Nothing to open: the whole line shows every line or the first one.
+                    Button { expanded.toggle() } label: {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            icon
+                            text(pieces)
                         }
+                        .contentShape(Rectangle())
                     }
-                    .font(.caption)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .buttonStyle(.plain)
+                    .help(Text(verbatim: lines.joined(separator: "\n")))
+                    .accessibilityLabel(Text("Guide") + Text(verbatim: ": " + lines.joined(separator: " ")))
+                    .accessibilityHint(expanded ? Text("Shows the first line") : Text("Shows every line"))
+                } else {
+                    // The names are links (a SwiftUI `Text`'s, as a table cell's in the chat): the text is no button, the
+                    // book is the line's toggle. Each part keeps its own tooltip (none on the row, which would hide them).
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Button { expanded.toggle() } label: { icon.contentShape(Rectangle()) }
+                            .buttonStyle(.plain)
+                            .help(expanded ? Text("Shows the first line") : Text("Shows every line"))
+                            .accessibilityLabel(expanded ? Text("Shows the first line") : Text("Shows every line"))
+                        text(pieces)
+                            .environment(\.openURL, OpenURLAction { url in
+                                guard let target = ChatLinks.fileTarget(url) else { return .discarded }
+                                store.openReviewLink(path: target.path, line: nil)   // its first change; Back (⌃-) returns
+                                return .handled
+                            })
+                            .help(Text(verbatim: lines.joined(separator: "\n")))
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(Text("Guide") + Text(verbatim: ": " + lines.joined(separator: " ")))
+                            .accessibilityActions {
+                                ForEach(named, id: \.self) { path in
+                                    Button(String(localized: "Open \(path)")) { store.openReviewLink(path: path, line: nil) }
+                                }
+                            }
+                    }
                 }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
             .padding(.horizontal, horizontalPadding).padding(.vertical, 4)
-            .help(Text(verbatim: lines.joined(separator: "\n")))
-            .contextMenu { GuideListMenuItems() }
-            .accessibilityLabel(Text("Guide") + Text(verbatim: ": " + lines.joined(separator: " ")))
-            .accessibilityHint(expanded ? Text("Shows the first line") : Text("Shows every line"))
+            .contextMenu {
+                GuideListMenuItems()
+                if !named.isEmpty {
+                    Divider()
+                    ForEach(named, id: \.self) { path in
+                        Button(String(localized: "Open \(path)"), systemImage: "arrow.right.circle") {
+                            store.openReviewLink(path: path, line: nil)
+                        }
+                        .help(String(localized: "Opens it at its first change — Back (⌃-) returns"))
+                    }
+                }
+            }
             .accessibilityIdentifier("Guide overview")
         }
+    }
+
+    private var icon: some View {
+        Image(systemName: "text.book.closed")
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+    }
+
+    /// The first line (cut), or every line; a name of one review file in it is a link (its file at its first change).
+    private func text(_ pieces: [[GuideOverviewLinks.Piece]]) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if expanded {
+                ForEach(Array(pieces.enumerated()), id: \.offset) { _, line in
+                    Text(Self.linked(line)).fixedSize(horizontal: false, vertical: true)
+                }
+            } else if let first = pieces.first {
+                Text(Self.linked(first)).lineLimit(1).truncationMode(.tail)
+            }
+        }
+        .font(.caption)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The model's text as plain text (never Markdown), its names linked in-app (`ChatLinks.fileURL`).
+    static func linked(_ pieces: [GuideOverviewLinks.Piece]) -> AttributedString {
+        var out = AttributedString()
+        for piece in pieces {
+            var part = AttributedString(piece.text)
+            if let path = piece.path { part.link = ChatLinks.fileURL(path: path, line: nil) }
+            out += part
+        }
+        return out
     }
 }
 
 // MARK: - Commands
+
+/// A guide action from a menu ("해설 쓰기", "해설 다시 쓰기", "해설 멈추기"). The menu is gone by the time the engine answers,
+/// so a refusal the blockers could not see (another side run holds its place, a run started meanwhile…) says why in a
+/// toast — as the header's "다시" says it on its line.
+@MainActor
+enum GuideMenuAction {
+    /// `refusal`: what `GuideStore.start` / `cancel` answered (nil: it went ahead).
+    static func say(_ refusal: String?) {
+        guard let refusal else { return }
+        Toast.show(refusal, systemImage: "exclamationmark.triangle.fill")
+    }
+}
 
 /// The list's "⋯": Write the guide (the files without one) or, while it is written, Stop the guide.
 struct GuideListMenuItems: View {
@@ -201,12 +274,12 @@ struct GuideListMenuItems: View {
 
     var body: some View {
         if store.guide.isRunning {
-            Button("Stop the guide", systemImage: "stop.circle") { Task { await store.guide.cancel() } }
+            Button("Stop the guide", systemImage: "stop.circle") { Task { GuideMenuAction.say(await store.guide.cancel()) } }
                 .help("Stop writing the guide — the files it wrote keep theirs")
                 .accessibilityIdentifier("Stop the guide")
         } else {
             let blocker = store.guideStartBlocker
-            Button("Write the guide", systemImage: "text.book.closed") { Task { await store.guide.start() } }
+            Button("Write the guide", systemImage: "text.book.closed") { Task { GuideMenuAction.say(await store.guide.start()) } }
                 .disabled(blocker != nil)
                 .help(blocker ?? String(localized: "Write a guide for the files that have none — beside your work, read-only"))
                 .accessibilityIdentifier("Write the guide")
@@ -228,7 +301,9 @@ struct GuideFileMenuItems: View {
                 .accessibilityIdentifier("Guide know language")
         }
         let blocker = store.guideFileBlocker
-        Button("Rewrite the guide", systemImage: "arrow.clockwise") { Task { await store.guide.start(paths: [path]) } }
+        Button("Rewrite the guide", systemImage: "arrow.clockwise") {
+            Task { GuideMenuAction.say(await store.guide.start(paths: [path])) }
+        }
             .disabled(blocker != nil)
             .help(blocker ?? String(localized: "Write this file's guide again"))
             .accessibilityIdentifier("Guide rewrite")
@@ -258,7 +333,9 @@ struct GuideHeaderMenuItems: View {
                 GuideFileMenuItems(path: file.path)
             } else if store.guide.missing.contains(file.path), store.guide.status(for: file.path) == .none {
                 let blocker = store.guideFileBlocker
-                Button("Write the guide", systemImage: "text.book.closed") { Task { await store.guide.start(paths: [file.path]) } }
+                Button("Write the guide", systemImage: "text.book.closed") {
+                    Task { GuideMenuAction.say(await store.guide.start(paths: [file.path])) }
+                }
                     .disabled(blocker != nil)
                     .help(blocker ?? String(localized: "Write this file's guide — beside your work, read-only"))
                     .accessibilityIdentifier("Write the file's guide")
@@ -296,6 +373,8 @@ final class GuideRowMemory {
 struct GuideBlockRow: View {
     @Environment(AppState.self) private var store
     @Environment(\.colorScheme) private var colorScheme
+    /// A narrow pane (the drawer, a classic diff beside the chat): the chips are their icon and count, so `does` keeps the room.
+    @Environment(\.diffNarrow) private var narrow
     let file: ChangedFile
     let block: GuideBlock
     let known: Bool
@@ -304,36 +383,21 @@ struct GuideBlockRow: View {
     var body: some View {
         let open = GuideRowMemory.shared.isOpen(file.path, block)
         VStack(alignment: .leading, spacing: 3) {
-            Button {
-                GuideRowMemory.shared.toggle(file.path, block)
-            } label: {
-                HStack(spacing: 6) {
-                    GuideLevelMark(level: block.level)
-                    Text(verbatim: headline)
-                        .font(.caption)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if !block.risks.isEmpty {
-                        TagChip(Text("Risks \(block.risks.count)"), tint: .red).fixedSize()
-                    }
-                    if !block.syntax.isEmpty {
-                        TagChip(Text("Syntax \(block.syntax.count)"), tint: .secondary).fixedSize()
-                    }
-                    if !block.risks.isEmpty || !block.syntax.isEmpty {
-                        Image(systemName: "chevron.right")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .rotationEffect(.degrees(open ? 90 : 0))
-                    }
+            HStack(alignment: open ? .top : .center, spacing: 4) {
+                toggle(open: open)
+                // The row's menu in sight, as Windows' "⋯": "여기에 묻기" first (§80.1), then the quick actions.
+                Menu { menuItems } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
                 }
-                .contentShape(Rectangle())
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("More: Ask here, I know this language, Rewrite the guide, Hide the guide")
+                .accessibilityLabel("More guide actions")
+                .accessibilityIdentifier("Guide block more \(block.start)")
             }
-            .buttonStyle(.plain)
-            .help(Text(verbatim: headline))   // the whole line; the row cuts it
-            .accessibilityLabel(Text("Guide") + Text(verbatim: ": \(GuideWords.level(block.level)) — \(headline)"))
-            .accessibilityHint(open ? Text("Hides its risks and syntax notes") : Text("Shows its risks and syntax notes"))
-            .accessibilityIdentifier("Guide block \(block.start)")
             if open {
                 ForEach(Array(block.risks.enumerated()), id: \.offset) { _, risk in riskRow(risk) }
                 ForEach(Array(block.syntax.enumerated()), id: \.offset) { _, note in
@@ -349,16 +413,65 @@ struct GuideBlockRow: View {
         .padding(.horizontal, 8).padding(.vertical, 3)
         .background(Color.accentColor.wash(colorScheme, light: 0.05, dark: 0.09), in: RoundedRectangle(cornerRadius: 5))
         .padding(insets)
-        .contextMenu {
-            if store.side.isSupported {
-                Button("Ask here", systemImage: "bubble.left.and.text.bubble.right") {
-                    store.side.openInlineComposer(SideAnchor(inlineAt: file.path, line: block.start, side: .new, blob: file.blob))
-                }
-                .help("Ask about this part of the code — the answer opens right here")
-                Divider()
+        .contextMenu { menuItems }
+    }
+
+    /// The row's menu ("⋯" and the context menu): "여기에 묻기", then the file's quick actions.
+    @ViewBuilder
+    private var menuItems: some View {
+        if store.side.isSupported {
+            Button("Ask here", systemImage: "bubble.left.and.text.bubble.right") {
+                store.side.openInlineComposer(SideAnchor(inlineAt: file.path, line: block.start, side: .new, blob: file.blob))
             }
-            GuideFileMenuItems(path: file.path)
+            .help("Ask about this part of the code — the answer opens right here")
+            Divider()
         }
+        GuideFileMenuItems(path: file.path)
+    }
+
+    /// The row's head: a click opens or closes its risks and syntax notes (and the whole line).
+    private func toggle(open: Bool) -> some View {
+        Button {
+            GuideRowMemory.shared.toggle(file.path, block)
+        } label: {
+            HStack(alignment: open ? .top : .center, spacing: 6) {
+                GuideLevelMark(level: block.level)
+                Text(verbatim: headline)   // open: the whole line, wrapped
+                    .font(.caption)
+                    .lineLimit(open ? nil : 1)
+                    .truncationMode(.tail)
+                    .fixedSize(horizontal: false, vertical: open)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if !block.risks.isEmpty {
+                    TagChip(narrow ? Text(verbatim: "\(block.risks.count)") : Text("Risks \(block.risks.count)"),
+                            systemImage: narrow ? "exclamationmark.triangle.fill" : nil, tint: .red).fixedSize()
+                }
+                if !block.syntax.isEmpty {
+                    TagChip(narrow ? Text(verbatim: "\(block.syntax.count)") : Text("Syntax \(block.syntax.count)"),
+                            systemImage: narrow ? "character.book.closed" : nil, tint: .secondary).fixedSize()
+                }
+                if !block.risks.isEmpty || !block.syntax.isEmpty {
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(open ? 90 : 0))
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(Text(verbatim: headline))   // the whole line; the row cuts it
+        .accessibilityLabel(speech)
+        .accessibilityHint(open ? Text("Hides its risks and syntax notes") : Text("Shows its risks and syntax notes"))
+        .accessibilityIdentifier("Guide block \(block.start)")
+    }
+
+    /// VoiceOver: the level, the line and the chips' counts ("해설: 위험 — …, 위험 2, 문법 1"), which the label stands in for.
+    private var speech: Text {
+        var text = Text("Guide") + Text(verbatim: ": \(GuideWords.level(block.level)) — \(headline)")
+        if !block.risks.isEmpty { text = text + Text(verbatim: ", ") + Text("Risks \(block.risks.count)") }
+        if !block.syntax.isEmpty { text = text + Text(verbatim: ", ") + Text("Syntax \(block.syntax.count)") }
+        return text
     }
 
     /// `does` on one line; a known language's block (only its risks are kept) shows its first risk.
@@ -367,28 +480,41 @@ struct GuideBlockRow: View {
         return block.does ?? ""
     }
 
+    /// A risk that names a line is a link to it; one about the whole block is plain text (selectable, never dimmed — a risk is
+    /// what should stand out most).
+    @ViewBuilder
     private func riskRow(_ risk: GuideRisk) -> some View {
-        Button {
-            // §81.3: as every link to a review file — its line (or the first shown row after it), Back (⌃-) returns.
-            if let line = risk.line { store.openReviewLink(path: file.path, line: line) }
-        } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Image(systemName: "triangle.fill").font(.system(size: 7, weight: .bold)).foregroundStyle(.red)
-                Text(verbatim: risk.line.map { "\($0)  " } ?? "").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    + Text(verbatim: risk.text).font(.caption)
+        if let line = risk.line {
+            Button {
+                // §81.3: as every link to a review file — its line (or the first shown row after it), Back (⌃-) returns.
+                store.openReviewLink(path: file.path, line: line)
+            } label: {
+                riskText(risk)
+                    .contentShape(Rectangle())
             }
-            .fixedSize(horizontal: false, vertical: true)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .padding(.leading, 16)
+            .help(String(localized: "Go to line \(line)"))
+            .accessibilityIdentifier("Guide risk")
+        } else {
+            riskText(risk)
+                .textSelection(.enabled)
+                .padding(.leading, 16)
+                .accessibilityIdentifier("Guide risk")
         }
-        .buttonStyle(.plain)
-        .disabled(risk.line == nil)
-        .padding(.leading, 16)
-        .help(risk.line.map { String(localized: "Go to line \($0)") } ?? risk.text)
-        .accessibilityIdentifier("Guide risk")
+    }
+
+    private func riskText(_ risk: GuideRisk) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Image(systemName: "triangle.fill").font(.system(size: 7, weight: .bold)).foregroundStyle(.red)
+            Text(verbatim: risk.line.map { "\($0)  " } ?? "").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                + Text(verbatim: risk.text).font(.caption)
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
-/// §79.7: ▲ beside a line a risk names; the risks as its tooltip.
+/// §79.7: ▲ in the gutter of a line a risk names (its left edge, as Windows'); the risks as its tooltip.
 struct GuideRiskMark: View {
     let texts: [String]
 
@@ -396,7 +522,7 @@ struct GuideRiskMark: View {
         Image(systemName: "triangle.fill")
             .font(.system(size: 8, weight: .bold))
             .foregroundStyle(.red)
-            .padding(.trailing, 8)
+            .padding(.leading, 3)
             .help(Text(verbatim: texts.joined(separator: "\n")))
             .accessibilityLabel(Text("Risk") + Text(verbatim: ": " + texts.joined(separator: " ")))
     }

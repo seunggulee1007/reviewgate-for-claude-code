@@ -607,11 +607,20 @@ struct MainWindow: View {
             .focusable()
             .focusEffectDisabled()
             .focused($drawerFocused)
-            .onKeyPress(.downArrow) { model.nextChangeTick += 1; return .handled }
-            .onKeyPress(.upArrow) { model.previousChangeTick += 1; return .handled }
+            .onKeyPress(.downArrow) {
+                guard !Self.textHasKeyboard else { return .ignored }
+                model.nextChangeTick += 1
+                return .handled
+            }
+            .onKeyPress(.upArrow) {
+                guard !Self.textHasKeyboard else { return .ignored }
+                model.previousChangeTick += 1
+                return .handled
+            }
             .onKeyPress(.return, phases: .down) { press in
                 // ⌘↩: accept the file on screen (as ⌘⇧A) and go on to the next pending one.
-                guard press.modifiers == .command, let file = store.selectedFile, file.state == .pending, !store.isAcceptLocked else { return .ignored }
+                guard press.modifiers == .command, !Self.textHasKeyboard, let file = store.selectedFile, file.state == .pending,
+                      !store.isAcceptLocked else { return .ignored }
                 ReviewUndo.accept(file, store: store)
                 return .handled
             }
@@ -624,6 +633,11 @@ struct MainWindow: View {
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.debugReviewFrame = $0 }
             #endif
     }
+
+    /// A field in the drawer has the keyboard — "여기에 묻기", "이어서 묻기", a note, the find bar (a field editor or a text
+    /// view): its ↑ / ↓ move the caret and its ⌘↩ is its own, so the drawer's keys leave it be (SwiftUI asks the drawer's
+    /// handlers before the text does: ⌘↩ accepted the file asked about, and its question was lost with the composer).
+    private static var textHasKeyboard: Bool { NSApp.keyWindow?.firstResponder is NSText }
 
     /// The terminal's width when the review panel fits beside it (it never goes below), and the panel's floor — where the
     /// diff header's icon-only controls still show Accept (~350 pt with Reject, the editor menu…).

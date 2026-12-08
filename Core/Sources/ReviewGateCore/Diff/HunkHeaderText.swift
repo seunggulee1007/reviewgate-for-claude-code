@@ -54,6 +54,17 @@ public enum HunkHeaderText {
     /// The tooltip of a labelled header: the whole `@@ -a,b +c,d @@` line, git's own context with it.
     public static func tooltip(_ header: String) -> String { header }
 
+    /// Each labelled hunk's label by its header line's id — for a list of a diff's lines without its plan (the "공백 무시"
+    /// view: the engine labels its `-w` hunks too).
+    public static func labels(of diff: FileDiff) -> [Int: HunkLabel] {
+        var out: [Int: HunkLabel] = [:]
+        for hunk in diff.hunks {
+            guard let label = hunk.label, let header = hunk.lines.first(where: { $0.kind == .hunkHeader }) else { continue }
+            out[header.id] = label
+        }
+        return out
+    }
+
     /// The "@@" that closes the range (after the opening one).
     private static func closingMarks(_ header: String) -> Range<String.Index>? {
         guard header.hasPrefix("@@"), header.count > 2 else { return nil }

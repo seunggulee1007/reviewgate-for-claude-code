@@ -85,6 +85,72 @@ import Testing
         #expect(app.codeNav.openRequest?.link == true)
     }
 
+    /// Scrolled to about line 400 without a click (the caret where a jump left it, or nowhere): a link's Back returns to the
+    /// middle of the rows that were on screen; a clicked line still on screen stays the place.
+    @Test func backReturnsToTheRowsOnScreenWhenTheUserScrolledThereWithoutAClick() {
+        let app = state(["OrderController.java", "OrderService.java"])
+        app.selectedPath = "OrderController.java"
+        let rows = app.reviewRowsOnScreen
+        for line in 392...410 { rows.appeared("n\(line)", line: line, path: "OrderController.java") }
+        rows.appeared("o77", line: nil, path: "OrderController.java")   // a removed line: no new-side line
+        #expect(rows.range == 392...410)
+        #expect(app.readingPlace == CodeNavLocation(view: .review, path: "OrderController.java", line: 401))
+        app.openReviewLink(path: "OrderService.java", line: 40)
+        #expect(app.codeNav.goBack() == CodeNavLocation(view: .review, path: "OrderController.java", line: 401))
+
+        // A line clicked on screen: that line. Clicked earlier, then scrolled away: the rows on screen again.
+        app.codeNav.caret = CodeNavLocation(view: .review, path: "OrderController.java", line: 395)
+        #expect(app.readingPlace?.line == 395)
+        app.codeNav.caret = CodeNavLocation(view: .review, path: "OrderController.java", line: 12)
+        #expect(app.readingPlace?.line == 401)
+
+        // Rows leave as the list scrolls; another file's rows start over, a hidden file's leaving changes nothing.
+        for line in 392...400 { rows.disappeared("n\(line)", path: "OrderController.java") }
+        #expect(rows.range == 401...410)
+        rows.appeared("n7", line: 7, path: "OrderService.java")
+        rows.disappeared("n405", path: "OrderController.java")
+        #expect(rows.path == "OrderService.java")
+        #expect(rows.range == 7...7)
+        // The rows on screen are another file's (the selection moved before they came): the caret's rule as before.
+        #expect(app.readingPlace == CodeNavLocation(view: .review, path: "OrderController.java", line: 12))
+        rows.disappeared("n7", path: "OrderService.java")
+        app.selectedPath = "OrderService.java"
+        app.codeNav.caret = nil
+        #expect(app.readingPlace == CodeNavLocation(view: .review, path: "OrderService.java"))   // nothing on screen: its first change
+    }
+
+    // MARK: The overview's file names
+
+    private static let service = "api/src/main/java/com/acme/OrderService.java"
+    private static let controller = "api/src/main/java/com/acme/OrderController.java"
+
+    @Test func anOverviewNameOfExactlyOneReviewFileIsALink() {
+        let paths = [Self.service, Self.controller, "web/README.md", "api/README.md"]
+        typealias Piece = GuideOverviewLinks.Piece
+        // A file name only one review file has; the Korean right after it and the sentence's "." are not part of it.
+        #expect(GuideOverviewLinks.pieces("OrderService.java의 검증을 바꿨어요.", paths: paths)
+                == [Piece("OrderService.java", path: Self.service), Piece("의 검증을 바꿨어요.")])
+        #expect(GuideOverviewLinks.pieces("취소 API는 OrderController.java와 OrderService.java에 있어요.", paths: paths)
+                == [Piece("취소 API는 "), Piece("OrderController.java", path: Self.controller), Piece("와 "),
+                    Piece("OrderService.java", path: Self.service), Piece("에 있어요.")])
+        // Its whole path, also with "./" before it.
+        #expect(GuideOverviewLinks.pieces("\(Self.controller)에 권한 검사를 더했어요", paths: paths).first?.path == Self.controller)
+        #expect(GuideOverviewLinks.pieces("./\(Self.controller)", paths: paths) == [Piece("./\(Self.controller)", path: Self.controller)])
+        // A name with a line: the name opens its file (at the first change; the line is part of the link's text).
+        #expect(GuideOverviewLinks.pieces("OrderService.java:42에서", paths: paths)
+                == [Piece("OrderService.java:42", path: Self.service), Piece("에서")])
+        // Two review files share the name, a file outside the review, part of a path, a web address, a plain word: text.
+        for text in ["README.md를 고쳤어요", "Stock.java도 봐요", "acme/OrderService.java를 봐요", "https://example.com/OrderService.java 참고",
+                     "주문 취소 때 재고를 되돌려요"] {
+            #expect(GuideOverviewLinks.pieces(text, paths: paths) == [Piece(text)], "\(text)")
+        }
+        #expect(GuideOverviewLinks.pieces("OrderService.java", paths: []) == [Piece("OrderService.java")])
+        #expect(GuideOverviewLinks.pieces("", paths: paths).isEmpty)
+        // The files the overview names: each once, in the order it names them.
+        let lines = ["OrderService.java와 OrderController.java", "OrderService.java만 남았어요"].map { GuideOverviewLinks.pieces($0, paths: paths) }
+        #expect(GuideOverviewLinks.files(lines) == [Self.service, Self.controller])
+    }
+
     @Test func aFileOutsideTheReviewOpensReadOnly() {
         let app = state(["OrderController.java"])
         app.selectedPath = "OrderController.java"

@@ -117,6 +117,8 @@ struct DiffPlanList: View, Equatable {
     @AppStorage(DiffPrefsKeys.diffLayout) private var layoutMode = DiffLayoutMode.unified
     @Environment(\.diffSplitFits) private var splitFits
     @State private var splitCache = DiffSplitCache()
+    /// MARK: guide — §81.3: only its `reviewRowsOnScreen` (never observed: scrolling redraws nothing).
+    @Environment(AppState.self) private var store
 
     /// Every input but `actions` (Sendable values only: SwiftUI may compare off the body's isolation).
     nonisolated static func == (a: DiffPlanList, b: DiffPlanList) -> Bool {
@@ -135,6 +137,9 @@ struct DiffPlanList: View, Equatable {
     var body: some View {
         let picked = selection.isEmpty ? [] : selection.keys(in: items.map(Self.rowKey))
         let split = layoutMode == .split && splitFits ? splitCache.layout(items) : nil
+        // §81.3: each row says when it comes on screen and leaves, with its new-side line — a link's Back returns there.
+        let onScreen = store.reviewRowsOnScreen
+        let path = file.path
         DiffLinesList(wrap: wrap, maxColumns: maxColumns, gutter: split == nil ? DiffCodeMetrics.diffGutter : DiffCodeMetrics.splitGutter,
                       resetKey: AnyHashable(file.path), scrollTarget: split?.rowId(forLineKey: scrollTarget) ?? scrollTarget,
                       scrollTick: scrollTick, scrollColumn: scrollColumn, split: split != nil) {
@@ -146,6 +151,8 @@ struct DiffPlanList: View, Equatable {
                         .equatable()
                         .listRowInsets(EdgeInsets())
                         .listRowSeparator(.hidden)
+                        .onAppear { onScreen.appeared(splitRow.id, line: Self.newLine(splitRow), path: path) }   // MARK: guide (§81.3)
+                        .onDisappear { onScreen.disappeared(splitRow.id, path: path) }
                 }
             } else {
                 // The item's id is the row's key (what find in diff scrolls to): no `.id()` on the row, which would make the
@@ -155,6 +162,8 @@ struct DiffPlanList: View, Equatable {
                         .equatable()
                         .listRowInsets(EdgeInsets())
                         .listRowSeparator(.hidden)
+                        .onAppear { onScreen.appeared(item.id, line: Self.newLine(item), path: path) }   // MARK: guide (§81.3)
+                        .onDisappear { onScreen.disappeared(item.id, path: path) }
                 }
             }
         }
@@ -201,6 +210,22 @@ struct DiffPlanList: View, Equatable {
 
     /// A row's key: the item's id, which for a line is its `DiffDisplayItem.key` (what find in diff scrolls to).
     static func rowKey(_ item: DiffDisplayItem) -> String { item.id }
+
+    /// MARK: guide — §81.3: the new-side line a row shows (nil: a removed line, a hunk header, a fold, an expander).
+    static func newLine(_ item: DiffDisplayItem) -> Int? {
+        switch item.kind {
+        case let .line(line), let .context(line): line.kind == .hunkHeader ? nil : line.newNo
+        default: nil
+        }
+    }
+
+    /// A split row's: its right side's line, or its full-width item's.
+    static func newLine(_ row: DiffSplitRow) -> Int? {
+        switch row.kind {
+        case let .pair(_, right): right?.newNo
+        case let .item(item): newLine(item)
+        }
+    }
 
     private func row(_ item: DiffDisplayItem, picked: Set<String>, actions: DiffRowActions? = nil) -> DiffPlanRow {
         var row = DiffPlanRow(item: item, file: file, generation: generation, wholeReview: wholeReview, actions: actions ?? self.actions)
@@ -323,6 +348,16 @@ struct DiffPlanRow: View, Equatable {
 
     var bubbleInsets: EdgeInsets { splitSide == nil ? Self.bubbleInsets : Self.splitBubbleInsets }
 
+    /// MARK: guide — §79.7 / §80: under `DiffCodeMetrics.narrowWidth` of pane (the drawer, a classic diff beside the chat at
+    /// about 1000 pt) the guide's rows, the answer cards and the composer start near the pane's edge: past the line numbers
+    /// (108 pt of a 296 pt pane) a row kept two or three characters of what its block does.
+    static func guideInsets(_ insets: EdgeInsets, narrow: Bool) -> EdgeInsets {
+        guard narrow else { return insets }
+        var near = insets
+        near.leading = min(insets.leading, 12)
+        return near
+    }
+
     var body: some View {
         // One view, whatever the item: the List counts its rows without building them.
         VStack(alignment: .leading, spacing: 0) {
@@ -354,6 +389,7 @@ struct DiffPlanRow: View, Equatable {
 
 /// MARK: guide — above a row: the file header's cards and composer (the list's first row), then the guide's block rows.
 private struct DiffRowGuideTop: View {
+    @Environment(\.diffNarrow) private var narrow
     let file: ChangedFile
     let guide: DiffRowGuide
     let known: Bool
@@ -365,7 +401,7 @@ private struct DiffRowGuideTop: View {
                            insets: EdgeInsets(top: 6, leading: 12, bottom: 4, trailing: 12))
         }
         ForEach(guide.blocks, id: \.self) { block in
-            GuideBlockRow(file: file, block: block, known: known, insets: insets)
+            GuideBlockRow(file: file, block: block, known: known, insets: DiffPlanRow.guideInsets(insets, narrow: narrow))
         }
     }
 }
@@ -536,6 +572,11 @@ private struct DiffLineStack: View {
                         if store.side.isSupported { Button("Ask about this line") { store.side.compose(anchor: anchor) } }
                     }
                 }
+                // MARK: guide (§79.7): a risk's ▲ in the gutter's left edge (an added line has no old number there), beside the
+                // line's first row when it wraps; the hover buttons below cover it while the pointer is on the line.
+                .overlay(alignment: .topLeading) {
+                    if !row.riskTexts.isEmpty { GuideRiskMark(texts: row.riskTexts).padding(.top, 4) }
+                }
                 .overlay(alignment: .leading) {
                     if anchor != nil, hovered {   // wave2 mac-flow: no old-side note outside the whole review
                         HStack(spacing: 2) {
@@ -574,10 +615,7 @@ private struct DiffLineStack: View {
                     }
                 }
                 .overlay(alignment: .trailing) {
-                    HStack(spacing: 0) {
-                        if !row.riskTexts.isEmpty { GuideRiskMark(texts: row.riskTexts) }   // MARK: guide (§79.7)
-                        if row.hasFindingMark { PreReviewLineMarkIcon() }   // wave3 mac-flow (§36.13)
-                    }
+                    if row.hasFindingMark { PreReviewLineMarkIcon() }   // wave3 mac-flow (§36.13)
                 }
                 // A click picks the line (the "Add note" target too), ⇧-click / a drag the lines up to it, for ⌘C.
                 .diffLinePicking(select: pick, dragTo: row.actions.dragTo)

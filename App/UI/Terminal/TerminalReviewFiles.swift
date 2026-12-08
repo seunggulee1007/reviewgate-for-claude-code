@@ -57,6 +57,9 @@ struct TerminalReviewFiles: View {
             Spacer(minLength: 4)
             // MARK: guide — §79.7: the drawer lists in the sidebar's order; it is named and switched here too.
             if !files.isEmpty { FileListOrderMenu(place: "drawer") }
+            // MARK: guide — §79.7: the list's "해설 쓰기" / "해설 멈추기" here too: with the sidebar stepped aside it was the
+            // overview's context menu or nothing (no overview yet: nothing).
+            if !files.isEmpty, store.guide.isAvailable { guideMenu }
             if pending > 0 || store.changesRequestedFiles.count > 0 {
                 stepButtons(pending: pending)
             } else {
@@ -65,6 +68,23 @@ struct TerminalReviewFiles: View {
         }
         .padding(.horizontal, 10)
         .frame(height: 26)
+    }
+
+    /// "⋯": the sidebar's guide items (`GuideListMenuItems`, the same reasons when off).
+    private var guideMenu: some View {
+        Menu {
+            GuideListMenuItems()
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(store.guide.isRunning ? String(localized: "More: Stop the guide") : String(localized: "More: Write the guide"))
+        .accessibilityLabel(Text("More guide actions"))
+        .accessibilityIdentifier("Review drawer guide menu")
     }
 
     /// "변경 4개 · 대기 3개" / "변경 4개 · 모두 결정했어요" ("4 changed", never "1 files").
@@ -156,6 +176,9 @@ struct TerminalReviewFiles: View {
                     .font(.callout)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    // PX-01: the path and state on the name, not the whole row — a row's .help hides the tooltips inside it
+                    // (the guide mark's summary, the mechanical tag's reason).
+                    .help(Text(verbatim: "\(file.path) — \(state)"))
                 if let mechanical = file.mechanical { MechanicalFileTag(kind: mechanical, compact: true) }   // MARK: guide — §81.2
                 Spacer(minLength: 4)
                 Text(verbatim: "+\(file.added) −\(file.deleted)")
@@ -171,11 +194,20 @@ struct TerminalReviewFiles: View {
         }
         .buttonStyle(.plain)
         .opacity(file.state == .pending || current ? 1 : 0.75)
-        .help(Text(verbatim: "\(file.path) — \(state)"))
-        .accessibilityLabel(Text(verbatim: "\(file.path), \(ReviewSpeech.status(file.badgeStatus)), \(state)"
-            + (file.mechanical.map { ", " + MechanicalFileTag.title($0) } ?? "")))
+        .accessibilityLabel(Text(verbatim: speech(file, state: state)))
         .accessibilityAddTraits(current ? .isSelected : [])
         .accessibilityIdentifier("Review drawer file \(file.path)")
+    }
+
+    /// VoiceOver: what the row shows — the path, its status and state, the mechanical tag, and (MARK: guide — §79.7) the
+    /// guide's level and summary, which the row's label stands in for (nothing for routine, as the mark).
+    private func speech(_ file: ChangedFile, state: String) -> String {
+        var parts = [file.path, ReviewSpeech.status(file.badgeStatus), state]
+        if let mechanical = file.mechanical { parts.append(MechanicalFileTag.title(mechanical)) }
+        if let head = store.guide.head(for: file.path), head.level != .routine {
+            parts.append(String(localized: "Guide") + ": \(GuideWords.level(head.level)) — \(head.summary)")
+        }
+        return parts.joined(separator: ", ")
     }
 
     /// The name bold, its folder before it, dimmed (cut in the middle when the drawer is narrow).

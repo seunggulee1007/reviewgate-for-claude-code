@@ -1,8 +1,8 @@
 import Foundation
 
 // MARK: guide — docs/PROTOCOL.md §81.3 "Links keep your place" on the Mac: a link to another review file — a "↳ 쓰는 코드" /
-// "↰ 쓰는 곳" chip, a turn-summary row, a guide risk — opens it at the right line and records Back history (⌃-), as Go to
-// Definition does; a line the diff does not show lands on the first shown row after it.
+// "↰ 쓰는 곳" chip, a turn-summary row, a guide risk, a file name in the guide's overview — opens it at the right line and
+// records Back history (⌃-), as Go to Definition does; a line the diff does not show lands on the first shown row after it.
 
 public extension FileUse {
     /// "↳ 쓰는 코드": the B line of `names[i]`'s declaration in `path` (nil: not sent, or no such name).
@@ -15,6 +15,55 @@ public extension FileUse {
     func usedAtLine(_ i: Int = 0) -> Int? {
         guard let usedAt, usedAt.indices.contains(i) else { return nil }
         return usedAt[i]
+    }
+}
+
+/// §81.3: the file names in a line of the guide's overview that are links — one names exactly one review file, by its path or
+/// by a file name only one review file has (`./` and `..` resolved); a click opens that file at its first change. A name is
+/// found as the chat finds one (`ChatLinks.scan`: an ASCII path with an extension, so the Korean right after it in
+/// "OrderService.java의" ends it; a web address is no name); anything else stays text. Tested in `ReviewLinksTests`.
+public enum GuideOverviewLinks {
+    /// A piece of an overview line: text, or a name and the review file it opens.
+    public struct Piece: Equatable, Sendable {
+        public var text: String
+        /// The review file the name opens (nil: plain text).
+        public var path: String?
+
+        public init(_ text: String, path: String? = nil) {
+            self.text = text
+            self.path = path
+        }
+    }
+
+    /// `line` cut into text and names of `paths` (the review's files), in order; one piece of text when it names none.
+    public static func pieces(_ line: String, paths: [String]) -> [Piece] {
+        var out: [Piece] = []
+        var cursor = line.startIndex
+        for match in ChatLinks.scan(line) {
+            guard case let .file(ref) = match.target, let range = Range(match.range, in: line), range.lowerBound >= cursor,
+                  let path = file(named: ref.path, among: paths) else { continue }
+            if cursor < range.lowerBound { out.append(Piece(String(line[cursor..<range.lowerBound]))) }
+            out.append(Piece(String(line[range]), path: path))
+            cursor = range.upperBound
+        }
+        if cursor < line.endIndex { out.append(Piece(String(line[cursor...]))) }
+        return out
+    }
+
+    /// The review files the lines name, each once, in the order they are first named.
+    public static func files(_ lines: [[Piece]]) -> [String] {
+        var seen: Set<String> = []
+        return lines.flatMap { $0.compactMap(\.path) }.filter { seen.insert($0).inserted }
+    }
+
+    /// The review file `name` names: the one whose path it is, else — a name without a folder — the only one with that file
+    /// name; nil when none or several do.
+    public static func file(named name: String, among paths: [String]) -> String? {
+        guard let name = ChatLinks.normalized(name) else { return nil }
+        if paths.contains(name) { return name }
+        guard !name.contains("/") else { return nil }
+        let found = paths.filter { ($0.split(separator: "/").last.map(String.init) ?? $0) == name }
+        return found.count == 1 ? found[0] : nil
     }
 }
 
@@ -45,9 +94,50 @@ public enum DiffLinkTarget {
     }
 }
 
+/// §81.3 on the Mac: the new-side lines of the review diff's rows on screen — its list reports each row as it comes and
+/// goes — so a link's Back returns to where the user read, scrolled there without a click (Windows' `readingLine`).
+/// Kept off observation: scrolling redraws nothing.
+@MainActor
+public final class ReviewRowsOnScreen {
+    /// The review file whose rows these are.
+    public private(set) var path: String?
+    /// Row id → its new-side line (rows without one — a removed line, a fold — are not kept).
+    private var lines: [String: Int] = [:]
+
+    public init() {}
+
+    /// A row of `path`'s diff came on screen; `line`: its new-side line (nil: none). Another file's row starts over.
+    public func appeared(_ row: String, line: Int?, path: String) {
+        if path != self.path {
+            self.path = path
+            lines = [:]
+        }
+        lines[row] = line
+    }
+
+    /// A row of `path`'s diff left the screen (a row of a file no longer shown changes nothing).
+    public func disappeared(_ row: String, path: String) {
+        guard path == self.path else { return }
+        lines[row] = nil
+    }
+
+    /// The new-side lines on screen, first to last (nil: none).
+    public var range: ClosedRange<Int>? {
+        guard let low = lines.values.min(), let high = lines.values.max() else { return nil }
+        return low...high
+    }
+
+    /// The line in the middle of the rows on screen: a link lands centred, so Back there shows what was on screen.
+    public var middleLine: Int? {
+        let sorted = lines.values.sorted()
+        return sorted.isEmpty ? nil : sorted[sorted.count / 2]
+    }
+}
+
 public extension AppState {
     /// Where the user reads now, for Back: the project file in front (at the caret's line when the caret is in it), else the
-    /// review file on screen (likewise), else the caret.
+    /// review file on screen — at the caret's line while it is on screen, else at the middle of the rows on screen (scrolled
+    /// there without a click), else at the caret's line, else at none (its first change) —, else the caret.
     var readingPlace: CodeNavLocation? {
         let caret = codeNav.caret
         if let shown = codeBrowser.selection {
@@ -55,7 +145,11 @@ public extension AppState {
             return CodeNavLocation(view: .projectFile, path: shown.path, line: line)
         }
         guard let path = selectedPath else { return caret }
-        return CodeNavLocation(view: .review, path: path, line: caret?.view == .review && caret?.path == path ? caret?.line : nil)
+        let caretLine = caret?.view == .review && caret?.path == path ? caret?.line : nil
+        if reviewRowsOnScreen.path == path, let shown = reviewRowsOnScreen.range, !(caretLine.map(shown.contains) ?? false) {
+            return CodeNavLocation(view: .review, path: path, line: reviewRowsOnScreen.middleLine)
+        }
+        return CodeNavLocation(view: .review, path: path, line: caretLine)
     }
 
     /// A link to `path` at `line` (nil: its first change): a review file opens in its diff there — a line the diff does not

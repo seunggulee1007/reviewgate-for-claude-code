@@ -68,6 +68,94 @@ import Testing
         #expect(InlineCards.place([], items: items, hunkByHeader: headers, wholeReview: true).isEmpty)
     }
 
+    @Test func theComposerTakesTheKeyboardOnceAsItOpens() {
+        let app = makeState()
+        let anchor = SideAnchor(inlineAt: Self.path, line: 42, side: .new, blob: "b2")
+        app.side.openInlineComposer(anchor)
+        #expect(app.side.inlineComposer?.takesFocus == true)
+        app.side.inlineComposerTookFocus()
+        #expect(app.side.inlineComposer?.takesFocus == false)
+        // Drawn again (the list scrolled, the drawer opened again by itself): the keyboard stays where it is.
+        app.side.inlineComposerTookFocus()
+        #expect(app.side.inlineComposer?.takesFocus == false)
+        #expect(app.side.inlineComposer?.anchor == anchor)
+        // Opened anew — here again or elsewhere — it takes it.
+        app.side.openInlineComposer(anchor)
+        #expect(app.side.inlineComposer?.takesFocus == true)
+        app.side.closeInlineComposer()
+        app.side.inlineComposerTookFocus()   // nothing open: nothing to do
+        #expect(app.side.inlineComposer == nil)
+    }
+
+    @Test func aComposerOverAnEarlierVersionOfItsFileCloses() {
+        let app = makeState()
+        func file(_ path: String, blob: String?) -> ChangedFile {
+            var file = ChangedFile(path: path, oldPath: nil, status: .modified, added: 1, deleted: 1, isBinary: false)
+            file.blob = blob
+            return file
+        }
+        func snapshot(_ seq: Int, _ files: [ChangedFile]) -> ReviewState {
+            var state = ReviewState.empty
+            state.seq = seq
+            state.project = ProjectInfo(path: "/work/acme", root: "/work/acme", name: "acme", branch: "main", remoteURL: nil)
+            state.changedFiles = files
+            return state
+        }
+        let anchor = SideAnchor(inlineAt: Self.path, line: 42, side: .new, blob: "b2")
+        app.side.openInlineComposer(anchor)
+        // This file as it was, another one changed: it stays.
+        app.handle(.state(snapshot(1, [file(Self.path, blob: "b2"), file("web/src/App.tsx", blob: "x1")])))
+        app.handle(.state(snapshot(2, [file(Self.path, blob: "b2"), file("web/src/App.tsx", blob: "x2")])))
+        #expect(app.side.inlineComposer?.anchor == anchor)
+        // A part reverted, a new turn collected: line 42 is other code now — it closes.
+        app.handle(.state(snapshot(3, [file(Self.path, blob: "b3"), file("web/src/App.tsx", blob: "x2")])))
+        #expect(app.side.inlineComposer == nil)
+        // No way to tell (the file has no blob in B, or the composer none): it stays, as such a card does.
+        app.side.openInlineComposer(SideAnchor(inlineAt: Self.path, line: 42, side: .new, blob: "b3"))
+        app.handle(.state(snapshot(4, [file(Self.path, blob: nil)])))
+        #expect(app.side.inlineComposer != nil)
+        app.side.openInlineComposer(SideAnchor(inlineAt: Self.path, line: 42, side: .new, blob: nil))
+        app.handle(.state(snapshot(5, [file(Self.path, blob: "b4")])))
+        #expect(app.side.inlineComposer != nil)
+    }
+
+    @Test func cardsShowOnlyOnTheReviewDiffsLines() {
+        let lines = [DiffLine(id: 0, kind: .hunkHeader, oldNo: nil, newNo: nil, text: "@@ -1 +1 @@"),
+                     DiffLine(id: 1, kind: .add, oldNo: nil, newNo: 1, text: "stock.restore(order);")]
+        let diff = FileDiff(oldPath: Self.path, newPath: Self.path, isBinary: false, hunks: [DiffHunk(id: 0, header: "@@ -1 +1 @@", lines: lines)])
+        func shown(_ diff: FileDiff?, full: Bool = false, ws: Bool = false, unavailable: Bool = false) -> Bool {
+            InlineCards.areShown(diff: diff, fullFile: full, ignoreWhitespace: ws, diffUnavailable: unavailable)
+        }
+        #expect(shown(diff))
+        #expect(!shown(diff, full: true))   // the full file
+        #expect(!shown(diff, ws: true))   // "공백 무시"
+        #expect(!shown(diff, unavailable: true))   // no diff during the turn
+        #expect(!shown(nil))   // still loading
+        #expect(!shown(FileDiff(oldPath: Self.path, newPath: Self.path, isBinary: true, hunks: [])))
+        #expect(!shown(FileDiff(oldPath: Self.path, newPath: Self.path, isBinary: false, hunks: [])))   // a rename, a mode change
+    }
+
+    @Test func aSummaryWhereTheDiffDrawsNoCardsOpensTheSidePanel() async {
+        let app = makeState()
+        let anchor = SideAnchor(inlineAt: Self.path, blob: "b2")
+        let question = SideQuestionText.summaryQuestion(path: Self.path)
+        var commands: [EngineCommand] = []
+        app.replySink = { command in
+            commands.append(command)
+            return .sideThread(id: "r", thread: self.thread("t\(commands.count)", anchor, created: "\(commands.count)", status: .running))
+        }
+        // The diff's lines: the card under the file header, the side panel stays where it was.
+        await app.side.askSummary(path: Self.path, blob: "b2", cardsShown: true)
+        #expect(commands == [.sideAsk(threadId: nil, anchor: anchor, question: question)])
+        #expect(app.side.presentTick == 0)
+        // The full file, the -w view, a binary…: the side panel opens on it; the thread keeps its inline anchor (a card later).
+        await app.side.askSummary(path: Self.path, blob: "b2", cardsShown: false)
+        #expect(app.side.presentTick == 1)
+        for _ in 0..<200 where commands.count < 2 { await Task.yield() }
+        #expect(commands.last == .sideAsk(threadId: nil, anchor: anchor, question: question))
+        #expect(app.side.thread("t2")?.anchor?.inline == true)
+    }
+
     @Test func aClosedCardStaysClosedAndAStaleOneStartsFolded() {
         let memory = InlineCardMemory()
         let fresh = InlineCard(thread: thread("t1", nil, created: "1"), place: .file, stale: false)
