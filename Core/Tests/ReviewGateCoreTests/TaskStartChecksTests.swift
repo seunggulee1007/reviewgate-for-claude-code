@@ -97,6 +97,16 @@ import Testing
         #expect(evaluate(.branch, check(branch: .init(name: "feature/acme/9")), branch: "feature/acme/9").notices.isEmpty)
     }
 
+    @Test func anotherNameNextToARemoteOnlyBranchIsNoRemoteBranchEither() {
+        // 0.6.1: "다른 이름 쓰기" skips `<remote>/<name>` names too — never another branch only on the remote.
+        let reply = TaskStartCheckReply(path: "/work/acme", current: "main", uncommitted: 0, branches: ["main"],
+                                        remotes: ["origin/main", "origin/feature/acme/9-2", "upstream/feature/acme/9-3"], remoteDefault: "origin/main",
+                                        branch: .init(name: "feature/acme/9", remote: "origin/feature/acme/9"))
+        let waits = evaluate(.branch, reply, branch: "feature/acme/9", base: "origin/main")
+        #expect(waits.notices == [.branchOnRemote(name: "feature/acme/9", remote: "origin/feature/acme/9", free: "feature/acme/9-4")])
+        #expect(TaskBranchName.remoteNames(["origin/feature/x", "upstream/y", "nohost", "origin/"]) == ["feature/x", "y"])
+    }
+
     @Test func theBranchIsOnlyOnAnotherRemote() {
         // 0.6.1: a fork's upstream — named in the notice, and the branch made from it does not track it (pushes go to origin).
         let upstream = TaskStartCheckReply.Branch(name: "feature/acme/9", remote: "upstream/feature/acme/9")

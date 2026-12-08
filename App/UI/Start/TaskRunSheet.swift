@@ -770,7 +770,7 @@ struct TaskRunSheet: View {
         case .startsFromRemote:
             noticeLine(notice, symbol: "icloud.and.arrow.down") {
                 let name = TaskBranchName.clean(branchText)
-                otherNameButton(TaskBranchName.free(name, taken: (check?.branches ?? []) + [name]))
+                otherNameButton(TaskBranchName.free(name, taken: (check?.branches ?? []) + [name] + TaskBranchName.remoteNames(check?.remotes ?? [])))
             }
         case let .branchIsCurrent(name):
             noticeLine(notice, symbol: "arrow.triangle.branch") {

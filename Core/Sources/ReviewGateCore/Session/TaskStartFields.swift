@@ -74,6 +74,16 @@ extension TaskBranchName {
         while used.contains("\(base)-\(n)") { n += 1 }
         return "\(base)-\(n)"
     }
+
+    /// 0.6.1: the names the remote-tracking branches `remotes` stand for (`origin/feature/x` → `feature/x`) — a free name next
+    /// to a branch only on the remote avoids them too, so it is not another remote-only branch.
+    public static func remoteNames(_ remotes: [String]) -> [String] {
+        remotes.compactMap { ref in
+            guard let slash = ref.firstIndex(of: "/") else { return nil }
+            let name = String(ref[ref.index(after: slash)...])
+            return name.isEmpty ? nil : name
+        }
+    }
 }
 
 // MARK: - The plan's fields

@@ -14162,7 +14162,8 @@ The §75.4 sheet, with these changes (Mac `App/UI/Start/TaskRunSheet.swift` over
    - *The branch is only on the remote* (0.6.1; `branch.remote`, no local branch; new branch and workbench alike): a new
      branch of that name from another base would part from it, so "원격에만 있는 브랜치예요" (tooltip: the remote branch)
      with "<remote>에서 시작" (the base field becomes `<remote>` — fetched first, as any remote base; the branch made from
-     it tracks it, 82.3) / "다른 이름 쓰기" (the first free `<name>-2` … that neither a local branch nor this one has); Start
+     it tracks it, 82.3) / "다른 이름 쓰기" (the first free `<name>-2` … that neither a local branch, this one nor a listed remote branch
+     `<remote>/<name>-N` has — never another branch only on the remote); Start
      waits. On another remote than origin (a fork's `upstream`) the notice names it — "origin에는 없고 <remote name>에만
      있는 브랜치예요" — and "<remote>에서 시작"'s tooltip says the branch will not track it and pushes go to origin (82.3);
      Mac `TaskStartNotice.otherRemote`, Windows `otherRemoteOf` / `onRemoteOnlyText` / `fromRemoteHelp`.

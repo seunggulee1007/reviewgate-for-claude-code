@@ -175,7 +175,7 @@ public enum TaskStartChecks {
                         out.notices.append(.branchElsewhere(name: found.name, path: path, free: free))
                     } else if found.exists {
                         out.notices.append(opensExisting ? .opensExisting(found.name) : .branchExists(name: found.name, free: free))
-                    } else if let notice = remoteNotice(found, base: base, taken: check.branches) {
+                    } else if let notice = remoteNotice(found, base: base, check: check) {
                         out.notices.append(notice)
                     }
                 }
@@ -186,7 +186,7 @@ public enum TaskStartChecks {
                 // Checked out right here: this window's branch, no workbench's — git checks a branch out in one folder only.
                 if let found, let path = found.worktree {
                     out.notices.append(samePath(path, check.path) ? .branchIsCurrent(found.name) : .workbenchExists(path))
-                } else if let found, !found.exists, let notice = remoteNotice(found, base: base, taken: check.branches) {
+                } else if let found, !found.exists, let notice = remoteNotice(found, base: base, check: check) {
                     out.notices.append(notice)
                 }
                 if let folder = check.folder {
@@ -215,10 +215,10 @@ public enum TaskStartChecks {
     }
 
     /// A branch only on the remote: fine from that remote branch (it is made from it and tracks it), else Start waits.
-    /// Another name is one neither a local branch nor this remote one has.
-    private static func remoteNotice(_ found: TaskStartCheckReply.Branch, base: String?, taken: [String]) -> TaskStartNotice? {
+    /// Another name is one neither a local branch, this remote one nor another listed remote branch has (`<remote>/<name>`).
+    private static func remoteNotice(_ found: TaskStartCheckReply.Branch, base: String?, check: TaskStartCheckReply) -> TaskStartNotice? {
         guard !found.exists, let remote = found.remote, !remote.isEmpty else { return nil }
-        let free = TaskBranchName.free(found.name, taken: taken + [found.name])
+        let free = TaskBranchName.free(found.name, taken: check.branches + [found.name] + TaskBranchName.remoteNames(check.remotes))
         return base == remote ? .startsFromRemote(remote) : .branchOnRemote(name: found.name, remote: remote, free: free)
     }
 
