@@ -437,6 +437,24 @@ describe("§82.2 (0.6.1) left changes whose branch is gone", () => {
     expect(left.every((l) => l.paths.length === 1 && l.fileCount === 1)).toBe(true);
   });
 
+  it("left on a detached HEAD: named after its commit, listed elsewhere as detached (not a branch that is gone)", async () => {
+    const dir = fixture();
+    const h = await open(dir);
+    sh(dir, "switch", "-q", "--detach", "HEAD");
+    const short = sh(dir, "rev-parse", "--short", "HEAD").trim();
+    write(dir, "notes.md", "n\n");
+    await h.engine.request({ type: "branches" });
+    await h.engine.request({ type: "create_branch", name: "feature/T-9", changes: "leave" });
+    expect(h.engine.state.branches.leftChanges).toEqual([
+      { stash: expect.any(String), branch: short, at: expect.any(String), paths: ["notes.md"], fileCount: 1, orphaned: true, detached: true },
+    ]);
+    // A deleted branch whose name merely looks like hex (no such commit) is gone, not detached.
+    write(dir, "README.md", "x\n");
+    sh(dir, "stash", "push", "-q", "-m", leftOnMessage("cafe1234"));
+    await h.engine.request({ type: "branches" });
+    expect(h.engine.state.branches.leftChanges?.map((l) => [l.branch, l.detached ?? false])).toEqual([["cafe1234", false], [short, true]]);
+  });
+
   it("fileCount counts every file of an entry; paths stops at 50", async () => {
     const dir = fixture();
     const h = await open(dir);

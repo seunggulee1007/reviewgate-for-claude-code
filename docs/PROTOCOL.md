@@ -13949,7 +13949,7 @@ task_start_check { path: string; branch?: string; folder?: string; location?: Wo
   → task_start_check { path; git; current; uncommitted; branches; remotes; remoteDefault; branch?; folder? }   // 82.3
 state.branches.uncommitted?: number          // git status entries the ignore patterns do not hide (untracked ones too)
 state.branches.leftChanges?: LeftChanges[]   // ReviewGate stashes left on the checked-out branch, newest first
-type LeftChanges = { stash: string; branch: string; at: string | null; paths: string[]; fileCount?: number; orphaned?: true }
+type LeftChanges = { stash: string; branch: string; at: string | null; paths: string[]; fileCount?: number; orphaned?: true; detached?: true }
 // refusals: changes_conflict:<files> (paths ≤ 20) · stash_failed:<git's line> · restore_conflict:local|branch (paths ≤ 20)
 //           · stash_not_found · restore_failed:<git's line> · bad_task_start_check · task_start_check_failed:<git's line>;
 //           as before switch_blocked:<kind>,
@@ -14045,7 +14045,10 @@ type LeftChanges = { stash: string; branch: string; at: string | null; paths: st
   refresh) — every ReviewGate entry whose name no local branch has
   (`for-each-ref --format=%(refname:lstrip=2) refs/heads` — not `:short`, for the same reason; a branch checked out in another worktree is still a branch, its entries stay its own). They
   show in every worktree of the repository, so they are reachable from any branch: `restore_left_changes` puts one back on
-  the branch checked out now (the same checks and refusals), and `drop_left_changes {stash}` (버리기) drops it.
+  the branch checked out now (the same checks and refusals), and `drop_left_changes {stash}` (버리기) drops it. One left on a
+  detached HEAD is named after HEAD's short commit, never a branch: such an entry (its name hex, and a commit here —
+  `rev-parse --verify <name>^{commit}`) also carries `detached: true`, and clients say it was left at that commit rather
+  than on a branch that is gone (82.4 item 6). Back on that commit, detached, it is this HEAD's own (no flags), as before.
 - **`drop_left_changes {stash}`** (0.6.1): `stash` must be one of `leftChanges` now (`stash_not_found` otherwise); exactly
   that entry is dropped, found again by its commit as a restore's drop is (another session's entry dropped by mistake is
   stored back; `stash_lost` when it cannot be). Nothing in the working tree changes, so no review guard applies. Clients

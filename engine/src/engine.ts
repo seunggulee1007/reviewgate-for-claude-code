@@ -243,7 +243,7 @@ import { PreReviewRunner } from "./review/prereview.js";
 import { GuideRunner, guideSettings } from "./review/guide.js"; // MARK: guide (§79)
 import { copyFiles, copyLog, copyPatternsFor, fetchRef, filesToCopy, firstLogLine, matchingFiles, PREVIEW_MAX_ENTRIES, refExists, remoteNames, runSetupCommand, siblingPath, splitRemoteRef, type SetupRun } from "./git/workbenchSetup.js";
 import { remoteBranches, type BranchSwitchBlocker } from "./git/branches.js";
-import { applyAndDrop, changedPaths, checkRestore, dropLeftStash, LEFT_FILES_CONCURRENCY, leftOnMessage, leftOnName, leftStashes, MAX_CHANGE_PATHS, MAX_LEFT_PATHS, MAX_ORPHANED_LEFT, StashError, stashFiles, stashPaths, switchTo } from "./git/leftChanges.js"; // §82
+import { applyAndDrop, changedPaths, checkRestore, dropLeftStash, isCommitName, LEFT_FILES_CONCURRENCY, leftOnMessage, leftOnName, leftStashes, MAX_CHANGE_PATHS, MAX_LEFT_PATHS, MAX_ORPHANED_LEFT, StashError, stashFiles, stashPaths, switchTo } from "./git/leftChanges.js"; // §82
 import { matchesIgnore } from "./git/ignore.js"; // §82
 import { taskStartCheck } from "./git/taskStartCheck.js"; // §82.3
 import { runGit } from "./git/exec.js";
@@ -5700,10 +5700,12 @@ export class ReviewEngine {
     await mapLimit(listed.map((s, i) => ({ s, i })), LEFT_FILES_CONCURRENCY, async ({ s, i }) => {
       const files = await stashFiles(cp, s.stash).catch(() => ({ tracked: [] as string[], untracked: [] as string[], ok: false }));
       const all = [...new Set([...files.tracked, ...files.untracked])].sort();
+      // 0.6.1: left on a detached HEAD (named after its short commit) — there never was a branch to be gone.
+      const detached = s.on !== on && (await isCommitName(cp, s.on));
       // 0.6.1: `fileCount` all of them (`paths` stops at MAX_LEFT_PATHS); absent when git could not read them.
       out[i] = {
         stash: s.stash, branch: s.on, at: s.at === null ? null : new Date(s.at * 1000).toISOString(), paths: all.slice(0, MAX_LEFT_PATHS),
-        ...(files.ok ? { fileCount: all.length } : {}), ...(s.on !== on ? { orphaned: true as const } : {}),
+        ...(files.ok ? { fileCount: all.length } : {}), ...(s.on !== on ? { orphaned: true as const } : {}), ...(detached ? { detached: true as const } : {}),
       };
     });
     return out;

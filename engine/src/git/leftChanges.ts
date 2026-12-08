@@ -61,6 +61,16 @@ export async function leftOnName(cp: Git): Promise<string | null> {
   return ref.startsWith("refs/heads/") && ref.length > "refs/heads/".length ? ref.slice("refs/heads/".length) : head.text.trim();
 }
 
+/**
+ * 0.6.1: `name` is what a stash left on a detached HEAD is named after — HEAD's short commit (`leftOnName`): hex, and a commit
+ * here. Such an entry was never left on a branch, so it is not one "whose branch is gone".
+ */
+export async function isCommitName(cp: Git, name: string): Promise<boolean> {
+  if (!/^[0-9a-f]{7,40}$/.test(name)) return false;
+  const out = await cp.git(["rev-parse", "--verify", "--quiet", `${name}^{commit}`], { allowFailure: true }).catch(() => null);
+  return out?.status === 0;
+}
+
 /** `git status` entries one by one (untracked files each, a rename as both paths): the two status letters and the path. */
 async function statusEntries(cp: Git): Promise<{ xy: string; path: string }[]> {
   const out = await cp.git(["--no-optional-locks", "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"]);

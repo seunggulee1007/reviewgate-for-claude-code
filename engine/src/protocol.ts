@@ -3039,9 +3039,9 @@ export type BranchChanges = "leave" | "bring";
  * unknown; `paths`: its files (changed and untracked, at most 50, sorted); `fileCount` (0.6.1): how many files it holds — all of
  * them, `paths` stops at 50 — absent when git could not read them (or from an older engine). `orphaned` (0.6.1): no local
  * branch has that name any more (renamed or deleted) — listed after this branch's own, so the changes stay reachable from any
- * branch.
+ * branch. `detached` (0.6.1, with `orphaned`): left on a detached HEAD — `branch` is that commit's short id, no branch is gone.
  */
-export type LeftChanges = { stash: string; branch: string; at: string | null; paths: string[]; fileCount?: number; orphaned?: true };
+export type LeftChanges = { stash: string; branch: string; at: string | null; paths: string[]; fileCount?: number; orphaned?: true; detached?: true };
 
 /**
  * §82.3 reply to `task_start_check`. `path`: the repository's top level (git's), else `path` as asked; `git` false: no git
