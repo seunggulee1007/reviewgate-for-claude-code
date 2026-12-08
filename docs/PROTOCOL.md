@@ -13509,11 +13509,12 @@ same table for Windows); only the engine reads the extensions.
   stepped aside still writes or stops the guide). "해설 쓰기" — `guide_start {}` (off with its reason: no review "리뷰할
   파일이 없어요", a run "해설을 쓰는 중이에요", `missing` empty "모든 파일에 해설이 있어요", an older engine "ReviewGate를
   업데이트하면 해설을 쓸 수 있어요"); "해설 멈추기" while a run runs (`guide_cancel`). A refusal that the reasons above
-  could not see (`side_limit`: other side runs hold the places; a run started meanwhile) is said where the action was —
-  the header's "다시" on its line, a menu item (this one, "해설 다시 쓰기", the diff header's "해설 쓰기") in a toast (Mac
-  `GuideMenuAction`). Windows: the drawer's "⋯" has the tooltip "해설이 없는 파일에 해설을 쓰거나, 쓰는 중인 해설을
-  멈춰요" (`TerminalReviewFiles.tsx`, `useGuideListItems`), and the sidebar's "⋯" tooltip names the two after the review's
-  own items ("…, 리뷰 끝내기, 해설 쓰기·멈추기").
+  could not see (`guide_running`: a run started meanwhile; `interrupted`: the side queries were stopped as it started —
+  a project closed, a chat switch, 79.2 Stopping; `side_limit` only from an engine older than the fork beside the side
+  queries, 79.2) is said where the action was — the header's "다시" on its line, a menu item (this one, "해설 다시 쓰기",
+  the diff header's "해설 쓰기") in a toast (Mac `GuideMenuAction`). Windows: the drawer's "⋯" has the tooltip "해설이
+  없는 파일에 해설을 쓰거나, 쓰는 중인 해설을 멈춰요" (`TerminalReviewFiles.tsx`, `useGuideListItems`), and the sidebar's
+  "⋯" tooltip names the two after the review's own items ("…, 리뷰 끝내기, 해설 쓰기·멈추기").
 - **Settings › Review**, a "해설" group: "턴이 끝나면 자동으로 해설 쓰기" (`guideAuto`, default on), "잘 아는 언어"
   (multi-select of 79.6; `guideKnownLanguages`), "잘 아는 언어 파일에는: 위험만 보기 | 해설 안 함" (`guideKnownDetail`), "diff에
   해설 보이기" (client-only, default on: Mac UserDefaults `guideShowInDiff`, Windows localStorage `rg.guide.showInDiff`; off
