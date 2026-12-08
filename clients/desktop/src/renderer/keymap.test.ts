@@ -117,6 +117,18 @@ describe("§81.4 next / previous change: ⌥⌘] / ⌥⌘[ (Ctrl+Alt+] / Ctrl+Al
     expect(changeKey(altGr("~", "BracketRight"), "+")).toBeNull();
   });
 
+  it("an AltGr dead key on a bracket key types (sv / fi / no / da '~', pt '¨'), layout known or not", () => {
+    expect(changeKey(altGr("Dead", "BracketRight"), "¨")).toBeNull(); // sv
+    expect(changeKey(altGr("Dead", "BracketLeft"), "+")).toBeNull(); // pt
+    expect(changeKey(altGr("Dead", "BracketRight"))).toBeNull();
+  });
+
+  it("where a key's own character is a bracket, the bracket decides (JIS: '[' on BracketRight, ']' on Backslash)", () => {
+    expect(changeKey(altGr("[", "BracketRight"), "[")).toBe("previous");
+    expect(changeKey(altGr("]", "Backslash"), "]")).toBe("next");
+    expect(changeKey(altGr("「", "BracketRight"), "[")).toBeNull(); // Ctrl+Alt typed something else there
+  });
+
   it("where Ctrl+Alt adds nothing to the key (its own character comes back), it is the shortcut", () => {
     expect(changeKey(altGr("]", "BracketRight"), "]")).toBe("next"); // US, UK, Korean
     expect(changeKey(altGr("[", "BracketLeft"), "[")).toBe("previous");

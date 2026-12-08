@@ -79,12 +79,19 @@ export function windowKey(e: ShortcutKey): WindowKey | null {
  * types what AltGr types. A key from the keyboard is the shortcut when the character it reports is that key's own on the
  * layout (`own`, keyboardLayout.ts — "]" on a US key: Ctrl+Alt added nothing); "]" / "[" typed with AltGr on a Spanish,
  * Italian, Swiss or Belgian layout (keys whose own characters are "+" / "è" / "¨" / "$" …) and "~" on a German one type as
- * before. With the layout unknown, and for the menu's Review › Next Change (a key it sends), the bracket itself counts.
+ * before; so does an AltGr dead key (`Dead`: "~" on a Nordic layout, "¨" on a Portuguese one). Where a key's own character
+ * is a bracket, that bracket decides, wherever the key is (JIS: "[" on BracketRight, "]" on Backslash), as on the Mac.
+ * With the layout unknown, and for the menu's Review › Next Change (a key it sends), the bracket itself counts.
  */
 export function changeKey(e: ShortcutKey, own: string | undefined = e.isTrusted ? layoutChar(e.code) : undefined): "next" | "previous" | null {
   if (!mod(e) || !e.altKey || e.shiftKey) return null;
   const dir = e.code === "BracketRight" ? "next" : e.code === "BracketLeft" ? "previous" : null;
-  if (!dir || e.metaKey || e.key.length !== 1) return dir;
+  if (e.metaKey) return dir;
+  // AltGr's dead key (a Nordic "~", a Portuguese "¨"): Ctrl+Alt starts a character on that key — it types.
+  if (e.key === "Dead") return null;
+  // A key whose own character is a bracket: the bracket decides, not the place (JIS has "[" where US has "]").
+  if (own === "]" || own === "[") return e.key === own ? (own === "]" ? "next" : "previous") : null;
+  if (!dir || e.key.length !== 1) return dir;
   return e.key === (own ?? (dir === "next" ? "]" : "[")) ? dir : null;
 }
 

@@ -13858,8 +13858,10 @@ the one changed. The engine now names the declaration a hunk changes.
   the keyboard counts only while Ctrl+Alt adds no character to it: the character it reports is the key's own on the layout
   (Chromium's Keyboard Map API, read at start, on each focus of the window and after such a key — `keyboardLayout.ts`;
   unknown: the bracket itself). Where "[" / "]" are AltGr characters of those keys (Spanish, Italian, Swiss, Belgian
-  layouts …) they type — in the composer and in a terminal chat — and Review › Next Change / Previous Change in the menu
-  still go (`keymap.ts` `changeKey`).
+  layouts …) they type — in the composer and in a terminal chat —, and so does an AltGr dead key on them (a Nordic "~", a
+  Portuguese "¨"); where a key's own character is a bracket, that bracket decides wherever the key is (JIS: "[" on the
+  key US has "]" on), as on the Mac. Review › Next Change / Previous Change in the menu still go (`keymap.ts`
+  `changeKey`).
 - Long file names in the list and the drawer's rows truncate in the middle, as the Mac's (the name's end stays).
 - The hunk's "문법" button always shows its icon; the label hides only below its width, the button never becomes an empty pill;
   its tooltip names the action.
