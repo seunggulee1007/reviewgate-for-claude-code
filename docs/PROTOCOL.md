@@ -13958,7 +13958,8 @@ The §75.4 sheet, with these changes (Mac `App/UI/Start/TaskRunSheet.swift` over
    created workbench stays and says so (§75.4.7).
 5. **Keys**: the link field is focused on open; Enter starts when Start is enabled, from any field; Esc cancels; Tab goes
    link → mode → base branch → branch → folder → "선택…" → the notices' buttons → Cancel → Start. Every control has a
-   tooltip and an accessible name; a disabled one says why.
+   tooltip and an accessible name; a disabled one says why. A branch name over 30 characters in a button's words keeps its
+   first and last 14 with "…" between (the tooltip has it whole), so the choices and fixes stay inside the sheet.
 6. **Coming back — 되돌리기**: when the checked-out branch has `leftChanges`, a quiet notice in the branch area (Mac: the
    sidebar's project header, under the git-sync line; Windows: the notices bar): "이 브랜치에 두고 간 변경이 있어요 ·
    되돌리기" (tooltip: when and the files). 되돌리기 sends `restore_left_changes {stash}` (the newest entry first);

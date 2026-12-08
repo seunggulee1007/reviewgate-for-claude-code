@@ -26,6 +26,7 @@ import {
   sheetChoices,
   sheetFolder,
   sheetNames,
+  shortName,
   startChecks,
   startFailure,
   wayBlocker,
@@ -272,6 +273,14 @@ describe("the task sheet's plan (§82.4)", () => {
     expect(sheetChoices({ way: "workbench", picked: null, edits: { folder: "/work/x" }, plan: { ...plan, folder: "/work/x-7" }, changes: "leave", changesPicked: null }).folder).toBe("/work/x-7");
     expect(sheetChoices({ way: "workbench", picked: null, edits: { folder: "/work/x" }, plan, changes: "leave", changesPicked: null }).folder).toBe("/work/x");
     expect(sheetChoices({ way: "branch", picked: null, edits: { folder: "/work/x" }, plan, changes: "leave", changesPicked: null }).folder).toBeNull();
+  });
+
+  it("a long branch name in a button keeps its start and end — the whole name is the tooltip's", () => {
+    expect(shortName("feature/ACME-7")).toBe("feature/ACME-7");
+    const long = "feature/ACME-1234-implement-guest-checkout-flow";
+    expect(shortName(long)).toBe("feature/ACME-1…-checkout-flow");
+    expect(Array.from(shortName(long))).toHaveLength(29);
+    expect(shortName("x".repeat(30))).toBe("x".repeat(30));
   });
 
   it("the rule editor: a folder template without a per-task part is the same for every task — the fix appends {id}", () => {

@@ -43,6 +43,7 @@ import {
   sheetChoices,
   sheetFolder,
   sheetNames,
+  shortName,
   startChecks,
   wayDescription,
   wayLabel,
@@ -770,7 +771,7 @@ function ChangesChoice({ value, current, onPick }: { value: TaskStartChanges; cu
     <div className="segmented mini task-changes" role="radiogroup" aria-label={t("What happens to your uncommitted changes")}>
       {(["leave", "bring"] as const).map((c) => (
         <button key={c} type="button" role="radio" aria-checked={value === c} className={value === c ? "active" : ""} title={changesHelp(c, current)} onClick={() => onPick(c)} data-testid={`Task changes ${c}`}>
-          {changesLabel(c, current)}
+          {changesLabel(c, shortName(current))}
         </button>
       ))}
     </div>
@@ -916,7 +917,7 @@ function FailedStep(p: {
           {retry}
           {fix.local && (
             <button type="button" className="small" title={t("Starts from the copy of {0} already here — it may be behind the remote", fix.local)} onClick={() => p.onLocalBase(fix.local!)} data-testid="Task fix local base">
-              {t("Start from the {0} You Have", fix.local)}
+              {t("Start from the {0} You Have", shortName(fix.local))}
             </button>
           )}
         </>
@@ -938,7 +939,7 @@ function FailedStep(p: {
             }}
             data-testid="Task fix leave"
           >
-            {t("Start, Leaving Them on {0}", p.current)}
+            {t("Start, Leaving Them on {0}", shortName(p.current))}
           </button>
           {inFolder}
         </>

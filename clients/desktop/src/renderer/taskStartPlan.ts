@@ -401,6 +401,12 @@ export function busyText(review: number | null): string {
   return review !== null ? t("{0} changes wait for review in this window", review) : t("Claude is working in this window");
 }
 
+/** A long branch name in a button's words, its middle left out (the tooltip has it whole) — as the Mac's: the choices and fixes stay inside the sheet. */
+export function shortName(name: string): string {
+  const chars = Array.from(name);
+  return chars.length > 30 ? `${chars.slice(0, 14).join("")}…${chars.slice(-14).join("")}` : name;
+}
+
 /** The uncommitted changes line. */
 export const changesText = (count: number): string => t("Uncommitted changes ({0})", count);
 
