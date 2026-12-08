@@ -272,6 +272,19 @@ describe("the composer (§80.1)", () => {
     key("Escape");
     expect(calls.splice(0)).toEqual(["prevent", "stop", "close"]);
   });
+
+  it("Esc on a chip or a button of the composer closes it — kept from the terminal drawer around it and the window", async () => {
+    const { groupEscape } = await import("./components/guide/InlineAsk");
+    const calls: string[] = [];
+    const onKey = groupEscape(() => calls.push("close"));
+    const key = (k: string, over: Record<string, unknown> = {}) => onKey({ key: k, preventDefault: () => calls.push("prevent"), stopPropagation: () => calls.push("stop"), ...over });
+    key("Escape");
+    expect(calls.splice(0)).toEqual(["prevent", "stop", "close"]);
+    key("Escape", { nativeEvent: { isComposing: true } });
+    key("Enter");
+    key("Tab");
+    expect(calls).toEqual([]);
+  });
 });
 
 describe("the ways to ask here (§80.1)", () => {
