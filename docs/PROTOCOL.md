@@ -13822,7 +13822,9 @@ type LeftChanges = { stash: string; branch: string; at: string | null; paths: st
   found by its commit, and its message carries the token above. A drop looks the entry's position up again right before
   `git stash drop stash@{n}` and checks git's "Dropped stash@{n} (<commit>)" after it: when another entry slipped in between
   and was dropped instead, that one is stored back at once under its own subject (`git stash store -m <its subject>
-  <commit>`) and ours is looked up again (three tries; it is gone already: done).
+  <commit>`, tried again while another git holds the stash ref) and ours is looked up again (three tries; it is gone
+  already: done). Should the store never go (two races at once), the `error` event (`stash_lost`) and the log name that
+  commit, so `git stash store <commit>` brings it back before git collects it.
 - **`state.branches.leftChanges`** (refreshed with `branches`): the `git stash list` entries named "On <x>: ReviewGate: left
   on <name>" (with or without the ` (rg-…)` token) whose `<name>` is the checked-out branch (HEAD's short commit when detached): `stash` (the stash commit), `branch`,
   `at` (the stash commit's time, ISO-8601) and `paths` (its changed files `<stash>^1..<stash>` and its untracked ones

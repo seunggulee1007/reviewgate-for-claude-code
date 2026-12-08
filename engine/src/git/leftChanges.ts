@@ -283,32 +283,47 @@ async function mergesCleanly(cp: Git, base: string, head: string, stash: string,
 /**
  * Drops exactly the entry whose commit is `stash`. Its position (`stash@{n}`) is looked up right before the drop, and git's
  * "Dropped stash@{n} (<commit>)" is checked after it: should another stash have come or gone between the two, the entry
- * dropped by mistake is stored back at once under its own message (`git stash store`) and ours is looked up again.
+ * dropped by mistake is stored back at once under its own message (`git stash store`, tried again while another git holds
+ * the stash ref) and ours is looked up again. Returns the commits of entries dropped by mistake that could not be stored
+ * back (none, but for two races at once) — the caller says them, so `git stash store <commit>` can bring each back.
  */
-async function dropStash(cp: Git, stash: string): Promise<void> {
+async function dropStash(cp: Git, stash: string): Promise<string[]> {
+  const lost: string[] = [];
   for (let attempt = 0; attempt < 3; attempt++) {
     const at = (await stashEntries(cp)).findIndex((e) => e.sha === stash);
-    if (at < 0) return;
+    if (at < 0) break;
     const out = await cp.git(["stash", "drop", `stash@{${at}}`], { allowFailure: true });
     if (out.status !== 0) continue; // the list moved under it: look again
     const dropped = /\(([0-9a-f]{40,64})\)/.exec(`${out.text}\n${out.stderr}`)?.[1];
-    if (!dropped || dropped === stash) return;
+    if (!dropped || dropped === stash) break;
     // Someone else's entry: put it back as it was (the stash commit's own subject is its reflog message).
     const subject = await cp.git(["log", "-1", "--format=%s", dropped], { allowFailure: true });
-    await cp.git(["stash", "store", "-m", subject.status === 0 ? subject.text.trim() : "On (unknown): restored by ReviewGate", dropped], { allowFailure: true });
+    if (!(await storeBack(cp, dropped, subject.status === 0 ? subject.text.trim() : "On (unknown): restored by ReviewGate"))) lost.push(dropped);
   }
+  return lost;
+}
+
+/** `git stash store -m <subject> <commit>`, tried again a few times (another git may hold the stash ref's lock); false when it never went. */
+async function storeBack(cp: Git, commit: string, subject: string): Promise<boolean> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const out = await cp.git(["stash", "store", "-m", subject, commit], { allowFailure: true });
+    if (out.status === 0) return true;
+    await new Promise((r) => setTimeout(r, 100 * (attempt + 1)));
+  }
+  return false;
 }
 
 /**
  * `git stash apply --index <stash>` (without `--index` when git cannot put the staged part back on this index), then drops
- * exactly that entry. A failed apply drops nothing.
+ * exactly that entry. A failed apply drops nothing. `lost`: another session's entries dropped by mistake on the way that
+ * could not be stored back (their commits, still in the repository until git collects them).
  */
-export async function applyAndDrop(cp: Git, stash: string): Promise<{ ok: true } | { ok: false; line: string }> {
+export async function applyAndDrop(cp: Git, stash: string): Promise<{ ok: true; lost?: string[] } | { ok: false; line: string }> {
   let out = await cp.git(["stash", "apply", "--index", stash], { allowFailure: true, timeoutMs: 0 });
   if (out.status !== 0 && /conflicts in index|try without --index/i.test(`${out.stderr}\n${out.text}`)) {
     out = await cp.git(["stash", "apply", stash], { allowFailure: true, timeoutMs: 0 });
   }
   if (out.status !== 0) return { ok: false, line: gitErrorLine(out) };
-  await dropStash(cp, stash);
-  return { ok: true };
+  const lost = await dropStash(cp, stash);
+  return lost.length > 0 ? { ok: true, lost } : { ok: true };
 }

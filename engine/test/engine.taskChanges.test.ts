@@ -516,6 +516,27 @@ describe("§82 the shared stash stack", () => {
     expect(after.some((l) => l.startsWith(ours))).toBe(false);
     expect([...after].sort()).toEqual([pushed!, older].sort()); // both kept, the other one with its own subject
   });
+
+  it("an entry dropped by mistake that cannot be stored back is named, so it can be", async () => {
+    const dir = fixture();
+    write(dir, "README.md", "mine\n");
+    const ours = (await stashPaths(git(dir), ["README.md"], leftOnMessage("main")))!;
+    let other: string | null = null;
+    const lock = join(dir, ".git", "refs", "stash.lock");
+    const cp = git(dir, (args) => {
+      if (other === null && args[0] === "stash" && args[1] === "drop") {
+        write(dir, "b.txt", "another session\n");
+        sh(dir, "stash", "push", "-q", "-u", "-m", "another session's work", "--", "b.txt");
+        other = stashList(dir)[0]!.split(" ")[0]!;
+      }
+      if (args[0] === "stash" && args[1] === "store") write(dir, ".git/refs/stash.lock", ""); // another git holds the ref
+    });
+    expect(await applyAndDrop(cp, ours)).toEqual({ ok: true, lost: [other] });
+    expect(read(dir, "README.md")).toBe("mine\n");
+    removeDir(lock);
+    sh(dir, "stash", "store", "-m", "another session's work", other!);
+    expect(stashList(dir).some((l) => l.startsWith(other!))).toBe(true);
+  });
 });
 
 describe("§82.3 task_start_check", () => {

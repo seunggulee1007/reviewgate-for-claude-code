@@ -5658,6 +5658,7 @@ export class ReviewEngine {
       if (stash) {
         const back = await applyAndDrop(cp, stash);
         if (!back.ok) this.log("warn", `${verb}: the left changes could not be put back (${back.line}) — they stay in stash ${stash}`);
+        else this.lostStashes(verb, back.lost);
       }
       this.fileIndex?.invalidate();
       await this.refreshBranches();
@@ -5695,6 +5696,7 @@ export class ReviewEngine {
     if (!check.ok) throw new CommandRefused(`restore_conflict:${check.kind}`, { code: "restore_conflict", paths: check.paths });
     const run = await applyAndDrop(cp, wanted);
     this.fileIndex?.invalidate();
+    if (run.ok) this.lostStashes("restore_left_changes", run.lost);
     if (run.ok) await this.changesMoved("restore_left_changes");
     await this.refreshBranches();
     if (!run.ok) {
@@ -5702,6 +5704,16 @@ export class ReviewEngine {
       throw new CommandRefused(`restore_failed:${run.line}`, { code: "restore_failed" });
     }
     this.log("info", `restore_left_changes: put back stash ${wanted.slice(0, 12)}`);
+  }
+
+  /**
+   * §82.2: another session's stash entries a drop took by mistake (the shared stack moved between the lookup and the drop)
+   * and `git stash store` could not put back — said with their commits, so `git stash store <commit>` brings each back.
+   */
+  private lostStashes(verb: string, lost: readonly string[] | undefined): void {
+    for (const commit of lost ?? []) {
+      this.fail(`${verb}: another stash entry was dropped by mistake and could not be stored back — \`git stash store ${commit}\` puts it back`, false, "git", { code: "stash_lost" });
+    }
   }
 
   /**
