@@ -367,39 +367,21 @@ struct GuideBlockRow: View {
     var body: some View {
         let open = GuideRowMemory.shared.isOpen(file.path, block)
         VStack(alignment: .leading, spacing: 3) {
-            Button {
-                GuideRowMemory.shared.toggle(file.path, block)
-            } label: {
-                HStack(alignment: open ? .top : .center, spacing: 6) {
-                    GuideLevelMark(level: block.level)
-                    Text(verbatim: headline)   // open: the whole line, wrapped
-                        .font(.caption)
-                        .lineLimit(open ? nil : 1)
-                        .truncationMode(.tail)
-                        .fixedSize(horizontal: false, vertical: open)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if !block.risks.isEmpty {
-                        TagChip(narrow ? Text(verbatim: "\(block.risks.count)") : Text("Risks \(block.risks.count)"),
-                                systemImage: narrow ? "exclamationmark.triangle.fill" : nil, tint: .red).fixedSize()
-                    }
-                    if !block.syntax.isEmpty {
-                        TagChip(narrow ? Text(verbatim: "\(block.syntax.count)") : Text("Syntax \(block.syntax.count)"),
-                                systemImage: narrow ? "character.book.closed" : nil, tint: .secondary).fixedSize()
-                    }
-                    if !block.risks.isEmpty || !block.syntax.isEmpty {
-                        Image(systemName: "chevron.right")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .rotationEffect(.degrees(open ? 90 : 0))
-                    }
+            HStack(alignment: open ? .top : .center, spacing: 4) {
+                toggle(open: open)
+                // The row's menu in sight, as Windows' "⋯": "여기에 묻기" first (§80.1), then the quick actions.
+                Menu { menuItems } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
                 }
-                .contentShape(Rectangle())
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("More: Ask here, I know this language, Rewrite the guide, Hide the guide")
+                .accessibilityLabel("More guide actions")
+                .accessibilityIdentifier("Guide block more \(block.start)")
             }
-            .buttonStyle(.plain)
-            .help(Text(verbatim: headline))   // the whole line; the row cuts it
-            .accessibilityLabel(Text("Guide") + Text(verbatim: ": \(GuideWords.level(block.level)) — \(headline)"))
-            .accessibilityHint(open ? Text("Hides its risks and syntax notes") : Text("Shows its risks and syntax notes"))
-            .accessibilityIdentifier("Guide block \(block.start)")
             if open {
                 ForEach(Array(block.risks.enumerated()), id: \.offset) { _, risk in riskRow(risk) }
                 ForEach(Array(block.syntax.enumerated()), id: \.offset) { _, note in
@@ -415,16 +397,57 @@ struct GuideBlockRow: View {
         .padding(.horizontal, 8).padding(.vertical, 3)
         .background(Color.accentColor.wash(colorScheme, light: 0.05, dark: 0.09), in: RoundedRectangle(cornerRadius: 5))
         .padding(insets)
-        .contextMenu {
-            if store.side.isSupported {
-                Button("Ask here", systemImage: "bubble.left.and.text.bubble.right") {
-                    store.side.openInlineComposer(SideAnchor(inlineAt: file.path, line: block.start, side: .new, blob: file.blob))
-                }
-                .help("Ask about this part of the code — the answer opens right here")
-                Divider()
+        .contextMenu { menuItems }
+    }
+
+    /// The row's menu ("⋯" and the context menu): "여기에 묻기", then the file's quick actions.
+    @ViewBuilder
+    private var menuItems: some View {
+        if store.side.isSupported {
+            Button("Ask here", systemImage: "bubble.left.and.text.bubble.right") {
+                store.side.openInlineComposer(SideAnchor(inlineAt: file.path, line: block.start, side: .new, blob: file.blob))
             }
-            GuideFileMenuItems(path: file.path)
+            .help("Ask about this part of the code — the answer opens right here")
+            Divider()
         }
+        GuideFileMenuItems(path: file.path)
+    }
+
+    /// The row's head: a click opens or closes its risks and syntax notes (and the whole line).
+    private func toggle(open: Bool) -> some View {
+        Button {
+            GuideRowMemory.shared.toggle(file.path, block)
+        } label: {
+            HStack(alignment: open ? .top : .center, spacing: 6) {
+                GuideLevelMark(level: block.level)
+                Text(verbatim: headline)   // open: the whole line, wrapped
+                    .font(.caption)
+                    .lineLimit(open ? nil : 1)
+                    .truncationMode(.tail)
+                    .fixedSize(horizontal: false, vertical: open)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if !block.risks.isEmpty {
+                    TagChip(narrow ? Text(verbatim: "\(block.risks.count)") : Text("Risks \(block.risks.count)"),
+                            systemImage: narrow ? "exclamationmark.triangle.fill" : nil, tint: .red).fixedSize()
+                }
+                if !block.syntax.isEmpty {
+                    TagChip(narrow ? Text(verbatim: "\(block.syntax.count)") : Text("Syntax \(block.syntax.count)"),
+                            systemImage: narrow ? "character.book.closed" : nil, tint: .secondary).fixedSize()
+                }
+                if !block.risks.isEmpty || !block.syntax.isEmpty {
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(open ? 90 : 0))
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(Text(verbatim: headline))   // the whole line; the row cuts it
+        .accessibilityLabel(Text("Guide") + Text(verbatim: ": \(GuideWords.level(block.level)) — \(headline)"))
+        .accessibilityHint(open ? Text("Hides its risks and syntax notes") : Text("Shows its risks and syntax notes"))
+        .accessibilityIdentifier("Guide block \(block.start)")
     }
 
     /// `does` on one line; a known language's block (only its risks are kept) shows its first risk.

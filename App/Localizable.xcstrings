@@ -8353,6 +8353,38 @@
         }
       }
     },
+    "More guide actions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More guide actions"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "해설 동작 더 보기"
+          }
+        }
+      }
+    },
+    "More: Ask here, I know this language, Rewrite the guide, Hide the guide": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More: Ask here, I know this language, Rewrite the guide, Hide the guide"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "더 보기: 여기에 묻기, 이 언어는 잘 알아요, 해설 다시 쓰기, 해설 숨기기"
+          }
+        }
+      }
+    },
     "Move Down": {
       "localizations": {
         "en": {
