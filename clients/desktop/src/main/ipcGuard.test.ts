@@ -127,6 +127,10 @@ describe("isSafeExternalURL / validateCommand", () => {
     expect(validateCommand({ type: "workbench_done_scan", fetch: true }).ok).toBe(true);
     expect(validateCommand({ type: "workbench_remove", path: "/work/acme-wt/a", deleteBranch: true }).ok).toBe(true);
     expect(validateCommand({ type: "create_branch", name: "feature/a", from: "origin/develop", fetch: true }).ok).toBe(true);
+    // §82: a new branch with the uncommitted changes left or brought, an existing one opened, and the check before Start
+    expect(validateCommand({ type: "create_branch", name: "feature/a", from: "origin/develop", fetch: true, changes: "leave" }).ok).toBe(true);
+    expect(validateCommand({ type: "switch_branch", name: "feature/a", changes: "bring" }).ok).toBe(true);
+    expect(validateCommand({ type: "task_start_check", path: "/work/acme", branch: "feature/a", taskId: "123" }).ok).toBe(true);
   });
 
   it("allows the composer commands (§23–27)", () => {

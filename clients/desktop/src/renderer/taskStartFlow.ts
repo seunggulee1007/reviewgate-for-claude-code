@@ -20,6 +20,8 @@ import { pastedText } from "./terminalPaste";
 import { showToast } from "./toast";
 import { hideStartScreen } from "./startScreen";
 import { needsNewChat, taskFetchRefusal, type FetchedTask } from "./taskStart";
+import { changesOutcomeText } from "./taskStartPlan";
+import type { TaskStartChanges } from "../shared/taskStartSettings";
 
 type Bridge = Parameters<typeof engineRequest>[1];
 
@@ -62,20 +64,59 @@ export async function startStraight(): Promise<void> {
   if (needsNewChat(currentChat(s.state))) await s.newChat();
 }
 
+/** §82: a refused branch in the run's terms (taskRuleFlow.ts `StartRefusal`). */
+export type BranchRefusal = { message: string; code: string; detail: string; error: string; paths: string[] };
+
+export type StartOnBranchOptions = {
+  from?: string | null;
+  fetch?: boolean;
+  send?: boolean;
+  /** §82: uncommitted changes are left on the current branch or brought along (absent: as before — a dirty tree refuses a switch). */
+  changes?: TaskStartChanges;
+  /** §82: the branch is there — switch to it (nothing to do when it is checked out already). */
+  existing?: boolean;
+  /** §82: a failed fetch is refused even when a local copy is there (the sheet offers that copy itself). */
+  requireFetch?: boolean;
+};
+
 /**
- * 업무로 시작 in this window: the branch (`name`; null in a folder tracked without git), a fresh chat when the current one
- * holds a conversation, then `prompt` where that chat takes text — never sent. Returns why it stopped (null: done).
+ * 업무로 시작 in this window: the branch (`name`; null in a folder tracked without git, or §82 "지금 브랜치 그대로"), a fresh
+ * chat when the current one holds a conversation, then `prompt` where that chat takes text — never sent. Returns why it
+ * stopped (null: done).
  */
-export async function startTaskHere(name: string | null, prompt: string, bridge?: Bridge, opts: { from?: string | null; fetch?: boolean; send?: boolean } = {}): Promise<string | null> {
+export async function startTaskHere(name: string | null, prompt: string, bridge?: Bridge, opts: StartOnBranchOptions = {}): Promise<string | null> {
+  const why = await startTaskOnBranch(name, prompt, bridge, opts);
+  return why === null || typeof why === "string" ? why : why.message;
+}
+
+/** `startTaskHere` with a refused branch kept whole (§82: the sheet marks the step it belongs to and offers its fix). */
+export async function startTaskOnBranch(name: string | null, prompt: string, bridge?: Bridge, opts: StartOnBranchOptions = {}): Promise<string | BranchRefusal | null> {
   if (name !== null) {
+    const before = useStore.getState().state.project?.branch ?? "HEAD";
+    const switching = opts.existing === true;
     try {
-      // MARK: task-rules — §75.3: from the freshest base (`origin/develop`, fetched first); an older engine branches from HEAD.
-      await engineRequest({ type: "create_branch", name, ...(opts.from ? { from: opts.from } : {}), ...(opts.from && opts.fetch ? { fetch: true } : {}) } as EngineCommand, bridge);
-      await useStore.getState().settle();
+      if (!switching || before !== name) {
+        // MARK: task-rules — §75.3: from the freshest base (`origin/develop`, fetched first); an older engine branches from HEAD.
+        // §82: `changes` — left on the current branch or brought; `existing` — the branch is there, it is switched to.
+        const cmd = switching
+          ? { type: "switch_branch", name, ...(opts.changes ? { changes: opts.changes } : {}) }
+          : {
+              type: "create_branch",
+              name,
+              ...(opts.from ? { from: opts.from } : {}),
+              ...(opts.from && opts.fetch ? { fetch: true } : {}),
+              ...(opts.changes ? { changes: opts.changes } : {}),
+              ...(opts.from && opts.fetch && opts.requireFetch ? { requireFetch: true } : {}),
+            };
+        const reply = await engineRequest(cmd as EngineCommand, bridge);
+        await useStore.getState().settle();
+        const outcome = changesOutcomeText(reply, before);
+        if (outcome) showToast(outcome);
+      }
     } catch (e) {
       const r = refusalOf(e);
-      log(`[warn] create_branch: ${r.error}`);
-      return refusalMessage(r);
+      log(`[warn] ${switching ? "switch_branch" : "create_branch"}: ${r.error}`);
+      return { message: refusalMessage(r), code: r.code, detail: r.detail, error: r.error, paths: r.paths ?? [] };
     }
   }
   const s = useStore.getState();

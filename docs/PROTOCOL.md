@@ -13937,6 +13937,15 @@ The §75.4 sheet, with these changes (Mac `App/UI/Start/TaskRunSheet.swift` over
 **Windows** (`clients/desktop`):
 - *Remembered choices* — `AppSettings` `projectTaskStartMode` / `projectTaskStartChanges`, keyed by `projectRootHash` like
   `projectTaskStartSettings`; `settingsGuard` stores known values only.
+- *The run* — `taskRuleFlow.ts` `createTaskStart(…, choose)` reads the sheet's choices at each try, and `retry(patch)` goes
+  on from the failed step with a fix's change (the read stays done). Right before it makes anything it asks
+  `task_start_check` itself with the final names, so a Start pressed before the sheet's check answered never meets a dead
+  end: uncommitted changes with no answer yet pause the run (`asking` — the same choice under the steps, with the run's own
+  count); a branch or folder found there then is the create step's failure with the notice's fix. As the Mac, the branch
+  checked out here already is "지금 브랜치 그대로" / "다른 이름 쓰기" — for a workbench too (git checks a branch out in one
+  folder only; "열기" would open this very folder). A `changes_conflict` after `leave` (a file the ignore patterns keep is
+  in the way) offers only "새 폴더로 시작". The decisions are pure in `taskStartPlan.ts` (`startFailure` → the failed step and
+  its fix; §82's refusals in the user's words, for `errorCodes.ts` too).
 
 ### 82.5 Korean strings (both platforms, exact)
 

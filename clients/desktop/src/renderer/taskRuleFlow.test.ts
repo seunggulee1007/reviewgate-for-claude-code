@@ -213,11 +213,176 @@ describe("one start (§75.4)", () => {
     const made = await io.createWorkbench({ branch: "feature/ACME/7", from: "origin/develop", fetch: true, path: "", prompt: "Do it." }, (p) => seen.push(p.length));
     expect(made).toEqual({ path: "/work/other-wt/feature-ACME-7", existingBranch: true });
     expect(seen).toEqual([1]);
-    expect(sent[1]).toEqual({ type: "workbench_create", branch: "feature/ACME/7", from: "origin/develop", fetch: true, task: { text: "Do it.", draft: true } });
+    // §82.3: the location the check looked at goes with the create (the base project's setting).
+    expect(sent[1]).toEqual({ type: "workbench_create", branch: "feature/ACME/7", location: "managed", from: "origin/develop", fetch: true, task: { text: "Do it.", draft: true } });
     expect(listener).toBeNull();
     await io.openWorkbench("/work/other-wt/feature-ACME-7", false, true);
     expect(opened).toEqual([["/work/other-wt/feature-ACME-7", undefined, undefined, true, true]]);
     inUse = true;
     expect(await io.createWorkbench({ branch: "x", from: null, fetch: false, path: "", prompt: "" }, () => undefined)).toEqual({ inUse: "/work/other-wt/x" });
+  });
+});
+
+// MARK: task-changes — §82.4 item 4: the run with the sheet's choices — the engine's check before anything is made, the
+// changes asked when nobody could ask before, each refusal on its own step with its fix, and a fix's try.
+describe("one start with the sheet's choices (§82)", () => {
+  let m: Awaited<ReturnType<typeof load>>;
+  beforeAll(async () => {
+    initI18n("en", "win32");
+    m = await load();
+  });
+  const specOf = (rules: TaskRule[], text: string) => m.taskStartSpec(rules, DEFAULT_TASK_START, text)!;
+  const branchRule: TaskRule = { ...tracker, read: "none", match: "{project}-{number}", where: "branch", autoSend: false, prompt: "Do {project}-{number}." };
+  const wbRule: TaskRule = { ...branchRule, where: "workbench" };
+  const clean = { path: "/work/acme", git: true, current: "main", uncommitted: 0, branches: ["main", "develop"], remotes: ["origin/main", "origin/develop"], remoteDefault: "origin/main" };
+  type Extra = { changes?: string; existing?: boolean; requireFetch?: boolean };
+
+  function io82(o: { check?: (req: { branch?: string; folder?: string; taskId?: string }) => unknown; here?: (extra: Extra) => unknown; create?: () => unknown } = {}) {
+    const { io, calls } = fakeIO({ project: true, create: o.create });
+    const checks: unknown[] = [];
+    const extras: Extra[] = [];
+    return {
+      calls,
+      checks,
+      extras,
+      io: {
+        ...io,
+        refs: () => ({ remoteDefault: "origin/main", remotes: ["origin/main", "origin/develop"], local: ["main", "develop"] }),
+        check: async (req: { branch?: string; folder?: string; taskId?: string }) => (checks.push(req), (o.check?.(req) ?? clean) as never),
+        startHere: async (branch: string | null, from: string | null, fetch: boolean, prompt: string, send: boolean, extra: Extra = {}) => {
+          calls.here.push([branch, from, fetch, prompt, send]);
+          extras.push(extra);
+          return (o.here?.(extra) ?? null) as never;
+        },
+      },
+    };
+  }
+  const steps = (run: { steps: { id: string; status: string }[] }) => run.steps.map((x) => `${x.id}:${x.status}`).join(" ");
+
+  it("uncommitted changes nobody asked about: the run asks first, then sends the answer (requireFetch with the fetch)", async () => {
+    const { io, calls, extras } = io82({ check: () => ({ ...clean, uncommitted: 2 }) });
+    const choose = () => ({ ...m.specChoices(specOf([branchRule], "ACME-12")), requireFetch: true });
+    const s = m.createTaskStart(specOf([branchRule], "ACME-12"), "/work/acme", io, () => undefined, choose);
+    await s.start();
+    expect(s.run.phase).toBe("asking");
+    expect(s.run.fix).toEqual({ kind: "changes", count: 2, current: "main" }); // the run's own count, said in the question
+    expect(calls.here).toEqual([]);
+    expect(steps(s.run)).toBe("read:skipped fetch:waiting create:waiting setup:skipped open:waiting");
+    await s.retry({ changes: "leave" });
+    expect(calls.here).toEqual([["feature/ACME/12", "origin/develop", true, "Do ACME-12.", false]]);
+    expect(extras).toEqual([{ changes: "leave", requireFetch: true }]);
+    expect(s.run.phase).toBe("done");
+  });
+
+  it("a fetch that failed marks the fetch step with its fixes; 가지고 있는 origin/develop로 시작 goes on without fetching", async () => {
+    let offline = true;
+    const { io, calls } = io82({ here: () => (offline ? { message: "x", code: "fetch_failed", detail: "Could not resolve host", error: "fetch_failed:Could not resolve host", paths: [] } : null) });
+    const s = m.createTaskStart(specOf([branchRule], "ACME-12"), "/work/acme", io, () => undefined);
+    await s.start();
+    expect(s.run).toMatchObject({ phase: "failed", error: "Couldn't get the latest code: Could not resolve host", fix: { kind: "fetch", local: "origin/develop" } });
+    expect(steps(s.run)).toBe("read:skipped fetch:failed create:waiting setup:skipped open:waiting");
+    offline = false;
+    await s.retry({ base: { from: "origin/develop", fetch: false } });
+    expect(calls.here[1]).toEqual(["feature/ACME/12", "origin/develop", false, "Do ACME-12.", false]);
+    expect(s.run.phase).toBe("done");
+    expect(steps(s.run)).toBe("read:skipped fetch:skipped create:done setup:skipped open:done");
+  });
+
+  it("changes that cannot come along: the create step (the fetch ran) with the files, then <current>에 두기로 시작", async () => {
+    const { io, extras } = io82({ check: () => ({ ...clean, uncommitted: 1 }), here: (e) => (e.changes === "bring" ? { message: "Your changes to a.txt can't come along", code: "changes_conflict", detail: "a.txt", error: "", paths: ["a.txt"] } : null) });
+    const s = m.createTaskStart(specOf([branchRule], "ACME-12"), "/work/acme", io, () => undefined, () => ({ ...m.specChoices(specOf([branchRule], "ACME-12")), changes: "bring" }));
+    await s.start();
+    expect(s.run).toMatchObject({ phase: "failed", fix: { kind: "bring", paths: ["a.txt"] } });
+    expect(steps(s.run)).toBe("read:skipped fetch:done create:failed setup:skipped open:waiting");
+    await s.retry({ changes: "leave" });
+    expect(extras.map((e) => e.changes)).toEqual(["bring", "leave"]);
+    expect(s.run.phase).toBe("done");
+    // Leaving them met a file the ignore patterns keep: bringing would meet it too — the fix is a new folder only.
+    const kept = io82({ check: () => ({ ...clean, uncommitted: 1 }), here: () => ({ message: "x", code: "changes_conflict", detail: "build/out.js", error: "", paths: ["build/out.js"] }) });
+    const k = m.createTaskStart(specOf([branchRule], "ACME-12"), "/work/acme", kept.io, () => undefined, () => ({ ...m.specChoices(specOf([branchRule], "ACME-12")), changes: "leave" }));
+    await k.start();
+    expect(k.run.fix).toEqual({ kind: "bring", paths: ["build/out.js"], left: true });
+  });
+
+  it("the branch checked out here (a name known only after the read): 지금 브랜치 그대로 or another name, nothing made — as the Mac", async () => {
+    const onIt = { ...clean, current: "feature/ACME/12", branch: { name: "feature/ACME/12", valid: true, exists: true, worktree: "/work/acme" } };
+    const { io, calls } = io82({ check: () => onIt });
+    const s = m.createTaskStart(specOf([branchRule], "ACME-12"), "/work/acme", io, () => undefined);
+    await s.start();
+    expect(s.run).toMatchObject({ phase: "failed", error: "You're on this branch now", fix: { kind: "onBranch", name: "feature/ACME/12" } });
+    expect(steps(s.run)).toContain("create:failed");
+    expect(calls.here).toEqual([]);
+    await s.retry({ way: "current" });
+    expect(calls.here).toEqual([[null, null, false, "Do ACME-12.", false]]);
+    expect(s.run.phase).toBe("done");
+    // A workbench for the branch checked out right here: the same fix, never "open" this very folder.
+    const wb = io82({ check: () => onIt });
+    const w = m.createTaskStart(specOf([wbRule], "ACME-12"), "/work/acme", wb.io, () => undefined);
+    await w.start();
+    expect(w.run).toMatchObject({ phase: "failed", fix: { kind: "onBranch", name: "feature/ACME/12" } });
+    expect(wb.calls.created).toEqual([]);
+  });
+
+  it("a branch that is there: nothing is made until it is opened (switch_branch, no fetch); a name git refuses stops at the create", async () => {
+    const exists = { ...clean, branch: { name: "feature/ACME/12", valid: true, exists: true, worktree: null } };
+    const { io, calls, extras } = io82({ check: () => exists });
+    const s = m.createTaskStart(specOf([branchRule], "ACME-12"), "/work/acme", io, () => undefined);
+    await s.start();
+    expect(s.run).toMatchObject({ phase: "failed", error: "That branch already exists", fix: { kind: "branchExists", name: "feature/ACME/12" } });
+    expect(calls.here).toEqual([]);
+    await s.retry({ existing: true });
+    expect(calls.here).toEqual([["feature/ACME/12", null, false, "Do ACME-12.", false]]);
+    expect(extras).toEqual([{ existing: true }]);
+    expect(s.run).toMatchObject({ phase: "done", existingBranch: true });
+    const bad = io82({ check: () => ({ ...clean, branch: { name: "feature/ACME/12", valid: false, exists: false, worktree: null } }) });
+    const b = m.createTaskStart(specOf([branchRule], "ACME-12"), "/work/acme", bad.io, () => undefined);
+    await b.start();
+    expect(b.run).toMatchObject({ phase: "failed", fix: { kind: "branchName" } });
+  });
+
+  it("a workbench: this task's workbench opens instead; a taken folder gives way to the free one (said); a path_exists after all offers the free one", async () => {
+    const own = io82({ check: () => ({ ...clean, branch: { name: "feature/ACME/12", valid: true, exists: true, worktree: "/work/acme-wt/feature-ACME-12" } }) });
+    const a = m.createTaskStart(specOf([wbRule], "ACME-12"), "/work/acme", own.io, () => undefined);
+    await a.start();
+    expect(a.run).toMatchObject({ phase: "exists", existingPath: "/work/acme-wt/feature-ACME-12" });
+    expect(own.calls.created).toEqual([]);
+
+    const taken = io82({ check: () => ({ ...clean, branch: { name: "feature/ACME/12", valid: true, exists: false, worktree: null }, folder: { path: "/work/acme-wt/feature-ACME-12", state: "taken", branch: null, free: "/work/acme-wt/feature-ACME-12-12" } }) });
+    const b = m.createTaskStart(specOf([wbRule], "ACME-12"), "/work/acme", taken.io, () => undefined);
+    await b.start();
+    expect(taken.checks[0]).toEqual({ branch: "feature/ACME/12", taskId: "ACME-12" });
+    expect(taken.calls.created[0]).toMatchObject({ branch: "feature/ACME/12", path: "/work/acme-wt/feature-ACME-12-12" });
+    expect(b.run).toMatchObject({ phase: "done", note: "The folder is taken — making feature-ACME-12-12 instead" });
+
+    let raced = true;
+    const race = io82({
+      check: (req) => (req.folder ? { ...clean, folder: { path: req.folder, state: "taken", branch: null, free: "/work/x-2" } } : clean),
+      create: () => (raced ? { error: "The folder already exists: /work/x", refusal: { message: "The folder already exists: /work/x", code: "path_exists", detail: "/work/x", error: "path_exists:/work/x", paths: ["/work/x"] } } : { path: "/work/x-2", existingBranch: false }),
+    });
+    const c = m.createTaskStart(specOf([wbRule], "ACME-12"), "/work/acme", race.io, () => undefined);
+    await c.start();
+    expect(c.run).toMatchObject({ phase: "failed", fix: { kind: "folder", taken: "/work/x", free: "/work/x-2" } });
+    expect(steps(c.run)).toContain("create:failed");
+    raced = false;
+    await c.retry({ folder: "/work/x-2" });
+    expect(race.calls.created[1]).toMatchObject({ path: "/work/x-2" });
+    expect(c.run.phase).toBe("done");
+  });
+
+  it("the current branch as it is: nothing fetched or made — the prompt here", async () => {
+    const { io, calls, checks } = io82();
+    const s = m.createTaskStart(specOf([wbRule], "ACME-12"), "/work/acme", io, () => undefined, () => ({ ...m.specChoices(specOf([wbRule], "ACME-12")), way: "current" }));
+    await s.start();
+    expect(calls.here).toEqual([[null, null, false, "Do ACME-12.", false]]);
+    expect(calls.created).toEqual([]);
+    expect(checks).toEqual([]);
+    expect(steps(s.run)).toBe("read:skipped fetch:skipped create:skipped setup:skipped open:done");
+  });
+
+  it("a typed name that kept a {value} is filled in like the rule's template", async () => {
+    const { io, calls } = io82();
+    const s = m.createTaskStart(specOf([branchRule], "ACME-12"), "/work/acme", io, () => undefined, () => ({ ...m.specChoices(specOf([branchRule], "ACME-12")), branch: "fix/{project}-{number}" }));
+    await s.start();
+    expect(calls.here[0]![0]).toBe("fix/ACME-12");
   });
 });

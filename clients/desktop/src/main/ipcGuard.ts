@@ -71,6 +71,7 @@ const CLIENT_COMMANDS: ReadonlySet<EngineCommandType> = new Set<EngineCommandTyp
   "branches",
   "switch_branch",
   "create_branch",
+  "task_start_check", // §82.3: what a task start would run into, before Start (read-only, any folder)
   "pr_list",
   "pr_open",
   "pr_close",

@@ -10,6 +10,7 @@
  */
 import type { StateCreator } from "zustand";
 import type {
+  EngineCommand,
   EngineEvent,
   PermissionMode, // MARK: wave4d w4d-plan
   PreReviewEffort,
@@ -62,7 +63,9 @@ export type WorkbenchCreateRequest = { branch: string; from?: string; fetch?: bo
   /** MARK: task-rules — §75.4: a rule's folder (absolute) instead of the location setting. */
   path?: string;
   /** §75.4: false — the caller opens it (the one-step sheet: this window switches to it, or a window it opens itself). */
-  open?: boolean };
+  open?: boolean;
+  /** MARK: task-changes — §82: a failed fetch of a remote `from` is refused even when a local copy is there (the sheet offers it). */
+  requireFetch?: boolean };
 
 export type { PRSheetText };
 
@@ -99,6 +102,8 @@ export type WorkbenchCreateState = {
   createdPath: string | null;
   /** §75.3: the branch existed without a worktree and was checked out into the new one (no new branch). */
   existingBranch?: boolean;
+  /** MARK: task-changes — §82: the refusal's parts (the task sheet marks the step it belongs to and offers its fix). */
+  refusal?: { code: string; detail: string; error: string; paths: string[] };
 };
 
 export type FlowState = {
@@ -407,14 +412,16 @@ export const createFlowSlice: StateCreator<Store, [], [], FlowSlice> = (set, get
           ...(req.location ? { location: req.location } : {}),
           ...(req.fromPr ? { fromPr: req.fromPr } : {}),
           ...(req.task ? { task: req.task } : {}), // MARK: §49
-        });
+          ...(req.requireFetch ? { requireFetch: true } : {}), // MARK: task-changes (§82)
+        } as EngineCommand);
         existingBranch = existingBranchOf(reply);
         await get().settle();
       } catch (e) {
         const r = refusalOf(e);
         log(`[warn] workbench_create: ${r.error}`);
         const words = flowRefusal(e);
-        if (mine()) setFlow((f) => ({ create: { ...f.create!, running: false, error: words, inUsePath: r.code === "branch_in_use" ? (r.paths?.[0] ?? (r.detail.trim() || null)) : null } }));
+        const refusal = { code: r.code, detail: r.detail, error: r.error, paths: r.paths ?? [] };
+        if (mine()) setFlow((f) => ({ create: { ...f.create!, running: false, error: words, refusal, inUsePath: r.code === "branch_in_use" ? (r.paths?.[0] ?? (r.detail.trim() || null)) : null } }));
         // The sheet was closed meanwhile: the window's banner says it instead.
         const d = get().dialog?.kind;
         if (d !== "newWorkbench" && d !== "newWorkbenchFromPr" && d !== "workbenchChat" && d !== "taskStart") set({ lastError: words, errorBanner: { message: words, scope: "git", fatal: false, code: r.code } });
