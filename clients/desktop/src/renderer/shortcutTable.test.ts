@@ -43,6 +43,14 @@ describe("keyboard shortcut table (polish-08)", () => {
     for (const r of SHORTCUT_SECTIONS.flatMap((s) => s.rows)) expect(r.win).not.toMatch(/[⌘⌥⇧⌃⌫]/);
   });
 
+  it("says what ⌥⌘/ does with lines selected in the review diff, in docs/SHORTCUTS.md's words (§80.1)", () => {
+    const ask = SHORTCUT_SECTIONS.flatMap((s) => s.rows).find((r) => r.action === "Ask About Selection…")!;
+    const docRow = doc.split("\n").find((l) => l.includes("| ⌥⌘/ |"))!;
+    const docNote = docRow.split("|").slice(1, -1).map((c) => c.trim())[3]!;
+    expect(ask.note).toBeTruthy();
+    expect(`${(ko as Record<string, string>)[ask.note!]} (§80)`).toBe(docNote);
+  });
+
   it("has Korean for every title, action and note (from the Mac's catalog)", () => {
     const dict = ko as Record<string, string>;
     const strings = SHORTCUT_SECTIONS.flatMap((s) => [s.title, ...(s.note ? [s.note] : []), ...s.rows.flatMap((r) => [r.action, ...(r.note ? [r.note] : [])])]);

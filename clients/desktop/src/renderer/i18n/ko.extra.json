@@ -503,6 +503,7 @@
   "Windows app only": "Windows 앱에만 있어요",
   "Windows: Ctrl+Shift+O is Switch Project": "Windows 는 Ctrl+Shift+O 가 프로젝트 전환이에요",
   "Windows: Ctrl+T is New chat": "Windows 는 Ctrl+T 가 새 채팅이에요",
+  "With lines selected in the review diff, the ask box opens under them instead of the side panel": "리뷰 diff에서 고른 줄이 있으면 사이드 패널 대신 그 줄 아래에 묻기 창이 열려요",
   "Write a guide after each turn": "턴이 끝나면 자동으로 해설 쓰기",
   "Write the guide": "해설 쓰기",
   "Write the guide for the files without one, or stop it while it is written": "해설이 없는 파일에 해설을 쓰거나, 쓰는 중인 해설을 멈춰요",
