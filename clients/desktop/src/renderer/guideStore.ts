@@ -74,6 +74,8 @@ export function guideRefusal(e: unknown): string {
       return t("There are no files to review");
     case "unknown_command":
       return t("Update ReviewGate to write a guide");
+    case "interrupted": // the side queries were stopped as it started: a project closed, a chat switch (§79.2 Stopping)
+      return t("The project or chat changed as it started, so it stopped");
     default:
       return refusalMessage(r);
   }
@@ -93,12 +95,14 @@ export async function startGuide(args: { paths?: string[]; rewrite?: boolean } =
   }
 }
 
-/** "해설 멈추기". */
+/** "해설 멈추기": null when it stopped, or had ended (or been replaced) meanwhile — no refusal, as on the Mac. */
 export async function cancelGuide(guideId: string, bridge?: Bridge): Promise<string | null> {
   try {
     await engineRequest({ type: "guide_cancel", guideId }, bridge);
     return null;
   } catch (e) {
+    const code = refusalOf(e).code;
+    if (code === "not_running" || code === "unknown_guide") return null;
     const text = guideRefusal(e);
     showToast(text);
     return text;

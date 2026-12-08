@@ -36,6 +36,13 @@ describe("the guide's store (§79.7)", () => {
     expect(useToast.getState().text).toBe("The guide is being written");
     expect(await startGuide({}, bridge(() => ({ ok: false, error: "guide_nothing" })))).toBe("Every file has a guide");
     expect(await startGuide({}, bridge(() => ({ ok: false, error: "unknown_command: guide_start" })))).toBe("Update ReviewGate to write a guide");
+    // The side queries stopped as it started (a chat switch): words, not the wire's code.
+    expect(await startGuide({}, bridge(() => ({ ok: false, error: "interrupted", code: "interrupted" })))).toBe("The project or chat changed as it started, so it stopped");
+    // A stop of a run that ended (or was replaced) meanwhile is no refusal: nothing to say.
+    const before = useToast.getState().seq;
+    expect(await cancelGuide("gd-0000000a", bridge(() => ({ ok: false, error: "not_running", code: "not_running" })))).toBeNull();
+    expect(await cancelGuide("gd-0000000a", bridge(() => ({ ok: false, error: "unknown_guide:gd-0000000a", code: "unknown_guide" })))).toBeNull();
+    expect(useToast.getState().seq).toBe(before);
   });
 
   it("remembers 'show the guide in the diff' and the cards taken off the diff", () => {
