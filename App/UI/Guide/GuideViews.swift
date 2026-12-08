@@ -433,24 +433,37 @@ struct GuideBlockRow: View {
         return block.does ?? ""
     }
 
+    /// A risk that names a line is a link to it; one about the whole block is plain text (selectable, never dimmed — a risk is
+    /// what should stand out most).
+    @ViewBuilder
     private func riskRow(_ risk: GuideRisk) -> some View {
-        Button {
-            // §81.3: as every link to a review file — its line (or the first shown row after it), Back (⌃-) returns.
-            if let line = risk.line { store.openReviewLink(path: file.path, line: line) }
-        } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Image(systemName: "triangle.fill").font(.system(size: 7, weight: .bold)).foregroundStyle(.red)
-                Text(verbatim: risk.line.map { "\($0)  " } ?? "").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    + Text(verbatim: risk.text).font(.caption)
+        if let line = risk.line {
+            Button {
+                // §81.3: as every link to a review file — its line (or the first shown row after it), Back (⌃-) returns.
+                store.openReviewLink(path: file.path, line: line)
+            } label: {
+                riskText(risk)
+                    .contentShape(Rectangle())
             }
-            .fixedSize(horizontal: false, vertical: true)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .padding(.leading, 16)
+            .help(String(localized: "Go to line \(line)"))
+            .accessibilityIdentifier("Guide risk")
+        } else {
+            riskText(risk)
+                .textSelection(.enabled)
+                .padding(.leading, 16)
+                .accessibilityIdentifier("Guide risk")
         }
-        .buttonStyle(.plain)
-        .disabled(risk.line == nil)
-        .padding(.leading, 16)
-        .help(risk.line.map { String(localized: "Go to line \($0)") } ?? risk.text)
-        .accessibilityIdentifier("Guide risk")
+    }
+
+    private func riskText(_ risk: GuideRisk) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Image(systemName: "triangle.fill").font(.system(size: 7, weight: .bold)).foregroundStyle(.red)
+            Text(verbatim: risk.line.map { "\($0)  " } ?? "").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                + Text(verbatim: risk.text).font(.caption)
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
