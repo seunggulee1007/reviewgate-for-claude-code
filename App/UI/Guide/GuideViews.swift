@@ -256,18 +256,30 @@ struct GuideOverviewLine: View {
 
 // MARK: - Commands
 
+/// A guide action from a menu ("해설 쓰기", "해설 다시 쓰기", "해설 멈추기"). The menu is gone by the time the engine answers,
+/// so a refusal the blockers could not see (another side run holds its place, a run started meanwhile…) says why in a
+/// toast — as the header's "다시" says it on its line.
+@MainActor
+enum GuideMenuAction {
+    /// `refusal`: what `GuideStore.start` / `cancel` answered (nil: it went ahead).
+    static func say(_ refusal: String?) {
+        guard let refusal else { return }
+        Toast.show(refusal, systemImage: "exclamationmark.triangle.fill")
+    }
+}
+
 /// The list's "⋯": Write the guide (the files without one) or, while it is written, Stop the guide.
 struct GuideListMenuItems: View {
     @Environment(AppState.self) private var store
 
     var body: some View {
         if store.guide.isRunning {
-            Button("Stop the guide", systemImage: "stop.circle") { Task { await store.guide.cancel() } }
+            Button("Stop the guide", systemImage: "stop.circle") { Task { GuideMenuAction.say(await store.guide.cancel()) } }
                 .help("Stop writing the guide — the files it wrote keep theirs")
                 .accessibilityIdentifier("Stop the guide")
         } else {
             let blocker = store.guideStartBlocker
-            Button("Write the guide", systemImage: "text.book.closed") { Task { await store.guide.start() } }
+            Button("Write the guide", systemImage: "text.book.closed") { Task { GuideMenuAction.say(await store.guide.start()) } }
                 .disabled(blocker != nil)
                 .help(blocker ?? String(localized: "Write a guide for the files that have none — beside your work, read-only"))
                 .accessibilityIdentifier("Write the guide")
@@ -289,7 +301,9 @@ struct GuideFileMenuItems: View {
                 .accessibilityIdentifier("Guide know language")
         }
         let blocker = store.guideFileBlocker
-        Button("Rewrite the guide", systemImage: "arrow.clockwise") { Task { await store.guide.start(paths: [path]) } }
+        Button("Rewrite the guide", systemImage: "arrow.clockwise") {
+            Task { GuideMenuAction.say(await store.guide.start(paths: [path])) }
+        }
             .disabled(blocker != nil)
             .help(blocker ?? String(localized: "Write this file's guide again"))
             .accessibilityIdentifier("Guide rewrite")
@@ -319,7 +333,9 @@ struct GuideHeaderMenuItems: View {
                 GuideFileMenuItems(path: file.path)
             } else if store.guide.missing.contains(file.path), store.guide.status(for: file.path) == .none {
                 let blocker = store.guideFileBlocker
-                Button("Write the guide", systemImage: "text.book.closed") { Task { await store.guide.start(paths: [file.path]) } }
+                Button("Write the guide", systemImage: "text.book.closed") {
+                    Task { GuideMenuAction.say(await store.guide.start(paths: [file.path])) }
+                }
                     .disabled(blocker != nil)
                     .help(blocker ?? String(localized: "Write this file's guide — beside your work, read-only"))
                     .accessibilityIdentifier("Write the file's guide")
