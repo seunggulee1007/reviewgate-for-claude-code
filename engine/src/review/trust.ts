@@ -4,6 +4,7 @@
  * the engine decides when (after a collection; the lockfile rule also after the user accepts a manifest).
  */
 import { posix } from "node:path";
+import { whitespaceIsSyntax } from "../diff/hunkClass.js";
 import type { ChangedFile } from "../git/checkpoint.js";
 import { isModsGroup } from "../git/mods.js";
 import { AUTO_ACCEPT_RULES, type AutoAcceptedFile, type AutoAcceptRule, type AutoAcceptRules, type LastTest } from "../protocol.js";
@@ -45,9 +46,6 @@ const BLOCKING_RISKS: ReadonlySet<FileRiskKind> = new Set(["sensitive", "deleted
 
 /** Claude's own edit tools — the only changes a rule may accept (an MCP write is placed by its time window, §31). */
 const EDIT_TOOLS: ReadonlySet<string> = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
-
-/** Files where whitespace is syntax: indentation (Python, YAML, Pug …) or tabs (make) — `git diff -w` hides real changes there. */
-const WHITESPACE_SIGNIFICANT = /(^|\/)(Makefile|GNUmakefile|makefile)$|\.(py|pyi|pyw|ya?ml|mk|make|pug|jade|haml|slim|sass|styl|coffee|nim|fs|fsx|hs|elm|rst|tsv)$/i;
 
 /**
  * Lockfile name → the manifests beside it that write it. pom.xml has no lockfile of Maven's own; `lockfile.json` is the
@@ -97,8 +95,9 @@ export function lockfileManifests(path: string): string[] {
   return manifests.map((m) => (dir === "." ? m : `${dir}/${m}`));
 }
 
+/** Files where whitespace is syntax (shared with §81.2's hunk class) — `git diff -w` hides real changes there. */
 export function isWhitespaceSignificant(path: string): boolean {
-  return WHITESPACE_SIGNIFICANT.test(path);
+  return whitespaceIsSyntax(path);
 }
 
 /** Why no rule may accept `f` (null: a rule may). */

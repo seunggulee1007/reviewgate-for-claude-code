@@ -1,11 +1,20 @@
 // MARK: §81.2 — docs/PROTOCOL.md §81.2: mechanical hunks. Exact rules, no guessing: a hunk whose every change is whitespace
-// (re-indented, re-wrapped, blank lines), or whose every changed line is blank or an import line of the file's language
-// (a multi-line statement only when the hunk shows both its ends). Pure: the hunk's lines and the file's path only.
+// that cannot change what the code means (re-indented, re-spaced, blank lines — never inside a string, a line split or
+// joined, or a file where whitespace is syntax), or whose every changed line is blank or an import line of the file's
+// language (a multi-line statement only when the hunk shows both its ends). Pure: the hunk's lines and the file's path only.
 import type { FileMechanical, HunkMechanical } from "../protocol.js";
 import type { DiffLineKind, FileDiff } from "./parse.js";
 
 /** What the classes read of a hunk line. */
 export type ClassLine = { kind: DiffLineKind; text: string };
+
+/** Files where whitespace is syntax: indentation (Python, YAML, Pug …) or tabs (make) — `git diff -w` hides real changes there. */
+const WHITESPACE_SYNTAX = /(^|\/)(Makefile|GNUmakefile|makefile)$|\.(py|pyi|pyw|ya?ml|mk|make|pug|jade|haml|slim|sass|styl|coffee|nim|fs|fsx|hs|elm|rst|tsv)$/i;
+
+/** §41.2 / §81.2: whitespace is syntax in `path` — a re-indented line, a tab or a blank line can change what it means. */
+export function whitespaceIsSyntax(path: string): boolean {
+  return WHITESPACE_SYNTAX.test(path);
+}
 
 type Family = "jvm" | "python" | "js" | "go" | "swift" | "csharp" | "c" | "rust" | "ruby" | "php" | "css" | "sass";
 
@@ -113,18 +122,103 @@ export function importLineFlags(path: string, lines: readonly string[]): boolean
   return fam ? importLines(lines.map((l) => l.trim()), fam) : lines.map(() => false);
 }
 
-const squash = (lines: readonly ClassLine[]): string => lines.map((l) => l.text).join("").replace(/\s+/g, "");
+/** A string that may run on over the next lines: a backtick (JS's template, Go's raw string) or a triple quote. */
+type OpenString = "`" | '"""' | "'''";
+
+/** Characters that join into another token once the space between them goes (`- -` → `--`, `/ /` → `//`, `< <` → `<<`). */
+const OPERATOR = new Set("+-*/%=<>!&|^~?:.#@");
+const WORD = /[\p{L}\p{N}_$]/u;
+const SPACE = /[ \t\r\f\v]/;
 
 /**
- * §81.2 the class of one hunk of `path`'s diff: `whitespace` — it changes lines and its removed lines equal its added ones
- * with all whitespace removed (checked first); `import` — every added and removed line, trimmed, is empty or an import
- * line of the file's language, and at least one is an import line; else none.
+ * §81.2: one line as the whitespace rule compares it — its spaces and tabs dropped, except one space between two word
+ * characters (`return x` is not `returnx`) or two operator characters (`a - -b` is not `a--b`), and every character inside
+ * a quoted string (`"…"`, `'…'`, `` `…` ``, `"""…"""`; a backslash escapes the next character; an unclosed `"` / `'` runs
+ * to the line's end). `open`: the line starts inside a string an earlier line opened (a backtick or a triple quote) — and
+ * at its end.
+ */
+function compactLine(text: string, open: OpenString | null): { text: string; open: OpenString | null } {
+  let out = "";
+  let multi = open;
+  let single: '"' | "'" | null = null;
+  for (let i = 0; i < text.length; ) {
+    const c = text[i]!;
+    const quote = multi ?? single;
+    if (quote !== null) {
+      if (c === "\\") {
+        out += text.slice(i, i + 2);
+        i += 2;
+      } else if (text.startsWith(quote, i)) {
+        out += quote;
+        i += quote.length;
+        multi = null;
+        single = null;
+      } else {
+        out += c;
+        i += 1;
+      }
+      continue;
+    }
+    if (SPACE.test(c)) {
+      let j = i + 1;
+      while (j < text.length && SPACE.test(text[j]!)) j++;
+      const before = out.slice(-1);
+      const after = text[j] ?? "";
+      if (before && after && ((WORD.test(before) && WORD.test(after)) || (OPERATOR.has(before) && OPERATOR.has(after)))) out += " ";
+      i = j;
+      continue;
+    }
+    if (text.startsWith('"""', i) || text.startsWith("'''", i)) {
+      multi = text.slice(i, i + 3) as OpenString;
+      out += multi;
+      i += 3;
+    } else {
+      if (c === "`") multi = "`";
+      else if (c === '"' || c === "'") single = c;
+      out += c;
+      i += 1;
+    }
+  }
+  return { text: out, open: multi };
+}
+
+/**
+ * §81.2 `whitespace`: not in a file where whitespace is syntax; leaving out blank lines, the hunk's removed and added lines
+ * are equally many (a line split or joined can end a statement: JS's and Go's automatic semicolons) and equal pair by
+ * pair as `compactLine` reads them; a changed line inside a string the hunk shows opening (a backtick, a triple quote) is
+ * the string's text, so the hunk is none.
+ */
+function whitespaceHunk(lines: readonly ClassLine[], path: string): boolean {
+  if (whitespaceIsSyntax(path)) return false;
+  const sides: string[][] = [];
+  for (const side of ["del", "add"] as const) {
+    const out: string[] = [];
+    let open: OpenString | null = null;
+    for (const l of lines) {
+      if (l.kind !== side && l.kind !== "context") continue;
+      const inString = open !== null;
+      const c = compactLine(l.text, open);
+      open = c.open;
+      if (l.kind !== side) continue;
+      if (inString) return false;
+      if (c.text !== "") out.push(c.text);
+    }
+    sides.push(out);
+  }
+  const [removed, added] = sides as [string[], string[]];
+  return removed.length === added.length && removed.every((t, i) => t === added[i]);
+}
+
+/**
+ * §81.2 the class of one hunk of `path`'s diff: `whitespace` — it changes lines, and only in whitespace that cannot change
+ * what they mean (`whitespaceHunk`; checked first); `import` — every added and removed line, trimmed, is empty or an
+ * import line of the file's language, and at least one is an import line; else none.
  */
 export function hunkMechanical(lines: readonly ClassLine[], path: string): HunkMechanical | undefined {
   const added = lines.filter((l) => l.kind === "add");
   const removed = lines.filter((l) => l.kind === "del");
   if (added.length + removed.length === 0) return undefined;
-  if (squash(removed) === squash(added)) return "whitespace";
+  if (whitespaceHunk(lines, path)) return "whitespace";
   const fam = familyOf(path);
   if (!fam) return undefined;
   let imports = 0;

@@ -17,13 +17,39 @@ const hunk = (...rows: string[]): ClassLine[] =>
   rows.map((r) => ({ kind: r[0] === "+" ? "add" : r[0] === "-" ? "del" : "context", text: r.slice(1) }) as ClassLine);
 
 describe("§81.2 hunk classes — whitespace", () => {
-  it("re-indented, re-wrapped and blank lines are whitespace, checked before imports", () => {
+  it("re-indented, re-spaced and blank lines are whitespace, checked before imports", () => {
     expect(hunkMechanical(hunk(" class A {", "-  int a = 1;", "+\tint a = 1;", " }"), "A.java")).toBe("whitespace");
-    expect(hunkMechanical(hunk(" x", "-call(a, b);", "+call(", "+  a,", "+  b);"), "a.ts")).toBe("whitespace");
+    expect(hunkMechanical(hunk(" x", "-call(a,b) ;", "+call( a, b );"), "a.ts")).toBe("whitespace");
     expect(hunkMechanical(hunk(" a", "+", "+   ", " b"), "notes.md")).toBe("whitespace");
     expect(hunkMechanical(hunk(" import a.B;", "+", " import a.C;"), "A.java")).toBe("whitespace");
+    expect(hunkMechanical(hunk(" a", "-x = 1;\r", "+x = 1;"), "a.ts")).toBe("whitespace");
     expect(hunkMechanical(hunk(" a", "-b", "+c"), "A.java")).toBeUndefined();
     expect(hunkMechanical(hunk(" a", " b"), "A.java")).toBeUndefined();
+  });
+
+  it("never a change of meaning: indentation where it is syntax, a line split or joined, a space inside a string or between two tokens", () => {
+    // Python: out of the if block — it runs every time now.
+    expect(hunkMechanical(hunk(" if x:", "     do_a()", "-    do_b()", "+do_b()"), "app.py")).toBeUndefined();
+    // YAML: out of `spec` — another key now; a blank line in a block scalar is its text.
+    expect(hunkMechanical(hunk(" spec:", "-  replicas: 3", "+replicas: 3"), "deploy.yaml")).toBeUndefined();
+    expect(hunkMechanical(hunk(" script: |", "   echo a", "+", "   echo b"), "ci.yml")).toBeUndefined();
+    // Makefile: a recipe's tab.
+    expect(hunkMechanical(hunk(" build:", "-\tgo build", "+    go build"), "Makefile")).toBeUndefined();
+    // JS: `return` alone on its line returns undefined (automatic semicolon); re-wrapping is never whitespace.
+    expect(hunkMechanical(hunk(" function f() {", "-  return x;", "+  return", "+    x;", " }"), "a.js")).toBeUndefined();
+    expect(hunkMechanical(hunk(" x", "-call(a, b);", "+call(", "+  a,", "+  b);"), "a.ts")).toBeUndefined();
+    // A space inside a string is its text.
+    expect(hunkMechanical(hunk(" const q = 1;", '-const sql = "SELECT * FROM t WHERE a";', '+const sql = "SELECT * FROMt WHERE a";'), "a.ts")).toBeUndefined();
+    expect(hunkMechanical(hunk(" a", "-s = 'a b';", "+s = 'a  b';"), "a.rb")).toBeUndefined();
+    expect(hunkMechanical(hunk(" a", '-s = "a \\" b";', '+s = "a \\"  b";'), "a.c")).toBeUndefined();
+    // Between two words or two operators the space is a token boundary.
+    expect(hunkMechanical(hunk(" a", "-return x;", "+returnx;"), "A.java")).toBeUndefined();
+    expect(hunkMechanical(hunk(" a", "-y = a - -b;", "+y = a --b;"), "a.c")).toBeUndefined();
+    // Inside a template literal (or a triple-quoted string) the hunk shows opening, indentation is the string's.
+    expect(hunkMechanical(hunk(" const sql = `", "   SELECT *", "-  FROM t", "+    FROM t", " `;"), "a.ts")).toBeUndefined();
+    expect(hunkMechanical(hunk(' String s = """', "-  a  b", "+  a b", ' """;'), "A.java")).toBeUndefined();
+    // Closed on its own line, it is code again.
+    expect(hunkMechanical(hunk(" const a = `x`;", "-  f( a );", "+  f(a);"), "a.ts")).toBe("whitespace");
   });
 });
 
@@ -156,7 +182,7 @@ function repo(): string {
 const JAVA = ["package acme.order;", "", "import java.util.List;", "", "public class OrderService {", "    public int count(List<String> xs) {", "        return xs.size();", "    }", "}", ""].join("\n");
 
 describe("§81.2 annotateDetail: changedFiles[].mechanical", () => {
-  it("import-only, whitespace (re-indented or re-wrapped), generated, mixed, deleted", async () => {
+  it("import-only, whitespace (re-indented; not re-wrapped), generated, mixed, deleted", async () => {
     const dir = repo();
     write(dir, "src/Imports.java", JAVA);
     write(dir, "src/Indent.java", JAVA);
@@ -186,7 +212,7 @@ describe("§81.2 annotateDetail: changedFiles[].mechanical", () => {
       "src/Indent.java": "whitespace",
       "src/Mixed.java": null,
       "src/New.py": "import",
-      "src/Wrap.ts": "whitespace",
+      "src/Wrap.ts": null, // a line split can end a statement: no whitespace change
     });
     expect(files.find((f) => f.path === "src/Indent.java")!.whitespaceOnly).toBe(true);
     expect(files.find((f) => f.path === "src/Wrap.ts")!.whitespaceOnly).toBeUndefined();

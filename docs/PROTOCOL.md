@@ -13680,8 +13680,15 @@ the one changed. The engine now names the declaration a hunk changes.
 
 - **Hunk** (`DiffHunk.mechanical`, the engine — `diff/hunkClass.ts` —, review diffs as 81.1; the classes are exact rules,
   no guessing):
-  - `whitespace`: the hunk changes lines, and its removed lines joined with all whitespace removed equal its added lines
-    joined with all whitespace removed (re-indented, re-wrapped, blank lines added or removed). Checked first.
+  - `whitespace`: the hunk changes lines, and only in whitespace that cannot change what they mean (re-indented,
+    re-spaced, blank lines added or removed): leaving out blank lines, its removed and its added lines are equally many and
+    equal pair by pair once spaces and tabs are dropped — except one space between two word characters (`return x` is not
+    `returnx`) or two operator characters (`a - -b` is not `a--b`), and every character inside a quoted string (`"…"`,
+    `'…'`, `` `…` ``, `"""…"""`; a backslash escapes the next character, an unclosed `"` / `'` runs to the line's end).
+    Never in a file where whitespace is syntax (§41.2's list: Python, YAML, Makefiles, Pug, Haml, Sass …: a dedent moves a
+    line out of its block), for a line split or joined (a line break can end a statement — JS's and Go's automatic
+    semicolons, `return` alone on its line), nor for a changed line inside a string the hunk shows opening (a template
+    literal, a triple-quoted string: its indentation is the string's). Checked first.
   - `import`: every added and removed line, trimmed, is empty or an import line of the file's language (the table), and at
     least one is an import line. A multi-line statement counts when the hunk shows both its first and its last line (`import
     {` … `} from "x";`, Go's `import (` … `)`, Python's `from x import (` … `)`, Rust's `use a::{` … `};`): every line from
