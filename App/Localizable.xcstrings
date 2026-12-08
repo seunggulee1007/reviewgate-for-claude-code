@@ -6657,6 +6657,22 @@
         }
       }
     },
+    "Closes this sheet — what was made stays": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Closes this sheet — what was made stays"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "닫아요 — 만든 것은 그대로 있어요"
+          }
+        }
+      }
+    },
     "Commit changed files — the review's and your own": {
       "localizations": {
         "en": {
@@ -8509,6 +8525,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "읽지 않고 시작해요 — 값은 직접 넣어요"
+          }
+        }
+      }
+    },
+    "Stops after the step that runs now — a branch already made stays": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stops after the step that runs now — a branch already made stays"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 단계가 끝나면 멈춰요 — 이미 만든 브랜치는 남아요"
           }
         }
       }

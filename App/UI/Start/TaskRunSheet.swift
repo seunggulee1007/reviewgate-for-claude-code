@@ -966,8 +966,7 @@ struct TaskRunSheet: View {
             Spacer()
             Button("Cancel", role: .cancel) { cancel() }
                 .keyboardShortcut(.cancelAction)
-                .help(!busy ? String(localized: "Closes this sheet — nothing is made") : run?.running == .clone ? String(localized: "Stops git clone and removes the folder it was cloning into")
-                      : String(localized: "Stops after the step that runs now — a workbench already made stays"))
+                .help(cancelHelp)
                 .accessibilityIdentifier("Task run cancel")
             Button("Start") { start() }
                 .keyboardShortcut(.defaultAction)
@@ -975,6 +974,18 @@ struct TaskRunSheet: View {
                 .help(startBlocker ?? (run != nil && !canRestart ? String(localized: "Starting…") : startHelp))
                 .accessibilityIdentifier("Task run start")
         }
+    }
+
+    /// What Cancel does now: closes (what a cancelled run made stays), stops the clone, or waits for the create on its way.
+    private var cancelHelp: String {
+        if !busy {
+            return run?.created == true ? String(localized: "Closes this sheet — what was made stays")
+                : String(localized: "Closes this sheet — nothing is made")
+        }
+        if run?.running == .clone { return String(localized: "Stops git clone and removes the folder it was cloning into") }
+        guard making || run?.created == true else { return String(localized: "Closes this sheet — nothing is made") }
+        return run?.location == .workbench ? String(localized: "Stops after the step that runs now — a workbench already made stays")
+            : String(localized: "Stops after the step that runs now — a branch already made stays")
     }
 
     private var startHelp: String {
