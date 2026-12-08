@@ -191,7 +191,9 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
   const choices: StartChoices = sheetChoices({ way, picked: baseBranch?.picked ?? null, edits, plan, changes, changesPicked });
   // "그 브랜치 열기": Start switches to the branch that is there — no base to start from, nothing fetched (as the Mac).
   const opensExisting = way === "branch" && plan.existing;
-  const wayLine = opensExisting ? t("This window switches to {0}, the branch that is there", branch.trim()) : wayDescription(way, { from, current });
+  // A folder without git starts as it is (no branch to name — never "starts on HEAD"), as the Mac says.
+  const describeWay = (w: TaskStartWay) => (w === "current" && git === false ? t("Not a git repository — the task starts in this folder as it is") : wayDescription(w, { from, current }));
+  const wayLine = opensExisting ? t("This window switches to {0}, the branch that is there", branch.trim()) : describeWay(way);
   const choicesRef = useRef(choices);
   choicesRef.current = choices;
   // A failed start goes on from its failed step (다시 시도) only for the same task on the same base project.
@@ -376,7 +378,7 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
     (locked
       ? t("The task is starting")
       : way === "current"
-        ? wayDescription("current", { from, current })
+        ? describeWay("current")
         : spec?.autoSend
           ? t("Reads the task, gets the latest code, makes the workbench or branch and sends the first prompt")
           : t("Reads the task, gets the latest code, makes the workbench or branch and puts the first prompt into the message box"));
@@ -509,7 +511,7 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
                     aria-checked={way === w}
                     className={way === w ? "active" : ""}
                     disabled={off !== null && way !== w}
-                    title={off ?? wayDescription(w, { from, current })}
+                    title={off ?? describeWay(w)}
                     onClick={() => pickWay(w)}
                     data-testid={`Task way ${w}`}
                   >

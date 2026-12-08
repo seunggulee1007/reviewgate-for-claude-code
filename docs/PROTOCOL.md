@@ -13909,7 +13909,8 @@ The §75.4 sheet, with these changes (Mac `App/UI/Start/TaskRunSheet.swift` over
    Preselected: the matching rule's `where`, else the last choice for this base project, else the Tasks settings' location.
    A change applies to this run and becomes the base project's last choice (Mac `AppSettings` key `projectTaskStartMode`,
    JSON `{<projectKey>: "branch" | "workbench" | "current"}`; Windows the same in its task settings). A base that is not a
-   git repository (`git` false) offers only the third (the others disabled, the reason as their tooltip).
+   git repository (`git` false) offers only the third (the others disabled, the reason as their tooltip), and its line says
+   "git 저장소가 아니에요 — 이 폴더 그대로 업무를 시작해요" (never a branch it would start on).
 2. **Every generated value is a field**, prefilled with the suggestion and a small reset (↺) back to it: **기준 브랜치** (new
    branch and workbench) — a picker of the check's `remotes` then `branches`; a remote one is fetched first (`fetch` +
    `requireFetch`) and the field says so; the suggestion is §75.9's `from(remoteDefault:remotes:)` with the rule's base.
