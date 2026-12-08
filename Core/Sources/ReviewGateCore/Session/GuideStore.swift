@@ -192,7 +192,8 @@ public final class GuideStore {
             _ = try await app.reply(.guideCancel(guideId: run.guideId))
             return nil
         } catch {
-            if (error as? EngineClientError)?.refusalCode == "not_running" { return nil }   // it ended meanwhile
+            // It ended (or a newer run replaced it) meanwhile: nothing to stop, nothing to say.
+            if ["not_running", "unknown_guide"].contains((error as? EngineClientError)?.refusalCode) { return nil }
             return GuideText.refusal(error)
         }
     }

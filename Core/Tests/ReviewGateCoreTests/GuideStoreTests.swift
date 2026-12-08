@@ -212,6 +212,8 @@ import Testing
         #expect(await app.guide.cancel()?.isEmpty == false)
         app.replySink = { _ in throw EngineClientError.refused("not_running", code: "not_running") }
         #expect(await app.guide.cancel() == nil)
+        app.replySink = { _ in throw EngineClientError.refused("unknown_guide:gd-1", code: "unknown_guide") }
+        #expect(await app.guide.cancel() == nil)
     }
 
     @Test func theSettingsGoToTheEngineLive() {
