@@ -42,6 +42,7 @@ import {
   movedFolderText,
   onRemoteOnlyText,
   preselectWay,
+  remoteBranchNames,
   sheetBase,
   sheetChoices,
   sheetFolder,
@@ -647,7 +648,7 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
                 <FailedStep
                   run={run}
                   current={current ?? "HEAD"}
-                  freeBranch={freeBranchName(runBranch, local)}
+                  freeBranch={freeBranchName(runBranch, [...local, ...remoteBranchNames(remotes)])}
                   onRetry={retry}
                   onFolder={inFolder}
                   onReview={goToReview}

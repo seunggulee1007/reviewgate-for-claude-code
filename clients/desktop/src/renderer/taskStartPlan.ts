@@ -150,6 +150,14 @@ export function otherRemoteOf(remote: string): string | null {
   return name && name !== "origin" ? name : null;
 }
 
+/**
+ * 0.6.1: the names the remote-tracking branches stand for (`origin/feature/x` → `feature/x`) — a free name next to a branch
+ * only on the remote avoids them too, so it is not another remote-only branch (as the Mac).
+ */
+export function remoteBranchNames(remotes: readonly string[]): string[] {
+  return remotes.map((r) => (r.includes("/") ? r.slice(r.indexOf("/") + 1) : "")).filter((n) => n.length > 0);
+}
+
 /** "Only on the remote", naming the remote when it is not origin (as the Mac). */
 export function onRemoteOnlyText(remote: string): string {
   const other = otherRemoteOf(remote);
@@ -360,7 +368,7 @@ export function startChecks(c: SheetChoice, check: StartCheck | null, win: Windo
   const onRemote = (br: NonNullable<StartCheck["branch"]>) => {
     if (br.exists || !br.remote) return;
     const from = c.from === br.remote;
-    plan.notices.push({ kind: "branchOnRemote", name, remote: br.remote, free: freeBranchName(name, [...(check?.branches ?? []), name]), from });
+    plan.notices.push({ kind: "branchOnRemote", name, remote: br.remote, free: freeBranchName(name, [...(check?.branches ?? []), name, ...remoteBranchNames(check?.remotes ?? [])]), from });
     if (!from) block(onRemoteOnlyText(br.remote));
   };
   if (c.way === "branch") {

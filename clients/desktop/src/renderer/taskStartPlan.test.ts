@@ -26,6 +26,7 @@ import {
   movedFolderText,
   otherRemoteOf,
   preselectWay,
+  remoteBranchNames,
   sheetBase,
   sheetChoices,
   sheetFolder,
@@ -172,6 +173,12 @@ describe("the task sheet's plan (§82.4)", () => {
     // The changes are asked first; an older engine (no `remote`) says nothing.
     expect(startChecks(choice(), { ...remote, uncommitted: 2 }, null, same).notices.map((n) => n.kind)).toEqual(["changes", "branchOnRemote"]);
     expect(startChecks(choice(), { ...base, branch: { name: "feature/ACME-7", valid: true, exists: false, worktree: null } }, null, same).notices).toEqual([]);
+  });
+
+  it("0.6.1: another name next to a branch only on the remote is no remote branch either", () => {
+    const remote = { ...base, remotes: ["origin/main", "origin/feature/ACME-7-2", "upstream/feature/ACME-7-3"], branch: { name: "feature/ACME-7", valid: true, exists: false, worktree: null, remote: "origin/feature/ACME-7" } };
+    expect(startChecks(choice(), remote, null, same).notices).toEqual([{ kind: "branchOnRemote", name: "feature/ACME-7", remote: "origin/feature/ACME-7", free: "feature/ACME-7-4", from: false }]);
+    expect(remoteBranchNames(["origin/feature/x", "upstream/y", "nohost", "origin/"])).toEqual(["feature/x", "y"]);
   });
 
   it("0.6.1: a branch only on another remote (a fork's upstream) is named, and starting from it does not track it", () => {
