@@ -813,11 +813,10 @@ function Notice(p: {
       return (
         <div className="row task-notice" style={{ gap: 8, flexWrap: "wrap" }} role="status" data-testid="Task notice busy">
           <span className="grow">{busyText(n.review)}</span>
-          {n.review !== null && (
-            <button type="button" className="small" title={t("Closes this and shows the changes waiting for review")} onClick={p.onReview} data-testid="Task notice review">
-              {t("Go to Review")}
-            </button>
-          )}
+          {/* A review waiting or Claude working: the window shows it either way (as the Mac). */}
+          <button type="button" className="small" title={n.review !== null ? t("Closes this and shows the changes waiting for review") : t("Closes this and shows this window, where Claude is working")} onClick={p.onReview} data-testid="Task notice review">
+            {t("Go to Review")}
+          </button>
           {inFolder}
         </div>
       );

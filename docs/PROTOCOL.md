@@ -13927,7 +13927,7 @@ The §75.4 sheet, with these changes (Mac `App/UI/Start/TaskRunSheet.swift` over
      project (`projectTaskStartChanges`, `{<projectKey>: "leave" | "bring"}`). Start always sends the choice.
    - *A pending review or Claude working* in the base project's window (new branch; this window's or the other window's
      state — `switchBlocker` `pendingReview` / `running`): said, with "리뷰로 가기" (the sheet closes, that window shows the
-     review) and "새 폴더로 시작"; Start disabled with the reason.
+     review — or the turn Claude is working on) and "새 폴더로 시작"; Start disabled with the reason.
    - *The branch exists* (`branch.exists`; new branch): "이미 있는 브랜치예요" with "그 브랜치 열기" (Start then runs
      `switch_branch {name, changes}`; the notice turns into "있던 브랜치로 시작해요", the base branch field and its fetch line
      go — nothing is started from or fetched — and the line under the ways says "이 창이 이미 있는 브랜치 <name>(으)로
