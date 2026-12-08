@@ -5,7 +5,8 @@
  * for the newest entry; a refusal (`restore_conflict` — the files in the way) keeps the entry and is said under the notice.
  * Never automatic. 0.6.1: changes left on a branch that is gone (renamed or deleted, `orphaned`) show when this branch has
  * none — "<name>에 두고 간 변경이 있어요 — 그 브랜치는 이제 없어요" — with 되돌리기 (onto this branch) and 버리기
- * (`drop_left_changes`, after a confirmation), as the Mac.
+ * (`drop_left_changes`, after a confirmation), as the Mac. One left on a detached HEAD (`detached`, named after its commit)
+ * says "커밋 <sha>에 두고 간 변경이 있어요" instead — no branch was ever there to be gone.
  */
 import { useState } from "react";
 import type { LeftChanges } from "@reviewgate/engine";
@@ -18,6 +19,9 @@ import { ConfirmDialog } from "./dialogs/ConfirmDialog";
 
 /** The entry the notice shows: the newest one left on this branch, else (0.6.1) the newest whose branch is gone (null: none). */
 export const leftChangesOf = (list: readonly LeftChanges[] | undefined): LeftChanges | null => list?.find((l) => !l.orphaned) ?? list?.[0] ?? null;
+
+/** Where an entry was left, as the sentences around it say it: the branch, or "커밋 <sha>" from a detached HEAD (0.6.1). */
+const leftOn = (l: LeftChanges): string => (l.detached ? t("commit {0}", l.branch) : l.branch);
 
 export function LeftChangesNotice() {
   const entry = useStore((s) => leftChangesOf(s.state.branches.leftChanges));
@@ -45,7 +49,7 @@ export function LeftChangesNotice() {
   return (
     <div className="banner col left-changes" style={{ alignItems: "stretch", gap: 4 }} role="status" data-testid="Left changes notice">
       <div className="row" style={{ gap: 8 }}>
-        <span className="grow truncate" title={help}>{entry.orphaned ? t("Changes were left on {0} — that branch is gone", entry.branch) : t("Changes were left on this branch")}</span>
+        <span className="grow truncate" title={help}>{!entry.orphaned ? t("Changes were left on this branch") : entry.detached ? t("Changes were left at commit {0}", entry.branch) : t("Changes were left on {0} — that branch is gone", entry.branch)}</span>
         <button type="button" className="small" disabled={busy || waits !== null} title={busy ? t("Putting them back…") : (waits ?? `${t("Puts the changes back on this branch")}\n${help}`)} onClick={() => void send("restore_left_changes", entry.stash)} data-testid="Left changes restore">
           {t("Restore")}
         </button>
@@ -59,7 +63,7 @@ export function LeftChangesNotice() {
       {discarding && (
         <ConfirmDialog
           title={t("Discard the Left Changes?")}
-          message={t("Deletes the changes left on {0} ({1} files). This can't be undone.", discarding.branch, discarding.paths.length)}
+          message={t("Deletes the changes left on {0} ({1} files). This can't be undone.", leftOn(discarding), discarding.paths.length)}
           confirmLabel={t("Discard")}
           danger
           onConfirm={() => {

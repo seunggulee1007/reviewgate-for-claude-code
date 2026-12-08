@@ -97,4 +97,16 @@ describe("changes left on this branch (§82)", () => {
     expect(html).toMatch(/data-testid="Left changes restore">되돌리기</);
     expect(html).toMatch(/<button[^>]*title="지워요 — 되돌릴 수 없어요"[^>]*data-testid="Left changes discard">버리기</);
   });
+
+  it("0.6.1: changes left on a detached HEAD say the commit — never that a branch is gone", async () => {
+    const { useStore } = await import("../store");
+    const { LeftChangesNotice } = await import("./LeftChangesNotice");
+    const init = useStore.getInitialState();
+    const at = { stash: "89abcdef0123456789abcdef0123456789abcdef", branch: "a1b2c3d", at: null, paths: ["b.txt"], orphaned: true as const, detached: true as const };
+    Object.assign(init, { state: { ...init.state, branches: { ...init.state.branches, leftChanges: [at] } } });
+    const html = renderToStaticMarkup(createElement(LeftChangesNotice));
+    expect(html).toContain("커밋 a1b2c3d에 두고 간 변경이 있어요");
+    expect(html).not.toContain("그 브랜치는 이제 없어요");
+    expect(html).toMatch(/data-testid="Left changes discard">버리기</);
+  });
 });
