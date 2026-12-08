@@ -573,7 +573,7 @@ private struct DiffLineStack: View {
                     }
                 }
                 // MARK: guide (§79.7): a risk's ▲ in the gutter's left edge (an added line has no old number there), beside the
-                // line's first row when it wraps; the hover buttons below cover it while the pointer is on the line.
+                // line's first row when it wraps; the hover buttons below start right of it, so its tooltip still shows.
                 .overlay(alignment: .topLeading) {
                     if !row.riskTexts.isEmpty { GuideRiskMark(texts: row.riskTexts).padding(.top, 4) }
                 }
@@ -611,7 +611,7 @@ private struct DiffLineStack: View {
                                 .accessibilityIdentifier("Ask about line")
                             }
                         }
-                        .padding(.leading, 2)
+                        .padding(.leading, row.riskTexts.isEmpty ? 2 : 14)   // §79.7: past the ▲ (x 3–11)
                     }
                 }
                 .overlay(alignment: .trailing) {
