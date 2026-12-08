@@ -396,6 +396,19 @@ describe("one start with the sheet's choices (§82)", () => {
     expect(failedRead.calls.here).toHaveLength(1);
   });
 
+  it("a branch made whose new chat did not open: the open step's ✕, and 다시 시도 opens it again — never the create", async () => {
+    let chat = false;
+    const { io, calls } = io82({ here: () => (chat ? null : "Could not open a new chat") });
+    const s = m.createTaskStart(specOf([branchRule], "ACME-12"), "/work/acme", io, () => undefined);
+    await s.start();
+    expect(s.run).toMatchObject({ phase: "failed", error: "Could not open a new chat", fix: { kind: "retry" }, created: true });
+    expect(steps(s.run)).toBe("read:skipped fetch:done create:done setup:skipped open:failed");
+    chat = true;
+    await s.retry();
+    expect(calls.here).toEqual([["feature/ACME/12", "origin/develop", true, "Do ACME-12.", false], [null, null, false, "Do ACME-12.", false]]);
+    expect(s.run.phase).toBe("done");
+  });
+
   // §82.4 item 4: Cancel stops what has not started; a create on its way finishes (git is never stopped half-way) — as the Mac.
   it("Cancel while the branch is made: the run waits for it; the branch stays and the prompt is not put in; refused, it just ends", async () => {
     const phases: string[] = [];

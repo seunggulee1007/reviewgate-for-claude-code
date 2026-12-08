@@ -181,6 +181,7 @@ export function createTaskStart(spec: TaskStartSpec, basePath: string, io: TaskS
   let stopped = false;
   let making = false; // a create (and the open after it) is on its way: Cancel waits for it
   let here = false; // the window had no project: it switches to the new workbench itself
+  let reopen: string | null = null; // the branch is made, the new chat for its prompt (this) did not open: 다시 시도 opens it
   const set = (next: StartRun) => {
     run = next;
     emit(next);
@@ -244,6 +245,12 @@ export function createTaskStart(spec: TaskStartSpec, basePath: string, io: TaskS
       // Cancelled while it ran: a refusal made nothing; a branch made stays (this window is on it) — the prompt, which had
       // not started, was not put anywhere.
       if (stopped) return set(cancelRun(why ? run : { ...stepDone(fetches ? stepDone(run, "fetch") : run, "create"), created: true, existingBranch: existing }));
+      // The branch is made (this window is on it) but the new chat for its prompt did not open: that step's ✕ — 다시 시도
+      // opens it again, never the create (it would meet its own branch).
+      if (typeof why === "string") {
+        reopen = names.prompt;
+        return set(runFailedAt({ ...stepRunning(run, "open"), created: true, existingBranch: existing }, "open", why, { kind: "retry" }));
+      }
       if (why) return set(failed(why, from, local, refs.remotes, c));
       return set({ ...stepDone(stepRunning(run, "open"), "open"), phase: "done", existingBranch: existing });
     }
@@ -322,6 +329,7 @@ export function createTaskStart(spec: TaskStartSpec, basePath: string, io: TaskS
     },
     async start() {
       stopped = false;
+      reopen = null;
       read = null;
       typed = {};
       overrides = {};
@@ -358,6 +366,15 @@ export function createTaskStart(spec: TaskStartSpec, basePath: string, io: TaskS
     },
     async retry(patch = {}) {
       stopped = false;
+      if (reopen !== null) {
+        const prompt = reopen;
+        set(stepRunning(run, "open"));
+        const why = await io.startHere(null, null, false, prompt, spec.autoSend, { stopped: () => stopped });
+        if (stopped) return;
+        if (why) return set(runFailedAt(run, "open", refusalWords(why), { kind: "retry" }));
+        reopen = null;
+        return set({ ...stepDone(run, "open"), phase: "done" });
+      }
       // This try only: the sheet keeps what the fix changed in its own fields, so a later try reads it from there.
       overrides = patch;
       const c = choices();

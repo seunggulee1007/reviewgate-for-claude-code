@@ -299,7 +299,9 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
     ? way === "workbench"
       ? t("Stops after the step that runs now — a workbench already made stays")
       : t("Stops after the step that runs now — a branch already made stays")
-    : t("Closes without starting");
+    : run.created
+      ? t("Closes this sheet — what was made stays")
+      : t("Closes without starting");
 
   const chooseOther = async () => {
     const path = await window.rg.chooseDirectory();
