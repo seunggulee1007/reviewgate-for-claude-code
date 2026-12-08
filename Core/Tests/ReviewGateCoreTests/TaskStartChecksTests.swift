@@ -97,6 +97,19 @@ import Testing
         #expect(evaluate(.branch, check(branch: .init(name: "feature/acme/9")), branch: "feature/acme/9").notices.isEmpty)
     }
 
+    @Test func theBranchIsOnlyOnAnotherRemote() {
+        // 0.6.1: a fork's upstream — named in the notice, and the branch made from it does not track it (pushes go to origin).
+        let upstream = TaskStartCheckReply.Branch(name: "feature/acme/9", remote: "upstream/feature/acme/9")
+        let waits = evaluate(.branch, check(branch: upstream), branch: "feature/acme/9", base: "origin/main")
+        let notice = TaskStartNotice.branchOnRemote(name: "feature/acme/9", remote: "upstream/feature/acme/9", free: "feature/acme/9-2")
+        #expect(waits.notices == [notice])
+        #expect(notice.text.contains("upstream") && notice.text != TaskStartNotice.branchOnRemote(name: "", remote: "origin/x", free: "").text)
+        #expect(TaskStartNotice.otherRemote("upstream/feature/acme/9") == "upstream")
+        #expect(TaskStartNotice.otherRemote("origin/feature/acme/9") == nil && TaskStartNotice.otherRemote("") == nil)
+        #expect(TaskRunFix.fromRemote("upstream/x").help.contains("upstream/x"))
+        #expect(TaskRunFix.fromRemote("upstream/x").help != TaskRunFix.fromRemote("origin/x").help.replacingOccurrences(of: "origin/x", with: "upstream/x"))
+    }
+
     @Test func thisTasksWorkbenchIsThere() {
         let byBranch = evaluate(.workbench, check(branch: .init(name: "feature/acme/7", exists: true, worktree: "/work/acme-wt/7"),
                                                  folder: .init(path: "/work/acme-wt/7", state: .worktree, branch: "feature/acme/7")))

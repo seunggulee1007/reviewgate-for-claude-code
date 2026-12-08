@@ -5793,6 +5793,22 @@
         }
       }
     },
+    "Makes the branch from %@ without tracking it — pushes go to origin. The latest is fetched first": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Makes the branch from %@ without tracking it — pushes go to origin. The latest is fetched first"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에서 브랜치를 만들되 추적하지는 않아요 — 푸시는 origin으로 가요. 최신 코드를 먼저 받아요"
+          }
+        }
+      }
+    },
     "Merged %lld commit(s) from %@ · %lld file(s) changed": {
       "localizations": {
         "en": {
@@ -6509,6 +6525,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "원격에만 있는 브랜치예요"
+          }
+        }
+      }
+    },
+    "That branch is only on %@, not on origin": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That branch is only on %@, not on origin"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "origin에는 없고 %@에만 있는 브랜치예요"
           }
         }
       }

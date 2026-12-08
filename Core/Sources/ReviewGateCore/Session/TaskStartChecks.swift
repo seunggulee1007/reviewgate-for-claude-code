@@ -81,7 +81,9 @@ public enum TaskStartNotice: Equatable, Sendable, Hashable {
         case .working: String(localized: "Claude is working in this window", bundle: .module)
         case .branchExists: String(localized: "That branch already exists", bundle: .module)
         case .opensExisting: String(localized: "Starts on the existing branch", bundle: .module)
-        case .branchOnRemote: String(localized: "That branch is on the remote only", bundle: .module)
+        case let .branchOnRemote(_, remote, _):
+            Self.otherRemote(remote).map { String(localized: "That branch is only on \($0), not on origin", bundle: .module) }
+                ?? String(localized: "That branch is on the remote only", bundle: .module)
         case let .startsFromRemote(remote): String(localized: "Starts from the remote branch \(remote)", bundle: .module)
         case .branchIsCurrent: String(localized: "You're on this branch now", bundle: .module)
         case .branchElsewhere: String(localized: "Open in another folder", bundle: .module)
@@ -90,6 +92,14 @@ public enum TaskStartNotice: Equatable, Sendable, Hashable {
             String(localized: "The folder is taken — making \(URL(fileURLWithPath: free).lastPathComponent) instead", bundle: .module)
         case let .folderUnusable(path): String(localized: "Can't make the workbench there: \(path)", bundle: .module)
         }
+    }
+
+    /// §82.3 (0.6.1): the remote of a remote-tracking branch (`upstream/x` → `upstream`) when it is not origin — a fork's
+    /// upstream: a branch made from it does not track it (ReviewGate pushes to origin). Nil for origin or no remote.
+    public static func otherRemote(_ remote: String) -> String? {
+        guard let slash = remote.firstIndex(of: "/"), slash != remote.startIndex else { return nil }
+        let name = String(remote[..<slash])
+        return name == "origin" ? nil : name
     }
 
     /// Start waits until it is resolved (its text is Start's tooltip).

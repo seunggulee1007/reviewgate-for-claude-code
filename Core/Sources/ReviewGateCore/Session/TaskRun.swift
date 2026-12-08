@@ -395,7 +395,8 @@ public enum TaskRunFix: Equatable, Sendable, Hashable {
     case openExisting
     /// 다른 이름 쓰기: this free name instead.
     case otherName(String)
-    /// <remote>에서 시작: the base is the remote branch of the task branch's name (it is made from it and tracks it).
+    /// <remote>에서 시작: the base is the remote branch of the task branch's name (it is made from it and tracks it — on
+    /// origin; another remote's is not tracked, §82.3).
     case fromRemote(String)
 
     public var label: String {
@@ -428,7 +429,9 @@ public enum TaskRunFix: Equatable, Sendable, Hashable {
         case .openExisting: String(localized: "Checks out the branch that is there and starts on it", bundle: .module)
         case let .otherName(name): String(localized: "Starts with the branch name \(name)", bundle: .module)
         case let .fromRemote(remote):
-            String(localized: "Makes the branch from \(remote) so it tracks it — the latest is fetched first", bundle: .module)
+            TaskStartNotice.otherRemote(remote) == nil
+                ? String(localized: "Makes the branch from \(remote) so it tracks it — the latest is fetched first", bundle: .module)
+                : String(localized: "Makes the branch from \(remote) without tracking it — pushes go to origin. The latest is fetched first", bundle: .module)
         }
     }
 }
