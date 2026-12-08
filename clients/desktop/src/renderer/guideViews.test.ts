@@ -133,6 +133,15 @@ describe("the guide in the diff (§79.7)", () => {
     expect(html).toMatch(/<div class="line add guide-risk-line" data-id="3"[^>]*><span class="sr-only">[^<]*<\/span><span class="guide-line-mark" title="No backoff between retries"/);
   });
 
+  it("the whitespace-ignoring view (§41.3) has them too, over the same new-side lines", async () => {
+    const { WhitespaceRows } = await import("./components/diff/WhitespaceDiff");
+    const html = renderEl(WhitespaceRows, { path: "app/sync.py", diff, truncated: false });
+    expect(rowsAndLines(html)).toEqual(["0", "1", "guide 11", "2", "3", "4", "guide 13", "5"]);
+    expect(html).toMatch(/<div class="line add guide-risk-line" data-id="3"[^>]*><span class="sr-only">[^<]*<\/span><span class="guide-line-mark" title="No backoff between retries"/);
+    useGuide.setState({ showInDiff: false });
+    expect(renderEl(WhitespaceRows, { path: "app/sync.py", diff, truncated: false })).not.toContain("Guide row");
+  });
+
   it("'show the guide in the diff' off: no rows, no marks", async () => {
     useGuide.setState({ showInDiff: false });
     const html = await render();

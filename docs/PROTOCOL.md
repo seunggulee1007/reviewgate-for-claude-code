@@ -13443,6 +13443,8 @@ same table for Windows); only the engine reads the extensions.
   known file's block shows its risks' first text instead), and chips "위험 N" / "문법 N". A click expands it in place:
   each risk (a click scrolls to its line and flashes it), each syntax note "term — text". A risk with a `line` also marks
   that line's gutter (▲; its text as the tooltip). The row's menu: "여기에 묻기" (§80), the quick actions below.
+  - Windows: the whitespace-ignoring view (§41.3, the same B) shows the rows and ▲ too, placed by new line the same way;
+    read-only, so its rows' menu has no "여기에 묻기" and no answer cards show there (`WhitespaceDiff.tsx` `WhitespaceRows`).
 - **The file header.** One line: the level mark and the `summary` (the full text as the tooltip; a click expands it to
   two lines). It sits in the "Why it changed" slot (§34.8): with no why text it takes that section's place; with one it is
   that section's first line — one block, never two panels stacked. In the drawer this is the "what" line it never had.
