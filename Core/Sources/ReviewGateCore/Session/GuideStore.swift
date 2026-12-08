@@ -215,6 +215,8 @@ public enum GuideText {
         case "guide_nothing": return allWritten
         case "no_review": return noReview
         case "side_limit": return FlowText.refusal(code: "side_limit", detail: "") ?? failure.userMessage
+        // The side queries were stopped as it started (a project closed, a chat switch; §79.2 Stopping).
+        case "interrupted": return String(localized: "The project or chat changed as it started, so it stopped", bundle: .module)
         default: return failure.userMessage
         }
     }

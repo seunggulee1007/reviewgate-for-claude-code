@@ -6433,6 +6433,22 @@
         }
       }
     },
+    "The project or chat changed as it started, so it stopped": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The project or chat changed as it started, so it stopped"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시작하는 사이에 프로젝트나 채팅이 바뀌어 멈췄어요"
+          }
+        }
+      }
+    },
     "The remote has new commits — pull first, then push": {
       "localizations": {
         "en": {

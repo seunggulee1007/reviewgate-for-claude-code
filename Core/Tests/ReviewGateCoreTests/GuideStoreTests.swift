@@ -202,6 +202,10 @@ import Testing
         // A run of the engine's that this window has not heard of yet: "해설 쓰기" answers it is being written.
         app.replySink = { _ in throw EngineClientError.refused("guide_running", code: "guide_running") }
         #expect(await app.guide.start(paths: [Self.script]) == GuideText.running)
+        // The side queries stopped as it started (a chat switch): said in words, not the wire's "interrupted".
+        app.replySink = { _ in throw EngineClientError.refused("interrupted", code: "interrupted") }
+        let interrupted = await app.guide.start()
+        #expect(interrupted != nil && interrupted != "interrupted")
         // Stop refused for another reason than "it ended": said too; "it ended meanwhile" is no refusal.
         app.handle(.state(snapshot(seq: 2, guide: GuideState(run: run(paths: [Self.script]), missing: [Self.script]))))
         app.replySink = { _ in throw EngineClientError.refused("engine busy", code: "busy") }
