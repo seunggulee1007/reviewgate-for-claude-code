@@ -163,8 +163,9 @@ public enum TaskStartChecks {
                     out.notices.insert(.uncommitted(count: check.uncommitted, current: check.current ?? "HEAD"), at: 0)
                 }
             case .workbench:
+                // Checked out right here: this window's branch, no workbench's — git checks a branch out in one folder only.
                 if let found, let path = found.worktree {
-                    out.notices.append(samePath(path, check.path) ? .branchElsewhere(name: found.name, path: path, free: free) : .workbenchExists(path))
+                    out.notices.append(samePath(path, check.path) ? .branchIsCurrent(found.name) : .workbenchExists(path))
                 }
                 if let folder = check.folder {
                     switch folder.state {

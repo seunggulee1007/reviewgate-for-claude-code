@@ -83,9 +83,9 @@ import Testing
         let byBranch = evaluate(.workbench, check(branch: .init(name: "feature/acme/7", exists: true, worktree: "/work/acme-wt/7"),
                                                  folder: .init(path: "/work/acme-wt/7", state: .worktree, branch: "feature/acme/7")))
         #expect(byBranch.notices == [.workbenchExists("/work/acme-wt/7")] && byBranch.blocker == TaskStartNotice.workbenchExists("").text)
-        // The branch checked out in the base folder itself is no workbench of this task's.
+        // The branch checked out in the base folder itself is no workbench of this task's: it is this window's branch now.
         let base = evaluate(.workbench, check(branch: .init(name: "feature/acme/7", exists: true, worktree: "/work/acme/")))
-        #expect(base.notices == [.branchElsewhere(name: "feature/acme/7", path: "/work/acme/", free: "feature/acme/7-2")])
+        #expect(base.notices == [.branchIsCurrent("feature/acme/7")] && base.blocker != nil)
     }
 
     @Test func aTakenFolderIsNeverARefusalWhileAFreeOneExists() {
