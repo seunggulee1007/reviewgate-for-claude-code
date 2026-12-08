@@ -265,6 +265,11 @@ export type StartNotice =
   | { kind: "busy"; review: number | null }
   /** The branch exists: 그 브랜치 열기 (`opening`: Start opens it) / 다른 이름 쓰기. */
   | { kind: "branchExists"; name: string; free: string; opening: boolean }
+  /**
+   * The branch is only on the remote (§82.3 `branch.remote`, 0.6.1): start from it (the base) / 다른 이름 쓰기 — `from`: the base
+   * is it already (said, nothing waits); else Start waits (a new branch of that name from another base would part from it).
+   */
+  | { kind: "branchOnRemote"; name: string; remote: string; free: string; from: boolean }
   /** The branch is the one checked out here (a workbench cannot have it too): 지금 브랜치 그대로 / 다른 이름 쓰기. Start waits. */
   | { kind: "onBranch"; name: string; free: string }
   /** The branch is checked out in another folder: 열기 (that folder) / 다른 이름 쓰기. */
@@ -329,6 +334,12 @@ export function startChecks(c: SheetChoice, check: StartCheck | null, win: Windo
     plan.notices.push({ kind: "onBranch", name, free: free() });
     block(t("You're on this branch now"));
   };
+  const onRemote = (br: NonNullable<StartCheck["branch"]>) => {
+    if (br.exists || !br.remote) return;
+    const from = c.from === br.remote;
+    plan.notices.push({ kind: "branchOnRemote", name, remote: br.remote, free: freeBranchName(name, [...(check?.branches ?? []), name]), from });
+    if (!from) block(t("That branch is on the remote only"));
+  };
   if (c.way === "branch") {
     const onIt = named && !!check && check.current === name;
     const elsewhere = b?.worktree && check && !samePath(b.worktree, check.path) ? b.worktree : null;
@@ -346,7 +357,7 @@ export function startChecks(c: SheetChoice, check: StartCheck | null, win: Windo
       plan.notices.push({ kind: "branchExists", name, free: free(), opening: c.opening });
       if (c.opening) plan.existing = true;
       else block(t("That branch already exists"));
-    }
+    } else if (b) onRemote(b);
     // The engine's guard for this start (§82.1): a switch, a base, or changes set aside touch the tree — a pending review
     // or a turn refuses them; a branch from HEAD that keeps the changes in place waits only for a turn (§61).
     const touches = plan.existing || c.from !== null || (dirty && c.changes === "leave");
@@ -374,6 +385,7 @@ export function startChecks(c: SheetChoice, check: StartCheck | null, win: Windo
     block(t("This task already has a workbench"));
     return plan;
   }
+  if (b) onRemote(b);
   const f = check?.folder;
   if (!f) return plan;
   if (f.state === "worktree" && f.branch === name) {
@@ -452,6 +464,8 @@ export type StartFix =
   | { kind: "folder"; taken: string; free: string | null }
   /** The branch is there: 그 브랜치 열기 · 다른 이름 쓰기. */
   | { kind: "branchExists"; name: string }
+  /** The branch is only on the remote (0.6.1): <remote>에서 시작 · 다른 이름 쓰기. */
+  | { kind: "branchOnRemote"; remote: string }
   /** The branch is the one checked out here: 지금 브랜치 그대로 · 다른 이름 쓰기. */
   | { kind: "onBranch"; name: string }
   /** The branch is checked out in another folder: 열기 · 다른 이름 쓰기. */

@@ -340,6 +340,24 @@ describe("one start with the sheet's choices (§82)", () => {
     expect(b.run).toMatchObject({ phase: "failed", fix: { kind: "branchName" } });
   });
 
+  it("0.6.1: a branch only on the remote found at Start: the create step with <remote>에서 시작, which goes on from it (fetched), both ways", async () => {
+    const remote = { ...clean, branch: { name: "feature/ACME/12", valid: true, exists: false, worktree: null, remote: "origin/feature/ACME/12" } };
+    const { io, calls } = io82({ check: () => remote });
+    const s = m.createTaskStart(specOf([branchRule], "ACME-12"), "/work/acme", io, () => undefined);
+    await s.start();
+    expect(s.run).toMatchObject({ phase: "failed", error: "That branch is on the remote only", fix: { kind: "branchOnRemote", remote: "origin/feature/ACME/12" } });
+    expect(steps(s.run)).toContain("create:failed");
+    expect(calls.here).toEqual([]);
+    await s.retry({ base: { from: "origin/feature/ACME/12", fetch: true } });
+    expect(calls.here).toEqual([["feature/ACME/12", "origin/feature/ACME/12", true, "Do ACME-12.", false]]);
+    expect(s.run.phase).toBe("done");
+    const wb = io82({ check: () => remote });
+    const w = m.createTaskStart(specOf([wbRule], "ACME-12"), "/work/acme", wb.io, () => undefined);
+    await w.start();
+    expect(w.run).toMatchObject({ phase: "failed", fix: { kind: "branchOnRemote", remote: "origin/feature/ACME/12" } });
+    expect(wb.calls.created).toEqual([]);
+  });
+
   it("a workbench: this task's workbench opens instead; a taken folder gives way to the free one (said); a path_exists after all offers the free one", async () => {
     const own = io82({ check: () => ({ ...clean, branch: { name: "feature/ACME/12", valid: true, exists: true, worktree: "/work/acme-wt/feature-ACME-12" } }) });
     const a = m.createTaskStart(specOf([wbRule], "ACME-12"), "/work/acme", own.io, () => undefined);

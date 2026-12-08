@@ -398,7 +398,7 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
   const folderProblem = plan.notices.find((n): n is Extract<StartNotice, { kind: "folder" }> => n.kind === "folder")?.why ?? null;
   const runBranch = names?.rendered ?? branch;
   // After a failed step its fix is said there: the notices it would repeat stay out.
-  const repeated: Record<string, readonly StartNotice["kind"][]> = { busy: ["busy"], branchExists: ["branchExists"], onBranch: ["onBranch"], otherFolder: ["otherFolder"], folder: ["folderMoved"], bring: ["changes"], stash: ["changes"], changes: ["changes"] };
+  const repeated: Record<string, readonly StartNotice["kind"][]> = { busy: ["busy"], branchExists: ["branchExists"], branchOnRemote: ["branchOnRemote"], onBranch: ["onBranch"], otherFolder: ["otherFolder"], folder: ["folderMoved"], bring: ["changes"], stash: ["changes"], changes: ["changes"] };
   const notices = plan.notices.filter(
     (n) =>
       n.kind !== "branchName" &&
@@ -626,6 +626,7 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
                 onFolder={inFolder}
                 onReview={goToReview}
                 onOpening={() => setOpeningFor(branch.trim())}
+                onRemoteBase={(remote) => edit("base", remote)}
                 onOtherName={otherName}
                 onOpen={openFolder}
                 onCurrent={() => pickWay("current")}
@@ -669,6 +670,10 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
                   onLocalBase={(name) => {
                     setEdits((e) => ({ ...e, base: name, noFetch: true }));
                     retry({ base: { from: name, fetch: false } });
+                  }}
+                  onRemoteBase={(remote) => {
+                    edit("base", remote);
+                    retry({ base: { from: remote, fetch: true } });
                   }}
                   onCurrent={() => {
                     pickWay("current");
@@ -791,6 +796,7 @@ function Notice(p: {
   onFolder: () => void;
   onReview: () => void;
   onOpening: () => void;
+  onRemoteBase: (remote: string) => void;
   onOtherName: (name: string) => void;
   onOpen: (path: string) => void;
   onCurrent: () => void;
@@ -834,6 +840,18 @@ function Notice(p: {
           {!n.opening && (
             <button type="button" className="small" title={t("Starts the task on {0} as it is — no new branch", n.name)} onClick={p.onOpening} data-testid="Task notice open branch">
               {t("Open That Branch")}
+            </button>
+          )}
+          {otherName(n.free)}
+        </div>
+      );
+    case "branchOnRemote":
+      return (
+        <div className="row task-notice" style={{ gap: 8, flexWrap: "wrap" }} role="status" data-testid="Task notice branch on remote">
+          <span className="grow truncate" title={n.remote}>{n.from ? t("Starts from the remote branch {0}", n.remote) : t("That branch is on the remote only")}</span>
+          {!n.from && (
+            <button type="button" className="small" title={t("Makes the branch from {0} so it tracks it — the latest is fetched first", n.remote)} onClick={() => p.onRemoteBase(n.remote)} data-testid="Task notice start from remote">
+              {t("Start from {0}", shortName(n.remote))}
             </button>
           )}
           {otherName(n.free)}
@@ -897,6 +915,7 @@ function FailedStep(p: {
   onEditBranch: (name: string | null) => void;
   onFolderPath: (path: string | null) => void;
   onLocalBase: (name: string) => void;
+  onRemoteBase: (remote: string) => void;
   onCurrent: () => void;
 }) {
   const fix = p.run.fix ?? { kind: "retry" as const };
@@ -1002,6 +1021,16 @@ function FailedStep(p: {
         <>
           <button type="button" className="small primary" title={t("Starts the task on {0} as it is — no new branch", fix.name)} onClick={p.onOpening} data-testid="Task fix open branch">
             {t("Open That Branch")}
+          </button>
+          {otherName}
+        </>
+      );
+      break;
+    case "branchOnRemote":
+      buttons = (
+        <>
+          <button type="button" className="small primary" title={t("Makes the branch from {0} so it tracks it — the latest is fetched first", fix.remote)} onClick={() => p.onRemoteBase(fix.remote)} data-testid="Task fix start from remote">
+            {t("Start from {0}", shortName(fix.remote))}
           </button>
           {otherName}
         </>

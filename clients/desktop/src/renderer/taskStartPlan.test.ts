@@ -156,6 +156,21 @@ describe("the task sheet's plan (§82.4)", () => {
     expect(other.blocker).toBe("Open in another folder");
   });
 
+  it("0.6.1: a branch only on the remote — start from it or another name (Start waits); from it, said and nothing waits; both ways, as the Mac", () => {
+    const remote = { ...base, branch: { name: "feature/ACME-7", valid: true, exists: false, worktree: null, remote: "origin/feature/ACME-7" } };
+    for (const way of ["branch", "workbench"] as const) {
+      const waits = startChecks(choice({ way }), remote, null, same);
+      expect(waits.notices).toEqual([{ kind: "branchOnRemote", name: "feature/ACME-7", remote: "origin/feature/ACME-7", free: "feature/ACME-7-2", from: false }]);
+      expect(waits.blocker).toBe("That branch is on the remote only");
+      const from = startChecks(choice({ way, from: "origin/feature/ACME-7" }), remote, null, same);
+      expect(from.notices).toEqual([{ kind: "branchOnRemote", name: "feature/ACME-7", remote: "origin/feature/ACME-7", free: "feature/ACME-7-2", from: true }]);
+      expect(from.blocker).toBeNull();
+    }
+    // The changes are asked first; an older engine (no `remote`) says nothing.
+    expect(startChecks(choice(), { ...remote, uncommitted: 2 }, null, same).notices.map((n) => n.kind)).toEqual(["changes", "branchOnRemote"]);
+    expect(startChecks(choice(), { ...base, branch: { name: "feature/ACME-7", valid: true, exists: false, worktree: null } }, null, same).notices).toEqual([]);
+  });
+
   it("a workbench: this task's workbench (Open, Start off), a taken folder gives way to the free one, none free or no folder possible is off", () => {
     const wb = choice({ way: "workbench" });
     const own = startChecks(wb, { ...base, branch: { name: "feature/ACME-7", valid: true, exists: true, worktree: "/work/acme-wt/feature-ACME-7" } }, null, same);
