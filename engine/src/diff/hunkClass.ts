@@ -183,7 +183,15 @@ const SPACE = /[ \t\r\f\v]/;
  * at its end.
  */
 function compactLine(text: string, open: OpenString | null): { text: string; open: OpenString | null } {
-  let out = "";
+  // The pieces go to an array joined once, and the last character kept aside: reading the end of a string built by `+=`
+  // flattens it on every space run, which made a long one-line file (minified, a one-line JSON) quadratic.
+  const out: string[] = [];
+  let last = "";
+  const put = (piece: string): void => {
+    if (piece === "") return;
+    out.push(piece);
+    last = piece[piece.length - 1]!;
+  };
   let multi = open;
   let single: '"' | "'" | null = null;
   for (let i = 0; i < text.length; ) {
@@ -191,15 +199,15 @@ function compactLine(text: string, open: OpenString | null): { text: string; ope
     const quote = multi ?? single;
     if (quote !== null) {
       if (c === "\\") {
-        out += text.slice(i, i + 2);
+        put(text.slice(i, i + 2));
         i += 2;
       } else if (text.startsWith(quote, i)) {
-        out += quote;
+        put(quote);
         i += quote.length;
         multi = null;
         single = null;
       } else {
-        out += c;
+        put(c);
         i += 1;
       }
       continue;
@@ -207,24 +215,24 @@ function compactLine(text: string, open: OpenString | null): { text: string; ope
     if (SPACE.test(c)) {
       let j = i + 1;
       while (j < text.length && SPACE.test(text[j]!)) j++;
-      const before = out.slice(-1);
+      const before = last;
       const after = text[j] ?? "";
-      if (before && after && ((WORD.test(before) && WORD.test(after)) || (OPERATOR.has(before) && OPERATOR.has(after)))) out += " ";
+      if (before && after && ((WORD.test(before) && WORD.test(after)) || (OPERATOR.has(before) && OPERATOR.has(after)))) put(" ");
       i = j;
       continue;
     }
     if (text.startsWith('"""', i) || text.startsWith("'''", i)) {
       multi = text.slice(i, i + 3) as OpenString;
-      out += multi;
+      put(multi);
       i += 3;
     } else {
       if (c === "`") multi = "`";
       else if (c === '"' || c === "'") single = c;
-      out += c;
+      put(c);
       i += 1;
     }
   }
-  return { text: out, open: multi };
+  return { text: out.join(""), open: multi };
 }
 
 /**

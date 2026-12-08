@@ -51,6 +51,18 @@ describe("§81.2 hunk classes — whitespace", () => {
     // Closed on its own line, it is code again.
     expect(hunkMechanical(hunk(" const a = `x`;", "-  f( a );", "+  f(a);"), "a.ts")).toBe("whitespace");
   });
+
+  it("linear in a line's length: a 500 KB one-line file (minified, a one-line JSON) is read in well under a second", () => {
+    // Python's json.dumps writes ", " and ": " — a space run every few characters (measured before: ~5 s for 511 KB).
+    const row = (v: number): string => `{"id": ${v}, "name": "acme ${v}", "tags": ["a", "b"]}`;
+    const parts: string[] = [];
+    for (let i = 0, size = 0; size < 500_000; i++) size += parts[parts.push(row(i)) - 1]!.length + 2;
+    const before = `[${parts.join(", ")}]`;
+    const after = `[${parts.join(",  ")}]`;
+    const t = performance.now();
+    expect(hunkMechanical(hunk(`-${before}`, `+${after}`), "data.json")).toBe("whitespace");
+    expect(performance.now() - t).toBeLessThan(400);
+  });
 });
 
 describe("§81.2 hunk classes — the import table", () => {
