@@ -215,10 +215,10 @@ describe("the file header's guide (§79.7)", () => {
     return JSON.parse(renderEl(Probe).replace(/^<pre>|<\/pre>$/g, "").replace(/&quot;/g, '"')) as string[];
   };
 
-  it("with no recorded cause and no why, the summary takes the section's place — one line, the whole text as the tooltip", async () => {
+  it("with no recorded cause and no why, the summary takes the section's place — up to two lines, the whole text as the tooltip", async () => {
     const html = await cause();
     expect(html).toContain('data-testid="Guide summary"');
-    expect(html).toContain('title="Retries the sync with a fixed delay."><span class="guide-level red" title="Risk" aria-label="Risk" role="img">▲</span><span class="guide-summary-text">Retries the sync with a fixed delay.</span>');
+    expect(html).toContain('title="Retries the sync with a fixed delay."><span class="guide-level red" title="Risk" aria-label="Risk" role="img">▲</span><span class="guide-summary-text guide-clamp2">Retries the sync with a fixed delay.</span>');
     expect(html).not.toContain('data-testid="Cause none"');
     // an outside change still says so, under the summary
     const outside = await cause({ origin: "external" } as Partial<ChangedFileState>);

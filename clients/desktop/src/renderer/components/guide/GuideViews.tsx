@@ -82,8 +82,9 @@ export function useGuideLine(path: string): GuideLine {
 }
 
 /**
- * §79.7: one line in the "Why it changed" slot — the level mark and the summary (the whole text as the tooltip; a click
- * shows two lines); while it is written a quiet "해설 쓰는 중…" (no spinner); "해설을 못 썼어요 · 다시" when it failed.
+ * §79.7: the line in the "Why it changed" slot — the level mark and the summary, up to two lines (the whole text as the
+ * tooltip; a click shows all of it); while it is written a quiet "해설 쓰는 중…" (no spinner); "해설을 못 썼어요 · 다시"
+ * when it failed.
  */
 export function GuideSummaryLine({ path, line }: { path: string; line: GuideLine }) {
   const [open, setOpen] = useState(false);
@@ -101,7 +102,7 @@ export function GuideSummaryLine({ path, line }: { path: string; line: GuideLine
     <div className="guide-summary" data-testid="Guide summary">
       <button type="button" className={`guide-summary-main ${open ? "open" : ""}`} aria-expanded={open} onClick={() => setOpen(!open)} title={head.summary}>
         <GuideLevelMark level={head.level} />
-        <span className="guide-summary-text">{head.summary}</span>
+        <span className={open ? "guide-summary-text" : "guide-summary-text guide-clamp2"}>{head.summary}</span>
       </button>
     </div>
   );
