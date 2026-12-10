@@ -6972,7 +6972,9 @@ again; and the menus, rebuilt for AppKit on each.
   which asked the window for one more Update Constraints pass each time; after ~7 hours in the background (0.6.1, macOS
   26.6) the window ran out of passes and AppKit threw (`-[NSWindow _postWindowNeedsUpdateConstraints]` under
   `ToolbarBridge.preferencesDidChange`). The window's focused value (`WorkbenchWindowEntry`, which SwiftUI hands the
-  toolbar's items again with) is equal exactly when it is the same entry. `WindowToolbarStateTests`.
+  toolbar's items again with) is equal exactly when it is the same entry, and the terminal drawer's top inset (the chat
+  tabs' and the terminal rows' heights, measured during layout) is read by a modifier of its own, not by the window's
+  body. `WindowToolbarStateTests`.
 - **The review diff keeps up** (Mac `Diff/DiffView.swift`, `Diff/DiffPlanRows.swift`): exactly one List row per plan
   item — a line row stacks its line, its notes, its AI pre-review findings and the open note composer (with the notes'
   former row insets as padding), so the List counts its rows from the items and builds only those on screen. The notes and

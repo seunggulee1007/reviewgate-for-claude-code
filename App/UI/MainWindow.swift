@@ -25,6 +25,17 @@ private struct ReviewRoomObservers: ViewModifier {
     }
 }
 
+/// §57.5: the review drawer starts under the chat tabs and the terminal's rows. Their heights are measured during layout
+/// (and the status strip's change every second it ticks), so they are read here and not in `MainWindow.body`: a new height
+/// redraws this padding only, never the window with its toolbar in the middle of a layout pass.
+private struct TerminalDrawerTopInset: ViewModifier {
+    @Environment(WindowModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content.padding(.top, model.terminalHeaderHeight + model.terminalRowsHeight)
+    }
+}
+
 /// Sidebar mode: the session's changed files + chat, past review rounds (§14), or the PR browser.
 enum MainTab: String, CaseIterable, Identifiable {
     case changes, history, prs
@@ -505,7 +516,7 @@ struct MainWindow: View {
                 }
                 if overlay && !diffCollapsed {
                     reviewDrawer
-                        .padding(.top, model.terminalHeaderHeight + model.terminalRowsHeight)
+                        .modifier(TerminalDrawerTopInset())
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { terminalAreaWidth = $0 }
