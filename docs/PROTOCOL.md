@@ -13494,8 +13494,8 @@ same table for Windows); only the engine reads the extensions.
   range (a fold, a narrower range, §66): no row. Full width in split, as hunk headers are — but a row above an added line
   inside a change does not end that change's pairing: it goes right before the pair of its line, and the removed and added
   lines pair as without it (Windows `diffSplit.ts` `splitRows`, its `between` rows). The row: the level mark (routine
-  a faint dot, check ●, risk ▲, in the clients' risk colours), `does` on one line (cut, the whole text as the tooltip; a
-  known file's block shows its risks' first text instead), and chips "위험 N" / "문법 N". Open, it shows in place each
+  a faint dot, check ●, risk ▲, in the clients' risk colours), `does` (closed: up to two lines, then cut, the whole
+  text as the tooltip; open: the whole text, wrapped; a known file's block shows its risks' first text instead), and chips "위험 N" / "문법 N". Open, it shows in place each
   risk (a click scrolls to its line and flashes it) and each syntax note "term — text". **Open or closed:** a row is open
   by default — what a block does and its risks are read beside the code without a click — unless its block is `routine`
   with no risks (a routine row with syntax notes only starts closed too). A click on the row opens or closes it, and the

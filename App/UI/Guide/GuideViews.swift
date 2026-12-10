@@ -397,7 +397,7 @@ struct GuideBlockRow: View {
     var body: some View {
         let open = GuideRowMemory.shared.isOpen(file.path, block)
         VStack(alignment: .leading, spacing: 3) {
-            HStack(alignment: open ? .top : .center, spacing: 4) {
+            HStack(alignment: .top, spacing: 4) {
                 toggle(open: open)
                 // The row's menu in sight, as Windows' "⋯": "여기에 묻기" first (§80.1), then the quick actions.
                 Menu { menuItems } label: {
@@ -459,13 +459,15 @@ struct GuideBlockRow: View {
         Button {
             GuideRowMemory.shared.toggle(file.path, block)
         } label: {
-            HStack(alignment: open ? .top : .center, spacing: 6) {
+            // The mark and the chips sit on the headline's first line, however many lines it wraps to.
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
                 GuideLevelMark(level: block.level)
-                Text(verbatim: headline)   // open: the whole line, wrapped
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+                Text(verbatim: headline)   // closed: up to two lines, then cut; open: the whole line, wrapped
                     .font(.caption)
-                    .lineLimit(open ? nil : 1)
+                    .lineLimit(open ? nil : 2)
                     .truncationMode(.tail)
-                    .fixedSize(horizontal: false, vertical: open)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if !block.risks.isEmpty {
                     TagChip(narrow ? Text(verbatim: "\(block.risks.count)") : Text("Risks \(block.risks.count)"),
@@ -499,7 +501,7 @@ struct GuideBlockRow: View {
         return text
     }
 
-    /// `does` on one line; a known language's block (only its risks are kept) shows its first risk.
+    /// `does`; a known language's block (only its risks are kept) shows its first risk.
     private var headline: String {
         if known || block.does == nil { return block.risks.first?.text ?? GuideWords.level(block.level) }
         return block.does ?? ""
