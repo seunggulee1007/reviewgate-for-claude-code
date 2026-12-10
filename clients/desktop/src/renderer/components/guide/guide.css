@@ -12,10 +12,13 @@
 .guide-block.level-check { background: color-mix(in srgb, var(--orange) 6%, transparent); }
 /* `does` may take two lines (all of them open): the mark, the chips and the "⋯" sit on its first line's baseline. */
 .guide-row { display: flex; align-items: baseline; gap: 4px; min-width: 0; padding: 0 6px 0 62px; }
-.guide-row-main { display: flex; align-items: baseline; gap: 6px; flex: 1 1 auto; min-width: 0; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: inherit; text-align: left; line-height: 1.6; white-space: normal; }
+/* A narrow pane (the terminal chat's drawer, a split diff): when `does` would get less than about 14em beside the chips,
+   the chips go to the next line instead of squeezing the text into a column (never the text itself: its basis leaves
+   the mark and its gap, 16px, beside it). */
+.guide-row-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; flex: 1 1 auto; min-width: 0; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: inherit; text-align: left; line-height: 1.6; white-space: normal; }
 button.guide-row-main:hover:not(:disabled) { background: var(--bg-3); }
 .guide-row-main.static { cursor: default; }
-.guide-does { flex: 1 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; color: var(--fg); }
+.guide-does { flex: 1 1 min(14em, calc(100% - 16px)); min-width: 0; white-space: normal; overflow-wrap: anywhere; color: var(--fg); }
 /* Folded: up to two lines, the whole text as the row's tooltip. */
 .guide-clamp2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .guide-chip { flex: none; font-size: 10.5px; padding: 0 6px; line-height: 1.5; }
