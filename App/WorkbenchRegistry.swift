@@ -481,6 +481,12 @@ private extension NSRect {
 
 // MARK: - Focused window plumbing
 
+/// The focused value is the window's one entry: equal exactly when it is the same entry, so SwiftUI's focused-values diff
+/// (which the toolbar's items are handed again on) sees no change while the window keeps its entry.
+extension WorkbenchWindowEntry: Equatable {
+    nonisolated static func == (lhs: WorkbenchWindowEntry, rhs: WorkbenchWindowEntry) -> Bool { lhs === rhs }
+}
+
 struct WorkbenchWindowKey: FocusedValueKey {
     typealias Value = WorkbenchWindowEntry
 }
