@@ -3910,7 +3910,7 @@ export type GuideTrigger = "auto" | "user";
 
 /** §79: a concrete risk of a block; `line` a new-side (B) line inside the block (absent: about the whole block). Text ≤ 200. */
 export type GuideRisk = { line?: number; text: string };
-/** §79: an idiom explained for a reader of the user's languages (only in a language the user does not know). term ≤ 40, text ≤ 240. */
+/** §79: an idiom explained for a reader of the user's languages (only in a language the user does not know). term ≤ 40, text ≤ 360. */
 export type GuideSyntax = { term: string; text: string };
 
 /** §79: one hunk (or logical group of hunks) of a file's guide, anchored to new-side (B) lines `start` … `end`. */
@@ -3918,11 +3918,11 @@ export type GuideBlock = {
   start: number;
   end: number;
   level: GuideLevel;
-  /** ONE line (≤ 120): what the block does. Absent for a known-language file (§79.5). */
+  /** ONE line (≤ 240): what the block does. Absent for a known-language file (§79.5). */
   does?: string;
   /** ≤ 3 */
   risks?: GuideRisk[];
-  /** ≤ 3; never for a known-language file */
+  /** ≤ 5; never for a known-language file */
   syntax?: GuideSyntax[];
 };
 

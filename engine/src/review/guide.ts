@@ -49,12 +49,14 @@ export const GUIDE_EFFORT = "low" as const;
 export const GUIDE_LINE_MAX = 64 * 1024;
 /** §79.5: blocks per file. */
 export const GUIDE_MAX_BLOCKS = 40;
-/** §79.5: risks / syntax notes per block. */
-export const GUIDE_MAX_NOTES = 3;
+/** §79.5: risks per block. */
+export const GUIDE_MAX_RISKS = 3;
+/** §79.5: syntax notes per block (a reader new to the language needs its everyday constructs too). */
+export const GUIDE_MAX_SYNTAX = 5;
 /** §79.5: overview lines. */
 export const GUIDE_OVERVIEW_LINES = 3;
 /** §79.5: text limits in characters ("…" ends a cut text). */
-export const GUIDE_TEXT = { summary: 200, does: 120, risk: 200, term: 40, syntax: 240, overview: 160 } as const;
+export const GUIDE_TEXT = { summary: 200, does: 240, risk: 200, term: 40, syntax: 360, overview: 160 } as const;
 /** §79.3: a patch line's text longer than this is cut in the prompt (a minified line must not fill it). */
 export const GUIDE_PROMPT_LINE_CHARS = 400;
 
@@ -608,20 +610,20 @@ function checkOrder(o: Obj, ctx: GuideCheck): GuideLine | null {
   return paths.length > 0 ? { kind: "order", paths } : null;
 }
 
-/** Up to `GUIDE_MAX_NOTES` of `raw`'s objects that `check` keeps. */
-function notes<T>(raw: unknown, check: (o: Obj) => T | null): T[] {
+/** Up to `max` of `raw`'s objects that `check` keeps. */
+function notes<T>(raw: unknown, max: number, check: (o: Obj) => T | null): T[] {
   if (!Array.isArray(raw)) return [];
   const out: T[] = [];
   for (const v of raw) {
-    if (out.length >= GUIDE_MAX_NOTES) break;
+    if (out.length >= max) break;
     const n = isObj(v) ? check(v) : null;
     if (n !== null) out.push(n);
   }
   return out;
 }
 
-/** Up to `GUIDE_MAX_NOTES` of `a` then `b`. */
-const joinNotes = <T>(a: readonly T[] | undefined, b: readonly T[] | undefined): T[] => [...(a ?? []), ...(b ?? [])].slice(0, GUIDE_MAX_NOTES);
+/** Up to `max` of `a` then `b`. */
+const joinNotes = <T>(a: readonly T[] | undefined, b: readonly T[] | undefined, max: number): T[] => [...(a ?? []), ...(b ?? [])].slice(0, max);
 
 /** `risks` with the line of each one outside [`start`, `end`] removed (the risk stays, about its block). */
 const risksWithin = (risks: readonly GuideRisk[], start: number, end: number): GuideRisk[] =>
@@ -652,13 +654,13 @@ function checkBlocks(raw: unknown, spans: readonly GuideSpan[]): GuideBlock[] {
     const from = start;
     const to = end;
     const does = guideText(v.does, GUIDE_TEXT.does);
-    const risks = notes<GuideRisk>(v.risks, (r) => {
+    const risks = notes<GuideRisk>(v.risks, GUIDE_MAX_RISKS, (r) => {
       const text = guideText(r.text, GUIDE_TEXT.risk);
       if (!text) return null;
       const line = positive(r.line);
       return line !== null && line >= from && line <= to ? { line, text } : { text };
     });
-    const syntax = notes<GuideSyntax>(v.syntax, (s) => {
+    const syntax = notes<GuideSyntax>(v.syntax, GUIDE_MAX_SYNTAX, (s) => {
       const term = guideText(s.term, GUIDE_TEXT.term);
       const text = guideText(s.text, GUIDE_TEXT.syntax);
       return term && text ? { term, text } : null;
@@ -679,8 +681,8 @@ function checkBlocks(raw: unknown, spans: readonly GuideSpan[]): GuideBlock[] {
       while (at > 0 && out[at]!.start > b.start) at--;
       const into = out[at]!;
       const had = into.risks?.length ?? 0;
-      const risks = joinNotes(into.risks, b.risks && risksWithin(b.risks, into.start, into.end));
-      const syntax = joinNotes(into.syntax, b.syntax);
+      const risks = joinNotes(into.risks, b.risks && risksWithin(b.risks, into.start, into.end), GUIDE_MAX_RISKS);
+      const syntax = joinNotes(into.syntax, b.syntax, GUIDE_MAX_SYNTAX);
       if (risks.length > 0) into.risks = risks;
       if (syntax.length > 0) into.syntax = syntax;
       if (risks.length > had && LEVEL_RANK[b.level] > LEVEL_RANK[into.level]) into.level = b.level;

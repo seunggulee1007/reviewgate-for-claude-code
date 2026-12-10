@@ -10,6 +10,8 @@ import {
   GUIDE_INTERRUPTED,
   GUIDE_LINE_MAX,
   GUIDE_LIST_MAX,
+  GUIDE_MAX_RISKS,
+  GUIDE_MAX_SYNTAX,
   GUIDE_PATCH_LINES,
   GUIDE_SYSTEM,
   GuideReader,
@@ -400,7 +402,7 @@ describe("§79.5 checking the lines", () => {
     expect(Array.from(long.file.summary)).toHaveLength(200);
     expect(long.file.summary.endsWith("…")).toBe(true);
     const b = long.file.blocks[0]!;
-    expect([b.does!.length, b.risks![0]!.text.length, b.syntax![0]!.term.length, b.syntax![0]!.text.length]).toEqual([120, 200, 40, 240]);
+    expect([b.does!.length, b.risks![0]!.text.length, b.syntax![0]!.term.length, b.syntax![0]!.text.length]).toEqual([240, 200, 40, 360]);
   });
 
   it("type inferred from the fields; unknown types and other files dropped; paths normalised (./, \\, absolute in the repo)", () => {
@@ -472,15 +474,23 @@ describe("§79.5 checking the lines", () => {
     expect(capped.file.language).toBeUndefined();
   });
 
-  it("known languages: does and syntax removed, blocks without risks dropped, known: true; syntax ≤ 3 elsewhere", () => {
+  it("known languages: does and syntax removed, blocks without risks dropped, known: true; elsewhere ≤ 5 syntax notes and ≤ 3 risks", () => {
     const j = guideCheckObject({ type: "file", path: "src/A.java", summary: "s", blocks: [{ start: 12, does: "d", syntax: [{ term: "t", text: "x" }] }, { start: 41, does: "d", risks: [{ text: "r" }], syntax: [{ term: "t", text: "x" }] }] }, ctx());
     if (j?.kind !== "file") throw new Error("file");
     expect(j.file).toMatchObject({ known: true, language: "java", blockCount: 1, riskCount: 1, syntaxCount: 0 });
     expect(j.file.blocks).toEqual([{ start: 41, end: 41, level: "risk", risks: [{ text: "r" }] }]);
-    const p = file({ blocks: [{ start: 12, syntax: [{ term: "a", text: "1" }, { term: "", text: "2" }, { term: "b", text: "3" }, { term: "c", text: "4" }, { term: "d", text: "5" }] }] });
+    const syn = (terms: string) => Array.from(terms, (t) => ({ term: t, text: t }));
+    const risk = (texts: string) => Array.from(texts, (t) => ({ text: t }));
+    const p = file({ blocks: [{ start: 12, syntax: [{ term: "a", text: "1" }, { term: "", text: "2" }, ...syn("bcdefg")], risks: risk("pqrst") }] });
     if (p?.kind !== "file") throw new Error("file");
-    expect(p.file.blocks[0]!.syntax).toEqual([{ term: "a", text: "1" }, { term: "b", text: "3" }, { term: "c", text: "4" }]);
-    expect(p.file.syntaxCount).toBe(3);
+    expect(p.file.blocks[0]!.syntax).toEqual([{ term: "a", text: "1" }, ...syn("bcde")]);
+    expect(p.file.blocks[0]!.risks).toEqual(risk("pqr"));
+    expect(p.file).toMatchObject({ syntaxCount: GUIDE_MAX_SYNTAX, riskCount: GUIDE_MAX_RISKS });
+    expect([GUIDE_MAX_SYNTAX, GUIDE_MAX_RISKS]).toEqual([5, 3]);
+    // A block wholly inside a kept one joins its notes under the same caps.
+    const joined = file({ blocks: [{ start: 10, end: 20, syntax: syn("abc"), risks: risk("pq") }, { start: 12, end: 14, syntax: syn("def"), risks: risk("rs") }] });
+    if (joined?.kind !== "file") throw new Error("file");
+    expect(joined.file.blocks).toEqual([{ start: 10, end: 20, level: "risk", syntax: syn("abcde"), risks: risk("pqr") }]);
   });
 
   it("restore: malformed entries dropped, counts recomputed, a running run has failed (ReviewGate was closed)", () => {

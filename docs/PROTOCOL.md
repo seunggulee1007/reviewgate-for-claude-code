@@ -13244,7 +13244,7 @@ type GuideBlock = {
   level: GuideLevel;
   does?: string;                                                 // absent for a known-language file
   risks?: GuideRisk[];                                           // ≤ 3
-  syntax?: GuideSyntax[];                                        // ≤ 3; never for a known-language file
+  syntax?: GuideSyntax[];                                        // ≤ 5; never for a known-language file
 };
 type GuideFileHead = {
   path: string;
@@ -13410,7 +13410,7 @@ the run in the patch's order (each written as soon as it is ready); a continuati
 | `overview` | `lines`: 2–3 short lines about this turn's change as a whole (`text` is read too, split at line breaks) |
 | `order` | `paths`: every review file the prompt lists, in the suggested reading order — the entry point / request-facing code first, then the core logic, the wiring, tests, configuration and docs; mechanical-only files last; security-sensitive, schema / migration and settings changes early |
 | `file` | `path` (as listed), `level`, `summary` (1–2 short sentences: what this file's change does, in terms of the user's request when it can), `blocks` |
-| a block | `start`, `end` (new-side lines; one block per hunk or logical group of hunks), `level`, `does` (ONE line: what the block does or changes), `risks` (0–3 `{line?, text}`), `syntax` (0–3 `{term, text}`, only in a language the user does not know) |
+| a block | `start`, `end` (new-side lines; one block per hunk or logical group of hunks), `level`, `does` (ONE line: what the block does or changes), `risks` (0–3 `{line?, text}`), `syntax` (0–5 `{term, text}`, only in a language the user does not know) |
 
 `level`: `routine` — nothing notable; `check` — read carefully; `risk` — likely a bug, data loss, a security hole or a
 breaking change.
@@ -13423,7 +13423,7 @@ breaking change.
   end, when no line was valid, the whole answer (fences removed) is read once more — a JSON array, or objects one after
   another (pretty-printed); still nothing: the run `failed`, `no_guide`.
 - **Text** (every string): trimmed, every run of whitespace (line breaks too) one space, cut at its limit with "…":
-  `summary` 200, `does` 120, a risk's `text` 200, a syntax `term` 40 and `text` 240, an overview line 160 (≤ 3 lines). A
+  `summary` 200, `does` 240, a risk's `text` 200, a syntax `term` 40 and `text` 360, an overview line 160 (≤ 3 lines). A
   required text that is empty drops its object.
 - **file.** `path` normalised (`\` → `/`, a leading `./` dropped, an absolute path inside the repository made relative) and
   one of the run's files, else dropped. A second line for the same file replaces the first. An empty `summary` takes the first
@@ -13433,12 +13433,13 @@ breaking change.
   `c … c+d−1`) and is cut to [the first overlapping hunk's first line, the last overlapping hunk's last line]; overlapping
   none: dropped. Sorted by `start` (then `end`), never overlapping: one that starts at or before the end of the blocks
   kept so far and ends after it starts right after them (at the next hunk's first line when that falls between hunks);
-  one that lies wholly inside them gives its risks and syntax notes to the kept block it starts in (at most 3 each; that
-  block's `level` rises to its own when a risk joined) and is dropped — a deletion anchored to the line an earlier block
-  ends on keeps its risk. At most 40. `level` unknown or missing → `risk` when it has risks, else `routine`. A block left
+  one that lies wholly inside them gives its risks and syntax notes to the kept block it starts in (at most 3 risks and
+  5 notes; that block's `level` rises to its own when a risk joined) and is dropped — a deletion anchored to the line an
+  earlier block ends on keeps its risk. At most 40. `level` unknown or missing → `risk` when it has risks, else `routine`. A block left
   with no `does`, risk or syntax note is dropped.
-- **risks / syntax.** At most 3 each; one without its text (or term) is dropped; a risk's `line` outside its block is
-  removed (the risk stays, about the block).
+- **risks / syntax.** At most 3 risks and 5 syntax notes (a reader new to the language needs its everyday constructs
+  too, 79.3); one without its text (or term) is dropped; a risk's `line` outside its block is removed (the risk stays,
+  about the block).
 - **Known languages.** A file whose language (79.6) is in `guideKnownLanguages` is `known`: `does` and `syntax` removed,
   blocks without risks dropped. With `guideKnownDetail: "off"` it is never sent (79.1). `syntax` is kept for other files only.
 - **overview / order.** The latest valid one replaces the earlier one (a run without one keeps it). `order` keeps review
