@@ -7,7 +7,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createElement, type FunctionComponent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { ChangedFileState, EngineCommand, FileDiff, GateState, GuideFile, GuideRun, GuideState, ReviewState } from "@reviewgate/engine";
+import type { ChangedFileState, EngineCommand, FileDiff, GateState, GuideBlock, GuideFile, GuideRun, GuideState, ReviewState } from "@reviewgate/engine";
 import { useGuide } from "./guideStore";
 
 async function loadStore() {
@@ -97,6 +97,7 @@ beforeEach(async () => {
     state: { ...s, seq: ++seq, changedFiles: [file], reviewNotes: [], gate: gate({ guide: guideState([guideFile()]) }), project: { path: "/p", root: "/p", name: "p", branch: "main", remoteURL: null } } as ReviewState,
   });
   useGuide.setState({ files: { "app/sync.py": guideFile() }, showInDiff: true, hiddenCards: {} });
+  (await import("./components/guide/GuideViews")).forgetGuideRowChoices();
 });
 
 /** The gate's guide as the engine would send it. */
@@ -125,7 +126,11 @@ describe("the guide in the diff (§79.7)", () => {
     expect(html).toContain('aria-label="Risk" role="img">▲</span><span class="guide-does">Retries three times</span>');
     expect(html).toContain(">Risks 1</span>");
     expect(html).toContain(">Syntax 1</span>");
-    expect(html).toMatch(/<button type="button" class="guide-row-main" aria-expanded="false" title="Retries three times\nClick to show the risks and syntax notes"/);
+    // a risk block opens by itself: its risks and syntax notes are there without a click
+    expect(html).toMatch(/<button type="button" class="guide-row-main" aria-expanded="true" title="Retries three times\nClick to fold"/);
+    expect(html).toContain('data-testid="Guide row detail 11"');
+    expect(html).toContain('<span class="guide-text">No backoff between retries</span>');
+    expect(html).toContain('<span class="mono bold">for … else</span> — <span class="guide-text">else runs when the loop did not break</span>');
     // a routine block: a faint dot, nothing to open
     expect(html).toContain('<div class="guide-row-main static" title="Logs the result"><span class="guide-level faint" title="Nothing notable" aria-label="Nothing notable" role="img">·</span>');
     // the row's "⋯" has a name; a risk's line has its ▲ with the text as the tooltip
@@ -140,6 +145,37 @@ describe("the guide in the diff (§79.7)", () => {
     expect(html).toMatch(/<div class="line add guide-risk-line" data-id="3"[^>]*><span class="sr-only">[^<]*<\/span><span class="guide-line-mark" title="No backoff between retries"/);
     useGuide.setState({ showInDiff: false });
     expect(renderEl(WhitespaceRows, { path: "app/sync.py", diff, truncated: false })).not.toContain("Guide row");
+  });
+
+  it("a row opens by itself unless it is routine with no risk; a click's choice is kept for the session, close or open", async () => {
+    const { GuideBlockRow, guideRowOpensByDefault, setGuideRowOpen } = await import("./components/guide/GuideViews");
+    const row = (block: GuideBlock) => renderEl(GuideBlockRow, { path: "app/sync.py", block, head: null });
+    const opened = (html: string) => /aria-expanded="true"/.test(html) && html.includes("Guide row detail");
+    const syntax = [{ term: "with", text: "closes the file when the block ends" }];
+    const risky: GuideBlock = { start: 11, end: 11, level: "risk", does: "Retries", risks: [{ line: 11, text: "No backoff" }] };
+    const check: GuideBlock = { start: 20, end: 22, level: "check", does: "Reads the file", syntax };
+    const routineWithRisk: GuideBlock = { start: 30, end: 30, level: "routine", does: "Logs", risks: [{ text: "Logs the token" }] };
+    const routine: GuideBlock = { start: 40, end: 41, level: "routine", does: "Opens the file", syntax };
+    expect([risky, check, routineWithRisk, routine].map(guideRowOpensByDefault)).toEqual([true, true, true, false]);
+    expect(opened(row(risky))).toBe(true);
+    expect(opened(row(check))).toBe(true);
+    expect(opened(row(routineWithRisk))).toBe(true);
+    expect(row(routine)).toMatch(/aria-expanded="false" title="Opens the file\nClick to show the risks and syntax notes"/);
+    expect(row(routine)).not.toContain("Guide row detail");
+    // folded, `does` wraps to two lines at most (the whole text in the tooltip); open, all of it
+    expect(row(routine)).toContain('<span class="guide-does guide-clamp2">Opens the file</span>');
+    expect(row(check)).toContain('<span class="guide-does">Reads the file</span>');
+    // closed by the user: drawn again (a re-render, the diff remounted) it stays closed; opened, a routine one stays open
+    setGuideRowOpen("app/sync.py", risky, false);
+    setGuideRowOpen("app/sync.py", routine, true);
+    expect(row(risky)).toMatch(/aria-expanded="false" title="Retries\nClick to show the risks and syntax notes"/);
+    expect(row(risky)).not.toContain("Guide row detail");
+    expect(row(risky)).toContain('<span class="guide-does guide-clamp2">Retries</span>');
+    expect(opened(row(routine))).toBe(true);
+    expect(row(routine)).toContain('<span class="guide-does">Opens the file</span>');
+    // per file and range: the same lines of another file, or another range, keep their own default
+    expect(opened(renderEl(GuideBlockRow, { path: "app/other.py", block: risky, head: null }))).toBe(true);
+    expect(opened(row({ ...risky, end: 12 }))).toBe(true);
   });
 
   it("'show the guide in the diff' off: no rows, no marks", async () => {
@@ -179,10 +215,10 @@ describe("the file header's guide (§79.7)", () => {
     return JSON.parse(renderEl(Probe).replace(/^<pre>|<\/pre>$/g, "").replace(/&quot;/g, '"')) as string[];
   };
 
-  it("with no recorded cause and no why, the summary takes the section's place — one line, the whole text as the tooltip", async () => {
+  it("with no recorded cause and no why, the summary takes the section's place — up to two lines, the whole text as the tooltip", async () => {
     const html = await cause();
     expect(html).toContain('data-testid="Guide summary"');
-    expect(html).toContain('title="Retries the sync with a fixed delay."><span class="guide-level red" title="Risk" aria-label="Risk" role="img">▲</span><span class="guide-summary-text">Retries the sync with a fixed delay.</span>');
+    expect(html).toContain('title="Retries the sync with a fixed delay."><span class="guide-level red" title="Risk" aria-label="Risk" role="img">▲</span><span class="guide-summary-text guide-clamp2">Retries the sync with a fixed delay.</span>');
     expect(html).not.toContain('data-testid="Cause none"');
     // an outside change still says so, under the summary
     const outside = await cause({ origin: "external" } as Partial<ChangedFileState>);

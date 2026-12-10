@@ -1,19 +1,26 @@
 /*
- * MARK: guide — docs/PROTOCOL.md §79.7 / §80: the guide on screen and the answers asked at the code. Every row is one line
- * until opened (the diff keeps its height at about 1000×637); the model's text is plain text.
+ * MARK: guide — docs/PROTOCOL.md §79.7 / §80: the guide on screen and the answers asked at the code. A folded row is at
+ * most two lines (the whole text as its tooltip), an open one all of it; the model's text is plain text.
  */
 .guide-level { flex: none; display: inline-block; width: 10px; text-align: center; font-size: 10px; line-height: 1; }
 .guide-level.faint { color: var(--fg-3); font-size: 14px; }
 
 /* A block's row over its code: the code column's indent (as the folds), the UI font, a quiet tint. */
 .guide-block { font-family: var(--font); font-size: 11.5px; line-height: 1.6; color: var(--fg-2); background: color-mix(in srgb, var(--accent) 6%, transparent); border-top: 1px dashed var(--border); white-space: normal; }
-.guide-block.level-risk { background: color-mix(in srgb, var(--red) 7%, transparent); }
+/* A risk block stands out: a thin red bar at its left edge (an inset shadow: no width taken, sticky in no-wrap as is). */
+.guide-block.level-risk { background: color-mix(in srgb, var(--red) 7%, transparent); box-shadow: inset 2px 0 0 var(--red); }
 .guide-block.level-check { background: color-mix(in srgb, var(--orange) 6%, transparent); }
-.guide-row { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 0 6px 0 62px; }
-.guide-row-main { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: inherit; text-align: left; line-height: 1.6; }
+/* `does` may take two lines (all of them open): the mark, the chips and the "⋯" sit on its first line's baseline. */
+.guide-row { display: flex; align-items: baseline; gap: 4px; min-width: 0; padding: 0 6px 0 62px; }
+/* A narrow pane (the terminal chat's drawer, a split diff): when `does` would get less than about 14em beside the chips,
+   the chips go to the next line instead of squeezing the text into a column (never the text itself: its basis leaves
+   the mark and its gap, 16px, beside it). */
+.guide-row-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; flex: 1 1 auto; min-width: 0; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: inherit; text-align: left; line-height: 1.6; white-space: normal; }
 button.guide-row-main:hover:not(:disabled) { background: var(--bg-3); }
 .guide-row-main.static { cursor: default; }
-.guide-does { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
+.guide-does { flex: 1 1 min(14em, calc(100% - 16px)); min-width: 0; white-space: normal; overflow-wrap: anywhere; color: var(--fg); }
+/* Folded: up to two lines, the whole text as the row's tooltip. */
+.guide-clamp2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .guide-chip { flex: none; font-size: 10.5px; padding: 0 6px; line-height: 1.5; }
 .guide-row .guide-menu .menu-button { padding: 0 4px; color: var(--fg-2); }
 /* The row's menu sits in the diff's scroll area, which clips it: near the bottom it opens upwards; open, it is on top. */
@@ -22,6 +29,8 @@ button.guide-row-main:hover:not(:disabled) { background: var(--bg-3); }
 .guide-block { position: relative; }
 .guide-block:focus-within { z-index: 3; }
 .guide-detail { display: flex; flex-direction: column; gap: 1px; padding: 0 12px 4px 78px; }
+/* What is read — `does`, the risks, the syntax notes — one step above the row's 11.5px, in the normal text colour. */
+.guide-does, .guide-risk, .guide-syntax { font-size: 12px; }
 .guide-risk, .guide-syntax { display: block; text-align: left; white-space: normal; overflow-wrap: anywhere; color: var(--fg); }
 button.guide-risk { padding: 0 4px; margin-left: -4px; border: 0; border-radius: 4px; background: transparent; cursor: pointer; }
 button.guide-risk:hover { background: var(--bg-3); }
@@ -29,15 +38,14 @@ button.guide-risk:hover .guide-text { text-decoration: underline; }
 /* No wrap: the row stays in view while the code scrolls sideways (as the folds). */
 .unified.nowrap .guide-block { position: sticky; left: 0; width: 100cqw; }
 
-/* The file header's line in the "Why it changed" slot: one line, two once clicked. */
+/* The file header's line in the "Why it changed" slot: up to two lines (.guide-clamp2), all of it once clicked. */
 .guide-summary { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 12px; font-size: 12px; line-height: 1.45; }
 .guide-summary.quiet { color: var(--fg-3); }
 .guide-summary.failed { color: var(--fg-2); }
 .guide-summary-main { display: flex; align-items: flex-start; gap: 6px; flex: 1 1 auto; min-width: 0; padding: 0 4px; margin-left: -4px; border: 0; border-radius: 4px; background: transparent; color: var(--fg); text-align: left; white-space: normal; line-height: 1.45; }
 button.guide-summary-main:hover:not(:disabled) { background: var(--bg-2); }
 .guide-summary-main .guide-level { margin-top: 4px; }
-.guide-summary-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.guide-summary-main.open .guide-summary-text { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.guide-summary-text { flex: 1 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 button.guide-link { padding: 0 2px; border: 0; background: transparent; color: var(--accent); cursor: pointer; }
 button.guide-link:hover:not(:disabled) { background: transparent; text-decoration: underline; }
 .change-cause .guide-summary + .cause-head, .change-cause.none .guide-summary + .cause-none { padding-top: 0; }
