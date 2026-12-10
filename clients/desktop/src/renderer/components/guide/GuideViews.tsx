@@ -269,7 +269,7 @@ export function GuideBlockRow(props: { path: string; block: GuideBlock; head: Pi
           {risks.map((r, i) =>
             typeof r.line === "number" ? (
               <button key={`r${i}`} type="button" className="guide-risk link" onClick={() => openLineLink(path, r.line!) /* §81.3: in this file a scroll and a flash, recorded for Back */} title={t("Go to line {0}", r.line)}>
-                <span className="red" aria-hidden="true">▲</span> <span className="guide-text">{r.text}</span> <span className="faint num">:{r.line}</span>
+                <span className="red" aria-hidden="true">▲</span> <span className="faint mono guide-risk-num">{r.line}</span> <span className="guide-text">{r.text}</span>
               </button>
             ) : (
               <div key={`r${i}`} className="guide-risk">

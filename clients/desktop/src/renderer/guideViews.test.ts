@@ -129,7 +129,8 @@ describe("the guide in the diff (§79.7)", () => {
     // a risk block opens by itself: its risks and syntax notes are there without a click
     expect(html).toMatch(/<button type="button" class="guide-row-main" aria-expanded="true" title="Retries three times\nClick to fold"/);
     expect(html).toContain('data-testid="Guide row detail 11"');
-    expect(html).toContain('<span class="guide-text">No backoff between retries</span>');
+    // the risk's line number leads its text (▲ 11 text), so a long risk never leaves it alone on a line
+    expect(html).toContain('aria-hidden="true">▲</span> <span class="faint mono guide-risk-num">11</span> <span class="guide-text">No backoff between retries</span>');
     expect(html).toContain('<span class="mono bold">for … else</span> — <span class="guide-text">else runs when the loop did not break</span>');
     // a routine block: a faint dot, nothing to open
     expect(html).toContain('<div class="guide-row-main static" title="Logs the result"><span class="guide-level faint" title="Nothing notable" aria-label="Nothing notable" role="img">·</span>');

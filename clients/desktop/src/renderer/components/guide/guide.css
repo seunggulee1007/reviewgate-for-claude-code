@@ -33,6 +33,7 @@ button.guide-row-main:hover:not(:disabled) { background: var(--bg-3); }
 .guide-does, .guide-risk, .guide-syntax { font-size: 12px; }
 .guide-risk, .guide-syntax { display: block; text-align: left; white-space: normal; overflow-wrap: anywhere; color: var(--fg); }
 button.guide-risk { padding: 0 4px; margin-left: -4px; border: 0; border-radius: 4px; background: transparent; cursor: pointer; }
+.guide-risk-num { margin-right: 6px; }
 button.guide-risk:hover { background: var(--bg-3); }
 button.guide-risk:hover .guide-text { text-decoration: underline; }
 /* No wrap: the row stays in view while the code scrolls sideways (as the folds). */
