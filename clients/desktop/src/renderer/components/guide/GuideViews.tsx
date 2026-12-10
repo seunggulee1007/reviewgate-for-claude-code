@@ -1,9 +1,10 @@
 /**
- * MARK: guide — docs/PROTOCOL.md §79.7: the guide on screen. A block's row over its code (the level mark, what it does on
- * one line, "위험 N" / "문법 N"; a click expands it in place — a risk goes to its line, recorded for Back — and its "⋯": the
- * quick actions). The model's text is plain text, never markdown or HTML; every row is one line until opened.
+ * MARK: guide — docs/PROTOCOL.md §79.7: the guide on screen. A block's row over its code (the level mark, what it does,
+ * "위험 N" / "문법 N"; open by itself unless it is routine with no risk — its risks and syntax notes in place, a risk going
+ * to its line, recorded for Back — a click folds or opens it, remembered for the session — and its "⋯": the quick
+ * actions). The model's text is plain text, never markdown or HTML.
  */
-import { Fragment, useMemo, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type SyntheticEvent } from "react";
+import { Fragment, useMemo, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode, type SyntheticEvent } from "react";
 import type { GuideBlock, GuideFileHead, GuideLevel } from "@reviewgate/engine";
 import { blockLine, guideFileStatus, guideOf, levelMark, levelTone, levelWord, overviewParts, rewriteGuideBlocker, writeGuideBlocker } from "../../guide";
 import { cancelGuide, startGuide, useGuide } from "../../guideStore";
@@ -174,10 +175,51 @@ function DiffMenu(props: Parameters<typeof Menu>[0]) {
   );
 }
 
+/** §79.7: a block row opens by itself unless there is nothing to watch in it — a routine block without risks. */
+export function guideRowOpensByDefault(block: Pick<GuideBlock, "level" | "risks">): boolean {
+  return block.level !== "routine" || (block.risks?.length ?? 0) > 0;
+}
+
+/**
+ * The block rows the user opened or closed (per file and block range), for the window's life: a row drawn again — a
+ * re-render, the diff remounted, the drawer and the classic diff — keeps the choice, so a row that opens by itself and
+ * was closed stays closed. (Mac: `GuideRowMemory`.)
+ */
+const rowChoices = new Map<string, boolean>();
+const rowListeners = new Set<() => void>();
+let rowVersion = 0;
+const rowKey = (path: string, block: Pick<GuideBlock, "start" | "end">) => `${path}#${block.start}-${block.end}`;
+const subscribeRows = (listener: () => void) => {
+  rowListeners.add(listener);
+  return () => void rowListeners.delete(listener);
+};
+const rowsVersion = () => rowVersion;
+
+/** Whether a block's row is open: the user's choice for it, else its default. */
+export function guideRowOpen(path: string, block: Pick<GuideBlock, "start" | "end" | "level" | "risks">): boolean {
+  return rowChoices.get(rowKey(path, block)) ?? guideRowOpensByDefault(block);
+}
+
+/** Remembers the user's open or close of a block's row; every row drawn for it follows. */
+export function setGuideRowOpen(path: string, block: Pick<GuideBlock, "start" | "end">, open: boolean): void {
+  rowChoices.set(rowKey(path, block), open);
+  rowVersion += 1;
+  for (const listener of rowListeners) listener();
+}
+
+/** Tests: forget every choice. */
+export function forgetGuideRowChoices(): void {
+  rowChoices.clear();
+  rowVersion += 1;
+  for (const listener of rowListeners) listener();
+}
+
 /** §79.7: one block's row over its code (full width in split) — `extraItems` lead its "⋯" (§80 "여기에 묻기"). */
 export function GuideBlockRow(props: { path: string; block: GuideBlock; head: Pick<GuideFileHead, "language"> | null; extraItems?: MenuItem[]; after?: ReactNode }) {
   const { path, block } = props;
-  const [open, setOpen] = useState(false);
+  useSyncExternalStore(subscribeRows, rowsVersion, rowsVersion);
+  const open = guideRowOpen(path, block);
+  const setOpen = (next: boolean) => setGuideRowOpen(path, block, next);
   const quick = useGuideQuickItems(path, props.head);
   const risks = block.risks ?? [];
   const syntax = block.syntax ?? [];
