@@ -30,8 +30,8 @@ import type { ReviewGate } from "./gate.js";
 
 /**
  * §79 the guide (코드 해설): after a collection a read-only fork of the main chat reads the round's change and writes, per
- * file, what the change does and how carefully to read it, and per hunk (or group of hunks) one line on what it does, its
- * concrete risks and — in a language the user does not know — the idioms a reader of their languages would trip on. This
+ * file, what the change does and how carefully to read it, and per hunk (or group of hunks) what it does, its concrete
+ * risks and — in a language the user does not know — its constructs explained for a reader who has never written it. This
  * module holds the prompt (a numbered patch), the reader of the fork's JSON lines and their checks.
  */
 
@@ -313,9 +313,9 @@ export function guidePrompt(input: {
       "[ReviewGate reading guide — read-only]",
       "You are a fork of this conversation, in a separate read-only session. The user reviews the change Claude made in this " +
         "review round file by file, in ReviewGate. Write them a reading guide of it: for each file, one or two sentences on " +
-        "what its change does and how carefully to read it; for each hunk (or logical group of hunks), one line on what it " +
-        "does, its concrete risks and — in a language the user does not know well — the idioms a reader of their languages " +
-        "would trip on.",
+        "what its change does and how carefully to read it; for each hunk (or logical group of hunks), what it does, its " +
+        "concrete risks and — in a language the user does not know — the constructs of that language a newcomer would not " +
+        "read correctly.",
       "- Explain each change in terms of what the user asked and why Claude made it, when this conversation says so — the " +
         "request and the reasons of the turn that made that change, never another turn's: " +
         (turns
@@ -324,7 +324,7 @@ export function guidePrompt(input: {
           : "this round has one turn."),
       "- risks: concrete and tied to a line — a likely bug, data loss, a security hole, a breaking change. Never generic advice " +
         '("add tests" is not a risk). Write none when there is none.',
-      '- syntax: explains an idiom — what it does and how it works, for a reader of the languages the user knows (below). Never ' +
+      '- syntax: explains the language itself — what a construct means and how it behaves in this line (below). Never ' +
         'review advice ("write it this way" belongs nowhere), and never the block\'s risks again: a concern goes in risks, ' +
         "once, and the syntax note does not repeat it.",
       "- level: routine — nothing notable; check — read carefully; risk — likely a bug, data loss, a security hole or a " +
@@ -341,10 +341,32 @@ export function guidePrompt(input: {
   parts.push(
     known.length > 0
       ? `Known languages: the user reads ${known.length === 1 ? known[0] : `${known.slice(0, -1).join(", ")} and ${known[known.length - 1]}`} fluently. ` +
-          `For a file in ${known.length === 1 ? "it" : "one of them"} write only summary, level and risks — no does, no syntax. ` +
-          `A syntax note for any other file may explain by analogy to ${known.length === 1 ? "it" : "them"} (for example ${analogy(settings.ui, known[0]!)}).`
-      : "Known languages: the user has not named languages they read fluently — write does, and syntax where an idiom needs it, for every file.",
+          `For a file in ${known.length === 1 ? "it" : "one of them"} write only summary, level and risks — no does, no syntax.`
+      : "Known languages: the user has not named languages they read fluently — write does and syntax for every file.",
   );
+  // A file not in a known language (every file when none is known) is read by someone who has never written its language.
+  const newcomer = run.some((p) => {
+    const lang = guideLanguageOf(p.file.path);
+    return lang === undefined || !settings.known.includes(lang);
+  });
+  if (newcomer)
+    parts.push(
+      [
+        `A language the user does not know: for ${known.length > 0 ? "a file not in a known language" : "every file"}, assume the reader is a ` +
+          "capable programmer who has never written this file's language — explain kindly, like a patient senior colleague, " +
+          "without talking down.",
+        "- does: 1–2 short sentences in plain words on what the block does — what goes in, what comes out or changes — not " +
+          "just a label of the edit.",
+        "- syntax: a note for every construct a newcomer to this language would not read correctly — not only rare idioms but " +
+          "everyday ones too (in Python, say: decorators, comprehensions, with, slicing, *args / **kwargs, truthiness, self, " +
+          "f-strings; the same kind of thing in other languages). Each note: what it means in plain words, then how it " +
+          "behaves in this line" +
+          (known.length > 0
+            ? `, then the closest equivalent in ${known.length === 1 ? known[0] : `one of ${known.slice(0, -1).join(", ")} or ${known[known.length - 1]}`} (for example ${analogy(settings.ui, known[0]!)}).`
+            : ".") +
+          " Explain a term once per file — in the first block where it appears; later blocks of the file do not repeat it.",
+      ].join("\n"),
+    );
   const { listed, more } = guideListed(files, new Set(run.map((p) => p.file.path)));
   parts.push(
     [
@@ -391,9 +413,9 @@ export function guidePrompt(input: {
           ]),
       "- file: path as listed; level; summary — 1–2 short sentences on what this file's change does, in terms of the user's " +
         "request when it can; blocks — one per hunk or logical group of hunks, start and end new-side line numbers inside " +
-        "the hunks, not overlapping; does — ONE line on what the block does or changes; risks — 0–3 {line, text}, line a " +
-        "new-side line inside the block (left out for the block as a whole); syntax — 0–3 {term, text}, only in a language " +
-        "the user does not know.",
+        "the hunks, not overlapping; does — 1–2 short sentences on what the block does (what goes in, what comes out or " +
+        `changes); risks — 0–${GUIDE_MAX_RISKS} {line, text}, line a new-side line inside the block (left out for the block ` +
+        `as a whole); syntax — 0–${GUIDE_MAX_SYNTAX} {term, text}, only in a language the user does not know, a term once per file.`,
     ].join("\n"),
   );
   return parts.join("\n\n");

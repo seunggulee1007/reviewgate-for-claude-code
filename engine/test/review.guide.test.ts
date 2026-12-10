@@ -217,6 +217,33 @@ describe("§79.3 the numbered patch and the prompt", () => {
     expect(p2.rest).toEqual(["small"]);
   });
 
+  it("the prompt: a file not in a known language is explained for a reader who has never written it (every file when none is known)", () => {
+    const java = cf("api/OrderService.java");
+    const py = cf("tools/sync.py");
+    const make = (file: ChangedFile) => [{ file, lines: [], spans: [], truncated: false }];
+    const NEWCOMER = "assume the reader is a capable programmer who has never written this file's language — explain kindly, like a patient senior colleague, without talking down.";
+    // Every file of the run in a known language: summary, level and risks only, as before — no newcomer instruction.
+    const knownOnly = guidePrompt({ settings: { known: ["java"], ui: "en" }, files: [java, py], guides: new Map(), run: make(java) });
+    expect(knownOnly).not.toContain("has never written");
+    expect(knownOnly).not.toContain("closest equivalent");
+    expect(knownOnly).toContain("For a file in it write only summary, level and risks — no does, no syntax.");
+    // A Python file for a Java reader: the instruction, the everyday constructs, the once-per-file rule and the analogy.
+    const other = guidePrompt({ settings: { known: ["java"], ui: "en" }, files: [java, py], guides: new Map(), run: make(py) });
+    expect(other).toContain(`A language the user does not know: for a file not in a known language, ${NEWCOMER}`);
+    expect(other).toContain("- does: 1–2 short sentences in plain words on what the block does — what goes in, what comes out or changes — not just a label of the edit.");
+    expect(other).toContain("not only rare idioms but everyday ones too (in Python, say: decorators, comprehensions, with, slicing, *args / **kwargs, truthiness, self, f-strings;");
+    expect(other).toContain('Each note: what it means in plain words, then how it behaves in this line, then the closest equivalent in Java (for example "like … in Java").');
+    expect(other).toContain("Explain a term once per file — in the first block where it appears; later blocks of the file do not repeat it.");
+    // No language known (the default): every file, and no analogy to offer.
+    const none = guidePrompt({ settings: { known: [], ui: "ko" }, files: [java], guides: new Map(), run: make(java) });
+    expect(none).toContain(`A language the user does not know: for every file, ${NEWCOMER}`);
+    expect(none).toContain("Each note: what it means in plain words, then how it behaves in this line. Explain a term once per file");
+    expect(none).not.toContain("closest equivalent");
+    // Two known languages: the equivalent in one of them, in the guide's language.
+    const two = guidePrompt({ settings: { known: ["java", "kotlin"], ui: "ko" }, files: [py], guides: new Map(), run: make(py) });
+    expect(two).toContain('then the closest equivalent in one of Java or Kotlin (for example "Java에서는 …와 비슷해요").');
+  });
+
   it("the prompt: who and why, the language, the known languages, every review file (fresh summaries), the numbered patches, the output format", async () => {
     const java = cf("api/OrderService.java", { added: 2, deleted: 1 });
     const py = cf("tools/sync.py", { status: "A", added: 9, deleted: 0 });
@@ -230,7 +257,7 @@ describe("§79.3 the numbered patch and the prompt", () => {
     expect(ko).toContain("a block that only deletes anchors to the new-side line just below the deletion, or the line just above it when the deletion ends the file");
     expect(ko).toContain("Never review advice");
     // A syntax note explains the idiom; the block's risk is said once, in risks (a real run restated a shared default's risk).
-    expect(ko).toContain("how it works, for a reader of the languages the user knows (below).");
+    expect(ko).toContain("- syntax: explains the language itself — what a construct means and how it behaves in this line (below).");
     expect(ko).toContain("never the block's risks again: a concern goes in risks, once, and the syntax note does not repeat it.");
     expect(ko).toContain("in Korean, in the polite 해요체");
     expect(ko).toContain("the user reads Java and Kotlin fluently.");
@@ -242,8 +269,10 @@ describe("§79.3 the numbered patch and the prompt", () => {
     expect(ko).not.toContain("tools/sync.py (added, Python, +9 −0)\n@@"); // not in this run's patches
     const en = guidePrompt({ settings: { known: [], ui: "en" }, files: [py], guides: new Map(), run: [{ file: py, lines: [], spans: [], truncated: true }] });
     expect(en).toContain("in plain English");
-    expect(en).toContain("the user has not named languages");
+    expect(en).toContain("the user has not named languages they read fluently — write does and syntax for every file.");
     expect(en).toContain("(no line changed)\n(cut here: the rest of this file's patch is not shown)");
+    expect(en).toContain("does — 1–2 short sentences on what the block does (what goes in, what comes out or changes); risks — 0–3 {line, text}");
+    expect(en).toContain("syntax — 0–5 {term, text}, only in a language the user does not know, a term once per file.");
     // A round of two turns: the reasons go by the turn that made each change; the files and hunks say which.
     const latest = { ...java, changedThisTurn: true as const };
     const two = guidePrompt({ settings: { known: [], ui: "en" }, files: [latest, py], guides: new Map(), run: [{ file: latest, lines: guideNumberedLines(diff, [false, true, true]), spans: guideHunkSpans(diff), truncated: false }], turns: true });

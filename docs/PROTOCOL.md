@@ -13215,10 +13215,10 @@ desktop. Each window now goes back to the desktop it was on at quit. Client-only
 A reviewer who knows Java reads a Java change and sees at once what it does and what to watch; in a language they do not
 use every day (Python, say) the same change does not read at a glance. The guide writes that glance down. After each turn
 a read-only fork of the chat reads the round's change and writes, for every changed file, one or two lines on what the
-change does and how careful to be, and per hunk (or group of hunks) one line on what it does, the concrete risks and — for
-languages the user does not know — the idioms a reader of their languages would trip on. It shows on the diff lines, in
-the file header, on the list rows and above the list, on both clients and in the terminal chat's drawer. Additive on the
-wire: two commands, one event, one state field, one `file_diff` field and four settings.
+change does and how careful to be, and per hunk (or group of hunks) what it does, the concrete risks and — for languages
+the user does not know — the language's constructs explained for a reader who has never written it. It shows on the diff
+lines, in the file header, on the list rows and above the list, on both clients and in the terminal chat's drawer.
+Additive on the wire: two commands, one event, one state field, one `file_diff` field and four settings.
 
 ```ts
 // commands
@@ -13242,7 +13242,7 @@ type GuideSyntax = { term: string; text: string };
 type GuideBlock = {
   start: number; end: number;                                    // new-side (B) lines, 1-based, start ≤ end
   level: GuideLevel;
-  does?: string;                                                 // absent for a known-language file
+  does?: string;                                                 // 1–2 short sentences; absent for a known-language file
   risks?: GuideRisk[];                                           // ≤ 3
   syntax?: GuideSyntax[];                                        // ≤ 5; never for a known-language file
 };
@@ -13361,13 +13361,21 @@ The engine's text (English; its exact words are the engine's, tests pin its part
    so in a round of more than one turn (`turnBaseTree` ≠ A) the files and hunks say which turn changed them (part 4), and
    a change whose turn the fork cannot tell gets no reason; risks concrete and
    tied to a line — a likely bug, data loss, a security hole, a breaking change — never generic advice ("add tests" is not a
-   risk); `syntax` explains an idiom — what it does and how it works, for a reader of the user's known languages (part 3)
-   — and never gives review advice ("이렇게 써라" belongs nowhere) nor restates the block's risks (a concern goes in
+   risk); `syntax` explains the language itself — what a construct means and how it behaves in this line (part 3) — and
+   never gives review advice ("이렇게 써라" belongs nowhere) nor restates the block's risks (a concern goes in
    `risks`, once: 0.6.1, after a `cart=[]` note repeated its shared-default risk); answer from the patch and the conversation, reading a file only when a block cannot be understood otherwise.
 2. **Language.** `uiLanguage` `ko`: Korean, polite 해요체, short, no markdown, identifiers as written; `en`: plain English,
    the same rules.
 3. **Known languages** (names, 79.6): "The user reads Java and Kotlin fluently." Files in them get `summary`, `level` and
-   `risks` only; a `syntax` note for any other file may explain by analogy to them ("자바라면 …").
+   `risks` only. **A language the user does not know** — said only when a file of the run is not in a known language (for
+   every file when none is known, the default): assume the reader is a capable programmer who has never written this
+   file's language, and explain kindly, like a patient senior colleague, without talking down. `does` is 1–2 short
+   sentences in plain words — what goes in, what comes out or changes — not a label of the edit; `syntax` notes every
+   construct a newcomer would not read correctly, everyday ones too (for Python: decorators, comprehensions, `with`,
+   slicing, `*args` / `**kwargs`, truthiness, `self`, f-strings), each saying what it means in plain words, how it behaves
+   in this line and — when known languages are set — the closest equivalent in one of them ("자바라면 …"); a term is
+   explained once per file, in the first block where it appears (a Java reader of a Python change used to get an
+   expert's digest: a one-line `does`, syntax only for rare idioms).
 4. **The files.** The review files — path, status, +/−, language, the §40.2 badges, and for a file with a fresh guide its
    summary — for `order`: every one up to 200, else the run's files and then the most important (79.1's order) up to 200,
    in list order, and "… and N more files, not listed"; then the numbered patch of the run's files, one section each:
@@ -13410,7 +13418,7 @@ the run in the patch's order (each written as soon as it is ready); a continuati
 | `overview` | `lines`: 2–3 short lines about this turn's change as a whole (`text` is read too, split at line breaks) |
 | `order` | `paths`: every review file the prompt lists, in the suggested reading order — the entry point / request-facing code first, then the core logic, the wiring, tests, configuration and docs; mechanical-only files last; security-sensitive, schema / migration and settings changes early |
 | `file` | `path` (as listed), `level`, `summary` (1–2 short sentences: what this file's change does, in terms of the user's request when it can), `blocks` |
-| a block | `start`, `end` (new-side lines; one block per hunk or logical group of hunks), `level`, `does` (ONE line: what the block does or changes), `risks` (0–3 `{line?, text}`), `syntax` (0–5 `{term, text}`, only in a language the user does not know) |
+| a block | `start`, `end` (new-side lines; one block per hunk or logical group of hunks), `level`, `does` (1–2 short sentences: what the block does — what goes in, what comes out or changes), `risks` (0–3 `{line?, text}`), `syntax` (0–5 `{term, text}`, only in a language the user does not know, a term once per file) |
 
 `level`: `routine` — nothing notable; `check` — read carefully; `risk` — likely a bug, data loss, a security hole or a
 breaking change.
