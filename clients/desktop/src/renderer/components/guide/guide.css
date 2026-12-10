@@ -7,7 +7,8 @@
 
 /* A block's row over its code: the code column's indent (as the folds), the UI font, a quiet tint. */
 .guide-block { font-family: var(--font); font-size: 11.5px; line-height: 1.6; color: var(--fg-2); background: color-mix(in srgb, var(--accent) 6%, transparent); border-top: 1px dashed var(--border); white-space: normal; }
-.guide-block.level-risk { background: color-mix(in srgb, var(--red) 7%, transparent); }
+/* A risk block stands out: a thin red bar at its left edge (an inset shadow: no width taken, sticky in no-wrap as is). */
+.guide-block.level-risk { background: color-mix(in srgb, var(--red) 7%, transparent); box-shadow: inset 2px 0 0 var(--red); }
 .guide-block.level-check { background: color-mix(in srgb, var(--orange) 6%, transparent); }
 /* `does` may take two lines (all of them open): the mark, the chips and the "⋯" sit on its first line's baseline. */
 .guide-row { display: flex; align-items: baseline; gap: 4px; min-width: 0; padding: 0 6px 0 62px; }
