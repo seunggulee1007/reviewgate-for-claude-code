@@ -56,8 +56,8 @@ struct GuideListMark: View {
 
 // MARK: - The file header's line
 
-/// §79.7: the file's guide in the diff header, in the "Why it changed" slot — one line: its level and summary (the whole
-/// text as the tooltip; a click shows two lines). Without a guide: "Writing the guide…" while it is written, "Couldn't
+/// §79.7: the file's guide in the diff header, in the "Why it changed" slot — its level and summary on up to two lines (the
+/// whole text as the tooltip; a click shows all of it, another two lines again). Without a guide: "Writing the guide…" while it is written, "Couldn't
 /// write the guide · Retry" when the latest run on this version left it out.
 struct GuideHeaderLine: View {
     @Environment(AppState.self) private var store
@@ -100,8 +100,9 @@ struct GuideHeaderLine: View {
                     .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
                 Text(verbatim: head.summary)
                     .font(.caption)
-                    .lineLimit(expanded ? 2 : 1)
+                    .lineLimit(expanded ? nil : 2)
                     .truncationMode(.tail)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if head.known {
                     Text("Risks only").font(.caption2).foregroundStyle(.secondary).fixedSize()
@@ -114,7 +115,7 @@ struct GuideHeaderLine: View {
         .help(Text(verbatim: head.summary))
         .contextMenu { GuideFileMenuItems(path: file.path) }
         .accessibilityLabel(Text("Guide") + Text(verbatim: ": \(GuideWords.level(head.level)) — \(head.summary)"))
-        .accessibilityHint(expanded ? Text("Shows one line") : Text("Shows two lines"))
+        .accessibilityHint(expanded ? Text("Shows two lines") : Text("Shows the whole summary"))
         .accessibilityIdentifier("Guide summary")
     }
 

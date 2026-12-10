@@ -13513,8 +13513,9 @@ same table for Windows); only the engine reads the extensions.
     A risk's link (and Go to Definition) lands in it as in the review's diff — the same B, the same new line — scrolled
     and flashed; with no rows there (nothing but whitespace, an error) it is done without a move. The Mac's whitespace
     view (`WhitespaceDiffBody`) shows no guide rows yet: the guide is read in the review's own diff.
-- **The file header.** One line: the level mark and the `summary` (the full text as the tooltip; a click expands it to
-  two lines). It sits in the "Why it changed" slot (§34.8): with no why text it takes that section's place; with one it is
+- **The file header.** The level mark and the `summary` on up to two lines (then cut; the full text as the tooltip; a
+  click shows all of it, another click two lines again — its spoken hint says which: "요약을 모두 보여요" / "두 줄로
+  보여요"). It sits in the "Why it changed" slot (§34.8): with no why text it takes that section's place; with one it is
   that section's first line — one block, never two panels stacked. In the drawer this is the "what" line it never had.
   For a file in `missing`: "해설 쓰는 중…" (quiet, no spinner) while writing, "해설을 못 썼어요 · 다시" when failed (다시 =
   `guide_start {paths: [path]}`), else nothing but "해설 쓰기" in the header's "⋯".
