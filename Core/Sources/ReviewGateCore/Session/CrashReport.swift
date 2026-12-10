@@ -127,7 +127,7 @@ public struct CrashReport: Sendable, Equatable {
         return signal.map { "\(type) (\($0))" } ?? type
     }
 
-    /// The whole masked report as text ("Copy full report").
+    /// The whole masked report as text ("Copy Full Report").
     public var text: String {
         var lines = ["ReviewGate crash report (\(fileName))"] + summary
         if !applicationSpecific.isEmpty { lines += ["", "## Application Specific Information"] + applicationSpecific }
@@ -245,7 +245,7 @@ public enum CrashReportOffer {
 
 /// A GitHub issue the app fills in: the title and body go in the new-issue link (`title`, `body`), trimmed so the link
 /// stays under `maxURLLength` — the newest log lines and the top frames stay longest — and the whole of it for
-/// "Copy full report". Every line is masked when the draft is made.
+/// "Copy Full Report". Every line is masked when the draft is made.
 public struct IssueDraft: Sendable, Equatable {
     public struct Block: Sendable, Equatable {
         public var heading: String
@@ -305,7 +305,9 @@ public struct IssueDraft: Sendable, Equatable {
         guard let logStart = trimmed.firstIndex(where: { $0.hasPrefix("## recent log") }) else {
             return [Block(heading: "Diagnostics", lines: trimmed)]
         }
-        return [Block(heading: "Diagnostics", lines: Array(trimmed[..<logStart])),
+        var head = Array(trimmed[..<logStart])
+        while head.last == "" { head.removeLast() }   // the blank line before "## recent log"
+        return [Block(heading: "Diagnostics", lines: head),
                 Block(heading: "Recent log", lines: Array(trimmed[(logStart + 1)...]), keepsEnd: true)]
     }
 
@@ -323,11 +325,11 @@ public struct IssueDraft: Sendable, Equatable {
             out.append("```")
             anyTrimmed = anyTrimmed || block.trimmed > 0
         }
-        if anyTrimmed { out += ["", "_Trimmed to fit the link — ReviewGate's “Copy full report” has all of it._"] }
+        if anyTrimmed { out += ["", "_Trimmed to fit the link — ReviewGate's “Copy Full Report” has all of it._"] }
         return out.joined(separator: "\n") + "\n"
     }
 
-    /// The whole draft, untrimmed ("Copy full report").
+    /// The whole draft, untrimmed ("Copy Full Report").
     public var fullText: String { "\(title)\n\n\(body)" }
 
     /// The new-issue link with `title` and `body` filled in, at most `maxLength` characters.

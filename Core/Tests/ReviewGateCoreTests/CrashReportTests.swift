@@ -152,6 +152,7 @@ import Testing
         #expect(body.contains("line 2 open ~/work/acme"))
         #expect(!body.contains("/Users/dev"))
         #expect(!body.contains("Trimmed"))
+        #expect(!body.contains("\n\n```\n"))   // no blank line left before a block's closing fence
     }
 
     @Test func longReportsAreTrimmedUnder7000LogFirstThenFrames() throws {
