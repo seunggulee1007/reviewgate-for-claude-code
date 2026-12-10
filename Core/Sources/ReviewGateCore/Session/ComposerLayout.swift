@@ -77,6 +77,15 @@ public enum PaneSplit {
         return total - drawer >= minTerminal ? drawer : 0
     }
 
+    /// §57.5: the terminal + panel area's width as the window keeps it (`measured` now, `kept` the one kept so far) — whole
+    /// points, and a new one only once it moved a whole point. The window body reads it (the layout, the drawer, the file
+    /// list stepping aside): fed every half-point wobble of a 2× screen (a 314.5 pt sidebar) it rebuilt the split view and
+    /// its inspector each time, and AppKit's split items passed their safe-area insets back and forth until the window
+    /// gave up ("more Update Constraints in Window passes than there are views in the window").
+    public static func settledWidth(_ measured: Double, kept: Double) -> Double {
+        abs(measured - kept) < 1 ? kept : measured.rounded()
+    }
+
     /// §57.5: whether a terminal chat's open review panel moves the file list (the sidebar, `sidebar` points wide with its
     /// divider) out of the way — exactly when beside the file list the panel would be a drawer. `area` is the terminal +
     /// panel area now (`sidebarHidden`: the file list is out of the way already, so the area holds its width too). Without

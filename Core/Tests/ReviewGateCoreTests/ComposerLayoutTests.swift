@@ -65,6 +65,26 @@ import Testing
         #expect(!hides(1301, hidden: true))
     }
 
+    /// §57.5: the area's width the window body reads moves in whole points, and only once it moved one — a half-point
+    /// wobble (a 314.5 pt sidebar on a 2× screen) leaves it as it is, so the body (the split view, its inspector) is not
+    /// rebuilt for it.
+    @Test func theAreaWidthIgnoresHalfPointWobbles() {
+        #expect(PaneSplit.settledWidth(1880.3, kept: 0) == 1880)   // the first measure
+        #expect(PaneSplit.settledWidth(1880.5, kept: 1880) == 1880)
+        #expect(PaneSplit.settledWidth(1879.5, kept: 1880) == 1880)
+        #expect(PaneSplit.settledWidth(1880.99, kept: 1880) == 1880)
+        // A wobble around x.5 (where rounding alone would flip between two values) stays put either way.
+        for measured in [999.4, 999.6, 999.4, 999.6] { #expect(PaneSplit.settledWidth(measured, kept: 1000) == 1000) }
+        for measured in [999.4, 999.6, 999.4, 999.6] { #expect(PaneSplit.settledWidth(measured, kept: 999) == 999) }
+        // A real move: the new width, whole.
+        #expect(PaneSplit.settledWidth(1881, kept: 1880) == 1881)
+        #expect(PaneSplit.settledWidth(1565.5, kept: 1880) == 1566)
+        #expect(PaneSplit.settledWidth(0, kept: 1880) == 0)
+        // Settled twice, the same value: no second write.
+        let once = PaneSplit.settledWidth(1565.5, kept: 1880)
+        #expect(PaneSplit.settledWidth(1565.5, kept: once) == once)
+    }
+
     /// §57.5: the strip says where the review is in the first three terminal chats, or until closed; the third keeps it.
     @Test func theReviewedHintShowsTheFirstFewTimes() {
         #expect(TerminalReviewedHint.shows(count: 0, dismissed: false, countedHere: false))
