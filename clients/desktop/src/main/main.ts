@@ -3,7 +3,7 @@
  * (`REVIEWGATE_PROJECT`, else the windows of the last session — docs/M19-MULTIPROJECT.md).
  * Windows and their engines live in src/main/windows.ts, the `rg:*` handlers in src/main/ipc.ts.
  */
-import { app, BrowserWindow, clipboard, shell } from "electron";
+import { app, BrowserWindow, clipboard, crashReporter, ipcMain, shell } from "electron";
 import { spawnSync } from "node:child_process";
 import { statSync, writeFileSync } from "node:fs";
 import { release, tmpdir } from "node:os";
@@ -49,6 +49,8 @@ import {
 } from "./windows.js";
 import { currentLanguage, initI18n, t } from "../renderer/i18n"; // MARK: wave4 w4-safety — the close / quit confirm speaks the UI language
 import { helpLinks } from "./links.js"; // MARK: polish p-lifecycle (P1-chrome-08)
+// MARK: crash-report — the last run's crash, offered once at launch as a prefilled GitHub issue
+import { crashIssueDraft, crashNotice, errorRecord, goneRecord, isCrashReason, issueFullText, issueURL, takeCrash, writeCrashRecord, type CrashRecord } from "./crashReport.js";
 
 app.setPath("userData", join(app.getPath("appData"), "ReviewGate"));
 // MARK: terminal-win — §57.17: an e2e run keeps everything in its scratch folder (`--rg-user-data`, honoured only with an
@@ -56,6 +58,8 @@ app.setPath("userData", join(app.getPath("appData"), "ReviewGate"));
 const E2E_TERMINAL = process.argv.includes("--e2e-terminal");
 const e2eUserData = e2eUserDataArg(process.argv);
 if (e2eUserData) app.setPath("userData", e2eUserData);
+// MARK: crash-report: a native crash leaves a minidump under app.getPath("crashDumps") — kept on this machine, never uploaded.
+crashReporter.start({ uploadToServer: false });
 // Every renderer is sandboxed (the windows also set `sandbox: true`); navigation is app-only (src/main/navigationGuard.ts).
 app.enableSandbox();
 // MARK: wave4b w4-notify — Windows shows toasts only for the AUMID of the installer's Start menu shortcut (= appId).
@@ -121,8 +125,8 @@ app.on("second-instance", (_e, argv, workingDirectory, additionalData) => {
   });
 });
 
-/** Help → Copy Diagnostics: versions, log folder and the focused window's last `ReviewState` as JSON (docs/M11-WINDOWS.md). */
-function copyDiagnostics(): void {
+/** Versions, log folder and the focused window's last `ReviewState` as JSON (docs/M11-WINDOWS.md), masked. */
+function diagnosticsText(): string {
   const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
   const wb = win ? workbenchFor(win.webContents) : undefined;
   const diagnostics = {
@@ -135,7 +139,13 @@ function copyDiagnostics(): void {
     state: wb?.engine.state ?? null,
   };
   // wave3 check-clients: masked like the log file (the Mac's LogRedactor rules) — the state holds paths under the home folder.
-  clipboard.writeText(redactLog(JSON.stringify(diagnostics, null, 2)));
+  return redactLog(JSON.stringify(diagnostics, null, 2));
+}
+
+/** Help → Copy Diagnostics. */
+function copyDiagnostics(): void {
+  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+  clipboard.writeText(diagnosticsText());
   logLine("main", "main", "diagnostics copied to the clipboard");
   // MARK: polish p-lifecycle (P1-chrome-13): it says so in the window (it only wrote the log line).
   if (win && !win.isDestroyed()) win.webContents.send("rg:toast", t("Diagnostics copied — paste them into your report"));
@@ -171,15 +181,64 @@ const rebuildMenu = () => buildMenu(menuHandlers);
 
 /** A crash in main must not leave `claude` running: log, dispose every engine (≤ 3 s), exit 1 (§3.7). */
 let crashing = false;
+const platformLine = `${process.platform} ${process.arch}`;
 function onCrash(kind: string, err: unknown): void {
   const msg = err instanceof Error ? (err.stack ?? err.message) : String(err);
   logLine("main", "error", `${kind}: ${msg}`);
   if (crashing) return;
   crashing = true;
+  // MARK: crash-report: the next launch offers to send it (written before anything else can fail).
+  writeCrashRecord(app.getPath("userData"), errorRecord(kind, err, app.getVersion(), platformLine));
   void withTimeout(disposeAll(), 3000).finally(() => app.exit(1));
 }
 process.on("uncaughtException", (err) => onCrash("uncaughtException", err));
 process.on("unhandledRejection", (err) => onCrash("unhandledRejection", err));
+// MARK: crash-report: a window's page or another process of the app gone (not a clean exit, not a kill) — the window may
+// carry on blank or without its GPU; the next launch offers to send it.
+app.on("render-process-gone", (_e, _wc, d) => {
+  if (!isCrashReason(d.reason)) return;
+  logLine("main", "error", `renderer gone: ${d.reason} (exit ${d.exitCode})`);
+  writeCrashRecord(app.getPath("userData"), goneRecord("render-process-gone", { reason: d.reason, exitCode: d.exitCode, process: "renderer" }, app.getVersion(), platformLine));
+});
+app.on("child-process-gone", (_e, d) => {
+  if (!isCrashReason(d.reason)) return;
+  const name = [d.type, d.name ?? d.serviceName].filter(Boolean).join(": ");
+  logLine("main", "error", `child process gone: ${name} ${d.reason} (exit ${d.exitCode})`);
+  writeCrashRecord(app.getPath("userData"), goneRecord("child-process-gone", { reason: d.reason, exitCode: d.exitCode, process: name }, app.getVersion(), platformLine));
+});
+
+/**
+ * MARK: crash-report: the last run's crash (`takeCrash` at launch), until it is sent or closed. Every window shows it
+ * (src/renderer/components/CrashNotice.tsx): Send Error opens the prefilled issue, Copy Full Report copies all of it.
+ */
+let pendingCrash: CrashRecord | null = null;
+function broadcastCrashNotice(): void {
+  const notice = pendingCrash && crashNotice(pendingCrash);
+  for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed() && !w.webContents.isDestroyed()) w.webContents.send("rg:crashNotice", notice);
+}
+function installCrashNotice(): void {
+  if (!E2E && !E2E_TERMINAL && !process.env.REVIEWGATE_PROJECT) {
+    pendingCrash = takeCrash({ dir: app.getPath("userData"), dumps: app.getPath("crashDumps"), version: app.getVersion(), platform: platformLine });
+    if (pendingCrash) logLine("main", "main", `the last run crashed (${pendingCrash.kind}) — offering to send it`);
+  }
+  ipcMain.handle("rg:crashNotice", () => pendingCrash && crashNotice(pendingCrash));
+  ipcMain.handle("rg:sendCrashReport", () => {
+    if (!pendingCrash) return;
+    const draft = crashIssueDraft(pendingCrash, diagnosticsText());
+    void shell.openExternal(issueURL(helpLinks(currentLanguage()).newIssue, draft));
+    pendingCrash = null;
+    broadcastCrashNotice();
+  });
+  ipcMain.handle("rg:copyCrashReport", (evt) => {
+    if (!pendingCrash) return;
+    clipboard.writeText(issueFullText(crashIssueDraft(pendingCrash, diagnosticsText())));
+    evt.sender.send("rg:toast", t("Full report copied"));
+  });
+  ipcMain.handle("rg:closeCrashNotice", () => {
+    pendingCrash = null;
+    broadcastCrashNotice();
+  });
+}
 
 let quitting = false;
 // MARK: wave4 w4-safety / polish p-lifecycle — P1-chrome-01: quitting asks (each window's reasons; "Ask before quitting",
@@ -241,6 +300,7 @@ void app.whenReady().then(async () => {
     openEngineWithoutWindow, // MARK: task-rules (§75.10)
   });
   installNotifications({ focusWindow });
+  installCrashNotice(); // MARK: crash-report: before the first window asks for it
   installReadiness(); // MARK: polish p-lifecycle (P5-sheets-44): the empty window's checklist
   // MARK: polish p-lifecycle (P5-sheets-49): at launch, then every 6 hours. §48 Windows: the restart waits for the windows
   // where Claude works or a card waits, and quits without asking (they are idle, or the user said Restart Now).

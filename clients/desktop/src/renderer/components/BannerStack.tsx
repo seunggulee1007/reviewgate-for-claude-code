@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n";
 import { UpdateBanner, useUpdateStatus } from "./UpdateBanner";
+import { CrashNoticeBanner } from "./CrashNotice"; // MARK: crash-report
 import { restoredNotice, staleLines } from "../reviewGate";
 import { useStore } from "../store";
 import { CommitBanner } from "./diff/CommitBanner";
@@ -89,6 +90,8 @@ export function BannerStack() {
   return (
     <div className="banner-stack" data-testid="Banner stack">
       <UpdateBanner status={update} also={fold ? t("Review restored") : null} />
+      {/* MARK: crash-report — the last run crashed: Send Error / Copy Full Report / Close (in every window, as the update) */}
+      <CrashNoticeBanner />
       {/* MARK: wave4b w4b-bigturn — §39.1: a save failed / under 1 GB free (once) */}
       <StorageBanners />
       <ErrorBanner />

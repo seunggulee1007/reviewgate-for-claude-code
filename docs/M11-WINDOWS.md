@@ -556,3 +556,15 @@ Reporting an issue
 1. Help → Copy Diagnostics → paste into the ticket: versions, log folder, settings, and the last `ReviewState` JSON of the focused window.
 2. Attach today's `engine-YYYY-MM-DD.log`.
 3. Add the exact prompt / file names and, for git issues, `git config core.autocrlf` and `git status` output.
+
+After a crash, the next launch shows **ReviewGate quit unexpectedly last time** in every window, once
+(`src/main/crashReport.ts`, `src/renderer/components/CrashNotice.tsx`). What counts: main's `uncaughtException` /
+`unhandledRejection` (the engine runs in main), a window's page gone (`render-process-gone`) or another process of the app
+gone (`child-process-gone`) for any reason but a clean exit or a kill — each written to `%APPDATA%\ReviewGate\last-crash.json`
+before the app goes on or exits — and, without that record, a minidump newer than the last one offered under
+`app.getPath("crashDumps")` (`crashReporter.start({ uploadToServer: false })`: dumps stay on the machine and are never read
+or sent, only their name and date; `crash-seen.json` remembers the newest one). Nothing older than 7 days is brought up.
+**Send Error** opens a new GitHub issue with the title and body filled in — the kind, the error and its stack, the version,
+then the diagnostics above — to review and submit; **Copy Full Report** copies all of it; **Close** hides it. Every line is
+masked as the log is, plus any `C:\Users\<name>` or `/Users/<name>` → `~` and UUIDs; the link stays under 7,000 characters
+(the diagnostics go first, then the lower stack lines).

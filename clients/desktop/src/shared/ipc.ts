@@ -377,6 +377,9 @@ export type UpdateStatus = {
   checking: boolean;
 };
 
+/** MARK: crash-report — what the windows show of the last run's crash: "uncaughtException: TypeError: …" · its version. */
+export type CrashNotice = { headline: string; version: string };
+
 /** `rg:notify` (src/main/notify.ts validates it): what needs the user while the window is in the background. */
 export type NotifyKind = "turn_done" | "permission" | "plan" | "question" | "error" | "side_answer" | "peer_message" | "agents_done"; // wave3 desktop-agents: agents_done = §36.4
 /** `key` coalesces repeats (the same key within a few seconds is shown once). */
@@ -549,6 +552,15 @@ export type RGBridge = {
   focusUpdateBlocker?(id: number): Promise<void>;
   /** [What's New]: that version's release notes (Markdown), null when they could not be read. */
   updateNotes?(version: string): Promise<string | null>;
+  /**
+   * MARK: crash-report — the last run's crash (null: none, or sent / closed), and when that changes; [Send Error] opens the
+   * prefilled GitHub issue, [Copy Full Report] copies all of it, [Close] hides it in every window.
+   */
+  crashNotice?(): Promise<CrashNotice | null>;
+  onCrashNotice?(cb: (notice: CrashNotice | null) => void): () => void;
+  sendCrashReport?(): Promise<void>;
+  copyCrashReport?(): Promise<void>;
+  closeCrashNotice?(): Promise<void>;
   /** §24 attach button: main's image file dialog (png / jpeg / gif / webp, ≤ 5) — each file read and checked in main. [] when cancelled. */
   pickImages(): Promise<PickedImage[]>;
   /** OS path separator ("\\" on Windows) — for display only; paths are sent to the engine as given. */

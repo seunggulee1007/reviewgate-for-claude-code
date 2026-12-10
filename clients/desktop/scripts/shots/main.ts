@@ -215,6 +215,7 @@ function defaults(l: Live, name: string, args: unknown[]): unknown {
     case "takeWorkbenchSetupReport":
     case "takeWorkbenchDraft":
     case "taskBaseClose": // §75.10: the task sheet lets its base engine go (none in a scene)
+    case "crashNotice": // MARK: crash-report: no last-run crash unless a scene says so
       return null;
     case "takeTaskAutoSend":
       return false;

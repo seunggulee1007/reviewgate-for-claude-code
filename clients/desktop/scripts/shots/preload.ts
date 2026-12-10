@@ -106,6 +106,12 @@ const bridge: Required<RGBridge> = {
   checkUpdateAgain: call("checkUpdateAgain"),
   focusUpdateBlocker: call("focusUpdateBlocker"),
   updateNotes: call("updateNotes"),
+  // MARK: crash-report — a scene's `bridge.crashNotice` shows the last run's crash notice
+  crashNotice: call("crashNotice"),
+  onCrashNotice: none,
+  sendCrashReport: call("sendCrashReport"),
+  copyCrashReport: call("copyCrashReport"),
+  closeCrashNotice: call("closeCrashNotice"),
   pickImages: call("pickImages"),
   // The Windows client is what is shot: its separators, its key names (Ctrl, Alt) and its wording.
   sep: "\\",

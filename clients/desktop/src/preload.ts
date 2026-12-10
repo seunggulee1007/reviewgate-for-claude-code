@@ -7,6 +7,7 @@ import { contextBridge, ipcRenderer, webUtils } from "electron";
 import type { EngineCommand, EngineEvent, PartialSeries, WorkbenchProgressEvent } from "@reviewgate/engine";
 import type { AppSettings, DraftEditEvent, EditorKind, ExecutableKind, IdeKind, MenuAction, NotifyRequest, ProjectUI, RGBridge, UpdateStatus } from "./shared/ipc.js";
 import type { NotificationClick } from "./shared/ipc.js"; // MARK: wave4b w4-notify
+import type { CrashNotice } from "./shared/ipc.js"; // MARK: crash-report
 import type { WorkbenchSetupReport } from "./shared/flowSettings.js"; // MARK: wave3 desktop-flow
 import type { CloseGuardExtras } from "./shared/closeGuard.js"; // MARK: polish p-lifecycle (P1-chrome-01)
 import type { MenuEnabled } from "./shared/menuState.js"; // MARK: polish p-lifecycle (P1-chrome-09)
@@ -160,6 +161,16 @@ const bridge: RGBridge = {
   checkUpdateAgain: () => ipcRenderer.invoke("rg:checkUpdateAgain"),
   focusUpdateBlocker: (id: number) => ipcRenderer.invoke("rg:focusUpdateBlocker", id),
   updateNotes: (version: string) => ipcRenderer.invoke("rg:updateNotes", version),
+  // MARK: crash-report — the last run's crash
+  crashNotice: () => ipcRenderer.invoke("rg:crashNotice"),
+  onCrashNotice: (cb: (notice: CrashNotice | null) => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, notice: CrashNotice | null) => cb(notice);
+    ipcRenderer.on("rg:crashNotice", listener);
+    return () => ipcRenderer.removeListener("rg:crashNotice", listener);
+  },
+  sendCrashReport: () => ipcRenderer.invoke("rg:sendCrashReport"),
+  copyCrashReport: () => ipcRenderer.invoke("rg:copyCrashReport"),
+  closeCrashNotice: () => ipcRenderer.invoke("rg:closeCrashNotice"),
   notify: (req: NotifyRequest) => ipcRenderer.invoke("rg:notify", req),
   // MARK: wave4b w4-notify — §39.6
   onNotificationClick: (cb: (click: NotificationClick) => void) => {
