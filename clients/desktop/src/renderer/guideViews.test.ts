@@ -162,12 +162,17 @@ describe("the guide in the diff (§79.7)", () => {
     expect(opened(row(routineWithRisk))).toBe(true);
     expect(row(routine)).toMatch(/aria-expanded="false" title="Opens the file\nClick to show the risks and syntax notes"/);
     expect(row(routine)).not.toContain("Guide row detail");
+    // folded, `does` wraps to two lines at most (the whole text in the tooltip); open, all of it
+    expect(row(routine)).toContain('<span class="guide-does guide-clamp2">Opens the file</span>');
+    expect(row(check)).toContain('<span class="guide-does">Reads the file</span>');
     // closed by the user: drawn again (a re-render, the diff remounted) it stays closed; opened, a routine one stays open
     setGuideRowOpen("app/sync.py", risky, false);
     setGuideRowOpen("app/sync.py", routine, true);
     expect(row(risky)).toMatch(/aria-expanded="false" title="Retries\nClick to show the risks and syntax notes"/);
     expect(row(risky)).not.toContain("Guide row detail");
+    expect(row(risky)).toContain('<span class="guide-does guide-clamp2">Retries</span>');
     expect(opened(row(routine))).toBe(true);
+    expect(row(routine)).toContain('<span class="guide-does">Opens the file</span>');
     // per file and range: the same lines of another file, or another range, keep their own default
     expect(opened(renderEl(GuideBlockRow, { path: "app/other.py", block: risky, head: null }))).toBe(true);
     expect(opened(row({ ...risky, end: 12 }))).toBe(true);

@@ -229,7 +229,7 @@ export function GuideBlockRow(props: { path: string; block: GuideBlock; head: Pi
   const body = (
     <>
       <GuideLevelMark level={block.level} />
-      <span className="guide-does">{line}</span>
+      <span className={open ? "guide-does" : "guide-does guide-clamp2"}>{line}</span>
       {risks.length > 0 && (
         <span className="pill red guide-chip" title={risks.map((r) => `• ${r.text}`).join("\n")}>
           {t("Risks {0}", risks.length)}
