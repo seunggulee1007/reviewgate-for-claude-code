@@ -13496,7 +13496,10 @@ same table for Windows); only the engine reads the extensions.
   lines pair as without it (Windows `diffSplit.ts` `splitRows`, its `between` rows). The row: the level mark (routine
   a faint dot, check ●, risk ▲, in the clients' risk colours), `does` (closed: up to two lines, then cut, the whole
   text as the tooltip; open: the whole text, wrapped; a known file's block shows its risks' first text instead), and chips "위험 N" / "문법 N". Open, it shows in place each
-  risk (a click scrolls to its line and flashes it) and each syntax note "term — text". **Open or closed:** a row is open
+  risk (a click scrolls to its line and flashes it) and each syntax note "term — text", its term set apart in code type
+  (monospaced, semibold). The headline, the risks and the syntax notes are read, not glanced at: one step larger than
+  the chips (Mac `.callout`), in the primary text colour — a syntax note is never faint; only a risk's line number is
+  secondary (tabular digits). **Open or closed:** a row is open
   by default — what a block does and its risks are read beside the code without a click — unless its block is `routine`
   with no risks (a routine row with syntax notes only starts closed too). A click on the row opens or closes it, and the
   client remembers that click per file and block (`path#start-end`) for the window's life — an open and a close alike, so

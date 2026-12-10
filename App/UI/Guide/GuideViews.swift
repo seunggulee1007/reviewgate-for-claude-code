@@ -396,7 +396,7 @@ struct GuideBlockRow: View {
 
     var body: some View {
         let open = GuideRowMemory.shared.isOpen(file.path, block)
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .top, spacing: 4) {
                 toggle(open: open)
                 // The row's menu in sight, as Windows' "⋯": "여기에 묻기" first (§80.1), then the quick actions.
@@ -414,14 +414,7 @@ struct GuideBlockRow: View {
             }
             if open {
                 ForEach(Array(block.risks.enumerated()), id: \.offset) { _, risk in riskRow(risk) }
-                ForEach(Array(block.syntax.enumerated()), id: \.offset) { _, note in
-                    Text(verbatim: "\(note.term) — \(note.text)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.leading, 16)
-                        .textSelection(.enabled)
-                }
+                ForEach(Array(block.syntax.enumerated()), id: \.offset) { _, note in syntaxRow(note) }
             }
         }
         .padding(.horizontal, 8).padding(.vertical, 3)
@@ -464,7 +457,7 @@ struct GuideBlockRow: View {
                 GuideLevelMark(level: block.level)
                     .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
                 Text(verbatim: headline)   // closed: up to two lines, then cut; open: the whole line, wrapped
-                    .font(.caption)
+                    .font(.callout)
                     .lineLimit(open ? nil : 2)
                     .truncationMode(.tail)
                     .fixedSize(horizontal: false, vertical: true)
@@ -533,11 +526,24 @@ struct GuideBlockRow: View {
 
     private func riskText(_ risk: GuideRisk) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Image(systemName: "triangle.fill").font(.system(size: 7, weight: .bold)).foregroundStyle(.red)
-            Text(verbatim: risk.line.map { "\($0)  " } ?? "").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                + Text(verbatim: risk.text).font(.caption)
+            Image(systemName: "triangle.fill").font(.system(size: 8, weight: .bold)).foregroundStyle(.red)
+            Text(verbatim: risk.line.map { "\($0)  " } ?? "").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                + Text(verbatim: risk.text).font(.callout)
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// A syntax note: its term in code type, set apart, then what it means — as readable as a risk (never faint); before
+    /// it the book of the "문법" chip.
+    private func syntaxRow(_ note: GuideSyntax) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Image(systemName: "character.book.closed").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
+            Text(verbatim: note.term).font(.callout.monospaced().weight(.semibold))
+                + Text(verbatim: " — \(note.text)").font(.callout)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.leading, 16)
+        .textSelection(.enabled)
     }
 }
 
