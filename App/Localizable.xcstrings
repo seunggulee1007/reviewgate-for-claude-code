@@ -48355,6 +48355,22 @@
           }
         }
       }
+    },
+    "Opens a new GitHub issue with this error and the diagnostics filled in — review it, then submit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens a new GitHub issue with this error and the diagnostics filled in — review it, then submit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 오류와 진단 정보가 채워진 GitHub 새 이슈를 열어요 — 확인한 뒤 제출하세요"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

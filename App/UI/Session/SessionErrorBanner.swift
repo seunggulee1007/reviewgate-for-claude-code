@@ -87,6 +87,13 @@ struct SessionErrorBanner: View {
                     .help("Start the engine again and reopen the project")
                     .accessibilityIdentifier("Reopen project")
             }
+            // MARK: crash-report — the engine stopped or did not start: a GitHub issue with this error and the diagnostics.
+            if banner.scope == .engine, banner.fatal {
+                Button("Send Error") { LogActions.sendEngineError(store: store, banner: banner) }
+                    .controlSize(.small)
+                    .help("Opens a new GitHub issue with this error and the diagnostics filled in — review it, then submit")
+                    .accessibilityIdentifier("Send engine error")
+            }
             logMenu
             // polish P1-chrome-29: the whole error for a bug report — the message, the CLI's words, the code, ×N.
             Button { Clipboard.copy(copyText, toast: String(localized: "Copied")) } label: { Image(systemName: "doc.on.doc") }

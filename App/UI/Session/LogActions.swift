@@ -51,6 +51,16 @@ enum LogActions {
                                  recentLog: EngineLogFile.shared.tail(200)).text()
     }
 
+    /// MARK: crash-report — the engine stopped or did not start: a new GitHub issue with what the banner said and the
+    /// diagnostics filled in (`IssueDraft`, masked and trimmed to fit the link).
+    static func sendEngineError(store: AppState, banner: ErrorBanner) {
+        Task { @MainActor in
+            let draft = IssueDraft.engineStopped(app: appVersion, message: banner.message, detail: banner.secondary, code: banner.code,
+                                                 diagnostics: await diagnosticsText(store: store))
+            NSWorkspace.shared.open(draft.url(newIssue: HelpLinks.newIssue))
+        }
+    }
+
     /// The store diagnostics are taken from: the key window's, else any window's.
     static func diagnosticsStore(_ focused: WorkbenchWindowEntry?) -> AppState? {
         focused?.store ?? WorkbenchRegistry.shared.focused?.store ?? WorkbenchRegistry.shared.stores.first

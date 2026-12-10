@@ -87,8 +87,8 @@ Report** copies the whole report; **Close** hides it. The issue holds only the a
 the exception and termination, the uptime, the Application Specific Information and the crashed thread's frames, then the
 diagnostics: home folders and any `/Users/<name>` become `~`, UUIDs and secrets are masked, register state, the VM summary
 and every identifier (incident, crash reporter key, boot / sleep-wake ids) are left out, and the link stays under 7,000
-characters (the oldest log lines go first, then the lowest frames) (`CrashReport.swift` in Core;
-`CrashReportBanner.swift`). Windows: see
+characters (the oldest log lines go first, then the lowest frames). The banner of an engine that stopped or did not start
+has the same **Send Error** (`CrashReport.swift` in Core; `CrashReportBanner.swift`). Windows: see
 [M11-WINDOWS.md](M11-WINDOWS.md) › Reporting an issue.
 
 ## Windows (Electron)
