@@ -73,6 +73,24 @@ open "reviewgate://task?ref=ACME-123"            # macOS: the "Start from a task
 "%LOCALAPPDATA%\Programs\ReviewGate\ReviewGate.exe" C:\work\acme   # Windows (default install location)
 ```
 
+### Diagnostics and crash reports
+
+Help › Copy Diagnostics puts the versions, the window's state, the last error and the recent log lines (masked) on the
+clipboard; Help › Report an Issue… copies them and opens a new GitHub issue. The daily logs are in
+`~/Library/Logs/ReviewGate` (kept 7 days).
+
+After a crash, macOS's own "quit unexpectedly" dialog sends its report to Apple only. At the next launch every window
+shows **ReviewGate quit unexpectedly last time** for the newest `~/Library/Logs/DiagnosticReports/ReviewGate-*.ips` not
+offered yet (at most 7 days old; the app remembers the last one it offered in its own defaults, so each crash is offered
+once). **Send Error** opens a new GitHub issue with the title and body filled in — review it and submit; **Copy Full
+Report** copies the whole report; **Close** hides it. The issue holds only the app and OS versions, the hardware model,
+the exception and termination, the uptime, the Application Specific Information and the crashed thread's frames, then the
+diagnostics: home folders and any `/Users/<name>` become `~`, UUIDs and secrets are masked, register state, the VM summary
+and every identifier (incident, crash reporter key, boot / sleep-wake ids) are left out, and the link stays under 7,000
+characters (the oldest log lines go first, then the lowest frames) (`CrashReport.swift` in Core;
+`CrashReportBanner.swift`). Windows: see
+[M11-WINDOWS.md](M11-WINDOWS.md) › Reporting an issue.
+
 ## Windows (Electron)
 
 The Electron client in `clients/desktop` runs the same engine in-process. Building it and the NSIS installer

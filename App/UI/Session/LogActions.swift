@@ -36,18 +36,19 @@ enum LogActions {
     /// 신고 글에 붙여 넣으세요" (`then`: what follows, once it is on the clipboard — Report an Issue… opens the page).
     static func copyDiagnostics(store: AppState?, then: (@MainActor () -> Void)? = nil) {
         Task { @MainActor in
-            let text: String
-            if let store {
-                text = await store.diagnosticsReport(appVersion: appVersion)
-            } else {
-                text = EngineDiagnostics(app: appVersion, engine: nil, claude: nil, node: nil,
-                                         os: ProcessInfo.processInfo.operatingSystemVersionString,
-                                         logFolder: EngineLogFile.shared.directory.path, state: ["no window"], lastError: [],
-                                         recentLog: EngineLogFile.shared.tail(200)).text()
-            }
+            let text = await diagnosticsText(store: store)
             Clipboard.copy(text, toast: String(localized: "Diagnostics copied — paste them into your report"))
             then?()
         }
+    }
+
+    /// The diagnostics text (masked): the window's, else the versions and the end of today's file.
+    static func diagnosticsText(store: AppState?) async -> String {
+        if let store { return await store.diagnosticsReport(appVersion: appVersion) }
+        return EngineDiagnostics(app: appVersion, engine: nil, claude: nil, node: nil,
+                                 os: ProcessInfo.processInfo.operatingSystemVersionString,
+                                 logFolder: EngineLogFile.shared.directory.path, state: ["no window"], lastError: [],
+                                 recentLog: EngineLogFile.shared.tail(200)).text()
     }
 
     /// The store diagnostics are taken from: the key window's, else any window's.

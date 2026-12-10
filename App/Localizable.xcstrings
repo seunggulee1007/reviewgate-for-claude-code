@@ -48243,6 +48243,118 @@
           }
         }
       }
+    },
+    "ReviewGate quit unexpectedly last time": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ReviewGate quit unexpectedly last time"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ReviewGate가 지난번에 예기치 않게 종료됐어요"
+          }
+        }
+      }
+    },
+    "Send Error": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send Error"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "오류 보내기"
+          }
+        }
+      }
+    },
+    "Copy Full Report": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Full Report"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "전체 보고서 복사"
+          }
+        }
+      }
+    },
+    "Opens a new GitHub issue with the crash filled in — review it, then submit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens a new GitHub issue with the crash filled in — review it, then submit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "종료 정보가 채워진 GitHub 새 이슈를 열어요 — 확인한 뒤 제출하세요"
+          }
+        }
+      }
+    },
+    "Copies the whole report (home folders and identifiers masked) and the diagnostics": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copies the whole report (home folders and identifiers masked) and the diagnostics"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "전체 보고서(홈 폴더와 식별자는 가림)와 진단 정보를 복사해요"
+          }
+        }
+      }
+    },
+    "Hide this notice — this crash is not brought up again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide this notice — this crash is not brought up again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 알림을 닫아요 — 이번 종료는 다시 알리지 않아요"
+          }
+        }
+      }
+    },
+    "Full report copied": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full report copied"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "전체 보고서를 복사했어요"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

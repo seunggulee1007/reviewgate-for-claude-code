@@ -217,6 +217,7 @@ struct MainWindow: View {
                 if store.projectURL == nil {
                     VStack(spacing: 0) {
                         AppMoveBanner()   // MARK: wave4 w4-install — running from a disk image: Move to Applications / Later
+                        CrashReportBanner()   // MARK: crash-report — the previous run crashed: Send Error / Copy Full Report / Close
                         AppUpdateBannerView()   // MARK: app-update (§48) — "ReviewGate x is available" (with its divider)
                         // An engine that failed to start or stopped leaves the window empty: the banner says why.
                         if let banner = store.errorBanner {
@@ -228,6 +229,7 @@ struct MainWindow: View {
                 } else {
                     VStack(spacing: 0) {
                         AppMoveBanner()   // MARK: wave4 w4-install — running from a disk image: Move to Applications / Later
+                        CrashReportBanner()   // MARK: crash-report — the previous run crashed: Send Error / Copy Full Report / Close
                         StorageBanners()   // MARK: wave4b w4b-bigturn (§39.1) — a save failed / the disk is almost full
                         // M16: the one banner stack — error, commit, restored review and integrity notices.
                         if let banner = store.errorBanner {
