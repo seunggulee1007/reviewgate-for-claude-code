@@ -6964,6 +6964,14 @@ again; and the menus, rebuilt for AppKit on each.
     holds the new `menuState` and writes it once the menu has closed; File › Open Recent's list is read before the menu
     opens and refreshed when the stored list changes with no menu open, or when a menu closes — never from the menu's own
     `onAppear`. `StateSlicesTests.anOpenMenuKeepsItsSliceUntilItCloses`.
+- **The toolbar follows what it shows** (Core `WindowToolbarState.swift`; Mac `UI/WorkbenchToolbar.swift`): the workbench
+  window's toolbar is a `ToolbarContent` of its own that takes one Equatable value — a project is open, Refresh is on, the
+  side-question and agent buttons show and are filled, the spinner — and no closure of the window's; its buttons act on
+  the store and the panels' stored switches when clicked. Built in `MainWindow.body`, every window re-render (a HUD tick,
+  the status line, a pane measured again during layout) handed AppKit's toolbar new items in the middle of a layout pass,
+  which asked the window for one more Update Constraints pass each time; after ~7 hours in the background (0.6.1, macOS
+  26.6) the window ran out of passes and AppKit threw (`-[NSWindow _postWindowNeedsUpdateConstraints]` under
+  `ToolbarBridge.preferencesDidChange`). `WindowToolbarStateTests`.
 - **The review diff keeps up** (Mac `Diff/DiffView.swift`, `Diff/DiffPlanRows.swift`): exactly one List row per plan
   item — a line row stacks its line, its notes, its AI pre-review findings and the open note composer (with the notes'
   former row insets as padding), so the List counts its rows from the items and builds only those on screen. The notes and

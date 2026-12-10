@@ -286,53 +286,9 @@ struct MainWindow: View {
             }
         }
         .navigationTitle(store.windowTitle)
-        .toolbar {
-            ToolbarItem(placement: .navigation) {
-                Button("Open Project", systemImage: "folder") { ProjectOpener.choose(store: store) }
-                    .help("Open a project folder (⌘O)")
-                    .accessibilityLabel("Open Project")
-                    .accessibilityIdentifier("Open Project")
-            }
-            ToolbarItem(placement: .primaryAction) {
-                // MARK: code-browser (§47): any file of the project, read-only.
-                if store.projectURL != nil {
-                    Button("Go to File", systemImage: "doc.text.magnifyingglass") { store.codeBrowser.quickOpenShown = true }
-                        .help("Go to File — open any file of the project read-only (⌘P); Find in Project: ⇧⌘F")
-                        .accessibilityIdentifier("Go to File")
-                }
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Button("Refresh", systemImage: "arrow.clockwise") { refresh() }
-                    .disabled(!canRefresh)
-                    .help("Refresh the review, branches, workbenches and PRs (⌘R)")
-                    .accessibilityLabel("Refresh")
-                    .accessibilityIdentifier("Refresh")
-            }
-            ToolbarItem(placement: .primaryAction) {
-                if tab.showsReview, store.projectURL != nil, store.side.isSupported {
-                    Button { toggleSidePanel() } label: {
-                        Label("Side questions", systemImage: store.side.runningCount > 0 ? "bubble.left.and.text.bubble.right.fill" : "bubble.left.and.text.bubble.right")
-                    }
-                    .help("Show or hide side questions — ask about a change without touching the main conversation (⌥⌘S)")
-                    .accessibilityIdentifier("Toggle side panel")
-                }
-            }
-            ToolbarItem(placement: .primaryAction) {
-                if tab.showsReview, store.projectURL != nil {
-                    Button { showAgentPanel.toggle() } label: {
-                        Label("Agents", systemImage: store.liveAgentCount > 0 ? "person.2.wave.2.fill" : "person.2.wave.2")
-                    }
-                    .help("Show or hide the agent activity panel (⌥⌘A)")
-                    .accessibilityIdentifier("Toggle agent panel")
-                }
-            }
-            ToolbarItem(placement: .primaryAction) {
-                if store.isRefreshing || (tab == .prs && store.pr.isLoading) {
-                    ProgressView().controlSize(.small)
-                        .accessibilityIdentifier("Refreshing")
-                }
-            }
-        }
+        // The toolbar takes one Equatable value: a re-render of this window that leaves it alone does not hand AppKit's
+        // toolbar new items in the middle of a layout pass (WorkbenchToolbar).
+        .toolbar { WorkbenchToolbar(state: WindowToolbarState(store, onPRs: tab == .prs, showsReview: tab.showsReview)) }
         .onChange(of: store.needsGitInit, initial: true) { _, needs in showGitInit = needs }
         .onChange(of: store.side.inlineStaleCloses) { _, _ in   // MARK: guide (§80.1): a snapshot closed the ask box
             Toast.show(String(localized: "The file changed, so the ask box closed — what you typed is back when you ask here again"),
@@ -463,10 +419,6 @@ struct MainWindow: View {
                 set: { if !$0 { showAgentPanel = false; showSidePanel = false } })
     }
 
-    private func toggleSidePanel() {
-        withAnimation(.easeInOut(duration: 0.2)) { showSidePanel.toggle() }
-    }
-
     /// ⌥⌘/: a side question on what is selected — the clicked diff line, else the selected file (current review or
     /// history), else the conversation in general.
     private func askAboutSelection() {
@@ -490,18 +442,6 @@ struct MainWindow: View {
             return
         }
         store.side.compose(anchor: nil)
-    }
-
-    // MARK: Refresh (M15)
-
-    /// A project is open, or the PR tab is showing (PR lists need no project).
-    private var canRefresh: Bool { (store.projectInfo != nil || tab == .prs) && !store.isRefreshing }
-
-    /// ⌘R / toolbar: `refresh` (everything applicable); on the PR tab only the PR lists.
-    private func refresh() {
-        guard canRefresh else { return }
-        let scope: [RefreshScope]? = tab == .prs ? [.pr] : nil
-        Task { await store.refresh(scope: scope) }
     }
 
     // MARK: The review pane
