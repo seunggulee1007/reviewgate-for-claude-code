@@ -209,7 +209,12 @@ struct MainWindow: View {
                 }
             }
             // The column width must stay the outermost modifier: wrapped, NavigationSplitView ignored it (a ~190 pt sidebar).
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { sidebarWidth = $0 + 1 } }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                // Settled as the area's width is (below): the panel's layout and the file list stepping aside read it too.
+                guard width > 0 else { return }
+                let settled = CGFloat(PaneSplit.settledWidth(Double(width + 1), kept: Double(sidebarWidth)))
+                if settled != sidebarWidth { sidebarWidth = settled }
+            }
             .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 420)
         } detail: {
             switch shownTab {
@@ -521,7 +526,12 @@ struct MainWindow: View {
                         .modifier(TerminalDrawerTopInset())
                 }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { terminalAreaWidth = $0 }
+            // Whole points, written only once it moved a point (`PaneSplit.settledWidth`): the body reads it, and a half-point
+            // wobble rebuilt the split view and its inspector until AppKit gave up on the window's constraints.
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                let settled = CGFloat(PaneSplit.settledWidth(Double(width), kept: Double(terminalAreaWidth)))
+                if settled != terminalAreaWidth { terminalAreaWidth = settled }
+            }
         }
         .onChange(of: terminalLayout, initial: true) { _, layout in
             model.terminalReviewLayout = layout
