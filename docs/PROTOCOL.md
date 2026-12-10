@@ -13495,8 +13495,13 @@ same table for Windows); only the engine reads the extensions.
   inside a change does not end that change's pairing: it goes right before the pair of its line, and the removed and added
   lines pair as without it (Windows `diffSplit.ts` `splitRows`, its `between` rows). The row: the level mark (routine
   a faint dot, check ●, risk ▲, in the clients' risk colours), `does` on one line (cut, the whole text as the tooltip; a
-  known file's block shows its risks' first text instead), and chips "위험 N" / "문법 N". A click expands it in place:
-  each risk (a click scrolls to its line and flashes it), each syntax note "term — text". A risk with a `line` also marks
+  known file's block shows its risks' first text instead), and chips "위험 N" / "문법 N". Open, it shows in place each
+  risk (a click scrolls to its line and flashes it) and each syntax note "term — text". **Open or closed:** a row is open
+  by default — what a block does and its risks are read beside the code without a click — unless its block is `routine`
+  with no risks (a routine row with syntax notes only starts closed too). A click on the row opens or closes it, and the
+  client remembers that click per file and block (`path#start-end`) for the window's life — an open and a close alike, so
+  a row open by default that was closed stays closed when drawn again (Mac Core `GuideBlock.opensByDefault` /
+  `GuideRowOpenness`, tests `GuideRowOpennessTests`; the same rule on Windows). A risk with a `line` also marks
   that line's gutter (▲; its text as the tooltip). The row's menu — a "⋯" at its end (on the Mac its context menu too)
   —: "여기에 묻기" (§80), the quick actions below.
   - Windows: the whitespace-ignoring view (§41.3, the same B) shows the rows and ▲ too, placed by new line the same way;

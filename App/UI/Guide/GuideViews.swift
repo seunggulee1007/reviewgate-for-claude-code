@@ -368,25 +368,22 @@ struct GuideHeaderMenuItems: View {
 
 // MARK: - The diff's rows
 
-/// Which block rows are open (per file and block), for the window's life: a row drawn again keeps it.
+/// Which block rows are open (per file and block), for the window's life: a row drawn again keeps it. A row the user never
+/// clicked follows Core `GuideBlock.opensByDefault`; the clicks (opens and closes) are remembered (`GuideRowOpenness`).
 @MainActor
 @Observable
 final class GuideRowMemory {
     static let shared = GuideRowMemory()
-    private(set) var open: Set<String> = []
+    private(set) var rows = GuideRowOpenness()
 
-    func isOpen(_ path: String, _ block: GuideBlock) -> Bool { open.contains(Self.key(path, block)) }
+    func isOpen(_ path: String, _ block: GuideBlock) -> Bool { rows.isOpen(path, block) }
 
-    func toggle(_ path: String, _ block: GuideBlock) {
-        let key = Self.key(path, block)
-        if open.contains(key) { open.remove(key) } else { open.insert(key) }
-    }
-
-    private static func key(_ path: String, _ block: GuideBlock) -> String { "\(path)#\(block.start)-\(block.end)" }
+    func toggle(_ path: String, _ block: GuideBlock) { rows.toggle(path, block) }
 }
 
-/// §79.7: one compact row above a block — its level, what it does on one line (a known language's block: its first risk),
-/// its risk and syntax counts. A click opens its risks (a click goes to the line) and its syntax notes in place.
+/// §79.7: one compact row above a block — its level, what it does (a known language's block: its first risk), its risk and
+/// syntax counts; open, its risks (a click goes to the line) and its syntax notes in place. Open by default unless it is
+/// routine with no risks; a click opens or closes it.
 struct GuideBlockRow: View {
     @Environment(AppState.self) private var store
     @Environment(\.colorScheme) private var colorScheme
