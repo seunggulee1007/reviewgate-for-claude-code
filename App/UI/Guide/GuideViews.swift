@@ -418,7 +418,14 @@ struct GuideBlockRow: View {
             }
         }
         .padding(.horizontal, 8).padding(.vertical, 3)
-        .background(Color.accentColor.wash(colorScheme, light: 0.05, dark: 0.09), in: RoundedRectangle(cornerRadius: 5))
+        .background {
+            // A risk block's row keeps a thin red bar at its leading edge: seen while scrolling, not only at its ▲.
+            ZStack(alignment: .leading) {
+                Color.accentColor.wash(colorScheme, light: 0.05, dark: 0.09)
+                if block.level == .risk { Color.red.frame(width: 2) }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 5))
+        }
         .padding(insets)
         .contextMenu { menuItems }
     }
