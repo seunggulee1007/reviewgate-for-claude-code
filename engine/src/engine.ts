@@ -681,6 +681,8 @@ export class ReviewEngine {
   private reviewFirstAllowTurn: number | null = null;
   /** What the running turn handed to `sessionUser` (message + snapshot A), for the init-timeout resend (§16). */
   private turnSent: TurnMessage | null = null;
+  /** §52.1: a `send` passed its check and prepares its turn (before `gate.running`): a turn Claude starts meanwhile joins it. */
+  private sendPreparing = false;
   /** The CLI produced something for the running turn (session_info, text, a tool call…): it did receive the message. */
   private turnSawOutput = false;
   /** Set by an init-timeout fallback while the turn's message never reached a working CLI: re-sent once after the restart. */
@@ -4572,8 +4574,13 @@ export class ReviewEngine {
     if (!session) throw new CommandRefused("gate_closed:no_session");
     const mentions = opts.mentions ?? [];
     const images = opts.images ?? [];
-    await this.followHeadMove();
-    await this.gate.prepareAnswer(this.takeBgCarry());
+    this.sendPreparing = true;
+    try {
+      await this.followHeadMove();
+      await this.gate.prepareAnswer(this.takeBgCarry());
+    } finally {
+      this.sendPreparing = false;
+    }
     // MARK: wave2 check-engine — snapshot A first, the gate closed meanwhile: a failure refuses the send with nothing
     // of it done (no user message row, the chat's title / lastUserText, the review-summary prefix, the notes and a
     // pending plan all stay), so the client keeps the message instead of dropping it on an `ok`.
@@ -10822,10 +10829,11 @@ export class ReviewEngine {
       while ((this.gate.collecting || this.gate.reverting || this.collectRetryPending()) && this.session === source && Date.now() < deadline) await pause(50);
       if (this.session !== source || this.closed) return;
       busy = this.gate.collecting || this.gate.reverting || this.collectRetryPending();
-      if (this.gate.running) {
-        // A send slipped in before the input closed: the CLI's turn joins it — and the session waits for that message too.
+      if (this.gate.running || this.sendPreparing) {
+        // A send slipped in before the input closed (running, or still preparing its turn): the CLI's turn joins it — and
+        // the session waits for that message too.
         const joinBy = Math.min(deadline, Date.now() + AUTO_TURN_JOIN_MS);
-        while (this.gate.running && this.turnSent === null && this.session === source && Date.now() < joinBy) await pause(20);
+        while ((this.sendPreparing || (this.gate.running && this.turnSent === null)) && this.session === source && Date.now() < joinBy) await pause(20);
         this.log("info", "a turn Claude started joins the turn of a message sent meanwhile");
         ok = this.gate.running;
         // Joined, the turn is ours: no turn that is not ours holds the input any more (left set, nothing would clear it
@@ -10833,15 +10841,19 @@ export class ReviewEngine {
         this.externalTurn = null;
         return;
       }
-      this.externalTurn = null;
-      if (!this.gate.checkpoint || !canSend(this.slices())) {
-        this.log("warn", `a turn Claude started cannot be reviewed now (${this.closedReason(this.slices())}): its changes are denied`);
+      // Its own `externalTurn` is no reason to refuse it: that one keeps the input closed until the turn runs, so a send
+      // arriving while A is taken is refused (`gate_closed:external_turn`) instead of starting a second turn over it.
+      const slices = this.slices();
+      const own = { ...slices, session: { ...slices.session, externalTurn: null } };
+      if (!this.gate.checkpoint || !canSend(own)) {
+        this.log("warn", `a turn Claude started cannot be reviewed now (${this.closedReason(own)}): its changes are denied`);
         return;
       }
       await this.followHeadMove();
       await this.gate.prepareAnswer(this.takeBgCarry());
       const keptA = this.gate.keepsTurnStart;
       this.gate.running = true;
+      this.externalTurn = null;
       try {
         tree = await this.gate.snapshotStart();
       } catch (e) {

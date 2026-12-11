@@ -8087,6 +8087,9 @@ switch is a review turn instead of being denied (§18):
     turn is taken at once and folds the failed one in, as a `send` does (§3).
   - When the gate cannot take it (the snapshot failing, no checkpoint), the session falls back to §18: its calls are
     denied with the usual notice.
+  - One turn at a time: `state.session.externalTurn` stays set until the taken turn runs, so a `send` arriving while A is
+    taken is refused `gate_closed:external_turn` (the client keeps the message). A `send` already past its check (still
+    preparing its own A) is not overtaken: the CLI's turn joins that send's turn. Before, either way both started a turn.
 - **Changes between turns.** While a background task is live after a turn's collection (or one ran since), the next
   turn of any kind keeps the last review's A (`prepareAnswer` even with nothing pending; accepted files whose patch is
   unchanged stay accepted). So what a background process wrote after B shows in that turn's review as `external`
@@ -8124,6 +8127,7 @@ switch is a review turn instead of being denied (§18):
     - an auto turn whose held text belongs to it, with `b.txt` (written by the build after B) `external` in its review and
       the accepted `a.txt` still accepted;
     - a scheduled run waiting for the collection;
+    - a send while it is being taken refused, and one being prepared joined (one turn either way);
     - a refused one;
     - a fresh A without background work.
   - Engine `git.mods.test.ts`: the runtime files are not mods.

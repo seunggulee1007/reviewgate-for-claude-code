@@ -160,6 +160,76 @@ describe("§52.1 a turn Claude starts itself", () => {
     expect(h.ofType("turn_end")).toHaveLength(2);
   });
 
+  it("a send while it is being taken is refused (gate_closed): one turn starts, never two", async () => {
+    const { h, id } = await opened();
+    await h.engine.handle({ type: "send", text: "hi" });
+    h.session().emitSessionInfo();
+    h.session().emitTurnEnd({ sessionId: id });
+    await h.waitFor((x) => x.gate.canSend, "turn 1 done");
+    // The engine is still preparing the turn (in `followHeadMove`, before snapshot A) when the user's message arrives.
+    const engine = h.engine as unknown as { followHeadMove: () => Promise<void> };
+    const follow = engine.followHeadMove.bind(h.engine);
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    let calls = 0;
+    engine.followHeadMove = async () => {
+      calls += 1;
+      if (calls === 1) await held;
+      await follow();
+    };
+    h.session().emitAutoTurnStart({ trigger: "continue" });
+    await h.waitFor(() => calls === 1, "the turn being taken");
+    const sent = h.engine.request({ type: "send", text: "2+2는?" }).then(() => "sent", (e: Error) => e.message);
+    await new Promise((r) => setTimeout(r, 200));
+    release();
+    await h.waitFor(() => h.session().autoTurnAnswers.length === 1, "taken");
+    await h.settle();
+    // Before the fix: the send went out ("sent", 2 sends) and the auto turn began a second turn (turn 3) over it.
+    expect({
+      send: await sent,
+      sends: h.session().sends.map((s) => s.text),
+      answers: h.session().autoTurnAnswers.map((a) => a.ok),
+      autoTurns: h.ofType("auto_turn").map((e) => e.turn),
+      turn: (h.engine as unknown as { turn: number }).turn,
+    }).toEqual({ send: expect.stringMatching(/^gate_closed:external_turn/), sends: ["hi"], answers: [true], autoTurns: [2], turn: 2 });
+    expect(h.engine.state.session.externalTurn).toBeNull();
+    expect(h.engine.state.gate.phase).toBe("running");
+  });
+
+  it("an automatic turn while a send is being prepared joins that send's turn: one turn starts, never two", async () => {
+    const { h, id } = await opened();
+    await h.engine.handle({ type: "send", text: "hi" });
+    h.session().emitSessionInfo();
+    h.session().emitTurnEnd({ sessionId: id });
+    await h.waitFor((x) => x.gate.canSend, "turn 1 done");
+    // The CLI starts a turn itself while the send is between its check and snapshot A (in `followHeadMove`).
+    const engine = h.engine as unknown as { followHeadMove: () => Promise<void> };
+    const follow = engine.followHeadMove.bind(h.engine);
+    let fired = false;
+    engine.followHeadMove = async () => {
+      if (!fired) {
+        fired = true;
+        h.session().emitAutoTurnStart({ trigger: "continue" });
+        // Give the engine time to take it (it answers at once when nothing holds it; it waits for the send when fixed).
+        await h.waitFor(() => h.session().autoTurnAnswers.length > 0, "taken first", 1_500).catch(() => undefined);
+      }
+      await follow();
+    };
+    await h.engine.request({ type: "send", text: "2+2는?" });
+    await h.waitFor(() => h.session().autoTurnAnswers.length === 1, "answered");
+    await h.settle();
+    // Before the fix: the auto turn began turn 2 while the send was prepared, then the send began turn 3 over it.
+    expect({
+      fired,
+      sends: h.session().sends.map((s) => s.text),
+      answers: h.session().autoTurnAnswers.map((a) => a.ok),
+      autoTurns: h.ofType("auto_turn").map((e) => e.turn),
+      turn: (h.engine as unknown as { turn: number }).turn,
+    }).toEqual({ fired: true, sends: ["hi", "2+2는?"], answers: [true], autoTurns: [], turn: 2 });
+    expect(h.engine.state.session.externalTurn).toBeNull();
+    expect(h.engine.state.gate.phase).toBe("running");
+  });
+
   it("after a failed collection it is taken all the same (M30): A is kept and its collection holds the failed turn's files too", async () => {
     const { h, dir, id } = await opened();
     await h.engine.handle({ type: "send", text: "hi" });
