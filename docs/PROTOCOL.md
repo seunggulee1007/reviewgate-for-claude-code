@@ -13548,10 +13548,17 @@ same table for Windows); only the engine reads the extensions.
   [`start`, `end`] — moved up above the removed lines directly before that line in the same hunk; nothing shown in the
   range (a fold, a narrower range, §66): no row. Full width in split, as hunk headers are — but a row above an added line
   inside a change does not end that change's pairing: it goes right before the pair of its line, and the removed and added
-  lines pair as without it (Windows `diffSplit.ts` `splitRows`, its `between` rows). The row: the level mark (routine
+  lines pair as without it (Windows `diffSplit.ts` `splitRows`, its `between` rows).
+- **Notes at their line.** A risk or syntax note whose `line` is in its block and shown, and is not the line the block's
+  row sits on, is drawn in a row of its own right above that line — placed by the same rule (that line's own row, moved
+  up above the removed lines directly before it in the same hunk), one row per line with its risks then its syntax notes.
+  A note without a line, on the block row's line, or on a line not shown (a fold) stays in the block's row, so a block
+  of a whole new file explains each part beside it instead of all at its top (Core `GuidePlacement.rows` → `GuideRow`,
+  Windows `guide.ts` `placeGuideRows`; the same vectors, `GuidePlacementTests` / `guide.test.ts`).
+- **The block row.** The level mark (routine
   a faint dot, check ●, risk ▲, in the clients' risk colours), `does` (closed: up to two lines, then cut, the whole
-  text as the tooltip; open: the whole text, wrapped; a known file's block shows its risks' first text instead), and chips "위험 N" / "문법 N". Open, it shows in place each
-  risk (a click scrolls to its line and flashes it) and each syntax note "term — text", its term set apart in code type
+  text as the tooltip; open: the whole text, wrapped; a known file's block shows its risks' first text instead), and chips "위험 N" / "문법 N" (counting all the block's
+  notes, those drawn at their lines too). Open, it shows in place each risk that stayed in it (a click scrolls to its line and flashes it) and each syntax note "term — text", its term set apart in code type
   (monospaced, semibold). The headline, the risks and the syntax notes are read, not glanced at: one step larger than
   the chips (Mac `.callout`), in the primary text colour — a syntax note is never faint; only a risk's line number is
   secondary (faint monospaced digits). A risk reads `▲ 9  text`: the number comes first, right after the red ▲ and

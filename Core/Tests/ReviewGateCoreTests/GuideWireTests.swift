@@ -57,7 +57,7 @@ import Testing
 
     @Test func guideEventDecodesItsRunAndFile() throws {
         let ev = try event(##"""
-        {"type":"guide","id":"g1","run":{"guideId":"gd-1a2b3c4d","status":"running","trigger":"user","paths":["api/OrderService.java","tools/sync.py"],"endTree":"b1","startedAt":"2026-12-07T08:00:00.000Z"},"file":{"path":"api/OrderService.java","blob":"9f1","language":"java","level":"check","summary":"주문을 취소하면 재고를 되돌려요.","blockCount":2,"riskCount":1,"syntaxCount":1,"guideId":"gd-1a2b3c4d","blocks":[{"start":60,"end":64,"level":"routine","does":"로그를 더했어요"},{"start":38,"end":46,"level":"risk","does":"재고를 되돌려요","risks":[{"line":44,"text":"재고 복구가 트랜잭션 밖이에요"},{"text":""},{"line":"x","text":"블록 전체에 대한 위험"}],"syntax":[{"term":"Optional","text":"값이 없을 수 있어요"},{"term":"","text":"x"}]},{"end":3},"junk"]}}
+        {"type":"guide","id":"g1","run":{"guideId":"gd-1a2b3c4d","status":"running","trigger":"user","paths":["api/OrderService.java","tools/sync.py"],"endTree":"b1","startedAt":"2026-12-07T08:00:00.000Z"},"file":{"path":"api/OrderService.java","blob":"9f1","language":"java","level":"check","summary":"주문을 취소하면 재고를 되돌려요.","blockCount":2,"riskCount":1,"syntaxCount":2,"guideId":"gd-1a2b3c4d","blocks":[{"start":60,"end":64,"level":"routine","does":"로그를 더했어요"},{"start":38,"end":46,"level":"risk","does":"재고를 되돌려요","risks":[{"line":44,"text":"재고 복구가 트랜잭션 밖이에요"},{"text":""},{"line":"x","text":"블록 전체에 대한 위험"}],"syntax":[{"term":"Optional","text":"값이 없을 수 있어요"},{"line":40,"term":"var","text":"타입을 값에서 알아내요"},{"term":"","text":"x"}]},{"end":3},"junk"]}}
         """##)
         guard case let .guide(reply) = ev else { Issue.record("not guide"); return }
         #expect(ev.replyId == "g1")
@@ -79,7 +79,7 @@ import Testing
         #expect(risky.level == .risk)
         #expect(risky.lines == 38...46)
         #expect(risky.risks == [GuideRisk(line: 44, text: "재고 복구가 트랜잭션 밖이에요"), GuideRisk(text: "블록 전체에 대한 위험")])
-        #expect(risky.syntax == [GuideSyntax(term: "Optional", text: "값이 없을 수 있어요")])
+        #expect(risky.syntax == [GuideSyntax(term: "Optional", text: "값이 없을 수 있어요"), GuideSyntax(line: 40, term: "var", text: "타입을 값에서 알아내요")])
         #expect(file.blocks[1].does == "로그를 더했어요")
         #expect(file.blocks[1].risks.isEmpty)
     }

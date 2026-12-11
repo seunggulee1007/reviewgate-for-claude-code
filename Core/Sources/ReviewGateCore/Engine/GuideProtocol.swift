@@ -68,17 +68,20 @@ public struct GuideRisk: Sendable, Hashable, Decodable {
     }
 }
 
-/// §79: an idiom explained for a reader of the user's languages (never in a file of a known language).
+/// §79: an idiom explained for a reader of the user's languages (never in a file of a known language); `line` a new-side (B)
+/// line inside the block where the term is used (nil: about the whole block — a guide written before notes had lines).
 public struct GuideSyntax: Sendable, Hashable, Decodable {
+    public var line: Int?
     public var term: String
     public var text: String
 
-    public init(term: String, text: String) {
+    public init(line: Int? = nil, term: String, text: String) {
+        self.line = line
         self.term = term
         self.text = text
     }
 
-    private enum CodingKeys: String, CodingKey { case term, text }
+    private enum CodingKeys: String, CodingKey { case line, term, text }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -86,7 +89,7 @@ public struct GuideSyntax: Sendable, Hashable, Decodable {
               let text = lenientValue(String.self, c, .text), !text.isEmpty else {
             throw DecodingError.dataCorruptedError(forKey: .term, in: c, debugDescription: "a syntax note without its term or text")
         }
-        self.init(term: term, text: text)
+        self.init(line: lenientValue(Int.self, c, .line).flatMap { $0 > 0 ? $0 : nil }, term: term, text: text)
     }
 }
 
