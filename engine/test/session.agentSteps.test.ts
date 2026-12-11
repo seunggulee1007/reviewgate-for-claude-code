@@ -19,7 +19,7 @@ function harness() {
     platform: { killTree: async () => undefined, isWindows: false },
     emit: (e: SessionEvent) => {
       if (e.type === "tool_use") tracker.onToolUse(e);
-      else if (e.type === "tool_result") tracker.onToolResult(e.toolUseId, e.isError);
+      else if (e.type === "tool_result") tracker.onToolResult(e.toolUseId, e.isError, e.agentLaunched === true);
       else if (e.type === "agent_signal") tracker.onSignal(e.signal);
     },
     log: () => {},

@@ -416,6 +416,39 @@ describe("§52.2 a subagent working in the background", () => {
     expect(s.changedFiles.map((f) => f.path)).toEqual(["b.txt"]);
   });
 
+  it("agents launched in parallel are all background in the HUD, whatever order their task frame and launch answer come in", async () => {
+    const { h } = await opened();
+    await h.engine.handle({ type: "send", text: "에이전트 셋을 동시에 돌려줘" });
+    const s = h.session();
+    s.emitSessionInfo();
+    const agent = (n: number, input: Record<string, unknown> = {}) =>
+      s.emit({ type: "tool_use", id: `toolu_a${n}`, name: "Agent", input: { description: `agent ${n}`, subagent_type: "general-purpose", prompt: "…", ...input } });
+    const started = (n: number, isBackground: boolean) =>
+      s.emit({ type: "agent_signal", signal: { kind: "task_started", taskId: `a${n}`, toolUseId: `toolu_a${n}`, description: `agent ${n}`, subagentType: "general-purpose", taskType: "local_agent", isBackground, depth: 1 } });
+    const launched = (n: number) => s.emit({ type: "tool_result", toolUseId: `toolu_a${n}`, isError: false, preview: "Async agent launched successfully.", agentLaunched: true });
+    // The first: its task frame says background before the launch answer (the order CLI 2.1.318 sent).
+    agent(1);
+    started(1, true);
+    launched(1);
+    // The second: the launch answer first, then a task frame that says it was registered in the foreground.
+    agent(2, { run_in_background: true });
+    launched(2);
+    started(2, false);
+    // The third: a foreground task frame, then the launch answer (the call returned: it was not waited on).
+    agent(3);
+    started(3, false);
+    launched(3);
+    await h.settle();
+    const st = h.engine.state;
+    expect(st.hud.agents.map((a) => [a.toolUseId, a.status, a.isBackground])).toEqual([
+      ["toolu_a1", "running", true],
+      ["toolu_a2", "running", true],
+      ["toolu_a3", "running", true],
+    ]);
+    expect(st.hud.waitingOnAgents ?? null).toBeNull();
+    expect(st.hud.subagentDepth).toBe(0);
+  });
+
   it("stopped from the background list, it is stopped by the user (its result says so, as with its own ■)", async () => {
     const { h, dir, id } = await opened();
     await turnWithAgent(h, dir, id);

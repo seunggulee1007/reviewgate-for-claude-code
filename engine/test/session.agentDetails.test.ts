@@ -23,7 +23,7 @@ function harness() {
       events.push(e);
       if (e.type === "tool_use") tracker.onToolUse(e);
       else if (e.type === "tool_result") {
-        tracker.onToolResult(e.toolUseId, e.isError);
+        tracker.onToolResult(e.toolUseId, e.isError, e.agentLaunched === true);
         tracker.onAgentResult({ toolUseId: e.toolUseId, isError: e.isError, ...(e.keptReport ? { report: e.keptReport } : {}), ...(e.agentUsage ? { usage: e.agentUsage } : {}), ...(e.cliAgentId ? { cliAgentId: e.cliAgentId } : {}) });
       } else if (e.type === "agent_signal") tracker.onSignal(e.signal);
     },

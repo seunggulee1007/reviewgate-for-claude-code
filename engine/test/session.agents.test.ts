@@ -24,7 +24,7 @@ function harness() {
     emit: (e) => {
       events.push(e);
       if (e.type === "tool_use") tracker.onToolUse(e);
-      else if (e.type === "tool_result") tracker.onToolResult(e.toolUseId, e.isError);
+      else if (e.type === "tool_result") tracker.onToolResult(e.toolUseId, e.isError, e.agentLaunched === true);
       else if (e.type === "tool_files") tracker.onToolFiles(e.toolUseId, e.files);
       else if (e.type === "agent_signal") tracker.onSignal(e.signal);
     },

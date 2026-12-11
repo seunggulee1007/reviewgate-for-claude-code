@@ -80,6 +80,8 @@ export class AgentTracker {
   private readonly reports = new AgentReportStore();
   /** §36.2: Agent / Task calls (tool_use ids) whose node got its task id from a task message — only those can be stopped one by one. */
   private tasked = new Set<string>();
+  /** §52.2: Agent / Task calls (tool_use ids) answered with "launched in the background": no task frame makes them foreground. */
+  private launched = new Set<string>();
   /** §36.2: `stop_agent` asked the CLI to stop these (tool_use ids) and their end was not seen yet. */
   private stopRequested = new Set<string>();
   /** §36.3: task id → its node, also after the next turn dropped it (the session's lifetime, bounded): what a continuation brings back. */
@@ -138,6 +140,7 @@ export class AgentTracker {
     this.parents = new Map([...this.parents].filter(([id, parent]) => keep.has(id) || (parent !== null && keep.has(parent))));
     this.pendingSends = new Set();
     this.runStarts = new Map([...this.runStarts].filter(([id]) => keep.has(id)));
+    this.launched = new Set([...this.launched].filter((id) => keep.has(id)));
   }
 
   /**
@@ -165,6 +168,7 @@ export class AgentTracker {
     this.sawTasks = false;
     this.tasked = new Set();
     this.stopRequested = new Set();
+    this.launched = new Set();
     this.remembered = new Map();
     this.pendingSends = new Set();
     this.runStarts = new Map();
@@ -262,11 +266,20 @@ export class AgentTracker {
     return changed;
   }
 
-  /** Closes a fallback / foreground node; a backgrounded agent's tool_result is only the "launched" placeholder. */
-  onToolResult(toolUseId: string, isError: boolean): boolean {
+  /**
+   * Closes a fallback / foreground node; a backgrounded agent's tool_result is only the "launched" placeholder — and
+   * `launched` (the session's `agentLaunched`) says so whatever the task frames said before or say after (§52.2).
+   */
+  onToolResult(toolUseId: string, isError: boolean, launched = false): boolean {
     const stepEnded = this.endStep(toolUseId); // MARK: wave4b w4b-agents
     const n = this.byToolUseId(toolUseId);
     if (!n || !LIVE.has(n.status)) return stepEnded;
+    if (launched) {
+      this.launched.add(toolUseId);
+      if (n.isBackground) return stepEnded;
+      n.isBackground = true;
+      return true;
+    }
     if (n.isBackground && this.sawTasks) return stepEnded;
     // §36.2: the "[Request interrupted by user for tool use]" of an agent `stop_agent` stopped (before its notification).
     const stopped = isError && this.stopRequested.has(toolUseId);
@@ -363,7 +376,7 @@ export class AgentTracker {
         }
         if (sig.description) n.description = sig.description;
         if (sig.subagentType) n.type = sig.subagentType;
-        if (sig.isBackground !== undefined) n.isBackground = sig.isBackground;
+        if (sig.isBackground !== undefined) n.isBackground = sig.isBackground || this.launched.has(n.toolUseId);
         if (sig.depth !== undefined && sig.depth > 0) n.depth = sig.depth;
         return true;
       }
@@ -390,7 +403,7 @@ export class AgentTracker {
         this.sawTasks = true;
         if (sig.description) n.description = sig.description;
         // §36.3: a continuation stays in the foreground while the main agent blocks on its SendMessage.
-        if (sig.isBackground !== undefined && !(sig.isBackground && this.blocking(n))) n.isBackground = sig.isBackground;
+        if (sig.isBackground !== undefined && !(sig.isBackground && this.blocking(n))) n.isBackground = sig.isBackground || this.launched.has(n.toolUseId);
         if (sig.error) n.error = sig.error;
         if (sig.status !== undefined) {
           const status: AgentStatus = sig.status === "killed" ? "stopped" : sig.status;
@@ -599,6 +612,7 @@ export class AgentTracker {
       this.nodes.push(n);
     }
     this.stopRequested.delete(n.toolUseId);
+    this.launched.delete(n.toolUseId); // §52.2: a new run — its own frames say where it works
     n.status = "running";
     for (const k of ["endedAt", "stoppedBy", "error", "summary", "lastTool"] as const) delete n[k];
     // MARK: wave4b w4b-agents — §39.3: its new run starts without a step; back in this turn it leaves the history.

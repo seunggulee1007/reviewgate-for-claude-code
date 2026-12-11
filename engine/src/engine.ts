@@ -9318,7 +9318,7 @@ export class ReviewEngine {
         }
         this.noteResultWhy(ev.toolUseId, ev.isError);
         this.subBrain.onToolResult(ev.toolUseId, ev.isError); // MARK: wave5 w5-brain (§43.2)
-        if (this.agents.onToolResult(ev.toolUseId, ev.isError)) this.agentsChanged();
+        if (this.agents.onToolResult(ev.toolUseId, ev.isError, ev.agentLaunched === true)) this.agentsChanged();
         // MARK: wave3 engine-agents — §36.1: the report, its <usage> and the CLI's agent id on the node; kept for agent_report.
         if (this.agents.onAgentResult({ toolUseId: ev.toolUseId, isError: ev.isError, ...optional("report", keptReport), ...optional("usage", ev.agentUsage), ...optional("cliAgentId", ev.cliAgentId) })) this.agentsChanged();
         return;
