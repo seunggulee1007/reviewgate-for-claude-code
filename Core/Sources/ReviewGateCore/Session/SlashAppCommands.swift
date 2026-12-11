@@ -48,7 +48,7 @@ public enum SlashAppCommand: Equatable, Sendable {
 
     /// The terminal's built-ins that only its own screen has (CLI 2.x) — the app has nothing to show for them.
     public static let terminalOnly: Set<String> = [
-        "bug", "doctor", "extra-usage", "feedback", "ide", "install-github-app",
+        "bug", "changelog", "doctor", "extra-usage", "feedback", "ide", "install-github-app",
         "install-slack-app", "keybindings", "login", "logout", "migrate-installer", "privacy-settings",
         "release-notes", "sandbox", "statusline", "terminal-setup", "theme", "upgrade", "vim",
     ]

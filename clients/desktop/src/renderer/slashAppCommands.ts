@@ -60,7 +60,7 @@ export const APP_COMMAND_ALIASES: Readonly<Record<string, AppName>> = {
 
 /** The terminal's built-ins that only its own screen has (CLI 2.x) — the app has nothing to show for them. */
 export const TERMINAL_ONLY: ReadonlySet<string> = new Set([
-  "bug", "doctor", "extra-usage", "feedback", "ide", "install-github-app",
+  "bug", "changelog", "doctor", "extra-usage", "feedback", "ide", "install-github-app",
   "install-slack-app", "keybindings", "login", "logout", "migrate-installer", "privacy-settings",
   "release-notes", "sandbox", "statusline", "terminal-setup", "theme", "upgrade", "vim",
 ]);
