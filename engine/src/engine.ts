@@ -10831,9 +10831,11 @@ export class ReviewEngine {
       busy = this.gate.collecting || this.gate.reverting || this.collectRetryPending();
       if (this.gate.running || this.sendPreparing) {
         // A send slipped in before the input closed (running, or still preparing its turn): the CLI's turn joins it — and
-        // the session waits for that message too.
+        // the session waits for that message too. A send still preparing (a slow rediff) is waited for up to the turn's
+        // own bound; then its message, a short while.
+        while (this.sendPreparing && this.session === source && Date.now() < deadline) await pause(20);
         const joinBy = Math.min(deadline, Date.now() + AUTO_TURN_JOIN_MS);
-        while ((this.sendPreparing || (this.gate.running && this.turnSent === null)) && this.session === source && Date.now() < joinBy) await pause(20);
+        while (this.gate.running && this.turnSent === null && this.session === source && Date.now() < joinBy) await pause(20);
         this.log("info", "a turn Claude started joins the turn of a message sent meanwhile");
         ok = this.gate.running;
         // Joined, the turn is ours: no turn that is not ours holds the input any more (left set, nothing would clear it

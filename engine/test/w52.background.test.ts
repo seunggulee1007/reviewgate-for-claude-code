@@ -1,6 +1,6 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { sessionTranscriptPath } from "../src/review/sessions.js";
 import type { BackgroundTask } from "../src/protocol.js";
 import type { ReviewGate } from "../src/review/gate.js";
@@ -228,6 +228,51 @@ describe("§52.1 a turn Claude starts itself", () => {
     }).toEqual({ fired: true, sends: ["hi", "2+2는?"], answers: [true], autoTurns: [], turn: 2 });
     expect(h.engine.state.session.externalTurn).toBeNull();
     expect(h.engine.state.gate.phase).toBe("running");
+  });
+
+  it("an automatic turn waits for a send whose preparation outlasts the 5 s join window (a slow rediff): joined, not refused", async () => {
+    const { h, id } = await opened();
+    await h.engine.handle({ type: "send", text: "hi" });
+    h.session().emitSessionInfo();
+    h.session().emitTurnEnd({ sessionId: id });
+    await h.waitFor((x) => x.gate.canSend, "turn 1 done");
+    // The CLI starts a turn itself while the send is in `followHeadMove`, which takes longer than the join window.
+    const engine = h.engine as unknown as { followHeadMove: () => Promise<void> };
+    const follow = engine.followHeadMove.bind(h.engine);
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    let calls = 0;
+    engine.followHeadMove = async () => {
+      calls += 1;
+      if (calls === 1) {
+        h.session().emitAutoTurnStart({ trigger: "continue" });
+        await held;
+      }
+      await follow();
+    };
+    // The rediff is slow: the engine's clock runs 20 times faster while it lasts (1 s here is 20 s to the engine, past
+    // the 5 s join window and well within the auto turn's own 60 s bound).
+    const real = Date.now.bind(Date);
+    const from = real();
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => from + (real() - from) * 20);
+    const sent = h.engine.request({ type: "send", text: "2+2는?" }).then(() => "sent", (e: Error) => e.message);
+    try {
+      for (let i = 0; i < 50 && h.session().autoTurnAnswers.length === 0; i++) await new Promise((r) => setTimeout(r, 20));
+    } finally {
+      clock.mockRestore();
+    }
+    release();
+    expect(await sent).toBe("sent");
+    await h.waitFor(() => h.session().autoTurnAnswers.length === 1, "answered");
+    await h.settle();
+    // Before: the join gave up after 5 s with the send still preparing, and the auto turn was refused (§18).
+    expect({
+      sends: h.session().sends.map((s) => s.text),
+      answers: h.session().autoTurnAnswers.map((a) => a.ok),
+      autoTurns: h.ofType("auto_turn").map((e) => e.turn),
+      turn: (h.engine as unknown as { turn: number }).turn,
+    }).toEqual({ sends: ["hi", "2+2는?"], answers: [true], autoTurns: [], turn: 2 });
+    expect(h.engine.state.session.externalTurn).toBeNull();
   });
 
   it("after a failed collection it is taken all the same (M30): A is kept and its collection holds the failed turn's files too", async () => {

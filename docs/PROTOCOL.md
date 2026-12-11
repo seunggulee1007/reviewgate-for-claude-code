@@ -8096,6 +8096,8 @@ switch is a review turn instead of being denied (§18):
   - One turn at a time: `state.session.externalTurn` stays set until the taken turn runs, so a `send` arriving while A is
     taken is refused `gate_closed:external_turn` (the client keeps the message). A `send` already past its check (still
     preparing its own A) is not overtaken: the CLI's turn joins that send's turn. Before, either way both started a turn.
+    The join waits for a send still preparing (a slow rediff) up to the turn's own bound (60 s, 45 s in a terminal
+    chat), then up to 5 s more for its message; it used to give up after 5 s and deny the turn (§18).
 - **Changes between turns.** While a background task is live after a turn's collection (or one ran since), the next
   turn of any kind keeps the last review's A (`prepareAnswer` even with nothing pending; accepted files whose patch is
   unchanged stay accepted). So what a background process wrote after B shows in that turn's review as `external`
@@ -8134,6 +8136,7 @@ switch is a review turn instead of being denied (§18):
       the accepted `a.txt` still accepted;
     - a scheduled run waiting for the collection;
     - a send while it is being taken refused, and one being prepared joined (one turn either way);
+    - a send whose preparation outlasts the 5 s join window still joined;
     - a refused one;
     - a fresh A without background work.
   - Engine `git.mods.test.ts`: the runtime files are not mods.
