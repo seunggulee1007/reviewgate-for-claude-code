@@ -23,6 +23,11 @@ export type CleanedReport = {
   usage?: AgentUsage;
   /** The `agentId:` line's id — what SendMessage `to` names. */
   cliAgentId?: string;
+  /**
+   * §36.3 (CLI 2.1.345+): the result was only the CLI's "resuming" status line — the continuation runs in the background
+   * and reports when it ends; `text` is the line's `message`, no report.
+   */
+  resuming?: true;
 };
 
 const HAND_BACK = "[Subagent hand-back]";
@@ -38,9 +43,14 @@ const BLANK_RE = /^\s*$/;
  * block (either order) are parsed and removed; (2) when every non-blank line left starts with two spaces, two are
  * removed from each (the trailer is taken off first: it is not indented); blank lines at both ends are trimmed. A result
  * with none of the markers is returned as it came. `jsonLead` (§36.3, a SendMessage continuation): a JSON status line
- * right before the frame goes too.
+ * right before the frame goes too; a result that is only a status line naming `resumedAgentId` (CLI 2.1.345+: the
+ * continuation went to the background) becomes its `message`.
  */
 export function cleanAgentReport(raw: string, opts: { jsonLead?: boolean } = {}): CleanedReport {
+  if (opts.jsonLead) {
+    const message = resumingMessage(raw);
+    if (message !== null) return { text: message, cleaned: true, resuming: true };
+  }
   let lines = raw.split("\n");
   let cleaned = false;
   if (opts.jsonLead && lines.length > 1 && JSON_LINE_RE.test(lines[0]!) && lines[1]!.trimStart().startsWith(HAND_BACK)) lines = lines.slice(1);
@@ -198,6 +208,18 @@ export function withoutReports(ev: TranscriptRestoreEvent): TranscriptRestoreEve
       return rest;
     }),
   };
+}
+
+/** The `message` of a lone JSON status line naming `resumedAgentId` (§36.3, CLI 2.1.345+); null for anything else. */
+function resumingMessage(raw: string): string | null {
+  const line = raw.trim();
+  if (!line.startsWith("{") || line.includes("\n")) return null;
+  try {
+    const v = JSON.parse(line) as { resumedAgentId?: unknown; message?: unknown };
+    return typeof v.resumedAgentId === "string" && typeof v.message === "string" && v.message.trim() ? v.message.trim() : null;
+  } catch {
+    return null;
+  }
 }
 
 function dropBlankEnd(lines: string[]): void {

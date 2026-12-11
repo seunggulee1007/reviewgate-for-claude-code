@@ -3663,6 +3663,11 @@ An agent Claude continues shows as working again, under its original group.
   `message`, `model` = the agent's (from memory, or from the transcript: the SendMessage row's `continues`, the Agent row's
   `model`). CLI 2.1.309 puts no `agentId:` / `<usage>` trailer on it. A SendMessage result without the frame (another session,
   a message queued for a running agent) stays as it came.
+- **A continuation in the background** (CLI 2.1.345+): the SendMessage answers at once with the status line alone —
+  `{"success":true,"message":"Resuming agent a1b2c3d","resumedAgentId":"a1b2c3d4…","pin":{"id":…,"name":…,"ref":…}}` —
+  and the continued run reports when it ends, as a second `tool_result` with `agentEnded` (§52.2). A lone status line
+  naming `resumedAgentId` (with a `message`) is shown as its `message` (`preview`) and is no report: no `report` in the
+  row, `agent_report` answers with the end's. Other JSON results (without `resumedAgentId`) stay as they came.
 
 ### 36.4 Waiting on subagents (agents-05, short term)
 

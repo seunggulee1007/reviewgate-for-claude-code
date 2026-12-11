@@ -382,4 +382,14 @@ describe("SendMessage results (§36.3)", () => {
     expect(peer).toMatchObject({ preview: '{"success":true,"message":"Message sent"}' });
     expect(peer).not.toHaveProperty("keptReport");
   });
+
+  it("CLI 2.1.345: a continuation that went to the background answers with its status line only — shown as its message, kept as no report", () => {
+    const h = harness();
+    h.feed(call("sm1", "SendMessage", { to: "a336931a321e346be", message: "Now reply with the word again." }));
+    h.feed(result("sm1", '{"success":true,"message":"Resuming agent a336931","resumedAgentId":"a336931a321e346be","pin":{"id":"a336931a321e346be","name":"a336931a321e346be","ref":"0f1e2d"}}'));
+    const [resuming] = h.results();
+    expect(resuming).toMatchObject({ preview: "Resuming agent a336931", isError: false });
+    expect(resuming).not.toHaveProperty("keptReport");
+    expect(resuming).not.toHaveProperty("agentReport");
+  });
 });

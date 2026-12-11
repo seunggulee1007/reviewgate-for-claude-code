@@ -72,6 +72,19 @@ describe("cleanAgentReport (docs/PROTOCOL.md §36.1)", () => {
     // Without jsonLead the status line keeps the frame from being recognized as leading (only the trailer goes).
     expect(cleanAgentReport(resumed).text.startsWith('{"success":true')).toBe(true);
   });
+
+  it("§36.3 jsonLead (CLI 2.1.345): a lone status line naming resumedAgentId becomes its message, marked resuming; other JSON stays", () => {
+    const resuming = '{"success":true,"message":"Resuming agent a012345","resumedAgentId":"a0123456789abcdef","pin":{"id":"a0123456789abcdef","name":"a0123456789abcdef","ref":"0f1e2d"}}';
+    expect(cleanAgentReport(resuming, { jsonLead: true })).toEqual({ text: "Resuming agent a012345", cleaned: true, resuming: true });
+    expect(cleanAgentReport(`${resuming}\n`, { jsonLead: true })).toEqual({ text: "Resuming agent a012345", cleaned: true, resuming: true });
+    // Only for a SendMessage (jsonLead), only with resumedAgentId and a message, only as the whole result.
+    expect(cleanAgentReport(resuming)).toEqual({ text: resuming, cleaned: false });
+    const noMessage = '{"success":true,"resumedAgentId":"a0123456789abcdef"}';
+    expect(cleanAgentReport(noMessage, { jsonLead: true })).toEqual({ text: noMessage, cleaned: false });
+    const broken = '{"success":true,"message":"Resuming agent","resumedAgentId":';
+    expect(cleanAgentReport(broken, { jsonLead: true })).toEqual({ text: broken, cleaned: false });
+    expect(cleanAgentReport(`${resuming}\nmore`, { jsonLead: true }).resuming).toBeUndefined();
+  });
 });
 
 describe("AgentReportStore (§36.1 memory)", () => {

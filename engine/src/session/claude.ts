@@ -2608,7 +2608,8 @@ export class ClaudeSession implements ClaudeSessionLike {
     const launched = agentCall && !isError && this.launchedInBackground(toolUseId, raw);
     const report = (agentCall && !launched) || toolName === "SendMessage" ? cleanAgentReport(raw, { jsonLead: !agentCall }) : undefined;
     const text = report?.cleaned ? report.text : raw;
-    const keep = !launched && !isError && text.trim() !== "" && (agentCall || report?.cleaned === true);
+    // §36.3: a "resuming" status line (CLI 2.1.345+) is no report — the continuation's own result comes when it ends.
+    const keep = !launched && !isError && text.trim() !== "" && (agentCall || (report?.cleaned === true && !report.resuming));
     const truncated = text.length > PREVIEW_CHARS;
     const bash = this.bashCalls.get(toolUseId);
     this.bashCalls.delete(toolUseId);
