@@ -5,8 +5,8 @@
  * actions). The model's text is plain text, never markdown or HTML.
  */
 import { Fragment, useMemo, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode, type SyntheticEvent } from "react";
-import type { GuideBlock, GuideFileHead, GuideLevel } from "@reviewgate/engine";
-import { blockLine, guideFileStatus, guideOf, levelMark, levelTone, levelWord, overviewParts, rewriteGuideBlocker, writeGuideBlocker } from "../../guide";
+import type { GuideBlock, GuideFileHead, GuideLevel, GuideRisk, GuideSyntax } from "@reviewgate/engine";
+import { blockLine, guideFileStatus, guideOf, levelMark, levelTone, levelWord, overviewParts, rewriteGuideBlocker, writeGuideBlocker, type GuideRow } from "../../guide";
 import { cancelGuide, startGuide, useGuide } from "../../guideStore";
 import { t } from "../../i18n";
 import { openLineLink, openReviewLink } from "../../nav/reviewLinks"; // §81.3
@@ -215,8 +215,12 @@ export function forgetGuideRowChoices(): void {
   for (const listener of rowListeners) listener();
 }
 
-/** §79.7: one block's row over its code (full width in split) — `extraItems` lead its "⋯" (§80 "여기에 묻기"). */
-export function GuideBlockRow(props: { path: string; block: GuideBlock; head: Pick<GuideFileHead, "language"> | null; extraItems?: MenuItem[]; after?: ReactNode }) {
+/**
+ * §79.7: one block's row over its code (full width in split) — `extraItems` lead its "⋯" (§80 "여기에 묻기"). Its chips
+ * count all the block's notes; open, it shows `risks` / `syntax`, the notes that stayed in it (default: all of them) — those
+ * naming another shown line are drawn above that line (`GuideLineNotesRow`).
+ */
+export function GuideBlockRow(props: { path: string; block: GuideBlock; head: Pick<GuideFileHead, "language"> | null; risks?: GuideRisk[]; syntax?: GuideSyntax[]; extraItems?: MenuItem[]; after?: ReactNode }) {
   const { path, block } = props;
   useSyncExternalStore(subscribeRows, rowsVersion, rowsVersion);
   const open = guideRowOpen(path, block);
@@ -227,6 +231,7 @@ export function GuideBlockRow(props: { path: string; block: GuideBlock; head: Pi
   const line = blockLine(block) || levelWord(block.level);
   const items: MenuItem[] = [...(props.extraItems ?? []), ...(props.extraItems?.length ? [{ kind: "sep" } as MenuItem] : []), ...quick];
   const canOpen = risks.length > 0 || syntax.length > 0;
+  const staying = (props.risks ?? risks).length > 0 || (props.syntax ?? syntax).length > 0;
   const body = (
     <>
       <GuideLevelMark level={block.level} />
@@ -264,28 +269,53 @@ export function GuideBlockRow(props: { path: string; block: GuideBlock; head: Pi
         )}
         <DiffMenu label="⋯" items={items} align="right" className="guide-menu" ariaLabel={t("Guide actions")} title={t("Guide actions")} testId={`Guide row menu ${block.start}`} />
       </div>
-      {open && canOpen && (
+      {open && canOpen && staying && (
         <div className="guide-detail" data-testid={`Guide row detail ${block.start}`}>
-          {risks.map((r, i) =>
-            typeof r.line === "number" ? (
-              <button key={`r${i}`} type="button" className="guide-risk link" onClick={() => openLineLink(path, r.line!) /* §81.3: in this file a scroll and a flash, recorded for Back */} title={t("Go to line {0}", r.line)}>
-                <span className="red" aria-hidden="true">▲</span> <span className="faint mono guide-risk-num">{r.line}</span> <span className="guide-text">{r.text}</span>
-              </button>
-            ) : (
-              <div key={`r${i}`} className="guide-risk">
-                <span className="red" aria-hidden="true">▲</span> <span className="guide-text">{r.text}</span>
-              </div>
-            ),
-          )}
-          {syntax.map((s, i) => (
-            <div key={`s${i}`} className="guide-syntax">
-              <span className="mono bold">{s.term}</span> — <span className="guide-text">{s.text}</span>
-            </div>
-          ))}
+          <GuideNotes path={path} risks={props.risks ?? risks} syntax={props.syntax ?? syntax} />
         </div>
       )}
       {props.after}
     </div>
+  );
+}
+
+/**
+ * §79.7: a block's notes on one shown line, in a compact row right above it — drawn while their block's row is open,
+ * hidden with it.
+ */
+export function GuideLineNotesRow({ path, row }: { path: string; row: GuideRow }) {
+  useSyncExternalStore(subscribeRows, rowsVersion, rowsVersion);
+  if (!guideRowOpen(path, row.block)) return null;
+  return (
+    <div className={`guide-block guide-line-notes ${row.risks.length > 0 ? "level-risk" : ""}`} data-testid={`Guide notes ${row.line}`}>
+      <div className="guide-detail">
+        <GuideNotes path={path} risks={row.risks} syntax={row.syntax} />
+      </div>
+    </div>
+  );
+}
+
+/** A guide row's risks (one naming a line goes to it, recorded for Back), then its syntax notes "term — text". */
+function GuideNotes({ path, risks, syntax }: { path: string; risks: readonly GuideRisk[]; syntax: readonly GuideSyntax[] }) {
+  return (
+    <>
+      {risks.map((r, i) =>
+        typeof r.line === "number" ? (
+          <button key={`r${i}`} type="button" className="guide-risk link" onClick={() => openLineLink(path, r.line!) /* §81.3: in this file a scroll and a flash, recorded for Back */} title={t("Go to line {0}", r.line)}>
+            <span className="red" aria-hidden="true">▲</span> <span className="faint mono guide-risk-num">{r.line}</span> <span className="guide-text">{r.text}</span>
+          </button>
+        ) : (
+          <div key={`r${i}`} className="guide-risk">
+            <span className="red" aria-hidden="true">▲</span> <span className="guide-text">{r.text}</span>
+          </div>
+        ),
+      )}
+      {syntax.map((s, i) => (
+        <div key={`s${i}`} className="guide-syntax">
+          <span className="mono bold">{s.term}</span> — <span className="guide-text">{s.text}</span>
+        </div>
+      ))}
+    </>
   );
 }
 

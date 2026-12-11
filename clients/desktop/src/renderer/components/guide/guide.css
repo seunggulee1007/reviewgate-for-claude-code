@@ -29,6 +29,8 @@ button.guide-row-main:hover:not(:disabled) { background: var(--bg-3); }
 .guide-block { position: relative; }
 .guide-block:focus-within { z-index: 3; }
 .guide-detail { display: flex; flex-direction: column; gap: 1px; padding: 0 12px 4px 78px; }
+/* A block's notes on one line, right above it (§79.7): the detail's column, without the row's head above it. */
+.guide-line-notes .guide-detail { padding: 2px 12px 2px 66px; }
 /* What is read — `does`, the risks, the syntax notes — one step above the row's 11.5px, in the normal text colour. */
 .guide-does, .guide-risk, .guide-syntax { font-size: 12px; }
 .guide-risk, .guide-syntax { display: block; text-align: left; white-space: normal; overflow-wrap: anywhere; color: var(--fg); }

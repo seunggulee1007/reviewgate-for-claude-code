@@ -139,6 +139,34 @@ describe("the guide in the diff (§79.7)", () => {
     expect(html).toMatch(/<div class="line add guide-risk-line" data-id="3"[^>]*><span class="sr-only">[^<]*<\/span><span class="guide-line-mark" title="No backoff between retries"/);
   });
 
+  it("a note naming another shown line of its block sits right above that line, and folds with its block", async () => {
+    const whole: GuideBlock = {
+      start: 10,
+      end: 13,
+      level: "risk",
+      does: "Retries the sync",
+      risks: [{ line: 11, text: "No backoff between retries" }, { text: "Never gives up" }],
+      syntax: [{ line: 12, term: "for … else", text: "else runs when the loop did not break" }, { line: 10, term: "def", text: "defines a function" }],
+    };
+    useGuide.setState({ files: { "app/sync.py": guideFile({ blocks: [whole] }) } });
+    const html = await render();
+    const order = [...html.matchAll(/data-testid="Guide (row|notes) (\d+)"|<div class="line[^"]*" data-id="(\d+)"/g)].map((m) => (m[3] ?? `${m[1]} ${m[2]}`));
+    // 11's risk above the removed line before +11; 12's note right above +12; the rest in the block's row over 10
+    expect(order).toEqual(["0", "row 10", "1", "notes 11", "2", "3", "notes 12", "4", "5"]);
+    // the block's chips count every note; its row keeps the notes that did not move
+    expect(html).toContain(">Risks 2</span>");
+    expect(html).toContain(">Syntax 2</span>");
+    const detail = html.slice(html.indexOf('data-testid="Guide row detail 10"'), html.indexOf('data-testid="Guide notes 11"'));
+    expect(detail).toContain("Never gives up");
+    expect(detail).toContain('<span class="mono bold">def</span>');
+    expect(detail).not.toContain("No backoff");
+    expect(html).toMatch(/data-testid="Guide notes 11"><div class="guide-detail"><button type="button" class="guide-risk link"[^>]*title="Go to line 11"/);
+    // the block closed: its notes at their lines go with it
+    const { setGuideRowOpen } = await import("./components/guide/GuideViews");
+    setGuideRowOpen("app/sync.py", whole, false);
+    expect(await render()).not.toContain("Guide notes");
+  });
+
   it("the whitespace-ignoring view (§41.3) has them too, over the same new-side lines", async () => {
     const { WhitespaceRows } = await import("./components/diff/WhitespaceDiff");
     const html = renderEl(WhitespaceRows, { path: "app/sync.py", diff, truncated: false });

@@ -70,7 +70,7 @@ describe("the block rows' placement (§79.7)", () => {
     { id: 9, kind: "add", newNo: 31 },
   ];
   const block = (start: number, end: number): GuideBlock => ({ start, end, level: "check", does: `${start}-${end}` });
-  const at = (shown: PlacedLine[], blocks: GuideBlock[]) => Object.fromEntries([...placeGuideRows(shown, blocks)].map(([id, bs]) => [id, bs.map((b) => `${b.start}-${b.end}`)]));
+  const at = (shown: PlacedLine[], blocks: GuideBlock[]) => Object.fromEntries([...placeGuideRows(shown, blocks)].map(([id, rows]) => [id, rows.map((r) => `${r.block.start}-${r.block.end}`)]));
 
   it("goes above the first shown added or context line in the range, moved up above the removed lines right before it", () => {
     expect(at(hunks, [block(10, 10), block(11, 12), block(13, 13), block(31, 31)])).toEqual({ 1: ["10-10"], 2: ["11-12"], 6: ["13-13"], 8: ["31-31"] });
@@ -94,6 +94,58 @@ describe("the block rows' placement (§79.7)", () => {
       { id: 2, kind: "context", newNo: 4 },
     ];
     expect(at(shown, [block(4, 6)])).toEqual({ 1: ["4-6"] });
+  });
+
+  // The same vectors as Core's GuidePlacementTests ("aNote…"): @@ · 10 · −11 · +11 · +12 · −12 · 13 · (gap) · @@ · 20
+  const noted: PlacedLine[] = [
+    { id: 0, kind: "hunkHeader", newNo: null },
+    { id: 1, kind: "context", newNo: 10 },
+    { id: 2, kind: "del", newNo: null },
+    { id: 3, kind: "add", newNo: 11 },
+    { id: 4, kind: "add", newNo: 12 },
+    { id: 5, kind: "del", newNo: null },
+    { id: 6, kind: "context", newNo: 13 },
+    { id: 7, kind: "hunkHeader", newNo: null },
+    { id: 8, kind: "context", newNo: 20 },
+  ];
+  const rowsAt = (shown: PlacedLine[], blocks: GuideBlock[]) => Object.fromEntries(placeGuideRows(shown, blocks));
+
+  it("a note naming another shown line of its block goes right above that line; the rest stay in the block's row", () => {
+    const block: GuideBlock = {
+      start: 10,
+      end: 20,
+      level: "risk",
+      does: "computes the cart total",
+      risks: [{ line: 10, text: "r10" }, { text: "whole" }, { line: 12, text: "r12" }],
+      syntax: [
+        { line: 11, term: "with", text: "s11" },
+        { line: 12, term: "yield", text: "s12" },
+        { line: 13, term: "lambda", text: "s13" },
+        { line: 16, term: "*args", text: "s16" },
+        { line: 20, term: "@property", text: "s20" },
+      ],
+    };
+    expect(rowsAt(noted, [block])).toEqual({
+      // The block's row: its own line's note, the one about the block, the one on a folded line.
+      1: [{ block, risks: [{ line: 10, text: "r10" }, { text: "whole" }], syntax: [{ line: 16, term: "*args", text: "s16" }] }],
+      2: [{ block, line: 11, risks: [], syntax: [{ line: 11, term: "with", text: "s11" }] }], // above −11
+      4: [{ block, line: 12, risks: [{ line: 12, text: "r12" }], syntax: [{ line: 12, term: "yield", text: "s12" }] }], // after an added line: no move
+      5: [{ block, line: 13, risks: [], syntax: [{ line: 13, term: "lambda", text: "s13" }] }], // above −12
+      8: [{ block, line: 20, risks: [], syntax: [{ line: 20, term: "@property", text: "s20" }] }], // never above the header
+    });
+  });
+
+  it("a note on the block row's line or a folded line stays; a revealed line takes it; notes without lines stay", () => {
+    // 5–9 not in the diff: the block's row is at 10, so 10's note stays; 7 is not shown; 16 shows once its gap opens.
+    const block: GuideBlock = { start: 5, end: 16, level: "check", syntax: [{ line: 7, term: "a", text: "7" }, { line: 10, term: "b", text: "10" }, { line: 16, term: "c", text: "16" }] };
+    expect(rowsAt(noted, [block])).toEqual({ 1: [{ block, risks: [], syntax: block.syntax }] });
+    const opened = [...noted.slice(0, 7), { id: -16, kind: "context" as const, newNo: 16 }, ...noted.slice(7)];
+    expect(rowsAt(opened, [block])).toEqual({
+      1: [{ block, risks: [], syntax: [{ line: 7, term: "a", text: "7" }, { line: 10, term: "b", text: "10" }] }],
+      [-16]: [{ block, line: 16, risks: [], syntax: [{ line: 16, term: "c", text: "16" }] }],
+    });
+    const plain: GuideBlock = { start: 10, end: 13, level: "routine", risks: [{ text: "r" }], syntax: [{ term: "t", text: "x" }] };
+    expect(rowsAt(noted, [plain])).toEqual({ 1: [{ block: plain, risks: plain.risks, syntax: plain.syntax }] });
   });
 
   it("marks each risk line in the gutter with its texts", () => {

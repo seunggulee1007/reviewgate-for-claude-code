@@ -13558,7 +13558,8 @@ same table for Windows); only the engine reads the extensions.
   only while its block's row is open — closed, the block's notes at their lines are hidden with it — in the block row's
   risk and syntax styling (a risk still a link to its line) on the block row's background, with the red bar when it
   holds a risk; no head, chips or menu of its own. Unified and split (full width, as a block row), the classic diff and
-  the drawer alike (Mac `GuideLineNotesRow`).
+  the drawer alike (Mac `GuideLineNotesRow`; Windows `GuideViews.tsx` `GuideLineNotesRow` through `useGuideDiff`, so the
+  whitespace-ignoring view has them too).
 - **The block row.** The level mark (routine
   a faint dot, check ●, risk ▲, in the clients' risk colours), `does` (closed: up to two lines, then cut, the whole
   text as the tooltip; open: the whole text, wrapped; a known file's block shows its risks' first text instead), and chips "위험 N" / "문법 N" (counting all the block's

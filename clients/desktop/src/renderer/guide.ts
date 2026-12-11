@@ -4,7 +4,7 @@
  * cache's freshness, where a block's row goes among the shown lines, the gutter's risk marks, the level marks, the
  * reasons "해설 쓰기" is off, and where an inline answer card sits (§80.2).
  */
-import type { DiffLine, GateState, GuideBlock, GuideFile, GuideFileHead, GuideLevel, GuideState, SideThread } from "@reviewgate/engine";
+import type { DiffLine, GateState, GuideBlock, GuideFile, GuideFileHead, GuideLevel, GuideRisk, GuideState, GuideSyntax, SideThread } from "@reviewgate/engine";
 import { t } from "./i18n";
 import { guideKnownDetailOf, guideKnownLanguagesOf } from "../shared/guideSettings";
 
@@ -121,27 +121,59 @@ export function blockLine(block: GuideBlock): string {
 /** A line of the diff as placement reads it. */
 export type PlacedLine = Pick<DiffLine, "id" | "kind" | "newNo">;
 
+/** §79.7: one row the guide draws above a line — a block's own row, or the notes of a block moved right above their line. */
+export type GuideRow = {
+  /** The block the row belongs to: its level, `does` and chips (counting all its notes), and whether it is open. */
+  block: GuideBlock;
+  /** Absent: the block's own row; a line: the row of the block's notes on that line, drawn right above it. */
+  line?: number;
+  /** The notes this row shows when its block is open (the block's own row: those that did not move). */
+  risks: GuideRisk[];
+  syntax: GuideSyntax[];
+};
+
 /**
  * §79.7 block rows: each block's row goes above the first shown added or context line whose new number is in
  * [`start`, `end`], moved up above the removed lines directly before that line in the same hunk; a block with nothing
- * shown in its range has no row. `shown`: the lines on screen in order, each hunk from its header (a fold ends a hunk's
- * shown lines). Returns the row(s) above each line id.
+ * shown in its range has no row. A risk or syntax note naming another shown line of its block gets a row of its own right
+ * above that line (the same move above the removed lines before it), one per line; the rest — no line, the block row's
+ * own line, a line not shown — stay in the block's row. `shown`: the lines on screen in order, each hunk from its header (a
+ * fold ends a hunk's shown lines). Returns the rows above each line id. (Core `GuidePlacement.rows`, the same vectors.)
  */
-export function placeGuideRows(shown: readonly PlacedLine[], blocks: readonly GuideBlock[]): Map<number, GuideBlock[]> {
-  const out = new Map<number, GuideBlock[]>();
+export function placeGuideRows(shown: readonly PlacedLine[], blocks: readonly GuideBlock[]): Map<number, GuideRow[]> {
+  const out = new Map<number, GuideRow[]>();
   if (blocks.length === 0 || shown.length === 0) return out;
   const sorted = [...blocks].sort((a, b) => a.start - b.start);
+  // The id a row above the shown line at `i` goes above: moved up over the removed lines right before it.
+  const anchor = (i: number) => {
+    let at = i;
+    while (at > 0 && shown[at - 1]!.kind === "del") at--;
+    return shown[at]!.id;
+  };
+  const push = (id: number, row: GuideRow) => out.set(id, [...(out.get(id) ?? []), row]);
+  const indexOf = new Map<number, number>();
+  const firsts: { block: GuideBlock; at: number }[] = [];
   const placed = new Set<GuideBlock>();
-  for (let i = 0; i < shown.length && placed.size < sorted.length; i++) {
+  for (let i = 0; i < shown.length; i++) {
     const line = shown[i]!;
     if ((line.kind !== "add" && line.kind !== "context") || line.newNo === null) continue;
+    if (!indexOf.has(line.newNo)) indexOf.set(line.newNo, i);
     const block = blockAt(sorted, line.newNo);
     if (!block || placed.has(block)) continue;
     placed.add(block);
-    let at = i;
-    while (at > 0 && shown[at - 1]!.kind === "del") at--;
-    const id = shown[at]!.id;
-    out.set(id, [...(out.get(id) ?? []), block]);
+    firsts.push({ block, at: i });
+  }
+  for (const { block, at } of firsts) {
+    const first = shown[at]!.newNo;
+    // The index of a note's line when the note moves: inside the block, not the block row's line, and shown.
+    const moved = (line: number | undefined) => (line !== undefined && line !== first && line >= block.start && line <= block.end ? indexOf.get(line) : undefined);
+    const own: GuideRow = { block, risks: [], syntax: [] };
+    const byLine = new Map<number, GuideRow>();
+    const lineRow = (line: number) => byLine.get(line) ?? byLine.set(line, { block, line, risks: [], syntax: [] }).get(line)!;
+    for (const r of block.risks ?? []) (moved(r.line) === undefined ? own : lineRow(r.line!)).risks.push(r);
+    for (const s of block.syntax ?? []) (moved(s.line) === undefined ? own : lineRow(s.line!)).syntax.push(s);
+    push(anchor(at), own);
+    for (const line of [...byLine.keys()].sort((a, b) => a - b)) push(anchor(indexOf.get(line)!), byLine.get(line)!);
   }
   return out;
 }

@@ -1,7 +1,8 @@
 /**
  * MARK: guide — docs/PROTOCOL.md §79.7: the review diff's guide (classic and the terminal chat's drawer, unified and split):
  * the shown file's fresh guide from the detail cache, the known-language rule applied at once, and — while "diff에 해설
- * 보이기" is on — the block rows above their first shown line and the ▲ of each risk line. Nothing without a guide.
+ * 보이기" is on — the block rows above their first shown line, a block's notes above the line they name, and the ▲ of
+ * each risk line. Nothing without a guide.
  */
 import { useMemo, type ReactNode } from "react";
 import type { DiffLine, GuideBlock } from "@reviewgate/engine";
@@ -9,7 +10,7 @@ import { placeGuideRows, riskLines, shownBlocks } from "../../guide";
 import { useGuide } from "../../guideStore";
 import type { MenuItem } from "../Menu";
 import { useFileGuide, useGuidePrefs } from "./guideHooks";
-import { GuideBlockRow } from "./GuideViews";
+import { GuideBlockRow, GuideLineNotesRow } from "./GuideViews";
 
 export type GuideDiffOptions = {
   /** §80: a block row's own "⋯" entries ("여기에 묻기"). */
@@ -37,7 +38,14 @@ export function useGuideDiff(path: string | undefined, opts: GuideDiffOptions = 
     for (const [id, placed] of placeGuideRows(lines, blocks)) {
       rows.set(
         id,
-        placed.map((b) => <GuideBlockRow key={`${b.start}-${b.end}`} path={path} block={b} head={head} extraItems={opts.askItems?.(b)} after={opts.under?.(b)} />),
+        placed.map((row) => {
+          const b = row.block;
+          return row.line === undefined ? (
+            <GuideBlockRow key={`${b.start}-${b.end}`} path={path} block={b} head={head} risks={row.risks} syntax={row.syntax} extraItems={opts.askItems?.(b)} after={opts.under?.(b)} />
+          ) : (
+            <GuideLineNotesRow key={`${b.start}-${b.end}@${row.line}`} path={path} row={row} />
+          );
+        }),
       );
     }
     return rows;
