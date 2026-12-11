@@ -13386,7 +13386,13 @@ The engine's text (English; its exact words are the engine's, tests pin its part
    slicing, `*args` / `**kwargs`, truthiness, `self`, f-strings), each saying what it means in plain words, how it behaves
    in this line and — when known languages are set — the closest equivalent in one of them ("자바라면 …"); a term is
    explained once per file, in the first block where it appears (a Java reader of a Python change used to get an
-   expert's digest: a one-line `does`, syntax only for rare idioms).
+   expert's digest: a one-line `does`, syntax only for rare idioms). Two rules keep the notes worth reading: a construct
+   that reads and behaves just like its counterpart in the known language(s) gets no note (`None` for `null`, `append`
+   for `add`, a docstring for a doc comment) — with no language known, a construct any programmer reads correctly at
+   sight is skipped — so a note earns its place only when the construct looks unfamiliar or behaves differently from what
+   that reader would guess; and when a construct is itself the cause of a risk in the block (a mutable default argument,
+   an off-by-one slice end), the risk explains the behavior and the syntax note says only what the construct is, in one
+   short sentence, or is left out.
 4. **The files.** The review files — path, status, +/−, language, the §40.2 badges, and for a file with a fresh guide its
    summary — for `order`: every one up to 200, else the run's files and then the most important (79.1's order) up to 200,
    in list order, and "… and N more files, not listed"; then the numbered patch of the run's files, one section each:

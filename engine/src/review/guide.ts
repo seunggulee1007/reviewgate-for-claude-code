@@ -364,7 +364,11 @@ export function guidePrompt(input: {
           (known.length > 0
             ? `, then the closest equivalent in ${known.length === 1 ? known[0] : `one of ${known.slice(0, -1).join(", ")} or ${known[known.length - 1]}`} (for example ${analogy(settings.ui, known[0]!)}).`
             : ".") +
-          " Explain a term once per file — in the first block where it appears; later blocks of the file do not repeat it.",
+          " Explain a term once per file — in the first block where it appears; later blocks of the file do not repeat it." +
+          (known.length > 0
+            ? ` A construct that reads and behaves just like its counterpart in ${known.length === 1 ? "that language" : "those languages"} gets no note (None for null, append for add, a docstring for a doc comment) — a note earns its place when the construct looks unfamiliar or behaves differently from what that reader would guess.`
+            : " Skip a construct any programmer reads correctly at sight (None for null, append for add, a docstring for a doc comment) — a note earns its place when the construct looks unfamiliar or behaves differently from what a programmer would guess.") +
+          " When a construct is itself the cause of a risk in the block (a mutable default argument, an off-by-one slice end), the risk explains the behavior; the syntax note says only what the construct is, in one short sentence, or is left out.",
       ].join("\n"),
     );
   const { listed, more } = guideListed(files, new Set(run.map((p) => p.file.path)));

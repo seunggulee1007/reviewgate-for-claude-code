@@ -234,11 +234,15 @@ describe("§79.3 the numbered patch and the prompt", () => {
     expect(other).toContain("not only rare idioms but everyday ones too (in Python, say: decorators, comprehensions, with, slicing, *args / **kwargs, truthiness, self, f-strings;");
     expect(other).toContain('Each note: what it means in plain words, then how it behaves in this line, then the closest equivalent in Java (for example "like … in Java").');
     expect(other).toContain("Explain a term once per file — in the first block where it appears; later blocks of the file do not repeat it.");
+    expect(other).toContain("A construct that reads and behaves just like its counterpart in that language gets no note (None for null, append for add, a docstring for a doc comment) — a note earns its place when the construct looks unfamiliar or behaves differently from what that reader would guess.");
+    expect(other).toContain("When a construct is itself the cause of a risk in the block (a mutable default argument, an off-by-one slice end), the risk explains the behavior; the syntax note says only what the construct is, in one short sentence, or is left out.");
     // No language known (the default): every file, and no analogy to offer.
     const none = guidePrompt({ settings: { known: [], ui: "ko" }, files: [java], guides: new Map(), run: make(java) });
     expect(none).toContain(`A language the user does not know: for every file, ${NEWCOMER}`);
     expect(none).toContain("Each note: what it means in plain words, then how it behaves in this line. Explain a term once per file");
     expect(none).not.toContain("closest equivalent");
+    expect(none).toContain("Skip a construct any programmer reads correctly at sight (None for null, append for add, a docstring for a doc comment) — a note earns its place when the construct looks unfamiliar or behaves differently from what a programmer would guess.");
+    expect(none).toContain("the risk explains the behavior; the syntax note says only what the construct is, in one short sentence, or is left out.");
     // Two known languages: the equivalent in one of them, in the guide's language.
     const two = guidePrompt({ settings: { known: ["java", "kotlin"], ui: "ko" }, files: [py], guides: new Map(), run: make(py) });
     expect(two).toContain('then the closest equivalent in one of Java or Kotlin (for example "Java에서는 …와 비슷해요").');
