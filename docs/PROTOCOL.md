@@ -943,7 +943,10 @@ The engine turns that into a proposal. Two CLI behaviors, both handled centrally
     (nothing is switched and the card stays up). A follow-up that fails after the switch is rolled back:
     `plan_followup_failed:<reason>` (§19.5).
 - **A plain `send` supersedes the plan**: `pendingPlan` is cleared by the user's own message; clients should say so in the card.
-- Covered by engine/test/engine.plan.test.ts and, against the real CLI, by the M20 block of sidecar/test/driver-v2.mjs.
+- Covered by engine/test/engine.plan.test.ts and, against the real CLI, by the M20 block of sidecar/test/driver-v2.mjs and
+  by sidecar/test/driver-plan.mjs (in `make verify-cli`, §36.8): plan mode → one `plan_proposed` mirrored in `pendingPlan`,
+  no `ExitPlanMode` card / row, nothing written → approve → the implementation turn's file pending in the review, a plan
+  step mapped to it in the turn summary (haiku, CLI 2.1.345: the CLI loads `ExitPlanMode` through `ToolSearch` first).
 
 ## 12. Change → cause linkage
 
@@ -3848,7 +3851,7 @@ A CLI that updated overnight is noticed, and an unverified one can be swapped fo
   `session.cli.version` (else `toolchain.claudeVersion`); `pinnedPath` = `settings.claudePath` when set. No refusal (an
   empty list without the folder).
 - **Verifying a new CLI — no release needed.** `make verify-cli` (scripts/verify-cli.sh) runs the real-CLI drivers (crash,
-  hookblock, peer, perms, gate, review2, why, agents, session, flow, follow, ask — `RG_MODEL=haiku node
+  hookblock, peer, perms, gate, review2, why, agents, session, flow, follow, ask, plan — `RG_MODEL=haiku node
   sidecar/test/driver-<name>.mjs <scratch> sidecar/dist/sidecar.mjs`, each with its own `REVIEWGATE_DATA_DIR` in a scratch
   folder) against the installed CLI; when all pass it adds the version to `<data dir>/verified-cli.json`
   (`{ version: 1, verified: [{ version, engine, at, drivers }] }`, scripts/verified-cli.mjs). The engine counts a version

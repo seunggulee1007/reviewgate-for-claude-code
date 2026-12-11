@@ -9,7 +9,7 @@ set -u
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 CLAUDE=${CLAUDE_PATH:-$HOME/.local/bin/claude}
 DATA=${REVIEWGATE_DATA_DIR:-$HOME/.reviewgate}
-DRIVERS=${DRIVERS:-crash hookblock peer perms gate review2 why agents session flow follow ask}
+DRIVERS=${DRIVERS:-crash hookblock peer perms gate review2 why agents session flow follow ask plan}
 SIDECAR=$REPO/sidecar/dist/sidecar.mjs
 NODE_DIR=$("$REPO/scripts/find-node.sh") || exit 1
 export PATH="$NODE_DIR:$PATH"
