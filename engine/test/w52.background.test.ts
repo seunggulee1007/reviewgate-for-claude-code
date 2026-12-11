@@ -309,6 +309,72 @@ describe("§52.1 a turn Claude starts itself", () => {
     expect(h.engine.state.gate.phase).toBe("running");
   });
 
+  /** Makes the first `followHeadMove` start a turn of the CLI's and give the engine time to take it before going on. */
+  function autoTurnDuringFirstFollow(h: Harness): () => boolean {
+    const engine = h.engine as unknown as { followHeadMove: () => Promise<void> };
+    const follow = engine.followHeadMove.bind(h.engine);
+    let fired = false;
+    engine.followHeadMove = async () => {
+      if (!fired) {
+        fired = true;
+        h.session().emitAutoTurnStart({ trigger: "continue" });
+        await h.waitFor(() => h.session().autoTurnAnswers.length > 0, "taken first", 1_500).catch(() => undefined);
+      }
+      await follow();
+    };
+    return () => fired;
+  }
+
+  it("an automatic turn while request_changes is being prepared joins that turn: one turn starts, never two", async () => {
+    const { h, dir, id } = await opened();
+    await h.engine.handle({ type: "send", text: "a.txt 만들어줘" });
+    h.session().emitSessionInfo();
+    write(dir, "a.txt", "a\n");
+    h.session().emitTurnEnd({ sessionId: id, toolFiles: [{ path: join(dir, "a.txt"), tools: ["Write"], count: 1, toolUseIds: ["toolu_a"] }] });
+    await h.waitFor((x) => x.gate.phase === "reviewing", "turn 1 collected");
+    await h.engine.request({ type: "add_note", path: "a.txt", line: 1, side: "new", excerpt: "a", body: "call it b" });
+    const fired = autoTurnDuringFirstFollow(h);
+    const requested = await h.engine.request({ type: "request_changes" }).then(() => "ok", (e: Error) => e.message);
+    await h.waitFor(() => h.session().autoTurnAnswers.length === 1, "answered");
+    await h.settle();
+    // Before: the auto turn began turn 2 while request_changes rediffed (taking the review into it); request_changes then
+    // found no review to ask about and was refused.
+    expect({
+      requested,
+      fired: fired(),
+      sends: h.session().sends.length,
+      answers: h.session().autoTurnAnswers.map((a) => a.ok),
+      autoTurns: h.ofType("auto_turn").map((e) => e.turn),
+      turn: (h.engine as unknown as { turn: number }).turn,
+    }).toEqual({ requested: "ok", fired: true, sends: 2, answers: [true], autoTurns: [], turn: 2 });
+    expect(h.engine.state.session.externalTurn).toBeNull();
+    expect(h.engine.state.gate.phase).toBe("running");
+  });
+
+  it("an automatic turn while peer_accept is being prepared joins that turn: one turn starts, never two", async () => {
+    const { h, id } = await opened({ autoTurnWaitMs: 4_000 });
+    await h.engine.handle({ type: "send", text: "hi" });
+    h.session().emitSessionInfo();
+    h.session().emitTurnEnd({ sessionId: id });
+    await h.waitFor((x) => x.gate.canSend, "turn 1 done");
+    h.session().emit({ type: "peer_hold", state: "held", messageUuid: "P1", from: "uds:/tmp/cc-socks/1.sock", fromName: "acme-b4", cause: "explicit-setting" });
+    await h.waitFor((s) => (s.session.peerInbox ?? []).length > 0, "the held message listed");
+    const fired = autoTurnDuringFirstFollow(h);
+    await h.engine.request({ type: "peer_accept", ids: ["P1"] });
+    await h.waitFor(() => h.session().autoTurnAnswers.length === 1, "answered");
+    await h.settle();
+    // Before: the auto turn began turn 2 while peer_accept rediffed, then peer_accept began turn 3 over it.
+    expect({
+      fired: fired(),
+      released: h.session().peerCalls.map((c) => c.op),
+      answers: h.session().autoTurnAnswers.map((a) => a.ok),
+      autoTurns: h.ofType("auto_turn").map((e) => e.turn),
+      turn: (h.engine as unknown as { turn: number }).turn,
+    }).toEqual({ fired: true, released: ["release"], answers: [true], autoTurns: [], turn: 2 });
+    expect(h.engine.state.session.externalTurn).toBeNull();
+    expect(h.engine.state.session.peerTurn).toEqual({ messageIds: ["P1"], fromNames: ["acme-b4"] });
+  });
+
   it("after a failed collection it is taken all the same (M30): A is kept and its collection holds the failed turn's files too", async () => {
     const { h, dir, id } = await opened();
     await h.engine.handle({ type: "send", text: "hi" });

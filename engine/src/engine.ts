@@ -681,8 +681,11 @@ export class ReviewEngine {
   private reviewFirstAllowTurn: number | null = null;
   /** What the running turn handed to `sessionUser` (message + snapshot A), for the init-timeout resend (§16). */
   private turnSent: TurnMessage | null = null;
-  /** §52.1: a `send` passed its check and prepares its turn (before `gate.running`): a turn Claude starts meanwhile joins it. */
-  private sendPreparing = false;
+  /**
+   * §52.1: how many `send` / `request_changes` / `peer_accept` passed their check and prepare their turn (before
+   * `gate.running`): a turn Claude starts meanwhile joins it. A count, so overlapping ones never clear each other's.
+   */
+  private turnPreparing = 0;
   /** The CLI produced something for the running turn (session_info, text, a tool call…): it did receive the message. */
   private turnSawOutput = false;
   /** Set by an init-timeout fallback while the turn's message never reached a working CLI: re-sent once after the restart. */
@@ -4574,12 +4577,12 @@ export class ReviewEngine {
     if (!session) throw new CommandRefused("gate_closed:no_session");
     const mentions = opts.mentions ?? [];
     const images = opts.images ?? [];
-    this.sendPreparing = true;
+    this.turnPreparing += 1;
     try {
       await this.followHeadMove();
       await this.gate.prepareAnswer(this.takeBgCarry());
     } finally {
-      this.sendPreparing = false;
+      this.turnPreparing -= 1;
     }
     // MARK: wave2 check-engine — snapshot A first, the gate closed meanwhile: a failure refuses the send with nothing
     // of it done (no user message row, the chat's title / lastUserText, the review-summary prefix, the notes and a
@@ -5060,7 +5063,12 @@ export class ReviewEngine {
       throw new CommandRefused(`request_changes_unavailable:${why}`);
     }
     if (noteIds && !this.gate.hasUnsentNote(noteIds)) throw new CommandRefused("request_changes_unavailable:no_notes");
-    await this.followHeadMove();
+    this.turnPreparing += 1; // §52.1: a turn Claude starts meanwhile joins this one
+    try {
+      await this.followHeadMove();
+    } finally {
+      this.turnPreparing -= 1;
+    }
     const session = this.session;
     if (!session) throw new CommandRefused("gate_closed:no_session");
     this.gate.running = true; // close the gate before the async preparation
@@ -8670,8 +8678,13 @@ export class ReviewEngine {
     this.checkPeerIds(ids, held);
     const slices = this.slices();
     if (!canSend(slices)) throw new CommandRefused(`gate_closed:${this.closedReason(slices)}`);
-    await this.followHeadMove();
-    await this.gate.prepareAnswer(this.takeBgCarry());
+    this.turnPreparing += 1; // §52.1: a turn Claude starts meanwhile joins this one
+    try {
+      await this.followHeadMove();
+      await this.gate.prepareAnswer(this.takeBgCarry());
+    } finally {
+      this.turnPreparing -= 1;
+    }
     // MARK: wave2 check-engine — §35.8: snapshot A first, the gate closed meanwhile (like `send`, §35.1): a failure, or a
     // message held while it was taken, leaves nothing of the turn behind (turn counter, notes, round, per-turn banners).
     const keptA = this.gate.keepsTurnStart;
@@ -10829,15 +10842,15 @@ export class ReviewEngine {
       while ((this.gate.collecting || this.gate.reverting || this.collectRetryPending()) && this.session === source && Date.now() < deadline) await pause(50);
       if (this.session !== source || this.closed) return;
       busy = this.gate.collecting || this.gate.reverting || this.collectRetryPending();
-      if (this.gate.running || this.sendPreparing) {
-        // A send slipped in before the input closed (running, or still preparing its turn): the CLI's turn joins it — and
-        // the session waits for that message too. A send still preparing (a slow rediff) is waited for up to the turn's
-        // own bound; then its message, a short while.
-        while (this.sendPreparing && this.session === source && Date.now() < deadline) await pause(20);
+      if (this.gate.running || this.turnPreparing > 0) {
+        // A send slipped in before the input closed (running, or still preparing its turn; or a request_changes /
+        // peer_accept): the CLI's turn joins it — and the session waits for that message too. A send still preparing (a
+        // slow rediff) is waited for up to the turn's own bound; then its message, a short while.
+        while (this.turnPreparing > 0 && this.session === source && Date.now() < deadline) await pause(20);
         const joinBy = Math.min(deadline, Date.now() + AUTO_TURN_JOIN_MS);
         while (this.gate.running && this.turnSent === null && this.session === source && Date.now() < joinBy) await pause(20);
         if (this.session !== source || this.closed) return;
-        if (this.gate.running || this.sendPreparing) {
+        if (this.gate.running || this.turnPreparing > 0) {
           this.log("info", "a turn Claude started joins the turn of a message sent meanwhile");
           ok = this.gate.running;
           // Joined, the turn is ours: no turn that is not ours holds the input any more (left set, nothing would clear

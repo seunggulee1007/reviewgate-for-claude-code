@@ -8099,7 +8099,9 @@ switch is a review turn instead of being denied (§18):
     The join waits for a send still preparing (a slow rediff) up to the turn's own bound (60 s, 45 s in a terminal
     chat), then up to 5 s more for its message; it used to give up after 5 s and deny the turn (§18). When that send is
     refused instead (its rediff, its A or snapshot A failing: nothing of it runs), the CLI's turn is taken itself as if no
-    send had come; it used to be denied.
+    send had come; it used to be denied. `request_changes` and `peer_accept` are joined the same way while they prepare
+    their turn (rediff, A): before, the CLI's turn began over them, and a `request_changes` then found no review to ask
+    about (`request_changes_unavailable:no_review`) while a `peer_accept` began a second turn.
 - **Changes between turns.** While a background task is live after a turn's collection (or one ran since), the next
   turn of any kind keeps the last review's A (`prepareAnswer` even with nothing pending; accepted files whose patch is
   unchanged stay accepted). So what a background process wrote after B shows in that turn's review as `external`
@@ -8140,6 +8142,7 @@ switch is a review turn instead of being denied (§18):
     - a send while it is being taken refused, and one being prepared joined (one turn either way);
     - a send whose preparation outlasts the 5 s join window still joined;
     - a send whose preparation fails leaving the turn to be taken itself;
+    - a `request_changes` and a `peer_accept` being prepared joined;
     - a refused one;
     - a fresh A without background work.
   - Engine `git.mods.test.ts`: the runtime files are not mods.
