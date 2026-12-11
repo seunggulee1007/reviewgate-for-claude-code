@@ -235,6 +235,26 @@ describe("§52.2 subagents run as in the terminal", () => {
     await t.s.dispose();
   });
 
+  it("an edit it started before the turn ended, answered after, is the next turn's too — it may have landed after that turn's collection (CLI 2.1.345)", async () => {
+    const t = await withBackgroundAgent();
+    t.script.push(toolUse("toolu_w", "Write", { file_path: "/tmp/hello.txt", content: "hi" }, CALL));
+    t.script.push(toolUse("toolu_bad", "Edit", { file_path: "/tmp/bad.txt", old_string: "a", new_string: "b" }, CALL));
+    await until(() => ofType(t.events, "tool_use").length === 3, "the subagent's calls");
+    await endFirstTurn(t);
+    // Turn 1 names it (the write may have landed before its snapshot) …
+    expect(ofType(t.events, "turn_end")[0]!.toolFiles.map((f) => f.toolUseIds)).toEqual([["toolu_w"], ["toolu_bad"]]);
+    t.script.push(toolResult("toolu_w", "File created successfully at: /tmp/hello.txt", CALL));
+    // … a failed one is no cause of the next turn either.
+    t.script.push(toolResult("toolu_bad", "String to replace not found", CALL, true));
+    await until(() => ofType(t.events, "tool_result").length === 3, "results");
+    const second = await send(t, "2+2는?", "tree-1");
+    t.script.push(lifecycle(second, "started"));
+    t.script.push(result(0.02, { user_message_uuid: second }));
+    await until(() => ofType(t.events, "turn_end").length === 2, "turn 2 ends");
+    expect(ofType(t.events, "turn_end")[1]!.toolFiles).toEqual([{ path: resolve("/tmp/hello.txt"), tools: ["Write"], count: 1, toolUseIds: ["toolu_w"] }]);
+    await t.s.dispose();
+  });
+
   it("an edit outside the project it makes while no turn runs is listed with the next turn (changedOutside)", async () => {
     const t = await withBackgroundAgent({ permissionMode: "auto" });
     await endFirstTurn(t);

@@ -8196,7 +8196,9 @@ Seen with CLI 2.1.318 over stream-json (sonnet; default and auto mode, a project
   turn of ours runs, the files its calls change (edit tools by their `file_path`, Bash by the post-Bash snapshot) are kept
   (`idleToolFiles`) and become the next turn's — the user's next message or the turn the CLI runs when the agent ends —
   whose review keeps A (§52.1), so they are in it with the agent's call as the cause (`origin: tool` / `bash`). A failed
-  edit is no cause. An edit the review does not see — outside the project, in a nested repository or in Claude's memory
+  edit is no cause. An edit call the agent made during a turn of ours that has no result when that turn ends is kept the
+  same way too: its write can land after the turn's collection (CLI 2.1.345, haiku: the main turn ended 0.1 s after the
+  subagent's Write call, before the file was written), and the next turn then still names it as the cause. An edit the review does not see — outside the project, in a nested repository or in Claude's memory
   (§8, §39.5: no card in auto mode) — made while no turn of ours runs is kept the same way (`idleChangedOutside`) and
   listed in the next turn's `changedOutside`; before, the turn's start dropped it. `finish_review` while background work runs (or ran since B) keeps that B for the next turn
   (`ReviewGate.finishReview(keepBase)`, `prepareAnswer(carry)`): what the agent writes after it is reviewed, not taken

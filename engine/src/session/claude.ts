@@ -1506,6 +1506,19 @@ export class ClaudeSession implements ClaudeSessionLike {
     this.peerStarted = new Set();
     this.peerDelivered = new Set();
     this.takePeerTurnUsage();
+    // §52.2: a background subagent's edit still without its result may land after this turn's collection — the next turn
+    // takes it too (`idleToolFiles`; a failed result drops it there as here).
+    for (const [key, entry] of this.turnToolFiles) {
+      for (const id of entry.toolUseIds) {
+        const call = this.openCalls.get(id);
+        if (!call || call.parent === null) continue;
+        const idle = this.idleToolFiles.get(key) ?? { path: entry.path, tools: new Set<string>(), count: 0, toolUseIds: [] };
+        idle.tools.add(call.name);
+        idle.count++;
+        if (!idle.toolUseIds.includes(id)) idle.toolUseIds.push(id);
+        this.idleToolFiles.set(key, idle);
+      }
+    }
     this.setTurnActive(false);
     this.resetTurn();
   }
