@@ -393,7 +393,7 @@ export function guidePrompt(input: {
         .join("\n\n"),
   );
   const fileLine =
-    '{"type":"file","path":"…","level":"check","summary":"…","blocks":[{"start":38,"end":46,"level":"risk","does":"…","risks":[{"line":44,"text":"…"}],"syntax":[{"term":"…","text":"…"}]}]}';
+    '{"type":"file","path":"…","level":"check","summary":"…","blocks":[{"start":38,"end":46,"level":"risk","does":"…","risks":[{"line":44,"text":"…"}],"syntax":[{"line":40,"term":"…","text":"…"}]}]}';
   parts.push(
     [
       ...(continued
@@ -419,7 +419,8 @@ export function guidePrompt(input: {
         "request when it can; blocks — one per hunk or logical group of hunks, start and end new-side line numbers inside " +
         "the hunks, not overlapping; does — 1–2 short sentences on what the block does (what goes in, what comes out or " +
         `changes); risks — 0–${GUIDE_MAX_RISKS} {line, text}, line a new-side line inside the block (left out for the block ` +
-        `as a whole); syntax — 0–${GUIDE_MAX_SYNTAX} {term, text}, only in a language the user does not know, a term once per file.`,
+        `as a whole); syntax — 0–${GUIDE_MAX_SYNTAX} {line, term, text}, line the new-side line inside the block where the term ` +
+        "is used (the note is shown right above it), only in a language the user does not know, a term once per file.",
     ].join("\n"),
   );
   return parts.join("\n\n");
@@ -651,9 +652,13 @@ function notes<T>(raw: unknown, max: number, check: (o: Obj) => T | null): T[] {
 /** Up to `max` of `a` then `b`. */
 const joinNotes = <T>(a: readonly T[] | undefined, b: readonly T[] | undefined, max: number): T[] => [...(a ?? []), ...(b ?? [])].slice(0, max);
 
-/** `risks` with the line of each one outside [`start`, `end`] removed (the risk stays, about its block). */
-const risksWithin = (risks: readonly GuideRisk[], start: number, end: number): GuideRisk[] =>
-  risks.map((r) => (r.line !== undefined && (r.line < start || r.line > end) ? { text: r.text } : r));
+/** `notes` (risks or syntax notes) with the line of each one outside [`start`, `end`] removed (the note stays, about its block). */
+const notesWithin = <T extends { line?: number }>(notes: readonly T[], start: number, end: number): T[] =>
+  notes.map((n) => {
+    if (n.line === undefined || (n.line >= start && n.line <= end)) return n;
+    const { line: _, ...rest } = n;
+    return rest as T;
+  });
 
 /**
  * §79.5 blocks: positive lines inside the file's hunks (cut to them), sorted, never overlapping, ≤ 40, each saying
@@ -689,7 +694,9 @@ function checkBlocks(raw: unknown, spans: readonly GuideSpan[]): GuideBlock[] {
     const syntax = notes<GuideSyntax>(v.syntax, GUIDE_MAX_SYNTAX, (s) => {
       const term = guideText(s.term, GUIDE_TEXT.term);
       const text = guideText(s.text, GUIDE_TEXT.syntax);
-      return term && text ? { term, text } : null;
+      if (!term || !text) return null;
+      const line = positive(s.line);
+      return line !== null && line >= from && line <= to ? { line, term, text } : { term, text };
     });
     if (!does && risks.length === 0 && syntax.length === 0) continue;
     const level = levelOf(v.level) ?? (risks.length > 0 ? "risk" : "routine");
@@ -707,8 +714,8 @@ function checkBlocks(raw: unknown, spans: readonly GuideSpan[]): GuideBlock[] {
       while (at > 0 && out[at]!.start > b.start) at--;
       const into = out[at]!;
       const had = into.risks?.length ?? 0;
-      const risks = joinNotes(into.risks, b.risks && risksWithin(b.risks, into.start, into.end), GUIDE_MAX_RISKS);
-      const syntax = joinNotes(into.syntax, b.syntax, GUIDE_MAX_SYNTAX);
+      const risks = joinNotes(into.risks, b.risks && notesWithin(b.risks, into.start, into.end), GUIDE_MAX_RISKS);
+      const syntax = joinNotes(into.syntax, b.syntax && notesWithin(b.syntax, into.start, into.end), GUIDE_MAX_SYNTAX);
       if (risks.length > 0) into.risks = risks;
       if (syntax.length > 0) into.syntax = syntax;
       if (risks.length > had && LEVEL_RANK[b.level] > LEVEL_RANK[into.level]) into.level = b.level;
@@ -719,7 +726,8 @@ function checkBlocks(raw: unknown, spans: readonly GuideSpan[]): GuideBlock[] {
       // Right after it, or at the next hunk's first line when that falls between hunks (b.end is in a hunk past it).
       const next = last.end + 1;
       b.start = Math.max(next, spans.find((s) => s.end >= next)?.start ?? next);
-      if (b.risks) b.risks = risksWithin(b.risks, b.start, b.end);
+      if (b.risks) b.risks = notesWithin(b.risks, b.start, b.end);
+      if (b.syntax) b.syntax = notesWithin(b.syntax, b.start, b.end);
     }
     out.push(b);
   }
@@ -859,7 +867,11 @@ function restoreBlock(v: unknown): GuideBlock | null {
   const risks = Array.isArray(v.risks)
     ? v.risks.filter((r): r is GuideRisk => isObj(r) && isString(r.text) && (r.line === undefined || isCount(r.line))).map((r) => ({ ...(r.line !== undefined ? { line: r.line } : {}), text: r.text }))
     : [];
-  const syntax = Array.isArray(v.syntax) ? v.syntax.filter((x): x is GuideSyntax => isObj(x) && isString(x.term) && isString(x.text)).map((x) => ({ term: x.term, text: x.text })) : [];
+  const syntax = Array.isArray(v.syntax)
+    ? v.syntax
+        .filter((x): x is GuideSyntax => isObj(x) && isString(x.term) && isString(x.text) && (x.line === undefined || isCount(x.line)))
+        .map((x) => ({ ...(x.line !== undefined ? { line: x.line } : {}), term: x.term, text: x.text }))
+    : [];
   return { start: v.start, end: v.end, level, ...(isString(v.does) ? { does: v.does } : {}), ...(risks.length > 0 ? { risks } : {}), ...(syntax.length > 0 ? { syntax } : {}) };
 }
 

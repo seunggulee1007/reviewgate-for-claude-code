@@ -13454,7 +13454,7 @@ the run in the patch's order (each written as soon as it is ready); a continuati
 {"type":"overview","lines":["주문 취소 때 재고를 되돌리도록 바꿨어요.","취소 API에 권한 검사를 더했어요."]}
 {"type":"order","paths":["api/src/main/java/com/acme/OrderController.java","api/src/main/java/com/acme/OrderService.java","api/src/test/java/com/acme/OrderServiceTest.java"]}
 {"type":"file","path":"api/src/main/java/com/acme/OrderService.java","level":"check","summary":"주문을 취소하면 재고를 되돌려요.","blocks":[{"start":38,"end":46,"level":"risk","does":"주문 취소 때 재고를 되돌리는 로직을 새로 넣었어요","risks":[{"line":44,"text":"재고 복구가 트랜잭션 밖이라 실패하면 주문만 취소돼요"}]}]}
-{"type":"file","path":"tools/sync.py","level":"routine","summary":"동기화 결과를 캐시해요.","blocks":[{"start":12,"end":20,"level":"routine","does":"같은 인자의 동기화 결과를 캐시해요","syntax":[{"term":"@lru_cache","text":"같은 인자로 부르면 전에 계산한 값을 다시 써요 (자바라면 캐시 맵을 직접 두는 것과 비슷)"}]}]}
+{"type":"file","path":"tools/sync.py","level":"routine","summary":"동기화 결과를 캐시해요.","blocks":[{"start":12,"end":20,"level":"routine","does":"같은 인자의 동기화 결과를 캐시해요","syntax":[{"line":12,"term":"@lru_cache","text":"같은 인자로 부르면 전에 계산한 값을 다시 써요 (자바라면 캐시 맵을 직접 두는 것과 비슷)"}]}]}
 ```
 
 | line | fields |
@@ -13462,7 +13462,7 @@ the run in the patch's order (each written as soon as it is ready); a continuati
 | `overview` | `lines`: 2–3 short lines about this turn's change as a whole (`text` is read too, split at line breaks) |
 | `order` | `paths`: every review file the prompt lists, in the suggested reading order — the entry point / request-facing code first, then the core logic, the wiring, tests, configuration and docs; mechanical-only files last; security-sensitive, schema / migration and settings changes early |
 | `file` | `path` (as listed), `level`, `summary` (1–2 short sentences: what this file's change does, in terms of the user's request when it can), `blocks` |
-| a block | `start`, `end` (new-side lines; one block per hunk or logical group of hunks), `level`, `does` (1–2 short sentences: what the block does — what goes in, what comes out or changes), `risks` (0–3 `{line?, text}`), `syntax` (0–5 `{term, text}`, only in a language the user does not know, a term once per file) |
+| a block | `start`, `end` (new-side lines; one block per hunk or logical group of hunks), `level`, `does` (1–2 short sentences: what the block does — what goes in, what comes out or changes), `risks` (0–3 `{line?, text}`), `syntax` (0–5 `{line?, term, text}`, `line` the new-side line inside the block where the term is used — the clients show the note right above it, 79.7; only in a language the user does not know, a term once per file) |
 
 `level`: `routine` — nothing notable; `check` — read carefully; `risk` — likely a bug, data loss, a security hole or a
 breaking change.
@@ -13490,8 +13490,10 @@ breaking change.
   earlier block ends on keeps its risk. At most 40. `level` unknown or missing → `risk` when it has risks, else `routine`. A block left
   with no `does`, risk or syntax note is dropped.
 - **risks / syntax.** At most 3 risks and 5 syntax notes (a reader new to the language needs its everyday constructs
-  too, 79.3); one without its text (or term) is dropped; a risk's `line` outside its block is removed (the risk stays,
-  about the block).
+  too, 79.3); one without its text (or term) is dropped; a risk's or a syntax note's `line` (a positive integer, digit
+  strings accepted) outside its block is removed (the note stays, about the block) — and so is one left outside when its
+  block starts later or its notes join the block it starts in (above). A guide written before syntax notes had a `line`
+  reads as before: every note about its block.
 - **Known languages.** A file whose language (79.6) is in `guideKnownLanguages` is `known`: `does` and `syntax` removed,
   blocks without risks dropped. With `guideKnownDetail: "off"` it is never sent (79.1). `syntax` is kept for other files only.
 - **overview / order.** The latest valid one replaces the earlier one (a run without one keeps it). `order` keeps review

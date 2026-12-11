@@ -276,7 +276,7 @@ describe("§79.3 the numbered patch and the prompt", () => {
     expect(en).toContain("the user has not named languages they read fluently — write does and syntax for every file.");
     expect(en).toContain("(no line changed)\n(cut here: the rest of this file's patch is not shown)");
     expect(en).toContain("does — 1–2 short sentences on what the block does (what goes in, what comes out or changes); risks — 0–3 {line, text}");
-    expect(en).toContain("syntax — 0–5 {term, text}, only in a language the user does not know, a term once per file.");
+    expect(en).toContain("syntax — 0–5 {line, term, text}, line the new-side line inside the block where the term is used (the note is shown right above it), only in a language the user does not know, a term once per file.");
     // A round of two turns: the reasons go by the turn that made each change; the files and hunks say which.
     const latest = { ...java, changedThisTurn: true as const };
     const two = guidePrompt({ settings: { known: [], ui: "en" }, files: [latest, py], guides: new Map(), run: [{ file: latest, lines: guideNumberedLines(diff, [false, true, true]), spans: guideHunkSpans(diff), truncated: false }], turns: true });
@@ -507,6 +507,27 @@ describe("§79.5 checking the lines", () => {
     expect(capped.file.language).toBeUndefined();
   });
 
+  it("a syntax note's line: kept inside its block, removed outside it (the note stays); joined and moved blocks keep their own range's", () => {
+    const f = file({
+      blocks: [
+        { start: 10, end: 20, does: "a", syntax: [{ line: 14, term: "with", text: "w" }, { line: "15", term: "yield", text: "y" }, { line: 30, term: "lambda", text: "l" }, { line: 0, term: "self", text: "s" }, { term: "*args", text: "x" }] },
+        // Wholly inside the first: its notes join it, a line in the first block's range kept.
+        { start: 12, end: 13, does: "b", syntax: [{ line: 13, term: "@property", text: "p" }] },
+        // Starts inside the first: it starts after it (at the next hunk, 40), so its note on 18 loses the line.
+        { start: 18, end: 42, does: "c", syntax: [{ line: 18, term: "async", text: "a" }, { line: 41, term: "await", text: "w" }] },
+      ],
+    });
+    if (f?.kind !== "file") throw new Error("file");
+    expect(f.file.blocks).toEqual([
+      { start: 10, end: 20, level: "routine", does: "a", syntax: [{ line: 14, term: "with", text: "w" }, { line: 15, term: "yield", text: "y" }, { term: "lambda", text: "l" }, { term: "self", text: "s" }, { term: "*args", text: "x" }] },
+      { start: 40, end: 42, level: "routine", does: "c", syntax: [{ term: "async", text: "a" }, { line: 41, term: "await", text: "w" }] },
+    ]);
+    // A guide without syntax lines (written before them) reads as before.
+    const old = file({ blocks: [{ start: 10, end: 12, does: "a", syntax: [{ term: "with", text: "w" }] }, { start: 11, end: 11, does: "b", syntax: [{ line: 11, term: "yield", text: "y" }] }] });
+    if (old?.kind !== "file") throw new Error("file");
+    expect(old.file.blocks).toEqual([{ start: 10, end: 12, level: "routine", does: "a", syntax: [{ term: "with", text: "w" }, { line: 11, term: "yield", text: "y" }] }]);
+  });
+
   it("known languages: does and syntax removed, blocks without risks dropped, known: true; elsewhere ≤ 5 syntax notes and ≤ 3 risks", () => {
     const j = guideCheckObject({ type: "file", path: "src/A.java", summary: "s", blocks: [{ start: 12, does: "d", syntax: [{ term: "t", text: "x" }] }, { start: 41, does: "d", risks: [{ text: "r" }], syntax: [{ term: "t", text: "x" }] }] }, ctx());
     if (j?.kind !== "file") throw new Error("file");
@@ -533,7 +554,7 @@ describe("§79.5 checking the lines", () => {
       order: ["a.ts", "a.ts", 2],
       queued: ["a.ts"],
       files: [
-        { path: "a.ts", blob: "b", level: "check", summary: "s", guideId: "gd-1", blockCount: 9, blocks: [{ start: 1, end: 2, level: "risk", risks: [{ line: 1, text: "r" }, { text: 3 }] }, { start: 0, end: 1, level: "check" }] },
+        { path: "a.ts", blob: "b", level: "check", summary: "s", guideId: "gd-1", blockCount: 9, blocks: [{ start: 1, end: 2, level: "risk", risks: [{ line: 1, text: "r" }, { text: 3 }], syntax: [{ line: 2, term: "t", text: "x" }, { term: "u", text: "y" }, { line: "2", term: "v", text: "z" }] }, { start: 0, end: 1, level: "check" }] },
         { path: "b.ts", blob: "b", level: "huge", summary: "s", guideId: "gd-1", blocks: [] },
         "junk",
       ],
@@ -544,7 +565,7 @@ describe("§79.5 checking the lines", () => {
     expect(store.order).toEqual(["a.ts"]);
     expect(store.queued).toEqual([]);
     expect([...store.files.keys()]).toEqual(["a.ts"]);
-    expect(store.files.get("a.ts")).toMatchObject({ blockCount: 1, riskCount: 1, blocks: [{ start: 1, end: 2, level: "risk", risks: [{ line: 1, text: "r" }] }] });
+    expect(store.files.get("a.ts")).toMatchObject({ blockCount: 1, riskCount: 1, syntaxCount: 2, blocks: [{ start: 1, end: 2, level: "risk", risks: [{ line: 1, text: "r" }], syntax: [{ line: 2, term: "t", text: "x" }, { term: "u", text: "y" }] }] });
     expect(restoreGuide(undefined)).toEqual(emptyGuideStore());
   });
 });

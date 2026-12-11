@@ -3910,8 +3910,11 @@ export type GuideTrigger = "auto" | "user";
 
 /** §79: a concrete risk of a block; `line` a new-side (B) line inside the block (absent: about the whole block). Text ≤ 200. */
 export type GuideRisk = { line?: number; text: string };
-/** §79: a construct of the language explained for a reader who has never written it (only in a language the user does not know). term ≤ 40, text ≤ 360. */
-export type GuideSyntax = { term: string; text: string };
+/**
+ * §79: a construct of the language explained for a reader who has never written it (only in a language the user does not
+ * know); `line` a new-side (B) line inside the block where the term is used (absent: about the block). term ≤ 40, text ≤ 360.
+ */
+export type GuideSyntax = { line?: number; term: string; text: string };
 
 /** §79: one hunk (or logical group of hunks) of a file's guide, anchored to new-side (B) lines `start` … `end`. */
 export type GuideBlock = {
