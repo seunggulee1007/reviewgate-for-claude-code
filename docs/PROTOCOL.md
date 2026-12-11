@@ -3848,7 +3848,7 @@ A CLI that updated overnight is noticed, and an unverified one can be swapped fo
   `session.cli.version` (else `toolchain.claudeVersion`); `pinnedPath` = `settings.claudePath` when set. No refusal (an
   empty list without the folder).
 - **Verifying a new CLI — no release needed.** `make verify-cli` (scripts/verify-cli.sh) runs the real-CLI drivers (crash,
-  hookblock, peer, perms, gate, review2, why, agents, session, flow, follow — `RG_MODEL=haiku node
+  hookblock, peer, perms, gate, review2, why, agents, session, flow, follow, ask — `RG_MODEL=haiku node
   sidecar/test/driver-<name>.mjs <scratch> sidecar/dist/sidecar.mjs`, each with its own `REVIEWGATE_DATA_DIR` in a scratch
   folder) against the installed CLI; when all pass it adds the version to `<data dir>/verified-cli.json`
   (`{ version: 1, verified: [{ version, engine, at, drivers }] }`, scripts/verified-cli.mjs). The engine counts a version
@@ -7787,6 +7787,13 @@ feature flag of its own, and on this machine both folded alike.
   `src/renderer/questionNotes.ts` (`annotationsOf`, the notes per request and question, shared by the card and the box),
   `QuestionCard.tsx` ("메모 추가"), store `answerQuestions(…, annotations)`; tests `questionNotes.test.ts`,
   `permissionStore.test.ts`.
+- **A question with other calls in the same message (CLI 2.1.345).** The CLI no longer runs the calls Claude planned
+  next to an `AskUserQuestion`: once the card is answered, each of them gets `tool_result {isError: true}` with "[Tool
+  call skipped: the turn paused before this call ran. Nothing refused it and it had no effects; re-run it if still
+  needed.]", and Claude decides again with the answer (it re-ran the skipped `Write`). Nothing changes in the engine: no
+  row is left running, the turn ends once and the review holds what Claude then wrote. Until the answer, `hud.activity`
+  names the last call the CLI announced (the skipped one), and clients show the skipped call as a tool error row.
+  Real CLI: `sidecar/test/driver-ask.mjs` (in `make verify-cli`, §36.8; haiku, CLI 2.1.345, two runs alike).
 - **Verified.** Engine `session.peer.test.ts` (§50 block): folded into the turn (one `turn_end`), run as its own command
   after the result (the turn waits, usage summed, no unprompted turn), refused without a turn. `w50.steer.test.ts`: the
   session gets the text with the mentions, the row `steered` with the turn's number, refusals. Core `RunAsTaskTests`: the
