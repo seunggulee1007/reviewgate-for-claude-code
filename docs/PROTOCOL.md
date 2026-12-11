@@ -13554,7 +13554,11 @@ same table for Windows); only the engine reads the extensions.
   up above the removed lines directly before it in the same hunk), one row per line with its risks then its syntax notes.
   A note without a line, on the block row's line, or on a line not shown (a fold) stays in the block's row, so a block
   of a whole new file explains each part beside it instead of all at its top (Core `GuidePlacement.rows` → `GuideRow`,
-  Windows `guide.ts` `placeGuideRows`; the same vectors, `GuidePlacementTests` / `guide.test.ts`).
+  Windows `guide.ts` `placeGuideRows`; the same vectors, `GuidePlacementTests` / `guide.test.ts`). Such a row is drawn
+  only while its block's row is open — closed, the block's notes at their lines are hidden with it — in the block row's
+  risk and syntax styling (a risk still a link to its line) on the block row's background, with the red bar when it
+  holds a risk; no head, chips or menu of its own. Unified and split (full width, as a block row), the classic diff and
+  the drawer alike (Mac `GuideLineNotesRow`).
 - **The block row.** The level mark (routine
   a faint dot, check ●, risk ▲, in the clients' risk colours), `does` (closed: up to two lines, then cut, the whole
   text as the tooltip; open: the whole text, wrapped; a known file's block shows its risks' first text instead), and chips "위험 N" / "문법 N" (counting all the block's

@@ -383,17 +383,20 @@ final class GuideRowMemory {
 }
 
 /// §79.7: one compact row above a block — its level, what it does (a known language's block: its first risk), its risk and
-/// syntax counts; open, its risks (a click goes to the line) and its syntax notes in place. Open by default unless it is
-/// routine with no risks; a click opens or closes it.
+/// syntax counts (all of them); open, the risks (a click goes to the line) and syntax notes that stayed in it — those naming
+/// another shown line are drawn above that line (`GuideLineNotesRow`). Open by default unless it is routine with no risks;
+/// a click opens or closes it, and its notes at their lines with it.
 struct GuideBlockRow: View {
     @Environment(AppState.self) private var store
-    @Environment(\.colorScheme) private var colorScheme
     /// A narrow pane (the drawer, a classic diff beside the chat): the chips are their icon and count, so `does` keeps the room.
     @Environment(\.diffNarrow) private var narrow
     let file: ChangedFile
-    let block: GuideBlock
+    /// The block's own row (`GuidePlacement.rows`): its block and the notes that stayed in it.
+    let row: GuideRow
     let known: Bool
     let insets: EdgeInsets
+
+    private var block: GuideBlock { row.block }
 
     var body: some View {
         let open = GuideRowMemory.shared.isOpen(file.path, block)
@@ -413,20 +416,10 @@ struct GuideBlockRow: View {
                 .accessibilityLabel("More guide actions")
                 .accessibilityIdentifier("Guide block more \(block.start)")
             }
-            if open {
-                ForEach(Array(block.risks.enumerated()), id: \.offset) { _, risk in riskRow(risk) }
-                ForEach(Array(block.syntax.enumerated()), id: \.offset) { _, note in syntaxRow(note) }
-            }
+            if open, !row.risks.isEmpty || !row.syntax.isEmpty { GuideNoteLines(file: file, risks: row.risks, syntax: row.syntax) }
         }
         .padding(.horizontal, 8).padding(.vertical, 3)
-        .background {
-            // A risk block's row keeps a thin red bar at its leading edge: seen while scrolling, not only at its ▲.
-            ZStack(alignment: .leading) {
-                Color.accentColor.wash(colorScheme, light: 0.05, dark: 0.09)
-                if block.level == .risk { Color.red.frame(width: 2) }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 5))
-        }
+        .background { GuideRowBackground(risk: block.level == .risk) }
         .padding(insets)
         .contextMenu { menuItems }
     }
@@ -507,6 +500,58 @@ struct GuideBlockRow: View {
         if known || block.does == nil { return block.risks.first?.text ?? GuideWords.level(block.level) }
         return block.does ?? ""
     }
+}
+
+/// §79.7: a block row's background — the accent wash, and a thin red bar at the leading edge of a risk block's (seen while
+/// scrolling, not only at its ▲); a block's notes at their line wear it too.
+private struct GuideRowBackground: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let risk: Bool
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            Color.accentColor.wash(colorScheme, light: 0.05, dark: 0.09)
+            if risk { Color.red.frame(width: 2) }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 5))
+    }
+}
+
+/// §79.7: a block's notes on one shown line, in a compact row right above it — drawn while their block's row is open
+/// (`GuideRowMemory`), hidden with it.
+struct GuideLineNotesRow: View {
+    let file: ChangedFile
+    /// `GuidePlacement.rows`' row of the block's notes on its `line`.
+    let row: GuideRow
+    let insets: EdgeInsets
+
+    var body: some View {
+        if GuideRowMemory.shared.isOpen(file.path, row.block) {
+            GuideNoteLines(file: file, risks: row.risks, syntax: row.syntax, indent: 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background { GuideRowBackground(risk: !row.risks.isEmpty) }
+                .padding(insets)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("Guide notes \(row.line ?? 0)")
+        }
+    }
+}
+
+/// §79.7: a guide row's risks, then its syntax notes — in a block's row under its head (indented), or alone above their line.
+private struct GuideNoteLines: View {
+    @Environment(AppState.self) private var store
+    let file: ChangedFile
+    let risks: [GuideRisk]
+    let syntax: [GuideSyntax]
+    var indent: CGFloat = 16
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(risks.enumerated()), id: \.offset) { _, risk in riskRow(risk) }
+            ForEach(Array(syntax.enumerated()), id: \.offset) { _, note in syntaxRow(note) }
+        }
+    }
 
     /// A risk that names a line is a link to it; one about the whole block is plain text (selectable, never dimmed — a risk is
     /// what should stand out most).
@@ -521,13 +566,13 @@ struct GuideBlockRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .padding(.leading, 16)
+            .padding(.leading, indent)
             .help(String(localized: "Go to line \(line)"))
             .accessibilityIdentifier("Guide risk")
         } else {
             riskText(risk)
                 .textSelection(.enabled)
-                .padding(.leading, 16)
+                .padding(.leading, indent)
                 .accessibilityIdentifier("Guide risk")
         }
     }
@@ -550,7 +595,7 @@ struct GuideBlockRow: View {
                 + Text(verbatim: " — \(note.text)").font(.callout)
         }
         .fixedSize(horizontal: false, vertical: true)
-        .padding(.leading, 16)
+        .padding(.leading, indent)
         .textSelection(.enabled)
     }
 }

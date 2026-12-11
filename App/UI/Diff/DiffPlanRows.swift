@@ -41,8 +41,9 @@ struct DiffRowActions {
 
 /// MARK: guide — §79.7 / §80: what the guide and the questions asked at the code add to the list (`DiffView` builds it).
 struct DiffGuideLayer: Equatable {
-    /// The blocks whose row goes above each item (`GuidePlacement.rows`); none while the diff hides the guide.
-    var rows: [String: [GuideBlock]] = [:]
+    /// The guide's rows above each item — a block's, or its notes at their line (`GuidePlacement.rows`); none while the
+    /// diff hides the guide.
+    var rows: [String: [GuideRow]] = [:]
     /// A new-side line → the risks naming it (the ▲ beside it).
     var riskLines: [Int: [String]] = [:]
     /// The file is in a language the user knows: a block row shows its first risk.
@@ -54,21 +55,21 @@ struct DiffGuideLayer: Equatable {
     var composerItem: String?
 }
 
-/// MARK: guide — what one row shows around its item: block rows above it, cards and the composer under it; the list's first
-/// row also the file header's cards and composer, above everything.
+/// MARK: guide — what one row shows around its item: the guide's rows above it (a block's, or a block's notes on its line),
+/// cards and the composer under it; the list's first row also the file header's cards and composer, above everything.
 struct DiffRowGuide: Equatable {
-    var blocks: [GuideBlock] = []
+    var rows: [GuideRow] = []
     var cards: [InlineCard] = []
     var composer: InlineComposer?
     var fileCards: [InlineCard] = []
     var fileComposer: InlineComposer?
 
-    var hasTop: Bool { !blocks.isEmpty || !fileCards.isEmpty || fileComposer != nil }
+    var hasTop: Bool { !rows.isEmpty || !fileCards.isEmpty || fileComposer != nil }
     var hasBottom: Bool { !cards.isEmpty || composer != nil }
 
     /// A split pair shows both sides' at full width.
     mutating func merge(_ other: DiffRowGuide) {
-        blocks += other.blocks
+        rows += other.rows
         cards += other.cards
         composer = composer ?? other.composer
         fileCards += other.fileCards
@@ -232,7 +233,7 @@ struct DiffPlanList: View, Equatable {
         // MARK: guide — §79.7 / §80: the block rows above this item, the cards and the composer under it; the file header's
         // cards and composer above the list's first row (they scroll with the diff, never over it).
         row.known = guide.known
-        row.guide.blocks = guide.rows[item.id] ?? []
+        row.guide.rows = guide.rows[item.id] ?? []
         row.guide.cards = guide.cards.byItem[item.id] ?? []
         if guide.composer != nil, guide.composerItem == item.id { row.guide.composer = guide.composer }
         if item.id == items.first?.id {
@@ -387,7 +388,8 @@ struct DiffPlanRow: View, Equatable {
     }
 }
 
-/// MARK: guide — above a row: the file header's cards and composer (the list's first row), then the guide's block rows.
+/// MARK: guide — above a row: the file header's cards and composer (the list's first row), then the guide's rows — a block's,
+/// or a block's notes on this line (shown while their block is open).
 private struct DiffRowGuideTop: View {
     @Environment(\.diffNarrow) private var narrow
     let file: ChangedFile
@@ -400,8 +402,12 @@ private struct DiffRowGuideTop: View {
             InlineAskStack(file: file, cards: guide.fileCards, composer: guide.fileComposer,
                            insets: EdgeInsets(top: 6, leading: 12, bottom: 4, trailing: 12))
         }
-        ForEach(guide.blocks, id: \.self) { block in
-            GuideBlockRow(file: file, block: block, known: known, insets: DiffPlanRow.guideInsets(insets, narrow: narrow))
+        ForEach(guide.rows, id: \.self) { row in
+            if row.line == nil {
+                GuideBlockRow(file: file, row: row, known: known, insets: DiffPlanRow.guideInsets(insets, narrow: narrow))
+            } else {
+                GuideLineNotesRow(file: file, row: row, insets: DiffPlanRow.guideInsets(insets, narrow: narrow))
+            }
         }
     }
 }
