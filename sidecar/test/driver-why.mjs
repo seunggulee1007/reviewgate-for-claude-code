@@ -6,8 +6,9 @@
 //
 // a. subagent turn (forwardSubagentText): the subagent's own tool calls carry a rationale with rationaleSource — its
 //    text reaches the engine —, the file it wrote has changedFiles[].why with agent = the Agent call (its report or its
-//    own text), turn_summary.files[].whyDetail is the same object. The subagent works in the background (§52.2): b waits
-//    for its hand-back and the turn Claude runs after it (hud.agents idle, the composer can send).
+//    own text), turn_summary.files[].whyDetail is the same object. The subagent works in the background (§52.2): a checks
+//    once its hand-back and the turn Claude runs after it are over (its Write can come after the main turn ended), b
+//    starts after that (hud.agents idle, the composer can send).
 // b. live turn: after a Write and while a slow Bash call runs, live_changes lists the file (running, baseTree, liveTree,
 //    hud.turnFiles), live_diff returns it (scope live); the turn's `node --test` gives turn_summary.lastTest pass /
 //    afterLastEdit; between turns live_changes is running: false and live_diff no_live_turn.
@@ -194,46 +195,59 @@ async function main() {
     });
     s = await waitState(turnDone(before), "subagent turn");
     await new Promise((r) => setTimeout(r, 300));
+    const agent = since(mark, "tool_use").find((u) => u.name === "Agent" || u.name === "Task");
+    assert(agent, `an Agent call: ${since(mark, "tool_use").map((u) => u.name).join(",")}`);
+    // §52.2: the subagent works in the background — the main turn can end before its Write (that turn's review then has
+    // no hello.txt), and Claude runs a turn of its own after the hand-back. a's checks run once all of that is over (no
+    // live agent, no turn); b starts after them (sent earlier, its message joined that automatic turn and its
+    // turn_summary was not b's).
+    const launched = events.some((e, i) => i >= mark && e.type === "tool_result" && e.toolUseId === agent.id && e.agentLaunched === true);
+    if (launched) await waitEvent((e, i) => i >= mark && e.type === "tool_result" && e.toolUseId === agent.id && e.agentEnded === true, "the subagent's end (its hand-back)");
+    const ended = events.findIndex((e, i) => i >= mark && e.type === "tool_result" && e.toolUseId === agent.id && e.agentEnded === true);
+    const settled = (x) =>
+      x.gate.phase !== "running" && x.gate.phase !== "collecting" && !x.session.externalTurn &&
+      !(x.hud.agents ?? []).some((n) => ["pending", "running", "paused"].includes(n.status)) && (x.session.backgroundTasks ?? []).length === 0;
+    if (launched) {
+      await waitState(settled, "the subagent's work settled");
+      await new Promise((r) => setTimeout(r, 2500)); // a turn Claude starts after the hand-back starts within this
+      s = await waitState(settled, "the subagent's work settled (after the automatic turn)");
+    }
     const uses = since(mark, "tool_use");
-    const agent = uses.find((u) => u.name === "Agent" || u.name === "Task");
-    assert(agent, `an Agent call: ${uses.map((u) => u.name).join(",")}`);
     const inner = uses.filter((u) => u.parentToolUseId === agent.id);
     const withWhy = inner.filter((u) => typeof u.rationale === "string" && u.rationale.length > 0);
     // §34.8: before forwardSubagentText only the subagent's tool_use / tool_result blocks arrived — none had a rationale.
     assert(withWhy.length > 0, `the subagent's own calls carry its text as rationale: ${JSON.stringify(inner.map((u) => [u.name, u.rationale ?? null]))}`);
     assert(withWhy.every((u) => u.rationaleSource === "same_message" || u.rationaleSource === "earlier") && withWhy.every((u) => Number.isInteger(u.rationaleAge)), `rationaleSource / rationaleAge: ${JSON.stringify(withWhy.map((u) => [u.rationaleSource, u.rationaleAge]))}`);
-    const textLeak = since(mark, "text_delta").map((e) => e.text).join("");
+    // Up to the subagent's end: the turn Claude runs after its hand-back may quote the report.
+    const textLeak = events.slice(mark, ended === -1 ? undefined : ended).filter((e) => e.type === "text_delta").map((e) => e.text).join("");
     // Only complete subagent text blocks are used: nothing of the subagent is streamed into the main transcript.
     assert(!withWhy.some((u) => textLeak.includes(u.rationale.slice(0, 40))), `subagent text never streams into the transcript: ${JSON.stringify(textLeak.slice(0, 200))}`);
     const hello = s.changedFiles.find((f) => f.path === "hello.txt");
     assert(hello, `hello.txt in the review: ${JSON.stringify(s.changedFiles.map((f) => f.path))}`);
     assert(hello.why && hello.why.source !== "none" && hello.why.agent?.toolUseId === agent.id, `hello.txt's why is the subagent's: ${JSON.stringify(hello.why)}`);
     assert(hello.why.agent.subagentType === "general-purpose", `agent.subagentType: ${JSON.stringify(hello.why.agent)}`);
-    const sum = since(mark, "turn_summary").at(-1);
+    // The turn whose own changes hold hello.txt lists it in its turn_summary. Written after the first turn's collection, it
+    // is no turn's own change (§34.3: the next turn starts with it) — it is only in the review, which the checks above cover.
+    const sum = since(mark, "turn_summary").filter((x) => x.files.some((f) => f.path === "hello.txt")).at(-1);
     const sf = sum?.files.find((f) => f.path === "hello.txt");
-    assert(sf && JSON.stringify(sf.whyDetail) === JSON.stringify(hello.why) && sf.why === hello.why.text, `turn_summary whyDetail = changedFiles why: ${JSON.stringify(sf)}`);
+    if (sf) assert(JSON.stringify(sf.whyDetail) === JSON.stringify(hello.why) && sf.why === hello.why.text, `turn_summary whyDetail = changedFiles why: ${JSON.stringify(sf)}`);
+    else {
+      assert(launched, "hello.txt in no turn_summary although the subagent worked in the turn");
+      log("a note: hello.txt was written after the first turn's collection — in the review, in no turn_summary");
+    }
     observed.subagent = {
       inner: inner.map((u) => [u.name, u.rationaleSource ?? null, u.rationaleAge ?? null, (u.rationale ?? "").slice(0, 80)]),
       agentRationale: agent.rationale?.slice(0, 80) ?? null,
       why: hello.why,
       mainTextChars: textLeak.length,
+      launched,
+      inTurnSummary: sf !== undefined,
     };
     log(`a subagent OK: ${JSON.stringify(observed.subagent)}`);
     await request({ type: "accept_all" });
-    // §52.2: the subagent works in the background — the main turn ended before it handed back, and Claude runs a turn of
-    // its own after the hand-back. Step b starts once all of that is over (no live agent, no turn, the composer can send):
-    // sent earlier, its message joined that automatic turn and its turn_summary was not b's.
-    const launched = events.some((e, i) => i >= mark && e.type === "tool_result" && e.toolUseId === agent.id && e.agentLaunched === true);
-    if (launched) await waitEvent((e, i) => i >= mark && e.type === "tool_result" && e.toolUseId === agent.id && e.agentEnded === true, "the subagent's end (its hand-back)");
-    const idle = (x) =>
-      x.gate.canSend && x.gate.phase !== "running" && x.gate.phase !== "collecting" && !x.session.externalTurn &&
-      !(x.hud.agents ?? []).some((n) => ["pending", "running", "paused"].includes(n.status)) && (x.session.backgroundTasks ?? []).length === 0;
-    await waitState(idle, "agents idle and the composer can send");
-    await new Promise((r) => setTimeout(r, 2500)); // a turn Claude starts after the hand-back starts within this
-    s = await waitState(idle, "agents idle and the composer can send (after the automatic turn)");
+    s = await waitState((x) => x.gate.canSend && settled(x), "agents idle and the composer can send");
     if (s.changedFiles.some((f) => f.state === "pending")) await request({ type: "accept_all" });
     s = await waitState((x) => x.gate.canSend, "gate open");
-    observed.subagent.launched = launched;
   }
 
   // ============ b. live changes while a Bash call runs; lastTest
