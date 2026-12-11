@@ -275,6 +275,40 @@ describe("§52.1 a turn Claude starts itself", () => {
     expect(h.engine.state.session.externalTurn).toBeNull();
   });
 
+  it("an automatic turn that waited for a send whose preparation failed is taken itself, not denied", async () => {
+    const { h, id } = await opened();
+    await h.engine.handle({ type: "send", text: "hi" });
+    h.session().emitSessionInfo();
+    h.session().emitTurnEnd({ sessionId: id });
+    await h.waitFor((x) => x.gate.canSend, "turn 1 done");
+    // The CLI starts a turn itself while the send is in `followHeadMove`, which then fails: the send is refused.
+    const engine = h.engine as unknown as { followHeadMove: () => Promise<void> };
+    const follow = engine.followHeadMove.bind(h.engine);
+    let calls = 0;
+    engine.followHeadMove = async () => {
+      calls += 1;
+      if (calls === 1) {
+        h.session().emitAutoTurnStart({ trigger: "continue" });
+        await new Promise((r) => setTimeout(r, 500));
+        throw new Error("rediff failed");
+      }
+      await follow();
+    };
+    const sent = await h.engine.request({ type: "send", text: "2+2는?" }).then(() => "sent", (e: Error) => e.message);
+    await h.waitFor(() => h.session().autoTurnAnswers.length === 1, "answered");
+    await h.settle();
+    // Before: nothing was left to join, and the auto turn was denied (§18) all the same.
+    expect({
+      send: sent,
+      sends: h.session().sends.map((s) => s.text),
+      answers: h.session().autoTurnAnswers.map((a) => a.ok),
+      autoTurns: h.ofType("auto_turn").map((e) => e.turn),
+      turn: (h.engine as unknown as { turn: number }).turn,
+    }).toEqual({ send: expect.stringContaining("rediff failed"), sends: ["hi"], answers: [true], autoTurns: [2], turn: 2 });
+    expect(h.engine.state.session.externalTurn).toBeNull();
+    expect(h.engine.state.gate.phase).toBe("running");
+  });
+
   it("after a failed collection it is taken all the same (M30): A is kept and its collection holds the failed turn's files too", async () => {
     const { h, dir, id } = await opened();
     await h.engine.handle({ type: "send", text: "hi" });

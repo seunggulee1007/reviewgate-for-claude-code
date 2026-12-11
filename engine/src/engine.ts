@@ -10836,12 +10836,17 @@ export class ReviewEngine {
         while (this.sendPreparing && this.session === source && Date.now() < deadline) await pause(20);
         const joinBy = Math.min(deadline, Date.now() + AUTO_TURN_JOIN_MS);
         while (this.gate.running && this.turnSent === null && this.session === source && Date.now() < joinBy) await pause(20);
-        this.log("info", "a turn Claude started joins the turn of a message sent meanwhile");
-        ok = this.gate.running;
-        // Joined, the turn is ours: no turn that is not ours holds the input any more (left set, nothing would clear it
-        // in a terminal chat — every later prompt was blocked as "still has a turn running").
-        this.externalTurn = null;
-        return;
+        if (this.session !== source || this.closed) return;
+        if (this.gate.running || this.sendPreparing) {
+          this.log("info", "a turn Claude started joins the turn of a message sent meanwhile");
+          ok = this.gate.running;
+          // Joined, the turn is ours: no turn that is not ours holds the input any more (left set, nothing would clear
+          // it in a terminal chat — every later prompt was blocked as "still has a turn running").
+          this.externalTurn = null;
+          return;
+        }
+        // The send was refused (its preparation or snapshot A failed): nothing runs to join, so the turn is taken itself.
+        this.log("info", "a turn Claude started: the message sent meanwhile was refused, so the turn is taken itself");
       }
       // Its own `externalTurn` is no reason to refuse it: that one keeps the input closed until the turn runs, so a send
       // arriving while A is taken is refused (`gate_closed:external_turn`) instead of starting a second turn over it.
