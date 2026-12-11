@@ -11,7 +11,8 @@
 //      stay up past the 2 s auto-restart window; restart_session resumes it again.
 //   2. crash-5 — a chat whose CLI record is gone (the CLI's 30-day cleanup): session_open falls back to a new chat with
 //      exactly one error{code:"resume_not_found", fatal:false} (no session_crashed), the old chat is flagged
-//      resumeFailed, and the notice is a row of the new chat's transcript.
+//      resumeFailed, and the notice is a row of the new chat's transcript. The new chat's CLI is the one fresh session
+//      besides the peer chat's, which §9.1 keeps parked (`--resume <peer chat>`) for 5 minutes.
 //   3. crash-2 — a CLI that dies before initialize (stderr "Error: unknown option …", exit 1): exactly one
 //      error{code:"session_start_failed", detail, exitCode:1}, no automatic restart; restart_session → the same code +
 //      detail again (clients merge repeats on them).
@@ -189,7 +190,13 @@ try {
   assert(s.sessions.list.find((m) => m.id === GONE_CHAT)?.resumeFailed === true, "the old chat is flagged resumeFailed");
   const freshRows = readFileSync(join(GITDIR, "reviewgate", "sessions", `${fresh}.ndjson`), "utf8").trim().split("\n").map((l) => JSON.parse(l));
   assert(freshRows.some((r) => r.kind === "error" && r.code === "resume_not_found"), "the notice is a row of the new chat");
-  assert(cliArgs().every((a) => !a.includes("--resume")) && cliArgs().length === 1, "the new chat runs a fresh CLI session");
+  // §9.1: the chat left (the peer chat) keeps its CLI parked for 5 minutes — it is not the new chat's.
+  const parkedPeer = new RegExp(`--resume[= ]${PEER_CHAT}`);
+  const all2 = cliArgs();
+  const live2 = all2.filter((a) => !parkedPeer.test(a));
+  log(`   claude: ${all2.map((a) => a.replace(/^.*?(--resume[= ]\S+|--session-id[= ]\S+).*$/, "$1")).join(" | ")}`);
+  assert(all2.length - live2.length <= 1, `at most the peer chat's CLI is parked (got ${all2.length - live2.length})`);
+  assert(live2.every((a) => !a.includes("--resume")) && live2.length === 1, "the new chat runs a fresh CLI session");
   summary.steps.crash5 = { notice: { code: notices[0].code, fatal: notices[0].fatal, detail: notices[0].detail }, newChat: fresh, rowKept: true };
 
   // 3. crash-2 ---------------------------------------------------------------

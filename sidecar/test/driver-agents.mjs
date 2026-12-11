@@ -4,15 +4,18 @@
 //   node sidecar/test/driver-agents.mjs [/path/to/scratch/repo] [/path/to/sidecar.mjs]
 //   RG_MODEL=haiku (default) — two short Haiku turns, and one more for d (r2-peers).
 //
-// a. two subagents in parallel (`sleep 60` / `sleep 5`): hud.waitingOnAgents counts both; stop_agent stops the slow one
-//    in the middle of its Bash call — stopped by the user (node, tool_result event), while the fast one and the main
-//    turn finish normally; the fast one's tool_result preview is the cleaned report (no hand-back preamble, its <usage>
-//    parsed into agentUsage, its agentId into cliAgentId), its node carries prompt / model / reportPreview / cliAgentId,
-//    and agent_report returns the whole cleaned report; the stopped one has none (no_report).
-// b. SendMessage continues a finished subagent: the SendMessage tool_use carries continues, the card runs again
-//    (resumeCount 1, resumedBy, in the foreground while SendMessage blocks), its result is cleaned too and agent_report
-//    on the SendMessage answers with the continued run's report. When the model does not use SendMessage, b is
-//    reported as skipped (the unit tests cover it).
+// Since §52.2 every Agent call runs in the background (its call answered with the launch, its end a second result with
+// agentEnded, a turn Claude runs after it); a–c expect that.
+// a. two subagents in parallel (`sleep 60 && echo done` / `sleep 5` — the CLI refuses a bare `sleep 60`): both calls
+//    answered with their launch, both cards isBackground and nothing waits on them (hud.waitingOnAgents null,
+//    subagentDepth 0); stop_agent stops the slow one in the middle of its Bash call — stopped by the user (node, its end
+//    result event), while the fast one finishes normally; the fast one's end result is the cleaned report (no hand-back
+//    preamble) with agentUsage from the notification, its card carries model / reportPreview / tokens, and agent_report
+//    returns the whole cleaned report with the call's prompt; the stopped one has none (no_report).
+// b. SendMessage continues a finished subagent (after its hand-back): the SendMessage tool_use carries continues, the
+//    card runs again (resumeCount 1, resumedBy), its result is cleaned too and agent_report on the SendMessage answers
+//    with the continued run's report. When the model does not use SendMessage, b is reported as skipped (the unit tests
+//    cover it).
 // c. a second sidecar on the same repository: agent_report reads the reports back from the chat's transcript.
 // The repository is created when missing (git init, main). Asserts no orphans at the end.
 // d. (r2-peers, §52.2) an Agent call in the background — the default since §52.2 — ends with its hand-back, which the CLI
@@ -21,7 +24,7 @@
 //    chat's record), nothing is handled as unprompted, and a turn Claude runs after it is a review turn (auto_turn). Its
 //    own fresh repository `<repo>-handback` and sidecar, run first so the older steps never hide it; its conversations
 //    under ~/.claude/projects are removed afterwards (RG_KEEP_SCRATCH=1 keeps the repository). One turn of ours.
-//    RG_ONLY=handback runs d alone (a–c expect subagents in the turn, as before §52.2).
+//    RG_ONLY=handback runs d alone.
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -193,7 +196,7 @@ async function shutdown(sc) {
   await new Promise((r) => setTimeout(r, 1500));
   const orphans = ours.filter((p) => alive(p.pid));
   // A stopped agent's own `sleep 60` is the CLI's business (it may outlive the stop by design): noted, then ended here.
-  const sleeps = orphans.filter((p) => /\bsleep \d+\s*$/.test(p.line));
+  const sleeps = orphans.filter((p) => /\bsleep \d+\s*$/.test(p.line) || /sleep 60 && echo done/.test(p.line));
   for (const p of sleeps) process.kill(p.pid, "SIGTERM");
   if (sleeps.length > 0) (observed.lingeringSleeps ??= []).push(...sleeps.map((p) => p.line.trim()));
   const rest = orphans.filter((p) => !sleeps.includes(p));
@@ -201,6 +204,16 @@ async function shutdown(sc) {
 }
 
 const turnDone = (before) => (x) => x.hud.turnCount > before && x.gate.phase !== "running" && x.gate.phase !== "collecting";
+const LIVE_AGENT = ["pending", "running", "paused"];
+/** §52.2: no turn and no live agent, twice 2.5 s apart (a turn Claude runs after an agent's end starts within that). */
+async function quietAgain(sc, what) {
+  const quiet = (x) => x.gate.phase !== "running" && x.gate.phase !== "collecting" && !x.session.externalTurn && !(x.hud.agents ?? []).some((a) => LIVE_AGENT.includes(a.status));
+  await sc.waitState(quiet, `quiet ${what}`);
+  await new Promise((r) => setTimeout(r, 2500));
+  return sc.waitState(quiet, `quiet again ${what}`);
+}
+/** The card of that call: in hud.agents, or in hud.agentHistory once a later turn moved it there (§39.3, no prompt). */
+const agentNode = (s, toolUseId) => [...(s.hud.agents ?? []), ...(s.hud.agentHistory ?? [])].find((a) => a.toolUseId === toolUseId);
 const isCleaned = (text) => !text.startsWith("[Subagent hand-back]") && !/^agentId:/m.test(text) && !/<usage>/.test(text) && !text.startsWith('{"success"');
 const observed = {};
 let main = null;
@@ -310,19 +323,18 @@ async function run() {
   await main.request({ type: "open_project", path: REPO });
   let s = await main.waitState((x) => x.session.open && !x.session.starting && x.project !== null, "session open");
 
-  // ============ a. two agents in parallel; stop the slow one; the cleaned report of the other
+  // ============ a. two agents in parallel, in the background (§52.2); stop the slow one; the cleaned report of the other
   let fastId;
   {
     const before = s.hud.turnCount;
     const mark = main.events.length;
-    const statesMark = main.states.length;
     await main.request({
       type: "send",
       text:
         "In ONE message call the Agent tool twice in parallel (subagent_type general-purpose, model haiku). " +
-        "Agent with description 'slow sleeper': run the Bash command `sleep 60` then reply 'slow done'. " +
+        "Agent with description 'slow sleeper': run the Bash command `sleep 60 && echo done` then reply 'slow done'. " +
         "Agent with description 'fast colors': run the Bash command `sleep 5` then reply with a markdown list of exactly three colors, one per line. " +
-        "After both agents returned, reply with one short line. Do nothing else.",
+        "Do not wait for them: after starting both, reply with one short line. Do nothing else.",
     });
     const agents = await main.waitState((x) => x.hud.agents.filter((a) => a.id !== a.toolUseId).length >= 2, "two agents with task ids");
     const slow = agents.hud.agents.find((a) => /slow/i.test(a.description) || /sleep 60/.test(a.prompt ?? ""));
@@ -331,30 +343,35 @@ async function run() {
     fastId = fast.toolUseId;
     await main.waitEvent((e, i) => i >= mark && e.type === "tool_use" && e.name === "Bash" && e.parentToolUseId === slow.toolUseId, "the slow agent's Bash call");
     await new Promise((r) => setTimeout(r, 1500));
-    const waiting = main.states.slice(statesMark).map((x) => x.hud.waitingOnAgents).filter(Boolean);
-    assert(waiting.some((w) => w.count === 2), `waitingOnAgents counted both: ${JSON.stringify(waiting.slice(-3))}`);
+    // §52.2: both calls were answered with their launch; both agents work in the background — nothing waits on them.
+    const launches = [slow, fast].map((a) => main.events.some((e, i) => i >= mark && e.type === "tool_result" && e.toolUseId === a.toolUseId && e.agentLaunched === true));
+    assert(launches.every(Boolean), `both calls answered with their launch: ${JSON.stringify(launches)}`);
+    const live = main.state.hud.agents.filter((a) => a.toolUseId === slow.toolUseId || a.toolUseId === fast.toolUseId);
+    assert(live.length === 2 && live.every((a) => a.isBackground === true), `both agents in the background: ${JSON.stringify(live.map((a) => [a.description, a.status, a.isBackground]))}`);
+    assert(!main.state.hud.waitingOnAgents && main.state.hud.subagentDepth === 0, `nothing waits on them: ${JSON.stringify([main.state.hud.waitingOnAgents, main.state.hud.subagentDepth])}`);
     const tStop = Date.now();
     const stopReply = await main.request({ type: "stop_agent", toolUseId: slow.toolUseId });
     const stopMs = Date.now() - tStop;
     assert(stopReply.type === "result" && stopReply.ok === true, `stop_agent → ok: ${JSON.stringify(stopReply)}`);
     const afterStop = main.state.hud.agents.find((a) => a.toolUseId === slow.toolUseId);
     assert(afterStop?.status === "stopped" && afterStop.stoppedBy === "user", `slow node stopped by the user: ${JSON.stringify(afterStop)}`);
-    assert(main.state.gate.phase === "running", `the turn goes on: ${main.state.gate.phase}`);
-    const slowResult = await main.waitEvent((e, i) => i >= mark && e.type === "tool_result" && e.toolUseId === slow.toolUseId, "the slow agent's result");
-    assert(slowResult.isError === true && slowResult.stoppedBy === "user", `slow tool_result carries stoppedBy: ${JSON.stringify(slowResult)}`);
+    // Its end is the call's own second result (agentEnded), not the launch.
+    const slowResult = await main.waitEvent((e, i) => i >= mark && e.type === "tool_result" && e.toolUseId === slow.toolUseId && e.agentEnded === true, "the slow agent's end");
+    assert(slowResult.isError === true && slowResult.stoppedBy === "user", `slow end carries stoppedBy: ${JSON.stringify(slowResult)}`);
     assert(await main.refused({ type: "stop_agent", toolUseId: slow.toolUseId }) === "not_running", "a second stop_agent is not_running");
-    s = await main.waitState(turnDone(before), "the turn ends");
-    await new Promise((r) => setTimeout(r, 300));
-    const fastResult = main.events.find((e, i) => i >= mark && e.type === "tool_result" && e.toolUseId === fast.toolUseId);
-    assert(fastResult && fastResult.isError === false, `fast agent completed: ${JSON.stringify(fastResult)}`);
+    const fastResult = await main.waitEvent((e, i) => i >= mark && e.type === "tool_result" && e.toolUseId === fast.toolUseId && e.agentEnded === true, "the fast agent's end");
+    assert(fastResult.isError === false, `fast agent completed: ${JSON.stringify(fastResult)}`);
     assert(isCleaned(fastResult.preview), `the preview is the cleaned report: ${JSON.stringify(fastResult.preview)}`);
     assert(fastResult.agentUsage && fastResult.agentUsage.tokens > 0 && fastResult.agentUsage.durationMs > 0 && fastResult.agentUsage.toolUses >= 1, `agentUsage parsed: ${JSON.stringify(fastResult.agentUsage)}`);
-    assert(typeof fastResult.cliAgentId === "string" && fastResult.cliAgentId.length > 0, `cliAgentId parsed: ${fastResult.cliAgentId}`);
+    // The main turn, and the turns Claude runs after the agents ended, are over.
+    await main.waitState(turnDone(before), "the turn ends");
+    s = await quietAgain(main, "after the agents (a)");
     const call = main.events.find((e) => e.type === "tool_use" && e.id === fast.toolUseId);
-    const node = s.hud.agents.find((a) => a.toolUseId === fast.toolUseId);
-    assert(node && node.status === "completed" && node.cliAgentId === fastResult.cliAgentId && typeof node.reportPreview === "string" && node.reportPreview.length > 0, `fast node: ${JSON.stringify(node)}`);
-    assert(node.prompt === call.input.prompt.slice(0, 8000) && node.model === (call.input.model ?? null), `prompt / model on the node: ${JSON.stringify([node.prompt?.slice(0, 60), node.model])}`);
-    assert(node.tokens === fastResult.agentUsage.tokens, `the <usage> numbers are the node's final ones: ${node.tokens} vs ${fastResult.agentUsage.tokens}`);
+    // A turn Claude ran after an agent's end moved the finished cards into hud.agentHistory (which keeps no prompt).
+    const node = agentNode(s, fast.toolUseId);
+    assert(node && node.status === "completed" && typeof node.reportPreview === "string" && node.reportPreview.length > 0, `fast node: ${JSON.stringify(node)}`);
+    assert((node.prompt === undefined || node.prompt === call.input.prompt.slice(0, 8000)) && node.model === (call.input.model ?? null), `prompt / model on the node: ${JSON.stringify([node.prompt?.slice(0, 60), node.model])}`);
+    assert(node.tokens === fastResult.agentUsage.tokens, `the notification's numbers are the node's final ones: ${node.tokens} vs ${fastResult.agentUsage.tokens}`);
     const report = await main.request({ type: "agent_report", toolUseId: fast.toolUseId });
     assert(report.type === "agent_report" && isCleaned(report.text) && report.text.startsWith(fastResult.preview.slice(0, 50)), `agent_report text: ${JSON.stringify(report.text)}`);
     const lines = report.text.split("\n").filter((l) => l.trim());
@@ -363,18 +380,16 @@ async function run() {
     assert(await main.refused({ type: "agent_report", toolUseId: slow.toolUseId }) === "no_report", "the stopped agent has no report");
     assert(await main.refused({ type: "agent_report", toolUseId: "toolu_nope" }) === "unknown_agent", "unknown_agent");
     assert(s.hud.waitingOnAgents === null, `waitingOnAgents null between turns: ${JSON.stringify(s.hud.waitingOnAgents)}`);
-    const slowNode = s.hud.agents.find((a) => a.toolUseId === slow.toolUseId);
-    assert(slowNode.status === "stopped" && slowNode.stoppedBy === "user", `slow stays stopped by the user: ${JSON.stringify(slowNode)}`);
+    const slowNode = agentNode(s, slow.toolUseId);
+    assert(slowNode?.status === "stopped" && slowNode.stoppedBy === "user", `slow stays stopped by the user: ${JSON.stringify(slowNode)}`);
     observed.stop = {
       stopMs,
-      waitingMax: waiting.reduce((m, w) => Math.max(m, w.count), 0),
       slowResult: { isError: slowResult.isError, stoppedBy: slowResult.stoppedBy, preview: slowResult.preview },
       fastPreview: fastResult.preview.slice(0, 120),
       agentUsage: fastResult.agentUsage,
-      cliAgentId: fastResult.cliAgentId,
       model: node.model,
       reportChars: report.text.length,
-      mainTurnOk: s.hud.turnCount === before + 1,
+      turns: s.hud.turnCount - before,
     };
     log(`a stop + report OK: ${JSON.stringify(observed.stop)}`);
   }
@@ -389,13 +404,28 @@ async function run() {
       type: "send",
       text:
         "Step 1: call the Agent tool once (subagent_type general-purpose, model haiku, description 'helper') telling it: 'Reply with the word ready. Use no tools.' " +
-        "Step 2: after it returns, use the SendMessage tool to send that same agent (to: the agentId from its result) the message: 'Now reply with the word again. Use no tools.' " +
+        "It works in the background: end your turn and wait until its report reached you. " +
+        "Step 2: once its report reached you, use the SendMessage tool to send that same agent (to: the agentId from its launch result) the message: 'Now reply with the word again. Use no tools.' " +
         "Step 3: then reply 'ok' and stop.",
     });
-    s = await main.waitState(turnDone(before), "the continuation turn ends");
-    await new Promise((r) => setTimeout(r, 300));
+    // §52.2: the agent's hand-back comes in a turn Claude runs itself, SendMessage in that turn or a later one; the
+    // continued run reports back the same way. Wait until all of that is over.
+    s = await main.waitState(turnDone(before), "the turn that starts the agent (b)");
     const agentCall = main.events.find((e, i) => i >= mark && e.type === "tool_use" && (e.name === "Agent" || e.name === "Task") && !e.parentToolUseId);
+    const launched = agentCall && main.events.some((e, i) => i >= mark && e.type === "tool_result" && e.toolUseId === agentCall.id && e.agentLaunched === true);
+    if (launched) await main.waitEvent((e, i) => i >= mark && e.type === "tool_result" && e.toolUseId === agentCall.id && e.agentEnded === true, "the agent's end (b)");
+    s = await quietAgain(main, "after the agent (b)");
     const sm = main.events.find((e, i) => i >= mark && e.type === "tool_use" && e.name === "SendMessage" && !e.parentToolUseId);
+    if (agentCall && sm) {
+      // The continued run's end: SendMessage's own result when it waited for the agent, else the agent's end (agentEnded).
+      const continued = (x) => {
+        const n = agentNode(x, agentCall.id);
+        return n && n.resumeCount === 1 && n.status !== "running" && n.status !== "pending";
+      };
+      // A SendMessage that reached the agent while it still ran continues nothing: the assertions below say so.
+      s = await main.waitState(continued, "the continued run ends").catch(() => main.state);
+      s = await quietAgain(main, "after the continuation (b)");
+    }
     if (!agentCall || !sm) {
       observed.continuation = `skipped: the model made no ${!agentCall ? "Agent" : "SendMessage"} call (session.agentDetails.test.ts covers §36.3)`;
       log(`b ${observed.continuation}`);
@@ -404,16 +434,22 @@ async function run() {
       assert(sm.continues && sm.continues.agentToolUseId === agentCall.id && sm.continues.agentType === "general-purpose", `SendMessage continues: ${JSON.stringify(sm.continues)} (to ${sm.input.to})`);
       const resumed = main.states.slice(statesMark).map((x) => x.hud.agents.find((a) => a.toolUseId === agentCall.id)).filter((a) => a && a.resumeCount === 1 && a.status === "running");
       assert(resumed.length > 0, "the card ran again with resumeCount 1");
-      assert(resumed.every((a) => a.resumedBy === sm.id && a.isBackground === false), `resumedBy / foreground while SendMessage blocks: ${JSON.stringify(resumed[0])}`);
-      const waits = main.states.slice(statesMark).map((x) => x.hud.waitingOnAgents).filter(Boolean);
-      assert(waits.some((w) => w.longest.toolUseId === agentCall.id), `waitingOnAgents during the continuation: ${JSON.stringify(waits.slice(-2))}`);
+      assert(resumed.every((a) => a.resumedBy === sm.id), `resumedBy: ${JSON.stringify(resumed[0])}`);
       const smResult = main.events.find((e, i) => i >= mark && e.type === "tool_result" && e.toolUseId === sm.id);
       assert(smResult && smResult.isError === false && isCleaned(smResult.preview) && !smResult.preview.includes("[Subagent hand-back]"), `the SendMessage result is cleaned: ${JSON.stringify(smResult?.preview)}`);
-      const final = s.hud.agents.find((a) => a.toolUseId === agentCall.id);
+      const final = agentNode(s, agentCall.id);
       assert(final && final.status === "completed" && final.resumeCount === 1, `the card after the continuation: ${JSON.stringify(final)}`);
       const rep = await main.request({ type: "agent_report", toolUseId: sm.id });
       assert(rep.text.length > 0 && isCleaned(rep.text) && rep.prompt === sm.input.message, `agent_report on the SendMessage: ${JSON.stringify(rep)}`);
-      observed.continuation = { to: sm.input.to, continues: sm.continues, resumedStates: resumed.length, smPreview: smResult.preview.slice(0, 80), agentUsage: smResult.agentUsage ?? null, report: rep.text.slice(0, 80) };
+      observed.continuation = {
+        to: sm.input.to,
+        continues: sm.continues,
+        resumedStates: resumed.length,
+        foregroundWhileBlocking: resumed.some((a) => a.isBackground === false),
+        smPreview: smResult.preview.slice(0, 80),
+        agentUsage: smResult.agentUsage ?? null,
+        report: rep.text.slice(0, 80),
+      };
       log(`b continuation OK: ${JSON.stringify(observed.continuation)}`);
     }
   }

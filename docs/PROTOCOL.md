@@ -2124,7 +2124,8 @@ death reporting), `ReviewEngine` (`isResumable`, `onSessionDied`); tests `engine
   whose CLI record exists (as after a peer message) is resumed with no error and stays up past the auto-restart window
   (before: "already in use" ×2 at launch and once per restart click); a chat whose record is gone falls back to a new
   chat with one `resume_not_found`; a CLI dying before initialize gives one `session_start_failed` with its stderr line as
-  `detail`, no automatic restart, and the same `code` + `detail` on a manual retry.
+  `detail`, no automatic restart, and the same `code` + `detail` on a manual retry. Since §9.1 the chat left keeps its
+  CLI parked (`--resume <that chat>`): the driver counts the new chat's fresh CLI besides it.
 
 ## 31. Review provenance
 
@@ -8271,8 +8272,10 @@ Seen with CLI 2.1.318 over stream-json (sonnet; default and auto mode, a project
     the default mode) — one Agent call in the background that replied "ready": its first result was the launch
     (`agentLaunched`), its end the call's own result with the report (`agentEnded`, the node `completed`), the turn
     Claude ran after it `auto_turn {background, agent}`, and no `peer_message` event, no `state.session.peerInbox` entry
-    and no `peer_message` row in the chat's record — nothing handled as unprompted. Steps a–c still expect subagents in
-    the turn, as before §52.2 (on 2.1.319 step a sees one waiting agent where it expects two).
+    and no `peer_message` row in the chat's record — nothing handled as unprompted. Steps a–c expect background agents
+    too: a's two parallel agents both launched and `isBackground`, nothing in `hud.waitingOnAgents`, the stopped one's and
+    the fast one's ends as their calls' `agentEnded` results; b's SendMessage after the hand-back (before, a–c expected
+    subagents in the turn and failed on 2.1.319–2.1.341).
 
 ## 53. Commits in meaningful units
 

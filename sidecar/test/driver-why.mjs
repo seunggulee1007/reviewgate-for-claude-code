@@ -6,7 +6,8 @@
 //
 // a. subagent turn (forwardSubagentText): the subagent's own tool calls carry a rationale with rationaleSource — its
 //    text reaches the engine —, the file it wrote has changedFiles[].why with agent = the Agent call (its report or its
-//    own text), turn_summary.files[].whyDetail is the same object.
+//    own text), turn_summary.files[].whyDetail is the same object. The subagent works in the background (§52.2): b waits
+//    for its hand-back and the turn Claude runs after it (hud.agents idle, the composer can send).
 // b. live turn: after a Write and while a slow Bash call runs, live_changes lists the file (running, baseTree, liveTree,
 //    hud.turnFiles), live_diff returns it (scope live); the turn's `node --test` gives turn_summary.lastTest pass /
 //    afterLastEdit; between turns live_changes is running: false and live_diff no_live_turn.
@@ -219,7 +220,20 @@ async function main() {
     };
     log(`a subagent OK: ${JSON.stringify(observed.subagent)}`);
     await request({ type: "accept_all" });
+    // §52.2: the subagent works in the background — the main turn ended before it handed back, and Claude runs a turn of
+    // its own after the hand-back. Step b starts once all of that is over (no live agent, no turn, the composer can send):
+    // sent earlier, its message joined that automatic turn and its turn_summary was not b's.
+    const launched = events.some((e, i) => i >= mark && e.type === "tool_result" && e.toolUseId === agent.id && e.agentLaunched === true);
+    if (launched) await waitEvent((e, i) => i >= mark && e.type === "tool_result" && e.toolUseId === agent.id && e.agentEnded === true, "the subagent's end (its hand-back)");
+    const idle = (x) =>
+      x.gate.canSend && x.gate.phase !== "running" && x.gate.phase !== "collecting" && !x.session.externalTurn &&
+      !(x.hud.agents ?? []).some((n) => ["pending", "running", "paused"].includes(n.status)) && (x.session.backgroundTasks ?? []).length === 0;
+    await waitState(idle, "agents idle and the composer can send");
+    await new Promise((r) => setTimeout(r, 2500)); // a turn Claude starts after the hand-back starts within this
+    s = await waitState(idle, "agents idle and the composer can send (after the automatic turn)");
+    if (s.changedFiles.some((f) => f.state === "pending")) await request({ type: "accept_all" });
     s = await waitState((x) => x.gate.canSend, "gate open");
+    observed.subagent.launched = launched;
   }
 
   // ============ b. live changes while a Bash call runs; lastTest
