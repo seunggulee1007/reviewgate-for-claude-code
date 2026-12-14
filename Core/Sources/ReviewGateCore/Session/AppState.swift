@@ -71,6 +71,7 @@ public struct HUDState: Sendable, Equatable {
     }
 
     static func localizedActivity(_ a: HUDActivity, subagentDepth: Int) -> String {
+        if a.waitingFor == "answer" { return String(localized: "Waiting for your answer…", bundle: .module) }   // §50
         switch a.kind {
         case .idle: return String(localized: "Idle", bundle: .module)
         case .working: return String(localized: "Claude is working…", bundle: .module)

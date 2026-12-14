@@ -27,6 +27,21 @@ import Testing
         #expect(hud.statusText(isRunning: false) == "Running Bash: npm test")
     }
 
+    /// §50: while Claude's question is open the line says it waits for the user; an unknown `waitingFor` reads as the kind.
+    @Test func anOpenQuestionWaitsForTheAnswer() throws {
+        func hud(_ activity: String) throws -> HUDState {
+            HUDState(try NDJSON.decode(HUDWire.self, from: #"""
+            {"contextTokens":0,"contextWindow":null,"sessionCostUSD":0,"turnCount":1,"lastTurnMs":0,"activity":\#(activity),
+             "subagentDepth":0,"turnStartedAt":1000000,"agents":[]}
+            """#))
+        }
+        let waiting = try hud(#"{"kind":"working","waitingFor":"answer"}"#)
+        #expect(waiting.statusText(isRunning: true, now: start.addingTimeInterval(12)) == "Waiting for your answer…")
+        #expect(waiting.activeTool == nil)
+        #expect(try hud(#"{"kind":"working"}"#).statusText(isRunning: true) == "Claude is working…")
+        #expect(try hud(#"{"kind":"working","waitingFor":"something-new"}"#).statusText(isRunning: true) == "Claude is working…")
+    }
+
     @Test func wholeSecondsFromTen() {
         #expect(ElapsedFormat.text(seconds: 12.4, language: "ko", tenths: false) == "12초")
         #expect(ElapsedFormat.text(seconds: 9.5, language: "ko", tenths: false) == "9.5초")

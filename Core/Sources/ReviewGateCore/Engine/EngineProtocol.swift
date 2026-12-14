@@ -2112,6 +2112,8 @@ public struct HUDActivity: Codable, Sendable, Equatable {
     public var kind: HUDActivityKind
     public var toolName: String?
     public var detail: String?
+    /// §50: "answer" while Claude's question is open (`kind` is then `working`); nil otherwise and on an older engine.
+    public var waitingFor: String?
 }
 
 /// `AgentNode.status` (docs/PROTOCOL.md §13); unknown values decode as `.running`.

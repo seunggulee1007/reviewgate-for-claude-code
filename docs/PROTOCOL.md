@@ -7805,7 +7805,7 @@ feature flag of its own, and on this machine both folded alike.
   left running, the turn ends once and the review holds what Claude then wrote. Real CLI:
   `sidecar/test/driver-ask.mjs` (in `make verify-cli`, §36.8; haiku, CLI 2.1.345, two runs alike).
 - **While the question waits** `state.hud.activity` is `{kind: "working", waitingFor: "answer"}`: the activity events still
-  name the last call the CLI announced, which is the one it will not run. Clients show "Waiting for your answer" ("질문에
+  name the last call the CLI announced, which is the one it will not run. Clients show "Waiting for your answer…" ("질문에
   답하길 기다리는 중") wherever they show the activity; an older client reads `kind` and says Claude is working. Only for the main
   agent's `AskUserQuestion` — an ordinary permission card and a subagent's question change nothing — and not while a
   foreground subagent the turn waits for really works (its task started; activity `subagent`). `hud.waitingOnAgents` does
