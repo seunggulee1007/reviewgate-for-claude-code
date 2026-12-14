@@ -404,10 +404,10 @@ export class ClaudeSession implements ClaudeSessionLike {
   /** Keyed by `normalizeForCompare` (one entry per file however it was spelled); `path` is the first spelling seen. */
   private turnToolFiles = new Map<string, TouchedFile>();
   /**
-   * Files edit tools touched since the last post-Bash snapshot (`normalizeForCompare` keys): a file the
-   * snapshot sees changed is attributed to that Bash call only when no edit tool touched it in between.
+   * Files edit tools touched since the last post-Bash snapshot (`normalizeForCompare` keys → those calls' ids): a file
+   * the snapshot sees changed is attributed to that Bash call only when no edit tool touched it in between.
    */
-  private editsSinceBash = new Set<string>();
+  private editsSinceBash = new Map<string, string[]>();
   /** Bash tool_use id → command (+ backgrounded) for `tool_result.testOutcome`. */
   private bashCalls = new Map<string, { command: string; background: boolean }>();
   /** API message id → its latest text block (subagents included): the `rationale` of the tool_use blocks after it. */
@@ -1377,7 +1377,7 @@ export class ClaudeSession implements ClaudeSessionLike {
   private resetTurn(): void {
     this.budget.reset();
     this.turnToolFiles = new Map();
-    this.editsSinceBash = new Set();
+    this.editsSinceBash = new Map();
     this.bashCalls = new Map();
     this.lastTextByMessage = new Map();
     this.lastTextByAgent = new Map();
@@ -1447,7 +1447,7 @@ export class ClaudeSession implements ClaudeSessionLike {
         entry.calls.delete(toolUseId);
         entry.count -= 1;
         if (![...entry.calls.values()].includes(name)) entry.tools.delete(name);
-        if (entry.calls.size === 0) this.editsSinceBash.delete(key);
+        if (!this.editsSinceBash.get(key)?.some((id) => entry.calls.has(id))) this.editsSinceBash.delete(key);
         if (entry.tools.size === 0) files.delete(key);
       }
     }
@@ -1481,7 +1481,7 @@ export class ClaudeSession implements ClaudeSessionLike {
   private attributeBashFiles(toolUseId: string, files: string[]): void {
     const attributed = files.filter((file) => !this.editsSinceBash.has(normalizeForCompare(file)));
     for (const file of attributed) this.touchFile(file, "Bash", toolUseId);
-    this.editsSinceBash = new Set();
+    this.editsSinceBash = new Map();
     if (attributed.length > 0) this.emit({ type: "tool_files", toolUseId, files: attributed });
   }
 
@@ -2044,7 +2044,10 @@ export class ClaudeSession implements ClaudeSessionLike {
           if (file) {
             const edits = AUTO_ALLOW_RE.test(block.name);
             this.touchFile(file, block.name, edits ? block.id : undefined);
-            if (edits) this.editsSinceBash.add(normalizeForCompare(file));
+            if (edits) {
+              const key = normalizeForCompare(file);
+              this.editsSinceBash.set(key, [...(this.editsSinceBash.get(key) ?? []), block.id]);
+            }
           }
         }
         if (streamed?.length === 0) this.streamedText.delete(msg.message.id);

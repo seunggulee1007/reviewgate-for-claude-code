@@ -259,4 +259,29 @@ describe("ClaudeSession SDK → events: a call the CLI skipped (2.1.345)", () =>
     const end = s.events.find((e) => e.type === "turn_end")!;
     expect(end.toolFiles.map((f) => [f.path, f.tools, f.toolUseIds])).toEqual([[file, ["Bash"], ["b1"]]]);
   });
+
+  it("a skipped second edit leaves the file to the command that changes it next, as the first edit came before an earlier command", () => {
+    const s = fakeSession();
+    const [a, b, c] = [resolve("/tmp/a.ts"), resolve("/tmp/b.ts"), resolve("/tmp/c.ts")];
+    const edit = (id: string, file: string) => s.feed(assistantBlocks(`m-${id}`, [toolUse(id, "Edit", { file_path: file })]));
+    const bash = (id: string, files: string[]) => {
+      s.feed(assistantBlocks(`m-${id}`, [toolUse(id, "Bash", { command: "make" })]));
+      s.onBashFiles(id, files);
+      s.feed(toolResult(id, ""));
+    };
+    edit("e1", a);
+    s.feed(toolResult("e1", "ok"));
+    bash("b1", [c]);
+    edit("e2", a);
+    s.feed(toolResult("e2", MARKER, true));
+    // b.ts: an edit that ran since the last command still explains the file.
+    edit("e3", b);
+    s.feed(toolResult("e3", "ok"));
+    edit("e4", b);
+    s.feed(toolResult("e4", MARKER, true));
+    bash("b2", [a, b]);
+    s.feed(result);
+    const end = s.events.find((e) => e.type === "turn_end")!;
+    expect(end.toolFiles.map((f) => [f.path, f.tools, f.toolUseIds])).toEqual([[a, ["Edit", "Bash"], ["e1", "b2"]], [c, ["Bash"], ["b1"]], [b, ["Edit"], ["e3"]]]);
+  });
 });

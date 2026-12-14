@@ -7816,7 +7816,8 @@ feature flag of its own, and on this machine both folded alike.
   — event, transcript row and `transcript_restore`. `isError` stays true, so an older client shows the error row it always
   did; an older engine sends no `skipped`. It never carries `stoppedBy`. The engine counts it as nothing done: no
   `testOutcome` and no command in `turn_summary` (§15), no edit (its file leaves `hud.turnFiles` and the turn's attribution
-  unless another call touched it, so a later Bash change of that file is Bash's; an edit a background subagent made before
+  unless another call touched it, so a later Bash change of that file is Bash's unless another edit of it ran since the
+  last Bash call; an edit a background subagent made before
   the turn (§52.2) stays the file's cause), no node in `hud.agents` or
   `agentHistory` for an `Agent` call, no "Error:" in `/export`. Clients show a quiet gray "Skipped" ("건너뜀") row that says
   the call did not run and changed nothing, and leave a skipped Bash call out of the Output panel. Tests:
