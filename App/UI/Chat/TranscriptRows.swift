@@ -748,28 +748,37 @@ private struct AgentGroupNodeView: View, Equatable {
             // MARK: wave4b w4b-agents — the report's start (not an error / stop text) for the collapsed head.
             let resultText: String? = if case let .toolResult(_, _, false, preview, _)? = result { preview } else { nil }
             let stoppedByUser = AgentRowStatus.stoppedByUser(node: agent, resultInfo: resultInfo)
+            let skipped = agent == nil && resultInfo?.skipped == true   // §50: the CLI never ran the call
             AgentGroupRow(input: input, status: status, callCount: callCount,
                           isBackground: agent?.isBackground ?? (input["run_in_background"] == .bool(true)),
                           expanded: expanded, flashing: view.flashToolUseId == toolUseId,
                           eager: view.eagerGroups.contains(toolUseId),
                           toolUseId: toolUseId, node: agent,   // wave3 mac-agents
                           stoppedByUser: stoppedByUser,
+                          skipped: skipped,
                           // MARK: wave4b w4b-agents — agents-08: "✓ 완료 · 1분 4초 · 35k 토큰 · 파일 2" + the report's first line
-                          collapsedStats: (expanded.wrappedValue || status.isLive) ? nil
+                          collapsedStats: (expanded.wrappedValue || status.isLive || skipped) ? nil
                               : AgentGlance.finishedLine(status: status, tokens: agent?.tokens ?? resultInfo?.agentUsage?.tokens,
                                                          durationMs: agent?.durationMs ?? resultInfo?.agentUsage?.durationMs,
                                                          files: (agent?.files.count).flatMap { $0 > 0 ? $0 : nil }
                                                              ?? context.lookups.groupFiles(under: toolUseId).count,
                                                          stoppedByUser: stoppedByUser),
                           collapsedConclusion: expanded.wrappedValue ? nil
+                              : skipped ? String(localized: "This call did not run and changed nothing")
                               : result.flatMap { context.lookups.conclusion(row: $0.id, text: resultText) }) {
                 ForEach(children) { child in TranscriptNodeView(node: child, context: context).equatable() }
                 if case let .toolResult(rowID, _, isError, preview, info)? = result {
                     // wave3 mac-agents (§36.1): the report's first lines as markdown + "View full report".
-                    AgentReportRow(toolUseId: toolUseId, isError: isError, preview: preview, info: info,
-                                   revealMatch: view.currentMatch == rowID)
-                        .modifier(MatchHighlight(isMatch: view.isMatch(rowID), isCurrent: view.currentMatch == rowID))
-                        .id(rowID)
+                    Group {
+                        if skipped {
+                            ToolSkippedRow()
+                        } else {
+                            AgentReportRow(toolUseId: toolUseId, isError: isError, preview: preview, info: info,
+                                           revealMatch: view.currentMatch == rowID)
+                        }
+                    }
+                    .modifier(MatchHighlight(isMatch: view.isMatch(rowID), isCurrent: view.currentMatch == rowID))
+                    .id(rowID)
                 }
             }
             .modifier(MatchHighlight(isMatch: view.isMatch(call.id), isCurrent: view.currentMatch == call.id))

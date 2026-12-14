@@ -145,8 +145,18 @@ struct AgentStatusChip: View {
     var compact = false
     /// wave3 mac-agents (§36.2): a `stopped` agent the user stopped reads "사용자가 중지".
     var stoppedByUser = false
+    /// §50: an Agent call the CLI never ran reads "건너뜀".
+    var skipped = false
 
-    private var label: LocalizedStringKey { status == .stopped && stoppedByUser ? "Stopped by you" : status.label }
+    private var label: LocalizedStringKey {
+        if status == .stopped, skipped { return "Skipped" }
+        return status == .stopped && stoppedByUser ? "Stopped by you" : status.label
+    }
+
+    private var symbol: String {
+        if status == .stopped, skipped { return "minus.circle" }
+        return status == .stopped && stoppedByUser ? "hand.raised.fill" : status.symbol
+    }
 
     var body: some View {
         HStack(spacing: 3) {
@@ -154,7 +164,7 @@ struct AgentStatusChip: View {
                 PulseDot(color: status.tint, size: 6)
                     .frame(width: 10, height: 10)
             } else {
-                Image(systemName: status == .stopped && stoppedByUser ? "hand.raised.fill" : status.symbol)
+                Image(systemName: symbol)
                     .font(.system(size: 9, weight: .bold))
             }
             if !compact { Text(label) }

@@ -174,6 +174,8 @@ struct ToolResultRow: View {
     var body: some View {
         if let denial = info.hookDenied {
             HookDeniedRow(denial: denial)   // r1x (§38.2): a hook said no — normal flow, not an error
+        } else if info.skipped {
+            ToolSkippedRow()
         } else {
             result
         }
@@ -246,6 +248,23 @@ struct HookDeniedRow: View {
         .padding(.leading, 20)
         .help(denial.reason)
         .accessibilityIdentifier("Hook denied row")
+    }
+}
+
+/// §50: the CLI never ran the call (planned next to a question) — no failure and no edit, so a quiet gray line, not "Tool error".
+struct ToolSkippedRow: View {
+    var body: some View {
+        Label {
+            Text("Skipped") + Text(verbatim: " · ") + Text("This call did not run and changed nothing")
+        } icon: {
+            Image(systemName: "minus.circle")
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, 20)
+        .help("Claude Code paused the turn before this call ran. Claude runs it again if it is still needed.")
+        .accessibilityIdentifier("Tool skipped")
     }
 }
 
@@ -331,6 +350,8 @@ struct AgentGroupRow<Content: View>: View {
     var node: AgentNode?
     /// §36.2: the node or the call's result says the user stopped it.
     var stoppedByUser = false
+    /// §50: the CLI never ran the call.
+    var skipped = false
     // MARK: wave4b w4b-agents
     /// agents-08: under the collapsed head of a finished agent — its numbers and the first line of its report.
     var collapsedStats: String?
@@ -374,7 +395,7 @@ struct AgentGroupRow<Content: View>: View {
                         if callCount > 0 {
                             Text("\(callCount) calls").font(.caption2.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
                         }
-                        AgentStatusChip(status: status, stoppedByUser: stoppedByUser)
+                        AgentStatusChip(status: status, stoppedByUser: stoppedByUser, skipped: skipped)
                     }
                     .padding(.leading, 8).padding(.trailing, toolUseId == nil ? 8 : 2).padding(.vertical, 6)
                     .contentShape(Rectangle())

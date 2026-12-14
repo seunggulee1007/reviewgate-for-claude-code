@@ -71,7 +71,7 @@ struct AgentDetailSheet: View {
                 HStack(spacing: 6) {
                     Text("Agent details").font(.headline)
                     if let detail {
-                        AgentStatusChip(status: detail.status, stoppedByUser: detail.stoppedByUser)
+                        AgentStatusChip(status: detail.status, stoppedByUser: detail.stoppedByUser, skipped: detail.skipped)
                         AgentResumedBadge(resumeCount: detail.resumeCount)
                         if detail.isBackground {
                             Image(systemName: "moon.zzz.fill").font(.caption2).foregroundStyle(.indigo)
@@ -304,6 +304,8 @@ struct AgentDetailSections: View {
                     .lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 4)
                 switch call.isError {
+                case true? where call.skipped:   // §50
+                    Image(systemName: "minus.circle").font(.caption2).foregroundStyle(.secondary).accessibilityLabel("Skipped")
                 case true?: Image(systemName: "xmark.circle.fill").font(.caption2).foregroundStyle(.red).accessibilityLabel("Tool error")
                 case false?: Image(systemName: "checkmark").font(.caption2.weight(.bold)).foregroundStyle(.green.opacity(0.8))
                 case nil: EmptyView()

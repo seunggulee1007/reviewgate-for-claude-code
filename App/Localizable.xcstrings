@@ -16023,6 +16023,22 @@
         }
       }
     },
+    "Claude Code paused the turn before this call ran. Claude runs it again if it is still needed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code paused the turn before this call ran. Claude runs it again if it is still needed."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 호출이 실행되기 전에 Claude Code가 턴을 멈췄어요. 아직 필요하면 Claude가 다시 실행해요."
+          }
+        }
+      }
+    },
     "Claude Code ran this turn on its own, without a request; changes it tried were blocked.": {
       "localizations": {
         "en": {
@@ -42098,6 +42114,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 에이전트는 이 채팅에 더 이상 없어요"
+          }
+        }
+      }
+    },
+    "This call did not run and changed nothing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This call did not run and changed nothing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 호출은 실행되지 않았고 아무것도 바꾸지 않았어요"
           }
         }
       }
