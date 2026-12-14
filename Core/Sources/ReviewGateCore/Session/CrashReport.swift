@@ -212,11 +212,13 @@ public enum CrashReportOffer {
         name.hasPrefix("ReviewGate-") && name.hasSuffix(".ips")
     }
 
-    /// The newest candidate newer than `lastOffered` and at most `maxAge` old; nil = nothing to offer.
+    /// The newest candidate newer than `lastOffered` and at most `maxAge` old; nil = nothing to offer. Compared as seconds
+    /// since 1970, the way `lastOffered` is kept: a `Date` counts from 2001 in finer steps, so a file's own date read back
+    /// from the defaults could be a hair older than the file, and the same report was offered at every launch.
     public static func pick(_ candidates: [Candidate], lastOffered: Date?, now: Date) -> Candidate? {
         candidates
             .filter { isOurs($0.name) && now.timeIntervalSince($0.modified) <= maxAge }
-            .filter { candidate in lastOffered.map { candidate.modified > $0 } ?? true }
+            .filter { candidate in lastOffered.map { candidate.modified.timeIntervalSince1970 > $0.timeIntervalSince1970 } ?? true }
             .max { $0.modified < $1.modified }
     }
 

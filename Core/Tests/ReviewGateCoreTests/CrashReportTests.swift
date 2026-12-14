@@ -103,6 +103,17 @@ import Testing
         #expect(CrashReportOffer.pick([stale, other], lastOffered: nil, now: now) == nil)
     }
 
+    /// The date kept (seconds since 1970) is the report's own, whatever its fraction of a second.
+    @Test func aReportIsNotNewerThanItsOwnDateKept() {
+        let base = Date(timeIntervalSinceReferenceDate: 818_000_000)
+        for step in 0..<1000 {
+            let modified = base.addingTimeInterval(Double(step) * 0.000_123_457)
+            let kept = Date(timeIntervalSince1970: modified.timeIntervalSince1970)
+            let report = CrashReportOffer.Candidate(name: "ReviewGate-1.ips", modified: modified)
+            #expect(CrashReportOffer.pick([report], lastOffered: kept, now: base.addingTimeInterval(60)) == nil)
+        }
+    }
+
     @Test func nextRemembersWhatItOfferedInTheAppsDefaults() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("CrashReportTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
