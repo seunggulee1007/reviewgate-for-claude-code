@@ -3857,8 +3857,9 @@ A CLI that updated overnight is noticed, and an unverified one can be swapped fo
   `projects/<key of its scratch cwd>` (that exact key, the cwd inside the scratch folder it was given, never a glob or prefix,
   a symlink or an empty key) and, for plan, the plan file `plan_proposed` reported (a regular file directly in `plans/` that
   did not exist before the run); any failed check leaves the file and logs it, on failure paths too, and never fails a passing
-  driver (`sidecar/test/driverCleanup.mjs`, home injectable, tested in `driverCleanup.test.mjs`; perms, gate, review2, follow,
-  peer, hookblock, agents, session and flow do their own equivalent, crash uses its own config dir); when all pass it adds the version to `<data dir>/verified-cli.json`
+  driver (`sidecar/test/driverCleanup.mjs`, home injectable, tested in `driverCleanup.test.mjs`; used by ask, plan, why (only a repo it created itself, inside the temp
+  dir) and hookblock (its two scratch repos); perms, gate, review2, follow, peer, agents, session and flow do their own
+  equivalent, crash uses its own config dir); when all pass it adds the version to `<data dir>/verified-cli.json`
   (`{ version: 1, verified: [{ version, engine, at, drivers }] }`, scripts/verified-cli.mjs). The engine counts a version
   verified when it is inside `VERIFIED_CLI_RANGE` or listed there (`verifiedCliVersions`, read at each session start and
   for `cli_versions`), so `session.cli.verified` and the clients' banner follow without a new app. `IF_NEW=1` skips a

@@ -8,11 +8,12 @@
 //   CLAUDE_PATH=… (default ~/.local/bin/claude)
 // Prints what was observed as JSON; exits 1 when a run did not end with exactly one hook_blocked row.
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { createInterface } from "node:readline";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { removeProjectFolder } from "./driverCleanup.mjs";
 
 const SCRATCH = process.argv[2] ?? join(tmpdir(), "rg-hookblock");
 const SIDECAR = process.argv[3] ?? join(dirname(fileURLToPath(import.meta.url)), "..", "dist", "sidecar.mjs");
@@ -27,7 +28,6 @@ const HOOKS = {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const t0 = Date.now();
 const log = (m) => process.stderr.write(`[hookblock +${((Date.now() - t0) / 1000).toFixed(1)}s] ${m}\n`);
-const projectKey = (cwd) => cwd.normalize("NFC").replace(/[^a-zA-Z0-9]/g, "-");
 const git = (cwd, ...a) => execFileSync("git", ["-C", cwd, ...a], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } }).trim();
 
 rmSync(SCRATCH, { recursive: true, force: true });
@@ -124,16 +124,8 @@ try {
   failed = true;
   observed.error = e instanceof Error ? e.message : String(e);
 } finally {
-  const projects = join(homedir(), ".claude", "projects");
-  for (const key of (() => {
-    try {
-      return readdirSync(projects);
-    } catch {
-      return [];
-    }
-  })()) {
-    if (key.startsWith(projectKey(ROOT))) rmSync(join(projects, key), { recursive: true, force: true });
-  }
+  // Each run's sidecar and CLI child have exited by now (run()'s finally); only the exact scratch repos this run made.
+  for (const kind of Object.keys(HOOKS)) removeProjectFolder({ cwd: join(ROOT, kind), scratchDir: ROOT, log });
 }
 process.stdout.write(JSON.stringify(observed, null, 2) + "\n");
 process.exit(failed ? 1 : 0);

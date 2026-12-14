@@ -15,9 +15,11 @@
 // The repository is created when missing (git init, main, one passing node:test file). Asserts no orphans at the end.
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { createInterface } from "node:readline";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { removeProjectFolder } from "./driverCleanup.mjs";
 
 const REPO = process.argv[2] ?? "/tmp/rg-why";
 // The app-wide records (§36.8 cli-versions.json) go next to the scratch repository, never the user's ~/.reviewgate.
@@ -41,7 +43,13 @@ const assert = (cond, msg) => {
 const git = (...args) => execFileSync("git", ["-C", REPO, ...args], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } }).trim();
 
 // ---------------------------------------------------------------- repo prep
-if (!existsSync(join(REPO, ".git"))) {
+// Only a repository this run created gets its CLI session folder removed afterwards (never one that was handed in), and only
+// when it lies inside the temp directory (driverCleanup.mjs, §36.8); runs once the sidecar and its CLI child have exited.
+const createdRepo = !existsSync(join(REPO, ".git"));
+const cleanupSession = () => {
+  if (createdRepo) removeProjectFolder({ cwd: REPO, scratchDir: tmpdir(), log });
+};
+if (createdRepo) {
   mkdirSync(REPO, { recursive: true });
   git("init", "-q", "-b", "main");
   git("config", "user.email", "driver@example.com");
@@ -293,6 +301,7 @@ async function main() {
   await new Promise((r) => setTimeout(r, 1500));
   const orphans = ours.filter((p) => alive(p.pid));
   assert(orphans.length === 0, `orphaned processes:\n${orphans.map((p) => p.line).join("\n")}`);
+  cleanupSession();
   log("PASS");
   console.log(JSON.stringify({ ok: true, totalMs: Date.now() - t0, model: MODEL, claudeVersion: state.toolchain.claudeVersion, sessionCostUSD: Number(state.hud.sessionCostUSD.toFixed(4)), observed }, null, 2));
 }
@@ -306,5 +315,6 @@ main().catch(async (e) => {
   } catch {}
   await Promise.race([exited, new Promise((r) => setTimeout(r, 5000))]);
   if (child.exitCode === null) child.kill("SIGKILL");
+  cleanupSession();
   process.exit(1);
 });
