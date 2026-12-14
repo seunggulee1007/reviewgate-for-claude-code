@@ -127,7 +127,7 @@ export function AgentDetailSheet({ toolUseId, focus, onClose }: { toolUseId: str
 
         <ToolCallsSection calls={(index.children.get(toolUseId) ?? []).filter((c): c is ToolUseItem => c.kind === "toolUse")} results={index.results} onClose={onClose} />
 
-        <FilesSection view={view} calls={(index.children.get(toolUseId) ?? []).filter((c): c is ToolUseItem => c.kind === "toolUse")} onClose={onClose} />
+        <FilesSection view={view} calls={(index.children.get(toolUseId) ?? []).filter((c): c is ToolUseItem => c.kind === "toolUse" && !index.results.get(c.toolUseId)?.skipped)} onClose={onClose} />
 
         <section className="agent-sheet-section" data-testid="Agent sheet usage">
           <h4>{t("Usage")}</h4>

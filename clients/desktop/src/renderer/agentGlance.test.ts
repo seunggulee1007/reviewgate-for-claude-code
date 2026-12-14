@@ -121,6 +121,8 @@ describe("§39.3 who changed a file", () => {
     { kind: "toolUse", id: 3, toolUseId: "ag2", name: "Agent", input: { subagent_type: "test-engineer" }, parentToolUseId: "ag1" },
     { kind: "toolUse", id: 4, toolUseId: "b1", name: "Bash", input: { command: "x" }, parentToolUseId: "ag2" },
     { kind: "toolUse", id: 5, toolUseId: "w1", name: "Write", file: "/r/C.java", input: {} },
+    { kind: "toolUse", id: 6, toolUseId: "e2", name: "Edit", file: "/r/never.java", input: {}, parentToolUseId: "ag1" }, // §50: the CLI never ran it
+    { kind: "toolResult", id: 7, toolUseId: "e2", isError: true, preview: "[Tool call skipped: …]", skipped: true },
   ];
   const index = indexTranscript(items);
 

@@ -114,14 +114,14 @@ export function finishedLine(status: AgentStatus, usage: Partial<AgentUsage> | n
   return parts.join(" · ");
 }
 
-/** Distinct files the edit calls under the Agent call `toolUseId` named (any depth) — the rows survive a restart. */
+/** Distinct files the edit calls under the Agent call `toolUseId` named (any depth; not a call the CLI never ran, §50) — the rows survive a restart. */
 export function groupFiles(index: TranscriptIndex, toolUseId: string): string[] {
   const out = new Set<string>();
   const walk = (id: string, seen: Set<string>) => {
     for (const c of index.children.get(id) ?? []) {
       if (c.kind !== "toolUse" || seen.has(c.toolUseId)) continue;
       seen.add(c.toolUseId);
-      if (EDIT_TOOLS.has(c.name) && c.file) out.add(c.file);
+      if (EDIT_TOOLS.has(c.name) && c.file && !index.results.get(c.toolUseId)?.skipped) out.add(c.file);
       walk(c.toolUseId, seen);
     }
   };
