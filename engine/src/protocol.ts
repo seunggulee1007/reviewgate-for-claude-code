@@ -1179,6 +1179,11 @@ export type HudActivity = {
   kind: "idle" | "working" | "thinking" | "tool" | "subagent";
   toolName?: string;
   detail?: string;
+  /**
+   * §50: Claude's question (a main-agent `AskUserQuestion` card) is open — nothing runs until the user answers. With `kind:
+   * "working"`, what an older client shows.
+   */
+  waitingFor?: "answer";
 };
 
 export type ProjectState = {

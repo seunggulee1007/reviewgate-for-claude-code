@@ -8862,7 +8862,25 @@ export class ReviewEngine {
 
   private dequeuePermission(requestId: string): void {
     const rest = this.sessionState.pendingPermissions.filter((p) => p.requestId !== requestId);
-    if (rest.length !== this.sessionState.pendingPermissions.length) this.setPendingPermissions(rest);
+    if (rest.length === this.sessionState.pendingPermissions.length) return;
+    const waited = this.awaitsAnswer();
+    this.setPendingPermissions(rest);
+    if (waited && !this.awaitsAnswer() && this.hud.activity.kind !== "idle") this.hud.activity = { kind: "working" }; // the call announced meanwhile never ran
+  }
+
+  /**
+   * §50: Claude's own question is open, so the main agent does nothing until the answer — the calls announced next to it
+   * are not run. Not a subagent's question, nor while a foreground subagent the turn waits for really works.
+   */
+  private awaitsAnswer(): boolean {
+    return this.sessionState.pendingPermissions.some((p) => p.toolName === "AskUserQuestion" && p.agent === undefined)
+      && !(this.hud.activity.kind === "subagent" && this.agents.foregroundStarted);
+  }
+
+  /** §50: `hud.activity` (and what the turn waits on) as the snapshot shows it. */
+  private shownActivity(): Pick<ReviewState["hud"], "activity" | "waitingOnAgents"> {
+    if (!this.awaitsAnswer()) return { activity: this.hud.activity, waitingOnAgents: this.hud.waitingOnAgents };
+    return { activity: { kind: "working", waitingFor: "answer" }, waitingOnAgents: this.agents.foregroundStarted ? this.hud.waitingOnAgents : null };
   }
 
   /** Fills `agent` from `state.hud.agents` (by the SDK's agent id, else the asking call's parent); main-agent requests stay as they are. */
@@ -9494,10 +9512,10 @@ export class ReviewEngine {
       case "activity": {
         // MARK: wave7 w7-state — §45.2: the same activity again (the assistant message repeats the streamed tool_start)
         // sends no snapshot; a new one is HUD churn (an idle one touches through `agentsChanged` as well).
-        const before = this.hud.activity;
+        const before = this.shownActivity().activity;
         this.applyActivity(ev.kind, ev.toolName, ev.detail);
         this.emit(ev);
-        if (!sameActivity(before, this.hud.activity)) this.touchChurn();
+        if (!sameActivity(before, this.shownActivity().activity)) this.touchChurn();
         return;
       }
       case "peer_hold":
@@ -11035,6 +11053,7 @@ export class ReviewEngine {
       reviewFirst: this.reviewFirstSlice(), // §64
       hud: {
         ...this.hud,
+        ...this.shownActivity(), // §50
         ...(this.rateLimits.length > 0 ? { rateLimits: this.rateLimits.map((w) => ({ ...w })) } : {}), // MARK: wave4 w4-longwork (§38.2)
         sessionTotals: { // §71.1: the terminal's /usage Session block
           startedAt: this.sessionStartedAt,
@@ -11266,7 +11285,7 @@ const STATUS_LINE_COMMANDS: ReadonlySet<EngineCommand["type"]> = new Set<EngineC
 
 /** MARK: wave7 w7-state — §45.2: two HUD activity lines say the same. */
 function sameActivity(a: HudActivity, b: HudActivity): boolean {
-  return a.kind === b.kind && a.toolName === b.toolName && a.detail === b.detail;
+  return a.kind === b.kind && a.toolName === b.toolName && a.detail === b.detail && a.waitingFor === b.waitingFor;
 }
 
 /** Session events the CLI's own status line follows: a start, every main-agent answer, the usage windows, the models. */

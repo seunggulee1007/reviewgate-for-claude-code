@@ -114,6 +114,11 @@ export class AgentTracker {
     return this.nodes.filter((n) => !n.isBackground && LIVE.has(n.status)).length;
   }
 
+  /** A foreground subagent whose task the CLI started (an announced `Agent` call alone is none: the CLI may skip it, §50). */
+  get foregroundStarted(): boolean {
+    return this.nodes.some((n) => !n.isBackground && LIVE.has(n.status) && this.tasked.has(n.toolUseId));
+  }
+
   /**
    * MARK: wave3 engine-agents — §36.4 `hud.waitingOnAgents` (the engine sends it only while a turn runs): the live
    * foreground top-level subagents (a blocking continuation included) and the one running longest — by its current
