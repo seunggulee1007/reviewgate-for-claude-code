@@ -49,6 +49,7 @@ body.resizing-row { cursor: row-resize; user-select: none; }
 .agent-card.tone-gray, .agent-group.tone-gray { --tone: var(--fg-3); }
 .agent-card.tone-blue { box-shadow: 0 0 0 1px var(--accent-bg), var(--shadow-sm); }
 .agent-card-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; } /* a waiting badge with its button is wider than the rest of the card */
+.agent-card-top > .num { margin-left: auto; } /* the main agent's time: at the right on a line of its own too */
 .agent-card-end { display: flex; align-items: center; gap: 6px; margin-left: auto; } /* the stop button shows on hover only: it never takes a line of its own */
 .agent-title { display: flex; align-items: baseline; gap: 6px; min-width: 0; padding: 0; border: 0; background: transparent; text-align: left; }
 .agent-title.plain:hover { background: transparent; text-decoration: underline; text-decoration-color: var(--fg-3); }
