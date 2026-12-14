@@ -7820,7 +7820,8 @@ feature flag of its own, and on this machine both folded alike.
   unless another call touched it, so a later Bash change of that file is Bash's unless another edit of it ran since the
   last Bash call; an edit a background subagent made before
   the turn (§52.2) stays the file's cause), no node in `hud.agents` or
-  `agentHistory` for an `Agent` call, no "Error:" in `/export`. Clients show a quiet gray "Skipped" ("건너뜀") row that says
+  `agentHistory` for an `Agent` call, no file in the `files` of the agent that planned the edit or of the agents above it
+  unless another call of theirs touched the file (`hud.agents`, and `agentHistory` rebuilt from the rows), no "Error:" in `/export`. Clients show a quiet gray "Skipped" ("건너뜀") row that says
   the call did not run and changed nothing, and leave a skipped Bash call out of the Output panel. Tests:
   `engine.skippedCalls.test.ts`, `session.claude.test.ts`, `w52.agents.test.ts`.
 - **Verified.** Engine `session.peer.test.ts` (§50 block): folded into the turn (one `turn_end`), run as its own command

@@ -44,6 +44,7 @@ export function agentHistoryFromRows(rows: readonly TranscriptItem[], displayPat
   const agentIds = new Set(calls.map((c) => c.id));
   const files = new Map<string, string[]>();
   for (const e of edits) {
+    if (results.get(e.id)?.skipped === true) continue; // §50: the CLI never ran the edit
     const path = displayPath(e.file!);
     // The edit counts for the agent that made it and every agent above it (as the live tracker credits it).
     const seen = new Set<string>();

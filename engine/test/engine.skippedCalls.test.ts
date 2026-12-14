@@ -122,6 +122,52 @@ describe("calls the CLI skipped (§50)", () => {
     expect(agentHistoryFromRows(kept(false), (p) => p).map((n) => n.status)).toEqual(["failed"]);
   });
 
+  it("a skipped edit leaves the files of the agent that planned it and of the agents above it, unless another call changed the file", async () => {
+    const { h, dir } = await running();
+    const s = h.session();
+    const under = (parentToolUseId: string) => ({ parentToolUseId });
+    const edit = (id: string, name: string, parent: string) => s.emit({ type: "tool_use", id, name: "Edit", input: { file_path: join(dir, name) }, file: join(dir, name), ...under(parent) });
+    const skip = (id: string, parent: string) => s.emit({ type: "tool_result", toolUseId: id, isError: true, preview: MARKER, skipped: true, ...under(parent) });
+    const files = () => Object.fromEntries((h.engine.state.hud.agents ?? []).map((n) => [n.toolUseId, n.files]));
+    s.emit({ type: "tool_use", id: "outer", name: "Agent", input: { description: "outer" } });
+    s.emit({ type: "tool_use", id: "inner", name: "Agent", input: { description: "inner" }, ...under("outer") });
+    edit("e-own", "own.ts", "outer"); // the outer agent's own edit of a file the inner one only planned to change
+    s.emit({ type: "tool_result", toolUseId: "e-own", isError: false, preview: "ok", ...under("outer") });
+    edit("e-twice", "twice.ts", "inner");
+    s.emit({ type: "tool_result", toolUseId: "e-twice", isError: false, preview: "ok", ...under("inner") });
+    edit("s-only", "only.ts", "inner");
+    edit("s-own", "own.ts", "inner");
+    edit("s-twice", "twice.ts", "inner");
+    await h.settle();
+    expect(files()).toEqual({ outer: ["own.ts", "twice.ts", "only.ts"], inner: ["twice.ts", "only.ts", "own.ts"] });
+    for (const id of ["s-only", "s-own", "s-twice"]) skip(id, "inner");
+    await h.settle();
+    expect(files()).toEqual({ outer: ["own.ts", "twice.ts"], inner: ["twice.ts"] });
+    // A command of the agent that then writes the file brings it back.
+    s.emit({ type: "tool_use", id: "b1", name: "Bash", input: { command: "make" }, ...under("inner") });
+    s.emit({ type: "tool_files", toolUseId: "b1", files: [join(dir, "only.ts")] });
+    await h.settle();
+    expect(files()).toEqual({ outer: ["own.ts", "twice.ts", "only.ts"], inner: ["twice.ts", "only.ts"] });
+  });
+
+  it("the agents rebuilt from the rows do not list a file only a skipped edit named", () => {
+    const at = "2026-12-14T00:00:00.000Z";
+    const edit = (id: string, file: string, skipped: boolean): TranscriptItem[] => [
+      { at, turn: 1, kind: "tool_use", id, name: "Edit", input: { file_path: file }, file, parentToolUseId: "inner" },
+      { at, turn: 1, kind: "tool_result", toolUseId: id, isError: skipped, preview: skipped ? MARKER : "ok", parentToolUseId: "inner", ...(skipped ? { skipped: true as const } : {}) },
+    ];
+    const history = agentHistoryFromRows([
+      { at, turn: 1, kind: "tool_use", id: "outer", name: "Agent", input: { description: "outer" } },
+      { at, turn: 1, kind: "tool_use", id: "inner", name: "Agent", input: { description: "inner" }, parentToolUseId: "outer" },
+      ...edit("s1", "only.ts", true),
+      ...edit("s2", "twice.ts", true),
+      ...edit("e1", "twice.ts", false),
+      { at, turn: 1, kind: "tool_result", toolUseId: "inner", isError: false, preview: "done", parentToolUseId: "outer" },
+      { at, turn: 1, kind: "tool_result", toolUseId: "outer", isError: false, preview: "done" },
+    ], (p) => p);
+    expect(history.map((n) => [n.toolUseId, n.files])).toEqual([["inner", ["twice.ts"]], ["outer", ["twice.ts"]]]);
+  });
+
   it("/export writes the CLI's words without \"Error:\"", () => {
     const at = "2026-12-14T00:00:00.000Z";
     const text = chatExportText([

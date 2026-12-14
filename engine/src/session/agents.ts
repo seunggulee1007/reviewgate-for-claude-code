@@ -95,6 +95,8 @@ export class AgentTracker {
   private stepCalls = new Map<string, string>();
   /** §39.3: finished agents of earlier turns, newest first (slim copies). */
   private past: AgentNode[] = [];
+  /** §50: why a node lists a file: its `files` path → the calls that named it (edits) or changed it (Bash). */
+  private readonly fileCalls = new WeakMap<AgentNode, Map<string, Set<string>>>();
   /** §39.3: the user turn new agents start in (`setTurn`). */
   private turnNo: number | undefined;
 
@@ -267,7 +269,7 @@ export class AgentTracker {
       this.step(owner, ev.id, ev.name, activityDetail(ev.name, ev.input, ev.file), this.now());
       changed = true;
     }
-    if (ev.file && EDIT_TOOL_RE.test(ev.name)) changed = this.attributeFiles(parent, [ev.file]) || changed;
+    if (ev.file && EDIT_TOOL_RE.test(ev.name)) changed = this.attributeFiles(parent, [ev.file], ev.id) || changed;
     return changed;
   }
 
@@ -291,17 +293,29 @@ export class AgentTracker {
     return this.finish(n, stopped ? "stopped" : isError ? "failed" : "completed") || stepEnded;
   }
 
-  /** §50: the CLI never ran this Agent / Task call — it has no agent (called before `onToolResult`). */
+  /**
+   * §50: the CLI never ran this call (called before `onToolResult`): an Agent / Task call has no agent; an edit's file leaves
+   * the agent that planned it and the agents above it, unless another call of theirs touched the file.
+   */
   forgetSkipped(toolUseId: string): boolean {
     const before = this.nodes.length;
     this.nodes = this.nodes.filter((n) => n.toolUseId !== toolUseId);
-    return this.nodes.length !== before;
+    let changed = this.nodes.length !== before;
+    for (const n of this.nodes) {
+      for (const [path, calls] of this.fileCalls.get(n) ?? []) {
+        if (!calls.delete(toolUseId) || calls.size > 0) continue;
+        this.fileCalls.get(n)!.delete(path);
+        n.files = n.files.filter((f) => f !== path);
+        changed = true;
+      }
+    }
+    return changed;
   }
 
   /** Files a Bash call changed (post-Bash snapshot): credited to the agent that ran it and its ancestors. */
   onToolFiles(toolUseId: string, files: string[]): boolean {
     const parent = this.parents.get(toolUseId);
-    return parent ? this.attributeFiles(parent, files) : false;
+    return parent ? this.attributeFiles(parent, files, toolUseId) : false;
   }
 
   // MARK: wave3 engine-agents
@@ -618,6 +632,7 @@ export class AgentTracker {
     if (!this.nodes.includes(n)) {
       n.startedAt = this.now();
       n.files = [];
+      this.fileCalls.delete(n);
       delete n.tokens;
       delete n.toolUses;
       delete n.durationMs;
@@ -689,8 +704,8 @@ export class AgentTracker {
     return true;
   }
 
-  /** Adds `files` to the agent running `parent` and to every agent above it. */
-  private attributeFiles(parent: string | null, files: string[]): boolean {
+  /** Adds `files` to the agent running `parent` and to every agent above it, with `callId` as their cause. */
+  private attributeFiles(parent: string | null, files: string[], callId: string): boolean {
     let changed = false;
     const seen = new Set<string>();
     let cur = parent;
@@ -698,8 +713,11 @@ export class AgentTracker {
       seen.add(cur);
       const n = this.byToolUseId(cur);
       if (!n) break;
+      const causes = this.fileCalls.get(n) ?? new Map<string, Set<string>>();
+      this.fileCalls.set(n, causes);
       for (const f of files) {
         const p = this.displayPath(f);
+        causes.set(p, (causes.get(p) ?? new Set<string>()).add(callId));
         if (!n.files.includes(p)) {
           n.files.push(p);
           changed = true;
