@@ -267,7 +267,7 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 0; }
 
 /* ---------------------------------------------------------------- layout */
 .app-shell { display: flex; flex-direction: column; height: 100%; }
-.app { display: flex; flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
+.app { display: flex; flex: 1; min-height: 0; min-width: 0; overflow: clip; } /* never `hidden`: going to a row (scrollIntoView) could scroll the whole window */
 /* Narrow windows: the remembered pane widths are preferences, not floors — every pane shrinks toward its own
    (viewport-proportional) minimum before anything is clipped at the window's right edge. */
 .main > .panes > .pane { flex-shrink: 1; }
