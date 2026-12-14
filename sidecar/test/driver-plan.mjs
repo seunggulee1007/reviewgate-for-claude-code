@@ -11,14 +11,15 @@
 // "Plan received" result; nothing written into the repo and no outside edit during planning; every tool_use of both turns
 // has its tool_result (no row left running); approve → plan_approved, mode default, pendingPlan cleared; the implementation
 // turn ends in a review with NOTES.md pending and its turn_summary maps a plan step to it; accept_all opens the gate.
-// Prints the event sequence and what was observed as JSON. Does not touch ~/.claude (the CLI writes its plan file and
-// session there itself).
+// Prints the event sequence and what was observed as JSON. Afterwards removes only what its own run made the CLI
+// create in ~/.claude: the session folder of the scratch repo and the plan file plan_proposed reported (driverCleanup.mjs, §36.8).
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createInterface } from "node:readline";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { listPlans, removePlanFile, removeProjectFolder } from "./driverCleanup.mjs";
 
 const SCRATCH = process.argv[2] ?? join(tmpdir(), "rg-plan");
 const SIDECAR = process.argv[3] ?? join(dirname(fileURLToPath(import.meta.url)), "..", "dist", "sidecar.mjs");
@@ -45,6 +46,7 @@ mkdirSync(SCRATCH, { recursive: true });
 const ROOT = realpathSync(SCRATCH);
 const sidecarEnv = { ...process.env, REVIEWGATE_DATA_DIR: process.env.REVIEWGATE_DATA_DIR || join(ROOT, "rg-data") };
 const REPO = join(ROOT, "repo");
+const PLANS_BEFORE = listPlans();
 mkdirSync(REPO, { recursive: true });
 const git = (...args) => execFileSync("git", ["-C", REPO, ...args], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } }).trim();
 git("init", "-q", "-b", "main");
@@ -249,6 +251,8 @@ try {
   const left = claudeChildren();
   observed.leftoverChildren = left.length;
   if (left.length > 0) failures.push(`leftover CLI children: ${left.join(", ")}`);
+  removeProjectFolder({ cwd: REPO, scratchDir: ROOT, log });
+  for (const e of events) if (e.type === "plan_proposed" && e.path) removePlanFile({ planPath: e.path, before: PLANS_BEFORE, log });
   observed.sessionCostUSD = state ? Number(state.hud.sessionCostUSD.toFixed(4)) : null;
   observed.sequence = sequence;
   observed.failures = failures;

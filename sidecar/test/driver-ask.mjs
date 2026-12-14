@@ -12,13 +12,15 @@
 //   - nothing is left open: no pending permission, no running activity, the gate leaves "running";
 //   - the turn ends once (turn_end), and a file Claude wrote lands in the review (gate "reviewing", pending files);
 //   - accept_all opens the gate.
-// Prints the event sequence and what was observed as JSON. Does not touch ~/.claude (the CLI keeps its own session there).
+// Prints the event sequence and what was observed as JSON. Afterwards removes only the CLI session folder of its own scratch
+// repo from ~/.claude/projects (driverCleanup.mjs, §36.8).
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createInterface } from "node:readline";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { removeProjectFolder } from "./driverCleanup.mjs";
 
 const SCRATCH = process.argv[2] ?? join(tmpdir(), "rg-ask");
 const SIDECAR = process.argv[3] ?? join(dirname(fileURLToPath(import.meta.url)), "..", "dist", "sidecar.mjs");
@@ -233,6 +235,7 @@ try {
   const left = claudeChildren();
   observed.leftoverChildren = left.length;
   if (left.length > 0) failures.push(`leftover CLI children: ${left.join(", ")}`);
+  removeProjectFolder({ cwd: REPO, scratchDir: ROOT, log });
   observed.sessionCostUSD = state ? Number(state.hud.sessionCostUSD.toFixed(4)) : null;
   observed.sequence = sequence;
   observed.failures = failures;

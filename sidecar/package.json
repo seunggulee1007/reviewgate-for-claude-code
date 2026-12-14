@@ -6,7 +6,7 @@
   "scripts": {
     "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node20 --outfile=dist/sidecar.mjs --banner:js=\"import{createRequire}from'module';const require=createRequire(import.meta.url);\"",
     "typecheck": "tsc --noEmit",
-    "test": "npm run build && node --test test/adapter.test.mjs test/buildSidecar.test.mjs"
+    "test": "npm run build && node --test test/adapter.test.mjs test/buildSidecar.test.mjs test/driverCleanup.test.mjs"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.270",

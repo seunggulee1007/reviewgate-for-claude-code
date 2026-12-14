@@ -3853,7 +3853,12 @@ A CLI that updated overnight is noticed, and an unverified one can be swapped fo
 - **Verifying a new CLI — no release needed.** `make verify-cli` (scripts/verify-cli.sh) runs the real-CLI drivers (crash,
   hookblock, peer, perms, gate, review2, why, agents, session, flow, follow, ask, plan — `RG_MODEL=haiku node
   sidecar/test/driver-<name>.mjs <scratch> sidecar/dist/sidecar.mjs`, each with its own `REVIEWGATE_DATA_DIR` in a scratch
-  folder) against the installed CLI; when all pass it adds the version to `<data dir>/verified-cli.json`
+  folder) against the installed CLI. Each run leaves nothing of its own in `~/.claude`: a driver deletes only the session folder
+  `projects/<key of its scratch cwd>` (that exact key, the cwd inside the scratch folder it was given, never a glob or prefix,
+  a symlink or an empty key) and, for plan, the plan file `plan_proposed` reported (a regular file directly in `plans/` that
+  did not exist before the run); any failed check leaves the file and logs it, on failure paths too, and never fails a passing
+  driver (`sidecar/test/driverCleanup.mjs`, home injectable, tested in `driverCleanup.test.mjs`; perms, gate, review2, follow,
+  peer, hookblock, agents, session and flow do their own equivalent, crash uses its own config dir); when all pass it adds the version to `<data dir>/verified-cli.json`
   (`{ version: 1, verified: [{ version, engine, at, drivers }] }`, scripts/verified-cli.mjs). The engine counts a version
   verified when it is inside `VERIFIED_CLI_RANGE` or listed there (`verifiedCliVersions`, read at each session start and
   for `cli_versions`), so `session.cli.verified` and the clients' banner follow without a new app. `IF_NEW=1` skips a
