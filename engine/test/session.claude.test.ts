@@ -11,6 +11,8 @@ function fakeSession(): {
   text: () => string;
   /** What the post-Bash hook reports (hooks.ts onBashFiles). */
   onBashFiles: (toolUseId: string, files: string[]) => void;
+  /** What the hook reports after every post-Bash snapshot, files changed or not (hooks.ts onBashSnapshot). */
+  onBashSnapshot: (toolUseId: string) => void;
 } {
   const events: SessionEvent[] = [];
   const s = new ClaudeSession({
@@ -28,7 +30,9 @@ function fakeSession(): {
   const text = () => events.filter((e) => e.type === "text_delta").map((e) => (e as { text: string }).text).join("");
   const onBashFiles = (toolUseId: string, files: string[]) =>
     (s as unknown as { hookCtx: { onBashFiles: (id: string, f: string[]) => void } }).hookCtx.onBashFiles(toolUseId, files);
-  return { feed, events, text, onBashFiles };
+  const onBashSnapshot = (toolUseId: string) =>
+    (s as unknown as { hookCtx: { onBashSnapshot: (id: string, tree: string, root: string) => void } }).hookCtx.onBashSnapshot(toolUseId, "tree", "/tmp");
+  return { feed, events, text, onBashFiles, onBashSnapshot };
 }
 
 const SID = "s1";
@@ -283,5 +287,26 @@ describe("ClaudeSession SDK → events: a call the CLI skipped (2.1.345)", () =>
     s.feed(result);
     const end = s.events.find((e) => e.type === "turn_end")!;
     expect(end.toolFiles.map((f) => [f.path, f.tools, f.toolUseIds])).toEqual([[a, ["Edit", "Bash"], ["e1", "b2"]], [c, ["Bash"], ["b1"]], [b, ["Edit"], ["e3"]]]);
+  });
+
+  it("a command that changed nothing is a snapshot too: the next one that changes the edited file is its cause, unless the edit still ran then", () => {
+    const s = fakeSession();
+    const [a, b] = [resolve("/tmp/a.ts"), resolve("/tmp/b.ts")];
+    s.feed(assistantBlocks("m1", [toolUse("e1", "Edit", { file_path: a })]));
+    s.feed(toolResult("e1", "ok"));
+    // The edit of b.ts is announced with the command and runs after it.
+    s.feed(assistantBlocks("m2", [toolUse("b1", "Bash", { command: "make check" }), toolUse("e2", "Edit", { file_path: b })]));
+    s.onBashSnapshot("b1");
+    s.feed(toolResult("b1", ""));
+    s.feed(toolResult("e2", "ok"));
+    s.feed(assistantBlocks("m3", [toolUse("e3", "Edit", { file_path: a })]));
+    s.feed(toolResult("e3", MARKER, true));
+    s.feed(assistantBlocks("m4", [toolUse("b2", "Bash", { command: "make format" })]));
+    s.onBashFiles("b2", [a, b]);
+    s.onBashSnapshot("b2");
+    s.feed(toolResult("b2", ""));
+    s.feed(result);
+    const end = s.events.find((e) => e.type === "turn_end")!;
+    expect(end.toolFiles.map((f) => [f.path, f.tools, f.toolUseIds])).toEqual([[a, ["Edit", "Bash"], ["e1", "b2"]], [b, ["Edit"], ["e2"]]]);
   });
 });

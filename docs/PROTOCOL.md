@@ -969,7 +969,8 @@ Data for "why did this change" next to a diff; every field is optional on the wi
   through the post-Bash snapshot: before the turn's first Bash call the engine snapshots the worktree, after every Bash call —
   PostToolUse, or PostToolUseFailure for a command that exited non-zero — it snapshots again and attributes to that call the
   files that changed since the previous snapshot **and** whose change time falls inside the call's execution window (§31; a
-  change made between two calls is nobody's), except files an edit tool touched in between (the edit explains them); `tools`
+  change made between two calls is nobody's), except files an edit tool touched in between (the edit explains them — every snapshot ends "in between", also one of a
+  command that changed nothing; an edit still running then counts as after it); `tools`
   then lists `"Bash"`. An MCP call's window attributes the files nothing else explains (§31). An answer / request-changes turn
   merges the ids into the existing review like `tools` (files the follow-up did not touch keep theirs). Restored reviews
   persisted before this field read `[]`.

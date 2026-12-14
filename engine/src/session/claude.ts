@@ -617,7 +617,10 @@ export class ClaudeSession implements ClaudeSessionLike {
       onOutsideEdit: (file) => this.noteOutside(file), // §8 / §39.5: an edit the review does not see
       onUnprompted: (toolName) => this.onUnprompted(toolName),
       onBashFiles: (toolUseId, files) => this.attributeBashFiles(toolUseId, files),
-      onBashSnapshot: (toolUseId, tree, root) => this.emit({ type: "bash_snapshot", toolUseId, tree, root }),
+      onBashSnapshot: (toolUseId, tree, root) => {
+        this.forgetEditsBeforeSnapshot();
+        this.emit({ type: "bash_snapshot", toolUseId, tree, root });
+      },
       ...(opts.reviewPaths ? { reviewPaths: opts.reviewPaths } : {}), // MARK: r1-git (§46)
       ...(opts.reviewFirst ? { reviewFirst: opts.reviewFirst, onReviewFirst: (toolName: string) => this.emit({ type: "review_first_denied", toolName }) } : {}), // §64
       ...(opts.skillAllowedTools ? { skillAllowedTools: opts.skillAllowedTools } : {}), // MARK: r2-skills-side (§33.5, M20)
@@ -1483,6 +1486,15 @@ export class ClaudeSession implements ClaudeSessionLike {
     for (const file of attributed) this.touchFile(file, "Bash", toolUseId);
     this.editsSinceBash = new Map();
     if (attributed.length > 0) this.emit({ type: "tool_files", toolUseId, files: attributed });
+  }
+
+  /** Every post-Bash snapshot, files changed or not: the edits that ended before it explain nothing after it. */
+  private forgetEditsBeforeSnapshot(): void {
+    for (const [key, ids] of this.editsSinceBash) {
+      const running = ids.filter((id) => this.openCalls.has(id));
+      if (running.length > 0) this.editsSinceBash.set(key, running);
+      else this.editsSinceBash.delete(key);
+    }
   }
 
   private emitTurnEnd(opts: {
