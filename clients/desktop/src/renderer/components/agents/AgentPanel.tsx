@@ -14,6 +14,7 @@ import { t } from "../../i18n";
 import { isRunning, readBool, useStore, writeBool } from "../../store";
 import { activityText, formatTokens } from "../chat/HUDStrip";
 import { AwaitingPermissionBadge } from "../chat/PermissionBits";
+import { activityRepeatsWait } from "../../permissionQueue";
 import "./agents.css";
 // MARK: wave3 desktop-agents
 import { openAgentDetail } from "../../agentUi";
@@ -188,6 +189,7 @@ function MainAgentCard({ now }: { now: number }) {
   const hud = useStore((s) => s.state.hud);
   const running = useStore((s) => isRunning(s.state));
   const model = useStore((s) => s.state.session.model);
+  const repeats = useStore((s) => activityRepeatsWait(s.state)); // §50: the badge says it
   const status: AgentStatus = running ? "running" : "completed";
   const elapsed = running && hud.turnStartedAt ? now - hud.turnStartedAt : hud.lastTurnMs;
   return (
@@ -202,7 +204,7 @@ function MainAgentCard({ now }: { now: number }) {
         <span className="agent-type">{t("Main agent")}</span>
         {model && <span className="tiny faint truncate">{model}</span>}
       </div>
-      <div className="agent-desc">{activityText(hud.activity, running, hud.agents)}</div>
+      {!repeats && <div className="agent-desc">{activityText(hud.activity, running, hud.agents)}</div>}
       <div className="agent-stats tiny muted num">
         <span title={t("Context tokens")}>▤ {formatTokens(hud.contextTokens)}</span>
         <span title={t("Turns")}>↻ {hud.turnCount}</span>

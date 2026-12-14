@@ -9,7 +9,7 @@ export function gateText(reason: string): string {
     case "running":
       return t("Claude is working — wait for the turn to finish");
     case "awaiting_permission":
-      return t("Answer the pending permission request first");
+      return t("Answer the waiting card first"); // a permission or a question
     case "collecting":
       return t("Collecting the changes — wait a moment");
     case "reverting":

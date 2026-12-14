@@ -62,14 +62,14 @@ describe("permission cards as on the Mac (wave3 check-clients)", () => {
     expect(ok).not.toMatch(/disabled=""[^>]*data-testid="Always allow"/);
   });
 
-  it("a question at the head of the queue: the next ordinary card carries the ring and the keys; the HUD jumps to the question", () => {
+  it("a question at the head of the queue: the next ordinary card carries the ring and the keys; the HUD counts the permissions alone (§50)", () => {
     scene(m, [question("q"), req("a"), req("b")]);
     const a = html(createElement(m.PermissionCard, { request: req("a"), decision: null }));
     const b = html(createElement(m.PermissionCard, { request: req("b"), decision: null }));
     expect(a).toContain('class="perm target"');
     expect(a).toContain("<kbd>⌘↩</kbd>");
     expect(b).not.toContain("target");
-    expect(html(createElement(m.PermissionHudChip))).toContain("권한 요청 3개 대기");
+    expect(html(createElement(m.PermissionHudChip))).toContain("권한 요청 2개 대기");
   });
 
   it("a sent note whose line is gone shows the line it was written on (the Mac's SentNoteCard)", () => {

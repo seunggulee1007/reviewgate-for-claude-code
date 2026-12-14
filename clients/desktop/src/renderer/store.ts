@@ -61,7 +61,7 @@ import { addPatternLine } from "./bashPattern";
 // MARK: wave1 desktop-perms: §33 permission queue
 import type { PermissionRulesEvent } from "@reviewgate/engine";
 import type { AutoModelChoice } from "@reviewgate/engine"; // MARK: wave5 w5-model (§43.4)
-import { canAllowBeyondOnce, canRemember, hasPermissionRow, isPermissionPending, markPermissionRow, pendingPermissionsOf, requestsWithoutRow, sessionWithoutRequest, sessionWithRequest } from "./permissionQueue";
+import { canAllowBeyondOnce, canRemember, hasPermissionRow, isPermissionPending, markPermissionRow, onlyQuestionsWait, pendingPermissionsOf, requestsWithoutRow, sessionWithoutRequest, sessionWithRequest } from "./permissionQueue";
 import { importPatch, type ImportTarget } from "./terminalRules";
 import { editQueued, EMPTY_QUEUE, enqueue, moveQueued, nextToSend, queueAtTurnEnd, queuedSendNow, removeQueued, sendExtras, type QueuedExtras, type QueueState } from "./sendQueue";
 import { steerPossible } from "./sendNow";
@@ -2623,7 +2623,7 @@ export function cannotSendReason(s: ReviewState): string | null {
       if (s.session.externalTurn) return t("Another session's message is being handled — your message goes out when it is done");
       return t("Claude is working…");
     case "awaiting_permission":
-      return t("Waiting for permission decision");
+      return onlyQuestionsWait(pendingPermissionsOf(s)) ? t("Waiting for your answer…") : t("Waiting for permission decision"); // §50
     case "collecting":
       return t("Collecting changes…");
     case "reverting":

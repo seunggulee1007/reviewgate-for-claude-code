@@ -33,7 +33,7 @@ export function shortcutTargetId(s: { session: QueueSession }): string | null {
   return pendingPermissionsOf(s).find((p) => p.toolName !== "AskUserQuestion")?.requestId ?? null;
 }
 
-/** The request that has waited longest, a question included (the HUD's "권한 대기" jumps to it, as on the Mac). */
+/** The request that has waited longest, a question included (the HUD's chip jumps to it when only questions wait). */
 export function oldestRequestId(s: { session: QueueSession }): string | null {
   return pendingPermissionsOf(s)[0]?.requestId ?? null;
 }
@@ -248,16 +248,39 @@ export function workbenchAt(list: readonly WorkbenchInfo[], path: string | null 
   return list.find((w) => !w.isCurrent && samePath(w.path, path)) ?? null;
 }
 
-/** The open request one of `hud.agents` waits on (`agent.agentToolUseId` = that agent's `toolUseId`). */
-export function requestWaitingFor(pending: readonly PermissionRequest[], agentToolUseId: string): PermissionRequest | null {
-  return pending.find((p) => p.agent?.agentToolUseId === agentToolUseId) ?? null;
+/** Claude's AskUserQuestion: it waits for an answer, not for a permission (§50). */
+const isQuestion = (p: PermissionRequest): boolean => p.toolName === "AskUserQuestion";
+
+/**
+ * The open request one of `hud.agents` waits on (`agent.agentToolUseId` = that agent's `toolUseId`; null = the main agent).
+ * A permission comes before a question.
+ */
+export function requestWaitingFor(pending: readonly PermissionRequest[], agentToolUseId: string | null): PermissionRequest | null {
+  const own = pending.filter((p) => (agentToolUseId === null ? !p.agent : p.agent?.agentToolUseId === agentToolUseId));
+  return own.find((p) => !isQuestion(p)) ?? own[0] ?? null;
 }
 
-/** HUD chip: one open request → "권한 대기 중", more → "권한 요청 n개 대기"; none → nothing. */
-export function hudPermissionText(count: number): string | null {
-  if (count <= 0) return null;
-  return count === 1 ? t("Permission pending") : t("{0} permission requests waiting", count);
+/** What an agent (null = the main one) waits for: the user's permission or the answer to its question; null = neither. */
+export type RequestWait = "permission" | "answer";
+export function waitOf(pending: readonly PermissionRequest[], agentToolUseId: string | null): RequestWait | null {
+  const request = requestWaitingFor(pending, agentToolUseId);
+  return request === null ? null : isQuestion(request) ? "answer" : "permission";
 }
+
+/** Only questions are open: the labels say "답변 대기 중". */
+export const onlyQuestionsWait = (pending: readonly PermissionRequest[]): boolean => pending.length > 0 && pending.every(isQuestion);
+
+/** HUD chip: one permission → "권한 대기 중", more → "권한 요청 n개 대기"; only questions → "답변 대기 중"; none → nothing. */
+export function hudPermissionText(pending: readonly PermissionRequest[]): string | null {
+  if (pending.length === 0) return null;
+  const permissions = pending.filter((p) => !isQuestion(p)).length;
+  if (permissions === 0) return t("Waiting for answer");
+  return permissions === 1 ? t("Permission pending") : t("{0} permission requests waiting", permissions);
+}
+
+/** The chip already says Claude waits for the answer: a HUD or card showing both leaves the activity (§50) out. */
+export const activityRepeatsWait = (s: { session: QueueSession; hud: { activity: { waitingFor?: "answer" } } }): boolean =>
+  s.hud.activity.waitingFor === "answer" && onlyQuestionsWait(pendingPermissionsOf(s));
 
 // ---------------------------------------------------------------- transcript rows
 

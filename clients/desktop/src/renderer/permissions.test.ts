@@ -167,9 +167,9 @@ describe("permission card words (§2.1)", () => {
     const pending = [req("a"), req("b", { agent: { agentId: "t2", agentToolUseId: "tu-2" } })];
     expect(requestWaitingFor(pending, "tu-2")?.requestId).toBe("b");
     expect(requestWaitingFor(pending, "tu-9")).toBeNull();
-    expect(hudPermissionText(0)).toBeNull();
-    expect(hudPermissionText(1)).toBe("권한 대기 중");
-    expect(hudPermissionText(3)).toBe("권한 요청 3개 대기");
+    expect(hudPermissionText([])).toBeNull();
+    expect(hudPermissionText(pending.slice(0, 1))).toBe("권한 대기 중");
+    expect(hudPermissionText([...pending, ...pending].slice(0, 3))).toBe("권한 요청 3개 대기");
   });
 
   it("words the unknown_permission_request refusal (shown as a toast, never a red banner)", () => {

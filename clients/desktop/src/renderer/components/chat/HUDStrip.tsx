@@ -20,6 +20,7 @@ import { useModelMode } from "./AutoModelBits"; // MARK: wave5 w5-model (§43.4)
 import { autoModelChipHelp, autoModelChipText } from "../../autoModel";
 import { StartingChip } from "./SessionChips";
 import { PeerTurnBadge, PermissionHudChip } from "./PermissionBits";
+import { activityRepeatsWait } from "../../permissionQueue";
 import { InProgressChip } from "./InProgressChip"; // MARK: wave2 desktop-flow
 import { BackgroundChip } from "./BackgroundChip"; // MARK: §52
 import { AgentListButton } from "../agents/AgentBits"; // MARK: wave3 desktop-agents — §36.1 every agent → its details sheet
@@ -250,11 +251,16 @@ export function HUDStrip() {
           )}
         </>
       )}
-      <span className="sep hud-activity-sep">·</span>
-      <span className={`activity ${running ? "live" : ""}`} title={activity} data-testid="HUD activity">
-        {running && <span className="spinner" style={{ width: 10, height: 10, marginRight: 5, verticalAlign: -1 }} />}
-        {activity}
-      </span>
+      {/* §50: "답변 대기 중" stands in the chip on the right, at every width — not a second time here */}
+      {!activityRepeatsWait(state) && (
+        <>
+          <span className="sep hud-activity-sep">·</span>
+          <span className={`activity ${running ? "live" : ""}`} title={activity} data-testid="HUD activity">
+            {running && <span className="spinner" style={{ width: 10, height: 10, marginRight: 5, verticalAlign: -1 }} />}
+            {activity}
+          </span>
+        </>
+      )}
       <span className="spacer" />
       {/* wave2 desktop-flow — §34.6: "진행 중: 파일 N개 · +A −D", opens the Changes tab's 진행 중 변경 */}
       <InProgressChip />

@@ -10,8 +10,8 @@ import { t } from "../../i18n";
 import { AvatarFace, MoodGlyph, SparkleGlyph, StarGlyph } from "./AvatarGlyphs";
 import "./board.css";
 
-/** `showsMood` false: the face alone, still (no mood badge, sparkle, dizzy stars or bounce) — the sub-brain's "who wrote it". */
-export function Avatar({ avatar, mood, size = 46, label = true, showsMood = true }: { avatar: AgentAvatar; mood: AgentMood; size?: number; label?: boolean; showsMood?: boolean }) {
+/** `showsMood` false: the face alone, still (no mood badge, sparkle, dizzy stars or bounce) — the sub-brain's "who wrote it"; `asks`: it waits for an answer (§50). */
+export function Avatar({ avatar, mood, size = 46, label = true, showsMood = true, asks = false }: { avatar: AgentAvatar; mood: AgentMood; size?: number; label?: boolean; showsMood?: boolean; asks?: boolean }) {
   const name = avatar.name || t("Main agent");
   if (!showsMood) {
     return (
@@ -33,7 +33,7 @@ export function Avatar({ avatar, mood, size = 46, label = true, showsMood = true
       className={`av tone-av-${avatar.tone} ${mood} ${moodMoves(mood) ? "moving" : ""}`}
       style={{ width: size, height: size, ["--av-ring" as string]: `${Math.max(2, size * 0.055)}px` }}
       role={label ? "img" : undefined}
-      aria-label={label ? `${name}, ${moodWords(mood)}` : undefined}
+      aria-label={label ? `${name}, ${moodWords(mood, asks)}` : undefined}
       aria-hidden={label ? undefined : true}
       data-testid="Agent avatar"
       data-icon={avatar.icon}

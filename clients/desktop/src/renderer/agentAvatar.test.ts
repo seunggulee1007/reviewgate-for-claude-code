@@ -13,6 +13,7 @@ import {
   mainMood,
   moodMoves,
   moodOf,
+  moodWords,
   parallelBatches,
   pluginBadge,
   readBoardTab,
@@ -113,12 +114,16 @@ describe("moods and the summary line (§43.1)", () => {
       node("d", { startedAt: today, status: "completed" }),
     ];
     const history = [node("h1", { startedAt: today, status: "completed" }), node("a", { startedAt: today, status: "completed" }), node("h2", { startedAt: yesterday, status: "completed" })];
-    const s = boardSummary(agents, history, (a) => a.toolUseId === "c", true, now);
-    expect(s).toEqual({ working: 2, waiting: 2, retrying: 1, today: 6 });
+    const s = boardSummary(agents, history, (a) => (a.toolUseId === "c" ? "permission" : null), "permission", now);
+    expect(s).toEqual({ working: 2, waiting: 2, asking: 0, retrying: 1, today: 6 });
     initI18n("ko", "darwin");
     expect(summaryParts(s).join(" · ")).toBe("지금 2명 일하는 중 · 2명 권한 대기 · 1명 재시도 중 · 오늘 6명 다녀감");
-    expect(summaryParts({ working: 0, waiting: 0, retrying: 0, today: 0 })).toEqual(["조용해요 — Claude가 서브에이전트를 부르면 여기 모여요"]);
-    expect(summaryParts({ working: 0, waiting: 0, retrying: 0, today: 3 })).toEqual(["모두 쉬는 중", "오늘 3명 다녀감"]);
+    // §50: an open question waits for an answer — counted apart from the permissions.
+    const asked = boardSummary(agents, history, (a) => (a.toolUseId === "c" ? "permission" : null), "answer", now);
+    expect(summaryParts(asked).join(" · ")).toBe("지금 2명 일하는 중 · 1명 권한 대기 · 1명 답변 대기 · 1명 재시도 중 · 오늘 6명 다녀감");
+    expect([moodWords("waiting"), moodWords("waiting", true)]).toEqual(["권한 대기 중", "답변 대기 중"]);
+    expect(summaryParts({ working: 0, waiting: 0, asking: 0, retrying: 0, today: 0 })).toEqual(["조용해요 — Claude가 서브에이전트를 부르면 여기 모여요"]);
+    expect(summaryParts({ working: 0, waiting: 0, asking: 0, retrying: 0, today: 3 })).toEqual(["모두 쉬는 중", "오늘 3명 다녀감"]);
   });
 });
 

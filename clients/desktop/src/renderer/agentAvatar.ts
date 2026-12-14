@@ -6,6 +6,7 @@
  * tab the board remembers per project.
  */
 import type { AgentNode } from "@reviewgate/engine";
+import type { RequestWait } from "./permissionQueue";
 import { currentLanguage, t } from "./i18n";
 import { stepLine, stepOf, toolTitle } from "./agentGlance";
 import { toolLabel } from "./toolLabel";
@@ -241,12 +242,13 @@ export function mainMood(running: boolean, awaitingPermission: boolean): AgentMo
 /** The face moves (Reduce Motion shows the still picture). */
 export const moodMoves = (m: AgentMood): boolean => m === "working" || m === "waiting" || m === "retrying";
 
-export function moodWords(m: AgentMood): string {
+/** `asks`: it waits for the answer to its question, not for a permission (§50). */
+export function moodWords(m: AgentMood, asks = false): string {
   switch (m) {
     case "working":
       return t("working now");
     case "waiting":
-      return t("waiting for permission");
+      return asks ? t("waiting for answer") : t("waiting for permission");
     case "retrying":
       return t("retrying");
     case "done":
@@ -260,24 +262,30 @@ export function moodWords(m: AgentMood): string {
   }
 }
 
-export type BoardSummary = { working: number; waiting: number; retrying: number; today: number };
+/** `asking`: how many of `waiting` wait for the answer to a question (the rest: for a permission). */
+export type BoardSummary = { working: number; waiting: number; asking: number; retrying: number; today: number };
 
 /** The Mac's `AgentBoardSummary.of`: who works, who waits, who retries, and how many distinct agents started today. */
 export function boardSummary(
   agents: readonly AgentNode[],
   history: readonly AgentNode[],
-  awaiting: (a: AgentNode) => boolean,
-  mainWaiting = false,
+  awaiting: (a: AgentNode) => RequestWait | null,
+  mainWaiting: RequestWait | null = null,
   now: Date = new Date(),
 ): BoardSummary {
-  const s: BoardSummary = { working: 0, waiting: 0, retrying: 0, today: 0 };
+  const s: BoardSummary = { working: 0, waiting: 0, asking: 0, retrying: 0, today: 0 };
   for (const a of agents) {
-    const m = moodOf(a, awaiting(a));
+    const wait = awaiting(a);
+    const m = moodOf(a, wait !== null);
     if (m === "working") s.working++;
-    else if (m === "waiting") s.waiting++;
+    else if (m === "waiting") {
+      s.waiting++;
+      if (wait === "answer") s.asking++;
+    }
     else if (m === "retrying") s.retrying++;
   }
   if (mainWaiting) s.waiting++;
+  if (mainWaiting === "answer") s.asking++;
   const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const seen = new Set<string>();
   for (const a of [...agents, ...history]) {
@@ -293,7 +301,8 @@ export function boardSummary(
 export function summaryParts(s: BoardSummary): string[] {
   const out: string[] = [];
   if (s.working > 0) out.push(t("{0} working now", s.working));
-  if (s.waiting > 0) out.push(t("{0} waiting for permission", s.waiting));
+  if (s.waiting > s.asking) out.push(t("{0} waiting for permission", s.waiting - s.asking));
+  if (s.asking > 0) out.push(t("{0} waiting for answer", s.asking));
   if (s.retrying > 0) out.push(t("{0} retrying", s.retrying));
   if (out.length === 0) out.push(s.today > 0 ? t("Everyone is resting") : t("All quiet — subagents gather here when Claude calls them"));
   if (s.today > 0) out.push(t("{0} visited today", s.today));

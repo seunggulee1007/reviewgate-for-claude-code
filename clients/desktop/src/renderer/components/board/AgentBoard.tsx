@@ -26,7 +26,7 @@ import {
 import { formatElapsed } from "../../elapsed";
 import { t } from "../../i18n";
 import { isEnter } from "../../ime";
-import { pendingPermissionsOf, requestWaitingFor } from "../../permissionQueue";
+import { pendingPermissionsOf, waitOf } from "../../permissionQueue";
 import { isRunning, useStore } from "../../store";
 import { activityText, formatTokens } from "../chat/HUDStrip";
 import { AwaitingPermissionBadge } from "../chat/PermissionBits";
@@ -78,7 +78,7 @@ export default function AgentBoard() {
 function SummaryLine({ agents, history }: { agents: AgentNode[]; history: AgentNode[] }) {
   const session = useStore((s) => s.state.session);
   const pending = pendingPermissionsOf({ session });
-  const s = boardSummary(agents, history, (a) => requestWaitingFor(pending, a.toolUseId) !== null, pending.some((p) => !p.agent));
+  const s = boardSummary(agents, history, (a) => waitOf(pending, a.toolUseId), waitOf(pending, null));
   return (
     <div className={`board-summary ${s.waiting > 0 ? "waiting" : ""}`} role="status" data-testid="Agent board summary">
       <BoardGlyph kind={s.waiting > 0 ? "hand" : s.working > 0 ? "sparkles" : "moon"} />
@@ -91,12 +91,13 @@ function MainTile({ now }: { now: number }) {
   const hud = useStore((s) => s.state.hud);
   const running = useStore((s) => isRunning(s.state));
   const model = useStore((s) => s.state.session.model);
-  const waiting = useStore((s) => pendingPermissionsOf(s.state).some((p) => !p.agent));
+  const wait = useStore((s) => waitOf(pendingPermissionsOf(s.state), null));
+  const waiting = wait !== null;
   const mood = mainMood(running, waiting);
   const elapsed = running && hud.turnStartedAt ? now - hud.turnStartedAt : hud.lastTurnMs;
   return (
     <div className={`board-main ${running ? "running" : ""}`} data-testid="Agent board main">
-      <Avatar avatar={MAIN_AVATAR} mood={mood} size={60} />
+      <Avatar avatar={MAIN_AVATAR} mood={mood} size={60} asks={wait === "answer"} />
       <div className="row" style={{ gap: 6, alignItems: "baseline" }}>
         <span className="name">{t("Main agent")}</span>
         {model && <span className="model">{model}</span>}
@@ -148,7 +149,8 @@ function Level({ nodes, childrenOf, now, depth, seen }: { nodes: AgentNode[]; ch
 }
 
 function Tile({ agent: a, now, small }: { agent: AgentNode; now: number; small: boolean }) {
-  const waiting = useStore((s) => requestWaitingFor(pendingPermissionsOf(s.state), a.toolUseId) !== null);
+  const wait = useStore((s) => waitOf(pendingPermissionsOf(s.state), a.toolUseId));
+  const waiting = wait !== null;
   const menu = useAgentContextMenu(useAgentMenuItems(a.toolUseId, a, { reveal: true, card: true }));
   const avatar = avatarOf(a.type);
   const mood = moodOf(a, waiting);
@@ -173,7 +175,7 @@ function Tile({ agent: a, now, small }: { agent: AgentNode; now: number; small: 
       aria-label={`${avatar.name || a.type}${a.description ? ` — ${a.description}` : ""}`}
       data-testid={`Agent board tile ${a.toolUseId}`}
     >
-      <Avatar avatar={avatar} mood={mood} size={small ? 38 : 48} />
+      <Avatar avatar={avatar} mood={mood} size={small ? 38 : 48} asks={wait === "answer"} />
       <span className="name" title={a.type}>
         <span>{avatar.name || a.type}</span>
         {avatar.badge && <span className="plugin">{avatar.badge}</span>}

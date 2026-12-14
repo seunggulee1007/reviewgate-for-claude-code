@@ -15,7 +15,8 @@ describe("daily-03: the Changes tab says what Claude is doing", () => {
 
   it("waiting beats running beats files to review", () => {
     expect(changesStatus(st({ pendingPermissions: [perm("Bash")] }, { phase: "running" }))).toEqual({ kind: "waiting", reason: "permission" });
-    expect(changesStatus(st({ pendingPermissions: [perm("Bash"), perm("AskUserQuestion")] }))).toEqual({ kind: "waiting", reason: "question" });
+    expect(changesStatus(st({ pendingPermissions: [perm("AskUserQuestion"), perm("Bash")] }))).toEqual({ kind: "waiting", reason: "permission" });
+    expect(changesStatus(st({ pendingPermissions: [perm("AskUserQuestion")] }))).toEqual({ kind: "waiting", reason: "question" });
     expect(changesStatus(st({ pendingPermission: perm("Edit") }))).toEqual({ kind: "waiting", reason: "permission" });
     expect(changesStatus(st({ pendingPlan: { path: null, plan: "x", at: "t" } }))).toEqual({ kind: "waiting", reason: "plan" });
     expect(changesStatus(st({ peerInbox: [msg("a")] }))).toEqual({ kind: "waiting", reason: "peer" });

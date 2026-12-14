@@ -6,6 +6,7 @@
 import type { ReviewState } from "@reviewgate/engine";
 import { t } from "./i18n";
 import { visiblePeerInbox } from "./peer";
+import { onlyQuestionsWait } from "./permissionQueue";
 
 export type WaitingReason = "permission" | "question" | "plan" | "peer";
 
@@ -21,8 +22,7 @@ export type ChangesStatus =
 /** What the Changes tab would show right now (null: nothing worth a dot). */
 export function changesStatus(s: Pick<ReviewState, "session" | "gate">): ChangesStatus {
   const perms = s.session.pendingPermissions ?? (s.session.pendingPermission ? [s.session.pendingPermission] : []);
-  if (perms.some((p) => p.toolName === "AskUserQuestion")) return { kind: "waiting", reason: "question" };
-  if (perms.length > 0) return { kind: "waiting", reason: "permission" };
+  if (perms.length > 0) return { kind: "waiting", reason: onlyQuestionsWait(perms) ? "question" : "permission" };
   // §57.5: Claude Code waits in a terminal chat's TUI (a permission prompt, a question).
   const termWait = s.session.terminal?.waiting;
   if (termWait) return { kind: "waiting", reason: termWait.kind };

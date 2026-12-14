@@ -13,10 +13,12 @@ import {
   hudPermissionText,
   isPermissionPending,
   oldestRequestId,
+  onlyQuestionsWait,
   peerTurnText,
   pendingPermissionsOf,
   permissionCardStatus,
   requestWaitingFor,
+  waitOf,
   shortcutTargetId,
   workbenchAt,
   type PermissionCardStatus,
@@ -141,46 +143,45 @@ export function ReasonLine({ view }: { view: ReasonView }) {
   );
 }
 
-/** HUD: "권한 대기 중" / "권한 요청 n개 대기" — jumps to the card that has waited longest. */
+/** HUD: "권한 대기 중" / "권한 요청 n개 대기", "답변 대기 중" for Claude's question — jumps to the card that has waited longest. */
 export function PermissionHudChip() {
-  const count = useStore((s) => pendingPermissionsOf(s.state).length);
-  const oldest = useStore((s) => oldestRequestId(s.state));
-  const text = hudPermissionText(count);
+  const text = useStore((s) => hudPermissionText(pendingPermissionsOf(s.state)));
+  const question = useStore((s) => onlyQuestionsWait(pendingPermissionsOf(s.state)));
+  const oldest = useStore((s) => shortcutTargetId(s.state) ?? oldestRequestId(s.state));
   if (!text || !oldest) return null;
   return (
-    <button type="button" className="permission plain" onClick={() => revealPermissionCard(oldest)} title={t("Show the permission request that has waited longest")} data-testid="HUD permission">
-      ✋ {text}
+    <button type="button" className="permission plain" onClick={() => revealPermissionCard(oldest)} title={question ? t("Show Claude's question") : t("Show the permission request that has waited longest")} data-testid="HUD permission">
+      {question ? "❓" : "✋"} {text}
     </button>
   );
 }
 
 /**
- * Agent panel / timeline / transcript group: "권한 대기" when this agent's call waits on a card (`agentToolUseId` null =
- * the main agent), with "카드로 이동" (`compact`: the badge itself jumps).
+ * Agent panel / timeline / transcript group: "권한 대기" when this agent's call waits on a card, "답변 대기 중" when it is a
+ * question (`agentToolUseId` null = the main agent), with "카드로 이동" (`compact`: the badge itself jumps).
  */
 export function AwaitingPermissionBadge({ agentToolUseId, compact = false }: { agentToolUseId: string | null; compact?: boolean }) {
-  const requestId = useStore((s) => {
-    const pending = pendingPermissionsOf(s.state);
-    const hit = agentToolUseId === null ? pending.find((p) => !p.agent) : requestWaitingFor(pending, agentToolUseId);
-    return hit?.requestId ?? null;
-  });
+  const requestId = useStore((s) => requestWaitingFor(pendingPermissionsOf(s.state), agentToolUseId)?.requestId ?? null);
+  const question = useStore((s) => waitOf(pendingPermissionsOf(s.state), agentToolUseId) === "answer");
   if (!requestId) return null;
+  const mark = question ? "❓" : "✋";
+  const text = question ? t("Waiting for answer") : t("Awaiting permission");
   const go = (e: React.MouseEvent) => {
     e.stopPropagation();
     revealPermissionCard(requestId);
   };
   if (compact) {
-    // The timeline row is one 14px line: just the hand, which jumps to the card.
-    const label = `${t("Awaiting permission")} — ${t("Go to card")}`;
+    // The timeline row is one 14px line: just the mark, which jumps to the card.
+    const label = `${text} — ${t("Go to card")}`;
     return (
       <button type="button" className="perm-waiting compact" onClick={go} title={label} aria-label={label} data-testid="Agent awaiting permission">
-        ✋
+        {mark}
       </button>
     );
   }
   return (
-    <span className="perm-waiting" title={t("This agent waits for your answer on a permission card")} data-testid="Agent awaiting permission">
-      ✋ {t("Awaiting permission")}
+    <span className="perm-waiting" title={question ? t("This agent waits for your answer to its question") : t("This agent waits for your answer on a permission card")} data-testid="Agent awaiting permission">
+      {mark} {text}
       <button type="button" className="plain" onClick={go} data-testid="Go to permission card">
         {t("Go to card")}
       </button>

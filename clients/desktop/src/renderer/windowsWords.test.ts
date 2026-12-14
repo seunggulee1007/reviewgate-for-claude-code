@@ -40,7 +40,7 @@ describe("Windows in Korean (polish-07)", () => {
 
   it("a closed gate says why in the Mac's words (EngineMessages.gateText), never the raw state", () => {
     initI18n("ko", "win32");
-    expect(refusalCodeText("gate_closed", "awaiting_permission")).toBe("대기 중인 권한 요청에 먼저 답하세요");
+    expect(refusalCodeText("gate_closed", "awaiting_permission")).toBe("기다리는 카드에 먼저 답하세요");
     expect(refusalCodeText("gate_closed", "running")).toBe("Claude가 작업 중이에요 — 턴이 끝날 때까지 기다리세요");
     expect(refusalCodeText("gate_closed", "brand_new_state")).toBe("지금은 보낼 수 없어요");
     expect(refusalCodeText("gate_closed", "")).toBe("지금은 보낼 수 없어요");
