@@ -331,7 +331,8 @@ type EngineEvent =
       parentToolUseId?: string;
       truncated?: true;                                     // the result is longer than preview
       testOutcome?: "pass" | "fail";                        // Bash running a recognizable test command (§12)
-      agentUsage?: { tokens: number; toolUses: number; durationMs: number }; cliAgentId?: string; stoppedBy?: "user" }   // Agent / Task results (§36.1–36.2); stoppedBy also on any call the user's Stop ended (§28)
+      agentUsage?: { tokens: number; toolUses: number; durationMs: number }; cliAgentId?: string; stoppedBy?: "user";   // Agent / Task results (§36.1–36.2); stoppedBy also on any call the user's Stop ended (§28)
+      skipped?: true }                                      // the CLI never ran this call (§50); isError is true, but it is no failure
   | { type: "tool_output"; id?: string; toolUseId: string; output: string | null; truncated: boolean }   // reply to tool_output (§12)
   | { type: "review_history"; id?: string; sessionId: string | null; entries: ReviewHistoryEntry[]; current?: ReviewHistoryEntry | null }   // reply to review_history, newest first (§14); current §34.4
   | { type: "history_diff"; id?: string; entryId: string; path: string; diff: FileDiff; truncated: boolean }   // reply to history_diff (§14)
@@ -395,7 +396,7 @@ type TranscriptItem = { at: string /* ISO-8601 */; turn: number } & (      // §
   | { kind: "assistant_text"; text: string }                              // the turn's streamed text, stored once at turn end
   | { kind: "tool_use"; id: string; name: string; input: object; file?: string; parentToolUseId?: string; rationale?: string }   // + continues? (§36.3)
   | { kind: "tool_result"; toolUseId: string; isError: boolean; preview: string; parentToolUseId?: string; truncated?: true; testOutcome?: "pass" | "fail" }
-      // + agentUsage?, cliAgentId?, stoppedBy?; report?, reportTruncated? stay in the file (never in transcript_restore; §36.1)
+      // + agentUsage?, cliAgentId?, stoppedBy?, skipped? (§50); report?, reportTruncated? stay in the file (never in transcript_restore; §36.1)
   | { kind: "permission"; requestId: string; toolName: string; allow: boolean; file?: string }   // the user's permission_response
   | { kind: "budget_event"; event: "warn" | "deny"; toolName: string; file?: string; files: number; lines: number }
   | { kind: "turn_end"; stopReason: string; usage: TurnUsage; files: number; added: number; deleted: number; changedOutside: string[]; external?: number }   // external: §31
@@ -7799,10 +7800,19 @@ feature flag of its own, and on this machine both folded alike.
 - **A question with other calls in the same message (CLI 2.1.345).** The CLI no longer runs the calls Claude planned
   next to an `AskUserQuestion`: once the card is answered, each of them gets `tool_result {isError: true}` with "[Tool
   call skipped: the turn paused before this call ran. Nothing refused it and it had no effects; re-run it if still
-  needed.]", and Claude decides again with the answer (it re-ran the skipped `Write`). Nothing changes in the engine: no
-  row is left running, the turn ends once and the review holds what Claude then wrote. Until the answer, `hud.activity`
-  names the last call the CLI announced (the skipped one), and clients show the skipped call as a tool error row.
+  needed.]", and Claude decides again with the answer (it re-ran the skipped `Write`). No row is
+  left running, the turn ends once and the review holds what Claude then wrote. Until the answer, `hud.activity` names the
+  last call the CLI announced (the skipped one).
   Real CLI: `sidecar/test/driver-ask.mjs` (in `make verify-cli`, §36.8; haiku, CLI 2.1.345, two runs alike).
+- **A skipped call is no failure.** An error result that *starts* with the CLI's "[Tool call skipped:"
+  (`isSkippedCall`, `session/toolOutput.ts`; output that merely contains the words stays an error) carries `skipped: true`
+  — event, transcript row and `transcript_restore`. `isError` stays true, so an older client shows the error row it always
+  did; an older engine sends no `skipped`. It never carries `stoppedBy`. The engine counts it as nothing done: no
+  `testOutcome` and no command in `turn_summary` (§15), no edit (its file leaves `hud.turnFiles` and the turn's attribution
+  unless another call touched it, so a later Bash change of that file is Bash's), no node in `hud.agents` or
+  `agentHistory` for an `Agent` call, no "Error:" in `/export`. Clients show a quiet gray "Skipped" ("건너뜀") row that says
+  the call did not run and changed nothing, and leave a skipped Bash call out of the Output panel. Tests:
+  `engine.skippedCalls.test.ts`, `session.claude.test.ts`.
 - **Verified.** Engine `session.peer.test.ts` (§50 block): folded into the turn (one `turn_end`), run as its own command
   after the result (the turn waits, usage summed, no unprompted turn), refused without a turn. `w50.steer.test.ts`: the
   session gets the text with the mentions, the row `steered` with the turn's number, refusals. Core `RunAsTaskTests`: the

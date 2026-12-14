@@ -69,6 +69,7 @@ export function agentHistoryFromRows(rows: readonly TranscriptItem[], displayPat
     const res = results.get(c.id);
     const background = input.run_in_background === true || res?.agentLaunched === true || res?.agentEnded === true;
     if (background && res?.agentEnded !== true) continue;
+    if (res?.skipped === true) continue; // §50: the CLI never ran the call
     const status: AgentStatus = !res || res.stoppedBy === "user" ? "stopped" : res.isError ? "failed" : "completed";
     const parent = c.parentToolUseId && agentIds.has(c.parentToolUseId) ? c.parentToolUseId : undefined;
     const isolation = str(input.isolation);

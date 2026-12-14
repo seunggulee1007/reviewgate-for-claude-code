@@ -133,3 +133,11 @@ export class ToolOutputStore {
     this.chars -= old.output.length;
   }
 }
+
+/** §50: how the CLI's result starts for a call it never ran (one planned next to an `AskUserQuestion`, CLI 2.1.345). */
+const SKIPPED_CALL_MARKER = "[Tool call skipped:";
+
+/** §50: an error result that starts with the CLI's marker — one that merely contains it is an ordinary error. */
+export function isSkippedCall(isError: boolean, text: string): boolean {
+  return isError && text.startsWith(SKIPPED_CALL_MARKER);
+}

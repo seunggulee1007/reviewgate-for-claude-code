@@ -2122,6 +2122,11 @@ export type ToolResultEvent = {
    * call, and no `hook_blocked` notice is sent for it.
    */
   hookDenied?: { hook: string; reason: string };
+  /**
+   * §50: the CLI (2.1.345) never ran this call — it was planned next to an `AskUserQuestion` and "had no effects". `isError`
+   * is true as the CLI sent it, for older clients; it is no failure and no edit: clients show a quiet "Skipped" row.
+   */
+  skipped?: true;
 };
 /** Reply to `tool_output`: `output` is null when the engine kept nothing for that id (not Bash, older run, evicted). */
 export type ToolOutputEvent = { type: "tool_output"; id?: string; toolUseId: string; output: string | null; truncated: boolean };
@@ -2231,7 +2236,7 @@ export type TranscriptItem = { at: string; turn: number } & (
   | { kind: "assistant_text"; text: string; unprompted?: true }
   | { kind: "tool_use"; id: string; name: string; input: Record<string, unknown>; file?: string; parentToolUseId?: string; rationale?: string; rationaleSource?: RationaleSource; rationaleAge?: number; continues?: AgentContinuation; explore?: true /* MARK: wave4b w4b-tabs (§39.2) */ }
   /** §36.1: an Agent / Task result row also keeps the cleaned `report` (≤ 50 000 chars; never sent in `transcript_restore`, read with `agent_report`). */
-  | { kind: "tool_result"; toolUseId: string; isError: boolean; preview: string; parentToolUseId?: string; truncated?: boolean; testOutcome?: TestOutcome; agentUsage?: AgentUsage; cliAgentId?: string; stoppedBy?: AgentStoppedBy; report?: string; reportTruncated?: true; /** §52.2 */ agentLaunched?: true; agentEnded?: true; /** §38.2 */ hookDenied?: { hook: string; reason: string } }
+  | { kind: "tool_result"; toolUseId: string; isError: boolean; preview: string; parentToolUseId?: string; truncated?: boolean; testOutcome?: TestOutcome; agentUsage?: AgentUsage; cliAgentId?: string; stoppedBy?: AgentStoppedBy; report?: string; reportTruncated?: true; /** §52.2 */ agentLaunched?: true; agentEnded?: true; /** §38.2 */ hookDenied?: { hook: string; reason: string }; /** §50 */ skipped?: true }
   | { kind: "permission"; requestId: string; toolName: string; allow: boolean; file?: string }
   | { kind: "budget_event"; event: "warn" | "deny"; toolName: string; file?: string; files: number; lines: number }
   | { kind: "turn_end"; stopReason: string; usage: TurnUsage; files: number; added: number; deleted: number; changedOutside: string[]; external?: number; review?: ChangeTotals; merged?: true; /** MARK: wave5 w5-model (§43.4) */ autoModel?: AutoModelChoice }

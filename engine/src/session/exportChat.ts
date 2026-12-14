@@ -55,7 +55,7 @@ export function chatExportText(rows: readonly TranscriptItem[]): string {
         const at = tools.get(row.toolUseId);
         if (at === undefined) break;
         const line = firstLine(row.preview ?? "");
-        if (line) blocks[at] += `\n  ⎿  ${row.isError ? "Error: " : ""}${line.length > 200 ? `${line.slice(0, 199)}…` : line}`;
+        if (line) blocks[at] += `\n  ⎿  ${row.isError && !row.skipped ? "Error: " : ""}${line.length > 200 ? `${line.slice(0, 199)}…` : line}`;
         break;
       }
       case "shell":

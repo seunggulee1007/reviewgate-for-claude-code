@@ -99,6 +99,8 @@ export type SessionEvent =
       agentEnded?: true;
       /** §38.2: a user or plugin PreToolUse hook denied the call (its name, what it said). */
       hookDenied?: { hook: string; reason: string };
+      /** §50: the CLI never ran the call (`isSkippedCall`). */
+      skipped?: true;
     }
   /**
    * §34.6: the tree a post-Bash snapshot took (`root`: the repository it is of) — the engine reuses it as the live tree

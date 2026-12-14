@@ -286,6 +286,13 @@ export class AgentTracker {
     return this.finish(n, stopped ? "stopped" : isError ? "failed" : "completed") || stepEnded;
   }
 
+  /** §50: the CLI never ran this Agent / Task call — it has no agent (called before `onToolResult`). */
+  forgetSkipped(toolUseId: string): boolean {
+    const before = this.nodes.length;
+    this.nodes = this.nodes.filter((n) => n.toolUseId !== toolUseId);
+    return this.nodes.length !== before;
+  }
+
   /** Files a Bash call changed (post-Bash snapshot): credited to the agent that ran it and its ancestors. */
   onToolFiles(toolUseId: string, files: string[]): boolean {
     const parent = this.parents.get(toolUseId);

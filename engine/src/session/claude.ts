@@ -53,7 +53,7 @@ import { API_ERROR_MESSAGES, codeOfAssistantError, codeOfErrorText, codeOfStatus
 import { codeOfStartFailure, redactDetail, START_FAILURE_MESSAGES, type StartFailureCode } from "./cliRecords.js";
 import { extensionQueryOptions } from "./extensions.js";
 import { chromeEnabledByDefault } from "./localSettings.js";
-import { detectTestOutcome, keptOutput, PREVIEW_CHARS } from "./toolOutput.js";
+import { detectTestOutcome, isSkippedCall, keptOutput, PREVIEW_CHARS } from "./toolOutput.js";
 import { AGENT_REPORT_KEPT_CHARS, cleanAgentReport } from "./agentReport.js";
 import { toolLabel } from "./toolLabel.js"; // MARK: wave4b w4b-agents
 // MARK: wave3 engine-session
@@ -1438,6 +1438,21 @@ export class ClaudeSession implements ClaudeSessionLike {
     }
   }
 
+  /** §50: an edit the CLI never ran: gone from the file it named, and the file too when no other call changed or read it. */
+  private forgetSkippedEdit(toolUseId: string): void {
+    for (const files of [this.turnToolFiles, this.idleToolFiles]) {
+      for (const [key, entry] of files) {
+        if (!entry.toolUseIds.includes(toolUseId)) continue;
+        entry.toolUseIds = entry.toolUseIds.filter((id) => id !== toolUseId);
+        entry.count -= 1;
+        const name = this.turnToolNames.get(toolUseId);
+        if (name !== undefined && !entry.toolUseIds.some((id) => this.turnToolNames.get(id) === name)) entry.tools.delete(name);
+        if (entry.toolUseIds.length === 0) this.editsSinceBash.delete(key);
+        if (entry.tools.size === 0) files.delete(key);
+      }
+    }
+  }
+
   /**
    * §52.2: at a turn's start, what calls changed while no turn of ours ran (a background subagent's edits and commands)
    * becomes this turn's — the review keeps A while background work runs (§52.1), so those files are in it, with these
@@ -2049,8 +2064,12 @@ export class ClaudeSession implements ClaudeSessionLike {
           // §52.2: a background subagent's call can end after the turn it started in.
           const name = this.turnToolNames.get(block.tool_use_id) ?? this.openCalls.get(block.tool_use_id)?.name;
           this.openCalls.delete(block.tool_use_id);
-          // A failed edit (denied, old_string not found) changed nothing: it is no cause of the file (§12, §31).
-          if (block.is_error === true && name !== undefined && AUTO_ALLOW_RE.test(name)) this.dropToolUseId(block.tool_use_id);
+          // A failed edit (denied, old_string not found) changed nothing: it is no cause of the file (§12, §31). One the CLI
+          // never ran (§50) was not even tried.
+          if (block.is_error === true && name !== undefined && AUTO_ALLOW_RE.test(name)) {
+            if (isSkippedCall(true, resultText(block.content))) this.forgetSkippedEdit(block.tool_use_id);
+            else this.dropToolUseId(block.tool_use_id);
+          }
           if (this.activeSubagents.delete(block.tool_use_id)) {
             this.activity({ kind: "subagent_end", toolName: name });
           } else if (msg.parent_tool_use_id === null) {
@@ -2632,7 +2651,8 @@ export class ClaudeSession implements ClaudeSessionLike {
       if (out) this.noteBackgroundOutput(toolUseId, out);
     }
     const kept = bash && truncated ? keptOutput(text) : undefined;
-    const testOutcome = bash ? detectTestOutcome(bash.command, isError, text, bash.background, this.opts.testCommandPatterns?.() ?? []) : undefined;
+    const skipped = isSkippedCall(isError, raw); // §50: the CLI never ran it
+    const testOutcome = bash && !skipped ? detectTestOutcome(bash.command, isError, text, bash.background, this.opts.testCommandPatterns?.() ?? []) : undefined;
     // §34.8: what an Agent / Task call returns is its subagent's report — kept for the turn's `why` (never on the wire).
     const agentReport = agentCall && !launched && text.trim() ? text.slice(0, AGENT_REPORT_CHARS) : undefined;
     // §38.2: a user or plugin hook denied the call before it ran (its hook_response came first).
@@ -2645,6 +2665,7 @@ export class ClaudeSession implements ClaudeSessionLike {
       ...(parent !== null ? { parentToolUseId: parent } : {}),
       ...(launched ? { agentLaunched: true as const } : {}),
       ...(hookDenied ? { hookDenied } : {}),
+      ...(skipped ? { skipped: true as const } : {}),
       ...(truncated ? { truncated } : {}),
       ...(kept !== undefined ? { output: { text: kept.output, truncated: kept.truncated } } : {}),
       ...(testOutcome !== undefined ? { testOutcome } : {}),

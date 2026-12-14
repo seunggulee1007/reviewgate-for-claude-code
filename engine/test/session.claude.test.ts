@@ -222,3 +222,41 @@ describe("ClaudeSession SDK → events: change → cause linkage", () => {
     expect(swift).not.toHaveProperty("output");
   });
 });
+
+// ------------------------------------------------------------------ calls the CLI skipped (§50)
+
+describe("ClaudeSession SDK → events: a call the CLI skipped (2.1.345)", () => {
+  const MARKER = "[Tool call skipped: the turn paused before this call ran. Nothing refused it and it had no effects; re-run it if still needed.]";
+  const results = (s: ReturnType<typeof fakeSession>) => s.events.filter((e) => e.type === "tool_result");
+
+  it("marks only an error result that starts with the CLI's words", () => {
+    const s = fakeSession();
+    s.feed(assistantBlocks("m1", ["a", "b", "c", "d"].map((id) => toolUse(id, "Read", { file_path: "/tmp/x" }))));
+    s.feed(toolResult("a", MARKER, true));
+    s.feed(toolResult("b", [{ type: "text", text: MARKER }], true));
+    s.feed(toolResult("c", `Exit code 1\n${MARKER}`, true));
+    s.feed(toolResult("d", MARKER, false));
+    expect(results(s).map((e) => [e.toolUseId, e.isError, e.skipped ?? null])).toEqual([["a", true, true], ["b", true, true], ["c", true, null], ["d", false, null]]);
+  });
+
+  it("a skipped test command has no test outcome", () => {
+    const s = fakeSession();
+    s.feed(assistantBlocks("m1", [toolUse("t1", "Bash", { command: "npm test" })]));
+    s.feed(toolResult("t1", MARKER, true));
+    expect(results(s)[0]).not.toHaveProperty("testOutcome");
+  });
+
+  it("a skipped edit is no edit: the file is the Bash call's that changed it, with the edit tool nowhere", () => {
+    const s = fakeSession();
+    const file = resolve("/tmp/note.txt");
+    s.feed(assistantBlocks("m1", [toolUse("w1", "Write", { file_path: file, content: "x" }), toolUse("w2", "Write", { file_path: resolve("/tmp/other.txt"), content: "x" })]));
+    s.feed(toolResult("w1", MARKER, true));
+    s.feed(toolResult("w2", MARKER, true));
+    s.feed(assistantBlocks("m2", [toolUse("b1", "Bash", { command: "echo x > note.txt" })]));
+    s.onBashFiles("b1", [file]);
+    s.feed(toolResult("b1", ""));
+    s.feed(result);
+    const end = s.events.find((e) => e.type === "turn_end")!;
+    expect(end.toolFiles.map((f) => [f.path, f.tools, f.toolUseIds])).toEqual([[file, ["Bash"], ["b1"]]]);
+  });
+});

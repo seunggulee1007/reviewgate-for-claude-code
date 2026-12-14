@@ -9313,7 +9313,8 @@ export class ReviewEngine {
         const { type: _type, output, agentReport, keptReport, ...row } = ev;
         // MARK: wave3 engine-agents — §36.2: the result of an agent the user stopped says so (event and row).
         // Sweep2 c.1: so is any call the user's Stop ended (an error result once the stop went out in this turn).
-        if (this.agents.stoppedByUser(ev.toolUseId, ev.isError) || (ev.isError && this.turnStoppedByUser && ev.hookDenied === undefined)) row.stoppedBy = "user";
+        // §50: not one the CLI never ran.
+        if (!ev.skipped && (this.agents.stoppedByUser(ev.toolUseId, ev.isError) || (ev.isError && this.turnStoppedByUser && ev.hookDenied === undefined))) row.stoppedBy = "user";
         if (output !== undefined) this.toolOutputs.set(ev.toolUseId, output.text, output.truncated);
         const call = this.toolCalls.get(ev.toolUseId);
         if (call) {
@@ -9329,6 +9330,7 @@ export class ReviewEngine {
           const entry = this.turnFiles.get(edited);
           if (entry) entry.toolUseIds = (entry.toolUseIds ?? []).filter((id) => id !== ev.toolUseId);
         }
+        if (ev.skipped) this.forgetSkippedCall(ev.toolUseId); // §50
         this.noteResultWhy(ev.toolUseId, ev.isError);
         this.subBrain.onToolResult(ev.toolUseId, ev.isError); // MARK: wave5 w5-brain (§43.2)
         if (this.agents.onToolResult(ev.toolUseId, ev.isError, ev.agentLaunched === true)) this.agentsChanged();
@@ -9636,6 +9638,23 @@ export class ReviewEngine {
     this.turnFiles.set(file, entry);
     // Sweep2 f.1: saved with the review, so a restart before the turn ends still knows these edits are Claude's.
     if (fresh && this.gate.running) this.persistReview();
+  }
+
+  /**
+   * §50: a call the CLI never ran is no command of the turn, no agent and no edit (its id already left the file's): the tool
+   * name goes from the file unless another call of that tool changed it, the file itself when nothing else did.
+   */
+  private forgetSkippedCall(toolUseId: string): void {
+    this.turnCommandIds = this.turnCommandIds.filter((id) => id !== toolUseId);
+    const file = this.turnEditCalls.get(toolUseId);
+    const entry = file !== undefined ? this.turnFiles.get(file) : undefined;
+    if (file !== undefined && entry) {
+      const ids = entry.toolUseIds ?? [];
+      const name = this.toolCalls.get(toolUseId)?.name;
+      if (ids.length === 0) this.turnFiles.delete(file);
+      else if (!ids.some((id) => this.toolCalls.get(id)?.name === name)) entry.tools = entry.tools.filter((t) => t !== name);
+    }
+    if (this.agents.forgetSkipped(toolUseId)) this.agentsChanged();
   }
 
   /**
