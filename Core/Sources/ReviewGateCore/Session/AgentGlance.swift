@@ -205,11 +205,12 @@ public enum AgentGlance {
         return nil
     }
 
-    /// Distinct files the edit calls under the Agent call `toolUseId` named (any depth) — the rows survive a restart.
+    /// Distinct files the edit calls under the Agent call `toolUseId` named (any depth; not a call the CLI never ran, §50) —
+    /// the rows survive a restart.
     public static func groupFiles(_ index: TranscriptIndex, under toolUseId: String) -> [String] {
         var out: [String] = []
         for call in index.calls.values where ToolCallRecord.editTools.contains(call.name) {
-            guard let file = call.file, !out.contains(file) else { continue }
+            guard let file = call.file, call.resultInfo?.skipped != true, !out.contains(file) else { continue }
             if index.ancestors(of: call.toolUseId).contains(where: { $0.toolUseId == toolUseId }) { out.append(file) }
         }
         return out.sorted()

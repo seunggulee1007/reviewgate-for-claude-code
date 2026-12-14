@@ -314,10 +314,13 @@ import Testing
             .toolUse(id: UUID(), toolUseId: "e2", name: "Write", file: "/r/a.swift", input: .null, info: ToolUseInfo(parentToolUseId: "a")),
             .toolUse(id: UUID(), toolUseId: "e3", name: "Edit", file: "/r/z.swift", input: .null, info: ToolUseInfo(parentToolUseId: "a")),
             .toolUse(id: UUID(), toolUseId: "r", name: "Read", file: "/r/q.swift", input: .null, info: ToolUseInfo(parentToolUseId: "a")),
+            .toolUse(id: UUID(), toolUseId: "e4", name: "Edit", file: "/r/never.swift", input: .null, info: ToolUseInfo(parentToolUseId: "a")),
+            .toolResult(id: UUID(), toolUseId: "e4", isError: true, preview: "[Tool call skipped: …]", info: { var i = ToolResultInfo(); i.skipped = true; return i }()),
         ]
         let lookups = TranscriptLookups()
         lookups.update(items, key: 1)
         let index = TranscriptIndex(items)
+        #expect(lookups.groupFiles(under: "a") == ["/r/a.swift", "/r/z.swift"])   // §50: not the skipped edit's
         for group in ["a", "b", "e1", "x"] {
             #expect(lookups.groupFiles(under: group) == AgentGlance.groupFiles(index, under: group), "group \(group)")
         }

@@ -298,7 +298,7 @@ public final class TranscriptLookups {
     static func filesByGroup(_ index: TranscriptIndex) -> [String: [String]] {
         var sets: [String: Set<String>] = [:]
         for call in index.calls.values where ToolCallRecord.editTools.contains(call.name) {
-            guard let file = call.file else { continue }
+            guard let file = call.file, call.resultInfo?.skipped != true else { continue }
             for ancestor in index.ancestors(of: call.toolUseId) { sets[ancestor.toolUseId, default: []].insert(file) }
         }
         return sets.mapValues { $0.sorted() }

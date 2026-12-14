@@ -126,6 +126,8 @@ import Testing
             use("ag2", "Agent", ["subagent_type": .string("test-engineer")], parent: "ag1"),
             use("b1", "Bash", parent: "ag2"),
             use("w1", "Write", file: "/r/C.java"),
+            use("e2", "Edit", parent: "ag1", file: "/r/never.java"),   // §50: the CLI never ran it
+            .toolResult(id: UUID(), toolUseId: "e2", isError: true, preview: "[Tool call skipped: …]", info: { var i = ToolResultInfo(); i.skipped = true; return i }()),
         ])
         #expect(AgentGlance.fileAuthors(["e1"], index: index).map(\.label) == ["executor"])
         #expect(AgentGlance.fileAuthors(["b1"], index: index).map(\.label) == ["test-engineer"])
