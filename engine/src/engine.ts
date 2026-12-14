@@ -2334,10 +2334,12 @@ export class ReviewEngine {
   /** The open chat's plan sources, read back from its rows the first time they are needed after it was opened. */
   private chatPlanMemory(): ChatPlanMemory {
     if (this.chatPlan) return this.chatPlan;
-    const mem: ChatPlanMemory = { first: null, named: [], todos: null, tasks: [], todoItems: null, lastTool: null };
-    for (const row of this.transcript?.tail(PLAN_ROWS_SCAN) ?? []) {
+    const mem: ChatPlanMemory = { first: null, named: [], todos: null, tasks: [], todoItems: null, lastTool: null, turnCalls: [] };
+    const rows = this.transcript?.tail(PLAN_ROWS_SCAN) ?? [];
+    const skipped = new Set(rows.flatMap((row) => (row.kind === "tool_result" && row.skipped ? [row.toolUseId] : []))); // §50: never ran
+    for (const row of rows) {
       if (row.kind === "user_message") notePlanMessage(mem, row.text, row.mentions ?? []);
-      else if (row.kind === "tool_use" && row.parentToolUseId === undefined) notePlanTool(mem, row.name, row.input);
+      else if (row.kind === "tool_use" && row.parentToolUseId === undefined && !skipped.has(row.id)) notePlanTool(mem, row.id, row.name, row.input);
     }
     this.chatPlan = mem;
     return mem;
@@ -5121,6 +5123,7 @@ export class ReviewEngine {
     this.turnCommandIds = [];
     this.turnFiles.clear();
     this.turnEditCalls.clear();
+    if (this.chatPlan) this.chatPlan.turnCalls = [];
     this.turnStoppedByUser = false; // sweep2 c.1
     this.resetTurnWhy();
     this.autoRestartsThisTurn = 0;
@@ -9301,7 +9304,7 @@ export class ReviewEngine {
         if (isExploreCall(ev.name, ev.input)) ev.explore = true; // MARK: wave4b w4b-tabs — §39.2 an exploration call (event and row)
         // MARK: wave4d w4d-plan — §42.1: Claude's own to-do list (read before this row is written, so it is not counted twice)
         if (ev.parentToolUseId === undefined && PLAN_TOOLS.has(ev.name)) {
-          notePlanTool(this.chatPlanMemory(), ev.name, ev.input);
+          notePlanTool(this.chatPlanMemory(), ev.id, ev.name, ev.input);
           this.touch(); // §71.2: the checklist follows it live
         }
         const { type: _type, ...row } = ev;
@@ -9659,10 +9662,12 @@ export class ReviewEngine {
   }
 
   /**
-   * §50: a call the CLI never ran is no command of the turn, no agent and no edit (its id already left the file's): the tool
-   * name goes from the file unless another call of that tool changed it, the file itself when nothing else did.
+   * §50: a call the CLI never ran is no command of the turn, no agent, no change of the to-do list and no edit (its id
+   * already left the file's): the tool name goes from the file unless another call of that tool changed it, the file itself
+   * when nothing else did.
    */
   private forgetSkippedCall(toolUseId: string): void {
+    if (this.chatPlan && forgetPlanCall(this.chatPlan, toolUseId)) this.touch(); // §71.2
     this.turnCommandIds = this.turnCommandIds.filter((id) => id !== toolUseId);
     const file = this.turnEditCalls.get(toolUseId);
     const entry = file !== undefined ? this.turnFiles.get(file) : undefined;
@@ -11675,7 +11680,10 @@ type ChatPlanMemory = {
   todoItems: TodoItem[] | null;
   /** §71.2: which of the two Claude used last — the checklist shows that one. */
   lastTool: "todo" | "tasks" | null;
+  /** §50: this turn's calls that changed the list, each with the list as it was before it (`forgetPlanCall`). */
+  turnCalls: { id: string; name: string; input: unknown; before: PlanLists }[];
 };
+type PlanLists = Pick<ChatPlanMemory, "todos" | "tasks" | "todoItems" | "lastTool">;
 
 /** Rows of a chat read back for its plan sources. */
 const PLAN_ROWS_SCAN = 5000;
@@ -11691,7 +11699,9 @@ function notePlanMessage(mem: ChatPlanMemory, text: string, mentions: readonly s
   }
 }
 
-function notePlanTool(mem: ChatPlanMemory, name: string, input: unknown): void {
+function notePlanTool(mem: ChatPlanMemory, id: string, name: string, input: unknown): void {
+  if (!PLAN_TOOLS.has(name)) return;
+  mem.turnCalls.push({ id, name, input, before: { todos: mem.todos, tasks: mem.tasks, todoItems: mem.todoItems, lastTool: mem.lastTool } });
   if (name === "TodoWrite") {
     const steps = todoWriteSteps(input);
     if (steps) mem.todos = steps;
@@ -11707,6 +11717,16 @@ function notePlanTool(mem: ChatPlanMemory, name: string, input: unknown): void {
     mem.tasks = tasks;
     mem.lastTool = "tasks";
   }
+}
+
+/** §50: undoes a call of this turn the CLI never ran — the list before it, then the calls after it again. False when it is none. */
+function forgetPlanCall(mem: ChatPlanMemory, id: string): boolean {
+  const i = mem.turnCalls.findIndex((c) => c.id === id);
+  if (i < 0) return false;
+  const [skipped, ...later] = mem.turnCalls.splice(i);
+  Object.assign(mem, skipped!.before);
+  for (const c of later) notePlanTool(mem, c.id, c.name, c.input);
+  return true;
 }
 
 /** §71.2: `state.session.todos` — the list Claude used last, [] without one. */

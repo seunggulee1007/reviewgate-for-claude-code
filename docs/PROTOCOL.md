@@ -7816,14 +7816,20 @@ feature flag of its own, and on this machine both folded alike.
   (`isSkippedCall`, `session/toolOutput.ts`; output that merely contains the words stays an error) carries `skipped: true`
   — event, transcript row and `transcript_restore`. `isError` stays true, so an older client shows the error row it always
   did; an older engine sends no `skipped`. It never carries `stoppedBy`. The engine counts it as nothing done: no
-  `testOutcome` and no command in `turn_summary` (§15), no edit (its file leaves `hud.turnFiles` and the turn's attribution
-  unless another call touched it, so a later Bash change of that file is Bash's unless another edit of it ran since the
-  last Bash call; an edit a background subagent made before
-  the turn (§52.2) stays the file's cause), no node in `hud.agents` or
-  `agentHistory` for an `Agent` call, no file in the `files` of the agent that planned the edit or of the agents above it
-  unless another call of theirs touched the file (`hud.agents`, and `agentHistory` rebuilt from the rows), no "Error:" in `/export`. Clients show a quiet gray "Skipped" ("건너뜀") row that says
-  the call did not run and changed nothing, and leave a skipped Bash call out of the Output panel. Tests:
-  `engine.skippedCalls.test.ts`, `session.claude.test.ts`, `w52.agents.test.ts`.
+  `testOutcome` and no command in `turn_summary` (§15), no node in `hud.agents` or `agentHistory` for an `Agent` call, no
+  "Error:" in `/export`. Clients show a quiet gray "Skipped" ("건너뜀") row that says the call did not run and changed
+  nothing, and leave a skipped Bash call out of the Output panel.
+- **What was recorded when it was announced is undone** by its result:
+  - *The edit.* Its file leaves `hud.turnFiles` and the turn's attribution unless another call touched it; an edit a
+    background subagent made before the turn (§52.2) stays the file's cause. A later Bash change of the file is Bash's
+    unless another edit of it ran since the last post-Bash snapshot (§12).
+  - *An agent's `files`* (`hud.agents`, and `agentHistory` rebuilt from the rows): the file leaves the agent that planned
+    the edit and the agents above it, unless another call of theirs touched it.
+  - *The to-do list* (§71.2, and the plan it is for §42.1): a `TodoWrite` / `TaskCreate` / `TaskUpdate` still shows as soon
+    as it is announced; skipped, the list is as if it had never been called — the calls after it are applied again, so
+    the tasks keep the CLI's numbers — and reading the chat's rows back leaves it out. Only a skipped result does this: a
+    failed call, and one without a result, count as before.
+  - Tests: `engine.skippedCalls.test.ts`, `session.claude.test.ts`, `w52.agents.test.ts`, `w71.todos.test.ts`.
 - **Verified.** Engine `session.peer.test.ts` (§50 block): folded into the turn (one `turn_end`), run as its own command
   after the result (the turn waits, usage summed, no unprompted turn), refused without a turn. `w50.steer.test.ts`: the
   session gets the text with the mentions, the row `steered` with the turn's number, refusals. Core `RunAsTaskTests`: the
