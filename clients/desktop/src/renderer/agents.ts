@@ -64,6 +64,7 @@ export function nestedCallCount(index: TranscriptIndex, id: string): number {
 
 /** The transcript's view of an agent when `hud.agents` no longer lists it (older engine / dropped at the next turn). */
 export function derivedStatus(result: ToolResultItem | undefined, running: boolean): AgentStatus {
+  if (result?.skipped) return "stopped"; // §50: the CLI never ran the call
   if (result) return result.isError ? "failed" : "completed";
   return running ? "running" : "stopped";
 }

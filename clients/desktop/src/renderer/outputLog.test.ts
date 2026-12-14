@@ -41,6 +41,8 @@ describe("the output buffer (§57.18)", () => {
     outputToolResult({ toolUseId: "t2", isError: false, preview: "file text" }, async () => ({ output: null, truncated: false }));
     outputToolResult({ toolUseId: "t1", isError: false, preview: "Tests run: 3" }, async () => ({ output: null, truncated: false }));
     outputToolResult({ toolUseId: "t9", isError: false, preview: "restored" }, async () => ({ output: null, truncated: false }));
+    outputToolUse("t8", "Bash", { command: "npm run lint" }); // §50: the CLI never ran it
+    outputToolResult({ toolUseId: "t8", isError: true, preview: "[Tool call skipped: …]", skipped: true }, async () => ({ output: null, truncated: false }));
     outputToolUse("t3", "Bash", { command: "npm test" });
     let fetched = "";
     outputToolResult({ toolUseId: "t3", isError: true, preview: "head…", truncated: true }, async (id) => ((fetched = id), { output: "head…\n…tail: 1 failed", truncated: false }));

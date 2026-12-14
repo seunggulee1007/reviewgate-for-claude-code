@@ -70,15 +70,17 @@ export function outputToolUse(id: string, name: string, input: unknown): void {
 
 /**
  * A Bash result joins the output — the kept full output (`fetchFull`, the engine's `tool_output`) when the preview was
- * cut, else the preview. A result whose `tool_use` this window did not see (a restored row) adds nothing.
+ * cut, else the preview. A result whose `tool_use` this window did not see (a restored row) adds nothing, nor does a
+ * command the CLI never ran (§50).
  */
 export function outputToolResult(
-  ev: { toolUseId: string; isError: boolean; preview: string; truncated?: boolean },
+  ev: { toolUseId: string; isError: boolean; preview: string; truncated?: boolean; skipped?: true },
   fetchFull: (toolUseId: string) => Promise<{ output: string | null; truncated: boolean }>,
 ): void {
   const command = bashCommands.get(ev.toolUseId);
   if (command === undefined) return;
   bashCommands.delete(ev.toolUseId);
+  if (ev.skipped) return;
   const add = (output: string, cut: boolean) => useOutputLog.setState((s) => appendOutput(s, "claude", bashBlock(command, output, ev.isError, cut)));
   if (!ev.truncated) {
     add(ev.preview, false);

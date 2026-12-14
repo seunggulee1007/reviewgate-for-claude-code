@@ -228,6 +228,7 @@ export function MiniDiffBlock({ mini }: { mini: MiniDiff }) {
 export function ToolResultRow({ item, toolName, label }: { item: ToolResultItem; toolName?: string; label?: string }) {
   // r1x — §38.2: a user or plugin hook denied the call — normal flow (Claude reads why and adapts), a quiet line, no error.
   if (item.hookDenied) return <HookDeniedRow denial={item.hookDenied} />;
+  if (item.skipped) return <ToolSkippedRow />;
   return <ToolResultDetails item={item} toolName={toolName} label={label} />;
 }
 
@@ -237,6 +238,20 @@ function HookDeniedRow({ denial }: { denial: { hook: string; reason: string } })
     <div className="tool-result hook-denied faint caption" title={denial.reason} data-testid="Hook denied row">
       <span aria-hidden="true">✋ </span>
       {hookDeniedText(denial)}
+    </div>
+  );
+}
+
+/** §50: the CLI never ran the call (planned next to a question) — no failure and no edit, so a quiet line, not "Tool error". */
+function ToolSkippedRow() {
+  return (
+    <div
+      className="tool-result call-skipped faint caption"
+      title={t("Claude Code paused the turn before this call ran. Claude runs it again if it is still needed.")}
+      data-testid="Tool skipped"
+    >
+      <span aria-hidden="true">⊘ </span>
+      {t("Skipped")} · {t("This call did not run and changed nothing")}
     </div>
   );
 }

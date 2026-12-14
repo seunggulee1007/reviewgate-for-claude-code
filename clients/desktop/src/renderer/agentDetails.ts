@@ -68,6 +68,8 @@ export type AgentView = {
   live: boolean;
   /** §36.2 `stoppedBy: "user"` (node or result row). */
   stoppedByUser: boolean;
+  /** §50: the CLI never ran the call: `status` is `stopped`, there is no report. */
+  skipped: boolean;
   /** §36.3: SendMessage continuations so far (0 = never continued). */
   resumeCount: number;
   isBackground: boolean;
@@ -101,6 +103,7 @@ export function agentViewOf(args: { node?: AgentNode; use?: ToolUseItem; result?
   const model = node?.apiModel || (node && node.model !== undefined ? node.model : str(input["model"]) || null);
   const stoppedByUser = node?.stoppedBy === "user" || result?.stoppedBy === "user";
   const status: AgentStatus = node?.status ?? (result?.stoppedBy === "user" ? "stopped" : derivedStatus(result, args.running));
+  const skipped = node === undefined && result?.skipped === true;
   const usage: AgentUsageView = {};
   const tokens = node?.tokens ?? result?.agentUsage?.tokens;
   const toolUses = node?.toolUses ?? result?.agentUsage?.toolUses;
@@ -119,11 +122,12 @@ export function agentViewOf(args: { node?: AgentNode; use?: ToolUseItem; result?
     status,
     live: isLive(status),
     stoppedByUser,
+    skipped,
     // The live node counts real resumes (a message to an agent still running resumes nothing); the rows once it is gone.
     resumeCount: node ? (node.resumeCount ?? 0) : args.continuations,
     isBackground: node?.isBackground ?? false,
     usage: Object.keys(usage).length > 0 ? usage : null,
-    reportPreview: node?.reportPreview ?? result?.preview ?? "",
+    reportPreview: skipped ? "" : node?.reportPreview ?? result?.preview ?? "",
     reportKept: cleaned && !stoppedByUser,
     cliAgentId: node?.cliAgentId ?? result?.cliAgentId ?? null,
     files: node?.files ?? [],
@@ -135,8 +139,9 @@ export function agentViewOf(args: { node?: AgentNode; use?: ToolUseItem; result?
   };
 }
 
-/** The status chip's words: "사용자가 중지" for an agent the user stopped (§36.2), else the status. */
-export function statusText(v: Pick<AgentView, "status" | "stoppedByUser">): string {
+/** The status chip's words: "사용자가 중지" for an agent the user stopped (§36.2), "건너뜀" for a call the CLI never ran (§50), else the status. */
+export function statusText(v: Pick<AgentView, "status" | "stoppedByUser"> & { skipped?: boolean }): string {
+  if (v.skipped) return t("Skipped");
   return v.status === "stopped" && v.stoppedByUser ? t("Stopped by you") : statusLabel(v.status);
 }
 

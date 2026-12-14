@@ -151,7 +151,7 @@ function AgentGroup({ item, root, nested }: { item: ToolUseItem; root: string | 
   const menu = useAgentContextMenu(menuItems);
   const summaryLine = collapsedLine(view);
   // MARK: wave4b w4b-agents — agents-08: "✓ 완료 · 1분 4초 · 35k 토큰 · 파일 2" (files: the node's, else its edit rows')
-  const statsLine = finishedLine(status, view.usage, view.files.length > 0 ? view.files.length : groupFiles(index, item.toolUseId).length, view.stoppedByUser);
+  const statsLine = view.skipped ? null : finishedLine(status, view.usage, view.files.length > 0 ? view.files.length : groupFiles(index, item.toolUseId).length, view.stoppedByUser);
   const expandNonce = useAgentUi((s) => (s.expand?.toolUseId === item.toolUseId ? s.expand.nonce : 0));
 
   // Find: a hit inside this group (or in its report) opens it.
@@ -195,7 +195,7 @@ function AgentGroup({ item, root, nested }: { item: ToolUseItem; root: string | 
         {agent?.isBackground && <span className="pill gray" title={t("Runs in the background")}>{t("background")}</span>}
         <span className="faint tiny num" title={t("{0} tool calls inside", count)}>{t("{0} calls", count)}</span>
         <AwaitingPermissionBadge agentToolUseId={item.toolUseId} />
-        <AgentChip status={status} stoppedBy={view.stoppedByUser ? "user" : undefined} />
+        <AgentChip status={status} stoppedBy={view.stoppedByUser ? "user" : undefined} skipped={view.skipped} />
         <StopAgentButton node={agent} className="hover" />
         <AgentMenuButton items={menuItems} testId={`Agent menu ${item.toolUseId}`} />
       </div>

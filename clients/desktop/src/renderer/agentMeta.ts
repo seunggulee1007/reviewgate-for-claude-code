@@ -15,6 +15,8 @@ export type AgentResultMeta = {
   agentLaunched?: true;
   /** §52.2: that agent's own result when it ended (the call's last result; `preview` is its report). */
   agentEnded?: true;
+  /** §50 (any call): the CLI never ran it — `isError` is true, but it is no failure and no edit. */
+  skipped?: true;
 };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -28,8 +30,8 @@ export function agentUseMetaOf(ev: { continues?: unknown }): AgentUseMeta {
   return { continues: { agentToolUseId: c["agentToolUseId"], agentType: c["agentType"] } };
 }
 
-/** `tool_result` (event or row) → `agentUsage` (all three numbers), `cliAgentId`, `stoppedBy: "user"`, §52.2's flags. */
-export function agentResultMetaOf(ev: { agentUsage?: unknown; cliAgentId?: unknown; stoppedBy?: unknown; agentLaunched?: unknown; agentEnded?: unknown }): AgentResultMeta {
+/** `tool_result` (event or row) → `agentUsage` (all three numbers), `cliAgentId`, `stoppedBy: "user"`, §52.2's flags, §50's `skipped`. */
+export function agentResultMetaOf(ev: { agentUsage?: unknown; cliAgentId?: unknown; stoppedBy?: unknown; agentLaunched?: unknown; agentEnded?: unknown; skipped?: unknown }): AgentResultMeta {
   const out: AgentResultMeta = {};
   const u = ev.agentUsage;
   if (isObject(u) && count(u["tokens"]) && count(u["toolUses"]) && count(u["durationMs"])) out.agentUsage = { tokens: u["tokens"], toolUses: u["toolUses"], durationMs: u["durationMs"] };
@@ -37,6 +39,7 @@ export function agentResultMetaOf(ev: { agentUsage?: unknown; cliAgentId?: unkno
   if (ev.stoppedBy === "user") out.stoppedBy = "user";
   if (ev.agentLaunched === true) out.agentLaunched = true;
   if (ev.agentEnded === true) out.agentEnded = true;
+  if (ev.skipped === true) out.skipped = true;
   return out;
 }
 

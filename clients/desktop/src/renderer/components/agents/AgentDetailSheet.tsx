@@ -100,7 +100,7 @@ export function AgentDetailSheet({ toolUseId, focus, onClose }: { toolUseId: str
           <span className="agent-icon" aria-hidden="true">◆</span>
           <span className="agent-type">{view.label}</span>
           <ModelChip model={model} />
-          <AgentChip status={view.status} stoppedBy={view.stoppedByUser ? "user" : undefined} />
+          <AgentChip status={view.status} stoppedBy={view.stoppedByUser ? "user" : undefined} skipped={view.skipped} />
           <ResumedBadge count={view.resumeCount} />
           {view.isBackground && <span className="pill gray" title={t("Runs in the background")}>{t("background")}</span>}
           <AwaitingPermissionBadge agentToolUseId={toolUseId} />
@@ -304,7 +304,7 @@ function ToolCallsSection({ calls, results, onClose }: { calls: ToolUseItem[]; r
                   <span className="icon" aria-hidden="true">{toolIcon(c.name)}</span>
                   <span className="name">{c.name}</span>
                   <span className="detail mono truncate">{toolDetail(c.name, c.file, c.input, root)}</span>
-                  {r ? r.isError ? <span className="red tiny" aria-label={t("Tool error")}>✕</span> : <span className="green tiny" aria-label={t("Tool result")}>✓</span> : <span className="spinner" aria-hidden="true" />}
+                  {r ? r.skipped ? <span className="faint tiny" aria-label={t("Skipped")}>⊘</span> : r.isError ? <span className="red tiny" aria-label={t("Tool error")}>✕</span> : <span className="green tiny" aria-label={t("Tool result")}>✓</span> : <span className="spinner" aria-hidden="true" />}
                 </button>
               </li>
             );

@@ -21,12 +21,12 @@ import { prettyInput } from "../chat/PermissionCard";
 import "./agentDetail.css";
 import { agentModel } from "../../agentCost"; // MARK: wave4d w4d-agents2 (§42.4)
 
-/** The status chip; an agent the user stopped (§36.2) reads "사용자가 중지". */
-export function AgentChip({ status, stoppedBy }: { status: AgentStatus; stoppedBy?: AgentStoppedBy | undefined }) {
+/** The status chip; an agent the user stopped (§36.2) reads "사용자가 중지", a call the CLI never ran (§50) "건너뜀". */
+export function AgentChip({ status, stoppedBy, skipped }: { status: AgentStatus; stoppedBy?: AgentStoppedBy | undefined; skipped?: boolean }) {
   return (
     <span className={`agent-chip ${statusTone(status)} ${isLive(status) && status !== "paused" ? "live" : ""}`} data-testid={`Agent status ${status}`}>
       <span className="pulse" aria-hidden="true" />
-      {statusText({ status, stoppedByUser: stoppedBy === "user" })}
+      {statusText({ status, stoppedByUser: stoppedBy === "user", skipped })}
     </span>
   );
 }
@@ -299,6 +299,7 @@ export function AgentReportRow({ result, view }: { result: ToolResultItem; view:
 /** The first line of a finished agent's report, under its collapsed group (the progress summary while it runs). */
 export function collapsedLine(view: AgentView): string | null {
   if (view.live) return view.summary;
+  if (view.skipped) return t("This call did not run and changed nothing"); // §50
   if (view.reportKept) return firstLine(view.reportPreview, 200) || view.summary;
   return view.summary;
 }
