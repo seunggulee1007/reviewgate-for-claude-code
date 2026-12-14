@@ -57,6 +57,7 @@ export { contextColor, contextLevel } from "../../hudModel";
  * "Idle" while it runs.
  */
 export function activityText(a: HudActivity, running: boolean, agents?: readonly AgentNode[], elapsed?: number): string {
+  if (a.waitingFor === "answer") return t("Waiting for your answer…"); // §50: Claude's question is open
   switch (a.kind) {
     case "idle":
       if (!running) return t("Idle");

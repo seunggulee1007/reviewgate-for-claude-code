@@ -28,4 +28,13 @@ describe("the HUD's activity while a turn runs", () => {
     expect(activityText({ kind: "idle" }, true, undefined, 12.4)).toBe("작업 중 · 12초");
     expect(activityText({ kind: "idle" }, false)).toBe("쉬는 중");
   });
+
+  it("waits for the answer while Claude's question is open (§50)", async () => {
+    const { activityText } = await load();
+    initI18n("en", "darwin");
+    expect(activityText({ kind: "working", waitingFor: "answer" }, true, undefined, 12.4)).toBe("Waiting for your answer…");
+    expect(activityText({ kind: "working" }, true)).toBe("Claude is working…");
+    initI18n("ko", "win32");
+    expect(activityText({ kind: "working", waitingFor: "answer" }, true)).toBe("질문에 답하길 기다리는 중");
+  });
 });
