@@ -47,33 +47,39 @@ public enum BoardPrefs {
 public struct AgentBoardSummary: Sendable, Equatable {
     /// Live subagents doing something (not waiting, not paused).
     public var working = 0
-    /// Agents (the main one included) waiting for a permission answer.
+    /// Agents (the main one included) waiting for the user: a permission, or the answer to a question (`asking` of them).
     public var waiting = 0
+    public var asking = 0
     /// Live subagents whose API request the CLI retries.
     public var retrying = 0
     /// Distinct subagents that started today (this turn's and the chat's earlier turns').
     public var today = 0
 
-    public init(working: Int = 0, waiting: Int = 0, retrying: Int = 0, today: Int = 0) {
+    public init(working: Int = 0, waiting: Int = 0, asking: Int = 0, retrying: Int = 0, today: Int = 0) {
         self.working = working
         self.waiting = waiting
+        self.asking = asking
         self.retrying = retrying
         self.today = today
     }
 
-    /// `awaiting`: whether that subagent waits for a permission answer; `mainWaiting`: the main agent does.
-    public static func of(agents: [AgentNode], history: [AgentNode], awaiting: (AgentNode) -> Bool, mainWaiting: Bool = false,
+    /// `awaiting`: what that subagent waits for; `mainWaiting`: what the main agent does.
+    public static func of(agents: [AgentNode], history: [AgentNode], awaiting: (AgentNode) -> RequestWait?, mainWaiting: RequestWait? = nil,
                           now: Date = Date(), calendar: Calendar = .current) -> AgentBoardSummary {
         var s = AgentBoardSummary()
         for a in agents {
-            switch AgentMood.of(a, awaitingPermission: awaiting(a)) {
+            let wait = awaiting(a)
+            switch AgentMood.of(a, awaitingPermission: wait != nil) {
             case .working: s.working += 1
-            case .waiting: s.waiting += 1
+            case .waiting:
+                s.waiting += 1
+                if wait == .answer { s.asking += 1 }
             case .retrying: s.retrying += 1
             default: break
             }
         }
-        if mainWaiting { s.waiting += 1 }
+        if mainWaiting != nil { s.waiting += 1 }
+        if mainWaiting == .answer { s.asking += 1 }
         let dayStart = calendar.startOfDay(for: now).timeIntervalSince1970 * 1000
         var seen: Set<String> = []
         for a in agents + history where a.startedAt >= dayStart && seen.insert(a.toolUseId).inserted { s.today += 1 }
@@ -84,7 +90,8 @@ public struct AgentBoardSummary: Sendable, Equatable {
     public var parts: [String] {
         var out: [String] = []
         if working > 0 { out.append(String(localized: "\(working) working now", bundle: .module)) }
-        if waiting > 0 { out.append(String(localized: "\(waiting) waiting for permission", bundle: .module)) }
+        if waiting > asking { out.append(String(localized: "\(waiting - asking) waiting for permission", bundle: .module)) }
+        if asking > 0 { out.append(String(localized: "\(asking) waiting for answer", bundle: .module)) }
         if retrying > 0 { out.append(String(localized: "\(retrying) retrying", bundle: .module)) }
         if out.isEmpty {
             out.append(today > 0 ? String(localized: "Everyone is resting", bundle: .module)

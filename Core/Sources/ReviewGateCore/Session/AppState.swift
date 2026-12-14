@@ -18,6 +18,8 @@ public struct HUDState: Sendable, Equatable {
     public var subagentDepth: Int = 0
     /// Set when a turn starts, cleared at turn end.
     public var turnStartedAt: Date?
+    /// §50: the activity says Claude's question waits for the user.
+    public var waitsForAnswer = false
     // MARK: wave4 w4-longwork
     /// §38.2: the subscription's usage windows (`state.hud.rateLimits`); empty on older engines.
     public var rateLimits: [RateLimitWindow] = []
@@ -36,6 +38,7 @@ public struct HUDState: Sendable, Equatable {
         activeTool = wire.activity.toolName
         activity = Self.localizedActivity(wire.activity, subagentDepth: wire.subagentDepth)
         activityIsIdle = wire.activity.kind == .idle
+        waitsForAnswer = wire.activity.waitingFor == "answer"
         rateLimits = wire.rateLimits   // wave4 w4-longwork (§38.2)
         // MARK: wave4b w4b-agents — §39.3: "서브에이전트 3개 실행 중 — executor: Edit CartService.java"
         if wire.activity.kind == .subagent, let line = AgentGlance.hudLine(wire.agents) { activity = line }
@@ -704,7 +707,9 @@ public final class AppState {
             return String(localized: "Open a project first (⌘O)", bundle: .module)
         case .starting: return String(localized: "Starting sidecar…", bundle: .module)
         case .running: return String(localized: "Claude is working…", bundle: .module)
-        case .awaitingPermission: return String(localized: "Waiting for permission decision", bundle: .module)
+        case .awaitingPermission:
+            if openRequestWait == .answer { return String(localized: "Waiting for your answer…", bundle: .module) }   // §50
+            return String(localized: "Waiting for permission decision", bundle: .module)
         case .collecting: return String(localized: "Collecting changes…", bundle: .module)
         case .reverting: return String(localized: "Reverting…", bundle: .module)
         case .collectFailed:
@@ -1108,6 +1113,7 @@ public final class AppState {
     /// Why queued messages are held although nothing failed (a plan or question needs an answer first); nil = not held.
     public var queueHoldReason: String? {
         guard !queuedMessages.isEmpty || sendAfterInterrupt != nil else { return nil }
+        if openRequestWait == .answer { return String(localized: "Waiting for your answer…", bundle: .module) }   // §50
         if pendingPermission != nil { return String(localized: "Waiting for your permission decision", bundle: .module) }
         if pendingPlan != nil { return String(localized: "Answer the plan first — the queue continues after it", bundle: .module) }
         if let external = externalTurnQueueHold { return external }   // wave1 mac-session (§29)

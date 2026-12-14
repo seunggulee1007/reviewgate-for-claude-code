@@ -1473,6 +1473,22 @@
         }
       }
     },
+    "%lld waiting for answer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld waiting for answer"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld명 답변 대기"
+          }
+        }
+      }
+    },
     "%lld waiting for permission": {
       "localizations": {
         "en": {
@@ -3265,18 +3281,18 @@
         }
       }
     },
-    "Answer the pending permission request first": {
+    "Answer the waiting card first": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Answer the pending permission request first"
+            "value": "Answer the waiting card first"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "대기 중인 권한 요청에 먼저 답하세요"
+            "value": "기다리는 카드에 먼저 답하세요"
           }
         }
       }

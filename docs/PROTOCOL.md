@@ -2414,7 +2414,8 @@ type PermissionRequest = {
   subagent's call `agent.agentId` is the SDK's agent id; the engine fills `agentToolUseId` / `subagentType` /
   `description` from `state.hud.agents` (by task id; for CLIs without task messages through the asking call's
   `parentToolUseId`). When the engine has not seen the agent the request carries `agent: {agentId}` only. Clients match
-  `agent.agentToolUseId` with `hud.agents[].toolUseId` (that agent is waiting for permission) and label the card with it.
+  `agent.agentToolUseId` with `hud.agents[].toolUseId` (that agent is waiting for permission, or for
+  the answer to its question, §50) and label the card with it.
 - **Withdrawn requests.** A request the CLI aborts (its call was cancelled, e.g. the subagent was stopped) and every open
   request `interrupt` answers (§28) leave the queue right away; a turn end and a session stop clear it.
 - **Remember answers the queue.** `permission_response {allow: true, remember: true}` (§10) also answers every other
@@ -7807,11 +7808,18 @@ feature flag of its own, and on this machine both folded alike.
   `sidecar/test/driver-ask.mjs` (in `make verify-cli`, §36.8; haiku, CLI 2.1.345, two runs alike).
 - **While the question waits** `state.hud.activity` is `{kind: "working", waitingFor: "answer"}`: the activity events still
   name the last call the CLI announced, which is the one it will not run. Clients show "Waiting for your answer…" ("질문에
-  답하길 기다리는 중") wherever they show the activity; an older client reads `kind` and says Claude is working. Only for the main
+  답하길 기다리는 중") where they show the activity; an older client reads `kind` and says Claude is working. Only for the main
   agent's `AskUserQuestion` — an ordinary permission card and a subagent's question change nothing — and not while a
   foreground subagent the turn waits for really works (its task started; activity `subagent`). `hud.waitingOnAgents` does
   not count an `Agent` call announced next to the question. Once the question is answered or withdrawn the activity is
   `working` until the next activity event. Test: `engine.awaitingAnswer.test.ts`.
+- **An open question waits for an answer, not for a permission.** Where a client says what Claude waits for, an
+  `AskUserQuestion` in `session.pendingPermissions` reads "Waiting for answer" ("답변 대기 중"): the HUD's chip, the agent badge
+  (panel, timeline, chat group, board), the board's summary line and faces, the reason the gate is closed. An ordinary
+  request keeps "Permission pending" ("권한 대기 중") and wins when both are open — for the words, the count and the card a click
+  jumps to. While the HUD's chip says it, the HUD leaves out the activity that would repeat it (`waitingFor: "answer"`), so it
+  reads the same in a narrow window. `gate.blockedReason` stays `awaiting_permission`. Tests: `PermissionQueueTests`,
+  `AgentBoardTests`, `questionWaitLabels.test.ts`.
 - **A skipped call is no failure.** An error result that *starts* with the CLI's "[Tool call skipped:"
   (`isSkippedCall`, `session/toolOutput.ts`; output that merely contains the words stays an error) carries `skipped: true`
   — event, transcript row and `transcript_restore`. `isError` stays true, so an older client shows the error row it always

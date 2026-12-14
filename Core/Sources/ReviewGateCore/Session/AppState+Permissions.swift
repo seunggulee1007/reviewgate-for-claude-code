@@ -15,6 +15,18 @@ public struct PermissionNotice: Sendable, Equatable, Identifiable {
     }
 }
 
+/// What an open request waits for: the user's permission, or the answer to Claude's question (§50).
+public enum RequestWait: Sendable, Equatable { case permission, answer }
+
+extension PermissionRequest {
+    public var wait: RequestWait { toolName == AskUserQuestions.toolName ? .answer : .permission }
+}
+
+extension [PermissionRequest] {
+    /// The oldest permission, else the oldest question.
+    var mostUrgent: PermissionRequest? { first { $0.wait == .permission } ?? first }
+}
+
 // wave1 mac-perms — docs/PROTOCOL.md §33 on the Mac client: permission requests are a queue (parallel subagents ask at
 // the same time), every card answers its own `requestId`, the shortcuts answer the oldest open card, a card whose request
 // left the queue without this client's answer reads "처리됨"; "이 프로젝트에서 항상 허용" beyond Bash (§33.6),
@@ -36,10 +48,23 @@ extension AppState {
         openPermissions.first { $0.toolName != AskUserQuestions.toolName }
     }
 
-    /// The oldest open request the subagent spawned by `agentToolUseId` (`hud.agents[].toolUseId`) is waiting on.
+    /// The open request the subagent spawned by `agentToolUseId` (`hud.agents[].toolUseId`) is waiting on: its oldest
+    /// permission, else its question.
     public func pendingPermission(forAgent agentToolUseId: String) -> PermissionRequest? {
-        openPermissions.first { $0.agent?.agentToolUseId == agentToolUseId }
+        openPermissions.filter { $0.agent?.agentToolUseId == agentToolUseId }.mostUrgent
     }
+
+    /// The open request the main agent waits on.
+    public var mainAgentRequest: PermissionRequest? { openPermissions.filter { $0.agent == nil }.mostUrgent }
+
+    /// The open request the HUD's chip is about and jumps to: the oldest permission, else the oldest question.
+    public var mostUrgentRequest: PermissionRequest? { openPermissions.mostUrgent }
+    public var openRequestWait: RequestWait? { mostUrgentRequest?.wait }
+    /// The open requests that wait for a permission (a question does not).
+    public var waitingPermissions: [PermissionRequest] { openPermissions.filter { $0.wait == .permission } }
+
+    /// §50: the HUD's chip already says Claude waits for the answer — the activity line would say it a second time.
+    public var activityRepeatsWait: Bool { openRequestWait == .answer && hud.waitsForAnswer }
 
     /// §29: "{fromNames} 요청" while the running turn is accepted peer messages.
     public var peerTurnBadge: String? { sessionInfo.peerTurn.map(PeerTurnText.badge) }

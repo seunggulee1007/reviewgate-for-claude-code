@@ -273,7 +273,7 @@ public enum EngineMessages {
     static func gateText(_ reason: String) -> String {
         switch reason {
         case "running": String(localized: "Claude is working — wait for the turn to finish", bundle: .module)
-        case "awaiting_permission": String(localized: "Answer the pending permission request first", bundle: .module)
+        case "awaiting_permission": String(localized: "Answer the waiting card first", bundle: .module)   // a permission or a question
         case "collecting": String(localized: "Collecting the changes — wait a moment", bundle: .module)
         case "reverting": String(localized: "Reverting…", bundle: .module)
         case "collect_failed": String(localized: "Retry collecting the changes first", bundle: .module)

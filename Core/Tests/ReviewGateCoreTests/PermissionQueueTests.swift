@@ -90,6 +90,50 @@ import Testing
         #expect(card(app, "R1") == .denied && app.openPermissions.isEmpty && app.pendingPermission == nil)
     }
 
+    // MARK: §50 — a question waits for an answer, not for a permission
+
+    @Test func anOpenQuestionWaitsForAnAnswer() {
+        let (app, _) = makeState()
+        let q = question("Q"), r1 = bash("R1", "make a"), r2 = bash("R2", "make b", agent: executor)
+        var asked = running(seq: 1, queue: [q])
+        asked.hud.activity = HUDActivity(kind: .working, waitingFor: "answer")
+        app.handle(.state(asked))
+        app.enqueue("next")
+        #expect(app.openRequestWait == .answer && app.mainAgentRequest?.requestId == "Q")
+        #expect(app.activityRepeatsWait)
+        #expect(app.cannotSendReason == "Waiting for your answer…" && app.queueHoldReason == "Waiting for your answer…")
+
+        // Both open: the permission comes first (the label, the card it jumps to, the main agent's badge), counted alone.
+        asked.seq = 2
+        asked.session.pendingPermissions = [q, r1, r2]
+        app.handle(.state(asked))
+        #expect(app.openRequestWait == .permission && app.waitingPermissions.map(\.requestId) == ["R1", "R2"])
+        #expect(app.mostUrgentRequest?.requestId == "R1" && app.mainAgentRequest?.requestId == "R1")
+        #expect(!app.activityRepeatsWait)
+        #expect(app.cannotSendReason == "Waiting for permission decision" && app.queueHoldReason == "Waiting for your permission decision")
+
+        // An agent at work while the question waits: its activity stays.
+        asked.seq = 3
+        asked.session.pendingPermissions = [q]
+        asked.hud.activity = HUDActivity(kind: .subagent, detail: "look")
+        app.handle(.state(asked))
+        #expect(app.openRequestWait == .answer && !app.activityRepeatsWait)
+        app.handle(.state(running(seq: 4, queue: [])))
+        #expect(app.openRequestWait == nil && app.mostUrgentRequest == nil)
+        #expect(EngineMessages.gateText("awaiting_permission") == "Answer the waiting card first")
+    }
+
+    @Test func anAgentsPermissionComesBeforeItsQuestion() {
+        let (app, _) = makeState()
+        var q = question("Q")
+        q.agent = executor
+        let r = bash("R", "make a", agent: executor)
+        app.handle(.state(running(seq: 1, queue: [q])))
+        #expect(app.pendingPermission(forAgent: "agA")?.wait == .answer && app.mainAgentRequest == nil)
+        app.handle(.state(running(seq: 2, queue: [q, r])))
+        #expect(app.pendingPermission(forAgent: "agA")?.requestId == "R" && app.pendingPermission(forAgent: "agA")?.wait == .permission)
+    }
+
     // MARK: §6 point 2
 
     @Test func theShortcutsAnswerTheOldestOpenCard() {

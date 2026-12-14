@@ -117,10 +117,15 @@ import AppKit
             AgentNode(id: "a", toolUseId: "a", status: .completed, startedAt: today),   // continued: counted once
             AgentNode(id: "h2", toolUseId: "h2", status: .completed, startedAt: yesterday),
         ]
-        let s = AgentBoardSummary.of(agents: agents, history: history, awaiting: { $0.toolUseId == "c" }, mainWaiting: true,
+        let s = AgentBoardSummary.of(agents: agents, history: history, awaiting: { $0.toolUseId == "c" ? .permission : nil }, mainWaiting: .permission,
                                      now: now, calendar: calendar)
         #expect(s == AgentBoardSummary(working: 2, waiting: 2, retrying: 1, today: 6))
         #expect(s.parts.count == 4)
+        // §50: an open question waits for an answer — counted apart from the permissions.
+        let asked = AgentBoardSummary.of(agents: agents, history: history, awaiting: { $0.toolUseId == "c" ? .permission : nil },
+                                         mainWaiting: .answer, now: now, calendar: calendar)
+        #expect(asked == AgentBoardSummary(working: 2, waiting: 2, asking: 1, retrying: 1, today: 6))
+        #expect(asked.text == "2 working now · 1 waiting for permission · 1 waiting for answer · 1 retrying · 6 visited today")
         #expect(AgentBoardSummary().parts.count == 1)                  // all quiet
         #expect(AgentBoardSummary(today: 3).parts.count == 2)          // resting · visited today
     }
