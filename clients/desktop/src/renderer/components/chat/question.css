@@ -1,6 +1,7 @@
 /* MARK: r1-composer M08 (docs/PROTOCOL.md §50 "An open question") — Claude's question above the composer, the one the message box
    answers marked and its options numbered; its one-line row in the transcript. Colors come from the theme tokens (light and dark). */
-.question-slot { margin: 0 12px; max-height: 45vh; overflow: auto; flex: none; }
+/* Half the window, less in a short one: 304 px are the tabs, a two-line HUD, the composer and the bottom panels' floor. */
+.question-slot { margin: 0 12px; max-height: max(120px, min(50vh, 100vh - 304px)); overflow: auto; flex: none; }
 .question-card.in-slot { margin: 0; }
 .question-card .question.current { border-left: 2px solid var(--accent); padding-left: 8px; }
 .question-card .q-key { font-family: var(--mono); font-size: 10.5px; min-width: 16px; height: 16px; flex: none; display: inline-flex; align-items: center; justify-content: center;
