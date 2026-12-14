@@ -1,0 +1,85 @@
+{
+  "extends": "32-chat-idle.json",
+  "name": "agent-panel-tall",
+  "description": "The agent panel dragged to its tallest: it ends inside the window, the composer whole above it.",
+  "sizes": [
+    "1000x637"
+  ],
+  "state": {
+    "gate": {
+      "phase": "running",
+      "canSend": false,
+      "canRequestChanges": false,
+      "blockedReason": "running"
+    },
+    "hud": {
+      "activity": {
+        "kind": "tool",
+        "toolName": "Agent",
+        "detail": "Split the cart totals"
+      },
+      "turnStartedAt": {
+        "$fromNowMs": -120000
+      },
+      "turnCount": 2,
+      "agents": [
+        {
+          "id": "ag1",
+          "toolUseId": "ag1",
+          "type": "executor",
+          "description": "Split the cart totals into their own module",
+          "status": "completed",
+          "isBackground": false,
+          "depth": 1,
+          "startedAt": {
+            "$fromNowMs": -95000
+          },
+          "files": [],
+          "tokens": 35200,
+          "toolUses": 12,
+          "endedAt": {
+            "$fromNowMs": -15000
+          },
+          "summary": "The totals are in src/cart/totals.ts"
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "waitFor": "Composer input"
+    },
+    {
+      "key": "a",
+      "ctrl": true,
+      "alt": true
+    },
+    {
+      "waitFor": "Agent panel"
+    },
+    {
+      "drag": {
+        "testid": "Agent panel drag",
+        "dy": -2000
+      }
+    },
+    {
+      "expect": {
+        "testid": "Composer",
+        "inside": true
+      }
+    },
+    {
+      "expect": {
+        "testid": "Agent panel",
+        "inside": true
+      }
+    },
+    {
+      "expect": {
+        "testid": "Close agent panel",
+        "inside": true
+      }
+    }
+  ]
+}

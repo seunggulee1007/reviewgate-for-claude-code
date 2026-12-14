@@ -10,17 +10,19 @@
 .agent-chip.gray { background: var(--bg-3); color: var(--fg-2); }
 
 /* ------------------------------------------------------------ panel */
-.agent-panel { flex: none; position: relative; display: flex; flex-direction: column; min-height: 150px; border-top: 1px solid var(--border-strong); background: var(--panel); }
+/* At its remembered height, at most 3/4 of the window; shorter, down to its header, while the chat column above needs the
+   room (styles.css): its tree scrolls inside. */
+.agent-panel { flex: 0 1 auto; position: relative; display: flex; flex-direction: column; min-height: 36px; max-height: 75vh; border-top: 1px solid var(--border-strong); background: var(--panel); }
 .agent-resize { position: absolute; top: -3px; left: 0; right: 0; height: 6px; cursor: row-resize; z-index: 5; }
 .agent-resize:hover { background: var(--accent-bg); }
 body.resizing-row { cursor: row-resize; user-select: none; }
-.agent-panel-head { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 14px; border-bottom: 1px solid var(--border); font-size: 12.5px; }
+.agent-panel-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 14px; border-bottom: 1px solid var(--border); font-size: 12.5px; }
 .agent-icon { color: var(--accent); font-size: 11px; }
 /* tree and timeline: stacked in a narrow panel (the tree keeps ≥ 150px and scrolls on its own, the timeline shrinks
    first), side by side once the panel is wide enough that the timeline no longer steals the tree's height */
 .agent-panel { container-type: inline-size; container-name: agentpanel; }
-.agent-panel-main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.agent-panel-body { flex: 1 1 auto; min-height: 150px; overflow: auto; padding: 14px 14px 10px; }
+.agent-panel-main { flex: 1; min-height: 0; overflow: clip; display: flex; flex-direction: column; }
+.agent-panel-body { flex: 1 1 auto; min-height: min(150px, 100%); overflow: auto; padding: 14px 14px 10px; }
 .agent-panel-head .timeline-toggle { color: var(--fg-2); padding: 0 6px; }
 .agent-panel-head .timeline-toggle.active { color: var(--accent); }
 .agent-empty { text-align: center; padding: 6px 0 0; }

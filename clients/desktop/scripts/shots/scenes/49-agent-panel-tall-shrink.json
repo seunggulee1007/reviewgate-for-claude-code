@@ -1,0 +1,79 @@
+{
+  "extends": "49-agent-panel-tall.json",
+  "name": "agent-panel-tall-shrink",
+  "description": "The agent panel at its tallest in a 1400 × 900 window made 1000 × 637: it ends inside the window, the composer whole above it; in the big window again it is as tall as it was.",
+  "sizes": [
+    "1000x637"
+  ],
+  "steps": [
+    {
+      "resize": "1400x900"
+    },
+    {
+      "waitFor": "Composer input"
+    },
+    {
+      "key": "a",
+      "ctrl": true,
+      "alt": true
+    },
+    {
+      "waitFor": "Agent panel"
+    },
+    {
+      "drag": {
+        "testid": "Agent panel drag",
+        "dy": -2000
+      }
+    },
+    {
+      "expect": {
+        "testid": "Agent panel",
+        "height": {
+          "equals": 631
+        }
+      }
+    },
+    {
+      "resize": "1000x637"
+    },
+    {
+      "expect": {
+        "testid": "Agent panel",
+        "inside": true
+      }
+    },
+    {
+      "resize": "1400x900"
+    },
+    {
+      "expect": {
+        "testid": "Agent panel",
+        "height": {
+          "equals": 631
+        }
+      }
+    },
+    {
+      "resize": "1000x637"
+    },
+    {
+      "expect": {
+        "testid": "Composer",
+        "inside": true
+      }
+    },
+    {
+      "expect": {
+        "testid": "Agent panel",
+        "inside": true
+      }
+    },
+    {
+      "expect": {
+        "testid": "Close agent panel",
+        "inside": true
+      }
+    }
+  ]
+}

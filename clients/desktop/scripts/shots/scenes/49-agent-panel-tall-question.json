@@ -1,0 +1,85 @@
+{
+  "extends": "49-agent-panel-tall.json",
+  "name": "agent-panel-tall-question",
+  "description": "Claude's question opens while the agent panel is at its tallest: the card and the composer stay whole, the panel gives way.",
+  "sizes": [
+    "1000x637"
+  ],
+  "steps": [
+    {
+      "waitFor": "Composer input"
+    },
+    {
+      "key": "a",
+      "ctrl": true,
+      "alt": true
+    },
+    {
+      "waitFor": "Agent panel"
+    },
+    {
+      "drag": {
+        "testid": "Agent panel drag",
+        "dy": -2000
+      }
+    },
+    {
+      "event": {
+        "type": "permission_request",
+        "requestId": "q1",
+        "toolName": "AskUserQuestion",
+        "toolUseId": "t10",
+        "input": {
+          "questions": [
+            {
+              "question": "Where should the discount codes live?",
+              "header": "Codes",
+              "multiSelect": false,
+              "options": [
+                {
+                  "label": "src/pricing.ts",
+                  "description": "Next to the shipping and tax rules"
+                },
+                {
+                  "label": "A new src/discounts.ts",
+                  "description": "Their own module, imported by the cart"
+                },
+                {
+                  "label": "A JSON file",
+                  "description": "Edited without a release; read at start"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "wait": 500
+    },
+    {
+      "expect": {
+        "testid": "Composer",
+        "inside": true
+      }
+    },
+    {
+      "expect": {
+        "testid": "Agent panel",
+        "inside": true
+      }
+    },
+    {
+      "expect": {
+        "testid": "Close agent panel",
+        "inside": true
+      }
+    },
+    {
+      "expect": {
+        "selector": ".question-slot",
+        "inside": true
+      }
+    }
+  ]
+}

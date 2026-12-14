@@ -287,6 +287,11 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 0; }
    they take (--chat-fixed-height, set by ChatPane) and the bottom panel gives way instead, down to its 80 px — never more
    than leaves the panel's 80 px and the status bar. */
 .main > .panes { min-height: min(var(--chat-fixed-height, 0px), max(0px, 100% - 102px)); }
+/* The agent panel gives way too, down to its 36 px header, under the status bar (22 px). With both panels open the bottom one
+   goes down to its tabs (30 px), so a waiting card still fits above them. */
+.main:has(> .agent-panel) > .panes { min-height: min(var(--chat-fixed-height, 0px), max(0px, 100% - 58px)); }
+.main:has(> .agent-panel):has(> .shell-panel) > .panes { min-height: min(var(--chat-fixed-height, 0px), max(0px, 100% - 66px)); }
+.main:has(> .agent-panel) > .shell-panel { min-height: 30px; }
 .banner-stack { display: flex; flex-direction: column; flex: none; }
 .banner-stack > .banner { border-bottom: 1px solid var(--border); }
 .diff-edge-tab { flex: none; width: 26px; padding: 10px 0; border: 0; border-right: 1px solid var(--border); border-radius: 0; background: var(--panel); display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--fg-2); font-size: 11.5px; }

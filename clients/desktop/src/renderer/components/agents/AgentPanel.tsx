@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { AgentNode, AgentStatus } from "@reviewgate/engine";
 import { agentElapsed, agentTypeLabel, formatDuration, isLive, statusLabel, statusTone, useNow } from "../../agents";
 import { t } from "../../i18n";
+import { draggedPanelHeight } from "../../chatColumnFit";
 import { isRunning, readBool, useStore, writeBool } from "../../store";
 import { activityText, formatTokens } from "../chat/HUDStrip";
 import { AwaitingPermissionBadge } from "../chat/PermissionBits";
@@ -74,7 +75,7 @@ export function AgentPanel() {
   const running = useStore((s) => isRunning(s.state));
   const now = useNow(live > 0 || running, 1000);
   const tree = useMemo(() => buildTree(agents), [agents]);
-  const drag = useRef<{ y: number; h: number } | null>(null);
+  const drag = useRef<{ y: number; shown: number; saved: number } | null>(null);
 
   useEffect(() => {
     try {
@@ -86,12 +87,13 @@ export function AgentPanel() {
 
   const onResizeStart = (e: React.MouseEvent) => {
     e.preventDefault();
-    drag.current = { y: e.clientY, h: height };
+    const shown = (e.currentTarget as HTMLElement).parentElement?.getBoundingClientRect().height;
+    drag.current = { y: e.clientY, shown: shown && shown > 0 ? shown : height, saved: height };
     document.body.classList.add("resizing-row");
     const move = (ev: MouseEvent) => {
       if (!drag.current) return;
-      const max = Math.max(MIN_H, window.innerHeight * 0.75);
-      setHeight(Math.min(max, Math.max(MIN_H, drag.current.h + (drag.current.y - ev.clientY))));
+      const { y, shown, saved } = drag.current;
+      setHeight(draggedPanelHeight({ shown, saved, delta: y - ev.clientY, windowHeight: window.innerHeight, min: MIN_H }));
     };
     const up = () => {
       drag.current = null;
@@ -105,7 +107,7 @@ export function AgentPanel() {
 
   return (
     <section className="agent-panel" style={{ height }} data-testid="Agent panel">
-      <div className="agent-resize" onMouseDown={onResizeStart} title={t("Drag to resize")} />
+      <div className="agent-resize" onMouseDown={onResizeStart} title={t("Drag to resize")} data-testid="Agent panel drag" />
       <header className="agent-panel-head">
         <span className="agent-icon" aria-hidden="true">◆</span>
         <span className="bold">{t("Agent activity")}</span>

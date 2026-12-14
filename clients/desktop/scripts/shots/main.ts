@@ -66,6 +66,8 @@ type Step =
   | { event: Record<string, unknown> }
   | { waitFor: string | Target; timeoutMs?: number }
   | { wait: number }
+  /** The window made this size (a `SIZES` name or `1400x900`), as the user resizes it. */
+  | { resize: string }
   /**
    * Presses the mouse on the target's centre, moves it through `path` (offsets from the press, a few moves per leg; or just
    * `dx` / `dy`) and releases it — a divider's drag. `follow`: the target's centre must end under the pointer (±3 px).
@@ -431,6 +433,13 @@ function pageStep(step: Record<string, unknown>): string {
 async function runStep(wc: WebContents, step: Step, locale: "en" | "ko"): Promise<string | null> {
   if ("wait" in step) {
     await sleep(step.wait);
+    return null;
+  }
+  if ("resize" in step) {
+    const size = [...SIZES, ...EXTRA_SIZES].find((s) => s.name === step.resize);
+    if (!size) return `no size ${step.resize}`;
+    BrowserWindow.fromWebContents(wc)!.setContentSize(size.window[0] - FRAME.w, size.window[1] - FRAME.h);
+    await sleep(400);
     return null;
   }
   if ("menu" in step) {

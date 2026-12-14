@@ -6219,6 +6219,10 @@ and acts only through the existing commands (`stop_agent`, `agent_report`). Rule
   are compact rows (status, a small face, type, plugin badge, description, time, ■; the second line what a live agent
   does now or what a finished one left — `rowDetail`, the Mac's `AgentPanelLayout.rowDetail`); a click opens the full card
   under the row; every card has its type's tone on its left edge and the plugin badge after the type.
+  It sits under the panes at its remembered height, at most 3/4 of the window, and is shorter, down to its header, while the
+  chat column above needs the room (its tabs, HUD, cards and message box never shrink, as over the shell panel, §57.17);
+  its tree scrolls inside. With the shell panel open too, that one goes down to its tabs. The remembered height changes only by a drag, and a drag that only runs into the lack of room
+  leaves it.
 - **Compatibility.** An engine before §39.3 / §42.4: the tiles show `lastTool` (no time), no earlier turns, no model
   chip. A client before §43.1 shows none of it. Nothing is read or written outside the engine's state; the board never
   starts, stops or answers anything by itself.
