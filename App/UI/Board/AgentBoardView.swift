@@ -43,8 +43,8 @@ private struct BoardSummaryLine: View {
     var body: some View {
         let summary = AgentBoardSummary.of(
             agents: store.agents, history: store.state.hud.agentHistory,
-            awaiting: { store.pendingPermission(forAgent: $0.toolUseId) != nil },
-            mainWaiting: store.openPermissions.contains { $0.agent == nil })
+            awaiting: { store.pendingPermission(forAgent: $0.toolUseId)?.wait },
+            mainWaiting: store.mainAgentRequest?.wait)
         HStack(spacing: 8) {
             Image(systemName: summary.waiting > 0 ? "hand.raised.fill" : summary.working > 0 ? "sparkles" : "moon.stars.fill")
                 .foregroundStyle(summary.waiting > 0 ? Color.orange : AgentAvatarTone.claude.color(colorScheme))
@@ -70,11 +70,11 @@ private struct BoardMainTile: View {
 
     var body: some View {
         let running = store.isRunning
-        let waiting = store.openPermissions.first { $0.agent == nil }
+        let waiting = store.mainAgentRequest
         let mood = AgentMood.main(running: running, awaitingPermission: waiting != nil)
         let tone = AgentAvatarTone.claude.color(colorScheme)
         VStack(spacing: 6) {
-            AgentAvatarView(avatar: .main, mood: mood, size: 60)
+            AgentAvatarView(avatar: .main, mood: mood, size: 60, asks: waiting?.wait == .answer)
             HStack(spacing: 6) {
                 Text("Main agent").font(.headline)
                 Text(verbatim: store.modelChipText)
@@ -193,7 +193,7 @@ struct AgentBoardTile: View {
         let mood = AgentMood.of(agent, awaitingPermission: waiting != nil)
         let tone = avatar.tone.color(colorScheme)
         VStack(spacing: 5) {
-            AgentAvatarView(avatar: avatar, mood: mood, size: small ? 38 : 48)
+            AgentAvatarView(avatar: avatar, mood: mood, size: small ? 38 : 48, asks: waiting?.wait == .answer)
                 .padding(.top, 4)
             HStack(spacing: 4) {
                 Text(verbatim: avatar.name.isEmpty ? agent.type : avatar.name)

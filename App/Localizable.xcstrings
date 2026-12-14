@@ -37078,6 +37078,22 @@
         }
       }
     },
+    "Show Claude's question": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Claude's question"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude의 질문 보기"
+          }
+        }
+      }
+    },
     "Show Diff": {
       "localizations": {
         "en": {
@@ -42022,6 +42038,22 @@
         }
       }
     },
+    "This agent waits for your answer to its question": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This agent waits for your answer to its question"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 에이전트가 질문의 답을 기다려요"
+          }
+        }
+      }
+    },
     "This branch has no commits since %@": {
       "localizations": {
         "en": {
@@ -43958,6 +43990,22 @@
         }
       }
     },
+    "Waiting for answer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for answer"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "답변 대기 중"
+          }
+        }
+      }
+    },
     "Waiting for permission": {
       "localizations": {
         "en": {
@@ -45547,6 +45595,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "검증됨"
+          }
+        }
+      }
+    },
+    "waiting for answer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "waiting for answer"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "답변 대기 중"
           }
         }
       }

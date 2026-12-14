@@ -45,7 +45,9 @@ struct HUDStrip: View {
             contextItem(compact: compact, measuring: measuring).fixedSize().layoutPriority(1)
                 .frame(width: shown.context ? nil : 0).opacity(shown.context ? 1 : 0)
                 .accessibilityHidden(!shown.context)
-            if shown.context {
+            // §50: "답변 대기 중" stands in the chip on the right, at every width — not a second time here.
+            let showsActivity = !store.activityRepeatsWait
+            if shown.context, showsActivity || (!compact && (shown.cost || hud.sideCostUSD > 0 || shown.turn)) {
                 Text(verbatim: "·").foregroundStyle(.quaternary)
             }
             if !compact {
@@ -67,15 +69,15 @@ struct HUDStrip: View {
                     .help("Side questions in this session: \(String(format: "$%.4f", hud.sideCostUSD)) — not part of the session cost")
                     .accessibilityIdentifier("HUD side cost")
                 }
-                if shown.cost || hud.sideCostUSD > 0 {
+                if shown.cost || hud.sideCostUSD > 0, showsActivity || shown.turn {
                     Text(verbatim: "·").foregroundStyle(.quaternary)
                 }
                 if shown.turn {
                     turnItem.fixedSize().layoutPriority(1)
-                    Text(verbatim: "·").foregroundStyle(.quaternary)
+                    if showsActivity { Text(verbatim: "·").foregroundStyle(.quaternary) }
                 }
             }
-            activityItem(measuring: measuring)
+            if showsActivity { activityItem(measuring: measuring) }
             LiveChangesChip()   // wave2 mac-flow (§34.6): "진행 중: 파일 N개 · +A −D" → the list
             BackgroundTasksChip()   // §52: "백그라운드 N" → the tasks, their output, [중지]
             if let notice = store.transientNotice {

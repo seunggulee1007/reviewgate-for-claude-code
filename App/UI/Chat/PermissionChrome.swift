@@ -62,23 +62,26 @@ struct PermissionToast: View {
     }
 }
 
-/// The HUD's permission flag: "권한 대기 중", or "권한 요청 N개 대기" from two open requests on. Click: the oldest card.
+/// The HUD's permission flag: "권한 대기 중", "권한 요청 N개 대기" from two permissions on, "답변 대기 중" while only Claude's
+/// question is open (§50). Click: the oldest card.
 struct PermissionPendingChip: View {
     @Environment(AppState.self) private var store
     @Environment(WindowModel.self) private var model
 
     var body: some View {
-        let count = store.openPermissions.count
-        let text = count > 1 ? String(localized: "\(count) permission requests waiting") : String(localized: "Permission pending")
+        let asks = store.openRequestWait == .answer
+        let count = store.waitingPermissions.count
+        let text = asks ? String(localized: "Waiting for answer")
+            : count > 1 ? String(localized: "\(count) permission requests waiting") : String(localized: "Permission pending")
         Button {
-            if let first = store.openPermissions.first { model.revealPermission(requestId: first.requestId) }
+            if let first = store.mostUrgentRequest { model.revealPermission(requestId: first.requestId) }
         } label: {
-            Label(text, systemImage: "hand.raised.fill")
+            Label(text, systemImage: asks ? "questionmark.bubble.fill" : "hand.raised.fill")
                 .foregroundStyle(.orange)
         }
         .buttonStyle(.plain)
         .fixedSize().layoutPriority(1)
-        .help("Show the permission card that has waited longest")
+        .help(asks ? Text("Show Claude's question") : Text("Show the permission card that has waited longest"))
         .accessibilityLabel(text)
         .accessibilityIdentifier("HUD permission")
     }
@@ -103,19 +106,31 @@ struct PeerTurnChip: View {
     }
 }
 
-/// The agent panel / timeline: this subagent waits for a permission answer — orange "권한 대기" and [카드로 이동].
+/// The agent panel / timeline: this agent waits for a permission — orange "권한 대기" — or for the answer to its question —
+/// "답변 대기 중" (§50) — and [카드로 이동].
 struct AgentPermissionWaiting: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(WindowModel.self) private var model
     let request: PermissionRequest
     var compact = false
 
+    private var asks: Bool { request.wait == .answer }
+    private var detail: String {
+        if asks { return AskUserQuestions(request: request)?.questions.first?.question ?? "" }
+        return request.input["command"]?.stringValue ?? request.toolName
+    }
+
     var body: some View {
         HStack(spacing: 6) {
-            TagChip(Text("Waiting for permission"), systemImage: "hand.raised.fill", tint: .orange)
-                .help(Text("Permission: \(request.toolName)"))
+            if asks {
+                TagChip(Text("Waiting for answer"), systemImage: "questionmark.bubble.fill", tint: .orange)
+                    .help("This agent waits for your answer to its question")
+            } else {
+                TagChip(Text("Waiting for permission"), systemImage: "hand.raised.fill", tint: .orange)
+                    .help(Text("Permission: \(request.toolName)"))
+            }
             if !compact {
-                TruncatedText(request.input["command"]?.stringValue ?? request.toolName)   // polish PX-10: the whole command on hover
+                TruncatedText(detail)   // polish PX-10: the whole command on hover
                     .font(.caption.monospaced())
                     .foregroundStyle(.secondary)
             }
@@ -127,7 +142,7 @@ struct AgentPermissionWaiting: View {
             }
             .buttonStyle(.borderless)
             .controlSize(.small)
-            .help("Scroll the chat to this agent's permission card")
+            .help(asks ? Text("Show Claude's question") : Text("Scroll the chat to this agent's permission card"))
             .accessibilityLabel("Go to card")
             .accessibilityIdentifier("Agent go to permission card")
         }

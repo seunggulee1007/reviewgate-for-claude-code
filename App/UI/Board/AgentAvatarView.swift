@@ -29,11 +29,11 @@ extension AgentAvatarTone {
 }
 
 extension AgentMood {
-    /// Read out with the agent's name.
-    var spoken: Text {
+    /// Read out with the agent's name; `asks`: it waits for the answer to its question (§50).
+    func spoken(asks: Bool) -> Text {
         switch self {
         case .working: Text("working now")
-        case .waiting: Text("waiting for permission")
+        case .waiting: asks ? Text("waiting for answer") : Text("waiting for permission")
         case .retrying: Text("retrying")
         case .done: Text("finished")
         case .failed: Text("failed")
@@ -52,6 +52,8 @@ struct AgentAvatarView: View {
     var size: CGFloat = 46
     /// false: the face alone, still (no mood badge, sparkle, dizzy stars or bounce) — the sub-brain's "who wrote it".
     var showsMood = true
+    /// Waiting for the answer to its question, not for a permission (read out with the name).
+    var asks = false
 
     var body: some View {
         let tone = avatar.tone.color(colorScheme)
@@ -71,7 +73,7 @@ struct AgentAvatarView: View {
         }
         .modifier(Bounce(active: moving && mood == .working, height: size * 0.06))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: avatar.name.isEmpty ? String(localized: "Main agent") : avatar.name) + Text(verbatim: ", ") + mood.spoken)
+        .accessibilityLabel(Text(verbatim: avatar.name.isEmpty ? String(localized: "Main agent") : avatar.name) + Text(verbatim: ", ") + mood.spoken(asks: asks))
     }
 
     @ViewBuilder
