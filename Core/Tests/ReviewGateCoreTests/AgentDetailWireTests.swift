@@ -119,6 +119,23 @@ import Testing
         #expect(plainInfo.truncated)
     }
 
+    /// §50: a call the CLI never ran says so, live and restored; an odd value or an older engine: not skipped.
+    @Test func aSkippedCallSaysSoInTheEventAndTheRow() throws {
+        func event(_ extra: String) throws -> ToolResultInfo? {
+            let ev = try NDJSON.decode(EngineEvent.self, from: #"{"type":"tool_result","toolUseId":"w1","isError":true,"preview":"[Tool call skipped: …]"\#(extra)}"#)
+            guard case let .toolResult(_, _, _, info) = ev else { return nil }
+            return info
+        }
+        #expect(try event(#","skipped":true"#)?.skipped == true)
+        #expect(try event("")?.skipped == false)
+        #expect(try event(#","skipped":"yes""#)?.skipped == false)
+        let rows = try NDJSON.decode([TranscriptItem].self, from: #"""
+        [{"at":"2026-12-14T01:00:00.000Z","turn":1,"kind":"tool_result","toolUseId":"w1","isError":true,"preview":"p","skipped":true}]
+        """#)
+        guard case let .toolResult(_, _, _, info) = rows[0].kind else { Issue.record("not tool_result"); return }
+        #expect(info.skipped)
+    }
+
     @Test func transcriptRowsKeepTheAgentFields() throws {
         let items = try NDJSON.decode([TranscriptItem].self, from: #"""
         [{"at":"2026-10-23T01:00:00.000Z","turn":3,"kind":"tool_use","id":"s1","name":"SendMessage","input":{"to":"a1b2c3d4","message":"m"},

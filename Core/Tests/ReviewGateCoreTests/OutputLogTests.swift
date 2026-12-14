@@ -53,6 +53,9 @@ import Testing
         app.handle(.toolResult(toolUseId: "t1", isError: false, preview: "Tests run: 3, Failures: 0"))
         // A result whose call this window never saw (a restored row) adds nothing.
         app.handle(.toolResult(toolUseId: "t9", isError: false, preview: "old"))
+        // §50: nor does a command the CLI never ran.
+        app.handle(.toolUse(id: "t3", name: "Bash", input: .object(["command": .string("npm test")]), file: nil))
+        app.handle(.toolResult(toolUseId: "t3", isError: true, preview: "[Tool call skipped: …]", info: { var i = ToolResultInfo(); i.skipped = true; return i }()))
         app.handle(.log(level: .warn, message: "acme warning"))
         let claude = app.output.filtered(sources: [.claude], query: "").map(\.text)
         #expect(claude == ["$ ./mvnw test", "Tests run: 3, Failures: 0"])

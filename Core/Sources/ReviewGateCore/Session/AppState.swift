@@ -2334,7 +2334,7 @@ public final class AppState {
             }
         case let .toolResult(toolUseId, isError, preview, info):
             transcript.append(.toolResult(id: UUID(), toolUseId: toolUseId, isError: isError, preview: preview, info: info))
-            outputBashResult(toolUseId: toolUseId, isError: isError, preview: preview, truncated: info.truncated)   // §57.18
+            outputBashResult(toolUseId: toolUseId, isError: isError, preview: preview, truncated: info.truncated, skipped: info.skipped)   // §57.18
             liveCallFinished(toolUseId: toolUseId, isError: isError)   // §34.6: the same file edited again moves the HUD's +/−
         case let .permissionRequest(req):
             finishStreamingAssistant()

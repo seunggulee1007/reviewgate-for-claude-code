@@ -92,12 +92,12 @@ public enum AgentModelText {
 
 public enum AgentRowStatus {
     /// The live node's status when the engine reports one; else the call's result (a stop by the user is `stopped`, not
-    /// `failed`); else running while the turn runs and stopped after it.
+    /// `failed`, and so is a call the CLI never ran, §50); else running while the turn runs and stopped after it.
     public static func resolve(node: AgentNode?, result: (isError: Bool, info: ToolResultInfo)?, running: Bool) -> AgentStatus {
         if let node { return node.status }
         // §52.2: "launched in the background" says nothing of how it ended.
         if let result, !result.info.agentLaunched {
-            if result.info.stoppedBy == .user { return .stopped }
+            if result.info.stoppedBy == .user || result.info.skipped { return .stopped }
             return result.isError ? .failed : .completed
         }
         return running ? .running : .stopped
@@ -118,6 +118,8 @@ public struct AgentCallSummary: Sendable, Equatable, Identifiable {
     public var detail: String
     /// nil while the call has no result.
     public var isError: Bool?
+    /// §50: the CLI never ran it.
+    public var skipped = false
     public var depth: Int
     public var isAgent: Bool { ToolCallRecord.isAgentTool(name) }
 }
@@ -130,6 +132,8 @@ public struct AgentDetail: Sendable, Equatable {
     public var description: String
     public var status: AgentStatus
     public var stoppedByUser: Bool
+    /// §50: the CLI never ran the call: `status` is `stopped`, there is no report.
+    public var skipped = false
     public var isBackground: Bool
     public var resumeCount: Int
     public var model: String?
@@ -158,7 +162,8 @@ public struct AgentDetail: Sendable, Equatable {
         let resultInfo = call?.resultInfo
         var result: (isError: Bool, info: ToolResultInfo)?
         if let isError = call?.isError { result = (isError, resultInfo ?? ToolResultInfo()) }
-        let preview = call?.preview.map(AgentReportText.displayText).flatMap(nonEmpty)
+        let skipped = node == nil && resultInfo?.skipped == true
+        let preview = skipped ? nil : call?.preview.map(AgentReportText.displayText).flatMap(nonEmpty)
         let nodeUsage: AgentUsage? = node.flatMap { n in
             n.tokens == nil && n.toolUses == nil && n.durationMs == nil ? nil
                 : AgentUsage(tokens: n.tokens ?? 0, toolUses: n.toolUses ?? 0, durationMs: n.durationMs ?? 0)
@@ -169,6 +174,7 @@ public struct AgentDetail: Sendable, Equatable {
             description: input?["description"]?.stringValue ?? node?.description ?? "",
             status: AgentRowStatus.resolve(node: node, result: result, running: running),
             stoppedByUser: AgentRowStatus.stoppedByUser(node: node, resultInfo: resultInfo),
+            skipped: skipped,
             isBackground: node?.isBackground ?? (input?["run_in_background"] == .bool(true)),
             resumeCount: node?.resumeCount ?? 0,
             model: node?.apiModel ?? reply?.model ?? node?.model ?? input?["model"]?.stringValue.flatMap(nonEmpty),   // wave4d: §42.4 first
@@ -190,7 +196,8 @@ public struct AgentDetail: Sendable, Equatable {
             guard case let .toolUse(_, id, name, _, _, _) = item, let record = index.calls[id] else { return nil }
             let chain = index.ancestors(of: id).map(\.toolUseId)
             guard let depth = chain.firstIndex(of: toolUseId) else { return nil }
-            return AgentCallSummary(id: id, name: name, detail: record.shortInput(root: root), isError: record.isError, depth: depth)
+            return AgentCallSummary(id: id, name: name, detail: record.shortInput(root: root), isError: record.isError,
+                                    skipped: record.resultInfo?.skipped == true, depth: depth)
         }
     }
 

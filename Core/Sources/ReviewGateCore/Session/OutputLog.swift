@@ -69,9 +69,10 @@ public extension AppState {
     func clearOutput() { output.clear() }
 
     /// A Bash call's result: its command and output join 출력 — the kept full output (`tool_output`) when the preview was
-    /// cut, else the preview. Results of calls whose `tool_use` this window did not see (restored rows) are not added.
-    internal func outputBashResult(toolUseId: String, isError: Bool, preview: String, truncated: Bool) {
-        guard let command = bashCommands.removeValue(forKey: toolUseId) else { return }
+    /// cut, else the preview. Results of calls whose `tool_use` this window did not see (restored rows) are not added, nor
+    /// is a command the CLI never ran (`skipped`, §50).
+    internal func outputBashResult(toolUseId: String, isError: Bool, preview: String, truncated: Bool, skipped: Bool = false) {
+        guard let command = bashCommands.removeValue(forKey: toolUseId), !skipped else { return }
         guard truncated else {
             output.appendBash(command: command, output: preview, isError: isError, truncated: false)
             return

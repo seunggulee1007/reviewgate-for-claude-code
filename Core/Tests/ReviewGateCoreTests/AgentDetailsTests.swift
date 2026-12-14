@@ -188,6 +188,27 @@ import Testing
         #expect(!AgentRowStatus.stoppedByUser(node: node, resultInfo: ToolResultInfo()))
     }
 
+    /// §50: an Agent call the CLI never ran did not fail, and what the CLI said of it is no report.
+    @Test func anAgentCallTheCLISkippedDidNotFail() throws {
+        var skipped = ToolResultInfo()
+        skipped.skipped = true
+        #expect(AgentRowStatus.resolve(node: nil, result: (isError: true, info: skipped), running: true) == .stopped)
+        let items: [ChatItem] = [agentCall("a1"), .toolResult(id: UUID(), toolUseId: "a1", isError: true, preview: "[Tool call skipped: …]", info: skipped)]
+        let detail = try #require(AgentDetail.make(toolUseId: "a1", node: nil, items: items, reply: nil, root: nil))
+        #expect(detail.status == .stopped && detail.skipped && !detail.stoppedByUser)
+        #expect(detail.report == nil)
+    }
+
+    @Test func aSkippedCallInsideAnAgentIsNoError() throws {
+        var skipped = ToolResultInfo(parentToolUseId: "a1")
+        skipped.skipped = true
+        let items: [ChatItem] = [agentCall("a1"), call("r1", "Read", parent: "a1", input: [:]),
+                                 .toolResult(id: UUID(), toolUseId: "r1", isError: true, preview: "p", info: skipped),
+                                 call("r2", "Read", parent: "a1", input: [:]), result("r2", preview: "no such file", isError: true, parent: "a1")]
+        let detail = try #require(AgentDetail.make(toolUseId: "a1", node: nil, items: items, reply: nil, root: nil))
+        #expect(detail.calls.map(\.skipped) == [true, false])
+    }
+
     // MARK: - §36.3 continuations
 
     @Test func continuationRowNamesTheAgentAndTheFirstLine() {

@@ -156,10 +156,10 @@ extension AgentNode {
 }
 
 extension ToolResultInfo {
-    private enum AgentKeys: String, CodingKey { case agentUsage, cliAgentId, stoppedBy, agentLaunched, agentEnded }
+    private enum AgentKeys: String, CodingKey { case agentUsage, cliAgentId, stoppedBy, agentLaunched, agentEnded, skipped }
 
     /// §36.1–36.2: the Agent / Task fields of a `tool_result` (event and transcript row) on top of the existing ones;
-    /// §52.2: `agentLaunched` / `agentEnded` of an agent that worked in the background.
+    /// §52.2: `agentLaunched` / `agentEnded` of an agent that worked in the background; §50: `skipped` (any call).
     func withAgentFields(from decoder: Decoder) -> ToolResultInfo {
         guard let c = try? decoder.container(keyedBy: AgentKeys.self) else { return self }
         var info = self
@@ -168,6 +168,7 @@ extension ToolResultInfo {
         info.stoppedBy = lenientValue(String.self, c, .stoppedBy).flatMap(AgentStoppedBy.init(rawValue:))
         info.agentLaunched = lenientValue(Bool.self, c, .agentLaunched) ?? false
         info.agentEnded = lenientValue(Bool.self, c, .agentEnded) ?? false
+        info.skipped = lenientValue(Bool.self, c, .skipped) ?? false
         return info
     }
 }

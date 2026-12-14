@@ -2997,6 +2997,8 @@ public struct ToolResultInfo: Sendable, Equatable {
     public var agentEnded = false
     /// §38.2: a user or plugin PreToolUse hook denied the call — normal flow, shown as a quiet row, not an error.
     public var hookDenied: HookDenial?
+    /// §50: the CLI never ran the call (planned next to a question): `isError` is true, but it is no failure and no edit.
+    public var skipped = false
 
     public init(parentToolUseId: String? = nil, truncated: Bool = false, testOutcome: TestOutcome? = nil) {
         self.parentToolUseId = parentToolUseId
