@@ -239,9 +239,10 @@ function AgentCard({ agent: a, now }: { agent: AgentNode; now: number }) {
         <ResumedBadge count={a.resumeCount ?? 0} />
         {a.isBackground && <span className="pill gray" title={t("Runs in the background")}>{t("background")}</span>}
         <GlanceBadges agent={a} now={now} />
-        <span className="spacer" />
-        <span className="mono tiny muted num" title={t("Elapsed")}>{formatDuration(agentElapsed(a, now))}</span>
-        <StopAgentButton node={a} className="hover" />
+        <span className="agent-card-end">
+          <span className="mono tiny muted num" title={t("Elapsed")}>{formatDuration(agentElapsed(a, now))}</span>
+          <StopAgentButton node={a} className="hover" />
+        </span>
       </div>
       <button type="button" className="agent-title plain" onClick={() => openAgentDetail(a.toolUseId)} title={t("Agent details")} data-testid={`Agent details ${a.toolUseId}`}>
         <span className="agent-type">{agentTypeLabel(a.type)}</span>
