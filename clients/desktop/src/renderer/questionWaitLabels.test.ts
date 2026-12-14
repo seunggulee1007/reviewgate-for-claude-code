@@ -1,7 +1,7 @@
 import { createElement, type FunctionComponent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, describe, expect, it } from "vitest";
-import type { PermissionRequest, ReviewState } from "@reviewgate/engine";
+import type { AgentNode, PermissionRequest, ReviewState } from "@reviewgate/engine";
 import { initI18n } from "./i18n";
 import { hudPermissionText, requestWaitingFor, waitOf } from "./permissionQueue";
 
@@ -17,6 +17,7 @@ async function load() {
     ...(await import("./components/chat/PermissionBits")),
     AgentBoard: (await import("./components/board/AgentBoard")).default as FunctionComponent,
     ...(await import("./components/agents/AgentPanel")),
+    ...(await import("./components/agents/AgentGlanceBits")),
   };
 }
 type Loaded = Awaited<ReturnType<typeof load>>;
@@ -94,5 +95,19 @@ describe("labels while Claude's question is open", () => {
     expect(html(m.AwaitingPermissionBadge, { agentToolUseId: null })).toContain("권한 대기");
     expect(html(m.AgentBoard)).toContain("1명 권한 대기");
     expect(m.cannotSendReason(m.useStore.getInitialState().state)).toBe("권한 결정 대기 중");
+  });
+
+  it("a live agent's retry and no-response badges show unless a card of its own waits (§39.3)", () => {
+    const agent: AgentNode = { id: "te", toolUseId: "te", type: "executor", description: "d", status: "running", isBackground: false, depth: 1, startedAt: 0, files: [], retry: { attempt: 3, max: 10, at: 1 }, activeAt: 0 };
+    const badges = (pending: PermissionRequest[]) => {
+      scene(m, pending);
+      return html(m.GlanceBadges, { agent, now: 125_000 });
+    };
+    for (const pending of [[], [question()], [bash("b", { agentId: "x", agentToolUseId: "x" })]]) {
+      expect(badges(pending)).toContain("재시도 3/10");
+      expect(badges(pending)).toContain("응답 없음 2분");
+    }
+    expect(badges([bash("b", te)])).toBe("");
+    expect(badges([question("q", te)])).toBe("");
   });
 });

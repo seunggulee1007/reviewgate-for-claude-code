@@ -44,7 +44,7 @@ export function StepLine({ agent, now }: { agent: AgentNode; now: number }) {
 
 /** "재시도 3/10" · "응답 없음 2분" on a live card (none while it waits for a permission answer: that badge says it). */
 export function GlanceBadges({ agent, now }: { agent: AgentNode; now: number }) {
-  const waiting = useStore((s) => requestWaitingFor(pendingPermissionsOf(s.state), agent.toolUseId) !== undefined);
+  const waiting = useStore((s) => requestWaitingFor(pendingPermissionsOf(s.state), agent.toolUseId) !== null);
   const badges = agentBadges(agent, now, waiting);
   if (badges.length === 0) return null;
   return (
