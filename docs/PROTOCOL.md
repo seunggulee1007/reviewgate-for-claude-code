@@ -7816,10 +7816,11 @@ feature flag of its own, and on this machine both folded alike.
   — event, transcript row and `transcript_restore`. `isError` stays true, so an older client shows the error row it always
   did; an older engine sends no `skipped`. It never carries `stoppedBy`. The engine counts it as nothing done: no
   `testOutcome` and no command in `turn_summary` (§15), no edit (its file leaves `hud.turnFiles` and the turn's attribution
-  unless another call touched it, so a later Bash change of that file is Bash's), no node in `hud.agents` or
+  unless another call touched it, so a later Bash change of that file is Bash's; an edit a background subagent made before
+  the turn (§52.2) stays the file's cause), no node in `hud.agents` or
   `agentHistory` for an `Agent` call, no "Error:" in `/export`. Clients show a quiet gray "Skipped" ("건너뜀") row that says
   the call did not run and changed nothing, and leave a skipped Bash call out of the Output panel. Tests:
-  `engine.skippedCalls.test.ts`, `session.claude.test.ts`.
+  `engine.skippedCalls.test.ts`, `session.claude.test.ts`, `w52.agents.test.ts`.
 - **Verified.** Engine `session.peer.test.ts` (§50 block): folded into the turn (one `turn_end`), run as its own command
   after the result (the turn waits, usage summed, no unprompted turn), refused without a turn. `w50.steer.test.ts`: the
   session gets the text with the mentions, the row `steered` with the turn's number, refusals. Core `RunAsTaskTests`: the

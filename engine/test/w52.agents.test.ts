@@ -235,6 +235,32 @@ describe("§52.2 subagents run as in the terminal", () => {
     await t.s.dispose();
   });
 
+  it("stays the next turn's cause when that turn's own edit of the file is skipped beside a question (§50)", async () => {
+    const t = await withBackgroundAgent();
+    await endFirstTurn(t);
+    const paths = ["edited", "written", "read"].map((n) => `/tmp/${n}.ts`);
+    for (const [i, path] of paths.entries()) {
+      const name = i === 1 ? "Write" : "Edit";
+      t.script.push(toolUse(`bg${i}`, name, { file_path: path }, CALL));
+      t.script.push(toolResult(`bg${i}`, "done", CALL));
+    }
+    await until(() => ofType(t.events, "tool_result").length === 4, "the subagent's results");
+    const second = await send(t, "next", "tree-1");
+    t.script.push(lifecycle(second, "started"));
+    t.script.push(toolUse("r1", "Read", { file_path: paths[2] }));
+    t.script.push(toolResult("r1", "text"));
+    for (const [i, path] of paths.entries()) t.script.push(toolUse(`skip${i}`, "Edit", { file_path: path }));
+    for (const i of paths.keys()) t.script.push(toolResult(`skip${i}`, "[Tool call skipped: the turn paused before this call ran.]", null, true));
+    t.script.push(result(0.02, { user_message_uuid: second }));
+    await until(() => ofType(t.events, "turn_end").length === 2, "turn 2 ends");
+    expect(ofType(t.events, "turn_end")[1]!.toolFiles).toEqual([
+      { path: resolve(paths[0]!), tools: ["Edit"], count: 1, toolUseIds: ["bg0"] },
+      { path: resolve(paths[1]!), tools: ["Write"], count: 1, toolUseIds: ["bg1"] },
+      { path: resolve(paths[2]!), tools: ["Edit", "Read"], count: 2, toolUseIds: ["bg2"] },
+    ]);
+    await t.s.dispose();
+  });
+
   it("an edit it started before the turn ended, answered after, is the next turn's too — it may have landed after that turn's collection (CLI 2.1.345)", async () => {
     const t = await withBackgroundAgent();
     t.script.push(toolUse("toolu_w", "Write", { file_path: "/tmp/hello.txt", content: "hi" }, CALL));

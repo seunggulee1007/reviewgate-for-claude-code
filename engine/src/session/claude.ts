@@ -312,8 +312,11 @@ export interface ClaudeSessionLike {
  */
 export type SessionStatusUsage = { usage: StatusUsage | null; model: string | null; apiDurationMs: number };
 
-/** A file the turn's calls touched: the tools, how often, and the calls that changed it (§12). */
-type TouchedFile = { path: string; tools: Set<string>; count: number; toolUseIds: string[] };
+/**
+ * A file the turn's calls touched: the tools, how often, and the calls that changed it (§12), tool_use id → tool name —
+ * the name is kept here because `turnToolNames` forgets an earlier turn's calls (§52.2).
+ */
+type TouchedFile = { path: string; tools: Set<string>; count: number; calls: Map<string, string> };
 
 /** `cancelled`: the session answered it itself (abort, interrupt) — reported as `permission_cancelled` (§33). */
 type PendingPermission = {
@@ -1411,7 +1414,7 @@ export class ClaudeSession implements ClaudeSessionLike {
     const plan = new Set([...(this.hookCtx.planFiles ?? [])].map(normalizeForCompare));
     return [...this.turnToolFiles.entries()]
       .filter(([key]) => !plan.has(key))
-      .map(([, v]) => ({ path: v.path, tools: [...v.tools], count: v.count, toolUseIds: [...v.toolUseIds] }));
+      .map(([, v]) => ({ path: v.path, tools: [...v.tools], count: v.count, toolUseIds: [...v.calls.keys()] }));
   }
 
   /**
@@ -1423,31 +1426,28 @@ export class ClaudeSession implements ClaudeSessionLike {
     // Between turns only a subagent's call is kept (the main thread's are denied, §18).
     if (!this.turnActive && (toolUseId === undefined || (this.openCalls.get(toolUseId)?.parent ?? null) === null)) return;
     const files = this.turnActive ? this.turnToolFiles : this.idleToolFiles;
-    const entry = files.get(key) ?? { path: file, tools: new Set<string>(), count: 0, toolUseIds: [] };
+    const entry = files.get(key) ?? { path: file, tools: new Set<string>(), count: 0, calls: new Map<string, string>() };
     entry.tools.add(toolName);
     entry.count++;
-    if (toolUseId !== undefined && !entry.toolUseIds.includes(toolUseId)) entry.toolUseIds.push(toolUseId);
+    if (toolUseId !== undefined) entry.calls.set(toolUseId, toolName);
     files.set(key, entry);
   }
 
   /** Removes `toolUseId` from every file it touched (the tool name stays: it still says what was tried). */
   private dropToolUseId(toolUseId: string): void {
-    for (const entry of [...this.turnToolFiles.values(), ...this.idleToolFiles.values()]) {
-      const i = entry.toolUseIds.indexOf(toolUseId);
-      if (i >= 0) entry.toolUseIds.splice(i, 1);
-    }
+    for (const entry of [...this.turnToolFiles.values(), ...this.idleToolFiles.values()]) entry.calls.delete(toolUseId);
   }
 
   /** §50: an edit the CLI never ran: gone from the file it named, and the file too when no other call changed or read it. */
   private forgetSkippedEdit(toolUseId: string): void {
     for (const files of [this.turnToolFiles, this.idleToolFiles]) {
       for (const [key, entry] of files) {
-        if (!entry.toolUseIds.includes(toolUseId)) continue;
-        entry.toolUseIds = entry.toolUseIds.filter((id) => id !== toolUseId);
+        const name = entry.calls.get(toolUseId);
+        if (name === undefined) continue;
+        entry.calls.delete(toolUseId);
         entry.count -= 1;
-        const name = this.turnToolNames.get(toolUseId);
-        if (name !== undefined && !entry.toolUseIds.some((id) => this.turnToolNames.get(id) === name)) entry.tools.delete(name);
-        if (entry.toolUseIds.length === 0) this.editsSinceBash.delete(key);
+        if (![...entry.calls.values()].includes(name)) entry.tools.delete(name);
+        if (entry.calls.size === 0) this.editsSinceBash.delete(key);
         if (entry.tools.size === 0) files.delete(key);
       }
     }
@@ -1460,11 +1460,11 @@ export class ClaudeSession implements ClaudeSessionLike {
    */
   private takeIdleWork(): void {
     for (const [key, idle] of this.idleToolFiles) {
-      if (idle.toolUseIds.length === 0) continue;
-      const entry = this.turnToolFiles.get(key) ?? { path: idle.path, tools: new Set<string>(), count: 0, toolUseIds: [] };
+      if (idle.calls.size === 0) continue;
+      const entry = this.turnToolFiles.get(key) ?? { path: idle.path, tools: new Set<string>(), count: 0, calls: new Map<string, string>() };
       for (const t of idle.tools) entry.tools.add(t);
       entry.count += idle.count;
-      for (const id of idle.toolUseIds) if (!entry.toolUseIds.includes(id)) entry.toolUseIds.push(id);
+      for (const [id, name] of idle.calls) entry.calls.set(id, name);
       this.turnToolFiles.set(key, entry);
     }
     this.idleToolFiles = new Map();
@@ -1524,13 +1524,13 @@ export class ClaudeSession implements ClaudeSessionLike {
     // §52.2: a background subagent's edit still without its result may land after this turn's collection — the next turn
     // takes it too (`idleToolFiles`; a failed result drops it there as here).
     for (const [key, entry] of this.turnToolFiles) {
-      for (const id of entry.toolUseIds) {
+      for (const id of entry.calls.keys()) {
         const call = this.openCalls.get(id);
         if (!call || call.parent === null) continue;
-        const idle = this.idleToolFiles.get(key) ?? { path: entry.path, tools: new Set<string>(), count: 0, toolUseIds: [] };
+        const idle = this.idleToolFiles.get(key) ?? { path: entry.path, tools: new Set<string>(), count: 0, calls: new Map<string, string>() };
         idle.tools.add(call.name);
         idle.count++;
-        if (!idle.toolUseIds.includes(id)) idle.toolUseIds.push(id);
+        idle.calls.set(id, call.name);
         this.idleToolFiles.set(key, idle);
       }
     }
