@@ -1484,11 +1484,10 @@ export class ClaudeSession implements ClaudeSessionLike {
   private attributeBashFiles(toolUseId: string, files: string[]): void {
     const attributed = files.filter((file) => !this.editsSinceBash.has(normalizeForCompare(file)));
     for (const file of attributed) this.touchFile(file, "Bash", toolUseId);
-    this.editsSinceBash = new Map();
     if (attributed.length > 0) this.emit({ type: "tool_files", toolUseId, files: attributed });
   }
 
-  /** Every post-Bash snapshot, files changed or not: the edits that ended before it explain nothing after it. */
+  /** Every post-Bash snapshot, files changed or not (the hook calls it right after attributeBashFiles): the edits that ended before it explain nothing after it; one still running does (§12). */
   private forgetEditsBeforeSnapshot(): void {
     for (const [key, ids] of this.editsSinceBash) {
       const running = ids.filter((id) => this.openCalls.has(id));

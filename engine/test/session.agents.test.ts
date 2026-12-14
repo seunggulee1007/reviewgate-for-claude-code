@@ -32,8 +32,11 @@ function harness() {
   });
   const feed = (m: Record<string, unknown>) =>
     (session as unknown as { handleSdkMessage(m: SDKMessage): void }).handleSdkMessage({ uuid: "u", session_id: "s", ...m } as unknown as SDKMessage);
-  const bashFiles = (id: string, files: string[]) =>
-    (session as unknown as { hookCtx: { onBashFiles: (id: string, f: string[]) => void } }).hookCtx.onBashFiles(id, files);
+  const bashFiles = (id: string, files: string[]) => {
+    const ctx = (session as unknown as { hookCtx: { onBashFiles: (id: string, f: string[]) => void; onBashSnapshot: (id: string, tree: string, root: string) => void } }).hookCtx;
+    ctx.onBashFiles(id, files);
+    ctx.onBashSnapshot(id, "tree", "/repo");
+  };
   const tick = (ms: number) => (clock += ms);
   const node = (toolUseId: string) => tracker.list.find((n) => n.toolUseId === toolUseId)!;
   return { feed, bashFiles, tick, tracker, events, node };

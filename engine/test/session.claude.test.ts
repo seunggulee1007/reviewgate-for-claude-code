@@ -189,10 +189,14 @@ describe("ClaudeSession SDK → events: change → cause linkage", () => {
     // Real CLI shape (2.1.303, Haiku): the text explaining the edit precedes a Read of the file, the Edit follows without text.
     s.feed(assistantBlocks("m0", [{ type: "text", text: "Now I'll update a.ts." }, toolUse("r0", "Read", { file_path: "/tmp/a.ts" })]));
     s.feed(assistantBlocks("m1", [toolUse("e1", "Edit", { file_path: "/tmp/a.ts" }), toolUse("e2", "Write", { file_path: "/tmp/a.ts" })]));
+    s.feed(toolResult("e1", "ok"));
+    s.feed(toolResult("e2", "ok"));
     s.feed(assistantBlocks("m1", [toolUse("b1", "Bash", { command: "sed -i '' s/x/y/ b.ts a.ts" })]));
     s.onBashFiles("b1", [a, b]);
+    s.onBashSnapshot("b1");
     s.feed(assistantBlocks("m1", [toolUse("b2", "Bash", { command: "touch a.ts" })]));
     s.onBashFiles("b2", [a]);
+    s.onBashSnapshot("b2");
     s.feed(result);
     const end = s.events.find((e) => e.type === "turn_end") as Extract<SessionEvent, { type: "turn_end" }>;
     const byPath = Object.fromEntries(end.toolFiles.map((f) => [f.path, f]));
@@ -258,6 +262,7 @@ describe("ClaudeSession SDK → events: a call the CLI skipped (2.1.345)", () =>
     s.feed(toolResult("w2", MARKER, true));
     s.feed(assistantBlocks("m2", [toolUse("b1", "Bash", { command: "echo x > note.txt" })]));
     s.onBashFiles("b1", [file]);
+    s.onBashSnapshot("b1");
     s.feed(toolResult("b1", ""));
     s.feed(result);
     const end = s.events.find((e) => e.type === "turn_end")!;
@@ -271,6 +276,7 @@ describe("ClaudeSession SDK → events: a call the CLI skipped (2.1.345)", () =>
     const bash = (id: string, files: string[]) => {
       s.feed(assistantBlocks(`m-${id}`, [toolUse(id, "Bash", { command: "make" })]));
       s.onBashFiles(id, files);
+      s.onBashSnapshot(id);
       s.feed(toolResult(id, ""));
     };
     edit("e1", a);
@@ -308,5 +314,22 @@ describe("ClaudeSession SDK → events: a call the CLI skipped (2.1.345)", () =>
     s.feed(result);
     const end = s.events.find((e) => e.type === "turn_end")!;
     expect(end.toolFiles.map((f) => [f.path, f.tools, f.toolUseIds])).toEqual([[a, ["Edit", "Bash"], ["e1", "b2"]], [b, ["Edit"], ["e2"]]]);
+  });
+
+  it("an edit still running when a command changed files stays the cause of its file: one message with a command, an edit and a command", () => {
+    const s = fakeSession();
+    const [b, c] = [resolve("/tmp/b.ts"), resolve("/tmp/c.ts")];
+    s.feed(assistantBlocks("m1", [toolUse("b1", "Bash", { command: "echo x > c.ts" }), toolUse("e1", "Edit", { file_path: b }), toolUse("b2", "Bash", { command: "true" })]));
+    // The hooks as the CLI runs them: the first command wrote c.ts (files, then the snapshot), the edit changed b.ts while the second command ran.
+    s.onBashFiles("b1", [c]);
+    s.onBashSnapshot("b1");
+    s.feed(toolResult("b1", ""));
+    s.onBashFiles("b2", [b]);
+    s.onBashSnapshot("b2");
+    s.feed(toolResult("b2", ""));
+    s.feed(toolResult("e1", "ok"));
+    s.feed(result);
+    const end = s.events.find((e) => e.type === "turn_end")!;
+    expect(end.toolFiles.map((f) => [f.path, f.tools, f.toolUseIds])).toEqual([[b, ["Edit"], ["e1"]], [c, ["Bash"], ["b1"]]]);
   });
 });
