@@ -202,18 +202,18 @@ function RejectAllDialog({ onClose }: { onClose: () => void }) {
       </div>
       <div className="actions">
         <span className="spacer" />
-        <button type="button" onClick={onClose} data-testid="Cancel">{t("Cancel")}</button>
+        <button type="button" onClick={onClose} autoFocus data-testid="Cancel">{t("Cancel")}</button>
         {outside > 0 && (
           <button type="button" className="danger" onClick={() => go(true)} title={t("Asks once more with the list of those files")} data-testid="Reject outside too">
             {t("Revert outside changes too")}
           </button>
         )}
         {commands.length > 0 && others > 0 && (
-          <button type="button" className="danger" autoFocus onClick={() => go(false, true)} data-testid="Reject all except commands">
+          <button type="button" className="danger" onClick={() => go(false, true)} data-testid="Reject all except commands">
             {t("Revert only the other {0}", others)}
           </button>
         )}
-        <button type="button" className="danger" autoFocus={claude > 0 && commands.length === 0} disabled={claude === 0} onClick={() => go(false)} data-testid={t("Reject all")}>
+        <button type="button" className="danger" disabled={claude === 0} onClick={() => go(false)} data-testid={t("Reject all")}>
           {t("Reject all")}
         </button>
       </div>

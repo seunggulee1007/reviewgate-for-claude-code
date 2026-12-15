@@ -695,6 +695,26 @@ describe("review store flows (wave1 desktop-review)", () => {
     useStore.setState({ dialog: null });
   });
 
+  it("Return never reverts: Cancel has the focus in every state of the Reject all dialogs", async () => {
+    const useStore = await loadStore();
+    const { Dialogs } = await import("./components/dialogs/Dialogs");
+    const focused = () => [...render(useStore, Dialogs).matchAll(/<button[^>]*autofocus[^>]*>/gi)].map((m) => /data-testid="([^"]*)"/.exec(m[0])?.[1]);
+    const states: [string, ChangedFileState[]][] = [
+      ["Claude's alone", [file("a.ts")]],
+      ["files of commands and others", [file("a.ts"), bash("b.ts"), ext("c.ts")]],
+      ["files of commands alone", [bash("b.ts")]],
+      ["nothing to revert", [ext("c.ts")]],
+    ];
+    for (const [what, files] of states) {
+      useStore.setState({ dialog: { kind: "rejectAll" } });
+      snapshot(useStore, files);
+      expect([what, focused()]).toEqual([what, ["Cancel"]]);
+    }
+    useStore.setState({ dialog: { kind: "rejectExternal", paths: ["c.ts"], all: true, commandFiles: 1 } });
+    expect(focused()).toEqual(["Cancel"]);
+    useStore.setState({ dialog: null });
+  });
+
   it("the stale sheet and the restored banner (§31.5)", async () => {
     const useStore = await loadStore();
     const stale = { reasons: ["head_moved" as const, "old" as const], savedAt: "2026-10-01T00:00:00Z", savedHead: { branch: "main", sha: "aaaaaaa1" }, head: { branch: "main", sha: "bbbbbbb2" }, externalFiles: 13 };
