@@ -9267,7 +9267,7 @@ not touched.
 |---|---|
 | `/model` | the HUD's model picker; `/model <name>` sets that model at once (a listed model by value or name, else the name as typed, e.g. `opus`) — as a pick in the picker, auto mode goes manual; a refusal in the notice line |
 | `/resume` (`/continue`) | the chat history (⌘Y · Ctrl+H) |
-| `/rewind` (`/checkpoint`) | the rewind sheet of the latest rewind point; none yet: a notice |
+| `/rewind` (`/checkpoint`, `/undo`) | the rewind sheet of the latest rewind point; none yet: a notice |
 | `/context` | Mac: the HUD's context popover (usage + Compact) · Windows: the Compact dialog (usage + Compact) |
 | `/usage` (`/cost`, `/stats`) | §71.1: the usage sheet · dialog — session cost and times, usage by model, plan windows (before: `/cost` the HUD's cost popover) |
 | `/todos` | §71.2: Claude's to-do checklist over the box (as ⌃T · Ctrl+Shift+L) |
@@ -9285,13 +9285,19 @@ not touched.
 | `/rename` | the chat tab's rename |
 | `/exit` (`/quit`) | closes the chat tab as ⌘⇧W / Ctrl+Shift+W (it stays in the history, ⌘⇧T / Ctrl+Shift+T reopens it); a tab that cannot close says why |
 
-- **Kept as before:** `/clear` (the app's new chat, §41.1), `/compact` (§27), `/btw` (§56.1), `/mcp` (§56.4), prompt
+- **Kept as before:** `/clear` (the app's new chat, §41.1; its other names `/new` and `/reset` too), `/compact` (§27), `/btw` (§56.1), `/mcp` (§56.4), prompt
   built-ins that work in stream-json (`/init`, `/review`, `/security-review`, `/pr-comments` …) and every command or skill of
   the user, a project, a plugin or an MCP server — **a command of the user's own with one of these names wins** (a
   project's `/status` still goes to Claude).
 - **`/add-dir`** is the app's own since §67.1 (it adds a directory to the chat); before, it was among the terminal's.
 - **Only the terminal has it** (`/vim`, `/doctor`, `/login`, `/theme` … the list is
-  `SlashAppCommand.terminalOnly` / `TERMINAL_ONLY`): not sent; the draft stays in the box and a card over it says
+  `SlashAppCommand.terminalOnly` / `TERMINAL_ONLY`). Compared with the commands CLI 2.1.347 lists in stream-json, these are
+  the terminal's too: `/access`, `/artifacts`, `/autofix-pr`, `/background` (`/bg`), `/branch`, `/cd`, `/chrome`,
+  `/design-login`, `/desktop` (`/app`), `/fork`, `/list-agents` (`/peers`), `/mobile` (`/ios`, `/android`), `/passes`,
+  `/powerup`, `/radio`, `/rate-limit-options`, `/remote-control` (`/rc`), `/remote-env`, `/restart` (`/update`),
+  `/scroll-speed`, `/setup-bedrock`, `/setup-vertex`, `/stickers`, `/subtask`, `/tags`, `/teleport` (`/tp`), `/tui`, `/voice`,
+  `/web-setup`, `/workflows`, and the other names `/checkup` (`/doctor`) and `/share` (`/bug`). The user's own command wins
+  here by its alias too (`/update` for a plugin's `acme:update`): the CLI here runs it. They are not sent; the draft stays in the box and a card over it says
   "/doctor — 이 명령은 터미널 채팅에서 써요" with **[Continue as Terminal Chat]** (the chat on screen, §57.9; disabled with
   its reason) — or **[New Terminal Chat]** when the chat has nothing to continue yet. A typo or an unknown name still goes
   to Claude as before.

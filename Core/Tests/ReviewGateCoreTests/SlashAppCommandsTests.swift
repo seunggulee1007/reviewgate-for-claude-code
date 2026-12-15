@@ -34,6 +34,7 @@ import Testing
         #expect(SlashAppCommand.parse("/continue", entries: []) == .resume)
         #expect(SlashAppCommand.parse("/settings", entries: []) == .config)
         #expect(SlashAppCommand.parse("/checkpoint", entries: []) == .rewind)
+        #expect(SlashAppCommand.parse("/undo", entries: []) == .rewind)
         #expect(SlashAppCommand.parse("/allowed-tools", entries: []) == .permissions)
         #expect(SlashAppCommand.parse("/cost", entries: []) == .usage)   // §71.1
         #expect(SlashAppCommand.parse("/stats", entries: []) == .usage)
@@ -48,6 +49,26 @@ import Testing
         #expect(!SlashAppCommand.terminalOnly.contains("add-dir"))   // §67.1: the app's own now
         #expect(!SlashAppCommand.terminalOnly.contains("export"))   // §70.3
         for name in ["usage", "stats", "todos", "tasks", "bashes"] { #expect(!SlashAppCommand.terminalOnly.contains(name), "\(name)") }   // §71.1
+    }
+
+    /// The terminal's screens the stream-json CLI does not list (2.1.347), their other names too: the card, never Claude.
+    @Test func theTerminalsOwnScreensAndTheirOtherNamesAreNotSent() {
+        for name in ["access", "artifacts", "autofix-pr", "background", "bg", "branch", "cd", "checkup", "chrome", "design-login", "desktop",
+                     "app", "fork", "list-agents", "peers", "mobile", "ios", "android", "passes", "powerup", "radio", "rate-limit-options",
+                     "remote-control", "rc", "remote-env", "restart", "update", "scroll-speed", "setup-bedrock", "setup-vertex", "share",
+                     "stickers", "subtask", "tags", "teleport", "tp", "tui", "voice", "web-setup", "workflows"] {
+            #expect(SlashAppCommand.parse("/\(name)", entries: []) == .terminalOnly(name), "\(name)")
+            #expect(SlashAppCommand.parse("/\(name) arg", entries: []) == .terminalOnly(name), "\(name)")
+        }
+    }
+
+    /// Skills, prompts and what the CLI runs in stream-json keep going to Claude; `/new` and `/reset` are `/clear` (the engine's, §41.1).
+    @Test func skillsPromptsAndWorkingCommandsStillGoToClaude() {
+        for name in ["eval-builder", "review", "ship", "steward", "slides", "whiteboard", "motion", "schedule", "artifact-capabilities",
+                     "artifact-diagramming", "claude-in-chrome", "stop", "pr-comments", "ultraplan", "effort", "fast", "color", "goal", "focus",
+                     "recap", "advisor", "autocompact", "usage-credits", "reload-skills", "clear", "new", "reset"] {
+            #expect(SlashAppCommand.parse("/\(name)", entries: []) == nil, "\(name)")
+        }
     }
 
     /// §67.1: `/add-dir <path>` keeps the path as typed (case, spaces, quotes — the engine resolves them).
@@ -81,6 +102,19 @@ import Testing
         #expect(SlashAppCommand.parse("/hooks", entries: own) == nil)
         #expect(SlashAppCommand.parse("/model", entries: own) == nil)
         #expect(SlashAppCommand.parse("/help", entries: own) == .help)   // the CLI's own built-in: the app's
+    }
+
+    /// Short names like /app, /update and /share are likely people's own: by name, or as a plugin command's alias.
+    @Test func theUsersOwnCommandWinsOverATerminalOnlyName() {
+        for group in [SlashCommandGroup.mine, .project, .plugin("acme"), .mcp("acme")] {
+            #expect(SlashAppCommand.parse("/app start", entries: [SlashCommandEntry(name: "app", group: group)]) == nil, "\(group)")
+        }
+        let plugin = [SlashCommandEntry(name: "acme:update", aliases: ["update"], group: .plugin("acme")),
+                      SlashCommandEntry(name: "acme:help", aliases: ["help"], group: .plugin("acme"))]
+        #expect(SlashAppCommand.parse("/update", entries: plugin) == nil)
+        #expect(SlashAppCommand.parse("/share", entries: plugin) == .terminalOnly("share"))
+        #expect(SlashAppCommand.parse("/help", entries: plugin) == .help)   // as in the terminal: a built-in's name before an alias
+        #expect(SlashAppCommand.parse("/app", entries: [SlashCommandEntry(name: "app", group: .builtin)]) == .terminalOnly("app"))
     }
 
     @Test func paletteListsTheAppCommandsInAClassicChat() {

@@ -40,33 +40,33 @@ public enum SlashAppCommand: Equatable, Sendable {
 
     /// The terminal's other names for them.
     static let aliases: [String: String] = [
-        "continue": "resume", "quit": "exit", "settings": "config", "checkpoint": "rewind", "allowed-tools": "permissions",
+        "continue": "resume", "quit": "exit", "settings": "config", "checkpoint": "rewind", "undo": "rewind", "allowed-tools": "permissions",
         "cost": "usage", "stats": "usage",   // §71.1: the commands reference — "`/cost` and `/stats` are aliases"
         "bashes": "tasks",   // §71.3: "`/tasks` … Also available as `/bashes`"
         "plugins": "plugin", "marketplace": "plugin",   // §72.3: "`/plugins` and `/marketplace` are aliases for `/plugin`"
     ]
 
-    /// The terminal's built-ins that only its own screen has (CLI 2.x) — the app has nothing to show for them.
+    /// The terminal's built-ins that only its own screen has (CLI 2.x; its other names for them are listed too, the card says
+    /// what was typed) — the app has nothing to show for them, and the CLI does not run them in stream-json.
     public static let terminalOnly: Set<String> = [
-        "bug", "changelog", "doctor", "extra-usage", "feedback", "ide", "install-github-app",
-        "install-slack-app", "keybindings", "login", "logout", "migrate-installer", "privacy-settings",
-        "release-notes", "sandbox", "statusline", "terminal-setup", "theme", "upgrade", "vim",
+        "access", "android", "app", "artifacts", "autofix-pr", "background", "bg", "branch", "bug", "cd", "changelog", "checkup", "chrome",
+        "design-login", "desktop", "doctor", "extra-usage", "feedback", "fork", "ide", "install-github-app",
+        "install-slack-app", "ios", "keybindings", "list-agents", "login", "logout", "migrate-installer", "mobile", "passes", "peers",
+        "powerup", "privacy-settings", "radio", "rate-limit-options", "rc", "release-notes", "remote-control", "remote-env", "restart",
+        "sandbox", "scroll-speed", "setup-bedrock", "setup-vertex", "share", "statusline", "stickers", "subtask", "tags", "teleport",
+        "terminal-setup", "theme", "tp", "tui", "update", "upgrade", "vim", "voice", "web-setup", "workflows",
     ]
 
     /// `text` (one line, `/name [args]`) as the app's command; nil when it goes to Claude as before — another command, a
-    /// message, or a command of the same name that is the user's own (theirs wins: a project's `/status` keeps working).
+    /// message, or a command of the same name that is the user's own (theirs wins: a project's `/status` keeps working). Over a
+    /// terminal-only name their command's alias wins too (`/update` for `acme:update`): the CLI here runs it, as it has no other.
     public static func parse(_ text: String, entries: [SlashCommandEntry]) -> SlashAppCommand? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.hasPrefix("/"), !trimmed.contains(where: \.isNewline) else { return nil }
         let token = trimmed.dropFirst().prefix { !$0.isWhitespace }
         guard !token.isEmpty else { return nil }
         let typed = String(token).lowercased()
-        if let own = entries.first(where: { $0.name.lowercased() == typed }) {
-            switch own.group {
-            case .builtin, .other, .recent, .matches: break
-            case .mine, .project, .plugin, .mcp: return nil
-            }
-        }
+        if entries.first(where: { $0.name.lowercased() == typed })?.isUsersOwn == true { return nil }
         let name = aliases[typed] ?? typed
         let argument = trimmed.dropFirst(1 + token.count).trimmingCharacters(in: .whitespaces)
         switch name {
@@ -92,7 +92,10 @@ public enum SlashAppCommand: Equatable, Sendable {
         case "add-dir": return .addDir(argument)   // §67.1
         case "export": return .export(argument)   // §70.3
         case "copy": return .copy(argument)
-        default: return terminalOnly.contains(name) ? .terminalOnly(name) : nil
+        default:
+            guard terminalOnly.contains(name),
+                  !entries.contains(where: { $0.isUsersOwn && $0.aliases.contains { $0.lowercased() == typed } }) else { return nil }
+            return .terminalOnly(name)
         }
     }
 
@@ -148,5 +151,15 @@ public enum SlashAppCommand: Equatable, Sendable {
     /// The notice for a built-in only the terminal has.
     public static var terminalOnlyNotice: String {
         String(localized: "This command works in a terminal chat", bundle: .module)
+    }
+}
+
+private extension SlashCommandEntry {
+    /// A command of the user, a project, a plugin or an MCP server (not the CLI's own).
+    var isUsersOwn: Bool {
+        switch group {
+        case .mine, .project, .plugin, .mcp: true
+        case .builtin, .other, .recent, .matches: false
+        }
     }
 }
