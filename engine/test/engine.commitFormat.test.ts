@@ -94,6 +94,28 @@ describe("§41.1 /clear (SME-11)", () => {
     expect(h.engine.state.sessions.list.some((m) => m.id === first)).toBe(true);
     expect(h.engine.state.gate.phase).not.toBe("running");
   });
+
+  it("its other name /new opens a new chat too, but a command of the user's own by that name goes to the CLI", async () => {
+    const dir = acmeRepo();
+    const { h } = setup();
+    await h.hello();
+    await h.open(dir);
+    const clear = { name: "clear", description: "Start a new session", argumentHint: "", aliases: ["reset", "new"], builtin: true };
+    h.session().emitSessionInfo();
+    h.session().emit({ type: "commands_info", commands: [clear, { name: "new", description: "Scaffold a module (project)", argumentHint: "<name>" }] });
+    const first = h.engine.state.sessions.currentId!;
+    const firstSession = h.session();
+    await h.engine.request({ type: "send", text: "/new billing" });
+    expect(firstSession.sends.map((s) => s.text)).toEqual(["/new billing"]);
+    expect(h.engine.state.sessions.currentId).toBe(first);
+    firstSession.emitTurnEnd({ toolFiles: [], lastUuid: "uuid-1" });
+    await h.waitFor((s) => s.gate.canSend, "idle");
+
+    firstSession.emit({ type: "commands_info", commands: [clear] });
+    await h.engine.request({ type: "send", text: "/new" });
+    await h.waitFor((s) => s.sessions.currentId !== first && !s.session.starting, "new chat");
+    expect(firstSession.sends.map((s) => s.text)).toEqual(["/new billing"]);
+  });
 });
 
 describe("§41.1 pr_draft", () => {

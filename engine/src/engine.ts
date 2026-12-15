@@ -7701,13 +7701,13 @@ export class ReviewEngine {
     };
   }
 
-  /** §41.1: `/clear` or one of the aliases the session lists for it (`/reset`, `/new` in CLI 2.1.30x) as the first word. */
+  /** §41.1: `/clear` or one of the aliases the session lists for it (`/reset`, `/new` in CLI 2.1.30x) as the first word — unless a command has that very name (the user's own `/new`): the CLI runs it first. */
   private isClearCommand(text: unknown): boolean {
     const m = typeof text === "string" ? /^\/([^\s/]+)(?:\s|$)/.exec(text.trim()) : null;
     if (!m) return false;
     if (m[1] === "clear") return true;
-    const caps = this.sessionState.capabilities ?? this.cachedCapabilities;
-    return (caps?.commands ?? []).some((c) => c.name === "clear" && (c.aliases ?? []).includes(m[1]!));
+    const commands = (this.sessionState.capabilities ?? this.cachedCapabilities)?.commands ?? [];
+    return !commands.some((c) => c.name === m[1]) && commands.some((c) => c.name === "clear" && (c.aliases ?? []).includes(m[1]!));
   }
 
   /** `commit_format`: what the commit sheet shows as "팀 형식" and offers for the project's setting. Reads only. */

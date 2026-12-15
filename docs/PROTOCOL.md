@@ -5432,7 +5432,8 @@ type GHReadiness = "ok" | "not_found" | "not_logged_in";
 - **`/clear` is the app's new chat** (SME-11; engine `send`). The CLI's `/clear` empties Claude's memory and starts a new
   session id while the app kept showing the old conversation under it (§30 adopted the new id). A `send` whose first word is
   `/clear` — or an alias the session's `capabilities.commands` lists for `clear` (`/reset`, `/new` in CLI 2.1.30x) — is now
-  `session_new` (same refusals; the earlier chat stays in the list; arguments mean nothing, as in the CLI). Typed, picked in
+  `session_new` (same refusals; the earlier chat stays in the list; arguments mean nothing, as in the CLI). A command the
+  session lists by that very name goes first, as in the CLI: the user's own `/new` is sent. Typed, picked in
   the palette or queued: the same. The palette's description of `clear` says so ("앱에서 새 채팅을 열어요 — 지금 채팅은 목록에
   남아요"; Core `SlashCommandCatalog.entries`, Electron `slashBuiltins.ts`).
 - **`/compact` stays the CLI's** (§27) and the chat now says what happened: the session reads `compact_boundary`'s
