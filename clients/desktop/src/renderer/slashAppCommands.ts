@@ -27,6 +27,8 @@ export type SlashAppCommand =
   | { kind: "plan"; description: string }
   /** `/diff`: the review's diff pane, opened when it is collapsed (never closed). */
   | { kind: "diff" }
+  /** `/skills`: the applied extensions, as `/memory` — they list the session's skills and commands. */
+  | { kind: "skills" }
   | { kind: "resume" | "rewind" | "context" | "permissions" | "agents" | "memory" | "config" | "help" | "status" | "exit" | "rename" }
   /** §71.1 `/usage` (the terminal's `/cost` and `/stats` are its aliases): the usage dialog. */
   | { kind: "usage" }
@@ -45,7 +47,7 @@ export type SlashAppCommand =
   | { kind: "terminalOnly"; name: string };
 
 /** The app's commands, as the palette lists them (each the terminal's name). */
-export const APP_COMMAND_NAMES = ["add-dir", "agents", "config", "context", "copy", "diff", "exit", "export", "help", "hooks", "memory", "model", "output-style", "permissions", "plan", "plugin", "reload-plugins", "rename", "resume", "rewind", "status", "tasks", "todos", "usage"] as const;
+export const APP_COMMAND_NAMES = ["add-dir", "agents", "config", "context", "copy", "diff", "exit", "export", "help", "hooks", "memory", "model", "output-style", "permissions", "plan", "plugin", "reload-plugins", "rename", "resume", "rewind", "skills", "status", "tasks", "todos", "usage"] as const;
 type AppName = (typeof APP_COMMAND_NAMES)[number];
 
 /** The terminal's other names for them. */
@@ -133,6 +135,7 @@ export function appCommandDescription(name: string): string | null {
     case "rename": return t("Rename this chat");
     case "resume": return t("Open the chat history to resume an earlier chat");
     case "rewind": return t("Rewind to before your last message");
+    case "skills": return t("Show the skills and commands Claude can use here");
     case "status": return t("Show the model, effort, session and MCP servers");
     case "todos": return todosDescription(); // §71.2
     case "tasks": case "bashes": return tasksDescription(); // §71.3
