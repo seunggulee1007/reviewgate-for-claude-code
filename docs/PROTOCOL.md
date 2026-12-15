@@ -971,9 +971,12 @@ Data for "why did this change" next to a diff; every field is optional on the wi
   files that changed since the previous snapshot **and** whose change time falls inside the call's execution window (§31; a
   change made between two calls is nobody's), except files an edit tool touched in between (the edit explains them). An edit
   stops explaining its file with the first post-Bash snapshot — also one of a command that changed nothing; not the snapshot
-  before the turn's first Bash call, which forgets no edit — that **started after the edit had ended** (its `tool_result` was seen): only then is it sure to be in that tree. One still running when the snapshot
-  starts, or made while it is taken and compared (another agent's), counts as after it and explains the file for the next
-  command. A failed edit explains nothing: a command that changes the file after it is its cause; `tools`
+  before the turn's first Bash call, which forgets no edit — that **started after the edit had ended** (its `tool_result` was
+  seen): only then is it sure to be in that tree. One still running when the snapshot starts, or made while it is taken and
+  compared (another agent's), counts as after it and explains the file for the next command. A failed edit explains nothing:
+  a command that changes the file after it is its cause. The post-Bash hooks of parallel calls take turns (snapshot, compare,
+  report), so each is compared with the one before it; one that fails lets the next go on, and a turn's hooks never wait for
+  an earlier turn's. The snapshot before the first Bash call, when it returns late, replaces no newer one; `tools`
   then lists `"Bash"`. An MCP call's window attributes the files nothing else explains (§31). An answer / request-changes turn
   merges the ids into the existing review like `tools` (files the follow-up did not touch keep theirs). Restored reviews
   persisted before this field read `[]`.

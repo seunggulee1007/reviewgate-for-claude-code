@@ -295,6 +295,47 @@ describe("TerminalSession", () => {
     expect(bashFiles()).toEqual([["b1", ["made.txt"]]]);
   });
 
+  it("§12 post-Bash hooks of parallel calls take turns: no edit is lost to the other call, no older tree replaces a newer one, a failure stops only itself", async () => {
+    const given = (p: Promise<unknown>) => Promise.race([p, new Promise((res) => setTimeout(res, 1500))]);
+    const { r, cp, edit, before, after, bashFiles } = await bashRig();
+    await before("b1");
+    await before("b2");
+    await edit("e1", "edited.txt");
+    write(r.dir, "one.txt", "b1\n");
+    const diff = holdNextDiff(cp);
+    let first = after("b1");
+    await diff.reached;
+    write(r.dir, "two.txt", "b2\n");
+    let second = after("b2");
+    await given(second);
+    diff.release();
+    await Promise.all([first, second]);
+    expect(bashFiles()).toEqual([["b1", ["one.txt"]], ["b2", ["two.txt"]]]);
+
+    for (const id of ["b3", "b4", "b5"]) await before(id);
+    const snapshot = holdNextSnapshot(cp);
+    first = after("b3");
+    await snapshot.reached;
+    write(r.dir, "four.txt", "b4\n");
+    second = after("b4");
+    await given(second);
+    snapshot.release();
+    await Promise.all([first, second]);
+    await after("b5");
+    expect(bashFiles().slice(2)).toEqual([["b4", ["four.txt"]]]);
+
+    await before("b6");
+    await before("b7");
+    write(r.dir, "seven.txt", "b7\n");
+    const real = cp.snapshot;
+    cp.snapshot = async () => {
+      cp.snapshot = real;
+      throw new Error("index.lock");
+    };
+    expect(await Promise.all([after("b6"), after("b7")])).toEqual([{}, {}]);
+    expect(bashFiles().slice(3)).toEqual([["b7", ["seven.txt"]]]);
+  });
+
   it("the Esc rule: a new prompt_id while open ends the turn first (interrupted); is_interrupt is noted", async () => {
     const r = rig();
     await r.hook(ups("p1"));

@@ -360,7 +360,11 @@ describe("ClaudeSession: an edit made while the post-Bash hook compares its snap
     const cp: GitCheckpoint = await openCheckpoint(dir);
     s.hookCtx.checkpoint = cp;
     s.hookCtx.checkpointTree = await cp.snapshot();
-    const postBash = buildHooks(s.hookCtx).PostToolUse![1]!.hooks[0]!;
+    s.hookCtx.windowMarginMs = 60_000; // a call without a baseline here has no window
+    const hooks = buildHooks(s.hookCtx);
+    const postBash = hooks.PostToolUse![1]!.hooks[0]!;
+    const before = (id: string) =>
+      hooks.PreToolUse![1]!.hooks[0]!({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "make" }, session_id: SID, transcript_path: "", cwd: dir, tool_use_id: id } as unknown as HookInput, id, { signal: new AbortController().signal });
     const after = (id: string) =>
       postBash({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "make" }, tool_response: {}, session_id: SID, transcript_path: "", cwd: dir, tool_use_id: id } as unknown as HookInput, id, { signal: new AbortController().signal });
     const bash = (id: string, ...files: string[]) => {
@@ -378,7 +382,7 @@ describe("ClaudeSession: an edit made while the post-Bash hook compares its snap
       const end = s.events.find((e) => e.type === "turn_end")!;
       return Object.fromEntries(end.toolFiles.map((f) => [f.path.slice(dir.length + 1), f.toolUseIds]));
     };
-    return { s, cp, after, bash, edit, ends, causes };
+    return { s, cp, dir, before, after, bash, edit, ends, causes };
   }
 
   it("stays the cause of its file for the next command; the command after that one is the cause of what it changes itself", async () => {
@@ -468,5 +472,99 @@ describe("ClaudeSession: an edit made while the post-Bash hook compares its snap
     r.bash("b3", "a.ts");
     await r.after("b3");
     expect(r.causes()).toEqual({ "a.ts": ["e1", "b3"], "made.ts": ["b2"] });
+  });
+
+  /** Waits for `p`, or until it had ample time to end: a hook that waits its turn does not. */
+  const given = (p: Promise<unknown>) => Promise.race([p, new Promise((r) => setTimeout(r, 1500))]);
+
+  it("post-Bash hooks of parallel calls take turns: one that ends first takes no edit away from the one still comparing", async () => {
+    const r = await repoSession();
+    r.edit("e1", "edited.ts");
+    r.ends("e1", "edited.ts");
+    r.bash("b1", "one.ts");
+    const diff = holdNextDiff(r.cp);
+    const first = r.after("b1");
+    await diff.reached;
+    r.bash("b2", "two.ts");
+    const second = r.after("b2");
+    await given(second);
+    diff.release();
+    await Promise.all([first, second]);
+    expect(r.causes()).toEqual({ "edited.ts": ["e1"], "one.ts": ["b1"], "two.ts": ["b2"] });
+  });
+
+  it("a snapshot that returns late never takes the place of a newer one", async () => {
+    const r = await repoSession();
+    r.bash("b1", "one.ts");
+    const snapshot = holdNextSnapshot(r.cp);
+    const first = r.after("b1");
+    await snapshot.reached;
+    r.edit("e1", "edited.ts");
+    r.ends("e1", "edited.ts");
+    r.bash("b2", "two.ts");
+    const second = r.after("b2");
+    await given(second);
+    snapshot.release();
+    await Promise.all([first, second]);
+    r.bash("b3");
+    await r.after("b3");
+    expect(r.causes()).toEqual({ "one.ts": ["b1"], "edited.ts": ["e1"], "two.ts": ["b2"] });
+  });
+
+  it("a baseline that returns late never takes the place of a newer tree", async () => {
+    const r = await repoSession();
+    r.s.feed(assistantBlocks("m-b1", [toolUse("b1", "Bash", { command: "make" })]));
+    const slow = holdNextSnapshot(r.cp);
+    const baseline = r.before("b1");
+    await slow.reached;
+    await r.before("b2");
+    r.bash("b2", "two.ts");
+    await r.after("b2");
+    slow.release();
+    await baseline;
+    await r.before("b3");
+    r.bash("b3");
+    await r.after("b3");
+    expect(r.causes()).toEqual({ "two.ts": ["b2"] });
+  });
+
+  it("a baseline that returns after its turn does not reach the next one", async () => {
+    const r = await repoSession();
+    const late = holdNextSnapshot(r.cp);
+    const old = r.before("b1");
+    await late.reached;
+    r.s.feed(result); // the turn is over: the next one takes its own baseline
+    late.release();
+    await old;
+    expect(r.s.hookCtx.bashBaseTree).toBeUndefined();
+  });
+
+  it("a post-Bash hook that fails neither stops nor fails the one waiting for it; one that hangs holds up its own turn only", async () => {
+    const r = await repoSession();
+    const snapshot = r.cp.snapshot;
+    let fail!: () => void;
+    r.cp.snapshot = () => {
+      r.cp.snapshot = snapshot;
+      return new Promise((_, reject) => (fail = () => reject(new Error("index.lock"))));
+    };
+    r.bash("b1");
+    const first = r.after("b1");
+    await given(Promise.resolve());
+    r.bash("b2", "two.ts");
+    const second = r.after("b2");
+    fail();
+    expect(await Promise.all([first, second])).toEqual([{}, {}]);
+
+    r.bash("b3", "three.ts");
+    const diff = holdNextDiff(r.cp);
+    const hung = r.after("b3");
+    await diff.reached;
+    expect(r.causes()).toEqual({ "two.ts": ["b2"] });
+    (r.s.hookCtx as { checkpointTree?: string }).checkpointTree = await r.cp.snapshot();
+    r.bash("b4", "four.ts");
+    await r.after("b4"); // not behind b3
+    expect(r.s.events.filter((e) => e.type === "tool_files").map((e) => e.toolUseId)).toContain("b4");
+    diff.release();
+    await hung;
   });
 });

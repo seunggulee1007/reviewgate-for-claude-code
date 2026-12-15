@@ -365,6 +365,8 @@ export type HookContext = {
   gitDirs?: string[];
   /** Tree of the previous post-Bash snapshot this turn (the next one diffs against it); reset per turn. */
   bashBaseTree?: string;
+  /** §12: the turn's post-Bash bookkeeping (`bashTurnOf`); reset per turn — a hook that ends after its turn keeps that turn's. */
+  bashTurn?: BashTurn;
   /**
    * §31: tool_use ids of the turn's Bash calls judged read-only at their PreToolUse (not run in the background): their
    * PostToolUse takes no snapshot and leaves `bashBaseTree` as it is. Reset per turn.
@@ -1162,6 +1164,25 @@ export async function budgetAfterBash(ctx: Pick<HookContext, "budget" | "checkpo
   }
 }
 
+/** §12: what the post-Bash hooks of one turn share; `queue`: the end of the last one's `inBashOrder` section. */
+export type BashTurn = { queue: Promise<unknown> };
+
+function bashTurnOf(ctx: HookContext): BashTurn {
+  return (ctx.bashTurn ??= { queue: Promise.resolve() });
+}
+
+/**
+ * §12: parallel calls' post-Bash hooks take their snapshot, compare it and report one after the other, so each is compared
+ * with the one before it and no hook forgets an edit another still needs. `run` waits for git only (capped, checkpoint.ts) —
+ * never for the CLI, the engine or another hook — and the wait ends with the turn: the next one has its own queue.
+ */
+export function inBashOrder<T>(ctx: HookContext, run: () => Promise<T>): Promise<T> {
+  const turn = bashTurnOf(ctx);
+  const done = turn.queue.then(run);
+  turn.queue = done.catch(() => undefined);
+  return done;
+}
+
 /**
  * Before the turn's first Bash call that may write (§31: a read-only one takes none): the tree its post-Bash snapshot is
  * diffed against, so Bash file attribution never picks up what earlier turns left on disk (a request-changes turn keeps
@@ -1169,9 +1190,12 @@ export async function budgetAfterBash(ctx: Pick<HookContext, "budget" | "checkpo
  */
 export async function bashBaseline(ctx: HookContext): Promise<void> {
   if (!ctx.onBashFiles || !ctx.checkpointTree || ctx.bashBaseTree !== undefined) return;
+  const turn = bashTurnOf(ctx);
   try {
     if (!ctx.checkpoint) ctx.checkpoint = await openCheckpoint(ctx.cwd);
-    ctx.bashBaseTree = await ctx.checkpoint.snapshot();
+    const tree = await ctx.checkpoint.snapshot();
+    // A parallel call may have set a newer tree meanwhile; and the turn may be over — the next one takes its own.
+    if (ctx.bashTurn === turn) ctx.bashBaseTree ??= tree;
   } catch (e) {
     ctx.log("debug", `snapshot before Bash failed: ${String(e)}`);
   }
@@ -1434,21 +1458,26 @@ export function buildHooks(ctx: HookContext): Partial<Record<HookEvent, HookCall
     // one wrote all the same still reaches the review at the turn's end (snapshot B), without this call as its cause.
     const toolUseId = toolUseIdOf(input);
     if (toolUseId && ctx.readOnlyBash?.delete(toolUseId)) return allow();
-    if (!ctx.checkpointTree) return allow();
+    const start = ctx.checkpointTree;
+    if (!start) return allow();
     try {
       if (!ctx.checkpoint) ctx.checkpoint = await openCheckpoint(ctx.cwd);
       const cp = ctx.checkpoint;
-      const forgetEdits = ctx.onBashSnapshotStart?.();
-      const tree = await cp.snapshot();
-      const base = ctx.bashBaseTree ?? ctx.checkpointTree;
-      ctx.bashBaseTree = tree;
-      // §46: what a git command changed (a merge brings in another branch's files) is not Claude's: no budget, no attribution.
-      const git = GIT_MUTATING_RE.test(String(toolInput(input).command ?? ""));
-      const changed = git ? [] : await changedBetween(cp, base, tree, ctx.ignorePatterns);
-      const attributed = window ? await changedWithin(changed, window, cp.root, ctx.windowMarginMs ?? WINDOW_MARGIN_MS) : changed;
-      if (attributed.length > 0) ctx.onBashFiles?.(input.tool_use_id, attributed);
-      forgetEdits?.();
-      ctx.onBashSnapshot?.(input.tool_use_id, tree, cp.root);
+      const turn = bashTurnOf(ctx);
+      const { tree, attributed } = await inBashOrder(ctx, async () => {
+        const forgetEdits = ctx.onBashSnapshotStart?.();
+        const base = ctx.bashBaseTree ?? start;
+        const tree = await cp.snapshot();
+        if (ctx.bashTurn === turn) ctx.bashBaseTree = tree;
+        // §46: what a git command changed (a merge brings in another branch's files) is not Claude's: no budget, no attribution.
+        const git = GIT_MUTATING_RE.test(String(toolInput(input).command ?? ""));
+        const changed = git ? [] : await changedBetween(cp, base, tree, ctx.ignorePatterns);
+        const attributed = window ? await changedWithin(changed, window, cp.root, ctx.windowMarginMs ?? WINDOW_MARGIN_MS) : changed;
+        if (attributed.length > 0) ctx.onBashFiles?.(input.tool_use_id, attributed);
+        forgetEdits?.();
+        ctx.onBashSnapshot?.(input.tool_use_id, tree, cp.root);
+        return { tree, attributed };
+      });
       await budgetAfterBash(ctx, cp, tree, attributed);
     } catch (e) {
       ctx.log("debug", `snapshot after Bash failed: ${String(e)}`);
