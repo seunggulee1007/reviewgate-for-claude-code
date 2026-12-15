@@ -29,8 +29,9 @@ import Testing
     }
 
     private func file(_ path: String, _ state: FileReviewState = .pending, origin: FileOrigin? = .tool, mods: Bool = false,
-                      risk: [ModsRisk] = [], uncaptured: Bool = false, ignored: Bool = false, tools: [String] = ["Edit"]) -> ChangedFile {
-        var f = ChangedFile(path: path, oldPath: nil, status: .modified, added: 1, deleted: 0, isBinary: false, tools: tools,
+                      risk: [ModsRisk] = [], uncaptured: Bool = false, ignored: Bool = false, tools: [String] = ["Edit"],
+                      status: ChangeStatus = .modified) -> ChangedFile {
+        var f = ChangedFile(path: path, oldPath: nil, status: status, added: 1, deleted: 0, isBinary: false, tools: tools,
                             toolUseIds: tools.isEmpty ? [] : ["toolu_\(path)"], state: state)
         f.origin = origin
         f.group = mods ? .mods : nil
@@ -279,6 +280,14 @@ import Testing
         app.handle(.state(reviewing(seq: 3, files: many.map { file($0, origin: .bash, tools: ["Bash"]) })))
         #expect(app.rejectAllPlan.message.hasSuffix("gen/f8.ts\n…and 2 more") && !app.rejectAllPlan.message.contains("gen/f9.ts"))
         #expect(ExternalRejectRequest(command: .rejectAll(includeExternal: true), paths: many).message.hasSuffix("gen/f8.ts\n…and 2 more"))
+    }
+
+    /// The list is capped, so what existed before comes first: a file the user edited is never behind the generated ones.
+    @Test func theUsersFileIsNotHiddenBehindTheGeneratedOnes() {
+        let generated = (1...9).map { file("gen/f\($0).ts", origin: .bash, tools: ["Bash"], status: .added) }
+        let plan = RejectAllPlan(pending: generated + [file("src/Mine.java", origin: .bash, tools: ["Bash"]), file("old.txt", origin: .bash, tools: ["Bash"], status: .deleted)])
+        #expect(plan.byCommand.prefix(3) == ["src/Mine.java", "old.txt", "gen/f1.ts"])
+        #expect(plan.message.contains("\nsrc/Mine.java\nold.txt\ngen/f1.ts") && plan.message.hasSuffix("gen/f6.ts\n…and 3 more"))
     }
 
     /// A skill's own work (origin `skill`) is matched by time too, over a window that spans Claude's thinking.

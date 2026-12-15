@@ -2225,10 +2225,11 @@ a background process a command left running writes outside its window (`external
   Uncaptured files among the targets are skipped (§35.2).
   **Files of commands:** a `bash` or `skill` file is credited by its change time alone, so it may be the user's own save
   made while the command ran — a skill's window even spans Claude's thinking (§31.1). (A file credited to an MCP call is
-  matched by time too, as origin `tool`, and is not named yet.) So when the pending files "Reject all" would revert include some, both clients' dialog names them (8, then "…and N more") under
-  "These files changed while a command ran. Some may be your own saves:" and, when there are others too,
-  offers "Revert only the other M" — `reject {paths}` of those others; the files of commands stay pending. With no such
-  file the dialog is the counts alone. The menu and the review list's "⋯" open this one dialog; it has no shortcut.
+  matched by time too, as origin `tool`, and is not named yet.) So when the pending files "Reject all" would revert
+  include some, both clients' dialog names them — the added files last; Windows all of them (its list scrolls), the Mac 8,
+  then "…and N more" — under "These files changed while a command ran. Some may be your own saves:" and, when there are
+  others too, offers "Revert only the other M" — `reject {paths}` of those others; the files of commands stay pending. With
+  no such file the dialog is the counts alone. The menu and the review list's "⋯" open this one dialog; it has no shortcut.
   `accept` / `accept_all` are unchanged (accepting writes nothing).
 - **Counts:** `state.gate.externalPendingCount` (pending external files — what "Reject all" leaves), `turn_end.external`
   (external files among `files`), `turn_summary.files[].origin`. `gate.pendingCount` still counts every pending file.
