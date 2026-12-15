@@ -266,13 +266,13 @@ import Testing
         #expect(plan.message == "Reverts 4 change(s) by Claude. The 1 change(s) from outside the app stay as they are. "
                 + "1 file(s) whose content was not captured cannot be reverted and stay as they are.\n\n"
                 + "These files changed while a command ran. Some may be your own saves:\n\nsrc/Mine.java\ngen/api.ts")
-        app.rejectAllExceptCommands()
+        app.confirmRejectAll(plan, exceptCommands: true)
         #expect(sent == [.reject(paths: ["a.ts", "both.ts"])])
 
         // Nothing but files of commands: there is no rest to revert.
         app.handle(.state(reviewing(seq: 2, files: commands)))
         #expect(app.rejectAllPlan.exceptCommands.isEmpty)
-        app.rejectAllExceptCommands()
+        app.confirmRejectAll(app.rejectAllPlan, exceptCommands: true)
         #expect(sent.count == 1)
 
         // A long list is capped as the external files' confirmation caps it.
@@ -280,6 +280,68 @@ import Testing
         app.handle(.state(reviewing(seq: 3, files: many.map { file($0, origin: .bash, tools: ["Bash"]) })))
         #expect(app.rejectAllPlan.message.hasSuffix("gen/f8.ts\n…and 2 more") && !app.rejectAllPlan.message.contains("gen/f9.ts"))
         #expect(ExternalRejectRequest(command: .rejectAll(includeExternal: true), paths: many).message.hasSuffix("gen/f8.ts\n…and 2 more"))
+    }
+
+    /// The dialog keeps the plan it opened with: when the review changed meanwhile, nothing the user did not see is reverted.
+    @Test func rejectAllNeedsTheFilesTheDialogShowed() {
+        let app = makeState()
+        var sent: [EngineCommand] = []
+        app.commandSink = { sent.append($0) }
+        let changed = "The files changed meanwhile, so nothing was reverted — check the list again"
+        let a = file("a.ts"), mine = file("src/Mine.java", origin: .bash, tools: ["Bash"]), ide = file("ide.txt", origin: .external, tools: [])
+        let later: [[ChangedFile]] = [
+            [a, file("src/Mine.java", tools: ["Bash", "Edit"])],      // the named file became one of Claude's
+            [a, mine, file("b.ts")],                                  // a file of Claude's the user never saw
+            [a, mine, file("gen.ts", origin: .skill, tools: ["Skill"])],
+            [a],
+        ]
+        var seq = 0
+        for files in later {
+            for exceptCommands in [true, false] {
+                app.lastError = nil
+                seq += 1; app.handle(.state(reviewing(seq: seq, files: [a, mine])))
+                app.requestRejectAll()
+                let shown = app.rejectAllRequest
+                #expect(shown?.byCommand == ["src/Mine.java"])
+                seq += 1; app.handle(.state(reviewing(seq: seq, files: files)))
+                #expect(app.rejectAllRequest == shown)   // the dialog does not change under the user
+                app.confirmRejectAll(shown!, exceptCommands: exceptCommands)
+                #expect(sent.isEmpty && app.lastError == changed && app.rejectAllRequest == nil)
+            }
+        }
+        // The first file of a command arrives while a dialog without any is open.
+        app.lastError = nil
+        app.handle(.state(reviewing(seq: 100, files: [a])))
+        app.requestRejectAll()
+        let plain = app.rejectAllRequest
+        app.handle(.state(reviewing(seq: 101, files: [a, mine])))
+        app.confirmRejectAll(plain!)
+        #expect(sent.isEmpty && app.lastError == changed)
+        // The same files again, or only a change outside the app (it stays either way): as before.
+        app.requestRejectAll()
+        let shown = app.rejectAllRequest
+        app.handle(.state(reviewing(seq: 102, files: [mine, a, ide])))
+        app.confirmRejectAll(shown!, exceptCommands: true)
+        app.confirmRejectAll(shown!)
+        #expect(sent == [.reject(paths: ["a.ts"]), .rejectAll()])
+    }
+
+    /// §19.1: the forced retry is the same `reject {paths}` — never `reject_all`, which would take the files of commands.
+    @Test func theForcedRetryOfTheOthersSendsTheSamePaths() async {
+        let app = makeState()
+        var sent: [EngineCommand] = []
+        app.handle(.state(reviewing(seq: 1, files: [file("a.ts"), file("b.ts"), file("src/Mine.java", origin: .bash, tools: ["Bash"])])))
+        app.requestSink = { command in
+            sent.append(command)
+            if case .reject(_, false, _) = command {
+                throw EngineClientError.refused("file_changed_since_review:a.ts", code: "file_changed_since_review", paths: ["a.ts"])
+            }
+        }
+        app.confirmRejectAll(app.rejectAllPlan, exceptCommands: true)
+        await eventually { app.forceRejectRequest != nil }
+        app.confirmForceReject()
+        await eventually { sent.count == 2 }
+        #expect(sent == [.reject(paths: ["a.ts", "b.ts"]), .reject(paths: ["a.ts", "b.ts"], force: true)])
     }
 
     /// The list is capped, so what existed before comes first: a file the user edited is never behind the generated ones.
@@ -299,7 +361,7 @@ import Testing
         let plan = app.rejectAllPlan
         #expect(plan.byCommand == ["src/Mine.java", "gen.ts"] && plan.exceptCommands == ["a.ts"])
         #expect(plan.message.hasSuffix("\n\nsrc/Mine.java\ngen.ts"))
-        app.rejectAllExceptCommands()
+        app.confirmRejectAll(plan, exceptCommands: true)
         #expect(sent == [.reject(paths: ["a.ts"])])
     }
 

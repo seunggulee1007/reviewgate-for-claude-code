@@ -54,12 +54,36 @@ extension AppState {
         }
     }
 
-    /// The reject-all dialog's "나머지 M개만 되돌리기": Claude's pending changes without the files only a command explains (they
-    /// stay pending), as `reject {paths}`.
-    public func rejectAllExceptCommands() {
-        let paths = rejectAllPlan.exceptCommands
-        guard !paths.isEmpty, !rejectLockedNotice() else { return }
-        fireReject(.reject(paths: paths))
+    /// "Reject all" (menu, the list's "⋯"): opens its dialog with what it would revert now (`rejectAllRequest`).
+    public func requestRejectAll() {
+        guard !pendingFiles.isEmpty else { return }
+        rejectAllRequest = rejectAllPlan
+    }
+
+    public func cancelRejectAll() {
+        rejectAllRequest = nil
+    }
+
+    /// The dialog's destructive buttons: `shown` is the plan it opened with. `exceptCommands` ("나머지 M개만 되돌리기"): the
+    /// files of commands stay pending, the rest goes out as `reject {paths}`.
+    public func confirmRejectAll(_ shown: RejectAllPlan, exceptCommands: Bool = false) {
+        rejectAllRequest = nil
+        guard !pendingFiles.isEmpty, !rejectLockedNotice() else { return }
+        guard !rejectAllChanged(since: shown) else { return filesChangedNotice() }
+        guard exceptCommands else { return sendRejectAll(includeExternal: false) }
+        guard !shown.exceptCommands.isEmpty else { return }
+        fireReject(.reject(paths: shown.exceptCommands))
+    }
+
+    /// With files of commands in either (§31.2: the user's own save may be one): `shown` is not what would be reverted now.
+    private func rejectAllChanged(since shown: RejectAllPlan) -> Bool {
+        let now = rejectAllPlan
+        if shown.byCommand.isEmpty, now.byCommand.isEmpty { return false }
+        return Set(shown.claude) != Set(now.claude) || Set(shown.byCommand) != Set(now.byCommand)
+    }
+
+    private func filesChangedNotice() {
+        fail(String(localized: "The files changed meanwhile, so nothing was reverted — check the list again", bundle: .module), fatal: false)
     }
 
     /// True when `reject(file)` must not go out now: the file was not captured (it cannot be reverted — the refusal's
@@ -96,10 +120,7 @@ extension AppState {
         } else {
             unchanged = request.paths.allSatisfy(pendingExternal.contains)
         }
-        guard unchanged else {
-            fail(String(localized: "The files changed meanwhile, so nothing was reverted — check the list again", bundle: .module), fatal: false)
-            return
-        }
+        guard unchanged else { return filesChangedNotice() }
         switch request.command {
         case .rejectAll:
             rejectAll(includeExternal: true)

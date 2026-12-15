@@ -2229,7 +2229,8 @@ a background process a command left running writes outside its window (`external
   include some, both clients' dialog names them — the added files last; Windows all of them (its list scrolls), the Mac 8,
   then "…and N more" — under "These files changed while a command ran. Some may be your own saves:" and, when there are
   others too, offers "Revert only the other M" — `reject {paths}` of those others; the files of commands stay pending. With
-  no such file the dialog is the counts alone. The menu and the review list's "⋯" open this one dialog; it has no shortcut.
+  no such file the dialog is the counts alone. It keeps the plan it opened with: when the files it would revert, or which
+  of them are of commands, differ at the click, nothing is sent and the notice says the files changed meanwhile. The menu and the review list's "⋯" open this one dialog; it has no shortcut.
   `accept` / `accept_all` are unchanged (accepting writes nothing).
 - **Counts:** `state.gate.externalPendingCount` (pending external files — what "Reject all" leaves), `turn_end.external`
   (external files among `files`), `turn_summary.files[].origin`. `gate.pendingCount` still counts every pending file.
