@@ -1,0 +1,325 @@
+{
+  "name": "g-slash-screens",
+  "description": "Terminal slash commands typed in a classic chat (PROTOCOL §56.5): /diff, /plan open and /desktop before the first message, then the app's screen for /model and /permissions (opened, not shot), /config, /status, /context, /usage and /resume, /desktop's card once there is a conversation, and /diff over the collapsed pane.",
+  "fixture": {
+    "files": {
+      "README.md": "# acme-shop\n",
+      "src/pricing.ts": "export const TAX_RATE = 0.08;\n\nexport function taxFor(subtotal: number): number {\n  return Math.round(subtotal * TAX_RATE);\n}\n"
+    }
+  },
+  "claude": {
+    "turns": [
+      {
+        "acts": [
+          {
+            "say": {
+              "en": "It multiplies the subtotal by the tax rate and rounds it.",
+              "ko": "소계에 세율을 곱하고 반올림해요."
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "waitFor": "Composer input",
+      "timeoutMs": 8000
+    },
+    {
+      "until": "s.project !== null && s.session.open && !s.session.starting",
+      "timeoutMs": 10000
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": "/diff"
+      }
+    },
+    {
+      "wait": 200
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "shot": "diff-no-changes"
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": "/plan open"
+      }
+    },
+    {
+      "wait": 200
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "shot": "plan-open-no-plan"
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": "/desktop"
+      }
+    },
+    {
+      "wait": 200
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "shot": "desktop-card-new-chat"
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": {
+          "en": "What does taxFor do?",
+          "ko": "taxFor가 하는 일이 뭐야?"
+        }
+      }
+    },
+    {
+      "click": "Send"
+    },
+    {
+      "until": "s.gate.phase === 'idle' && s.gate.canSend && s.hud.turnCount > 0"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": "/model"
+      }
+    },
+    {
+      "wait": 200
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "wait": 700
+    },
+    {
+      "waitFor": {
+        "selector": "[data-testid='Model picker']"
+      }
+    },
+    {
+      "key": "Escape"
+    },
+    {
+      "wait": 250
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": "/config"
+      }
+    },
+    {
+      "wait": 200
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "wait": 700
+    },
+    {
+      "shot": "config"
+    },
+    {
+      "key": "Escape"
+    },
+    {
+      "wait": 250
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": "/status"
+      }
+    },
+    {
+      "wait": 200
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "wait": 700
+    },
+    {
+      "shot": "status"
+    },
+    {
+      "key": "Escape"
+    },
+    {
+      "wait": 250
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": "/context"
+      }
+    },
+    {
+      "wait": 200
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "wait": 700
+    },
+    {
+      "shot": "context"
+    },
+    {
+      "key": "Escape"
+    },
+    {
+      "wait": 250
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": "/usage"
+      }
+    },
+    {
+      "wait": 200
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "wait": 700
+    },
+    {
+      "shot": "usage"
+    },
+    {
+      "key": "Escape"
+    },
+    {
+      "wait": 250
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": "/permissions"
+      }
+    },
+    {
+      "wait": 200
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "wait": 700
+    },
+    {
+      "waitFor": {
+        "selector": "[role=dialog]"
+      }
+    },
+    {
+      "key": "Escape"
+    },
+    {
+      "wait": 250
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": "/resume"
+      }
+    },
+    {
+      "wait": 200
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "wait": 700
+    },
+    {
+      "shot": "resume"
+    },
+    {
+      "key": "Escape"
+    },
+    {
+      "wait": 250
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": "/desktop"
+      }
+    },
+    {
+      "wait": 200
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "shot": "desktop-card"
+    },
+    {
+      "key": "d",
+      "ctrl": true,
+      "shift": true
+    },
+    {
+      "wait": 300
+    },
+    {
+      "shot": "diff-collapsed"
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": "/diff"
+      }
+    },
+    {
+      "wait": 200
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "shot": "diff-opened"
+    }
+  ]
+}

@@ -1,0 +1,413 @@
+{
+  "name": "h-plan-command",
+  "description": "/plan <description> (PROTOCOL §56.5): another chat or the PRs tab picked at once (the text, the mention and the image come back to their chat), sent once in plan mode, into the plan-mode turn, held back with an image, /plan open, over a waiting plan, and in a normal turn.",
+  "fixture": {
+    "files": {
+      "README.md": "# acme-shop\n",
+      "src/pricing.ts": "export const TAX_RATE = 0.08;\n\nexport function taxFor(subtotal: number): number {\n  return Math.round(subtotal * TAX_RATE);\n}\n"
+    }
+  },
+  "bridge": {
+    "pickImages": [
+      {
+        "name": "cart.png",
+        "ok": true,
+        "mediaType": "image/png",
+        "dataBase64": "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",
+        "bytes": 2860
+      }
+    ]
+  },
+  "claude": {
+    "turns": [
+      {
+        "acts": [
+          {
+            "say": {
+              "en": "It multiplies the subtotal by the tax rate and rounds it.",
+              "ko": "소계에 세율을 곱하고 반올림해요."
+            }
+          }
+        ]
+      },
+      {
+        "acts": [
+          {
+            "say": {
+              "en": "I'll look at how the cart adds up first.",
+              "ko": "장바구니가 어떻게 합산되는지 먼저 볼게요."
+            }
+          },
+          {
+            "hold": "git log --oneline",
+            "output": "1f2e3d4 Initial commit"
+          },
+          {
+            "plan": {
+              "en": "# Discount codes\n\n1. Add the codes to `src/pricing.ts`\n2. Apply one in the cart\n3. Refuse an unknown code\n",
+              "ko": "# 할인 코드\n\n1. `src/pricing.ts`에 코드를 추가해요\n2. 장바구니에 하나를 적용해요\n3. 모르는 코드는 거절해요\n"
+            }
+          }
+        ]
+      },
+      {
+        "acts": [
+          {
+            "plan": {
+              "en": "# Discount codes in two steps\n\n1. The codes and the cart\n2. The refusal of an unknown code\n",
+              "ko": "# 두 단계로 나눈 할인 코드\n\n1. 코드와 장바구니\n2. 모르는 코드의 거절\n"
+            }
+          }
+        ]
+      },
+      {
+        "acts": [
+          {
+            "say": {
+              "en": "Starting with the codes.",
+              "ko": "코드부터 할게요."
+            }
+          },
+          {
+            "hold": "npm test",
+            "output": "12 passed"
+          },
+          {
+            "say": {
+              "en": "Done.",
+              "ko": "끝났어요."
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "waitFor": "Composer input",
+      "timeoutMs": 8000
+    },
+    {
+      "until": "s.project !== null && s.session.open && !s.session.starting",
+      "timeoutMs": 10000
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": {
+          "en": "What does taxFor do?",
+          "ko": "taxFor가 하는 일이 뭐야?"
+        }
+      }
+    },
+    {
+      "click": "Send"
+    },
+    {
+      "until": "s.gate.phase === 'idle' && s.gate.canSend && s.hud.turnCount > 0"
+    },
+    {
+      "click": "New chat"
+    },
+    {
+      "until": "s.sessions.openTabIds.length === 2 && s.session.open && !s.session.starting && s.gate.canSend",
+      "timeoutMs": 10000
+    },
+    {
+      "wait": 300
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": "@pricing"
+      }
+    },
+    {
+      "wait": 700
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "wait": 250
+    },
+    {
+      "click": "Attach images"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": {
+          "en": "/plan Add a discount code to the cart",
+          "ko": "/plan 장바구니에 할인 코드를 추가해 줘"
+        }
+      }
+    },
+    {
+      "wait": 250
+    },
+    {
+      "shot": "typed"
+    },
+    {
+      "probe": "({ box: document.querySelector('[data-testid=\"Composer input\"]')?.value ?? null, images: document.querySelectorAll('[data-testid=\"Image chip\"]').length, mentions: [...document.querySelectorAll(\".mention-chip\")].map((e) => e.textContent), notice: [...document.querySelectorAll('[data-testid=\"Attach errors\"]')].map((e) => e.textContent) })",
+      "label": "typed"
+    },
+    {
+      "probe": "(() => { const b = document.querySelector('[data-testid=\"Composer input\"]'); b.focus(); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); document.querySelector(\"[data-testid=\\\"Chat tabs\\\"] [role=tab]\").click(); return b.value; })()",
+      "label": "Enter, then at once [data-testid=\"Chat tabs\"] [role=tab]"
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "shot": "switched-at-once"
+    },
+    {
+      "probe": "({ box: document.querySelector('[data-testid=\"Composer input\"]')?.value ?? null, images: document.querySelectorAll('[data-testid=\"Image chip\"]').length, mentions: [...document.querySelectorAll(\".mention-chip\")].map((e) => e.textContent), notice: [...document.querySelectorAll('[data-testid=\"Attach errors\"]')].map((e) => e.textContent) })",
+      "label": "in the other chat"
+    },
+    {
+      "click": {
+        "selector": "[data-testid=\"Chat tabs\"] [role=tab]:nth-of-type(2), [data-testid=\"Chat tabs\"] .chat-tab:nth-child(2) [role=tab]"
+      }
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "shot": "back-in-its-chat"
+    },
+    {
+      "probe": "({ box: document.querySelector('[data-testid=\"Composer input\"]')?.value ?? null, images: document.querySelectorAll('[data-testid=\"Image chip\"]').length, mentions: [...document.querySelectorAll(\".mention-chip\")].map((e) => e.textContent), notice: [...document.querySelectorAll('[data-testid=\"Attach errors\"]')].map((e) => e.textContent) })",
+      "label": "back in its chat"
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": {
+          "en": "/plan Add a discount code to the cart",
+          "ko": "/plan 장바구니에 할인 코드를 추가해 줘"
+        }
+      }
+    },
+    {
+      "probe": "(() => { const b = document.querySelector('[data-testid=\"Composer input\"]'); b.focus(); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); document.querySelector(\"[data-testid=\\\"PRs tab\\\"]\").click(); return b.value; })()",
+      "label": "Enter, then at once [data-testid=\"PRs tab\"]"
+    },
+    {
+      "wait": 900
+    },
+    {
+      "menu": {
+        "type": "sidebar_tab",
+        "tab": "changes"
+      }
+    },
+    {
+      "wait": 600
+    },
+    {
+      "shot": "box-mounted-again"
+    },
+    {
+      "probe": "({ box: document.querySelector('[data-testid=\"Composer input\"]')?.value ?? null, images: document.querySelectorAll('[data-testid=\"Image chip\"]').length, mentions: [...document.querySelectorAll(\".mention-chip\")].map((e) => e.textContent), notice: [...document.querySelectorAll('[data-testid=\"Attach errors\"]')].map((e) => e.textContent) })",
+      "label": "mounted again"
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": {
+          "en": "/plan Add a discount code to the cart",
+          "ko": "/plan 장바구니에 할인 코드를 추가해 줘"
+        }
+      }
+    },
+    {
+      "wait": 200
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "until": "s.session.permissionMode === 'plan' && s.gate.phase === 'running' && s.hud.activity.kind === 'tool'"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "shot": "sent-in-plan-mode"
+    },
+    {
+      "probe": "({ box: document.querySelector('[data-testid=\"Composer input\"]')?.value ?? null, images: document.querySelectorAll('[data-testid=\"Image chip\"]').length, mentions: [...document.querySelectorAll(\".mention-chip\")].map((e) => e.textContent), notice: [...document.querySelectorAll('[data-testid=\"Attach errors\"]')].map((e) => e.textContent) })",
+      "label": "after the send"
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": {
+          "en": "/plan Keep the old codes working",
+          "ko": "/plan 예전 코드도 계속 되게 해 줘"
+        }
+      }
+    },
+    {
+      "wait": 200
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "shot": "into-the-plan-turn"
+    },
+    {
+      "probe": "({ box: document.querySelector('[data-testid=\"Composer input\"]')?.value ?? null, images: document.querySelectorAll('[data-testid=\"Image chip\"]').length, mentions: [...document.querySelectorAll(\".mention-chip\")].map((e) => e.textContent), notice: [...document.querySelectorAll('[data-testid=\"Attach errors\"]')].map((e) => e.textContent) })",
+      "label": "into the plan turn"
+    },
+    {
+      "click": "Attach images"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": {
+          "en": "/plan Match this picture",
+          "ko": "/plan 이 그림처럼 해 줘"
+        }
+      }
+    },
+    {
+      "wait": 200
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "shot": "image-in-the-plan-turn"
+    },
+    {
+      "probe": "({ box: document.querySelector('[data-testid=\"Composer input\"]')?.value ?? null, images: document.querySelectorAll('[data-testid=\"Image chip\"]').length, mentions: [...document.querySelectorAll(\".mention-chip\")].map((e) => e.textContent), notice: [...document.querySelectorAll('[data-testid=\"Attach errors\"]')].map((e) => e.textContent) })",
+      "label": "image in the plan turn"
+    },
+    {
+      "claude": "release"
+    },
+    {
+      "until": "s.session.pendingPlan != null && s.gate.phase !== 'running'"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": "/plan open"
+      }
+    },
+    {
+      "wait": 200
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "key": "Escape"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": {
+          "en": "/plan Split it into two steps",
+          "ko": "/plan 두 단계로 나눠 줘"
+        }
+      }
+    },
+    {
+      "wait": 200
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "wait": 900
+    },
+    {
+      "until": "s.gate.phase !== 'running'"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "probe": "({ box: document.querySelector('[data-testid=\"Composer input\"]')?.value ?? null, images: document.querySelectorAll('[data-testid=\"Image chip\"]').length, mentions: [...document.querySelectorAll(\".mention-chip\")].map((e) => e.textContent), notice: [...document.querySelectorAll('[data-testid=\"Attach errors\"]')].map((e) => e.textContent) })",
+      "label": "over a waiting plan"
+    },
+    {
+      "click": "Approve plan accept edits"
+    },
+    {
+      "until": "s.gate.phase === 'running' && s.session.permissionMode !== 'plan' && s.hud.activity.kind === 'tool'"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": {
+          "en": "/plan Then the receipts",
+          "ko": "/plan 그다음은 영수증이야"
+        }
+      }
+    },
+    {
+      "wait": 200
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "shot": "in-a-normal-turn"
+    },
+    {
+      "probe": "({ box: document.querySelector('[data-testid=\"Composer input\"]')?.value ?? null, images: document.querySelectorAll('[data-testid=\"Image chip\"]').length, mentions: [...document.querySelectorAll(\".mention-chip\")].map((e) => e.textContent), notice: [...document.querySelectorAll('[data-testid=\"Attach errors\"]')].map((e) => e.textContent) })",
+      "label": "in a normal turn"
+    },
+    {
+      "claude": "release"
+    },
+    {
+      "until": "s.gate.phase !== 'running'"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "shot": "after-the-normal-turn"
+    },
+    {
+      "probe": "({ box: document.querySelector('[data-testid=\"Composer input\"]')?.value ?? null, images: document.querySelectorAll('[data-testid=\"Image chip\"]').length, mentions: [...document.querySelectorAll(\".mention-chip\")].map((e) => e.textContent), notice: [...document.querySelectorAll('[data-testid=\"Attach errors\"]')].map((e) => e.textContent) })",
+      "label": "after the normal turn"
+    }
+  ]
+}
