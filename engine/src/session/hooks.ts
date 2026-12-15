@@ -374,7 +374,7 @@ export type HookContext = {
   readOnlyBash?: Set<string>;
   /**
    * Files (absolute) a Bash call changed: the diff between the previous post-Bash snapshot and this one, narrowed
-   * to what changed inside the call's execution window (§31) when the window is known.
+   * to what changed inside the call's execution window (§31); none when windows are kept and the call has none.
    */
   onBashFiles?: (toolUseId: string, files: string[]) => void;
   /**
@@ -1024,8 +1024,8 @@ export function openWindow(ctx: HookContext, input: HookInput, command?: string)
 
 /**
  * §31 / §52.2: what the next turn keeps of this one's windows: those of Bash calls still running in a subagent that works on
- * (`live`), and which of them only read. Without its window such a call would be given every file changed since the turn
- * started — the user's own saves too. One that never ends is kept while its subagent lives and gives nothing.
+ * (`live`), and which of them only read. Without its window such a call would be given nothing, its own files neither. One
+ * that never ends is kept while its subagent lives and gives nothing.
  */
 export function runningAgentWindows(ctx: HookContext, live: (agentId: string) => boolean): { toolWindows: Map<string, ToolWindow>; readOnlyBash: Set<string> } {
   const toolWindows = new Map([...(ctx.toolWindows ?? [])].filter(([, w]) => w.name === "Bash" && w.end === null && w.agentId !== undefined && live(w.agentId)));
@@ -1482,7 +1482,9 @@ export function buildHooks(ctx: HookContext): Partial<Record<HookEvent, HookCall
         if (ctx.bashTurn === turn) ctx.bashBaseTree = tree;
         // §46: what a git command changed (a merge brings in another branch's files) is not Claude's: no budget, no attribution.
         const git = GIT_MUTATING_RE.test(String(toolInput(input).command ?? ""));
-        const changed = git ? [] : await changedBetween(cp, base, tree, ctx.ignorePatterns);
+        // §31: a call whose start was not seen (no window) is given nothing: what it wrote cannot be told from a person's save.
+        const unseen = ctx.toolWindows !== undefined && !window;
+        const changed = git || unseen ? [] : await changedBetween(cp, base, tree, ctx.ignorePatterns);
         const attributed = window ? await changedWithin(changed, window, cp.root, ctx.windowMarginMs ?? WINDOW_MARGIN_MS) : changed;
         if (attributed.length > 0) ctx.onBashFiles?.(input.tool_use_id, attributed);
         if (ctx.bashTurn === turn) forgetEdits?.(); // its turn is over: the next one's base is not this tree

@@ -2193,8 +2193,11 @@ type StaleReview = {
   wrote all the same still reaches the review at the turn's end (snapshot B, §34.1) as `external` — only its cause is lost.
   A background subagent's call that outlives its turn (§52.2) keeps its window (and a read-only one stays read-only), turn
   after turn while the subagent lives: what the user saved before it ran — in that turn, or between the turns while its card
-  was open — stays `external`. Before, the call lost it and was given every file changed since the turn started, which
-  `reject_all` then reverted.
+  was open — stays `external`. A terminal chat (§57) keeps it the same way, until its next spawn: the TUI tells of no
+  subagent's end. **A call whose start was not seen has no window and is given nothing** (a stopped subagent's hook that
+  comes in a later turn): what it wrote cannot be told from a person's save, so it stays `external`, which `reject_all`
+  leaves. Its snapshot is still the next call's base. Before, such a call was given every file changed since the last
+  snapshot, which `reject_all` then reverted.
 - **`skill`** (2026-11, r2 M35) — a skill's own work: a `!`command`` line of a SKILL.md / command .md runs while the CLI
   expands it — no tool_use, no hook — so what it wrote read `external` and "Reject all" left it. Now a **slash command's
   turn** (a `send` of one of the session's commands, §36.13) has a window from the message to its first tool call (the
@@ -9541,7 +9544,7 @@ chat's id);
 | UserPromptSubmit | A turn still open with another `prompt_id` ends first (`interrupted`, the Esc rule). The engine adopts the prompt as a review turn (below) | `additionalContext` when there is a review summary / unsent notes / files waiting (§64: `[Review gate] N files await review. Fixing them is fine; other changes wait until the user reviewed them.`, with `prompts` `…; questions only until then.`); `{decision:"block", reason}` when the review cannot start, and (§64 `prompts`) while files wait — not a slash command, nor a prompt that carries a staged Request changes |
 | PreToolUse (Edit, Write, MultiEdit, NotebookEdit, Bash) | First the guard (§57.8): a git command that throws work away is denied before anything else. Then the review-first rule (§64): while files wait, an edit tool's call on a file not under review is denied (`prompts`: an edit tool or a Bash command that is not read-only) — before any turn opens for it. Then, no turn open (Claude goes on by itself: a user's Stop hook that blocked, a background task's result): taken as a turn Claude started (§52.1, `auto_turn_start {trigger:"continue"}`), A first. Bash: the base snapshot (not for a read-only command) and the call's window (§31) | `{}` (the TUI's own permission flow runs), or the guard's `ask` / `deny` (§57.8), or §64's `deny`; refused: `permissionDecision:"deny"` (the unprompted-turn reason; when the turn could not start in time — the engine waits ≤ 45 s for the collection in flight, the session ≤ 55 s, the hook 60 s — a "still busy, try it again" reason) |
 | PostToolUse (edit tools) | The file is the turn's (`tool_use` with `file`, `tool_result`); an edit the review does not see (outside the project, a nested repository, Claude's memory) goes to `changedOutside` | `{}` |
-| PostToolUse / PostToolUseFailure (Bash) | The post-Bash snapshot: `tool_files` (what changed inside the call's window and no edit explains — §12's rule, an edit having ended at its PostToolUse), `bash_snapshot`, the rows. `is_interrupt` sets `interruptSuspected` | `{}` |
+| PostToolUse / PostToolUseFailure (Bash) | The post-Bash snapshot: `tool_files` (what changed inside the call's window and no edit explains — §12's rule, an edit having ended at its PostToolUse), `bash_snapshot`, the rows. A background subagent's command that ends in a later turn keeps its window; one that ends while no turn is open is given nothing (§31). `is_interrupt` sets `interruptSuspected` | `{}` |
 | Stop | The open turn ends: `turn_end {stopReason:"end_turn"}` (no usage, no budget) → snapshot B, the review. `background_tasks` it names go first, so the next turn keeps A (§52) | `{}` at once — the next prompt waits for the collection |
 | StopFailure | As Stop with `stopReason:"stop_failure:<error>"`, and a non-fatal `error {code:"api_error"}` | `{}` |
 | Notification | `permission_prompt` / `agent_needs_input` → `waiting {kind:"permission"}`; `elicitation_dialog` → `{kind:"question"}`; `idle_prompt` ends an open turn (`interrupted`) | `{}` |

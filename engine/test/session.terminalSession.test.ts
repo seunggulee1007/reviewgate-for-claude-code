@@ -33,7 +33,7 @@ function makeRepo(): string {
 type Rig = { ts: TerminalSession; events: SessionEvent[]; dir: string; of: <T extends SessionEvent["type"]>(t: T) => Extract<SessionEvent, { type: T }>[]; hook: (input: Record<string, unknown>) => Promise<Record<string, unknown>>; tree: () => Promise<string> };
 
 /** `answer`: how the fake engine answers `terminal_prompt` (null: it does not — the test answers). */
-function rig(opts: { answer?: ((ev: Extract<SessionEvent, { type: "terminal_prompt" }>, tree: string) => PromptAnswer) | null; promptWaitMs?: number; adoptWaitMs?: number; bridge?: boolean; budget?: { maxFiles: number; maxLines: number } } = {}): Rig {
+function rig(opts: { answer?: ((ev: Extract<SessionEvent, { type: "terminal_prompt" }>, tree: string) => PromptAnswer) | null; promptWaitMs?: number; adoptWaitMs?: number; bridge?: boolean; budget?: { maxFiles: number; maxLines: number }; windowMarginMs?: number } = {}): Rig {
   const dir = makeRepo();
   const events: SessionEvent[] = [];
   let ts!: TerminalSession;
@@ -47,7 +47,7 @@ function rig(opts: { answer?: ((ev: Extract<SessionEvent, { type: "terminal_prom
     promptWaitMs: opts.promptWaitMs ?? 5000,
     adoptWaitMs: opts.adoptWaitMs ?? 5000,
     plansDir: join(dir, ".no-plans"),
-    windowMarginMs: 60_000,
+    windowMarginMs: opts.windowMarginMs ?? 60_000,
     ...(opts.bridge ? { permissionBridge: () => true } : {}),
     ...(opts.budget ? { budget: opts.budget } : {}),
     emit: (ev) => {
@@ -63,8 +63,8 @@ function rig(opts: { answer?: ((ev: Extract<SessionEvent, { type: "terminal_prom
 }
 
 /** A rig in an open turn whose checkpoint the test holds: `edit` writes and reports an edit, `before` / `after` are a Bash call's hooks. */
-async function bashRig() {
-  const r = rig();
+async function bashRig(windowMarginMs?: number) {
+  const r = rig(windowMarginMs !== undefined ? { windowMarginMs } : {});
   await r.hook(ups("p1"));
   const cp = await openCheckpoint(r.dir);
   (r.ts as unknown as { ctx: { checkpoint?: typeof cp } }).ctx.checkpoint = cp;
@@ -72,7 +72,7 @@ async function bashRig() {
     write(r.dir, file, `${id}\n`);
     await r.hook(post("Edit", { file_path: join(r.dir, file) }, id));
   };
-  const before = (id: string, command = "make") => r.hook(pre("Bash", { command }, id));
+  const before = (id: string, command = "make", extra: Record<string, unknown> = {}) => r.hook({ ...pre("Bash", { command }, id), ...extra });
   const after = (id: string, command = "make", extra: Record<string, unknown> = {}) => r.hook(post("Bash", { command }, id, extra));
   const bashFiles = () => r.of("tool_files").map((e) => [e.toolUseId, e.files.map((f) => f.slice(r.dir.length + 1))]);
   return { r, cp, edit, before, after, bashFiles };
@@ -353,6 +353,28 @@ describe("TerminalSession", () => {
     await Promise.all([first, queued]);
     await after("b3");
     expect(bashFiles().flatMap(([, files]) => files)).not.toContain("edited.txt");
+  });
+
+  it("§31 a background subagent's command that ends in a later turn is not given what the user saved: its own files only, a read-only one nothing; one whose start was not seen nothing", async () => {
+    const { r, before, after, bashFiles } = await bashRig(0);
+    const gap = () => new Promise((res) => setTimeout(res, 200)); // past the file clock's tick and a window's end slack
+    const agent = { agent_id: "a1", agent_type: "general-purpose" };
+    await before("reads", "git status", agent);
+    await before("long", "make", agent); // the TUI's permission dialog stays open over the turn's end
+    await r.hook({ hook_event_name: "Stop" });
+    await r.hook(ups("p2"));
+    write(r.dir, "ide.txt", "saved in the IDE\n");
+    await after("reads", "git status", agent);
+    await after("unseen", "make", agent);
+    expect(bashFiles()).toEqual([]);
+    await gap();
+    const ran = Date.now();
+    await gap();
+    write(r.dir, "built.txt", "1\n");
+    await after("long", "make", { ...agent, duration_ms: Date.now() - ran });
+    expect(bashFiles()).toEqual([["long", ["built.txt"]]]);
+    await r.hook({ hook_event_name: "Stop" });
+    expect(r.of("turn_end")[1]!.toolFiles.map((f) => [f.path, f.toolUseIds])).toEqual([[join(r.dir, "built.txt"), ["long"]]]);
   });
 
   it("the Esc rule: a new prompt_id while open ends the turn first (interrupted); is_interrupt is noted", async () => {

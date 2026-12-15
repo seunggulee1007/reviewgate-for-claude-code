@@ -117,6 +117,24 @@ describe("Bash attribution is narrowed to the call's execution window (§31)", (
     expect(ctx.reported).toEqual([["b1", ["out.txt"]]]);
   });
 
+  it("a call whose start the hooks did not see is given nothing: what a person saved stays external, and the next call is attributed as usual", async () => {
+    const root = track(makeRepo());
+    const cp = await openCheckpoint(root);
+    const ctx = ctxFor(root);
+    ctx.checkpointTree = await cp.snapshot();
+    const hooks = buildHooks(ctx);
+    write(root, "ide.txt", "saved in the IDE\n");
+    await hook(hooks, "PostToolUse", "Bash")(post("Bash", { command: "make" }, root, "late"), "late", opts);
+    expect(ctx.reported).toEqual([]);
+    expect(ctx.budget.files.size).toBe(0);
+    await sleep(200);
+    await hook(hooks, "PreToolUse", "Bash")(pre("Bash", { command: "make" }, root, "b1"), "b1", opts);
+    await sleep(20);
+    write(root, "made.txt", "1\n");
+    await hook(hooks, "PostToolUse", "Bash")(post("Bash", { command: "make" }, root, "b1"), "b1", opts);
+    expect(ctx.reported).toEqual([["b1", ["made.txt"]]]);
+  });
+
   it("MCP calls get a finished execution window with the hook's cwd; Bash windows keep the command", async () => {
     const root = track(makeRepo());
     const cp = await openCheckpoint(root);

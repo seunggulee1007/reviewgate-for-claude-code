@@ -30,6 +30,7 @@ import {
   isPlanFile,
   openWindow,
   readOnlyContextOf,
+  runningAgentWindows,
   toolFile,
   UNPROMPTED_REASON,
   budgetAfterBash,
@@ -486,6 +487,7 @@ export class TerminalSession implements ClaudeSessionLike, TerminalHookHandler {
     this.costTotal = null; // §57.13: the new spawn's first status is the baseline
     this.transcriptNoted = false; // §57.16: its first hook names the config dir
     this.running = false;
+    this.ctx.toolWindows = new Map(); // the calls of the spawn before
     this.hooksSeen = false;
     this.hookCount = 0;
     this.waiting = null;
@@ -1003,6 +1005,7 @@ export class TerminalSession implements ClaudeSessionLike, TerminalHookHandler {
     if (prior.root) this.ctx.root = prior.root;
     if (prior.permissionMode) this.ctx.permissionMode = prior.permissionMode;
     if (checkpointTree !== undefined) this.ctx.checkpointTree = checkpointTree;
+    Object.assign(this.ctx, runningAgentWindows(prior, () => true)); // §31: the TUI tells of no subagent's end; `setToken` drops them
     this.touched = new Map();
     this.changedOutside = new Set();
     this.editsSinceBash = new Map();
@@ -1081,9 +1084,10 @@ export class TerminalSession implements ClaudeSessionLike, TerminalHookHandler {
         const base = ctx.bashBaseTree ?? start;
         const tree = await cp.snapshot();
         ctx.bashBaseTree = tree;
-        // §46: what a git command changed (a merge brings in another branch's files) is not Claude's.
-        const changed = GIT_MUTATING_RE.test(command) ? [] : await changedBetween(cp, base, tree, ctx.ignorePatterns);
-        const within = window ? await changedWithin(changed, window, cp.root, this.opts.windowMarginMs ?? WINDOW_MARGIN_MS) : changed;
+        // §46: what a git command changed (a merge brings in another branch's files) is not Claude's. §31: a call whose start
+        // was not seen (no window) is given nothing.
+        const changed = !window || GIT_MUTATING_RE.test(command) ? [] : await changedBetween(cp, base, tree, ctx.ignorePatterns);
+        const within = window ? await changedWithin(changed, window, cp.root, this.opts.windowMarginMs ?? WINDOW_MARGIN_MS) : [];
         const attributed = within.filter((f) => !this.editsSinceBash.has(normalizeForCompare(f)));
         // Its turn is over: the next one's base is not this tree.
         if (this.ctx === ctx) for (const [key, id] of before) if (this.editsSinceBash.get(key) === id) this.editsSinceBash.delete(key);
