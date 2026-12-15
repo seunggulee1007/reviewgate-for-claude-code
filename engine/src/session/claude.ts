@@ -48,7 +48,7 @@ import { defaultScratchDirs, editScopeReason, GIT_INSTRUCTION, isolatedCall, SCO
 import { addedDirsInstruction } from "./addedDirs.js"; // §67.1
 import { settingsEditRisk } from "./settingsDiff.js";
 import { allowPatternSuggestions, cliSuggestionPatterns, mcpToolName, type McpToolHints, type UserRules } from "./permissionRules.js";
-import { commandOfWindowId, commandWindowId, SKILL_TOOL } from "./provenance.js"; // MARK: r2-skills-side (§31.1, M35)
+import { commandOfWindowId, commandWindowId, namedTools, SKILL_TOOL } from "./provenance.js"; // MARK: r2-skills-side (§31.1, M35)
 import { normalizeForCompare } from "../platform/paths.js";
 import { API_ERROR_MESSAGES, codeOfAssistantError, codeOfErrorText, codeOfStatus, firstLineOf, isoFromEpoch, type ApiErrorCode } from "./apiErrors.js";
 import { codeOfStartFailure, redactDetail, START_FAILURE_MESSAGES, type StartFailureCode } from "./cliRecords.js";
@@ -1412,18 +1412,13 @@ export class ClaudeSession implements ClaudeSessionLike {
   }
 
   /**
-   * Plan files are excluded: they are bookkeeping, not part of the review or the budget (docs/M20-MODES.md). An edit tool
-   * whose calls all failed is named only when nothing else changed the file (§12): else its origin would be the tool's (§31).
+   * Plan files are excluded: they are bookkeeping, not part of the review or the budget (docs/M20-MODES.md).
    */
   private toolFilesArray(): ToolFileEntry[] {
     const plan = new Set([...(this.hookCtx.planFiles ?? [])].map(normalizeForCompare));
     return [...this.turnToolFiles.entries()]
       .filter(([key]) => !plan.has(key))
-      .map(([, v]) => {
-        const changedBy = new Set(v.calls.values());
-        const tools = [...v.tools].filter((t) => changedBy.size === 0 || changedBy.has(t) || !AUTO_ALLOW_RE.test(t));
-        return { path: v.path, tools, count: v.count, toolUseIds: [...v.calls.keys()] };
-      });
+      .map(([, v]) => ({ path: v.path, tools: namedTools(v.tools, [...v.calls.values()]), count: v.count, toolUseIds: [...v.calls.keys()] }));
   }
 
   /**

@@ -617,7 +617,7 @@ The review boundary is path-aware and the gate outlives the engine process. Ever
 
 | File / ref | Written | Content |
 |---|---|---|
-| `reviewgate-review.json` | after every gate mutation (send, collection, accept, reject, note, request_changes, commit); atomic temp + rename | `{version:1, turnStartTree, turnEndTree, changedFiles[], reviewNotes[], acceptedPatchHashes{}, acceptedPaths[], rejectedPaths[], lastReviewSummary, isRequestingChanges, isAnsweringReview, lastUserText, sessionId, savedAt, head?: {sha, branch} (§31: HEAD at save time), modsCaptured?: true (§32: A / B include the mods paths), ranges?: {turnBaseTree, heldEndTree, requestTree, lastRequest, lastTurnChanges, acceptedTrees{}} (§34.1), runningTurn?: {toolFiles[]} (sweep2 f.1: the uncollected turn's edits so far, also written at each edit it reports)}` |
+| `reviewgate-review.json` | after every gate mutation (send, collection, accept, reject, note, request_changes, commit); atomic temp + rename | `{version:1, turnStartTree, turnEndTree, changedFiles[], reviewNotes[], acceptedPatchHashes{}, acceptedPaths[], rejectedPaths[], lastReviewSummary, isRequestingChanges, isAnsweringReview, lastUserText, sessionId, savedAt, head?: {sha, branch} (§31: HEAD at save time), modsCaptured?: true (§32: A / B include the mods paths), ranges?: {turnBaseTree, heldEndTree, requestTree, lastRequest, lastTurnChanges, acceptedTrees{}} (§34.1), runningTurn?: {toolFiles[]} (sweep2 f.1: the uncollected turn's edits so far, also written at each edit it reports and at each edit that fails)}` |
 | `refs/reviewgate/<ns>/turn-start`, `refs/reviewgate/<ns>/turn-end` | with the review file, whenever A / B change | pin snapshot A / B so `git gc` cannot prune the trees (they are visible in `git for-each-ref`). `<ns>` = `main` for the main worktree, `wt-<name>` for a linked one (§14) |
 | `refs/reviewgate/<ns>/range/<tree>` | with the review file, whenever a range tree is referenced or dropped | §34.1: one pin per tree a `since` range starts from (turn base, request tree, accepted trees) and the held B; deleted with the review, leftovers pruned on `open_project` |
 | `reviewgate/history.json`, `refs/reviewgate/<ns>/history/<id>/…` | when a review round ends (§14) | `{version:1, entries: ReviewHistoryEntry[]}` oldest first, ≤ 50; the refs pin each entry's trees |
@@ -651,7 +651,7 @@ The review boundary is path-aware and the gate outlives the engine process. Ever
   `origin: "external"` (§31: no tool explains them, so `reject_all` leaves them alone) — except what the interrupted turn
   itself edited (sweep2 f.1): until a turn is collected the review file keeps its attribution so far
   (`runningTurn: {toolFiles: [{path, tools, toolUseIds}]}`, the edit tools' files and Bash's post-call files, written as
-  each call reports one), and the restore gives those files their `tools` / `toolUseIds` — Claude's (`origin: "tool"` /
+  each call reports one and again when an edit fails, without it), and the restore gives those files their `tools` / `toolUseIds` — Claude's (`origin: "tool"` /
   `"bash"`), reviewable and reverted by `reject_all`; a file nothing of the turn explains stays `external`. `tools[]` / `state` / notes /
   `lastReviewSummary` / `lastUserText` (→ `commit.suggestedMessage`) are restored, `changesRequested` files become
   `pending` again and an interrupted request-changes round applies the accepted-patch-hash rule of §3. `gate.phase` is
@@ -979,8 +979,10 @@ Data for "why did this change" next to a diff; every field is optional on the wi
   report), so each is compared with the one before it; one that fails lets the next go on, and a turn's hooks never wait for
   an earlier turn's; one still waiting when its turn ends neither moves the next turn's base nor forgets its edits. The snapshot before the first Bash call, when it returns late, replaces no newer one; `tools`
   then lists `"Bash"`. An MCP call's window attributes the files nothing else explains (§31). An answer / request-changes turn
-  merges the ids into the existing review like `tools` (files the follow-up did not touch keep theirs). Restored reviews
-  persisted before this field read `[]`.
+  merges the ids into the existing review like `tools` (files the follow-up did not touch keep theirs). The rule for a failed
+  edit holds across the merge: once one turn's call changed the file, the other turn's edit tools are named only when one of
+  its calls changed it — a failed `Edit`, then Request changes and Bash: `["Bash"]`, origin `bash`. Restored reviews
+  persisted before this field read `[]`; there the names are all that is known, so such a merge keeps them.
 - **`tools` on screen**: a tag per tool on the file's row (and in Accept All's sheet). The English UI keeps Claude Code's
   names; Korean says "수정" (`Edit`, `MultiEdit`) and "새 파일" (`Write`) beside the other Korean tags, any other tool its own
   name (Mac `ReviewSpeech.toolTag`, sweep 3.9).
@@ -2193,8 +2195,11 @@ type StaleReview = {
   wrote all the same still reaches the review at the turn's end (snapshot B, §34.1) as `external` — only its cause is lost.
   A background subagent's call that outlives its turn (§52.2) keeps its window (and a read-only one stays read-only), turn
   after turn while the subagent lives: what the user saved before it ran — in that turn, or between the turns while its card
-  was open — stays `external`. Before, the call lost it and was given every file changed since the turn started, which
-  `reject_all` then reverted.
+  was open — stays `external`. A terminal chat (§57) keeps it the same way, until its next spawn: the TUI tells of no
+  subagent's end. **A call whose start was not seen has no window and is given nothing** (a stopped subagent's hook that
+  comes in a later turn): what it wrote cannot be told from a person's save, so it stays `external`, which `reject_all`
+  leaves. Its snapshot is still the next call's base. Before, such a call was given every file changed since the last
+  snapshot, which `reject_all` then reverted.
 - **`skill`** (2026-11, r2 M35) — a skill's own work: a `!`command`` line of a SKILL.md / command .md runs while the CLI
   expands it — no tool_use, no hook — so what it wrote read `external` and "Reject all" left it. Now a **slash command's
   turn** (a `send` of one of the session's commands, §36.13) has a window from the message to its first tool call (the
@@ -2217,7 +2222,8 @@ after the collection, a file with no other cause whose change time falls inside 
 (`tools` += its name, `toolUseIds` += its id) — the IDE's own MCP server (`mcp__idea__*`) edits files with no `file_path` the
 session could see. A call that never finished (denied, interrupted) has no window. `turn_end.toolWindows` (session → engine)
 carries the finished windows. A turn that ends without the session's `turn_end` (the CLI died, `restart_session` mid-turn)
-is attributed from the turn's own events instead: edit `tool_use.file` (failed calls dropped) and the post-Bash `tool_files`.
+is attributed from the turn's own events instead: edit `tool_use.file` (failed calls dropped, their tool's name by §12's
+rule) and the post-Bash `tool_files` — and so is the turn a restart cut short (`runningTurn`, §8).
 A symlink a Bash call created is attributed to itself, not to its target. A question / request-changes follow-up adds its
 causes to the files' existing ones (a file the follow-up did not touch keeps its origin; an external file Claude then edits
 becomes `tool`).
@@ -9570,7 +9576,7 @@ chat's id);
 | UserPromptSubmit | A turn still open with another `prompt_id` ends first (`interrupted`, the Esc rule). The engine adopts the prompt as a review turn (below) | `additionalContext` when there is a review summary / unsent notes / files waiting (§64: `[Review gate] N files await review. Fixing them is fine; other changes wait until the user reviewed them.`, with `prompts` `…; questions only until then.`); `{decision:"block", reason}` when the review cannot start, and (§64 `prompts`) while files wait — not a slash command, nor a prompt that carries a staged Request changes |
 | PreToolUse (Edit, Write, MultiEdit, NotebookEdit, Bash) | First the guard (§57.8): a git command that throws work away is denied before anything else. Then the review-first rule (§64): while files wait, an edit tool's call on a file not under review is denied (`prompts`: an edit tool or a Bash command that is not read-only) — before any turn opens for it. Then, no turn open (Claude goes on by itself: a user's Stop hook that blocked, a background task's result): taken as a turn Claude started (§52.1, `auto_turn_start {trigger:"continue"}`), A first. Bash: the base snapshot (not for a read-only command) and the call's window (§31) | `{}` (the TUI's own permission flow runs), or the guard's `ask` / `deny` (§57.8), or §64's `deny`; refused: `permissionDecision:"deny"` (the unprompted-turn reason; when the turn could not start in time — the engine waits ≤ 45 s for the collection in flight, the session ≤ 55 s, the hook 60 s — a "still busy, try it again" reason) |
 | PostToolUse (edit tools) | The file is the turn's (`tool_use` with `file`, `tool_result`); an edit the review does not see (outside the project, a nested repository, Claude's memory) goes to `changedOutside` | `{}` |
-| PostToolUse / PostToolUseFailure (Bash) | The post-Bash snapshot: `tool_files` (what changed inside the call's window and no edit explains — §12's rule, an edit having ended at its PostToolUse), `bash_snapshot`, the rows. `is_interrupt` sets `interruptSuspected` | `{}` |
+| PostToolUse / PostToolUseFailure (Bash) | The post-Bash snapshot: `tool_files` (what changed inside the call's window and no edit explains — §12's rule, an edit having ended at its PostToolUse), `bash_snapshot`, the rows. A background subagent's command that ends in a later turn keeps its window; one that ends while no turn is open is given nothing (§31). `is_interrupt` sets `interruptSuspected` | `{}` |
 | Stop | The open turn ends: `turn_end {stopReason:"end_turn"}` (no usage, no budget) → snapshot B, the review. `background_tasks` it names go first, so the next turn keeps A (§52) | `{}` at once — the next prompt waits for the collection |
 | StopFailure | As Stop with `stopReason:"stop_failure:<error>"`, and a non-fatal `error {code:"api_error"}` | `{}` |
 | Notification | `permission_prompt` / `agent_needs_input` → `waiting {kind:"permission"}`; `elicitation_dialog` → `{kind:"question"}`; `idle_prompt` ends an open turn (`interrupted`) | `{}` |

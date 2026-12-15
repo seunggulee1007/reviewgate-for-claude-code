@@ -164,7 +164,7 @@ import { clearRememberedAllows, forgetRememberedAllows, loadRememberedAllows, re
 import { sendMessageKey } from "./session/peerSend.js"; // MARK: r2-peers (§33.2)
 import type { SessionEvent, ToolFileEntry } from "./session/events.js";
 import type { GitCommandResult } from "./session/events.js"; // MARK: r1-git (§46)
-import { originOf, type ToolWindow } from "./session/provenance.js";
+import { namedTools, originOf, type ToolWindow } from "./session/provenance.js";
 import { ToolOutputStore } from "./session/toolOutput.js";
 import { AgentTracker, STOP_AGENT_TIMEOUT_MS } from "./session/agents.js";
 import { realpathLenient, repoRelativeInside, samePath, toNativeAbs, toRepoRelative } from "./platform/paths.js";
@@ -9352,6 +9352,8 @@ export class ReviewEngine {
           if (entry) entry.toolUseIds = (entry.toolUseIds ?? []).filter((id) => id !== ev.toolUseId);
         }
         if (ev.skipped) this.forgetSkippedCall(ev.toolUseId); // §50
+        // Sweep2 f.1: saved as the edit started; a crash now must not bring back as Claude's what the user saved there.
+        if (ev.isError && edited !== undefined && this.gate.running) this.persistReview();
         this.noteResultWhy(ev.toolUseId, ev.isError);
         this.subBrain.onToolResult(ev.toolUseId, ev.isError); // MARK: wave5 w5-brain (§43.2)
         if (this.agents.onToolResult(ev.toolUseId, ev.isError, ev.agentLaunched === true)) this.agentsChanged();
@@ -9680,13 +9682,21 @@ export class ReviewEngine {
     if (this.agents.forgetSkipped(toolUseId)) this.agentsChanged();
   }
 
+  /** The running turn's attribution as the session's `turn_end` gives it (§12 `namedTools`). */
+  private turnToolFiles(): (ToolFileEntry & { toolUseIds: string[] })[] {
+    return [...this.turnFiles.values()].map((f) => {
+      const toolUseIds = [...(f.toolUseIds ?? [])];
+      return { ...f, tools: namedTools(f.tools, toolUseIds.map((id) => this.toolCalls.get(id)?.name)), toolUseIds };
+    });
+  }
+
   /**
    * Sweep2 f.1: the attribution of the turn not collected yet (running, or ended without its collection: the engine stopping
    * mid-turn) as the review file keeps it (`runningTurn`); nothing once its B is taken.
    */
   private runningTurnFiles(): Pick<PersistedReview, "runningTurn"> {
     if (this.gate.turnStartTree === null || this.gate.turnEndTree !== null || this.turnFiles.size === 0) return {};
-    const toolFiles = [...this.turnFiles.values()].filter((f) => (f.toolUseIds?.length ?? 0) > 0).map((f) => ({ path: f.path, tools: [...f.tools], toolUseIds: [...f.toolUseIds!] }));
+    const toolFiles = this.turnToolFiles().filter((f) => f.toolUseIds.length > 0).map((f) => ({ path: f.path, tools: f.tools, toolUseIds: f.toolUseIds }));
     return toolFiles.length > 0 ? { runningTurn: { toolFiles } } : {};
   }
 
@@ -10730,7 +10740,7 @@ export class ReviewEngine {
       this.flushTurnText();
       this.noteTurnEnd(null);
       // No toolFiles from the session: the turn's own tool events attribute its files (§31).
-      void this.finishTurn([...this.turnFiles.values()].map((f) => ({ ...f, tools: [...f.tools], toolUseIds: [...(f.toolUseIds ?? [])] })), stopReason, null);
+      void this.finishTurn(this.turnToolFiles(), stopReason, null);
     }
   }
 

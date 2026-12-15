@@ -77,6 +77,25 @@ export function originOf(f: { tools: readonly string[]; toolUseIds?: readonly st
 }
 
 /**
+ * The tools a turn names for a file (§12): an edit tool whose calls all failed only when nothing else changed it — else its
+ * origin would be the tool's (§31). `causes`: the tool of each call that changed it; one unknown (`undefined`) keeps every name.
+ */
+export function namedTools(tools: Iterable<string>, causes: readonly (string | undefined)[]): string[] {
+  return [...tools].filter((t) => causes.length === 0 || causes.includes(undefined) || causes.includes(t) || !EDIT_TOOL_NAMES.has(t));
+}
+
+/**
+ * Two attributions of one file as one (§12), e.g. the standing review's and the follow-up turn's. When one of them has a
+ * cause, the other's edit tools are named only if they are one too: an edit that failed would make the file `tool` (§31).
+ * `toolUseIds` absent: its causes are unknown, so its names stay.
+ */
+export function mergeCauses(a: { tools: readonly string[]; toolUseIds?: readonly string[] }, b: { tools: readonly string[]; toolUseIds?: readonly string[] }): { tools: string[]; toolUseIds: string[] } {
+  const toolUseIds = [...new Set([...(a.toolUseIds ?? []), ...(b.toolUseIds ?? [])])];
+  const named = [a, b].flatMap((f) => (toolUseIds.length > 0 && f.toolUseIds?.length === 0 ? f.tools.filter((t) => !EDIT_TOOL_NAMES.has(t)) : f.tools));
+  return { tools: [...new Set(named)].sort(), toolUseIds };
+}
+
+/**
  * When `abs` last changed (its ctime: unlike mtime, `touch -t` / `cp -p` cannot set it back). A path that
  * no longer exists counts its nearest existing parent directory below `root` (a delete or rename updates
  * the directory). null when nothing could be read.

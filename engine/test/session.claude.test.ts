@@ -5,7 +5,7 @@ import type { HookInput, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { openCheckpoint, type GitCheckpoint } from "../src/git/checkpoint.js";
 import { ClaudeSession } from "../src/session/claude.js";
 import type { SessionEvent } from "../src/session/events.js";
-import { buildHooks, type HookContext } from "../src/session/hooks.js";
+import { buildHooks, openWindow, type HookContext } from "../src/session/hooks.js";
 import { originOf } from "../src/session/provenance.js";
 import { holdNextDiff, holdNextSnapshot } from "./helpers/holdDiff.js";
 import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
@@ -363,15 +363,16 @@ describe("ClaudeSession: an edit made while the post-Bash hook compares its snap
     const cp: GitCheckpoint = await openCheckpoint(dir);
     s.hookCtx.checkpoint = cp;
     s.hookCtx.checkpointTree = await cp.snapshot();
-    s.hookCtx.windowMarginMs = 60_000; // a call without a baseline here has no window
+    s.hookCtx.windowMarginMs = 60_000;
     const hooks = buildHooks(s.hookCtx);
     const postBash = hooks.PostToolUse![1]!.hooks[0]!;
-    const before = (id: string) =>
-      hooks.PreToolUse![1]!.hooks[0]!({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "make" }, session_id: SID, transcript_path: "", cwd: dir, tool_use_id: id } as unknown as HookInput, id, { signal: new AbortController().signal });
+    const pre = (id: string) => ({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "make" }, session_id: SID, transcript_path: "", cwd: dir, tool_use_id: id }) as unknown as HookInput;
+    const before = (id: string) => hooks.PreToolUse![1]!.hooks[0]!(pre(id), id, { signal: new AbortController().signal });
     const after = (id: string) =>
       postBash({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "make" }, tool_response: {}, session_id: SID, transcript_path: "", cwd: dir, tool_use_id: id } as unknown as HookInput, id, { signal: new AbortController().signal });
     const bash = (id: string, ...files: string[]) => {
       s.feed(assistantBlocks(`m-${id}`, [toolUse(id, "Bash", { command: "make" })]));
+      if (!s.hookCtx.toolWindows!.has(id)) openWindow(s.hookCtx, pre(id), "make"); // its start was seen (§31); `before` takes a baseline too
       for (const f of files) write(dir, f, `${id}\n`);
     };
     /** The edit of a subagent: announced, then (`ends`) written and answered. */
