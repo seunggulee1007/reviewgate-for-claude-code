@@ -50,6 +50,7 @@ export const APP_COMMAND_ALIASES: Readonly<Record<string, AppName>> = {
   quit: "exit",
   settings: "config",
   checkpoint: "rewind",
+  undo: "rewind",
   "allowed-tools": "permissions",
   cost: "usage", // §71.1: the commands reference — "`/cost` and `/stats` are aliases"
   stats: "usage",
@@ -58,18 +59,28 @@ export const APP_COMMAND_ALIASES: Readonly<Record<string, AppName>> = {
   marketplace: "plugin",
 };
 
-/** The terminal's built-ins that only its own screen has (CLI 2.x) — the app has nothing to show for them. */
+/**
+ * The terminal's built-ins that only its own screen has (CLI 2.x; its other names for them are listed too, the card says what
+ * was typed) — the app has nothing to show for them, and the CLI does not run them in stream-json.
+ */
 export const TERMINAL_ONLY: ReadonlySet<string> = new Set([
-  "bug", "changelog", "doctor", "extra-usage", "feedback", "ide", "install-github-app",
-  "install-slack-app", "keybindings", "login", "logout", "migrate-installer", "privacy-settings",
-  "release-notes", "sandbox", "statusline", "terminal-setup", "theme", "upgrade", "vim",
+  "access", "android", "app", "artifacts", "autofix-pr", "background", "bg", "branch", "bug", "cd", "changelog", "checkup", "chrome",
+  "design-login", "desktop", "doctor", "extra-usage", "feedback", "fork", "ide", "install-github-app",
+  "install-slack-app", "ios", "keybindings", "list-agents", "login", "logout", "migrate-installer", "mobile", "passes", "peers",
+  "powerup", "privacy-settings", "radio", "rate-limit-options", "rc", "release-notes", "remote-control", "remote-env", "restart",
+  "sandbox", "scroll-speed", "setup-bedrock", "setup-vertex", "share", "statusline", "stickers", "subtask", "tags", "teleport",
+  "terminal-setup", "theme", "tp", "tui", "update", "upgrade", "vim", "voice", "web-setup", "workflows",
 ]);
+
+/** A command of the user, a project, a plugin or an MCP server (not the CLI's own). */
+const isUsersOwn = (e: SlashEntry): boolean => e.group.kind !== "builtin" && e.group.kind !== "other";
 
 const isAppName = (name: string): name is AppName => (APP_COMMAND_NAMES as readonly string[]).includes(name);
 
 /**
  * `text` (one line, `/name [args]`) as the app's command; null when it goes to Claude as before — another command, a
- * message, or a command of the same name that is the user's own (theirs wins: a project's `/status` keeps working).
+ * message, or a command of the same name that is the user's own (theirs wins: a project's `/status` keeps working). Over a
+ * terminal-only name their command's alias wins too (`/update` for `acme:update`): the CLI here runs it, as it has no other.
  */
 export function parseSlashAppCommand(text: string, entries: readonly SlashEntry[]): SlashAppCommand | null {
   const trimmed = text.trim();
@@ -77,8 +88,8 @@ export function parseSlashAppCommand(text: string, entries: readonly SlashEntry[
   const m = /^\/(\S+)(?:\s+(.*))?$/.exec(trimmed);
   if (!m) return null;
   const typed = m[1]!.toLowerCase();
-  const own = entries.find((e) => e.name.toLowerCase() === typed);
-  if (own && own.group.kind !== "builtin" && own.group.kind !== "other") return null;
+  const named = entries.find((e) => e.name.toLowerCase() === typed);
+  if (named && isUsersOwn(named)) return null;
   const name = APP_COMMAND_ALIASES[typed] ?? typed;
   if (isAppName(name)) {
     if (name === "model") return { kind: "model", name: (m[2] ?? "").trim() };
@@ -90,7 +101,8 @@ export function parseSlashAppCommand(text: string, entries: readonly SlashEntry[
     if (name === "reload-plugins") return { kind: "reloadPlugins", force: ["--force", "force"].includes((m[2] ?? "").trim().toLowerCase()) };
     return { kind: name };
   }
-  return TERMINAL_ONLY.has(name) ? { kind: "terminalOnly", name } : null;
+  if (!TERMINAL_ONLY.has(name) || entries.some((e) => isUsersOwn(e) && e.aliases.some((a) => a.toLowerCase() === typed))) return null;
+  return { kind: "terminalOnly", name };
 }
 
 /** The palette's line for one of `APP_COMMAND_NAMES`; null for any other name. */
@@ -138,9 +150,8 @@ export function terminalOnlyNotice(): string {
 
 /** The palette's entries: the app's meaning over a built-in the CLI lists, the missing ones added (sorted by the caller). */
 export function withAppCommands(entries: SlashEntry[]): SlashEntry[] {
-  const builtin = (e: SlashEntry) => e.group.kind === "builtin" || e.group.kind === "other";
   const out = entries.map((e) => {
-    if (!builtin(e)) return e;
+    if (isUsersOwn(e)) return e;
     const app = appCommandDescription(e.name);
     if (app !== null) return { ...e, description: app, argumentHint: appCommandHint(e.name) };
     return TERMINAL_ONLY.has(e.name) ? { ...e, description: terminalOnlyDescription(e.description) } : e;

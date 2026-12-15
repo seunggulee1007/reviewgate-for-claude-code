@@ -36,6 +36,7 @@ describe("parseSlashAppCommand", () => {
     expect(parseSlashAppCommand("/continue", [])).toEqual({ kind: "resume" });
     expect(parseSlashAppCommand("/settings", [])).toEqual({ kind: "config" });
     expect(parseSlashAppCommand("/checkpoint", [])).toEqual({ kind: "rewind" });
+    expect(parseSlashAppCommand("/undo", [])).toEqual({ kind: "rewind" });
     expect(parseSlashAppCommand("/allowed-tools", [])).toEqual({ kind: "permissions" });
     expect(parseSlashAppCommand("/cost", [])).toEqual({ kind: "usage" }); // §71.1
     expect(parseSlashAppCommand("/stats", [])).toEqual({ kind: "usage" });
@@ -46,6 +47,29 @@ describe("parseSlashAppCommand", () => {
 
   it("keeps a built-in only the terminal has out of the chat", () => {
     expect(parseSlashAppCommand("/doctor", [])).toEqual({ kind: "terminalOnly", name: "doctor" });
+  });
+
+  it("keeps the terminal's screens the stream-json CLI does not list (2.1.347) out of the chat, their other names too", () => {
+    for (const name of [
+      "access", "artifacts", "autofix-pr", "background", "bg", "branch", "cd", "checkup", "chrome", "design-login", "desktop",
+      "app", "fork", "list-agents", "peers", "mobile", "ios", "android", "passes", "powerup", "radio", "rate-limit-options",
+      "remote-control", "rc", "remote-env", "restart", "update", "scroll-speed", "setup-bedrock", "setup-vertex", "share",
+      "stickers", "subtask", "tags", "teleport", "tp", "tui", "voice", "web-setup", "workflows",
+    ]) {
+      expect(parseSlashAppCommand(`/${name}`, []), name).toEqual({ kind: "terminalOnly", name });
+      expect(parseSlashAppCommand(`/${name} arg`, []), name).toEqual({ kind: "terminalOnly", name });
+    }
+  });
+
+  // Skills, prompts and what the CLI runs in stream-json; `/new` and `/reset` are `/clear` (the engine's, §41.1).
+  it("still sends skills, prompts and the commands that work to Claude", () => {
+    for (const name of [
+      "eval-builder", "review", "ship", "steward", "slides", "whiteboard", "motion", "schedule", "artifact-capabilities",
+      "artifact-diagramming", "claude-in-chrome", "stop", "pr-comments", "ultraplan", "effort", "fast", "color", "goal", "focus",
+      "recap", "advisor", "autocompact", "usage-credits", "reload-skills", "clear", "new", "reset",
+    ]) {
+      expect(parseSlashAppCommand(`/${name}`, []), name).toBeNull();
+    }
   });
 
   it("§67.1: /add-dir is the app's own — with its path, or alone for the folder picker", () => {
@@ -79,6 +103,19 @@ describe("parseSlashAppCommand", () => {
     expect(parseSlashAppCommand("/hooks", own)).toBeNull();
     expect(parseSlashAppCommand("/model", own)).toBeNull();
     expect(parseSlashAppCommand("/help", own)).toEqual({ kind: "help" });
+  });
+
+  // Short names like /app, /update and /share are likely people's own: by name, or as a plugin command's alias.
+  it("lets the user's own command win over a terminal-only name", () => {
+    const entry = (name: string, group: SlashEntry["group"], aliases: string[] = []): SlashEntry => ({ name, description: "", argumentHint: "", isSkill: false, aliases, group });
+    for (const group of [{ kind: "mine" }, { kind: "project" }, { kind: "plugin", name: "acme" }, { kind: "mcp", server: "acme" }] as SlashEntry["group"][]) {
+      expect(parseSlashAppCommand("/app start", [entry("app", group)]), group.kind).toBeNull();
+    }
+    const plugin = [entry("acme:update", { kind: "plugin", name: "acme" }, ["update"]), entry("acme:help", { kind: "plugin", name: "acme" }, ["help"])];
+    expect(parseSlashAppCommand("/update", plugin)).toBeNull();
+    expect(parseSlashAppCommand("/share", plugin)).toEqual({ kind: "terminalOnly", name: "share" });
+    expect(parseSlashAppCommand("/help", plugin)).toEqual({ kind: "help" }); // as in the terminal: a built-in's name before an alias
+    expect(parseSlashAppCommand("/app", [entry("app", { kind: "builtin" })])).toEqual({ kind: "terminalOnly", name: "app" });
   });
 });
 
