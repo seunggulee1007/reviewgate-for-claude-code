@@ -81,12 +81,22 @@ export const TERMINAL_ONLY: ReadonlySet<string> = new Set([
 /** A command of the user, a project, a plugin or an MCP server (not the CLI's own). */
 const isUsersOwn = (e: SlashEntry): boolean => e.group.kind !== "builtin" && e.group.kind !== "other";
 
+/**
+ * The app's names a command of the user's takes by its alias too, as it does a terminal-only one: a plugin's `acme:plan`
+ * (alias `plan`) ran by its short name before the app answered these (§36.5).
+ */
+const YIELD_TO_ALIASES: ReadonlySet<string> = new Set(["plan", "diff", "skills", "undo"]);
+
+/** A command of the user, a project, a plugin or an MCP server has the alias `typed`, and the CLI lists none of that very name (which it would run first). */
+const isUsersAlias = (typed: string, entries: readonly SlashEntry[]): boolean =>
+  !entries.some((e) => e.name.toLowerCase() === typed) && entries.some((e) => isUsersOwn(e) && e.aliases.some((a) => a.toLowerCase() === typed));
+
 const isAppName = (name: string): name is AppName => (APP_COMMAND_NAMES as readonly string[]).includes(name);
 
 /**
  * `text` (one line, `/name [args]` — `/plan`'s description may have more) as the app's command; null when it goes to Claude as before — another command, a
  * message, or a command of the same name that is the user's own (theirs wins: a project's `/status` keeps working). Over a
- * terminal-only name their command's alias wins too (`/update` for `acme:update`): the CLI here runs it, as it has no other.
+ * terminal-only name and `YIELD_TO_ALIASES` their command's alias wins too (`/update` for `acme:update`): the CLI here runs it, as it has no other.
  */
 export function parseSlashAppCommand(text: string, entries: readonly SlashEntry[]): SlashAppCommand | null {
   const trimmed = text.trim();
@@ -96,6 +106,7 @@ export function parseSlashAppCommand(text: string, entries: readonly SlashEntry[
   const named = entries.find((e) => e.name.toLowerCase() === typed);
   if (named && isUsersOwn(named)) return null;
   const name = APP_COMMAND_ALIASES[typed] ?? typed;
+  if ((YIELD_TO_ALIASES.has(typed) || TERMINAL_ONLY.has(name)) && isUsersAlias(typed, entries)) return null;
   if (name !== "plan" && /[\r\n]/.test(trimmed)) return null;
   if (isAppName(name)) {
     if (name === "model") return { kind: "model", name: (m[2] ?? "").trim() };
@@ -108,8 +119,7 @@ export function parseSlashAppCommand(text: string, entries: readonly SlashEntry[
     if (name === "reload-plugins") return { kind: "reloadPlugins", force: ["--force", "force"].includes((m[2] ?? "").trim().toLowerCase()) };
     return { kind: name };
   }
-  if (!TERMINAL_ONLY.has(name) || entries.some((e) => isUsersOwn(e) && e.aliases.some((a) => a.toLowerCase() === typed))) return null;
-  return { kind: "terminalOnly", name };
+  return TERMINAL_ONLY.has(name) ? { kind: "terminalOnly", name } : null;
 }
 
 /** The palette's line for one of `APP_COMMAND_NAMES`; null for any other name. */
@@ -168,6 +178,7 @@ export function withAppCommands(entries: SlashEntry[]): SlashEntry[] {
   });
   for (const name of APP_COMMAND_NAMES) {
     if (out.some((e) => e.name === name)) continue;
+    if (YIELD_TO_ALIASES.has(name) && isUsersAlias(name, entries)) continue; // a plugin's takes it by its alias: that is what typing it runs
     const aliases = Object.keys(APP_COMMAND_ALIASES).filter((a) => APP_COMMAND_ALIASES[a] === name).sort();
     out.push({ name, description: appCommandDescription(name) ?? "", argumentHint: appCommandHint(name), isSkill: false, aliases, group: { kind: "builtin" } });
   }

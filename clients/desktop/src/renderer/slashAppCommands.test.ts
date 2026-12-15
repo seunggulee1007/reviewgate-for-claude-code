@@ -128,6 +128,29 @@ describe("parseSlashAppCommand", () => {
   });
 });
 
+// A plugin's skill is listed as `acme:plan` with the alias `plan` (§36.5): typed by its short name it is still the plugin's.
+describe("a plugin's alias over /plan, /diff, /skills and /undo", () => {
+  const names = ["plan", "diff", "skills", "undo"];
+  const plugin = names.map((n) => ({ name: `acme:${n}`, description: "acme's", argumentHint: "", source: "plugin" as const, plugin: "acme", aliases: [n] }));
+
+  it("goes to Claude, and the palette lists the plugin's alone", () => {
+    const entries = slashEntries(caps(plugin), true);
+    for (const name of names) {
+      expect(parseSlashAppCommand(`/${name}`, entries), name).toBeNull();
+      expect(parseSlashAppCommand(`/${name} the login`, entries), name).toBeNull();
+      expect(entries.some((e) => e.name === name), name).toBe(false);
+    }
+    expect(parseSlashAppCommand("/rewind", entries)).toEqual({ kind: "rewind" }); // only the name the plugin took
+  });
+
+  it("the app's without one, and over a command the CLI itself lists by that name", () => {
+    const none = slashEntries(caps([]), true);
+    expect(names.map((n) => parseSlashAppCommand(`/${n}`, none)?.kind)).toEqual(["plan", "diff", "skills", "rewind"]);
+    const listed = slashEntries(caps([...plugin, { name: "plan", description: "Enable plan mode", argumentHint: "", source: "builtin" as const }]), true);
+    expect(parseSlashAppCommand("/plan", listed)).toEqual({ kind: "plan", description: "" }); // the CLI runs its own name first
+  });
+});
+
 describe("the palette", () => {
   it("lists the app commands with what they do here", () => {
     const entries = slashEntries(caps([
