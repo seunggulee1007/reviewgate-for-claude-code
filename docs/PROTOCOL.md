@@ -965,12 +965,19 @@ Data for "why did this change" next to a diff; every field is optional on the wi
   first text. Subagent calls get their own subagent's text, never the main agent's. Persisted in the transcript row.
 - **`changedFiles[].toolUseIds`**: the tool_use ids that changed the file this turn, in order — edit tools (`Edit`, `Write`,
   `MultiEdit`, `NotebookEdit`) by their `file_path` (a `Read` of the file is listed in `tools` but is not a cause, and neither is
-  an edit whose `tool_result` is an error — denied, `old_string` not found: its id is dropped, its tool name stays), and **Bash**
+  an edit whose `tool_result` is an error — denied, `old_string` not found: its id is dropped, its tool name stays
+  unless another call changed the file and none of that tool did — a failed `Edit`, then Bash: `["Bash"]`, origin `bash`), and **Bash**
   through the post-Bash snapshot: before the turn's first Bash call the engine snapshots the worktree, after every Bash call —
   PostToolUse, or PostToolUseFailure for a command that exited non-zero — it snapshots again and attributes to that call the
   files that changed since the previous snapshot **and** whose change time falls inside the call's execution window (§31; a
-  change made between two calls is nobody's), except files an edit tool touched in between (the edit explains them — every snapshot ends "in between", also one of a
-  command that changed nothing; an edit still running then counts as after it); `tools`
+  change made between two calls is nobody's), except files an edit tool touched in between (the edit explains them). An edit
+  stops explaining its file with the first post-Bash snapshot — also one of a command that changed nothing; not the snapshot
+  before the turn's first Bash call, which forgets no edit — that **started after the edit had ended** (its `tool_result` was
+  seen): only then is it sure to be in that tree. One still running when the snapshot starts, or made while it is taken and
+  compared (another agent's), counts as after it and explains the file for the next command. A failed edit explains nothing:
+  a command that changes the file after it is its cause. The post-Bash hooks of parallel calls take turns (snapshot, compare,
+  report), so each is compared with the one before it; one that fails lets the next go on, and a turn's hooks never wait for
+  an earlier turn's; one still waiting when its turn ends neither moves the next turn's base nor forgets its edits. The snapshot before the first Bash call, when it returns late, replaces no newer one; `tools`
   then lists `"Bash"`. An MCP call's window attributes the files nothing else explains (§31). An answer / request-changes turn
   merges the ids into the existing review like `tools` (files the follow-up did not touch keep theirs). Restored reviews
   persisted before this field read `[]`.
@@ -2184,6 +2191,10 @@ type StaleReview = {
   snapshot and no diff (0.2–0.6 s each on a large repository, before Claude got its result) and leaves the previous
   snapshot as the base; the turn's first snapshot is taken before its first command that may write. A file such a command
   wrote all the same still reaches the review at the turn's end (snapshot B, §34.1) as `external` — only its cause is lost.
+  A background subagent's call that outlives its turn (§52.2) keeps its window (and a read-only one stays read-only), turn
+  after turn while the subagent lives: what the user saved before it ran — in that turn, or between the turns while its card
+  was open — stays `external`. Before, the call lost it and was given every file changed since the turn started, which
+  `reject_all` then reverted.
 - **`skill`** (2026-11, r2 M35) — a skill's own work: a `!`command`` line of a SKILL.md / command .md runs while the CLI
   expands it — no tool_use, no hook — so what it wrote read `external` and "Reject all" left it. Now a **slash command's
   turn** (a `send` of one of the session's commands, §36.13) has a window from the message to its first tool call (the
@@ -2211,7 +2222,8 @@ A symlink a Bash call created is attributed to itself, not to its target. A ques
 causes to the files' existing ones (a file the follow-up did not touch keeps its origin; an external file Claude then edits
 becomes `tool`).
 
-**Limits.** Another writer active *during* a Bash call's window (IDE save while `mvn test` runs) is attributed to that call;
+**Limits.** Another writer active *during* a Bash call's window (IDE save while `mvn test` runs) is attributed to that call —
+also between two turns, while a background subagent's command runs;
 a background process a command left running writes outside its window (`external`). Hosts whose file systems keep only
 1–2 s timestamps (FAT) blur the windows.
 
@@ -7837,7 +7849,8 @@ feature flag of its own, and on this machine both folded alike.
 - **What was recorded when it was announced is undone** by its result:
   - *The edit.* Its file leaves `hud.turnFiles` and the turn's attribution unless another call touched it; an edit a
     background subagent made before the turn (§52.2) stays the file's cause. A later Bash change of the file is Bash's
-    unless another edit of it ran since the last post-Bash snapshot (§12).
+    unless another edit of it still explains the file (§12: one that had not ended when the last post-Bash snapshot
+    started).
   - *An agent's `files`* (`hud.agents`, and `agentHistory` rebuilt from the rows): the file leaves the agent that planned
     the edit and the agents above it, unless another call of theirs touched it.
   - *The to-do list* (§71.2, and the plan it is for §42.1): a `TodoWrite` / `TaskCreate` / `TaskUpdate` still shows as soon
@@ -9555,7 +9568,7 @@ chat's id);
 | UserPromptSubmit | A turn still open with another `prompt_id` ends first (`interrupted`, the Esc rule). The engine adopts the prompt as a review turn (below) | `additionalContext` when there is a review summary / unsent notes / files waiting (§64: `[Review gate] N files await review. Fixing them is fine; other changes wait until the user reviewed them.`, with `prompts` `…; questions only until then.`); `{decision:"block", reason}` when the review cannot start, and (§64 `prompts`) while files wait — not a slash command, nor a prompt that carries a staged Request changes |
 | PreToolUse (Edit, Write, MultiEdit, NotebookEdit, Bash) | First the guard (§57.8): a git command that throws work away is denied before anything else. Then the review-first rule (§64): while files wait, an edit tool's call on a file not under review is denied (`prompts`: an edit tool or a Bash command that is not read-only) — before any turn opens for it. Then, no turn open (Claude goes on by itself: a user's Stop hook that blocked, a background task's result): taken as a turn Claude started (§52.1, `auto_turn_start {trigger:"continue"}`), A first. Bash: the base snapshot (not for a read-only command) and the call's window (§31) | `{}` (the TUI's own permission flow runs), or the guard's `ask` / `deny` (§57.8), or §64's `deny`; refused: `permissionDecision:"deny"` (the unprompted-turn reason; when the turn could not start in time — the engine waits ≤ 45 s for the collection in flight, the session ≤ 55 s, the hook 60 s — a "still busy, try it again" reason) |
 | PostToolUse (edit tools) | The file is the turn's (`tool_use` with `file`, `tool_result`); an edit the review does not see (outside the project, a nested repository, Claude's memory) goes to `changedOutside` | `{}` |
-| PostToolUse / PostToolUseFailure (Bash) | The post-Bash snapshot: `tool_files` (what changed inside the call's window), `bash_snapshot`, the rows. `is_interrupt` sets `interruptSuspected` | `{}` |
+| PostToolUse / PostToolUseFailure (Bash) | The post-Bash snapshot: `tool_files` (what changed inside the call's window and no edit explains — §12's rule, an edit having ended at its PostToolUse), `bash_snapshot`, the rows. `is_interrupt` sets `interruptSuspected` | `{}` |
 | Stop | The open turn ends: `turn_end {stopReason:"end_turn"}` (no usage, no budget) → snapshot B, the review. `background_tasks` it names go first, so the next turn keeps A (§52) | `{}` at once — the next prompt waits for the collection |
 | StopFailure | As Stop with `stopReason:"stop_failure:<error>"`, and a non-fatal `error {code:"api_error"}` | `{}` |
 | Notification | `permission_prompt` / `agent_needs_input` → `waiting {kind:"permission"}`; `elicitation_dialog` → `{kind:"question"}`; `idle_prompt` ends an open turn (`interrupted`) | `{}` |

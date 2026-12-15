@@ -365,9 +365,11 @@ export type HookContext = {
   gitDirs?: string[];
   /** Tree of the previous post-Bash snapshot this turn (the next one diffs against it); reset per turn. */
   bashBaseTree?: string;
+  /** §12: the turn's post-Bash bookkeeping (`bashTurnOf`); reset per turn — a hook that ends after its turn keeps that turn's. */
+  bashTurn?: BashTurn;
   /**
    * §31: tool_use ids of the turn's Bash calls judged read-only at their PreToolUse (not run in the background): their
-   * PostToolUse takes no snapshot and leaves `bashBaseTree` as it is. Reset per turn.
+   * PostToolUse takes no snapshot and leaves `bashBaseTree` as it is. Reset per turn, but for `runningAgentWindows`.
    */
   readOnlyBash?: Set<string>;
   /**
@@ -375,9 +377,14 @@ export type HookContext = {
    * to what changed inside the call's execution window (§31) when the window is known.
    */
   onBashFiles?: (toolUseId: string, files: string[]) => void;
+  /**
+   * §12: called right before a post-Bash snapshot is taken. What it returns is called once that snapshot's files are
+   * attributed, and forgets the edits that had ended before it: only those are sure to be in its tree.
+   */
+  onBashSnapshotStart?: () => () => void;
   /** §34.6 (wave2 engine-why): every post-Bash snapshot's tree and the repository root it is of (the engine's live tree). */
   onBashSnapshot?: (toolUseId: string, tree: string, root: string) => void;
-  /** Execution windows of the turn's Bash and MCP calls by tool_use id (§31); reset per turn by ClaudeSession. */
+  /** Execution windows of the turn's Bash and MCP calls by tool_use id (§31); reset per turn, but for `runningAgentWindows`. */
   toolWindows?: Map<string, ToolWindow>;
   /** Test seams: the clock of the windows (epoch ms) and the slack before a window's start (`WINDOW_MARGIN_MS`). */
   now?: () => number;
@@ -1011,7 +1018,18 @@ export function openWindow(ctx: HookContext, input: HookInput, command?: string)
   const name = (input as { tool_name?: unknown }).tool_name;
   if (!ctx.toolWindows || typeof id !== "string" || typeof name !== "string") return;
   const cwd = typeof input.cwd === "string" && input.cwd ? input.cwd : undefined;
-  ctx.toolWindows.set(id, { toolUseId: id, name, start: ctx.now?.() ?? Date.now(), end: null, ...(cwd ? { cwd } : {}), ...(command !== undefined ? { command } : {}) });
+  const agentId = agentIdOf(input);
+  ctx.toolWindows.set(id, { toolUseId: id, name, start: ctx.now?.() ?? Date.now(), end: null, ...(cwd ? { cwd } : {}), ...(command !== undefined ? { command } : {}), ...(agentId ? { agentId } : {}) });
+}
+
+/**
+ * §31 / §52.2: what the next turn keeps of this one's windows: those of Bash calls still running in a subagent that works on
+ * (`live`), and which of them only read. Without its window such a call would be given every file changed since the turn
+ * started — the user's own saves too. One that never ends is kept while its subagent lives and gives nothing.
+ */
+export function runningAgentWindows(ctx: HookContext, live: (agentId: string) => boolean): { toolWindows: Map<string, ToolWindow>; readOnlyBash: Set<string> } {
+  const toolWindows = new Map([...(ctx.toolWindows ?? [])].filter(([, w]) => w.name === "Bash" && w.end === null && w.agentId !== undefined && live(w.agentId)));
+  return { toolWindows, readOnlyBash: new Set([...(ctx.readOnlyBash ?? [])].filter((id) => toolWindows.has(id))) };
 }
 
 /**
@@ -1157,6 +1175,25 @@ export async function budgetAfterBash(ctx: Pick<HookContext, "budget" | "checkpo
   }
 }
 
+/** §12: what the post-Bash hooks of one turn share; `queue`: the end of the last one's `inBashOrder` section. */
+export type BashTurn = { queue: Promise<unknown> };
+
+function bashTurnOf(ctx: HookContext): BashTurn {
+  return (ctx.bashTurn ??= { queue: Promise.resolve() });
+}
+
+/**
+ * §12: parallel calls' post-Bash hooks take their snapshot, compare it and report one after the other, so each is compared
+ * with the one before it and no hook forgets an edit another still needs. `run` waits for git only (capped, checkpoint.ts) —
+ * never for the CLI, the engine or another hook — and the wait ends with the turn: the next one has its own queue.
+ */
+export function inBashOrder<T>(ctx: HookContext, run: () => Promise<T>): Promise<T> {
+  const turn = bashTurnOf(ctx);
+  const done = turn.queue.then(run);
+  turn.queue = done.catch(() => undefined);
+  return done;
+}
+
 /**
  * Before the turn's first Bash call that may write (§31: a read-only one takes none): the tree its post-Bash snapshot is
  * diffed against, so Bash file attribution never picks up what earlier turns left on disk (a request-changes turn keeps
@@ -1164,9 +1201,12 @@ export async function budgetAfterBash(ctx: Pick<HookContext, "budget" | "checkpo
  */
 export async function bashBaseline(ctx: HookContext): Promise<void> {
   if (!ctx.onBashFiles || !ctx.checkpointTree || ctx.bashBaseTree !== undefined) return;
+  const turn = bashTurnOf(ctx);
   try {
     if (!ctx.checkpoint) ctx.checkpoint = await openCheckpoint(ctx.cwd);
-    ctx.bashBaseTree = await ctx.checkpoint.snapshot();
+    const tree = await ctx.checkpoint.snapshot();
+    // A parallel call may have set a newer tree meanwhile; and the turn may be over — the next one takes its own.
+    if (ctx.bashTurn === turn) ctx.bashBaseTree ??= tree;
   } catch (e) {
     ctx.log("debug", `snapshot before Bash failed: ${String(e)}`);
   }
@@ -1429,19 +1469,26 @@ export function buildHooks(ctx: HookContext): Partial<Record<HookEvent, HookCall
     // one wrote all the same still reaches the review at the turn's end (snapshot B), without this call as its cause.
     const toolUseId = toolUseIdOf(input);
     if (toolUseId && ctx.readOnlyBash?.delete(toolUseId)) return allow();
-    if (!ctx.checkpointTree) return allow();
+    const start = ctx.checkpointTree;
+    if (!start) return allow();
     try {
       if (!ctx.checkpoint) ctx.checkpoint = await openCheckpoint(ctx.cwd);
       const cp = ctx.checkpoint;
-      const tree = await cp.snapshot();
-      const base = ctx.bashBaseTree ?? ctx.checkpointTree;
-      ctx.bashBaseTree = tree;
-      // §46: what a git command changed (a merge brings in another branch's files) is not Claude's: no budget, no attribution.
-      const git = GIT_MUTATING_RE.test(String(toolInput(input).command ?? ""));
-      const changed = git ? [] : await changedBetween(cp, base, tree, ctx.ignorePatterns);
-      const attributed = window ? await changedWithin(changed, window, cp.root, ctx.windowMarginMs ?? WINDOW_MARGIN_MS) : changed;
-      if (attributed.length > 0) ctx.onBashFiles?.(input.tool_use_id, attributed);
-      ctx.onBashSnapshot?.(input.tool_use_id, tree, cp.root);
+      const turn = bashTurnOf(ctx);
+      const { tree, attributed } = await inBashOrder(ctx, async () => {
+        const forgetEdits = ctx.onBashSnapshotStart?.();
+        const base = ctx.bashBaseTree ?? start;
+        const tree = await cp.snapshot();
+        if (ctx.bashTurn === turn) ctx.bashBaseTree = tree;
+        // §46: what a git command changed (a merge brings in another branch's files) is not Claude's: no budget, no attribution.
+        const git = GIT_MUTATING_RE.test(String(toolInput(input).command ?? ""));
+        const changed = git ? [] : await changedBetween(cp, base, tree, ctx.ignorePatterns);
+        const attributed = window ? await changedWithin(changed, window, cp.root, ctx.windowMarginMs ?? WINDOW_MARGIN_MS) : changed;
+        if (attributed.length > 0) ctx.onBashFiles?.(input.tool_use_id, attributed);
+        if (ctx.bashTurn === turn) forgetEdits?.(); // its turn is over: the next one's base is not this tree
+        ctx.onBashSnapshot?.(input.tool_use_id, tree, cp.root);
+        return { tree, attributed };
+      });
       await budgetAfterBash(ctx, cp, tree, attributed);
     } catch (e) {
       ctx.log("debug", `snapshot after Bash failed: ${String(e)}`);
