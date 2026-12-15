@@ -156,10 +156,15 @@ export function uncapturedText(f: Pick<ChangedFileState, "path">, gate: Pick<Gat
 // ---------------------------------------------------------------- Reject all (M3, §31.2)
 
 export type RejectAllPlan = {
-  /** What to send — `reject_all` (`includeExternal` when asked), or `reject {paths}` when uncaptured files must stay out; null: nothing to revert. */
+  /** What to send — `reject_all` (`includeExternal` when asked), or `reject {paths}` when uncaptured files or files of commands must stay out; null: nothing to revert. */
   cmd: RejectCommand | null;
   /** The pending files that will be reverted. */
   revert: ChangedFileState[];
+  /**
+   * The ones of `revert` only a Bash command explains (§31.1: by change time — the user's own save while it ran reads the
+   * same): the dialog names them and can leave them out (`keepCommandFiles`).
+   */
+  byCommand: ChangedFileState[];
   /** Pending outside changes left as they are (without `includeExternal`). */
   keptExternal: ChangedFileState[];
   /** Pending files whose content was not captured (§32): never revertible, so they stay. */
@@ -170,18 +175,20 @@ export type RejectAllPlan = {
 
 /**
  * Mirrors the engine's `rejectAllPaths` (pending files, outside ones only with `includeExternal`). The engine refuses
- * the whole batch with `not_captured` when an uncaptured file is in it, so then the rest goes out as `reject {paths}`.
+ * the whole batch with `not_captured` when an uncaptured file is in it, so then the rest goes out as `reject {paths}` — as
+ * with `keepCommandFiles` ("나머지 M개만 되돌리기"), which leaves the files only a command explains pending.
  */
-export function planRejectAll(files: readonly ChangedFileState[], includeExternal: boolean): RejectAllPlan {
+export function planRejectAll(files: readonly ChangedFileState[], includeExternal: boolean, keepCommandFiles = false): RejectAllPlan {
   const pending = files.filter((f) => f.state === "pending");
-  const targets = pending.filter((f) => includeExternal || !isExternalChange(f));
+  const targets = pending.filter((f) => (includeExternal || !isExternalChange(f)) && !(keepCommandFiles && originOf(f) === "bash"));
   const uncaptured = targets.filter((f) => f.uncaptured === true);
   const revert = targets.filter((f) => f.uncaptured !== true);
   const cmd: RejectCommand | null =
-    revert.length === 0 ? null : uncaptured.length > 0 ? { type: "reject", paths: revert.map((f) => f.path) } : { type: "reject_all", ...(includeExternal ? { includeExternal: true as const } : {}) };
+    revert.length === 0 ? null : uncaptured.length > 0 || keepCommandFiles ? { type: "reject", paths: revert.map((f) => f.path) } : { type: "reject_all", ...(includeExternal ? { includeExternal: true as const } : {}) };
   return {
     cmd,
     revert,
+    byCommand: revert.filter((f) => originOf(f) === "bash"),
     keptExternal: includeExternal ? [] : pending.filter((f) => isExternalChange(f)),
     uncaptured,
     external: includeExternal ? revert.filter((f) => isExternalChange(f)) : [],

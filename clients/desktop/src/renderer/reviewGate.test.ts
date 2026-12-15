@@ -184,6 +184,13 @@ describe("review provenance (§31)", () => {
     expect(planRejectAll([file("x", { uncaptured: true })], false)).toMatchObject({ cmd: null, uncaptured: [{ path: "x" }] });
   });
 
+  it("the files only a command explains are told apart, and can be left out by path (§31.2)", () => {
+    const files = [file("a.ts"), bash("src/Mine.java"), file("both.ts", { tools: ["Edit", "Bash"] }), bash("big.bin", { uncaptured: true }), ext("ide.txt"), bash("done.ts", { state: "accepted" })];
+    expect(planRejectAll(files, false).byCommand.map((f) => f.path)).toEqual(["src/Mine.java"]);
+    expect(planRejectAll(files, false, true)).toMatchObject({ cmd: { type: "reject", paths: ["a.ts", "both.ts"] }, byCommand: [], uncaptured: [] });
+    expect(planRejectAll([bash("gen.ts")], false, true).cmd).toBeNull();
+  });
+
   it("the commit sheet never lists gitignored files (§32 ignored)", () => {
     const files = [file("a.ts", { state: "accepted" }), file(".claude/settings.json", { state: "accepted", group: "mods", ignored: true })];
     expect(commitPaths(["a.ts", ".claude/settings.json"], files)).toEqual({ paths: ["a.ts"], ignored: [".claude/settings.json"] });
@@ -649,6 +656,32 @@ describe("review store flows (wave1 desktop-review)", () => {
     const second = render(useStore, Dialogs);
     expect(second).toContain("이 파일들은 Claude가 바꾸지 않았을 수 있어요. 되돌리면 그 수정이 사라져요:");
     expect(second).toContain("ide/Mine.java");
+    useStore.setState({ dialog: null });
+  });
+
+  it("the Reject all dialog names the files of commands and offers the rest alone (§31.2)", async () => {
+    const useStore = await loadStore();
+    const { Dialogs } = await import("./components/dialogs/Dialogs");
+    const gen = Array.from({ length: 10 }, (_, i) => bash(`gen/f${i + 1}.ts`));
+    snapshot(useStore, [file("a.ts"), file("b.ts"), ...gen]);
+    useStore.setState({ dialog: { kind: "rejectAll" } });
+    const html = render(useStore, Dialogs);
+    expect(html).toContain("이 파일들은 명령이 바꿨어요. 명령이 실행되는 동안 직접 저장한 파일도 있을 수 있어요:");
+    expect(html).toContain("gen/f8.ts</li>");
+    expect(html).not.toContain("gen/f9.ts</li>");
+    expect(html).toContain("…외 2개");
+    expect(html).toContain("나머지 2개만 되돌리기");
+    useStore.getState().rejectAll(false, true);
+    await flush();
+    expect(sent.filter((c) => c.type.startsWith("reject"))).toEqual([{ type: "reject", paths: ["a.ts", "b.ts"] }]);
+    // only files of commands: named, with no rest to offer
+    snapshot(useStore, gen.slice(0, 1));
+    const only = render(useStore, Dialogs);
+    expect(only).toContain("gen/f1.ts</li>");
+    expect(only).not.toContain("Reject all except commands");
+    // none: the dialog as it was
+    snapshot(useStore, [file("a.ts")]);
+    expect(render(useStore, Dialogs)).not.toContain("Reject all command files");
     useStore.setState({ dialog: null });
   });
 

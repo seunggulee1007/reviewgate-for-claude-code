@@ -688,8 +688,8 @@ export type Store = SessionSlice & SideSlice & ComposerSlice & PeerSlice & Backg
   /** §66 `to: "round"`: a file reviewed since its accept goes back to the round's start (default: the accepted content). */
   reject(path: string, to?: "round"): void;
   acceptAll(): void;
-  /** §31.2: Claude's pending changes only; `includeExternal` also reverts the outside ones, after a second confirm. */
-  rejectAll(includeExternal?: boolean): void;
+  /** §31.2: Claude's pending changes only; `includeExternal` also reverts the outside ones, after a second confirm; `keepCommandFiles` leaves the files only a command explains. */
+  rejectAll(includeExternal?: boolean, keepCommandFiles?: boolean): void;
   // MARK: wave1 desktop-review — §31–32 review provenance (storeReviewGate.ts)
   /** Gate banners the user closed (src/renderer/reviewGate.ts `GateNoticeMemory`). */
   gateNotices: GateNoticeMemory;
@@ -2321,11 +2321,11 @@ export const useStore = create<Store>((set, get, api) => {
       reviewCommand({ type: "accept_all" });
     },
 
-    rejectAll(includeExternal) {
+    rejectAll(includeExternal, keepCommandFiles) {
       const s = get().state;
       if (s.gate.pendingCount === 0 || blockedNotice(rejectBlockedReason(s))) return;
-      // wave1 desktop-review — §31.2 / §32: Claude's changes only unless includeExternal (confirmed); uncaptured files stay.
-      const plan = planRejectAll(s.changedFiles, includeExternal === true);
+      // wave1 desktop-review — §31.2 / §32: Claude's changes only unless includeExternal (confirmed); uncaptured files stay, files of commands too with keepCommandFiles.
+      const plan = planRejectAll(s.changedFiles, includeExternal === true, keepCommandFiles === true);
       if (!plan.cmd) {
         if (plan.uncaptured.length > 0) notCapturedNotice(plan.uncaptured.map((f) => f.path));
         return;

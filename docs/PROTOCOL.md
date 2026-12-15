@@ -2224,7 +2224,7 @@ a background process a command left running writes outside its window (`external
   session's work). `reject {paths}` is an explicit choice and is honored for any origin; clients confirm external ones first.
   Uncaptured files among the targets are skipped (§35.2).
   **Files of commands:** a `bash` file may be the user's own save made while the command ran (§31.1, Limits), so when the
-  pending files "Reject all" would revert include some, the Mac's dialog names them (8, then "…and N more") under
+  pending files "Reject all" would revert include some, both clients' dialog names them (8, then "…and N more") under
   "Commands changed these files. Your own saves while a command ran can be among them:" and, when there are others too,
   offers "Revert only the other M" — `reject {paths}` of those others; the files of commands stay pending. With no such
   file the dialog is the counts alone. The menu and the review list's "⋯" open this one dialog; it has no shortcut.
