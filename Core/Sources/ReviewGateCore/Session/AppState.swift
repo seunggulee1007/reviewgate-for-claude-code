@@ -412,8 +412,6 @@ public final class AppState {
     // MARK: wave1 mac-review — §31–32 review provenance
     /// A reject of files nothing of Claude's explains (origin `external`), waiting for the user's "revert them too?".
     public internal(set) var externalRejectRequest: ExternalRejectRequest?
-    /// The open "Reject all" dialog: the plan it showed when it opened (§31.2) — nothing else is reverted from it.
-    public internal(set) var rejectAllRequest: RejectAllPlan?
     /// The review notices (§31–32 banners, the restored banner) the user closed, by `ReviewNotice.id`.
     public internal(set) var dismissedReviewNotices: Set<String> = []
     /// The store's settings (the window's `UserDefaults`), for the extensions in other files.
@@ -1035,7 +1033,6 @@ public final class AppState {
         hunkRefusal = nil
         transientNotice = nil
         forceRejectRequest = nil
-        rejectAllRequest = nil
         contextWarning = nil
         attachmentData = [:]
         missingAttachments = []

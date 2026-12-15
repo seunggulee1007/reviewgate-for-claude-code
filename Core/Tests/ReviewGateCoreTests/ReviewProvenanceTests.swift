@@ -300,29 +300,25 @@ import Testing
             for exceptCommands in [true, false] {
                 app.lastError = nil
                 seq += 1; app.handle(.state(reviewing(seq: seq, files: [a, mine])))
-                app.requestRejectAll()
-                let shown = app.rejectAllRequest
-                #expect(shown?.byCommand == ["src/Mine.java"])
+                let shown = app.rejectAllPlan
+                #expect(shown.byCommand == ["src/Mine.java"])
                 seq += 1; app.handle(.state(reviewing(seq: seq, files: files)))
-                #expect(app.rejectAllRequest == shown)   // the dialog does not change under the user
-                app.confirmRejectAll(shown!, exceptCommands: exceptCommands)
-                #expect(sent.isEmpty && app.lastError == changed && app.rejectAllRequest == nil)
+                app.confirmRejectAll(shown, exceptCommands: exceptCommands)
+                #expect(sent.isEmpty && app.lastError == changed)
             }
         }
         // The first file of a command arrives while a dialog without any is open.
         app.lastError = nil
         app.handle(.state(reviewing(seq: 100, files: [a])))
-        app.requestRejectAll()
-        let plain = app.rejectAllRequest
+        let plain = app.rejectAllPlan
         app.handle(.state(reviewing(seq: 101, files: [a, mine])))
-        app.confirmRejectAll(plain!)
+        app.confirmRejectAll(plain)
         #expect(sent.isEmpty && app.lastError == changed)
         // The same files again, or only a change outside the app (it stays either way): as before.
-        app.requestRejectAll()
-        let shown = app.rejectAllRequest
+        let shown = app.rejectAllPlan
         app.handle(.state(reviewing(seq: 102, files: [mine, a, ide])))
-        app.confirmRejectAll(shown!, exceptCommands: true)
-        app.confirmRejectAll(shown!)
+        app.confirmRejectAll(shown, exceptCommands: true)
+        app.confirmRejectAll(shown)
         #expect(sent == [.reject(paths: ["a.ts"]), .rejectAll()])
     }
 

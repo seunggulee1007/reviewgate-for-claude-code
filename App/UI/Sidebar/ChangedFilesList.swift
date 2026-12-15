@@ -152,29 +152,6 @@ struct ChangedFilesList: View {
                 }
             }
         }
-        // §31 (M3): Claude's changes are reverted; the ones from outside the app stay unless the user adds them after a
-        // second confirmation with their list (`ReviewProvenanceModals`); uncaptured files are never sent (§32). The files
-        // only a command explains are named, and can be left out: the user's own save may be among them (§31.2).
-        // It keeps the plan it opened with: the review changing meanwhile reverts nothing the user did not see.
-        .confirmationDialog("Reject all pending files?", isPresented: Binding(get: { store.rejectAllRequest != nil }, set: { if !$0 { store.cancelRejectAll() } }),
-                            titleVisibility: .visible, presenting: store.rejectAllRequest) { plan in
-            if !plan.byCommand.isEmpty, !plan.exceptCommands.isEmpty {
-                Button(String(localized: "Revert only the other \(plan.exceptCommands.count)"), role: .destructive) { store.confirmRejectAll(plan, exceptCommands: true) }
-                    .accessibilityIdentifier("Reject all except commands")
-            }
-            if !plan.claude.isEmpty {
-                Button(String(localized: "Revert \(plan.claude.count) Claude change(s)"), role: .destructive) { store.confirmRejectAll(plan) }
-                    .accessibilityIdentifier("Reject all confirm")
-            }
-            if plan.externalCount > 0 {
-                // The dialog closes first; the second confirmation (with the files) opens right after it.
-                Button("Revert changes from outside the app too…") { DispatchQueue.main.async { store.requestRejectAllIncludingExternal(plan) } }
-                    .accessibilityIdentifier("Reject all including external")
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: { plan in
-            Text(verbatim: plan.message)
-        }
         .sheet(isPresented: $model.showAcceptAll) { AcceptAllSheet() }
         .sheet(isPresented: $model.showCommit) { CommitSheet() }
     }
@@ -270,7 +247,7 @@ struct ChangedFilesList: View {
                 .accessibilityLabel("Accept all")
                 .accessibilityIdentifier("Accept all")
             // §31 (M3): reverts Claude's pending changes; the confirmation names what stays.
-            Button("Reject all", systemImage: "arrow.uturn.backward") { store.requestRejectAll() }
+            Button("Reject all", systemImage: "arrow.uturn.backward") { WorkSafetyAlerts.confirmRejectAll(store: store, window: NSApp.keyWindow) }
                 .disabled(pending == 0 || store.isRejectLocked)
                 .help(pending == 0 ? String(localized: "No pending files") : (store.rejectLockReason ?? String(localized: "Revert Claude's pending changes to the start of the turn; changes from outside the app stay unless you add them")))
                 .accessibilityLabel("Reject all")

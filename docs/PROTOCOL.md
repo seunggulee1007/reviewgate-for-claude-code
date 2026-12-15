@@ -2232,7 +2232,8 @@ a background process a command left running writes outside its window (`external
   no such file the dialog is the counts alone. It keeps the plan it opened with: when the files it would revert, or which
   of them are of commands, differ at the click, nothing is sent and the notice says the files changed meanwhile. The second
   confirmation of the external files counts the files of commands that go with them, and needs them unchanged as well. The menu and
-  the review list's "⋯" open this one dialog; it has no shortcut.
+  the review list's "⋯" open this one dialog; it has no shortcut. Return reverts nothing in either (the Mac: no default
+  button, Windows: Cancel has the focus) and Esc cancels.
   `accept` / `accept_all` are unchanged (accepting writes nothing).
 - **Counts:** `state.gate.externalPendingCount` (pending external files — what "Reject all" leaves), `turn_end.external`
   (external files among `files`), `turn_summary.files[].origin`. `gate.pendingCount` still counts every pending file.

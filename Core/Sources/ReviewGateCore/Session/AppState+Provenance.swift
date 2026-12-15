@@ -54,20 +54,9 @@ extension AppState {
         }
     }
 
-    /// "Reject all" (menu, the list's "⋯"): opens its dialog with what it would revert now (`rejectAllRequest`).
-    public func requestRejectAll() {
-        guard !pendingFiles.isEmpty else { return }
-        rejectAllRequest = rejectAllPlan
-    }
-
-    public func cancelRejectAll() {
-        rejectAllRequest = nil
-    }
-
-    /// The dialog's destructive buttons: `shown` is the plan it opened with. `exceptCommands` ("나머지 M개만 되돌리기"): the
+    /// The reject-all dialog's destructive buttons: `shown` is the plan it opened with. `exceptCommands` ("나머지 M개만 되돌리기"): the
     /// files of commands stay pending, the rest goes out as `reject {paths}`.
     public func confirmRejectAll(_ shown: RejectAllPlan, exceptCommands: Bool = false) {
-        rejectAllRequest = nil
         guard !pendingFiles.isEmpty, !rejectLockedNotice() else { return }
         guard !rejectAllChanged(since: shown) else { return filesChangedNotice() }
         guard exceptCommands else { return sendRejectAll(includeExternal: false) }
