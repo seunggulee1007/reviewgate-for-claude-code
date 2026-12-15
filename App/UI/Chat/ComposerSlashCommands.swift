@@ -30,6 +30,8 @@ struct SlashRequest: Equatable {
     let command: SlashAppCommand
     /// What was typed (§67.1: a refused /add-dir gives it back).
     var draft = ""
+    /// `/plan`: what was taken from the box with it — the text, and with a description its mentions and images.
+    var taken: TakenDraft?
 }
 
 extension ComposerModel {
@@ -40,11 +42,17 @@ extension ComposerModel {
               let command = SlashAppCommand.parse(draft, entries: store.slashEntries) else { return false }
         closePalette()
         let typed = draft
+        var taken: TakenDraft?
+        if case let .plan(description) = command {
+            let goes = !description.isEmpty
+            taken = store.takenDraft(ChatDraft(text: typed, mentions: goes ? mentions : [], images: goes ? images : []), chat: draftChatId)
+            if goes { _ = takeInputs(history: store.promptHistory) }
+        }
         if case .terminalOnly = command {} else {
             store.recordSlashUse(inPrompt: draft)
             draft = ""
         }
-        slashRequest = SlashRequest(command: command, draft: typed)
+        slashRequest = SlashRequest(command: command, draft: typed, taken: taken)
         inputFocused = true
         return true
     }
@@ -205,7 +213,7 @@ struct ComposerSlashHooks: ViewModifier {
             if name.isEmpty { showOutputStyle = true } else { setOutputStyle(name, typed: request.draft) }
         case .permissions: settings(.general)   // the permissions are in General
         case .config: settings(.general)
-        case let .plan(description): plan(description, typed: request.draft)
+        case let .plan(description): if let taken = request.taken { plan(description, taken: taken) }
         case .diff: model.showReviewTick += 1
         case .agents: model.showAgentPanelTick += 1
         case .memory, .skills: showExtensions = true
@@ -237,29 +245,20 @@ struct ComposerSlashHooks: ViewModifier {
         openSettings()
     }
 
-    /// `/plan [description]`: plan mode as the mode menu picks it; the description goes out once the session runs it (by the
-    /// queue's rules while Claude works in plan mode already). Not switched now: nothing is sent, the draft comes back with why.
-    private func plan(_ description: String, typed: String) {
-        func giveBack(_ why: String) {
-            composer.notice = why
-            if composer.draft.isEmpty { composer.draft = typed }
-        }
-        guard description.isEmpty || store.viewingChat == nil else { return giveBack(SlashAppCommand.planViewingNotice) }
+    /// `/plan [description]` (Core `runPlanCommand`): plan mode, then the description — or why not, with what was taken from the
+    /// box back in it.
+    private func plan(_ description: String, taken: TakenDraft) {
         Task {
-            switch await store.pickPermissionModeAnswered(.plan) {
-            case .refused, .overtaken:
-                giveBack(store.permissionModeRefusal ?? String(localized: "The permission mode can be picked once the session has started"))
-            case .waits:
-                if !description.isEmpty { giveBack(SlashAppCommand.planWaitsNotice) }   // alone: the mode line says it waits
-            case .on:
-                guard !description.isEmpty else { return }
-                let (mentions, images) = composer.takeInputs(history: store.promptHistory)
-                model.chatTranscript.follow = true
-                if store.canSend {
-                    store.send(description, mentions: mentions, images: images)
-                } else {
-                    store.enqueue(description, mentions: mentions, images: images)
-                }
+            switch await store.runPlanCommand(description, taken: taken) {
+            case .done: break
+            case .sent: model.chatTranscript.follow = true
+            case let .kept(why):
+                composer.notice = why
+                let box = ChatDraft(text: composer.draft, mentions: composer.mentions, images: composer.images)
+                guard let filled = store.giveBack(taken, to: box, of: composer.draftChatId) else { return }
+                composer.draft = filled.text
+                composer.mentions = filled.mentions
+                composer.images = filled.images
             }
         }
     }

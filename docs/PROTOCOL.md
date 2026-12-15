@@ -9277,7 +9277,7 @@ not touched.
 | `/plugin [subcommand]` (`/plugins`, `/marketplace`) | §72.3: the plugin sheet · dialog (설치됨 · 찾아보기 · 마켓플레이스) through `claude plugin` |
 | `/reload-plugins [--force]` | §72.3: the session's plugins again, the terminal's summary in the line under the box |
 | `/permissions` (`/allowed-tools`) | Settings — Mac › General (its permission section) · Windows › Permissions |
-| `/plan [description]` | plan mode as a pick in the mode menu (§39.5: during a turn it waits for the turn's end); with a description (one line or more), that goes out as the message once the session runs plan mode — refused or waiting: nothing is sent, the draft stays in the box with why |
+| `/plan [description]` | plan mode as a pick in the mode menu (§39.5: during a turn it waits for the turn's end); with a description (one line or more), that goes out once the session runs plan mode, and never outside it (below) |
 | `/diff` | the diff pane on the current review (Changes; over a past round's or a project file), opened when it is collapsed as ⌘⇧D · Ctrl+Shift+D opens it — never closed |
 | `/config` (`/settings`) | Settings |
 | `/agents` | the agent panel opens (never toggles closed) |
@@ -9296,6 +9296,14 @@ not touched.
   §36.5) ran by its short name before the app answered these, and the palette then lists the plugin's alone. A command of
   source `unknown` (§36.5) is nobody's the CLI names, but not the CLI's own either — a managed policy's skill (its
   description ends ` (managed)`), one of a git-ignored project setting — so it wins as the user's do.
+- **`/plan <description>` goes out in plan mode or comes back.** The text, its mentions and its images are taken from the
+  box at ↩. Once the engine answered the pick: the gate is open → `send`; a plan-mode turn runs and there are no images →
+  `steer` (§50), as a plain ↩ does; anything else — a turn in another mode, a start, a collection, images during a turn, a
+  plan just answered, a review that holds messages back (§64), a refusal of the mode, the `send` or the `steer`, another chat
+  or another mode picked meanwhile — sends nothing and says why. It is never queued: the queue goes on after a plan was
+  approved, outside plan mode. What was taken comes back part by part, each only where nothing new is, and only to the chat
+  it was typed in (its kept draft when another one is shown); a text that finds a new one there stays in the prompt history.
+  A second `/plan` before the engine answered the first waits for the same answer.
 - **`/add-dir`** is the app's own since §67.1 (it adds a directory to the chat); before, it was among the terminal's.
 - **Only the terminal has it** (`/vim`, `/doctor`, `/login`, `/theme` … the list is
   `SlashAppCommand.terminalOnly` / `TERMINAL_ONLY`). Compared with the commands CLI 2.1.347 lists in stream-json, these are
@@ -9317,7 +9325,8 @@ not touched.
 - **Mac:** Core `SlashAppCommand.parse` / `SlashCommandCatalog.entries(offersAppCommands:)`; App
   `ComposerSlashCommands.swift` (`ComposerModel.takeSlashCommand`, `ComposerSlashSlot`, `ComposerSlashHooks`); the HUD's
   chips open on `WindowModel.hudPopoverTick`, the agent panel on `showAgentPanelTick`, the diff pane on `showReviewTick`;
-  `/plan` awaits `AppState.pickPermissionModeAnswered`. Core: `SlashAppCommandsTests`, `AutoModeTests`.
+  `/plan` is Core's `AppState.runPlanCommand` / `giveBack` (`AppState+PlanCommand.swift`). Core: `SlashAppCommandsTests`,
+  `AutoModeTests`, `PlanCommandTests`.
 - **Windows:** `slashAppCommands.ts` (`parseSlashAppCommand`; the palette's entries through `slashEntries(caps, true)` /
   `withAppMeanings`), `slashAppRun.ts` (`runSlashAppCommand`), taken in `Composer.tsx` (`takeAppCommand`), the card in
   `SlashCard.tsx`; the HUD's model picker and cost popover and the tab strip's rename take `useSlashUi` requests; `/plan` runs
