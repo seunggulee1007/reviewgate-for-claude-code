@@ -715,6 +715,11 @@ export function Composer() {
       inputRef.current?.focus();
       return true;
     }
+    if (cmd.kind === "plan") {
+      palette.record("plan");
+      runPlan(cmd.description, draft);
+      return true;
+    }
     if (cmd.kind === "export" && viewing) {
       setAttachErrors([t("Go back to the running chat to export or copy from it")]);
       return true;
@@ -731,6 +736,38 @@ export function Composer() {
     return true;
   };
   useEffect(() => setSlashCard(null), [liveChatId]); // the card was the other chat's
+
+  /**
+   * §56.5 `/plan [description]`: plan mode as the mode menu picks it; the description goes out once the session runs it (by
+   * the queue's rules while Claude works in plan mode already). Not switched now: nothing is sent, the draft comes back with why.
+   */
+  const runPlan = (description: string, typed: string) => {
+    if (description !== "" && viewing) {
+      setAttachErrors([t("Go back to the running chat to plan this there")]);
+      return;
+    }
+    if (!state.session.open) {
+      setAttachErrors([t("The permission mode can be picked once the session has started")]);
+      return;
+    }
+    const sent = extras();
+    setDraft("");
+    setNav(IDLE_NAV);
+    void useStore.getState().pickPermissionModeAnswered("plan").then((pick) => {
+      if (pick === "on") {
+        if (description === "") return;
+        remember(description);
+        if (useStore.getState().state.gate.canSend) send(description, sent);
+        else enqueueMessage(description, false, sent);
+        clearChips();
+        return;
+      }
+      if (pick === "waits" && description === "") return; // the mode line says it waits
+      if (pick === "waits") setAttachErrors([t("Plan mode starts when this turn ends — send this again then")]);
+      setDraft((d) => (d.length === 0 ? typed : d)); // refused: the banner says why
+    });
+    inputRef.current?.focus();
+  };
 
   /**
    * §67.2: a draft starting with `!` is the user's own command — `shell_run`, never sent to Claude or queued, whatever the

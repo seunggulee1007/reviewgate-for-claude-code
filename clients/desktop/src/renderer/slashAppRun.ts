@@ -87,6 +87,9 @@ export function runSlashAppCommand(cmd: SlashAppCommand, notify: (text: string) 
       if (cmd.name === "") st.openDialog({ kind: "outputStyle" });
       else void setOutputStyle(cmd.name).then((r) => notify(r.notice));
       return null;
+    case "plan": // the composer runs it itself (the description goes out with the box's chips); from elsewhere: the mode
+      st.pickPermissionMode("plan");
+      return null;
     case "todos": { // §71.2: the checklist shown (it says so when Claude has none yet)
       const todos = todosOf(st.state.session);
       const viewing = viewingOf(useViewedChat.getState().chat, st.state) !== null;

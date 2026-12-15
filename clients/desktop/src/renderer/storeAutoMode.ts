@@ -14,11 +14,16 @@ import { dueScheduledMode, pickMode } from "./autoMode";
 import type { Store } from "./store";
 import { autoModeMayRunAgain, nextPermissionMode } from "./terminalMode";
 
+/** What became of a mode pick once the engine answered: on, waiting for the turn's end, or kept as it was (the banner says why; no session: none). */
+export type ModePick = "on" | "waits" | "refused";
+
 export type AutoModeSlice = {
   /** The mode picked while the engine takes no switch (plan mode during a turn, a collection); sent when the turn ends (null: none waiting). */
   scheduledPermissionMode: PermissionMode | null;
   /** The mode menu / HUD chip: switch now when the engine takes it (`modeSwitchesNow`), else wait for the turn's end. */
   pickPermissionMode(mode: PermissionMode): void;
+  /** §56.5 `/plan`: the same pick, and what became of it. */
+  pickPermissionModeAnswered(mode: PermissionMode): Promise<ModePick>;
   /** After every snapshot: send the waiting mode once idle; drop it when the session closed or the project changed. */
   stepScheduledMode(previous: ReviewState, snapshot: ReviewState): void;
   // MARK: wave6 w6-terminal — §44.1
@@ -57,15 +62,15 @@ export const createAutoModeSlice: StateCreator<Store, [], [], AutoModeSlice> = (
    * pick goes on from it. Auto taken clears `autoModeUnavailable` (a refusal sets it in the store's `planCommand`). Refused
    * `session_busy` (the turn's changes began to be collected meanwhile): no banner — the pick waits for the turn's end.
    */
-  const send = (mode: PermissionMode): void => {
+  const send = async (mode: PermissionMode): Promise<ModePick> => {
     const mine = ++sent;
     set({ requestedPermissionMode: mode });
-    void get().setPermissionMode(mode, { force: true, busyWaits: true }).then((refusal) => {
-      if (mine === sent) set({ requestedPermissionMode: null });
-      if (refusal?.startsWith("auto_mode_unavailable")) set({ autoModeUnavailable: true });
-      else if (refusal === null && mode === "auto") set({ autoModeUnavailable: false });
-      if (refusal?.startsWith("session_busy") && get().scheduledPermissionMode === null) set({ scheduledPermissionMode: mode });
-    });
+    const refusal = await get().setPermissionMode(mode, { force: true, busyWaits: true });
+    if (mine === sent) set({ requestedPermissionMode: null });
+    if (refusal?.startsWith("auto_mode_unavailable")) set({ autoModeUnavailable: true });
+    else if (refusal === null && mode === "auto") set({ autoModeUnavailable: false });
+    if (refusal?.startsWith("session_busy") && get().scheduledPermissionMode === null) set({ scheduledPermissionMode: mode });
+    return refusal === null ? "on" : refusal.startsWith("session_busy") ? "waits" : "refused";
   };
   /** The mode a pick goes on from: the one on its way, else the engine's. */
   const currentOf = (s: ReviewState): PermissionMode => get().requestedPermissionMode ?? modeOf(s);
@@ -75,11 +80,16 @@ export const createAutoModeSlice: StateCreator<Store, [], [], AutoModeSlice> = (
     requestedPermissionMode: null,
 
     pickPermissionMode(mode) {
+      void get().pickPermissionModeAnswered(mode);
+    },
+
+    async pickPermissionModeAnswered(mode) {
       const s = get().state;
       const current = currentOf(s);
       const r = pickMode(mode, { open: s.session.open, busy: !modeSwitchesNow(s, mode, current), current });
       set({ scheduledPermissionMode: r.scheduled });
-      if (r.send) send(r.send);
+      if (r.send) return await send(r.send);
+      return !s.session.open ? "refused" : r.scheduled ? "waits" : "on";
     },
 
     stepScheduledMode(previous, snapshot) {
@@ -89,7 +99,7 @@ export const createAutoModeSlice: StateCreator<Store, [], [], AutoModeSlice> = (
       const projectChanged = previous.project?.root !== undefined && snapshot.project?.root !== previous.project?.root;
       const r = dueScheduledMode(scheduled, { open: snapshot.session.open, busy: modeBusy(snapshot), current: currentOf(snapshot), projectChanged });
       if (!r.keep) set({ scheduledPermissionMode: null });
-      if (r.send) send(r.send);
+      if (r.send) void send(r.send);
     },
 
     noteAutoModeUnavailable() {

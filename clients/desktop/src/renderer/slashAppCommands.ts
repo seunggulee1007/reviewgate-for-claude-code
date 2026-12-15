@@ -23,6 +23,8 @@ export type SlashAppCommand =
   | { kind: "export"; file: string }
   /** §70.3 `/copy [N]`: the argument as typed ("" is the latest answer). */
   | { kind: "copy"; arg: string }
+  /** `/plan [description]`: plan mode, as the mode menu switches to it; with a description, that is sent once it is on. */
+  | { kind: "plan"; description: string }
   | { kind: "resume" | "rewind" | "context" | "permissions" | "agents" | "memory" | "config" | "help" | "status" | "exit" | "rename" }
   /** §71.1 `/usage` (the terminal's `/cost` and `/stats` are its aliases): the usage dialog. */
   | { kind: "usage" }
@@ -41,7 +43,7 @@ export type SlashAppCommand =
   | { kind: "terminalOnly"; name: string };
 
 /** The app's commands, as the palette lists them (each the terminal's name). */
-export const APP_COMMAND_NAMES = ["add-dir", "agents", "config", "context", "copy", "exit", "export", "help", "hooks", "memory", "model", "output-style", "permissions", "plugin", "reload-plugins", "rename", "resume", "rewind", "status", "tasks", "todos", "usage"] as const;
+export const APP_COMMAND_NAMES = ["add-dir", "agents", "config", "context", "copy", "exit", "export", "help", "hooks", "memory", "model", "output-style", "permissions", "plan", "plugin", "reload-plugins", "rename", "resume", "rewind", "status", "tasks", "todos", "usage"] as const;
 type AppName = (typeof APP_COMMAND_NAMES)[number];
 
 /** The terminal's other names for them. */
@@ -78,24 +80,25 @@ const isUsersOwn = (e: SlashEntry): boolean => e.group.kind !== "builtin" && e.g
 const isAppName = (name: string): name is AppName => (APP_COMMAND_NAMES as readonly string[]).includes(name);
 
 /**
- * `text` (one line, `/name [args]`) as the app's command; null when it goes to Claude as before — another command, a
+ * `text` (one line, `/name [args]` — `/plan`'s description may have more) as the app's command; null when it goes to Claude as before — another command, a
  * message, or a command of the same name that is the user's own (theirs wins: a project's `/status` keeps working). Over a
  * terminal-only name their command's alias wins too (`/update` for `acme:update`): the CLI here runs it, as it has no other.
  */
 export function parseSlashAppCommand(text: string, entries: readonly SlashEntry[]): SlashAppCommand | null {
   const trimmed = text.trim();
-  if (!trimmed.startsWith("/") || /[\r\n]/.test(trimmed)) return null;
-  const m = /^\/(\S+)(?:\s+(.*))?$/.exec(trimmed);
+  const m = /^\/(\S+)(?:\s+([^]*))?$/.exec(trimmed);
   if (!m) return null;
   const typed = m[1]!.toLowerCase();
   const named = entries.find((e) => e.name.toLowerCase() === typed);
   if (named && isUsersOwn(named)) return null;
   const name = APP_COMMAND_ALIASES[typed] ?? typed;
+  if (name !== "plan" && /[\r\n]/.test(trimmed)) return null;
   if (isAppName(name)) {
     if (name === "model") return { kind: "model", name: (m[2] ?? "").trim() };
     if (name === "add-dir") return { kind: "addDir", path: (m[2] ?? "").trim() }; // §67.1
     if (name === "export") return { kind: "export", file: (m[2] ?? "").trim() }; // §70.3
     if (name === "copy") return { kind: "copy", arg: (m[2] ?? "").trim() };
+    if (name === "plan") return { kind: "plan", description: (m[2] ?? "").trim() };
     if (name === "output-style") return { kind: "outputStyle", name: (m[2] ?? "").trim() }; // §72.2
     if (name === "plugin") return { kind: "plugin", arg: (typed === "marketplace" ? `marketplace ${m[2] ?? ""}` : (m[2] ?? "")).trim() }; // §72.3
     if (name === "reload-plugins") return { kind: "reloadPlugins", force: ["--force", "force"].includes((m[2] ?? "").trim().toLowerCase()) };
@@ -123,6 +126,7 @@ export function appCommandDescription(name: string): string | null {
     case "memory": return t("Show CLAUDE.md and the memory files Claude reads");
     case "model": return t("Choose the model — or type one: /model sonnet");
     case "permissions": return t("Open Settings › permissions");
+    case "plan": return t("Switch to plan mode — or type what to plan: /plan add a login page");
     case "rename": return t("Rename this chat");
     case "resume": return t("Open the chat history to resume an earlier chat");
     case "rewind": return t("Rewind to before your last message");
@@ -135,7 +139,7 @@ export function appCommandDescription(name: string): string | null {
 }
 
 export const appCommandHint = (name: string): string =>
-  name === "model" ? "[model]" : name === "add-dir" ? "[path]" : name === "export" ? "[file]" : name === "copy" ? "[N]" : name === "output-style" ? "[style]" : name === "plugin" ? PLUGIN_HINT : name === "reload-plugins" ? "[--force]" : "";
+  name === "model" ? "[model]" : name === "add-dir" ? "[path]" : name === "export" ? "[file]" : name === "copy" ? "[N]" : name === "output-style" ? "[style]" : name === "plan" ? "[description]" : name === "plugin" ? PLUGIN_HINT : name === "reload-plugins" ? "[--force]" : "";
 
 /** The palette's line for a built-in only the terminal has. */
 export function terminalOnlyDescription(original: string): string {

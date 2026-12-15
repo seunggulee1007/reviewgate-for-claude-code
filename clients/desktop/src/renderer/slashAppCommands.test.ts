@@ -4,7 +4,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { SessionCapabilities } from "@reviewgate/engine";
 import { initI18n } from "./i18n";
-import { APP_COMMAND_NAMES, appCommandDescription, parseSlashAppCommand, TERMINAL_ONLY, terminalOnlyDescription, type SlashAppCommand } from "./slashAppCommands";
+import { APP_COMMAND_NAMES, appCommandDescription, appCommandHint, parseSlashAppCommand, TERMINAL_ONLY, terminalOnlyDescription, type SlashAppCommand } from "./slashAppCommands";
 import { flattenSections, slashEntries, slashSections, type SlashEntry } from "./slashCommands";
 
 beforeAll(() => initI18n("en", "darwin"));
@@ -16,7 +16,7 @@ describe("parseSlashAppCommand", () => {
   it("parses each app command", () => {
     const expected: Record<string, SlashAppCommand> = {
       "/model": { kind: "model", name: "" }, "/resume": { kind: "resume" }, "/rewind": { kind: "rewind" }, "/context": { kind: "context" },
-      "/usage": { kind: "usage" }, "/todos": { kind: "todos" }, "/tasks": { kind: "tasks" }, "/permissions": { kind: "permissions" }, "/agents": { kind: "agents" }, "/memory": { kind: "memory" },
+      "/usage": { kind: "usage" }, "/todos": { kind: "todos" }, "/tasks": { kind: "tasks" }, "/permissions": { kind: "permissions" }, "/plan": { kind: "plan", description: "" }, "/agents": { kind: "agents" }, "/memory": { kind: "memory" },
       "/config": { kind: "config" }, "/help": { kind: "help" }, "/status": { kind: "status" }, "/exit": { kind: "exit" }, "/rename": { kind: "rename" },
       "/add-dir": { kind: "addDir", path: "" }, "/export": { kind: "export", file: "" }, "/copy": { kind: "copy", arg: "" },
       "/hooks": { kind: "hooks" }, "/output-style": { kind: "outputStyle", name: "" }, "/plugin": { kind: "plugin", arg: "" }, "/reload-plugins": { kind: "reloadPlugins", force: false }, // §72
@@ -29,6 +29,15 @@ describe("parseSlashAppCommand", () => {
     expect(parseSlashAppCommand("/model sonnet", [])).toEqual({ kind: "model", name: "sonnet" });
     expect(parseSlashAppCommand("  /model   opus  ", [])).toEqual({ kind: "model", name: "opus" });
     expect(parseSlashAppCommand("/MODEL", [])).toEqual({ kind: "model", name: "" });
+  });
+
+  it("gives /plan its description, of more than one line too; a project's own /plan still wins", () => {
+    expect(parseSlashAppCommand("/plan add a login page ", [])).toEqual({ kind: "plan", description: "add a login page" });
+    expect(parseSlashAppCommand("/plan add a login page\n- with tests", [])).toEqual({ kind: "plan", description: "add a login page\n- with tests" });
+    expect(parseSlashAppCommand("/plan\nadd a login page", [])).toEqual({ kind: "plan", description: "add a login page" });
+    expect(parseSlashAppCommand("/planner", [])).toBeNull();
+    expect(parseSlashAppCommand("/plan it", [{ name: "plan", description: "", argumentHint: "", isSkill: false, aliases: [], group: { kind: "project" } }])).toBeNull();
+    expect(appCommandHint("plan")).toBe("[description]");
   });
 
   it("maps the terminal's other names", () => {
