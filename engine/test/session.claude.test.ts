@@ -455,8 +455,8 @@ describe("ClaudeSession: an edit made while the post-Bash hook compares its snap
     expect(r.causes()).toEqual({ "a.ts": ["b1"], "b.ts": ["e2"] });
     const end = r.s.events.find((e) => e.type === "turn_end")!;
     const a = end.toolFiles.find((f) => f.path.endsWith("a.ts"))!;
-    expect(a.tools).toEqual(["Edit", "Bash"]);
-    expect(originOf(a)).not.toBe("external");
+    expect(a.tools).toEqual(["Bash"]); // the edit that failed is no tool of it: its origin is the command's (§31)
+    expect(originOf(a)).toBe("bash");
   });
 
   it("a snapshot that fails forgets no edit: the next one, compared with the tree before it, still finds the cause", async () => {

@@ -1411,12 +1411,19 @@ export class ClaudeSession implements ClaudeSessionLike {
     return this.interruptRequested;
   }
 
-  /** Plan files are excluded: they are bookkeeping, not part of the review or the budget (docs/M20-MODES.md). */
+  /**
+   * Plan files are excluded: they are bookkeeping, not part of the review or the budget (docs/M20-MODES.md). An edit tool
+   * whose calls all failed is named only when nothing else changed the file (§12): else its origin would be the tool's (§31).
+   */
   private toolFilesArray(): ToolFileEntry[] {
     const plan = new Set([...(this.hookCtx.planFiles ?? [])].map(normalizeForCompare));
     return [...this.turnToolFiles.entries()]
       .filter(([key]) => !plan.has(key))
-      .map(([, v]) => ({ path: v.path, tools: [...v.tools], count: v.count, toolUseIds: [...v.calls.keys()] }));
+      .map(([, v]) => {
+        const changedBy = new Set(v.calls.values());
+        const tools = [...v.tools].filter((t) => changedBy.size === 0 || changedBy.has(t) || !AUTO_ALLOW_RE.test(t));
+        return { path: v.path, tools, count: v.count, toolUseIds: [...v.calls.keys()] };
+      });
   }
 
   /**
