@@ -264,7 +264,7 @@ import Testing
         #expect(plan.byCommand == ["src/Mine.java", "gen/api.ts"] && plan.exceptCommands == ["a.ts", "both.ts"])
         #expect(plan.message == "Reverts 4 change(s) by Claude. The 1 change(s) from outside the app stay as they are. "
                 + "1 file(s) whose content was not captured cannot be reverted and stay as they are.\n\n"
-                + "Commands changed these files. Your own saves while a command ran can be among them:\n\nsrc/Mine.java\ngen/api.ts")
+                + "These files changed while a command ran. Some may be your own saves:\n\nsrc/Mine.java\ngen/api.ts")
         app.rejectAllExceptCommands()
         #expect(sent == [.reject(paths: ["a.ts", "both.ts"])])
 

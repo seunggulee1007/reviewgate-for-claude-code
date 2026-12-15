@@ -412,7 +412,7 @@ public enum ReviewProvenanceText {
 
     /// Over the files of commands in the reject-all dialog.
     public static var commandRejectWarning: String {
-        String(localized: "Commands changed these files. Your own saves while a command ran can be among them:", bundle: .module)
+        String(localized: "These files changed while a command ran. Some may be your own saves:", bundle: .module)
     }
 
     /// The files a confirmation names, one per line (at most 8).
