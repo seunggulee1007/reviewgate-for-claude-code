@@ -15,10 +15,10 @@
 // Asserts no orphans at the end and removes the CLI's project folder of the scratch repository.
 import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { createInterface } from "node:readline";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { removeProjectFolder } from "./driverCleanup.mjs";
 
 const REPO = process.argv[2] ?? "/tmp/rg-flow";
 // The app-wide records (§36.8 cli-versions.json) go next to the scratch repository, never the user's ~/.reviewgate.
@@ -159,8 +159,6 @@ const alive = (pid) => {
     return false;
   }
 };
-/** The CLI's per-project folder of a cwd (`~/.claude/projects/<path with every non-alphanumeric char as '-'>`). */
-const cliProjectDir = (cwd) => join(homedir(), ".claude", "projects", cwd.replace(/[^A-Za-z0-9]/g, "-"));
 
 const observed = {};
 let seenProcesses = [];
@@ -300,8 +298,9 @@ async function main() {
 }
 
 function cleanup() {
-  // The CLI's session files of the scratch repository (the main chat and the side question's fork).
-  for (const d of [cliProjectDir(REPO)]) rmSync(d, { recursive: true, force: true });
+  // The CLI's session files of the scratch repository (the main chat and the side question's fork): that exact folder,
+  // the repository being one this run made fresh (driverCleanup.mjs, §36.8).
+  removeProjectFolder({ cwd: REPO, scratchDir: dirname(REPO), log });
 }
 
 main()

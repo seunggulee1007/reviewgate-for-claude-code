@@ -26,11 +26,11 @@
 //    under ~/.claude/projects are removed afterwards (RG_KEEP_SCRATCH=1 keeps the repository). One turn of ours.
 //    RG_ONLY=handback runs d alone.
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { removeProjectFolder } from "./driverCleanup.mjs";
 
 const REPO = process.argv[2] ?? "/tmp/rg-agents";
 const ONLY = process.env.RG_ONLY ?? ""; // MARK: r2-peers — "handback": step d alone
@@ -56,8 +56,15 @@ const assert = (cond, msg) => {
 const git = (...args) => execFileSync("git", ["-C", REPO, ...args], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } }).trim();
 
 // ---------------------------------------------------------------- repo prep (a–c; r2-peers: only when they run)
+// Only a repository this run created gets its CLI session folder removed (never one that was handed in; driverCleanup.mjs, §36.8).
+let createdRepo = false;
+/** Runs once the sidecars and their CLI children have exited. */
+const removeRepoSession = () => {
+  if (createdRepo) removeProjectFolder({ cwd: REPO, scratchDir: dirname(REPO), log });
+};
 function prepRepo() {
-  if (!existsSync(join(REPO, ".git"))) {
+  createdRepo = !existsSync(join(REPO, ".git"));
+  if (createdRepo) {
     mkdirSync(REPO, { recursive: true });
     git("init", "-q", "-b", "main");
     git("config", "user.email", "driver@example.com");
@@ -219,19 +226,10 @@ const observed = {};
 let main = null;
 
 // ---------------------------------------------------------------- d. (r2-peers) a background agent's hand-back
-/** The CLI's ~/.claude/projects key of a cwd (§30; < 200 chars here). */
-const projectKey = (cwd) => cwd.normalize("NFC").replace(/[^a-zA-Z0-9]/g, "-");
-
-/** d's scratch: its conversations under ~/.claude/projects (its own key only) and, unless kept, the repository. */
+/** d's scratch: its conversation folder under ~/.claude/projects (the exact key of its own repository) and, unless kept, the repository. */
 function removeHandbackScratch() {
   if (!existsSync(HANDBACK_REPO)) return;
-  const key = projectKey(realpathSync(HANDBACK_REPO));
-  const projects = join(homedir(), ".claude", "projects");
-  let keys = [];
-  try {
-    keys = readdirSync(projects);
-  } catch {}
-  for (const k of keys) if (k === key || k.startsWith(`${key}-`)) rmSync(join(projects, k), { recursive: true, force: true });
+  removeProjectFolder({ cwd: HANDBACK_REPO, scratchDir: dirname(HANDBACK_REPO), log });
   if (process.env.RG_KEEP_SCRATCH !== "1") rmSync(HANDBACK_REPO, { recursive: true, force: true });
 }
 
@@ -476,6 +474,7 @@ async function run() {
     log(`c transcript OK: ${JSON.stringify(observed.transcript)}`);
     await shutdown(again);
   }
+  removeRepoSession();
   log("PASS");
   console.log(JSON.stringify({ ok: true, totalMs: Date.now() - t0, model: MODEL, claudeVersion, sessionCostUSD: costUSD, observed }, null, 2));
 }
@@ -489,6 +488,7 @@ run().catch(async (e) => {
   } catch {}
   if (main) await Promise.race([main.exited, new Promise((r) => setTimeout(r, 5000))]);
   if (main && main.child.exitCode === null) main.child.kill("SIGKILL");
+  removeRepoSession();
   removeHandbackScratch(); // MARK: r2-peers
   process.exit(1);
 });

@@ -17,10 +17,11 @@
 // Cleans up ~/.claude/projects/<scratch key> afterwards, checks no CLI child is left, prints what was observed as JSON.
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { createInterface } from "node:readline";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { removeProjectFolder } from "./driverCleanup.mjs";
 
 const SCRATCH = process.argv[2] ?? join(tmpdir(), "rg-review2");
 const SIDECAR = process.argv[3] ?? join(dirname(fileURLToPath(import.meta.url)), "..", "dist", "sidecar.mjs");
@@ -36,8 +37,6 @@ const check = (cond, msg) => {
   log(`${cond ? "OK  " : "FAIL"} ${msg}`);
   if (!cond) observed.failures.push(msg);
 };
-/** The CLI's ~/.claude/projects key of a cwd (§30; < 200 chars here). */
-const projectKey = (cwd) => cwd.normalize("NFC").replace(/[^a-zA-Z0-9]/g, "-");
 const adds = (d) => d.hunks.flatMap((h) => h.lines.filter((l) => l.kind === "add").map((l) => l.text));
 const dels = (d) => d.hunks.flatMap((h) => h.lines.filter((l) => l.kind === "del").map((l) => l.text));
 
@@ -258,8 +257,7 @@ try {
   observed.leftoverChildren = left.length;
   if (left.length > 0) observed.failures.push(`leftover CLI children: ${left.join(", ")}`);
   // The CLI project folder of the scratch repo is scratch too.
-  const key = projectKey(REPO);
-  if (key.includes("rg-review2") || key.includes("scratchpad")) rmSync(join(homedir(), ".claude", "projects", key), { recursive: true, force: true });
+  removeProjectFolder({ cwd: REPO, scratchDir: ROOT, log });
   process.stdout.write(JSON.stringify(observed, null, 2) + "\n");
   log(observed.failures.length > 0 ? "FAILED" : "OK");
   process.exit(observed.failures.length > 0 ? 1 : 0);

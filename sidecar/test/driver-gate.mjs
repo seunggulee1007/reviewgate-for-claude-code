@@ -21,6 +21,7 @@ import { homedir, tmpdir } from "node:os";
 import { createInterface } from "node:readline";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { removeProjectFolder } from "./driverCleanup.mjs";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 
 const SCRATCH = process.argv[2] ?? join(tmpdir(), "rg-gate");
@@ -37,8 +38,6 @@ const check = (cond, msg) => {
   log(`${cond ? "OK  " : "FAIL"} ${msg}`);
   if (!cond) observed.failures.push(msg);
 };
-/** The CLI's ~/.claude/projects key of a cwd (§30; < 200 chars here). */
-const projectKey = (cwd) => cwd.normalize("NFC").replace(/[^a-zA-Z0-9]/g, "-");
 
 // ---------------------------------------------------------------- scratch repo
 rmSync(SCRATCH, { recursive: true, force: true });
@@ -248,8 +247,7 @@ try {
   observed.leftoverChildren = left.length;
   if (left.length > 0) observed.failures.push(`leftover CLI children: ${left.join(", ")}`);
   // The CLI project folder of the scratch repo (this driver's sidecar session and its other Claude) is scratch too.
-  const key = projectKey(REPO);
-  if (key.includes("rg-gate") || key.includes("scratchpad")) rmSync(join(homedir(), ".claude", "projects", key), { recursive: true, force: true });
+  removeProjectFolder({ cwd: REPO, scratchDir: ROOT, log });
   process.stdout.write(JSON.stringify(observed, null, 2) + "\n");
   log(observed.failures.length > 0 ? "FAILED" : "OK");
   process.exit(observed.failures.length > 0 ? 1 : 0);

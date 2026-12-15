@@ -27,6 +27,7 @@ import { homedir, tmpdir } from "node:os";
 import { createInterface } from "node:readline";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { removeProjectFolder } from "./driverCleanup.mjs";
 
 const SCRATCH = process.argv[2] ?? join(tmpdir(), "rg-peer");
 const SIDECAR = process.argv[3] ?? join(dirname(fileURLToPath(import.meta.url)), "..", "dist", "sidecar.mjs");
@@ -46,8 +47,6 @@ const assert = (cond, msg) => {
     throw new Error(msg);
   }
 };
-/** The CLI's ~/.claude/projects key of a cwd (§30; < 200 chars here). */
-const projectKey = (cwd) => cwd.normalize("NFC").replace(/[^a-zA-Z0-9]/g, "-");
 
 // ---------------------------------------------------------------- scratch
 rmSync(SCRATCH, { recursive: true, force: true });
@@ -331,8 +330,6 @@ async function autoScenario() {
 }
 
 const summary = { cli: execFileSync(CLAUDE, ["--version"], { encoding: "utf8" }).trim(), model: MODEL, steps: {} };
-const receiverKey = projectKey(REPO);
-const senderKey = projectKey(SENDER_DIR);
 
 try {
   if (ONLY_AUTO) throw new SkipToAuto();
@@ -433,11 +430,9 @@ try {
   const left = claudeChildren();
   summary.leftoverChildren = left.length;
   if (left.length > 0) process.exitCode = 1;
-  // The receiver's (and, should one exist, the sender's) CLI project folders under ~/.claude/projects are scratch.
-  for (const key of [receiverKey, senderKey, projectKey(join(ROOT, "auto-a")), projectKey(join(ROOT, "auto-b"))]) {
-    const dir = join(homedir(), ".claude", "projects", key);
-    if (key.includes("rg-peer") || key.includes("scratchpad") || key.includes("rg-driver-scratch")) rmSync(dir, { recursive: true, force: true });
-  }
+  // The exact CLI project folder of each cwd this run made the CLI run in (receiver, sender, the auto step's two repos),
+  // after the CLI children have exited and while the folders still exist (driverCleanup.mjs, §36.8).
+  for (const cwd of [REPO, SENDER_DIR, join(ROOT, "auto-a"), join(ROOT, "auto-b")]) if (existsSync(cwd)) removeProjectFolder({ cwd, scratchDir: ROOT, log });
   if (ONLY_AUTO && process.env.RG_KEEP_SCRATCH !== "1") rmSync(ROOT, { recursive: true, force: true });
   process.stdout.write(JSON.stringify(summary, null, 2) + "\n");
   log(process.exitCode ? "FAILED" : "OK");

@@ -25,6 +25,7 @@ import { homedir } from "node:os";
 import { createInterface } from "node:readline";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { removeProjectFolder } from "./driverCleanup.mjs";
 
 const SCRATCH_ARG = process.argv[2];
 if (!SCRATCH_ARG) {
@@ -318,14 +319,11 @@ function cleanup() {
   } catch {}
   // The scratch conversations (the driver's and the app sessions it ran) under ~/.claude/projects.
   let removed = 0;
+  // The exact folder of each cwd this run made the CLI run in (driverCleanup.mjs, §36.8); with a CLAUDE_CONFIG_DIR the helper
+  // (which only knows ~/.claude) is not used and nothing is deleted.
   for (const dir of [REPO, STALL]) {
-    const key = projectKey(dir);
-    if (!key.includes("driver-session") && !key.includes("engine-session")) continue; // only the scratch folders' own
-    const p = join(projectsDir, key);
-    if (existsSync(p)) {
-      rmSync(p, { recursive: true, force: true });
-      removed += 1;
-    }
+    if (process.env.CLAUDE_CONFIG_DIR) log(`cleanup left alone — project folder of ${dir}: CLAUDE_CONFIG_DIR is set`);
+    else if (removeProjectFolder({ cwd: dir, scratchDir: SCRATCH, log })) removed += 1;
   }
   // No registered claude process of the scratch dir is left alive (the registry is only read).
   const reg = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "sessions");

@@ -18,10 +18,11 @@
 // Cleans up ~/.claude/projects/<scratch keys>, checks no CLI child is left, prints what was observed as JSON.
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { createInterface } from "node:readline";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { removeProjectFolder } from "./driverCleanup.mjs";
 
 const SCRATCH = process.argv[2] ?? join(tmpdir(), "rg-follow");
 const SIDECAR = process.argv[3] ?? join(dirname(fileURLToPath(import.meta.url)), "..", "dist", "sidecar.mjs");
@@ -39,8 +40,6 @@ const check = (cond, msg) => {
   if (!cond) observed.failures.push(msg);
   return cond;
 };
-/** The CLI's ~/.claude/projects key of a cwd (§30; < 200 chars here). */
-const projectKey = (cwd) => cwd.normalize("NFC").replace(/[^a-zA-Z0-9]/g, "-");
 
 // ---------------------------------------------------------------- scratch: a repository and a worktree next to it
 rmSync(SCRATCH, { recursive: true, force: true });
@@ -317,10 +316,7 @@ try {
       }
     }
   }
-  for (const cwd of [REPO, WT2, ENTERED]) {
-    const key = projectKey(cwd);
-    if (key.includes("rg-follow") || key.includes("scratchpad")) rmSync(join(homedir(), ".claude", "projects", key), { recursive: true, force: true });
-  }
+  for (const cwd of [REPO, WT2, ENTERED]) removeProjectFolder({ cwd, scratchDir: ROOT, log });
   process.exitCode = observed.failures.length ? 1 : 0;
   process.stdout.write(JSON.stringify(observed, null, 2) + "\n");
   log(observed.failures.length ? `FAILED (${observed.failures.length})` : "OK");
