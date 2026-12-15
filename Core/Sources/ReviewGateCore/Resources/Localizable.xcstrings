@@ -6353,6 +6353,22 @@
         }
       }
     },
+    "Show the skills and commands Claude can use here": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the skills and commands Claude can use here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여기서 Claude가 쓸 수 있는 스킬과 커맨드를 보여 줘요"
+          }
+        }
+      }
+    },
     "Start from %@": {
       "localizations": {
         "en": {

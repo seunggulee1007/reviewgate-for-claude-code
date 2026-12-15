@@ -32,6 +32,8 @@ public enum SlashAppCommand: Equatable, Sendable {
     case plan(String)
     /// `/diff`: the review's diff pane, opened when it is collapsed (never closed).
     case diff
+    /// `/skills`: the applied extensions, as `/memory` — they list the session's skills and commands.
+    case skills
     /// §70.3 `/copy [N]`: Claude's Nth-latest answer to the clipboard (the argument as typed: "" is the latest).
     case copy(String)
     /// A built-in of the terminal's screen the app has none for (`/hooks`, `/vim` …): never sent.
@@ -39,7 +41,7 @@ public enum SlashAppCommand: Equatable, Sendable {
 
     /// The app's commands, as the palette lists them (each the terminal's name).
     public static let names = ["add-dir", "agents", "config", "context", "copy", "diff", "exit", "export", "help", "hooks", "memory", "model",
-                               "output-style", "permissions", "plan", "plugin", "reload-plugins", "rename", "resume", "rewind", "status", "tasks",
+                               "output-style", "permissions", "plan", "plugin", "reload-plugins", "rename", "resume", "rewind", "skills", "status", "tasks",
                                "todos", "usage"]
 
     /// The terminal's other names for them.
@@ -89,6 +91,7 @@ public enum SlashAppCommand: Equatable, Sendable {
         case "permissions": return .permissions
         case "plan": return .plan(argument)
         case "diff": return .diff
+        case "skills": return .skills
         case "agents": return .agents
         case "memory": return .memory
         case "config": return .config
@@ -129,6 +132,7 @@ public enum SlashAppCommand: Equatable, Sendable {
         case "rename": String(localized: "Rename this chat", bundle: .module)
         case "resume": String(localized: "Open the chat history to resume an earlier chat", bundle: .module)
         case "rewind": String(localized: "Rewind to before your last message", bundle: .module)
+        case "skills": String(localized: "Show the skills and commands Claude can use here", bundle: .module)
         case "status": String(localized: "Show the model, effort, session and MCP servers", bundle: .module)
         case "todos": TodoText.description   // §71.2
         case "tasks", "bashes": BackgroundText.tasksDescription   // §71.3

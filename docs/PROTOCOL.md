@@ -9282,6 +9282,7 @@ not touched.
 | `/config` (`/settings`) | Settings |
 | `/agents` | the agent panel opens (never toggles closed) |
 | `/memory` | Applied extensions (CLAUDE.md and memory, subagents) |
+| `/skills` | Applied extensions too (its "Skills and commands": the session's, by name) |
 | `/help` | Keyboard Shortcuts |
 | `/status` | a card over the box: model, effort, permission mode, chat, session id, MCP servers (and how many need attention) |
 | `/rename` | the chat tab's rename |

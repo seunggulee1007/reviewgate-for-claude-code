@@ -4,7 +4,7 @@ import ReviewGateCore
 // MARK: b-slash — docs/PROTOCOL.md §56.5: the terminal's built-ins typed in a classic chat open the app's own screens
 // (`SlashAppCommand`): /model the HUD's model picker (or sets the model), /resume the chat history, /rewind the rewind sheet
 // of the last message, /context the HUD's popover, /usage (/cost, /stats) the usage sheet (§71.1), /permissions and /config Settings, /agents the agent panel,
-// /memory the applied extensions (CLAUDE.md and memory), /help the keyboard shortcuts, /status a card over the box, /rename
+// /memory and /skills the applied extensions (CLAUDE.md and memory, the skills), /help the keyboard shortcuts, /status a card over the box, /rename
 // the tab's rename, /exit closes the chat tab (it stays in the history — ⌘⇧T brings it back). A built-in only the terminal
 // has is never sent: the card offers "Continue as Terminal Chat". §67.1: /add-dir <path> adds a directory to the chat
 // (`add_dir`), /add-dir alone opens the folder picker first. /plan [description] picks plan mode, then sends the description; /diff shows the diff pane. §70.3: /export [file] and /copy [N] (ComposerExport.swift).
@@ -208,7 +208,7 @@ struct ComposerSlashHooks: ViewModifier {
         case let .plan(description): plan(description, typed: request.draft)
         case .diff: model.showReviewTick += 1
         case .agents: model.showAgentPanelTick += 1
-        case .memory: showExtensions = true
+        case .memory, .skills: showExtensions = true
         case .help: openWindow(id: keyboardShortcutsWindowID)
         case .status: composer.slashCard = .status
         case .rename: model.renameChatTick += 1
