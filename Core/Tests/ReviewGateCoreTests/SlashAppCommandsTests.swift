@@ -144,6 +144,21 @@ import Testing
         #expect(names.map { SlashAppCommand.parse("/\($0)", entries: none) } == [.plan(""), .diff, .skills, .rewind])
     }
 
+    /// A managed policy's skill has no mark the engine knows (source `unknown`, §36.5): it is not the CLI's, so it runs.
+    @Test func aCommandOfUnknownSourceWinsToo() {
+        let session = caps([SlashCommandInfo(name: "model", description: "Set the AI model", source: .builtin),
+                            SlashCommandInfo(name: "status", description: "acme's status (managed)", source: .unknown),
+                            SlashCommandInfo(name: "update", description: "Update acme (managed)", source: .unknown)])
+        let entries = SlashCommandCatalog.entries(session, offersAppCommands: true)
+        #expect(SlashAppCommand.parse("/status", entries: entries) == nil)
+        #expect(SlashAppCommand.parse("/update", entries: entries) == nil)
+        #expect(entries.first { $0.name == "status" }?.description == "acme's status (managed)")
+        #expect(entries.first { $0.name == "update" }?.description == "Update acme (managed)")
+        #expect(SlashAppCommand.parse("/model", entries: entries) == .model(""))
+        // a bare name (an engine before §36 sends names only) may be the CLI's own: the app's, as before
+        #expect(SlashAppCommand.parse("/status", entries: [SlashCommandEntry(name: "status")]) == .status)
+    }
+
     @Test func paletteListsTheAppCommandsInAClassicChat() {
         let session = caps([SlashCommandInfo(name: "model", description: "Set the AI model", source: .builtin),
                             SlashCommandInfo(name: "doctor", description: "Diagnose the installation", source: .builtin),

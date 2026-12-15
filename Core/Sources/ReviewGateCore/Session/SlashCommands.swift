@@ -72,17 +72,21 @@ public struct SlashCommandEntry: Identifiable, Hashable, Sendable {
     public let aliases: [String]
     /// Where it comes from (never `.recent` / `.matches`).
     public let group: SlashCommandGroup
+    /// The CLI marks its own commands and this is not one of them, nor says whose (source `unknown`, §36.5: a managed
+    /// policy's skill, one of a git-ignored project setting). False for a bare name an older engine sends.
+    public let isForeign: Bool
 
     public var id: String { name }
 
     public init(name: String, description: String = "", argumentHint: String = "", isSkill: Bool = false, aliases: [String] = [],
-                group: SlashCommandGroup = .other) {
+                group: SlashCommandGroup = .other, isForeign: Bool = false) {
         self.name = name
         self.description = description
         self.argumentHint = argumentHint
         self.isSkill = isSkill
         self.aliases = aliases
         self.group = group
+        self.isForeign = isForeign
     }
 }
 
@@ -137,7 +141,7 @@ public enum SlashCommandCatalog {
         var seen = Set<String>()
         var out: [SlashCommandEntry] = []
         for command in caps.commands where seen.insert(command.name).inserted {
-            let builtin = command.source == .builtin || command.source == .unknown
+            let builtin = command.source == .builtin
             let app = offersAppCommands && builtin ? SlashAppCommand.description(command.name) : nil   // §56.5
             let terminalOnly = offersAppCommands && builtin && SlashAppCommand.terminalOnly.contains(command.name)
             // wave4c w4c-commit (§41.1): /clear is the app's new chat — the palette says so.
@@ -150,7 +154,7 @@ public enum SlashCommandCatalog {
                                          argumentHint: app != nil ? SlashAppCommand.argumentHint(command.name)
                                              : command.argumentHint.trimmingCharacters(in: .whitespacesAndNewlines),
                                          isSkill: skills.contains(command.name), aliases: command.aliases,
-                                         group: group(for: command)))
+                                         group: group(for: command), isForeign: command.source == .unknown))
         }
         for name in caps.skills + caps.slashCommands where !name.isEmpty && seen.insert(name).inserted {
             out.append(SlashCommandEntry(name: name, isSkill: skills.contains(name), group: inferredGroup(name, plugins: plugins)))

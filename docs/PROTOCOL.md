@@ -9293,7 +9293,9 @@ not touched.
   `/pr-comments` …) and every command or skill of the user, a project, a plugin or an MCP server — **a command of the user's
   own with one of these names wins** (a project's `/status` still goes to Claude). Over `/plan`, `/diff`, `/skills` and
   `/undo` it wins by its alias too, unless the CLI lists a command of that very name: a plugin's `acme:plan` (alias `plan`,
-  §36.5) ran by its short name before the app answered these, and the palette then lists the plugin's alone.
+  §36.5) ran by its short name before the app answered these, and the palette then lists the plugin's alone. A command of
+  source `unknown` (§36.5) is nobody's the CLI names, but not the CLI's own either — a managed policy's skill (its
+  description ends ` (managed)`), one of a git-ignored project setting — so it wins as the user's do.
 - **`/add-dir`** is the app's own since §67.1 (it adds a directory to the chat); before, it was among the terminal's.
 - **Only the terminal has it** (`/vim`, `/doctor`, `/login`, `/theme` … the list is
   `SlashAppCommand.terminalOnly` / `TERMINAL_ONLY`). Compared with the commands CLI 2.1.347 lists in stream-json, these are

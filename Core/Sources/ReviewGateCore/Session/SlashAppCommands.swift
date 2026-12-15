@@ -189,9 +189,10 @@ public enum SlashAppCommand: Equatable, Sendable {
 }
 
 private extension SlashCommandEntry {
-    /// A command of the user, a project, a plugin or an MCP server (not the CLI's own).
+    /// A command of the user, a project, a plugin, an MCP server or a managed policy (not the CLI's own).
     var isUsersOwn: Bool {
-        switch group {
+        if isForeign { return true }
+        return switch group {
         case .mine, .project, .plugin, .mcp: true
         case .builtin, .other, .recent, .matches: false
         }
