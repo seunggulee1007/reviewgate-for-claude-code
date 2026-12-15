@@ -127,6 +127,23 @@ import Testing
         #expect(SlashAppCommand.parse("/app", entries: [SlashCommandEntry(name: "app", group: .builtin)]) == .terminalOnly("app"))
     }
 
+    /// A plugin's skill is listed as `acme:plan` with the alias `plan` (§36.5): typed by its short name it is still the plugin's.
+    @Test func aPluginsAliasWinsOverPlanDiffSkillsAndUndo() {
+        let names = ["plan", "diff", "skills", "undo"]
+        let session = caps(names.map { SlashCommandInfo(name: "acme:\($0)", description: "acme's", source: .plugin, plugin: "acme", aliases: [$0]) })
+        let entries = SlashCommandCatalog.entries(session, offersAppCommands: true)
+        for name in names {
+            #expect(SlashAppCommand.parse("/\(name)", entries: entries) == nil, "\(name)")
+            #expect(SlashAppCommand.parse("/\(name) the login", entries: entries) == nil, "\(name)")
+            #expect(!entries.contains { $0.name == name }, "\(name)")   // the palette lists the plugin's alone
+        }
+        #expect(SlashAppCommand.parse("/rewind", entries: entries) == .rewind)   // only the name the plugin took
+        let listed = session.commands + [SlashCommandInfo(name: "plan", description: "Enable plan mode", source: .builtin)]
+        #expect(SlashAppCommand.parse("/plan", entries: SlashCommandCatalog.entries(caps(listed), offersAppCommands: true)) == .plan(""))   // the CLI's own name goes first
+        let none = SlashCommandCatalog.entries(caps([]), offersAppCommands: true)
+        #expect(names.map { SlashAppCommand.parse("/\($0)", entries: none) } == [.plan(""), .diff, .skills, .rewind])
+    }
+
     @Test func paletteListsTheAppCommandsInAClassicChat() {
         let session = caps([SlashCommandInfo(name: "model", description: "Set the AI model", source: .builtin),
                             SlashCommandInfo(name: "doctor", description: "Diagnose the installation", source: .builtin),

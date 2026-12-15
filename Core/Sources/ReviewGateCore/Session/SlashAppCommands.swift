@@ -63,9 +63,20 @@ public enum SlashAppCommand: Equatable, Sendable {
         "terminal-setup", "theme", "tp", "tui", "update", "upgrade", "vim", "voice", "web-setup", "workflows",
     ]
 
+    /// The app's names a command of the user's takes by its alias too, as it does a terminal-only one: a plugin's
+    /// `acme:plan` (alias `plan`) ran by its short name before the app answered these (§36.5).
+    static let yieldToAliases: Set<String> = ["plan", "diff", "skills", "undo"]
+
+    /// A command of the user, a project, a plugin or an MCP server has the alias `typed`, and the CLI lists none of that very
+    /// name (which it would run first).
+    static func isUsersAlias(_ typed: String, entries: [SlashCommandEntry]) -> Bool {
+        !entries.contains { $0.name.lowercased() == typed } && entries.contains { $0.isUsersOwn && $0.aliases.contains { $0.lowercased() == typed } }
+    }
+
     /// `text` (one line, `/name [args]` — `/plan`'s description may have more) as the app's command; nil when it goes to Claude as before — another command, a
     /// message, or a command of the same name that is the user's own (theirs wins: a project's `/status` keeps working). Over a
-    /// terminal-only name their command's alias wins too (`/update` for `acme:update`): the CLI here runs it, as it has no other.
+    /// terminal-only name and `yieldToAliases` their command's alias wins too (`/update` for `acme:update`): the CLI here runs
+    /// it, as it has no other.
     public static func parse(_ text: String, entries: [SlashCommandEntry]) -> SlashAppCommand? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.hasPrefix("/") else { return nil }
@@ -74,6 +85,7 @@ public enum SlashAppCommand: Equatable, Sendable {
         let typed = String(token).lowercased()
         if entries.first(where: { $0.name.lowercased() == typed })?.isUsersOwn == true { return nil }
         let name = aliases[typed] ?? typed
+        if yieldToAliases.contains(typed) || terminalOnly.contains(name), isUsersAlias(typed, entries: entries) { return nil }
         guard name == "plan" || !trimmed.contains(where: \.isNewline) else { return nil }
         let argument = trimmed.dropFirst(1 + token.count).trimmingCharacters(in: .whitespacesAndNewlines)
         switch name {
@@ -103,9 +115,7 @@ public enum SlashAppCommand: Equatable, Sendable {
         case "export": return .export(argument)   // §70.3
         case "copy": return .copy(argument)
         default:
-            guard terminalOnly.contains(name),
-                  !entries.contains(where: { $0.isUsersOwn && $0.aliases.contains { $0.lowercased() == typed } }) else { return nil }
-            return .terminalOnly(name)
+            return terminalOnly.contains(name) ? .terminalOnly(name) : nil
         }
     }
 

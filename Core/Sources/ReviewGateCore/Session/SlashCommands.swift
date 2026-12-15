@@ -166,7 +166,9 @@ public enum SlashCommandCatalog {
         }
         // §56.5: the terminal's built-ins the app answers in a classic chat.
         if offersAppCommands {
-            for name in SlashAppCommand.names where seen.insert(name).inserted {
+            // A plugin's command that takes the name by its alias is what typing it runs: the app's is not listed then.
+            let taken = SlashAppCommand.yieldToAliases.filter { SlashAppCommand.isUsersAlias($0, entries: out) }
+            for name in SlashAppCommand.names where !taken.contains(name) && seen.insert(name).inserted {
                 out.append(SlashCommandEntry(name: name, description: SlashAppCommand.description(name) ?? "",
                                              argumentHint: SlashAppCommand.argumentHint(name),
                                              aliases: SlashAppCommand.aliases.filter { $0.value == name }.map(\.key).sorted(), group: .builtin))
