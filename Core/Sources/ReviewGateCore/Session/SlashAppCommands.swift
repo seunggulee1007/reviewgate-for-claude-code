@@ -30,13 +30,15 @@ public enum SlashAppCommand: Equatable, Sendable {
     case export(String)
     /// `/plan [description]`: plan mode, as the mode picker switches to it; with a description, that is sent once it is on.
     case plan(String)
+    /// `/diff`: the review's diff pane, opened when it is collapsed (never closed).
+    case diff
     /// §70.3 `/copy [N]`: Claude's Nth-latest answer to the clipboard (the argument as typed: "" is the latest).
     case copy(String)
     /// A built-in of the terminal's screen the app has none for (`/hooks`, `/vim` …): never sent.
     case terminalOnly(String)
 
     /// The app's commands, as the palette lists them (each the terminal's name).
-    public static let names = ["add-dir", "agents", "config", "context", "copy", "exit", "export", "help", "hooks", "memory", "model",
+    public static let names = ["add-dir", "agents", "config", "context", "copy", "diff", "exit", "export", "help", "hooks", "memory", "model",
                                "output-style", "permissions", "plan", "plugin", "reload-plugins", "rename", "resume", "rewind", "status", "tasks",
                                "todos", "usage"]
 
@@ -86,6 +88,7 @@ public enum SlashAppCommand: Equatable, Sendable {
         case "reload-plugins": return .reloadPlugins(force: ["--force", "force"].contains(argument.lowercased()))
         case "permissions": return .permissions
         case "plan": return .plan(argument)
+        case "diff": return .diff
         case "agents": return .agents
         case "memory": return .memory
         case "config": return .config
@@ -112,6 +115,7 @@ public enum SlashAppCommand: Equatable, Sendable {
         case "agents": String(localized: "Show the agent panel", bundle: .module)
         case "config": String(localized: "Open Settings", bundle: .module)
         case "context": String(localized: "Show how full the context is — and compact it", bundle: .module)
+        case "diff": String(localized: "Show the diff pane with this chat's changes", bundle: .module)
         case "exit": String(localized: "Close this chat tab — it stays in the chat history", bundle: .module)
         case "help": String(localized: "Show the keyboard shortcuts", bundle: .module)
         case "hooks": HooksText.description   // §72.1

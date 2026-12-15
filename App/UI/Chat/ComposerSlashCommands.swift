@@ -7,7 +7,7 @@ import ReviewGateCore
 // /memory the applied extensions (CLAUDE.md and memory), /help the keyboard shortcuts, /status a card over the box, /rename
 // the tab's rename, /exit closes the chat tab (it stays in the history — ⌘⇧T brings it back). A built-in only the terminal
 // has is never sent: the card offers "Continue as Terminal Chat". §67.1: /add-dir <path> adds a directory to the chat
-// (`add_dir`), /add-dir alone opens the folder picker first. /plan [description] picks plan mode, then sends the description. §70.3: /export [file] and /copy [N] (ComposerExport.swift).
+// (`add_dir`), /add-dir alone opens the folder picker first. /plan [description] picks plan mode, then sends the description; /diff shows the diff pane. §70.3: /export [file] and /copy [N] (ComposerExport.swift).
 
 /// A HUD popover a typed built-in opens (the HUD's chip shows it).
 enum HUDPopoverRequest: Equatable { case model, context }
@@ -206,6 +206,7 @@ struct ComposerSlashHooks: ViewModifier {
         case .permissions: settings(.general)   // the permissions are in General
         case .config: settings(.general)
         case let .plan(description): plan(description, typed: request.draft)
+        case .diff: model.showReviewTick += 1
         case .agents: model.showAgentPanelTick += 1
         case .memory: showExtensions = true
         case .help: openWindow(id: keyboardShortcutsWindowID)

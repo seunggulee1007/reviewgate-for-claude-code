@@ -15,7 +15,7 @@ import Testing
     @Test func eachAppCommandParses() {
         let expected: [String: SlashAppCommand] = [
             "/model": .model(""), "/resume": .resume, "/rewind": .rewind, "/context": .context, "/usage": .usage, "/todos": .todos, "/tasks": .tasks,
-            "/permissions": .permissions, "/plan": .plan(""), "/agents": .agents, "/memory": .memory, "/config": .config, "/help": .help,
+            "/permissions": .permissions, "/plan": .plan(""), "/diff": .diff, "/agents": .agents, "/memory": .memory, "/config": .config, "/help": .help,
             "/status": .status, "/exit": .exit, "/rename": .rename, "/add-dir": .addDir(""), "/export": .export(""), "/copy": .copy(""),
             "/hooks": .hooks, "/output-style": .outputStyle(""), "/plugin": .plugin(""), "/reload-plugins": .reloadPlugins(force: false),   // §72
         ]

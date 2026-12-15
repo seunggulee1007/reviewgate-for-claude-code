@@ -9278,6 +9278,7 @@ not touched.
 | `/reload-plugins [--force]` | §72.3: the session's plugins again, the terminal's summary in the line under the box |
 | `/permissions` (`/allowed-tools`) | Settings — Mac › General (its permission section) · Windows › Permissions |
 | `/plan [description]` | plan mode as a pick in the mode menu (§39.5: during a turn it waits for the turn's end); with a description (one line or more), that goes out as the message once the session runs plan mode — refused or waiting: nothing is sent, the draft stays in the box with why |
+| `/diff` | the diff pane on the current review (Changes; over a past round's or a project file), opened when it is collapsed as ⌘⇧D · Ctrl+Shift+D opens it — never closed |
 | `/config` (`/settings`) | Settings |
 | `/agents` | the agent panel opens (never toggles closed) |
 | `/memory` | Applied extensions (CLAUDE.md and memory, subagents) |

@@ -6337,6 +6337,22 @@
         }
       }
     },
+    "Show the diff pane with this chat's changes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the diff pane with this chat's changes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 채팅의 변경 사항을 Diff 패널에 보여 줘요"
+          }
+        }
+      }
+    },
     "Start from %@": {
       "localizations": {
         "en": {
