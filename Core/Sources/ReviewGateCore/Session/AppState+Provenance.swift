@@ -54,6 +54,14 @@ extension AppState {
         }
     }
 
+    /// The reject-all dialog's "나머지 M개만 되돌리기": Claude's pending changes without the files only a command explains (they
+    /// stay pending), as `reject {paths}`.
+    public func rejectAllExceptCommands() {
+        let paths = rejectAllPlan.exceptCommands
+        guard !paths.isEmpty, !rejectLockedNotice() else { return }
+        fireReject(.reject(paths: paths))
+    }
+
     /// True when `reject(file)` must not go out now: the file was not captured (it cannot be reverted — the refusal's
     /// text is shown), or it is external (the user confirms it first, `externalRejectRequest`).
     func holdReject(of file: ChangedFile, to: RejectTarget? = nil) -> Bool {

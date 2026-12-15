@@ -153,9 +153,14 @@ struct ChangedFilesList: View {
             }
         }
         // §31 (M3): Claude's changes are reverted; the ones from outside the app stay unless the user adds them after a
-        // second confirmation with their list (`ReviewProvenanceModals`); uncaptured files are never sent (§32).
+        // second confirmation with their list (`ReviewProvenanceModals`); uncaptured files are never sent (§32). The files
+        // only a command explains are named, and can be left out: the user's own save may be among them (§31.2).
         .confirmationDialog("Reject all pending files?", isPresented: $model.showRejectAll, titleVisibility: .visible) {
             let plan = store.rejectAllPlan
+            if !plan.byCommand.isEmpty, !plan.exceptCommands.isEmpty {
+                Button(String(localized: "Revert only the other \(plan.exceptCommands.count)"), role: .destructive) { store.rejectAllExceptCommands() }
+                    .accessibilityIdentifier("Reject all except commands")
+            }
             if !plan.claude.isEmpty {
                 Button(String(localized: "Revert \(plan.claude.count) Claude change(s)"), role: .destructive) { store.rejectAll() }
                     .accessibilityIdentifier("Reject all confirm")

@@ -251,6 +251,36 @@ import Testing
         #expect(app.externalRejectRequest == nil)
     }
 
+    /// §31.2: a file only a command explains may be the user's own save — the dialog names it and can leave it out.
+    @Test func rejectAllNamesTheFilesOfCommandsAndCanLeaveThemOut() {
+        let app = makeState()
+        var sent: [EngineCommand] = []
+        app.commandSink = { sent.append($0) }
+        let commands = ["src/Mine.java", "gen/api.ts"].map { file($0, origin: .bash, tools: ["Bash"]) }
+        let rest = [file("a.ts"), file("both.ts", tools: ["Edit", "Bash"]), file("done.ts", .accepted, origin: .bash, tools: ["Bash"]),
+                    file("big.bin", origin: .bash, uncaptured: true, tools: ["Bash"]), file("ide.txt", origin: .external, tools: [])]
+        app.handle(.state(reviewing(seq: 1, files: commands + rest)))
+        let plan = app.rejectAllPlan
+        #expect(plan.byCommand == ["src/Mine.java", "gen/api.ts"] && plan.exceptCommands == ["a.ts", "both.ts"])
+        #expect(plan.message == "Reverts 4 change(s) by Claude. The 1 change(s) from outside the app stay as they are. "
+                + "1 file(s) whose content was not captured cannot be reverted and stay as they are.\n\n"
+                + "Commands changed these files. Your own saves while a command ran can be among them:\n\nsrc/Mine.java\ngen/api.ts")
+        app.rejectAllExceptCommands()
+        #expect(sent == [.reject(paths: ["a.ts", "both.ts"])])
+
+        // Nothing but files of commands: there is no rest to revert.
+        app.handle(.state(reviewing(seq: 2, files: commands)))
+        #expect(app.rejectAllPlan.exceptCommands.isEmpty)
+        app.rejectAllExceptCommands()
+        #expect(sent.count == 1)
+
+        // A long list is capped as the external files' confirmation caps it.
+        let many = (1...10).map { "gen/f\($0).ts" }
+        app.handle(.state(reviewing(seq: 3, files: many.map { file($0, origin: .bash, tools: ["Bash"]) })))
+        #expect(app.rejectAllPlan.message.hasSuffix("gen/f8.ts\n…and 2 more") && !app.rejectAllPlan.message.contains("gen/f9.ts"))
+        #expect(ExternalRejectRequest(command: .rejectAll(includeExternal: true), paths: many).message.hasSuffix("gen/f8.ts\n…and 2 more"))
+    }
+
     @Test func rejectingOneExternalFileIsConfirmedFirst() {
         let app = makeState()
         var sent: [EngineCommand] = []

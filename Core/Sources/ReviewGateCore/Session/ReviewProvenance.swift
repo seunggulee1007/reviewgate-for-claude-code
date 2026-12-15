@@ -109,13 +109,17 @@ public struct ChangedFileSection: Identifiable, Equatable, Sendable {
 public struct RejectAllPlan: Equatable, Sendable {
     /// Pending files Claude changed that will be reverted.
     public var claude: [String]
+    /// The ones of `claude` only a Bash command explains (§31.1: by change time — the user's own save while it ran reads the
+    /// same), so the dialog names them.
+    public var byCommand: [String]
     /// Pending external files left alone (`gate.externalPendingCount` of them); "앱 밖 변경도 되돌리기" adds them.
     public var external: [String]
     /// Pending Claude files whose content was not captured — they cannot be reverted and are left alone.
     public var uncaptured: [String]
 
-    public init(claude: [String], external: [String], uncaptured: [String]) {
+    public init(claude: [String], byCommand: [String] = [], external: [String], uncaptured: [String]) {
         self.claude = claude
+        self.byCommand = byCommand
         self.external = external
         self.uncaptured = uncaptured
     }
@@ -125,6 +129,7 @@ public struct RejectAllPlan: Equatable, Sendable {
     public init(pending: [ChangedFile], externalCount: Int? = nil) {
         let pending = pending.filter { $0.state == .pending }
         claude = pending.filter { !$0.isExternal && !$0.uncaptured }.map(\.path)
+        byCommand = pending.filter { $0.isViaBash && !$0.uncaptured }.map(\.path)
         external = pending.filter(\.isExternal).map(\.path)
         uncaptured = pending.filter { !$0.isExternal && $0.uncaptured }.map(\.path)
         externalCountOverride = externalCount
@@ -135,7 +140,13 @@ public struct RejectAllPlan: Equatable, Sendable {
     /// M in "앱 밖 변경 M개는 그대로 둬요".
     public var externalCount: Int { max(external.count, externalCountOverride ?? 0) }
 
-    /// The dialog's body.
+    /// What "나머지 M개만 되돌리기" reverts: `claude` without the files of commands.
+    public var exceptCommands: [String] {
+        let left = Set(byCommand)
+        return claude.filter { !left.contains($0) }
+    }
+
+    /// The dialog's body: the counts, then the files of commands when there are any.
     public var message: String {
         var parts: [String] = []
         if claude.isEmpty {
@@ -149,7 +160,8 @@ public struct RejectAllPlan: Equatable, Sendable {
         if !uncaptured.isEmpty {
             parts.append(String(localized: "\(uncaptured.count) file(s) whose content was not captured cannot be reverted and stay as they are.", bundle: .module))
         }
-        return parts.joined(separator: " ")
+        let counts = parts.joined(separator: " ")
+        return byCommand.isEmpty ? counts : counts + "\n\n" + ReviewProvenanceText.commandRejectWarning + "\n\n" + ReviewProvenanceText.fileList(byCommand)
     }
 }
 
@@ -165,12 +177,8 @@ public struct ExternalRejectRequest: Sendable, Equatable {
         self.paths = paths
     }
 
-    /// The alert's body: the warning plus the files (at most 8 listed).
-    public var message: String {
-        let shown = paths.prefix(8).joined(separator: "\n")
-        let more = paths.count > 8 ? "\n" + String(localized: "…and \(paths.count - 8) more", bundle: .module) : ""
-        return ReviewProvenanceText.externalRejectWarning + "\n\n" + shown + more
-    }
+    /// The alert's body: the warning plus the files.
+    public var message: String { ReviewProvenanceText.externalRejectWarning + "\n\n" + ReviewProvenanceText.fileList(paths) }
 }
 
 // MARK: - Stale review (§31.5)
@@ -400,6 +408,17 @@ public enum ReviewProvenanceText {
     /// The second confirmation before external files are reverted.
     public static var externalRejectWarning: String {
         String(localized: "Claude may not have changed these files. Reverting them discards those edits:", bundle: .module)
+    }
+
+    /// Over the files of commands in the reject-all dialog.
+    public static var commandRejectWarning: String {
+        String(localized: "Commands changed these files. Your own saves while a command ran can be among them:", bundle: .module)
+    }
+
+    /// The files a confirmation names, one per line (at most 8).
+    static func fileList(_ paths: [String]) -> String {
+        let shown = paths.prefix(8).joined(separator: "\n")
+        return paths.count > 8 ? shown + "\n" + String(localized: "…and \(paths.count - 8) more", bundle: .module) : shown
     }
 
     /// `branch@sha7`; a detached HEAD is its commit alone, an unborn one its branch.

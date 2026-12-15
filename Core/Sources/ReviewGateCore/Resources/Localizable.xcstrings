@@ -5345,6 +5345,22 @@
         }
       }
     },
+    "Commands changed these files. Your own saves while a command ran can be among them:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commands changed these files. Your own saves while a command ran can be among them:"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 파일들은 명령이 바꿨어요. 명령이 실행되는 동안 직접 저장한 파일도 있을 수 있어요:"
+          }
+        }
+      }
+    },
     "Could anything here break — a bug, lost data, security, behaviour callers rely on? Name the line for each. If nothing stands out, say so. A few short lines.": {
       "localizations": {
         "en": {
