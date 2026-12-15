@@ -6,6 +6,7 @@ import type { SessionEvent } from "../src/session/events.js";
 import { RETIRED_REASON } from "../src/session/hookServer.js";
 import { UNPROMPTED_REASON } from "../src/session/hooks.js";
 import { ADOPT_BUSY_REASON, BRIDGE_DENY_MESSAGE, permissionSummary, BACKGROUND_PROMPT_REASON, BACKGROUND_TOOL_REASON, configDirOfTranscript, movingReason, STOP_FEEDBACK_PREFIX, PROMPT_TIMEOUT_REASON, TerminalSession, transcriptReport, type PromptAnswer } from "../src/session/terminalSession.js";
+import { holdNextDiff } from "./helpers/holdDiff.js";
 import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
 
 // docs/PROTOCOL.md §57.4: how a terminal chat's hooks become review-turn events.
@@ -238,6 +239,38 @@ describe("TerminalSession", () => {
     expect(order).toEqual(["tool_use", "tool_files", "bash_snapshot", "tool_result"]);
     await r.hook({ hook_event_name: "Stop" });
     expect(r.of("turn_end")[0]!.toolFiles).toEqual([{ path: join(r.dir, "made.txt"), tools: ["Bash"], count: 1, toolUseIds: ["b2"] }]);
+  });
+
+  it("§12 an edit made while a Bash call's snapshots are compared stays the cause of its file for the next command — also a second edit of a file", async () => {
+    const r = rig();
+    await r.hook(ups("p1"));
+    const cp = await openCheckpoint(r.dir);
+    (r.ts as unknown as { ctx: { checkpoint?: typeof cp } }).ctx.checkpoint = cp;
+    const edit = async (id: string, file: string) => {
+      write(r.dir, file, `${id}\n`);
+      await r.hook(post("Edit", { file_path: join(r.dir, file) }, id));
+    };
+    const before = (id: string) => r.hook(pre("Bash", { command: "make" }, id));
+    const after = (id: string) => r.hook(post("Bash", { command: "make" }, id));
+    await before("b1");
+    await edit("e1", "once.txt");
+    await edit("e2", "twice.txt");
+    write(r.dir, "made.txt", "b1\n");
+    const diff = holdNextDiff(cp);
+    const hook = after("b1");
+    await diff.reached;
+    await edit("e3", "twice.txt");
+    await edit("e4", "during.txt");
+    diff.release();
+    await hook;
+    // once.txt: its edit is in the first snapshot, so the next command that changes it is a cause.
+    await before("b2");
+    write(r.dir, "once.txt", "b2\n");
+    await after("b2");
+    await before("b3");
+    write(r.dir, "twice.txt", "b3\n");
+    await after("b3");
+    expect(r.of("tool_files").map((e) => [e.toolUseId, e.files.map((f) => f.slice(r.dir.length + 1))])).toEqual([["b1", ["made.txt"]], ["b2", ["once.txt"]], ["b3", ["twice.txt"]]]);
   });
 
   it("the Esc rule: a new prompt_id while open ends the turn first (interrupted); is_interrupt is noted", async () => {
