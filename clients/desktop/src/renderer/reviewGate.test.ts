@@ -666,7 +666,7 @@ describe("review store flows (wave1 desktop-review)", () => {
     snapshot(useStore, [file("a.ts"), file("b.ts"), ...gen]);
     useStore.setState({ dialog: { kind: "rejectAll" } });
     const html = render(useStore, Dialogs);
-    expect(html).toContain("이 파일들은 명령이 바꿨어요. 명령이 실행되는 동안 직접 저장한 파일도 있을 수 있어요:");
+    expect(html).toContain("명령이 실행되는 동안 바뀐 파일이에요. 직접 저장한 파일도 있을 수 있어요:");
     expect(html).toContain("gen/f8.ts</li>");
     expect(html).not.toContain("gen/f9.ts</li>");
     expect(html).toContain("…외 2개");
