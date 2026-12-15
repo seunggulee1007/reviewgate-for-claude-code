@@ -247,7 +247,7 @@ struct ComposerSlashHooks: ViewModifier {
         guard description.isEmpty || store.viewingChat == nil else { return giveBack(SlashAppCommand.planViewingNotice) }
         Task {
             switch await store.pickPermissionModeAnswered(.plan) {
-            case .refused:
+            case .refused, .overtaken:
                 giveBack(store.permissionModeRefusal ?? String(localized: "The permission mode can be picked once the session has started"))
             case .waits:
                 if !description.isEmpty { giveBack(SlashAppCommand.planWaitsNotice) }   // alone: the mode line says it waits

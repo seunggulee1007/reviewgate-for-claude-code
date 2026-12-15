@@ -506,6 +506,9 @@ public final class AppState {
     public internal(set) var scheduledPermissionMode: PermissionMode?
     /// §39.5: why the last mode switch was refused (`auto_mode_unavailable`, …); cleared by the next pick.
     public internal(set) var permissionModeRefusal: String?
+    /// The mode picked last, and the switch on its way until the engine answered it (`pickPermissionModeAnswered`).
+    @ObservationIgnored var lastPickedPermissionMode: PermissionMode?
+    @ObservationIgnored var permissionModeRequest: PermissionModeRequest?
     // MARK: wave6 w6-terminal (TerminalMode.swift)
     /// §44.1: the CLI cannot run auto mode here (the engine said `auto_mode_unavailable`): shift+tab skips it. Cleared by
     /// another project, another model, or auto mode taken after all.

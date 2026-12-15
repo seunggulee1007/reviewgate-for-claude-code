@@ -160,6 +160,40 @@ import Testing
         #expect(other.permissionMode == .default && other.permissionModeRefusal != nil)
     }
 
+    /// §56.5: the mode shows before the engine answered, so a second `/plan` meanwhile waits for the same answer.
+    @Test func aSecondPickWaitsForTheAnswerOfTheFirst() async {
+        let store = makeStore()
+        var asked: [EngineCommand] = []
+        var answer: CheckedContinuation<Void, any Error>?
+        store.requestSink = { command in
+            asked.append(command)
+            try await withCheckedThrowingContinuation { answer = $0 }
+        }
+        store.handle(.state(snapshot(seq: 1)))
+        let first = Task { await store.pickPermissionModeAnswered(.plan) }
+        await eventually { answer != nil }
+        #expect(store.permissionMode == .plan)
+        let second = Task { await store.pickPermissionModeAnswered(.plan) }
+        for _ in 0..<5 { await Task.yield() }
+        #expect(asked == [.setPermissionMode(mode: .plan)])   // asked once
+        answer?.resume(throwing: EngineClientError.refused("no_session", code: "no_session"))
+        #expect(await first.value == .refused)
+        #expect(await second.value == .refused)
+        #expect(store.permissionMode == .default)
+
+        // another mode picked meanwhile: the first pick is not on
+        answer = nil
+        let third = Task { await store.pickPermissionModeAnswered(.plan) }
+        await eventually { answer != nil }
+        let plan = answer
+        answer = nil
+        store.pickPermissionMode(.acceptEdits)
+        await eventually { answer != nil }
+        plan?.resume()
+        #expect(await third.value == .overtaken)
+        answer?.resume()
+    }
+
     @Test func pickingTheCurrentModeOrLeavingTheProjectDropsTheWait() {
         let store = makeStore()
         var sent: [EngineCommand] = []
