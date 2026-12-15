@@ -2222,7 +2222,8 @@ after the collection, a file with no other cause whose change time falls inside 
 (`tools` += its name, `toolUseIds` += its id) — the IDE's own MCP server (`mcp__idea__*`) edits files with no `file_path` the
 session could see. A call that never finished (denied, interrupted) has no window. `turn_end.toolWindows` (session → engine)
 carries the finished windows. A turn that ends without the session's `turn_end` (the CLI died, `restart_session` mid-turn)
-is attributed from the turn's own events instead: edit `tool_use.file` (failed calls dropped) and the post-Bash `tool_files`.
+is attributed from the turn's own events instead: edit `tool_use.file` (failed calls dropped, their tool's name by §12's
+rule) and the post-Bash `tool_files` — and so is the turn a restart cut short (`runningTurn`, §8).
 A symlink a Bash call created is attributed to itself, not to its target. A question / request-changes follow-up adds its
 causes to the files' existing ones (a file the follow-up did not touch keeps its origin; an external file Claude then edits
 becomes `tool`).

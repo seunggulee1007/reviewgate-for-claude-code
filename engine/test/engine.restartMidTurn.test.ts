@@ -74,6 +74,29 @@ describe("a restart in the middle of a turn (sweep2 f.1)", () => {
     expect(read(dir, "README.md")).toBe("# acme\n");
   });
 
+  it("a file a command changed after a failed edit of it comes back as the command's", async () => {
+    const dir = makeRepo();
+    dirs.push(dir);
+    const a = harness();
+    await a.hello();
+    await a.open(dir);
+    await a.engine.handle({ type: "send", text: "document the build" });
+    const s = a.session();
+    const file = join(dir, "README.md");
+    s.emit({ type: "tool_use", id: "toolu_mid_1", name: "Edit", input: { file_path: file }, file });
+    s.emit({ type: "tool_result", toolUseId: "toolu_mid_1", isError: true, preview: "String to replace not found" });
+    s.emit({ type: "tool_use", id: "toolu_mid_2", name: "Bash", input: { command: "make" } });
+    write(dir, "README.md", "# acme\n\nBuild with npm.\n");
+    s.emit({ type: "tool_files", toolUseId: "toolu_mid_2", files: [file] });
+    await waitUntil(async () => (await loadReview(join(dir, ".git")))?.runningTurn?.toolFiles[0]?.toolUseIds[0] === "toolu_mid_2", "running turn saved");
+    await a.engine.dispose();
+
+    const b = harness();
+    await b.hello();
+    const restored = await b.open(dir);
+    expect(restored.changedFiles.map((f) => [f.path, f.origin, f.tools, f.toolUseIds])).toEqual([["README.md", "bash", ["Bash"], ["toolu_mid_2"]]]);
+  });
+
   it("an answer turn over a standing review: the interrupted turn's file is Claude's, a hand edit meanwhile stays outside", async () => {
     const dir = makeRepo();
     dirs.push(dir);

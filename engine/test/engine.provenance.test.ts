@@ -180,6 +180,27 @@ describe("origin of every changed file (§31)", () => {
     ]);
   });
 
+  it("the CLI died after a failed edit and a command changed that file: the command is its cause in name too; an edit that succeeded keeps its name", async () => {
+    const dir = track(makeRepo());
+    const h = harness({ autoRestartDelayMs: 60_000 });
+    await h.hello();
+    await h.open(dir);
+    await h.engine.handle({ type: "send", text: "work" });
+    const s = h.session();
+    edit(h, dir, "e1", "A.java", "A by Edit\n", "Fix A.");
+    s.emit({ type: "tool_use", id: "e2", name: "Edit", input: { file_path: join(dir, "B.java") }, file: join(dir, "B.java") });
+    s.emit({ type: "tool_result", toolUseId: "e2", isError: true, preview: "String to replace not found" });
+    s.emit({ type: "tool_use", id: "b1", name: "Bash", input: { command: "make" } });
+    write(dir, "A.java", "A by Bash\n");
+    write(dir, "B.java", "B by Bash\n");
+    s.emit({ type: "tool_files", toolUseId: "b1", files: [join(dir, "A.java"), join(dir, "B.java")] });
+    s.emit({ type: "closed", code: 1 });
+    expect((await collected(h)).changedFiles.map((f) => [f.path, f.origin, f.tools, f.toolUseIds])).toEqual([
+      ["A.java", "tool", ["Bash", "Edit"], ["e1", "b1"]],
+      ["B.java", "bash", ["Bash"], ["b1"]],
+    ]);
+  });
+
   it("a question turn merges origins: an external file Claude then edits becomes tool; untouched ones keep theirs", async () => {
     const dir = track(makeRepo());
     const h = harness();

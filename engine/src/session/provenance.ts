@@ -77,6 +77,14 @@ export function originOf(f: { tools: readonly string[]; toolUseIds?: readonly st
 }
 
 /**
+ * The tools a turn names for a file (§12): an edit tool whose calls all failed only when nothing else changed it — else its
+ * origin would be the tool's (§31). `causes`: the tool of each call that changed it; one unknown (`undefined`) keeps every name.
+ */
+export function namedTools(tools: Iterable<string>, causes: readonly (string | undefined)[]): string[] {
+  return [...tools].filter((t) => causes.length === 0 || causes.includes(undefined) || causes.includes(t) || !EDIT_TOOL_NAMES.has(t));
+}
+
+/**
  * Two attributions of one file as one (§12), e.g. the standing review's and the follow-up turn's. When one of them has a
  * cause, the other's edit tools are named only if they are one too: an edit that failed would make the file `tool` (§31).
  * `toolUseIds` absent: its causes are unknown, so its names stay.
