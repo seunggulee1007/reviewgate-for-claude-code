@@ -8,10 +8,12 @@ import { addDir } from "./addedDirs"; // §67.1
 import { copyResponse, exportToFile, loadExport } from "./chatExport"; // §70.3
 import { t } from "./i18n";
 import { pressKey } from "./menuActions.lifecycle";
+import { useNav } from "./nav/navStore";
 import { checkpointsOf } from "./rewind";
 import { sessionsOf, sessionSwitchRefusal } from "./sessions";
 import type { SlashAppCommand } from "./slashAppCommands";
 import { useStore } from "./store";
+import { diffCollapsedNow } from "./terminal/terminalChat";
 import { useViewedChat, viewingOf } from "./viewedChat";
 import { showTodos, todoBlocker, todosOf } from "./todoChecklist"; // §71.2
 import { showToast } from "./toast";
@@ -89,6 +91,11 @@ export function runSlashAppCommand(cmd: SlashAppCommand, notify: (text: string) 
       return null;
     case "plan": // the composer runs it itself (the description goes out with the box's chips); from elsewhere: the mode
       st.pickPermissionMode("plan");
+      return null;
+    case "diff": // the current review, over a past round's or a project file; a running turn's change shown there stays
+      st.setTab("changes");
+      useNav.getState().closeFile();
+      if (diffCollapsedNow()) st.toggleDiffPane(true); // as Ctrl+Shift+D opens it
       return null;
     case "todos": { // §71.2: the checklist shown (it says so when Claude has none yet)
       const todos = todosOf(st.state.session);

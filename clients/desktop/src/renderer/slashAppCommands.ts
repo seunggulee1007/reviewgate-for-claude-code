@@ -25,6 +25,8 @@ export type SlashAppCommand =
   | { kind: "copy"; arg: string }
   /** `/plan [description]`: plan mode, as the mode menu switches to it; with a description, that is sent once it is on. */
   | { kind: "plan"; description: string }
+  /** `/diff`: the review's diff pane, opened when it is collapsed (never closed). */
+  | { kind: "diff" }
   | { kind: "resume" | "rewind" | "context" | "permissions" | "agents" | "memory" | "config" | "help" | "status" | "exit" | "rename" }
   /** §71.1 `/usage` (the terminal's `/cost` and `/stats` are its aliases): the usage dialog. */
   | { kind: "usage" }
@@ -43,7 +45,7 @@ export type SlashAppCommand =
   | { kind: "terminalOnly"; name: string };
 
 /** The app's commands, as the palette lists them (each the terminal's name). */
-export const APP_COMMAND_NAMES = ["add-dir", "agents", "config", "context", "copy", "exit", "export", "help", "hooks", "memory", "model", "output-style", "permissions", "plan", "plugin", "reload-plugins", "rename", "resume", "rewind", "status", "tasks", "todos", "usage"] as const;
+export const APP_COMMAND_NAMES = ["add-dir", "agents", "config", "context", "copy", "diff", "exit", "export", "help", "hooks", "memory", "model", "output-style", "permissions", "plan", "plugin", "reload-plugins", "rename", "resume", "rewind", "status", "tasks", "todos", "usage"] as const;
 type AppName = (typeof APP_COMMAND_NAMES)[number];
 
 /** The terminal's other names for them. */
@@ -116,6 +118,7 @@ export function appCommandDescription(name: string): string | null {
     case "config": return t("Open Settings");
     case "context": return t("Show how full the context is — and compact it");
     case "copy": return copyDescription(); // §70.3
+    case "diff": return t("Show the diff pane with this chat's changes");
     case "export": return exportDescription();
     case "exit": return t("Close this chat tab — it stays in the chat history");
     case "help": return t("Show the keyboard shortcuts");

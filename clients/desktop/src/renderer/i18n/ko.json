@@ -3949,6 +3949,7 @@
   "Show the diff": "diff 보기",
   "Show the diff of {0}": "{0}의 diff 보기",
   "Show the diff pane (⌘⇧D)": "Diff 패널 표시 (⌘⇧D)",
+  "Show the diff pane with this chat's changes": "이 채팅의 변경 사항을 Diff 패널에 보여 줘요",
   "Show the earlier rows of this chat ({0} more)": "이 채팅의 이전 행 보기 ({0}개 더)",
   "Show the end of its output (the last 64 KB)": "출력의 끝부분을 보여줘요 (마지막 64KB)",
   "Show the engine log here — its Open Log Folder opens the folder": "엔진 로그를 여기에 보여줘요 — 로그 폴더는 그 안의 '로그 폴더 열기'로 열어요",
