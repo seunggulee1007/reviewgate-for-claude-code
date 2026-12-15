@@ -7,7 +7,7 @@ import ReviewGateCore
 // /memory the applied extensions (CLAUDE.md and memory), /help the keyboard shortcuts, /status a card over the box, /rename
 // the tab's rename, /exit closes the chat tab (it stays in the history — ⌘⇧T brings it back). A built-in only the terminal
 // has is never sent: the card offers "Continue as Terminal Chat". §67.1: /add-dir <path> adds a directory to the chat
-// (`add_dir`), /add-dir alone opens the folder picker first. §70.3: /export [file] and /copy [N] (ComposerExport.swift).
+// (`add_dir`), /add-dir alone opens the folder picker first. /plan [description] picks plan mode, then sends the description. §70.3: /export [file] and /copy [N] (ComposerExport.swift).
 
 /// A HUD popover a typed built-in opens (the HUD's chip shows it).
 enum HUDPopoverRequest: Equatable { case model, context }
@@ -205,6 +205,7 @@ struct ComposerSlashHooks: ViewModifier {
             if name.isEmpty { showOutputStyle = true } else { setOutputStyle(name, typed: request.draft) }
         case .permissions: settings(.general)   // the permissions are in General
         case .config: settings(.general)
+        case let .plan(description): plan(description, typed: request.draft)
         case .agents: model.showAgentPanelTick += 1
         case .memory: showExtensions = true
         case .help: openWindow(id: keyboardShortcutsWindowID)
@@ -233,6 +234,33 @@ struct ComposerSlashHooks: ViewModifier {
     private func settings(_ tab: SettingsView.Tab) {
         UserDefaults.standard.set(tab.rawValue, forKey: SettingsView.tabKey)
         openSettings()
+    }
+
+    /// `/plan [description]`: plan mode as the mode menu picks it; the description goes out once the session runs it (by the
+    /// queue's rules while Claude works in plan mode already). Not switched now: nothing is sent, the draft comes back with why.
+    private func plan(_ description: String, typed: String) {
+        func giveBack(_ why: String) {
+            composer.notice = why
+            if composer.draft.isEmpty { composer.draft = typed }
+        }
+        guard description.isEmpty || store.viewingChat == nil else { return giveBack(SlashAppCommand.planViewingNotice) }
+        Task {
+            switch await store.pickPermissionModeAnswered(.plan) {
+            case .refused:
+                giveBack(store.permissionModeRefusal ?? String(localized: "The permission mode can be picked once the session has started"))
+            case .waits:
+                if !description.isEmpty { giveBack(SlashAppCommand.planWaitsNotice) }   // alone: the mode line says it waits
+            case .on:
+                guard !description.isEmpty else { return }
+                let (mentions, images) = composer.takeInputs(history: store.promptHistory)
+                model.chatTranscript.follow = true
+                if store.canSend {
+                    store.send(description, mentions: mentions, images: images)
+                } else {
+                    store.enqueue(description, mentions: mentions, images: images)
+                }
+            }
+        }
     }
 
     /// `/model <name>`: a model of the list by its value or name, else the name as typed (the CLI's aliases: opus, sonnet …).

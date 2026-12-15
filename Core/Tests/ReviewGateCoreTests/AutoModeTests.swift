@@ -132,6 +132,34 @@ import Testing
         #expect(store.errorBanner == nil)
     }
 
+    /// §56.5 `/plan <description>` sends only once the session runs plan mode: the pick says what became of it.
+    @Test func anAnsweredPickSaysWhetherTheModeIsOn() async {
+        let store = makeStore()
+        var asked: [EngineCommand] = []
+        var refusal: EngineClientError?
+        store.requestSink = { command in
+            asked.append(command)
+            if let refusal { throw refusal }
+        }
+        #expect(await store.pickPermissionModeAnswered(.plan) == .refused)   // no session yet, as the menu
+        store.handle(.state(snapshot(seq: 1)))
+        #expect(await store.pickPermissionModeAnswered(.plan) == .on)
+        #expect(store.permissionMode == .plan)
+        #expect(await store.pickPermissionModeAnswered(.plan) == .on)   // already on: nothing asked
+        #expect(asked == [.setPermissionMode(mode: .plan)])
+        store.handle(.state(snapshot(seq: 2)))
+        refusal = .refused("session_busy", code: "session_busy")
+        #expect(await store.pickPermissionModeAnswered(.plan) == .waits)
+        store.handle(.state(snapshot(seq: 3, phase: .running)))
+        #expect(await store.pickPermissionModeAnswered(.plan) == .waits)   // a turn: not even asked
+        refusal = .refused("no_session", code: "no_session")
+        let other = makeStore()
+        other.requestSink = store.requestSink
+        other.handle(.state(snapshot(seq: 1)))
+        #expect(await other.pickPermissionModeAnswered(.plan) == .refused)
+        #expect(other.permissionMode == .default && other.permissionModeRefusal != nil)
+    }
+
     @Test func pickingTheCurrentModeOrLeavingTheProjectDropsTheWait() {
         let store = makeStore()
         var sent: [EngineCommand] = []

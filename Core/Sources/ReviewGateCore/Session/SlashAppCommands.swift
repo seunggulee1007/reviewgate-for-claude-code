@@ -28,6 +28,8 @@ public enum SlashAppCommand: Equatable, Sendable {
     case addDir(String)
     /// §70.3 `/export [file]`: written to that file, or (no file) the export sheet — copy or save.
     case export(String)
+    /// `/plan [description]`: plan mode, as the mode picker switches to it; with a description, that is sent once it is on.
+    case plan(String)
     /// §70.3 `/copy [N]`: Claude's Nth-latest answer to the clipboard (the argument as typed: "" is the latest).
     case copy(String)
     /// A built-in of the terminal's screen the app has none for (`/hooks`, `/vim` …): never sent.
@@ -35,7 +37,7 @@ public enum SlashAppCommand: Equatable, Sendable {
 
     /// The app's commands, as the palette lists them (each the terminal's name).
     public static let names = ["add-dir", "agents", "config", "context", "copy", "exit", "export", "help", "hooks", "memory", "model",
-                               "output-style", "permissions", "plugin", "reload-plugins", "rename", "resume", "rewind", "status", "tasks",
+                               "output-style", "permissions", "plan", "plugin", "reload-plugins", "rename", "resume", "rewind", "status", "tasks",
                                "todos", "usage"]
 
     /// The terminal's other names for them.
@@ -57,18 +59,19 @@ public enum SlashAppCommand: Equatable, Sendable {
         "terminal-setup", "theme", "tp", "tui", "update", "upgrade", "vim", "voice", "web-setup", "workflows",
     ]
 
-    /// `text` (one line, `/name [args]`) as the app's command; nil when it goes to Claude as before — another command, a
+    /// `text` (one line, `/name [args]` — `/plan`'s description may have more) as the app's command; nil when it goes to Claude as before — another command, a
     /// message, or a command of the same name that is the user's own (theirs wins: a project's `/status` keeps working). Over a
     /// terminal-only name their command's alias wins too (`/update` for `acme:update`): the CLI here runs it, as it has no other.
     public static func parse(_ text: String, entries: [SlashCommandEntry]) -> SlashAppCommand? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.hasPrefix("/"), !trimmed.contains(where: \.isNewline) else { return nil }
+        guard trimmed.hasPrefix("/") else { return nil }
         let token = trimmed.dropFirst().prefix { !$0.isWhitespace }
         guard !token.isEmpty else { return nil }
         let typed = String(token).lowercased()
         if entries.first(where: { $0.name.lowercased() == typed })?.isUsersOwn == true { return nil }
         let name = aliases[typed] ?? typed
-        let argument = trimmed.dropFirst(1 + token.count).trimmingCharacters(in: .whitespaces)
+        guard name == "plan" || !trimmed.contains(where: \.isNewline) else { return nil }
+        let argument = trimmed.dropFirst(1 + token.count).trimmingCharacters(in: .whitespacesAndNewlines)
         switch name {
         case "model": return .model(argument)
         case "resume": return .resume
@@ -82,6 +85,7 @@ public enum SlashAppCommand: Equatable, Sendable {
         case "plugin": return .plugin(typed == "marketplace" ? ("marketplace " + argument).trimmingCharacters(in: .whitespaces) : argument)   // §72.3
         case "reload-plugins": return .reloadPlugins(force: ["--force", "force"].contains(argument.lowercased()))
         case "permissions": return .permissions
+        case "plan": return .plan(argument)
         case "agents": return .agents
         case "memory": return .memory
         case "config": return .config
@@ -117,6 +121,7 @@ public enum SlashAppCommand: Equatable, Sendable {
         case "memory": String(localized: "Show CLAUDE.md and the memory files Claude reads", bundle: .module)
         case "model": String(localized: "Choose the model — or type one: /model sonnet", bundle: .module)
         case "permissions": String(localized: "Open Settings › permissions", bundle: .module)
+        case "plan": String(localized: "Switch to plan mode — or type what to plan: /plan add a login page", bundle: .module)
         case "rename": String(localized: "Rename this chat", bundle: .module)
         case "resume": String(localized: "Open the chat history to resume an earlier chat", bundle: .module)
         case "rewind": String(localized: "Rewind to before your last message", bundle: .module)
@@ -136,6 +141,7 @@ public enum SlashAppCommand: Equatable, Sendable {
         case "copy": "[N]"   // §70.3
         case "export": "[file]"
         case "output-style": OutputStyleText.argumentHint   // §72.2
+        case "plan": "[description]"
         case "plugin": PluginText.argumentHint   // §72.3
         case "reload-plugins": "[--force]"
         default: ""
@@ -151,6 +157,16 @@ public enum SlashAppCommand: Equatable, Sendable {
     /// The notice for a built-in only the terminal has.
     public static var terminalOnlyNotice: String {
         String(localized: "This command works in a terminal chat", bundle: .module)
+    }
+
+    /// `/plan <description>` during a turn: the switch waits for its end (§39.5), so nothing was sent.
+    public static var planWaitsNotice: String {
+        String(localized: "Plan mode starts when this turn ends — send this again then", bundle: .module)
+    }
+
+    /// `/plan <description>` with another chat shown read-only: the mode is the running chat's.
+    public static var planViewingNotice: String {
+        String(localized: "Go back to the running chat to plan this there", bundle: .module)
     }
 }
 

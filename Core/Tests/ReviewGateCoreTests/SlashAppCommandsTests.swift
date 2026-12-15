@@ -15,7 +15,7 @@ import Testing
     @Test func eachAppCommandParses() {
         let expected: [String: SlashAppCommand] = [
             "/model": .model(""), "/resume": .resume, "/rewind": .rewind, "/context": .context, "/usage": .usage, "/todos": .todos, "/tasks": .tasks,
-            "/permissions": .permissions, "/agents": .agents, "/memory": .memory, "/config": .config, "/help": .help,
+            "/permissions": .permissions, "/plan": .plan(""), "/agents": .agents, "/memory": .memory, "/config": .config, "/help": .help,
             "/status": .status, "/exit": .exit, "/rename": .rename, "/add-dir": .addDir(""), "/export": .export(""), "/copy": .copy(""),
             "/hooks": .hooks, "/output-style": .outputStyle(""), "/plugin": .plugin(""), "/reload-plugins": .reloadPlugins(force: false),   // §72
         ]
@@ -27,6 +27,16 @@ import Testing
         #expect(SlashAppCommand.parse("/model sonnet", entries: []) == .model("sonnet"))
         #expect(SlashAppCommand.parse("  /model   opus  ", entries: []) == .model("opus"))
         #expect(SlashAppCommand.parse("/MODEL", entries: []) == .model(""))
+    }
+
+    /// `/plan [description]`: its description may have more than one line; a project's own /plan still wins.
+    @Test func planTakesItsDescription() {
+        #expect(SlashAppCommand.parse("/plan add a login page ", entries: []) == .plan("add a login page"))
+        #expect(SlashAppCommand.parse("/plan add a login page\n- with tests", entries: []) == .plan("add a login page\n- with tests"))
+        #expect(SlashAppCommand.parse("/plan\nadd a login page", entries: []) == .plan("add a login page"))
+        #expect(SlashAppCommand.parse("/planner", entries: []) == nil)
+        #expect(SlashAppCommand.parse("/plan it", entries: [SlashCommandEntry(name: "plan", group: .project)]) == nil)
+        #expect(SlashAppCommand.argumentHint("plan") == "[description]")
     }
 
     @Test func terminalAliasesMapToTheSameCommand() {

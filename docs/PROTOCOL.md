@@ -9277,6 +9277,7 @@ not touched.
 | `/plugin [subcommand]` (`/plugins`, `/marketplace`) | §72.3: the plugin sheet · dialog (설치됨 · 찾아보기 · 마켓플레이스) through `claude plugin` |
 | `/reload-plugins [--force]` | §72.3: the session's plugins again, the terminal's summary in the line under the box |
 | `/permissions` (`/allowed-tools`) | Settings — Mac › General (its permission section) · Windows › Permissions |
+| `/plan [description]` | plan mode as a pick in the mode menu (§39.5: during a turn it waits for the turn's end); with a description (one line or more), that goes out as the message once the session runs plan mode — refused or waiting: nothing is sent, the draft stays in the box with why |
 | `/config` (`/settings`) | Settings |
 | `/agents` | the agent panel opens (never toggles closed) |
 | `/memory` | Applied extensions (CLAUDE.md and memory, subagents) |
@@ -9301,11 +9302,11 @@ not touched.
   "/doctor — 이 명령은 터미널 채팅에서 써요" with **[Continue as Terminal Chat]** (the chat on screen, §57.9; disabled with
   its reason) — or **[New Terminal Chat]** when the chat has nothing to continue yet. A typo or an unknown name still goes
   to Claude as before.
-- **When:** the draft is one line `/name [args]`, on ↩ / ⌘↩ (send, queue, steer, stop-and-send) — and on ↩ with the
+- **When:** the draft is one line `/name [args]` (`/plan`'s description may have more), on ↩ / ⌘↩ (send, queue, steer, stop-and-send) — and on ↩ with the
   palette open once the name is typed out (a part of a name still picks from the palette). Names match without case;
   the terminal's other names (in brackets above) too.
 - **The palette** (classic chats) lists all of them under Built-in with a Korean line of what they do here, `/model`
-  with `[model]`; a built-in the CLI lists that only the terminal has reads "터미널 채팅에서만 돼요 — …".
+  with `[model]`, `/plan` with `[description]`; a built-in the CLI lists that only the terminal has reads "터미널 채팅에서만 돼요 — …".
 - **Mac:** Core `SlashAppCommand.parse` / `SlashCommandCatalog.entries(offersAppCommands:)`; App
   `ComposerSlashCommands.swift` (`ComposerModel.takeSlashCommand`, `ComposerSlashSlot`, `ComposerSlashHooks`); the HUD's
   chips open on `WindowModel.hudPopoverTick`, the agent panel on `showAgentPanelTick`. Core: `SlashAppCommandsTests`.
