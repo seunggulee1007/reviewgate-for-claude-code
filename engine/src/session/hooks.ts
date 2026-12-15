@@ -1474,7 +1474,7 @@ export function buildHooks(ctx: HookContext): Partial<Record<HookEvent, HookCall
         const changed = git ? [] : await changedBetween(cp, base, tree, ctx.ignorePatterns);
         const attributed = window ? await changedWithin(changed, window, cp.root, ctx.windowMarginMs ?? WINDOW_MARGIN_MS) : changed;
         if (attributed.length > 0) ctx.onBashFiles?.(input.tool_use_id, attributed);
-        forgetEdits?.();
+        if (ctx.bashTurn === turn) forgetEdits?.(); // its turn is over: the next one's base is not this tree
         ctx.onBashSnapshot?.(input.tool_use_id, tree, cp.root);
         return { tree, attributed };
       });

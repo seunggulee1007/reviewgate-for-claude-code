@@ -336,6 +336,25 @@ describe("TerminalSession", () => {
     expect(bashFiles().slice(3)).toEqual([["b7", ["seven.txt"]]]);
   });
 
+  it("§12 a hook that waited past its turn's end forgets no edit of the next turn", async () => {
+    const { r, cp, edit, before, after, bashFiles } = await bashRig();
+    await before("b1");
+    await before("b2");
+    write(r.dir, "one.txt", "1\n");
+    const diff = holdNextDiff(cp);
+    const first = after("b1");
+    await diff.reached;
+    const queued = after("b2"); // a background subagent's: its turn ends while it waits
+    await r.hook({ hook_event_name: "Stop" });
+    await r.hook(ups("p2"));
+    await before("b3");
+    await edit("e1", "edited.txt");
+    diff.release();
+    await Promise.all([first, queued]);
+    await after("b3");
+    expect(bashFiles().flatMap(([, files]) => files)).not.toContain("edited.txt");
+  });
+
   it("the Esc rule: a new prompt_id while open ends the turn first (interrupted); is_interrupt is noted", async () => {
     const r = rig();
     await r.hook(ups("p1"));

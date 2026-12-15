@@ -1085,7 +1085,8 @@ export class TerminalSession implements ClaudeSessionLike, TerminalHookHandler {
         const changed = GIT_MUTATING_RE.test(command) ? [] : await changedBetween(cp, base, tree, ctx.ignorePatterns);
         const within = window ? await changedWithin(changed, window, cp.root, this.opts.windowMarginMs ?? WINDOW_MARGIN_MS) : changed;
         const attributed = within.filter((f) => !this.editsSinceBash.has(normalizeForCompare(f)));
-        for (const [key, id] of before) if (this.editsSinceBash.get(key) === id) this.editsSinceBash.delete(key);
+        // Its turn is over: the next one's base is not this tree.
+        if (this.ctx === ctx) for (const [key, id] of before) if (this.editsSinceBash.get(key) === id) this.editsSinceBash.delete(key);
         for (const f of attributed) this.touch_(f, "Bash", toolUseId);
         if (attributed.length > 0) this.opts.emit({ type: "tool_files", toolUseId, files: attributed });
         this.opts.emit({ type: "bash_snapshot", toolUseId, tree, root: cp.root });

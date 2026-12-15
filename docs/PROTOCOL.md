@@ -976,7 +976,7 @@ Data for "why did this change" next to a diff; every field is optional on the wi
   compared (another agent's), counts as after it and explains the file for the next command. A failed edit explains nothing:
   a command that changes the file after it is its cause. The post-Bash hooks of parallel calls take turns (snapshot, compare,
   report), so each is compared with the one before it; one that fails lets the next go on, and a turn's hooks never wait for
-  an earlier turn's. The snapshot before the first Bash call, when it returns late, replaces no newer one; `tools`
+  an earlier turn's; one still waiting when its turn ends neither moves the next turn's base nor forgets its edits. The snapshot before the first Bash call, when it returns late, replaces no newer one; `tools`
   then lists `"Bash"`. An MCP call's window attributes the files nothing else explains (§31). An answer / request-changes turn
   merges the ids into the existing review like `tools` (files the follow-up did not touch keep theirs). Restored reviews
   persisted before this field read `[]`.
