@@ -973,7 +973,7 @@ Data for "why did this change" next to a diff; every field is optional on the wi
   stops explaining its file with the first snapshot — also one of a command that changed nothing — that **started after the
   edit had ended** (its `tool_result` was seen): only then is it sure to be in that tree. One still running when the snapshot
   starts, or made while it is taken and compared (another agent's), counts as after it and explains the file for the next
-  command; `tools`
+  command. A failed edit explains nothing: a command that changes the file after it is its cause; `tools`
   then lists `"Bash"`. An MCP call's window attributes the files nothing else explains (§31). An answer / request-changes turn
   merges the ids into the existing review like `tools` (files the follow-up did not touch keep theirs). Restored reviews
   persisted before this field read `[]`.

@@ -1434,9 +1434,19 @@ export class ClaudeSession implements ClaudeSessionLike {
     files.set(key, entry);
   }
 
-  /** Removes `toolUseId` from every file it touched (the tool name stays: it still says what was tried). */
+  /** A failed edit: removes `toolUseId` from every file it touched (the tool name stays: it still says what was tried); it explains no change (§12). */
   private dropToolUseId(toolUseId: string): void {
     for (const entry of [...this.turnToolFiles.values(), ...this.idleToolFiles.values()]) entry.calls.delete(toolUseId);
+    this.unmarkEdits(new Set([toolUseId]));
+  }
+
+  /** Those edits explain no later change of their files (`editsSinceBash`). */
+  private unmarkEdits(ids: ReadonlySet<string>): void {
+    for (const [key, marked] of this.editsSinceBash) {
+      const left = marked.filter((id) => !ids.has(id));
+      if (left.length > 0) this.editsSinceBash.set(key, left);
+      else this.editsSinceBash.delete(key);
+    }
   }
 
   /** §50: an edit the CLI never ran: gone from the file it named, and the file too when no other call changed or read it. */
@@ -1494,13 +1504,7 @@ export class ClaudeSession implements ClaudeSessionLike {
    */
   private editsBeforeSnapshot(): () => void {
     const ended = new Set([...this.editsSinceBash.values()].flat().filter((id) => !this.openCalls.has(id)));
-    return () => {
-      for (const [key, ids] of this.editsSinceBash) {
-        const left = ids.filter((id) => !ended.has(id));
-        if (left.length > 0) this.editsSinceBash.set(key, left);
-        else this.editsSinceBash.delete(key);
-      }
-    };
+    return () => this.unmarkEdits(ended);
   }
 
   private emitTurnEnd(opts: {

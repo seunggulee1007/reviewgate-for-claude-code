@@ -6,6 +6,7 @@ import { openCheckpoint, type GitCheckpoint } from "../src/git/checkpoint.js";
 import { ClaudeSession } from "../src/session/claude.js";
 import type { SessionEvent } from "../src/session/events.js";
 import { buildHooks, type HookContext } from "../src/session/hooks.js";
+import { originOf } from "../src/session/provenance.js";
 import { holdNextDiff, holdNextSnapshot } from "./helpers/holdDiff.js";
 import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
 
@@ -432,6 +433,23 @@ describe("ClaudeSession: an edit made while the post-Bash hook compares its snap
     r.bash("b2", "a.ts");
     await r.after("b2");
     expect(r.causes()).toEqual({ "a.ts": ["e1", "b2"], "made.ts": ["b1"] });
+  });
+
+  it("a failed edit explains nothing: the command that changes the file after it is its cause, so it is not external; an edit that succeeded still explains it", async () => {
+    const r = await repoSession();
+    r.edit("e1", "a.ts");
+    r.s.feed(toolResult("e1", "String to replace not found in file.", true, "agentX"));
+    r.edit("e2", "b.ts");
+    r.ends("e2", "b.ts");
+    r.edit("e3", "b.ts");
+    r.s.feed(toolResult("e3", "String to replace not found in file.", true, "agentX"));
+    r.bash("b1", "a.ts");
+    await r.after("b1");
+    expect(r.causes()).toEqual({ "a.ts": ["b1"], "b.ts": ["e2"] });
+    const end = r.s.events.find((e) => e.type === "turn_end")!;
+    const a = end.toolFiles.find((f) => f.path.endsWith("a.ts"))!;
+    expect(a.tools).toEqual(["Edit", "Bash"]);
+    expect(originOf(a)).not.toBe("external");
   });
 
   it("a snapshot that fails forgets no edit: the next one, compared with the tree before it, still finds the cause", async () => {
