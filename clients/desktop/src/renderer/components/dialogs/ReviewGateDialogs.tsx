@@ -90,7 +90,7 @@ export function FinishReviewDialog({ onClose }: { onClose: () => void }) {
 }
 
 /** §31.2: these files may be the user's or another session's work — revert them only on an explicit yes. */
-export function RejectExternalDialog({ paths, all }: { paths: string[]; all: boolean }) {
+export function RejectExternalDialog({ paths, all, commandFiles }: { paths: string[]; all: boolean; commandFiles: number }) {
   const answer = useStore((s) => s.answerRejectExternal);
   return (
     <ConfirmDialog
@@ -103,6 +103,11 @@ export function RejectExternalDialog({ paths, all }: { paths: string[]; all: boo
               <li key={p} className="mono" data-testid={`Reject external row ${p}`}>{p}</li>
             ))}
           </ul>
+          {commandFiles > 0 && (
+            <div data-testid="Reject external command files">
+              {commandFiles === 1 ? t("Also reverts 1 file that changed while a command ran.") : t("Also reverts {0} files that changed while a command ran.", commandFiles)}
+            </div>
+          )}
         </div>
       }
       confirmLabel={t("Revert them")}

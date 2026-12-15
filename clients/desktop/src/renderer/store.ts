@@ -709,7 +709,7 @@ export type Store = SessionSlice & SideSlice & ComposerSlice & PeerSlice & Backg
   /** Selects the first pending file changed outside the app (banner "앱 밖 변경 보기"). */
   revealExternalChanges(): void;
   /** §31.2: the "revert outside changes too?" confirm listing `paths` → true for "revert them". */
-  confirmRejectExternal(paths: string[], all: boolean): Promise<boolean>;
+  confirmRejectExternal(paths: string[], all: boolean, shown?: RejectAllPlan): Promise<boolean>;
   /** Answers that confirm (closing it any other way counts as "keep them"). */
   answerRejectExternal(revert: boolean): void;
   /** Answers the `forceReject` confirm (§19.1): true re-sends the reject with `force: true`, false keeps the edits. */
@@ -907,14 +907,14 @@ export const useStore = create<Store>((set, get, api) => {
    * §19.1 whole-file reject: a `file_changed_since_review` refusal asks before re-sending with `force: true`.
    * §31.2: `external` (the outside changes `cmd` would revert) are confirmed first; declining sends nothing.
    */
-  const rejectCommand = (cmd: RejectCommand, external: string[] = []): Promise<RejectOutcome> => {
+  const rejectCommand = (cmd: RejectCommand, external: string[] = [], shown?: RejectAllPlan): Promise<RejectOutcome> => {
     const batch = cmd.type === "reject_all" || cmd.paths.length > 1;
     return runReject(
       cmd,
       {
         request: (c) => engineRequest(c),
         confirmOverwrite: (paths) => confirmOverwrite(paths, batch),
-        confirmExternal: (paths) => get().confirmRejectExternal(paths, batch),
+        confirmExternal: (paths) => get().confirmRejectExternal(paths, batch, shown),
       },
       external,
     ).then((outcome) => {
@@ -2334,7 +2334,7 @@ export const useStore = create<Store>((set, get, api) => {
         if (plan.uncaptured.length > 0) notCapturedNotice(plan.uncaptured.map((f) => f.path));
         return;
       }
-      void rejectCommand(plan.cmd, plan.external.map((f) => f.path));
+      void rejectCommand(plan.cmd, plan.external.map((f) => f.path), opts.shown);
     },
 
     answerForceReject(revert) {

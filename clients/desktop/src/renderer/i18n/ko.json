@@ -363,6 +363,8 @@
   "Also list the events no hook is set for, as the terminal's All events": "터미널의 All events처럼 hook이 없는 이벤트도 보여줘요",
   "Also put back Claude's changes to {0} file(s) since this message": "이 메시지 이후 Claude가 바꾼 파일 {0}개도 되돌리기",
   "Also put back Claude's file changes since this message (none)": "이 메시지 이후 Claude의 파일 변경도 되돌리기 (없음)",
+  "Also reverts 1 file that changed while a command ran.": "명령이 실행되는 동안 바뀐 파일 1개도 함께 되돌려요.",
+  "Also reverts {0} files that changed while a command ran.": "명령이 실행되는 동안 바뀐 파일 {0}개도 함께 되돌려요.",
   "Also rewind Claude's file changes": "Claude의 파일 변경도 되돌리기",
   "Also rewind Claude's file changes ({0} files)": "Claude의 파일 변경도 되돌리기 (파일 {0}개)",
   "Also turns off your status line. ReviewGate's own safety hooks (budget, git guard, containment) keep running.": "상태 표시줄(statusLine)도 함께 꺼져요. ReviewGate 자체 안전 hook(예산, git 보호, 작업 범위 제한)은 계속 동작해요.",

@@ -174,6 +174,26 @@ describe("reverting outside changes needs the list the user confirmed", () => {
     expect(rejects()).toEqual([{ type: "reject", paths: ["a.ts"] }, { type: "reject_all" }]);
   });
 
+  it("“앱 밖 변경도 되돌리기” counts the files of commands in its second confirm, and needs them as shown", async () => {
+    const gen = file("gen.ts", { tools: ["Skill"], origin: "skill" });
+    snapshot([file("a.ts"), mine, ext("ide.txt")]);
+    useStore.getState().rejectAll(true, { shown: opened() });
+    await flush();
+    expect(useStore.getState().dialog).toEqual({ kind: "rejectExternal", paths: ["ide.txt"], all: true, commandFiles: 1 });
+    snapshot([file("a.ts"), mine, gen, ext("ide.txt")]);
+    useStore.getState().answerRejectExternal(true);
+    await flush();
+    expect(rejects()).toEqual([]);
+    expect(useStore.getState().errorBanner?.message).toBe(CHANGED);
+
+    useStore.getState().rejectAll(true, { shown: opened() });
+    await flush();
+    expect(useStore.getState().dialog).toMatchObject({ commandFiles: 2 });
+    useStore.getState().answerRejectExternal(true);
+    await flush();
+    expect(rejects()).toEqual([{ type: "reject_all", includeExternal: true }]);
+  });
+
   it("§19.1: the forced retry of the others sends the same paths — never reject_all", async () => {
     respond = (c) => (c.type === "reject" && !c.force ? { ok: false, error: "file_changed_since_review:a.ts", code: "file_changed_since_review", paths: ["a.ts"] } : OK);
     snapshot([file("a.ts"), file("b.ts"), mine]);

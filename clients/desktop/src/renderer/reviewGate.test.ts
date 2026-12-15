@@ -662,6 +662,11 @@ describe("review store flows (wave1 desktop-review)", () => {
     const second = render(useStore, Dialogs);
     expect(second).toContain("이 파일들은 Claude가 바꾸지 않았을 수 있어요. 되돌리면 그 수정이 사라져요:");
     expect(second).toContain("ide/Mine.java");
+    expect(second).not.toContain("명령이 실행되는 동안");
+    for (const [n, text] of [[1, "명령이 실행되는 동안 바뀐 파일 1개도 함께 되돌려요."], [3, "명령이 실행되는 동안 바뀐 파일 3개도 함께 되돌려요."]] as const) {
+      useStore.setState({ dialog: { kind: "rejectExternal", paths: ["ide/Mine.java"], all: true, commandFiles: n } });
+      expect(render(useStore, Dialogs)).toContain(text);
+    }
     useStore.setState({ dialog: null });
   });
 

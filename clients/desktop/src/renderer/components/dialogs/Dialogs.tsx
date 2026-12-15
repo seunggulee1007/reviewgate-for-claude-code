@@ -96,7 +96,7 @@ export function Dialogs() {
       return <ForceRejectDialog paths={dialog.paths} all={dialog.all} />;
     // MARK: wave1 desktop-review
     case "rejectExternal":
-      return <RejectExternalDialog paths={dialog.paths} all={dialog.all} />;
+      return <RejectExternalDialog paths={dialog.paths} all={dialog.all} commandFiles={dialog.commandFiles ?? 0} />;
     case "staleReview":
       return <StaleReviewDialog onClose={close} />;
     case "finishReview":
