@@ -969,8 +969,11 @@ Data for "why did this change" next to a diff; every field is optional on the wi
   through the post-Bash snapshot: before the turn's first Bash call the engine snapshots the worktree, after every Bash call —
   PostToolUse, or PostToolUseFailure for a command that exited non-zero — it snapshots again and attributes to that call the
   files that changed since the previous snapshot **and** whose change time falls inside the call's execution window (§31; a
-  change made between two calls is nobody's), except files an edit tool touched in between (the edit explains them — every snapshot ends "in between", also one of a
-  command that changed nothing; an edit still running then counts as after it); `tools`
+  change made between two calls is nobody's), except files an edit tool touched in between (the edit explains them). An edit
+  stops explaining its file with the first snapshot — also one of a command that changed nothing — that **started after the
+  edit had ended** (its `tool_result` was seen): only then is it sure to be in that tree. One still running when the snapshot
+  starts, or made while it is taken and compared (another agent's), counts as after it and explains the file for the next
+  command; `tools`
   then lists `"Bash"`. An MCP call's window attributes the files nothing else explains (§31). An answer / request-changes turn
   merges the ids into the existing review like `tools` (files the follow-up did not touch keep theirs). Restored reviews
   persisted before this field read `[]`.
@@ -7836,7 +7839,8 @@ feature flag of its own, and on this machine both folded alike.
 - **What was recorded when it was announced is undone** by its result:
   - *The edit.* Its file leaves `hud.turnFiles` and the turn's attribution unless another call touched it; an edit a
     background subagent made before the turn (§52.2) stays the file's cause. A later Bash change of the file is Bash's
-    unless another edit of it ran since the last post-Bash snapshot (§12).
+    unless another edit of it still explains the file (§12: one that had not ended when the last post-Bash snapshot
+    started).
   - *An agent's `files`* (`hud.agents`, and `agentHistory` rebuilt from the rows): the file leaves the agent that planned
     the edit and the agents above it, unless another call of theirs touched it.
   - *The to-do list* (§71.2, and the plan it is for §42.1): a `TodoWrite` / `TaskCreate` / `TaskUpdate` still shows as soon

@@ -404,7 +404,7 @@ export class ClaudeSession implements ClaudeSessionLike {
   /** Keyed by `normalizeForCompare` (one entry per file however it was spelled); `path` is the first spelling seen. */
   private turnToolFiles = new Map<string, TouchedFile>();
   /**
-   * Files edit tools touched since the last post-Bash snapshot (`normalizeForCompare` keys → those calls' ids): a file
+   * Files edit tools touched that the last post-Bash snapshot may not hold (`normalizeForCompare` keys → those calls' ids): a file
    * the snapshot sees changed is attributed to that Bash call only when no edit tool touched it in between.
    */
   private editsSinceBash = new Map<string, string[]>();
@@ -617,10 +617,8 @@ export class ClaudeSession implements ClaudeSessionLike {
       onOutsideEdit: (file) => this.noteOutside(file), // §8 / §39.5: an edit the review does not see
       onUnprompted: (toolName) => this.onUnprompted(toolName),
       onBashFiles: (toolUseId, files) => this.attributeBashFiles(toolUseId, files),
-      onBashSnapshot: (toolUseId, tree, root) => {
-        this.forgetEditsBeforeSnapshot();
-        this.emit({ type: "bash_snapshot", toolUseId, tree, root });
-      },
+      onBashSnapshotStart: () => this.editsBeforeSnapshot(),
+      onBashSnapshot: (toolUseId, tree, root) => this.emit({ type: "bash_snapshot", toolUseId, tree, root }),
       ...(opts.reviewPaths ? { reviewPaths: opts.reviewPaths } : {}), // MARK: r1-git (§46)
       ...(opts.reviewFirst ? { reviewFirst: opts.reviewFirst, onReviewFirst: (toolName: string) => this.emit({ type: "review_first_denied", toolName }) } : {}), // §64
       ...(opts.skillAllowedTools ? { skillAllowedTools: opts.skillAllowedTools } : {}), // MARK: r2-skills-side (§33.5, M20)
@@ -1450,7 +1448,9 @@ export class ClaudeSession implements ClaudeSessionLike {
         entry.calls.delete(toolUseId);
         entry.count -= 1;
         if (![...entry.calls.values()].includes(name)) entry.tools.delete(name);
-        if (!this.editsSinceBash.get(key)?.some((id) => entry.calls.has(id))) this.editsSinceBash.delete(key);
+        const left = (this.editsSinceBash.get(key) ?? []).filter((id) => entry.calls.has(id));
+        if (left.length > 0) this.editsSinceBash.set(key, left);
+        else this.editsSinceBash.delete(key);
         if (entry.tools.size === 0) files.delete(key);
       }
     }
@@ -1487,13 +1487,20 @@ export class ClaudeSession implements ClaudeSessionLike {
     if (attributed.length > 0) this.emit({ type: "tool_files", toolUseId, files: attributed });
   }
 
-  /** Every post-Bash snapshot, files changed or not (the hook calls it right after attributeBashFiles): the edits that ended before it explain nothing after it; one still running does (§12). */
-  private forgetEditsBeforeSnapshot(): void {
-    for (const [key, ids] of this.editsSinceBash) {
-      const running = ids.filter((id) => this.openCalls.has(id));
-      if (running.length > 0) this.editsSinceBash.set(key, running);
-      else this.editsSinceBash.delete(key);
-    }
+  /**
+   * Right before every post-Bash snapshot (hooks.ts), files changed or not: the edits that ended by now are in its tree and
+   * explain nothing after it, so the returned call forgets them once the snapshot's files are attributed. One still running
+   * now, or made while the snapshot is taken and compared, may be missing from the tree: it keeps its mark (§12).
+   */
+  private editsBeforeSnapshot(): () => void {
+    const ended = new Set([...this.editsSinceBash.values()].flat().filter((id) => !this.openCalls.has(id)));
+    return () => {
+      for (const [key, ids] of this.editsSinceBash) {
+        const left = ids.filter((id) => !ended.has(id));
+        if (left.length > 0) this.editsSinceBash.set(key, left);
+        else this.editsSinceBash.delete(key);
+      }
+    };
   }
 
   private emitTurnEnd(opts: {

@@ -375,6 +375,11 @@ export type HookContext = {
    * to what changed inside the call's execution window (§31) when the window is known.
    */
   onBashFiles?: (toolUseId: string, files: string[]) => void;
+  /**
+   * §12: called right before a post-Bash snapshot is taken. What it returns is called once that snapshot's files are
+   * attributed, and forgets the edits that had ended before it: only those are sure to be in its tree.
+   */
+  onBashSnapshotStart?: () => () => void;
   /** §34.6 (wave2 engine-why): every post-Bash snapshot's tree and the repository root it is of (the engine's live tree). */
   onBashSnapshot?: (toolUseId: string, tree: string, root: string) => void;
   /** Execution windows of the turn's Bash and MCP calls by tool_use id (§31); reset per turn by ClaudeSession. */
@@ -1433,6 +1438,7 @@ export function buildHooks(ctx: HookContext): Partial<Record<HookEvent, HookCall
     try {
       if (!ctx.checkpoint) ctx.checkpoint = await openCheckpoint(ctx.cwd);
       const cp = ctx.checkpoint;
+      const forgetEdits = ctx.onBashSnapshotStart?.();
       const tree = await cp.snapshot();
       const base = ctx.bashBaseTree ?? ctx.checkpointTree;
       ctx.bashBaseTree = tree;
@@ -1441,6 +1447,7 @@ export function buildHooks(ctx: HookContext): Partial<Record<HookEvent, HookCall
       const changed = git ? [] : await changedBetween(cp, base, tree, ctx.ignorePatterns);
       const attributed = window ? await changedWithin(changed, window, cp.root, ctx.windowMarginMs ?? WINDOW_MARGIN_MS) : changed;
       if (attributed.length > 0) ctx.onBashFiles?.(input.tool_use_id, attributed);
+      forgetEdits?.();
       ctx.onBashSnapshot?.(input.tool_use_id, tree, cp.root);
       await budgetAfterBash(ctx, cp, tree, attributed);
     } catch (e) {

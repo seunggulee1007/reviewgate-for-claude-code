@@ -1,11 +1,16 @@
-import { describe, expect, it } from "vitest";
-import { resolve } from "node:path";
-import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import { afterEach, describe, expect, it } from "vitest";
+import { realpathSync } from "node:fs";
+import { join, resolve } from "node:path";
+import type { HookInput, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import { openCheckpoint, type GitCheckpoint } from "../src/git/checkpoint.js";
 import { ClaudeSession } from "../src/session/claude.js";
 import type { SessionEvent } from "../src/session/events.js";
+import { buildHooks, type HookContext } from "../src/session/hooks.js";
+import { holdNextDiff } from "./helpers/holdDiff.js";
+import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
 
 /** A session whose SDK → event translation is driven directly (nothing is spawned by the constructor). */
-function fakeSession(): {
+function fakeSession(cwd = "/tmp"): {
   feed: (m: SDKMessage) => void;
   events: SessionEvent[];
   text: () => string;
@@ -13,10 +18,11 @@ function fakeSession(): {
   onBashFiles: (toolUseId: string, files: string[]) => void;
   /** What the hook reports after every post-Bash snapshot, files changed or not (hooks.ts onBashSnapshot). */
   onBashSnapshot: (toolUseId: string) => void;
+  hookCtx: HookContext;
 } {
   const events: SessionEvent[] = [];
   const s = new ClaudeSession({
-    cwd: "/tmp",
+    cwd,
     settings: { budget: { maxFiles: 5, maxLines: 200 }, ignorePatterns: [], autoAllowTools: [], loadUserSettings: false, systemPromptAppend: "" },
     claudePath: "/nonexistent/claude",
     env: {},
@@ -28,11 +34,14 @@ function fakeSession(): {
   (s as unknown as { setTurnActive(a: boolean): void }).setTurnActive(true);
   const feed = (m: SDKMessage) => (s as unknown as { handleSdkMessage(m: SDKMessage): void }).handleSdkMessage(m);
   const text = () => events.filter((e) => e.type === "text_delta").map((e) => (e as { text: string }).text).join("");
-  const onBashFiles = (toolUseId: string, files: string[]) =>
-    (s as unknown as { hookCtx: { onBashFiles: (id: string, f: string[]) => void } }).hookCtx.onBashFiles(toolUseId, files);
-  const onBashSnapshot = (toolUseId: string) =>
-    (s as unknown as { hookCtx: { onBashSnapshot: (id: string, tree: string, root: string) => void } }).hookCtx.onBashSnapshot(toolUseId, "tree", "/tmp");
-  return { feed, events, text, onBashFiles, onBashSnapshot };
+  const hookCtx = (s as unknown as { hookCtx: HookContext }).hookCtx;
+  const onBashFiles = (toolUseId: string, files: string[]) => hookCtx.onBashFiles!(toolUseId, files);
+  // The snapshot starts and is reported with nothing in between (the hook's own order is tested on a repository below).
+  const onBashSnapshot = (toolUseId: string) => {
+    hookCtx.onBashSnapshotStart?.()();
+    hookCtx.onBashSnapshot!(toolUseId, "tree", "/tmp");
+  };
+  return { feed, events, text, onBashFiles, onBashSnapshot, hookCtx };
 }
 
 const SID = "s1";
@@ -331,5 +340,100 @@ describe("ClaudeSession SDK → events: a call the CLI skipped (2.1.345)", () =>
     s.feed(result);
     const end = s.events.find((e) => e.type === "turn_end")!;
     expect(end.toolFiles.map((f) => [f.path, f.tools, f.toolUseIds])).toEqual([[b, ["Edit"], ["e1"]], [c, ["Bash"], ["b1"]]]);
+  });
+});
+
+// ------------------------------------------------------------------ edits made while a command's files are worked out (§12)
+
+describe("ClaudeSession: an edit made while the post-Bash hook compares its snapshots", () => {
+  const SKIPPED = "[Tool call skipped: the turn paused before this call ran. Nothing refused it and it had no effects; re-run it if still needed.]";
+  const dirs: string[] = [];
+  afterEach(() => dirs.splice(0).forEach(removeDir));
+
+  /** A session on a repository: `bash` announces a command, which writes `files`; `after` is its PostToolUse hook. */
+  async function repoSession() {
+    const dir = realpathSync(makeTempDir("rg-claude"));
+    dirs.push(dir);
+    sh(dir, "init", "-q", "-b", "main");
+    const s = fakeSession(dir);
+    const cp: GitCheckpoint = await openCheckpoint(dir);
+    s.hookCtx.checkpoint = cp;
+    s.hookCtx.checkpointTree = await cp.snapshot();
+    const postBash = buildHooks(s.hookCtx).PostToolUse![1]!.hooks[0]!;
+    const after = (id: string) =>
+      postBash({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "make" }, tool_response: {}, session_id: SID, transcript_path: "", cwd: dir, tool_use_id: id } as unknown as HookInput, id, { signal: new AbortController().signal });
+    const bash = (id: string, ...files: string[]) => {
+      s.feed(assistantBlocks(`m-${id}`, [toolUse(id, "Bash", { command: "make" })]));
+      for (const f of files) write(dir, f, `${id}\n`);
+    };
+    /** The edit of a subagent: announced, then (`ends`) written and answered. */
+    const edit = (id: string, file: string) => s.feed(assistantBlocks(`m-${id}`, [toolUse(id, "Edit", { file_path: join(dir, file) })], "agentX"));
+    const ends = (id: string, file: string) => {
+      write(dir, file, `${id}\n`);
+      s.feed(toolResult(id, "ok", false, "agentX"));
+    };
+    const causes = () => {
+      s.feed(result);
+      const end = s.events.find((e) => e.type === "turn_end")!;
+      return Object.fromEntries(end.toolFiles.map((f) => [f.path.slice(dir.length + 1), f.toolUseIds]));
+    };
+    return { s, cp, after, bash, edit, ends, causes };
+  }
+
+  it("stays the cause of its file for the next command; the command after that one is the cause of what it changes itself", async () => {
+    const r = await repoSession();
+    // before.ts: finished before the snapshot; running.ts: started before it, finished during the diff; during.ts: all of it during the diff.
+    r.edit("e1", "before.ts");
+    r.ends("e1", "before.ts");
+    r.edit("e2", "running.ts");
+    r.bash("b1", "made.ts");
+    const diff = holdNextDiff(r.cp);
+    const hook = r.after("b1");
+    await diff.reached;
+    r.ends("e2", "running.ts");
+    r.edit("e3", "during.ts");
+    r.ends("e3", "during.ts");
+    diff.release();
+    await hook;
+    r.bash("b2", "before.ts");
+    await r.after("b2");
+    r.bash("b3", "running.ts", "during.ts");
+    await r.after("b3");
+    expect(r.causes()).toEqual({ "before.ts": ["e1", "b2"], "running.ts": ["e2", "b3"], "made.ts": ["b1"], "during.ts": ["e3", "b3"] });
+  });
+
+  it("an edit skipped during the diff leaves no mark: the next command is the cause of the file", async () => {
+    const r = await repoSession();
+    r.edit("e1", "a.ts");
+    r.ends("e1", "a.ts");
+    r.edit("e2", "a.ts");
+    r.bash("b1", "made.ts");
+    const diff = holdNextDiff(r.cp);
+    const hook = r.after("b1");
+    await diff.reached;
+    r.s.feed(toolResult("e2", SKIPPED, true, "agentX"));
+    diff.release();
+    await hook;
+    r.bash("b2", "a.ts");
+    await r.after("b2");
+    expect(r.causes()).toEqual({ "a.ts": ["e1", "b2"], "made.ts": ["b1"] });
+  });
+
+  it("a snapshot that fails forgets no edit: the next one, compared with the tree before it, still finds the cause", async () => {
+    const r = await repoSession();
+    r.edit("e1", "a.ts");
+    r.ends("e1", "a.ts");
+    r.bash("b1");
+    const snapshot = r.cp.snapshot;
+    r.cp.snapshot = async () => {
+      throw new Error("index.lock");
+    };
+    await r.after("b1");
+    r.cp.snapshot = snapshot;
+    r.bash("b2", "made.ts");
+    await r.after("b2");
+    r.bash("b3", "a.ts");
+    await r.after("b3");
+    expect(r.causes()).toEqual({ "a.ts": ["e1", "b3"], "made.ts": ["b2"] });
   });
 });
