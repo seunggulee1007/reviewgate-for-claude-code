@@ -182,6 +182,26 @@ public enum SlashAppCommand: Equatable, Sendable {
         String(localized: "Plan mode starts when this turn ends — send this again then", bundle: .module)
     }
 
+    /// `/plan <description>` while the session starts (or files are put back): no turn's end is near.
+    public static var planStartingNotice: String {
+        String(localized: "Plan mode starts once the session is ready — send this again then", bundle: .module)
+    }
+
+    /// `/plan` without a session.
+    public static var planNoSessionNotice: String {
+        String(localized: "The permission mode can be picked once the session has started", bundle: .module)
+    }
+
+    /// `/plan <description>` in a plan-mode turn that cannot take it: images, its changes being collected, a plan just answered.
+    public static var planTurnNotice: String {
+        String(localized: "The running turn can't take this — send it again when the turn ends", bundle: .module)
+    }
+
+    /// Another chat or another mode was picked before the engine answered.
+    public static var planChangedNotice: String {
+        String(localized: "The chat or its mode changed before plan mode was on — nothing was sent", bundle: .module)
+    }
+
     /// `/plan <description>` with another chat shown read-only: the mode is the running chat's.
     public static var planViewingNotice: String {
         String(localized: "Go back to the running chat to plan this there", bundle: .module)

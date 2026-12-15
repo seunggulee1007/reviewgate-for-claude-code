@@ -1067,10 +1067,14 @@ public final class AppState {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         // A normal message supersedes a plan (the engine clears `pendingPlan`), a refused answer included.
-        planRefusal = nil
-        answeredPlan = nil
+        planSuperseded()
         // wave1 mac-session (M7): request/reply — a `gate_closed:*` refusal puts the message back at the front of the queue.
         deliver(withNextMessageModel(QueuedMessage(text: trimmed, mentions: mentions, images: images)), acceptPending: acceptPending)   // wave5 w5-model
+    }
+
+    func planSuperseded() {
+        planRefusal = nil
+        answeredPlan = nil
     }
 
     /// §28: `interrupt` also answers an open permission card (deny) — the card shows that right away.

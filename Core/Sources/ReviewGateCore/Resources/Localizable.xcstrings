@@ -6081,6 +6081,22 @@
         }
       }
     },
+    "Plan mode starts once the session is ready — send this again then": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan mode starts once the session is ready — send this again then"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "세션이 준비되면 계획 모드로 바뀌어요 — 그때 다시 보내 주세요"
+          }
+        }
+      }
+    },
     "Plan mode starts when this turn ends — send this again then": {
       "localizations": {
         "en": {
@@ -6673,6 +6689,22 @@
         }
       }
     },
+    "The chat or its mode changed before plan mode was on — nothing was sent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The chat or its mode changed before plan mode was on — nothing was sent"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계획 모드가 켜지기 전에 채팅이나 모드가 바뀌어서 보내지 않았어요"
+          }
+        }
+      }
+    },
     "The folder is taken — making %@ instead": {
       "localizations": {
         "en": {
@@ -6737,6 +6769,22 @@
         }
       }
     },
+    "The permission mode can be picked once the session has started": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The permission mode can be picked once the session has started"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "세션이 시작되면 권한 모드를 고를 수 있어요"
+          }
+        }
+      }
+    },
     "The project or chat changed as it started, so it stopped": {
       "localizations": {
         "en": {
@@ -6781,6 +6829,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "원격에 새 커밋이 있어 push하지 못했어요 — 먼저 pull하세요"
+          }
+        }
+      }
+    },
+    "The running turn can't take this — send it again when the turn ends": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The running turn can't take this — send it again when the turn ends"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "진행 중인 턴에는 넣을 수 없어요 — 턴이 끝나면 다시 보내 주세요"
           }
         }
       }
