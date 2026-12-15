@@ -6,7 +6,7 @@ import type { SessionEvent } from "../src/session/events.js";
 import { RETIRED_REASON } from "../src/session/hookServer.js";
 import { UNPROMPTED_REASON } from "../src/session/hooks.js";
 import { ADOPT_BUSY_REASON, BRIDGE_DENY_MESSAGE, permissionSummary, BACKGROUND_PROMPT_REASON, BACKGROUND_TOOL_REASON, configDirOfTranscript, movingReason, STOP_FEEDBACK_PREFIX, PROMPT_TIMEOUT_REASON, TerminalSession, transcriptReport, type PromptAnswer } from "../src/session/terminalSession.js";
-import { holdNextDiff } from "./helpers/holdDiff.js";
+import { holdNextDiff, holdNextSnapshot } from "./helpers/holdDiff.js";
 import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
 
 // docs/PROTOCOL.md §57.4: how a terminal chat's hooks become review-turn events.
@@ -60,6 +60,22 @@ function rig(opts: { answer?: ((ev: Extract<SessionEvent, { type: "terminal_prom
   const of = <T extends SessionEvent["type"]>(t: T) => events.filter((e): e is Extract<SessionEvent, { type: T }> => e.type === t);
   const base = { session_id: "chat-1", cwd: dir, permission_mode: "default", transcript_path: "/dev/null" };
   return { ts, events, dir, of, tree, hook: (input) => ts.handleHook({ ...base, ...input }) };
+}
+
+/** A rig in an open turn whose checkpoint the test holds: `edit` writes and reports an edit, `before` / `after` are a Bash call's hooks. */
+async function bashRig() {
+  const r = rig();
+  await r.hook(ups("p1"));
+  const cp = await openCheckpoint(r.dir);
+  (r.ts as unknown as { ctx: { checkpoint?: typeof cp } }).ctx.checkpoint = cp;
+  const edit = async (id: string, file: string) => {
+    write(r.dir, file, `${id}\n`);
+    await r.hook(post("Edit", { file_path: join(r.dir, file) }, id));
+  };
+  const before = (id: string, command = "make") => r.hook(pre("Bash", { command }, id));
+  const after = (id: string, command = "make", extra: Record<string, unknown> = {}) => r.hook(post("Bash", { command }, id, extra));
+  const bashFiles = () => r.of("tool_files").map((e) => [e.toolUseId, e.files.map((f) => f.slice(r.dir.length + 1))]);
+  return { r, cp, edit, before, after, bashFiles };
 }
 
 /** §81.5: a CLI transcript (JSONL) whose last turn wrote a file, then reported (a subagent and an API error around it). */
@@ -242,16 +258,7 @@ describe("TerminalSession", () => {
   });
 
   it("§12 an edit made while a Bash call's snapshots are compared stays the cause of its file for the next command — also a second edit of a file", async () => {
-    const r = rig();
-    await r.hook(ups("p1"));
-    const cp = await openCheckpoint(r.dir);
-    (r.ts as unknown as { ctx: { checkpoint?: typeof cp } }).ctx.checkpoint = cp;
-    const edit = async (id: string, file: string) => {
-      write(r.dir, file, `${id}\n`);
-      await r.hook(post("Edit", { file_path: join(r.dir, file) }, id));
-    };
-    const before = (id: string) => r.hook(pre("Bash", { command: "make" }, id));
-    const after = (id: string) => r.hook(post("Bash", { command: "make" }, id));
+    const { r, cp, edit, before, after, bashFiles } = await bashRig();
     await before("b1");
     await edit("e1", "once.txt");
     await edit("e2", "twice.txt");
@@ -270,7 +277,22 @@ describe("TerminalSession", () => {
     await before("b3");
     write(r.dir, "twice.txt", "b3\n");
     await after("b3");
-    expect(r.of("tool_files").map((e) => [e.toolUseId, e.files.map((f) => f.slice(r.dir.length + 1))])).toEqual([["b1", ["made.txt"]], ["b2", ["once.txt"]], ["b3", ["twice.txt"]]]);
+    expect(bashFiles()).toEqual([["b1", ["made.txt"]], ["b2", ["once.txt"]], ["b3", ["twice.txt"]]]);
+  });
+
+  it("§12 an edit that ends while a Bash call's snapshot is taken stays the cause of its file: the edits before it are read first", async () => {
+    const { r, cp, edit, before, after, bashFiles } = await bashRig();
+    await before("b1");
+    write(r.dir, "made.txt", "b1\n");
+    const snapshot = holdNextSnapshot(cp);
+    const hook = after("b1");
+    await snapshot.reached;
+    await edit("e1", "late.txt");
+    snapshot.release();
+    await hook;
+    await before("b2");
+    await after("b2");
+    expect(bashFiles()).toEqual([["b1", ["made.txt"]]]);
   });
 
   it("the Esc rule: a new prompt_id while open ends the turn first (interrupted); is_interrupt is noted", async () => {

@@ -6,7 +6,7 @@ import { openCheckpoint, type GitCheckpoint } from "../src/git/checkpoint.js";
 import { ClaudeSession } from "../src/session/claude.js";
 import type { SessionEvent } from "../src/session/events.js";
 import { buildHooks, type HookContext } from "../src/session/hooks.js";
-import { holdNextDiff } from "./helpers/holdDiff.js";
+import { holdNextDiff, holdNextSnapshot } from "./helpers/holdDiff.js";
 import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
 
 /** A session whose SDK → event translation is driven directly (nothing is spawned by the constructor). */
@@ -400,6 +400,21 @@ describe("ClaudeSession: an edit made while the post-Bash hook compares its snap
     r.bash("b3", "running.ts", "during.ts");
     await r.after("b3");
     expect(r.causes()).toEqual({ "before.ts": ["e1", "b2"], "running.ts": ["e2", "b3"], "made.ts": ["b1"], "during.ts": ["e3", "b3"] });
+  });
+
+  it("an edit that starts and ends while the snapshot is taken stays the cause too: what had ended is read before it", async () => {
+    const r = await repoSession();
+    r.bash("b1", "made.ts");
+    const snapshot = holdNextSnapshot(r.cp);
+    const hook = r.after("b1");
+    await snapshot.reached;
+    r.edit("e1", "late.ts");
+    r.ends("e1", "late.ts");
+    snapshot.release();
+    await hook;
+    r.bash("b2");
+    await r.after("b2");
+    expect(r.causes()).toEqual({ "made.ts": ["b1"], "late.ts": ["e1"] });
   });
 
   it("an edit skipped during the diff leaves no mark: the next command is the cause of the file", async () => {
