@@ -25,6 +25,8 @@ export type SlashAppCommand =
   | { kind: "copy"; arg: string }
   /** `/plan [description]`: plan mode, as the mode menu switches to it; with a description, that is sent once it is on. */
   | { kind: "plan"; description: string }
+  /** `/plan open`: the plan that waits for an answer, at full size (the terminal opens its plan file). */
+  | { kind: "openPlan" }
   /** `/diff`: the review's diff pane, opened when it is collapsed (never closed). */
   | { kind: "diff" }
   /** `/skills`: the applied extensions, as `/memory` — they list the session's skills and commands. */
@@ -113,7 +115,10 @@ export function parseSlashAppCommand(text: string, entries: readonly SlashEntry[
     if (name === "add-dir") return { kind: "addDir", path: (m[2] ?? "").trim() }; // §67.1
     if (name === "export") return { kind: "export", file: (m[2] ?? "").trim() }; // §70.3
     if (name === "copy") return { kind: "copy", arg: (m[2] ?? "").trim() };
-    if (name === "plan") return { kind: "plan", description: (m[2] ?? "").trim() };
+    if (name === "plan") {
+      const description = (m[2] ?? "").trim();
+      return description.toLowerCase() === "open" ? { kind: "openPlan" } : { kind: "plan", description };
+    }
     if (name === "output-style") return { kind: "outputStyle", name: (m[2] ?? "").trim() }; // §72.2
     if (name === "plugin") return { kind: "plugin", arg: (typed === "marketplace" ? `marketplace ${m[2] ?? ""}` : (m[2] ?? "")).trim() }; // §72.3
     if (name === "reload-plugins") return { kind: "reloadPlugins", force: ["--force", "force"].includes((m[2] ?? "").trim().toLowerCase()) };
@@ -155,7 +160,7 @@ export function appCommandDescription(name: string): string | null {
 }
 
 export const appCommandHint = (name: string): string =>
-  name === "model" ? "[model]" : name === "add-dir" ? "[path]" : name === "export" ? "[file]" : name === "copy" ? "[N]" : name === "output-style" ? "[style]" : name === "plan" ? "[description]" : name === "plugin" ? PLUGIN_HINT : name === "reload-plugins" ? "[--force]" : "";
+  name === "model" ? "[model]" : name === "add-dir" ? "[path]" : name === "export" ? "[file]" : name === "copy" ? "[N]" : name === "output-style" ? "[style]" : name === "plan" ? "[open|description]" : name === "plugin" ? PLUGIN_HINT : name === "reload-plugins" ? "[--force]" : "";
 
 /** The palette's line for a built-in only the terminal has. */
 export function terminalOnlyDescription(original: string): string {

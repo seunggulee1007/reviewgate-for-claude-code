@@ -11,8 +11,8 @@ async function load() {
   };
   const { useStore } = await import("./store");
   const { useNav } = await import("./nav/navStore");
-  const { runSlashAppCommand } = await import("./slashAppRun");
-  return { useStore, useNav, run: runSlashAppCommand };
+  const { runSlashAppCommand, useSlashUi } = await import("./slashAppRun");
+  return { useStore, useNav, useSlashUi, run: runSlashAppCommand };
 }
 
 beforeAll(() => initI18n("en", "win32"));
@@ -33,6 +33,17 @@ describe("runSlashAppCommand", () => {
     useStore.getState().setUI({ diffCollapsed: true }); // closed by the user
     run({ kind: "diff" }, () => undefined);
     expect(collapsed()).toBe(false);
+  });
+
+  it("/plan open opens the plan that waits; without one it says so", async () => {
+    const { useStore, useSlashUi, run } = await load();
+    expect(run({ kind: "openPlan" }, () => undefined)).toEqual({ notice: "There is no plan to open in this chat" });
+    expect(useSlashUi.getState().plan).toBe(0);
+    const { state } = useStore.getState();
+    useStore.setState({ state: { ...state, session: { ...state.session, pendingPlan: { path: null, plan: "1. OAuth", at: "" } } } });
+    expect(run({ kind: "openPlan" }, () => undefined)).toBeNull();
+    expect(useSlashUi.getState().plan).toBe(1);
+    useStore.setState({ state });
   });
 
   it("/skills opens the applied extensions, as /memory", async () => {

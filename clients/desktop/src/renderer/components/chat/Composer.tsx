@@ -740,7 +740,7 @@ export function Composer() {
       return true;
     }
     if (cmd.kind !== "terminalOnly") {
-      palette.record(cmd.kind);
+      palette.record(cmd.kind === "openPlan" ? "plan" : cmd.kind);
       setDraft("");
       setNav(IDLE_NAV);
     }

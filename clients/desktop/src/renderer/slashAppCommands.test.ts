@@ -37,7 +37,9 @@ describe("parseSlashAppCommand", () => {
     expect(parseSlashAppCommand("/plan\nadd a login page", [])).toEqual({ kind: "plan", description: "add a login page" });
     expect(parseSlashAppCommand("/planner", [])).toBeNull();
     expect(parseSlashAppCommand("/plan it", [{ name: "plan", description: "", argumentHint: "", isSkill: false, aliases: [], group: { kind: "project" } }])).toBeNull();
-    expect(appCommandHint("plan")).toBe("[description]");
+    expect(parseSlashAppCommand("/plan open", [])).toEqual({ kind: "openPlan" }); // the terminal's "open the plan", not a description
+    expect(parseSlashAppCommand("/plan open the settings file", [])).toEqual({ kind: "plan", description: "open the settings file" });
+    expect(appCommandHint("plan")).toBe("[open|description]");
   });
 
   it("maps the terminal's other names", () => {
