@@ -14,8 +14,11 @@ import { dueScheduledMode, pickMode } from "./autoMode";
 import type { Store } from "./store";
 import { autoModeMayRunAgain, nextPermissionMode } from "./terminalMode";
 
-/** What became of a mode pick once the engine answered: on, waiting for the turn's end, or kept as it was (the banner says why; no session: none). */
-export type ModePick = "on" | "waits" | "refused";
+/**
+ * What became of a mode pick once the engine answered: on, waiting for the turn's end, kept as it was (the banner says why;
+ * no session: none), or overtaken by a pick of another mode before the answer.
+ */
+export type ModePick = "on" | "waits" | "refused" | "overtaken";
 
 export type AutoModeSlice = {
   /** The mode picked while the engine takes no switch (plan mode during a turn, a collection); sent when the turn ends (null: none waiting). */
@@ -57,16 +60,27 @@ const modeOf = (s: ReviewState): PermissionMode => s.session.permissionMode ?? "
 export const createAutoModeSlice: StateCreator<Store, [], [], AutoModeSlice> = (set, get) => {
   /** The latest switch on its way: only its answer clears `requestedPermissionMode`. */
   let sent = 0;
+  /** The mode picked last, and the switch on its way: a second pick of the same mode waits for the same answer. */
+  let lastPick: PermissionMode | null = null;
+  let onItsWay: { mode: PermissionMode; answer: Promise<ModePick> } | null = null;
   /**
    * Switches now (forced: a switch still on its way may differ from the snapshot's mode); while it is on its way the next
    * pick goes on from it. Auto taken clears `autoModeUnavailable` (a refusal sets it in the store's `planCommand`). Refused
    * `session_busy` (the turn's changes began to be collected meanwhile): no banner — the pick waits for the turn's end.
    */
-  const send = async (mode: PermissionMode): Promise<ModePick> => {
+  const send = (mode: PermissionMode): Promise<ModePick> => {
     const mine = ++sent;
     set({ requestedPermissionMode: mode });
+    const answer = answered(mode, mine);
+    onItsWay = { mode, answer };
+    return answer;
+  };
+  const answered = async (mode: PermissionMode, mine: number): Promise<ModePick> => {
     const refusal = await get().setPermissionMode(mode, { force: true, busyWaits: true });
-    if (mine === sent) set({ requestedPermissionMode: null });
+    if (mine === sent) {
+      set({ requestedPermissionMode: null });
+      onItsWay = null;
+    }
     if (refusal?.startsWith("auto_mode_unavailable")) set({ autoModeUnavailable: true });
     else if (refusal === null && mode === "auto") set({ autoModeUnavailable: false });
     if (refusal?.startsWith("session_busy") && get().scheduledPermissionMode === null) set({ scheduledPermissionMode: mode });
@@ -87,9 +101,14 @@ export const createAutoModeSlice: StateCreator<Store, [], [], AutoModeSlice> = (
       const s = get().state;
       const current = currentOf(s);
       const r = pickMode(mode, { open: s.session.open, busy: !modeSwitchesNow(s, mode, current), current });
+      lastPick = mode;
       set({ scheduledPermissionMode: r.scheduled });
-      if (r.send) return await send(r.send);
-      return !s.session.open ? "refused" : r.scheduled ? "waits" : "on";
+      if (r.send) void send(r.send);
+      if (!s.session.open) return "refused";
+      const going = onItsWay; // the mode shows before the engine answered: a pick of it meanwhile is on only once that answer is
+      if (going?.mode !== mode) return r.scheduled ? "waits" : "on";
+      const pick = await going.answer;
+      return lastPick === mode ? pick : "overtaken";
     },
 
     stepScheduledMode(previous, snapshot) {
