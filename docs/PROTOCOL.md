@@ -9288,10 +9288,10 @@ not touched.
 | `/rename` | the chat tab's rename |
 | `/exit` (`/quit`) | closes the chat tab as ⌘⇧W / Ctrl+Shift+W (it stays in the history, ⌘⇧T / Ctrl+Shift+T reopens it); a tab that cannot close says why |
 
-- **Kept as before:** `/clear` (the app's new chat, §41.1; its other names `/new` and `/reset` too), `/compact` (§27), `/btw` (§56.1), `/mcp` (§56.4), prompt
-  built-ins that work in stream-json (`/init`, `/review`, `/security-review`, `/pr-comments` …) and every command or skill of
-  the user, a project, a plugin or an MCP server — **a command of the user's own with one of these names wins** (a
-  project's `/status` still goes to Claude).
+- **Kept as before:** `/clear` (the app's new chat, §41.1; its other names `/new` and `/reset` too), `/compact` (§27),
+  `/btw` (§56.1), `/mcp` (§56.4), prompt built-ins that work in stream-json (`/init`, `/review`, `/security-review`,
+  `/pr-comments` …) and every command or skill of the user, a project, a plugin or an MCP server — **a command of the user's
+  own with one of these names wins** (a project's `/status` still goes to Claude).
 - **`/add-dir`** is the app's own since §67.1 (it adds a directory to the chat); before, it was among the terminal's.
 - **Only the terminal has it** (`/vim`, `/doctor`, `/login`, `/theme` … the list is
   `SlashAppCommand.terminalOnly` / `TERMINAL_ONLY`). Compared with the commands CLI 2.1.347 lists in stream-json, these are
@@ -9300,22 +9300,25 @@ not touched.
   `/powerup`, `/radio`, `/rate-limit-options`, `/remote-control` (`/rc`), `/remote-env`, `/restart` (`/update`),
   `/scroll-speed`, `/setup-bedrock`, `/setup-vertex`, `/stickers`, `/subtask`, `/tags`, `/teleport` (`/tp`), `/tui`, `/voice`,
   `/web-setup`, `/workflows`, and the other names `/checkup` (`/doctor`) and `/share` (`/bug`). The user's own command wins
-  here by its alias too (`/update` for a plugin's `acme:update`): the CLI here runs it. They are not sent; the draft stays in the box and a card over it says
-  "/doctor — 이 명령은 터미널 채팅에서 써요" with **[Continue as Terminal Chat]** (the chat on screen, §57.9; disabled with
-  its reason) — or **[New Terminal Chat]** when the chat has nothing to continue yet. A typo or an unknown name still goes
-  to Claude as before.
-- **When:** the draft is one line `/name [args]` (`/plan`'s description may have more), on ↩ / ⌘↩ (send, queue, steer, stop-and-send) — and on ↩ with the
-  palette open once the name is typed out (a part of a name still picks from the palette). Names match without case;
-  the terminal's other names (in brackets above) too.
+  here by its alias too (`/update` for a plugin's `acme:update`): the CLI here runs it. They are not sent; the draft stays in
+  the box and a card over it says "/doctor — 이 명령은 터미널 채팅에서 써요" with **[Continue as Terminal Chat]** (the chat on
+  screen, §57.9; disabled with its reason) — or **[New Terminal Chat]** when the chat has nothing to continue yet. A typo or
+  an unknown name still goes to Claude as before.
+- **When:** the draft is one line `/name [args]` (`/plan`'s description may have more), on ↩ / ⌘↩ (send, queue, steer,
+  stop-and-send) — and on ↩ with the palette open once the name is typed out (a part of a name still picks from the
+  palette). Names match without case; the terminal's other names (in brackets above) too.
 - **The palette** (classic chats) lists all of them under Built-in with a Korean line of what they do here, `/model`
-  with `[model]`, `/plan` with `[description]`; a built-in the CLI lists that only the terminal has reads "터미널 채팅에서만 돼요 — …".
+  with `[model]`, `/plan` with `[description]`; a built-in the CLI lists that only the terminal has reads "터미널 채팅에서만
+  돼요 — …".
 - **Mac:** Core `SlashAppCommand.parse` / `SlashCommandCatalog.entries(offersAppCommands:)`; App
   `ComposerSlashCommands.swift` (`ComposerModel.takeSlashCommand`, `ComposerSlashSlot`, `ComposerSlashHooks`); the HUD's
-  chips open on `WindowModel.hudPopoverTick`, the agent panel on `showAgentPanelTick`. Core: `SlashAppCommandsTests`.
+  chips open on `WindowModel.hudPopoverTick`, the agent panel on `showAgentPanelTick`, the diff pane on `showReviewTick`;
+  `/plan` awaits `AppState.pickPermissionModeAnswered`. Core: `SlashAppCommandsTests`, `AutoModeTests`.
 - **Windows:** `slashAppCommands.ts` (`parseSlashAppCommand`; the palette's entries through `slashEntries(caps, true)` /
   `withAppMeanings`), `slashAppRun.ts` (`runSlashAppCommand`), taken in `Composer.tsx` (`takeAppCommand`), the card in
-  `SlashCard.tsx`; the HUD's model picker and cost popover and the tab strip's rename take `useSlashUi` requests. Vitest:
-  `slashAppCommands.test.ts`.
+  `SlashCard.tsx`; the HUD's model picker and cost popover and the tab strip's rename take `useSlashUi` requests; `/plan` runs
+  in `Composer.tsx` (`runPlan`, the store's `pickPermissionModeAnswered`). Vitest: `slashAppCommands.test.ts`,
+  `slashAppRun.test.ts`, `terminalMode.test.ts`.
 
 ### 56.6 The rows around the message box
 
