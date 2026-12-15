@@ -56,23 +56,35 @@ public enum SlashAppCommand: Equatable, Sendable {
 
     /// The terminal's built-ins that only its own screen has (CLI 2.x; its other names for them are listed too, the card says
     /// what was typed) — the app has nothing to show for them, and the CLI does not run them in stream-json.
-    public static let terminalOnly: Set<String> = [
-        "access", "android", "app", "artifacts", "autofix-pr", "background", "bg", "branch", "bug", "cd", "changelog", "checkup", "chrome",
-        "design-login", "desktop", "doctor", "extra-usage", "feedback", "fork", "ide", "install-github-app",
-        "install-slack-app", "ios", "keybindings", "list-agents", "login", "logout", "migrate-installer", "mobile", "passes", "peers",
-        "powerup", "privacy-settings", "radio", "rate-limit-options", "rc", "release-notes", "remote-control", "remote-env", "restart",
-        "sandbox", "scroll-speed", "setup-bedrock", "setup-vertex", "share", "statusline", "stickers", "subtask", "tags", "teleport",
-        "terminal-setup", "theme", "tp", "tui", "update", "upgrade", "vim", "voice", "web-setup", "workflows",
+    public static let terminalOnly: Set<String> = earlierTerminalOnly.union(laterTerminalOnly)
+
+    private static let earlierTerminalOnly: Set<String> = [
+        "bug", "changelog", "doctor", "extra-usage", "feedback", "ide", "install-github-app", "install-slack-app",
+        "keybindings", "login", "logout", "migrate-installer", "privacy-settings", "release-notes", "sandbox", "statusline",
+        "terminal-setup", "theme", "upgrade", "vim",
+    ]
+
+    /// Added with `/plan`, `/diff`, `/skills` and `/undo` (CLI 2.1.347).
+    private static let laterTerminalOnly: Set<String> = [
+        "access", "android", "app", "artifacts", "autofix-pr", "background", "bg", "branch", "cd", "checkup", "chrome",
+        "design-login", "desktop", "fork", "ios", "list-agents", "mobile", "passes", "peers", "powerup", "radio",
+        "rate-limit-options", "rc", "remote-control", "remote-env", "restart", "scroll-speed", "setup-bedrock", "setup-vertex",
+        "share", "stickers", "subtask", "tags", "teleport", "tp", "tui", "update", "voice", "web-setup", "workflows",
     ]
 
     /// The app's names a command of the user's takes by its alias too, as it does a terminal-only one: a plugin's
     /// `acme:plan` (alias `plan`) ran by its short name before the app answered these (§36.5).
     static let yieldToAliases: Set<String> = ["plan", "diff", "skills", "undo"]
 
+    /// The names a command of unknown source (`isForeign`) takes from the app: the ones that went to the CLI until the app
+    /// answered them. Over the others it stays the app's, as before — it may be the CLI's own with its mark missing, and
+    /// `/model` must not stop opening the picker for that.
+    static let yieldToForeign: Set<String> = yieldToAliases.union(laterTerminalOnly)
+
     /// A command of the user, a project, a plugin or an MCP server has the alias `typed`, and the CLI lists none of that very
     /// name (which it would run first).
     static func isUsersAlias(_ typed: String, entries: [SlashCommandEntry]) -> Bool {
-        !entries.contains { $0.name.lowercased() == typed } && entries.contains { $0.isUsersOwn && $0.aliases.contains { $0.lowercased() == typed } }
+        !entries.contains { $0.name.lowercased() == typed } && entries.contains { $0.isUsersOwn(over: typed) && $0.aliases.contains { $0.lowercased() == typed } }
     }
 
     /// `text` (one line, `/name [args]` — `/plan`'s description may have more) as the app's command; nil when it goes to Claude as before — another command, a
@@ -85,7 +97,7 @@ public enum SlashAppCommand: Equatable, Sendable {
         let token = trimmed.dropFirst().prefix { !$0.isWhitespace }
         guard !token.isEmpty else { return nil }
         let typed = String(token).lowercased()
-        if entries.first(where: { $0.name.lowercased() == typed })?.isUsersOwn == true { return nil }
+        if entries.first(where: { $0.name.lowercased() == typed })?.isUsersOwn(over: typed) == true { return nil }
         let name = aliases[typed] ?? typed
         if yieldToAliases.contains(typed) || terminalOnly.contains(name), isUsersAlias(typed, entries: entries) { return nil }
         guard name == "plan" || !trimmed.contains(where: \.isNewline) else { return nil }
@@ -216,9 +228,10 @@ public enum SlashAppCommand: Equatable, Sendable {
 }
 
 private extension SlashCommandEntry {
-    /// A command of the user, a project, a plugin, an MCP server or a managed policy (not the CLI's own).
-    var isUsersOwn: Bool {
-        if isForeign { return true }
+    /// A command of the user, a project, a plugin or an MCP server (not the CLI's own) — or, over one of `yieldToForeign`, of
+    /// unknown source.
+    func isUsersOwn(over typed: String) -> Bool {
+        if isForeign, SlashAppCommand.yieldToForeign.contains(typed) { return true }
         return switch group {
         case .mine, .project, .plugin, .mcp: true
         case .builtin, .other, .recent, .matches: false

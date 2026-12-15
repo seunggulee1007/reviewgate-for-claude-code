@@ -9309,8 +9309,10 @@ not touched.
   own with one of these names wins** (a project's `/status` still goes to Claude). Over `/plan`, `/diff`, `/skills` and
   `/undo` it wins by its alias too, unless the CLI lists a command of that very name: a plugin's `acme:plan` (alias `plan`,
   §36.5) ran by its short name before the app answered these, and the palette then lists the plugin's alone. A command of
-  source `unknown` (§36.5) is nobody's the CLI names, but not the CLI's own either — a managed policy's skill (its
-  description ends ` (managed)`), one of a git-ignored project setting — so it wins as the user's do.
+  source `unknown` (§36.5: a managed policy's skill, its description ends ` (managed)`; one of a git-ignored project setting)
+  wins only over `/plan`, `/diff`, `/skills`, `/undo` and the names written out under "Only the terminal has it" below, which
+  went to the CLI until the app answered them. Over every other name the app's stays: such a command may be the CLI's
+  own with its `builtin` mark missing, and `/model` must not stop opening the picker for that.
 - **`/plan <description>` goes out in plan mode or comes back.** The text, its mentions and its images are taken from the
   box at ↩. Once the engine answered the pick: the gate is open → `send`; a plan-mode turn runs and there are no images →
   `steer` (§50), as a plain ↩ does; anything else — a turn in another mode, a start, a collection, images during a turn, a

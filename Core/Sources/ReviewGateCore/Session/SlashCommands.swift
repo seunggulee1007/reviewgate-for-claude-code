@@ -141,7 +141,7 @@ public enum SlashCommandCatalog {
         var seen = Set<String>()
         var out: [SlashCommandEntry] = []
         for command in caps.commands where seen.insert(command.name).inserted {
-            let builtin = command.source == .builtin
+            let builtin = command.source == .builtin || command.source == .unknown && !SlashAppCommand.yieldToForeign.contains(command.name)
             let app = offersAppCommands && builtin ? SlashAppCommand.description(command.name) : nil   // §56.5
             let terminalOnly = offersAppCommands && builtin && SlashAppCommand.terminalOnly.contains(command.name)
             // wave4c w4c-commit (§41.1): /clear is the app's new chat — the palette says so.

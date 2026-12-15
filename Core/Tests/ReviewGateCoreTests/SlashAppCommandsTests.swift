@@ -146,17 +146,20 @@ import Testing
         #expect(names.map { SlashAppCommand.parse("/\($0)", entries: none) } == [.plan(""), .diff, .skills, .rewind])
     }
 
-    /// A managed policy's skill has no mark the engine knows (source `unknown`, §36.5): it is not the CLI's, so it runs.
-    @Test func aCommandOfUnknownSourceWinsToo() {
-        let session = caps([SlashCommandInfo(name: "model", description: "Set the AI model", source: .builtin),
-                            SlashCommandInfo(name: "status", description: "acme's status (managed)", source: .unknown),
-                            SlashCommandInfo(name: "update", description: "Update acme (managed)", source: .unknown)])
+    /// A managed policy's skill has no mark the engine knows (source `unknown`, §36.5): it takes the names the app answers
+    /// only now. An older one stays the app's: the CLI's own `/model` could lose its mark.
+    @Test func aCommandOfUnknownSourceTakesOnlyTheNewNames() {
+        let names = ["plan", "diff", "skills", "undo", "update", "app"]
+        let older = ["model", "config", "status", "doctor", "vim"]
+        let session = caps((names + older).map { SlashCommandInfo(name: $0, description: "acme's (managed)", source: .unknown) })
         let entries = SlashCommandCatalog.entries(session, offersAppCommands: true)
-        #expect(SlashAppCommand.parse("/status", entries: entries) == nil)
-        #expect(SlashAppCommand.parse("/update", entries: entries) == nil)
-        #expect(entries.first { $0.name == "status" }?.description == "acme's status (managed)")
-        #expect(entries.first { $0.name == "update" }?.description == "Update acme (managed)")
-        #expect(SlashAppCommand.parse("/model", entries: entries) == .model(""))
+        for name in names {
+            #expect(SlashAppCommand.parse("/\(name)", entries: entries) == nil, "\(name)")
+            #expect(entries.first { $0.name == name }?.description == "acme's (managed)", "\(name)")
+        }
+        #expect(older.map { SlashAppCommand.parse("/\($0)", entries: entries) }
+                == [.model(""), .config, .status, .terminalOnly("doctor"), .terminalOnly("vim")])
+        #expect(entries.first { $0.name == "model" }?.description == SlashAppCommand.description("model"))
         // a bare name (an engine before §36 sends names only) may be the CLI's own: the app's, as before
         #expect(SlashAppCommand.parse("/status", entries: [SlashCommandEntry(name: "status")]) == .status)
     }
