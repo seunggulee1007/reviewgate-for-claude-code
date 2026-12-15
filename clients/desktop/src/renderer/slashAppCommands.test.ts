@@ -153,18 +153,18 @@ describe("a plugin's alias over /plan, /diff, /skills and /undo", () => {
   });
 });
 
-// A managed policy's skill has no mark the engine knows (source `unknown`, §36.5): it is not the CLI's, so it runs.
-it("a command of unknown source wins too", () => {
-  const entries = slashEntries(caps([
-    { name: "model", description: "Set the AI model", argumentHint: "", source: "builtin" },
-    { name: "status", description: "acme's status (managed)", argumentHint: "", source: "unknown" },
-    { name: "update", description: "Update acme (managed)", argumentHint: "", source: "unknown" },
-  ] as SessionCapabilities["commands"]), true);
-  expect(parseSlashAppCommand("/status", entries)).toBeNull();
-  expect(parseSlashAppCommand("/update", entries)).toBeNull();
-  expect(entries.find((e) => e.name === "status")?.description).toBe("acme's status (managed)");
-  expect(entries.find((e) => e.name === "update")?.description).toBe("Update acme (managed)");
-  expect(parseSlashAppCommand("/model", entries)).toEqual({ kind: "model", name: "" });
+// A managed policy's skill has no mark the engine knows (source `unknown`, §36.5): it takes the names the app answers only
+// now. An older one stays the app's: the CLI's own /model could lose its mark.
+it("a command of unknown source takes only the new names", () => {
+  const names = ["plan", "diff", "skills", "undo", "update", "app"];
+  const older = ["model", "config", "status", "doctor", "vim"];
+  const entries = slashEntries(caps([...names, ...older].map((name) => ({ name, description: "acme's (managed)", argumentHint: "", source: "unknown" as const }))), true);
+  for (const name of names) {
+    expect(parseSlashAppCommand(`/${name}`, entries), name).toBeNull();
+    expect(entries.find((e) => e.name === name)?.description, name).toBe("acme's (managed)");
+  }
+  expect(older.map((name) => parseSlashAppCommand(`/${name}`, entries))).toEqual([{ kind: "model", name: "" }, { kind: "config" }, { kind: "status" }, { kind: "terminalOnly", name: "doctor" }, { kind: "terminalOnly", name: "vim" }]);
+  expect(entries.find((e) => e.name === "model")?.description).toBe(appCommandDescription("model"));
   // a bare name (an engine before §36 sends names only) may be the CLI's own: the app's, as before
   const bare = slashEntries({ slashCommands: ["status"], skills: [], plugins: [], mcpServers: [] } as unknown as SessionCapabilities, true);
   expect(parseSlashAppCommand("/status", bare)).toEqual({ kind: "status" });

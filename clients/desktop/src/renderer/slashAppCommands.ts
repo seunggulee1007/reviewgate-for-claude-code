@@ -67,21 +67,27 @@ export const APP_COMMAND_ALIASES: Readonly<Record<string, AppName>> = {
   marketplace: "plugin",
 };
 
+const EARLIER_TERMINAL_ONLY = [
+  "bug", "changelog", "doctor", "extra-usage", "feedback", "ide", "install-github-app", "install-slack-app", "keybindings",
+  "login", "logout", "migrate-installer", "privacy-settings", "release-notes", "sandbox", "statusline", "terminal-setup",
+  "theme", "upgrade", "vim",
+];
+/** Added with `/plan`, `/diff`, `/skills` and `/undo` (CLI 2.1.347). */
+const LATER_TERMINAL_ONLY = [
+  "access", "android", "app", "artifacts", "autofix-pr", "background", "bg", "branch", "cd", "checkup", "chrome",
+  "design-login", "desktop", "fork", "ios", "list-agents", "mobile", "passes", "peers", "powerup", "radio",
+  "rate-limit-options", "rc", "remote-control", "remote-env", "restart", "scroll-speed", "setup-bedrock", "setup-vertex",
+  "share", "stickers", "subtask", "tags", "teleport", "tp", "tui", "update", "voice", "web-setup", "workflows",
+];
+
 /**
  * The terminal's built-ins that only its own screen has (CLI 2.x; its other names for them are listed too, the card says what
  * was typed) — the app has nothing to show for them, and the CLI does not run them in stream-json.
  */
-export const TERMINAL_ONLY: ReadonlySet<string> = new Set([
-  "access", "android", "app", "artifacts", "autofix-pr", "background", "bg", "branch", "bug", "cd", "changelog", "checkup", "chrome",
-  "design-login", "desktop", "doctor", "extra-usage", "feedback", "fork", "ide", "install-github-app",
-  "install-slack-app", "ios", "keybindings", "list-agents", "login", "logout", "migrate-installer", "mobile", "passes", "peers",
-  "powerup", "privacy-settings", "radio", "rate-limit-options", "rc", "release-notes", "remote-control", "remote-env", "restart",
-  "sandbox", "scroll-speed", "setup-bedrock", "setup-vertex", "share", "statusline", "stickers", "subtask", "tags", "teleport",
-  "terminal-setup", "theme", "tp", "tui", "update", "upgrade", "vim", "voice", "web-setup", "workflows",
-]);
+export const TERMINAL_ONLY: ReadonlySet<string> = new Set([...EARLIER_TERMINAL_ONLY, ...LATER_TERMINAL_ONLY]);
 
-/** A command of the user, a project, a plugin, an MCP server or a managed policy (not the CLI's own). */
-const isUsersOwn = (e: SlashEntry): boolean => e.foreign === true || e.group.kind !== "builtin" && e.group.kind !== "other";
+/** A command of the user, a project, a plugin or an MCP server (not the CLI's own) — or, over one of `YIELD_TO_FOREIGN`, of unknown source. */
+const isUsersOwn = (e: SlashEntry, typed: string): boolean => (e.foreign === true && YIELD_TO_FOREIGN.has(typed)) || e.group.kind !== "builtin" && e.group.kind !== "other";
 
 /**
  * The app's names a command of the user's takes by its alias too, as it does a terminal-only one: a plugin's `acme:plan`
@@ -89,9 +95,16 @@ const isUsersOwn = (e: SlashEntry): boolean => e.foreign === true || e.group.kin
  */
 const YIELD_TO_ALIASES: ReadonlySet<string> = new Set(["plan", "diff", "skills", "undo"]);
 
+/**
+ * The names a command of unknown source (`foreign`) takes from the app: the ones that went to the CLI until the app answered
+ * them. Over the others it stays the app's, as before — it may be the CLI's own with its mark missing, and `/model` must not
+ * stop opening the picker for that.
+ */
+const YIELD_TO_FOREIGN: ReadonlySet<string> = new Set([...YIELD_TO_ALIASES, ...LATER_TERMINAL_ONLY]);
+
 /** A command of the user, a project, a plugin or an MCP server has the alias `typed`, and the CLI lists none of that very name (which it would run first). */
 const isUsersAlias = (typed: string, entries: readonly SlashEntry[]): boolean =>
-  !entries.some((e) => e.name.toLowerCase() === typed) && entries.some((e) => isUsersOwn(e) && e.aliases.some((a) => a.toLowerCase() === typed));
+  !entries.some((e) => e.name.toLowerCase() === typed) && entries.some((e) => isUsersOwn(e, typed) && e.aliases.some((a) => a.toLowerCase() === typed));
 
 const isAppName = (name: string): name is AppName => (APP_COMMAND_NAMES as readonly string[]).includes(name);
 
@@ -106,7 +119,7 @@ export function parseSlashAppCommand(text: string, entries: readonly SlashEntry[
   if (!m) return null;
   const typed = m[1]!.toLowerCase();
   const named = entries.find((e) => e.name.toLowerCase() === typed);
-  if (named && isUsersOwn(named)) return null;
+  if (named && isUsersOwn(named, typed)) return null;
   const name = APP_COMMAND_ALIASES[typed] ?? typed;
   if ((YIELD_TO_ALIASES.has(typed) || TERMINAL_ONLY.has(name)) && isUsersAlias(typed, entries)) return null;
   if (name !== "plan" && /[\r\n]/.test(trimmed)) return null;
@@ -176,7 +189,7 @@ export function terminalOnlyNotice(): string {
 /** The palette's entries: the app's meaning over a built-in the CLI lists, the missing ones added (sorted by the caller). */
 export function withAppCommands(entries: SlashEntry[]): SlashEntry[] {
   const out = entries.map((e) => {
-    if (isUsersOwn(e)) return e;
+    if (isUsersOwn(e, e.name)) return e;
     const app = appCommandDescription(e.name);
     if (app !== null) return { ...e, description: app, argumentHint: appCommandHint(e.name) };
     return TERMINAL_ONLY.has(e.name) ? { ...e, description: terminalOnlyDescription(e.description) } : e;
