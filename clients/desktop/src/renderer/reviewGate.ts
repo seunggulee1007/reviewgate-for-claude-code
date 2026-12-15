@@ -164,7 +164,8 @@ export type RejectAllPlan = {
   /** The pending files that will be reverted. */
   revert: ChangedFileState[];
   /**
-   * The ones of `revert` only a Bash command or a skill's own work explains (`isTimedFile`): the dialog names them and can leave them out (`keepCommandFiles`).
+   * The ones of `revert` only a Bash command or a skill's own work explains (`isTimedFile`), the added files last: the
+   * dialog names them and can leave them out (`keepCommandFiles`).
    */
   byCommand: ChangedFileState[];
   /** Pending outside changes left as they are (without `includeExternal`). */
@@ -185,12 +186,13 @@ export function planRejectAll(files: readonly ChangedFileState[], includeExterna
   const targets = pending.filter((f) => (includeExternal || !isExternalChange(f)) && !(keepCommandFiles && isTimedFile(f)));
   const uncaptured = targets.filter((f) => f.uncaptured === true);
   const revert = targets.filter((f) => f.uncaptured !== true);
+  const timed = revert.filter(isTimedFile);
   const cmd: RejectCommand | null =
     revert.length === 0 ? null : uncaptured.length > 0 || keepCommandFiles ? { type: "reject", paths: revert.map((f) => f.path) } : { type: "reject_all", ...(includeExternal ? { includeExternal: true as const } : {}) };
   return {
     cmd,
     revert,
-    byCommand: revert.filter(isTimedFile),
+    byCommand: [...timed.filter((f) => f.status !== "A"), ...timed.filter((f) => f.status === "A")],
     keptExternal: includeExternal ? [] : pending.filter((f) => isExternalChange(f)),
     uncaptured,
     external: includeExternal ? revert.filter((f) => isExternalChange(f)) : [],

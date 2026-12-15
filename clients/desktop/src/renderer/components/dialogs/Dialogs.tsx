@@ -193,10 +193,9 @@ function RejectAllDialog({ onClose }: { onClose: () => void }) {
           <>
             <div>{t("These files changed while a command ran. Some may be your own saves:")}</div>
             <ul className="list accept-all-list" data-testid="Reject all command files">
-              {commands.slice(0, 8).map((p) => (
+              {commands.map((p) => (
                 <li key={p} className="mono" style={{ overflowWrap: "anywhere" }}>{p}</li>
               ))}
-              {commands.length > 8 && <li className="muted" title={commands.slice(8).join("\n")}>{t("…and {0} more", commands.length - 8)}</li>}
             </ul>
           </>
         )}

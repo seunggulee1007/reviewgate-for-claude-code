@@ -668,14 +668,13 @@ describe("review store flows (wave1 desktop-review)", () => {
   it("the Reject all dialog names the files of commands and offers the rest alone (§31.2)", async () => {
     const useStore = await loadStore();
     const { Dialogs } = await import("./components/dialogs/Dialogs");
-    const gen = Array.from({ length: 10 }, (_, i) => bash(`gen/f${i + 1}.ts`));
-    snapshot(useStore, [file("a.ts"), file("b.ts"), ...gen]);
+    const gen = Array.from({ length: 9 }, (_, i) => bash(`gen/f${i + 1}.ts`, { status: "A" }));
+    snapshot(useStore, [file("a.ts"), file("b.ts"), ...gen, bash("src/Mine.java")]);
     useStore.setState({ dialog: { kind: "rejectAll" } });
     const html = render(useStore, Dialogs);
     expect(html).toContain("명령이 실행되는 동안 바뀐 파일이에요. 직접 저장한 파일도 있을 수 있어요:");
-    expect(html).toContain("gen/f8.ts</li>");
-    expect(html).not.toContain("gen/f9.ts</li>");
-    expect(html).toContain("…외 2개");
+    // Every file (the list scrolls), what existed before first: the user's own is never behind "…외 N개" or a scroll.
+    expect([...html.matchAll(/>([^<>]+)<\/li>/g)].map((m) => m[1])).toEqual(["src/Mine.java", ...gen.map((f) => f.path)]);
     expect(html).toContain("나머지 2개만 되돌리기");
     useStore.getState().rejectAll(false, true);
     await flush();
