@@ -215,6 +215,8 @@ final class WindowModel {
     var showAgentPanelTick = 0
     /// §56.5 `/diff`: bumped to show the review's diff pane (`MainWindow`).
     var showReviewTick = 0
+    /// Bumped by a typed `/plan open` (§56.5): the plan card opens its plan at full size.
+    var showPlanTick = 0
     /// PX-19: chats whose tabs were closed in this window, the latest last — Chat › "닫은 채팅 탭 다시 열기" (⌘⇧T).
     var closedChatTabs: [String] = []
     /// P2-review-09: where the user last clicked — ⌘F finds in the diff after a click in it. Read when a command runs; not

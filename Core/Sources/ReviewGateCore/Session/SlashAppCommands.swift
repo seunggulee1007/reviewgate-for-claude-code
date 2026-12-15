@@ -30,6 +30,8 @@ public enum SlashAppCommand: Equatable, Sendable {
     case export(String)
     /// `/plan [description]`: plan mode, as the mode picker switches to it; with a description, that is sent once it is on.
     case plan(String)
+    /// `/plan open`: the plan that waits for an answer, at full size (the terminal opens its plan file).
+    case openPlan
     /// `/diff`: the review's diff pane, opened when it is collapsed (never closed).
     case diff
     /// `/skills`: the applied extensions, as `/memory` — they list the session's skills and commands.
@@ -101,7 +103,7 @@ public enum SlashAppCommand: Equatable, Sendable {
         case "plugin": return .plugin(typed == "marketplace" ? ("marketplace " + argument).trimmingCharacters(in: .whitespaces) : argument)   // §72.3
         case "reload-plugins": return .reloadPlugins(force: ["--force", "force"].contains(argument.lowercased()))
         case "permissions": return .permissions
-        case "plan": return .plan(argument)
+        case "plan": return argument.lowercased() == "open" ? .openPlan : .plan(argument)
         case "diff": return .diff
         case "skills": return .skills
         case "agents": return .agents
@@ -159,7 +161,7 @@ public enum SlashAppCommand: Equatable, Sendable {
         case "copy": "[N]"   // §70.3
         case "export": "[file]"
         case "output-style": OutputStyleText.argumentHint   // §72.2
-        case "plan": "[description]"
+        case "plan": "[open|description]"
         case "plugin": PluginText.argumentHint   // §72.3
         case "reload-plugins": "[--force]"
         default: ""
@@ -195,6 +197,11 @@ public enum SlashAppCommand: Equatable, Sendable {
     /// `/plan <description>` in a plan-mode turn that cannot take it: images, its changes being collected, a plan just answered.
     public static var planTurnNotice: String {
         String(localized: "The running turn can't take this — send it again when the turn ends", bundle: .module)
+    }
+
+    /// `/plan open` with no plan waiting in the chat shown.
+    public static var noPlanNotice: String {
+        String(localized: "There is no plan to open in this chat", bundle: .module)
     }
 
     /// Another chat or another mode was picked before the engine answered.

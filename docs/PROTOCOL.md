@@ -9278,6 +9278,7 @@ not touched.
 | `/reload-plugins [--force]` | §72.3: the session's plugins again, the terminal's summary in the line under the box |
 | `/permissions` (`/allowed-tools`) | Settings — Mac › General (its permission section) · Windows › Permissions |
 | `/plan [description]` | plan mode as a pick in the mode menu (§39.5: during a turn it waits for the turn's end); with a description (one line or more), that goes out once the session runs plan mode, and never outside it (below) |
+| `/plan open` | the plan that waits for an answer, at full size (the card's [크게 보기], §42.1); none in the chat shown: a notice. The terminal opens its plan file; more words after `open` are a description |
 | `/diff` | the diff pane on the current review (Changes; over a past round's or a project file), opened when it is collapsed as ⌘⇧D · Ctrl+Shift+D opens it — never closed |
 | `/config` (`/settings`) | Settings |
 | `/agents` | the agent panel opens (never toggles closed) |
@@ -9320,7 +9321,7 @@ not touched.
   stop-and-send) — and on ↩ with the palette open once the name is typed out (a part of a name still picks from the
   palette). Names match without case; the terminal's other names (in brackets above) too.
 - **The palette** (classic chats) lists all of them under Built-in with a Korean line of what they do here, `/model`
-  with `[model]`, `/plan` with `[description]`; a built-in the CLI lists that only the terminal has reads "터미널 채팅에서만
+  with `[model]`, `/plan` with `[open|description]`; a built-in the CLI lists that only the terminal has reads "터미널 채팅에서만
   돼요 — …".
 - **Mac:** Core `SlashAppCommand.parse` / `SlashCommandCatalog.entries(offersAppCommands:)`; App
   `ComposerSlashCommands.swift` (`ComposerModel.takeSlashCommand`, `ComposerSlashSlot`, `ComposerSlashHooks`); the HUD's

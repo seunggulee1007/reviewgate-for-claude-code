@@ -36,6 +36,8 @@ struct PlanCard: View {
     var handoffBlocker: String?
     var onApproveNewChat: (PermissionMode) -> Void = { _ in }
     var onApproveWorkbench: (PermissionMode) -> Void = { _ in }
+    /// §56.5 `/plan open`: each new value opens the plan at full size, as "View large".
+    var openTick = 0
     /// The notes live in the chat column (`TranscriptViewState.planDraft`): the card leaves the view while another chat
     /// tab is shown, and what was typed is still there on return.
     @Binding var stepNotes: [Int: String]
@@ -126,6 +128,7 @@ struct PlanCard: View {
                                 onApproveWorkbench: { mode in onApproveWorkbench(mode) })
             }
         }
+        .onChange(of: openTick) { _, _ in showReview = true }
         .sheet(isPresented: $showReview) {
             PlanReviewSheet(plan: plan, isLocked: isLocked, refusal: refusal, handoffBlocker: handoffBlocker,
                             workbenchBlocker: store.planWorkbenchBlocker,

@@ -36,7 +36,9 @@ import Testing
         #expect(SlashAppCommand.parse("/plan\nadd a login page", entries: []) == .plan("add a login page"))
         #expect(SlashAppCommand.parse("/planner", entries: []) == nil)
         #expect(SlashAppCommand.parse("/plan it", entries: [SlashCommandEntry(name: "plan", group: .project)]) == nil)
-        #expect(SlashAppCommand.argumentHint("plan") == "[description]")
+        #expect(SlashAppCommand.parse("/plan open", entries: []) == .openPlan)   // the terminal's "open the plan", not a description
+        #expect(SlashAppCommand.parse("/plan open the settings file", entries: []) == .plan("open the settings file"))
+        #expect(SlashAppCommand.argumentHint("plan") == "[open|description]")
     }
 
     @Test func terminalAliasesMapToTheSameCommand() {

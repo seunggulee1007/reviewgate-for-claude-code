@@ -6865,6 +6865,22 @@
         }
       }
     },
+    "There is no plan to open in this chat": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is no plan to open in this chat"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 채팅에는 열 계획이 없어요"
+          }
+        }
+      }
+    },
     "They come along to the new branch — if a file differs there too, nothing changes and you choose again": {
       "localizations": {
         "en": {

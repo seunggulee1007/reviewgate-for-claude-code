@@ -214,6 +214,8 @@ struct ComposerSlashHooks: ViewModifier {
         case .permissions: settings(.general)   // the permissions are in General
         case .config: settings(.general)
         case let .plan(description): if let taken = request.taken { plan(description, taken: taken) }
+        case .openPlan:
+            if store.pendingPlan != nil, store.viewingChat == nil { model.showPlanTick += 1 } else { composer.notice = SlashAppCommand.noPlanNotice }
         case .diff: model.showReviewTick += 1
         case .agents: model.showAgentPanelTick += 1
         case .memory, .skills: showExtensions = true
