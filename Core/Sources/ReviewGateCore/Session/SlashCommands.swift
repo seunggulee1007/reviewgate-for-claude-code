@@ -266,6 +266,15 @@ public enum SlashCommandCatalog {
         return .plugin(String(prefix))
     }
 
+    /// The applied extensions' "Skills and commands": what the session reported with its first message; before that the
+    /// palette's list, which says no skills apart (`skills` nil) — never "0 skills" while the palette lists some.
+    public static func applied(_ extensions: SessionExtensions, _ caps: SessionCapabilities?) -> (skills: [String]?, commands: [String]) {
+        guard extensions.skills.isEmpty, extensions.slashCommands.isEmpty, let caps, !caps.commands.isEmpty else {
+            return (extensions.skills, extensions.slashCommands)
+        }
+        return (nil, caps.commands.map(\.name))
+    }
+
     static func firstLine(_ text: String) -> String {
         let line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
         return line.trimmingCharacters(in: .whitespaces)

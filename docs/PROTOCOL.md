@@ -9283,7 +9283,7 @@ not touched.
 | `/config` (`/settings`) | Settings |
 | `/agents` | the agent panel opens (never toggles closed) |
 | `/memory` | Applied extensions (CLAUDE.md and memory, subagents) |
-| `/skills` | Applied extensions too (its "Skills and commands": the session's, by name) |
+| `/skills` | Applied extensions at its "Skills and commands" (Windows: the lists open): the session's, by name — before its first message, when `extensions` has none yet, the names of `capabilities.commands` (§36.5) |
 | `/help` | Keyboard Shortcuts |
 | `/status` | a card over the box: model, effort, permission mode, chat, session id, MCP servers (and how many need attention) |
 | `/rename` | the chat tab's rename |

@@ -675,6 +675,22 @@
         }
       }
     },
+    "%lld commands": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld commands"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커맨드 %lld개"
+          }
+        }
+      }
+    },
     "%lld definitions of %@": {
       "localizations": {
         "en": {

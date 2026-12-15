@@ -25,6 +25,12 @@ struct PluginSheetItem: Identifiable {
     let request: PluginRequest
 }
 
+/// The applied extensions, opened at a section (`/skills`) or the top (`/memory`).
+struct ExtensionsSheetItem: Identifiable {
+    let id = UUID()
+    let section: String?
+}
+
 struct SlashRequest: Equatable {
     let id = UUID()
     let command: SlashAppCommand
@@ -156,7 +162,7 @@ struct ComposerSlashHooks: ViewModifier {
     @Environment(\.openWindow) private var openWindow
     let composer: ComposerModel
     @State private var rewind: TurnCheckpoint?
-    @State private var showExtensions = false
+    @State private var extensionsItem: ExtensionsSheetItem?
     @State private var exportItem: ChatExportItem?   // §70.3
     @State private var showUsage = false   // §71.1
     @State private var showTasks = false   // §71.3
@@ -173,7 +179,7 @@ struct ComposerSlashHooks: ViewModifier {
             }
             .onChange(of: store.draftChatId) { _, _ in composer.slashCard = nil }   // the card was the other chat's
             .sheet(item: $rewind) { RewindSheet(checkpoint: $0) }
-            .sheet(isPresented: $showExtensions) { ExtensionsSheet() }
+            .sheet(item: $extensionsItem) { ExtensionsSheet(section: $0.section) }
             .sheet(item: $exportItem) { item in
                 ChatExportSheet(item: item, done: { composer.infoNotice = $0 }, failed: { composer.notice = $0 })
             }
@@ -218,7 +224,8 @@ struct ComposerSlashHooks: ViewModifier {
             if store.pendingPlan != nil, store.viewingChat == nil { model.showPlanTick += 1 } else { composer.notice = SlashAppCommand.noPlanNotice }
         case .diff: model.showReviewTick += 1
         case .agents: model.showAgentPanelTick += 1
-        case .memory, .skills: showExtensions = true
+        case .memory: extensionsItem = ExtensionsSheetItem(section: nil)
+        case .skills: extensionsItem = ExtensionsSheetItem(section: "skills")
         case .help: openWindow(id: keyboardShortcutsWindowID)
         case .status: composer.slashCard = .status
         case .rename: model.renameChatTick += 1
