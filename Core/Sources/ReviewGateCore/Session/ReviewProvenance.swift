@@ -173,14 +173,22 @@ public struct ExternalRejectRequest: Sendable, Equatable {
     public var command: EngineCommand
     /// The external files it would revert (shown in the alert).
     public var paths: [String]
+    /// From "Reject all" with files of commands: the plan its dialog showed — they are reverted too, only as shown.
+    public var plan: RejectAllPlan?
 
-    public init(command: EngineCommand, paths: [String]) {
+    public init(command: EngineCommand, paths: [String], plan: RejectAllPlan? = nil) {
         self.command = command
         self.paths = paths
+        self.plan = plan
     }
 
-    /// The alert's body: the warning plus the files.
-    public var message: String { ReviewProvenanceText.externalRejectWarning + "\n\n" + ReviewProvenanceText.fileList(paths) }
+    /// The alert's body: the warning plus the files, then how many files of commands go with them.
+    public var message: String {
+        let body = ReviewProvenanceText.externalRejectWarning + "\n\n" + ReviewProvenanceText.fileList(paths)
+        guard let count = plan?.byCommand.count, count > 0 else { return body }
+        return body + "\n\n" + (count == 1 ? String(localized: "Also reverts 1 file that changed while a command ran.", bundle: .module)
+            : String(localized: "Also reverts \(count) files that changed while a command ran.", bundle: .module))
+    }
 }
 
 // MARK: - Stale review (§31.5)

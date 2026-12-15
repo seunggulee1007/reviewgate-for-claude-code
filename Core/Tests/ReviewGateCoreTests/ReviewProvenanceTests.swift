@@ -326,6 +326,36 @@ import Testing
         #expect(sent == [.reject(paths: ["a.ts"]), .rejectAll()])
     }
 
+    /// "앱 밖 변경도 되돌리기" reverts the files of commands too: its second confirmation says how many, and needs them as shown.
+    @Test func theOutsideConfirmationCountsTheFilesOfCommands() {
+        let app = makeState()
+        var sent: [EngineCommand] = []
+        app.commandSink = { sent.append($0) }
+        let a = file("a.ts"), ide = file("ide.txt", origin: .external, tools: [])
+        let mine = file("src/Mine.java", origin: .bash, tools: ["Bash"]), gen = file("gen.ts", origin: .skill, tools: ["Skill"])
+        app.handle(.state(reviewing(seq: 1, files: [a, mine, ide])))
+        app.requestRejectAllIncludingExternal(app.rejectAllPlan)
+        #expect(app.externalRejectRequest?.message.hasSuffix("\n\nide.txt\n\nAlso reverts 1 file that changed while a command ran.") == true)
+        app.handle(.state(reviewing(seq: 2, files: [a, mine, gen, ide])))
+        app.confirmExternalReject()
+        #expect(sent.isEmpty && app.lastError == "The files changed meanwhile, so nothing was reverted — check the list again")
+        let shown = app.rejectAllPlan
+        app.requestRejectAllIncludingExternal(shown)
+        #expect(app.externalRejectRequest?.message.hasSuffix("\n\nAlso reverts 2 files that changed while a command ran.") == true)
+        app.confirmExternalReject()
+        #expect(sent == [.rejectAll(includeExternal: true)])
+        // Changed between the two dialogs: the second one does not even open.
+        app.handle(.state(reviewing(seq: 3, files: [a, mine, ide])))
+        app.lastError = nil
+        app.requestRejectAllIncludingExternal(shown)
+        #expect(app.externalRejectRequest == nil && app.lastError != nil && sent.count == 1)
+        // None: the confirmation as it was.
+        app.handle(.state(reviewing(seq: 4, files: [a, ide])))
+        app.requestRejectAllIncludingExternal(app.rejectAllPlan)
+        #expect(app.externalRejectRequest == ExternalRejectRequest(command: .rejectAll(includeExternal: true), paths: ["ide.txt"]))
+        #expect(app.externalRejectRequest?.message.hasSuffix("\n\nide.txt") == true)
+    }
+
     /// §19.1: the forced retry is the same `reject {paths}` — never `reject_all`, which would take the files of commands.
     @Test func theForcedRetryOfTheOthersSendsTheSamePaths() async {
         let app = makeState()

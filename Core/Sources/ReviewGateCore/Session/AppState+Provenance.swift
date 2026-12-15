@@ -76,8 +76,9 @@ extension AppState {
     }
 
     /// With files of commands in either (§31.2: the user's own save may be one): `shown` is not what would be reverted now.
-    private func rejectAllChanged(since shown: RejectAllPlan) -> Bool {
+    private func rejectAllChanged(since shown: RejectAllPlan?) -> Bool {
         let now = rejectAllPlan
+        guard let shown else { return !now.byCommand.isEmpty }   // a request without a plan showed none
         if shown.byCommand.isEmpty, now.byCommand.isEmpty { return false }
         return Set(shown.claude) != Set(now.claude) || Set(shown.byCommand) != Set(now.byCommand)
     }
@@ -101,11 +102,13 @@ extension AppState {
         return false
     }
 
-    /// The reject-all dialog's "앱 밖 변경도 되돌리기": the second confirmation with the external files listed.
-    public func requestRejectAllIncludingExternal() {
-        let paths = rejectAllPlan.external
+    /// The reject-all dialog's "앱 밖 변경도 되돌리기": the second confirmation with the external files listed
+    /// and the files of commands counted. `shown`: the plan that dialog opened with (nil: as it is now).
+    public func requestRejectAllIncludingExternal(_ shown: RejectAllPlan? = nil) {
+        let plan = shown ?? rejectAllPlan, paths = rejectAllPlan.external
         guard !paths.isEmpty else { return }
-        externalRejectRequest = ExternalRejectRequest(command: .rejectAll(includeExternal: true), paths: paths)
+        guard !rejectAllChanged(since: plan) else { return filesChangedNotice() }
+        externalRejectRequest = ExternalRejectRequest(command: .rejectAll(includeExternal: true), paths: paths, plan: plan.byCommand.isEmpty ? nil : plan)
     }
 
     /// The second confirmation's "되돌리기": the external file(s) are reverted too — only while they are exactly what the
@@ -116,7 +119,7 @@ extension AppState {
         let pendingExternal = Set(pendingFiles.filter(\.isExternal).map(\.path))
         let unchanged: Bool
         if case .rejectAll = request.command {
-            unchanged = Set(request.paths) == pendingExternal
+            unchanged = Set(request.paths) == pendingExternal && !rejectAllChanged(since: request.plan)
         } else {
             unchanged = request.paths.allSatisfy(pendingExternal.contains)
         }

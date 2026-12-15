@@ -168,7 +168,7 @@ struct ChangedFilesList: View {
             }
             if plan.externalCount > 0 {
                 // The dialog closes first; the second confirmation (with the files) opens right after it.
-                Button("Revert changes from outside the app too…") { DispatchQueue.main.async { store.requestRejectAllIncludingExternal() } }
+                Button("Revert changes from outside the app too…") { DispatchQueue.main.async { store.requestRejectAllIncludingExternal(plan) } }
                     .accessibilityIdentifier("Reject all including external")
             }
             Button("Cancel", role: .cancel) {}
