@@ -979,8 +979,10 @@ Data for "why did this change" next to a diff; every field is optional on the wi
   report), so each is compared with the one before it; one that fails lets the next go on, and a turn's hooks never wait for
   an earlier turn's; one still waiting when its turn ends neither moves the next turn's base nor forgets its edits. The snapshot before the first Bash call, when it returns late, replaces no newer one; `tools`
   then lists `"Bash"`. An MCP call's window attributes the files nothing else explains (§31). An answer / request-changes turn
-  merges the ids into the existing review like `tools` (files the follow-up did not touch keep theirs). Restored reviews
-  persisted before this field read `[]`.
+  merges the ids into the existing review like `tools` (files the follow-up did not touch keep theirs). The rule for a failed
+  edit holds across the merge: once one turn's call changed the file, the other turn's edit tools are named only when one of
+  its calls changed it — a failed `Edit`, then Request changes and Bash: `["Bash"]`, origin `bash`. Restored reviews
+  persisted before this field read `[]`; there the names are all that is known, so such a merge keeps them.
 - **`tools` on screen**: a tag per tool on the file's row (and in Accept All's sheet). The English UI keeps Claude Code's
   names; Korean says "수정" (`Edit`, `MultiEdit`) and "새 파일" (`Write`) beside the other Korean tags, any other tool its own
   name (Mac `ReviewSpeech.toolTag`, sweep 3.9).

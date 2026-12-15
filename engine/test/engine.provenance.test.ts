@@ -1,6 +1,7 @@
-import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { REVIEW_FILE } from "../src/review/persist.js";
 import type { SessionEvent, ToolFileEntry } from "../src/session/events.js";
 import { WINDOW_MARGIN_MS, type ToolWindow } from "../src/session/provenance.js";
 import { makeHarness, type Harness } from "./helpers/engine.js";
@@ -285,5 +286,68 @@ describe("request-changes follow-up keeps the cause of files it did not touch (c
     // §34.3: the follow-up's summary lists what it changed itself; the merged causes stay on the files above.
     // §34.8: and the file it changed is explained by the follow-up's own call.
     expect(h.ofType("turn_summary").at(-1)!.files.map((f) => [f.path, f.toolUseIds, f.why])).toEqual([["B.java", ["e2", "e4"], "Redo B."]]);
+  });
+});
+
+describe("a failed edit in one turn, another cause in the next (§12)", () => {
+  type Review = { h: Harness; dir: string; tf: (file: string, tool: string, ...ids: string[]) => ToolFileEntry };
+  /** A review of A.java (an edit), B.java (the user's save; Claude's edit of it failed) and C.java (a command's). */
+  async function review(): Promise<Review> {
+    const dir = track(makeRepo());
+    const h = harness();
+    await h.hello({ budget: { maxFiles: 50, maxLines: 5000 } });
+    await h.open(dir);
+    await h.engine.handle({ type: "send", text: "work" });
+    const tf = (file: string, tool: string, ...ids: string[]): ToolFileEntry => ({ path: join(dir, file), tools: [tool], count: 1, toolUseIds: ids });
+    for (const f of ["A.java", "B.java", "C.java"]) write(dir, f, `${f} changed\n`);
+    endTurnWith(h, [tf("A.java", "Edit", "e1"), tf("B.java", "Edit"), tf("C.java", "Bash", "b1")]);
+    await collected(h);
+    return { h, dir, tf };
+  }
+  const causes = (h: Harness) => h.engine.state.changedFiles.map((f) => [f.path, f.origin, f.tools, f.toolUseIds]);
+
+  it.each(["request_changes", "send"] as const)("%s: the command that changes the file is its cause, with its risk badge; a failed edit renames no command's file", async (type) => {
+    const { h, dir, tf } = await review();
+    expect(causes(h)[1]).toEqual(["B.java", "external", ["Edit"], []]);
+    await h.engine.handle(type === "send" ? { type, text: "is B right?" } : { type, extra: "redo B" });
+    write(dir, "B.java", "B by Bash\n");
+    endTurnWith(h, [tf("A.java", "Bash", "b2"), tf("B.java", "Bash", "b2"), tf("C.java", "Edit")]);
+    await collected(h);
+    expect(causes(h)).toEqual([
+      ["A.java", "tool", ["Bash", "Edit"], ["e1", "b2"]],
+      ["B.java", "bash", ["Bash"], ["b2"]],
+      ["C.java", "bash", ["Bash"], ["b1"]],
+    ]);
+    expect(h.engine.state.changedFiles[1]!.risks).toContain("bash");
+  });
+
+  it("a review saved before cause ids existed keeps its edit's name: what it says of the cause is the name alone", async () => {
+    const { h, dir, tf } = await review();
+    await h.engine.dispose();
+    const file = join(dir, ".git", REVIEW_FILE);
+    const saved = JSON.parse(readFileSync(file, "utf8")) as { changedFiles: { toolUseIds?: string[] }[] };
+    for (const f of saved.changedFiles) delete f.toolUseIds;
+    writeFileSync(file, JSON.stringify(saved));
+    const b = harness();
+    await b.hello({ budget: { maxFiles: 50, maxLines: 5000 } });
+    await b.open(dir);
+    await b.engine.handle({ type: "request_changes", extra: "redo A" });
+    write(dir, "A.java", "A by Bash\n");
+    endTurnWith(b, [tf("A.java", "Bash", "b2")]);
+    await collected(b);
+    expect(causes(b)[0]).toEqual(["A.java", "tool", ["Bash", "Edit"], ["b2"]]);
+  });
+
+  it("a skill that changed a file after a failed edit of it is its cause", async () => {
+    const dir = track(makeRepo());
+    const h = harness();
+    await h.hello({ budget: { maxFiles: 50, maxLines: 5000 } });
+    await h.open(dir);
+    await h.engine.handle({ type: "send", text: "work" });
+    const start = Date.now();
+    write(dir, "B.java", "B by a skill\n");
+    endTurnWith(h, [{ path: join(dir, "B.java"), tools: ["Edit"], count: 1, toolUseIds: [] }], [{ toolUseId: "s1", name: "Skill", start, end: Date.now() + 1000 }]);
+    await collected(h);
+    expect(causes(h)).toEqual([["B.java", "skill", ["Skill"], ["s1"]]]);
   });
 });
