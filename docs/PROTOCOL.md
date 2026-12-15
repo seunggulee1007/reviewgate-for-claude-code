@@ -9329,9 +9329,9 @@ not touched.
   `AutoModeTests`, `PlanCommandTests`.
 - **Windows:** `slashAppCommands.ts` (`parseSlashAppCommand`; the palette's entries through `slashEntries(caps, true)` /
   `withAppMeanings`), `slashAppRun.ts` (`runSlashAppCommand`), taken in `Composer.tsx` (`takeAppCommand`), the card in
-  `SlashCard.tsx`; the HUD's model picker and cost popover and the tab strip's rename take `useSlashUi` requests; `/plan` runs
-  in `Composer.tsx` (`runPlan`, the store's `pickPermissionModeAnswered`). Vitest: `slashAppCommands.test.ts`,
-  `slashAppRun.test.ts`, `terminalMode.test.ts`.
+  `SlashCard.tsx`; the HUD's model picker and cost popover and the tab strip's rename take `useSlashUi` requests; `/plan` is
+  `planCommand.ts` (`runPlanCommand`; the composer hands it the store's calls and its box). Vitest:
+  `slashAppCommands.test.ts`, `slashAppRun.test.ts`, `planCommand.test.ts`, `terminalMode.test.ts`.
 
 ### 56.6 The rows around the message box
 

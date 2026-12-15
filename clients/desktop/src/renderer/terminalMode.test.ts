@@ -194,6 +194,22 @@ describe("Shift+Tab in the store (§44.1)", () => {
     useStore.setState({ errorBanner: null });
   });
 
+  // §56.5: `/plan <description>` is never queued — the queue would send it after the plan was approved, outside plan mode.
+  it("what `/plan` could not send into a plan-mode turn is not queued, so approving the plan sends nothing", async () => {
+    const useStore = await loadStore();
+    useStore.setState((s) => ({ queue: { ...s.queue, items: [], paused: null, inflight: false, awaitingTurn: false } }));
+    snapshot(useStore, "plan", { running: true });
+    respond = (c) => (c.type === "steer" ? { ok: false, error: "steer_unavailable:collecting", code: "steer_unavailable" } : { ok: true, reply: { type: "result", ok: true } });
+    expect(await useStore.getState().sendOrRefuse("steer", "use OAuth", { mentions: ["src/a.ts"] })).not.toBeNull();
+    expect(calls).toEqual([{ type: "steer", text: "use OAuth", mentions: ["src/a.ts"] }]);
+    expect(useStore.getState().queue.items).toEqual([]);
+    snapshot(useStore, "plan"); // the plan
+    snapshot(useStore, "default", { running: true }); // approved: the implementation runs
+    snapshot(useStore, "default");
+    await flush();
+    expect(calls.some((c) => c.type === "send")).toBe(false);
+  });
+
   // §56.5: the mode shows before the engine answered, so a second `/plan` meanwhile waits for the same answer.
   it("a second pick waits for the answer of the first; a pick of another mode overtakes it", async () => {
     const useStore = await loadStore();
