@@ -219,6 +219,14 @@ export function Composer() {
     const kept = loadDraft(keep, draftKey);
     if (previous === draftKey) {
       if (kept) setDraft((d) => (d.length === 0 ? kept : d));
+      // The box is new on screen: the chips kept for its chat meanwhile (§56.5: a `/plan` that came back) are its again.
+      const now = chipsRef.current;
+      const chips = now.mentions.length === 0 && now.images.length === 0 ? takeChips<typeof now>(draftKey) : null;
+      if (chips) {
+        setMentions(chips.mentions);
+        setMentionDirs(chips.mentionDirs);
+        setImages(chips.images);
+      }
       return;
     }
     // MARK: wave6 w6-terminal — §44.1: a recalled prompt on screen is not the draft; the one typed before ↑ goes on.
