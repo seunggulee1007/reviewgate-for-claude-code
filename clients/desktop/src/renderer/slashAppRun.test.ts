@@ -46,9 +46,11 @@ describe("runSlashAppCommand", () => {
     useStore.setState({ state });
   });
 
-  it("/skills opens the applied extensions, as /memory", async () => {
+  it("/skills opens the applied extensions at the skills, /memory at the top", async () => {
     const { useStore, run } = await load();
     expect(run({ kind: "skills" }, () => undefined)).toBeNull();
+    expect(useStore.getState().dialog).toEqual({ kind: "extensions", section: "skills" });
+    expect(run({ kind: "memory" }, () => undefined)).toBeNull();
     expect(useStore.getState().dialog).toEqual({ kind: "extensions" });
   });
 });

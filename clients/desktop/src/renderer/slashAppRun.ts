@@ -124,8 +124,10 @@ export function runSlashAppCommand(cmd: SlashAppCommand, notify: (text: string) 
       st.toggleAgentPanel(true);
       return null;
     case "memory":
-    case "skills": // its "Skills and commands"
       st.openDialog({ kind: "extensions" });
+      return null;
+    case "skills":
+      st.openDialog({ kind: "extensions", section: "skills" });
       return null;
     case "help":
       st.openDialog({ kind: "shortcuts" });

@@ -147,6 +147,15 @@ export function slashEntries(caps: SessionCapabilities | null, appCommands = fal
   return withAppMeanings(out.sort(byName), appCommands); // wave4c w4c-commit: /clear is the app's new chat (§41.1)
 }
 
+/**
+ * The applied extensions' "Skills and commands": what the session reported with its first message; before that the
+ * palette's list, which says no skills apart (`skills` null) — never "0 skills" while the palette lists some.
+ */
+export function appliedSkills(ext: { skills: string[]; slashCommands: string[] }, caps: SessionCapabilities | null): { skills: string[] | null; commands: string[] } {
+  const listed = ext.skills.length === 0 && ext.slashCommands.length === 0 && caps ? commandsOf(caps).map((c) => c.name) : [];
+  return listed.length > 0 ? { skills: null, commands: listed } : { skills: ext.skills, commands: ext.slashCommands };
+}
+
 function groupRank(g: SlashGroup): number {
   switch (g.kind) {
     case "recent":

@@ -353,7 +353,8 @@ export type Dialog =
   | { kind: "commit" }
   /** `highlight`: the chat to point at (§30 resume notice → "이전 대화 보기"). */
   | { kind: "history"; highlight?: string }
-  | { kind: "extensions" }
+  /** `section`: opened there (§56.5 `/skills`); without one at the top. */
+  | { kind: "extensions"; section?: "skills" }
   /** §27: "대화 압축" with an optional focus. */
   | { kind: "compact" }
   /** §26: "이 시점으로 되돌리기" for the user message of `turn`. */
