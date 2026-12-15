@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadReview, REVIEW_FILE } from "../src/review/persist.js";
@@ -95,6 +95,37 @@ describe("a restart in the middle of a turn (sweep2 f.1)", () => {
     await b.hello();
     const restored = await b.open(dir);
     expect(restored.changedFiles.map((f) => [f.path, f.origin, f.tools, f.toolUseIds])).toEqual([["README.md", "bash", ["Bash"], ["toolu_mid_2"]]]);
+  });
+
+  it("a crash right after an edit failed: the file the user saved is not the turn's, and Reject all leaves it", async () => {
+    const dir = makeRepo();
+    dirs.push(dir);
+    const a = harness();
+    await a.hello();
+    await a.open(dir);
+    await a.engine.handle({ type: "send", text: "document the build" });
+    const review = join(dir, ".git", REVIEW_FILE);
+    const saved = async () => (await loadReview(join(dir, ".git")))?.runningTurn?.toolFiles.map((f) => f.toolUseIds) ?? [];
+    claudeEdits(a, dir, "README.md", "# acme\n\nBuild with npm.\n", "toolu_mid_1");
+    const file = join(dir, "src/pricing.ts");
+    a.session().emit({ type: "tool_use", id: "toolu_mid_2", name: "Edit", input: { file_path: file }, file });
+    await waitUntil(async () => (await saved()).length === 2, "both edits saved");
+    a.session().emit({ type: "tool_result", toolUseId: "toolu_mid_2", isError: true, preview: "String to replace not found" });
+    write(dir, "src/pricing.ts", "export const TAX = 10;\n");
+    // The crash: what is on disk once the saves under way ended; nothing the engine writes while it stops counts.
+    await (a.engine as unknown as { persistChain: Promise<void> }).persistChain;
+    const atCrash = readFileSync(review, "utf8");
+    await a.engine.dispose();
+    writeFileSync(review, atCrash);
+
+    const b = harness();
+    await b.hello();
+    const restored = await b.open(dir);
+    expect(restored.changedFiles.map((f) => [f.path, f.origin, f.toolUseIds])).toEqual([["README.md", "tool", ["toolu_mid_1"]], ["src/pricing.ts", "external", []]]);
+    await b.engine.request({ type: "reject_all" });
+    await b.waitFor((s) => s.changedFiles.every((f) => f.path !== "README.md"), "rejected");
+    expect(read(dir, "README.md")).toBe("# acme\n");
+    expect(read(dir, "src/pricing.ts")).toBe("export const TAX = 10;\n");
   });
 
   it("an answer turn over a standing review: the interrupted turn's file is Claude's, a hand edit meanwhile stays outside", async () => {

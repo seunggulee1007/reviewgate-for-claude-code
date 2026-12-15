@@ -9352,6 +9352,8 @@ export class ReviewEngine {
           if (entry) entry.toolUseIds = (entry.toolUseIds ?? []).filter((id) => id !== ev.toolUseId);
         }
         if (ev.skipped) this.forgetSkippedCall(ev.toolUseId); // §50
+        // Sweep2 f.1: saved as the edit started; a crash now must not bring back as Claude's what the user saved there.
+        if (ev.isError && edited !== undefined && this.gate.running) this.persistReview();
         this.noteResultWhy(ev.toolUseId, ev.isError);
         this.subBrain.onToolResult(ev.toolUseId, ev.isError); // MARK: wave5 w5-brain (§43.2)
         if (this.agents.onToolResult(ev.toolUseId, ev.isError, ev.agentLaunched === true)) this.agentsChanged();
