@@ -1013,13 +1013,15 @@ async function treeNumstat(
 }
 
 /** Starts the execution window of a Bash / MCP call (§31); finished by `finishWindow` in PostToolUse(Failure). */
-export function openWindow(ctx: HookContext, input: HookInput, command?: string): void {
+export function openWindow(ctx: HookContext, input: HookInput, command?: string): ToolWindow | undefined {
   const id = (input as { tool_use_id?: unknown }).tool_use_id;
   const name = (input as { tool_name?: unknown }).tool_name;
-  if (!ctx.toolWindows || typeof id !== "string" || typeof name !== "string") return;
+  if (!ctx.toolWindows || typeof id !== "string" || typeof name !== "string") return undefined;
   const cwd = typeof input.cwd === "string" && input.cwd ? input.cwd : undefined;
   const agentId = agentIdOf(input);
-  ctx.toolWindows.set(id, { toolUseId: id, name, start: ctx.now?.() ?? Date.now(), end: null, ...(cwd ? { cwd } : {}), ...(command !== undefined ? { command } : {}), ...(agentId ? { agentId } : {}) });
+  const window: ToolWindow = { toolUseId: id, name, start: ctx.now?.() ?? Date.now(), end: null, ...(cwd ? { cwd } : {}), ...(command !== undefined ? { command } : {}), ...(agentId ? { agentId } : {}) };
+  ctx.toolWindows.set(id, window);
+  return window;
 }
 
 /**
@@ -1034,16 +1036,23 @@ export function runningAgentWindows(ctx: HookContext, live: (agentId: string) =>
 
 /**
  * Ends the call's window. `duration_ms` (tool execution only, CLI 2.1.308) moves the start up to when the tool
- * really ran, so the time a permission card stayed open is not part of it.
+ * really ran, so the time a permission card stayed open or the baseline was taken is not part of it. Without it the start is
+ * the baseline's end; a call that ended before its baseline has no window then: when it ran is not known.
  */
 export function finishWindow(ctx: HookContext, input: HookInput): ToolWindow | undefined {
   const id = (input as { tool_use_id?: unknown }).tool_use_id;
   const w = typeof id === "string" ? ctx.toolWindows?.get(id) : undefined;
   if (!w) return undefined;
+  const duration = (input as { duration_ms?: unknown }).duration_ms;
+  const timed = typeof duration === "number" && duration >= 0;
+  if (!timed && w.baselineAt === null) {
+    ctx.toolWindows?.delete(w.toolUseId);
+    return undefined;
+  }
   w.end = ctx.now?.() ?? Date.now();
   if (typeof input.cwd === "string" && input.cwd && input.cwd !== w.cwd) w.cwdAfter = input.cwd;
-  const duration = (input as { duration_ms?: unknown }).duration_ms;
-  if (typeof duration === "number" && duration >= 0) w.start = Math.min(w.end, Math.max(w.start, w.end - duration));
+  if (timed) w.start = Math.min(w.end, Math.max(w.start, w.end - duration));
+  else w.start = w.baselineAt ?? w.start;
   return w;
 }
 
@@ -1199,9 +1208,10 @@ export function inBashOrder<T>(ctx: HookContext, run: () => Promise<T>): Promise
  * diffed against, so Bash file attribution never picks up what earlier turns left on disk (a request-changes turn keeps
  * the old A).
  */
-export async function bashBaseline(ctx: HookContext): Promise<void> {
+export async function bashBaseline(ctx: HookContext, window?: ToolWindow): Promise<void> {
   if (!ctx.onBashFiles || !ctx.checkpointTree || ctx.bashBaseTree !== undefined) return;
   const turn = bashTurnOf(ctx);
+  if (window) window.baselineAt = null;
   try {
     if (!ctx.checkpoint) ctx.checkpoint = await openCheckpoint(ctx.cwd);
     const tree = await ctx.checkpoint.snapshot();
@@ -1210,6 +1220,7 @@ export async function bashBaseline(ctx: HookContext): Promise<void> {
   } catch (e) {
     ctx.log("debug", `snapshot before Bash failed: ${String(e)}`);
   }
+  if (window) window.baselineAt = ctx.now?.() ?? Date.now();
 }
 
 export function buildHooks(ctx: HookContext): Partial<Record<HookEvent, HookCallbackMatcher[]>> {
@@ -1302,10 +1313,11 @@ export function buildHooks(ctx: HookContext): Partial<Record<HookEvent, HookCall
     const readOnly = isReadOnlyCommand(command, ro);
     // §31: a read-only command (not one run in the background) changes nothing — no baseline before it, no snapshot after.
     const toolUseId = toolUseIdOf(input);
+    // The window opens before the baseline (a CLI that gives up on this hook runs the command meanwhile) and before any card:
+    // `duration_ms` at its end leaves both out.
+    const window = openWindow(ctx, input, command);
     if (readOnly && ti.run_in_background !== true && toolUseId) (ctx.readOnlyBash ??= new Set()).add(toolUseId);
-    else await bashBaseline(ctx);
-    // §31: the window opens before any card — `duration_ms` at its end leaves the wait for the user out.
-    openWindow(ctx, input, command);
+    else await bashBaseline(ctx, window);
     // §33.4: a command that creates a worktree, or runs in / `cd`s into another worktree or a nested repository, reaches
     // the card with the reason — never an allow pattern or a remembered key (a read-only one still runs). §39.5: in auto
     // mode another worktree of the repository and a nested repository are the CLI's call (no card; the row after the call

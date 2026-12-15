@@ -2188,7 +2188,10 @@ type StaleReview = {
   diff is the call's only when its **change time** (`ctime`, which `touch -t` / `cp -p` cannot set back; a deleted file: its
   nearest existing parent directory) falls inside the call's **execution window**: from the PreToolUse hook — moved up to
   `PostToolUse − duration_ms` (tool execution only, so a permission card the user thought about is not part of it) — minus
-  1.5 s, to the PostToolUse hook plus 0.1 s. A change made between two calls is nobody's. **Not after a read-only command**
+  1.5 s, to the PostToolUse hook plus 0.1 s. The window opens before the snapshot that precedes the turn's first command, so a
+  command the CLI ran while that snapshot was still taken (it gave up on the hook) has one. Without `duration_ms` (older
+  CLIs) the window starts when that snapshot is taken, and a call that ended before it was is given nothing: a save made
+  meanwhile could be either's. A change made between two calls is nobody's. **Not after a read-only command**
   (§10, §19.3 — judged at its PreToolUse, where it runs; not one run in the background): it changes nothing, so it takes no
   snapshot and no diff (0.2–0.6 s each on a large repository, before Claude got its result) and leaves the previous
   snapshot as the base; the turn's first snapshot is taken before its first command that may write. A file such a command

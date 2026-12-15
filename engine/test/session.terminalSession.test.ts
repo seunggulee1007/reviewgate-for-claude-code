@@ -377,6 +377,23 @@ describe("TerminalSession", () => {
     expect(r.of("turn_end")[1]!.toolFiles.map((f) => [f.path, f.toolUseIds])).toEqual([[join(r.dir, "built.txt"), ["long"]]]);
   });
 
+  it("§31 a command that ended while the snapshot before it was still taken is the cause of its file; what the user saved meanwhile is not", async () => {
+    const { r, cp, before, after, bashFiles } = await bashRig(0);
+    const gap = () => new Promise((res) => setTimeout(res, 200));
+    const slow = holdNextSnapshot(cp);
+    const first = before("b1");
+    await slow.reached;
+    write(r.dir, "ide.txt", "saved in the IDE\n");
+    await gap();
+    const ran = Date.now();
+    await gap();
+    write(r.dir, "built.txt", "1\n");
+    await after("b1", "make", { duration_ms: Date.now() - ran });
+    expect(bashFiles()).toEqual([["b1", ["built.txt"]]]);
+    slow.release();
+    await first;
+  });
+
   it("the Esc rule: a new prompt_id while open ends the turn first (interrupted); is_interrupt is noted", async () => {
     const r = rig();
     await r.hook(ups("p1"));

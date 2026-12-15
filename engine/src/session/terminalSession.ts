@@ -1051,7 +1051,7 @@ export class TerminalSession implements ClaudeSessionLike, TerminalHookHandler {
     this.touched.set(key, entry);
   }
 
-  /** Before a Bash call: a read-only one takes no snapshot (§31); otherwise the turn's base, then the call's window. */
+  /** Before a Bash call: a read-only one takes no snapshot (§31); otherwise the turn's base, the call's window already open. */
   private async beforeBash(input: Record<string, unknown>): Promise<void> {
     const ti = input.tool_input && typeof input.tool_input === "object" ? (input.tool_input as Record<string, unknown>) : {};
     const command = String(ti.command ?? "");
@@ -1063,9 +1063,9 @@ export class TerminalSession implements ClaudeSessionLike, TerminalHookHandler {
     } catch {
       readOnly = false;
     }
+    const window = openWindow(this.ctx, input as unknown as HookInput, command); // before the baseline: see preBash
     if (readOnly && ti.run_in_background !== true && id) this.ctx.readOnlyBash?.add(id);
-    else await bashBaseline(this.ctx);
-    openWindow(this.ctx, input as unknown as HookInput, command);
+    else await bashBaseline(this.ctx, window);
   }
 
   /** After a Bash call (it ran, or failed after running): what it changed — postBash's attribution without budget or notices. */

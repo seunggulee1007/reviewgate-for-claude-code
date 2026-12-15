@@ -7,6 +7,7 @@ import { ClaudeSession } from "../src/session/claude.js";
 import type { SessionEvent } from "../src/session/events.js";
 import { buildHooks, type HookContext } from "../src/session/hooks.js";
 import { changeTimeOf, inWindow, originOf } from "../src/session/provenance.js";
+import { holdNextSnapshot } from "./helpers/holdDiff.js";
 import { makeRepo, removeDir, write } from "./helpers/repo.js";
 
 const dirs: string[] = [];
@@ -115,6 +116,61 @@ describe("Bash attribution is narrowed to the call's execution window (§31)", (
     await sleep(10);
     await hook(hooks, "PostToolUse", "Bash")(post("Bash", { command: "x" }, root, "b1", { duration_ms: Date.now() - ran + 50 }), "b1", opts);
     expect(ctx.reported).toEqual([["b1", ["out.txt"]]]);
+  });
+
+  it("a command that ran and ended while the snapshot before it was still taken (the CLI gave up on the hook) is the cause of its file; what the user saved meanwhile is not", async () => {
+    const root = track(makeRepo());
+    const cp = await openCheckpoint(root);
+    const ctx = ctxFor(root);
+    ctx.checkpoint = cp;
+    ctx.checkpointTree = await cp.snapshot();
+    const hooks = buildHooks(ctx);
+    const slow = holdNextSnapshot(cp);
+    const before = hook(hooks, "PreToolUse", "Bash")(pre("Bash", { command: "make" }, root, "b1"), "b1", opts);
+    await slow.reached;
+    write(root, "mine.txt", "saved in the IDE\n");
+    await sleep(300);
+    const ran = Date.now();
+    await sleep(20);
+    write(root, "made.txt", "1\n");
+    await sleep(10);
+    await hook(hooks, "PostToolUse", "Bash")(post("Bash", { command: "make" }, root, "b1", { duration_ms: Date.now() - ran }), "b1", opts);
+    expect(ctx.reported).toEqual([["b1", ["made.txt"]]]);
+    slow.release();
+    await before;
+  });
+
+  it("no duration_ms (an older CLI): the window starts once the snapshot before the command is taken, and is not known when the command ended first", async () => {
+    const root = track(makeRepo());
+    const cp = await openCheckpoint(root);
+    const ctx = ctxFor(root);
+    ctx.checkpoint = cp;
+    ctx.checkpointTree = await cp.snapshot();
+    const hooks = buildHooks(ctx);
+    const slow = holdNextSnapshot(cp);
+    const before = hook(hooks, "PreToolUse", "Bash")(pre("Bash", { command: "make" }, root, "b1"), "b1", opts);
+    await slow.reached;
+    write(root, "mine.txt", "saved in the IDE\n"); // after the snapshot read the files: it is in the command's diff
+    await sleep(300);
+    slow.release();
+    await before;
+    await sleep(20);
+    write(root, "made.txt", "1\n");
+    await sleep(10);
+    await hook(hooks, "PostToolUse", "Bash")(post("Bash", { command: "make" }, root, "b1"), "b1", opts);
+    expect(ctx.reported).toEqual([["b1", ["made.txt"]]]);
+
+    ctx.reported.length = 0;
+    ctx.bashBaseTree = undefined; // the next turn's first command
+    ctx.checkpointTree = await cp.snapshot();
+    const late = holdNextSnapshot(cp);
+    const pending = hook(hooks, "PreToolUse", "Bash")(pre("Bash", { command: "make" }, root, "b2"), "b2", opts);
+    await late.reached;
+    write(root, "mine.txt", "saved again\n");
+    await hook(hooks, "PostToolUse", "Bash")(post("Bash", { command: "make" }, root, "b2"), "b2", opts);
+    expect(ctx.reported).toEqual([]);
+    late.release();
+    await pending;
   });
 
   it("a call whose start the hooks did not see is given nothing: what a person saved stays external, and the next call is attributed as usual", async () => {

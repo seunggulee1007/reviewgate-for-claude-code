@@ -46,6 +46,8 @@ export type ToolWindow = {
   cwdAfter?: string;
   /** Bash only. */
   command?: string;
+  /** Bash only: when the snapshot before the command was taken; null while it is, absent when the call needed none. */
+  baselineAt?: number | null;
   /** The subagent whose call it is (the hook's `agent_id`). */
   agentId?: string;
 };
