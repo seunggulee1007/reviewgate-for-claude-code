@@ -617,7 +617,7 @@ The review boundary is path-aware and the gate outlives the engine process. Ever
 
 | File / ref | Written | Content |
 |---|---|---|
-| `reviewgate-review.json` | after every gate mutation (send, collection, accept, reject, note, request_changes, commit); atomic temp + rename | `{version:1, turnStartTree, turnEndTree, changedFiles[], reviewNotes[], acceptedPatchHashes{}, acceptedPaths[], rejectedPaths[], lastReviewSummary, isRequestingChanges, isAnsweringReview, lastUserText, sessionId, savedAt, head?: {sha, branch} (§31: HEAD at save time), modsCaptured?: true (§32: A / B include the mods paths), ranges?: {turnBaseTree, heldEndTree, requestTree, lastRequest, lastTurnChanges, acceptedTrees{}} (§34.1), runningTurn?: {toolFiles[]} (sweep2 f.1: the uncollected turn's edits so far, also written at each edit it reports and at each edit that fails)}` |
+| `reviewgate-review.json` | after every gate mutation (send, collection, accept, reject, note, request_changes, commit); atomic temp + rename | `{version:1, turnStartTree, turnEndTree, changedFiles[], reviewNotes[], acceptedPatchHashes{}, acceptedPaths[], rejectedPaths[], lastReviewSummary, isRequestingChanges, isAnsweringReview, lastUserText, sessionId, savedAt, head?: {sha, branch} (§31: HEAD at save time), modsCaptured?: true (§32: A / B include the mods paths), ranges?: {turnBaseTree, heldEndTree, requestTree, lastRequest, lastTurnChanges, acceptedTrees{}} (§34.1), runningTurn?: {toolFiles[]} (sweep2 f.1: the uncollected turn's edits so far, also written at each edit that succeeds and at each Bash call that changed files)}` |
 | `refs/reviewgate/<ns>/turn-start`, `refs/reviewgate/<ns>/turn-end` | with the review file, whenever A / B change | pin snapshot A / B so `git gc` cannot prune the trees (they are visible in `git for-each-ref`). `<ns>` = `main` for the main worktree, `wt-<name>` for a linked one (§14) |
 | `refs/reviewgate/<ns>/range/<tree>` | with the review file, whenever a range tree is referenced or dropped | §34.1: one pin per tree a `since` range starts from (turn base, request tree, accepted trees) and the held B; deleted with the review, leftovers pruned on `open_project` |
 | `reviewgate/history.json`, `refs/reviewgate/<ns>/history/<id>/…` | when a review round ends (§14) | `{version:1, entries: ReviewHistoryEntry[]}` oldest first, ≤ 50; the refs pin each entry's trees |
@@ -651,7 +651,9 @@ The review boundary is path-aware and the gate outlives the engine process. Ever
   `origin: "external"` (§31: no tool explains them, so `reject_all` leaves them alone) — except what the interrupted turn
   itself edited (sweep2 f.1): until a turn is collected the review file keeps its attribution so far
   (`runningTurn: {toolFiles: [{path, tools, toolUseIds}]}`, the edit tools' files and Bash's post-call files, written as
-  each call reports one and again when an edit fails, without it), and the restore gives those files their `tools` / `toolUseIds` — Claude's (`origin: "tool"` /
+  each call reports one; an edit once its result says it succeeded — one that failed or still waits on its card changed
+  nothing, so a file the user saved there is not Claude's. A crash between an edit's write and its result leaves that file
+  `external`), and the restore gives those files their `tools` / `toolUseIds` — Claude's (`origin: "tool"` /
   `"bash"`), reviewable and reverted by `reject_all`; a file nothing of the turn explains stays `external`. `tools[]` / `state` / notes /
   `lastReviewSummary` / `lastUserText` (→ `commit.suggestedMessage`) are restored, `changesRequested` files become
   `pending` again and an interrupted request-changes round applies the accepted-patch-hash rule of §3. `gate.phase` is
@@ -2225,8 +2227,8 @@ after the collection, a file with no other cause whose change time falls inside 
 (`tools` += its name, `toolUseIds` += its id) — the IDE's own MCP server (`mcp__idea__*`) edits files with no `file_path` the
 session could see. A call that never finished (denied, interrupted) has no window. `turn_end.toolWindows` (session → engine)
 carries the finished windows. A turn that ends without the session's `turn_end` (the CLI died, `restart_session` mid-turn)
-is attributed from the turn's own events instead: edit `tool_use.file` (failed calls dropped, their tool's name by §12's
-rule) and the post-Bash `tool_files` — and so is the turn a restart cut short (`runningTurn`, §8).
+is attributed from the turn's own events instead: edit `tool_use.file` (calls that failed or have no result yet dropped, their
+tool's name by §12's rule) and the post-Bash `tool_files` — and so is the turn a restart cut short (`runningTurn`, §8).
 A symlink a Bash call created is attributed to itself, not to its target. A question / request-changes follow-up adds its
 causes to the files' existing ones (a file the follow-up did not touch keeps its origin; an external file Claude then edits
 becomes `tool`).

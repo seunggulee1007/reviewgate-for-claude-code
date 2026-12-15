@@ -201,6 +201,23 @@ describe("origin of every changed file (§31)", () => {
     ]);
   });
 
+  it("the CLI died while an edit waited on its card: the file the user saved meanwhile is external, and Reject all leaves it", async () => {
+    const dir = track(makeRepo());
+    const h = harness({ autoRestartDelayMs: 60_000 });
+    await h.hello();
+    await h.open(dir);
+    await h.engine.handle({ type: "send", text: "work" });
+    edit(h, dir, "e1", "A.java", "A by Edit\n", "Fix A.");
+    h.session().emit({ type: "tool_use", id: "e2", name: "Edit", input: { file_path: join(dir, "B.java") }, file: join(dir, "B.java") });
+    await h.waitFor((s) => s.hud.turnFiles === 2, "the live count, the announced edit included");
+    write(dir, "B.java", "B by IntelliJ\n");
+    h.session().emit({ type: "closed", code: 1 });
+    expect((await collected(h)).changedFiles.map((f) => [f.path, f.origin, f.toolUseIds])).toEqual([["A.java", "tool", ["e1"]], ["B.java", "external", []]]);
+    await h.engine.request({ type: "reject_all" });
+    expect(read(dir, "A.java")).toBe("A.java\n");
+    expect(read(dir, "B.java")).toBe("B by IntelliJ\n");
+  });
+
   it("a question turn merges origins: an external file Claude then edits becomes tool; untouched ones keep theirs", async () => {
     const dir = track(makeRepo());
     const h = harness();

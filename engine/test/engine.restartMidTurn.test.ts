@@ -97,7 +97,7 @@ describe("a restart in the middle of a turn (sweep2 f.1)", () => {
     expect(restored.changedFiles.map((f) => [f.path, f.origin, f.tools, f.toolUseIds])).toEqual([["README.md", "bash", ["Bash"], ["toolu_mid_2"]]]);
   });
 
-  it("a crash right after an edit failed: the file the user saved is not the turn's, and Reject all leaves it", async () => {
+  it.each(["failed", "still waits on its card"])("a crash while the turn runs, an edit of it %s: the file the user saved is not the turn's, and Reject all leaves it", async (how) => {
     const dir = makeRepo();
     dirs.push(dir);
     const a = harness();
@@ -105,15 +105,15 @@ describe("a restart in the middle of a turn (sweep2 f.1)", () => {
     await a.open(dir);
     await a.engine.handle({ type: "send", text: "document the build" });
     const review = join(dir, ".git", REVIEW_FILE);
-    const saved = async () => (await loadReview(join(dir, ".git")))?.runningTurn?.toolFiles.map((f) => f.toolUseIds) ?? [];
+    const saves = () => (a.engine as unknown as { persistChain: Promise<void> }).persistChain;
     claudeEdits(a, dir, "README.md", "# acme\n\nBuild with npm.\n", "toolu_mid_1");
     const file = join(dir, "src/pricing.ts");
     a.session().emit({ type: "tool_use", id: "toolu_mid_2", name: "Edit", input: { file_path: file }, file });
-    await waitUntil(async () => (await saved()).length === 2, "both edits saved");
-    a.session().emit({ type: "tool_result", toolUseId: "toolu_mid_2", isError: true, preview: "String to replace not found" });
+    await saves();
+    if (how === "failed") a.session().emit({ type: "tool_result", toolUseId: "toolu_mid_2", isError: true, preview: "String to replace not found" });
     write(dir, "src/pricing.ts", "export const TAX = 10;\n");
     // The crash: what is on disk once the saves under way ended; nothing the engine writes while it stops counts.
-    await (a.engine as unknown as { persistChain: Promise<void> }).persistChain;
+    await saves();
     const atCrash = readFileSync(review, "utf8");
     await a.engine.dispose();
     writeFileSync(review, atCrash);
