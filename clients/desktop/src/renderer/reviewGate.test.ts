@@ -191,6 +191,12 @@ describe("review provenance (§31)", () => {
     expect(planRejectAll([bash("gen.ts")], false, true).cmd).toBeNull();
   });
 
+  it("a skill's own work is told apart like a command's: it is matched by time too (§31.2)", () => {
+    const files = [file("a.ts"), file("src/Mine.java", { tools: ["Skill"], origin: "skill" }), bash("gen.ts")];
+    expect(planRejectAll(files, false).byCommand.map((f) => f.path)).toEqual(["src/Mine.java", "gen.ts"]);
+    expect(planRejectAll(files, false, true).cmd).toEqual({ type: "reject", paths: ["a.ts"] });
+  });
+
   it("the commit sheet never lists gitignored files (§32 ignored)", () => {
     const files = [file("a.ts", { state: "accepted" }), file(".claude/settings.json", { state: "accepted", group: "mods", ignored: true })];
     expect(commitPaths(["a.ts", ".claude/settings.json"], files)).toEqual({ paths: ["a.ts"], ignored: [".claude/settings.json"] });

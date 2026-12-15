@@ -155,14 +155,16 @@ export function uncapturedText(f: Pick<ChangedFileState, "path">, gate: Pick<Gat
 
 // ---------------------------------------------------------------- Reject all (M3, §31.2)
 
+/** Credited by change time alone (§31.1: a Bash call, a skill's own work): the user's own save meanwhile reads the same. */
+const isTimedFile = (f: ChangedFileState): boolean => ["bash", "skill"].includes(originOf(f));
+
 export type RejectAllPlan = {
   /** What to send — `reject_all` (`includeExternal` when asked), or `reject {paths}` when uncaptured files or files of commands must stay out; null: nothing to revert. */
   cmd: RejectCommand | null;
   /** The pending files that will be reverted. */
   revert: ChangedFileState[];
   /**
-   * The ones of `revert` only a Bash command explains (§31.1: by change time — the user's own save while it ran reads the
-   * same): the dialog names them and can leave them out (`keepCommandFiles`).
+   * The ones of `revert` only a Bash command or a skill's own work explains (`isTimedFile`): the dialog names them and can leave them out (`keepCommandFiles`).
    */
   byCommand: ChangedFileState[];
   /** Pending outside changes left as they are (without `includeExternal`). */
@@ -180,7 +182,7 @@ export type RejectAllPlan = {
  */
 export function planRejectAll(files: readonly ChangedFileState[], includeExternal: boolean, keepCommandFiles = false): RejectAllPlan {
   const pending = files.filter((f) => f.state === "pending");
-  const targets = pending.filter((f) => (includeExternal || !isExternalChange(f)) && !(keepCommandFiles && originOf(f) === "bash"));
+  const targets = pending.filter((f) => (includeExternal || !isExternalChange(f)) && !(keepCommandFiles && isTimedFile(f)));
   const uncaptured = targets.filter((f) => f.uncaptured === true);
   const revert = targets.filter((f) => f.uncaptured !== true);
   const cmd: RejectCommand | null =
@@ -188,7 +190,7 @@ export function planRejectAll(files: readonly ChangedFileState[], includeExterna
   return {
     cmd,
     revert,
-    byCommand: revert.filter((f) => originOf(f) === "bash"),
+    byCommand: revert.filter(isTimedFile),
     keptExternal: includeExternal ? [] : pending.filter((f) => isExternalChange(f)),
     uncaptured,
     external: includeExternal ? revert.filter((f) => isExternalChange(f)) : [],
