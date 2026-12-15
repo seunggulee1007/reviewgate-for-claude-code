@@ -78,8 +78,8 @@ export const TERMINAL_ONLY: ReadonlySet<string> = new Set([
   "terminal-setup", "theme", "tp", "tui", "update", "upgrade", "vim", "voice", "web-setup", "workflows",
 ]);
 
-/** A command of the user, a project, a plugin or an MCP server (not the CLI's own). */
-const isUsersOwn = (e: SlashEntry): boolean => e.group.kind !== "builtin" && e.group.kind !== "other";
+/** A command of the user, a project, a plugin, an MCP server or a managed policy (not the CLI's own). */
+const isUsersOwn = (e: SlashEntry): boolean => e.foreign === true || e.group.kind !== "builtin" && e.group.kind !== "other";
 
 /**
  * The app's names a command of the user's takes by its alias too, as it does a terminal-only one: a plugin's `acme:plan`

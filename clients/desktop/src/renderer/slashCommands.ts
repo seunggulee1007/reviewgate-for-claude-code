@@ -39,6 +39,11 @@ export type SlashEntry = {
   aliases: string[];
   /** Where it comes from (never `recent` / `matches`). */
   group: SlashGroup;
+  /**
+   * The CLI marks its own commands and this is not one of them, nor says whose (source `unknown`, §36.5: a managed policy's
+   * skill, one of a git-ignored project setting). Not set for a bare name an older engine sends.
+   */
+  foreign?: true;
 };
 
 export type SlashSection = { group: SlashGroup; entries: SlashEntry[] };
@@ -132,7 +137,7 @@ export function slashEntries(caps: SessionCapabilities | null, appCommands = fal
   for (const c of commandsOf(caps)) {
     if (seen.has(c.name)) continue;
     seen.add(c.name);
-    out.push({ name: c.name, description: firstLine(c.description), argumentHint: c.argumentHint.trim(), isSkill: skills.has(c.name), aliases: c.aliases ?? [], group: groupFor(c) });
+    out.push({ name: c.name, description: firstLine(c.description), argumentHint: c.argumentHint.trim(), isSkill: skills.has(c.name), aliases: c.aliases ?? [], group: groupFor(c), ...(c.source === "unknown" ? { foreign: true as const } : {}) });
   }
   for (const name of [...skills, ...(Array.isArray(caps.slashCommands) ? caps.slashCommands : [])]) {
     if (typeof name !== "string" || name.length === 0 || seen.has(name)) continue;
