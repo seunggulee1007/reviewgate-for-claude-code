@@ -46,6 +46,8 @@ export type ToolWindow = {
   cwdAfter?: string;
   /** Bash only. */
   command?: string;
+  /** The subagent whose call it is (the hook's `agent_id`). */
+  agentId?: string;
 };
 
 /**

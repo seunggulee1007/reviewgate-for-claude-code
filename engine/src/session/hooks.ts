@@ -369,7 +369,7 @@ export type HookContext = {
   bashTurn?: BashTurn;
   /**
    * §31: tool_use ids of the turn's Bash calls judged read-only at their PreToolUse (not run in the background): their
-   * PostToolUse takes no snapshot and leaves `bashBaseTree` as it is. Reset per turn.
+   * PostToolUse takes no snapshot and leaves `bashBaseTree` as it is. Reset per turn, but for `runningAgentWindows`.
    */
   readOnlyBash?: Set<string>;
   /**
@@ -384,7 +384,7 @@ export type HookContext = {
   onBashSnapshotStart?: () => () => void;
   /** §34.6 (wave2 engine-why): every post-Bash snapshot's tree and the repository root it is of (the engine's live tree). */
   onBashSnapshot?: (toolUseId: string, tree: string, root: string) => void;
-  /** Execution windows of the turn's Bash and MCP calls by tool_use id (§31); reset per turn by ClaudeSession. */
+  /** Execution windows of the turn's Bash and MCP calls by tool_use id (§31); reset per turn, but for `runningAgentWindows`. */
   toolWindows?: Map<string, ToolWindow>;
   /** Test seams: the clock of the windows (epoch ms) and the slack before a window's start (`WINDOW_MARGIN_MS`). */
   now?: () => number;
@@ -1018,7 +1018,18 @@ export function openWindow(ctx: HookContext, input: HookInput, command?: string)
   const name = (input as { tool_name?: unknown }).tool_name;
   if (!ctx.toolWindows || typeof id !== "string" || typeof name !== "string") return;
   const cwd = typeof input.cwd === "string" && input.cwd ? input.cwd : undefined;
-  ctx.toolWindows.set(id, { toolUseId: id, name, start: ctx.now?.() ?? Date.now(), end: null, ...(cwd ? { cwd } : {}), ...(command !== undefined ? { command } : {}) });
+  const agentId = agentIdOf(input);
+  ctx.toolWindows.set(id, { toolUseId: id, name, start: ctx.now?.() ?? Date.now(), end: null, ...(cwd ? { cwd } : {}), ...(command !== undefined ? { command } : {}), ...(agentId ? { agentId } : {}) });
+}
+
+/**
+ * §31 / §52.2: what the next turn keeps of this one's windows: those of Bash calls still running in a subagent that works on
+ * (`live`), and which of them only read. Without its window such a call would be given every file changed since the turn
+ * started — the user's own saves too. One that never ends is kept while its subagent lives and gives nothing.
+ */
+export function runningAgentWindows(ctx: HookContext, live: (agentId: string) => boolean): { toolWindows: Map<string, ToolWindow>; readOnlyBash: Set<string> } {
+  const toolWindows = new Map([...(ctx.toolWindows ?? [])].filter(([, w]) => w.name === "Bash" && w.end === null && w.agentId !== undefined && live(w.agentId)));
+  return { toolWindows, readOnlyBash: new Set([...(ctx.readOnlyBash ?? [])].filter((id) => toolWindows.has(id))) };
 }
 
 /**

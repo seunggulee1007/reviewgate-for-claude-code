@@ -2191,6 +2191,10 @@ type StaleReview = {
   snapshot and no diff (0.2–0.6 s each on a large repository, before Claude got its result) and leaves the previous
   snapshot as the base; the turn's first snapshot is taken before its first command that may write. A file such a command
   wrote all the same still reaches the review at the turn's end (snapshot B, §34.1) as `external` — only its cause is lost.
+  A background subagent's call that outlives its turn (§52.2) keeps its window (and a read-only one stays read-only), turn
+  after turn while the subagent lives: what the user saved before it ran — in that turn, or between the turns while its card
+  was open — stays `external`. Before, the call lost it and was given every file changed since the turn started, which
+  `reject_all` then reverted.
 - **`skill`** (2026-11, r2 M35) — a skill's own work: a `!`command`` line of a SKILL.md / command .md runs while the CLI
   expands it — no tool_use, no hook — so what it wrote read `external` and "Reject all" left it. Now a **slash command's
   turn** (a `send` of one of the session's commands, §36.13) has a window from the message to its first tool call (the
@@ -2218,7 +2222,8 @@ A symlink a Bash call created is attributed to itself, not to its target. A ques
 causes to the files' existing ones (a file the follow-up did not touch keeps its origin; an external file Claude then edits
 becomes `tool`).
 
-**Limits.** Another writer active *during* a Bash call's window (IDE save while `mvn test` runs) is attributed to that call;
+**Limits.** Another writer active *during* a Bash call's window (IDE save while `mvn test` runs) is attributed to that call —
+also between two turns, while a background subagent's command runs;
 a background process a command left running writes outside its window (`external`). Hosts whose file systems keep only
 1–2 s timestamps (FAT) blur the windows.
 

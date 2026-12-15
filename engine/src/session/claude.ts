@@ -36,6 +36,7 @@ import {
   planModeBlocked,
   plansDir,
   readOnlyContextOf,
+  runningAgentWindows,
   UNPROMPTED_AGENT_REASON,
   UNPROMPTED_REASON,
   unpromptedBlocked,
@@ -1385,8 +1386,7 @@ export class ClaudeSession implements ClaudeSessionLike {
     this.callsSinceText = new Map();
     this.hookCtx.bashBaseTree = undefined;
     this.hookCtx.bashTurn = undefined;
-    this.hookCtx.readOnlyBash = new Set();
-    this.hookCtx.toolWindows = new Map();
+    Object.assign(this.hookCtx, runningAgentWindows(this.hookCtx, (agentId) => this.isBackgroundAgent(agentId)));
     this.hookCtx.scopeReasons = new Map();
     this.hookCtx.scopeWatches = new Map();
     this.hookCtx.worktrees = undefined;
