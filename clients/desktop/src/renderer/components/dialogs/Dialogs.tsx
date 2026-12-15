@@ -164,7 +164,7 @@ function SwitchProjectDialog({ path, onClose }: { path: string; onClose: () => v
 function RejectAllDialog({ onClose }: { onClose: () => void }) {
   const files = useStore((s) => s.state.changedFiles);
   const rejectAll = useStore((s) => s.rejectAll);
-  const plan = planRejectAll(files, false);
+  const [plan] = useState(() => planRejectAll(files, false)); // as it opened: nothing the user did not see is reverted
   const claude = plan.revert.length;
   const outside = plan.keptExternal.length;
   const commands = plan.byCommand.map((f) => f.path);
@@ -172,7 +172,7 @@ function RejectAllDialog({ onClose }: { onClose: () => void }) {
   // Close first: the second confirm (outside changes) opens in the same dialog slot.
   const go = (includeExternal: boolean, keepCommandFiles = false) => {
     onClose();
-    rejectAll(includeExternal, keepCommandFiles);
+    rejectAll(includeExternal, { shown: plan, keepCommandFiles });
   };
   return (
     <Modal title={t("Reject all pending files?")} onClose={onClose} wide={commands.length > 0} testId="Reject all dialog">

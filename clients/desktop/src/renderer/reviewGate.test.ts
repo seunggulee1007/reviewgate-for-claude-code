@@ -676,7 +676,7 @@ describe("review store flows (wave1 desktop-review)", () => {
     // Every file (the list scrolls), what existed before first: the user's own is never behind "…외 N개" or a scroll.
     expect([...html.matchAll(/>([^<>]+)<\/li>/g)].map((m) => m[1])).toEqual(["src/Mine.java", ...gen.map((f) => f.path)]);
     expect(html).toContain("나머지 2개만 되돌리기");
-    useStore.getState().rejectAll(false, true);
+    useStore.getState().rejectAll(false, { shown: planRejectAll(useStore.getState().state.changedFiles, false), keepCommandFiles: true });
     await flush();
     expect(sent.filter((c) => c.type.startsWith("reject"))).toEqual([{ type: "reject", paths: ["a.ts", "b.ts"] }]);
     // only files of commands: named, with no rest to offer

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { ChangedFileState, EngineCommand, GateState, ReviewState } from "@reviewgate/engine";
 import { initI18n } from "./i18n";
+import { planRejectAll } from "./reviewGate";
 
 // wave2 check-clients — §31.2 / handoff M3 as on the Mac (77f055a): "앱 밖 변경도 되돌리기" reverts exactly the outside
 // changes its second confirm listed. When a newer snapshot changed that list while the confirm was open (another IDE save,
@@ -9,7 +10,8 @@ import { initI18n } from "./i18n";
 
 type Reply = { ok: true; reply: unknown } | { ok: false; error: string; code?: string; paths?: string[] };
 const sent: EngineCommand[] = [];
-const respond: (cmd: EngineCommand) => Reply = () => ({ ok: true, reply: { type: "result", ok: true } });
+const OK: Reply = { ok: true, reply: { type: "result", ok: true } };
+let respond: (cmd: EngineCommand) => Reply = () => OK;
 
 async function loadStore() {
   (globalThis as unknown as { document: unknown }).document = { documentElement: { dataset: {} }, hasFocus: () => true };
@@ -81,6 +83,7 @@ describe("reverting outside changes needs the list the user confirmed", () => {
   beforeEach(() => {
     sent.length = 0;
     useStore.setState({ dialog: null, errorBanner: null });
+    respond = () => OK;
   });
 
   it("Reject all: a new outside change while the confirm was open → nothing is reverted, the banner says why", async () => {
@@ -127,5 +130,58 @@ describe("reverting outside changes needs the list the user confirmed", () => {
     await flush();
     expect(rejects()).toEqual([]);
     expect(useStore.getState().errorBanner?.message).toBe(CHANGED);
+  });
+
+  // §31.2: files credited to a command by time alone are named in the Reject all dialog; it keeps the plan it opened with.
+  const mine = file("src/Mine.java", { tools: ["Bash"], origin: "bash" });
+  const opened = () => planRejectAll(useStore.getState().state.changedFiles, false);
+
+  it.each([
+    ["the named file became one of Claude's", [file("a.ts"), file("src/Mine.java", { tools: ["Bash", "Edit"] })]],
+    ["a file of Claude's the user never saw", [file("a.ts"), mine, file("b.ts")]],
+    ["another file of a command", [file("a.ts"), mine, file("gen.ts", { tools: ["Skill"], origin: "skill" })]],
+    ["the named file left the review", [file("a.ts")]],
+  ])("Reject all with files of commands: %s → neither button reverts anything", async (_what, files) => {
+    for (const keepCommandFiles of [true, false]) {
+      useStore.setState({ errorBanner: null });
+      snapshot([file("a.ts"), mine]);
+      const shown = opened();
+      snapshot(files);
+      useStore.getState().rejectAll(false, { shown, keepCommandFiles });
+      await flush();
+      expect(rejects()).toEqual([]);
+      expect(useStore.getState().errorBanner?.message).toBe(CHANGED);
+    }
+  });
+
+  it("the first file of a command arrives while a dialog without any is open → nothing is reverted", async () => {
+    snapshot([file("a.ts")]);
+    const shown = opened();
+    snapshot([file("a.ts"), mine]);
+    useStore.getState().rejectAll(false, { shown });
+    await flush();
+    expect(rejects()).toEqual([]);
+    expect(useStore.getState().errorBanner?.message).toBe(CHANGED);
+  });
+
+  it("the same files, or only a change outside the app more → sent as before", async () => {
+    snapshot([file("a.ts"), mine]);
+    const shown = opened();
+    snapshot([mine, file("a.ts"), ext("ide.txt")]);
+    useStore.getState().rejectAll(false, { shown, keepCommandFiles: true });
+    useStore.getState().rejectAll(false, { shown });
+    await flush();
+    expect(rejects()).toEqual([{ type: "reject", paths: ["a.ts"] }, { type: "reject_all" }]);
+  });
+
+  it("§19.1: the forced retry of the others sends the same paths — never reject_all", async () => {
+    respond = (c) => (c.type === "reject" && !c.force ? { ok: false, error: "file_changed_since_review:a.ts", code: "file_changed_since_review", paths: ["a.ts"] } : OK);
+    snapshot([file("a.ts"), file("b.ts"), mine]);
+    useStore.getState().rejectAll(false, { shown: opened(), keepCommandFiles: true });
+    await flush();
+    expect(useStore.getState().dialog?.kind).toBe("forceReject");
+    useStore.getState().answerForceReject(true);
+    await flush();
+    expect(rejects()).toEqual([{ type: "reject", paths: ["a.ts", "b.ts"] }, { type: "reject", paths: ["a.ts", "b.ts"], force: true }]);
   });
 });

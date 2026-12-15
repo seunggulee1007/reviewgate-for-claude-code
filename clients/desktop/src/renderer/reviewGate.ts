@@ -199,6 +199,17 @@ export function planRejectAll(files: readonly ChangedFileState[], includeExterna
   };
 }
 
+/**
+ * What "Reject all" would revert now is not what its dialog showed (the plan it opened with), with files credited by time
+ * alone in either (§31.2: the user's own save may be one) — nothing is reverted then.
+ */
+export function rejectAllChanged(shown: RejectAllPlan | undefined, files: readonly ChangedFileState[]): boolean {
+  const now = planRejectAll(files, false);
+  if (now.byCommand.length === 0 && !shown?.byCommand.length) return false;
+  const key = (plan: RejectAllPlan) => JSON.stringify([plan.revert, plan.byCommand].map((list) => list.map((f) => f.path).sort()));
+  return shown === undefined || key(shown) !== key(now);
+}
+
 // ---------------------------------------------------------------- commit sheet (§32.1 ignored)
 
 /** The commit checklist without gitignored files (the engine leaves them out of `acceptedPaths` too); `ignored`: the accepted ones left out. */
