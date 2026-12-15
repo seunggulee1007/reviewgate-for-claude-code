@@ -281,6 +281,19 @@ import Testing
         #expect(ExternalRejectRequest(command: .rejectAll(includeExternal: true), paths: many).message.hasSuffix("gen/f8.ts\n…and 2 more"))
     }
 
+    /// A skill's own work (origin `skill`) is matched by time too, over a window that spans Claude's thinking.
+    @Test func rejectAllTreatsTheFilesOfSkillsLikeTheOnesOfCommands() {
+        let app = makeState()
+        var sent: [EngineCommand] = []
+        app.commandSink = { sent.append($0) }
+        app.handle(.state(reviewing(seq: 1, files: [file("a.ts"), file("src/Mine.java", origin: .skill, tools: ["Skill"]), file("gen.ts", origin: .bash, tools: ["Bash"])])))
+        let plan = app.rejectAllPlan
+        #expect(plan.byCommand == ["src/Mine.java", "gen.ts"] && plan.exceptCommands == ["a.ts"])
+        #expect(plan.message.hasSuffix("\n\nsrc/Mine.java\ngen.ts"))
+        app.rejectAllExceptCommands()
+        #expect(sent == [.reject(paths: ["a.ts"])])
+    }
+
     @Test func rejectingOneExternalFileIsConfirmedFirst() {
         let app = makeState()
         var sent: [EngineCommand] = []

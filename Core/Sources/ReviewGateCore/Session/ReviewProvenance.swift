@@ -109,8 +109,8 @@ public struct ChangedFileSection: Identifiable, Equatable, Sendable {
 public struct RejectAllPlan: Equatable, Sendable {
     /// Pending files Claude changed that will be reverted.
     public var claude: [String]
-    /// The ones of `claude` only a Bash command explains (§31.1: by change time — the user's own save while it ran reads the
-    /// same), so the dialog names them.
+    /// The ones of `claude` only a Bash command or a skill's own work explains (§31.1: by change time — the user's own save
+    /// meanwhile reads the same), so the dialog names them.
     public var byCommand: [String]
     /// Pending external files left alone (`gate.externalPendingCount` of them); "앱 밖 변경도 되돌리기" adds them.
     public var external: [String]
@@ -129,7 +129,7 @@ public struct RejectAllPlan: Equatable, Sendable {
     public init(pending: [ChangedFile], externalCount: Int? = nil) {
         let pending = pending.filter { $0.state == .pending }
         claude = pending.filter { !$0.isExternal && !$0.uncaptured }.map(\.path)
-        byCommand = pending.filter { $0.isViaBash && !$0.uncaptured }.map(\.path)
+        byCommand = pending.filter { ($0.isViaBash || $0.origin == .skill) && !$0.uncaptured }.map(\.path)
         external = pending.filter(\.isExternal).map(\.path)
         uncaptured = pending.filter { !$0.isExternal && $0.uncaptured }.map(\.path)
         externalCountOverride = externalCount
