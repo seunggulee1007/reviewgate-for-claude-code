@@ -67,8 +67,8 @@ targets:
       base:
         PRODUCT_NAME: ReviewGate
         PRODUCT_BUNDLE_IDENTIFIER: io.github.seunggulee1007.reviewgate
-        MARKETING_VERSION: "0.6.4"
-        CURRENT_PROJECT_VERSION: "1382"
+        MARKETING_VERSION: "0.6.5"
+        CURRENT_PROJECT_VERSION: "1414"
         ENABLE_APP_SANDBOX: NO
         ENABLE_HARDENED_RUNTIME: YES
         CODE_SIGN_IDENTITY: "Apple Development"
