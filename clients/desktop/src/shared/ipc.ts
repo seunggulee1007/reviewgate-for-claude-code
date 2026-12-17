@@ -405,7 +405,7 @@ export type DraftEditEvent = { id: string; text?: string; done?: true; error?: s
 
 /**
  * What became of the other window that has a folder open (§83.7): none has it, it closed, or it stays because of its file
- * editor — the user kept editing, or saved only just now.
+ * editor — the user kept editing, or a save there only just landed or may still land.
  */
 export type WindowClosed = "none" | "closed" | "kept" | "saved";
 

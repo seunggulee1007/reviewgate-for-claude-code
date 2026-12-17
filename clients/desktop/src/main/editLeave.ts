@@ -29,7 +29,7 @@ export class EditLeaves {
   /**
    * True: nothing unsaved is left, or the user gave it up. Asks one window after the other and stops at the first Cancel.
    * `keep`: the windows are closing — a page that was told "Discard" keeps the text until it is gone, so a later Cancel
-   * loses nothing. `"saved"`: true, and a page saved its text because of the question. What is typed in a window after its answer, while another one is asked, is asked about again.
+   * loses nothing. `"saved"`: true, and a page saved its text because of the question or still has a save on its way. What is typed in a window after its answer, while another one is asked, is asked about again.
    */
   async leave(pages: readonly EditingPage[], keep: boolean): Promise<boolean | "saved"> {
     let left: true | "saved" = true;

@@ -7,7 +7,7 @@
  *
  * What changes the selection by itself (a turn's end, a refresh) does not ask: the editor stays in front of it.
  */
-/** `"saved"`: left, and text was saved because of the question — whoever is about to delete the folder stops. */
+/** `"saved"`: left, and text was saved because of the question, or a save nobody waited for may still land — whoever is about to delete the folder stops. */
 export type Left = boolean | "saved";
 
 export type EditGate = {

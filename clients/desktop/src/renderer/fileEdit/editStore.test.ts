@@ -375,8 +375,18 @@ describe("leaving the editor (§83.7)", () => {
       const second = leave(true);
       await tick();
       asking()!.answer("discard");
-      expect(await second).toBe(true);
+      expect(await second).toBe("saved");
       expect(saves()).toHaveLength(1);
+    });
+
+    it("not waited for: what asked still learns that the text may be written, so a folder about to be deleted stays — once", async () => {
+      void saveEdit();
+      const left = leave();
+      await tick();
+      asking()!.answer("discard");
+      expect(await left).toBe("saved");
+      expect(session()).toBeNull();
+      expect(await leave()).toBe(true);
     });
 
     it("a file opened without waiting has saves of its own, and the late one does not touch it", async () => {

@@ -313,7 +313,7 @@ async function askToLeave(): Promise<Left> {
     });
     if (get().asking === mine) set({ asking: null });
     if (answer === "cancel") return false;
-    if (answer === "discard") return true;
+    if (answer === "discard") return save ? "saved" : true; // not waited for: it may still be written
     if (answer === "save") {
       chosen = true;
       void saveEdit();
