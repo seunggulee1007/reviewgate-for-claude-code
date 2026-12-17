@@ -155,6 +155,19 @@ import Testing
         #expect(!app.openProjectFile(path: "../outside"))
     }
 
+    /// §83.2: the reply names the file as the disk spells it — another case, or a decomposed Korean name. It is the file that was
+    /// asked for: the view waited for that one's path for ever.
+    @Test func aFileTheDiskSpellsAnotherWayIsShown() async {
+        for (asked, onDisk) in [("readme.md", "README.md"), ("src/\u{ac00}.ts", "src/\u{1100}\u{1161}.ts")] {
+            let app = AppState(engineScript: "/nonexistent/sidecar.mjs", defaults: UserDefaults(suiteName: "CodeBrowserTests.\(UUID().uuidString)")!)
+            app.replySink = { _ in .projectFile(ProjectFileReply(path: onDisk, lines: ["a"])) }
+            app.handle(.state(snapshot(seq: 1)))
+            #expect(app.openProjectFile(path: asked))
+            await eventually { app.codeBrowser.file != nil }
+            #expect(app.codeBrowser.file?.path == app.codeBrowser.selection?.path)
+        }
+    }
+
     @Test func aRefusalSaysWhyAndAnotherProjectClearsEverything() async {
         let app = makeState()
         app.replySink = { _ in throw EngineClientError.refused("file_not_found:src/Gone.java", code: "file_not_found") }

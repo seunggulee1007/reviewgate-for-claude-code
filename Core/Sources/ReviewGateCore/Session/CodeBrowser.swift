@@ -208,7 +208,8 @@ public final class CodeBrowserStore {
         do {
             let reply = try await request(.projectFile(path: path))
             guard seq == loadSeq, selection?.path == path else { return }
-            guard case let .projectFile(r) = reply else { throw EngineClientError.unexpectedReply(String(describing: reply)) }
+            guard case var .projectFile(r) = reply else { throw EngineClientError.unexpectedReply(String(describing: reply)) }
+            r.path = path   // the disk may spell it another way (§83.2): it is the file that was asked for
             if r != file { file = r }
         } catch {
             guard seq == loadSeq, selection?.path == path else { return }
