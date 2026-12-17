@@ -149,11 +149,25 @@
 .mode-menu .menu .item .truncate { white-space: normal; overflow: visible; }
 .mode-entry { display: flex; flex-direction: column; gap: 1px; }
 .mode-entry .mode-help { color: var(--fg-2); font-size: 11px; line-height: 1.35; }
-.plan-card { margin: 0 12px; border: 1px solid var(--border-strong); background: var(--panel); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
-.plan-card .head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+/* No taller than the question card's slot (question.css): the plan gives way first, then all of `.content` scrolls; the
+   answers below it wrap and stay in sight. `>`: the plan's dialog is inside the card and has a button row of its own. */
+.plan-card { margin: 0 12px; border: 1px solid var(--border-strong); background: var(--panel); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
+  flex: none; max-height: max(120px, min(50vh, 100vh - 304px)); }
+.plan-card > .content { flex: 0 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; margin: -2px; padding: 2px; }
+.plan-card > .caption { flex: none; max-height: 54px; overflow: auto; } /* why an answer was refused: in sight; a very long reason scrolls */
+.plan-card .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; }
+.plan-card .head .path { flex: 1 1 60px; }
 .plan-card .head .title { font-weight: 600; flex: none; }
 .plan-card .plan-body { max-height: 320px; overflow: auto; background: var(--bg-2); border-radius: 8px; padding: 8px 10px; user-select: text; }
-.plan-card .actions { display: flex; align-items: center; gap: 8px; }
+.plan-card > .content > .plan-body { flex: 0 1 auto; min-height: 44px; }
+.plan-card > .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px 8px; }
+/* Beside the diff the answers take four or five lines: closer together, so the head with View large stays whole above them. */
+@container chat (max-width: 420px) {
+  .plan-card { padding: 8px 12px; gap: 5px; }
+  .plan-card > .content { gap: 5px; }
+  .plan-card > .actions { row-gap: 3px; }
+  .plan-card > .actions > button { font-size: 12px; padding: 1px 8px; }
+}
 .plan-row { display: flex; flex-direction: column; gap: 6px; border-left: 3px solid var(--accent); padding-left: 10px; }
 .plan-row .head { display: flex; align-items: baseline; gap: 8px; font-weight: 600; min-width: 0; }
 

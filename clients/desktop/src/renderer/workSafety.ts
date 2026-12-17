@@ -135,7 +135,12 @@ export function isFirstIdentification(previousKey: string | null, nextKey: strin
 }
 
 /** The chips (mentions, images) of chats not on screen, by draft key — this window only (the draft itself is kept in localStorage). */
-const chipStash = new Map<string, unknown>();
+const chipStash = new Map<string, { mentions: unknown[]; images: unknown[] }>();
+
+/** The images kept for boxes not on screen: closing the window loses them (closeGuardExtras.ts). */
+export function stashedImages(): number {
+  return [...chipStash.values()].reduce((n, c) => n + c.images.length, 0);
+}
 
 /** Keeps `chips` for draft key `key` (nothing to keep forgets it). */
 export function stashChips<T extends { mentions: unknown[]; images: unknown[] }>(key: string | null, chips: T): void {
@@ -150,4 +155,18 @@ export function takeChips<T>(key: string | null): T | null {
   const chips = chipStash.get(key) as T | undefined;
   chipStash.delete(key);
   return chips ?? null;
+}
+
+/** Why a message came back to chat `key` while no message box was on screen; said once its box is there. */
+const noticeStash = new Map<string, string>();
+
+export function keepNotice(key: string, why: string): void {
+  noticeStash.set(key, why);
+}
+
+/** The line kept for `key` (taken), or null. */
+export function takeNotice(key: string | null): string | null {
+  const why = key ? noticeStash.get(key) : undefined;
+  if (key) noticeStash.delete(key);
+  return why ?? null;
 }

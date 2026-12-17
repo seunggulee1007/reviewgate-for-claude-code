@@ -47,6 +47,7 @@ extension ComposerModel {
         guard store.canUseSlashPalette, !store.isTerminalChat,
               let command = SlashAppCommand.parse(draft, entries: store.slashEntries) else { return false }
         closePalette()
+        clearNotices()
         let typed = draft
         var taken: TakenDraft?
         if case let .plan(description) = command {

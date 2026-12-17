@@ -36,6 +36,11 @@ final class ComposerModel {
     var notice: String?
     /// §67.1: a line that something worked ("폴더를 추가했어요 …"), shown like `notice` without its warning.
     var infoNotice: String?
+    /// §56.5: a new command clears the line an earlier one left over the box.
+    func clearNotices() {
+        notice = nil
+        infoNotice = nil
+    }
     /// §56.5: a typed built-in to run (`ComposerSlashHooks`) and the card it shows over the box (`ComposerSlashSlot`).
     var slashRequest: SlashRequest?
     var slashCard: SlashCard?
@@ -1106,6 +1111,7 @@ struct ChatComposer: View {
     /// refusal says why in the notice line and gives the draft back. False for any other text.
     private func takeShell() -> Bool {
         guard shellMode else { return false }
+        composer.clearNotices()
         guard store.projectInfo != nil else {
             composer.notice = String(localized: "Open a project first (⌘O)")
             return true
@@ -1138,6 +1144,7 @@ struct ChatComposer: View {
     /// box), never sent, queued or put into the turn; `/btw` alone shows the last answer again. False for any other text.
     private func takeBtw() -> Bool {
         guard let question = BtwCommand.question(in: composer.draft) else { return false }
+        composer.clearNotices()
         guard store.projectInfo != nil else {
             composer.notice = String(localized: "Open a project first (⌘O)")
             return true
@@ -1157,6 +1164,7 @@ struct ChatComposer: View {
     /// after it), `/mcp reconnect|enable|disable <name>` runs. False for any other text.
     private func takeMcp() -> Bool {
         guard store.canUseSlashPalette, store.offersMcpCommand, let command = McpCommand.parse(composer.draft) else { return false }
+        composer.clearNotices()
         composer.closePalette()
         composer.paletteForced = false
         if case .run = command {

@@ -1,0 +1,59 @@
+{
+  "extends": "32-chat-idle.json",
+  "name": "plan-review",
+  "description": "The plan at full size (View large, `/plan open`): the plan and its step notes scroll, every answer in sight.",
+  "state": {
+    "session": {
+      "permissionMode": "plan",
+      "pendingPlan": {
+        "path": "C:\\Users\\dev\\.claude\\plans\\discount-codes.md",
+        "plan": "# Discount codes at checkout\n\nCustomers can enter one code in the cart. The total never goes below zero, and an unknown code is refused with a message.\n\n1. Add a `DiscountCode` type to src/pricing.ts with the percent and the fixed kind\n2. Read the codes from config/discounts.json when the server starts\n3. Apply one code in the cart and clamp the total at zero\n4. Show the code and what it takes off in the cart's summary\n5. Refuse an unknown or expired code with a message next to the field\n6. Keep the old `?promo=` links working by mapping them to the new codes\n7. Cover both kinds, the clamp and the expiry in test/pricing.test.ts\n\n## Out of scope\n\n- Several codes in one order\n- An admin page for the codes\n",
+        "at": "2026-01-15T09:30:00.000Z",
+        "steps": [
+          {
+            "index": 0,
+            "text": "Add a DiscountCode type to src/pricing.ts with the percent and the fixed kind"
+          },
+          {
+            "index": 1,
+            "text": "Read the codes from config/discounts.json when the server starts"
+          },
+          {
+            "index": 2,
+            "text": "Apply one code in the cart and clamp the total at zero"
+          },
+          {
+            "index": 3,
+            "text": "Show the code and what it takes off in the cart's summary"
+          },
+          {
+            "index": 4,
+            "text": "Refuse an unknown or expired code with a message next to the field"
+          },
+          {
+            "index": 5,
+            "text": "Keep the old ?promo= links working by mapping them to the new codes"
+          },
+          {
+            "index": 6,
+            "text": "Cover both kinds, the clamp and the expiry in test/pricing.test.ts"
+          }
+        ]
+      }
+    }
+  },
+  "steps": [
+    {
+      "waitFor": "Plan card"
+    },
+    {
+      "click": "Plan view large"
+    },
+    {
+      "waitFor": "Plan review"
+    },
+    {
+      "wait": 300
+    }
+  ]
+}
