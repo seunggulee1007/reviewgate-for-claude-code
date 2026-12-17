@@ -218,6 +218,7 @@ struct UnsavedTextBanner: View {
             Image(systemName: "square.and.pencil").foregroundStyle(.orange)
             Text("\(file.name) is not saved. Open \((file.projectPath as NSString).lastPathComponent) again to go on editing, or copy the text.")
                 .font(.callout)
+                .lineLimit(3)   // without it the window's least height is this text's, one letter per line
                 .fixedSize(horizontal: false, vertical: true)
                 .help(file.path)
                 .accessibilityIdentifier("Unsaved text without project")

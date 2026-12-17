@@ -4823,6 +4823,32 @@ private final class Tour {
         for _ in 0..<80 { freeze = max(freeze, try await clock.measure { try await Task.sleep(for: .milliseconds(50)) }) }
         check("a save in 20 000 lines holds nothing up", freeze < .milliseconds(400), "\(freeze)")
         await store.finishEditing()
+
+        // The engine is gone with unsaved text: the empty window copies it, "Reopen" asks nothing and the editor goes on.
+        try await show(path)
+        FileEditing.toggle(store: store)
+        guard await waitFor(seconds: 10, { [entry, editor] in entry.model.codeEditor != nil && editor.file?.path == path }) else { throw TourError("the editor did not open again") }
+        view = try typing()
+        view.insertText("// not saved yet\n", replacementRange: NSRange(location: 0, length: 0))
+        try await eventEnds()
+        let mine = view.string
+        var questions = 0
+        let confirm = store.confirmUnsavedEdit
+        store.confirmUnsavedEdit = { _ in questions += 1; return .cancel }
+        guard let engine = store.enginePID else { throw TourError("no engine") }
+        kill(engine, SIGKILL)
+        check("the empty window keeps the unsaved text", await waitFor(seconds: 10) { [store] in store.unsavedTextWithoutProject?.path == path })
+        try await shoot("engine-gone")
+        let split = try views(NSSplitView.self, in: window, minSize: 100).map(\.frame.height).max() ?? 0
+        check("the empty window's banners are inside the window", split > 0 && split <= window.frame.height, "\(split) of \(window.frame.height)")
+        await store.reopenAfterEngineFailure()
+        check("reopening asks nothing and the text is there", await waitFor(seconds: 20) { [store, entry] in store.projectURL != nil && entry.model.codeEditor != nil }
+              && questions == 0 && editor.text == mine && editor.isUnsaved)
+        try await shoot("reopened")
+        let kept = await store.saveEditedFile()
+        check("saved after the engine came back", kept && disk(path) == mine, store.lastError ?? "")
+        store.confirmUnsavedEdit = confirm
+        await store.finishEditing()
         await hub.stopAll()
     }
 
