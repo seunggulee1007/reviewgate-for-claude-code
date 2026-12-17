@@ -51,6 +51,7 @@
     { "onDisk": { "path": "src/cart.ts", "content": "import { shippingFor, taxFor } from \"./pricing.ts\";\n\nexport class Cart {\n  private readonly items = new Map<string, number>();\n\n  add(sku: string, price: number): void {\n    this.items.set(sku, price);\n  }\n\n  clear(): void {\n  // 빈각\n    this.items.clear();\n  }\n\n  totals() {\n    const subtotal = [...this.items.values()].reduce((a, b) => a + b, 0);\n    return { subtotal, total: subtotal + shippingFor(subtotal) + taxFor(subtotal) };\n  }\n}\n" } },
     { "typed": "!" },
     { "wait": 200 },
+    { "assert": "document.querySelector('[data-testid=\"Edit status\"]') !== null && !document.querySelector('[data-testid=\"Saved tick\"]').textContent", "label": "Saved goes as soon as the text differs" },
     { "shot": "unsaved" },
     { "click": "File src/pricing.ts" },
     { "wait": 300 },

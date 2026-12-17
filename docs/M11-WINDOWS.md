@@ -411,7 +411,7 @@ reached Claude, `steer:`, `probe …:` values, an edit that did not apply) and `
   and engine closed and opened again on the same data folder: an app restart), `{"bridge": {…}}`,
   `{"typed": "…"}`, `{"compose": ["ㅎ", "하", "한"], "open": true}` (an IME composition; `open`: not committed) and `{"press": "s",
   "modifiers": ["control"]}` (real keys through DevTools, for an editor that reads keys), `{"onDisk": {"path", "content"}}` (the
-  file's exact content, or a step error), `{"leaveEdit": true}` (the window is about to close: the page's
+  file's exact content, or a step error), `{"assert": "<JS>", "label": …}` (a step error unless it is `true`), `{"leaveEdit": true}` (the window is about to close: the page's
   question about unsaved text, its answer into the log), `{"updateStatus": {…}}` (the update status main would push), `{"probe": "<JS>", "label": …}` (its value into the log).
   A click on a control under an open modal dialog is reported and not played (a user's click could not reach it).
 - **Safety**: run.mjs gives the harness a `HOME`, a git global config (`Dev <dev@example.com>`), a Claude Code config dir
@@ -435,7 +435,9 @@ that turn, held back with an image, over a waiting plan, in a normal turn),
 `i-edit-file` (PROTOCOL §83: edit from a diff, Ctrl+S in the middle of a syllable, the file changed on disk — compare, overwrite,
 reload —, the question before another file, mixed line endings kept, a file that cannot be edited), `j-edit-project-file`
 (PROTOCOL §83: "Edit here", a file outside the review edited from Go to File, the question when the window closes, the
-"Edited by you" label, a part of a file with the user's own edit reverted after asking).
+"Edited by you" label, a part of a file with the user's own edit reverted after asking), `k-edit-keeps` (PROTOCOL §83: U+2028, lone `\r`,
+two byte order marks and mixed endings kept around the edited line, the text and its undo history after the PRs tab and after the
+comparison, a file whose decomposed Korean name git composes).
 
 ## Updating (PROTOCOL §48 "Windows")
 

@@ -58,6 +58,8 @@ type FlowStep =
   | { until: string; timeoutMs?: number }
   /** Writes a file of the project on disk (as the user's editor would), `path` repo-relative. */
   | { disk: { path: string; content?: string; append?: string; repo?: "repo" | "repo2" } }
+  /** Page JS that has to be `true`, or a step error. */
+  | { assert: string; label?: string }
   /** The file on disk is exactly `content` (its bytes as UTF-8), or a step error. */
   | { onDisk: { path: string; content: string } }
   /**
@@ -68,7 +70,7 @@ type FlowStep =
   | { compose: string[]; open?: boolean }
   /** The window is about to close: main's question about unsaved text (§83.7); the page's answer goes into the log. */
   | { leaveEdit: true }
-  | { press: string; code?: string; modifiers?: ("control" | "shift" | "alt")[] }
+  | { press: string; code?: string; modifiers?: ("control" | "shift" | "alt" | "meta")[] }
   /** Runs git in the project (`repo`, default) or pushes a commit to the remote from another clone (`upstream`). */
   | { git: string[]; in?: "repo" | "repo2" }
   | { upstream: { files: Record<string, string>; message: string } }
@@ -545,7 +547,7 @@ async function openWindow(kit: FlowKit, host: FlowHost, v: V, partition: string,
   return win;
 }
 
-const MODIFIER_BITS = { alt: 1, control: 2, shift: 8 } as const;
+const MODIFIER_BITS = { alt: 1, control: 2, meta: 4, shift: 8 } as const;
 const KEY_CODES: Record<string, number> = { Enter: 13, Tab: 9, Escape: 27, Backspace: 8, Home: 36, End: 35, ArrowUp: 38, ArrowDown: 40 };
 
 /** Keys as DevTools sends them: the page gets trusted events and compositions; the window is never shown or focused. */
@@ -565,7 +567,7 @@ async function keyboard(wc: WebContents, step: { typed?: string; compose?: strin
   const modifiers = (step.modifiers ?? []).reduce((n, m) => n | MODIFIER_BITS[m], 0);
   const code = step.code ?? (/^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : key);
   const windowsVirtualKeyCode = KEY_CODES[key] ?? (/^Key([A-Z])$/.exec(code)?.[1] ?? key.toUpperCase()).charCodeAt(0);
-  const text = modifiers & (MODIFIER_BITS.control | MODIFIER_BITS.alt) ? undefined : key === "Enter" ? "\r" : key.length === 1 ? key : undefined;
+  const text = modifiers & (MODIFIER_BITS.control | MODIFIER_BITS.alt | MODIFIER_BITS.meta) ? undefined : key === "Enter" ? "\r" : key.length === 1 ? key : undefined;
   await send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", key, code, windowsVirtualKeyCode, modifiers, ...(text ? { text } : {}) });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode, modifiers });
 }
@@ -697,6 +699,11 @@ async function playFlow(kit: FlowKit, flow: Flow, v: V, base: string, index: num
         host.bridge = bridge;
         win.webContents.send("shots:update", step.updateStatus);
         await sleep(300);
+        continue;
+      }
+      if (typeof step.assert === "string") {
+        const value = await win.webContents.executeJavaScript(step.assert).catch((e: unknown) => `error: ${String(e)}`);
+        if (value !== true) errors.push(`step: not true: ${String(step.label ?? step.assert).slice(0, 120)} (${JSON.stringify(value)?.slice(0, 200)})`);
         continue;
       }
       if (typeof step.probe === "string") {
