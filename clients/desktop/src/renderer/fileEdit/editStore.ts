@@ -12,7 +12,7 @@ import { useNav } from "../nav/navStore";
 import { isRunning, useStore } from "../store";
 import { showToast } from "../toast";
 import { heldByEdit, registerEditGate } from "./editGuard";
-import { editOffReason, pathKey, problemOfLook, problemOfSave, savedAfterAll, type EditOrigin, type EditProblem, type EditSession } from "./editModel";
+import { editOffReason, isReadOnly, pathKey, problemOfLook, problemOfSave, savedAfterAll, type EditOrigin, type EditProblem, type EditSession } from "./editModel";
 
 /** The text being edited (a Monaco model in the app). */
 export type EditDoc = {
@@ -338,10 +338,11 @@ function goTo(path: string, line: number, otherwise: () => void): boolean {
   return true;
 }
 
-/** Whether the review's selected file can be edited (its Edit button, the line menu's reason); `key` names its content. */
+/** Whether the review's selected file can be edited (its Edit button, the line menu's reason); `key` names its content. A read-only file is asked about again. */
 export function askEditable(path: string, key: string): void {
-  if (get().known?.key === key) return;
-  set({ known: { key, edit: null } });
+  const { known } = get();
+  if (known?.key === key && !isReadOnly(known.edit)) return;
+  if (known?.key !== key) set({ known: { key, edit: null } });
   const done = (edit: ProjectFileEdit | undefined | null) => {
     if (get().known?.key === key) set({ known: { key, edit } });
   };

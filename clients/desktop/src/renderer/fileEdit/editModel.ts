@@ -75,6 +75,9 @@ export function editOffReason(file: { deleted?: boolean; edit: ProjectFileEdit |
 const diskProblem = (was: EditProblem | null, version: string, refused: boolean): EditProblem =>
   was?.kind === "disk" ? { kind: "disk", version, refused: refused || was.refused, again: was.again || was.version !== version } : { kind: "disk", version, refused, again: false };
 
+/** A reason the user can take away without the content changing: it is asked again before Edit is used. */
+export const isReadOnly = (edit: ProjectFileEdit | undefined | null): boolean => !!edit && "blocked" in edit && edit.blocked === "read_only";
+
 /** What a refused save means for the text (it stays in every case). `was`: what was told before it. */
 export function problemOfSave(r: { code: string; version?: string; reason?: EditBlock }, message: string, was: EditProblem | null = null): EditProblem {
   if (r.code === "file_changed_on_disk" && r.version) return diskProblem(was, r.version, true);
