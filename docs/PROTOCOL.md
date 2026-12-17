@@ -14562,11 +14562,12 @@ type FileSavedEvent = { type: "file_saved"; id?; path: string; version: string; 
 
 ### 83.2 Saving
 
-`save_file` writes `text` as the content of an **existing** file. It never creates, renames or deletes one. It replies
-`file_saved` with the `version` the next save goes with, and the file's `path` **in git's spelling**: the one `changedFiles`,
-`list_files` and `project_search` use. It can differ from the path the client sent, and from `project_file`'s `path`, which is
-the disk's spelling: macOS keeps a decomposed Korean name that git has composed, and macOS and Windows take `Readme.md` for
-`README.md`. It is the same file. Every other path of a `save_file` names it just as well.
+`save_file` writes `text` as the content of an **existing** file. It never creates, renames or deletes one, and never makes a
+folder again that was deleted meanwhile (`file_not_found`). It replies `file_saved` with the `version` the next save goes with,
+and the file's `path` **in git's spelling**: the one `changedFiles`, `list_files` and `project_search` use. It can differ from
+the path the client sent, and from `project_file`'s `path`, which is the disk's spelling: macOS keeps a decomposed Korean name
+that git has composed, and macOS and Windows take `Readme.md` for `README.md`. It is the same file, and a `save_file` or
+`project_file` may name it either way.
 
 - **The version.** The file is read again, and its bytes must still be `version`'s. Otherwise the save is refused
   `file_changed_on_disk` with the `version` on disk now, and nothing is written. To write over it all the same, send the same

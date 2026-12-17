@@ -189,7 +189,7 @@ function replaceFile(abs: string, bytes: Buffer, mode: number, tempDir: string |
   for (const temp of [...(tempDir ? [join(tempDir, `save-${randomUUID()}`)] : []), `${abs}.rg-${randomUUID()}`]) {
     let fd: number | null = null;
     try {
-      mkdirSync(dirname(temp), { recursive: true });
+      if (tempDir && dirname(temp) === tempDir) mkdirSync(tempDir, { recursive: true }); // never the target's own folder: it was deleted
       fd = openSync(temp, "wx", 0o600);
       for (let at = 0; at < bytes.length; ) at += writeSync(fd, bytes, at);
       if (process.platform !== "win32") fchmodSync(fd, mode);

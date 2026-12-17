@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -120,5 +120,68 @@ describe("§83.2 a save while the engine stops", () => {
     const { h: next } = await opened(dir);
     expect(next.engine.state.changedFiles.map((f) => [f.path, f.origin, f.savedInApp])).toEqual([["src/a.txt", "tool", true]]);
     expect(await refused(next, next.engine.request({ type: "reject_all" }))).toMatchObject({ code: "file_changed_since_review" });
+  });
+});
+
+describe("§83.2 git's folder on another volume than the worktree", () => {
+  /** The rename out of git's folder fails as it does between volumes; `then` runs in place of the next one, from beside the target. */
+  const otherVolume = (then: (from: string, to: string, real: () => void) => void = (_from, _to, real) => real()) =>
+    nextRename(() => {
+      nextRename(then);
+      throw errno("EXDEV");
+    });
+  const left = (dir: string) => [readdirSync(join(dir, "src")), readdirSync(join(dir, ".git/reviewgate/tmp"))];
+
+  it("the new file is written beside the target; the mode stays and nothing is left over", async () => {
+    const { h, dir } = await opened();
+    if (process.platform !== "win32") chmodSync(join(dir, "src/a.txt"), 0o755);
+    let from = "";
+    otherVolume((temp, _to, real) => {
+      from = temp;
+      real();
+    });
+    await (await save(h, "mine\n")).saved;
+    expect(from.startsWith(join(dir, "src", "a.txt.rg-"))).toBe(true);
+    expect(read(dir)).toBe("mine\n");
+    if (process.platform !== "win32") expect(statSync(join(dir, "src/a.txt")).mode & 0o777).toBe(0o755);
+    expect(left(dir)).toEqual([["a.txt"], []]);
+  });
+
+  it("a folder that was deleted meanwhile is not made again", async () => {
+    const { h, dir } = await opened();
+    nextRename(() => {
+      rmSync(join(dir, "src"), { recursive: true });
+      throw errno("EXDEV");
+    });
+    expect(await refused(h, (await save(h, "mine\n")).saved)).toMatchObject({ code: "file_not_found" });
+    expect(existsSync(join(dir, "src"))).toBe(false);
+    expect(readdirSync(join(dir, ".git/reviewgate/tmp"))).toEqual([]);
+  });
+});
+
+describe("§83.2 write_failed", () => {
+  it("the disk refuses the new file: the old one is as it was, nothing is left over", async () => {
+    const { h, dir } = await opened();
+    nextRename(() => {
+      throw errno("ENOSPC");
+    });
+    expect(await refused(h, (await save(h, "mine\n")).saved)).toMatchObject({ code: "write_failed", error: "write_failed:ENOSPC" });
+    expect(read(dir)).toBe("one\n");
+    expect(readdirSync(join(dir, ".git/reviewgate/tmp"))).toEqual([]);
+    await (await save(h, "mine\n")).saved;
+    expect(read(dir)).toBe("mine\n");
+  });
+
+  it.runIf(process.platform !== "win32" && process.getuid?.() !== 0)("git's folder cannot be written", async () => {
+    const { h, dir } = await opened();
+    await (await save(h, "mine\n")).saved;
+    const tmp = join(dir, ".git/reviewgate/tmp");
+    chmodSync(tmp, 0o500);
+    try {
+      expect(await refused(h, (await save(h, "more\n")).saved)).toMatchObject({ code: "write_failed", error: "write_failed:EACCES" });
+    } finally {
+      chmodSync(tmp, 0o755);
+    }
+    expect(read(dir)).toBe("mine\n");
   });
 });
