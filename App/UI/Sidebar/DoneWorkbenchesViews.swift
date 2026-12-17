@@ -214,6 +214,7 @@ struct DoneWorkbenchesSheet: View {
                     // MARK: file-edit (§83): unsaved text there asks first; a text saved just now is not deleted with the folder.
                     let close = await entry.store.closeProjectBeforeRemoval()
                     if close != .closed {
+                        if close == .saved { ticked.remove(item.id) }   // a second click must not delete it: the user ticks it again
                         problems.append(close == .saved ? String(localized: "\(item.branch): a file was saved there just now — nothing was removed")
                                         : String(localized: "\(item.branch): a file you are editing is not saved"))
                         progress = ((progress?.done ?? 0) + 1, chosen.count)
@@ -231,6 +232,12 @@ struct DoneWorkbenchesSheet: View {
                     problems.append("\(item.branch): \(why)")
                 }
                 progress = ((progress?.done ?? 0) + 1, chosen.count)
+            }
+            // What a new scan found: the row shows it, and only the user ticks it again.
+            for index in items.indices {
+                guard let now = store.doneWorkbenches.first(where: { $0.id == items[index].id }), now != items[index] else { continue }
+                items[index] = now
+                ticked.remove(now.id)
             }
             problems += kept
             summary = DoneWorkbenchText.cleaned(removed)

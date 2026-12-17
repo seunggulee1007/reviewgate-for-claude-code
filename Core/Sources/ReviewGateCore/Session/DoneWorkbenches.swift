@@ -103,10 +103,19 @@ extension AppState {
             if case let .result(_, _, _, _, _, _, extras) = reply { kept = extras?.branchKept }
             return .removed(branchKept: kept)
         } catch let error as EngineClientError {
+            if error.refusalCode == "worktree_dirty" { _ = try? await renewDoneWorkbenches() }   // changed since the scan: its row says so
             return .failed(error.userMessage)
         } catch {
             return .failed(error.localizedDescription)
         }
+    }
+
+    /// Looks again without a fetch: the rows of `doneWorkbenches` as they are now. Returns what the engine lists.
+    private func renewDoneWorkbenches() async throws -> [WorkbenchDone] {
+        let scan = try await typedReply(.workbenchDoneScan(fetch: false))
+        guard case let .workbenchDone(r) = scan else { throw EngineClientError.unexpectedReply(String(describing: scan)) }
+        doneWorkbenches = doneWorkbenches.map { old in r.items.first { $0.path == old.path } ?? old }
+        return r.items
     }
 
     /// "끝난 워크벤치 자동 정리": every finished workbench without a warning that no window of this app shows (`openPaths`)

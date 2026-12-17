@@ -114,4 +114,19 @@ import Foundation
         guard case .failed = await store.removeDoneWorkbench(clean, deleteBranch: false, force: false) else { Issue.record("not failed"); return }
         #expect(store.doneWorkbenches == [clean])
     }
+
+    /// Changed since the scan, so refused without force: looked at again, and the row says why from then on.
+    @Test func aRowRefusedForNewChangesShowsThem() async {
+        let store = openStore()
+        var now = clean
+        store.replySink = { command in
+            if case .workbenchDoneScan = command { return .workbenchDone(WorkbenchDoneReply(items: [now, locked])) }
+            throw EngineClientError.refused("worktree_dirty", code: "worktree_dirty")
+        }
+        await store.scanDoneWorkbenches()
+        now.dirty = true
+        guard case .failed = await store.removeDoneWorkbench(clean, deleteBranch: true, force: false) else { Issue.record("not failed"); return }
+        #expect(store.doneWorkbenches == [now, locked])
+        #expect(!DoneWorkbenchRules.tickedAtFirst(now, openHere: false))
+    }
 }
