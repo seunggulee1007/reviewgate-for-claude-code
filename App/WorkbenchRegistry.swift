@@ -445,7 +445,8 @@ final class WorkbenchRegistry {
         let projects = entries.filter { $0.store.projectURL != nil }.count
         return QuitPrompt.make(entries.map(\.quitState), kind: kind, confirmQuit: AppSettings.confirmQuit(),
                                confirmWhileWorking: AppSettings.confirmCloseWhileWorking(),
-                               reopenCount: AppSettings.reopenLastProjects() ? min(projects, AppSettings.maxRestoredWindows) : nil)
+                               reopenCount: AppSettings.reopenLastProjects() ? min(projects, AppSettings.maxRestoredWindows) : nil,
+                               asksUnsavedFile: entries.contains { $0.store.unsavedEditQuestion != nil })   // MARK: file-edit (§83)
     }
 
     /// Keeps a restored frame on screen: shrunk to the visible frame of the screen it overlaps most and

@@ -268,7 +268,7 @@ struct ReviewNoticesBar: View {
         guard let file = store.pendingFiles.first(where: \.isExternal) ?? store.changedFiles.first(where: \.isExternal) else { return }
         store.closeHistoryDiff()
         if model.tab != .changes { model.tab = .changes }
-        store.selectFile(file)
+        store.selectFile(path: file.path)
     }
 
     /// The patterns are global: every open window's engine gets them.

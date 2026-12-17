@@ -40,7 +40,18 @@ final class CloseGuardDelegate: NSObject, NSWindowDelegate {
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        let proceed = { self.original?.windowShouldClose?(sender) ?? true }
+        let proceed = {
+            // MARK: file-edit (§83): unsaved file text asks last — save, discard or stay; then the close goes on.
+            if let store = self.entry?.store, store.unsavedEditQuestion != nil, !AppQuit.isQuitting {
+                Task {
+                    guard await store.mayLeaveEditor() else { return }
+                    self.confirmed = true
+                    sender.performClose(nil)
+                }
+                return false
+            }
+            return self.original?.windowShouldClose?(sender) ?? true
+        }
         if confirmed { confirmed = false; return proceed() }
         guard let entry else { return proceed() }
         guard !asking else { return false }

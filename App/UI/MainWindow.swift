@@ -840,6 +840,7 @@ struct MainWindow: View {
     @ViewBuilder
     private var workbenchSection: some View {
         let current = store.projectURL?.standardizedFileURL.path
+            if ownWindow.store.fileEditor.isOpen { return }   // MARK: file-edit (§83): unsaved text, and the user stayed
         Section("Workbenches") {
             ForEach(store.workbenches.list) { wb in
                 let isCurrent = URL(fileURLWithPath: wb.path).standardizedFileURL.path == current

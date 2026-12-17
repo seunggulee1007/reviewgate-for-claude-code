@@ -212,6 +212,11 @@ struct DoneWorkbenchesSheet: View {
                         continue
                     }
                     await entry.store.closeProject()
+                    if entry.store.fileEditor.isOpen {   // MARK: file-edit (§83): unsaved text, and the user stayed
+                        problems.append(String(localized: "\(item.branch): a file you are editing is not saved"))
+                        progress = ((progress?.done ?? 0) + 1, chosen.count)
+                        continue
+                    }
                     entry.window?.close()
                 }
                 switch await store.removeDoneWorkbench(item, deleteBranch: deleteBranch, force: DoneWorkbenchRules.force(item, openHere: here)) {

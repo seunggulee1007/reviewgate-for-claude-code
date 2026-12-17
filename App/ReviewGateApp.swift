@@ -46,6 +46,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AppUpdateController.shared.quitWasCancelled()   // MARK: app-update (§48): an update's restart stops its helper
             return .terminateCancel
         }
+        // MARK: file-edit (§83): unsaved file text asks whoever quits — an update's restart and a logout too: nothing else
+        // has the text. Every answer comes before the first save; a Cancel, or a save that did not go through, keeps the app.
+        let stores = WorkbenchRegistry.shared.allStores
+        guard stores.contains(where: { $0.unsavedEditQuestion != nil }) else { return shutDown() }
+        Task {
+            if await UnsavedEditAlert.settleBeforeQuitting(stores) {
+                if shutDown() == .terminateNow { NSApp.reply(toApplicationShouldTerminate: true) }
+            } else {
+                _ = stayOpen()
+                NSApp.reply(toApplicationShouldTerminate: false)
+            }
+        }
+        return .terminateLater
+    }
+
+    /// The quit does not happen: the next one asks again, and an update's restart stops its helper (§48).
+    private func stayOpen() -> NSApplication.TerminateReply {
+        AppQuit.withoutAsking = false
+        AppUpdateController.shared.quitWasCancelled()
+        return .terminateCancel
+    }
+
+    /// Stops every engine (`.terminateLater`, answered by `replyToTermination`); `.terminateNow` when none runs.
+    private func shutDown() -> NSApplication.TerminateReply {
         AppQuit.isQuitting = true
         // M19 (spec 5): the window list is written BEFORE any engine is disposed, and frozen afterwards so the
         // windows closing during Quit cannot shrink it.
@@ -503,6 +527,8 @@ private struct WorkbenchWindow: View {
                     return true
                 }
                 entry.store.confirmSideSwitch = SideSwitchAlert.confirm   // wave4b w4b-side (§40.3)
+                entry.store.confirmSaveWait = { [weak entry] notice in await UnsavedEditAlert.waitForSave(notice, in: entry?.window) }
+                entry.store.confirmUnsavedEdit = { [weak entry] question in await UnsavedEditAlert.ask(question, in: entry?.window) }   // §83
                 // wave3 mac-session: hand-offs wait while this window opens its first project.
                 let handoff = FolderHandoffRouter.shared
                 handoff.openWindow = openWindow

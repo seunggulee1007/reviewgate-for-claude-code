@@ -605,6 +605,22 @@
         }
       }
     },
+    "%@: a file you are editing is not saved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: a file you are editing is not saved"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: 편집 중인 파일을 저장하지 않았어요"
+          }
+        }
+      }
+    },
     "%@: this window shows it — open another project here first": {
       "localizations": {
         "en": {
