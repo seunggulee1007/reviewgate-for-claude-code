@@ -81,9 +81,10 @@ export function ProjectFilePane() {
   return (
     <div className="pane diff project-file" data-testid="Project file pane">
       <div className="pane-header diff-header project-file-head">
-        <div className="row" style={{ gap: 8 }}>
+        {/* A narrow pane puts the buttons on a second line, so the file's name stays readable. */}
+        <div className="row wrap" style={{ gap: 8 }}>
           <NavHistoryButtons always />
-          <div className="col grow" style={{ gap: 1, minWidth: 0 }}>
+          <div className="col" style={{ gap: 1, minWidth: 0, flex: "1 1 150px" }}>
             <span className="bold truncate" title={file.path} data-testid="Project file path">
               {name}
             </span>
@@ -92,11 +93,13 @@ export function ProjectFilePane() {
               {data && !data.isBinary ? ` · ${t("{0} lines", data.lines.length)}` : ""}
             </span>
           </div>
-          {data && <EditProjectFile path={path} edit={data.edit} line={line} /* §83 */ />}
-          <OpenInEditor absolutePath={absolutePath} line={line} ide={{ path: file.path, line, column: 1 }} />
-          <button type="button" className="small primary" onClick={() => useNav.getState().closeFile()} data-testid="Project file back to review">
-            {t("Back to review")}
-          </button>
+          <div className="row" style={{ gap: 8, marginLeft: "auto" }}>
+            {data && <EditProjectFile path={path} edit={data.edit} line={line} /* §83 */ />}
+            <OpenInEditor absolutePath={absolutePath} line={line} ide={{ path: file.path, line, column: 1 }} />
+            <button type="button" className="small primary" onClick={() => useNav.getState().closeFile()} data-testid="Project file back to review">
+              {t("Back to review")}
+            </button>
+          </div>
         </div>
       </div>
       {data?.truncated && (
