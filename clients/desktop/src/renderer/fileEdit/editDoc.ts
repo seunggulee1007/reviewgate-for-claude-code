@@ -2,7 +2,7 @@
  * §83 — the Monaco side of the editor. The model (text, undo history) outlives the pane: one at a time, made and dropped by
  * editStore.ts. Monaco turns every line ending into one kind while it edits; the engine gives each line its own back
  * (§83.2), so the text goes out with `\n`. Everything else leaves as it came: unusual line terminators (U+2028 …) are not
- * touched (`unusualLineTerminators: "off"`), a byte order mark inside the text is kept.
+ * touched (`unusualLineTerminators: "off"`), a U+FEFF at its start is text (the engine keeps the file's mark to itself).
  */
 import { languageFor, monaco } from "../monaco";
 import { setDocFactory, type EditDoc } from "./editStore";
@@ -11,15 +11,18 @@ type Open = { model: monaco.editor.ITextModel; view: monaco.editor.ICodeEditorVi
 let open: Open | null = null;
 
 setDocFactory((path, text): EditDoc => {
-  const mine: Open = { model: monaco.editor.createModel(text, languageFor(path)), view: null };
+  // A new model takes a leading U+FEFF out of its text, which would shift every offset by one; an edit does not.
+  const mark = text.startsWith("\uFEFF");
+  const mine: Open = { model: monaco.editor.createModel(mark ? text.slice(1) : text, languageFor(path)), view: null };
   open = mine;
   const { model } = mine;
+  if (mark) model.applyEdits([{ range: new monaco.Range(1, 1, 1, 1), text: "\uFEFF" }]);
   return {
-    text: () => model.getValue(monaco.editor.EndOfLinePreference.LF, true),
+    text: () => model.getValue(monaco.editor.EndOfLinePreference.LF),
     version: () => model.getAlternativeVersionId(),
     // Only the part that differs, so the caret and the scroll stay where they are.
     replace: (next) => {
-      const was = model.getValue(undefined, true);
+      const was = model.getValue();
       const now = next.replace(/\r\n|\r|\n/g, model.getEOL());
       let head = 0;
       while (head < was.length && head < now.length && was[head] === now[head]) head++;
