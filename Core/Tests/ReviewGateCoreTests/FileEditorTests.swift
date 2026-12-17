@@ -580,6 +580,30 @@ import Testing
         #expect(await closing.value == .saved)
     }
 
+    /// ⌘S waits behind a commit and the user undoes back to the saved text: nothing differs, but the undone text may still be written.
+    @Test func leavingWhileASaveOfUndoneTextIsOnItsWayAsks() async {
+        for answer in [UnsavedEditAnswer.save, .cancel] {
+            let disk = Disk("0")
+            let app = makeApp(disk)
+            await edit(app)
+            app.fileEditor.textChanged("1")
+            disk.holds = true
+            let save = Task { await app.saveEditedFile() }
+            await eventually { disk.gate != nil }
+            app.fileEditor.textChanged("0")
+            #expect(app.unsavedEditQuestion != nil && !app.fileEditor.isUnsaved)
+            disk.holds = false
+            let quit = Task { await AppState.settleUnsavedEdits([app]) { _, _ in answer } }
+            try? await Task.sleep(for: .milliseconds(30))
+            disk.gate?.resume()
+            #expect(await quit.value == (answer == .save))
+            _ = await save.value
+            // Saved: the text as the user left it. Stayed: "1" is on disk, and the editor says that its text is not.
+            #expect(disk.text == (answer == .save ? "0" : "1"))
+            #expect(app.fileEditor.isOpen == (answer == .cancel) && app.fileEditor.isUnsaved == (answer == .cancel))
+        }
+    }
+
     /// Two windows at quit: every answer before the first save, and what is typed after an answer is asked about again.
     @Test func quittingNeverLosesTextTypedAfterItsWindowAnswered() async {
         let one = Disk("0"), two = Disk("0")

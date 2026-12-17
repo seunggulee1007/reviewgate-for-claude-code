@@ -631,11 +631,12 @@ extension AppState {
 
     // MARK: Leaving
 
-    /// The question to ask before the editor goes away; nil: nothing is unsaved.
+    /// The question to ask before the editor goes away; nil: nothing is unsaved, and no save is on its way — one that waits may still
+    /// write text the user undid since.
     public var unsavedEditQuestion: UnsavedEditQuestion? {
         guard let file = fileEditor.file else { return nil }
         fileEditor.commitComposition?()
-        guard fileEditor.isUnsaved else { return nil }
+        guard fileEditor.isUnsaved || fileEditor.isSaving else { return nil }
         return UnsavedEditQuestion(file)
     }
 
