@@ -360,7 +360,7 @@ final class CodeTextView: NSTextView {
     /// place of the first. Here it is a space.
     override func insertText(_ string: Any, replacementRange: NSRange) {
         let text = (string as? NSAttributedString)?.string ?? string as? String, caret = selectedRange()
-        if let text, text.hasPrefix("."), caret.length == 0, !hasMarkedText(), replacementRange.length == 1, NSMaxRange(replacementRange) == caret.location,
+        if text == ". ", caret.length == 0, !hasMarkedText(), replacementRange.length == 1, NSMaxRange(replacementRange) == caret.location,
            (self.string as NSString).substring(with: replacementRange) == " " {
             return super.insertText(" ", replacementRange: caret)
         }

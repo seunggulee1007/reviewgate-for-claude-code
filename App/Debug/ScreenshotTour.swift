@@ -4660,6 +4660,12 @@ private final class Tour {
         view.insertText("ok ", replacementRange: NSRange(location: NSNotFound, length: 0))
         view.insertText(". ", replacementRange: NSRange(location: view.selectedRange().location - 1, length: 1))
         check("two spaces stay two spaces", view.string.hasSuffix("ok  ") && view.selectedRange().location == (view.string as NSString).length, String(view.string.suffix(6)))
+        // Anything else put in a space's place is text: dictation, a text expander.
+        for text in [".", ".foo"] {
+            view.insertText(text, replacementRange: NSRange(location: view.selectedRange().location - 1, length: 1))
+            check("\"\(text)\" in a space's place is kept", view.string.hasSuffix(text), String(view.string.suffix(6)))
+            view.insertText(" ", replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
         try await eventEnds()
         // The find bar's Replace All changes the text through these.
         await store.reloadEditedFile()
