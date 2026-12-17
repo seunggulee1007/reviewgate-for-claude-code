@@ -14,6 +14,8 @@ import Testing
         var gate: CheckedContinuation<Void, Never>?
         var holds = false
         var failure: EngineClientError?
+        /// The connection ends during a save: before the write, or after it.
+        var loses: (written: Bool, error: EngineClientError)?
 
         init(_ text: String?) { self.text = text }
 
@@ -35,11 +37,31 @@ import Testing
                 guard asked == version(text) || overwrite == version(text) else {
                     throw EngineClientError.saveRefused(FileSaveRefusal(code: "file_changed_on_disk", version: version(text)))
                 }
-                self.text = new
+                if loses?.written != false { self.text = new }
+                if let loses { throw loses.error }
                 return .fileSaved(FileSavedReply(path: path, version: version(new), size: new.utf8.count))
             case .liveChanges: return .result(id: "r", ok: true, error: nil)
             default: throw EngineClientError.refused("unknown command", code: "unknown_command")
             }
+        }
+    }
+
+    /// The "Saving…" notice: up until it is answered or the save is done.
+    @MainActor final class Notice {
+        var titles: [String] = []
+        private var waiting: CheckedContinuation<UnsavedEditAnswer?, Never>?
+        var isUp: Bool { waiting != nil }
+
+        func show(_ question: UnsavedEditQuestion) async -> UnsavedEditAnswer? {
+            titles.append(question.title)
+            return await withTaskCancellationHandler { await withCheckedContinuation { waiting = $0 } } onCancel: {
+                Task { @MainActor in answer(nil) }
+            }
+        }
+
+        func answer(_ a: UnsavedEditAnswer?) {
+            waiting?.resume(returning: a)
+            waiting = nil
         }
     }
 
@@ -74,10 +96,7 @@ import Testing
     @Test func whyAFileCannotBeEditedIsSaidBesideTheButton() async {
         let disk = Disk("x")
         let app = makeApp(disk, files: [changed("a"), changed("gone", status: .deleted), changed("logo", binary: true)])
-        #expect(app.editability(of: changed("a")) == .asking)
-        await app.askEditability(of: changed("a"))
-        await app.askEditability(of: changed("a"))
-        #expect(app.editability(of: changed("a")) == .editable && disk.sent.count == 1)   // asked once per content
+        #expect(app.editability(of: changed("a")) == .editable)
         #expect(app.editability(of: changed("gone", status: .deleted)).reason == FileEditorText.deleted)
         #expect(app.editability(of: changed("logo", binary: true)).reason == FileEditorText.blocked(.binary))
         for block in [FileEditBlock.tooLarge, .notUTF8, .symlink, .readOnly, .nestedRepository, .other("x")] {
@@ -85,9 +104,70 @@ import Testing
         }
         // An engine before §83 says nothing about it: the update reason, and nothing opens.
         disk.old = true
-        #expect(AppState.editability(of: ProjectFileReply(path: "a", lines: [])).reason == SessionToolsSupport.updateReason)
-        #expect(await app.startEditing(path: "a", line: 1, fromReview: true) == SessionToolsSupport.updateReason)
+        #expect(AppState.editability(of: ProjectFileReply(path: "a", lines: [])).reason == FileEditorText.oldEngine)
+        #expect(await app.startEditing(path: "a", line: 1, fromReview: true) == FileEditorText.oldEngine)
         #expect(!app.fileEditor.isOpen)
+    }
+
+    /// Showing a file's diff reads nothing for the button: the entry on disk says the common reasons, "Edit" finds out the rest.
+    @Test func selectingAFileReadsNothingToEnableEdit() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("FileEditorTests.\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        func put(_ name: String, _ bytes: Int) throws { try Data(count: bytes).write(to: root.appendingPathComponent(name)) }
+        try put("plain", 3)
+        try put("large", 2 * 1024 * 1024 + 1)
+        try put("locked", 3)
+        try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: root.appendingPathComponent("locked").path)
+        try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("link"), withDestinationURL: root.appendingPathComponent("plain"))
+        let disk = Disk("x")
+        let app = makeApp(disk)
+        app.handle(.state(snapshot(2, root: root.path, files: ["plain", "large", "locked", "link", "gone", "latin"].map { changed($0) })))
+        let why: [(String, FileEditBlock?)] = [("plain", nil), ("large", .tooLarge), ("locked", .readOnly), ("link", .symlink), ("gone", nil)]
+        for (name, block) in why {
+            app.checkEditability(of: changed(name))
+            #expect(app.editability(of: changed(name)).reason == block.map(FileEditorText.blocked), "\(name)")
+        }
+        #expect(disk.sent.filter { if case .projectFile = $0 { true } else { false } }.isEmpty)
+        // What only the content tells is said when it is opened, and beside the button from then on.
+        disk.blocked = .notUTF8
+        #expect(await app.startEditing(path: "latin", line: 1, fromReview: true) == FileEditorText.blocked(.notUTF8))
+        #expect(app.editability(of: changed("latin")).reason == FileEditorText.blocked(.notUTF8))
+    }
+
+    /// Another file, chat or project while the file is still being read: it does not open over it.
+    @Test func anEditStillLoadingIsDroppedWhenTheUserGoesElsewhere() async {
+        let files = [changed("src/a.ts"), changed("src/b.ts")]
+        let ways: [(String, @MainActor (AppState) async -> Void)] = [
+            ("another file", { $0.selectedPath = "src/b.ts" }),
+            ("another chat", { _ = await $0.switchSession(.sessionNew) }),
+            ("another project", { $0.handle(.state(self.snapshot(2, root: "/work/other", files: files))) }),
+            ("the PRs tab", { $0.fileEditor.dropOpening() }),
+        ]
+        for (name, go) in ways {
+            let disk = Disk("0")
+            let app = makeApp(disk, files: files)
+            app.selectedPath = "src/a.ts"
+            var gate: CheckedContinuation<Void, Never>?
+            app.replySink = { command in
+                if case .projectFile = command { await withCheckedContinuation { gate = $0 } }
+                return try await disk.reply(command)
+            }
+            let opening = Task { await app.startEditing(path: "src/a.ts", line: 1, fromReview: true) }
+            await eventually { gate != nil }
+            #expect(app.fileEditor.isOpening)
+            await go(app)
+            gate?.resume()
+            #expect(await opening.value == nil)
+            #expect(!app.fileEditor.isOpen && disk.saves.isEmpty, "\(name)")
+        }
+    }
+
+    @Test func theEditKeyActsOnlyWhereNothingElseTakesKeys() {
+        #expect(FileEditKeys.acts(focus: .other, sheet: false, composing: false) && FileEditKeys.acts(focus: .editor, sheet: false, composing: false))
+        #expect(!FileEditKeys.acts(focus: .typing, sheet: false, composing: false))
+        #expect(!FileEditKeys.acts(focus: .other, sheet: true, composing: false))
+        #expect(!FileEditKeys.acts(focus: .editor, sheet: false, composing: true))
     }
 
     // MARK: Editing and saving
@@ -114,6 +194,108 @@ import Testing
         let reads = disk.sent.count
         await edit(app, line: 9)
         #expect(disk.sent.count == reads && app.fileEditor.caret.line == 9 && app.fileEditor.text == "3")
+    }
+
+    /// macOS may spell a Korean name decomposed where git has it composed (§83.2): one file under both names, found in the review
+    /// by git's.
+    @Test func aKoreanFileNameInBothSpellingsIsOneFile() async {
+        let git = "src/\u{ac00}.ts", onDisk = "src/\u{1100}\u{1161}.ts"
+        #expect(Array(git.utf8) != Array(onDisk.utf8))
+        let disk = Disk("0")
+        let app = makeApp(disk, files: [changed(git), changed("src/b.ts")])
+        app.replySink = { command in
+            let answer = try await disk.reply(command)
+            guard case var .fileSaved(saved) = answer else { return answer }
+            saved.path = git
+            return .fileSaved(saved)
+        }
+        await edit(app, onDisk)
+        app.fileEditor.textChanged("1")
+        #expect(await app.saveEditedFile())
+        #expect(!app.fileEditor.isUnsaved && Array((app.fileEditor.file?.path ?? "").utf8) == Array(git.utf8))
+        // The other spelling is the file that is open: the caret moves, nothing is read or asked.
+        app.fileEditor.textChanged("12")
+        let reads = disk.sent.count
+        await edit(app, onDisk, line: 3)
+        #expect(app.openProjectFile(path: onDisk, line: 4))
+        #expect(disk.sent.count == reads && app.fileEditor.caret.line == 4 && app.fileEditor.text == "12")
+        #expect(await app.saveEditedFile())
+        guard case let .saveFile(path, _, version, _)? = disk.saves.last else { Issue.record("no save"); return }
+        #expect(Array(path.utf8) == Array(git.utf8) && version == "v:1")
+        await app.finishEditing()
+        #expect(app.selectedPath == git && app.changedFile(path: onDisk) != nil)
+    }
+
+    /// An engine that stops refuses a save it has not written: as lost, the text stays.
+    @Test func anEngineThatStopsKeepsTheText() async {
+        let disk = Disk("0")
+        let app = makeApp(disk)
+        await edit(app)
+        app.fileEditor.textChanged("1")
+        disk.failure = .refused("engine_disposed", code: "engine_disposed")
+        #expect(await !app.saveEditedFile())
+        guard case .failed? = app.fileEditor.trouble else { Issue.record("nothing said"); return }
+        #expect(app.fileEditor.isUnsaved && app.fileEditor.text == "1")
+        disk.failure = nil
+        #expect(await app.saveEditedFile())
+        #expect(disk.text == "1")
+    }
+
+    /// §83.2: no answer is "unknown". Nothing is sent again before the disk was looked at; what it holds settles it.
+    @Test(arguments: [EngineClientError.exited, .refused("engine disposed (42)")])
+    func aSaveWithoutAnAnswerIsLookedUpNotSentAgain(_ lost: EngineClientError) async {
+        for (name, written, theirs) in [("written", true, nil), ("not written", false, nil), ("something else", false, "theirs")] as [(String, Bool, String?)] {
+            let disk = Disk("0")
+            let app = makeApp(disk)
+            await edit(app)
+            app.fileEditor.textChanged("1\n2")
+            disk.loses = (written, lost)
+            #expect(await !app.saveEditedFile())
+            #expect(app.fileEditor.trouble == .unanswered && app.fileEditor.isUnsaved && app.fileEditor.text == "1\n2", "\(name)")
+            app.fileEditor.textChanged("0")   // back to what was read: still not known to be on disk
+            #expect(app.fileEditor.isUnsaved && app.unsavedEditQuestion != nil)
+            app.fileEditor.textChanged("1\n2")
+            // No engine: ⌘S sends nothing.
+            app.handle(.state(.empty))
+            #expect(await !app.saveEditedFile())
+            #expect(app.fileEditor.trouble == .unanswered && disk.saves.count == 1)
+            // It is back: looked at by itself, with the text.
+            disk.loses = nil
+            if written { disk.text = "1\r\n2" }   // the file's own line endings
+            if let theirs { disk.text = theirs }
+            app.handle(.state(snapshot(1)))
+            await eventually { app.fileEditor.trouble != .unanswered }
+            #expect(disk.sent.last == .projectFile(path: "src/a.ts", text: true) && disk.saves.count == 1, "\(name)")
+            #expect(app.fileEditor.text == "1\n2" && app.fileEditor.isUnsaved == !written, "\(name)")
+            if written {
+                #expect(app.fileEditor.trouble == nil)
+                app.fileEditor.textChanged("3")
+                #expect(await app.saveEditedFile())   // against the new version
+                #expect(disk.text == "3")
+            } else if theirs != nil {
+                #expect(app.fileEditor.trouble == .changedOnDisk(version: "v:theirs", refused: false))
+            } else {
+                #expect(app.fileEditor.trouble == .failed(FileEditorText.notWritten))
+                #expect(await app.saveEditedFile())
+                #expect(disk.text == "1\n2")
+            }
+        }
+    }
+
+    /// ⌘S before anything else looked: it looks first, and does not write over what it finds.
+    @Test func savingAfterALostAnswerLooksFirst() async {
+        for (written, theirs, saved, saves) in [(true, nil, true, 1), (false, nil, true, 2), (false, "theirs", false, 1)] as [(Bool, String?, Bool, Int)] {
+            let disk = Disk("0")
+            let app = makeApp(disk)
+            await edit(app)
+            app.fileEditor.textChanged("1")
+            disk.loses = (written, .exited)
+            await app.saveEditedFile()
+            disk.loses = nil
+            if let theirs { disk.text = theirs }
+            #expect(await app.saveEditedFile() == saved)
+            #expect(disk.saves.count == saves && disk.text == theirs ?? "1" && app.fileEditor.text == "1")
+        }
     }
 
     /// Korean written in another Unicode form looks the same and is another text.
@@ -183,10 +365,10 @@ import Testing
         let app = makeApp(disk)
         await edit(app)
         app.fileEditor.textChanged("1")
-        disk.failure = .refused("write_failed:ENOSPC", code: "write_failed")
+        disk.failure = .refused("write_failed:EIO", code: "write_failed")
         #expect(await !app.saveEditedFile())
         guard case let .failed(why)? = app.fileEditor.trouble else { Issue.record("no reason"); return }
-        #expect(why.contains("ENOSPC") && app.fileEditor.isUnsaved && app.fileEditor.text == "1")
+        #expect(why.contains("EIO") && app.fileEditor.isUnsaved && app.fileEditor.text == "1")
         await app.lookAtEditedFile()
         #expect(app.fileEditor.trouble == .failed(why))   // a look at an unchanged file does not hide it
         disk.failure = nil
@@ -222,7 +404,7 @@ import Testing
         // It changed once more: refused again for the new version, then written.
         disk.text = "z"
         await app.overwriteEditedFile()
-        #expect(app.fileEditor.trouble == .changedOnDisk(version: "v:z", refused: true) && disk.text == "z" && !app.fileEditor.showsDisk)
+        #expect(app.fileEditor.trouble == .changedOnDisk(version: "v:z", refused: true, again: true) && disk.text == "z" && !app.fileEditor.showsDisk)
         await app.overwriteEditedFile()
         #expect(disk.text == "a\nb\nc\nd" && app.fileEditor.trouble == nil && !app.fileEditor.isUnsaved)
 
@@ -239,10 +421,13 @@ import Testing
         let disk = Disk("old")
         let app = makeApp(disk)
         await edit(app)
-        // Nothing unsaved: the new text comes in.
+        // Nothing unsaved: said too, and nothing replaces the text until "Reload".
         disk.text = "by Claude"
         app.handle(.state(snapshot(2, turns: 1)))
-        await eventually { app.fileEditor.text == "by Claude" }
+        await eventually { app.fileEditor.trouble != nil }
+        #expect(app.fileEditor.trouble == .changedOnDisk(version: "v:by Claude", refused: false) && app.fileEditor.text == "old" && !app.fileEditor.isUnsaved)
+        await app.reloadEditedFile()
+        #expect(app.fileEditor.text == "by Claude" && app.fileEditor.trouble == nil)
         // Unsaved: said, the text stays.
         app.fileEditor.textChanged("mine")
         disk.text = "by Claude again"
@@ -256,6 +441,30 @@ import Testing
         disk.text = nil
         await app.lookAtEditedFile()
         #expect(app.fileEditor.trouble == .gone && app.fileEditor.text == "mine")
+    }
+
+    /// "Overwrite" takes only the version the user was told of: one more change closes the comparison and is said as one.
+    @Test func aSecondChangeIsSaidAndClosesTheComparison() async {
+        let disk = Disk("0")
+        let app = makeApp(disk)
+        await edit(app)
+        app.fileEditor.textChanged("mine")
+        disk.text = "1"
+        await app.lookAtEditedFile()
+        await app.showDiskVersion()
+        #expect(app.fileEditor.showsDisk)
+        await app.lookAtEditedFile()   // nothing new: it stays open
+        #expect(app.fileEditor.showsDisk && app.fileEditor.trouble == .changedOnDisk(version: "v:1", refused: false))
+        disk.text = "2"
+        await app.lookAtEditedFile()
+        let again = FileEditTrouble.changedOnDisk(version: "v:2", refused: false, again: true)
+        #expect(!app.fileEditor.showsDisk && app.fileEditor.disk == nil && app.fileEditor.trouble == again)
+        #expect(FileEditorText.line(again) != FileEditorText.line(.changedOnDisk(version: "v:2", refused: false)))
+        await app.showDiskVersion()   // seen now
+        #expect(app.fileEditor.disk?.text == "2" && app.fileEditor.trouble == .changedOnDisk(version: "v:2", refused: false))
+        disk.text = "3"
+        await app.overwriteEditedFile()
+        #expect(disk.text == "3" && app.fileEditor.trouble == .changedOnDisk(version: "v:3", refused: true, again: true))
     }
 
     /// The look's answer predates a save: it says nothing about the file now.
@@ -279,6 +488,81 @@ import Testing
     }
 
     // MARK: Leaving
+
+    /// A save behind a commit or a push: leaving shows it waiting, and the user can stay or go on without it.
+    @Test func leavingDuringALongSaveCanAlwaysBeStoppedOrGoOn() async {
+        let disk = Disk("0")
+        let app = makeApp(disk)
+        app.confirmUnsavedEdit = { _ in .save }
+        let notice = Notice()
+        app.confirmSaveWait = { await notice.show($0) }
+        await edit(app)
+        app.fileEditor.textChanged("1")
+        disk.holds = true
+        let stays = Task { await app.mayLeaveEditor() }
+        await eventually { notice.isUp }
+        #expect(notice.titles.first?.contains("a.ts") == true)
+        notice.answer(.cancel)
+        #expect(await !stays.value)
+        #expect(app.fileEditor.isOpen && app.fileEditor.isSaving && app.fileEditor.text == "1")
+        // Asked again while that save still runs: the same notice, no second save.
+        let goes = Task { await app.mayLeaveEditor() }
+        await eventually { notice.isUp }
+        notice.answer(.discard)
+        #expect(await goes.value)
+        #expect(!app.fileEditor.isOpen && !app.fileEditor.isSaving && disk.saves.count == 1)
+        // The next file's save does not queue behind the one left; that one's answer says nothing about it.
+        let left = disk.gate
+        disk.gate = nil
+        disk.holds = false
+        await edit(app, "src/b.ts")
+        app.fileEditor.textChanged("b")
+        #expect(await app.saveEditedFile())
+        left?.resume()
+        app.fileEditor.textChanged("b2")
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(app.fileEditor.isUnsaved && app.fileEditor.trouble == nil && app.fileEditor.file?.path == "src/b.ts")
+        // Done while the notice shows: it goes away by itself.
+        disk.text = "b"
+        disk.holds = true
+        let done = Task { await app.mayLeaveEditor() }
+        await eventually { notice.isUp }
+        disk.gate?.resume()
+        #expect(await done.value)
+        #expect(!app.fileEditor.isOpen && disk.text == "b2")
+        await eventually { !notice.isUp }
+        #expect(notice.titles.count == 3)
+    }
+
+    /// Two windows at quit: every answer before the first save, and what is typed after an answer is asked about again.
+    @Test func quittingNeverLosesTextTypedAfterItsWindowAnswered() async {
+        let one = Disk("0"), two = Disk("0")
+        let a = makeApp(one), b = makeApp(two)
+        await edit(a)
+        await edit(b)
+        a.fileEditor.textChanged("a")
+        b.fileEditor.textChanged("b")
+        var asked: [String] = []
+        let settled = await AppState.settleUnsavedEdits([a, b]) { store, _ in
+            #expect(one.saves.isEmpty && two.saves.isEmpty)
+            asked.append(store.fileEditor.text)
+            if store === b { a.fileEditor.textChanged("a, and more") }
+            return store === a ? .discard : .save
+        }
+        #expect(settled && asked == ["a", "b", "a, and more"] && two.text == "b" && one.text == "0")
+        #expect(!a.fileEditor.isOpen && !b.fileEditor.isOpen)
+        // A Cancel on the second: the first keeps its text, nothing is saved.
+        await edit(a)
+        await edit(b)
+        a.fileEditor.textChanged("a2")
+        b.fileEditor.textChanged("b2")
+        #expect(await !AppState.settleUnsavedEdits([a, b]) { store, _ in store === a ? .discard : .cancel })
+        #expect(a.fileEditor.text == "a2" && b.fileEditor.text == "b2" && two.text == "b")
+        // A refused save keeps the app open too, the text with it.
+        two.text = "theirs"
+        #expect(await !AppState.settleUnsavedEdits([a, b]) { store, _ in store === a ? .discard : .save })
+        #expect(a.fileEditor.text == "a2" && b.fileEditor.text == "b2" && two.text == "theirs")
+    }
 
     @Test func everyWayOutAsksWhileSomethingIsUnsaved() async {
         let disk = Disk("0")
@@ -349,7 +633,7 @@ import Testing
         var question: UnsavedEditQuestion?
         app.confirmUnsavedEdit = { question = $0; return .save }
         #expect(await !app.mayLeaveEditor())
-        #expect(question?.message.contains("changed on disk") == true)
+        #expect(question?.title.contains("a.ts") == true)
         #expect(app.fileEditor.trouble == .changedOnDisk(version: "v:theirs", refused: true) && app.fileEditor.text == "mine" && disk.text == "theirs")
     }
 
@@ -361,9 +645,10 @@ import Testing
         app.handle(.state(snapshot(2, root: nil)))   // the engine is gone
         #expect(app.fileEditor.text == "mine" && app.fileEditor.isUnsaved)
         #expect(await !app.saveEditedFile())
-        #expect(app.fileEditor.trouble == .failed(FileEditorText.otherProject))
+        #expect(app.fileEditor.trouble == .failed(FileEditorText.noEngine("/work/acme")))
         app.handle(.state(snapshot(3, root: "/work/other")))
         #expect(await !app.saveEditedFile())   // never into another project
+        #expect(app.fileEditor.trouble == .failed(FileEditorText.otherProject("/work/acme")))
         #expect(disk.saves.isEmpty)
         app.handle(.state(snapshot(4)))
         #expect(await app.saveEditedFile())
@@ -411,6 +696,21 @@ import Testing
         let caret = try #require(FileEditText.shiftLines("    x" as NSString, selection: NSRange(location: 5, length: 0), indent: .spaces(4), out: true))
         #expect(caret.text == "x" && caret.selection == NSRange(location: 1, length: 0))
         #expect(FileEditText.shiftLines("x" as NSString, selection: NSRange(location: 0, length: 0), indent: .tab, out: true) == nil)
+    }
+
+    @Test func aReloadReplacesOnlyWhatDiffersAndNeverHalfACharacter() {
+        func change(_ old: String, _ new: String) -> String? {
+            guard let d = FileEditText.difference(old as NSString, new as NSString) else { return nil }
+            #expect((old as NSString).replacingCharacters(in: d.range, with: d.text) == new)
+            return "\((old as NSString).substring(with: d.range))>\(d.text)"
+        }
+        #expect(change("same", "same") == nil)
+        #expect(change("one two three", "one 2 three") == "two>2")
+        #expect(change("aaa", "aaaa") == ">a")
+        #expect(change("x\u{1F600}y", "x\u{1F601}y") == "\u{1F600}>\u{1F601}")   // the same first half
+        #expect(change("x\u{1F600}y", "x\u{1FA00}y") == "\u{1F600}>\u{1FA00}")   // the same second half
+        #expect(change("a\r\nb", "a\rb") == "\r\n>\r")
+        #expect(change("a\nb", "a\r\nb") == "\n>\r\n")
     }
 
     @Test func coloursMoveWithTheTextUntilItIsHighlightedAgain() async {

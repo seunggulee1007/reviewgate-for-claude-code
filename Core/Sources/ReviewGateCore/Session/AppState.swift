@@ -468,6 +468,9 @@ public final class AppState {
     public let fileEditor = FileEditorStore()
     /// Asks what to do with unsaved text before the editor goes away (the app shows a sheet; nil = the user stays).
     @ObservationIgnored public var confirmUnsavedEdit: (@MainActor (UnsavedEditQuestion) async -> UnsavedEditAnswer)?
+    /// "Saving…" while a way out waits for a save: `.cancel` stays, `.discard` goes on without it. Its task is cancelled when the save
+    /// is done; it then goes away and answers nil.
+    @ObservationIgnored public var confirmSaveWait: (@MainActor (UnsavedEditQuestion) async -> UnsavedEditAnswer?)?
     /// code-nav (§62): Go to Definition / Find References and Back / Forward.
     public let codeNav = CodeNavStore()
     /// MARK: guide — §79.7: the guide of the review in progress (GuideStore.swift).
@@ -1697,15 +1700,15 @@ public final class AppState {
             .components(separatedBy: ", ").filter { !$0.isEmpty }
     }
 
-    /// The alert's destructive "되돌리기": the same reject with `force: true` (the user's own edits are discarded).
-    public func confirmForceReject() {
-        guard let request = forceRejectRequest else { return }
     /// MARK: file-edit — §83.4: every file the question is about was saved by the user here. Claude may have moved the text of one to
     /// another file: that one only "may hold" it.
     public func isAboutOwnSaves(_ request: ForceRejectRequest) -> Bool {
         !request.paths.isEmpty && request.paths.allSatisfy { changedFile(path: $0)?.savedInApp == true }
     }
 
+    /// The alert's destructive "되돌리기": the same reject with `force: true` (the user's own edits are discarded).
+    public func confirmForceReject() {
+        guard let request = forceRejectRequest else { return }
         forceRejectRequest = nil
         let forced: EngineCommand
         switch request.command {

@@ -22,43 +22,65 @@ public struct EditedFile: Sendable, Equatable, Identifiable {
 /// What stands between the user's text and the disk; the text itself is always kept.
 public enum FileEditTrouble: Sendable, Equatable {
     /// The file on disk is `version` now, not the one the text came from. `refused`: a save was turned down for it (else seen
-    /// before one).
-    case changedOnDisk(version: String, refused: Bool)
+    /// before one). `again`: it changed once more since the user was told: "Overwrite" never takes a version not said.
+    case changedOnDisk(version: String, refused: Bool, again: Bool = false)
     /// Deleted: a save does not bring it back.
     case gone
     /// It can no longer be changed here.
     case blocked(FileEditBlock)
+    /// A save the engine never answered: the text may be on disk or not. Looked up once an engine is back (§83.7).
+    case unanswered
     /// Anything else, in words: the save can be tried again.
     case failed(String)
 }
 
 /// Whether "Edit" can be offered for a file.
 public enum FileEditability: Sendable, Equatable {
-    /// Not answered yet.
-    case asking
+    /// As far as is known: opening it may still say why not.
     case editable
     /// The reason, in words.
     case blocked(String)
 
     public var reason: String? { if case let .blocked(why) = self { why } else { nil } }
+
+    /// What the file's entry on disk says by itself, nothing of it read: a link, too large, no right to write.
+    static func block(at url: URL) -> FileEditBlock? {
+        guard let values = try? url.resourceValues(forKeys: [.isSymbolicLinkKey, .fileSizeKey]) else { return nil }
+        if values.isSymbolicLink == true { return .symlink }
+        if let size = values.fileSize, size > maxBytes { return .tooLarge }
+        return access(url.path, W_OK) == 0 ? nil : .readOnly
+    }
+
+    /// The engine opens no larger file for editing (§83.1).
+    private static let maxBytes = 2 * 1024 * 1024
 }
 
-/// What the user answered to "저장하지 않은 내용이 있어요".
+/// What the user answered to "…에 수정한 내용을 저장할까요?".
 public enum UnsavedEditAnswer: Sendable, Equatable { case save, discard, cancel }
 
 public struct UnsavedEditQuestion: Sendable, Equatable {
     public var title: String
     public var message: String
 
-    public init(_ file: EditedFile, changedOnDisk: Bool) {
-        title = String(localized: "Save what you changed in \(file.name)?", bundle: .module)
-        message = changedOnDisk
-            ? String(localized: "The file also changed on disk. Save first asks which version to keep.", bundle: .module)
-            : String(localized: "If you don't save, your changes are lost.", bundle: .module)
+    init(title: String, message: String) {
+        self.title = title
+        self.message = message
     }
 
+    public init(_ file: EditedFile) {
+        title = String(localized: "Save your changes to \(file.name)?", bundle: .module)
+        message = String(localized: "What you changed is lost if you don't save it.", bundle: .module)
+    }
+
+    /// A save that has to wait (a commit or a push is running), shown while something waits for it.
+    public static func waiting(_ file: EditedFile) -> UnsavedEditQuestion {
+        UnsavedEditQuestion(title: String(localized: "Saving \(file.name)…", bundle: .module),
+                            message: String(localized: "It waits for what runs now, such as a commit or a push. If you don't wait, your changes may not be saved.", bundle: .module))
+    }
+
+    public static var dontWaitButton: String { String(localized: "Don't Wait", bundle: .module) }
     public static var saveButton: String { String(localized: "Save", bundle: .module) }
-    public static var discardButton: String { String(localized: "Don't Save", bundle: .module) }
+    public static var discardButton: String { String(localized: "Discard", bundle: .module) }
     public static var cancelButton: String { CloseGuardText.cancelButton }
 }
 
@@ -68,26 +90,40 @@ public enum FileEditorText {
         switch block {
         case .binary: String(localized: "A binary file can't be edited here", bundle: .module)
         case .tooLarge: String(localized: "The file is too large to edit here", bundle: .module)
-        case .notUTF8: String(localized: "The file isn't UTF-8 text — saving it here could damage it", bundle: .module)
-        case .symlink: String(localized: "This is a symbolic link — edit the file it points to", bundle: .module)
-        case .readOnly: String(localized: "You have no permission to write this file", bundle: .module)
-        case .nestedRepository: String(localized: "The file belongs to another repository inside this project", bundle: .module)
+        case .notUTF8: String(localized: "The file isn't UTF-8 text — saving it here would damage it", bundle: .module)
+        case .symlink: String(localized: "This is a link to another file — open that file to edit it", bundle: .module)
+        case .readOnly: String(localized: "The file is read-only on disk", bundle: .module)
+        case .nestedRepository: String(localized: "The file belongs to another git repository inside this project", bundle: .module)
         case .other: String(localized: "This file can't be edited here", bundle: .module)
         }
     }
 
     public static var deleted: String { String(localized: "The file was deleted — there is nothing to edit", bundle: .module) }
-    public static var otherProject: String { String(localized: "This file's project is not open any more, so it can't be saved", bundle: .module) }
+    public static var oldEngine: String { String(localized: "This version of the engine can't save files yet", bundle: .module) }
+
+    static func otherProject(_ root: String) -> String {
+        String(localized: "Another project is open in this window now — open \((root as NSString).lastPathComponent) again to save here", bundle: .module)
+    }
+
+    static func noEngine(_ root: String) -> String {
+        String(localized: "The engine isn't running — open \((root as NSString).lastPathComponent) again to save here", bundle: .module)
+    }
+
+    /// What a save without an answer turned out to be, when the file is as it was before it.
+    static var notWritten: String { String(localized: "the engine stopped before it wrote the file", bundle: .module) }
 
     /// The banner over the text.
     public static func line(_ trouble: FileEditTrouble) -> String {
         switch trouble {
-        case .changedOnDisk(_, refused: true):
-            String(localized: "Not saved: the file changed on disk meanwhile. Your text is still here.", bundle: .module)
-        case .changedOnDisk: String(localized: "The file changed on disk while you were editing.", bundle: .module)
-        case .gone: String(localized: "The file was deleted. Your text is still here to copy.", bundle: .module)
-        case let .blocked(block): String(localized: "Not saved: \(blocked(block)). Your text is still here.", bundle: .module)
-        case let .failed(why): String(localized: "Not saved: \(why)", bundle: .module)
+        case .changedOnDisk(_, _, again: true):
+            String(localized: "The file changed on disk again. Your text here is as you left it.", bundle: .module)
+        case .changedOnDisk(_, refused: true, _):
+            String(localized: "Not saved — the file changed on disk while you were editing.", bundle: .module)
+        case .changedOnDisk: String(localized: "The file changed on disk. Your text here is as you left it.", bundle: .module)
+        case .gone: String(localized: "The file is no longer on disk, so it can't be saved. Your text is still here.", bundle: .module)
+        case .unanswered: String(localized: "The engine stopped during the save. Whether your text was saved is checked once it runs again.", bundle: .module)
+        case let .blocked(block): String(localized: "\(blocked(block)). Your text is still here.", bundle: .module)
+        case let .failed(why): String(localized: "Could not save: \(why)", bundle: .module)
         }
     }
 
@@ -95,11 +131,22 @@ public enum FileEditorText {
     static func failure(_ error: Error) -> String {
         let client = error as? EngineClientError
         switch client?.refusalCode {
-        case "invalid_text": return String(localized: "the text has a character a file can't hold", bundle: .module)
-        case "write_failed": return String(localized: "the file could not be written (\(EngineMessages.detail(of: client?.errorDescription ?? "", code: "write_failed")))", bundle: .module)
+        case "invalid_text": return String(localized: "The text holds a character a file can't store (a NUL or half an emoji) — remove it and save again", bundle: .module)
+        case "write_failed":
+            let code = EngineMessages.detail(of: client?.errorDescription ?? "", code: "write_failed")
+            return code == "ENOSPC" ? String(localized: "The disk is full", bundle: .module)
+                : String(localized: "The file could not be written (\(code))", bundle: .module)
         default: return CodeBrowserText.message(error)
         }
     }
+}
+
+/// When ⌘E edits: never from under something else that takes the keys.
+public enum FileEditKeys {
+    public enum Focus: Sendable, Equatable { case editor, typing, other }
+
+    /// `focus`: `typing` is a message box, a search field or a terminal. `sheet`: one is up. `composing`: a syllable is not done.
+    public static func acts(focus: Focus, sheet: Bool, composing: Bool) -> Bool { !sheet && !composing && focus != .typing }
 }
 
 /// The window's file editor. The text lives in the view; the store hears of every change (`textChanged`) and bumps `textTick`
@@ -125,13 +172,16 @@ public final class FileEditorStore {
     public private(set) var caret: (line: Int, tick: Int) = (1, 0)
     /// A file is being read for editing: a second "Edit" waits.
     public private(set) var isOpening = false
-    /// What "Edit" can do, by path (`AppState.askEditability`).
+    /// What "Edit" can do, by path and content (`AppState.checkEditability`, and the engine's answer when one was opened).
     private var editabilities: [String: (key: String, value: FileEditability)] = [:]
 
     /// The editor's text as of its last change.
     @ObservationIgnored public private(set) var text = ""
     @ObservationIgnored private var savedText: NSString = ""
     @ObservationIgnored var version = ""
+    /// What a save without an answer sent; it counts as unsaved until the disk was looked at, and nothing is sent before that.
+    @ObservationIgnored private(set) var unanswered: (save: Int, sent: String)?
+    @ObservationIgnored private var unansweredSaves = 0
     /// The view ends a composition (Korean input) so `text` has the last syllable too; called before the text is used.
     @ObservationIgnored public var commitComposition: (() -> Void)?
     @ObservationIgnored var saveTask: Task<Bool, Never>?
@@ -139,6 +189,8 @@ public final class FileEditorStore {
     @ObservationIgnored var isAsking = false
     @ObservationIgnored var lookTask: Task<Void, Never>?
     @ObservationIgnored private var opened = 0
+    /// Bumped by every way out: a file still being read for editing then no longer opens.
+    @ObservationIgnored private(set) var openingSeq = 0
 
     public struct DiskVersion: Sendable, Equatable {
         public var version: String
@@ -154,11 +206,28 @@ public final class FileEditorStore {
     /// The view's text after a change. Literal comparison: text that only looks the same (another Unicode form) is a change.
     public func textChanged(_ new: String) {
         text = new
-        let unsaved = !savedText.isEqual(to: new)
+        let unsaved = unanswered != nil || !savedText.isEqual(to: new)
         if unsaved != isUnsaved { isUnsaved = unsaved }
     }
 
-    func openingChanged(_ opening: Bool) { isOpening = opening }
+    func beginOpening() -> Int {
+        openingSeq += 1
+        isOpening = true
+        return openingSeq
+    }
+
+    /// Whether `seq` is still the file to open.
+    func endOpening(_ seq: Int) -> Bool {
+        guard seq == openingSeq else { return false }
+        isOpening = false
+        return true
+    }
+
+    /// The user went somewhere else: a file still being read does not open over it.
+    public func dropOpening() {
+        openingSeq += 1
+        if isOpening { isOpening = false }
+    }
 
     func open(path: String, root: String, text: String, version: String, line: Int, fromReview: Bool) {
         close()
@@ -172,6 +241,7 @@ public final class FileEditorStore {
     func take(text new: String, version newVersion: String) {
         let shown = FileEditText.editorText(new)
         savedText = NSMutableString(string: shown)
+        unanswered = nil
         text = shown
         version = newVersion
         isUnsaved = false
@@ -185,8 +255,11 @@ public final class FileEditorStore {
         caret = (max(1, line), caret.tick + 1)
     }
 
-    /// `sent` is on disk as `version`; what was typed since is unsaved against it.
-    func saved(_ sent: String, version newVersion: String) {
+    /// `sent` is on disk as `version`; what was typed since is unsaved against it. `path`: git's spelling of the file, which the
+    /// editor goes on with (§83.2).
+    func saved(_ sent: String, path: String, version newVersion: String) {
+        file?.path = path
+        unanswered = nil
         savedText = NSMutableString(string: sent)
         version = newVersion
         trouble = nil
@@ -197,9 +270,23 @@ public final class FileEditorStore {
 
     func savingChanged(_ saving: Bool) { isSaving = saving }
 
+    func saveUnanswered(_ sent: String) {
+        unansweredSaves += 1
+        unanswered = (unansweredSaves, sent)
+        setTrouble(.unanswered)
+        textChanged(text)
+    }
+
+    /// The disk was looked at and does not hold what was sent.
+    func unansweredWasNotSaved() {
+        unanswered = nil
+        setTrouble(nil)
+        textChanged(text)
+    }
+
     func setTrouble(_ new: FileEditTrouble?) {
         if trouble != new { trouble = new }
-        if case let .changedOnDisk(version, _)? = new, disk?.version == version { return }
+        if case let .changedOnDisk(version, _, _)? = new, disk?.version == version { return }
         dropDisk()
     }
 
@@ -218,6 +305,7 @@ public final class FileEditorStore {
         file = nil
         text = ""
         savedText = ""
+        unanswered = nil
         version = ""
         isUnsaved = false
         trouble = nil
@@ -225,6 +313,10 @@ public final class FileEditorStore {
         commitComposition = nil
         lookTask?.cancel()
         lookTask = nil
+        // A save nobody waits for any more ends on its own; the next file's does not queue behind it.
+        saveTask = nil
+        savesAgain = false
+        if isSaving { isSaving = false }
     }
 
     func editability(_ path: String, key: String) -> FileEditability? {
@@ -242,32 +334,44 @@ public final class FileEditorStore {
 extension AppState {
     // MARK: Can it be edited
 
-    /// Whether the review's `file` can be edited, as known now; `askEditability` finds out.
+    /// Whether the review's `file` can be edited, as far as is known without reading it (`checkEditability`).
     public func editability(of file: ChangedFile) -> FileEditability {
         if file.status == .deleted { return .blocked(FileEditorText.deleted) }
         if file.isBinary { return .blocked(FileEditorText.blocked(.binary)) }
-        return fileEditor.editability(file.path, key: Self.editabilityKey(file)) ?? .asking
+        return fileEditor.editability(file.path, key: Self.editabilityKey(file)) ?? .editable
     }
 
     /// Whether the code browser's file can be edited: its own reply says so.
     public static func editability(of file: ProjectFileReply) -> FileEditability {
-        guard let edit = file.edit else { return .blocked(SessionToolsSupport.updateReason) }
+        guard let edit = file.edit else { return .blocked(FileEditorText.oldEngine) }
         return edit.blocked.map { .blocked(FileEditorText.blocked($0)) } ?? .editable
     }
 
-    /// Asks the engine once per content of the file.
-    public func askEditability(of file: ChangedFile) async {
+    /// Looks at the file's entry on disk when its diff shows: the file itself is read only once "Edit" is pressed — what only its
+    /// content tells (not UTF-8, too many lines) is said then, and beside the button from then on.
+    public func checkEditability(of file: ChangedFile) {
         let key = Self.editabilityKey(file)
-        guard projectInfo != nil, file.status != .deleted, !file.isBinary, fileEditor.editability(file.path, key: key) == nil else { return }
-        do {
-            guard case let .projectFile(r) = try await reply(.projectFile(path: file.path)) else { return }
-            fileEditor.setEditability(Self.editability(of: r), file.path, key: key)
-        } catch let error as EngineClientError where error.refusalCode != nil {
-            fileEditor.setEditability(.blocked(CodeBrowserText.message(error)), file.path, key: key)
-        } catch {}   // the engine is gone: asked again when the file is shown next
+        guard let root = projectInfo?.root, file.status != .deleted, !file.isBinary, fileEditor.editability(file.path, key: key) == nil,
+              let block = FileEditability.block(at: URL(fileURLWithPath: root).appendingPathComponent(file.path)) else { return }
+        fileEditor.setEditability(.blocked(FileEditorText.blocked(block)), file.path, key: key)
     }
 
     private static func editabilityKey(_ file: ChangedFile) -> String { file.blob ?? "" }
+
+    /// What the menu's "Edit File" opens: the code browser's file at its line, else the review's file on screen at the clicked
+    /// line or its first change.
+    public var editTarget: (path: String, line: Int, fromReview: Bool)? {
+        if let shown = codeBrowser.selection {
+            let clicked = codeNav.caret.flatMap { $0.view == .projectFile && $0.path == shown.path ? $0.line : nil }
+            return (shown.path, clicked ?? shown.line ?? 1, false)
+        }
+        guard historySelection == nil, liveSelection == nil, let file = selectedFile else { return nil }
+        if let anchor = side.selectionAnchor, anchor.path == file.path, anchor.side != .old, let line = anchor.line { return (file.path, line, true) }
+        let lines = selectedDiff?.hunks.flatMap(\.lines) ?? []
+        // A change that only takes lines away is at the line that follows it.
+        let first = lines.firstIndex { $0.kind == .add || $0.kind == .del } ?? 0
+        return (file.path, lines.dropFirst(first).lazy.compactMap(\.newNo).first ?? 1, true)
+    }
 
     // MARK: Opening
 
@@ -280,19 +384,21 @@ extension AppState {
             fileEditor.reveal(line ?? 1)
             return nil
         }
-        guard await mayLeaveEditor() else { return nil }
-        fileEditor.openingChanged(true)
-        defer { fileEditor.openingChanged(false) }
+        guard await mayLeaveEditor(), projectInfo?.root == root else { return nil }
+        let seq = fileEditor.beginOpening()
         do {
-            guard case let .projectFile(r) = try await reply(.projectFile(path: path, text: true)) else { return nil }
-            guard projectInfo?.root == root else { return nil }
+            let answer = try await reply(.projectFile(path: path, text: true))
+            // Another file, chat or project was opened meanwhile: the user is there now.
+            guard fileEditor.endOpening(seq), projectInfo?.root == root, case let .projectFile(r) = answer else { return nil }
             guard let text = r.edit?.text, let version = r.edit?.version else {
-                return Self.editability(of: r).reason ?? FileEditorText.blocked(.other(""))
+                let why = Self.editability(of: r)
+                if let changed = changedFile(path: path) { fileEditor.setEditability(why, path, key: Self.editabilityKey(changed)) }
+                return why.reason ?? FileEditorText.blocked(.other(""))
             }
             fileEditor.open(path: path, root: root, text: text, version: version, line: line ?? 1, fromReview: fromReview)
             return nil
         } catch {
-            return CodeBrowserText.message(error)
+            return fileEditor.endOpening(seq) ? CodeBrowserText.message(error) : nil
         }
     }
 
@@ -309,18 +415,22 @@ extension AppState {
             return await running.value
         }
         guard fileEditor.isUnsaved || overwrite != nil else { return true }
+        let id = fileEditor.file?.id
         let task = Task { [weak self] () -> Bool in
-            guard let self else { return false }
+            guard let self, fileEditor.file?.id == id else { return false }
             fileEditor.savingChanged(true)
             defer {
-                fileEditor.savingChanged(false)
-                fileEditor.saveTask = nil
+                if fileEditor.file?.id == id {
+                    fileEditor.savingChanged(false)
+                    fileEditor.saveTask = nil
+                }
             }
             var went = await sendSave(overwrite: overwrite)
             while went, fileEditor.savesAgain, fileEditor.isUnsaved {
                 fileEditor.savesAgain = false
                 went = await sendSave(overwrite: nil)
             }
+            guard fileEditor.file?.id == id else { return false }
             fileEditor.savesAgain = false
             return went && !fileEditor.isUnsaved
         }
@@ -331,24 +441,80 @@ extension AppState {
     private func sendSave(overwrite: String?) async -> Bool {
         guard let file = fileEditor.file else { return false }
         guard projectInfo?.root == file.root else {
-            fileEditor.setTrouble(.failed(FileEditorText.otherProject))
+            if fileEditor.unanswered == nil {
+                fileEditor.setTrouble(.failed(projectInfo == nil ? FileEditorText.noEngine(file.root) : FileEditorText.otherProject(file.root)))
+            }
             return false
+        }
+        if fileEditor.unanswered != nil {   // never sent again without looking
+            await lookForUnansweredSave(file)
+            guard fileEditor.file?.id == file.id, fileEditor.unanswered == nil else { return false }
+            if !fileEditor.isUnsaved { return true }
+            switch fileEditor.trouble {
+            case nil, .failed: break   // saved and typed since, or never written
+            default: return false
+            }
         }
         let sent = fileEditor.text
         do {
             let reply = try await reply(.saveFile(path: file.path, text: sent, version: fileEditor.version, overwrite: overwrite))
             guard case let .fileSaved(saved) = reply else { throw EngineClientError.unexpectedReply(String(describing: reply)) }
             guard fileEditor.file?.id == file.id else { return false }
-            fileEditor.saved(sent, version: saved.version)
+            fileEditor.saved(sent, path: saved.path, version: saved.version)
             // §83.5: the list and the diff follow by themselves; the running turn's change and the open project file are asked.
             if isRunning || isSnapshotting { Task { await refreshLiveChanges() } }
             if codeBrowser.selection?.path == file.path { Task { await reloadProjectFile() } }
             return true
         } catch {
             guard fileEditor.file?.id == file.id else { return false }
-            fileEditor.setTrouble(Self.trouble(of: error))
+            if Self.isUnanswered(error) {
+                fileEditor.saveUnanswered(sent)
+                return false
+            }
+            let trouble = Self.trouble(of: error)
+            if case let .changedOnDisk(now, _, _) = trouble { diskChanged(to: now, refused: true) } else { fileEditor.setTrouble(trouble) }
             return false
         }
+    }
+
+    /// The file on disk is `version` now: said, and said again when it is not the one the user was told of.
+    private func diskChanged(to version: String, refused: Bool) {
+        guard case let .changedOnDisk(told, wasRefused, again)? = fileEditor.trouble else {
+            return fileEditor.setTrouble(.changedOnDisk(version: version, refused: refused))
+        }
+        fileEditor.setTrouble(.changedOnDisk(version: version, refused: refused || wasRefused, again: again || told != version))
+    }
+
+    /// §83.2: the connection ended, or an "engine disposed" without its code. With the code nothing was written.
+    private static func isUnanswered(_ error: Error) -> Bool {
+        switch error as? EngineClientError {
+        case .exited, .stopped: true
+        case let .refused(message, code, _, _): code == nil && message.hasPrefix("engine disposed")
+        default: false
+        }
+    }
+
+    /// Finds out what became of a save without an answer (§83.7): the file holds what was sent, is as before it, or neither.
+    private func lookForUnansweredSave(_ file: EditedFile) async {
+        guard let save = fileEditor.unanswered else { return }
+        func current() -> Bool { fileEditor.file?.id == file.id && fileEditor.unanswered?.save == save.save }
+        do {
+            guard case let .projectFile(r) = try await reply(.projectFile(path: file.path, text: true)), current() else { return }
+            if let text = r.edit?.text, let version = r.edit?.version {
+                if (FileEditText.editorText(text) as NSString).isEqual(to: FileEditText.editorText(save.sent)) {
+                    return fileEditor.saved(save.sent, path: file.path, version: version)
+                }
+                fileEditor.unansweredWasNotSaved()
+                if version == fileEditor.version { fileEditor.setTrouble(.failed(FileEditorText.notWritten)) } else { diskChanged(to: version, refused: false) }
+            } else if let block = r.edit?.blocked {
+                fileEditor.unansweredWasNotSaved()
+                fileEditor.setTrouble(.blocked(block))
+            }
+        } catch let error as EngineClientError where error.refusalCode == "file_not_found" {
+            guard current() else { return }
+            fileEditor.unansweredWasNotSaved()
+            fileEditor.setTrouble(.gone)
+        } catch {}   // no engine yet: looked at again with the next occasion
     }
 
     private static func trouble(of error: Error) -> FileEditTrouble {
@@ -363,10 +529,11 @@ extension AppState {
     // MARK: The file on disk
 
     /// Looks whether the edited file is still the one that was read (§83.7): at a turn's end, when the window gets the focus,
-    /// after a reject, a rewind or a branch switch. Changed and nothing unsaved: the new text. Changed under unsaved text:
-    /// said at once, the text stays.
+    /// after a reject, a rewind or a branch switch. A change is said at once; the text stays, also when nothing is unsaved —
+    /// "Reload" takes the new one.
     public func lookAtEditedFile() async {
         guard let file = fileEditor.file, projectInfo?.root == file.root, !fileEditor.isSaving else { return }
+        if fileEditor.unanswered != nil { return await lookForUnansweredSave(file) }
         let asked = fileEditor.version
         func current() -> Bool { fileEditor.file?.id == file.id && !fileEditor.isSaving && fileEditor.version == asked }
         do {
@@ -376,11 +543,8 @@ extension AppState {
             if now == asked {
                 if case .failed? = fileEditor.trouble { return }   // why the save failed stays said
                 fileEditor.setTrouble(nil)   // it is back as it was
-            } else if fileEditor.isUnsaved {
-                if case .changedOnDisk(now, _)? = fileEditor.trouble { return }
-                fileEditor.setTrouble(.changedOnDisk(version: now, refused: false))
             } else {
-                await reloadEditedFile(unlessTyped: true)
+                diskChanged(to: now, refused: false)
             }
         } catch let error as EngineClientError where error.refusalCode == "file_not_found" {
             if current() { fileEditor.setTrouble(.gone) }
@@ -406,12 +570,12 @@ extension AppState {
             [String(s.hud.turnCount), String(s.hud.turnFiles), "\(s.gate.phase)", s.gate.reviewTree, s.project?.branch,
              s.changedFiles.first { $0.path == file.path }?.blob]
         }
-        if key(state) != key(previous) { lookAtEditedFileSoon() }
+        if fileEditor.unanswered != nil || key(state) != key(previous) { lookAtEditedFileSoon() }
     }
 
-    /// "Reload": the text on disk in place of the user's. `unlessTyped`: not over something typed while it was read.
-    public func reloadEditedFile(unlessTyped: Bool = false) async {
-        guard let file = fileEditor.file, let r = await readEditedFile(file), !(unlessTyped && fileEditor.isUnsaved) else { return }
+    /// "Reload": the text on disk in place of the user's.
+    public func reloadEditedFile() async {
+        guard let file = fileEditor.file, let r = await readEditedFile(file) else { return }
         fileEditor.take(text: r.text, version: r.version)
     }
 
@@ -423,7 +587,7 @@ extension AppState {
         let disk = FileEditText.editorText(r.text), mine = fileEditor.text
         if (mine as NSString).isEqual(to: disk) { return fileEditor.take(text: disk, version: r.version) }   // the same after all
         let changed = await Task.detached(priority: .userInitiated) { FileEditText.changedLines(disk: disk, mine: mine) }.value
-        guard fileEditor.file?.id == file.id, case let .changedOnDisk(_, refused)? = fileEditor.trouble else { return }
+        guard fileEditor.file?.id == file.id, case let .changedOnDisk(_, refused, _)? = fileEditor.trouble else { return }
         // What "Overwrite" replaces is the version the user is looking at now.
         fileEditor.setTrouble(.changedOnDisk(version: r.version, refused: refused))
         fileEditor.show(disk: FileEditorStore.DiskVersion(version: r.version, text: disk, changedLines: changed))
@@ -431,7 +595,7 @@ extension AppState {
 
     /// "Overwrite": the user's text over the version the banner is about. One that changed once more is refused again.
     public func overwriteEditedFile() async {
-        guard case let .changedOnDisk(version, _)? = fileEditor.trouble else { return }
+        guard case let .changedOnDisk(version, _, _)? = fileEditor.trouble else { return }
         fileEditor.showsDisk = false
         await saveEditedFile(overwrite: version)
     }
@@ -457,8 +621,7 @@ extension AppState {
         guard let file = fileEditor.file else { return nil }
         fileEditor.commitComposition?()
         guard fileEditor.isUnsaved else { return nil }
-        if case .changedOnDisk? = fileEditor.trouble { return UnsavedEditQuestion(file, changedOnDisk: true) }
-        return UnsavedEditQuestion(file, changedOnDisk: false)
+        return UnsavedEditQuestion(file)
     }
 
     /// Opening `url` in this window: no question for the project the edited file is in (an engine that has to start again).
@@ -470,14 +633,21 @@ extension AppState {
     /// Every way out of the editor goes through here: nothing unsaved, it closes; else the user is asked. False: the user
     /// stays — Cancel, or a save that did not go through (the editor says why).
     public func mayLeaveEditor() async -> Bool {
+        fileEditor.dropOpening()
         guard !fileEditor.isAsking else { return false }   // one question at a time
-        if fileEditor.isSaving { _ = await fileEditor.saveTask?.value }   // its answer may settle it
+        fileEditor.isAsking = true
+        defer { fileEditor.isAsking = false }
+        if fileEditor.isSaving, let saving = fileEditor.saveTask {   // its answer may settle it
+            switch await inSight(saving) {
+            case .cancel where !fileEditor.isSaving: break   // refused, or typed since: asked below
+            case .cancel: return false
+            case .discard, .save: fileEditor.close()
+            }
+        }
         guard let question = unsavedEditQuestion else {
             fileEditor.close()
             return true
         }
-        fileEditor.isAsking = true
-        defer { fileEditor.isAsking = false }
         return await settleUnsavedEdit(await confirmUnsavedEdit?(question) ?? .cancel)
     }
 
@@ -485,15 +655,63 @@ extension AppState {
     public func settleUnsavedEdit(_ answer: UnsavedEditAnswer) async -> Bool {
         switch answer {
         case .cancel: return false
-        case .save: guard await saveEditedFile() else { return false }
+        case .save: if await inSight(Task { await saveEditedFile() }) == .cancel { return false }
         case .discard: break
         }
         fileEditor.close()
         return true
     }
 
+    /// `save` while something waits for it. The engine's commit and push hold a save back, so after a moment the user sees it
+    /// waiting and can stay or go on without it. `.save`: saved, nothing typed since; `.discard`: don't wait; `.cancel`: stay.
+    private func inSight(_ save: Task<Bool, Never>) async -> UnsavedEditAnswer {
+        guard let file = fileEditor.file else { return .save }
+        return await withCheckedContinuation { continuation in
+            var open = true
+            func finish(_ answer: UnsavedEditAnswer) {
+                guard open else { return }
+                open = false
+                continuation.resume(returning: answer)
+            }
+            let waiting = Task {
+                try? await Task.sleep(for: .milliseconds(300))
+                guard !Task.isCancelled, let answer = await confirmSaveWait?(.waiting(file)) else { return }
+                finish(answer)
+            }
+            Task {
+                let saved = await save.value
+                waiting.cancel()
+                finish(saved ? .save : .cancel)
+            }
+        }
+    }
+
+    /// Quitting: every window with unsaved text is asked before the first save; text typed after its window's answer is asked about
+    /// again. False: a Cancel, or a save that did not go through — the app stays and nothing unsaved is lost.
+    public static func settleUnsavedEdits(_ stores: [AppState], ask: (AppState, UnsavedEditQuestion) async -> UnsavedEditAnswer) async -> Bool {
+        var answers: [(store: AppState, answer: UnsavedEditAnswer, text: NSString)] = []
+        func open(_ store: AppState) -> Bool {
+            store.unsavedEditQuestion != nil && !answers.contains { $0.store === store && $0.text.isEqual(to: store.fileEditor.text) }
+        }
+        while true {
+            if let store = stores.first(where: open), let question = store.unsavedEditQuestion {
+                let text = store.fileEditor.text as NSString
+                let answer = await ask(store, question)
+                guard answer != .cancel else { return false }
+                answers.removeAll { $0.store === store }
+                answers.append((store, answer, text))
+            } else if let next = answers.firstIndex(where: { $0.answer == .save }) {
+                guard await answers.remove(at: next).store.settleUnsavedEdit(.save) else { return false }
+            } else {
+                for settled in answers { settled.store.fileEditor.close() }   // dropped last, all at once
+                return true
+            }
+        }
+    }
+
     /// `go` once the editor may go away: at once when nothing is unsaved.
     func leavingEditor(_ go: @escaping @MainActor () -> Void) {
+        fileEditor.dropOpening()
         if !fileEditor.isSaving, !fileEditor.isAsking, unsavedEditQuestion == nil {
             fileEditor.close()
             return go()

@@ -14,7 +14,7 @@ public struct TextLineIndex: Sendable, Equatable {
     public var count: Int { starts.count }
 
     public mutating func reset(_ text: NSString) {
-        starts = [0] + Self.newlineEnds(text, NSRange(location: 0, length: text.length), shift: 0)
+        starts = [0] + Self.newlineEnds(text, NSRange(location: 0, length: text.length))
         length = text.length
     }
 
@@ -25,7 +25,7 @@ public struct TextLineIndex: Sendable, Equatable {
         let first = firstStart(after: edited.location)
         let last = firstStart(after: oldEnd)
         let tail = starts[last...].map { $0 + delta }
-        starts.replaceSubrange(first..., with: Self.newlineEnds(text, edited, shift: 0) + tail)
+        starts.replaceSubrange(first..., with: Self.newlineEnds(text, edited) + tail)
         length = text.length
     }
 
@@ -45,7 +45,7 @@ public struct TextLineIndex: Sendable, Equatable {
         return low
     }
 
-    private static func newlineEnds(_ text: NSString, _ range: NSRange, shift: Int) -> [Int] {
+    private static func newlineEnds(_ text: NSString, _ range: NSRange) -> [Int] {
         var out: [Int] = []
         var at = range.location
         let end = range.location + range.length
@@ -53,7 +53,7 @@ public struct TextLineIndex: Sendable, Equatable {
             let hit = text.range(of: "\n", options: .literal, range: NSRange(location: at, length: end - at))
             guard hit.location != NSNotFound else { break }
             at = hit.location + 1
-            out.append(at + shift)
+            out.append(at)
         }
         return out
     }
@@ -62,6 +62,25 @@ public struct TextLineIndex: Sendable, Equatable {
 public enum FileEditText {
     /// The editor's text: `\r\n` as `\n` (the engine writes the file's own line endings back, §83.2).
     public static func editorText(_ text: String) -> String { text.replacingOccurrences(of: "\r\n", with: "\n") }
+
+    /// The part of `old` to replace, and with what, to get `new`: never half an emoji or half a `\r\n`.
+    public static func difference(_ old: NSString, _ new: NSString) -> (range: NSRange, text: String)? {
+        var start = 0
+        let shorter = min(old.length, new.length)
+        while start < shorter, old.character(at: start) == new.character(at: start) { start += 1 }
+        var end = 0
+        while end < shorter - start, old.character(at: old.length - 1 - end) == new.character(at: new.length - 1 - end) { end += 1 }
+        guard start + end < max(old.length, new.length) else { return nil }
+        func splits(_ text: NSString, _ at: Int) -> Bool {
+            guard at > 0, at < text.length else { return false }
+            let before = text.character(at: at - 1), after = text.character(at: at)
+            return UTF16.isLeadSurrogate(before) && UTF16.isTrailSurrogate(after) || before == 0x0D && after == 0x0A
+        }
+        while splits(old, start) || splits(new, start) { start -= 1 }
+        while splits(old, old.length - end) || splits(new, new.length - end) { end -= 1 }
+        return (NSRange(location: start, length: old.length - end - start),
+                new.substring(with: NSRange(location: start, length: new.length - end - start)))
+    }
 
     // MARK: Indentation
 

@@ -513,6 +513,22 @@
         }
       }
     },
+    "%@. Your text is still here.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@. Your text is still here."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@. 쓰던 내용은 그대로 있어요."
+          }
+        }
+      }
+    },
     "%@: %lld files wait for review — they come back when you reopen it": {
       "localizations": {
         "en": {
@@ -1836,7 +1852,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "바이너리 파일이라 여기서 수정할 수 없어요"
+            "value": "바이너리 파일은 여기서 편집할 수 없어요"
           }
         }
       }
@@ -2893,6 +2909,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "다른 Claude 세션이 쓰고 있어요 — 거기서 먼저 닫으세요"
+          }
+        }
+      }
+    },
+    "Another project is open in this window now — open %@ again to save here": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another project is open in this window now — open %@ again to save here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 이 창에는 다른 프로젝트가 열려 있어요 — 저장하려면 %@을(를) 다시 여세요"
           }
         }
       }
@@ -5393,6 +5425,22 @@
         }
       }
     },
+    "Could not save: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장하지 못했어요: %@"
+          }
+        }
+      }
+    },
     "Couldn't get the latest code": {
       "localizations": {
         "en": {
@@ -5601,6 +5649,22 @@
         }
       }
     },
+    "Don't Wait": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don't Wait"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기다리지 않기"
+          }
+        }
+      }
+    },
     "Edited by you": {
       "localizations": {
         "en": {
@@ -5773,6 +5837,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "커밋 안 한 변경이 있어요"
+          }
+        }
+      }
+    },
+    "It waits for what runs now, such as a commit or a push. If you don't wait, your changes may not be saved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It waits for what runs now, such as a commit or a push. If you don't wait, your changes may not be saved."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "진행 중인 커밋이나 push 같은 작업이 끝나기를 기다려요. 기다리지 않으면 수정한 내용이 저장되지 않을 수 있어요."
           }
         }
       }
@@ -6061,6 +6141,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "브랜치 이름에 쓸 수 없어요: %@"
+          }
+        }
+      }
+    },
+    "Not saved — the file changed on disk while you were editing.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not saved — the file changed on disk while you were editing."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장하지 않았어요 — 편집하는 동안 디스크에서 파일이 바뀌었어요."
           }
         }
       }
@@ -6413,6 +6509,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "저장"
+          }
+        }
+      }
+    },
+    "Save your changes to %@?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save your changes to %@?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에 수정한 내용을 저장할까요?"
+          }
+        }
+      }
+    },
+    "Saving %@…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving %@…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 저장하는 중…"
           }
         }
       }
@@ -6801,6 +6929,150 @@
         }
       }
     },
+    "The disk is full": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The disk is full"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "디스크가 가득 찼어요"
+          }
+        }
+      }
+    },
+    "The engine isn't running — open %@ again to save here": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The engine isn't running — open %@ again to save here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "엔진이 꺼져 있어요 — 여기서 저장하려면 %@ 프로젝트를 다시 열어 주세요"
+          }
+        }
+      }
+    },
+    "The engine stopped during the save. Whether your text was saved is checked once it runs again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The engine stopped during the save. Whether your text was saved is checked once it runs again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장하는 동안 엔진이 멈췄어요. 엔진이 다시 켜지면 저장됐는지 확인해요."
+          }
+        }
+      }
+    },
+    "The file belongs to another git repository inside this project": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file belongs to another git repository inside this project"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 프로젝트 안의 다른 git 저장소에 속한 파일이에요"
+          }
+        }
+      }
+    },
+    "The file changed on disk again. Your text here is as you left it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file changed on disk again. Your text here is as you left it."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "디스크에서 파일이 또 바뀌었어요. 편집 중인 내용은 그대로예요."
+          }
+        }
+      }
+    },
+    "The file changed on disk. Your text here is as you left it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file changed on disk. Your text here is as you left it."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "디스크에서 파일이 바뀌었어요. 편집 중인 내용은 그대로예요."
+          }
+        }
+      }
+    },
+    "The file could not be written (%@)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file could not be written (%@)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일을 저장하지 못했어요 (%@)"
+          }
+        }
+      }
+    },
+    "The file is no longer on disk, so it can't be saved. Your text is still here.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is no longer on disk, so it can't be saved. Your text is still here."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일이 디스크에서 없어져서 저장할 수 없어요. 쓰던 내용은 그대로 있어요."
+          }
+        }
+      }
+    },
+    "The file is read-only on disk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is read-only on disk"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "디스크에서 읽기 전용인 파일이에요"
+          }
+        }
+      }
+    },
     "The file is too large to edit here": {
       "localizations": {
         "en": {
@@ -6812,7 +7084,23 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "파일이 너무 커서 여기서 수정할 수 없어요"
+            "value": "파일이 너무 커서 여기서 편집할 수 없어요"
+          }
+        }
+      }
+    },
+    "The file isn't UTF-8 text — saving it here would damage it": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file isn't UTF-8 text — saving it here would damage it"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UTF-8 텍스트가 아니라서 여기서 저장하면 파일이 깨져요"
           }
         }
       }
@@ -6828,7 +7116,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "삭제된 파일이라 수정할 내용이 없어요"
+            "value": "삭제된 파일이라 편집할 내용이 없어요"
           }
         }
       }
@@ -6977,6 +7265,22 @@
         }
       }
     },
+    "The text holds a character a file can't store (a NUL or half an emoji) — remove it and save again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text holds a character a file can't store (a NUL or half an emoji) — remove it and save again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일에 담을 수 없는 문자가 있어요 (NUL 또는 깨진 이모지) — 지우고 다시 저장하세요"
+          }
+        }
+      }
+    },
     "There are no files to review": {
       "localizations": {
         "en": {
@@ -7068,7 +7372,23 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "여기서 수정할 수 없는 파일이에요"
+            "value": "이 파일은 여기서 편집할 수 없어요"
+          }
+        }
+      }
+    },
+    "This is a link to another file — open that file to edit it": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is a link to another file — open that file to edit it"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 파일을 가리키는 링크예요 — 편집하려면 원본 파일을 여세요"
           }
         }
       }
@@ -7085,6 +7405,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 업무의 워크벤치가 이미 있어요"
+          }
+        }
+      }
+    },
+    "This version of the engine can't save files yet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This version of the engine can't save files yet"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 버전의 엔진은 아직 파일을 저장할 수 없어요"
           }
         }
       }
@@ -7181,6 +7517,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "뭐 하는 코드야? %@"
+          }
+        }
+      }
+    },
+    "What you changed is lost if you don't save it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What you changed is lost if you don't save it."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장하지 않으면 수정한 내용이 사라져요."
           }
         }
       }
@@ -14659,6 +15011,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Claude에게 계속하라고 했어요 — 파일 %lld개는 아직 리뷰를 기다려요"
+          }
+        }
+      }
+    },
+    "the engine stopped before it wrote the file": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the engine stopped before it wrote the file"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일에 쓰기 전에 엔진이 멈췄어요"
           }
         }
       }
@@ -27673,262 +28041,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Claude에게 알려요: 수락 %1$lld개 · 거절 %2$lld개"
-          }
-        }
-      }
-    },
-    "Don't Save": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Don't Save"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "저장 안 함"
-          }
-        }
-      }
-    },
-    "If you don't save, your changes are lost.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "If you don't save, your changes are lost."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "저장하지 않으면 수정한 내용이 사라져요."
-          }
-        }
-      }
-    },
-    "Not saved: %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Not saved: %@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "저장하지 못했어요 — %@"
-          }
-        }
-      }
-    },
-    "Not saved: %@. Your text is still here.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Not saved: %@. Your text is still here."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "저장하지 못했어요 — %@. 수정한 내용은 그대로 있어요."
-          }
-        }
-      }
-    },
-    "Not saved: the file changed on disk meanwhile. Your text is still here.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Not saved: the file changed on disk meanwhile. Your text is still here."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "저장하지 않았어요 — 그사이 디스크의 파일이 바뀌었어요. 수정한 내용은 그대로 있어요."
-          }
-        }
-      }
-    },
-    "Save what you changed in %@?": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Save what you changed in %@?"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@에서 수정한 내용을 저장할까요?"
-          }
-        }
-      }
-    },
-    "The file also changed on disk. Save first asks which version to keep.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The file also changed on disk. Save first asks which version to keep."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "디스크의 파일도 그사이 바뀌었어요. 저장을 누르면 어느 쪽을 남길지 먼저 물어요."
-          }
-        }
-      }
-    },
-    "The file belongs to another repository inside this project": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The file belongs to another repository inside this project"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "프로젝트 안에 있는 다른 저장소의 파일이에요"
-          }
-        }
-      }
-    },
-    "The file changed on disk while you were editing.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The file changed on disk while you were editing."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "수정하는 동안 디스크의 파일이 바뀌었어요."
-          }
-        }
-      }
-    },
-    "The file isn't UTF-8 text — saving it here could damage it": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The file isn't UTF-8 text — saving it here could damage it"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "UTF-8 파일이 아니에요 — 여기서 저장하면 글자가 깨질 수 있어요"
-          }
-        }
-      }
-    },
-    "The file was deleted. Your text is still here to copy.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The file was deleted. Your text is still here to copy."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "파일이 삭제됐어요. 수정한 내용은 그대로 있으니 복사할 수 있어요."
-          }
-        }
-      }
-    },
-    "This file's project is not open any more, so it can't be saved": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This file's project is not open any more, so it can't be saved"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이 파일의 프로젝트가 열려 있지 않아 저장할 수 없어요"
-          }
-        }
-      }
-    },
-    "This is a symbolic link — edit the file it points to": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This is a symbolic link — edit the file it points to"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "심볼릭 링크예요 — 가리키는 파일을 열어 수정하세요"
-          }
-        }
-      }
-    },
-    "You have no permission to write this file": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You have no permission to write this file"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이 파일에 쓸 권한이 없어요"
-          }
-        }
-      }
-    },
-    "the file could not be written (%@)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "the file could not be written (%@)"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "파일에 쓰지 못했어요 (%@)"
-          }
-        }
-      }
-    },
-    "the text has a character a file can't hold": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "the text has a character a file can't hold"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "파일에 쓸 수 없는 글자가 들어 있어요"
           }
         }
       }
