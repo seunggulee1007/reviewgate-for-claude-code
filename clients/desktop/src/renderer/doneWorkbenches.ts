@@ -60,6 +60,10 @@ export function doneWarnings(item: WorkbenchDone): string[] {
   return out;
 }
 
+/** The warnings of `now` (a new scan) that `ticked`, the row the user ticked, did not have; more commits count as new. */
+export const newSinceTicked = (ticked: WorkbenchDone, now: WorkbenchDone): string[] =>
+  doneWarnings({ ...now, dirty: now.dirty && !ticked.dirty, unpushed: now.unpushed > ticked.unpushed ? now.unpushed : 0, locked: now.locked && !ticked.locked });
+
 /** A locked row (a live session holds it) cannot be ticked — the reason is its tooltip. */
 export const doneTickable = (item: WorkbenchDone): boolean => !item.locked;
 

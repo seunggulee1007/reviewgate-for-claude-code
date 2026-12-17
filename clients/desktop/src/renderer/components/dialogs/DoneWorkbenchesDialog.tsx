@@ -6,7 +6,7 @@
  * this app that has one open is closed first), each row says how it went, and a summary line ends it.
  */
 import { useState } from "react";
-import { doneReasonText, doneTickBlocker, doneTickable, doneTickedByDefault, doneWarnings, type WorkbenchDone } from "../../doneWorkbenches";
+import { doneReasonText, doneTickBlocker, doneTickable, doneTickedByDefault, doneWarnings, removeForce, type WorkbenchDone } from "../../doneWorkbenches";
 import { removeDoneWorkbench, useDoneWorkbenches } from "../../doneWorkbenchesFlow";
 import { t } from "../../i18n";
 import { useStore } from "../../store";
@@ -18,7 +18,8 @@ type RowResult = { state: "removing" } | { state: "removed"; note: string | null
 
 export function DoneWorkbenchesDialog({ onClose }: { onClose: () => void }) {
   const items = useDoneWorkbenches((s) => s.items);
-  const [ticked, setTicked] = useState<Set<string>>(() => new Set(items.filter((i) => doneTickable(i) && doneTickedByDefault(i)).map((i) => i.path)));
+  // Path → the row as it was when ticked: the hourly scan may change the rows under an open sheet.
+  const [ticked, setTicked] = useState<Map<string, WorkbenchDone>>(() => new Map(items.filter((i) => doneTickable(i) && doneTickedByDefault(i)).map((i) => [i.path, i])));
   const [deleteBranch, setDeleteBranch] = useState(true);
   const [results, setResults] = useState<Record<string, RowResult>>({});
   const [running, setRunning] = useState(false);
@@ -31,9 +32,10 @@ export function DoneWorkbenchesDialog({ onClose }: { onClose: () => void }) {
     setSummary(null);
     const removed: string[] = [];
     const failed: string[] = [];
-    for (const item of chosen) {
+    // The forced ones last: their new scan also renews which merged PR's branches the engine deletes without git's check.
+    for (const item of [...chosen.filter((i) => !removeForce(i)), ...chosen.filter(removeForce)]) {
       setResults((r) => ({ ...r, [item.path]: { state: "removing" } }));
-      const done = await removeDoneWorkbench(item, deleteBranch);
+      const done = await removeDoneWorkbench(ticked.get(item.path) ?? item, deleteBranch, removeForce(item));
       setResults((r) => ({ ...r, [item.path]: done.removed ? { state: "removed", note: done.note } : { state: "failed", why: done.note ?? "" } }));
       if (done.removed) removed.push(item.path);
       else failed.push(item.branch || item.path);
@@ -42,14 +44,14 @@ export function DoneWorkbenchesDialog({ onClose }: { onClose: () => void }) {
     useDoneWorkbenches.setState((s) => ({ items: s.items.filter((i) => !removed.includes(i.path)) }));
     void useStore.getState().refreshWorkbenches();
     setSummary(failed.length === 0 ? t("Cleaned up {0} finished workbenches", removed.length) : t("Cleaned up {0} — {1} could not be removed: {2}", removed.length, failed.length, failed.join(", ")));
-    setTicked(new Set());
+    setTicked(new Map());
     setRunning(false);
   };
 
   const toggle = (item: WorkbenchDone, on: boolean) =>
     setTicked((s) => {
-      const next = new Set(s);
-      if (on) next.add(item.path);
+      const next = new Map(s);
+      if (on) next.set(item.path, item);
       else next.delete(item.path);
       return next;
     });

@@ -105,10 +105,11 @@ import Foundation
         var asked: [EngineCommand] = []
         store.replySink = { command in
             asked.append(command)
+            if case .workbenchDoneScan = command { return .workbenchDone(WorkbenchDoneReply(items: [clean, dirty])) }
             return .result(id: "r", ok: true, error: nil, extras: ResultExtras(branchKept: "not fully merged"))
         }
         #expect(await store.removeDoneWorkbench(dirty, deleteBranch: true, force: true) == .removed(branchKept: "not fully merged"))
-        #expect(asked == [.workbenchRemove(path: dirty.path, force: true, deleteBranch: true)])
+        #expect(asked == [.workbenchDoneScan(fetch: false), .workbenchRemove(path: dirty.path, force: true, deleteBranch: true)])
         #expect(store.doneWorkbenches == [clean])
         store.replySink = { _ in throw EngineClientError.refused("worktree_locked", code: "worktree_locked") }
         guard case .failed = await store.removeDoneWorkbench(clean, deleteBranch: false, force: false) else { Issue.record("not failed"); return }
@@ -128,5 +129,45 @@ import Foundation
         guard case .failed = await store.removeDoneWorkbench(clean, deleteBranch: true, force: false) else { Issue.record("not failed"); return }
         #expect(store.doneWorkbenches == [now, locked])
         #expect(!DoneWorkbenchRules.tickedAtFirst(now, openHere: false))
+    }
+
+    /// The sheet shows the last scan: what came since (a file saved there, one more commit, another session) was not what
+    /// the user ticked, and a forced remove would delete it without a word.
+    @Test func aForcedRemoveLooksAgain() async {
+        let store = openStore()
+        let shown = WorkbenchDone(path: "/work/acme-wt/feature/4", branch: "feature/4", reason: .gone, unpushed: 2)
+        func with(_ change: (inout WorkbenchDone) -> Void) -> WorkbenchDone { var w = shown; change(&w); return w }
+        var now: [WorkbenchDone]? = []
+        var removes = 0
+        store.replySink = { command in
+            if case .workbenchDoneScan = command {
+                guard let now else { throw EngineClientError.refused("git failed", code: "git_failed") }
+                return .workbenchDone(WorkbenchDoneReply(items: now))
+            }
+            removes += 1
+            return .result(id: "r", ok: true, error: nil)
+        }
+        for (change, why) in [(with { $0.dirty = true }, with { $0.dirty = true; $0.unpushed = 0 }),
+                              (with { $0.unpushed = 3 }, with { $0.unpushed = 3 }),
+                              (with { $0.locked = true }, with { $0.locked = true; $0.unpushed = 0 })] {
+            store.doneWorkbenches = [shown]
+            now = [change]
+            let words = DoneWorkbenchRules.warnings(why, openHere: false)
+            #expect(words.count == 1)
+            #expect(await store.removeDoneWorkbench(shown, deleteBranch: true, force: true) == .failed(words[0]))
+            #expect(store.doneWorkbenches == [change])   // the row says it now
+        }
+        // No longer listed, on another branch, or the scan failed: not removed either.
+        for items in [[], [with { $0.branch = "feature/5" }], nil] as [[WorkbenchDone]?] {
+            now = items
+            guard case .failed = await store.removeDoneWorkbench(shown, deleteBranch: true, force: true) else { Issue.record("removed"); return }
+        }
+        #expect(removes == 0)
+        // Nothing new (fewer commits): it goes. Without force there is no second scan.
+        now = [with { $0.unpushed = 1 }]
+        #expect(await store.removeDoneWorkbench(shown, deleteBranch: true, force: true) == .removed(branchKept: nil))
+        now = nil
+        #expect(await store.removeDoneWorkbench(clean, deleteBranch: true, force: false) == .removed(branchKept: nil))
+        #expect(removes == 2)
     }
 }

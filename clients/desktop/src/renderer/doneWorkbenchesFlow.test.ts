@@ -79,8 +79,55 @@ describe("finished workbenches (§75.5)", () => {
     expect(await m.removeDoneWorkbench(item("/work/acme-wt/a"), true)).toEqual({ removed: false, note: "Open in another window" });
     answer = () => ({ ok: false, error: "worktree_dirty", code: "worktree_dirty" });
     expect(await m.removeDoneWorkbench(item("/work/acme-wt/a"), true)).toEqual({ removed: false, note: "Has uncommitted changes" });
-    answer = () => ({ ok: true, reply: { type: "result", ok: true, branchKept: "error: the branch 'a' is not fully merged" } });
-    expect(await m.removeDoneWorkbench(item("/work/acme-wt/a", { dirty: true }), true)).toEqual({ removed: true, note: "Removed — the branch was kept" });
+    const ticked = item("/work/acme-wt/a", { dirty: true });
+    answer = (c) => ({ ok: true, reply: c.type === ("workbench_done_scan" as string) ? { type: "workbench_done", items: [ticked] } : { type: "result", ok: true, branchKept: "error: the branch 'a' is not fully merged" } });
+    expect(await m.removeDoneWorkbench(ticked, true)).toEqual({ removed: true, note: "Removed — the branch was kept" });
     expect(sent.at(-1)).toMatchObject({ force: true, deleteBranch: true }); // a ticked row with a warning goes with force
+  });
+
+  it("a row ticked for its unpushed commits only is looked at again: a file saved there since the scan is not deleted with force", async () => {
+    let now = item("/work/acme-wt/a", { unpushed: 2, dirty: true });
+    const shown = item("/work/acme-wt/a", { unpushed: 2 });
+    m.useDoneWorkbenches.setState({ items: [shown] });
+    answer = (c) => (c.type === ("workbench_done_scan" as string) ? { ok: true, reply: { type: "workbench_done", items: [now] } } : { ok: true, reply: { type: "result", ok: true } });
+    expect(await m.removeDoneWorkbench(shown, true)).toEqual({ removed: false, note: "Has uncommitted changes" });
+    expect(sent).toEqual([{ type: "workbench_done_scan", fetch: false }]);
+    expect(m.useDoneWorkbenches.getState().items).toEqual([now]); // the row says it now: ticked again, it goes
+    expect((await m.removeDoneWorkbench(now, true)).removed).toBe(true);
+    now = shown;
+    expect((await m.removeDoneWorkbench(now, true)).removed).toBe(true);
+    expect(sent.at(-1)).toMatchObject({ type: "workbench_remove", force: true });
+  });
+
+  it("only what is new stops a forced removal: more commits, another session; fewer warnings do not", async () => {
+    const shown = item("/work/acme-wt/a", { unpushed: 2, dirty: true });
+    let now = shown;
+    answer = (c) => (c.type === ("workbench_done_scan" as string) ? { ok: true, reply: { type: "workbench_done", items: [now] } } : { ok: true, reply: { type: "result", ok: true } });
+    now = { ...shown, unpushed: 3 };
+    expect(await m.removeDoneWorkbench(shown, true)).toEqual({ removed: false, note: "3 commits not pushed" });
+    now = { ...shown, locked: true };
+    expect(await m.removeDoneWorkbench(shown, true)).toEqual({ removed: false, note: "Open in another window" });
+    expect(sent.some((c) => c.type === "workbench_remove")).toBe(false);
+    now = { ...shown, unpushed: 1, dirty: false };
+    expect((await m.removeDoneWorkbench(shown, true)).removed).toBe(true);
+  });
+
+  it("a row the new scan does not list, or lists on another branch, and a scan that fails: nothing is removed", async () => {
+    const shown = item("/work/acme-wt/a", { unpushed: 2 });
+    for (const items of [[], [{ ...shown, branch: "b" }]]) {
+      answer = (c) => (c.type === ("workbench_done_scan" as string) ? { ok: true, reply: { type: "workbench_done", items } } : { ok: true, reply: { type: "result", ok: true } });
+      expect(await m.removeDoneWorkbench(shown, true)).toEqual({ removed: false, note: "No longer listed as finished" });
+    }
+    answer = (c) => (c.type === ("workbench_done_scan" as string) ? { ok: false, error: "git failed", code: "git_failed" } : { ok: true, reply: { type: "result", ok: true } });
+    const r = await m.removeDoneWorkbench(shown, true);
+    expect(r.removed).toBe(false);
+    expect(r.note).toBeTruthy();
+    expect(sent.some((c) => c.type === "workbench_remove")).toBe(false);
+  });
+
+  it("a removal without force does not scan again", async () => {
+    answer = () => ({ ok: true, reply: { type: "result", ok: true } });
+    expect((await m.removeDoneWorkbench(item("/work/acme-wt/a"), true)).removed).toBe(true);
+    expect(sent.map((c) => c.type)).toEqual(["workbench_remove"]);
   });
 });

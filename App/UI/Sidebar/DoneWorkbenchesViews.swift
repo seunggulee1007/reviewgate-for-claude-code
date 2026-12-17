@@ -194,7 +194,10 @@ struct DoneWorkbenchesSheet: View {
     /// One by one: a window of this app showing it is closed first (skipped, and said, when it cannot be), then
     /// `workbench_remove {deleteBranch, force: a ticked row with a warning}`.
     private func clean() {
-        let chosen = items.filter { ticked.contains($0.id) }
+        let picked = items.filter { ticked.contains($0.id) }
+        func forced(_ item: WorkbenchDone) -> Bool { DoneWorkbenchRules.force(item, openHere: openHere(item)) }
+        // The forced ones last: their new scan also renews which merged PR's branches the engine deletes without git's check.
+        let chosen = picked.filter { !forced($0) } + picked.filter(forced)
         guard !chosen.isEmpty else { return }
         working = true
         problems = []
