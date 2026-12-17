@@ -13,7 +13,7 @@ import type { ChangedFileState, ChangeStatus, GateState, SideThread } from "@rev
 import { t } from "../i18n";
 import { committedBadge, committedHelp } from "../gitNotices"; // MARK: r1-git
 import { MENTION_DRAG_TYPE } from "../mentions";
-import { finishReviewBlocked, groupChanges, groupHelp, groupLabel, modsRiskHelp, modsRiskLabel, modsRisksOf, showsGroupHeaders, splitAccepted, uncapturedText, type ChangeGroup, type ChangeGroupKind } from "../reviewGate";
+import { externalHelp, externalLabel, finishReviewBlocked, groupChanges, groupHelp, groupLabel, modsRiskHelp, modsRiskLabel, modsRisksOf, showsGroupHeaders, splitAccepted, uncapturedText, type ChangeGroup, type ChangeGroupKind } from "../reviewGate";
 import { ALL_RISKS, mechanicalTag, riskHelp, riskKinds, riskLabel, riskTone, sortForList, useUsesFirst } from "../risk";
 import { commitOf, pendingFiles, useStore } from "../store";
 import { GateNotices } from "./GateNotices";
@@ -368,8 +368,8 @@ export function reviewMoreItems(p: {
 function GroupHeader({ group }: { group: ChangeGroup }) {
   return (
     <>
-      <li className={`section row group-head ${group.kind}`} title={groupHelp(group.kind)} data-testid={`Group ${group.kind}`}>
-        <span className="grow truncate">{groupLabel(group.kind)}</span>
+      <li className={`section row group-head ${group.kind}`} title={groupHelp(group.kind, group.files)} data-testid={`Group ${group.kind}`}>
+        <span className="grow truncate">{groupLabel(group.kind, group.files)}</span>
         <span className="group-count num" title={t("{0} pending · {1} in all", group.pending, group.files.length)} aria-label={t("{0} pending · {1} in all", group.pending, group.files.length)}>
           {group.pending}
         </span>
@@ -501,7 +501,7 @@ function FileRow(props: {
               </span>
             )}
             {risks.map((k) => (
-              <span key={k} className={`pill ${riskTone(k)} risk`} title={riskHelp(k)} data-testid={`Risk ${k}`}>{riskLabel(k)}</span>
+              <span key={k} className={`pill ${riskTone(k)} risk`} title={k === "external" ? externalHelp(f) : riskHelp(k)} data-testid={`Risk ${k}`}>{k === "external" ? externalLabel(f) : riskLabel(k)}</span>
             ))}
             {/* §81.2: every change mechanical — it sorts last; the tag says why */}
             {mechanical && (

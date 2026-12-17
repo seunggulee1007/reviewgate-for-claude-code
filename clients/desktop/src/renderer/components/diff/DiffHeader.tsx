@@ -11,7 +11,7 @@ import { ConfirmDialog } from "../dialogs/ConfirmDialog";
 // accept-baseline — §66: "수락 이후 변경", the since-accepted letter, reject's words and the way back to the round's start
 import { badgeStatus, offersRoundReject, roundRejectHelp, roundRejectLabel, roundRejectMessage, roundRejectTitle, sinceAcceptedHelp, sinceAcceptedLabel, sinceAcceptedRejectHelp } from "../../sinceAccepted";
 import { statusWord } from "../../a11yText";
-import { isExternalChange } from "../../reviewGate";
+import { externalHelp, externalLabel, isExternalChange } from "../../reviewGate";
 import { statusColor } from "../ChangedFiles";
 import { OpenInEditor } from "./OpenInEditor";
 import { EditReviewFile } from "../../fileEdit/EditButton"; // §83
@@ -75,8 +75,8 @@ export function DiffHeader(props: DiffHeaderProps) {
           </span>
         )}
         {isExternalChange(file) && (
-          <span className="pill gray external" style={{ flex: "none" }} title={t("Not changed by a Claude tool — it may be the IDE, another session or a git pull")} data-testid="External badge">
-            {t("Outside change")}
+          <span className="pill gray external" style={{ flex: "none" }} title={externalHelp(file)} data-testid="External badge">
+            {externalLabel(file)}
           </span>
         )}
         {props.noteCount > 0 && (

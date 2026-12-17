@@ -43,6 +43,15 @@ export function commandOfCause(id: string): string | null {
 /** Changed by nothing of Claude's: the IDE, another Claude session, a `git pull`, work done while the app was closed. */
 export const isExternalChange = (f: { origin?: string | null; tools?: readonly string[] }): boolean => originOf(f) === "external";
 
+/** §83.7: the user's own edits, saved in the app's editor — not "changed outside the app". Claude changed it too: Claude's. */
+export const editedHere = (f: { origin?: string | null; tools?: readonly string[]; savedInApp?: boolean }): boolean => f.savedInApp === true && isExternalChange(f);
+
+/** The tag of a change that is not Claude's. */
+export const externalLabel = (f: { savedInApp?: boolean }): string => (f.savedInApp ? t("Edited by you") : t("Outside change"));
+
+export const externalHelp = (f: { savedInApp?: boolean }): string =>
+  f.savedInApp ? t("You changed this file in ReviewGate's editor") : t("Not changed by a Claude tool — it may be the IDE, another session or a git pull");
+
 /** Pending files changed outside the app — what "Reject all" leaves (`gate.externalPendingCount`; else counted from the list). */
 export function externalPendingOf(s: { gate: Pick<GateState, "externalPendingCount">; changedFiles: readonly ChangedFileState[] }): number {
   const n = s.gate.externalPendingCount;
@@ -81,24 +90,25 @@ export function splitAccepted(files: readonly ChangedFileState[]): { open: Chang
 /** Group headers only when they tell something: a list of Claude's changes alone stays as it always was. */
 export const showsGroupHeaders = (groups: readonly ChangeGroup[]): boolean => !(groups.length === 1 && groups[0]!.kind === "claude");
 
-export function groupLabel(kind: ChangeGroupKind): string {
+export function groupLabel(kind: ChangeGroupKind, files: readonly ChangedFileState[] = []): string {
   switch (kind) {
     case "mods":
       return t("Settings & hooks (changes how Claude works)");
     case "claude":
       return t("Claude's changes");
     case "external":
-      return t("Outside changes");
+      return !files.some(editedHere) ? t("Outside changes") : files.every(editedHere) ? t("Edited by you") : t("Outside changes and your edits");
   }
 }
 
-export function groupHelp(kind: ChangeGroupKind): string {
+export function groupHelp(kind: ChangeGroupKind, files: readonly ChangedFileState[] = []): string {
   switch (kind) {
     case "mods":
       return t("Claude Code settings, hooks, MCP servers and CLAUDE.md — reviewed even when .gitignore hides them");
     case "claude":
       return t("Files Claude's edit tools or commands changed");
     case "external":
+      if (files.length > 0 && files.every(editedHere)) return t("You changed these in ReviewGate's editor. Reject all leaves them as they are.");
       return t("Not changed by a Claude tool — it may be the IDE, another session or a git pull. Reject all leaves these as they are.");
   }
 }

@@ -17,10 +17,15 @@ import {
   dismissConcurrent,
   dismissGateNotice,
   EMPTY_GATE_NOTICES,
+  editedHere,
   externalCountOf,
+  externalHelp,
+  externalLabel,
   externalPendingOf,
   finishReviewBlocked,
   groupChanges,
+  groupHelp,
+  groupLabel,
   headLabel,
   headMovedText,
   isConcurrentShown,
@@ -155,6 +160,16 @@ describe("review provenance (§31)", () => {
     expect(showsGroupHeaders(groupChanges([file("a.ts")]))).toBe(false);
     expect(showsGroupHeaders(groupChanges([ext("a.ts")]))).toBe(true);
     expect(groupChanges([])).toEqual([]);
+  });
+
+  it("a file the user saved in the app's editor is edited by them, not changed outside the app (§83.7)", () => {
+    const mine = ext("mine.ts", { savedInApp: true });
+    expect([editedHere(mine), editedHere(ext("ide.txt")), editedHere(file("both.ts", { savedInApp: true }))]).toEqual([true, false, false]); // Claude's too: Claude's
+    expect([externalLabel(mine), externalLabel(ext("ide.txt"))]).toEqual(["직접 수정", "앱 밖 변경"]);
+    expect(externalHelp(mine)).not.toBe(externalHelp(ext("ide.txt")));
+    expect([groupLabel("external", [mine]), groupLabel("external", [ext("ide.txt")]), groupLabel("external", [mine, ext("ide.txt")])]).toEqual(["직접 수정", "앱 밖 변경", "앱 밖 변경·직접 수정"]);
+    expect(groupHelp("external", [mine])).toContain("모두 거절해도 그대로");
+    expect(planRejectAll([file("a.ts"), mine], false).revert.map((f) => f.path)).toEqual(["a.ts"]);
   });
 
   it("“모두 되돌리기” plans Claude's changes only; includeExternal adds the outside ones (M3)", () => {

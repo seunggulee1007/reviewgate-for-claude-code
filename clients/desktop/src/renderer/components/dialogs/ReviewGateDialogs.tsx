@@ -5,7 +5,7 @@
  */
 import { useState } from "react";
 import { t } from "../../i18n";
-import { staleLines } from "../../reviewGate";
+import { editedHere, staleLines } from "../../reviewGate";
 import { refusalText, useStore } from "../../store";
 import { Modal } from "../Menu";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -92,12 +92,13 @@ export function FinishReviewDialog({ onClose }: { onClose: () => void }) {
 /** §31.2: these files may be the user's or another session's work — revert them only on an explicit yes. */
 export function RejectExternalDialog({ paths, all }: { paths: string[]; all: boolean }) {
   const answer = useStore((s) => s.answerRejectExternal);
+  const mine = useStore((s) => paths.every((p) => s.state.changedFiles.some((f) => f.path === p && editedHere(f)))); // §83.7
   return (
     <ConfirmDialog
-      title={all ? t("Revert the outside changes too?") : t("Revert a change made outside the app?")}
+      title={mine ? t("Revert your own edits?") : all ? t("Revert the outside changes too?") : t("Revert a change made outside the app?")}
       message={
         <div className="col" style={{ gap: 8, alignItems: "stretch" }}>
-          <div>{t("These files may not have been changed by Claude. Reverting them discards those edits:")}</div>
+          <div>{mine ? t("You changed these files in ReviewGate's editor. Reverting them discards those edits:") : t("These files may not have been changed by Claude. Reverting them discards those edits:")}</div>
           <ul className="list accept-all-list" data-testid="Reject external files">
             {paths.map((p) => (
               <li key={p} className="mono" data-testid={`Reject external row ${p}`}>{p}</li>

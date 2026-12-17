@@ -13,7 +13,7 @@ import type { AgentNode, ChangedFileState } from "@reviewgate/engine";
 import { agentTypeLabel, isAgentTool, type ToolUseItem } from "../../agents";
 import { t } from "../../i18n";
 import { readBool, useStore, writeBool } from "../../store";
-import { commandOfCause, isExternalChange } from "../../reviewGate";
+import { commandOfCause, editedHere, externalHelp, isExternalChange } from "../../reviewGate";
 import { TestBadge, toolIcon } from "../chat/ToolRows";
 import { AskButton } from "../side/SideAsk";
 import "../reviewGate.css";
@@ -88,10 +88,10 @@ export function ChangeCause({ file }: { file: ChangedFileState }) {
       <div className="change-cause none" data-testid="Change cause">
         <GuideSummaryLine path={file.path} line={guideLine} />
         {!guideTakesPlace && (
-          <div className={`cause-none ${external ? "external" : ""}`} data-testid={external ? "Cause external" : "Cause none"}>
+          <div className={`cause-none ${external && !editedHere(file) ? "external" : ""}`} data-testid={external ? "Cause external" : "Cause none"}>
             <span className="bold caption">{t("Why it changed")}</span>
-            <span className="why caption truncate" title={external ? t("Not changed by a Claude tool — it may be the IDE, another session or a git pull") : t("No tool call of this conversation is recorded as having changed this file")}>
-              {external ? t("Outside change — Claude may not have made it") : t("No recorded cause — ask a side question")}
+            <span className="why caption truncate" title={external ? externalHelp(file) : t("No tool call of this conversation is recorded as having changed this file")}>
+              {editedHere(file) ? t("You edited it here") : external ? t("Outside change — Claude may not have made it") : t("No recorded cause — ask a side question")}
             </span>
             <AskButton anchor={{ path: file.path }} title={t("Ask why {0} changed (side question)", file.path)} testId="Ask no cause" />
           </div>
