@@ -46,6 +46,25 @@ export const isExternalChange = (f: { origin?: string | null; tools?: readonly s
 /** §83.7: the user's own edits, saved in the app's editor — not "changed outside the app". Claude changed it too: Claude's. */
 export const editedHere = (f: { origin?: string | null; tools?: readonly string[]; savedInApp?: boolean }): boolean => f.savedInApp === true && isExternalChange(f);
 
+/**
+ * §83.4: the question before `file_changed_since_review` files are reverted. "You edited" only when the user saved every one
+ * of them here: after Claude moved such a file, each file that may hold its text is named, without `savedInApp`.
+ */
+export function forceRevertWords(files: readonly { path: string; savedInApp?: boolean }[], paths: readonly string[], what: "reject" | "rewind"): { title: string; message: string; keep: string } {
+  const mine = paths.every((p) => files.some((f) => f.path === p && f.savedInApp === true));
+  if (mine)
+    return {
+      title: t("Your own edits will be lost — revert anyway?"),
+      message: what === "reject" ? t("You edited these files after the review. Reverting puts them back to the start of the turn and discards those edits:") : t("You edited these files after Claude's changes. Rewinding puts them back and discards those edits:"),
+      keep: t("Keep my edits"),
+    };
+  return {
+    title: t("Revert these files anyway?"),
+    message: what === "reject" ? t("These files changed after the review, or may hold text you saved. Reverting puts them back to the start of the turn and discards it:") : t("These files changed after Claude's changes, or may hold text you saved. Rewinding puts them back and discards it:"),
+    keep: t("Keep them"),
+  };
+}
+
 /** The tag of a change that is not Claude's. */
 export const externalLabel = (f: { savedInApp?: boolean }): string => (f.savedInApp ? t("Edited by you") : t("Outside change"));
 

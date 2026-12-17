@@ -649,7 +649,7 @@ export function refusalCodeText(code: string, detail: string, paths?: string[]):
       return t("The engine has shut down — reopen the project.");
     case "file_changed_since_review": {
       const list = paths && paths.length > 0 ? paths.join(", ") : d;
-      return t("Edited by you after the review: {0}. Reverting would discard those edits.", list);
+      return t("Changed after the review: {0}. Reverting would discard those changes.", list);
     }
     case "file_changed_on_disk":
       return t("The file changed on disk since you opened it: {0}", d);

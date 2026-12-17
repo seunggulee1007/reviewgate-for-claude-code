@@ -907,7 +907,7 @@
   "Write the note first.": "메모 내용을 먼저 입력하세요.",
   "Enter a title.": "제목을 입력하세요.",
   "The engine has shut down — reopen the project.": "엔진이 종료됐어요 — 프로젝트를 다시 여세요.",
-  "Edited by you after the review: {0}. Reverting would discard those edits.": "리뷰 이후 직접 수정한 파일: {0}. 되돌리면 그 수정 내용이 사라져요.",
+  "Changed after the review: {0}. Reverting would discard those changes.": "리뷰 이후 바뀐 파일: {0}. 되돌리면 그 내용이 사라져요.",
   "This folder is already a git repository.": "이 폴더는 이미 git 저장소예요.",
   "Another ReviewGate session (pid {0}) has this project open.": "다른 ReviewGate 세션(pid {0})이 이 프로젝트를 열고 있어요.",
   "Only files still pending review can be changed.": "리뷰 대기 중인 파일만 처리할 수 있어요.",
@@ -1793,5 +1793,8 @@
   "The engine stopped before it answered, so this may or may not be saved. Your text is still here.": "엔진이 답하기 전에 멈춰서 저장됐는지 알 수 없어요. 편집 중인 내용은 그대로예요.",
   "Check the file": "파일 확인",
   "the engine stopped before it was written": "쓰기 전에 엔진이 멈췄어요",
-  "the engine stopped before it answered": "답하기 전에 엔진이 멈췄어요"
+  "the engine stopped before it answered": "답하기 전에 엔진이 멈췄어요",
+  "Revert these files anyway?": "이 파일들을 그래도 되돌릴까요?",
+  "These files changed after the review, or may hold text you saved. Reverting puts them back to the start of the turn and discards it:": "리뷰 이후에 바뀌었거나, 저장한 내용이 들어 있을 수 있는 파일이에요. 되돌리면 턴 시작 시점으로 돌아가고 그 내용은 사라져요:",
+  "These files changed after Claude's changes, or may hold text you saved. Rewinding puts them back and discards it:": "Claude가 바꾼 뒤에 또 바뀌었거나, 저장한 내용이 들어 있을 수 있는 파일이에요. 되돌리면 그 내용이 사라져요:"
 }
