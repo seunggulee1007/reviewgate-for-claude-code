@@ -116,11 +116,11 @@ export function PlanCard() {
           onChange={(e) => setNote(e.target.value)}
           data-testid="Plan note"
         />
-        {planNotice && (
-          <div className="caption orange" role="alert" data-testid="Plan notice">⚠ {planNotice}</div>
-        )}
         <span className="tiny muted">{t("Approving runs the plan as a normal turn — every file it changes still goes through the review. Sending a message of your own drops the plan.")}</span>
       </div>
+      {planNotice && (
+        <div className="caption orange" role="alert" data-testid="Plan notice">⚠ {planNotice}</div>
+      )}
       {large && (
         <PlanReviewDialog plan={plan} busy={busy} notice={planNotice} handoffBlocker={blocker} notes={stepNotes} general={note}
           onNote={(i, text) => setStepNotes((n) => ({ ...n, [i]: text }))} onGeneral={setNote} answers={answers} onClose={() => setLarge(false)} />

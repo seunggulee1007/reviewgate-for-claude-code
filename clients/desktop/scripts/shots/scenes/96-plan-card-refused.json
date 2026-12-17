@@ -1,0 +1,24 @@
+{
+  "extends": "94-plan-card-beside-diff.json",
+  "name": "plan-card-refused",
+  "description": "Approve & run was refused (§42.1) beside the diff: the reason stands over the answers, not in the part that scrolls.",
+  "replies": {
+    "plan_response": {
+      "__error": "plan_followup_failed:Claude Code did not start again", "__code": "plan_followup_failed"
+    }
+  },
+  "steps": [
+    {
+      "waitFor": "Plan card"
+    },
+    {
+      "click": "Approve plan"
+    },
+    {
+      "waitFor": "Plan notice"
+    },
+    {
+      "wait": 300
+    }
+  ]
+}

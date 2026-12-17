@@ -154,6 +154,7 @@
 .plan-card { margin: 0 12px; border: 1px solid var(--border-strong); background: var(--panel); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
   flex: none; max-height: max(120px, min(50vh, 100vh - 304px)); }
 .plan-card > .content { flex: 0 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; margin: -2px; padding: 2px; }
+.plan-card > .caption { flex: none; max-height: 54px; overflow: auto; } /* why an answer was refused: in sight; a very long reason scrolls */
 .plan-card .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; }
 .plan-card .head .path { flex: 1 1 60px; }
 .plan-card .head .title { font-weight: 600; flex: none; }
