@@ -247,7 +247,8 @@ import { applyAndDrop, changedPaths, checkRestore, dropLeftStash, isCommitName, 
 import { matchesIgnore } from "./git/ignore.js"; // §82
 import { taskStartCheck } from "./git/taskStartCheck.js"; // §82.3
 import { runGit } from "./git/exec.js";
-import { readProjectFile, searchProject } from "./files/browse.js"; // MARK: code-browser (§47)
+import { projectFileLines, readProjectBytes, searchProject } from "./files/browse.js"; // MARK: code-browser (§47)
+import { projectFileEdit } from "./files/edit.js"; // §83
 import { findDefinition, findReferences } from "./files/navigate.js"; // MARK: code-nav (§62)
 import { gitFiles, SymbolIndex } from "./files/symbolIndex.js"; // MARK: ide-nav (§65)
 import { findBundle, type LspBundle } from "./lsp/locate.js"; // MARK: lsp (§73)
@@ -1937,10 +1938,12 @@ export class ReviewEngine {
         return this.statusLine.request(cmd.columns, cmd.visible);
       // MARK: code-browser — §47: read-only, any file of the project
       case "project_file": {
-        const file = readProjectFile(this.requireProject().root, cmd.path);
+        const root = this.requireProject().root;
+        const read = readProjectBytes(root, cmd.path);
+        const file = projectFileLines(read);
         this.symbolIndex?.refresh([file.path]); // MARK: ide-nav — §65: a file read is a file the index re-checks
         this.navLsp().warm(file.path); // MARK: lsp — §73.2: a JS / TS / Vue file shown starts the server (its project loads)
-        return { type: "project_file", ...file };
+        return { type: "project_file", ...file, edit: projectFileEdit(root, cmd.path, read, file, cmd.text === true) };
       }
       case "project_search": {
         const found = await searchProject(this.requireProject().root, { query: cmd.query, caseSensitive: cmd.caseSensitive, wholeWord: cmd.wholeWord, limit: cmd.limit });

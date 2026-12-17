@@ -14522,3 +14522,29 @@ origin. The latest is fetched first
   `{repoParent}/{repo}-{id}`, open for every rule (a branch rule's task can start in a new folder from the sheet, which
   uses this folder); for a rule whose folder is the same for every task (`TaskRule.perTaskFolder`), "업무마다 같은 폴더가
   돼요" and "-{…} 붙이기" right under it (the tooltip: the folder it makes), whatever its "시작하는 곳".
+
+## 83. Editing a project file in the app
+
+Small edits without another IDE: any file the code browser (§47) shows can be edited and saved. The engine reads the exact
+text, writes it back safely, and knows the write as the user's own. Additive on the wire. Engine: `files/edit.ts`.
+
+```ts
+// commands
+project_file { path: string; text?: boolean }   // §47; `text: true`: `edit` carries the whole text too
+// replies
+type ProjectFileEvent = { …§47…; edit?: ProjectFileEdit };   // absent: an engine before §83 — everything is read-only
+type ProjectFileEdit = { version: string; text?: string } | { blocked: EditBlock };
+type EditBlock = "binary" | "too_large" | "not_utf8" | "symlink" | "read_only" | "nested_repository";
+```
+
+### 83.1 Reading for editing
+
+- Every `project_file` reply says in `edit` whether the file can be edited here: `version`, an opaque token of the bytes on
+  disk (the same bytes give the same token), or `blocked` with the reason. So a viewer can offer "Edit" — or say why not —
+  without another call, and ask again with `text: true` when the user starts.
+- `text` is the file as it is on disk: its own line endings (`\r\n`, mixed ones), its final newline or none. Only its byte
+  order mark is left out; a save puts it back.
+- `blocked`: `binary` (a NUL anywhere), `too_large` (over §47's 2 MB or 20 000 lines: the reply is `truncated`), `not_utf8`,
+  `symlink` (the file or a folder on the way to it; one that leads out of the project is `invalid_path`, as in §47),
+  `read_only` (the user may not write the file, or its folder), `nested_repository` (in a submodule, a worktree or a clone
+  inside the project: the review does not see it). A file outside the project or under `.git` is refused `invalid_path`.

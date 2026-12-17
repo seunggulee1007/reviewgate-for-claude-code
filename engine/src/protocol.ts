@@ -1026,7 +1026,7 @@ export type EngineCommand =
   | Cmd<"status_line", { columns?: number; visible?: boolean }>
   // MARK: code-browser — §47
   /** Any file of the project, read-only (repo-relative, as `list_files` / `project_search` name it); replies `project_file`. */
-  | Cmd<"project_file", { path: string }>
+  | Cmd<"project_file", { path: string; /** §83: the reply's `edit` carries the file's whole text too. */ text?: boolean }>
   /** `git grep` over the project's files (a fixed string, case ignored unless `caseSensitive`); replies `project_search`. */
   | Cmd<"project_search", { query: string; caseSensitive?: boolean; wholeWord?: boolean; limit?: number }>
   // MARK: code-nav — §62
@@ -3756,7 +3756,14 @@ export type StatusLineEvent = {
  * §47: reply to `project_file` — the worktree file split into lines (`\r?\n`, the last empty one dropped). `lines` is
  * empty when `isBinary`; `truncated` when only its first 2 MB / 20 000 lines are sent. `size`: the file's bytes.
  */
-export type ProjectFileEvent = { type: "project_file"; id?: string; path: string; lines: string[]; isBinary: boolean; truncated: boolean; size: number };
+export type ProjectFileEvent = { type: "project_file"; id?: string; path: string; lines: string[]; isBinary: boolean; truncated: boolean; size: number; edit?: ProjectFileEdit };
+/**
+ * §83: whether the file can be edited in the app (absent: an engine before §83). `version` names the bytes on disk;
+ * `text` (asked with `text: true`) is the whole file with its own line endings, without its byte order mark.
+ */
+export type ProjectFileEdit = { version: string; text?: string } | { blocked: EditBlock };
+/** §83: why a file is read-only here. `too_large`: over §47's limits; `read_only`: the user may not write it (or its folder). */
+export type EditBlock = "binary" | "too_large" | "not_utf8" | "symlink" | "read_only" | "nested_repository";
 
 /** §47: one matching line — repo-relative path, 1-based line, its text (≤ 400 characters around the first match, "…" where cut). */
 export type ProjectSearchMatch = { path: string; line: number; text: string };
