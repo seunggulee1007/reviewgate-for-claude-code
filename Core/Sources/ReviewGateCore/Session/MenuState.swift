@@ -47,6 +47,9 @@ public struct MenuState: Equatable, Sendable {
     /// the pane shows: not while a project file, a past round's file or the running turn's file covers it (MainWindow).
     public var canAcceptSelected = false
     public var canRejectSelected = false
+    /// MARK: file-edit (§83): the review pane shows a file that can be opened for editing; one is being edited.
+    public var canEditFile = false
+    public var isEditingFile = false
     /// Undo Accept has a file (`AppState.undoAcceptTarget`) and may run now; Undo Reject has a reject to put back now.
     public var canUndoAccept = false
     public var canUndoReject = false
@@ -102,11 +105,13 @@ public struct MenuState: Equatable, Sendable {
         isShadowProject = store.isShadowProject
         isRefreshing = store.isRefreshing
         let selected = store.selectedFile
-        let onScreen = !store.codeBrowser.isOpen && store.historySelection == nil && store.liveSelection == nil
+        let onScreen = !store.codeBrowser.isOpen && !store.fileEditor.isOpen && store.historySelection == nil && store.liveSelection == nil
         let pending = selected?.state == .pending && onScreen
         canAcceptSelected = pending && !store.isAcceptLocked
         canRejectSelected = pending && !store.isRejectLocked && selected?.uncaptured != true
             && selected?.rejectScheduled != true   // r2-review-flow M32: already waits for the turn's end
+        isEditingFile = store.fileEditor.isOpen
+        canEditFile = hasProject && (store.codeBrowser.isOpen || selected != nil && onScreen)
         canUndoAccept = store.undoAcceptTarget != nil && !store.isReviewLocked
         canUndoReject = store.rejectUndoOffer.map { $0.blocked == nil } ?? false
         hasPending = !store.pendingFiles.isEmpty

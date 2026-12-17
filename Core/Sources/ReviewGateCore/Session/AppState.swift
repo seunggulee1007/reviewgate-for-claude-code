@@ -463,6 +463,11 @@ public final class AppState {
     // MARK: code-browser
     /// §47: a project file open read-only in the diff pane, and the project search (CodeBrowser.swift).
     public let codeBrowser = CodeBrowserStore()
+    // MARK: file-edit
+    /// §83: the file being edited in the review pane (FileEditor.swift).
+    public let fileEditor = FileEditorStore()
+    /// Asks what to do with unsaved text before the editor goes away (the app shows a sheet; nil = the user stays).
+    @ObservationIgnored public var confirmUnsavedEdit: (@MainActor (UnsavedEditQuestion) async -> UnsavedEditAnswer)?
     /// code-nav (§62): Go to Definition / Find References and Back / Forward.
     public let codeNav = CodeNavStore()
     /// MARK: guide — §79.7: the guide of the review in progress (GuideStore.swift).
@@ -693,9 +698,11 @@ public final class AppState {
     public var selectedPath: String? {
         get { selectedPathValue }
         set {
-            codeBrowser.close()   // MARK: code-browser (§47): a file picked in the list shows its diff, not the open project file
-            selectFile(changedFiles.first { $0.path == newValue })
-            if newValue == nil { selectionClearedByUser = true }
+            leavingEditor { [self] in   // MARK: file-edit (§83)
+                codeBrowser.close()   // MARK: code-browser (§47): a file picked in the list shows its diff, not the open project file
+                selectFile(changedFiles.first { $0.path == newValue })
+                if newValue == nil { selectionClearedByUser = true }
+            }
         }
     }
 
@@ -848,6 +855,7 @@ public final class AppState {
     /// §69 `refused`: a refusal of the command (not a lock) goes there instead of the banner (`project_create`'s sheet).
     @discardableResult
     func open(_ url: URL, command: EngineCommand, refused: ((EngineClientError) -> Void)? = nil) async -> EngineEvent? {
+        guard await mayLeaveEditor(opening: url) else { return nil }   // MARK: file-edit (§83)
         resetProjectView()
         let opening = beginOpening(url)
         defer { endOpening(opening) }
@@ -944,6 +952,7 @@ public final class AppState {
 
     /// Closes the session and clears every project-bound state so the empty state (Open Project + recents) shows again.
     public func closeProject() async {
+        guard await mayLeaveEditor() else { return }   // MARK: file-edit (§83)
         resetProjectView()
         cachedCapabilities = nil
         cancelTakeover()
@@ -1558,9 +1567,11 @@ public final class AppState {
     /// Review › Undo Accept (⌘⇧U): `undoAcceptTarget` is pending again and selected, so its diff is back on screen.
     public func undoAccept() {
         guard let file = undoAcceptTarget, !isReviewLocked else { return }
-        unaccept(file)
-        codeBrowser.close()   // code-browser (§47): as ⌘] — the file's diff is what it shows
-        if selectedPathValue != file.path { selectFile(file) }
+        leavingEditor { [self] in   // MARK: file-edit (§83)
+            unaccept(file)
+            codeBrowser.close()   // code-browser (§47): as ⌘] — the file's diff is what it shows
+            if selectedPathValue != file.path { selectFile(file) }
+        }
     }
 
     public func reject(_ file: ChangedFile) {
@@ -1575,15 +1586,19 @@ public final class AppState {
     /// ⌘] (audit 1.11): the pending file after the selection, wrapping around; nil-op without pending files.
     public func selectNextPending() {
         guard let next = neighbourPending(forward: true) else { return }
-        codeBrowser.close()   // code-browser (§47)
-        selectFile(next)
+        leavingEditor { [self] in   // MARK: file-edit (§83)
+            codeBrowser.close()   // code-browser (§47)
+            selectFile(next)
+        }
     }
 
     /// ⌘[ : the pending file before the selection, wrapping around.
     public func selectPreviousPending() {
         guard let previous = neighbourPending(forward: false) else { return }
-        codeBrowser.close()   // code-browser (§47)
-        selectFile(previous)
+        leavingEditor { [self] in   // MARK: file-edit (§83)
+            codeBrowser.close()   // code-browser (§47)
+            selectFile(previous)
+        }
     }
 
     private func neighbourPending(forward: Bool) -> ChangedFile? {
@@ -1615,8 +1630,10 @@ public final class AppState {
     @discardableResult
     public func selectFile(path: String) -> Bool {
         guard let file = changedFile(path: path) else { return false }
-        codeBrowser.close()   // code-browser (§47): a link to a changed file shows its diff
-        if selectedPathValue != file.path { selectFile(file) }
+        leavingEditor { [self] in   // MARK: file-edit (§83)
+            codeBrowser.close()   // code-browser (§47): a link to a changed file shows its diff
+            if selectedPathValue != file.path { selectFile(file) }
+        }
         return true
     }
 
@@ -1921,6 +1938,7 @@ public final class AppState {
     func switchSession(_ command: EngineCommand) async -> Bool {
         // MARK: wave4b w4b-side — §40.3: a running side answer ends with the switch — ask first.
         if let warning = SideTrust.switchWarning(runningCount: side.runningCount), let confirm = confirmSideSwitch, !confirm(warning) { return false }
+        guard await mayLeaveEditor() else { return false }   // MARK: file-edit (§83)
         replaceTranscriptOnRestore = true
         if let commandSink { commandSink(command); return true }
         do {
@@ -2172,6 +2190,7 @@ public final class AppState {
 
     /// `history_diff{entryId, path}`: shows that file of a past round read-only in the diff pane.
     public func openHistoryDiff(entryId: String, path: String) async {
+        guard await mayLeaveEditor() else { return }   // MARK: file-edit (§83)
         let selection = HistorySelection(entryId: entryId, path: path)
         historySelection = selection
         historyDiff = nil
@@ -2363,6 +2382,7 @@ public final class AppState {
         case let .toolResult(toolUseId, isError, preview, info):
             transcript.append(.toolResult(id: UUID(), toolUseId: toolUseId, isError: isError, preview: preview, info: info))
             outputBashResult(toolUseId: toolUseId, isError: isError, preview: preview, truncated: info.truncated, skipped: info.skipped)   // §57.18
+            if isRunning { lookAtEditedFileSoon() }   // MARK: file-edit (§83.7)
             liveCallFinished(toolUseId: toolUseId, isError: isError)   // §34.6: the same file edited again moves the HUD's +/−
         case let .permissionRequest(req):
             finishStreamingAssistant()
@@ -2736,7 +2756,8 @@ public final class AppState {
         if snapshot.project?.path != previous.project?.path { mcp.reset() }
         if snapshot.project?.path != previous.project?.path { codeGraph.reset() }   // MARK: wave5 w5-graph (§43.3)
         if snapshot.project?.path != previous.project?.path { statusLine.reset() }   // MARK: wave6 w6-statusline (§44.2)
-        if snapshot.project?.path != previous.project?.path { codeBrowser.reset(); codeNav.reset() }   // MARK: code-browser (§47), code-nav (§62)
+        if snapshot.project?.path != previous.project?.path { codeBrowser.reset(); codeNav.reset(); fileEditor.forgetEditabilities() }   // MARK: code-browser (§47), code-nav (§62)
+        fileEditorSnapshotApplied(previous: previous)   // MARK: file-edit (§83.7)
         flowSnapshotApplied(previous: previous)   // wave3 mac-flow (§36.11–36.13)
         guide.apply(gate: snapshot.gate)   // MARK: guide (§79.7)
         side.closeStaleInlineComposer(files: snapshot.changedFiles)   // MARK: guide (§80.1)

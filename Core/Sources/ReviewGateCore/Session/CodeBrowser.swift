@@ -298,8 +298,13 @@ extension AppState {
     @discardableResult
     public func openProjectFile(path: String, line: Int? = nil) -> Bool {
         guard let root = projectInfo?.root, let rel = CodeBrowserText.relativePath(path, root: root) else { return false }
+        // MARK: file-edit (§83): the file being edited only moves the caret; another one comes after the question.
+        if let edited = fileEditor.file, edited.path == rel, edited.root == root {
+            fileEditor.reveal(line ?? 1)
+            return true
+        }
         Task { [weak self] in
-            guard let self else { return }
+            guard let self, await self.mayLeaveEditor() else { return }
             await self.codeBrowser.open(rel, line: line.map { max(1, $0) }) { [weak self] cmd in
                 guard let self else { throw EngineClientError.stopped }
                 return try await self.reply(cmd)
@@ -310,7 +315,7 @@ extension AppState {
 
     /// Back to the review.
     public func closeProjectFile() {
-        codeBrowser.close()
+        leavingEditor { [self] in codeBrowser.close() }   // MARK: file-edit (§83)
     }
 
     /// Reads the open project file again.

@@ -152,6 +152,22 @@ public actor SyntaxHighlighter {
         return result
     }
 
+    /// MARK: file-edit (§83): the same colours as `highlightDocument` for the text view of the editor, as offsets in `text`;
+    /// empty where that one gives plain lines.
+    public func colorRuns(_ text: String, language: String?, dark: Bool) -> SyntaxRuns {
+        guard let language, let hl = highlighter(dark: dark), let ns = hl.highlight(text, as: language),
+              ns.length == (text as NSString).length else { return SyntaxRuns() }
+        var runs: [SyntaxRuns.Run] = []
+        ns.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: ns.length)) { value, range, _ in
+            guard let color = value as? NSColor, let c = (dark ? Self.legibleOnDark(color) : color).usingColorSpace(.sRGB) else { return }
+            let rgb = UInt32((c.redComponent * 255).rounded()) << 16 | UInt32((c.greenComponent * 255).rounded()) << 8
+                | UInt32((c.blueComponent * 255).rounded())
+            if let last = runs.last, last.rgb == rgb, last.end == range.location { runs[runs.count - 1].end = NSMaxRange(range) }
+            else { runs.append(SyntaxRuns.Run(start: range.location, end: NSMaxRange(range), rgb: rgb)) }
+        }
+        return SyntaxRuns(runs: runs)
+    }
+
     // MARK: - Internals
 
     private func highlighter(dark: Bool) -> Highlightr? {

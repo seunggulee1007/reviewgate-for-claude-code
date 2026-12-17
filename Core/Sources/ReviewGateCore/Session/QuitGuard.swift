@@ -102,11 +102,12 @@ public struct QuitPrompt: Equatable, Sendable {
     /// Quit and the last window's close. nil: quit without asking. `confirmQuit` = Settings › General "Ask before
     /// quitting" — it decides while nothing would stop or be lost; `confirmWhileWorking` = "Ask before closing while Claude
     /// works" — it alone decides otherwise. `reopenCount`: the projects the next launch reopens (nil when "Reopen last
-    /// projects" is off).
+    /// projects" is off). `asksUnsavedFile`: a window's unsaved file text is asked about next (§83, `UnsavedEditQuestion`, whose
+    /// Cancel keeps the app open) — a second question only when something else needs care.
     public static func make(_ windows: [WindowQuitState], kind: Kind, confirmQuit: Bool, confirmWhileWorking: Bool,
-                            reopenCount: Int?) -> QuitPrompt? {
+                            reopenCount: Int?, asksUnsavedFile: Bool = false) -> QuitPrompt? {
         let needsCare = windows.contains(where: \.needsCare)
-        guard needsCare ? confirmWhileWorking : confirmQuit else { return nil }
+        guard needsCare ? confirmWhileWorking : confirmQuit && !asksUnsavedFile else { return nil }
         var paragraphs: [String] = []
         if kind == .lastWindow { paragraphs.append(QuitText.lastWindowQuits) }
         let stops = windows.flatMap { w in w.reasons.filter(\.stops).map { QuitText.line($0, window: w.name) } }

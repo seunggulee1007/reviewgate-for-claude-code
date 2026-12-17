@@ -336,6 +336,7 @@ extension AppState {
 
     /// `live_diff{path}`: the file's change in the running turn so far, read-only in the diff pane.
     public func openLiveDiff(_ path: String) async {
+        guard await mayLeaveEditor() else { return }   // MARK: file-edit (§83)
         closeHistoryDiff()
         liveSelection = path
         liveDiff = nil
