@@ -137,6 +137,14 @@ describe("§83 save_file", () => {
     expect(bytes(dir, "win.txt").toString()).toBe("\uFEFFone\r\n2\r\nnew\r\nthree\r\n");
   });
 
+  it("takes only the mark it left out: a second U+FEFF at the start is the file's text", async () => {
+    const { h, dir } = await opened({ "two.txt": "\uFEFF\uFEFFone\n" });
+    const { text } = await openForEdit(h, "two.txt");
+    expect(text).toBe("\uFEFFone\n");
+    await save(h, "two.txt", `${text}two\n`);
+    expect(bytes(dir, "two.txt").toString()).toBe("\uFEFF\uFEFFone\ntwo\n");
+  });
+
   it("the final newline is as the user left it", async () => {
     const { h, dir } = await opened({ "none.txt": "a\r\nb" });
     await save(h, "none.txt", "a\nc");

@@ -108,7 +108,7 @@ export async function saveProjectFile(root: string, tempDir: string | null, req:
     if (typeof old !== "string") throw notEditable(old.blocked);
     if (!writable(abs)) throw notEditable("read_only");
     const mark = old.startsWith(BOM) ? BOM : "";
-    const bytes = Buffer.from(mark + keepLineEndings(old.slice(mark.length), mark && text.startsWith(BOM) ? text.slice(1) : text), "utf8");
+    const bytes = Buffer.from(mark + keepLineEndings(old.slice(mark.length), text), "utf8");
     if (bytes.length > SAVE_FILE_MAX_BYTES) throw notEditable("too_large");
     const mode = Number(disk.stat.mode) & 0o7777;
     if (bytes.equals(disk.bytes)) return { path, version, mode, size: bytes.length, was: null };
