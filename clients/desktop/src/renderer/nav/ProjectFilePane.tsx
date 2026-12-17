@@ -1,6 +1,6 @@
 /**
  * §62 / §47 on Windows — a file of the project opened by Go to Definition / Find References that is not one of the review's
- * changed files: read-only (`project_file`), in the diff pane's place, at the line with the name marked. Ctrl+click in it
+ * changed files: as it is on disk (`project_file`; §83: Edit opens it for a small change), in the diff pane's place, at the line with the name marked. Ctrl+click in it
  * goes on; Back / Forward, Open in IDE and "Back to review" are in its header.
  */
 import { useEffect, useRef, useState } from "react";
@@ -12,6 +12,7 @@ import { attachMonacoNav } from "./monacoNav";
 import { splitPath, searchedWord } from "./navModel";
 import { useNav } from "./navStore";
 import { NavHistoryButtons } from "./NavViews";
+import { EditProjectFile } from "../fileEdit/EditButton"; // §83
 import "../components/diff/diff.css";
 import "./nav.css";
 
@@ -40,7 +41,7 @@ export function ProjectFilePane() {
       fontSize: 12,
       glyphMargin: false,
     });
-    const nav = attachMonacoNav(ed, { path, from: (line) => ({ kind: "file", path, line, column: 1 }) });
+    const nav = attachMonacoNav(ed, { path, from: (line) => ({ kind: "file", path, line, column: 1 }), edit: "file" });
     const caret = ed.onDidChangeCursorPosition((e) => useNav.getState().setHere(path, e.position.lineNumber));
     setEditor(ed);
     return () => {
@@ -91,9 +92,7 @@ export function ProjectFilePane() {
               {data && !data.isBinary ? ` · ${t("{0} lines", data.lines.length)}` : ""}
             </span>
           </div>
-          <span className="pill gray" style={{ flex: "none" }} title={t("Files outside the review open read-only")}>
-            {t("Read-only")}
-          </span>
+          {data && <EditProjectFile path={path} edit={data.edit} line={line} /* §83 */ />}
           <OpenInEditor absolutePath={absolutePath} line={line} ide={{ path: file.path, line, column: 1 }} />
           <button type="button" className="small primary" onClick={() => useNav.getState().closeFile()} data-testid="Project file back to review">
             {t("Back to review")}

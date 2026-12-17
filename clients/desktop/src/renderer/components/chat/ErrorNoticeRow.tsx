@@ -12,6 +12,7 @@ import { useStore } from "../../store";
 import { rejectBlockedReason } from "../../reviewRound";
 import { allowReviewFirstTurn, allowTurnHelp, allowTurnTitle, firstWaitingPath, openReviewHelp, openReviewTitle, REVIEW_FIRST_ROW, reviewFirstAllowTurnBlocker } from "../../reviewFirst"; // §64
 import "../session.css";
+import { afterEdit } from "../../fileEdit/editGuard"; // §83
 
 const ICON = { fatal: "⊗", error: "ⓘ", warning: "⚠", info: "ⓘ" } as const;
 
@@ -56,7 +57,7 @@ function ReviewFirstActions() {
   if (!path) return null;
   return (
     <span className="row" style={{ gap: 6, marginTop: 4 }}>
-      <button type="button" className="small" onClick={() => selectFile(path)} title={openReviewHelp()} data-testid="Open review from review-first row">
+      <button type="button" className="small" onClick={() => afterEdit(() => selectFile(path))} title={openReviewHelp()} data-testid="Open review from review-first row">
         {openReviewTitle()}
       </button>
       <ReviewFirstAllowTurnButton testId="Allow this turn from review-first row" />
@@ -96,7 +97,7 @@ function RejectAgainActions({ code, detail }: { code: string | undefined; detail
         title={blocked ?? t("Reject the file as it is now — its changes go back to the start of the review")} data-testid="Reject again from row">
         {t("Revert")}
       </button>
-      <button type="button" className="small" onClick={() => selectFile(path)} title={t("Show this file's diff in the review")} data-testid="Show diff from reject row">
+      <button type="button" className="small" onClick={() => afterEdit(() => selectFile(path))} title={t("Show this file's diff in the review")} data-testid="Show diff from reject row">
         {t("Show Diff")}
       </button>
     </span>

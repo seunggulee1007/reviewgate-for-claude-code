@@ -14,6 +14,7 @@ import { statusWord } from "../../a11yText";
 import { isExternalChange } from "../../reviewGate";
 import { statusColor } from "../ChangedFiles";
 import { OpenInEditor } from "./OpenInEditor";
+import { EditReviewFile } from "../../fileEdit/EditButton"; // §83
 import { NavHistoryButtons } from "../../nav/NavViews"; // §62
 import { useStore } from "../../store"; // §77
 import { summaryQuestion } from "../../explainQuestions"; // §77
@@ -123,6 +124,7 @@ export function DiffHeader(props: DiffHeaderProps) {
         <SummarizeButton path={file.path} cardsShown={props.cardsShown === true} /* §77 */ />
         <GuideHeaderMenu path={file.path} /* MARK: guide — §79.7 해설 쓰기 / the quick actions */ />
         <NavHistoryButtons /* §62: after a Go to Definition */ />
+        <EditReviewFile file={file} line={props.editorLine} /* §83 */ />
         <OpenInEditor absolutePath={props.absolutePath} line={props.editorLine} ide={{ path: file.path, line: props.editorLine }} />
         <StateControls
           file={file}

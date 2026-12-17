@@ -1,0 +1,285 @@
+/**
+ * §83 — the file being edited: one per window. The text and its undo history live in a document outside React (editDoc.ts),
+ * so a pane that is drawn again finds both; this store holds the rest — the version the text was opened with, whether it is
+ * saved, what is in the way — and is the only place that replaces or drops the text.
+ */
+import { create } from "zustand";
+import type { ProjectFileEdit, ProjectFileEvent } from "@reviewgate/engine";
+import { engineRequest, refusalOf } from "../engineRequest";
+import { refusalMessage } from "../errorCodes";
+import { t } from "../i18n";
+import { useNav } from "../nav/navStore";
+import { isRunning, useStore } from "../store";
+import { showToast } from "../toast";
+import { heldByEdit, registerEditGate } from "./editGuard";
+import { editOffReason, problemOfLook, problemOfSave, type EditOrigin, type EditSession } from "./editModel";
+
+/** The text being edited (a Monaco model in the app). */
+export type EditDoc = {
+  text(): string;
+  /** Names the text's state: undo back to a state gives its number again. */
+  version(): number;
+  /** Replaces the whole text as one step the user can undo. */
+  replace(text: string): void;
+  onChange(cb: () => void): void;
+  dispose(): void;
+};
+
+export type LeaveAnswer = "save" | "discard" | "cancel";
+
+type EditState = {
+  session: EditSession | null;
+  /** "Save your changes?" is open. */
+  asking: { answer(a: LeaveAnswer): void; busy: boolean } | null;
+  /** The text on disk next to the user's ("See the version on disk"). */
+  compare: { text: string } | null;
+  /** The `edit` of the review's selected file, by `key` (its content then); null while it is asked. */
+  known: { key: string; edit: ProjectFileEdit | undefined | null } | null;
+};
+
+export const useFileEdit = create<EditState>(() => ({ session: null, asking: null, compare: null, known: null }));
+const get = useFileEdit.getState;
+const set = useFileEdit.setState;
+
+let makeDoc: ((path: string, text: string) => EditDoc) | null = null;
+let doc: EditDoc | null = null;
+/** The document's state that is on disk, and its text. */
+let onDisk = { version: 0, text: "" };
+let ids = 0;
+let opening = 0;
+let inFlight: Promise<boolean> | null = null;
+let again = false;
+/** The caret's line, for Done. */
+let caret = 1;
+
+/** How documents are made (editDoc.ts; a test's own). */
+export function setDocFactory(make: (path: string, text: string) => EditDoc): void {
+  makeDoc = make;
+}
+
+const patch = (id: number, p: Partial<EditSession>) => {
+  const s = get().session;
+  if (s?.id === id) set({ session: { ...s, ...p } });
+};
+
+/** Whether the text differs from what is on disk — exactly: typed and taken back by hand, or composed again, is the same. */
+function settle(): void {
+  const s = get().session;
+  if (!s || !doc) return;
+  if (doc.version() !== onDisk.version && doc.text() === onDisk.text) onDisk = { ...onDisk, version: doc.version() };
+  const dirty = doc.version() !== onDisk.version;
+  if (dirty !== s.dirty) patch(s.id, { dirty });
+}
+
+export const settleEdit = settle;
+
+function changed(): void {
+  const s = get().session;
+  const dirty = !!doc && doc.version() !== onDisk.version;
+  if (s && s.dirty !== dirty) patch(s.id, { dirty });
+}
+
+function end(): void {
+  doc?.dispose();
+  doc = null;
+  again = false;
+  set({ session: null, compare: null });
+}
+
+const rootNow = () => useStore.getState().state.project?.root ?? "";
+const messageOf = (e: unknown) => refusalMessage(refusalOf(e));
+const read = (path: string): Promise<ProjectFileEvent> => engineRequest({ type: "project_file", path, text: true });
+
+/** Edit: the whole file, the caret at `line`. A file that cannot be edited says why (a toast). */
+export function beginEdit(q: { path: string; line: number; origin: EditOrigin }): void {
+  if (goTo(q.path, q.line) || heldByEdit(() => beginEdit(q))) return;
+  const seq = ++opening;
+  const root = rootNow();
+  read(q.path)
+    .then((reply) => {
+      if (seq !== opening || get().session || rootNow() !== root || !makeDoc) return;
+      const why = editOffReason({ edit: reply.edit });
+      if (why || !reply.edit || !("version" in reply.edit) || reply.edit.text === undefined) return showToast(why ?? t("This file can't be edited here"));
+      doc = makeDoc(q.path, reply.edit.text);
+      onDisk = { version: doc.version(), text: doc.text() };
+      doc.onChange(changed);
+      caret = q.line;
+      set({ session: { id: ++ids, path: q.path, root, origin: q.origin, line: q.line, version: reply.edit.version, dirty: false, saving: false, saved: 0, problem: null }, compare: null });
+    })
+    .catch((e: unknown) => {
+      if (seq === opening) showToast(messageOf(e));
+    });
+}
+
+/** Writes the text. One save at a time: one asked meanwhile runs right after, with what was typed since. */
+export function saveEdit(overwrite?: string): Promise<boolean> {
+  if (inFlight) {
+    again = true;
+    return inFlight;
+  }
+  inFlight = write(overwrite).finally(() => {
+    inFlight = null;
+  });
+  return inFlight;
+}
+
+async function write(overwrite?: string): Promise<boolean> {
+  for (;;) {
+    settle();
+    const s = get().session;
+    if (!s || !doc) return false;
+    again = false;
+    if (!s.dirty && !overwrite) return true;
+    if (rootNow() !== s.root) {
+      patch(s.id, { problem: { kind: "failed", message: t("Another project is open in this window now — open {0} again to save here", s.root.split(/[\\/]/).pop() ?? "") } });
+      return false;
+    }
+    const sent = { version: doc.version(), text: doc.text() };
+    patch(s.id, { saving: true });
+    try {
+      const reply = await engineRequest({ type: "save_file", path: s.path, text: sent.text, version: s.version, ...(overwrite ? { overwrite } : {}) });
+      if (get().session?.id !== s.id) return true;
+      onDisk = sent;
+      patch(s.id, { version: reply.version, saving: false, saved: get().session!.saved + 1, problem: null });
+      set({ compare: null });
+      settle();
+      afterSave();
+    } catch (e) {
+      const r = refusalOf(e);
+      patch(s.id, { saving: false, problem: problemOfSave(r, refusalMessage(r)) });
+      return false;
+    }
+    overwrite = undefined;
+    if (!again) return true;
+  }
+}
+
+/** §83.5: between turns the next `state` carries the list and the diff; the running turn's own changes are asked for. */
+function afterSave(): void {
+  const s = useStore.getState();
+  if (isRunning(s.state)) void s.refreshLive();
+}
+
+/** Asks `project_file` again (§83.7): another version on disk is told, never loaded by itself. */
+export async function lookAtDisk(): Promise<void> {
+  const s = get().session;
+  if (!s || s.saving || rootNow() !== s.root) return;
+  let found: Parameters<typeof problemOfLook>[1];
+  try {
+    found = { edit: (await engineRequest({ type: "project_file", path: s.path })).edit };
+  } catch (e) {
+    const code = refusalOf(e).code;
+    if (code !== "file_not_found" && code !== "not_a_file") return;
+    found = { gone: true };
+  }
+  const now = get().session;
+  // A save went through meanwhile: what was read may be from before it.
+  if (now?.id !== s.id || now.saving || now.version !== s.version) return;
+  const problem = problemOfLook(now, found);
+  if (problem !== now.problem) patch(s.id, { problem });
+}
+
+/** "See the version on disk" — and back to editing. What is shown is what Overwrite would replace. */
+export async function toggleCompare(): Promise<void> {
+  if (get().compare) return set({ compare: null });
+  const s = get().session;
+  if (!s) return;
+  try {
+    const { edit } = await read(s.path);
+    if (get().session?.id !== s.id || !edit || !("version" in edit) || edit.text === undefined) return;
+    if (edit.version !== s.version) patch(s.id, { problem: problemOfLook(get().session!, { edit }) });
+    set({ compare: { text: edit.text } });
+  } catch (e) {
+    showToast(messageOf(e));
+  }
+}
+
+/** The version on disk in place of the user's text — one step, so undo brings the text back. */
+export async function reloadEdit(): Promise<void> {
+  const s = get().session;
+  if (!s || s.saving) return;
+  try {
+    const { edit } = await read(s.path);
+    if (get().session?.id !== s.id || !doc) return;
+    if (!edit || !("version" in edit) || edit.text === undefined) return patch(s.id, { problem: problemOfLook(s, { edit }) });
+    doc.replace(edit.text);
+    onDisk = { version: doc.version(), text: doc.text() };
+    patch(s.id, { version: edit.version, problem: null, dirty: false });
+    set({ compare: null });
+  } catch (e) {
+    const r = refusalOf(e);
+    if (get().session?.id === s.id) patch(s.id, { problem: problemOfSave(r, refusalMessage(r)) });
+  }
+}
+
+/**
+ * True: nothing unsaved is left, go on (the editor is closed). `keep`: the window is closing — the text stays until it is
+ * gone, so a close that is called off after "Discard" loses nothing.
+ */
+export async function leave(keep = false): Promise<boolean> {
+  if (inFlight) await inFlight;
+  settle();
+  if (get().session?.dirty) {
+    get().asking?.answer("cancel"); // a newer question takes the older one's place
+    let mine!: NonNullable<EditState["asking"]>;
+    const answer = await new Promise<LeaveAnswer>((resolve) => set({ asking: (mine = { answer: resolve, busy: false }) }));
+    const show = (next: EditState["asking"]) => {
+      if (get().asking === mine) set({ asking: next });
+      if (next) mine = next;
+    };
+    if (answer === "save") {
+      show({ ...mine, busy: true });
+      await saveEdit();
+      settle();
+    }
+    show(null);
+    if (answer === "cancel" || (answer === "save" && get().session?.dirty)) return false;
+  }
+  if (!keep) end();
+  return true;
+}
+
+/** Done: back to the diff or the file, at the caret's line (asks first while something is unsaved). */
+export async function doneEdit(): Promise<void> {
+  const s = get().session;
+  if (!s || !(await leave())) return;
+  useNav.getState().returnFromEdit(s.origin, s.path, caret);
+}
+
+export function setEditCaret(line: number): void {
+  caret = line;
+}
+
+function goTo(path: string, line: number): boolean {
+  const s = get().session;
+  if (!s || s.path !== path || s.root !== rootNow()) return false;
+  caret = line;
+  set({ session: { ...s, line }, compare: null });
+  return true;
+}
+
+/** Whether the review's selected file can be edited (its Edit button, the line menu's reason); `key` names its content. */
+export function askEditable(path: string, key: string): void {
+  if (get().known?.key === key) return;
+  set({ known: { key, edit: null } });
+  const done = (edit: ProjectFileEdit | undefined | null) => {
+    if (get().known?.key === key) set({ known: { key, edit } });
+  };
+  engineRequest({ type: "project_file", path }).then((r) => done(r.edit)).catch(() => done(null)); // Edit says the refusal
+}
+
+registerEditGate({
+  open: () => get().session !== null,
+  closeClean: () => {
+    if (inFlight) return false;
+    settle();
+    if (get().session?.dirty) return false;
+    end();
+    return true;
+  },
+  leave: () => leave(),
+  goTo,
+});
+
+/** The text as it is in the editor now. */
+export const editText = (): string => doc?.text() ?? "";

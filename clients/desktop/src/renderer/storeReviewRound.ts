@@ -16,6 +16,7 @@ import { engineRequest, refusalOf } from "./engineRequest";
 import { refusalMessage } from "./errorCodes";
 import { contentKey, diffTreeOf } from "./reviewRound";
 import type { ReviewDiff, Store } from "./store";
+import { heldByEdit } from "./fileEdit/editGuard"; // §83
 
 /** The running turn's changes so far (`live_changes`); empty between turns. */
 export type LiveState = {
@@ -246,6 +247,7 @@ export const createReviewRoundSlice: StateCreator<Store, [], [], ReviewRoundSlic
     },
 
     openLiveDiff(path) {
+      if (heldByEdit(() => get().openLiveDiff(path))) return; // §83
       set({ historyView: null });
       if (get().ui.diffCollapsed === true) get().setUI({ diffCollapsed: undefined });
       fetchLiveDiff(path, false);

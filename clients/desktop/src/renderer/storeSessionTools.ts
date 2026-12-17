@@ -13,6 +13,7 @@ import { refusalMessage } from "./errorCodes";
 import { cliSessionsOf, loadDismissedCliVersions, saveDismissedCliVersions, type CliSessionsView } from "./sessionTools";
 import { sessionsOf, sessionSwitchRefusal } from "./sessions";
 import type { Store } from "./store";
+import { leaveEdit } from "./fileEdit/editGuard"; // §83
 
 /** What `retry_extensions` did. */
 export type ExtensionsRetryOutcome =
@@ -198,6 +199,7 @@ export const createSessionToolsSlice: StateCreator<Store, [], [], SessionToolsSl
     if (get().importingSessionId) return null;
     const blocked = sessionSwitchRefusal(get().state);
     if (blocked) return blocked;
+    if (!(await leaveEdit())) return null; // §83
     // Like session_open: the chat becomes current and `transcript_restore {items: []}` REPLACES the rows.
     set({ importingSessionId: sessionId, cliImportError: null, replaceTranscript: true });
     try {

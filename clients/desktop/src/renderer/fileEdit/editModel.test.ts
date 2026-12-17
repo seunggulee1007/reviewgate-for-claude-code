@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+import { initI18n } from "../i18n";
+import { blockedText, editOffReason, problemOfLook, problemOfSave, startLine } from "./editModel";
+
+describe("§83 why a file cannot be edited", () => {
+  it("says it in plain words, for every reason the engine names", () => {
+    initI18n("ko", "win32");
+    const texts = (["binary", "too_large", "not_utf8", "symlink", "read_only", "nested_repository"] as const).map(blockedText);
+    expect(new Set(texts).size).toBe(6);
+    for (const s of texts) expect(s).toMatch(/[가-힣]/);
+    initI18n("en", "win32");
+  });
+
+  it("is off for a deleted file, a blocked one and an engine before §83 — on while it is not known yet", () => {
+    expect(editOffReason({ edit: { version: "v1" } })).toBeNull();
+    expect(editOffReason({ edit: null })).toBeNull();
+    expect(editOffReason({ edit: undefined })).toContain("engine");
+    expect(editOffReason({ edit: { blocked: "read_only" } })).toContain("read-only");
+    expect(editOffReason({ deleted: true, edit: null })).toContain("deleted");
+  });
+});
+
+describe("§83.2 a refused save", () => {
+  it("names what is in the way", () => {
+    expect(problemOfSave({ code: "file_changed_on_disk", version: "v2" }, "")).toEqual({ kind: "disk", version: "v2", refused: true });
+    expect(problemOfSave({ code: "file_not_found" }, "")).toEqual({ kind: "gone" });
+    expect(problemOfSave({ code: "file_not_editable", reason: "read_only" }, "")).toEqual({ kind: "blocked", reason: "read_only" });
+    expect(problemOfSave({ code: "write_failed" }, "The disk is full")).toEqual({ kind: "failed", message: "The disk is full" });
+  });
+});
+
+describe("§83.7 a look at the disk while editing", () => {
+  const s = { version: "v1", problem: null };
+  it("tells another version, once, and clears the notice when the bytes are back", () => {
+    const told = problemOfLook(s, { edit: { version: "v2" } });
+    expect(told).toEqual({ kind: "disk", version: "v2", refused: false });
+    expect(problemOfLook({ ...s, problem: told }, { edit: { version: "v2" } })).toBe(told);
+    expect(problemOfLook({ ...s, problem: told }, { edit: { version: "v1" } })).toBeNull();
+  });
+  it("keeps saying that a save was refused when the file changes once more", () => {
+    expect(problemOfLook({ version: "v1", problem: { kind: "disk", version: "v2", refused: true } }, { edit: { version: "v3" } })).toEqual({ kind: "disk", version: "v3", refused: true });
+  });
+  it("says when the file is gone or no longer editable, and leaves a failed save's message", () => {
+    expect(problemOfLook(s, { gone: true })).toEqual({ kind: "gone" });
+    expect(problemOfLook(s, { edit: { blocked: "symlink" } })).toEqual({ kind: "blocked", reason: "symlink" });
+    const failed = { kind: "failed" as const, message: "x" };
+    expect(problemOfLook({ version: "v1", problem: failed }, { edit: { version: "v1" } })).toBe(failed);
+  });
+});
+
+describe("the line Edit starts at", () => {
+  const row = (i: number, line: number | null, changed = false) => ({ top: i * 20, bottom: i * 20 + 20, line, changed });
+  const rows = [row(0, null), row(1, 10), row(2, 11), row(3, null, true), row(4, 12, true), row(5, 13), row(30, 90, true)];
+  it("is the line the user is at while it shows, else the first changed line on screen", () => {
+    const view = { top: 0, bottom: 200 };
+    expect(startLine(rows, view, 13, 1)).toBe(13);
+    expect(startLine(rows, view, 90, 1)).toBe(12);
+    expect(startLine(rows, view, null, 1)).toBe(12);
+    expect(startLine(rows, { top: 100, bottom: 200 }, null, 1)).toBe(13);
+    expect(startLine([], view, 5, 7)).toBe(7);
+  });
+});

@@ -1,0 +1,104 @@
+/**
+ * §83 — editing a project file in the app: the state of the one file being edited and what each answer of the engine makes
+ * of it. Pure (no Monaco, no store): editStore.ts runs it, EditPane.tsx shows it.
+ */
+import type { EditBlock, ProjectFileEdit } from "@reviewgate/engine";
+import { t } from "../i18n";
+
+/** Where Edit was pressed — where Done goes back to: the review's diff, or the project file view. */
+export type EditOrigin = "review" | "file";
+
+/** What stands between the text and the file on disk. `disk`: it changed; `refused` once a save ran into it. */
+export type EditProblem =
+  | { kind: "disk"; version: string; refused: boolean }
+  | { kind: "gone" }
+  | { kind: "blocked"; reason: EditBlock | null }
+  | { kind: "failed"; message: string };
+
+export type EditSession = {
+  id: number;
+  path: string;
+  /** The project the file was opened in: a save never goes to another one. */
+  root: string;
+  origin: EditOrigin;
+  /** Where the caret starts (1-based). */
+  line: number;
+  /** The bytes the text was opened from or last saved as — opaque (§83.6). */
+  version: string;
+  dirty: boolean;
+  saving: boolean;
+  /** Saves done: the header's tick shows at each one. */
+  saved: number;
+  problem: EditProblem | null;
+};
+
+/** Why a file cannot be edited here, in plain words. */
+export function blockedText(reason: EditBlock | null): string {
+  switch (reason) {
+    case "binary":
+      return t("A binary file can't be edited here");
+    case "too_large":
+      return t("The file is too large to edit here");
+    case "not_utf8":
+      return t("The file isn't UTF-8 text — saving it here would damage it");
+    case "symlink":
+      return t("This is a link to another file — open that file to edit it");
+    case "read_only":
+      return t("The file is read-only on disk");
+    case "nested_repository":
+      return t("The file belongs to another git repository inside this project");
+    default:
+      return t("This file can't be edited here");
+  }
+}
+
+/**
+ * Why "Edit" is off, null when it is on. `edit` is the `project_file` reply's: absent from an engine before §83, `null`
+ * while it is not known yet (Edit then asks, and says what it finds).
+ */
+export function editOffReason(file: { deleted?: boolean; edit: ProjectFileEdit | undefined | null }): string | null {
+  if (file.deleted) return t("The file was deleted — there is nothing to edit");
+  if (file.edit === null) return null;
+  if (file.edit === undefined) return t("This version of the engine can't save files yet");
+  return "blocked" in file.edit ? blockedText(file.edit.blocked) : null;
+}
+
+/** What a refused save means for the text (it stays in every case). */
+export function problemOfSave(r: { code: string; version?: string; reason?: EditBlock }, message: string): EditProblem {
+  if (r.code === "file_changed_on_disk" && r.version) return { kind: "disk", version: r.version, refused: true };
+  if (r.code === "file_not_found" || r.code === "not_a_file") return { kind: "gone" };
+  if (r.code === "file_not_editable") return { kind: "blocked", reason: r.reason ?? null };
+  return { kind: "failed", message };
+}
+
+/** What a look at the disk while editing finds: the same bytes clear an earlier notice, other ones are told — nothing is replaced. */
+export function problemOfLook(s: Pick<EditSession, "version" | "problem">, found: { edit: ProjectFileEdit | undefined } | { gone: true }): EditProblem | null {
+  if ("gone" in found) return { kind: "gone" };
+  if (!found.edit) return s.problem;
+  if ("blocked" in found.edit) return { kind: "blocked", reason: found.edit.blocked };
+  if (found.edit.version === s.version) return s.problem?.kind === "failed" ? s.problem : null;
+  const told = s.problem?.kind === "disk" ? s.problem : null;
+  return told?.version === found.edit.version ? told : { kind: "disk", version: found.edit.version, refused: told?.refused ?? false };
+}
+
+/** A row on screen: its place and its line in the file now (null: a removed line, a header). */
+export type ShownRow = { top: number; bottom: number; line: number | null; changed: boolean };
+
+/**
+ * The line the caret starts at when Edit names none: the line the user is at while it is on screen, else the first changed
+ * line on screen, else the first line on screen (`fallback` when nothing says).
+ */
+export function startLine(rows: readonly ShownRow[], view: { top: number; bottom: number }, here: number | null, fallback: number): number {
+  const shown = rows.filter((r): r is ShownRow & { line: number } => r.line !== null && r.bottom > view.top + 1 && r.top < view.bottom - 1);
+  if (here !== null && shown.some((r) => r.line === here)) return here;
+  return (shown.find((r) => r.changed) ?? shown[0])?.line ?? fallback;
+}
+
+type Key = { key: string; code?: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean };
+/** The physical key decides: a Korean layout reads ㄴ / ㄷ, and while a syllable is composed the key has no letter at all. */
+const ctrlLetter = (e: Key, code: string, letter: string) => (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.code === code || e.key.toLowerCase() === letter);
+
+/** Ctrl+E (⌘E): edit the file on screen. */
+export const isEditKey = (e: Key): boolean => ctrlLetter(e, "KeyE", "e");
+/** Ctrl+S (⌘S) in the editor. */
+export const isSaveKey = (e: Key): boolean => ctrlLetter(e, "KeyS", "s");

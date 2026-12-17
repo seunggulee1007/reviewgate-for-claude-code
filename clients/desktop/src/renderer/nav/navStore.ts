@@ -10,6 +10,7 @@ import { refusalMessage } from "../errorCodes";
 import { t } from "../i18n";
 import { useStore } from "../store";
 import { showToast } from "../toast";
+import { goToInEdit, heldByEdit } from "../fileEdit/editGuard"; // §83
 import { isSendableSymbol } from "./identifier";
 import { EMPTY_HISTORY, goBack, goForward, peekRows, pushHistory, referenceOrder, referenceRows, searchRows, stepReference, type NavHistory, type NavLocation, type PeekRow, type RefRow } from "./navModel";
 import { sameAnchor, useBandSlot, type BandAnchor } from "./bandSlot"; // §65.8
@@ -150,6 +151,8 @@ type NavState = {
   closePeek(): void;
   closeRefs(): void;
   closeFile(): void;
+  /** §83: Done in the editor — the review's diff near `line`, or the project file view, read again. */
+  returnFromEdit(origin: "review" | "file", path: string, line: number): void;
   /** The review's diff showed the line (`found`), or could not — then the project file view shows it (not for a §81.3 link). */
   revealDone(seq: number, found: boolean): void;
   setHere(path: string, line: number): void;
@@ -418,6 +421,7 @@ export const useNav = create<NavState>((set, get) => {
     },
 
     openTarget(target, from) {
+      if (goToInEdit(target.path, target.line) || heldByEdit(() => get().openTarget(target, from))) return; // §83
       if (from) set((st) => ({ history: pushHistory(st.history, from) }));
       set({ peek: null });
       dropBand();
@@ -428,6 +432,7 @@ export const useNav = create<NavState>((set, get) => {
     },
 
     openReview(path, at, from) {
+      if (heldByEdit(() => get().openReview(path, at, from))) return; // §83
       if (from) set((st) => ({ history: pushHistory(st.history, from) }));
       set({ peek: null });
       dropBand();
@@ -445,6 +450,7 @@ export const useNav = create<NavState>((set, get) => {
     },
 
     back() {
+      if (heldByEdit(() => get().back())) return; // §83
       const here = currentLocation();
       const step = here && goBack(get().history, here);
       if (!step) return;
@@ -454,6 +460,7 @@ export const useNav = create<NavState>((set, get) => {
     },
 
     forward() {
+      if (heldByEdit(() => get().forward())) return; // §83
       const here = currentLocation();
       const step = here && goForward(get().history, here);
       if (!step) return;
@@ -477,6 +484,12 @@ export const useNav = create<NavState>((set, get) => {
     closeFile: () => {
       dropBand();
       set({ file: null });
+    },
+
+    returnFromEdit(origin, path, line) {
+      if (origin === "review" && useStore.getState().state.changedFiles.some((f) => f.path === path && f.status !== "D")) return showReview({ path, line, column: 1 }, "near");
+      set({ file: null }); // the text that was shown is from before the edit
+      openFile({ path, line, column: 1 });
     },
 
     revealDone(seq, found) {

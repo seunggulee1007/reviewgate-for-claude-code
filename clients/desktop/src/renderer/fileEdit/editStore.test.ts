@@ -1,0 +1,277 @@
+// §83 — the file being edited: the version a save goes with, what a refusal leaves, one save at a time, the question before
+// anything that would replace the editor, and what the disk does meanwhile.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { EngineCommand, ReviewState } from "@reviewgate/engine";
+
+type Answer = { ok: true; reply: unknown } | { ok: false; error: string; code: string; version?: string; reason?: string };
+const sent: EngineCommand[] = [];
+let answer: (cmd: EngineCommand) => Answer | Promise<Answer>;
+(globalThis as unknown as { window: unknown }).window = { matchMedia: () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }), rg: { platform: "win32", setUI: async () => undefined, request: async () => ({}), requestDetailed: async (cmd: EngineCommand) => (sent.push(cmd), answer(cmd)), confirmProjectChange: undefined, focusProjectWindow: async () => false } };
+
+(globalThis as unknown as { document: unknown }).document = { documentElement: { dataset: {} }, addEventListener: () => undefined };
+
+const { useStore } = await import("../store");
+const { useNav } = await import("../nav/navStore");
+const { afterEdit, heldByEdit, leaveEdit } = await import("./editGuard");
+const edit = await import("./editStore");
+const { useFileEdit, beginEdit, saveEdit, lookAtDisk, reloadEdit, doneEdit, setDocFactory, leave, settleEdit } = edit;
+
+/** A document with undo: each text is a state with a number of its own. */
+let doc: { type(text: string): void; undo(): void; disposed: boolean };
+setDocFactory((_path, text) => {
+  const states = [{ n: 1, text }];
+  let next = 2;
+  let cb = () => undefined as void;
+  const put = (s: string) => {
+    states.push({ n: next++, text: s });
+    cb();
+  };
+  const self = { type: put, undo: () => (states.pop(), cb()), disposed: false };
+  doc = self;
+  return { text: () => states.at(-1)!.text, version: () => states.at(-1)!.n, replace: put, onChange: (f) => (cb = f), dispose: () => (self.disposed = true) };
+});
+
+const disk = { version: "v1", text: "one\ntwo\n" };
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const session = () => useFileEdit.getState().session;
+const saves = () => sent.filter((c) => c.type === "save_file");
+const file = (path: string) => ({ path, status: "M", state: "pending", added: 1, deleted: 0, blob: "b1" });
+
+beforeEach(async () => {
+  sent.length = 0;
+  Object.assign(disk, { version: "v1", text: "one\ntwo\n" });
+  answer = (cmd) => {
+    if (cmd.type === "project_file") return { ok: true, reply: { type: "project_file", path: cmd.path, lines: disk.text.split("\n"), isBinary: false, truncated: false, size: 8, edit: { version: disk.version, ...(cmd.text ? { text: disk.text } : {}) } } };
+    if (cmd.type === "save_file") {
+      if (cmd.version !== disk.version && cmd.overwrite !== disk.version) return { ok: false, error: "file_changed_on_disk:a.ts", code: "file_changed_on_disk", version: disk.version };
+      Object.assign(disk, { version: `${disk.version}+`, text: cmd.text });
+      return { ok: true, reply: { type: "file_saved", path: cmd.path, version: disk.version, size: 1 } };
+    }
+    return { ok: true, reply: {} };
+  };
+  useStore.setState((s) => ({ state: { ...s.state, project: { path: "/work/acme", root: "/work/acme", name: "acme", branch: "main" }, changedFiles: [file("a.ts"), file("b.ts")] } as unknown as ReviewState, selectedPath: "a.ts" }));
+  beginEdit({ path: "a.ts", line: 2, origin: "review" });
+  await tick();
+});
+afterEach(async () => {
+  useFileEdit.getState().asking?.answer("cancel");
+  await tick();
+  if (session()) {
+    const left = leave();
+    await tick();
+    useFileEdit.getState().asking?.answer("discard");
+    await left;
+  }
+});
+
+describe("editing", () => {
+  it("opens the whole text at the line, clean; typing marks it and undo takes the mark back", () => {
+    expect(session()).toMatchObject({ path: "a.ts", line: 2, version: "v1", dirty: false });
+    doc.type("one\n2\n");
+    expect(session()!.dirty).toBe(true);
+    doc.undo();
+    expect(session()!.dirty).toBe(false);
+  });
+
+  it("does not open a file the engine keeps read-only", async () => {
+    await leave();
+    answer = () => ({ ok: true, reply: { type: "project_file", path: "c.bin", lines: [], isBinary: true, truncated: false, size: 1, edit: { blocked: "binary" } } });
+    beginEdit({ path: "c.bin", line: 1, origin: "file" });
+    await tick();
+    expect(session()).toBeNull();
+  });
+
+  it("saves over the version it was opened with, and the next save goes with the new one", async () => {
+    doc.type("one\n2\n");
+    expect(await saveEdit()).toBe(true);
+    expect(session()).toMatchObject({ version: "v1+", dirty: false, saved: 1 });
+    doc.type("one\n22\n");
+    await saveEdit();
+    expect(saves().map((c) => c.version)).toEqual(["v1", "v1+"]);
+  });
+
+  it("sends nothing while there is nothing to save — also when a composition wrote the same text again", async () => {
+    doc.type("one\ntwo\n");
+    expect(session()!.dirty).toBe(true);
+    settleEdit();
+    expect(session()!.dirty).toBe(false);
+    expect(await saveEdit()).toBe(true);
+    expect(saves()).toHaveLength(0);
+  });
+
+  it("keeps one save at a time; what is typed meanwhile is unsaved, and a save asked meanwhile runs after it", async () => {
+    let release!: () => void;
+    const plain = answer;
+    answer = async (cmd) => (cmd.type === "save_file" && saves().length === 1 ? new Promise<Answer>((r) => (release = () => r(plain(cmd) as Answer))) : plain(cmd));
+    doc.type("A\n");
+    const first = saveEdit();
+    await tick();
+    doc.type("B\n");
+    const second = saveEdit();
+    expect(saves()).toHaveLength(1);
+    release();
+    await Promise.all([first, second]);
+    expect(saves().map((c) => [c.text, c.version])).toEqual([["A\n", "v1"], ["B\n", "v1+"]]);
+    expect(session()!.dirty).toBe(false);
+  });
+
+  it("asks for the running turn's changes again after a save", async () => {
+    const refreshLive = vi.fn(async () => undefined);
+    useStore.setState((s) => ({ refreshLive, state: { ...s.state, gate: { ...s.state.gate, phase: "running" } } as ReviewState }));
+    doc.type("A\n");
+    await saveEdit();
+    expect(refreshLive).toHaveBeenCalledOnce();
+    useStore.setState((s) => ({ state: { ...s.state, gate: { ...s.state.gate, phase: "idle" } } as ReviewState }));
+  });
+
+  it("never saves into another project", async () => {
+    doc.type("A\n");
+    useStore.setState((s) => ({ state: { ...s.state, project: { ...s.state.project!, root: "/work/other" } } as ReviewState }));
+    expect(await saveEdit()).toBe(false);
+    expect(saves()).toHaveLength(0);
+    expect(session()!.problem?.kind).toBe("failed");
+    useStore.setState((s) => ({ state: { ...s.state, project: { ...s.state.project!, root: "/work/acme" } } as ReviewState }));
+  });
+});
+
+describe("the file changed on disk", () => {
+  beforeEach(() => {
+    doc.type("mine\n");
+    Object.assign(disk, { version: "v2", text: "theirs\n" });
+  });
+
+  it("writes nothing and keeps the text; Overwrite names the version that was told", async () => {
+    expect(await saveEdit()).toBe(false);
+    expect(disk.text).toBe("theirs\n");
+    expect(session()).toMatchObject({ dirty: true, version: "v1", problem: { kind: "disk", version: "v2", refused: true } });
+    Object.assign(disk, { version: "v3" }); // once more since
+    expect(await saveEdit("v2")).toBe(false);
+    expect(session()!.problem).toEqual({ kind: "disk", version: "v3", refused: true });
+    expect(await saveEdit("v3")).toBe(true);
+    expect(disk.text).toBe("mine\n");
+    expect(session()).toMatchObject({ dirty: false, problem: null });
+  });
+
+  it("Reload takes the text on disk as a step undo brings back", async () => {
+    await reloadEdit();
+    expect(edit.editText()).toBe("theirs\n");
+    expect(session()).toMatchObject({ dirty: false, version: "v2", problem: null });
+    doc.undo();
+    expect(edit.editText()).toBe("mine\n");
+    expect(session()!.dirty).toBe(true);
+  });
+
+  it("is told before a save runs into it, the text untouched", async () => {
+    await lookAtDisk();
+    expect(session()!.problem).toEqual({ kind: "disk", version: "v2", refused: false });
+    expect(edit.editText()).toBe("mine\n");
+  });
+
+  it("a look that a save overtook says nothing", async () => {
+    Object.assign(disk, { version: "v1" });
+    const plain = answer;
+    let release!: () => void;
+    answer = (cmd) => (cmd.type === "project_file" ? new Promise<Answer>((r) => (release = () => r({ ok: true, reply: { edit: { version: "v1" } } }))) : plain(cmd));
+    const look = lookAtDisk();
+    await tick();
+    await saveEdit();
+    release();
+    await look;
+    expect(session()).toMatchObject({ version: "v1+", problem: null });
+  });
+});
+
+describe("leaving the editor (§83.7)", () => {
+  it("goes at once while nothing is unsaved", () => {
+    const go = vi.fn();
+    afterEdit(go);
+    expect(go).toHaveBeenCalledOnce();
+    expect(session()).toBeNull();
+    expect(doc.disposed).toBe(true);
+  });
+
+  it("asks while something is: Cancel keeps the text, Discard goes on, Save saves first", async () => {
+    doc.type("mine\n");
+    const go = vi.fn();
+    expect(heldByEdit(go)).toBe(true);
+    useFileEdit.getState().asking!.answer("cancel");
+    await tick();
+    expect([go.mock.calls.length, session()!.dirty, useFileEdit.getState().asking]).toEqual([0, true, null]);
+    heldByEdit(go);
+    useFileEdit.getState().asking!.answer("save");
+    await tick();
+    expect(go).toHaveBeenCalledOnce();
+    expect(disk.text).toBe("mine\n");
+    expect(session()).toBeNull();
+  });
+
+  it("stays when the save is refused", async () => {
+    doc.type("mine\n");
+    disk.version = "v2";
+    const left = leaveEdit();
+    await tick();
+    useFileEdit.getState().asking!.answer("save");
+    expect(await left).toBe(false);
+    expect(session()).toMatchObject({ dirty: true, problem: { refused: true } });
+  });
+
+  it("a newer question takes the older one's place", async () => {
+    doc.type("mine\n");
+    const [a, b] = [vi.fn(), vi.fn()];
+    heldByEdit(a);
+    heldByEdit(b);
+    await tick();
+    expect(useFileEdit.getState().asking).not.toBeNull();
+    useFileEdit.getState().asking!.answer("discard");
+    await tick();
+    expect([a.mock.calls.length, b.mock.calls.length]).toEqual([0, 1]);
+  });
+
+  it("keeps the text for a window that may still stay open", async () => {
+    doc.type("mine\n");
+    const left = leave(true);
+    await tick();
+    useFileEdit.getState().asking!.answer("discard");
+    expect(await left).toBe(true);
+    expect(session()!.dirty).toBe(true);
+  });
+
+  it("holds another file, a past round, the PRs tab and a project switch", async () => {
+    doc.type("mine\n");
+    const s = useStore.getState();
+    const held = async (act: () => unknown) => {
+      void act();
+      await tick();
+      const asked = useFileEdit.getState().asking !== null;
+      useFileEdit.getState().asking?.answer("cancel");
+      await tick();
+      return asked && session()?.dirty === true;
+    };
+    expect(await held(() => s.revealFile("b.ts"))).toBe(true);
+    expect(await held(() => s.selectPending(1))).toBe(true);
+    expect(await held(() => s.openHistoryDiff({ id: "r1" } as never, "a.ts"))).toBe(true);
+    expect(await held(() => s.openLiveDiff("b.ts"))).toBe(true);
+    expect(await held(() => s.setTab("prs"))).toBe(true);
+    expect(await held(() => s.switchProject("/work/other"))).toBe(true);
+    expect(await held(() => s.openProject("/work/other"))).toBe(true);
+    expect(await held(() => s.closeProject())).toBe(true);
+    expect(await held(() => useNav.getState().openTarget({ path: "b.ts", line: 3, column: 1 }, null))).toBe(true);
+    expect(useStore.getState()).toMatchObject({ selectedPath: "a.ts", tab: "changes", historyView: null });
+    expect(sent.some((c) => c.type === "switch_project" || c.type === "open_project" || c.type === "close_project")).toBe(false);
+  });
+
+  it("a selection that changes by itself leaves the editor, and a link into the file moves the caret", () => {
+    doc.type("mine\n");
+    useStore.getState().selectFile("b.ts");
+    expect(session()!.dirty).toBe(true);
+    useNav.getState().openTarget({ path: "a.ts", line: 1, column: 1 }, null);
+    expect([session()!.line, useFileEdit.getState().asking]).toEqual([1, null]);
+  });
+
+  it("Done goes back to the review's diff near the caret's line", async () => {
+    edit.setEditCaret(2);
+    await doneEdit();
+    expect(session()).toBeNull();
+    expect(useNav.getState().reveal).toMatchObject({ path: "a.ts", line: 2, mode: "near" });
+  });
+});

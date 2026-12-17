@@ -15,6 +15,7 @@ import type { DiffContextSource } from "../UnifiedDiff";
 import { refusalOf } from "../../engineRequest";
 import { refusalMessage } from "../../errorCodes";
 import { newLineNear } from "../../diffTools";
+import { editHereItem } from "../../fileEdit/EditButton"; // §83
 import { PreReviewCards, usePreReviewFile } from "../flow/PreReview"; // MARK: wave3 desktop-flow
 import { useNav } from "../../nav/navStore"; // §62
 import type { LineMenuItem } from "./LineMenu"; // §77
@@ -94,6 +95,7 @@ export function UnifiedView(props: {
   const hasProject = useStore((s) => s.state.project !== null);
   const explainItems = (line: DiffLine, selection: string): LineMenuItem[] => {
     if (!props.path || !hasProject || line.kind === "hunkHeader") return [];
+    const edit = editHereItem(props.path, newLineNear(props.diff, line)); // §83
     const side: "old" | "new" = line.kind === "del" ? "old" : "new";
     const no = side === "old" ? line.oldNo : line.newNo;
     const path = props.path;
@@ -102,6 +104,7 @@ export function UnifiedView(props: {
     const at = picked?.kind === "line" ? { line: picked.line, side: picked.side } : no !== null ? { line: no, side } : null;
     const ask = () => void askAtCode({ path, ...at }, syntaxQuestion(path, at?.line ?? null, selection.trim() ? selection : line.text));
     return [
+      ...edit,
       ...inline.lineItems(line, selection),
       {
         label: t("Explain the Syntax"),

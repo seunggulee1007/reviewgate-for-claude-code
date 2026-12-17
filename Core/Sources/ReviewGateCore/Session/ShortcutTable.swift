@@ -106,6 +106,9 @@ public enum ShortcutTable {
             ShortcutRow("Previous Change", mac: "⌥⌘[", windows: "Ctrl+Alt+[", note: "Before a file’s first change, the previous file"),   // §81.4
             ShortcutRow("Add a review note on the selected line", mac: "⌥⌘N", windows: "Ctrl+Alt+N"),
             ShortcutRow("Ask About Selection…", mac: "⌥⌘/", windows: "Ctrl+Alt+/", note: "With lines selected in the review diff, the ask box opens under them instead of the side panel"),   // §80.1, as docs/SHORTCUTS.md
+            // §83
+            ShortcutRow("Edit this file", mac: "⌘E", windows: "Ctrl+E", note: "In the diff or the project file view — the whole file opens at the line you are looking at"),
+            ShortcutRow("Save the file you are editing", mac: "⌘S", windows: "Ctrl+S"),
             ShortcutRow("Open in Editor", mac: "⌘⇧E", windows: "—", note: "Mac app only"),   // r2-review-flow (polish)
             ShortcutRow("Copy Path", mac: "⌥⌘C", windows: "—", note: "Mac app only"),   // r2-review-flow (polish)
             ShortcutRow("Request Changes", mac: "⌘⇧C", windows: "Ctrl+Shift+C"),

@@ -112,7 +112,7 @@ export function MonacoDiffView(props: {
 
     // §62: Ctrl+click / F12 / Shift+F12 / Ctrl+Alt+O on either side (the old side's line is only a ranking hint).
     const from = (line: number) => ({ kind: "review" as const, path: props.path, line });
-    disposables.push(attachMonacoNav(mod, { path: props.path, from }), attachMonacoNav(ed.getOriginalEditor(), { path: props.path, from }));
+    disposables.push(attachMonacoNav(mod, { path: props.path, from, edit: "review" }), attachMonacoNav(ed.getOriginalEditor(), { path: props.path, from }));
     disposables.push(mod.onDidChangeCursorPosition((e) => useNav.getState().setHere(props.path, e.position.lineNumber)));
 
     return () => {
