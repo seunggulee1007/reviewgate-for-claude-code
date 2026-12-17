@@ -71,7 +71,7 @@ enum ScreenshotTour {
         // (no choice saved → a terminal chat). Only this build's own defaults domain.
         // §55.11: `SHOTS_LAYOUT=settings` runs on the same fake claude — a terminal chat, which it fakes.
         // The README demo (`SHOTS_LAYOUT=demo`) shows the default too: a terminal chat.
-        if ["terminal", "settings", "demo", "flows"].contains(env["REVIEWGATE_SCREENSHOT_LAYOUT"] ?? "") {
+        if ["terminal", "settings", "demo", "flows", "editor"].contains(env["REVIEWGATE_SCREENSHOT_LAYOUT"] ?? "") {
             UserDefaults.standard.removeObject(forKey: AppSettings.Key.newChatKind)
         } else {
             AppSettings.setNewChatKind(.chat)
@@ -165,6 +165,11 @@ private final class Tour {
         // `SHOTS_LAYOUT=flows`: the flow sweep's journeys with real state, on the fake claude's demo script.
         if ProcessInfo.processInfo.environment["REVIEWGATE_SCREENSHOT_LAYOUT"] == "flows" {
             do { try await flowsOnly(); finish(nil) } catch { finish(error) }
+            return
+        }
+        // MARK: file-edit (§83) `SHOTS_LAYOUT=editor`: a small edit of a project file, on the fake claude's demo script.
+        if ProcessInfo.processInfo.environment["REVIEWGATE_SCREENSHOT_LAYOUT"] == "editor" {
+            do { try await editorOnly(); finish(nil) } catch { finish(error) }
             return
         }
         // `SHOTS_LAYOUT=slash`: the terminal's slash commands typed in a classic chat (§56.5), on the fake claude.
@@ -3220,6 +3225,11 @@ private final class Tour {
         window.beginSheet(sheet, completionHandler: nil)
         defer { window.endSheet(sheet) }
         try await Task.sleep(for: .milliseconds(1500))
+        try composite(name, sheet, on: window)
+    }
+
+    /// `sheet`, up on `window`, drawn over it as `<name>.png` (and alone as `<name>-sheet.png`).
+    private func composite(_ name: String, _ sheet: NSWindow, on window: NSWindow) throws {
         let (outer, inner) = (window.frame, sheet.frame)
         log("\(name): sheet \(NSStringFromRect(inner)) on window \(NSStringFromRect(outer))"
             + (inner.minY < outer.minY || inner.maxY > outer.maxY ? " — TALLER THAN THE WINDOW" : ""))
@@ -4250,6 +4260,258 @@ private final class Tour {
         let next = await waitFor(seconds: 30) { [store] in store.gatePhase == .reviewing && store.changedFiles.contains { $0.path == "README.md" && $0.state == .pending } }
         if next { try await show("README.md") }
         try await shoot("continued", settle: 1.2)
+        await hub.stopAll()
+    }
+
+    /// `SHOTS_LAYOUT=editor` (§83): a file of the review edited in the app at REVIEWGATE_SCREENSHOT_SIZE (default 1000 × 637),
+    /// dark — opened from its diff, typed in (한글 composed, saved while composing), saved, the file changed on disk by
+    /// another program, the version on disk, reloaded and undone, the unsaved question on the way to another file, a file
+    /// that cannot be edited, a file of the project saved by hand in the changed-files list, and 20 000 lines.
+    /// editor-<nn>-<step>.png; `editor:` lines in tour.log.
+    private func editorOnly() async throws {
+        try await wait("project open", timeout: 180) { $0.projectURL != nil && !$0.isStarting }
+        guard let window = entry.window, let root = store.projectURL else { throw TourError("no window") }
+        let dims = (ProcessInfo.processInfo.environment["REVIEWGATE_SCREENSHOT_SIZE"] ?? "1000x637").split(separator: "x").compactMap { Double($0) }
+        window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: dims.first ?? 1000, height: dims.count > 1 ? dims[1] : 637)), display: true)
+        AppSettings.setAppearance(.dark)
+        let editor = store.fileEditor
+        var n = 0
+        func shoot(_ step: String, settle: Double = 0.9) async throws {
+            try await Task.sleep(for: .milliseconds(Int(settle * 1000)))
+            n += 1
+            try write(try renderWithTerminals(window), String(format: "editor-%02d-", n) + step)
+        }
+        func check(_ what: String, _ ok: Bool, _ detail: @autoclosure () -> String = "") { log("editor: \(what) " + (ok ? "ok" : "— LOST \(detail())")) }
+        func disk(_ path: String) -> String { (try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)) ?? "" }
+        func put(_ text: String, _ path: String) throws { try text.write(to: root.appendingPathComponent(path), atomically: false, encoding: .utf8) }
+        func typing() throws -> CodeTextView {
+            guard let view = entry.model.codeEditor?.controller.view else { throw TourError("no editor") }
+            return view
+        }
+        func show(_ path: String) async throws {
+            store.selectFile(path: path)
+            guard await waitFor(seconds: 10, { [store] in store.selectedPath == path && store.selectedDiff != nil }) else { throw TourError("no diff of \(path)") }
+        }
+        /// The end of an event, where AppKit ends an undo step: this run has no key events.
+        func eventEnds() async throws {
+            if let event = NSEvent.otherEvent(with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, subtype: 0, data1: 0, data2: 0) {
+                NSApp.postEvent(event, atStart: false)
+            }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        /// An alert's texts and buttons: their words are not in a captured alert.
+        func words(_ alert: NSWindow) throws -> String {
+            let texts = try views(NSTextField.self, in: alert, minSize: 1).map(\.stringValue), buttons = try views(NSButton.self, in: alert, minSize: 1).map(\.title)
+            return (texts + buttons.map { "[\($0)]" }).filter { !$0.isEmpty && $0 != "[]" }.joined(separator: " ")
+        }
+        /// Answers the app-modal alert, as a click on its button does.
+        func answerModal(_ code: NSApplication.ModalResponse) async throws {
+            NSApp.stopModal(withCode: code)
+            try await eventEnds()
+        }
+
+        // A review of four files, from the demo script in the terminal chat.
+        let first = store.currentSessionId
+        let hub = entry.model.terminals
+        if await !waitFor(seconds: 15, { first.flatMap { hub.host(for: $0) }?.screenText().contains("scripted demo") == true }) {
+            guard await store.newChat() else { throw TourError("New Chat refused") }
+            try await wait("terminal chat is the live chat", timeout: 30) { $0.isTerminalChat && $0.shownChatIsTerminal }
+            _ = await waitFor(seconds: 15) { [store] in store.currentSessionId.flatMap { hub.host(for: $0) }?.screenText().contains("scripted demo") == true }
+        }
+        guard let host = store.currentSessionId.flatMap({ hub.host(for: $0) }) else { throw TourError("no terminal chat") }
+        host.view.suspendsRenderingWhenNotVisible = false
+        host.send(text: "Add discount codes\r")
+        guard await waitFor(seconds: 60, { [store] in store.gatePhase == .reviewing && store.pendingFiles.count >= 4 }) else {
+            throw TourError("no review of four files (phase \(store.gatePhase))")
+        }
+        let path = "src/cart.ts"
+        try await show(path)
+        let file = { [store] in store.changedFiles.first { $0.path == path } }
+        check("Edit on in the diff header", await waitFor(seconds: 10) { [store] in file().map { store.editability(of: $0) } == .editable })
+        try await shoot("diff")
+
+        // Opened as ⌘E does.
+        let line = store.editTarget?.line ?? 0
+        FileEditing.toggle(store: store)
+        guard await waitFor(seconds: 10, { [entry] in entry.model.codeEditor != nil }) else { throw TourError("the editor did not open: \(store.lastError ?? "?")") }
+        var view = try typing()
+        try await shoot("open")
+        check("caret on the first changed line (\(line))", entry.model.codeEditor?.controller.caretLine == line, "line \(entry.model.codeEditor?.controller.caretLine ?? 0)")
+        check("the text view takes the keys", window.firstResponder === view, window.firstResponder.map { String(describing: type(of: $0)) } ?? "nothing")
+        check("nothing unsaved at first", !editor.isUnsaved && store.unsavedEditQuestion == nil)
+
+        // Typed as the keys do: the end of the line, Return, Tab, then 한글 as an input method sends it.
+        view.moveToEndOfParagraph(nil)
+        view.insertNewline(nil)
+        view.insertText("// 할인 ", replacementRange: NSRange(location: NSNotFound, length: 0))
+        view.setMarkedText("코", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        view.setMarkedText("코드", selectedRange: NSRange(location: 2, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        check("a composed syllable counts as unsaved", editor.isUnsaved && view.hasMarkedText())
+        try await shoot("unsaved")
+        let saved = await store.saveEditedFile()
+        check("saved while composing", saved && disk(path).contains("// 할인 코드"), disk(path))
+        try await shoot("saved", settle: 0.4)
+        view.undoManager?.undo()
+        check("⌘Z after a save", editor.isUnsaved && !view.string.contains("코드"))
+        try await eventEnds()
+        view.undoManager?.redo()
+        try await eventEnds()
+
+        // Another program writes the file; ⌘S is refused and nothing is written.
+        view.insertText(" (mine)", replacementRange: NSRange(location: NSNotFound, length: 0))
+        try await eventEnds()
+        let theirs = disk(path).replacingOccurrences(of: "quantity must be", with: "the quantity must be")
+        try put(theirs, path)
+        let refused = await store.saveEditedFile()
+        check("a save over a changed file is refused", !refused && disk(path) == theirs && view.string.contains("(mine)"))
+        try await shoot("conflict")
+        await store.showDiskVersion()
+        check("the version on disk is shown", editor.showsDisk && editor.disk?.changedLines.isEmpty == false)
+        try await shoot("conflict-disk")
+        editor.showsDisk = false
+        await store.reloadEditedFile()
+        try await Task.sleep(for: .milliseconds(300))
+        try await eventEnds()
+        check("reloaded", view.string == theirs && editor.trouble == nil && !editor.isUnsaved)
+        view.undoManager?.undo()
+        check("⌘Z brings the dropped text back", view.string.contains("(mine)") && editor.isUnsaved, String(view.string.prefix(400)))
+        // One key per menu item (⌘E is free: no "Use Selection for Find" in this app's menus).
+        func items(_ menu: NSMenu) -> [NSMenuItem] { menu.items.flatMap { [$0] + ($0.submenu.map(items) ?? []) } }
+        let commandE = NSApp.mainMenu.map(items)?.filter { $0.keyEquivalent == "e" && $0.keyEquivalentModifierMask == .command }.map(\.title) ?? []
+        check("⌘E is one menu item", commandE.count == 1)
+        log("editor: ⌘E → \(commandE)")
+
+        // Nothing unsaved and the file changes: said, the text stays until Reload.
+        await store.reloadEditedFile()
+        try put(theirs + "// from a script\n", path)
+        await store.lookAtEditedFile()
+        try await Task.sleep(for: .milliseconds(300))
+        check("a change under saved text is only said", editor.trouble != nil && !editor.isUnsaved && view.string == theirs)
+        try await shoot("notice")
+        try put(theirs, path)
+        await store.lookAtEditedFile()
+        view.insertText(" (mine)", replacementRange: NSRange(location: NSNotFound, length: 0))
+
+        // The save notice goes away by itself when the save is done: as a sheet, and app-modal (quitting).
+        guard let edited = editor.file else { throw TourError("the editor closed") }
+        for (name, parent) in [("sheet", window), ("app-modal", nil)] as [(String, NSWindow?)] {
+            let notice = Task { await UnsavedEditAlert.waitForSave(.waiting(edited), in: parent) }
+            let up = await waitFor(seconds: 5) { parent == nil ? NSApp.modalWindow != nil : window.attachedSheet != nil }
+            if let alert = window.attachedSheet ?? NSApp.modalWindow { log("editor: \(name): \(try words(alert))") }
+            notice.cancel()
+            let answer = await notice.value
+            check("the saving notice (\(name)) comes and goes", up && answer == nil && NSApp.modalWindow == nil)
+            _ = await waitFor(seconds: 5) { window.attachedSheet == nil }
+        }
+        check("⌘E acts in the editor, not in the terminal", FileEditing.keyActs(in: window) && {
+            window.makeFirstResponder(host.view)
+            defer { window.makeFirstResponder(view) }
+            return !FileEditing.keyActs(in: window)
+        }())
+        // Quitting asks, app-modal; Cancel keeps the app and the text.
+        RunLoop.main.perform { MainActor.assumeIsolated { NSApp.terminate(nil) } }
+        let asked = await waitFor(seconds: 5) { NSApp.modalWindow != nil }
+        if let alert = NSApp.modalWindow { log("editor: quitting: \(try words(alert))") }
+        try await answerModal(.alertSecondButtonReturn)
+        try await Task.sleep(for: .milliseconds(500))
+        check("quitting asks about the text and Cancel keeps it", asked && NSApp.modalWindow == nil && editor.isUnsaved && view.string.contains("(mine)") && store.projectInfo != nil)
+
+        // Another file picked with unsaved text: the question, stay, then leave without saving.
+        for (step, code) in [("question", NSApplication.ModalResponse.alertSecondButtonReturn), ("question-discard", .alertThirdButtonReturn)] {
+            store.selectFile(path: "src/pricing.ts")
+            guard await waitFor(seconds: 5, { window.attachedSheet != nil }), let sheet = window.attachedSheet else { throw TourError("no unsaved question") }
+            try await Task.sleep(for: .milliseconds(600))
+            if step == "question" { log("editor: question: \(try words(sheet))"); n += 1; try composite(String(format: "editor-%02d-question", n), sheet, on: window) }
+            window.endSheet(sheet, returnCode: code)
+            _ = await waitFor(seconds: 5) { window.attachedSheet == nil }
+            try await Task.sleep(for: .milliseconds(400))
+            if step == "question" { check("Cancel keeps the text", editor.isOpen && store.selectedPath == path && view.string.contains("(mine)")) }
+        }
+        check("Discard goes on to the other file", !editor.isOpen && store.selectedPath == "src/pricing.ts" && disk(path) == theirs)
+
+        // Done: back on the diff.
+        try await show(path)
+        await store.refresh(scope: [.review])
+        FileEditing.toggle(store: store)
+        _ = await waitFor(seconds: 10) { [entry] in entry.model.codeEditor != nil }
+        // The PRs tab over a file with nothing unsaved: it waits there, its undo steps with it.
+        view = try typing()
+        view.moveToEndOfParagraph(nil)
+        view.insertText(" // kept", replacementRange: NSRange(location: NSNotFound, length: 0))
+        try await eventEnds()
+        await store.saveEditedFile()
+        entry.model.tab = .prs
+        try await Task.sleep(for: .milliseconds(600))
+        check("the PRs tab leaves a saved file open", entry.model.tab == .prs && editor.isOpen)
+        entry.model.tab = .changes
+        try await Task.sleep(for: .milliseconds(600))
+        view.undoManager?.undo()
+        check("⌘Z after the PRs tab", entry.model.codeEditor?.controller.view === view && view.window != nil && editor.isUnsaved && !view.string.contains("// kept"))
+        entry.model.tab = .prs
+        let held = await waitFor(seconds: 5) { window.attachedSheet != nil }
+        check("the PRs tab asks about unsaved text", held && entry.model.tab == .changes)
+        if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode: .alertSecondButtonReturn) }
+        _ = await waitFor(seconds: 5) { window.attachedSheet == nil }
+        try await eventEnds()
+        await store.saveEditedFile()
+        FileEditing.toggle(store: store)
+        check("Done", await waitFor(seconds: 5) { !editor.isOpen })
+        try await shoot("done")
+
+        // A file that cannot be written: Edit off with its reason.
+        try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: root.appendingPathComponent("test/cart.test.ts").path)
+        try await show("test/cart.test.ts")   // not shown before: what Edit can do is asked once per content
+        let locked = store.changedFiles.first { $0.path == "test/cart.test.ts" }
+        _ = await waitFor(seconds: 5) { [store] in locked.map { store.editability(of: $0).reason != nil } == true }
+        log("editor: test/cart.test.ts: " + (locked.flatMap { store.editability(of: $0).reason } ?? "— LOST (editable)"))
+        try await shoot("not-editable")
+
+        // A file of the project no one changed, saved by hand: "Edited by you" in the list.
+        store.openProjectFile(path: "src/format.ts", line: 4)
+        _ = await waitFor(seconds: 5) { [store] in store.codeBrowser.file != nil }
+        try await shoot("project-file")
+        FileEditing.toggle(store: store)
+        _ = await waitFor(seconds: 10) { [entry] in entry.model.codeEditor != nil }
+        view = try typing()
+        view.moveToEndOfParagraph(nil)
+        view.insertText(" // cents", replacementRange: NSRange(location: NSNotFound, length: 0))
+        await store.saveEditedFile()
+        await store.finishEditing()
+        check("a file saved by hand is in the review as the user's",
+              await waitFor(seconds: 10) { [store] in store.changedFiles.first { $0.path == "src/format.ts" }?.savedInApp == true })
+        try await show("src/format.ts")
+        try await shoot("edited-by-you")
+
+        // 20 000 lines: opened at the end, typed in, scrolled.
+        try put((1..<20_000).map { "export const value\($0) = \"line \($0)\"; // \($0)" }.joined(separator: "\n") + "\n", "src/long.ts")
+        store.openProjectFile(path: "src/long.ts", line: 15_000)
+        _ = await waitFor(seconds: 10) { [store] in store.codeBrowser.file?.path == "src/long.ts" }
+        let clock = ContinuousClock()
+        let opened = clock.now
+        if let why = await store.startEditing(path: "src/long.ts", line: 15_000, fromReview: false) { throw TourError(why) }
+        _ = await waitFor(seconds: 10) { [entry] in entry.model.codeEditor != nil }
+        let long = try typing()
+        let openTime = clock.now - opened
+        long.moveToEndOfParagraph(nil)
+        var slowest = Duration.zero
+        for letter in "const typed = 'fluid';" {
+            let time = clock.measure {
+                long.insertText(String(letter), replacementRange: NSRange(location: NSNotFound, length: 0))
+                long.displayIfNeeded()
+            }
+            slowest = max(slowest, time)
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        let middle = entry.model.codeEditor.map { e in e.controller.lineRect(at: e.controller.lines.start(ofLine: 15_000)).map { $0.midY - long.visibleRect.midY } ?? 1e9 } ?? 1e9
+        check("line 15 000 in the middle", abs(middle) < 60, "\(Int(middle)) pt off")
+        log("editor: 20 000 lines: open \(openTime), slowest key \(slowest)")
+        check("a key in 20 000 lines under 50 ms", slowest < .milliseconds(50))
+        let coloured = clock.now
+        let colours = await waitFor(seconds: 30) { long.layoutManager?.temporaryAttributes(atCharacterIndex: long.selectedRange().location - 30, effectiveRange: nil).isEmpty == false }
+        log("editor: 20 000 lines coloured " + (colours ? "after \(clock.now - coloured)" : "— LOST"))
+        try await shoot("long")
+        await store.saveEditedFile()
+        await store.finishEditing()
         await hub.stopAll()
     }
 
