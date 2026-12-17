@@ -444,9 +444,12 @@ export class GitCheckpoint {
   private async underGitNames(env: Record<string, string>, candidates: ModsCandidate[]): Promise<ModsCandidate[]> {
     if (!ONE_FILE_MANY_NAMES || candidates.length === 0) return candidates;
     const specs = [MODS_DIR, ...MODS_ROOT_FILES].map((p) => `:(top,icase)${p}`);
-    const names = nulSplit((await this.git(["ls-files", "-z", "--", ...specs], { env })).stdout);
-    const exact = new Set(names);
-    return candidates.map((c) => (exact.has(c.rel) ? c : { ...c, rel: names.find((n) => namesFile(this.root, n, c.rel)) ?? c.rel }));
+    const names = async (opts: GitOptions) => nulSplit((await this.git(["ls-files", "-z", "--", ...specs], opts)).stdout);
+    const here = await names({ env });
+    const exact = new Set(here);
+    if (candidates.every((c) => exact.has(c.rel))) return candidates;
+    const known = [...here, ...(await names({}))]; // the app's ignore patterns took tracked ones out of the temporary index
+    return candidates.map((c) => (exact.has(c.rel) ? c : { ...c, rel: known.find((n) => namesFile(this.root, n, c.rel)) ?? c.rel }));
   }
 
   // MARK: wave4b w4b-bigturn — §39.1
@@ -547,14 +550,14 @@ export class GitCheckpoint {
 
   /** True when `tree:path` is a mods stub (§32): content the snapshot did not capture, never to be written to disk. */
   async isModsStub(tree: string, path: string): Promise<boolean> {
-    if (!isModsPath(path)) return false;
+    if (!isModsPath(path, this.root)) return false;
     const out = await this.git(["cat-file", "-p", `${tree}:${path}`], { allowFailure: true });
     return out.status === 0 && isStubContent(out.stdout);
   }
 
   /**
    * §83.4: git's spelling of the worktree file the disk spells `path`: the one in the first of `trees` that holds the file, else
-   * the index's, else the one `git add` would give it. Another than `path` only where the file system ignores case or the
+   * the index's, else the one `git add` would give it (nothing is stored). Another than `path` only where the file system ignores case or the
    * composition of a name (`namesFile`).
    */
   async gitSpelling(path: string, trees: readonly (string | null)[]): Promise<string> {
@@ -568,13 +571,14 @@ export class GitCheckpoint {
     }
     const tracked = pick(nulSplit((await this.git(["ls-files", "-z"])).stdout));
     if (tracked !== undefined) return tracked;
-    if (isModsPath(path) && (await this.ignored([path])).length > 0) return path; // §32: a snapshot takes it in under the disk's name
+    if (isModsPath(path, this.root) && (await this.ignored([path])).length > 0) return path; // §32: a snapshot takes it in under the disk's name
     const tmpIndex = join(tmpdir(), `rg-index-${randomUUID()}`);
     const env = { GIT_INDEX_FILE: tmpIndex };
     try {
       if (known[0] !== undefined) await this.git(["read-tree", known[0]], { env });
       else await this.copyOwnIndex(tmpIndex);
-      await this.git(["--literal-pathspecs", "add", "-f", "--", path], { env });
+      // `-N`: the name only. The content of an ignored file (a `.env`) must not stay behind in git's objects.
+      await this.git(["--literal-pathspecs", "add", "-f", "-N", "--", path], { env });
       return pick(nulSplit((await this.git(["ls-files", "-z"], { env })).stdout)) ?? path;
     } finally {
       await rm(tmpIndex, { force: true }).catch(() => undefined);
@@ -612,7 +616,7 @@ export class GitCheckpoint {
 
   /** §83.5: `tree` with `path`, a file the user just saved, as a snapshot taken now would have it; everything else as it was. */
   async overlaySaved(tree: string, path: string): Promise<string> {
-    if (!isModsPath(path)) return this.overlayWorktree(tree, [path]);
+    if (!isModsPath(path, this.root)) return this.overlayWorktree(tree, [path]);
     const tmpIndex = join(tmpdir(), `rg-index-${randomUUID()}`);
     const env = { GIT_INDEX_FILE: tmpIndex };
     try {
@@ -671,16 +675,27 @@ export class GitCheckpoint {
    */
   /**
    * `files` without the deletions that are not deletions: an A taken before a `.gitignore` rule hid a file still has it,
-   * the snapshot after leaves it out — the file is on disk, now ignored, and was never deleted.
+   * the snapshot after leaves it out — the file is on disk, now ignored, and was never deleted. Nor is a mods file an older
+   * engine's `start` held under two names (§32.1), of which `end` has the other: a reject would write its old text over the file.
    */
-  async dropIgnoredDeletions<T extends { path: string; status: string }>(files: T[]): Promise<T[]> {
+  async dropIgnoredDeletions<T extends { path: string; status: string }>(files: T[], start: string, end: string): Promise<T[]> {
     const deleted = files.filter((f) => f.status === "D").map((f) => f.path);
     if (deleted.length === 0) return files;
     const ignored = new Set(await this.ignored(deleted));
-    if (ignored.size === 0) return files;
     const present = new Set<string>();
-    for (const p of ignored) if (await lstat(this.fsPath(p)).then(() => true, () => false)) present.add(p);
+    for (const p of deleted) {
+      if (!ignored.has(p) && !isModsPath(p, this.root)) continue;
+      if (!(await lstat(this.fsPath(p)).then(() => true, () => false))) continue;
+      if (ignored.has(p) || (await this.underAnotherName(p, start, end))) present.add(p);
+    }
     return present.size === 0 ? files : files.filter((f) => !(f.status === "D" && present.has(f.path)));
+  }
+
+  /** The file on disk that `path` names is in both trees under another spelling. */
+  private async underAnotherName(path: string, start: string, end: string): Promise<boolean> {
+    const names = async (tree: string) => nulSplit((await this.git(["ls-tree", "-r", "-z", "--name-only", tree])).stdout).filter((n) => n !== path && namesFile(this.root, n, path));
+    const other = await names(end);
+    return other.length > 0 && (await names(start)).some((n) => other.includes(n));
   }
 
   async ignored(paths: string[]): Promise<string[]> {
@@ -838,7 +853,7 @@ export class GitCheckpoint {
       } else restores.push(f.path);
     }
     for (const p of restores) {
-      if (isModsPath(p) && (await this.isModsStub(a, p))) throw new Error(`${p} was not captured (too large / binary): it cannot be restored`);
+      if (isModsPath(p, this.root) && (await this.isModsStub(a, p))) throw new Error(`${p} was not captured (too large / binary): it cannot be restored`);
     }
     const stubs = await this.largeStubs(restores.map((path) => ({ tree: a, path })));
     if (stubs.size > 0) throw new Error(`${[...stubs.keys()][0]!.slice(a.length + 1)} was not captured (too large): it cannot be restored`);

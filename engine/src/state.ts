@@ -436,7 +436,7 @@ export function buildState(s: EngineSlices): ReviewState {
       noteCount: g.noteCount(f.path),
       ...sentNotes(g.sentNoteCount(f.path)),
       origin: originOf(f),
-      ...(isModsGroup(f.path) ? { group: "mods" as const } : {}),
+      ...(isModsGroup(f.path, g.checkpoint?.root ?? null) ? { group: "mods" as const } : {}),
       ...fileRiskFields({ ...f, ...sinceAcceptedFields(g, f) }), // MARK: wave4b w4b-files — §40.2
       ...(g.isRejectScheduled(f.path) ? { rejectScheduled: true as const } : {}), // M32 (§34.2)
       ...(g.isSavedInApp(f) ? { savedInApp: true as const } : {}), // §83.4

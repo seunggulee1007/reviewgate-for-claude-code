@@ -248,7 +248,7 @@ import { matchesIgnore } from "./git/ignore.js"; // §82
 import { taskStartCheck } from "./git/taskStartCheck.js"; // §82.3
 import { runGit } from "./git/exec.js";
 import { projectFileLines, readProjectBytes, searchProject } from "./files/browse.js"; // MARK: code-browser (§47)
-import { clearSaveTemps, projectFileEdit, saveProjectFile } from "./files/edit.js"; // §83
+import { clearSaveTemps, diskVersion, projectFileEdit, saveProjectFile } from "./files/edit.js"; // §83
 import { findDefinition, findReferences } from "./files/navigate.js"; // MARK: code-nav (§62)
 import { gitFiles, SymbolIndex } from "./files/symbolIndex.js"; // MARK: ide-nav (§65)
 import { findBundle, type LspBundle } from "./lsp/locate.js"; // MARK: lsp (§73)
@@ -5547,6 +5547,7 @@ export class ReviewEngine {
     try {
       const recent = this.history.slice(-HISTORY_REJECT_ROUNDS).flatMap((e) => e.files.filter((f) => f.verdict === "rejected" || (f.rejectedHunks ?? 0) > 0).flatMap((f) => (f.oldPath ? [f.path, f.oldPath] : [f.path])));
       const plan = planAutoAccept(this.gate.changedFiles, {
+        root: this.gate.checkpoint?.root ?? null,
         rules: this.autoAcceptRules,
         lastTest,
         rejectedBefore: this.gate.rejectedForTrust(recent),
@@ -5674,6 +5675,7 @@ export class ReviewEngine {
   private async saveFile(cmd: Extract<EngineCommand, { type: "save_file" }>): Promise<FileSavedEvent> {
     const cp = this.requireProject();
     const path = await this.savedPath(cp, cmd.path);
+    const hidden = !isModsPath(path, cp.root) && (matchesIgnore(path, this.settings.ignorePatterns) || (await cp.ignored([path])).length > 0);
     const saved = await saveProjectFile(cp.root, this.projectGitDir && saveTempDir(this.projectGitDir), cmd, {
       mustWait: () => {
         // The engine stops: the review file may be written for the last time already, and the save would not be in it.
@@ -5684,7 +5686,7 @@ export class ReviewEngine {
     });
     if (saved.was) {
       this.gate.userSaves.note(cp.fsPath(saved.path), saved, saved.was);
-      this.gate.noteUserSave(path);
+      this.gate.noteUserSave(path, hidden ? null : saved.version);
       const record = this.checkpoints.records.at(-1);
       if (record && !record.saved?.includes(path)) {
         record.saved = [...(record.saved ?? []), path];
@@ -7517,14 +7519,17 @@ export class ReviewEngine {
 
   private async rewindFiles(cp: GitCheckpoint, plan: NonNullable<ReturnType<typeof filesPlan>>, toTurn: number, force: boolean, modsCaptured: boolean): Promise<{ restored: string[]; kept: string[] }> {
     // §32: a start tree an older engine took has no mods entries — absent there does not mean "added since".
-    if (!modsCaptured) plan = { ...plan, paths: plan.paths.filter((p) => !isModsPath(p)) };
+    if (!modsCaptured) plan = { ...plan, paths: plan.paths.filter((p) => !isModsPath(p, cp.root)) };
     // MARK: wave2 check-engine — §35.11: what nothing of Claude's changed in those turns (the user's save meanwhile) stays.
     const kept: string[] = [];
     for (const p of plan.paths) if (plan.external.has(p) && !(await cp.worktreeMatches(plan.startTree, p))) kept.push(p);
     plan = { ...plan, paths: plan.paths.filter((p) => !plan.external.has(p)) };
     const edited: string[] = [];
+    // §83.4: a file the user saved is gone: whatever Claude changed since may hold its text.
+    const moved = (await Promise.all([...plan.saved].map((p) => diskVersion(cp.fsPath(p))))).includes(null);
+    const held = (p: string) => moved || plan.saved.has(p) || (plan.saved.size > 0 && this.gate.mayHoldSave(p));
     for (const p of plan.paths) {
-      if ((!plan.saved.has(p) && (await cp.worktreeMatches(plan.lastEnd.get(p)!, p))) || (await cp.worktreeMatches(plan.startTree, p))) continue;
+      if ((!held(p) && (await cp.worktreeMatches(plan.lastEnd.get(p)!, p))) || (await cp.worktreeMatches(plan.startTree, p))) continue;
       edited.push(p);
     }
     if (edited.length > 0 && !force) {

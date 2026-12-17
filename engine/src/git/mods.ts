@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { lstat, open, readdir, readFile } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
+import { ignoresCase } from "../platform/paths.js";
 
 /**
  * "Mods" paths (docs/PROTOCOL.md §32): the files that change how Claude Code itself behaves in this project — hooks,
@@ -44,8 +45,22 @@ const BINARY_EXTENSIONS: ReadonlySet<string> = new Set([
   ".mp3", ".mp4", ".mov", ".avi", ".wav", ".db", ".sqlite", ".sqlite3", ".pyc",
 ]);
 
-/** A path the snapshot force-adds (repo-relative, POSIX). */
-export function isModsPath(rel: string): boolean {
+/**
+ * `rel` as the rules of this file spell it: in the repository `root`, whose file system ignores case, `claude.md` is the
+ * `CLAUDE.md` Claude Code reads, and `.Claude/` its `.claude/`. Null: no repository, as spelled.
+ */
+export function modsName(rel: string, root: string | null): string {
+  if (root === null) return rel;
+  const lower = rel.toLowerCase();
+  const name = MODS_ROOT_FILES.find((f) => f.toLowerCase() === basename(lower));
+  if ((name === undefined && !lower.startsWith(`${MODS_DIR}/`)) || !ignoresCase(root)) return rel;
+  if (lower.startsWith(`${MODS_DIR}/`)) return lower;
+  return rel.slice(0, rel.length - name!.length) + name!;
+}
+
+/** A path the snapshot of the repository `root` force-adds (repo-relative, POSIX). */
+export function isModsPath(path: string, root: string | null): boolean {
+  const rel = modsName(path, root);
   if (MODS_ROOT_FILES.includes(rel)) return true;
   if (!rel.startsWith(`${MODS_DIR}/`) || rel === LOCAL_SETTINGS) return false;
   if (rel.startsWith(`${MODS_DIR}/worktrees/`) || isCliRuntimePath(rel)) return false;
@@ -53,8 +68,9 @@ export function isModsPath(rel: string): boolean {
 }
 
 /** A changed file listed in the review's "mods" group: the captured paths, plus nested `CLAUDE.md` / `CLAUDE.local.md`. */
-export function isModsGroup(rel: string): boolean {
-  if (isModsPath(rel) || rel === LOCAL_SETTINGS) return true;
+export function isModsGroup(path: string, root: string | null): boolean {
+  const rel = modsName(path, root);
+  if (isModsPath(rel, null) || rel === LOCAL_SETTINGS) return true;
   const name = basename(rel);
   return name === "CLAUDE.md" || name === "CLAUDE.local.md";
 }
@@ -82,9 +98,9 @@ export async function modsCandidates(root: string): Promise<ModsCandidate[]> {
     for (const e of entries) {
       const rel = `${relDir}/${e.name}`;
       if (e.isDirectory()) {
-        if (SKIP_DIRS.has(e.name) || rel === `${MODS_DIR}/worktrees`) continue;
+        if (SKIP_DIRS.has(e.name) || modsName(rel, root) === `${MODS_DIR}/worktrees`) continue;
         await walk(rel, depth + 1);
-      } else if (isModsPath(rel)) await add(rel);
+      } else if (isModsPath(rel, root)) await add(rel);
     }
   };
   if (await lstat(join(root, MODS_DIR)).then((s) => s.isDirectory(), () => false)) await walk(MODS_DIR, 0);
@@ -129,7 +145,7 @@ export type ModsRisk = "hook" | "script" | "mcp" | "permissions" | "env";
 const SCRIPT_EXTENSIONS: ReadonlySet<string> = new Set([".sh", ".bash", ".zsh", ".fish", ".py", ".js", ".mjs", ".cjs", ".ts", ".rb", ".pl", ".ps1", ".bat", ".cmd"]);
 
 /**
- * The risks of a change to `rel` (null content = absent on that side): hook definitions (`hooks.json`, anything under
+ * The risks of a change to `rel` (as `modsName` spells it; null content = absent on that side): hook definitions (`hooks.json`, anything under
  * `.claude/hooks/`, a settings file whose `hooks` changed), scripts (executable bit or a script extension under
  * `.claude/`), MCP servers (`.mcp.json`, settings `mcpServers` / `enabledMcpjsonServers` / `enableAllProjectMcpServers`),
  * permissions (settings `permissions`) and the environment the CLI runs commands with (settings `env`).

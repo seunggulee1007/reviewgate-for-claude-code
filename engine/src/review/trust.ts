@@ -12,6 +12,8 @@ import { isMcpTool, originOf } from "../session/provenance.js";
 import { fileRisks, type FileRiskKind } from "./fileRisk.js";
 
 export type TrustContext = {
+  /** The repository (§32: the mods paths of its file system). */
+  root: string | null;
   rules: AutoAcceptRules;
   /** The collected turn's last test run (§34.9); null at a manual accept or when no test ran. */
   lastTest: LastTest | null;
@@ -101,10 +103,10 @@ export function isWhitespaceSignificant(path: string): boolean {
 }
 
 /** Why no rule may accept `f` (null: a rule may). */
-export function autoAcceptBlock(f: ChangedFile, ctx: Pick<TrustContext, "rejectedBefore" | "noted">): AutoAcceptBlock | null {
+export function autoAcceptBlock(f: ChangedFile, ctx: Pick<TrustContext, "root" | "rejectedBefore" | "noted">): AutoAcceptBlock | null {
   if (f.state !== "pending") return "not_pending";
   const paths = f.oldPath && f.oldPath !== f.path ? [f.path, f.oldPath] : [f.path];
-  if (paths.some(isModsGroup)) return "mods";
+  if (paths.some((p) => isModsGroup(p, ctx.root))) return "mods";
   if (f.tooLarge) return "large";
   if (f.uncaptured) return "uncaptured";
   if (originOf(f) === "external") return "external";

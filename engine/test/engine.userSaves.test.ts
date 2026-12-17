@@ -1,16 +1,13 @@
 import { readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { HookInput } from "@anthropic-ai/claude-agent-sdk";
 import { afterEach, describe, expect, it } from "vitest";
 import { GitCheckpoint } from "../src/git/checkpoint.js";
-import type { EngineEvent, ReviewState } from "../src/protocol.js";
+import type { ReviewState } from "../src/protocol.js";
 import { REVIEW_FILE } from "../src/review/persist.js";
-import { BudgetState } from "../src/session/budget.js";
-import type { ToolFileEntry } from "../src/session/events.js";
-import { buildHooks, type HookContext } from "../src/session/hooks.js";
 import { WINDOW_MARGIN_MS, type ToolWindow } from "../src/session/provenance.js";
 import { makeHarness, type Harness } from "./helpers/engine.js";
 import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
+import { refused, save, turn } from "./helpers/saves.js";
 
 /** docs/PROTOCOL.md §83.3–83.5: whose change a file saved in the app is. */
 const dirs: string[] = [];
@@ -45,74 +42,8 @@ async function opened(dir = makeRepo()): Promise<{ h: Harness; dir: string }> {
 }
 
 const read = (dir: string, rel: string) => readFileSync(join(dir, rel), "utf8");
-/** The user's edit of `path` in the app: what is on disk, `change`d. */
-async function save(h: Harness, path: string, change: (text: string) => string): Promise<void> {
-  const { edit } = await h.engine.request({ type: "project_file", path, text: true });
-  if (!edit || !("version" in edit)) throw new Error(`${path} cannot be edited`);
-  await h.engine.request({ type: "save_file", path, text: change(edit.text!), version: edit.version });
-}
-async function refused(h: Harness, request: Promise<unknown>): Promise<Extract<EngineEvent, { type: "result" }>> {
-  await expect(request).rejects.toThrow();
-  return h.ofType("result").filter((r) => !r.ok).at(-1)!;
-}
 const mine = (s: string) => s.replace("11\n", "mine\n");
 const file = (s: ReviewState, path: string) => s.changedFiles.find((f) => f.path === path);
-const reviewing = (h: Harness) => h.waitFor((s) => s.gate.phase === "reviewing" || s.gate.phase === "idle", "the collection");
-
-/** A turn whose Bash calls run through the session's real hooks; `end` reports what they attributed. */
-async function turn(h: Harness, dir: string) {
-  await h.engine.request({ type: "send", text: "go" });
-  const session = h.session();
-  const files = new Map<string, ToolFileEntry>();
-  const note = (path: string, tool: string, id: string) => {
-    const e = files.get(path) ?? { path, tools: [], count: 0, toolUseIds: [] };
-    files.set(path, { ...e, tools: [...new Set([...e.tools, tool])], count: e.count + 1, toolUseIds: [...(e.toolUseIds ?? []), id] });
-  };
-  const ctx: HookContext = {
-    budget: new BudgetState({ maxFiles: 50, maxLines: 5000 }), cwd: dir, root: dir, ignorePatterns: [], autoAllowTools: new Set(), toolWindows: new Map(), windowMarginMs: 0,
-    checkpointTree: session.sends.at(-1)!.checkpointTree!,
-    ...(session.opts.userSaves ? { userSaves: session.opts.userSaves } : {}),
-    onBashFiles: (id, changed) => {
-      for (const f of changed) note(f, "Bash", id);
-      session.emit({ type: "tool_files", toolUseId: id, files: changed });
-    },
-    emit: () => undefined, log: () => undefined,
-  };
-  const hooks = buildHooks(ctx);
-  const fire = async (event: "PreToolUse" | "PostToolUse", id: string, command: string) => {
-    const matchers = hooks[event] ?? [];
-    const m = matchers.find((x) => x.matcher !== undefined && new RegExp(`^(${x.matcher})$`).test("Bash"))!;
-    const input = { hook_event_name: event, tool_name: "Bash", tool_input: { command }, tool_response: {}, session_id: "s", transcript_path: "", cwd: dir, tool_use_id: id };
-    await m.hooks[0]!(input as unknown as HookInput, id, { signal: new AbortController().signal });
-  };
-  return {
-    /** A command that runs while `during` happens. */
-    bash: async (id: string, during: () => Promise<void> | void) => {
-      await sleep(30);
-      await fire("PreToolUse", id, "make");
-      await sleep(30);
-      await during();
-      await fire("PostToolUse", id, "make");
-    },
-    /** A successful edit tool call. */
-    edit: (path: string, content: string, id = "e1") => {
-      write(dir, path, content);
-      note(join(dir, path), "Edit", id);
-      session.emit({ type: "tool_use", id, name: "Edit", input: { file_path: join(dir, path) }, file: join(dir, path) });
-      session.emit({ type: "tool_result", toolUseId: id, isError: false, preview: "updated" });
-    },
-    end: async (windows: ToolWindow[] = []): Promise<ReviewState> => {
-      session.turnActive = false;
-      session.emit({
-        type: "turn_end", stopReason: "end_turn", sessionId: "sess-1", toolFiles: [...files.values()], budget: { files: 0, lines: 0, denied: false }, changedOutside: [], planFiles: [],
-        usage: { inputTokens: 1, outputTokens: 1, costUsd: 0, durationMs: 1, cacheReadTokens: 0, cacheCreationTokens: 0, contextTokens: 1 }, toolWindows: windows,
-      });
-      session.emit({ type: "activity", kind: "idle" });
-      return reviewing(h);
-    },
-  };
-}
-
 describe("§83.3 a save in the app is the user's change", () => {
   it("a save during a long command is external, and \"Reject all\" leaves it; the command's own file goes back", async () => {
     const { h, dir } = await opened();
