@@ -137,6 +137,22 @@ describe("§83 save_file", () => {
     expect(bytes(dir, "win.txt").toString()).toBe("\uFEFFone\r\n2\r\nnew\r\nthree\r\n");
   });
 
+  it("a path git has no name for is refused as any other: never there, in a nested repository, a folder, no text at all", async () => {
+    const { h, dir } = await opened({ "src/b.txt": "b\n" });
+    mkdirSync(join(dir, "vendor/acme"), { recursive: true });
+    sh(join(dir, "vendor/acme"), "init", "-q");
+    write(dir, "vendor/acme/y.txt", "y\n");
+    for (const [path, want] of [
+      ["never.txt", { code: "file_not_found" }],
+      ["vendor/acme/y.txt", { code: "file_not_editable", reason: "nested_repository" }],
+      ["src", { code: "not_a_file" }],
+      [7 as unknown as string, { code: "invalid_path" }],
+    ] as const) {
+      expect(await refused(h, h.engine.request({ type: "save_file", path, text: "x\n", version: "0" })), String(path)).toMatchObject(want);
+    }
+    expect(h.ofType("error")).toEqual([]);
+  });
+
   it("takes only the mark it left out: a second U+FEFF at the start is the file's text", async () => {
     const { h, dir } = await opened({ "two.txt": "\uFEFF\uFEFFone\n" });
     const { text } = await openForEdit(h, "two.txt");

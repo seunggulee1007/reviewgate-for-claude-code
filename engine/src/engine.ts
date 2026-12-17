@@ -5698,11 +5698,18 @@ export class ReviewEngine {
 
   /**
    * §83.4: git's spelling of the file a save names: the list, the trees and the checkpoint records hold that one, not the disk's
-   * (a name macOS keeps decomposed, another case). A path `save_file` refuses comes back as it is.
+   * (a name macOS keeps decomposed, another case). A path git has no name for (not there, in a nested repository) comes back as it
+   * is: the save refuses it.
    */
-  private async savedPath(cp: GitCheckpoint, sent: string): Promise<string> {
-    const onDisk = repoRelativeInside(cp.root, sent);
-    return onDisk === null ? sent : cp.gitSpelling(onDisk, [this.gate.turnEndTree, this.gate.heldEndTree, this.gate.turnStartTree]);
+  private async savedPath(cp: GitCheckpoint, sent: unknown): Promise<string> {
+    const onDisk = typeof sent === "string" ? repoRelativeInside(cp.root, sent) : null;
+    if (onDisk === null) return String(sent);
+    try {
+      return await cp.gitSpelling(onDisk, [this.gate.turnEndTree, this.gate.heldEndTree, this.gate.turnStartTree]);
+    } catch (e) {
+      this.log("debug", `git's name of a saved file: ${errorMessage(e)}`);
+      return onDisk;
+    }
   }
 
   /** §83.5: what the app shows follows a save: the live changes of a running turn, else the review (a turn's end takes it in itself). */
