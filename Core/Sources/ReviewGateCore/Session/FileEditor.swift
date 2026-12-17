@@ -112,6 +112,9 @@ public enum FileEditorText {
     public static var deleted: String { String(localized: "The file was deleted — there is nothing to edit", bundle: .module) }
     public static var oldEngine: String { String(localized: "This version of the engine can't save files yet", bundle: .module) }
 
+    /// A save without an answer, of a file now too long to be read for editing.
+    static var notComparable: String { String(localized: "the engine stopped during the save, and the file is too large to check — save again", bundle: .module) }
+
     static func otherProject(_ root: String) -> String {
         String(localized: "Another project is open in this window now — open \((root as NSString).lastPathComponent) again to save here", bundle: .module)
     }
@@ -523,7 +526,8 @@ extension AppState {
                 if version == fileEditor.version { fileEditor.setTrouble(.failed(FileEditorText.notWritten)) } else { diskChanged(to: version, refused: false) }
             } else if let block = r.edit?.blocked {
                 fileEditor.unansweredWasNotSaved()
-                fileEditor.setTrouble(.blocked(block))
+                // Not known then; the next save goes with the version the text came from, so it writes over nothing.
+                fileEditor.setTrouble(block == .tooLarge ? .failed(FileEditorText.notComparable) : .blocked(block))
             }
         } catch let error as EngineClientError where error.refusalCode == "file_not_found" {
             guard current() else { return }
@@ -553,7 +557,8 @@ extension AppState {
         func current() -> Bool { fileEditor.file?.id == file.id && !fileEditor.isSaving && fileEditor.version == asked }
         do {
             guard case let .projectFile(r) = try await reply(.projectFile(path: file.path)), current() else { return }
-            if let block = r.edit?.blocked { return fileEditor.setTrouble(.blocked(block)) }
+            // Too long to be opened now, as the user's own save can make it: it can still be saved.
+            if let block = r.edit?.blocked { return block == .tooLarge ? () : fileEditor.setTrouble(.blocked(block)) }
             guard let now = r.edit?.version else { return }
             if now == asked {
                 if case .failed? = fileEditor.trouble { return }   // why the save failed stays said

@@ -15031,6 +15031,22 @@
         }
       }
     },
+    "the engine stopped during the save, and the file is too large to check — save again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the engine stopped during the save, and the file is too large to check — save again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장하는 동안 엔진이 멈췄는데, 파일이 너무 커서 저장됐는지 확인할 수 없어요 — 다시 저장해 주세요"
+          }
+        }
+      }
+    },
     "the rule names no MCP server": {
       "localizations": {
         "en": {

@@ -618,6 +618,49 @@ import Testing
             asked.append(store.fileEditor.text)
             if store === b { a.fileEditor.textChanged("a, and more") }
             return store === a ? .discard : .save
+    /// A file grown past what is opened for editing (20 000 lines), by the user's own save most of all, can still be saved: no banner.
+    @Test func aFileThatGrewTooLongToOpenGoesOnBeingEdited() async {
+        let disk = Disk("0")
+        let app = makeApp(disk)
+        await edit(app)
+        app.fileEditor.textChanged("a very long text")
+        #expect(await app.saveEditedFile())
+        disk.blocked = .tooLarge
+        await app.lookAtEditedFile()
+        #expect(app.fileEditor.trouble == nil)
+        // What was said before stays said.
+        app.fileEditor.textChanged("longer")
+        disk.blocked = nil
+        disk.text = "theirs"
+        await app.lookAtEditedFile()
+        let told = app.fileEditor.trouble
+        disk.blocked = .tooLarge
+        await app.lookAtEditedFile()
+        #expect(told != nil && app.fileEditor.trouble == told)
+        // Any other reason is said.
+        disk.blocked = .readOnly
+        await app.lookAtEditedFile()
+        #expect(app.fileEditor.trouble == .blocked(.readOnly))
+    }
+
+    /// …and after a save without an answer, what is on disk cannot be compared: said, and the next ⌘S is safe, as it goes with the
+    /// version the text came from.
+    @Test func aLostAnswerOfAFileTooLongToReadLetsTheUserSaveAgain() async {
+        let disk = Disk("0")
+        let app = makeApp(disk)
+        await edit(app)
+        app.fileEditor.textChanged("long")
+        disk.loses = (true, .exited)
+        await app.saveEditedFile()
+        disk.loses = nil
+        disk.blocked = .tooLarge
+        await app.lookAtEditedFile()
+        #expect(app.fileEditor.trouble == .failed(FileEditorText.notComparable) && app.fileEditor.isUnsaved)
+        disk.blocked = nil
+        #expect(await !app.saveEditedFile())
+        #expect(app.fileEditor.trouble == .changedOnDisk(version: "v:long", refused: true) && app.fileEditor.text == "long")
+    }
+
         }
         #expect(settled && asked == ["a", "b", "a, and more"] && two.text == "b" && one.text == "0")
         #expect(!a.fileEditor.isOpen && !b.fileEditor.isOpen)
