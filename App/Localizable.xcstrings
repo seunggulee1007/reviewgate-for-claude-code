@@ -621,18 +621,18 @@
         }
       }
     },
-    "%@: a file was saved there just now — nothing was removed": {
+    "%@: a file there was saved or is still being saved — nothing was removed": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@: a file was saved there just now — nothing was removed"
+            "value": "%@: a file there was saved or is still being saved — nothing was removed"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@: 방금 이 워크벤치의 파일을 저장해서 지우지 않았어요"
+            "value": "%@: 이 워크벤치의 파일을 저장했거나 아직 저장하고 있어서 지우지 않았어요"
           }
         }
       }
@@ -2209,18 +2209,18 @@
         }
       }
     },
-    "A file was saved there just now. Nothing was removed.": {
+    "A file there was saved or is still being saved. Nothing was removed.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A file was saved there just now. Nothing was removed."
+            "value": "A file there was saved or is still being saved. Nothing was removed."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "방금 그 워크벤치의 파일을 저장해서 지우지 않았어요."
+            "value": "그 워크벤치의 파일을 저장했거나 아직 저장하고 있어서 지우지 않았어요."
           }
         }
       }

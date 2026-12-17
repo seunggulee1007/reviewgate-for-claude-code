@@ -63,7 +63,8 @@ public enum RemovalClose: Sendable, Equatable {
     case closed
     /// Unsaved text, and the user stayed.
     case stayed
-    /// The user's text was saved there just now: the project stays open, nothing may be removed without asking again.
+    /// The user's text was saved there, or a save they did not wait for may still be written: the project stays open, nothing may be
+    /// removed without asking again.
     case saved
 }
 
@@ -204,6 +205,8 @@ public final class FileEditorStore {
     @ObservationIgnored public var commitComposition: (() -> Void)?
     @ObservationIgnored var saveTask: Task<Bool, Never>?
     @ObservationIgnored var savesAgain = false
+    /// How many saves nobody waited for.
+    @ObservationIgnored private(set) var leftSaves = 0
     @ObservationIgnored var isAsking = false
     @ObservationIgnored var lookTask: Task<Void, Never>?
     /// Runs once when the editor closes: the file view under it reads its file again.
@@ -336,7 +339,10 @@ public final class FileEditorStore {
         // A save nobody waits for any more ends on its own; the next file's does not queue behind it.
         saveTask = nil
         savesAgain = false
-        if isSaving { isSaving = false }
+        if isSaving {
+            isSaving = false
+            leftSaves += 1
+        }
         whenClosed?()
         whenClosed = nil
     }
@@ -704,11 +710,11 @@ extension AppState {
         return await settleUnsavedEdit(await confirmUnsavedEdit?(question) ?? .cancel)
     }
 
-    /// Closes the project so that its workbench can be removed — not when that only just saved the user's text into it.
+    /// Closes the project so that its workbench can be removed — not when that saved the user's text into it, or still may.
     public func closeProjectBeforeRemoval() async -> RemovalClose {
-        let saves = fileEditor.savedTick
+        let saves = (fileEditor.savedTick, fileEditor.leftSaves)
         guard await mayLeaveEditor() else { return .stayed }
-        guard fileEditor.savedTick == saves else { return .saved }
+        guard (fileEditor.savedTick, fileEditor.leftSaves) == saves else { return .saved }
         await closeProject()
         return .closed
     }

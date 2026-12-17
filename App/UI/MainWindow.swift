@@ -849,7 +849,7 @@ struct MainWindow: View {
             case .closed: break
             case .stayed: return
             case .saved:
-                removeRefusal = String(localized: "A file was saved there just now. Nothing was removed.")
+                removeRefusal = String(localized: "A file there was saved or is still being saved. Nothing was removed.")
                 forceRemoveCandidate = wb
                 return
             }

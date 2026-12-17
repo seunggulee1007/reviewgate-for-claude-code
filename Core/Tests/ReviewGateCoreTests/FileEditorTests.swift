@@ -618,6 +618,25 @@ import Testing
         #expect(await closing.value == .saved)
     }
 
+    /// "Don't Wait": that save may still be written there — the folder stays this once, and asking again removes it.
+    @Test func aSaveNotWaitedForKeepsTheWorkbenchOnce() async {
+        let disk = Disk("0")
+        let app = makeApp(disk)
+        app.commandSink = { _ in }
+        app.confirmSaveWait = { _ in .discard }
+        await edit(app)
+        app.fileEditor.textChanged("1")
+        disk.holds = true
+        let save = Task { await app.saveEditedFile() }
+        await eventually { disk.gate != nil }
+        #expect(await app.closeProjectBeforeRemoval() == .saved)
+        #expect(!app.fileEditor.isOpen)
+        disk.gate?.resume()
+        _ = await save.value
+        #expect(disk.text == "1")
+        #expect(await app.closeProjectBeforeRemoval() == .closed)
+    }
+
     /// ⌘S waits behind a commit and the user undoes back to the saved text: nothing differs, but the undone text may still be written.
     @Test func leavingWhileASaveOfUndoneTextIsOnItsWayAsks() async {
         for answer in [UnsavedEditAnswer.save, .cancel] {

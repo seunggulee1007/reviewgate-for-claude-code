@@ -14808,7 +14808,8 @@ Core `Session/FileEditor.swift` (`FileEditorStore`, the `AppState` part) decides
   the file and copies the text. Opening the folder the project was opened with, or its repository, asks nothing: the editor goes on.
 - **Text stays as typed**: the text view has no text checking, and the system's "full stop with double space", which asks no
   property of the view, is undone in `CodeTextView.insertText`.
-- **Removing a workbench** whose window has unsaved text asks there first. After "저장" nothing is removed: the clean-up sheet skips
+- **Removing a workbench** whose window has unsaved text asks there first. After "저장", or after
+  "기다리지 않기" (that save may still be written), nothing is removed: the clean-up sheet skips
   and unticks the row and says why, the menu's remove asks again. A row that is only open in a window goes without `force` (§75.5), so the
   engine looks for uncommitted changes once more; refused for them, the row is looked at again, shows its warning and is unticked.
 - **A save that takes long** (a commit or a push holds the engine's lane) shows "저장하는 중…" after 0.3 s wherever something waits

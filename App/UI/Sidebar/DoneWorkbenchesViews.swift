@@ -215,7 +215,7 @@ struct DoneWorkbenchesSheet: View {
                     let close = await entry.store.closeProjectBeforeRemoval()
                     if close != .closed {
                         if close == .saved { ticked.remove(item.id) }   // a second click must not delete it: the user ticks it again
-                        problems.append(close == .saved ? String(localized: "\(item.branch): a file was saved there just now — nothing was removed")
+                        problems.append(close == .saved ? String(localized: "\(item.branch): a file there was saved or is still being saved — nothing was removed")
                                         : String(localized: "\(item.branch): a file you are editing is not saved"))
                         progress = ((progress?.done ?? 0) + 1, chosen.count)
                         continue
