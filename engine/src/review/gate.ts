@@ -10,6 +10,7 @@ import type { ChangedFile, GitCheckpoint, SkippedPath } from "../git/checkpoint.
 import { matchesIgnore } from "../git/ignore.js";
 import { isModsGroup, isModsPath, isStubContent, modsName, modsRisks } from "../git/mods.js";
 import { namesFile, realpathLenient, relativeInside, toRepoRelative } from "../platform/paths.js";
+import { diskVersion } from "../files/edit.js";
 import type { ToolFileEntry } from "../session/events.js";
 import { changeTimesOf, inWindow, isWriterWindow, mergeCauses, originOf, type ToolWindow } from "../session/provenance.js";
 import { UserSaves } from "../session/userSaves.js";
@@ -155,7 +156,7 @@ export class ReviewGate {
    * M32 (§34.2): rejects asked for while a turn runs on a standing review — path → its patch A → held B at that moment (null:
    * unreadable). Applied right after the turn's collection (`applyScheduledRejects`); an accept cancels one.
    */
-  private scheduledRejects = new Map<string, string | null>();
+  private scheduledRejects = new Map<string, { hash: string | null; asked: boolean }>();
   /** Edits outside the checkpoint root the user approved this turn (from `turn_end.changedOutside`). */
   changedOutside: string[] = [];
   /** Repo-relative paths the turn's edit tools touched that are gitignored (invisible to the snapshot). */
@@ -400,24 +401,32 @@ export class ReviewGate {
       prereviews: structuredClone(this.prereviews), // MARK: wave3 engine-flow (§36.13)
       ...persistedGuide(this.guide, this.changedFiles), // MARK: guide (§79.2)
       ...(this.ownCommits.length > 0 ? { ownCommits: [...this.ownCommits] } : {}), // MARK: r1-git (§46)
-      ...(this.savedByUser.size > 0 ? { userSaves: [...this.savedByUser].map(([path, m]) => ({ path, ...(m.sinceAccept ? { sinceAccept: true as const } : {}) })) } : {}), // §83.4
+      ...(this.savedByUser.size > 0 ? { userSaves: [...this.savedByUser].map(([path, m]) => ({ path, ...savedMarkFields(m) })) } : {}), // §83.4
     };
   }
 
   // MARK: - The user's saves (docs/PROTOCOL.md §83.4)
 
-  /** `save_file` wrote `path`. */
-  noteUserSave(path: string): void {
-    this.savedByUser.set(path, { sinceAccept: true, inB: false });
+  /** `save_file` wrote `path`. `version`: of what it holds now; null for a file no snapshot takes in (ignored). */
+  noteUserSave(path: string, version: string | null): void {
+    const since = this.savedByUser.get(path)?.since ?? this.turnEndTree ?? this.heldEndTree ?? this.turnStartTree;
+    this.savedByUser.set(path, { sinceAccept: true, inB: false, ...(version !== null ? { version } : { hidden: true }), ...(since !== null ? { since } : {}) });
     if (this.turnStartTree !== null) this.onChange();
   }
 
   isSavedInApp(f: Pick<ChangedFile, "path" | "oldPath">): boolean {
-    return this.savedMark(f) !== undefined;
+    const mark = this.savedMark(f);
+    return mark !== undefined && mark.moved !== "maybe";
+  }
+
+  /** `path` holds, or may hold, what the user saved. */
+  mayHoldSave(path: string): boolean {
+    return this.savedByUser.has(path);
   }
 
   private savedMark(f: Pick<ChangedFile, "path" | "oldPath">): SavedMark | undefined {
-    return this.savedByUser.get(f.path) ?? (f.oldPath !== null ? this.savedByUser.get(f.oldPath) : undefined);
+    const own = this.savedByUser.get(f.path);
+    return own !== undefined && own.moved !== "maybe" ? own : ((f.oldPath !== null ? this.savedByUser.get(f.oldPath) : undefined) ?? own);
   }
 
   private forgetSave(f: Pick<ChangedFile, "path" | "oldPath">): void {
@@ -427,27 +436,84 @@ export class ReviewGate {
 
   /** The accepted content of `f` holds what the user saved of it up to B. */
   private acceptSave(f: Pick<ChangedFile, "path" | "oldPath">): void {
-    for (const p of f.oldPath !== null ? [f.path, f.oldPath] : [f.path]) if (this.savedByUser.get(p)?.inB) this.savedByUser.set(p, { sinceAccept: false, inB: true });
-  }
-
-  /** `saves` (taken before a snapshot began) as that snapshot leaves them: as A they are its content; as B they wait with `files`. */
-  private settleSaves(saves: ReadonlyMap<string, SavedMark>, files: readonly ChangedFile[]): void {
-    const listed = new Set(files.flatMap((f) => [f.path, f.oldPath]));
-    for (const [path, mark] of saves) {
-      if (this.savedByUser.get(path) !== mark) continue; // saved again meanwhile
-      if (listed.has(path)) this.savedByUser.set(path, { ...mark, inB: true });
-      else this.savedByUser.delete(path);
+    for (const p of f.oldPath !== null ? [f.path, f.oldPath] : [f.path]) {
+      const mark = this.savedByUser.get(p);
+      if (mark?.inB) this.savedByUser.set(p, { ...mark, sinceAccept: false });
     }
   }
 
   /**
+   * `saves` (taken before a snapshot began) as that snapshot leaves them: as A they are its content; as B they wait with `files`,
+   * where `moves` found them.
+   */
+  private settleSaves(saves: ReadonlyMap<string, SavedMark>, files: readonly ChangedFile[], moves: SaveMoves = { gone: new Set(), to: new Map() }): void {
+    const listed = new Set(files.flatMap((f) => [f.path, f.oldPath]));
+    for (const [path, mark] of saves) {
+      if (this.savedByUser.get(path) !== mark) continue; // saved again meanwhile
+      if (moves.gone.has(path)) this.savedByUser.set(path, { ...mark, inB: true, gone: true });
+      else if (mark.hidden && !mark.gone) continue; // in no tree: A does not hold it either
+      else if (listed.has(path)) {
+        const { gone: _back, ...here } = mark;
+        this.savedByUser.set(path, { ...here, inB: true });
+      }
+      else this.savedByUser.delete(path);
+    }
+    for (const [path, mark] of moves.to) {
+      const own = this.savedByUser.get(path);
+      if (own === undefined || own.moved === "maybe") this.savedByUser.set(path, mark);
+    }
+  }
+
+  /**
+   * §83.4: where what the user saved went, among the `files` of a new B (`end`) — no other file can lose it to a reject. The file
+   * with exactly the saved content has it, once the saved path no longer does. A path that is gone without such a file was moved
+   * and changed, or split up, or deleted: every file that changed since the save may hold the text, so each asks. Not where git
+   * sees a rename (the mark follows it), and not for the paths a rewind just took away (`taken`). Asked too often, never too rarely.
+   */
+  private async followSaves(cp: GitCheckpoint, saves: ReadonlyMap<string, SavedMark>, files: readonly ChangedFile[], end: string, taken?: ReadonlySet<string>): Promise<SaveMoves> {
+    const moves: SaveMoves = { gone: new Set(), to: new Map() };
+    const versions = new Map<string, Promise<string | null>>();
+    const versionOf = (path: string) => {
+      const known = versions.get(path) ?? diskVersion(cp.fsPath(path));
+      versions.set(path, known);
+      return known;
+    };
+    const listed = new Set(files.map((f) => f.path));
+    const renamed = new Set(files.map((f) => f.oldPath));
+    for (const [path, mark] of saves) {
+      const respelled = listed.has(path) || renamed.has(path) ? undefined : files.find((f) => f.status !== "D" && namesFile(cp.root, f.path, path));
+      if (respelled) {
+        moves.to.set(respelled.path, { ...mark, inB: true });
+        continue;
+      }
+      const here = await versionOf(path);
+      if (here !== null && (here === mark.version || mark.version === undefined)) continue;
+      const since = mark.since === undefined ? null : await cp.changes(mark.since, end).then((l) => new Set(l.map((f) => f.path)), () => null);
+      const changed = files.filter((f) => f.status !== "D" && f.path !== path && f.oldPath !== path && (since === null || since.has(f.path)));
+      const carried = { sinceAccept: true, inB: true, ...(mark.since !== undefined ? { since: mark.since } : {}) };
+      let found = false;
+      for (const f of changed) {
+        if (mark.version === undefined || (await versionOf(f.path)) !== mark.version) continue;
+        moves.to.set(f.path, { ...carried, version: mark.version, moved: "same" });
+        found = true;
+      }
+      if (here !== null || renamed.has(path)) continue;
+      if (!found && !mark.gone && !taken?.has(path)) for (const f of changed) if (!moves.to.has(f.path)) moves.to.set(f.path, { ...carried, moved: "maybe" });
+      moves.gone.add(path);
+    }
+    return moves;
+  }
+
+  /**
    * The files among `files` whose revert to A (`toAccepted`: to what was accepted, §66) would drop what the user saved in the
-   * app. Not one only the user changed (`external`): rejecting that is about nothing else.
+   * app. Not one only the user changed (`external`): rejecting that is about nothing else — unless their text came there with a
+   * move (a folder renamed as a whole leaves no trace of the command on its files).
    */
   private savedIn(files: readonly ChangedFile[], toAccepted: boolean): string[] {
     return files.filter((f) => {
-      const mark = originOf(f) === "external" ? undefined : this.savedMark(f);
-      return mark !== undefined && (!toAccepted || mark.sinceAccept);
+      const mark = this.savedMark(f);
+      if (mark === undefined || (originOf(f) === "external" && mark.moved === undefined)) return false;
+      return !toAccepted || mark.sinceAccept;
     }).map((f) => f.path);
   }
 
@@ -593,6 +659,8 @@ export class ReviewGate {
     await annotateMods(cp, files, start, end);
     await annotateLarge(cp, files, start, end); // MARK: wave4b w4b-bigturn (§39.1)
     await this.annotateFiles({ cp, files, start, end, previous: saved.changedFiles, reason: "restore" });
+    const saves = new Map((saved.userSaves ?? []).map(({ path, ...s }): [string, SavedMark] => [path, { ...s, sinceAccept: s.sinceAccept === true, inB: s.hidden !== true }]));
+    const moves = await this.followSaves(cp, saves, files, end); // the turn that ran when the engine stopped may have moved them
     const paths = new Set(files.map((f) => f.path));
     // MARK: wave2 check-engine — §35.9: what was reviewed of the saved files is the saved B's content.
     const savedEnd = saved.turnEndTree;
@@ -623,7 +691,8 @@ export class ReviewGate {
     this.prereviews = restoreRuns(saved.prereviews); // MARK: wave3 engine-flow (§36.13)
     this.guide = restoreGuide(saved.guide); // MARK: guide — §79.2: a file whose blob no longer matches goes in followB
     await this.restoreRanges(cp, saved, end);
-    this.savedByUser = new Map((saved.userSaves ?? []).map((s) => [s.path, { sinceAccept: s.sinceAccept === true, inB: true }])); // §83.4
+    this.savedByUser = saves; // §83.4
+    this.settleSaves(saves, files, moves);
     await this.pinRefs();
     this.onChange();
     return true;
@@ -948,6 +1017,7 @@ export class ReviewGate {
     await annotateMods(cp, files, start, end);
     await annotateLarge(cp, files, start, end); // MARK: wave4b w4b-bigturn (§39.1)
     await this.annotateFiles({ cp, files, start, end, previous: this.changedFiles, reason: "refresh" });
+    const moves = await this.followSaves(cp, saves, files, end, opts.repend);
     await this.followB(cp, files, this.turnEndTree, end);
     const paths = new Set(files.map((f) => f.path));
     if (opts.repend) {
@@ -962,7 +1032,7 @@ export class ReviewGate {
     this.filteredByPattern = all.filter(hidden).map((f) => f.path);
     this.diffCache = new Map();
     if (one === null) this.restoredFrom = null; // MARK: wave2 check-engine — §35.9: the refreshed diff is what the user reviews now
-    this.settleSaves(saves, files);
+    this.settleSaves(saves, files, moves);
     this.trackRound(null);
     this.completeRoundIfResolved();
     this.onChange();
@@ -1385,6 +1455,7 @@ export class ReviewGate {
       await this.annotateFiles({ cp, files, start, end, previous: this.changedFiles, reason: "collect", turnPaths: turnPaths(own) });
       markSkipped(files, skipped);
       await this.markCommitted(cp, files); // MARK: r1-git (§46)
+      const moves = await this.followSaves(cp, saves, files, end);
       const ownOrigins = new Map(files.map((f) => [f.path, originOf(f)]));
       if (this.isAnsweringReview) {
         // A question turn merges into the SAME review: every file keeps the state and the tools it
@@ -1438,7 +1509,7 @@ export class ReviewGate {
       this.restoredFrom = null; // MARK: wave2 check-engine (§35.9)
       this.freshUndo = null; // MARK: wave3 check-engine (§37.8): the turn ran — nothing to put back
       this.changedFiles = files;
-      this.settleSaves(saves, files);
+      this.settleSaves(saves, files, moves);
       this.filteredByPattern = filteredByPattern;
       this.ignoredTouched = ignoredTouched;
       this.snapshotSkipped = skipped;
@@ -2138,7 +2209,7 @@ export class ReviewGate {
     const scheduled: string[] = [];
     for (const f of files) {
       if (f.state !== "pending") continue;
-      this.scheduledRejects.set(f.path, hashes.get(f.path) ?? null);
+      this.scheduledRejects.set(f.path, { hash: hashes.get(f.path) ?? null, asked: this.savedIn([f], this.acceptedBaseOf(f) !== undefined).length > 0 });
       scheduled.push(f.path);
     }
     if (scheduled.length > 0) this.onChange();
@@ -2157,7 +2228,7 @@ export class ReviewGate {
     const end = this.turnEndTree;
     const revert: string[] = [];
     const changedAgain: string[] = [];
-    for (const [path, hash] of scheduled) {
+    for (const [path, { hash, asked }] of scheduled) {
       const f = this.changedFiles.find((x) => x.path === path && x.state === "pending");
       if (!f) continue;
       let same = false;
@@ -2168,6 +2239,8 @@ export class ReviewGate {
           same = false;
         }
       }
+      // §83.4: the turn may have left this file the only one with the user's text.
+      if (!asked && this.savedIn([f], this.acceptedBaseOf(f) !== undefined).length > 0) same = false;
       (same ? revert : changedAgain).push(path);
     }
     let error: string | undefined;
@@ -2846,7 +2919,27 @@ export class ReviewGate {
 }
 
 /** §83.4: a file the user saved in the app since A. `sinceAccept`: what was accepted of it does not hold the save; `inB`: B does. */
-type SavedMark = { readonly sinceAccept: boolean; readonly inB: boolean };
+type SavedMark = {
+  readonly sinceAccept: boolean;
+  readonly inB: boolean;
+  /** The version the save wrote: tells the file again wherever it went. */
+  readonly version?: string;
+  /** The last tree from before the first save: what did not change since cannot hold the text. */
+  readonly since?: string;
+  /** No snapshot takes the file in (ignored): no version of it is kept. */
+  readonly hidden?: true;
+  /** The path is gone from disk: the files that changed up to then are marked. */
+  readonly gone?: true;
+  /** Not saved here: the file has the saved content ("same"), or may hold some of it ("maybe": asked about, not called the user's). */
+  readonly moved?: "same" | "maybe";
+};
+/** Where `followSaves` found the saved files: the paths that are gone, and the marks of the files that took over. */
+type SaveMoves = { gone: Set<string>; to: Map<string, SavedMark> };
+
+function savedMarkFields(m: SavedMark): Omit<NonNullable<PersistedReview["userSaves"]>[number], "path"> {
+  const { version, since, hidden, gone, moved } = m;
+  return { ...(m.sinceAccept ? { sinceAccept: true } : {}), ...(version !== undefined ? { version } : {}), ...(since !== undefined ? { since } : {}), ...(hidden ? { hidden } : {}), ...(gone ? { gone } : {}), ...(moved ? { moved } : {}) };
+}
 
 /** MARK: wave4c w4c-trust — §41.2: one single-file reject, as `undoReject` needs it. */
 type RejectUndo = {

@@ -1,6 +1,7 @@
 // docs/PROTOCOL.md §83: editing a project file in the app — what can be edited, and the version a save is checked against.
 import { createHash, randomUUID } from "node:crypto";
 import { accessSync, closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, writeFileSync, writeSync, type BigIntStats } from "node:fs";
+import { lstat, readFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { diffArrays } from "diff";
 import { CommandRefused } from "../errors.js";
@@ -23,6 +24,17 @@ const BESIDE = "beside-";
 /** The version token of a file's bytes. */
 export function fileVersion(bytes: Buffer): string {
   return createHash("sha256").update(bytes).digest("hex");
+}
+
+/** The version of the file on disk; null when there is no regular file, "" for one too large to have been saved. */
+export async function diskVersion(abs: string): Promise<string | null> {
+  try {
+    const st = await lstat(abs);
+    if (!st.isFile()) return null;
+    return st.size > SAVE_FILE_MAX_BYTES ? "" : fileVersion(await readFile(abs));
+  } catch (e) {
+    return /^(ENOENT|ENOTDIR)$/.test((e as NodeJS.ErrnoException).code ?? "") ? null : "";
+  }
 }
 
 /** `project_file.edit`: the version (and, with `withText`, the text) of the file just read, or why it is read-only here. */

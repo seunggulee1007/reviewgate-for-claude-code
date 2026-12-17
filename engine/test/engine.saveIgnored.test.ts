@@ -1,9 +1,10 @@
-import { readdirSync, readFileSync, realpathSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync, realpathSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { makeHarness, type Harness } from "./helpers/engine.js";
 import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
-import { save, turn } from "./helpers/saves.js";
+import { refused, save, turn } from "./helpers/saves.js";
 
 /** docs/PROTOCOL.md §83.2: a save keeps no copy of a file git ignores — a `.env` holds secrets. */
 const dirs: string[] = [];
@@ -63,6 +64,21 @@ describe("§83.2 a save of a file git ignores", () => {
     await h.engine.dispose();
     const kept = everythingKept(dir);
     expect(kept).toContain("claude");
+    expect(kept).not.toContain(createHash("sha256").update(readFileSync(join(dir, ".env"))).digest("hex")); // a short secret can be guessed from it
     for (const value of ["before-the-save", "no-review", "while-running", "in-a-review"]) expect(kept).not.toContain(value);
+  });
+
+  it("asks all the same when Claude moves it to where the review sees it", async () => {
+    const { h, dir } = await opened();
+    const t = await turn(h, dir);
+    t.edit("a.txt", "one\nclaude\n");
+    await t.end();
+    await save(h, ".env", key("in-a-review"));
+    const t2 = await turn(h, dir);
+    await t2.bash("b1", () => renameSync(join(dir, ".env"), join(dir, "settings.txt")));
+    await t2.end();
+    expect(await refused(h, h.engine.request({ type: "reject", paths: ["settings.txt"] }))).toMatchObject({ code: "file_changed_since_review", paths: ["settings.txt"] });
+    expect(readFileSync(join(dir, "settings.txt"), "utf8")).toBe("KEY=in-a-review\n");
+    await h.engine.request({ type: "reject", paths: ["a.txt"] }); // as it was when the user saved
   });
 });

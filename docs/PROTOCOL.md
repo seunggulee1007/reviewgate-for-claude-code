@@ -619,7 +619,7 @@ The review boundary is path-aware and the gate outlives the engine process. Ever
 
 | File / ref | Written | Content |
 |---|---|---|
-| `reviewgate-review.json` | after every gate mutation (send, collection, accept, reject, note, request_changes, commit); atomic temp + rename | `{version:1, turnStartTree, turnEndTree, changedFiles[], reviewNotes[], acceptedPatchHashes{}, acceptedPaths[], rejectedPaths[], lastReviewSummary, isRequestingChanges, isAnsweringReview, lastUserText, sessionId, savedAt, head?: {sha, branch} (§31: HEAD at save time), modsCaptured?: true (§32: A / B include the mods paths), ranges?: {turnBaseTree, heldEndTree, requestTree, lastRequest, lastTurnChanges, acceptedTrees{}} (§34.1), runningTurn?: {toolFiles[]} (sweep2 f.1: the uncollected turn's edits so far, also written at each edit that succeeds and at each Bash call that changed files), userSaves?: [{path, sinceAccept?}] (§83.4: the files the user saved in the app since A)}` |
+| `reviewgate-review.json` | after every gate mutation (send, collection, accept, reject, note, request_changes, commit); atomic temp + rename | `{version:1, turnStartTree, turnEndTree, changedFiles[], reviewNotes[], acceptedPatchHashes{}, acceptedPaths[], rejectedPaths[], lastReviewSummary, isRequestingChanges, isAnsweringReview, lastUserText, sessionId, savedAt, head?: {sha, branch} (§31: HEAD at save time), modsCaptured?: true (§32: A / B include the mods paths), ranges?: {turnBaseTree, heldEndTree, requestTree, lastRequest, lastTurnChanges, acceptedTrees{}} (§34.1), runningTurn?: {toolFiles[]} (sweep2 f.1: the uncollected turn's edits so far, also written at each edit that succeeds and at each Bash call that changed files), userSaves?: [{path, sinceAccept?, version?, since?, hidden?, gone?, moved?}] (§83.4: the files the user saved in the app since A, and where their text went)}` |
 | `refs/reviewgate/<ns>/turn-start`, `refs/reviewgate/<ns>/turn-end` | with the review file, whenever A / B change | pin snapshot A / B so `git gc` cannot prune the trees (they are visible in `git for-each-ref`). `<ns>` = `main` for the main worktree, `wt-<name>` for a linked one (§14) |
 | `refs/reviewgate/<ns>/range/<tree>` | with the review file, whenever a range tree is referenced or dropped | §34.1: one pin per tree a `since` range starts from (turn base, request tree, accepted trees) and the held B; deleted with the review, leftovers pruned on `open_project` |
 | `reviewgate/history.json`, `refs/reviewgate/<ns>/history/<id>/…` | when a review round ends (§14) | `{version:1, entries: ReviewHistoryEntry[]}` oldest first, ≤ 50; the refs pin each entry's trees |
@@ -14630,8 +14630,19 @@ save was protected (§19.1) only until the review took it in (a window focus, th
   client's confirm and `force: true` are the same. One such file refuses the whole batch.
 - **`reject_hunks`** likewise: a hunk may hold the user's lines. Its new `force: true` goes on. It covers only this: a file that
   changed on disk since the diff is refused all the same. The file stays protected for the next reject.
+- **Where the file went.** When Claude moves the file, the text is asked about in its new place. After a turn, a refresh or a
+  restart the engine looks for it among the files of the review, never in the rest of the repository:
+  - Git sees a rename, or only the case or composition of the name changed: the protection follows the name.
+  - A changed file holds **exactly** what was saved (a `mv`, a new file plus a deletion, a renamed folder, another file put in
+    the old place): it takes the protection over, `savedInApp` too.
+  - The saved path is gone and no file has that content (moved **and** edited in one go, split up, merged into another file, or
+    just deleted): **every file of the review that changed since the save** asks, up to the moment the path was gone, an
+    `external` one too. Some of them ask needlessly; none drops the text unasked. They have no `savedInApp`, as it may not be
+    true: the refusal is the plain `file_changed_since_review`.
+  - A **copy** does not ask while the original still holds the text. It does once the original is gone or holds something else.
 - **A reject while a turn runs** (§34.2) is refused when it is asked for, not at the turn's end; with `force` it is scheduled. A
-  file the user saves after that has another patch, so it stays pending (`reject_changed_again`).
+  file the user saves after that has another patch, so it stays pending (`reject_changed_again`), and so does one that the
+  turn left as the only holder of the saved text.
 - **`changedFiles[].savedInApp?: true`** names the files the user saved in the app since A: a client can label them ("you edited
   this", also an `external` one, which is not "outside the app") and confirm before it asks.
 - **`reject_undo`** (§41.2) brings the user's text back, protected as before.
@@ -14641,7 +14652,7 @@ save was protected (§19.1) only until the review took it in (a window focus, th
   that text. In a standing review A stays, and so does the protection.
 - **Commit.** A file is committed as it is on disk, the user's text included, as with any editor. A holds it from then on.
 - **A file rewind** (§26) warns the same way for a file the user saved in the open chat since that turn (also between turns, where
-  the next turn's tree had taken it in). Rewinding to a turn that began after the save goes back to their text.
+  the next turn's tree had taken it in). When such a file is gone, every file the rewind would change is named. Rewinding to a turn that began after the save goes back to their text.
 - **A file only the user changed** is `external`: "Reject all" leaves it, and an explicit `reject` of that one file (the client
   confirms it, §31) reverts it.
 - **After an engine restart**, in the middle of a turn too, all of this holds: the review file keeps it (`userSaves`, §8) before
@@ -14714,10 +14725,12 @@ What an editor has to handle:
 
 ### 83.8 Limits
 
-- **A file Claude moves without git seeing a rename loses its protection** (§83.4) under the new name. That is a file that was
-  rewritten as it moved, and any file that is new in the review (git pairs a rename only with a file the turn's start had). A
-  reject of the new name then drops the user's text without asking. Where the old name is still listed, as deleted, it keeps
-  `savedInApp`, so "Reject all" asks.
+- **Text taken out of a file that stays.** When Claude cuts the user's lines out of a file that is still there (or that git sees
+  renamed) and puts them into another, only the first one asks (§83.4).
+- **Text that was away.** A file that leaves the project in one turn and comes back in a later one is known again only with
+  exactly the saved content, or under its old name. So is a saved change that a `git stash` or `git checkout` took away: when it
+  comes back in a later turn it is Claude's change, without the question.
+- **After a forced reject** of the file the user saved, a copy of it that Claude made does not ask.
 - **Another program's write** in the instant between the last check and the rename cannot be seen; it is replaced.
 - **A shell command** that read the file before a save and writes it after puts its own text in place of the user's (83.5).
 - **A file rewind** (§26) knows the saves of the open chat only.

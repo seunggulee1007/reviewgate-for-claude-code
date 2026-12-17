@@ -118,8 +118,8 @@ export type PersistedReview = {
    * (§8) instead of "outside the app". Absent between turns and in older files.
    */
   runningTurn?: { toolFiles: { path: string; tools: string[]; toolUseIds: string[] }[] };
-  /** §83.4: the files the user saved in the app since A (`sinceAccept`: after their accept); absent without any and in older files. */
-  userSaves?: { path: string; sinceAccept?: true }[];
+  /** §83.4: the files the user saved in the app since A (`sinceAccept`: after their accept), and where that text went; absent without any and in older files. */
+  userSaves?: { path: string; sinceAccept?: true; version?: string; since?: string; hidden?: true; gone?: true; moved?: "same" | "maybe" }[];
 };
 
 export type PersistedSession = { version: 1; sessionId: string; openTabIds?: string[]; permissionMode?: PermissionMode; model?: string | null; effort?: EffortLevel | null; peerInbound?: PeerInboundMode; savedAt: string };
@@ -199,7 +199,20 @@ export async function loadReview(gitDir: string): Promise<PersistedReview | null
     ...(o.guide && typeof o.guide === "object" && !Array.isArray(o.guide) ? { guide: o.guide } : {}), // MARK: guide (validated by the gate's restore)
     ...(Array.isArray(o.ownCommits) ? { ownCommits: o.ownCommits.filter((x): x is string => typeof x === "string" && /^[0-9a-f]{40,64}$/.test(x)) } : {}), // MARK: r1-git
     ...runningTurnOf(o.runningTurn), // sweep2 f.1
-    ...(Array.isArray(o.userSaves) ? { userSaves: o.userSaves.filter((s) => typeof s?.path === "string").map((s) => ({ path: s.path, ...(s.sinceAccept === true ? { sinceAccept: true as const } : {}) })) } : {}), // §83.4
+    ...(Array.isArray(o.userSaves) ? { userSaves: o.userSaves.filter((s) => typeof s?.path === "string").map(userSaveOf) } : {}), // §83.4
+  };
+}
+
+function userSaveOf(s: NonNullable<PersistedReview["userSaves"]>[number]): NonNullable<PersistedReview["userSaves"]>[number] {
+  const hex = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{40,64}$/.test(v);
+  return {
+    path: s.path,
+    ...(s.sinceAccept === true ? { sinceAccept: true } : {}),
+    ...(hex(s.version) ? { version: s.version } : {}),
+    ...(hex(s.since) ? { since: s.since } : {}),
+    ...(s.hidden === true ? { hidden: true } : {}),
+    ...(s.gone === true ? { gone: true } : {}),
+    ...(s.moved === "same" || s.moved === "maybe" ? { moved: s.moved } : {}),
   };
 }
 
