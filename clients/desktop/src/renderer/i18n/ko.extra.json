@@ -1726,5 +1726,6 @@
   "Closes this and shows this window, where Claude is working": "닫고 Claude가 작업 중인 이 창을 보여줘요",
   "The branch is made — Try Again opens its chat": "브랜치는 만들었어요 — 다시 시도하면 채팅을 열어요",
   "The project or chat changed as it started, so it stopped": "시작하는 사이에 프로젝트나 채팅이 바뀌어 멈췄어요",
-  "The file changed, so the ask box closed — what you typed is back when you ask here again": "파일이 바뀌어 묻기 창을 닫았어요 — 여기서 다시 물으면 쓰던 글이 그대로 있어요"
+  "The file changed, so the ask box closed — what you typed is back when you ask here again": "파일이 바뀌어 묻기 창을 닫았어요 — 여기서 다시 물으면 쓰던 글이 그대로 있어요",
+  "No longer listed as finished": "이제 끝난 워크벤치 목록에 없어요"
 }

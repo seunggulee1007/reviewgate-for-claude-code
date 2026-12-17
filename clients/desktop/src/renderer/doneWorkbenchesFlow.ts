@@ -10,7 +10,7 @@ import { create } from "zustand";
 import type { EngineCommand } from "@reviewgate/engine";
 import { engineRequest, refusalOf } from "./engineRequest";
 import { refusalMessage } from "./errorCodes";
-import { autoRemovable, doneItemsOf, removeForce, type WorkbenchDone } from "./doneWorkbenches";
+import { autoRemovable, doneItemsOf, newSinceTicked, removeForce, type WorkbenchDone } from "./doneWorkbenches";
 import { t } from "./i18n";
 import { samePathLoose } from "./newProject";
 import { isShadowProject } from "./noGit";
@@ -38,11 +38,20 @@ const log = (line: string) => useStore.setState((s) => ({ logs: [...s.logs, line
 
 /**
  * One `workbench_remove {path, deleteBranch, force}` (force for a row with a warning the user ticked anyway), the window that
- * has it (in this app) closed first; `note`: why not, or what was kept.
+ * has it (in this app) closed first; `item`: the row as it was when ticked; `note`: why not, or what was kept.
  */
 export async function removeDoneWorkbench(item: WorkbenchDone, deleteBranch: boolean, force = removeForce(item), bridge?: Bridge): Promise<{ removed: boolean; note: string | null }> {
   try {
     if (typeof window !== "undefined" && typeof window.rg?.closeProjectInWindow === "function") await window.rg.closeProjectInWindow(item.path).catch(() => false);
+    // Ticked for the warnings it had: what was changed there since the scan is not what the user gave up.
+    if (force) {
+      const items = doneItemsOf(await engineRequest({ type: "workbench_done_scan", fetch: false } as unknown as EngineCommand, bridge));
+      useDoneWorkbenches.setState((s) => ({ items: s.items.map((i) => items.find((n) => n.path === i.path) ?? i) }));
+      const now = items.find((i) => samePathLoose(i.path, item.path) && i.branch === item.branch);
+      if (!now) return { removed: false, note: t("No longer listed as finished") };
+      const fresh = newSinceTicked(item, now);
+      if (fresh.length > 0) return { removed: false, note: fresh.join(" · ") };
+    }
     const reply = (await engineRequest({ type: "workbench_remove", path: item.path, force, deleteBranch } as EngineCommand, bridge)) as { branchKept?: unknown };
     // §75.3: the folder is gone but git kept the branch (`branchKept`: git's own line) — said short, logged in full.
     if (typeof reply?.branchKept === "string" && reply.branchKept) {

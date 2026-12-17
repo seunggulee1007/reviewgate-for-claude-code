@@ -13026,6 +13026,8 @@ Same sheet from the no-project window card 2, the start screen card 2, the menu,
   "브랜치도 지우기" (on). Button "3개 정리" → `workbench_remove {path, deleteBranch, force: <ticked row with warnings>}`
   one by one, progress, a summary line. Windows of removed workbenches that are open in THIS app are closed first (they
   are locked otherwise; skip and say so if they cannot be).
+  Before a remove with `force` the client scans again (`fetch: false`): a row with a warning it did not have when ticked
+  (more unpushed commits too), one no longer listed, or a scan that fails → not removed, and the sheet says why.
 - Settings › Git & Workbenches: "끝난 워크벤치 자동 정리", default **on** (the user asked for it): only rows without any
   warning and not open in any window are removed (branch too), then a notice "끝난 워크벤치 2개를 정리했어요". It never
   touches a row with a warning — those wait in the "정리…" sheet.
