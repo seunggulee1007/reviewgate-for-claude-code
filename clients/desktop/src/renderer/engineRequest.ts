@@ -8,6 +8,8 @@ import type { RGBridge } from "../shared/ipc";
 
 export class EngineRefusal extends Error {
   readonly code: string;
+  /** The engine sent no code: it may have stopped before it answered (§83.2: a save is then neither done nor refused). */
+  readonly unanswered: boolean;
   readonly paths?: string[];
   /** §53: what a `commit_series` that stopped in the middle made (on its `commit_failed` refusal). */
   readonly partial?: PartialSeries;
@@ -18,6 +20,7 @@ export class EngineRefusal extends Error {
     super(message);
     this.name = "EngineRefusal";
     this.code = code ?? leadingCode(message);
+    this.unanswered = code === undefined;
     if (paths) this.paths = paths;
     if (partial) this.partial = partial;
     if (save.version) this.version = save.version;

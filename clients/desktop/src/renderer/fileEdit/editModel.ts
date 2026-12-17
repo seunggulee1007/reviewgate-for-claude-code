@@ -18,6 +18,8 @@ export type EditOrigin = "review" | "file";
 export type EditProblem =
   | { kind: "disk"; version: string; refused: boolean; again: boolean }
   | { kind: "gone" }
+  /** A save went out and no answer came: it may be on disk or not (§83.2). */
+  | { kind: "unknown" }
   | { kind: "blocked"; reason: EditBlock | null }
   | { kind: "failed"; message: string };
 
@@ -90,6 +92,14 @@ export function problemOfLook(s: Pick<EditSession, "version" | "problem">, found
   if ("blocked" in found.edit) return { kind: "blocked", reason: found.edit.blocked };
   if (found.edit.version === s.version) return s.problem?.kind === "failed" ? s.problem : null;
   return s.problem?.kind === "disk" && s.problem.version === found.edit.version ? s.problem : diskProblem(s.problem, found.edit.version, false);
+}
+
+const plainEnds = (text: string) => text.replace(/\r\n?/g, "\n");
+
+/** What the file says about a save without an answer (§83.2): its text was written, the version it went with is still there, or neither. */
+export function savedAfterAll(went: { text: string; version: string }, found: { version: string; text?: string }): "saved" | "not_written" | "neither" {
+  if (found.text !== undefined && plainEnds(found.text) === plainEnds(went.text)) return "saved";
+  return found.version === went.version ? "not_written" : "neither";
 }
 
 /** `at` is inside what is one character to the user: an emoji's two halves, a CRLF. */

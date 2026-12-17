@@ -5,14 +5,14 @@
  */
 import { create } from "zustand";
 import type { ProjectFileEdit, ProjectFileEvent } from "@reviewgate/engine";
-import { engineRequest, refusalOf } from "../engineRequest";
+import { engineRequest, EngineRefusal, refusalOf } from "../engineRequest";
 import { refusalMessage } from "../errorCodes";
 import { t } from "../i18n";
 import { useNav } from "../nav/navStore";
 import { isRunning, useStore } from "../store";
 import { showToast } from "../toast";
 import { heldByEdit, registerEditGate } from "./editGuard";
-import { editOffReason, pathKey, problemOfLook, problemOfSave, type EditOrigin, type EditProblem, type EditSession } from "./editModel";
+import { editOffReason, pathKey, problemOfLook, problemOfSave, savedAfterAll, type EditOrigin, type EditProblem, type EditSession } from "./editModel";
 
 /** The text being edited (a Monaco model in the app). */
 export type EditDoc = {
@@ -52,6 +52,8 @@ let ids = 0;
 let opening = 0;
 let inFlight: Promise<boolean> | null = null;
 let again = false;
+/** The save whose answer never came: the document's state and text it sent, and the version it went with. */
+let unsure: { doc: number; text: string; version: string } | null = null;
 /** The user gave the text up for a window that is still open: main hears of it again once more is typed. */
 let givenUp = false;
 let tellMain: () => void = () => undefined;
@@ -80,7 +82,7 @@ function settle(): void {
   const s = get().session;
   if (!s || !doc) return;
   if (doc.version() !== onDisk.version && doc.text() === onDisk.text) onDisk = { ...onDisk, version: doc.version() };
-  const dirty = doc.version() !== onDisk.version;
+  const dirty = unsure !== null || doc.version() !== onDisk.version;
   if (dirty !== s.dirty) patch(s.id, { dirty });
 }
 
@@ -88,7 +90,7 @@ export const settleEdit = settle;
 
 function changed(): void {
   const s = get().session;
-  const dirty = !!doc && doc.version() !== onDisk.version;
+  const dirty = unsure !== null || (!!doc && doc.version() !== onDisk.version);
   if (s && s.dirty !== dirty) patch(s.id, { dirty });
   if (givenUp) {
     givenUp = false;
@@ -101,6 +103,7 @@ function end(): void {
   doc = null;
   again = false;
   givenUp = false;
+  unsure = null;
   inFlight = null; // left without waiting: the next file's saves are its own
   set({ session: null, compare: null });
 }
@@ -146,9 +149,11 @@ export function saveEdit(overwrite?: string): Promise<boolean> {
 
 async function write(overwrite?: string): Promise<boolean> {
   for (;;) {
+    // Never sent again without looking: the save before may be on disk.
+    if (unsure) await lookAtDisk();
     settle();
     const s = get().session;
-    if (!s || !doc) return false;
+    if (!s || !doc || unsure) return false;
     again = false;
     if (!s.dirty && !overwrite) return true;
     if (rootNow() !== s.root) {
@@ -169,6 +174,12 @@ async function write(overwrite?: string): Promise<boolean> {
     } catch (e) {
       const r = refusalOf(e);
       patch(s.id, { saving: false });
+      if (get().session?.id === s.id && !(e instanceof EngineRefusal && !e.unanswered)) {
+        unsure = { doc: sent.version, text: sent.text, version: s.version };
+        settle();
+        setProblem(s.id, { kind: "unknown" });
+        return false;
+      }
       setProblem(s.id, problemOfSave(r, refusalMessage(r), get().session?.problem));
       return false;
     }
@@ -187,9 +198,10 @@ function afterSave(): void {
 export async function lookAtDisk(): Promise<void> {
   const s = get().session;
   if (!s || s.saving || rootNow() !== s.root) return;
+  const went = unsure;
   let found: Parameters<typeof problemOfLook>[1];
   try {
-    found = { edit: (await engineRequest({ type: "project_file", path: s.path })).edit };
+    found = { edit: (await engineRequest({ type: "project_file", path: s.path, ...(went ? { text: true } : {}) })).edit };
   } catch (e) {
     const code = refusalOf(e).code;
     if (code !== "file_not_found" && code !== "not_a_file") return;
@@ -198,8 +210,27 @@ export async function lookAtDisk(): Promise<void> {
   const now = get().session;
   // A save went through meanwhile: what was read may be from before it.
   if (now?.id !== s.id || now.saving || now.version !== s.version) return;
+  if (went) return unsure === went ? settleUnsure(s.id, went, found) : undefined;
   const problem = problemOfLook(now, found);
   if (problem !== now.problem) setProblem(s.id, problem);
+}
+
+/** An engine is there again and read the file a save without an answer went to. */
+function settleUnsure(id: number, went: NonNullable<typeof unsure>, found: Parameters<typeof problemOfLook>[1]): void {
+  unsure = null;
+  const edit = "edit" in found ? found.edit : undefined;
+  const version = edit && "version" in edit ? edit.version : null;
+  const was = edit && "version" in edit ? savedAfterAll(went, edit) : "neither";
+  if (was === "saved" && version) {
+    onDisk = { version: went.doc, text: went.text };
+    patch(id, { version, saved: get().session!.saved + 1 });
+    setProblem(id, null);
+    settle();
+    return afterSave();
+  }
+  settle();
+  const told = was === "neither" && version ? problemOfSave({ code: "file_changed_on_disk", version }, "") : problemOfLook({ version: went.version, problem: null }, found);
+  setProblem(id, told ?? { kind: "failed", message: version ? t("the engine stopped before it was written") : t("the engine stopped before it answered") });
 }
 
 /** "See the version on disk" — and back to editing. What is shown is what Overwrite would replace. */

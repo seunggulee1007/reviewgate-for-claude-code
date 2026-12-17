@@ -19,14 +19,14 @@ import "../components/diff/diff.css";
 import "../nav/nav.css";
 import "./edit.css";
 
-/** While Claude works the file is looked at again this often (§83.7); a window without the focus looks when it gets it back. */
+/** While Claude works, or a save had no answer (§83.2), the file is looked at again this often (§83.7); a window without the focus looks when it gets it back. */
 const LOOK_MS = 5000;
 
 export function EditPane() {
   const session = useFileEdit((s) => s.session);
   const compare = useFileEdit((s) => s.compare);
   const running = useStore((s) => isRunning(s.state));
-  useDiskLooks(running);
+  useDiskLooks(running || session?.problem?.kind === "unknown");
   useSaveKey();
   if (!session) return null;
   const { name, folder } = splitPath(session.path);
@@ -98,6 +98,17 @@ function ProblemBar({ session, comparing }: { session: EditSession; comparing: b
               {t("Overwrite")}
             </button>
           )}
+        </>
+      );
+      break;
+    case "unknown":
+      text = t("The engine stopped before it answered, so this may or may not be saved. Your text is still here.");
+      actions = (
+        <>
+          <button type="button" className="small" onClick={() => void lookAtDisk()} data-testid="Check the save">
+            {t("Check the file")}
+          </button>
+          {copy}
         </>
       );
       break;
@@ -224,16 +235,16 @@ function useSaveKey(): void {
 }
 
 /** §83.7: the file is looked at again when the window gets the focus, the review or the branch moves on, and while Claude works. */
-function useDiskLooks(running: boolean): void {
+function useDiskLooks(often: boolean): void {
   const moved = useStore((s) => [s.state.gate.phase, s.state.gate.reviewEndTree, s.state.gate.turnEndTree, s.state.project?.branch, s.state.changedFiles.length].join("\u0000"));
   useEffect(() => void lookAtDisk(), [moved]);
   useEffect(() => {
     const look = () => void lookAtDisk();
     window.addEventListener("focus", look);
-    const timer = running ? setInterval(look, LOOK_MS) : null;
+    const timer = often ? setInterval(look, LOOK_MS) : null;
     return () => {
       window.removeEventListener("focus", look);
       if (timer) clearInterval(timer);
     };
-  }, [running]);
+  }, [often]);
 }

@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EngineCommand, ReviewState } from "@reviewgate/engine";
 
-type Answer = { ok: true; reply: unknown } | { ok: false; error: string; code: string; version?: string; reason?: string };
+type Answer = { ok: true; reply: unknown } | { ok: false; error: string; code?: string; version?: string; reason?: string };
 const sent: EngineCommand[] = [];
 let answer: (cmd: EngineCommand) => Answer | Promise<Answer>;
 (globalThis as unknown as { window: unknown }).window = { matchMedia: () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }), rg: { platform: "win32", setUI: async () => undefined, request: async () => ({}), requestDetailed: async (cmd: EngineCommand) => (sent.push(cmd), answer(cmd)), confirmProjectChange: undefined, focusProjectWindow: async () => false } };
@@ -562,5 +562,86 @@ describe("what keeps the text", () => {
     expect([session()?.id, doc.disposed]).toEqual([id, false]);
     doc.undo();
     expect([edit.editText(), session()!.dirty]).toEqual(["one\ntwo\n", true]);
+  });
+});
+
+describe("a save without an answer (§83.2): the engine stopped, and the text may be on disk or not", () => {
+  let plain: typeof answer;
+  /** The save reaches the disk (`written`) or not; its answer never comes, and no engine is there until `back()`. */
+  const lose = async (written: boolean) => {
+    plain = answer;
+    answer = (cmd) => {
+      if (cmd.type === "save_file" && written) plain(cmd);
+      return { ok: false, error: "engine disposed (c7)" };
+    };
+    expect(await saveEdit()).toBe(false);
+  };
+  const back = () => (answer = plain);
+  beforeEach(() => doc.type("mine\r\nand more\n"));
+
+  it("stays unsaved text, is not sent again by itself, and main still asks before the window goes", async () => {
+    const told: (string | null)[] = [];
+    const stop = edit.reportUnsaved((name) => told.push(name));
+    await lose(true);
+    expect(session()).toMatchObject({ dirty: true, saving: false, version: "v1", problem: { kind: "unknown" } });
+    await lookAtDisk(); // no engine yet
+    expect(session()!.problem).toEqual({ kind: "unknown" });
+    doc.undo();
+    expect(session()!.dirty).toBe(true); // the disk may hold what was sent
+    expect(told).toEqual([]);
+    stop();
+    expect(saves()).toHaveLength(1);
+    back();
+    await lookAtDisk();
+  });
+
+  it("was saved when the disk has the text that was sent, line endings aside: it goes on with the new version", async () => {
+    await lose(true);
+    back();
+    disk.text = "mine\nand more\n";
+    sent.length = 0;
+    await lookAtDisk();
+    expect(sent).toEqual([{ type: "project_file", path: "a.ts", text: true }]);
+    expect(session()).toMatchObject({ dirty: false, version: "v1+", saved: 1, problem: null });
+    doc.type("later\n");
+    expect(await saveEdit()).toBe(true);
+    expect(saves().at(-1)).toMatchObject({ version: "v1+", text: "later\n" });
+  });
+
+  it("keeps what was typed since as unsaved", async () => {
+    await lose(true);
+    doc.type("later\n");
+    back();
+    await lookAtDisk();
+    expect(session()).toMatchObject({ dirty: true, version: "v1+", problem: null });
+  });
+
+  it("was not written when the disk has the version it went with; the user can save again", async () => {
+    await lose(false);
+    back();
+    await lookAtDisk();
+    expect(session()).toMatchObject({ dirty: true, version: "v1", problem: { kind: "failed" } });
+    expect(saves()).toHaveLength(1);
+    expect(await saveEdit()).toBe(true);
+    expect(session()).toMatchObject({ dirty: false, problem: null });
+  });
+
+  it("is told as a change on disk when it is neither", async () => {
+    await lose(false);
+    back();
+    Object.assign(disk, { version: "v9", text: "theirs\n" });
+    await lookAtDisk();
+    expect(session()).toMatchObject({ dirty: true, problem: { kind: "disk", version: "v9", refused: true } });
+    expect(edit.editText()).toBe("mine\r\nand more\n");
+  });
+
+  it("a Save before that looks first, and sends nothing while no engine answers", async () => {
+    await lose(true);
+    expect(await saveEdit()).toBe(false);
+    expect(saves()).toHaveLength(1);
+    back();
+    expect(await saveEdit()).toBe(true);
+    expect(saves()).toHaveLength(1);
+    expect(session()).toMatchObject({ dirty: false, version: "v1+" });
   });
 });

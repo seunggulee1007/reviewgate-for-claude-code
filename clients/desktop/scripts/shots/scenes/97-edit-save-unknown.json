@@ -1,0 +1,22 @@
+{
+  "extends": "04-review.json",
+  "name": "edit-save-unknown",
+  "description": "A save in the file editor whose answer never came (PROTOCOL §83.2): the engine stopped, so it may be on disk or not — the text stays, with a look at the file and a copy as the ways on.",
+  "replies": {
+    "project_file": {"type": "project_file", "path": "src/checkout/discount.ts", "lines": ["export const RATE = 0.1;"], "isBinary": false, "truncated": false, "size": 25, "edit": {"version": "v1", "text": "export const RATE = 0.1;\n"}},
+    "save_file": {"__error": "engine disposed (c7)"}
+  },
+  "steps": [
+    {"click": "File src/checkout/discount.ts"},
+    {"waitFor": "Edit file"},
+    {"click": "Edit file"},
+    {"waitFor": "File editor text"},
+    {"wait": 500},
+    {"press": "Enter"},
+    {"wait": 200},
+    {"click": "Save file"},
+    {"waitFor": "Check the save"},
+    {"expect": {"testid": "Check the save", "inside": true}},
+    {"wait": 300}
+  ]
+}
