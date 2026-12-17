@@ -29,11 +29,11 @@ describe("versions (§36.8)", () => {
   });
 
   it("the verified range is inclusive; its top is the CLI the drivers last ran against", () => {
-    expect(VERIFIED_CLI_RANGE).toEqual({ min: "2.1.301", max: "2.1.347" });
+    expect(VERIFIED_CLI_RANGE).toEqual({ min: "2.1.301", max: "2.1.351" });
     expect(isVerifiedCli("2.1.301")).toBe(true);
     expect(isVerifiedCli("2.1.309")).toBe(true);
-    expect(isVerifiedCli("2.1.347")).toBe(true); // §36.8: the drivers passed on CLI 2.1.347
-    expect(isVerifiedCli("2.1.348")).toBe(false);
+    expect(isVerifiedCli("2.1.351")).toBe(true); // §36.8: the drivers passed on CLI 2.1.351
+    expect(isVerifiedCli("2.1.352")).toBe(false);
     expect(isVerifiedCli("2.1.300")).toBe(false);
     expect(isVerifiedCli("2.2.0")).toBe(false);
   });
@@ -43,21 +43,21 @@ describe("versions (§36.8)", () => {
     expect(verifiedCliVersions(data)).toEqual([]); // no file: the built-in range alone
     writeFileSync(join(data, VERIFIED_CLI_FILE), JSON.stringify({
       version: 1,
-      verified: [{ version: "2.1.349", engine: "0.5.5", at: "2026-11-02T02:00:00Z", drivers: ["crash"] }, { version: "x" }, null, { version: 7 }],
+      verified: [{ version: "2.1.353", engine: "0.5.5", at: "2026-11-02T02:00:00Z", drivers: ["crash"] }, { version: "x" }, null, { version: 7 }],
     }));
     const extra = verifiedCliVersions(data);
-    expect(extra).toEqual(["2.1.349"]);
-    expect(isVerifiedCli("2.1.349", VERIFIED_CLI_RANGE, extra)).toBe(true);
-    expect(isVerifiedCli("2.1.348", VERIFIED_CLI_RANGE, extra)).toBe(false); // listed versions only, not a new range top
-    expect(isVerifiedCli("2.1.349")).toBe(false);
-    expect(cliInfo("2.1.349", null, data, extra).verified).toBe(true);
+    expect(extra).toEqual(["2.1.353"]);
+    expect(isVerifiedCli("2.1.353", VERIFIED_CLI_RANGE, extra)).toBe(true);
+    expect(isVerifiedCli("2.1.352", VERIFIED_CLI_RANGE, extra)).toBe(false); // listed versions only, not a new range top
+    expect(isVerifiedCli("2.1.353")).toBe(false);
+    expect(cliInfo("2.1.353", null, data, extra).verified).toBe(true);
     const versions = tmp("rg-cli-verified-versions");
-    for (const v of ["2.1.348", "2.1.349"]) writeFileSync(join(versions, v), "");
-    expect(listCliVersions(versions, extra).map((e) => [e.version, e.verified])).toEqual([["2.1.349", true], ["2.1.348", false]]);
+    for (const v of ["2.1.352", "2.1.353"]) writeFileSync(join(versions, v), "");
+    expect(listCliVersions(versions, extra).map((e) => [e.version, e.verified])).toEqual([["2.1.353", true], ["2.1.352", false]]);
     // The notice for a newly seen version reads the list as well.
     writeFileSync(join(data, CLI_VERSIONS_FILE), JSON.stringify({ version: 1, last: "2.1.314", previous: null, updatedAt: "x" }));
-    expect(noteCliVersion(data, "2.1.349").change).toEqual({ from: "2.1.314", to: "2.1.349", verified: true });
-    for (const bad of ["{", JSON.stringify({ version: 2, verified: [{ version: "2.1.349" }] }), JSON.stringify({ version: 1, verified: "2.1.349" })]) {
+    expect(noteCliVersion(data, "2.1.353").change).toEqual({ from: "2.1.314", to: "2.1.353", verified: true });
+    for (const bad of ["{", JSON.stringify({ version: 2, verified: [{ version: "2.1.353" }] }), JSON.stringify({ version: 1, verified: "2.1.353" })]) {
       writeFileSync(join(data, VERIFIED_CLI_FILE), bad);
       expect(verifiedCliVersions(data)).toEqual([]);
     }
@@ -65,11 +65,11 @@ describe("versions (§36.8)", () => {
 
   it("listCliVersions: the installer's version entries by name, newest first; anything else is skipped", () => {
     const dir = tmp("rg-cli-versions");
-    for (const v of ["2.1.303", "2.1.309", "2.1.348", "2.1.304.exe"]) writeFileSync(join(dir, v), "");
+    for (const v of ["2.1.303", "2.1.309", "2.1.352", "2.1.304.exe"]) writeFileSync(join(dir, v), "");
     writeFileSync(join(dir, "README"), "");
     mkdirSync(join(dir, "2.1.305"));
     expect(listCliVersions(dir)).toEqual([
-      { version: "2.1.348", path: join(dir, "2.1.348"), verified: false },
+      { version: "2.1.352", path: join(dir, "2.1.352"), verified: false },
       { version: "2.1.309", path: join(dir, "2.1.309"), verified: true },
       { version: "2.1.304", path: join(dir, "2.1.304.exe"), verified: true },
       { version: "2.1.303", path: join(dir, "2.1.303"), verified: true },
@@ -83,11 +83,11 @@ describe("the app-wide record (§36.8)", () => {
     const data = tmp("rg-cli-data");
     expect(noteCliVersion(data, "2.1.308")).toEqual({ change: null, previous: null });
     expect(noteCliVersion(data, "2.1.308")).toEqual({ change: null, previous: null });
-    expect(noteCliVersion(data, "2.1.348")).toEqual({ change: { from: "2.1.308", to: "2.1.348", verified: false }, previous: "2.1.308" });
+    expect(noteCliVersion(data, "2.1.352")).toEqual({ change: { from: "2.1.308", to: "2.1.352", verified: false }, previous: "2.1.308" });
     // Once: the next session with the same version says nothing, and still knows the one before.
-    expect(noteCliVersion(data, "2.1.348")).toEqual({ change: null, previous: "2.1.308" });
+    expect(noteCliVersion(data, "2.1.352")).toEqual({ change: null, previous: "2.1.308" });
     const saved = JSON.parse(readFileSync(join(data, CLI_VERSIONS_FILE), "utf8")) as { version: number; last: string; previous: string };
-    expect(saved).toMatchObject({ version: 1, last: "2.1.348", previous: "2.1.308" });
+    expect(saved).toMatchObject({ version: 1, last: "2.1.352", previous: "2.1.308" });
     // A broken record is a first sight.
     writeFileSync(join(data, CLI_VERSIONS_FILE), "{broken");
     expect(noteCliVersion(data, "2.1.309")).toEqual({ change: null, previous: null });
@@ -99,10 +99,10 @@ describe("the app-wide record (§36.8)", () => {
     expect(cliInfo("2.1.309", "2.1.308", versions)).toEqual({
       version: "2.1.309",
       verified: true,
-      verifiedRange: { min: "2.1.301", max: "2.1.347" },
+      verifiedRange: { min: "2.1.301", max: "2.1.351" },
       previous: { version: "2.1.308", path: join(versions, "2.1.308") },
     });
-    expect(cliInfo("2.1.348", "2.1.307", versions)).toEqual({ version: "2.1.348", verified: false, verifiedRange: { min: "2.1.301", max: "2.1.347" }, previous: { version: "2.1.307", path: null } });
+    expect(cliInfo("2.1.352", "2.1.307", versions)).toEqual({ version: "2.1.352", verified: false, verifiedRange: { min: "2.1.301", max: "2.1.351" }, previous: { version: "2.1.307", path: null } });
     expect(cliInfo("2.1.309", null, versions).previous).toBeNull();
   });
 });
