@@ -339,7 +339,7 @@ replies) is refused and listed as `note: no fixture for …`.
 **Checks** — any finding marks the shot (`MARK` in the output, details in `report.json`) and the run exits 1:
 
 - `CLIPPED` a non-scrolling box or a button whose content is larger than it (an ellipsis excuses the width, a line clamp the height);
-- `CUT` a control or a line of text partly hidden by such a box, and a closed drop-down cutting its label short;
+- `CUT` a control or a line of text partly hidden by such a box (a dialog or a popover is not: it is fixed to the window), and a closed drop-down cutting its label short;
 - `WRAPPED` a short word without a space (a count, a key) broken over two lines;
 - `SIDEWAYS` a control or text past the right edge of a scrolling box (code may scroll sideways);
 - `DIFF SCROLL` the diff scrolls sideways with no code line wider than its pane (a hunk header's buttons widen the rows);

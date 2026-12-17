@@ -40,6 +40,8 @@ export function layoutCheck(opts: { home: string }): LayoutFinding[] {
     const r = el.getBoundingClientRect();
     return r.width > 1 && r.height > 1; // a 1 px box is text for screen readers only (.sr-only)
   };
+  /** The box that can cut `el` next; none over a dialog or a popover: no box around it in the page cuts what is fixed to the window. */
+  const boxOver = (el: Element) => (getComputedStyle(el).position === "fixed" ? null : el.parentElement);
   const clips = (cs: CSSStyleDeclaration) => /hidden|clip/.test(cs.overflowX) || /hidden|clip/.test(cs.overflowY);
   const scrolls = (cs: CSSStyleDeclaration) => /auto|scroll/.test(cs.overflowX) || /auto|scroll/.test(cs.overflowY);
   // An ellipsis says "cut on purpose" across; a line clamp says it down.
@@ -80,7 +82,7 @@ export function layoutCheck(opts: { home: string }): LayoutFinding[] {
     let seen = { ...clip };
     let scroller = false;
     const ellipsized = ellipsis(cs) || (el.parentElement !== null && ellipsis(getComputedStyle(el.parentElement)));
-    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    for (let p = boxOver(el); p && p !== document.body; p = boxOver(p)) {
       const pcs = getComputedStyle(p);
       const scrolling = scrolls(pcs);
       if (scrolling) scroller = true;
@@ -148,7 +150,7 @@ export function layoutCheck(opts: { home: string }): LayoutFinding[] {
   const shownRect = (el: Element) => {
     const r = el.getBoundingClientRect();
     let v = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
-    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    for (let p = boxOver(el); p && p !== document.body; p = boxOver(p)) {
       const pcs = getComputedStyle(p);
       if (!clips(pcs) && !scrolls(pcs)) continue;
       const pr = p.getBoundingClientRect();
