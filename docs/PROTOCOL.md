@@ -1339,6 +1339,8 @@ path re-used).
   every such file in batch order.
 - Re-sending the same command with **`force: true`** reverts them anyway (the client confirms first: "직접 수정한 내용이
   사라져요").
+  `force` skips the check for **every** path of the command, not only the refused ones: a file that is edited while the
+  confirmation is open, and that it does not name, is reverted too (known limit).
 
 ### 19.2 Commit holds only the accepted paths
 
