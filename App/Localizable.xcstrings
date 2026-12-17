@@ -186,6 +186,22 @@
         }
       }
     },
+    "%@ is not saved. Open %@ again to go on editing, or copy the text.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is not saved. Open %@ again to go on editing, or copy the text."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@에 저장하지 않은 내용이 있어요. %2$@ 프로젝트를 다시 열면 이어서 편집할 수 있고, 내용을 복사할 수도 있어요."
+          }
+        }
+      }
+    },
     "%@ is open in another Claude session": {
       "localizations": {
         "en": {

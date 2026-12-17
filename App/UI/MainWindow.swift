@@ -229,6 +229,10 @@ struct MainWindow: View {
                             errorBanner(banner)
                             Divider()
                         }
+                        if let file = store.unsavedTextWithoutProject {   // MARK: file-edit (§83.9)
+                            UnsavedTextBanner(file: file)
+                            Divider()
+                        }
                         EmptyProjectView()
                     }
                 } else {

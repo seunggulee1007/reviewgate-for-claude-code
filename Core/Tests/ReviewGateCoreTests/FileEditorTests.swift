@@ -683,6 +683,33 @@ import Testing
         #expect(app.fileEditor.trouble == .changedOnDisk(version: "v:theirs", refused: true) && app.fileEditor.text == "mine" && disk.text == "theirs")
     }
 
+    /// "Reopen" after the engine stopped opens the folder the user had opened: a folder inside the repository, or a link to it. It is
+    /// the edited file's project — no question, and the text is there when it is back.
+    @Test func reopeningTheProjectsOwnFolderAsksNothing() async {
+        for opened in ["/work/acme", "/work/acme/services/cart", "/links/acme"] {
+            let disk = Disk("0")
+            let app = makeApp(disk)
+            var project = snapshot(2)
+            project.project?.path = opened
+            app.handle(.state(project))
+            var asked = 0
+            app.confirmUnsavedEdit = { _ in asked += 1; return .cancel }
+            await edit(app)
+            app.fileEditor.textChanged("mine")
+            app.handle(.state(.empty))
+            #expect(app.unsavedTextWithoutProject?.path == "src/a.ts", "\(opened)")   // the empty window offers to copy it
+            #expect(await app.mayLeaveEditor(opening: URL(fileURLWithPath: opened)), "\(opened)")
+            #expect(asked == 0 && app.fileEditor.text == "mine" && app.fileEditor.isUnsaved)
+            app.handle(.state(project))
+            #expect(app.unsavedTextWithoutProject == nil && app.fileEditor.text == "mine")
+            #expect(await app.saveEditedFile())
+            #expect(disk.text == "mine")
+            app.fileEditor.textChanged("more")
+            #expect(await !app.mayLeaveEditor(opening: URL(fileURLWithPath: "/work/other")))
+            #expect(asked == 1)
+        }
+    }
+
     @Test func aStoppedEngineOrAnotherProjectNeverCostsTheText() async {
         let disk = Disk("0")
         let app = makeApp(disk)

@@ -14773,6 +14773,8 @@ Core `Session/FileEditor.swift` (`FileEditorStore`, the `AppState` part) decides
   chat or project, the PRs tab (a file with nothing unsaved waits behind that tab, its undo steps with it), the window's close, quitting — an update's restart and a logout too, which ask nothing else (§55.7). Quitting
   asks for every window before the first save, and again for text typed after its window's answer; a Cancel, or a save that did not
   go through, keeps the app open. The plain "Quit ReviewGate?" is left out when this question comes.
+- **A window without a project** (its engine stopped, or an open failed) keeps the unsaved text: a banner over the start screen names
+  the file and copies the text. Opening the folder the project was opened with, or its repository, asks nothing: the editor goes on.
 - **Removing a workbench** whose window has unsaved text asks there first. After "저장" nothing is removed: the clean-up sheet skips
   the row and says why, the menu's remove asks again. A row that is only open in a window goes without `force` (§75.5), so the
   engine looks for uncommitted changes once more.

@@ -13,6 +13,8 @@ public struct EditedFile: Sendable, Equatable, Identifiable {
     public var path: String
     /// The project it belongs to: a save never goes to another one that was opened meanwhile.
     public var root: String
+    /// The folder the user opened it with (`ProjectInfo.path`): one inside `root`, or a link to it.
+    public var projectPath: String
     /// Opened over the review's diff ("완료" shows this file's diff again); false: over the code browser's file.
     public var fromReview: Bool
 
@@ -240,10 +242,10 @@ public final class FileEditorStore {
         if isOpening { isOpening = false }
     }
 
-    func open(path: String, root: String, text: String, version: String, line: Int, fromReview: Bool) {
+    func open(path: String, root: String, projectPath: String, text: String, version: String, line: Int, fromReview: Bool) {
         close()
         opened += 1
-        file = EditedFile(id: opened, path: path, root: root, fromReview: fromReview)
+        file = EditedFile(id: opened, path: path, root: root, projectPath: projectPath, fromReview: fromReview)
         take(text: text, version: version)
         reveal(line)
     }
@@ -408,7 +410,7 @@ extension AppState {
                 if let changed = changedFile(path: path) { fileEditor.setEditability(why, path, key: Self.editabilityKey(changed)) }
                 return why.reason ?? FileEditorText.blocked(.other(""))
             }
-            fileEditor.open(path: path, root: root, text: text, version: version, line: line ?? 1, fromReview: fromReview)
+            fileEditor.open(path: path, root: root, projectPath: projectInfo?.path ?? root, text: text, version: version, line: line ?? 1, fromReview: fromReview)
             return nil
         } catch {
             return fileEditor.endOpening(seq) ? CodeBrowserText.message(error) : nil
@@ -637,9 +639,15 @@ extension AppState {
         return UnsavedEditQuestion(file)
     }
 
+    /// The file whose unsaved text has no pane to show it: the window has no project, because its engine stopped or an open failed.
+    public var unsavedTextWithoutProject: EditedFile? {
+        projectURL == nil && fileEditor.isUnsaved ? fileEditor.file : nil
+    }
+
     /// Opening `url` in this window: no question for the project the edited file is in (an engine that has to start again).
     func mayLeaveEditor(opening url: URL) async -> Bool {
-        if let file = fileEditor.file, AppSettings.projectKey(URL(fileURLWithPath: file.root)) == AppSettings.projectKey(url) { return true }
+        func key(_ url: URL) -> String { AppSettings.projectKey(url.resolvingSymlinksInPath()) }
+        if let file = fileEditor.file, [file.root, file.projectPath].contains(where: { key(URL(fileURLWithPath: $0)) == key(url) }) { return true }
         return await mayLeaveEditor()
     }
 

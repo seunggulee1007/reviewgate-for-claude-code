@@ -199,16 +199,48 @@ private struct FileEditTroubleBanner: View {
         case .failed:
             Button("Try again", systemImage: "arrow.clockwise") { Task { await store.saveEditedFile() } }
                 .accessibilityIdentifier("Save again")
-            copyAll
+            CopyEditorTextButton()
         case .gone, .blocked, .unanswered:
-            copyAll
+            CopyEditorTextButton()
         }
     }
 
-    private var copyAll: some View {
-        Button("Copy text", systemImage: "doc.on.doc") { Clipboard.copy(store.fileEditor.text, toast: String(localized: "Copied")) }
-            .help("Copy the whole text as it is here")
-            .accessibilityIdentifier("Copy editor text")
+}
+
+/// Unsaved text in a window without a project (its engine stopped, or an open failed): the editor has no pane there, the text is kept.
+struct UnsavedTextBanner: View {
+    @Environment(AppState.self) private var store
+    @Environment(\.colorScheme) private var colorScheme
+    let file: EditedFile
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "square.and.pencil").foregroundStyle(.orange)
+            Text("\(file.name) is not saved. Open \((file.projectPath as NSString).lastPathComponent) again to go on editing, or copy the text.")
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+                .help(file.path)
+                .accessibilityIdentifier("Unsaved text without project")
+            Spacer(minLength: 4)
+            CopyEditorTextButton()
+                .controlSize(.small)
+                .fixedSize()
+        }
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .background(Color.orange.wash(colorScheme, light: 0.12, dark: 0.20))
+    }
+}
+
+private struct CopyEditorTextButton: View {
+    @Environment(AppState.self) private var store
+
+    var body: some View {
+        Button("Copy text", systemImage: "doc.on.doc") {
+            store.fileEditor.commitComposition?()
+            Clipboard.copy(store.fileEditor.text, toast: String(localized: "Copied"))
+        }
+        .help("Copy the whole text as it is here")
+        .accessibilityIdentifier("Copy editor text")
     }
 }
 
