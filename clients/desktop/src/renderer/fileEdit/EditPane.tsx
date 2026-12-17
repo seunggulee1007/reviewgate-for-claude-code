@@ -43,7 +43,7 @@ export function EditPane() {
               {folder}
             </span>
           </div>
-          <SavedTick value={session.saved} />
+          <SavedTick value={session.saved} stale={session.dirty || session.saving} />
           {status && (
             <span className={`pill ${session.saving ? "gray" : "orange"}`} style={{ flex: "none" }} role="status" data-testid="Edit status">
               {session.saving ? status : `● ${status}`}
