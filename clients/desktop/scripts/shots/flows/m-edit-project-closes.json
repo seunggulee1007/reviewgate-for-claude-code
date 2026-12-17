@@ -59,6 +59,6 @@
     { "click": "Save file" },
     { "wait": 800 },
     { "assert": "!document.querySelector('[data-testid^=\"Edit problem\"]') && !document.querySelector('[data-testid=\"Edit status\"]')", "label": "saved" },
-    { "probe": "document.querySelector('[data-testid=\"File editor text\"]').textContent.includes('mine')", "label": "the text" }
+    { "onDisk": { "path": "src/cart.ts", "content": "export class Cart {} // mine\nexport const cart = new Cart();\n" } }
   ]
 }
