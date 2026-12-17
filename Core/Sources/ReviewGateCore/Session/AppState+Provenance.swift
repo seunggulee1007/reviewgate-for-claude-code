@@ -38,37 +38,20 @@ extension AppState {
 
     // MARK: Reject (§31 / §32)
 
-    /// The files `reject_all` would revert, without the uncaptured ones: those make the engine refuse the whole batch
-    /// (`not_captured`), so a mix goes out as `reject {paths}` of the revertible files; nothing revertible → the refusal's
-    /// text, nothing sent.
-    func sendRejectAll(includeExternal: Bool) {
-        let targets = pendingFiles.filter { includeExternal || !$0.isExternal }
-        guard !targets.isEmpty else { return }
-        let uncaptured = targets.filter(\.uncaptured)
-        if uncaptured.isEmpty {
-            fireReject(.rejectAll(includeExternal: includeExternal))
-        } else if uncaptured.count == targets.count {
-            fail(EngineMessages.refusal(code: "not_captured", error: "not_captured", paths: uncaptured.map(\.path)), fatal: false)
-        } else {
-            fireReject(.reject(paths: targets.filter { !$0.uncaptured }.map(\.path)))
-        }
-    }
-
-    /// The reject-all dialog's destructive buttons: `shown` is the plan it opened with. `exceptCommands` ("나머지 M개만 되돌리기"): the
-    /// files of commands stay pending, the rest goes out as `reject {paths}`.
+    /// The reject-all dialog's destructive buttons: `shown` is the plan it opened with, and its files are what goes out
+    /// (`reject {paths}`) — the §19.1 forced retry sends the same ones, so a file that joins the review meanwhile never goes
+    /// with them (`reject_all` works the list out again). `exceptCommands` ("나머지 M개만 되돌리기"): without the files of commands.
     public func confirmRejectAll(_ shown: RejectAllPlan, exceptCommands: Bool = false) {
         guard !pendingFiles.isEmpty, !rejectLockedNotice() else { return }
         guard !rejectAllChanged(since: shown) else { return filesChangedNotice() }
-        guard exceptCommands else { return sendRejectAll(includeExternal: false) }
-        guard !shown.exceptCommands.isEmpty else { return }
-        fireReject(.reject(paths: shown.exceptCommands))
+        let paths = exceptCommands ? shown.exceptCommands : shown.claude
+        guard !paths.isEmpty else { return }
+        fireReject(.reject(paths: paths))
     }
 
-    /// With files of commands in either (§31.2: the user's own save may be one): `shown` is not what would be reverted now.
-    private func rejectAllChanged(since shown: RejectAllPlan?) -> Bool {
+    /// `shown` is not what would be reverted now, or not the same of it is credited to a command by time (§31.2).
+    private func rejectAllChanged(since shown: RejectAllPlan) -> Bool {
         let now = rejectAllPlan
-        guard let shown else { return !now.byCommand.isEmpty }   // a request without a plan showed none
-        if shown.byCommand.isEmpty, now.byCommand.isEmpty { return false }
         return Set(shown.claude) != Set(now.claude) || Set(shown.byCommand) != Set(now.byCommand)
     }
 
@@ -92,12 +75,15 @@ extension AppState {
     }
 
     /// The reject-all dialog's "앱 밖 변경도 되돌리기": the second confirmation with the external files listed
-    /// and the files of commands counted. `shown`: the plan that dialog opened with (nil: as it is now).
-    public func requestRejectAllIncludingExternal(_ shown: RejectAllPlan? = nil) {
-        let plan = shown ?? rejectAllPlan, paths = rejectAllPlan.external
-        guard !paths.isEmpty else { return }
-        guard !rejectAllChanged(since: plan) else { return filesChangedNotice() }
-        externalRejectRequest = ExternalRejectRequest(command: .rejectAll(includeExternal: true), paths: paths, plan: plan.byCommand.isEmpty ? nil : plan)
+    /// and the files of commands counted. `shown`: the plan that dialog opened with.
+    public func requestRejectAllIncludingExternal(_ shown: RejectAllPlan) {
+        guard !rejectAllChanged(since: shown) else { return filesChangedNotice() }
+        let external = pendingFiles.filter(\.isExternal), paths = rejectAllPlan.external
+        guard !external.isEmpty else { return filesChangedNotice() }
+        guard !paths.isEmpty else {   // none was captured: there is nothing to put back
+            return fail(EngineMessages.refusal(code: "not_captured", error: "not_captured", paths: external.map(\.path)), fatal: false)
+        }
+        externalRejectRequest = ExternalRejectRequest(command: .reject(paths: shown.claude + paths), paths: paths, plan: shown)
     }
 
     /// The second confirmation's "되돌리기": the external file(s) are reverted too — only while they are exactly what the
@@ -105,25 +91,14 @@ extension AppState {
     public func confirmExternalReject() {
         guard let request = externalRejectRequest else { return }
         externalRejectRequest = nil
-        let pendingExternal = Set(pendingFiles.filter(\.isExternal).map(\.path))
-        let unchanged: Bool
-        if case .rejectAll = request.command {
-            unchanged = Set(request.paths) == pendingExternal && !rejectAllChanged(since: request.plan)
-        } else {
-            unchanged = request.paths.allSatisfy(pendingExternal.contains)
-        }
+        let pendingExternal = Set(rejectAllPlan.external)
+        let unchanged = if let shown = request.plan { Set(request.paths) == pendingExternal && !rejectAllChanged(since: shown) }
+            else { request.paths.allSatisfy(pendingExternal.contains) }
         guard unchanged else { return filesChangedNotice() }
-        switch request.command {
-        case .rejectAll:
-            rejectAll(includeExternal: true)
-        case let .reject(paths, _, to):
-            if rejectLockedNotice() { return }   // wave2 mac-flow: with the turn's reason
-            fireReject(.reject(paths: paths, to: to))
-            // Like a plain reject: move on to the next pending file on screen right away (wave2 mac-flow, comp-10).
-            if let path = paths.first, selectedPath == path, let next = pendingAfter(path) { selectFile(next) }
-        default:
-            break
-        }
+        if rejectLockedNotice() { return }   // wave2 mac-flow: with the turn's reason
+        fireReject(request.command)
+        // Like a plain reject: move on to the next pending file on screen right away (wave2 mac-flow, comp-10).
+        if request.plan == nil, let path = request.paths.first, selectedPath == path, let next = pendingAfter(path) { selectFile(next) }
     }
 
     /// The second confirmation's cancel: nothing is reverted.

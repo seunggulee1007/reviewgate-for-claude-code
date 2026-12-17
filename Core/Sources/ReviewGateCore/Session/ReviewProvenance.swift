@@ -113,7 +113,8 @@ public struct RejectAllPlan: Equatable, Sendable {
     /// meanwhile reads the same), so the dialog names them. What existed before
     /// comes first: the list is capped, and the user's own file must not be behind the generated ones.
     public var byCommand: [String]
-    /// Pending external files left alone (`gate.externalPendingCount` of them); "앱 밖 변경도 되돌리기" adds them.
+    /// Pending external files left alone; "앱 밖 변경도 되돌리기" adds them. Without the ones whose content was not captured:
+    /// they cannot be reverted, and one makes the engine refuse the whole batch (`externalCount` has them).
     public var external: [String]
     /// Pending Claude files whose content was not captured — they cannot be reverted and are left alone.
     public var uncaptured: [String]
@@ -132,9 +133,9 @@ public struct RejectAllPlan: Equatable, Sendable {
         claude = pending.filter { !$0.isExternal && !$0.uncaptured }.map(\.path)
         let timed = pending.filter { ($0.isViaBash || $0.origin == .skill) && !$0.uncaptured }
         byCommand = (timed.filter { $0.status != .added } + timed.filter { $0.status == .added }).map(\.path)
-        external = pending.filter(\.isExternal).map(\.path)
+        external = pending.filter { $0.isExternal && !$0.uncaptured }.map(\.path)
         uncaptured = pending.filter { !$0.isExternal && $0.uncaptured }.map(\.path)
-        externalCountOverride = externalCount
+        externalCountOverride = max(externalCount ?? 0, pending.count(where: \.isExternal))
     }
 
     private var externalCountOverride: Int?
@@ -169,11 +170,11 @@ public struct RejectAllPlan: Equatable, Sendable {
 
 /// A reject the user still has to confirm because it reverts files Claude may not have changed (origin `external`).
 public struct ExternalRejectRequest: Sendable, Equatable {
-    /// `reject {paths}` of one external file, or `reject_all {includeExternal: true}`.
+    /// `reject {paths}`: one external file, or from "Reject all" every file its dialog showed and `paths`.
     public var command: EngineCommand
     /// The external files it would revert (shown in the alert).
     public var paths: [String]
-    /// From "Reject all" with files of commands: the plan its dialog showed — they are reverted too, only as shown.
+    /// From "Reject all": the plan its dialog showed — Claude's files are reverted too, only as shown. nil: one file's own reject.
     public var plan: RejectAllPlan?
 
     public init(command: EngineCommand, paths: [String], plan: RejectAllPlan? = nil) {

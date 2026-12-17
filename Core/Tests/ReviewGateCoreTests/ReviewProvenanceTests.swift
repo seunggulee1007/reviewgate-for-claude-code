@@ -240,15 +240,15 @@ import Testing
         #expect(plan.claude == ["claude.ts"] && plan.external == ["mine.java", "pulled.md"] && plan.externalCount == 2)
         #expect(plan.message == "Reverts 1 change(s) by Claude. The 2 change(s) from outside the app stay as they are.")
 
-        app.rejectAll()
-        #expect(sent == [.rejectAll()])   // includeExternal omitted: the engine leaves the external files alone
+        app.confirmRejectAll(app.rejectAllPlan)
+        #expect(sent == [.reject(paths: ["claude.ts"])])
 
-        app.requestRejectAllIncludingExternal()
-        #expect(app.externalRejectRequest == ExternalRejectRequest(command: .rejectAll(includeExternal: true), paths: ["mine.java", "pulled.md"]))
+        app.requestRejectAllIncludingExternal(app.rejectAllPlan)
+        #expect(app.externalRejectRequest == ExternalRejectRequest(command: .reject(paths: ["claude.ts", "mine.java", "pulled.md"]), paths: ["mine.java", "pulled.md"], plan: plan))
         #expect(app.externalRejectRequest?.message.hasPrefix(ReviewProvenanceText.externalRejectWarning) == true)
         #expect(sent.count == 1)          // nothing goes out before the second confirmation
         app.confirmExternalReject()
-        #expect(sent.last == .rejectAll(includeExternal: true))
+        #expect(sent.last == .reject(paths: ["claude.ts", "mine.java", "pulled.md"]))
         #expect(app.externalRejectRequest == nil)
     }
 
@@ -279,7 +279,7 @@ import Testing
         let many = (1...10).map { "gen/f\($0).ts" }
         app.handle(.state(reviewing(seq: 3, files: many.map { file($0, origin: .bash, tools: ["Bash"]) })))
         #expect(app.rejectAllPlan.message.hasSuffix("gen/f8.ts\n…and 2 more") && !app.rejectAllPlan.message.contains("gen/f9.ts"))
-        #expect(ExternalRejectRequest(command: .rejectAll(includeExternal: true), paths: many).message.hasSuffix("gen/f8.ts\n…and 2 more"))
+        #expect(ExternalRejectRequest(command: .reject(paths: many), paths: many).message.hasSuffix("gen/f8.ts\n…and 2 more"))
     }
 
     /// The dialog keeps the plan it opened with: when the review changed meanwhile, nothing the user did not see is reverted.
@@ -319,7 +319,7 @@ import Testing
         app.handle(.state(reviewing(seq: 102, files: [mine, a, ide])))
         app.confirmRejectAll(shown, exceptCommands: true)
         app.confirmRejectAll(shown)
-        #expect(sent == [.reject(paths: ["a.ts"]), .rejectAll()])
+        #expect(sent == [.reject(paths: ["a.ts"]), .reject(paths: ["a.ts", "src/Mine.java"])])
     }
 
     /// "앱 밖 변경도 되돌리기" reverts the files of commands too: its second confirmation says how many, and needs them as shown.
@@ -339,7 +339,7 @@ import Testing
         app.requestRejectAllIncludingExternal(shown)
         #expect(app.externalRejectRequest?.message.hasSuffix("\n\nAlso reverts 2 files that changed while a command ran.") == true)
         app.confirmExternalReject()
-        #expect(sent == [.rejectAll(includeExternal: true)])
+        #expect(sent == [.reject(paths: ["a.ts", "src/Mine.java", "gen.ts", "ide.txt"])])
         // Changed between the two dialogs: the second one does not even open.
         app.handle(.state(reviewing(seq: 3, files: [a, mine, ide])))
         app.lastError = nil
@@ -348,7 +348,6 @@ import Testing
         // None: the confirmation as it was.
         app.handle(.state(reviewing(seq: 4, files: [a, ide])))
         app.requestRejectAllIncludingExternal(app.rejectAllPlan)
-        #expect(app.externalRejectRequest == ExternalRejectRequest(command: .rejectAll(includeExternal: true), paths: ["ide.txt"]))
         #expect(app.externalRejectRequest?.message.hasSuffix("\n\nide.txt") == true)
     }
 
@@ -368,6 +367,70 @@ import Testing
         app.confirmForceReject()
         await eventually { sent.count == 2 }
         #expect(sent == [.reject(paths: ["a.ts", "b.ts"]), .reject(paths: ["a.ts", "b.ts"], force: true)])
+    }
+
+    /// The whole "Reject all" and "Revert outside changes too" go out as the paths their dialog showed, and so does the forced
+    /// retry: a save of the user's that joined the review while "Your own edits will be lost" was open is never in it.
+    @Test func theForcedRetryOfRejectAllSendsThePathsItsDialogShowed() async {
+        let a = file("a.ts"), b = file("b.ts"), ide = file("ide.txt", origin: .external, tools: [])
+        let joined = [file("src/Mine.java", origin: .bash, tools: ["Bash"]), file("Other.java", origin: .external, tools: [])]
+        for outside in [false, true] {
+            let app = makeState()
+            var sent: [EngineCommand] = []
+            app.requestSink = { command in
+                sent.append(command)
+                if sent.count == 1 { throw EngineClientError.refused("file_changed_since_review:a.ts", code: "file_changed_since_review", paths: ["a.ts"]) }
+            }
+            app.handle(.state(reviewing(seq: 1, files: [a, b, ide])))
+            if outside {
+                app.requestRejectAllIncludingExternal(app.rejectAllPlan)
+                app.confirmExternalReject()
+            } else {
+                app.confirmRejectAll(app.rejectAllPlan)
+            }
+            await eventually { app.forceRejectRequest != nil }
+            app.handle(.state(reviewing(seq: 2, files: [a, b, ide] + joined)))   // the turn ended meanwhile
+            app.confirmForceReject()
+            await eventually { sent.count == 2 }
+            let shown = outside ? ["a.ts", "b.ts", "ide.txt"] : ["a.ts", "b.ts"]
+            #expect(sent == [.reject(paths: shown), .reject(paths: shown, force: true)])
+        }
+    }
+
+    /// Without files of commands too: a list that changed while the dialog was open reverts nothing.
+    @Test func rejectAllWithoutFilesOfCommandsNeedsTheShownFilesToo() {
+        let app = makeState()
+        var sent: [EngineCommand] = []
+        app.commandSink = { sent.append($0) }
+        let changed = "The files changed meanwhile, so nothing was reverted — check the list again"
+        app.handle(.state(reviewing(seq: 1, files: [file("a.ts"), file("ide.txt", origin: .external, tools: [])])))
+        let shown = app.rejectAllPlan
+        app.requestRejectAllIncludingExternal(shown)
+        app.handle(.state(reviewing(seq: 2, files: [file("a.ts"), file("b.ts"), file("ide.txt", origin: .external, tools: [])])))
+        app.confirmExternalReject()
+        #expect(sent.isEmpty && app.lastError == changed)
+        app.lastError = nil
+        app.confirmRejectAll(shown)
+        #expect(sent.isEmpty && app.lastError == changed)
+    }
+
+    /// One file that was not captured makes the engine refuse the whole batch: it is neither listed nor sent.
+    @Test func anUncapturedOutsideFileIsNeitherListedNorSent() {
+        let app = makeState()
+        var sent: [EngineCommand] = []
+        app.commandSink = { sent.append($0) }
+        let big = file("big.bin", origin: .external, uncaptured: true, tools: []), ide = file("ide.txt", origin: .external, tools: [])
+        app.handle(.state(reviewing(seq: 1, files: [file("a.ts"), big, ide])))
+        #expect(app.rejectAllPlan.message.hasSuffix("The 2 change(s) from outside the app stay as they are."))
+        app.requestRejectAllIncludingExternal(app.rejectAllPlan)
+        #expect(app.externalRejectRequest?.paths == ["ide.txt"])
+        app.confirmExternalReject()
+        #expect(sent == [.reject(paths: ["a.ts", "ide.txt"])])
+        // Nothing from outside can be reverted: no second question, nothing sent, the reason shown.
+        app.handle(.state(reviewing(seq: 2, files: [file("a.ts"), big])))
+        app.requestRejectAllIncludingExternal(app.rejectAllPlan)
+        #expect(app.externalRejectRequest == nil && sent.count == 1)
+        #expect(app.lastError == "These files' content was not captured, so they cannot be reverted: big.bin")
     }
 
     /// The list is capped, so what existed before comes first: a file the user edited is never behind the generated ones.
@@ -418,36 +481,19 @@ import Testing
         app.handle(.state(reviewing(seq: 1, files: [stub, file("a.ts"), file("ide.txt", origin: .external, tools: [])])))
         #expect(app.rejectAllPlan.uncaptured == [".claude/big.json"] && app.rejectAllPlan.claude == ["a.ts"])
         #expect(app.rejectAllPlan.message.contains("1 file(s) whose content was not captured cannot be reverted"))
-        app.rejectAll()
-        #expect(sent == [.reject(paths: ["a.ts"])])   // reject_all would be refused whole (not_captured)
+        app.confirmRejectAll(app.rejectAllPlan)
+        #expect(sent == [.reject(paths: ["a.ts"])])   // with it the engine refuses the whole batch (not_captured)
         app.reject(stub)
         #expect(sent.count == 1)
         #expect(app.lastError == "These files' content was not captured, so they cannot be reverted: .claude/big.json")
 
-        // Only uncaptured Claude files left: nothing is sent, the reason is shown.
+        // Only uncaptured Claude files left: nothing is sent.
         app.handle(.state(reviewing(seq: 2, files: [stub, file("ide.txt", origin: .external, tools: [])])))
-        app.rejectAll()
+        app.confirmRejectAll(app.rejectAllPlan)
         #expect(sent.count == 1)
-        app.rejectAll(includeExternal: true)
+        app.requestRejectAllIncludingExternal(app.rejectAllPlan)
+        app.confirmExternalReject()
         #expect(sent.last == .reject(paths: ["ide.txt"]))
-    }
-
-    @Test func forcedRejectAllKeepsIncludeExternal() async {
-        let app = makeState()
-        var sent: [EngineCommand] = []
-        app.handle(.state(reviewing(seq: 1, files: [file("a.ts"), file("ide.txt", origin: .external, tools: [])])))
-        app.requestSink = { command in
-            sent.append(command)
-            if case .rejectAll(false, _) = command {
-                throw EngineClientError.refused("file_changed_since_review:ide.txt", code: "file_changed_since_review", paths: ["ide.txt"])
-            }
-        }
-        app.rejectAll(includeExternal: true)
-        await eventually { app.forceRejectRequest != nil }
-        #expect(app.forceRejectRequest?.command == .rejectAll(includeExternal: true))
-        app.confirmForceReject()
-        await eventually { sent.count == 2 }
-        #expect(sent.last == .rejectAll(force: true, includeExternal: true))
     }
 
     // MARK: - Stale review and Finish review (test points 11–12)
@@ -651,7 +697,7 @@ import Testing
         var sent: [EngineCommand] = []
         app.commandSink = { sent.append($0) }
         app.handle(.state(reviewing(seq: 1, files: [file("claude.ts"), file("mine.java", origin: .external, tools: [])])))
-        app.requestRejectAllIncludingExternal()
+        app.requestRejectAllIncludingExternal(app.rejectAllPlan)
         // Another external change arrives while the alert is open.
         app.handle(.state(reviewing(seq: 2, files: [file("claude.ts"), file("mine.java", origin: .external, tools: []),
                                                      file("pulled.md", origin: .external, tools: [])])))

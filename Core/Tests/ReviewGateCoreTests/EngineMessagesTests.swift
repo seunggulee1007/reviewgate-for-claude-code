@@ -243,11 +243,11 @@ import Testing
         var sent: [EngineCommand] = []
         app.requestSink = { command in
             sent.append(command)
+            if case .reject(["a.txt", "b.txt"], false, _) = command {
+                throw EngineClientError.refused("file_changed_since_review:a.txt, b.txt") // an engine without code / paths
+            }
             if case .reject(_, false, _) = command {
                 throw EngineClientError.refused("file_changed_since_review:a.txt", code: "file_changed_since_review", paths: ["a.txt"])
-            }
-            if case .rejectAll(false, _) = command {
-                throw EngineClientError.refused("file_changed_since_review:a.txt, b.txt") // an engine without code / paths
             }
         }
         app.reject(file("a.txt"))
@@ -266,13 +266,13 @@ import Testing
         #expect(sent.last == .reject(paths: ["a.txt"], force: true))
         #expect(app.forceRejectRequest == nil)
 
-        // reject_all, older engine: the paths come from the text.
-        app.rejectAll()
+        // Reject all, older engine: the paths come from the text.
+        app.confirmRejectAll(app.rejectAllPlan)
         await eventually { app.forceRejectRequest != nil }
         #expect(app.forceRejectRequest?.paths == ["a.txt", "b.txt"])
         app.confirmForceReject()
         await eventually { sent.count == 5 }
-        #expect(sent.last == .rejectAll(force: true))
+        #expect(sent.last == .reject(paths: ["a.txt", "b.txt"], force: true))
 
         // Another refusal is an error row in the user's words.
         app.requestSink = { _ in throw EngineClientError.refused("session_running", code: "session_running") }
