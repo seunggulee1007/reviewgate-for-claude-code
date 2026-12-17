@@ -237,6 +237,22 @@ export function toRepoRelative(abs: string, root: string): string | null {
 }
 
 /**
+ * True when two repo-relative paths are two spellings of one file, git's and the disk's: macOS and Windows ignore case, macOS
+ * keeps a decomposed name git has composed. Two files that differ only in case, where the file system tells them apart, are
+ * two: the real path decides.
+ */
+export function namesFile(root: string, a: string, b: string): boolean {
+  if (a === b) return true;
+  if (foldName(a) !== foldName(b)) return false;
+  const real = toRepoRelative(path.join(root, a), root);
+  return real !== null && real === toRepoRelative(path.join(root, b), root);
+}
+
+function foldName(p: string): string {
+  return p.normalize("NFC").toLowerCase();
+}
+
+/**
  * A client-supplied repo-relative path (an @-mention, §23) as the POSIX repo-relative form of what it names, or
  * null when it is absolute, empty, holds control characters, leaves the repository (`..`, a symlink pointing
  * outside, a Windows ADS / device name) or names something inside git's own `.git` directory.

@@ -968,7 +968,8 @@ Data for "why did this change" next to a diff; every field is optional on the wi
   turn instead (real CLIs explain, `Read`, then `Edit` in a separate message — CLI 2.1.303 observed); none before the agent's
   first text. Subagent calls get their own subagent's text, never the main agent's. Persisted in the transcript row.
 - **`changedFiles[].toolUseIds`**: the tool_use ids that changed the file this turn, in order — edit tools (`Edit`, `Write`,
-  `MultiEdit`, `NotebookEdit`) by their `file_path` (a `Read` of the file is listed in `tools` but is not a cause, and neither is
+  `MultiEdit`, `NotebookEdit`) by their `file_path`, in whichever spelling the tool was given: where the file system ignores
+  case or the composition of a name, git may spell the file another way than the disk does (a `Read` of the file is listed in `tools` but is not a cause, and neither is
   an edit whose `tool_result` is an error — denied, `old_string` not found: its id is dropped, its tool name stays
   unless another call changed the file and none of that tool did — a failed `Edit`, then Bash: `["Bash"]`, origin `bash`), and **Bash**
   through the post-Bash snapshot: before the turn's first Bash call the engine snapshots the worktree, after every Bash call —
@@ -2343,7 +2344,8 @@ session from the next prompt on. Engine: `engine/src/git/mods.ts`, `GitCheckpoin
 - **Every snapshot** (A, B, post-Bash, refresh, checkpoints) adds them after `git add -A` with `git update-index --add
   --remove` — plumbing: no ignore rules, no pathspec globbing, a file that vanished meanwhile drops out — whatever .gitignore
   **or the app's ignore patterns** say (ignore patterns hide noise; executable configuration is not noise). Path rules only,
-  so A and B always agree on which paths are in the tree. Excluded: `.claude/worktrees/` (Claude Code's worktrees — §32.2),
+  so A and B always agree on which paths are in the tree. A file git has already keeps git's name, also where the disk spells it
+  another way (§83.2): it is one entry. Excluded: `.claude/worktrees/` (Claude Code's worktrees — §32.2),
   `node_modules/` and `.git/` folders, any folder holding a `.git` (another repository), symlinked directories (a symlink is
   captured as a link), and `.claude/settings.local.json` (below). Nested `CLAUDE.md` files are reviewed like any file when git
   sees them; a gitignored nested one is not captured.
@@ -14588,8 +14590,12 @@ type FileSavedEvent = { type: "file_saved"; id?; path: string; version: string; 
 
 ### 83.2 Saving
 
-`save_file` writes `text` as the content of an **existing** file. It never creates, renames or deletes one. It replies
-`file_saved` with the `version` the next save goes with.
+`save_file` writes `text` as the content of an **existing** file. It never creates, renames or deletes one, and never makes a
+folder again that was deleted meanwhile (`file_not_found`). It replies `file_saved` with the `version` the next save goes with,
+and the file's `path` **in git's spelling**: the one `changedFiles`, `list_files` and `project_search` use. It can differ from
+the path the client sent, and from `project_file`'s `path`, which is the disk's spelling: macOS keeps a decomposed Korean name
+that git has composed, and macOS and Windows take `Readme.md` for `README.md`. It is the same file, and a `save_file` or
+`project_file` may name it either way.
 
 - **The version.** The file is read again, and its bytes must still be `version`'s. Otherwise the save is refused
   `file_changed_on_disk` with the `version` on disk now, and nothing is written. To write over it all the same, send the same
@@ -14597,14 +14603,16 @@ type FileSavedEvent = { type: "file_saved"; id?; path: string; version: string; 
   content the client did not tell them about.
 - **What is kept.** The client may send any line endings (many editors turn them all into `\n`); the file keeps its own. In a
   file of one kind every line gets it. In a mixed one a line that is still there keeps its own, a changed line takes the one
-  of the line it replaces, a new line the one before it. The byte order mark stays (`text` goes without it). The final
-  newline is as `text` has it. Permission bits stay, the executable bit too. So a save cannot change a file's line endings
-  from one kind to another. A text that gives the bytes already on disk writes nothing and replies the same `version`.
-- **How it is written.** A new file under `<gitdir>/reviewgate/tmp` (no snapshot or file watcher sees it; beside the target
-  when git's folder is on another volume), flushed, then renamed over the target. Right before the rename the path and the
-  file's identity, size and times are checked again, with nothing of the engine's in between; a file that moved on is read and
-  checked from the start. Another program's write in the instant between that check and the rename cannot be seen. Like any
-  editor that replaces the file, a save breaks a hard link and drops extended attributes.
+  of the line it replaces, a new line the one before it; an empty line after a lone `\r` gets `\r` where a `\n` would join the
+  two into one ending, so no line is ever lost. The byte order mark stays: `text` goes without it, as
+  it came, and a U+FEFF at its start is text. The final newline is as `text` has it. Permission bits stay, the executable bit
+  too. So a save cannot change a file's line endings from one kind to another. A text that gives the bytes already on disk
+  writes nothing and replies the same `version`.
+- **How it is written.** A new file under `<gitdir>/reviewgate/tmp` (no snapshot or file watcher sees it; beside the target, as
+  `<name>.rg-<id>`, when git's folder is on another volume), flushed, then renamed over the target. Right before the rename
+  the path and the file's identity, size and times are checked again, with nothing of the engine's in between; a file that
+  moved on is read and checked from the start. What a crash left of it is removed when the project opens, before the first
+  snapshot: a file beside the target is noted in `reviewgate/tmp` first, and only a noted one is removed.
 - **Where.** The path rules are §47's, and nothing is ever written through a symlink, also one inside the project.
 - **Refusals** (`result{ok: false, code}`), all with nothing written: `file_changed_on_disk` (+ `version`);
   `file_not_editable` (+ `reason`, as `blocked`; `too_large` here is 4 MB, for the file and for the text, so a file that grew
@@ -14612,7 +14620,8 @@ type FileSavedEvent = { type: "file_saved"; id?; path: string; version: string; 
   `not_a_file`; `file_unreadable:<errno>`; `invalid_text` (a NUL or half a surrogate pair); `write_failed:<errno>` (a full
   disk; on Windows a file another program holds open, after a few tries).
 - **When.** On the main lane, so a save never runs beside a revert, a commit or a branch switch; it waits for the collection at
-  a turn's end. It is allowed while a turn runs.
+  a turn's end and the reverts after it, also when it starts over. It is allowed while a turn runs. An engine that stops
+  refuses a save it has not written yet (`engine_disposed`): nothing would remember that it was the user's.
 
 ### 83.3 Whose change it is
 
@@ -14623,6 +14632,10 @@ one ran would have been its file, and "Reject all" would have reverted it. The e
 - A file only the user changed is `external`: "Reject all" leaves it, and the change budget does not count it.
 - A file a call wrote **before** the save, or changes **after** it, is that call's too (`bash`, `tool`, `skill`): what the save
   replaced keeps its own time, and a file that no longer holds what was saved counts again.
+- **Deletions.** A deleted file is dated by its folder (§31), and a save changes the folder's time as well (the rename; beside
+  the target, the temporary file too). The engine then uses the folder's last change by anyone else, as if the user had saved
+  nothing, however many saves came in a row: a file Claude deleted stays Claude's, and one the user deleted before a call does
+  not become the call's. Any other change of the folder after the save counts as before.
 - A save of the same file in another editor is still told by its time only, as before.
 
 ### 83.4 A file both Claude and the user changed
@@ -14631,6 +14644,8 @@ No new review model: the file stays one entry with its origin (`tool`, `bash`, `
 that the engine remembers the files the user saved in the app since A, so **no reject drops their text unasked**. Before, a
 save was protected (§19.1) only until the review took it in (a window focus, the turn's end).
 
+- The engine remembers the file under git's spelling, whichever name the save was sent with (83.2), so it is one entry in the
+  list. Where the file system tells case apart, two names that differ only in case stay two files.
 - **`reject`, `reject_all`** are refused `file_changed_since_review` with those `paths`, nothing reverted, as §19.1's: the
   client's confirm and `force: true` are the same. One such file refuses the whole batch.
 - **`reject_hunks`** likewise: a hunk may hold the user's lines. Its new `force: true` goes on. It covers only this: a file that
@@ -14657,9 +14672,9 @@ save was protected (§19.1) only until the review took it in (a window focus, th
 No refresh is needed. Before `file_saved` is sent the engine takes the saved file into what it shows:
 
 - **Between turns:** into B, so the list's lines, the diff and the branch's dirty state follow with the next `state`. Only this
-  file: one that changed outside the app meanwhile still counts as changed since the review (§19.1, §35.9). A file of the
-  user's own enters a standing review as `external`; with nothing left to review it starts none, as an edit in another editor
-  does not. A file saved back to how it was leaves the list. An accepted file stays accepted. A file git or the ignore
+  file: one that changed outside the app meanwhile still counts as changed since the review (§19.1, §35.9). The same for a
+  file of the mods group (`CLAUDE.md`, `.claude/**`, §32). A file of the user's own enters a standing review as `external`;
+  with nothing left to review it starts none, as an edit in another editor does not. A file saved back to how it was leaves the list. An accepted file stays accepted. A file git or the ignore
   patterns hide is saved and not listed.
 - **While a turn runs:** `live_changes` (§34.6) no longer reuses a tree from before the save: ask for it after `file_saved`. The
   turn's collection brings the file into the review.
@@ -14695,7 +14710,7 @@ What an editor has to handle:
 | editing | `project_file {text: true}`, its `version` kept | keep the text and that `version` together; edit the reply's `text`, not `lines` |
 | unsaved | the text differs from what was opened | ask before closing the file, the window or the project, and before another chat or branch is opened over it |
 | saving | `save_file` sent | one save at a time; typing may go on — what was typed since is unsaved against the new `version` |
-| saved | `file_saved` | keep its `version`; while a turn runs ask `live_changes` again |
+| saved | `file_saved` | keep its `version`; go on with its `path` (below); while a turn runs ask `live_changes` again |
 | changed on disk | `file_changed_on_disk` + `version` | offer **Reload** (`project_file {text: true}`, the edit is lost), **Compare** (the same reply beside the edit) or **Overwrite** (the same save with `overwrite`: the refusal's `version`); never by itself |
 | gone | `file_not_found` | keep the text so it can be copied; a save does not bring the file back |
 | no longer editable | `file_not_editable` + `reason` | as read-only, the text kept |
@@ -14704,8 +14719,25 @@ What an editor has to handle:
 - **Look before the user runs into it.** At a turn's end, when the window gets the focus and after a reject, a rewind or a branch
   switch, ask `project_file` for an open file again (without `text`) and compare `edit.version`: unchanged, nothing to do;
   changed with nothing unsaved, load it; changed with unsaved text, show "changed on disk" at once.
+- **`file_saved.path` may be spelled otherwise than the path that was sent** (83.2). Match the reply to the save by its `id`, not by
+  the path. Look the file up in `changedFiles` with the reply's path, and compare a path of your own with one of the engine's in
+  composed form (NFC). Do not open a second editor for the other spelling.
 - **While a turn runs** editing stays possible; a hint that Claude is working is enough.
 - **Line endings:** send the editor's own (`\n` is fine). A save cannot turn `\r\n` into `\n` or back.
 - **Rejecting:** `file_changed_since_review` is the known confirm for `reject`, `reject_all` and `rewind`, and now for
   `reject_hunks` (resend with `force: true`). With `savedInApp` the client can say that the user's own edits go too. An
   `external` file with `savedInApp` is "edited by you", not "changed outside the app".
+
+### 83.8 Limits
+
+- **A file Claude moves without git seeing a rename loses its protection** (§83.4) under the new name. That is a file that was
+  rewritten as it moved, and any file that is new in the review (git pairs a rename only with a file the turn's start had). A
+  reject of the new name then drops the user's text without asking. Where the old name is still listed, as deleted, it keeps
+  `savedInApp`, so "Reject all" asks.
+- **Another program's write** in the instant between the last check and the rename cannot be seen; it is replaced.
+- **A shell command** that read the file before a save and writes it after puts its own text in place of the user's (83.5).
+- **A file rewind** (§26) knows the saves of the open chat only.
+- A save gives the file a new identity, like any editor that replaces it: a **hard link** is broken, **extended attributes** are
+  dropped.
+- A save cannot change a file's **line endings** from one kind to another.
+- The spelling of a name (83.2) is looked up on macOS and Windows only: elsewhere the disk's name is git's.

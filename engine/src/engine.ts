@@ -248,7 +248,7 @@ import { matchesIgnore } from "./git/ignore.js"; // §82
 import { taskStartCheck } from "./git/taskStartCheck.js"; // §82.3
 import { runGit } from "./git/exec.js";
 import { projectFileLines, readProjectBytes, searchProject } from "./files/browse.js"; // MARK: code-browser (§47)
-import { projectFileEdit, saveProjectFile } from "./files/edit.js"; // §83
+import { clearSaveTemps, projectFileEdit, saveProjectFile } from "./files/edit.js"; // §83
 import { findDefinition, findReferences } from "./files/navigate.js"; // MARK: code-nav (§62)
 import { gitFiles, SymbolIndex } from "./files/symbolIndex.js"; // MARK: ide-nav (§65)
 import { findBundle, type LspBundle } from "./lsp/locate.js"; // MARK: lsp (§73)
@@ -2649,6 +2649,11 @@ export class ReviewEngine {
       return null;
     });
     if (this.projectGitDir) {
+      try {
+        clearSaveTemps(saveTempDir(this.projectGitDir)); // §83.2: before a snapshot can see one beside its target
+      } catch (e) {
+        this.log("warn", `what a save left: ${errorMessage(e)}`);
+      }
       const common = await commonDir(cp.root).catch(() => this.projectGitDir!);
       this.gate.refNs = refNamespace(this.projectGitDir, common);
       this.history = await loadHistory(this.projectGitDir);
@@ -5668,20 +5673,43 @@ export class ReviewEngine {
    */
   private async saveFile(cmd: Extract<EngineCommand, { type: "save_file" }>): Promise<FileSavedEvent> {
     const cp = this.requireProject();
-    while (this.gate.collecting || this.gate.reverting) await pause(20);
-    const saved = await saveProjectFile(cp.root, this.projectGitDir && join(this.projectGitDir, "reviewgate", "tmp"), cmd);
+    const path = await this.savedPath(cp, cmd.path);
+    const saved = await saveProjectFile(cp.root, this.projectGitDir && saveTempDir(this.projectGitDir), cmd, {
+      mustWait: () => {
+        // The engine stops: the review file may be written for the last time already, and the save would not be in it.
+        if (this.disposing) throw new CommandRefused("engine disposed", { code: "engine_disposed" });
+        return this.gate.collecting || this.gate.reverting;
+      },
+      folderChanged: (dir, before, after) => this.gate.userSaves.noteFolder(dir, before, after),
+    });
     if (saved.was) {
       this.gate.userSaves.note(cp.fsPath(saved.path), saved, saved.was);
-      this.gate.noteUserSave(saved.path);
+      this.gate.noteUserSave(path);
       const record = this.checkpoints.records.at(-1);
-      if (record && !record.saved?.includes(saved.path)) {
-        record.saved = [...(record.saved ?? []), saved.path];
+      if (record && !record.saved?.includes(path)) {
+        record.saved = [...(record.saved ?? []), path];
         this.saveCheckpointFile();
       }
       await this.persistChain; // it holds after a crash from the reply on
-      await this.followSave(saved.path);
+      await this.followSave(path);
     }
-    return { type: "file_saved", path: saved.path, version: saved.version, size: saved.size };
+    return { type: "file_saved", path, version: saved.version, size: saved.size };
+  }
+
+  /**
+   * §83.4: git's spelling of the file a save names: the list, the trees and the checkpoint records hold that one, not the disk's
+   * (a name macOS keeps decomposed, another case). A path git has no name for (not there, in a nested repository) comes back as it
+   * is: the save refuses it.
+   */
+  private async savedPath(cp: GitCheckpoint, sent: unknown): Promise<string> {
+    const onDisk = typeof sent === "string" ? repoRelativeInside(cp.root, sent) : null;
+    if (onDisk === null) return String(sent);
+    try {
+      return await cp.gitSpelling(onDisk, [this.gate.turnEndTree, this.gate.heldEndTree, this.gate.turnStartTree]);
+    } catch (e) {
+      this.log("debug", `git's name of a saved file: ${errorMessage(e)}`);
+      return onDisk;
+    }
   }
 
   /** §83.5: what the app shows follows a save: the live changes of a running turn, else the review (a turn's end takes it in itself). */
@@ -11711,6 +11739,9 @@ const AUTO_TURN_WAIT_MS = 60_000;
 const TERMINAL_AUTO_TURN_WAIT_MS = 45_000;
 /** §52.1: how long it waits for a message sent meanwhile to go out (its turn is the one it joins). */
 const AUTO_TURN_JOIN_MS = 5_000;
+/** §83.2: where a save writes the new file. */
+const saveTempDir = (gitDir: string) => join(gitDir, "reviewgate", "tmp");
+
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** `p` settled (either way) within `ms`; the timer never outlives the wait. */

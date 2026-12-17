@@ -9,7 +9,7 @@ import { overlayTree } from "../git/series.js"; // §53
 import type { ChangedFile, GitCheckpoint, SkippedPath } from "../git/checkpoint.js";
 import { matchesIgnore } from "../git/ignore.js";
 import { isModsGroup, isModsPath, isStubContent, modsRisks } from "../git/mods.js";
-import { realpathLenient, relativeInside, toRepoRelative } from "../platform/paths.js";
+import { namesFile, realpathLenient, relativeInside, toRepoRelative } from "../platform/paths.js";
 import type { ToolFileEntry } from "../session/events.js";
 import { changeTimesOf, inWindow, isWriterWindow, mergeCauses, originOf, type ToolWindow } from "../session/provenance.js";
 import { UserSaves } from "../session/userSaves.js";
@@ -582,9 +582,7 @@ export class ReviewGate {
     if (files.length === 0) return false;
     // Sweep2 f.1: the turn that ran when the app stopped — its own edits are Claude's (reviewable, rejectable), not "outside".
     for (const tf of saved.runningTurn?.toolFiles ?? []) {
-      const leaf = leafRelative(tf.path, cp.root);
-      const rel = toRepoRelative(tf.path, cp.root) ?? tf.path;
-      const f = (leaf !== null ? files.find((x) => x.path === leaf || x.oldPath === leaf) : undefined) ?? files.find((x) => x.path === rel || x.oldPath === rel);
+      const f = touchedFile(files, tf.path, cp.root);
       if (!f) continue;
       Object.assign(f, mergeCauses(this.knownCauses(f), tf));
     }
@@ -925,12 +923,12 @@ export class ReviewGate {
     if (!cp || start === null || this.turnEndTree === null || this.running || this.collecting || this.reverting) return false;
     const ignore = this.ignorePatterns();
     let saves = new Map(this.savedByUser);
-    const one = opts.saved !== undefined && !isModsPath(opts.saved) ? opts.saved : null; // §32: a mods path's entry is the snapshot's to make
+    const one = opts.saved ?? null;
     if (one !== null) {
-      if (matchesIgnore(one, ignore) || (await cp.ignored([one])).length > 0) return false;
+      if (!isModsPath(one) && (matchesIgnore(one, ignore) || (await cp.ignored([one])).length > 0)) return false;
       saves = new Map([...saves].filter(([path]) => path === one));
     }
-    const end = one !== null ? await cp.overlayWorktree(this.turnEndTree, [one]) : await cp.snapshot(ignore);
+    const end = one !== null ? await cp.overlaySaved(this.turnEndTree, one) : await cp.snapshot(ignore);
     const hidden = (f: ChangedFile) => hiddenBy(f, ignore);
     const all = await cp.changes(start, end);
     const byPath = new Map((await cp.dropIgnoredDeletions(all.filter((f) => !hidden(f)))).map((f) => [f.path, f]));
@@ -1350,11 +1348,8 @@ export class ReviewGate {
       const touchedRel: string[] = [];
       for (const tf of toolFiles) {
         const inside = toRepoRelative(tf.path, cp.root);
-        const rel = inside ?? tf.path;
         if (inside !== null) touchedRel.push(inside);
-        // A symlink a Bash call created is that path in the tree, not its target (§31: it is the call's).
-        const leaf = leafRelative(tf.path, cp.root);
-        const f = (leaf !== null ? files.find((x) => x.path === leaf || x.oldPath === leaf) : undefined) ?? files.find((x) => x.path === rel || x.oldPath === rel);
+        const f = touchedFile(files, tf.path, cp.root);
         if (f) {
           Object.assign(f, mergeCauses(f, tf));
         }
@@ -2999,6 +2994,15 @@ async function annotateLarge(cp: GitCheckpoint, files: ChangedFile[], start: str
 /** Repo-relative path of `abs` with its directory resolved but not the leaf (a symlink stays itself); null outside the root. */
 function leafRelative(abs: string, root: string): string | null {
   return relativeInside(join(realpathLenient(dirname(abs)), basename(abs)), realpathLenient(root));
+}
+
+/** The file of the list a tool's `abs` is, whichever way the disk spells it (`namesFile`). */
+function touchedFile(files: readonly ChangedFile[], abs: string, root: string): ChangedFile | undefined {
+  // A symlink a Bash call created is that path in the tree, not its target (§31: it is the call's).
+  const leaf = leafRelative(abs, root);
+  const rel = toRepoRelative(abs, root);
+  const at = (is: (p: string) => boolean) => files.find((x) => is(x.path) || (x.oldPath !== null && is(x.oldPath)));
+  return (leaf !== null ? at((p) => p === leaf) : undefined) ?? at((p) => p === (rel ?? abs)) ?? (rel !== null ? at((p) => namesFile(root, p, rel)) : undefined);
 }
 
 /** The `reject_hunks` marks a file keeps across a refresh / merge / restore. */

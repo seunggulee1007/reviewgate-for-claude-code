@@ -1,7 +1,8 @@
-import { readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HookInput } from "@anthropic-ai/claude-agent-sdk";
 import { afterEach, describe, expect, it } from "vitest";
+import { GitCheckpoint } from "../src/git/checkpoint.js";
 import type { EngineEvent, ReviewState } from "../src/protocol.js";
 import { REVIEW_FILE } from "../src/review/persist.js";
 import { BudgetState } from "../src/session/budget.js";
@@ -54,6 +55,7 @@ async function refused(h: Harness, request: Promise<unknown>): Promise<Extract<E
   await expect(request).rejects.toThrow();
   return h.ofType("result").filter((r) => !r.ok).at(-1)!;
 }
+const mine = (s: string) => s.replace("11\n", "mine\n");
 const file = (s: ReviewState, path: string) => s.changedFiles.find((f) => f.path === path);
 const reviewing = (h: Harness) => h.waitFor((s) => s.gate.phase === "reviewing" || s.gate.phase === "idle", "the collection");
 
@@ -174,6 +176,59 @@ describe("§83.3 a save in the app is the user's change", () => {
   });
 });
 
+describe("§83.3 a deleted file is dated by its folder, and a save in that folder is not its date (§31)", () => {
+  const window = (id: string, start: number): ToolWindow => ({ toolUseId: id, name: "mcp__acme__write", start, end: Date.now() });
+
+  it("a file an MCP call deleted stays the call's after the user saved others in the folder, once or more; Reject all brings it back", async () => {
+    const { h, dir } = await opened();
+    await sleep(WINDOW_MARGIN_MS + 100);
+    const t = await turn(h, dir);
+    const start = Date.now();
+    rmSync(join(dir, "claude.txt"));
+    const call = window("m1", start);
+    await sleep(200); // past the window's slack
+    await save(h, "mine.txt", (s) => `${s}mine\n`);
+    await save(h, "both.txt", (s) => `${s}mine\n`);
+    await save(h, "mine.txt", (s) => `${s}again\n`);
+    const s = await t.end([call]);
+    expect(s.changedFiles.map((f) => [f.path, f.status, f.origin])).toEqual([["both.txt", "M", "external"], ["claude.txt", "D", "tool"], ["mine.txt", "M", "external"]]);
+    await h.engine.request({ type: "reject_all" });
+    expect(read(dir, "claude.txt")).toBe(BODY);
+    expect(read(dir, "mine.txt")).toBe(`${BODY}mine\nagain\n`);
+  });
+
+  it("a file a command deleted, and the user saved another one before it ended", async () => {
+    const { h, dir } = await opened();
+    const t = await turn(h, dir);
+    await t.bash("b1", async () => {
+      rmSync(join(dir, "claude.txt"));
+      await save(h, "mine.txt", mine);
+    });
+    expect((await t.end()).changedFiles.map((f) => [f.path, f.origin])).toEqual([["claude.txt", "bash"], ["mine.txt", "external"]]);
+  });
+
+  it("a file the user deleted before the call is not the call's because they saved another one while it ran", async () => {
+    const { h, dir } = await opened();
+    const t = await turn(h, dir);
+    rmSync(join(dir, "claude.txt"));
+    await sleep(WINDOW_MARGIN_MS + 100);
+    const start = Date.now();
+    await save(h, "mine.txt", mine);
+    await save(h, "both.txt", mine);
+    expect(file(await t.end([window("m1", start)]), "claude.txt")?.origin).toBe("external");
+  });
+
+  it("a deletion after the last save counts as of then", async () => {
+    const { h, dir } = await opened();
+    const t = await turn(h, dir);
+    await save(h, "mine.txt", mine);
+    await sleep(WINDOW_MARGIN_MS + 100);
+    const start = Date.now();
+    rmSync(join(dir, "claude.txt"));
+    expect(file(await t.end([window("m1", start)]), "claude.txt")?.origin).toBe("tool");
+  });
+});
+
 /** A review of Claude's edits of both.txt (line 2) and claude.txt, standing. */
 async function reviewed() {
   const o = await opened();
@@ -183,7 +238,6 @@ async function reviewed() {
   await t.end();
   return o;
 }
-const mine = (s: string) => s.replace("11\n", "mine\n");
 /** The client's window got the focus (§35.9): B takes in what is on disk. */
 const focus = (h: Harness) => h.engine.request({ type: "refresh", scope: ["review"] });
 
@@ -388,6 +442,26 @@ describe("§83.5 the review follows a save by itself", () => {
     await h.engine.handle({ type: "set_settings", settings: { ignorePatterns: ["mine.txt"] } });
     await save(h, "mine.txt", mine);
     expect(h.engine.state.changedFiles.map((f) => f.path)).toEqual(["both.txt", "claude.txt"]);
+  });
+
+  it("a file of the mods group (§32), also one git ignores: only it is taken in, as a snapshot would have it", async () => {
+    const { h, dir } = await reviewed();
+    write(dir, ".gitignore", ".claude/\n");
+    write(dir, "CLAUDE.md", "a\n");
+    write(dir, ".claude/commands/acme.md", "a\n");
+    await focus(h);
+    write(dir, "claude.txt", "edited in an IDE\n");
+    write(dir, ".claude/commands/other.md", "outside\n");
+    for (const [i, path] of ["CLAUDE.md", ".claude/commands/acme.md"].entries()) {
+      await save(h, path, (s) => `${s}mine\n`);
+      expect(row(h, path)).toMatchObject({ added: 2, origin: "external", savedInApp: true, group: "mods" });
+      expect(row(h, ".claude/commands/other.md"), `${i}`).toBeUndefined();
+    }
+    expect(await refused(h, h.engine.request({ type: "reject", paths: ["claude.txt"] }))).toMatchObject({ code: "file_changed_since_review", paths: ["claude.txt"] });
+    const own = h.engine.state.gate.turnEndTree!;
+    const cp = new GitCheckpoint(dir);
+    const full = await cp.snapshot();
+    for (const path of ["CLAUDE.md", ".claude/commands/acme.md"]) expect(await cp.blobId(own, path)).toBe(await cp.blobId(full, path));
   });
 
   it("while a turn runs: live_changes holds it at once, though the last live tree could be reused", async () => {
