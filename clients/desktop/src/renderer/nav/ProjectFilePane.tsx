@@ -23,7 +23,7 @@ export function ProjectFilePane() {
   const hostRef = useRef<HTMLDivElement>(null);
   const [editor, setEditor] = useState<monaco.editor.IStandaloneCodeEditor | null>(null);
   const path = file?.path ?? "";
-  const data = file?.data && file.data.path === path ? file.data : null;
+  const data = file?.data ?? null; // this file's (navStore asks per `seq`); its `path` is the disk's spelling, not always ours (§83.2)
 
   // One editor while the pane is open; a model per file.
   useEffect(() => {
