@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadReview, REVIEW_FILE } from "../src/review/persist.js";
 import { makeHarness, type Harness } from "./helpers/engine.js";
 import { makeTempDir, read, removeDir, sh, write } from "./helpers/repo.js";
@@ -95,6 +95,25 @@ describe("a restart in the middle of a turn (sweep2 f.1)", () => {
     await b.hello();
     const restored = await b.open(dir);
     expect(restored.changedFiles.map((f) => [f.path, f.origin, f.tools, f.toolUseIds])).toEqual([["README.md", "bash", ["Bash"], ["toolu_mid_2"]]]);
+  });
+
+  it("a command that changed many files: the review is saved once for the call, with all of them", async () => {
+    const dir = makeRepo();
+    dirs.push(dir);
+    const a = harness();
+    await a.hello();
+    await a.open(dir);
+    await a.engine.handle({ type: "send", text: "generate" });
+    const engine = a.engine as unknown as { persistChain: Promise<void>; gate: { persisted: () => unknown } };
+    const saves = vi.spyOn(engine.gate, "persisted");
+    const files = Array.from({ length: 50 }, (_, i) => join(dir, `f${i}.txt`));
+    a.session().emit({ type: "tool_use", id: "toolu_mid_1", name: "Bash", input: { command: "make" } });
+    a.session().emit({ type: "tool_files", toolUseId: "toolu_mid_1", files });
+    await engine.persistChain;
+    expect(saves).toHaveBeenCalledTimes(1);
+    expect((await loadReview(join(dir, ".git")))?.runningTurn?.toolFiles.map((f) => f.path)).toEqual(files);
+    a.session().emit({ type: "tool_files", toolUseId: "toolu_mid_1", files: files.slice(0, 2) });
+    expect(saves).toHaveBeenCalledTimes(1); // nothing new
   });
 
   it.each(["failed", "still waits on its card"])("a crash while the turn runs, an edit of it %s: the file the user saved is not the turn's, and Reject all leaves it", async (how) => {
