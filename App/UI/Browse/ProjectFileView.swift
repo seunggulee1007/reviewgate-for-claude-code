@@ -28,6 +28,9 @@ struct ProjectFileView: View, Equatable {
     @State private var scrollColumn: Int?
     @State private var scrollTick = 0
     @State private var keysCache = ProjectFileKeysCache()
+    /// MARK: code-nav (§62): what "Open in" opens, looked up when another file shows. Looked up while drawing it would read the review's
+    /// files, and every change of those (a save) would draw all the rows again.
+    @State private var preferredEditor = ExternalEditor.systemDefault
 
     var body: some View {
         let browser = store.codeBrowser
@@ -44,7 +47,8 @@ struct ProjectFileView: View, Equatable {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityIdentifier("Project file view")
-        .onChange(of: browser.selection?.path) { _, _ in
+        .onChange(of: browser.selection?.path, initial: true) { _, _ in
+            preferredEditor = ExternalEditor.preferred(for: store)
             clickedLine = nil
             find.close()
         }
@@ -202,7 +206,7 @@ struct ProjectFileView: View, Equatable {
     /// Split button: the remembered editor as the primary action, every installed editor in the menu (as the diff's).
     private func openInEditor(_ path: String) -> some View {
         let editors = ExternalEditor.installed
-        let preferred = ExternalEditor.preferred(for: store)   // MARK: code-nav (§62)
+        let preferred = preferredEditor
         return Menu {
             ForEach(editors) { editor in
                 Button(editor.title, systemImage: editor.systemImage) { open(path, line: editorLine, in: editor) }
@@ -223,6 +227,7 @@ struct ProjectFileView: View, Equatable {
     private func open(_ path: String, line: Int, in editor: ExternalEditor) {
         guard let root = store.projectInfo?.root else { return }
         editor.open((root as NSString).appendingPathComponent(path), line: line)
+        preferredEditor = editor   // remembered as the one to use
     }
 
     // MARK: Body
@@ -262,8 +267,7 @@ struct ProjectFileView: View, Equatable {
     }
 
     private func lines(_ file: ProjectFileReply, target: Int?) -> some View {
-        // Looked up once here, not per row (each asks Launch Services).
-        let editor = ExternalEditor.preferred(for: store)
+        let editor = preferredEditor
         return DiffLinesList(wrap: wrapLines, maxColumns: maxColumns, gutter: DiffCodeMetrics.fileGutter, resetKey: AnyHashable(file.path),
                              scrollTarget: scrollKey, scrollTick: scrollTick, scrollColumn: scrollColumn) {
             // The rows' ids are the ForEach's own (the line keys find and the scroll go to): a `.id()` on each row would make

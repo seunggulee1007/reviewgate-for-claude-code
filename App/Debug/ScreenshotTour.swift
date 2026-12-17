@@ -4523,7 +4523,7 @@ private final class Tour {
         // What a save makes the window do while the user types on.
         var freeze = Duration.zero
         for _ in 0..<80 { freeze = max(freeze, try await clock.measure { try await Task.sleep(for: .milliseconds(50)) }) }
-        log("editor: 20 000 lines: longest wait after a save \(freeze)")
+        check("a save in 20 000 lines holds nothing up", freeze < .milliseconds(400), "\(freeze)")
         await store.finishEditing()
         await hub.stopAll()
     }
