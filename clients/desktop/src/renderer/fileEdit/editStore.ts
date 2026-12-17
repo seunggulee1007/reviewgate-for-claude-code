@@ -52,6 +52,9 @@ let ids = 0;
 let opening = 0;
 let inFlight: Promise<boolean> | null = null;
 let again = false;
+/** The user gave the text up for a window that is still open: main hears of it again once more is typed. */
+let givenUp = false;
+let tellMain: () => void = () => undefined;
 /** The caret's line, for Done. */
 let caret = 1;
 
@@ -87,12 +90,17 @@ function changed(): void {
   const s = get().session;
   const dirty = !!doc && doc.version() !== onDisk.version;
   if (s && s.dirty !== dirty) patch(s.id, { dirty });
+  if (givenUp) {
+    givenUp = false;
+    tellMain();
+  }
 }
 
 function end(): void {
   doc?.dispose();
   doc = null;
   again = false;
+  givenUp = false;
   inFlight = null; // left without waiting: the next file's saves are its own
   set({ session: null, compare: null });
 }
@@ -236,7 +244,8 @@ export async function reloadEdit(): Promise<void> {
 export async function leave(keep = false): Promise<boolean> {
   settle();
   if ((inFlight || get().session?.dirty) && !(await askToLeave())) return false;
-  if (!keep) end();
+  if (keep) givenUp = true;
+  else end();
   return true;
 }
 
@@ -329,6 +338,7 @@ registerEditGate({
 /** Tells main which file has unsaved text, whenever that changes (lifecyclePage.ts). */
 export function reportUnsaved(send: (name: string | null) => void): () => void {
   const nameOf = (s: EditSession | null) => (s?.dirty || s?.saving ? (s.path.split("/").pop() ?? s.path) : null);
+  tellMain = () => send(nameOf(get().session));
   return useFileEdit.subscribe((s, prev) => {
     const now = nameOf(s.session);
     if (now !== nameOf(prev.session)) send(now);

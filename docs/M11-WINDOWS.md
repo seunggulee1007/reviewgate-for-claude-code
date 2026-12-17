@@ -81,7 +81,7 @@ REVIEWGATE_PROJECT=/path/to/repo npm run dev -w clients/desktop   # open a proje
 | `main/orphans.ts` | child-process listing for the e2e (ps / PowerShell CIM / wmic) |
 | `main/update.ts`, `main/updateDownload.ts`, `main/updateVerify.ts`, `main/updateInstall.ts` | PROTOCOL §48: the release check and the in-app update (download from GitHub hosts, checksum / name / version / PE checks, the wait for Claude, the installer after the engines stop, the launch's notice) |
 | `main/pty/` | PROTOCOL §57.17: `nodePty.ts` (loading, availability), `selftest.ts` (`--rg-pty-selftest`), `terminalLaunch.ts` (claude / shell launches), `ptyHub.ts` (a window's PTYs, flow control, lifecycle), `ptyWindow.ts` (the hub wired to Electron) |
-| `main/editLeave.ts` | PROTOCOL §83.7: a window close, a quit and an update's restart ask in the window whose file editor has unsaved text (the page says so with `rg:unsavedEdit`); a page that does not answer in 1.5 s is asked about by main itself. The end of the Windows session asks nothing |
+| `main/editLeave.ts` | PROTOCOL §83.7: a window close, a quit and an update's restart ask in the window whose file editor has unsaved text (the page says so with `rg:unsavedEdit`); text typed in a window after its answer, while another one is asked, is asked about again; a page that does not answer in 1.5 s is asked about by main itself. The end of the Windows session asks nothing |
 | `main/e2e.ts` | `--e2e` harness: report / screenshot / secondary-window IPC, orphan-process count, exit code |
 | `preload.ts`, `shared/ipc.ts` | the `window.rg` bridge |
 | `renderer/App.tsx` | layout: Sidebar (Changes \| PRs) · `DiffPane` / `PRDetail` · `ChatPane` · `<Dialogs />`; empty state with recents; menu actions — each pane inside an `ErrorBoundary` |

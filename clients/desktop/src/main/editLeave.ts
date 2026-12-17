@@ -3,11 +3,14 @@
  * page holds the text and has the question (save, discard, cancel); main only knows that there is some (`rg:unsavedEdit`)
  * and waits for the answer. No Electron here: the windows are handed in.
  */
+/** A page's report of unsaved text — a new one each time: after its answer it reports again once more is typed. */
+export type UnsavedEdit = { file: string };
+
 export type EditingPage = {
   /** The page's webContents id: an answer counts from that page only. */
   id: number;
-  /** The file with unsaved text; null: none. */
-  unsaved: string | null;
+  /** The page's last report as of now; null: nothing is unsaved. */
+  readonly unsaved: UnsavedEdit | null;
   send(channel: string, ...args: unknown[]): void;
   /** Brings the window forward, so the question is seen. */
   front(): void;
@@ -26,11 +29,16 @@ export class EditLeaves {
   /**
    * True: nothing unsaved is left, or the user gave it up. Asks one window after the other and stops at the first Cancel.
    * `keep`: the windows are closing — a page that was told "Discard" keeps the text until it is gone, so a later Cancel
-   * loses nothing.
+   * loses nothing. What is typed in a window after its answer, while another one is asked, is asked about again.
    */
   async leave(pages: readonly EditingPage[], keep: boolean): Promise<boolean> {
-    for (const page of pages) if (page.unsaved !== null && !(await this.ask(page, keep))) return false;
-    return true;
+    const answered = new Map<number, UnsavedEdit | null>();
+    for (;;) {
+      const page = pages.find((p) => p.unsaved !== null && p.unsaved !== answered.get(p.id));
+      if (!page) return true;
+      if (!(await this.ask(page, keep))) return false;
+      answered.set(page.id, page.unsaved);
+    }
   }
 
   private ask(page: EditingPage, keep: boolean): Promise<boolean> {

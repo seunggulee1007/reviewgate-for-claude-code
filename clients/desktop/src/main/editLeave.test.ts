@@ -2,9 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ACK_MS, EditLeaves, type EditingPage } from "./editLeave";
 
-const page = (id: number, unsaved: string | null) => {
+const page = (id: number, file: string | null) => {
   const sent: unknown[][] = [];
-  const p: EditingPage & { sent: unknown[][]; front: ReturnType<typeof vi.fn> } = { id, unsaved, sent, send: (...a) => void sent.push(a), front: vi.fn() };
+  const p: Omit<EditingPage, "unsaved"> & { unsaved: EditingPage["unsaved"]; sent: unknown[][]; front: ReturnType<typeof vi.fn> } = { id, unsaved: file === null ? null : { file }, sent, send: (...a) => void sent.push(a), front: vi.fn() };
   return p;
 };
 const askedId = (p: { sent: unknown[][] }) => p.sent.at(-1)![1];
@@ -60,6 +60,28 @@ describe("unsaved text when windows close (§83.7)", () => {
     await vi.advanceTimersByTimeAsync(ACK_MS);
     expect(fallback).toHaveBeenCalledWith(a);
     expect(await settled(r)).toBe(false);
+  });
+
+  it("asks again about text typed after a window's answer, while another one was asked", async () => {
+    const leaves = new EditLeaves(async () => true);
+    const [a, b, c] = [page(1, "a.ts"), page(2, "b.ts"), page(3, null)];
+    const all = leaves.leave([a, b, c], true);
+    leaves.answered(1, askedId(a), true); // saved
+    a.unsaved = null;
+    await vi.advanceTimersByTimeAsync(0);
+    a.unsaved = { file: "a.ts" };
+    c.unsaved = { file: "c.ts" };
+    leaves.answered(2, askedId(b), true); // "Discard": b keeps its text until it is gone, and is not asked twice
+    expect(await settled(all)).toBe("open");
+    expect([a, b, c].map((p) => p.sent.length)).toEqual([2, 1, 0]);
+    leaves.answered(1, askedId(a), true);
+    await vi.advanceTimersByTimeAsync(0);
+    b.unsaved = { file: "b.ts" }; // b's page: more was typed
+    leaves.answered(3, askedId(c), true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect([a, b, c].map((p) => p.sent.length)).toEqual([2, 2, 1]);
+    leaves.answered(2, askedId(b), false);
+    expect(await all).toBe(false);
   });
 
   it("goes on when the page is gone", async () => {

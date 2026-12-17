@@ -32,7 +32,7 @@ import { flowRepoRoot } from "../shared/flowSettings.js"; // MARK: c-panel (§57
 import { projectRootHash } from "../shared/hash.js";
 import { runnableCommand } from "../shared/runConfigs.js";
 import { requestWithDetails } from "./engineRequest.js"; // MARK: task-rules (§75.10)
-import { EditLeaves } from "./editLeave.js"; // §83.7
+import { EditLeaves, type UnsavedEdit } from "./editLeave.js"; // §83.7
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const PRELOAD = join(here, "preload.cjs");
@@ -60,7 +60,7 @@ export type Workbench = {
   /** The chat tabs the menu last listed for this window (their ids and titles). */
   menuTabs?: string;
   /** §83.7: the file with unsaved text in this window's editor (`rg:unsavedEdit`). */
-  unsavedEdit?: string | null;
+  unsavedEdit?: UnsavedEdit | null;
   /** MARK: terminal-win — §57.17: this window's PTYs. */
   pty: PtyHub;
 };
@@ -84,7 +84,7 @@ let nextExtrasQuery = 1;
 const editLeaves = new EditLeaves(async (page) => {
   const wb = windows.get(page.id);
   if (!wb) return true;
-  const prompt = { title: t("{0} has changes you did not save", page.unsaved ?? ""), message: t("This window does not respond, so they can't be saved. If you close it, they are lost."), confirm: t("Close and Lose Them"), cancel: t("Cancel"), dontAskAgain: "", offersSuppression: false, cancelIsDefault: true };
+  const prompt = { title: t("{0} has changes you did not save", page.unsaved?.file ?? ""), message: t("This window does not respond, so they can't be saved. If you close it, they are lost."), confirm: t("Close and Lose Them"), cancel: t("Cancel"), dontAskAgain: "", offersSuppression: false, cancelIsDefault: true };
   return (await ask(wb.win, prompt)).ok;
 });
 
@@ -95,7 +95,9 @@ export function leaveEdits(of: readonly Workbench[], keep: boolean): Promise<boo
     .filter((w) => !w.closing && !w.win.isDestroyed())
     .map((w) => ({
       id: w.win.webContents.id,
-      unsaved: w.unsavedEdit ?? null,
+      get unsaved() {
+        return w.closing || w.win.isDestroyed() ? null : (w.unsavedEdit ?? null);
+      },
       send: (channel: string, ...args: unknown[]) => void (w.win.isDestroyed() || w.win.webContents.send(channel, ...args)),
       front: () => void (w.win.isDestroyed() || focusWindow(w.win)),
     }));
@@ -126,7 +128,7 @@ export function initWindows(c: Config): void {
   // §83.7: the page says whether its editor has unsaved text, and answers main's question about it.
   ipcMain.on("rg:unsavedEdit", (evt, name: unknown) => {
     const wb = windows.get(evt.sender.id);
-    if (wb) wb.unsavedEdit = typeof name === "string" && name !== "" ? name.slice(0, 300) : null;
+    if (wb) wb.unsavedEdit = typeof name === "string" && name !== "" ? { file: name.slice(0, 300) } : null;
   });
   ipcMain.on("rg:leaveEditHeard", (evt, id: unknown) => editLeaves.heard(evt.sender.id, id));
   ipcMain.on("rg:leaveEditAnswer", (evt, id: unknown, ok: unknown) => editLeaves.answered(evt.sender.id, id, ok));

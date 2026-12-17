@@ -392,6 +392,21 @@ describe("leaving the editor (§83.7)", () => {
     });
   });
 
+  it("main hears again of text typed after a Discard whose window is still open", async () => {
+    const told: (string | null)[] = [];
+    const stop = edit.reportUnsaved((name) => told.push(name));
+    doc.type("mine\n");
+    const left = leave(true);
+    await tick();
+    useFileEdit.getState().asking!.answer("discard");
+    await left;
+    expect(told).toEqual(["a.ts"]);
+    doc.type("mine 2\n");
+    doc.type("mine 3\n");
+    expect(told).toEqual(["a.ts", "a.ts"]);
+    stop();
+  });
+
   it("holds another file, a past round, the PRs tab and a project switch", async () => {
     doc.type("mine\n");
     const s = useStore.getState();

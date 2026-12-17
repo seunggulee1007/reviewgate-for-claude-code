@@ -121,6 +121,21 @@ describe("unsaved text holds a window (§83.7)", () => {
     expect(await quit).toBe(false);
   });
 
+  it("a quit asks again about text typed in the first window while the second was asked", async () => {
+    for (const w of wins) from(w, "rg:unsavedEdit", "cart.ts");
+    const quit = confirmQuit("quit");
+    await Promise.all(wins.map(extras));
+    from(wins[0]!, "rg:unsavedEdit", null);
+    from(wins[0]!, "rg:leaveEditAnswer", asked(wins[0]!)[0]![1], true);
+    await turn();
+    from(wins[0]!, "rg:unsavedEdit", "cart.ts");
+    from(wins[1]!, "rg:leaveEditAnswer", asked(wins[1]!)[0]![1], true);
+    await turn();
+    expect(wins.map((w) => asked(w).length)).toEqual([2, 1]);
+    from(wins[0]!, "rg:leaveEditAnswer", asked(wins[0]!)[1]![1], false);
+    expect(await quit).toBe(false);
+  });
+
   it("a page that loaded again has none", async () => {
     from(wins[0]!, "rg:unsavedEdit", "cart.ts");
     wins[0]!.webContents.emit("did-navigate");
