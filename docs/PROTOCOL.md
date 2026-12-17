@@ -619,7 +619,7 @@ The review boundary is path-aware and the gate outlives the engine process. Ever
 
 | File / ref | Written | Content |
 |---|---|---|
-| `reviewgate-review.json` | after every gate mutation (send, collection, accept, reject, note, request_changes, commit); atomic temp + rename | `{version:1, turnStartTree, turnEndTree, changedFiles[], reviewNotes[], acceptedPatchHashes{}, acceptedPaths[], rejectedPaths[], lastReviewSummary, isRequestingChanges, isAnsweringReview, lastUserText, sessionId, savedAt, head?: {sha, branch} (§31: HEAD at save time), modsCaptured?: true (§32: A / B include the mods paths), ranges?: {turnBaseTree, heldEndTree, requestTree, lastRequest, lastTurnChanges, acceptedTrees{}} (§34.1), runningTurn?: {toolFiles[]} (sweep2 f.1: the uncollected turn's edits so far, also written at each edit that succeeds and at each Bash call that changed files), userSaves?: [{path, sinceAccept?, version?, since?, hidden?, gone?, moved?}] (§83.4: the files the user saved in the app since A, and where their text went)}` |
+| `reviewgate-review.json` | after every gate mutation (send, collection, accept, reject, note, request_changes, commit); atomic temp + rename | `{version:1, turnStartTree, turnEndTree, changedFiles[], reviewNotes[], acceptedPatchHashes{}, acceptedPaths[], rejectedPaths[], lastReviewSummary, isRequestingChanges, isAnsweringReview, lastUserText, sessionId, savedAt, head?: {sha, branch} (§31: HEAD at save time), modsCaptured?: true (§32: A / B include the mods paths), ranges?: {turnBaseTree, heldEndTree, requestTree, lastRequest, lastTurnChanges, acceptedTrees{}} (§34.1), runningTurn?: {toolFiles[]} (sweep2 f.1: the uncollected turn's edits so far, also written at each edit that succeeds and at each Bash call that changed files), userSaves?: [{path, sinceAccept?, version?, since?, hidden?, gone?, moved?, lines?}] (§83.4: the files the user saved in the app since A, and where their text went)}` |
 | `refs/reviewgate/<ns>/turn-start`, `refs/reviewgate/<ns>/turn-end` | with the review file, whenever A / B change | pin snapshot A / B so `git gc` cannot prune the trees (they are visible in `git for-each-ref`). `<ns>` = `main` for the main worktree, `wt-<name>` for a linked one (§14) |
 | `refs/reviewgate/<ns>/range/<tree>` | with the review file, whenever a range tree is referenced or dropped | §34.1: one pin per tree a `since` range starts from (turn base, request tree, accepted trees) and the held B; deleted with the review, leftovers pruned on `open_project` |
 | `reviewgate/history.json`, `refs/reviewgate/<ns>/history/<id>/…` | when a review round ends (§14) | `{version:1, entries: ReviewHistoryEntry[]}` oldest first, ≤ 50; the refs pin each entry's trees |
@@ -14640,6 +14640,10 @@ save was protected (§19.1) only until the review took it in (a window focus, th
     `external` one too. Some of them ask needlessly; none drops the text unasked. They have no `savedInApp`, as it may not be
     true: the refusal is the plain `file_changed_since_review`. When such a file is gone in a later turn, the files that changed
     since **it** began to ask do too. This costs one look at the list and one diff per turn, however many files ask.
+  - The file is still there (or git sees it renamed) but **lines the user saved are missing from it**: every file of the review
+    that got one of those lines since the save asks, without `savedInApp`. It is looked for once, when the line is first missed.
+    The review file keeps a short hash of each such line, not its text, for at most 2,000 lines per file and none of a file git
+    ignores (83.2). The space around a line does not count, nor does a line without a letter or a digit (`}`).
   - A **copy** does not ask while the original still holds the text. It does once the original is gone or holds something else.
 - **A reject while a turn runs** (§34.2) is refused when it is asked for, not at the turn's end; with `force` it is scheduled. A
   file the user saves after that has another patch, so it stays pending (`reject_changed_again`), and so does one that the
@@ -14726,8 +14730,8 @@ What an editor has to handle:
 
 ### 83.8 Limits
 
-- **Text taken out of a file that stays.** When Claude cuts the user's lines out of a file that is still there (or that git sees
-  renamed) and puts them into another, only the first one asks (§83.4).
+- **Lines taken out of a file that stays** are known again only as they were. Those Claude rewrites on the way into another
+  file, or takes out in one turn and puts elsewhere in a later one, do not ask there; the file they came from does.
 - **Text that was away.** A file that leaves the project in one turn and comes back in a later one is known again only with
   exactly the saved content, or under its old name. So is a saved change that a `git stash` or `git checkout` took away: when it
   comes back in a later turn it is Claude's change, without the question.

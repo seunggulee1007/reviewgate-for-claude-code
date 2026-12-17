@@ -275,3 +275,102 @@ describe("§83.4 a file the user saved, moved by Claude", () => {
     expect(await refused(h, h.engine.request({ type: "reject", paths: ["last.txt"] }))).toMatchObject({ code: "file_changed_since_review", paths: ["last.txt"] });
   }, 120_000);
 });
+
+describe("§83.4 lines the user saved, moved by Claude out of a file that stays", () => {
+  const OWN = "const rate = 7;\n";
+  /** `new.txt` with two lines of the user's, then a turn in which a command of Claude's does `what`. */
+  async function cut(what: (dir: string) => void): Promise<{ h: Harness; dir: string }> {
+    const { h, dir } = await reviewed();
+    await save(h, "new.txt", (s) => `${s}${OWN}`);
+    await runs(h, dir, () => what(dir));
+    return { h, dir };
+  }
+
+  it("into a new file and into one that is there: those ask, also after an engine restart; another new file does not", async () => {
+    const { h, dir } = await cut((dir) => {
+      write(dir, "part.txt", `// part\r\n  ${OWN.trim()}\r\n`);
+      appendFileSync(join(dir, "kept.txt"), "mine\n");
+      write(dir, "new.txt", `${BODY}see part.txt\n`);
+      write(dir, "later.txt", `${BODY}claude\n`);
+    });
+    expect(marked(h)).toEqual(["new.txt"]);
+    await asks(h, dir, "part.txt");
+    await asks(h, dir, "kept.txt");
+    await asks(h, dir, "new.txt");
+    expect(readFileSync(join(dir, ".git", REVIEW_FILE), "utf8")).not.toContain(OWN.trim());
+    const b = await crashed(h, dir);
+    await asks(b, dir, "part.txt");
+    expect(await passes(b, dir, "later.txt")).toBe(false);
+    expect(await passes(b, dir, "other.txt")).toBe(false);
+  });
+
+  it("cut in the turn in which the user saved them, with the engine stopped before its end", async () => {
+    const { h, dir } = await reviewed();
+    const t = await turn(h, dir);
+    await save(h, "new.txt", (s) => `${s}${OWN}`);
+    await t.bash("b1", () => {
+      write(dir, "part.txt", OWN);
+      write(dir, "new.txt", MINE);
+    });
+    const b = await crashed(h, dir);
+    expect(await refused(b, b.engine.request({ type: "reject", paths: ["part.txt"] }))).toMatchObject({ code: "file_changed_since_review", paths: ["part.txt"] });
+  });
+
+  it("out of a file that git sees renamed", async () => {
+    const { h, dir } = await reviewed("old.txt", ["old.txt"]);
+    await runs(h, dir, () => {
+      move(dir, "old.txt", "renamed.txt");
+      write(dir, "renamed.txt", `${BODY}claude\n`);
+      write(dir, "part.txt", "mine\n");
+    });
+    expect(h.engine.state.changedFiles.map((f) => [f.path, f.status])).toEqual([["part.txt", "A"], ["renamed.txt", "R"]]);
+    await asks(h, dir, "part.txt");
+  });
+
+  it("in two turns, out of the file they went to first", async () => {
+    const { h, dir } = await cut((dir) => {
+      write(dir, "part.txt", `${BODY}${OWN}`);
+      write(dir, "new.txt", MINE);
+    });
+    await runs(h, dir, () => {
+      write(dir, "part.txt", BODY);
+      write(dir, "again.txt", OWN);
+    }, "b2");
+    await asks(h, dir, "again.txt");
+  });
+
+  it("in a turn in which the user saves the file once more after that", async () => {
+    const { h, dir } = await reviewed();
+    const t = await turn(h, dir);
+    await t.bash("b1", () => {
+      write(dir, "part.txt", "mine\n");
+      write(dir, "new.txt", BODY);
+    });
+    await save(h, "new.txt", (s) => `${s}${OWN}`);
+    await t.end();
+    await asks(h, dir, "part.txt");
+  });
+
+  it("no needless question: the line is just gone, only lines that every file has went elsewhere, or the file had it before the save", async () => {
+    const { h, dir } = await reviewed("new.txt", ["new.txt", "had.txt"]); // which holds its name
+    await save(h, "new.txt", (s) => `${s}had.txt\n}\n\n`);
+    await runs(h, dir, () => {
+      appendFileSync(join(dir, "had.txt"), "claude\n");
+      write(dir, "braces.txt", "{\n}\n\n");
+      write(dir, "new.txt", `${BODY}claude\n`);
+    });
+    for (const f of ["had.txt", "braces.txt"]) expect(await passes(h, dir, f), f).toBe(false);
+    await asks(h, dir, "new.txt");
+  });
+
+  it("accepted where they went: what Claude adds there later goes back to the accepted text without a question", async () => {
+    const { h, dir } = await cut((dir) => {
+      write(dir, "part.txt", OWN);
+      write(dir, "new.txt", MINE);
+    });
+    await h.engine.request({ type: "accept", paths: ["part.txt"] });
+    await runs(h, dir, () => appendFileSync(join(dir, "part.txt"), "claude\n"), "b2");
+    await h.engine.request({ type: "reject", paths: ["part.txt"] });
+    expect(read(dir, "part.txt")).toBe(OWN);
+  });
+});

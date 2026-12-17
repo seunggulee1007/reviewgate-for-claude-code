@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, realpathSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { lineMarks } from "../src/files/edit.js";
 import { makeHarness, type Harness } from "./helpers/engine.js";
 import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
 import { refused, save, turn } from "./helpers/saves.js";
@@ -65,6 +66,7 @@ describe("§83.2 a save of a file git ignores", () => {
     const kept = everythingKept(dir);
     expect(kept).toContain("claude");
     expect(kept).not.toContain(createHash("sha256").update(readFileSync(join(dir, ".env"))).digest("hex")); // a short secret can be guessed from it
+    for (const mark of lineMarks(readFileSync(join(dir, ".env"), "utf8"))) expect(kept).not.toContain(mark);
     for (const value of ["before-the-save", "no-review", "while-running", "in-a-review"]) expect(kept).not.toContain(value);
   });
 

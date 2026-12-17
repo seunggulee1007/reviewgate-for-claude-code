@@ -5686,7 +5686,7 @@ export class ReviewEngine {
     });
     if (saved.was) {
       this.gate.userSaves.note(cp.fsPath(saved.path), saved, saved.was);
-      this.gate.noteUserSave(path, hidden ? null : saved.version);
+      this.gate.noteUserSave(path, hidden ? null : saved);
       const record = this.checkpoints.records.at(-1);
       if (record && !record.saved?.includes(path)) {
         record.saved = [...(record.saved ?? []), path];

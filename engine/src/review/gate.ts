@@ -10,7 +10,7 @@ import type { ChangedFile, GitCheckpoint, SkippedPath } from "../git/checkpoint.
 import { matchesIgnore } from "../git/ignore.js";
 import { isModsGroup, isModsPath, isStubContent, modsName, modsRisks } from "../git/mods.js";
 import { foldName, namesFile, realpathLenient, relativeInside, toRepoRelative } from "../platform/paths.js";
-import { diskVersion, isFileOnDisk } from "../files/edit.js";
+import { diskLineMarks, diskVersion, isFileOnDisk, lineMarks, savedLines, type SavedFile } from "../files/edit.js";
 import type { ToolFileEntry } from "../session/events.js";
 import { changeTimesOf, inWindow, isWriterWindow, mergeCauses, originOf, type ToolWindow } from "../session/provenance.js";
 import { UserSaves } from "../session/userSaves.js";
@@ -407,10 +407,11 @@ export class ReviewGate {
 
   // MARK: - The user's saves (docs/PROTOCOL.md §83.4)
 
-  /** `save_file` wrote `path`. `version`: of what it holds now; null for a file no snapshot takes in (ignored). */
-  noteUserSave(path: string, version: string | null): void {
-    const since = this.savedByUser.get(path)?.since ?? this.turnEndTree ?? this.heldEndTree ?? this.turnStartTree;
-    this.savedByUser.set(path, { sinceAccept: true, inB: false, ...(version !== null ? { version } : { hidden: true }), ...(since !== null ? { since } : {}) });
+  /** `save_file` wrote `path`; `saved`: null for a file no snapshot takes in (ignored), of which nothing is kept. */
+  noteUserSave(path: string, saved: Pick<SavedFile, "version" | "texts"> | null): void {
+    const earlier = this.savedByUser.get(path);
+    const since = earlier?.since ?? this.turnEndTree ?? this.heldEndTree ?? this.turnStartTree;
+    this.savedByUser.set(path, { sinceAccept: true, inB: false, ...(saved !== null ? { version: saved.version, lines: savedLines(earlier?.lines ?? [], saved.texts) } : { hidden: true }), ...(since !== null ? { since } : {}) });
     if (this.turnStartTree !== null) this.onChange();
   }
 
@@ -446,7 +447,7 @@ export class ReviewGate {
    * `saves` (taken before a snapshot began) as that snapshot leaves them: as A they are its content; as B they wait with `files`,
    * where `moves` found them.
    */
-  private settleSaves(saves: ReadonlyMap<string, SavedMark>, files: readonly ChangedFile[], moves: SaveMoves = { gone: new Set(), to: new Map() }): void {
+  private settleSaves(saves: ReadonlyMap<string, SavedMark>, files: readonly ChangedFile[], moves: SaveMoves = { gone: new Set(), to: new Map(), lines: new Map() }): void {
     const listed = new Set(files.flatMap((f) => [f.path, f.oldPath]));
     for (const [path, mark] of saves) {
       if (this.savedByUser.get(path) !== mark) continue; // saved again meanwhile
@@ -454,15 +455,16 @@ export class ReviewGate {
       else if (mark.hidden && !mark.gone) continue; // in no tree: A does not hold it either
       else if (listed.has(path)) {
         const { gone: _back, ...here } = mark;
-        this.savedByUser.set(path, { ...here, inB: true });
+        const lines = moves.lines.get(path) ?? mark.lines;
+        this.savedByUser.set(path, { ...here, inB: true, ...(lines ? { lines } : {}) });
       }
       else this.savedByUser.delete(path);
     }
     for (const [path, mark] of moves.to) {
       const own = this.savedByUser.get(path);
-      // A file that asked already keeps its older tree: a copy of it made since then counts too.
-      if (own === undefined || (own.moved === "maybe" && mark.moved === "same")) this.savedByUser.set(path, mark);
-      else if (own.moved === "maybe") this.savedByUser.set(path, { ...own, sinceAccept: true, inB: true });
+      if (own === undefined || (own.moved === "maybe" && mark.moved !== "maybe")) this.savedByUser.set(path, mark);
+      // A file that has a mark keeps it, and its older tree: a copy of the file made since then counts too.
+      else if (mark.moved === "maybe") this.savedByUser.set(path, { ...own, sinceAccept: true, ...(mark.lines ? { lines: [...new Set([...(own.lines ?? []), ...mark.lines])] } : {}) });
     }
   }
 
@@ -471,9 +473,11 @@ export class ReviewGate {
    * with exactly the saved content has it, once the saved path no longer does. A path that is gone without such a file was moved
    * and changed, or split up, or deleted: every file that changed since the save may hold the text, so each asks. Not where git
    * sees a rename (the mark follows it), and not for the paths a rewind just took away (`taken`). Asked too often, never too rarely.
+   * Out of a file that stays, single lines may have gone: a file that got one of the user's since the save asks. Looked for once,
+   * when the line is first missed.
    */
   private async followSaves(cp: GitCheckpoint, saves: ReadonlyMap<string, SavedMark>, files: readonly ChangedFile[], end: string, taken?: ReadonlySet<string>): Promise<SaveMoves> {
-    const moves: SaveMoves = { gone: new Set(), to: new Map() };
+    const moves: SaveMoves = { gone: new Set(), to: new Map(), lines: new Map() };
     if (saves.size === 0) return moves;
     // One "maybe" mark per changed file is usual: what they share (the diff since, the list by name) is looked up once.
     const once = <V>(look: (key: string) => Promise<V>): ((key: string) => Promise<V>) => {
@@ -489,7 +493,8 @@ export class ReviewGate {
     const since = once((tree) => cp.changes(tree, end).then((l) => new Set(l.map((f) => f.path)), () => null).then((in_) => (in_ === null ? there : there.filter((f) => in_.has(f.path)))));
     const changedSince = (mark: SavedMark) => (mark.since === undefined ? Promise.resolve(there) : since(mark.since));
     const listed = new Set(files.map((f) => f.path));
-    const renamed = new Set(files.map((f) => f.oldPath));
+    const renamed = new Map(files.map((f) => [f.oldPath, f.path]));
+    const cut = new Map<string | undefined, Set<string>>();
     const spellings = new Map<string, ChangedFile[]>();
     for (const f of there) {
       const name = foldName(f.path);
@@ -503,14 +508,22 @@ export class ReviewGate {
         continue;
       }
       const gone = !(await isFileOnDisk(cp.fsPath(path)));
-      if (!gone && (mark.version === undefined || (await versionOf(path)) === mark.version)) continue;
       let found = false;
-      if (mark.version !== undefined) {
+      if (mark.version !== undefined && (gone || (await versionOf(path)) !== mark.version)) {
         for (const f of await changedSince(mark)) {
           if (f.path === path || f.oldPath === path || (await versionOf(f.path)) !== mark.version) continue;
-          moves.to.set(f.path, { sinceAccept: true, inB: true, version: mark.version, ...(mark.since !== undefined ? { since: mark.since } : {}), moved: "same" });
+          moves.to.set(f.path, { sinceAccept: true, inB: true, version: mark.version, ...(mark.since !== undefined ? { since: mark.since } : {}), ...(mark.lines ? { lines: mark.lines } : {}), moved: "same" });
           found = true;
         }
+      }
+      const now = gone ? renamed.get(path) : path;
+      const left = now !== undefined && mark.lines?.length ? await diskLineMarks(cp.fsPath(now)) : null;
+      const missing = left === null ? [] : mark.lines!.filter((l) => !left.has(l));
+      if (missing.length > 0) {
+        moves.lines.set(path, mark.lines!.filter((l) => left!.has(l)));
+        const sought = cut.get(mark.since) ?? new Set();
+        if (!found) for (const l of missing) sought.add(l);
+        cut.set(mark.since, sought);
       }
       if (!gone || renamed.has(path)) continue;
       moves.gone.add(path);
@@ -521,6 +534,22 @@ export class ReviewGate {
       // From here on each of them may hold the text: where it goes next did not have it before `end`.
       const maybe: SavedMark = { sinceAccept: true, inB: true, since: end, moved: "maybe" };
       for (const f of changed) if (!moves.to.has(f.path)) moves.to.set(f.path, maybe);
+    }
+    for (const [tree, lines] of cut) {
+      if (lines.size === 0) continue;
+      const holds: { f: ChangedFile; lines: string[] }[] = [];
+      for (const f of tree === undefined ? there : await since(tree)) {
+        const has = f.isBinary ? new Set<string>() : await diskLineMarks(cp.fsPath(f.path));
+        const its = [...lines].filter((l) => has === null || has.has(l)); // one too large to look into may hold them
+        if (its.length > 0) holds.push({ f, lines: its });
+      }
+      const before = tree === undefined ? new Map<string, string>() : await cp.textsAt(tree, holds.flatMap(({ f }) => (f.oldPath !== null ? [f.path, f.oldPath] : [f.path])));
+      for (const { f, lines: its } of holds) {
+        const had = lineMarks(before.get(f.path) ?? before.get(f.oldPath ?? "") ?? "");
+        const got = its.filter((l) => !had.has(l));
+        const other = moves.to.get(f.path);
+        if (got.length > 0 && (other === undefined || other.moved === "maybe")) moves.to.set(f.path, { sinceAccept: true, inB: true, since: end, ...other, lines: [...new Set([...(other?.lines ?? []), ...got])], moved: "maybe" });
+      }
     }
     return moves;
   }
@@ -2953,13 +2982,15 @@ type SavedMark = {
   readonly gone?: true;
   /** Not saved here: the file has the saved content ("same"), or may hold some of it ("maybe": asked about, not called the user's). */
   readonly moved?: "same" | "maybe";
+  /** The user's lines in it (`lineMarks`): where they went is looked for once they are missing. */
+  readonly lines?: readonly string[];
 };
-/** Where `followSaves` found the saved files: the paths that are gone, and the marks of the files that took over. */
-type SaveMoves = { gone: Set<string>; to: Map<string, SavedMark> };
+/** Where `followSaves` found the saved files: the paths that are gone, the marks of the files that took over, and the user's lines that are left in a file that lost some. */
+type SaveMoves = { gone: Set<string>; to: Map<string, SavedMark>; lines: Map<string, string[]> };
 
 function savedMarkFields(m: SavedMark): Omit<NonNullable<PersistedReview["userSaves"]>[number], "path"> {
-  const { version, since, hidden, gone, moved } = m;
-  return { ...(m.sinceAccept ? { sinceAccept: true } : {}), ...(version !== undefined ? { version } : {}), ...(since !== undefined ? { since } : {}), ...(hidden ? { hidden } : {}), ...(gone ? { gone } : {}), ...(moved ? { moved } : {}) };
+  const { version, since, hidden, gone, moved, lines } = m;
+  return { ...(m.sinceAccept ? { sinceAccept: true } : {}), ...(version !== undefined ? { version } : {}), ...(since !== undefined ? { since } : {}), ...(hidden ? { hidden } : {}), ...(gone ? { gone } : {}), ...(moved ? { moved } : {}), ...(lines?.length ? { lines: [...lines] } : {}) };
 }
 
 /** MARK: wave4c w4c-trust — §41.2: one single-file reject, as `undoReject` needs it. */
