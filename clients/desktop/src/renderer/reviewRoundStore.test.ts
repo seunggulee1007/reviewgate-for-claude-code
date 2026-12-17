@@ -8,6 +8,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChangedFileState, DiffSince, EngineCommand, FileDiff, GateState, LiveChangedFile, ReviewHistoryEntry, ReviewNote, ReviewState } from "@reviewgate/engine";
 import { initI18n } from "./i18n";
+import { planRejectAll } from "./reviewGate";
 import { sessionSwitchRefusal } from "./sessions";
 
 type Reply = { ok: true; reply: unknown } | { ok: false; error: string; code?: string; paths?: string[] };
@@ -195,9 +196,9 @@ describe("review round 2 in the store (wave2 desktop-flow)", () => {
     expect(selects()).toEqual([]);
     sent.length = 0;
     useStore.getState().reject("a.ts");
-    useStore.getState().rejectAll();
+    useStore.getState().rejectAll(false, { shown: planRejectAll(useStore.getState().state.changedFiles, false) });
     await flush();
-    expect(sent.filter((c) => c.type.startsWith("reject"))).toEqual([{ type: "reject", paths: ["a.ts"] }, { type: "reject_all" }]);
+    expect(sent.filter((c) => c.type.startsWith("reject"))).toEqual([{ type: "reject", paths: ["a.ts"] }, { type: "reject", paths: ["a.ts", "b.ts"] }]);
     expect(useStore.getState().errorBanner?.message).not.toBe("거절은 이번 턴이 끝난 뒤에 할 수 있어요");
 
     // collecting: accept is refused too ("a second at most")

@@ -33,9 +33,9 @@ describe("whole-file reject safety (docs/PROTOCOL.md §19.1)", () => {
 
   it("file_changed_since_review → confirm listing the paths → resend with force", async () => {
     const h = harness({ firstError: edited(), confirm: true });
-    expect(await runReject({ type: "reject_all" }, h.deps)).toEqual({ kind: "done", forced: true });
+    expect(await runReject({ type: "reject", paths: ["a.txt", "b.txt"] }, h.deps)).toEqual({ kind: "done", forced: true });
     expect(h.asked).toEqual([["a.txt", "b.txt"]]);
-    expect(h.sent).toEqual([{ type: "reject_all" }, { type: "reject_all", force: true }]);
+    expect(h.sent).toEqual([{ type: "reject", paths: ["a.txt", "b.txt"] }, { type: "reject", paths: ["a.txt", "b.txt"], force: true }]);
   });
 
   it("cancel sends nothing more", async () => {
@@ -47,7 +47,7 @@ describe("whole-file reject safety (docs/PROTOCOL.md §19.1)", () => {
   it("other refusals are handed back without a confirm", async () => {
     const err = new EngineRefusal("session_running", "session_running");
     const h = harness({ firstError: err, confirm: true });
-    expect(await runReject({ type: "reject_all" }, h.deps)).toEqual({ kind: "refused", error: err });
+    expect(await runReject({ type: "reject", paths: ["a.txt", "b.txt"] }, h.deps)).toEqual({ kind: "refused", error: err });
     expect(h.asked).toEqual([]);
     expect(h.sent).toHaveLength(1);
   });
@@ -55,7 +55,7 @@ describe("whole-file reject safety (docs/PROTOCOL.md §19.1)", () => {
   it("a failing forced resend is reported", async () => {
     const again = new EngineRefusal("revert_failed:git checkout failed", "revert_failed");
     const h = harness({ firstError: edited(), forceError: again, confirm: true });
-    expect(await runReject({ type: "reject_all" }, h.deps)).toEqual({ kind: "refused", error: again });
+    expect(await runReject({ type: "reject", paths: ["a.txt", "b.txt"] }, h.deps)).toEqual({ kind: "refused", error: again });
   });
 
   it("reads the paths from the error text when an older bridge drops `paths`", () => {
@@ -93,18 +93,18 @@ describe("outside changes are never reverted without a second confirm (docs/PROT
     return { asked, deps };
   };
 
-  it("“앱 밖 변경도 되돌리기”: the outside files are listed first, then reject_all{includeExternal} goes out", async () => {
+  it("“앱 밖 변경도 되돌리기”: the outside files are listed first, then the files go out", async () => {
     const h = harness({ confirm: true });
     const x = withExternal(h, true);
-    expect(await runReject({ type: "reject_all", includeExternal: true }, x.deps, ["ide/Mine.java", "pulled.txt"])).toEqual({ kind: "done", forced: false });
+    expect(await runReject({ type: "reject", paths: ["a.ts", "ide/Mine.java", "pulled.txt"] }, x.deps, ["ide/Mine.java", "pulled.txt"])).toEqual({ kind: "done", forced: false });
     expect(x.asked).toEqual([["ide/Mine.java", "pulled.txt"]]);
-    expect(h.sent).toEqual([{ type: "reject_all", includeExternal: true }]);
+    expect(h.sent).toEqual([{ type: "reject", paths: ["a.ts", "ide/Mine.java", "pulled.txt"] }]);
   });
 
   it("declining the second confirm sends nothing at all", async () => {
     const h = harness({ confirm: true });
     const x = withExternal(h, false);
-    expect(await runReject({ type: "reject_all", includeExternal: true }, x.deps, ["ide/Mine.java"])).toEqual({ kind: "keptExternal", paths: ["ide/Mine.java"] });
+    expect(await runReject({ type: "reject", paths: ["a.ts", "ide/Mine.java"] }, x.deps, ["ide/Mine.java"])).toEqual({ kind: "keptExternal", paths: ["ide/Mine.java"] });
     expect(h.sent).toEqual([]);
   });
 
@@ -117,9 +117,9 @@ describe("outside changes are never reverted without a second confirm (docs/PROT
   it("plain “모두 되돌리기” (Claude's changes only) asks nothing extra", async () => {
     const h = harness({ confirm: true });
     const x = withExternal(h, true);
-    expect(await runReject({ type: "reject_all" }, x.deps)).toEqual({ kind: "done", forced: false });
+    expect(await runReject({ type: "reject", paths: ["a.txt", "b.txt"] }, x.deps)).toEqual({ kind: "done", forced: false });
     expect(x.asked).toEqual([]);
-    expect(h.sent).toEqual([{ type: "reject_all" }]);
+    expect(h.sent).toEqual([{ type: "reject", paths: ["a.txt", "b.txt"] }]);
   });
 
   it("a single outside file: confirmed, then reject{paths}", async () => {
@@ -127,15 +127,5 @@ describe("outside changes are never reverted without a second confirm (docs/PROT
     const x = withExternal(h, true);
     expect(await runReject({ type: "reject", paths: ["ide/Mine.java"] }, x.deps, ["ide/Mine.java"])).toEqual({ kind: "done", forced: false });
     expect(h.sent).toEqual([{ type: "reject", paths: ["ide/Mine.java"] }]);
-  });
-
-  it("the §19.1 forced resend keeps includeExternal", async () => {
-    const h = harness({ firstError: edited(), confirm: true });
-    const x = withExternal(h, true);
-    expect(await runReject({ type: "reject_all", includeExternal: true }, x.deps, ["a.txt"])).toEqual({ kind: "done", forced: true });
-    expect(h.sent).toEqual([
-      { type: "reject_all", includeExternal: true },
-      { type: "reject_all", includeExternal: true, force: true },
-    ]);
   });
 });

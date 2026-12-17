@@ -33,8 +33,6 @@ final class WindowModel {
     /// The same summary sheet opened by the message box's "Accept N & Continue" (the composer presents it: the review list
     /// may be on another tab); its confirm accepts and tells Claude to continue.
     var showAcceptAllContinue = false
-    /// Reject-all confirmation.
-    var showRejectAll = false
     /// Commit accepted sheet (M12).
     var showCommit = false
     /// New Workbench sheet (M10).

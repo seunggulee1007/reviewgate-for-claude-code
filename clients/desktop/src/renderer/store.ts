@@ -77,7 +77,7 @@ import { keepQueueWhileLeaving } from "./sessionKeep"; // MARK: polish p-lifecyc
 import { confirmProjectChange, isOpenProject } from "./projectChange"; // MARK: polish p-lifecycle (P1-chrome-03)
 // MARK: wave1 desktop-review
 import type { RejectOutcome } from "./rejectFlow";
-import { isExternalChange, planRejectAll, type GateNoticeKind, type GateNoticeMemory } from "./reviewGate";
+import { isExternalChange, planRejectAll, rejectAllChanged, type RejectAllPlan, type GateNoticeKind, type GateNoticeMemory } from "./reviewGate";
 import { createReviewGateSlice, type ReviewGateDialog } from "./storeReviewGate";
 // MARK: wave3 desktop-flow — §36.11–36.14 (storeFlow.ts)
 import type { PreReviewEffort, PreReviewFinding, PreReviewScope } from "@reviewgate/engine";
@@ -692,8 +692,11 @@ export type Store = SessionSlice & SideSlice & ComposerSlice & PeerSlice & Backg
   /** §66 `to: "round"`: a file reviewed since its accept goes back to the round's start (default: the accepted content). */
   reject(path: string, to?: "round"): void;
   acceptAll(): void;
-  /** §31.2: Claude's pending changes only; `includeExternal` also reverts the outside ones, after a second confirm. */
-  rejectAll(includeExternal?: boolean): void;
+  /**
+   * §31.2: Claude's pending changes only; `includeExternal` also reverts the outside ones, after a second confirm;
+   * `keepCommandFiles` leaves the files credited to a command by time. `shown`: the plan the dialog opened with.
+   */
+  rejectAll(includeExternal: boolean, opts: { shown: RejectAllPlan; keepCommandFiles?: boolean }): void;
   // MARK: wave1 desktop-review — §31–32 review provenance (storeReviewGate.ts)
   /** Gate banners the user closed (src/renderer/reviewGate.ts `GateNoticeMemory`). */
   gateNotices: GateNoticeMemory;
@@ -710,7 +713,7 @@ export type Store = SessionSlice & SideSlice & ComposerSlice & PeerSlice & Backg
   /** Selects the first pending file changed outside the app (banner "앱 밖 변경 보기"). */
   revealExternalChanges(): void;
   /** §31.2: the "revert outside changes too?" confirm listing `paths` → true for "revert them". */
-  confirmRejectExternal(paths: string[], all: boolean): Promise<boolean>;
+  confirmRejectExternal(paths: string[], shown?: RejectAllPlan): Promise<boolean>;
   /** Answers that confirm (closing it any other way counts as "keep them"). */
   answerRejectExternal(revert: boolean): void;
   /** Answers the `forceReject` confirm (§19.1): true re-sends the reject with `force: true`, false keeps the edits. */
@@ -907,15 +910,15 @@ export const useStore = create<Store>((set, get, api) => {
   /**
    * §19.1 whole-file reject: a `file_changed_since_review` refusal asks before re-sending with `force: true`.
    * §31.2: `external` (the outside changes `cmd` would revert) are confirmed first; declining sends nothing.
+   * `shown`: from "Reject all", the plan its dialog showed — also when only one file goes out.
    */
-  const rejectCommand = (cmd: RejectCommand, external: string[] = []): Promise<RejectOutcome> => {
-    const batch = cmd.type === "reject_all" || cmd.paths.length > 1;
+  const rejectCommand = (cmd: RejectCommand, external: string[] = [], shown?: RejectAllPlan): Promise<RejectOutcome> => {
     return runReject(
       cmd,
       {
         request: (c) => engineRequest(c),
-        confirmOverwrite: (paths) => confirmOverwrite(paths, batch),
-        confirmExternal: (paths) => get().confirmRejectExternal(paths, batch),
+        confirmOverwrite: (paths) => confirmOverwrite(paths, shown !== undefined),
+        confirmExternal: (paths) => get().confirmRejectExternal(paths, shown),
       },
       external,
     ).then((outcome) => {
@@ -2360,16 +2363,23 @@ export const useStore = create<Store>((set, get, api) => {
       reviewCommand({ type: "accept_all" });
     },
 
-    rejectAll(includeExternal) {
+    rejectAll(includeExternal, opts) {
       const s = get().state;
       if (s.gate.pendingCount === 0 || blockedNotice(rejectBlockedReason(s))) return;
-      // wave1 desktop-review — §31.2 / §32: Claude's changes only unless includeExternal (confirmed); uncaptured files stay.
-      const plan = planRejectAll(s.changedFiles, includeExternal === true);
+      // wave1 desktop-review — §31.2 / §32: Claude's changes only unless includeExternal (confirmed); uncaptured files stay, files of commands too with keepCommandFiles.
+      const changed = () => notice(t("The files changed meanwhile, so nothing was reverted — check the list again"), "session");
+      if (rejectAllChanged(opts.shown, s.changedFiles)) return changed();
+      const plan = planRejectAll(s.changedFiles, includeExternal, opts.keepCommandFiles === true);
+      // No outside change left to put back: said, instead of reverting the rest without the second confirm.
+      if (includeExternal && plan.external.length === 0) {
+        const left = plan.uncaptured.filter(isExternalChange).map((f) => f.path);
+        return left.length > 0 ? notCapturedNotice(left) : changed();
+      }
       if (!plan.cmd) {
         if (plan.uncaptured.length > 0) notCapturedNotice(plan.uncaptured.map((f) => f.path));
         return;
       }
-      void rejectCommand(plan.cmd, plan.external.map((f) => f.path));
+      void rejectCommand(plan.cmd, plan.external.map((f) => f.path), opts.shown);
     },
 
     answerForceReject(revert) {

@@ -187,4 +187,48 @@ enum WorkSafetyAlerts {
             run()
         }
     }
+    /// §31.2: "Reject all" (Review menu, the review list's "⋯"), on the plan it opens with. Claude's changes are reverted; the
+    /// files credited to a command by time are named and can be left out; the ones from outside the app stay unless the user
+    /// adds them in a second confirmation (`ReviewProvenanceModals`); uncaptured files are never sent (§32).
+    static func confirmRejectAll(store: AppState, window: NSWindow?) {
+        guard window?.attachedSheet == nil else { return }   // asked already, or another question is up
+        let plan = store.rejectAllPlan
+        let (alert, choices) = rejectAllAlert(for: plan)
+        let answer: @MainActor (NSApplication.ModalResponse) -> Void = { response in
+            let index = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+            guard choices.indices.contains(index) else { return }
+            switch choices[index] {
+            case .others: store.confirmRejectAll(plan, exceptCommands: true)
+            case .all: store.confirmRejectAll(plan)
+            // This sheet goes first; the second confirmation (with the files) opens right after it.
+            case .outside: DispatchQueue.main.async { store.requestRejectAllIncludingExternal(plan) }
+            }
+        }
+        if let window { alert.beginSheetModal(for: window, completionHandler: answer) } else { answer(alert.runModal()) }
+    }
+
+    enum RejectAllChoice { case others, all, outside }
+
+    /// The alert and what its buttons before Cancel do, in order. AppKit's: SwiftUI's dialog shows three buttons at most — a
+    /// fourth, Cancel, became "OK". Return does nothing (no default button), Esc cancels.
+    static func rejectAllAlert(for plan: RejectAllPlan) -> (NSAlert, [RejectAllChoice]) {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Reject all pending files?")
+        alert.informativeText = plan.message
+        var choices: [RejectAllChoice] = []
+        func add(_ choice: RejectAllChoice, _ title: String, id: String) {
+            let button = alert.addButton(withTitle: title)
+            button.keyEquivalent = ""
+            button.hasDestructiveAction = choice != .outside
+            button.setAccessibilityIdentifier(id)
+            choices.append(choice)
+        }
+        if !plan.byCommand.isEmpty, !plan.exceptCommands.isEmpty {
+            add(.others, String(localized: "Revert only the other \(plan.exceptCommands.count)"), id: "Reject all except commands")
+        }
+        if !plan.claude.isEmpty { add(.all, String(localized: "Revert \(plan.claude.count) Claude change(s)"), id: "Reject all confirm") }
+        if plan.externalCount > 0 { add(.outside, String(localized: "Revert changes from outside the app too…"), id: "Reject all including external") }
+        alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\u{1b}"
+        return (alert, choices)
+    }
 }
