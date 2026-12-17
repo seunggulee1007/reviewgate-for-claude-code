@@ -21,6 +21,8 @@ export type EditGate = {
    * two: the engine is asked then, and `otherwise` runs if it is another one.
    */
   goTo(path: string, line: number, otherwise: () => void): boolean;
+  /** The project, branch or chat is switched: an Edit still loading does not open into what comes next. */
+  dropLoading(): void;
 };
 
 let gate: EditGate | null = null;
@@ -50,6 +52,7 @@ export function afterEdit(go: () => void): void {
 
 /** The same for an action that can wait: false — the user keeps editing, do nothing. */
 export async function leaveEdit(): Promise<boolean> {
+  gate?.dropLoading();
   return !gate?.open() || gate.closeClean() || gate.leave();
 }
 

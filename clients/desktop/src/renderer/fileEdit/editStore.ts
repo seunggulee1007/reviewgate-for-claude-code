@@ -116,7 +116,7 @@ export function beginEdit(q: { path: string; line: number; origin: EditOrigin })
   const root = rootNow();
   read(q.path)
     .then((reply) => {
-      if (seq !== opening || get().session || rootNow() !== root || !makeDoc) return;
+      if (seq !== opening || get().session || rootNow() !== root || useStore.getState().openingPath !== null || !makeDoc) return;
       const why = editOffReason({ edit: reply.edit });
       if (why || !reply.edit || !("version" in reply.edit) || reply.edit.text === undefined) return showToast(why ?? t("This file can't be edited here"));
       doc = makeDoc(q.path, reply.edit.text);
@@ -333,6 +333,7 @@ registerEditGate({
   },
   leave,
   goTo,
+  dropLoading: () => void opening++,
 });
 
 /** Tells main which file has unsaved text, whenever that changes (lifecyclePage.ts). */

@@ -447,6 +447,38 @@ describe("leaving the editor (§83.7)", () => {
   });
 });
 
+describe("an Edit still loading when the project is switched", () => {
+  // The same path in a worktree of the same repository can have the same bytes: the version would not tell them apart.
+  let load: () => Promise<void>;
+  beforeEach(async () => {
+    await leave();
+    const plain = answer;
+    let reply!: () => void;
+    answer = (cmd) => (cmd.type === "project_file" ? new Promise<Answer>((r) => (reply = () => r(plain(cmd) as Answer))) : plain(cmd));
+    load = async () => {
+      reply();
+      await tick();
+    };
+  });
+  afterEach(() => useStore.setState({ openingPath: null }));
+
+  it("does not open after it", async () => {
+    beginEdit({ path: "a.ts", line: 1, origin: "review" });
+    await tick();
+    expect(await leaveEdit()).toBe(true); // every switch asks this first; the page still shows the old project
+    await load();
+    expect(session()).toBeNull();
+  });
+
+  it("nor when it was pressed while the other project opens", async () => {
+    useStore.setState({ openingPath: "/work/other" });
+    beginEdit({ path: "a.ts", line: 1, origin: "review" });
+    await tick();
+    await load();
+    expect(session()).toBeNull();
+  });
+});
+
 describe("one file under two names (§83.2)", () => {
   // The disk's name and git's: macOS keeps a decomposed Korean name git has composed; macOS and Windows ignore case.
   const DISK = { "src/\u1106\u1166\u1106\u1169.ts": "src/메모.ts", "src/Readme.ts": "src/README.ts" };
