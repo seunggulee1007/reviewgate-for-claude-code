@@ -4,6 +4,7 @@
  */
 import type { EditBlock, ProjectFileEdit } from "@reviewgate/engine";
 import { t } from "../i18n";
+import { isTextField, MONACO_INPUT_SELECTOR, type FocusLike } from "../permissionKeys";
 
 /** A path as it is compared: the disk may spell a Korean name decomposed where git composes it (§83.7). */
 export const pathKey = (path: string): string => path.normalize("NFC");
@@ -123,7 +124,8 @@ type Key = { key: string; code?: string; metaKey: boolean; ctrlKey: boolean; alt
 /** The physical key decides: a Korean layout reads ㄴ / ㄷ, and while a syllable is composed the key has no letter at all. */
 const ctrlLetter = (e: Key, code: string, letter: string) => (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.code === code || e.key.toLowerCase() === letter);
 
-/** Ctrl+E (⌘E): edit the file on screen. */
-export const isEditKey = (e: Key): boolean => ctrlLetter(e, "KeyE", "e");
+/** Ctrl+E (⌘E): edit the file on screen. `at` has the focus: a field text is typed into keeps the key (a read-only editor's input is none). */
+export const isEditPress = (e: Key & { isComposing?: boolean }, at: FocusLike | null): boolean =>
+  ctrlLetter(e, "KeyE", "e") && e.isComposing !== true && !(isTextField(at) && !at?.matches?.(MONACO_INPUT_SELECTOR));
 /** Ctrl+S (⌘S) in the editor. */
 export const isSaveKey = (e: Key): boolean => ctrlLetter(e, "KeyS", "s");

@@ -10,7 +10,7 @@ import type { LineMenuItem } from "../components/diff/LineMenu";
 import { t } from "../i18n";
 import { useStore } from "../store";
 import { isTerminalTarget } from "../terminal/terminalKeys";
-import { editOffReason, isEditKey, type EditOrigin } from "./editModel";
+import { editOffReason, isEditPress, type EditOrigin } from "./editModel";
 import { askEditable, beginEdit, useFileEdit } from "./editStore";
 
 function EditButton(props: { path: string; origin: EditOrigin; reason: string | null; fallbackLine: number }) {
@@ -18,7 +18,7 @@ function EditButton(props: { path: string; origin: EditOrigin; reason: string | 
   const press = () => ref.current?.querySelector("button")?.click();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!isEditKey(e) || e.defaultPrevented || e.repeat || useStore.getState().dialog || isTerminalTarget(e.target)) return;
+      if (!isEditPress(e, e.target as HTMLElement | null) || e.defaultPrevented || e.repeat || useStore.getState().dialog || isTerminalTarget(e.target)) return;
       e.preventDefault();
       press();
     };

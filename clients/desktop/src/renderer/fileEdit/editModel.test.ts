@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { initI18n } from "../i18n";
-import { blockedText, editOffReason, problemOfLook, problemOfSave, sharedEnds, startLine } from "./editModel";
+import { MAIN_COMPOSER_SELECTOR, MONACO_INPUT_SELECTOR, type FocusLike } from "../permissionKeys";
+import { blockedText, editOffReason, isEditPress, problemOfLook, problemOfSave, sharedEnds, startLine } from "./editModel";
 
 describe("§83 why a file cannot be edited", () => {
   it("says it in plain words, for every reason the engine names", () => {
@@ -63,6 +64,20 @@ describe("the line Edit starts at", () => {
     expect(startLine(rows, view, null, 1)).toBe(12);
     expect(startLine(rows, { top: 100, bottom: 200 }, null, 1)).toBe(13);
     expect(startLine([], view, 5, 7)).toBe(7);
+  });
+});
+
+describe("Ctrl+E (§83)", () => {
+  const key = { key: "e", code: "KeyE", ctrlKey: true, metaKey: false, altKey: false, shiftKey: false };
+  const el = (tagName: string, more: Partial<FocusLike> = {}): FocusLike => ({ tagName, ...more });
+
+  it("edits from the diff, a list, a button or a read-only editor", () => {
+    for (const at of [null, el("BODY"), el("BUTTON"), el("INPUT", { type: "checkbox" }), el("TEXTAREA", { matches: (s) => s === MONACO_INPUT_SELECTOR })]) expect(isEditPress(key, at)).toBe(true);
+  });
+
+  it("is the field's own where text is typed: the message box — empty too —, Go to File, a note; and while a syllable is composed", () => {
+    for (const at of [el("TEXTAREA", { value: "", matches: (s) => s === MAIN_COMPOSER_SELECTOR }), el("TEXTAREA", { value: "ㅎ" }), el("INPUT", { type: "text" }), el("INPUT"), el("DIV", { isContentEditable: true })]) expect(isEditPress(key, at)).toBe(false);
+    expect(isEditPress({ ...key, key: "Process", isComposing: true }, el("BODY"))).toBe(false);
   });
 });
 
