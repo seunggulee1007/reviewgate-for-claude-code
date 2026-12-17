@@ -14586,6 +14586,9 @@ that git has composed, and macOS and Windows take `Readme.md` for `README.md`. I
   the path and the file's identity, size and times are checked again, with nothing of the engine's in between; a file that
   moved on is read and checked from the start. What a crash left of it is removed when the project opens, before the first
   snapshot: a file beside the target is noted in `reviewgate/tmp` first, and only a noted one is removed.
+- **A file git ignores** (a `.env`) is never copied: a save puts nothing of it into git's objects, the review file or the
+  checkpoints, which hold its path at most. Its new text is in `reviewgate/tmp` for the moment of the write. The mods paths
+  (§32) are the exception they always were: every snapshot of a review holds them, ignored or not.
 - **Where.** The path rules are §47's, and nothing is ever written through a symlink, also one inside the project.
 - **Refusals** (`result{ok: false, code}`), all with nothing written: `file_changed_on_disk` (+ `version`);
   `file_not_editable` (+ `reason`, as `blocked`; `too_large` here is 4 MB, for the file and for the text, so a file that grew

@@ -554,7 +554,7 @@ export class GitCheckpoint {
 
   /**
    * §83.4: git's spelling of the worktree file the disk spells `path`: the one in the first of `trees` that holds the file, else
-   * the index's, else the one `git add` would give it. Another than `path` only where the file system ignores case or the
+   * the index's, else the one `git add` would give it (nothing is stored). Another than `path` only where the file system ignores case or the
    * composition of a name (`namesFile`).
    */
   async gitSpelling(path: string, trees: readonly (string | null)[]): Promise<string> {
@@ -574,7 +574,8 @@ export class GitCheckpoint {
     try {
       if (known[0] !== undefined) await this.git(["read-tree", known[0]], { env });
       else await this.copyOwnIndex(tmpIndex);
-      await this.git(["--literal-pathspecs", "add", "-f", "--", path], { env });
+      // `-N`: the name only. The content of an ignored file (a `.env`) must not stay behind in git's objects.
+      await this.git(["--literal-pathspecs", "add", "-f", "-N", "--", path], { env });
       return pick(nulSplit((await this.git(["ls-files", "-z"], { env })).stdout)) ?? path;
     } finally {
       await rm(tmpIndex, { force: true }).catch(() => undefined);
