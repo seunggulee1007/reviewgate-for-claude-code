@@ -45,6 +45,36 @@ import Testing
         #expect(try json(.projectSearch(query: "x", wholeWord: true, limit: 50))["limit"] as? Int == 50)
     }
 
+    /// §83.1–83.2: the wire of a file's edit and its save.
+    @Test func wireOfEditingAFile() throws {
+        func edit(_ json: String) throws -> FileEditInfo? {
+            guard case let .projectFile(file) = try decode(#"{"type":"project_file","path":"a","lines":[]"# + json + "}") else { return nil }
+            return file.edit
+        }
+        #expect(try edit("") == nil)   // an engine before §83
+        #expect(try edit(#","edit":{"version":"v1"}"#) == FileEditInfo(version: "v1"))
+        #expect(try edit(#","edit":{"version":"v1","text":"a\r\n"}"#) == FileEditInfo(version: "v1", text: "a\r\n"))
+        #expect(try edit(#","edit":{"blocked":"not_utf8"}"#) == FileEditInfo(blocked: .notUTF8))
+        #expect(try edit(#","edit":{"blocked":"locked_by_mars"}"#) == FileEditInfo(blocked: .other("locked_by_mars")))
+
+        guard case let .fileSaved(saved) = try decode(#"{"type":"file_saved","id":"r3","path":"a","version":"v2","size":3}"#)
+        else { Issue.record("not file_saved"); return }
+        #expect(saved == FileSavedReply(id: "r3", path: "a", version: "v2", size: 3) && EngineEvent.fileSaved(saved).replyId == "r3")
+
+        let changed = try decode(#"{"type":"result","id":"r4","ok":false,"error":"file_changed_on_disk:a","code":"file_changed_on_disk","version":"v3"}"#)
+        #expect(EngineClientError.refusal(of: changed) == .saveRefused(FileSaveRefusal(code: "file_changed_on_disk", version: "v3")))
+        let blocked = try decode(#"{"type":"result","id":"r5","ok":false,"error":"file_not_editable:a","code":"file_not_editable","reason":"symlink"}"#)
+        #expect(EngineClientError.refusal(of: blocked) == .saveRefused(FileSaveRefusal(code: "file_not_editable", reason: .symlink)))
+        #expect(EngineClientError.refusal(of: blocked)?.refusalCode == "file_not_editable")
+
+        let read = try json(.projectFile(path: "a", text: true))
+        #expect(read["text"] as? Bool == true)
+        #expect(try json(.projectFile(path: "a"))["text"] == nil)
+        let save = try json(.saveFile(path: "a", text: "x\n", version: "v1"))
+        #expect(save["type"] as? String == "save_file" && save["text"] as? String == "x\n" && save["version"] as? String == "v1" && save["overwrite"] == nil)
+        #expect(try json(.saveFile(path: "a", text: "x", version: "v1", overwrite: "v3"))["overwrite"] as? String == "v3")
+    }
+
     @Test func pathsBecomeRepoRelativeOrNothing() throws {
         #expect(CodeBrowserText.relativePath("/repo/src/A.java", root: "/repo") == "src/A.java")
         #expect(CodeBrowserText.relativePath("file:///repo/src/A.java", root: "/repo/") == "src/A.java")
@@ -101,7 +131,7 @@ import Testing
         var asked: [EngineCommand] = []
         app.replySink = { command in
             asked.append(command)
-            guard case let .projectFile(path) = command else { throw EngineClientError.refused("unknown command", code: "unknown_command") }
+            guard case let .projectFile(path, _) = command else { throw EngineClientError.refused("unknown command", code: "unknown_command") }
             return .projectFile(ProjectFileReply(path: path, lines: ["one", "two", "three"], size: 14))
         }
         #expect(!app.openProjectFile(path: "src/A.java"))   // no project yet

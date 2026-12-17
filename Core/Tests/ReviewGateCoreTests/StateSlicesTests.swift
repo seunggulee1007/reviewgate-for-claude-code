@@ -222,7 +222,7 @@ import Testing
     @Test func acceptAndRejectSelectedWaitWhileAnotherFileCoversTheDiff() async {
         let store = makeStore()
         store.replySink = { command in
-            guard case let .projectFile(path) = command else { throw EngineClientError.refused("unknown command", code: "unknown_command") }
+            guard case let .projectFile(path, _) = command else { throw EngineClientError.refused("unknown command", code: "unknown_command") }
             return .projectFile(ProjectFileReply(path: path, lines: ["one"], size: 3))
         }
         store.commandSink = { _ in }

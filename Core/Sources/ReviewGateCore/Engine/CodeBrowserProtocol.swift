@@ -13,23 +13,28 @@ public struct ProjectFileReply: Sendable, Equatable, Decodable {
     public var truncated: Bool
     /// The file's size in bytes.
     public var size: Int
+    /// MARK: file-edit — §83.1: how the file can be changed; nil: an older engine (read-only everywhere).
+    public var edit: FileEditInfo?
 
-    public init(id: String? = nil, path: String, lines: [String], isBinary: Bool = false, truncated: Bool = false, size: Int = 0) {
+    public init(id: String? = nil, path: String, lines: [String], isBinary: Bool = false, truncated: Bool = false, size: Int = 0,
+                edit: FileEditInfo? = nil) {
         self.id = id
         self.path = path
         self.lines = lines
         self.isBinary = isBinary
         self.truncated = truncated
         self.size = size
+        self.edit = edit
     }
 
-    private enum CodingKeys: String, CodingKey { case id, path, lines, isBinary, truncated, size }
+    private enum CodingKeys: String, CodingKey { case id, path, lines, isBinary, truncated, size, edit }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(id: lenientValue(String.self, c, .id), path: lenientValue(String.self, c, .path) ?? "",
                   lines: lenientValue([String].self, c, .lines) ?? [], isBinary: lenientValue(Bool.self, c, .isBinary) ?? false,
-                  truncated: lenientValue(Bool.self, c, .truncated) ?? false, size: lenientValue(Int.self, c, .size) ?? 0)
+                  truncated: lenientValue(Bool.self, c, .truncated) ?? false, size: lenientValue(Int.self, c, .size) ?? 0,
+                  edit: lenientValue(FileEditInfo.self, c, .edit))
     }
 }
 

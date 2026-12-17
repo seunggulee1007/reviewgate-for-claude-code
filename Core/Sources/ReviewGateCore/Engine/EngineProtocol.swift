@@ -529,7 +529,8 @@ public enum EngineCommand: Sendable, Equatable {
     /// §17: reverts only these hunks (`FileDiff.hunks[].id` of the file's current diff) of a pending modified file;
     /// `expectedEndTree` = the `gate.turnEndTree` that diff was computed for (refused with `stale_diff` otherwise).
     /// §34.1 `expectedBaseTree`: the `file_diff.baseTree` the ids came from (anything but A refuses `stale_diff`).
-    case rejectHunks(path: String, hunks: [Int], expectedEndTree: String? = nil, expectedBaseTree: String? = nil)
+    /// §83.2 `force`: the user agreed to lose what they saved in the app in this file since (`file_changed_since_review`).
+    case rejectHunks(path: String, hunks: [Int], expectedEndTree: String? = nil, expectedBaseTree: String? = nil, force: Bool = false)
     case retryCollect
     case addNote(path: String, line: Int?, side: DiffSide, excerpt: String, body: String)
     case removeNote(noteId: String)
@@ -775,8 +776,11 @@ public enum EngineCommand: Sendable, Equatable {
     /// (then unsolicited `.statusLine` whenever it changes).
     case statusLine(columns: Int?, visible: Bool?)
     // MARK: code-browser
-    /// §47: any file of the project, read-only (repo-relative) → `.projectFile`.
-    case projectFile(path: String)
+    /// §47: any file of the project (repo-relative) → `.projectFile`; §83.1 `text`: with the whole text, to change it.
+    case projectFile(path: String, text: Bool = false)
+    /// §83.2: writes the user's `text` over the version it was read at → `.fileSaved`; `overwrite`: the version a
+    /// `file_changed_on_disk` refusal named, once the user chose to replace it.
+    case saveFile(path: String, text: String, version: String, overwrite: String? = nil)
     /// §47: `git grep` over the project's files (a fixed string; case ignored unless `caseSensitive`) → `.projectSearch`.
     case projectSearch(query: String, caseSensitive: Bool = false, wholeWord: Bool = false, limit: Int? = nil)
     // MARK: code-nav
@@ -993,6 +997,7 @@ public enum EngineCommand: Sendable, Equatable {
         case .codeGraphBuild: "code_graph_build"
         case .statusLine: "status_line"   // MARK: wave6 w6-statusline
         case .projectFile: "project_file"   // MARK: code-browser
+        case .saveFile: "save_file"   // MARK: file-edit (§83)
         case .projectSearch: "project_search"
         case .findDefinition: "find_definition"   // MARK: code-nav
         case .findReferences: "find_references"
@@ -1057,6 +1062,7 @@ extension EngineCommand: Encodable {
         case ref   // task-start
         case confirm   // §59
         case parent   // §69
+        case version, overwrite   // §83
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -1161,7 +1167,8 @@ extension EngineCommand: Encodable {
             try c.encode(archived, forKey: .archived)
         case let .tabsSet(openTabIds):
             try c.encode(openTabIds, forKey: .openTabIds)
-        case let .rejectHunks(path, hunks, expectedEndTree, expectedBaseTree):
+        case let .rejectHunks(path, hunks, expectedEndTree, expectedBaseTree, force):
+            if force { try c.encode(true, forKey: .force) }
             try c.encode(path, forKey: .path)
             try c.encode(hunks, forKey: .hunks)
             try c.encodeIfPresent(expectedEndTree, forKey: .expectedEndTree)
@@ -1330,8 +1337,14 @@ extension EngineCommand: Encodable {
         case let .brainRead(name):
             try c.encode(name, forKey: .name)
         // MARK: code-browser (§47)
-        case let .projectFile(path):
+        case let .projectFile(path, text):
             try c.encode(path, forKey: .path)
+            if text { try c.encode(true, forKey: .text) }
+        case let .saveFile(path, text, version, overwrite):   // MARK: file-edit (§83)
+            try c.encode(path, forKey: .path)
+            try c.encode(text, forKey: .text)
+            try c.encode(version, forKey: .version)
+            try c.encodeIfPresent(overwrite, forKey: .overwrite)
         case let .projectSearch(query, caseSensitive, wholeWord, limit):
             try c.encode(query, forKey: .query)
             if caseSensitive { try c.encode(true, forKey: .caseSensitive) }
@@ -1986,6 +1999,9 @@ public struct ChangedFile: Codable, Identifiable, Sendable, Hashable {
     /// What the user accepted of a file a later turn changed again: `added` / `deleted`, the default range, reject and
     /// hunk reject are "since accepted"; `status` stays the round's.
     public var acceptedBase: AcceptedBase?
+    // MARK: file-edit — §83.5 (false on older engines)
+    /// The user saved the file in the app since the review began: an `external` one is "edited by you".
+    public var savedInApp = false
 
     public init(path: String, oldPath: String?, status: ChangeStatus, added: Int, deleted: Int,
                 isBinary: Bool, tools: [String] = [], toolUseIds: [String] = [], state: FileReviewState = .pending, noteCount: Int = 0,
@@ -2031,6 +2047,7 @@ public struct ChangedFile: Codable, Identifiable, Sendable, Hashable {
         risk = provenance.risk
         uncaptured = provenance.uncaptured
         ignored = provenance.ignored
+        savedInApp = provenance.savedInApp   // MARK: file-edit (§83)
         // MARK: wave2 contract
         let round2 = ChangedFileReviewFields.lenient(from: decoder)
         changedThisTurn = round2.changedThisTurn
@@ -3345,6 +3362,8 @@ public enum EngineEvent: Sendable, Equatable {
     // MARK: code-browser
     /// §47: reply to `project_file`.
     case projectFile(ProjectFileReply)
+    /// §83.2: reply to `saveFile`.
+    case fileSaved(FileSavedReply)
     /// §47: reply to `project_search`.
     case projectSearch(ProjectSearchReply)
     // MARK: code-nav
@@ -3426,6 +3445,7 @@ public enum EngineEvent: Sendable, Equatable {
         case let .codeGraph(reply): reply.id   // MARK: wave5 w5-graph
         case let .statusLine(reply): reply.id   // MARK: wave6 w6-statusline
         case let .projectFile(reply): reply.id   // MARK: code-browser
+        case let .fileSaved(reply): reply.id
         case let .projectSearch(reply): reply.id
         case let .definitions(reply): reply.id   // MARK: code-nav
         case let .references(reply): reply.id
@@ -3704,6 +3724,8 @@ extension EngineEvent: Decodable {
             self = .statusLine(try StatusLineReply(from: decoder))
         case "project_file":   // MARK: code-browser (§47)
             self = .projectFile(try ProjectFileReply(from: decoder))
+        case "file_saved":   // MARK: file-edit (§83)
+            self = .fileSaved(try FileSavedReply(from: decoder))
         case "project_search":
             self = .projectSearch(try ProjectSearchReply(from: decoder))
         case "definitions":   // MARK: code-nav (§62)

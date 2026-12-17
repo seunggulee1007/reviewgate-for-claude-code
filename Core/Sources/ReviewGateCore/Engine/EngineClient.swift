@@ -10,11 +10,14 @@ public enum EngineClientError: Error, LocalizedError, Sendable, Equatable {
     /// `result{ok:false, error, code?, paths?, partial?}` — `code` is the stable id (§19.6), `paths` the files it is about
     /// (§19.1), `partial` the commits a `commit_series` made before it failed (§53).
     case refused(String, code: String? = nil, paths: [String] = [], partial: CommittedSeries? = nil)
+    /// §83.2: a refused `save_file` that says more than its code — the version on disk, or why the file cannot be changed.
+    case saveRefused(FileSaveRefusal)
     /// A reply of a type the command does not produce.
     case unexpectedReply(String)
 
     /// A refusal's stable code: the wire's `code`, else the leading word of the text (older engines).
     public var refusalCode: String? {
+        if case let .saveRefused(refusal) = self { return refusal.code }
         guard case let .refused(message, code, _, _) = self else { return nil }
         return code ?? EngineMessages.codeWord(message)
     }
@@ -28,7 +31,10 @@ public enum EngineClientError: Error, LocalizedError, Sendable, Equatable {
     /// The error a reply settles its request with: `result{ok:false}` → `refused` with every field the refusal carries;
     /// nil for any other event (the request succeeds with it).
     public static func refusal(of event: EngineEvent) -> EngineClientError? {
-        guard case let .result(_, ok, error, code, paths, partial, _) = event, !ok else { return nil }
+        guard case let .result(_, ok, error, code, paths, partial, extras) = event, !ok else { return nil }
+        if let code, ["file_changed_on_disk", "file_not_editable"].contains(code) {   // §83.2
+            return .saveRefused(FileSaveRefusal(code: code, version: extras?.version, reason: extras?.reason.map(FileEditBlock.init(raw:))))
+        }
         return .refused(error ?? code ?? "refused", code: code, paths: paths ?? [], partial: partial)
     }
 
@@ -44,6 +50,7 @@ public enum EngineClientError: Error, LocalizedError, Sendable, Equatable {
         case .stopped: String(localized: "engine was stopped", bundle: .module)
         case .exited: String(localized: "engine exited before replying", bundle: .module)
         case .refused(let message, _, _, _): message
+        case .saveRefused(let refusal): refusal.code
         case .unexpectedReply(let type): String(localized: "unexpected engine reply: \(type)", bundle: .module)
         }
     }

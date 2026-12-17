@@ -95,8 +95,9 @@ struct ChangedFileProvenance: Decodable {
     var risk: [ModsRisk] = []
     var uncaptured = false
     var ignored = false
+    var savedInApp = false   // MARK: file-edit (§83)
 
-    private enum CodingKeys: String, CodingKey { case origin, group, risk, uncaptured, ignored }
+    private enum CodingKeys: String, CodingKey { case origin, group, risk, uncaptured, ignored, savedInApp }
 
     init(from decoder: Decoder) throws {
         guard let c = try? decoder.container(keyedBy: CodingKeys.self) else { return }
@@ -105,6 +106,7 @@ struct ChangedFileProvenance: Decodable {
         risk = provenanceList(String.self, c, .risk).map(ModsRisk.init(raw:))
         uncaptured = (try? c.decodeIfPresent(Bool.self, forKey: .uncaptured)) ?? false
         ignored = (try? c.decodeIfPresent(Bool.self, forKey: .ignored)) ?? false
+        savedInApp = (try? c.decodeIfPresent(Bool.self, forKey: .savedInApp)) ?? false
     }
 
     /// Never throws: a container that is not an object yields the defaults.

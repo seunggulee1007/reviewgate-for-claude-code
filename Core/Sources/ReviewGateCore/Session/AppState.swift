@@ -2496,7 +2496,7 @@ public final class AppState {
             break
         case .agentReport:   // wave3 mac-agents: a reply, consumed by `loadAgentReport(toolUseId:)`
             break
-        case .projectFile, .projectSearch:   // MARK: code-browser — §47 replies, consumed by the request that asked
+        case .projectFile, .projectSearch, .fileSaved:   // MARK: code-browser, file-edit (§83) — §47 replies, consumed by the request that asked
             break
         case .definitions, .references:   // MARK: code-nav — §62 replies, consumed by the request that asked
             break
