@@ -14765,7 +14765,8 @@ Core `Session/FileEditor.swift` (`FileEditorStore`, the `AppState` part) decides
   ⇧⌘G are the editor's find bar meanwhile.
 - **The text view** is AppKit's `NSTextView` with nothing that rewrites what is typed. Tab and Return follow the file's own
   indentation, ⇧Tab takes one step off. Only the lines on screen are laid out and coloured; the file is highlighted again off
-  the main thread after a pause in typing. A syllable being composed counts as typed and goes into a save.
+  the main thread after a pause in typing. A syllable being composed counts as typed and goes into a save. Every ending the engine
+  counts (`\r\n`, `\n`, a lone `\r`) is `\n` in the editor, so the engine puts each one back as it was.
 - **The file view under it** (§47) is not drawn again with the window, and reads its file again when the editor closes, not at a save:
   its rows are all made anew each time, a second for 20 000 lines.
 - **Unsaved text asks** (저장 / 버리기 / 취소) before anything replaces it: another file, ⌘] / ⌘[, a past round's or a live diff, another

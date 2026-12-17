@@ -729,6 +729,46 @@ import Testing
         #expect(change("a\nb", "a\r\nb") == "\n>\r\n")
     }
 
+    /// §83.2: the engine writes the file's own endings back. Run through its own `keepLineEndings`: a text opened and saved as it was,
+    /// or with one line changed, keeps every other byte, whatever endings the file has.
+    @Test(.enabled(if: EngineLineEndings.isAvailable)) func noLineEndingChangesInTheEnginesHands() throws {
+        struct Case { var old: String; var text: String; var expected: String }
+        var cases: [Case] = []
+        /// `old` as it is, and with `typed` put in at `offset` (UTF-16, never inside an ending or an emoji) of it.
+        func add(_ old: String, typing offset: Int?) {
+            cases.append(Case(old: old, text: FileEditText.editorText(old), expected: old))
+            guard let offset else { return }
+            let expected = NSMutableString(string: old)
+            expected.insert("Z", at: offset)
+            let text = NSMutableString(string: FileEditText.editorText(old))
+            text.insert("Z", at: (FileEditText.editorText((old as NSString).substring(to: offset)) as NSString).length)
+            cases.append(Case(old: old, text: text as String, expected: expected as String))
+        }
+        add("x\r\r\ny\r\r\nz\n", typing: 9)
+        add("a\r\nb\nc\rd\r\n", typing: 3)
+        add("a\rb\rc", typing: 4)
+        add("a\r\r\n\r\r\nb\r", typing: 0)
+        add("one\u{2028}two\r\nthree\u{2029}four\u{85}five\n", typing: 4)
+        add("\r", typing: nil)
+        add("", typing: nil)
+        var random = SystemRandomNumberGenerator()
+        for _ in 0..<1_500 {
+            let pieces = ["a", "b", "가", "\u{1F600}", "\u{2028}", "\n", "\r", "\r\n", "\r\r\n"]
+            let old = (0..<Int.random(in: 0...14, using: &random)).map { _ in pieces.randomElement(using: &random)! }.joined()
+            // Beside a letter: at the start or after one, so never inside an ending.
+            let units = Array(old.utf16)
+            let places = (0...units.count).filter { $0 == 0 || units[$0 - 1] == 0x61 || units[$0 - 1] == 0x62 }
+            add(old, typing: places.randomElement(using: &random))
+        }
+        #expect(cases.allSatisfy { !$0.text.utf16.contains(0x0D) })
+        let written = try EngineLineEndings.keep(cases.map { [$0.old, $0.text] })
+        #expect(written.count == cases.count)
+        for (c, got) in zip(cases, written) where !(got as NSString).isEqual(to: c.expected) {
+            Issue.record("\(c.old.debugDescription) with \(c.text.debugDescription) was written as \(got.debugDescription)")
+            break
+        }
+    }
+
     @Test func coloursMoveWithTheTextUntilItIsHighlightedAgain() async {
         func run(_ a: Int, _ b: Int) -> SyntaxRuns.Run { SyntaxRuns.Run(start: a, end: b, rgb: 1) }
         var runs = SyntaxRuns(runs: [run(0, 3), run(5, 8), run(10, 12)])
@@ -758,5 +798,42 @@ import Testing
         #expect(FileEditText.changedLines(disk: "a\nc", mine: "a\nb\nc").isEmpty)   // a line only the user has
         #expect(FileEditText.changedLines(disk: "1\n2\n3\n4", mine: "1\nx\n3\ny") == IndexSet([1, 3]))
         #expect(FileEditText.changedLines(disk: "1\n2\n3\n4", mine: "a\n2\n3\nb", limit: 2) == IndexSet(integersIn: 0..<4))
+    }
+}
+
+/// The engine's `keepLineEndings` (engine/src/files/edit.ts), as it is in this repository: bundled with its own esbuild and run by node.
+private enum EngineLineEndings {
+    private static let root: URL = {
+        var url = URL(fileURLWithPath: #filePath)
+        for _ in 0..<4 { url.deleteLastPathComponent() }
+        return url
+    }()
+    private static let esbuild = root.appendingPathComponent("node_modules/.bin/esbuild")
+    /// `npm ci` ran (CI's Mac job does before `swift test`).
+    static let isAvailable = FileManager.default.isExecutableFile(atPath: esbuild.path)
+
+    static func keep(_ pairs: [[String]]) throws -> [String] {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("FileEditorTests.\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let input = dir.appendingPathComponent("in.json"), output = dir.appendingPathComponent("out.json")
+        try JSONEncoder().encode(pairs).write(to: input)
+        try run([esbuild.path, root.appendingPathComponent("engine/src/files/edit.ts").path, "--bundle", "--platform=node", "--format=esm",
+                 "--log-level=error", "--outfile=\(dir.path)/edit.mjs"])
+        try run(["node", "--input-type=module", "-e", """
+            import { readFileSync, writeFileSync } from "node:fs";
+            const { keepLineEndings } = await import(process.argv[1]);
+            writeFileSync(process.argv[3], JSON.stringify(JSON.parse(readFileSync(process.argv[2], "utf8")).map(([old, text]) => keepLineEndings(old, text))));
+            """, "\(dir.path)/edit.mjs", input.path, output.path])
+        return try JSONDecoder().decode([String].self, from: Data(contentsOf: output))
+    }
+
+    private static func run(_ arguments: [String]) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.arguments = arguments
+        try process.run()
+        process.waitUntilExit()
+        try #require(process.terminationStatus == 0, "\(arguments[0]) failed")
     }
 }

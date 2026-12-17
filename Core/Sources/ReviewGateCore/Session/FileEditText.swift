@@ -60,8 +60,11 @@ public struct TextLineIndex: Sendable, Equatable {
 }
 
 public enum FileEditText {
-    /// The editor's text: `\r\n` as `\n` (the engine writes the file's own line endings back, §83.2).
-    public static func editorText(_ text: String) -> String { text.replacingOccurrences(of: "\r\n", with: "\n") }
+    /// The editor's text: every `\r\n` and every lone `\r` as `\n`, in one pass, so it has the lines the engine counts and the engine
+    /// writes the file's own endings back (§83.2). `\r\r\n` is two endings.
+    public static func editorText(_ text: String) -> String {
+        text.replacingOccurrences(of: "\\r\\n?", with: "\n", options: .regularExpression)
+    }
 
     /// The part of `old` to replace, and with what, to get `new`: never half an emoji or half a `\r\n`.
     public static func difference(_ old: NSString, _ new: NSString) -> (range: NSRange, text: String)? {
