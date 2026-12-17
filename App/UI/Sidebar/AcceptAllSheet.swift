@@ -315,7 +315,7 @@ struct AcceptAllSheet: View {
             // §31 (M2): who changed it comes from `origin` — no tools is not "Bash", it is a change from outside the app.
             ForEach(file.risk, id: \.self) { ModsRiskChip(risk: $0) }
             if file.isExternal {
-                ExternalChip()
+                ExternalChip(file: file)
             } else {
                 ForEach(file.tools, id: \.self) { tool in
                     Text(verbatim: ReviewSpeech.toolTag(tool))   // sweep 3.9

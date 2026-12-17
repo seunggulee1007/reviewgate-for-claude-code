@@ -133,8 +133,8 @@ struct WhyChangedSection: View {
     /// instead of hiding the section, so "no cause recorded" never looks like "nothing to explain".
     private var noCauseRow: some View {
         HStack(spacing: 6) {
-            Image(systemName: file.isExternal ? "tray.and.arrow.down" : "questionmark.bubble")
-            Text(verbatim: ReviewProvenanceText.noCause(external: file.isExternal))
+            Image(systemName: file.isExternal ? (file.savedInApp ? "square.and.pencil" : "tray.and.arrow.down") : "questionmark.bubble")
+            Text(verbatim: ReviewProvenanceText.noCause(external: file.isExternal, savedInApp: file.savedInApp))
                 .font(.caption)
                 .lineLimit(2)
             Spacer(minLength: 4)
@@ -145,7 +145,7 @@ struct WhyChangedSection: View {
         .padding(.horizontal, 12).padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.accentColor.wash(colorScheme, light: 0.04, dark: 0.07))
-        .help(file.isExternal ? ReviewProvenanceText.externalHelp : ReviewProvenanceText.noCause(external: false))
+        .help(file.isExternal ? ReviewProvenanceText.badgeHelp(of: file) : ReviewProvenanceText.noCause(external: false))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("Why changed none")
     }

@@ -248,7 +248,7 @@ private struct TurnSummaryFileRow: View {
                                 TagChip(Text(verbatim: unplannedLabel ?? String(localized: "Unplanned")), systemImage: "exclamationmark.triangle.fill", tint: .orange)
                             }
                             ForEach(risks, id: \.self) { RiskChip(risk: $0) }
-                            if external { ExternalChip() }
+                            if external { ExternalChip(file: inReview ? store.changedFile(path: file.path) : nil) }
                         }
                     }
                     // wave2 mac-diff (§34.8): the sourced reason — reported, the call's own, an earlier one dimmed, or none.

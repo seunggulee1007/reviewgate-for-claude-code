@@ -9521,6 +9521,22 @@
         }
       }
     },
+    "Revert what you edited?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revert what you edited?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "직접 수정한 내용을 되돌릴까요?"
+          }
+        }
+      }
+    },
     "Rewrite the guide": {
       "localizations": {
         "en": {
@@ -10941,6 +10957,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "해설 쓰는 중…"
+          }
+        }
+      }
+    },
+    "You edited this file here after Claude's change. Your edits in the parts being reverted are discarded:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You edited this file here after Claude's change. Your edits in the parts being reverted are discarded:"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude가 바꾼 뒤 이 파일을 직접 수정했어요. 되돌리는 부분에 있는 직접 수정은 사라져요:"
+          }
+        }
+      }
+    },
+    "You edited this file — you confirm before it is reverted (⌘⇧R)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You edited this file — you confirm before it is reverted (⌘⇧R)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "직접 수정한 파일이에요 — 되돌리기 전에 한 번 더 물어요 (⌘⇧R)"
           }
         }
       }

@@ -5585,6 +5585,70 @@
         }
       }
     },
+    "Edited by you": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edited by you"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "직접 수정"
+          }
+        }
+      }
+    },
+    "Edited by you %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edited by you %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "직접 수정 %lld"
+          }
+        }
+      }
+    },
+    "Edited by you · outside the app %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edited by you · outside the app %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "직접 수정·앱 밖 변경 %lld"
+          }
+        }
+      }
+    },
+    "Edited by you — saved here in the app": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edited by you — saved here in the app"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "직접 수정 — 이 앱에서 저장했어요"
+          }
+        }
+      }
+    },
     "Enter a branch name": {
       "localizations": {
         "en": {
@@ -7085,6 +7149,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "업무 {id}: {title}\n{url}\n\n{mcp}\n\n{summary}\n\n{body}\n\n먼저 업무를 요약하고, 코드를 바꾸기 전에 계획을 알려 주세요."
+          }
+        }
+      }
+    },
+    "You saved this file here in the app — it is not a change of Claude's": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You saved this file here in the app — it is not a change of Claude's"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 앱에서 직접 저장한 파일이에요 — Claude가 바꾼 게 아니에요"
           }
         }
       }

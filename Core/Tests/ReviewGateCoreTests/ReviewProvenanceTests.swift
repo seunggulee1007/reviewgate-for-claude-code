@@ -195,6 +195,21 @@ import Testing
         #expect(ModsRisk.hook.label == "Hook — runs automatically from the next prompt")
     }
 
+    /// §83.5: an external file the user saved in the app is "edited by you", never "outside the app".
+    @Test func aFileSavedInTheAppIsTheUsersOwnEdit() throws {
+        let saved = try JSONDecoder().decode(ChangedFile.self, from: Data(#"{"path":"a.ts","status":"M","origin":"external","savedInApp":true}"#.utf8))
+        var outside = saved
+        outside.savedInApp = false
+        #expect(saved.savedInApp && saved.isExternal)
+        #expect(try !JSONDecoder().decode(ChangedFile.self, from: Data(#"{"path":"a.ts","status":"M","savedInApp":"yes"}"#.utf8)).savedInApp)
+        #expect(ReviewProvenanceText.badge(of: saved) == "Edited by you" && ReviewProvenanceText.badge(of: outside) == "Outside the app")
+        #expect(ReviewProvenanceText.badgeHelp(of: saved) != ReviewProvenanceText.externalHelp)
+        #expect(ReviewProvenanceText.noCause(external: true, savedInApp: true).hasPrefix("Edited by you"))
+        func title(_ files: [ChangedFile]) -> String? { ChangedFileSection.build(files, riskOrder: false).first?.title }
+        #expect(title([saved]) == "Edited by you 1" && title([outside]) == "Outside the app 1")
+        #expect(title([saved, outside]) == "Edited by you · outside the app 2")
+    }
+
     @Test func uncapturedFilesHaveNoPartialRevert() {
         #expect(!file("big.bin.json", uncaptured: true).supportsHunkReject)
         #expect(file("a.ts").supportsHunkReject)

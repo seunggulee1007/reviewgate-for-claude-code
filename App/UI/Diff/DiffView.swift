@@ -1179,6 +1179,7 @@ struct DiffViewHeader: View {
     /// §31–32: an uncaptured file cannot be reverted; an external one is confirmed before it is.
     private var rejectHelp: String {
         if file.uncaptured { return ReviewProvenanceText.uncaptured }
+        if file.isExternal, file.savedInApp { return String(localized: "You edited this file — you confirm before it is reverted (⌘⇧R)") }   // §83.5
         if file.isExternal { return String(localized: "Changed outside the app — you confirm before it is reverted (⌘⇧R)") }
         if file.acceptedBase != nil { return SinceAcceptedText.rejectHelp }   // accept-baseline (§66): never "deleted"
         return String(localized: "Reject and move to the next pending file (⌘⇧R)")

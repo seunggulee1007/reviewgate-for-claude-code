@@ -70,7 +70,13 @@ public struct ChangedFileSection: Identifiable, Equatable, Sendable {
         return switch kind {
         case .mods: String(localized: "Settings & hooks (changes how Claude works) \(files.count)", bundle: .module)
         case .claude: String(localized: "Claude changes \(files.count)", bundle: .module)
-        case .external: String(localized: "Outside the app \(files.count)", bundle: .module)
+        case .external:
+            // MARK: file-edit — §83.5: the user's own saves in the app are no change from outside it.
+            switch files.count(where: \.savedInApp) {
+            case 0: String(localized: "Outside the app \(files.count)", bundle: .module)
+            case files.count: String(localized: "Edited by you \(files.count)", bundle: .module)
+            default: String(localized: "Edited by you · outside the app \(files.count)", bundle: .module)
+            }
         }
     }
 
@@ -383,9 +389,20 @@ public enum ReviewProvenanceText {
         String(localized: "Not changed by a Claude tool — the IDE, another session or a git pull may have changed it", bundle: .module)
     }
 
+    // MARK: file-edit — §83.5: an external file the user saved in the app.
+    public static var editedBadge: String { String(localized: "Edited by you", bundle: .module) }
+    public static var editedHelp: String {
+        String(localized: "You saved this file here in the app — it is not a change of Claude's", bundle: .module)
+    }
+
+    /// The badge and its tooltip for an external file.
+    public static func badge(of file: ChangedFile) -> String { file.savedInApp ? editedBadge : externalBadge }
+    public static func badgeHelp(of file: ChangedFile) -> String { file.savedInApp ? editedHelp : externalHelp }
+
     /// The diff header's cause line when no tool call explains the change.
-    public static func noCause(external: Bool) -> String {
-        external ? String(localized: "Outside the app — Claude may not have changed this", bundle: .module)
+    public static func noCause(external: Bool, savedInApp: Bool = false) -> String {
+        if external, savedInApp { return String(localized: "Edited by you — saved here in the app", bundle: .module) }   // §83.5
+        return external ? String(localized: "Outside the app — Claude may not have changed this", bundle: .module)
             : String(localized: "No recorded cause — ask in a side question", bundle: .module)
     }
 

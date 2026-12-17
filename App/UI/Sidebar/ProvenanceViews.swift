@@ -7,11 +7,16 @@ import ReviewGateCore
 // reverted, the stale-review sheet and the "Finish review" confirmation.
 
 /// "앱 밖 변경": the file changed outside Claude's tools (the IDE, another session, a git pull).
+/// MARK: file-edit — §83.5: "직접 수정" when the user saved it here in the app.
 struct ExternalChip: View {
+    /// nil: a turn card's file that is not in the review any more.
+    let file: ChangedFile?
+
     var body: some View {
-        TagChip(Text(verbatim: ReviewProvenanceText.externalBadge), systemImage: "tray.and.arrow.down.fill", tint: .secondary)
-            .help(ReviewProvenanceText.externalHelp)
-            .accessibilityLabel(Text(verbatim: ReviewProvenanceText.externalBadge))
+        let badge = file.map(ReviewProvenanceText.badge) ?? ReviewProvenanceText.externalBadge
+        TagChip(Text(verbatim: badge), systemImage: file?.savedInApp == true ? "square.and.pencil" : "tray.and.arrow.down.fill", tint: .secondary)
+            .help(file.map(ReviewProvenanceText.badgeHelp) ?? ReviewProvenanceText.externalHelp)
+            .accessibilityLabel(Text(verbatim: badge))
     }
 }
 
@@ -54,7 +59,7 @@ struct ProvenanceChips: View {
 
     var body: some View {
         if let sha = file.committedIn { CommittedChip(sha: sha) }   // r1-git (§46)
-        if file.isExternal { ExternalChip() }
+        if file.isExternal { ExternalChip(file: file) }
         ForEach(file.risk, id: \.self) { ModsRiskChip(risk: $0) }
         if file.uncaptured {
             TagChip("Not captured", systemImage: "eye.slash", tint: .orange)
@@ -79,7 +84,7 @@ struct DiffProvenanceHeader: View {
                 if file.isExternal || !file.risk.isEmpty || file.committedIn != nil {
                     FlowLayout(spacing: 4) {
                         if let sha = file.committedIn { CommittedChip(sha: sha) }   // r1-git (§46)
-                        if file.isExternal { ExternalChip() }
+                        if file.isExternal { ExternalChip(file: file) }
                         ForEach(file.risk, id: \.self) { ModsRiskChip(risk: $0) }
                     }
                 }
@@ -111,7 +116,7 @@ struct ReviewProvenanceModals: ViewModifier {
     func body(content: Content) -> some View {
         @Bindable var model = model
         content
-            .alert(Self.confirmQuestion(store.externalRejectRequest),
+            .alert(confirmQuestion(store.externalRejectRequest),
                    isPresented: Binding(get: { store.externalRejectRequest != nil }, set: { if !$0 { store.cancelExternalReject() } }),
                    presenting: store.externalRejectRequest) { request in
                 Button(Self.confirmTitle(request), role: .destructive) { store.confirmExternalReject() }
@@ -153,8 +158,9 @@ struct ReviewProvenanceModals: ViewModifier {
     }
 
     /// "…도" when "Reject all" adds the external files to Claude's changes; one external file is asked about on its own.
-    private static func confirmQuestion(_ request: ExternalRejectRequest?) -> Text {
+    private func confirmQuestion(_ request: ExternalRejectRequest?) -> Text {
         if case .rejectAll? = request?.command { return Text("Revert changes from outside the app too?") }
+        if let path = request?.paths.first, store.changedFile(path: path)?.savedInApp == true { return Text("Revert what you edited?") }   // §83.5
         return Text("Revert this change from outside the app?")
     }
 
