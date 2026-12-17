@@ -6,13 +6,18 @@ import type { EngineEvent } from "../src/protocol.js";
 import type { ReviewGate } from "../src/review/gate.js";
 import { makeHarness, type Harness } from "./helpers/engine.js";
 import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
+import { turn } from "./helpers/saves.js";
 
 /** docs/PROTOCOL.md §83.2: what may happen between a save's check and its write — the rename of the new file over the old one. */
-const fs = vi.hoisted(() => ({ rename: null as ((from: string, to: string, real: () => void) => void) | null }));
+const fs = vi.hoisted(() => ({ write: null as (() => void) | null, rename: null as ((from: string, to: string, real: () => void) => void) | null }));
 vi.mock("node:fs", async (original) => {
   const real = await original<typeof import("node:fs")>();
   const renameSync = (from: string, to: string) => (fs.rename ? fs.rename(from, to, () => real.renameSync(from, to)) : real.renameSync(from, to));
-  return { ...real, renameSync, default: { ...real, renameSync } };
+  const writeSync = (...args: Parameters<typeof real.writeSync>) => {
+    fs.write?.();
+    return real.writeSync(...args);
+  };
+  return { ...real, renameSync, writeSync, default: { ...real, renameSync, writeSync } };
 });
 const errno = (code: string) => Object.assign(new Error(code), { code });
 
@@ -20,6 +25,7 @@ const dirs: string[] = [];
 const harnesses: Harness[] = [];
 afterEach(async () => {
   fs.rename = null;
+  fs.write = null;
   for (const h of harnesses.splice(0)) await h.engine.dispose();
   for (const d of dirs.splice(0)) removeDir(d);
 });
@@ -180,6 +186,29 @@ describe("§83.2 git's folder on another volume than the worktree", () => {
     expect(read(dir)).toBe("mine\n");
     await (await save(next, "again\n")).saved;
     expect(read(dir)).toBe("again\n");
+  });
+});
+
+describe("§83.3 a file deleted by a command while a save writes its new file", () => {
+  it.each(["in git's folder", "beside the target"])("%s: it is the command's", async (where) => {
+    const { h, dir } = await opened();
+    write(dir, "src/b.txt", "b\n");
+    const t = await turn(h, dir);
+    await t.bash("b1", async () => {
+      if (where === "beside the target") {
+        nextRename(() => {
+          fs.write = deletes;
+          throw errno("EXDEV");
+        });
+      } else fs.write = deletes;
+      function deletes(): void {
+        fs.write = null;
+        rmSync(join(dir, "src/b.txt"));
+      }
+      await (await save(h, "mine\n")).saved;
+    });
+    const s = await t.end();
+    expect(s.changedFiles.map((f) => [f.path, f.status, f.origin])).toEqual([["src/a.txt", "M", "external"], ["src/b.txt", "D", "bash"]]);
   });
 });
 

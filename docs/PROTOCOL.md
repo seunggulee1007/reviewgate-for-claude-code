@@ -14613,7 +14613,7 @@ one ran would have been its file, and "Reject all" would have reverted it. The e
 - **Deletions.** A deleted file is dated by its folder (§31), and a save changes the folder's time as well (the rename; beside
   the target, the temporary file too). The engine then uses the folder's last change by anyone else, as if the user had saved
   nothing, however many saves came in a row: a file Claude deleted stays Claude's, and one the user deleted before a call does
-  not become the call's. Any other change of the folder after the save counts as before.
+  not become the call's. Any other change of the folder counts as before, also one while the save writes its new file.
 - A save of the same file in another editor is still told by its time only, as before.
 
 ### 83.4 A file both Claude and the user changed

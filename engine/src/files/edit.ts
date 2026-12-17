@@ -85,7 +85,7 @@ export type SavedFile = { path: string; version: string; mode: number; size: num
 export type SaveHooks = {
   /** Asked before every try, with nothing awaited between the answer and the write: true to ask again a moment later; may refuse. */
   mustWait?: () => boolean;
-  /** A try changed the file's folder, also one that failed: its change times before and after (`UserSaves.noteFolder`). */
+  /** A step of a save changed the file's folder, also of one that failed: its change times right before and after (`UserSaves.noteFolder`). */
   folderChanged?: (dir: string, before: number, after: number) => void;
 };
 
@@ -115,11 +115,18 @@ export async function saveProjectFile(root: string, tempDir: string | null, req:
     const mode = Number(disk.stat.mode) & 0o7777;
     if (bytes.equals(disk.bytes)) return { path, version, mode, size: bytes.length, was: null };
     const unchanged = () => repoRelativeInside(root, path) === path && sameFile(lstatSync(abs, { bigint: true }), disk.stat);
-    const folder = dirname(abs);
-    const before = changeTimeSync(folder);
-    const failed = replaceFile(abs, bytes, mode, tempDir, unchanged);
-    const after = changeTimeSync(folder);
-    if (before !== null && after !== null && after !== before) on.folderChanged?.(folder, before, after);
+    // Measured step by step: what another process changes in the folder while the new file is written is not the save's.
+    const inFolder: InFolder = (step) => {
+      const folder = dirname(abs);
+      const before = changeTimeSync(folder);
+      try {
+        return step();
+      } finally {
+        const after = changeTimeSync(folder);
+        if (before !== null && after !== null && after !== before) on.folderChanged?.(folder, before, after);
+      }
+    };
+    const failed = replaceFile(abs, bytes, mode, tempDir, unchanged, inFolder);
     if (failed === null) {
       return { path, version: fileVersion(bytes), mode, size: bytes.length, was: { version, mode, changedAt: Number(disk.stat.ctimeNs) / 1e6 } };
     }
@@ -130,6 +137,9 @@ export async function saveProjectFile(root: string, tempDir: string | null, req:
     await new Promise((r) => setTimeout(r, SAVE_RETRY_MS));
   }
 }
+
+/** Runs a step of a save that changes the target's folder. */
+type InFolder = <T>(step: () => T) => T;
 
 function changeTimeSync(path: string): number | null {
   try {
@@ -185,18 +195,18 @@ function sameFile(a: BigIntStats, b: BigIntStats): boolean {
 }
 
 /** Writes `bytes` to a new file and renames it over `abs` if it is still `unchanged`; null, or why not ("changed", an errno). */
-function replaceFile(abs: string, bytes: Buffer, mode: number, tempDir: string | null, unchanged: () => boolean): string | null {
+function replaceFile(abs: string, bytes: Buffer, mode: number, tempDir: string | null, unchanged: () => boolean, inFolder: InFolder): string | null {
   const id = randomUUID();
   const beside = `${abs}.rg-${id}`;
-  if (!tempDir) return renameOver(beside, abs, bytes, mode, unchanged);
+  if (!tempDir) return renameOver(beside, abs, bytes, mode, unchanged, inFolder, inFolder);
   const note = join(tempDir, BESIDE + id);
   try {
     mkdirSync(tempDir, { recursive: true });
-    const failed = renameOver(join(tempDir, `save-${id}`), abs, bytes, mode, unchanged);
+    const failed = renameOver(join(tempDir, `save-${id}`), abs, bytes, mode, unchanged, inFolder);
     if (failed !== "EXDEV") return failed;
     // Git's folder is on another volume than the worktree: a file beside the target, noted first for `clearSaveTemps`.
     writeFileSync(note, beside);
-    return renameOver(beside, abs, bytes, mode, unchanged);
+    return renameOver(beside, abs, bytes, mode, unchanged, inFolder, inFolder);
   } catch (e) {
     return (e as NodeJS.ErrnoException).code ?? String(e);
   } finally {
@@ -204,17 +214,18 @@ function replaceFile(abs: string, bytes: Buffer, mode: number, tempDir: string |
   }
 }
 
-function renameOver(temp: string, abs: string, bytes: Buffer, mode: number, unchanged: () => boolean): string | null {
+/** `inTempFolder`: the steps that change the folder of `temp`, when that is the target's. */
+function renameOver(temp: string, abs: string, bytes: Buffer, mode: number, unchanged: () => boolean, inFolder: InFolder, inTempFolder: InFolder = (step) => step()): string | null {
   let fd: number | null = null;
   try {
-    fd = openSync(temp, "wx", 0o600);
+    fd = inTempFolder(() => openSync(temp, "wx", 0o600));
     for (let at = 0; at < bytes.length; ) at += writeSync(fd, bytes, at);
     if (process.platform !== "win32") fchmodSync(fd, mode);
     fsyncSync(fd);
     closeSync(fd);
     fd = null;
     if (unchanged()) {
-      renameSync(temp, abs);
+      inFolder(() => renameSync(temp, abs));
       return null;
     }
   } catch (e) {
@@ -222,7 +233,7 @@ function renameOver(temp: string, abs: string, bytes: Buffer, mode: number, unch
     if (code !== "ENOENT") return code;
   } finally {
     if (fd !== null) closeSync(fd);
-    discard(temp);
+    inTempFolder(() => discard(temp));
   }
   return "changed"; // the file, or its folder, may be gone: the next look says so
 }
