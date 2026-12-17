@@ -28,6 +28,7 @@ import { TaskStartDialog } from "../start/TaskStartDialog"; // MARK: task-start 
 import { NewProjectDialog } from "../start/NewProjectDialog"; // §69
 import { CloneProjectDialog } from "../start/CloneProjectDialog"; // §74
 // MARK: wave1 desktop-review
+import { workbenchHeld } from "../../workbenchWindow";
 import { forceRevertWords, planRejectAll } from "../../reviewGate";
 import { FinishReviewDialog, RejectExternalDialog, StaleReviewDialog } from "./ReviewGateDialogs";
 // MARK: wave3 desktop-agents — §36.1 the agent details sheet
@@ -265,10 +266,10 @@ function RemoveWorkbenchDialog({ wb, refusal, onClose }: { wb: WorkbenchInfo; re
 
   const remove = async (force: boolean) => {
     setBusy(true);
-    await window.rg.closeProjectInWindow(wb.path);
-    const result = await removeWorkbench(wb.path, force);
+    const held = await workbenchHeld(wb.path);
+    const result = held ?? (await removeWorkbench(wb.path, force));
     setBusy(false);
-    if (result !== null && !force) {
+    if (result !== null && (held !== null || !force)) {
       openDialog({ kind: "removeWorkbench", wb, refusal: result });
       return;
     }

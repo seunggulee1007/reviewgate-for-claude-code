@@ -1,5 +1,8 @@
 // §83.7 — the real close and quit paths of src/main/windows.ts with a window whose file editor holds unsaved text.
 import { EventEmitter } from "node:events";
+import { mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type Win = EventEmitter & { webContents: EventEmitter & { id: number; sent: unknown[][] }; destroyed: boolean; hidden: boolean; close(): void };
@@ -62,7 +65,7 @@ vi.mock("./log.js", () => ({ logLine: () => undefined, logDir: () => "/tmp/acme"
 vi.mock("./pty/nodePty.js", () => ({ ptyAvailable: () => false }));
 vi.mock("./pty/ptyWindow.js", () => ({ createWindowPtyHub: () => ({ killAll: async () => undefined, killAllSync: () => undefined }) }));
 
-import { confirmQuit, createWindow, initWindows } from "./windows";
+import { allWorkbenches, closeProjectInWindow, confirmQuit, createWindow, initWindows } from "./windows";
 
 const from = (win: Win, channel: string, ...args: unknown[]) => electron.ipc.get(channel)!({ sender: win.webContents }, ...args);
 const asked = (win: Win) => win.webContents.sent.filter((m) => m[0] === "rg:leaveEdit");
@@ -142,5 +145,61 @@ describe("unsaved text holds a window (§83.7)", () => {
     wins[0]!.close();
     await extras(wins[0]!);
     expect(asked(wins[0]!)).toEqual([]);
+  });
+});
+
+describe("a workbench is removed from another window (§83.7)", () => {
+  const remove = async (path: string, exceptId = -1) => {
+    let v: string | undefined;
+    void closeProjectInWindow(path, exceptId).then((x) => (v = x));
+    await turn();
+    return () => v;
+  };
+  let win: Win;
+  beforeEach(() => {
+    win = wins[1]!;
+    const wb = allWorkbenches().find((w) => (w.win as unknown) === win)!;
+    wb.projectRoot = wb.projectPath = "/work/acme-wt/a";
+  });
+
+  it("asks in the window that has it open: the answer says whether the folder may go", async () => {
+    expect((await remove("/work/acme-wt/b"))()).toBe("none");
+    expect((await remove("/work/acme-wt/a", win.webContents.id))()).toBe("none");
+    for (const [ok, want] of [[false, "kept"], ["saved", "saved"], [true, "closed"]] as const) {
+      from(win, "rg:unsavedEdit", "cart.ts");
+      const said = await remove("/work/acme-wt/a");
+      expect(said()).toBeUndefined();
+      from(win, "rg:unsavedEdit", ok === false ? "cart.ts" : null);
+      from(win, "rg:leaveEditAnswer", asked(win).at(-1)![1], ok);
+      await turn();
+      expect(said()).toBe(want);
+      if (ok !== true) expect(win.hidden).toBe(false);
+    }
+    await extras(win);
+    expect(win.hidden).toBe(true);
+  });
+
+  it("text typed while its project closed keeps the folder", async () => {
+    from(win, "rg:unsavedEdit", "cart.ts");
+    const said = await remove("/work/acme-wt/a");
+    from(win, "rg:leaveEditAnswer", asked(win).at(-1)![1], true);
+    from(win, "rg:unsavedEdit", "late.ts");
+    await turn();
+    expect(said()).toBe("kept");
+  });
+
+  it("finds the window that has the folder open by another name (a link, another case)", async () => {
+    const real = realpathSync.native(mkdtempSync(join(tmpdir(), "rg-edit-")));
+    const link = `${real}-link`;
+    symlinkSync(real, link, "junction");
+    allWorkbenches().find((w) => (w.win as unknown) === win)!.projectRoot = link;
+    from(win, "rg:unsavedEdit", "cart.ts");
+    const said = await remove(real);
+    expect(asked(win)).toHaveLength(1);
+    from(win, "rg:leaveEditAnswer", asked(win)[0]![1], false);
+    await turn();
+    expect(said()).toBe("kept");
+    rmSync(link);
+    rmSync(real, { recursive: true });
   });
 });

@@ -1798,5 +1798,7 @@
   "These files changed after the review, or may hold text you saved. Reverting puts them back to the start of the turn and discards it:": "리뷰 이후에 바뀌었거나, 저장한 내용이 들어 있을 수 있는 파일이에요. 되돌리면 턴 시작 시점으로 돌아가고 그 내용은 사라져요:",
   "These files changed after Claude's changes, or may hold text you saved. Rewinding puts them back and discards it:": "Claude가 바꾼 뒤에 또 바뀌었거나, 저장한 내용이 들어 있을 수 있는 파일이에요. 되돌리면 그 내용이 사라져요:",
   "Your changes to {0} were not saved": "{0}에 수정한 내용이 저장되지 않았어요",
-  "The file can't be read right now — your text is still here": "지금은 파일을 읽을 수 없어요 — 편집 중인 내용은 그대로예요"
+  "The file can't be read right now — your text is still here": "지금은 파일을 읽을 수 없어요 — 편집 중인 내용은 그대로예요",
+  "Nothing was removed — a file is still being edited in its window": "지우지 않았어요 — 그 창에서 아직 파일을 편집하고 있어요",
+  "Nothing was removed — a file was just saved in its window": "지우지 않았어요 — 그 창에서 방금 파일을 저장했어요"
 }

@@ -403,6 +403,12 @@ export type DraftEditStart = { ok: true; id: string; name: string; waits: boolea
 /** §56.3: a save of the draft `id` (`text`), the editor closed (`done`), or it failed to start (`error`). */
 export type DraftEditEvent = { id: string; text?: string; done?: true; error?: string };
 
+/**
+ * What became of the other window that has a folder open (§83.7): none has it, it closed, or it stays because of its file
+ * editor — the user kept editing, or saved only just now.
+ */
+export type WindowClosed = "none" | "closed" | "kept" | "saved";
+
 export type RGBridge = {
   send(cmd: EngineCommand): void;
   request<C extends EngineCommand>(cmd: C): Promise<ReplyFor<C>>;
@@ -484,8 +490,8 @@ export type RGBridge = {
   openInNewWindow(path?: string): Promise<void>;
   /** M19: focuses another of our windows that has `path` open; false when no other window has it. */
   focusProjectWindow(path: string): Promise<boolean>;
-  /** Asks the main process to close this window's project in another window (workbench removal). */
-  closeProjectInWindow(path: string): Promise<boolean>;
+  /** Before a workbench is removed: closes the other window that has it open. `kept` / `saved`: do not remove it. */
+  closeProjectInWindow(path: string): Promise<WindowClosed>;
   toolchainInfo(): Promise<ToolchainInfo>;
   /** Writes a renderer error (ErrorBoundary, window.onerror) to the main process log. */
   logError(message: string): Promise<void>;
@@ -535,7 +541,7 @@ export type RGBridge = {
   /** §83.7: the file with unsaved text in this window's editor (null: none) — a close, a quit and an update ask first. */
   reportUnsavedEdit?(name: string | null): void;
   /** §83.7: main asks before the window goes; `ask` resolves true to go on. `keep`: "Discard" keeps the text until then. */
-  onLeaveEdit?(ask: (keep: boolean) => Promise<boolean>): () => void;
+  onLeaveEdit?(ask: (keep: boolean) => Promise<boolean | "saved">): () => void;
   /** P1-chrome-13: main says something it did happened (Help › Copy Diagnostics → "진단 정보를 복사했어요 — …"). */
   onToast?(cb: (text: string) => void): () => void;
   /** P5-sheets-49 / §48 Windows: the update's state, and when it changes; its download page; Later. */

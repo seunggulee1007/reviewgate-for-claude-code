@@ -8,8 +8,8 @@ const page = (id: number, file: string | null) => {
   return p;
 };
 const askedId = (p: { sent: unknown[][] }) => p.sent.at(-1)![1];
-const settled = async (p: Promise<boolean>) => {
-  let v: boolean | "open" = "open";
+const settled = async (p: Promise<boolean | "saved">) => {
+  let v: boolean | "saved" | "open" = "open";
   void p.then((x) => (v = x));
   await vi.advanceTimersByTimeAsync(0);
   return v;

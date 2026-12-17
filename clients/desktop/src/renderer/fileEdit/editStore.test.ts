@@ -263,6 +263,21 @@ describe("leaving the editor (§83.7)", () => {
     expect(session()).toBeNull();
   });
 
+  it("tells main that a save went out because of the question: what asked may be about to delete the folder", async () => {
+    doc.type("mine\n");
+    const saved = leave();
+    await tick();
+    useFileEdit.getState().asking!.answer("save");
+    expect(await saved).toBe("saved");
+    beginEdit({ path: "a.ts", line: 1, origin: "review" });
+    await tick();
+    doc.type("mine 2\n");
+    const dropped = leave();
+    await tick();
+    useFileEdit.getState().asking!.answer("discard");
+    expect(await dropped).toBe(true);
+  });
+
   it("stays when the save is refused", async () => {
     doc.type("mine\n");
     disk.version = "v2";

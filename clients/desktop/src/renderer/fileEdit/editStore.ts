@@ -11,7 +11,7 @@ import { t } from "../i18n";
 import { useNav } from "../nav/navStore";
 import { isRunning, useStore } from "../store";
 import { showToast } from "../toast";
-import { heldByEdit, registerEditGate } from "./editGuard";
+import { heldByEdit, registerEditGate, type Left } from "./editGuard";
 import { editOffReason, isReadOnly, pathKey, problemOfLook, problemOfSave, savedAfterAll, type EditOrigin, type EditProblem, type EditSession } from "./editModel";
 
 /** The text being edited (a Monaco model in the app). */
@@ -284,19 +284,20 @@ export async function reloadEdit(): Promise<void> {
  * True: nothing unsaved is left, go on (the editor is closed). `keep`: the window is closing — the text stays until it is
  * gone, so a close that is called off after "Discard" loses nothing.
  */
-export async function leave(keep = false): Promise<boolean> {
+export async function leave(keep = false): Promise<Left> {
   settle();
-  if ((inFlight || get().session?.dirty) && !(await askToLeave())) return false;
+  const left = inFlight || get().session?.dirty ? await askToLeave() : true;
+  if (left === false) return false;
   if (keep) givenUp = true;
   else end();
-  return true;
+  return left;
 }
 
 /**
  * The question. A save can wait in the engine without a limit (a commit's or a push's hook runs): that is said at once, the
  * answers keep working, and the window is never held by a question nobody sees.
  */
-async function askToLeave(): Promise<boolean> {
+async function askToLeave(): Promise<Left> {
   get().asking?.answer("cancel"); // a newer question takes the older one's place
   let chosen = false;
   for (;;) {
@@ -315,7 +316,7 @@ async function askToLeave(): Promise<boolean> {
       continue;
     }
     settle();
-    if (!get().session?.dirty) return true;
+    if (!get().session?.dirty) return "saved";
     if (chosen) return false; // refused: the editor says why
   }
 }

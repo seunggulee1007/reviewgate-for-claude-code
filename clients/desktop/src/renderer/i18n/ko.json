@@ -2830,6 +2830,8 @@
   "Nothing to rewind yet — no message has a rewind point": "아직 되돌릴 수 없어요 — 되돌리기 지점이 있는 메시지가 없어요",
   "Nothing to save": "저장할 변경이 없어요",
   "Nothing to search again yet": "아직 다시 찾을 게 없어요",
+  "Nothing was removed — a file is still being edited in its window": "지우지 않았어요 — 그 창에서 아직 파일을 편집하고 있어요",
+  "Nothing was removed — a file was just saved in its window": "지우지 않았어요 — 그 창에서 방금 파일을 저장했어요",
   "Nothing yet. A memory Claude writes shows up here right away.": "아직 없어요. Claude 가 메모리를 쓰면 바로 여기에 보여요.",
   "Notice": "알림",
   "Notifications": "알림",

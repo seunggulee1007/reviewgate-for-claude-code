@@ -5,10 +5,11 @@
  * windows (docs/M19-MULTIPROJECT.md). The engine runs in-process (docs/M9-ENGINE.md §3.2).
  */
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, type WebContents } from "electron";
+import { realpathSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createPlatform, ReviewEngine, type EngineEvent, type HelloCommand } from "@reviewgate/engine";
-import type { OpenWindow, WindowBounds } from "../shared/ipc.js";
+import type { OpenWindow, WindowBounds, WindowClosed } from "../shared/ipc.js";
 import type { E2EMode } from "./e2e.js";
 import { logLine } from "./log.js";
 import { lspDir } from "./lspDir.js"; // MARK: lsp (§73.4)
@@ -89,7 +90,7 @@ const editLeaves = new EditLeaves(async (page) => {
 });
 
 /** §83.7: asks in each of `of`'s windows with unsaved text; false: the user keeps editing. `keep`: src/main/editLeave.ts. */
-export function leaveEdits(of: readonly Workbench[], keep: boolean): Promise<boolean> {
+export function leaveEdits(of: readonly Workbench[], keep: boolean): Promise<boolean | "saved"> {
   if (config.e2e || sessionEnding) return Promise.resolve(true);
   const pages = of
     .filter((w) => !w.closing && !w.win.isDestroyed())
@@ -180,8 +181,36 @@ export function focusedWorkbench(): Workbench | undefined {
 
 /** The window that has `projectPath` open — matched on the opened path or on its repository root. */
 export function findWindowFor(projectPath: string): Workbench | undefined {
-  const p = resolve(projectPath);
-  return [...windows.values()].find((w) => [w.projectPath, w.projectRoot].some((x) => x !== null && x !== undefined && resolve(x) === p));
+  const having = (name: (p: string) => string) => {
+    const p = name(projectPath);
+    return [...windows.values()].find((w) => [w.projectPath, w.projectRoot].some((x) => x !== null && x !== undefined && name(x) === p));
+  };
+  return having(resolve) ?? having(diskName);
+}
+
+/** The folder's own name: opened through a link, or written in another case, it is one folder. */
+function diskName(path: string): string {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    return resolve(path);
+  }
+}
+
+/**
+ * A workbench is about to be removed from window `exceptId`: the window that has it open closes first. Text in its file
+ * editor (§83.7) is asked about there; unless it is given up nothing is closed and the folder must stay — a forced removal
+ * would delete what was just saved.
+ */
+export async function closeProjectInWindow(path: string, exceptId: number): Promise<WindowClosed> {
+  const other = findWindowFor(path);
+  if (!other || other.win.webContents.id === exceptId) return "none";
+  const left = await leaveEdits([other], false);
+  if (left !== true) return left === "saved" ? "saved" : "kept";
+  await other.engine.handle({ type: "close_project" });
+  if (other.unsavedEdit) return "kept"; // typed while the project closed: the window stays with it
+  if (!other.win.isDestroyed()) other.win.close();
+  return "closed";
 }
 
 export function focusWindow(win: BrowserWindow): void {
@@ -506,7 +535,7 @@ export async function confirmQuit(kind: "quit" | "lastWindow"): Promise<boolean>
   const owner = BrowserWindow.getFocusedWindow() ?? open[0]?.win ?? null;
   const answer = prompt ? await ask(owner, prompt) : { ok: true, suppress: false };
   if (answer.ok && answer.suppress) saveSettings({ confirmQuit: false });
-  return answer.ok && leaveEdits(open, true); // §83.7
+  return answer.ok && (await leaveEdits(open, true)) !== false; // §83.7
 }
 
 /** P1-chrome-05: once a quit goes ahead every window goes at once; the engines stop behind them. */

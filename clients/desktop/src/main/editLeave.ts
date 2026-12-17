@@ -21,7 +21,7 @@ export const ACK_MS = 1500;
 
 export class EditLeaves {
   private nextId = 1;
-  private readonly waiting = new Map<number, { page: number; timer: ReturnType<typeof setTimeout>; done: (ok: boolean) => void }>();
+  private readonly waiting = new Map<number, { page: number; timer: ReturnType<typeof setTimeout>; done: (ok: boolean | "saved") => void }>();
 
   /** `fallback`: main's own question, for a page that does not answer (it hangs) — true: close and lose the text. */
   constructor(private readonly fallback: (page: EditingPage) => Promise<boolean>) {}
@@ -29,22 +29,25 @@ export class EditLeaves {
   /**
    * True: nothing unsaved is left, or the user gave it up. Asks one window after the other and stops at the first Cancel.
    * `keep`: the windows are closing — a page that was told "Discard" keeps the text until it is gone, so a later Cancel
-   * loses nothing. What is typed in a window after its answer, while another one is asked, is asked about again.
+   * loses nothing. `"saved"`: true, and a page saved its text because of the question. What is typed in a window after its answer, while another one is asked, is asked about again.
    */
-  async leave(pages: readonly EditingPage[], keep: boolean): Promise<boolean> {
+  async leave(pages: readonly EditingPage[], keep: boolean): Promise<boolean | "saved"> {
+    let left: true | "saved" = true;
     const answered = new Map<number, UnsavedEdit | null>();
     for (;;) {
       const page = pages.find((p) => p.unsaved !== null && p.unsaved !== answered.get(p.id));
-      if (!page) return true;
-      if (!(await this.ask(page, keep))) return false;
+      if (!page) return left;
+      const answer = await this.ask(page, keep);
+      if (answer === false) return false;
+      if (answer === "saved") left = answer;
       answered.set(page.id, page.unsaved);
     }
   }
 
-  private ask(page: EditingPage, keep: boolean): Promise<boolean> {
+  private ask(page: EditingPage, keep: boolean): Promise<boolean | "saved"> {
     const id = this.nextId++;
     return new Promise((resolve) => {
-      const done = (ok: boolean) => {
+      const done = (ok: boolean | "saved") => {
         const w = this.waiting.get(id);
         if (!w) return;
         clearTimeout(w.timer);
@@ -66,7 +69,7 @@ export class EditLeaves {
 
   answered(page: number, id: unknown, ok: unknown): void {
     const w = typeof id === "number" ? this.waiting.get(id) : undefined;
-    if (w?.page === page) w.done(ok === true);
+    if (w?.page === page) w.done(ok === true || ok === "saved" ? ok : false);
   }
 
   /** The page is gone (it crashed, its window closed) and its text with it: nothing is left to ask about. */

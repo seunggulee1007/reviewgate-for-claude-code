@@ -7,6 +7,9 @@
  *
  * What changes the selection by itself (a turn's end, a refresh) does not ask: the editor stays in front of it.
  */
+/** `"saved"`: left, and text was saved because of the question — whoever is about to delete the folder stops. */
+export type Left = boolean | "saved";
+
 export type EditGate = {
   /** A file is being edited. */
   open(): boolean;
@@ -15,7 +18,7 @@ export type EditGate = {
   /** Closes the editor at once when nothing would be lost; false: it has to ask. */
   closeClean(): boolean;
   /** Asks (save, discard, cancel) when there is unsaved text. True: the editor is closed, go on. */
-  leave(keep?: boolean): Promise<boolean>;
+  leave(keep?: boolean): Promise<Left>;
   /**
    * The caret moves to `line` when `path` is the file being edited. Two names that differ only in case may be one file or
    * two: the engine is asked then, and `otherwise` runs if it is another one.
@@ -53,11 +56,11 @@ export function afterEdit(go: () => void): void {
 /** The same for an action that can wait: false — the user keeps editing, do nothing. */
 export async function leaveEdit(): Promise<boolean> {
   gate?.dropLoading();
-  return !gate?.open() || gate.closeClean() || gate.leave();
+  return !gate?.open() || gate.closeClean() || (await gate.leave()) !== false;
 }
 
 /** Main asks before the window goes (a close, a quit, an update): true — go on. `keep`: editStore.ts `leave`. */
-export async function leaveEditForMain(keep: boolean): Promise<boolean> {
+export async function leaveEditForMain(keep: boolean): Promise<Left> {
   return !gate?.open() || gate.leave(keep);
 }
 

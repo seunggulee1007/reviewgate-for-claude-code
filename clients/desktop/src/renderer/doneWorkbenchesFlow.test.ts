@@ -8,6 +8,7 @@ import type { WorkbenchDone } from "./doneWorkbenches";
 
 const sent: EngineCommand[] = [];
 const closed: string[] = [];
+let inWindow: "none" | "closed" | "kept" | "saved" = "none";
 let answer: (c: EngineCommand) => { ok: true; reply: unknown } | { ok: false; error: string; code?: string } = () => ({ ok: true, reply: { type: "result", ok: true } });
 
 async function load() {
@@ -22,7 +23,7 @@ async function load() {
         sent.push(c);
         return answer(c);
       },
-      closeProjectInWindow: async (p: string) => (closed.push(p), false),
+      closeProjectInWindow: async (p: string) => (closed.push(p), inWindow),
       onEvent: () => () => undefined,
       platform: "win32",
       sep: "\\",
@@ -44,6 +45,7 @@ describe("finished workbenches (§75.5)", () => {
   beforeEach(() => {
     sent.length = 0;
     closed.length = 0;
+    inWindow = "none";
     m.useDoneWorkbenches.setState({ items: [], supported: true, scanning: false, root: null, dismissed: null });
     m.useStore.setState((s) => ({ settings: { ...(s.settings ?? {}), autoCleanDoneWorkbenches: true } as never, state: { ...s.state, project: { path: "/work/acme", root: "/work/acme", name: "acme" } as never } }));
   });
@@ -82,5 +84,30 @@ describe("finished workbenches (§75.5)", () => {
     answer = () => ({ ok: true, reply: { type: "result", ok: true, branchKept: "error: the branch 'a' is not fully merged" } });
     expect(await m.removeDoneWorkbench(item("/work/acme-wt/a", { dirty: true }), true)).toEqual({ removed: true, note: "Removed — the branch was kept" });
     expect(sent.at(-1)).toMatchObject({ force: true, deleteBranch: true }); // a ticked row with a warning goes with force
+  });
+
+  it("text in that window's file editor (§83.7): kept or just saved there, nothing is removed — force or not; given up, it goes on", async () => {
+    answer = () => ({ ok: true, reply: { type: "result", ok: true } });
+    for (const said of ["kept", "saved"] as const) {
+      inWindow = said;
+      for (const row of [item("/work/acme-wt/a"), item("/work/acme-wt/a", { dirty: true })]) {
+        const r = await m.removeDoneWorkbench(row, true);
+        expect(r.removed).toBe(false);
+        expect(r.note).toBeTruthy();
+      }
+    }
+    expect(sent).toEqual([]);
+    inWindow = "closed";
+    expect((await m.removeDoneWorkbench(item("/work/acme-wt/a", { dirty: true }), true)).removed).toBe(true);
+  });
+
+  it("a row ticked for its unpushed commits only is looked at again: a file saved there since the scan is not deleted with force", async () => {
+    let now = item("/work/acme-wt/a", { unpushed: 2, dirty: true });
+    answer = (c) => (c.type === ("workbench_done_scan" as string) ? { ok: true, reply: { type: "workbench_done", items: [now] } } : { ok: true, reply: { type: "result", ok: true } });
+    expect(await m.removeDoneWorkbench(item("/work/acme-wt/a", { unpushed: 2 }), true)).toEqual({ removed: false, note: "Has uncommitted changes" });
+    expect(sent.map((c) => c.type)).toEqual(["workbench_done_scan"]);
+    now = item("/work/acme-wt/a", { unpushed: 2 });
+    expect((await m.removeDoneWorkbench(now, true)).removed).toBe(true);
+    expect(sent.at(-1)).toMatchObject({ type: "workbench_remove", force: true });
   });
 });

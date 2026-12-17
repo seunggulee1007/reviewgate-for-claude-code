@@ -131,7 +131,7 @@ const bridge: RGBridge = {
   },
   // §83.7: the file editor's unsaved text, and main's question about it before the window goes
   reportUnsavedEdit: (name: string | null) => ipcRenderer.send("rg:unsavedEdit", name),
-  onLeaveEdit: (ask: (keep: boolean) => Promise<boolean>) => {
+  onLeaveEdit: (ask: (keep: boolean) => Promise<boolean | "saved">) => {
     const listener = (_e: Electron.IpcRendererEvent, id: number, keep: boolean) => {
       ipcRenderer.send("rg:leaveEditHeard", id);
       void ask(keep).then(

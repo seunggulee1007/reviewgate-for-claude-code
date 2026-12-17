@@ -7,7 +7,7 @@ import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, nativeIm
 import { openSync, readSync, closeSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { findBundle, type EngineCommand, type ReviewEngine } from "@reviewgate/engine";
-import type { AppSettings, EditorKind, McpConfigFileResult, OpenInIdeResult, ProjectUI, ToolchainInfo } from "../shared/ipc.js";
+import type { AppSettings, EditorKind, McpConfigFileResult, OpenInIdeResult, ProjectUI, ToolchainInfo, WindowClosed } from "../shared/ipc.js";
 import { checkImage, fitSize, fitTries, fitWith, IMAGE_EXTENSIONS, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, renamedFor, type ImageType, type PickedImage } from "../shared/attachments.js";
 import { createMcpJson, isMcpConfigPath, mcpConfigMtime } from "./mcpConfigFile.js";
 import { openInEditor, vscodePath } from "./editor.js";
@@ -51,8 +51,7 @@ type Deps = {
   ptyHubFor: (sender: WebContents) => PtyHub | undefined;
   /** MARK: task-rules — §75.10: an engine on `path` without a window (src/main/windows.ts `openEngineWithoutWindow`). */
   openEngineWithoutWindow: (path: string) => Promise<ReviewEngine | string>;
-  /** §83.7: asks about unsaved text in that window's file editor; false: the user keeps editing. */
-  leaveEdits: (win: BrowserWindow) => Promise<boolean>;
+  closeProjectInWindow: (path: string, exceptId: number) => Promise<WindowClosed>;
 };
 
 export function installIPC(deps: Deps): void {
@@ -295,14 +294,7 @@ export function installIPC(deps: Deps): void {
     deps.openInNewWindow(typeof path === "string" && path.length > 0 ? path : undefined, BrowserWindow.fromWebContents(evt.sender)),
   );
   ipcMain.handle("rg:focusProjectWindow", (evt, path: unknown) => (typeof path === "string" && path.length > 0 ? deps.focusProjectWindow(path, evt.sender.id) : false));
-  ipcMain.handle("rg:closeProjectInWindow", async (evt, path: string) => {
-    const other = deps.findWindowFor(path);
-    if (!other || other.win.webContents.id === evt.sender.id) return false;
-    if (!(await deps.leaveEdits(other.win))) return false; // §83.7
-    await other.engine.handle({ type: "close_project" });
-    other.win.close();
-    return true;
-  });
+  ipcMain.handle("rg:closeProjectInWindow", (evt, path: string) => deps.closeProjectInWindow(path, evt.sender.id));
   ipcMain.handle("rg:logError", (evt, message: unknown) => {
     if (typeof message === "string") logLine(`w${evt.sender.id}`, "error", `renderer: ${message.slice(0, 16_000)}`);
   });
