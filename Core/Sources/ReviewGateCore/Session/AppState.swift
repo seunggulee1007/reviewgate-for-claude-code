@@ -1700,6 +1700,12 @@ public final class AppState {
     /// The alert's destructive "되돌리기": the same reject with `force: true` (the user's own edits are discarded).
     public func confirmForceReject() {
         guard let request = forceRejectRequest else { return }
+    /// MARK: file-edit — §83.4: every file the question is about was saved by the user here. Claude may have moved the text of one to
+    /// another file: that one only "may hold" it.
+    public func isAboutOwnSaves(_ request: ForceRejectRequest) -> Bool {
+        !request.paths.isEmpty && request.paths.allSatisfy { changedFile(path: $0)?.savedInApp == true }
+    }
+
         forceRejectRequest = nil
         let forced: EngineCommand
         switch request.command {

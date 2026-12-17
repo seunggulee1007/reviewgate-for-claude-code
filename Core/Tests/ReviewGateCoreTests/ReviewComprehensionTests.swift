@@ -315,6 +315,20 @@ import Testing
         #expect(sent.last == .reject(paths: ["a.ts"], force: true))
     }
 
+    /// §83.4: Claude moved the file the user had saved: the refusal names files without `savedInApp`, and the question must not say
+    /// that the user edited those.
+    @Test func theForceQuestionClaimsTheUsersEditsOnlyForFilesTheySaved() async {
+        let app = makeState()
+        var mine = file("mine.ts")
+        mine.savedInApp = true
+        app.handle(.state(reviewing(seq: 1, files: [mine, file("moved.ts")], tree: "B1")))
+        for (paths, own) in [(["mine.ts"], true), (["moved.ts"], false), (["mine.ts", "moved.ts"], false), (["gone.ts"], false)] {
+            app.requestSink = { _ in throw EngineClientError.refused("file_changed_since_review:x", code: "file_changed_since_review", paths: paths) }
+            await app.sendReject(.reject(paths: paths))
+            #expect(app.forceRejectRequest?.paths == paths && app.forceRejectRequest.map(app.isAboutOwnSaves) == own, "\(paths)")
+        }
+    }
+
     /// §83.2: the refusal names the file the user saved in the app: asked, then the same hunks again with `force`.
     @Test func rejectingHunksOfAFileSavedInTheAppAsksEachTimeAndForcesThoseHunks() async {
         let app = makeState()

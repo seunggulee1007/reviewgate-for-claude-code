@@ -6449,6 +6449,22 @@
         }
       }
     },
+    "Changes made after the review will be lost — revert anyway?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes made after the review will be lost — revert anyway?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "리뷰 후에 바뀐 내용이 사라져요 — 그래도 되돌릴까요?"
+          }
+        }
+      }
+    },
     "Change…": {
       "localizations": {
         "en": {
@@ -10301,6 +10317,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "워크벤치는 만들어졌어요"
+          }
+        }
+      }
+    },
+    "These files changed after the review and may hold edits of your own. Reverting discards those too:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These files changed after the review and may hold edits of your own. Reverting discards those too:"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "리뷰 후에 바뀐 파일이에요. 직접 수정한 내용이 들어 있을 수 있고, 되돌리면 함께 사라져요:"
           }
         }
       }

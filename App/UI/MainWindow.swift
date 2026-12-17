@@ -129,7 +129,7 @@ struct MainWindow: View {
                 Text("This workbench is already open in another window or session (pid \(String(lock.pid)), since \(lockSince(lock))). Take over?")
             }
             // §19.1: a whole-file reject refused because the user edited files after the review — nothing was reverted.
-            .alert("Your own edits will be lost — revert anyway?",
+            .alert(forceRejectTitle,
                    isPresented: Binding(get: { store.forceRejectRequest != nil }, set: { if !$0 { store.cancelForceReject() } }),
                    presenting: store.forceRejectRequest) { _ in
                 Button("Revert anyway", role: .destructive) { store.confirmForceReject() }
@@ -1043,10 +1043,18 @@ struct MainWindow: View {
     /// hooks until the project is reopened. Retry reopens it; "Extensions…" shows what was applied (and lets the user
     /// turn the hanging plugin off).
     private func extensionsFallbackBanner(_ fallback: ExtensionsFallback) -> some View {
+    private var forceRejectTitle: String {
+        if let request = store.forceRejectRequest, !store.isAboutOwnSaves(request) { return String(localized: "Changes made after the review will be lost — revert anyway?") }
+        return String(localized: "Your own edits will be lost — revert anyway?")
+    }
+
         HStack(spacing: 8) {
             Image(systemName: "puzzlepiece.extension.fill").foregroundStyle(.orange)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Extensions took longer than \(fallback.timeoutSeconds) s to load, so the session started without them")
+        if !store.isAboutOwnSaves(request) {   // MARK: file-edit (§83.4)
+            return String(localized: "These files changed after the review and may hold edits of your own. Reverting discards those too:") + "\n\n" + shown + more
+        }
                     .font(.callout.weight(.medium))
                     .lineLimit(2)
                     .accessibilityIdentifier("Extensions fallback text")
