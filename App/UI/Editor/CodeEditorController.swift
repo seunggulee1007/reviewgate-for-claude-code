@@ -87,6 +87,7 @@ final class CodeEditorController: NSObject, NSTextViewDelegate {
         view.isContinuousSpellCheckingEnabled = false
         view.isGrammarCheckingEnabled = false
         view.smartInsertDeleteEnabled = false
+        view.enabledTextCheckingTypes = 0   // capitalisation and whatever else a system setting turns on
         view.inlinePredictionType = .no
         if #available(macOS 15.0, *) { view.writingToolsBehavior = .none }
         view.usesFindBar = true
@@ -354,6 +355,17 @@ final class CodeTextView: NSTextView {
     override func insertTab(_ sender: Any?) { controller?.tab(back: false) }
     override func insertBacktab(_ sender: Any?) { controller?.tab(back: true) }
     override func insertNewline(_ sender: Any?) { controller?.newline() }
+
+    /// "Add full stop with double space" asks only the system setting, no property of the view: the second space comes as ". " in the
+    /// place of the first. Here it is a space.
+    override func insertText(_ string: Any, replacementRange: NSRange) {
+        let text = (string as? NSAttributedString)?.string ?? string as? String, caret = selectedRange()
+        if let text, text.hasPrefix("."), caret.length == 0, !hasMarkedText(), replacementRange.length == 1, NSMaxRange(replacementRange) == caret.location,
+           (self.string as NSString).substring(with: replacementRange) == " " {
+            return super.insertText(" ", replacementRange: caret)
+        }
+        super.insertText(string, replacementRange: replacementRange)
+    }
 
     /// Esc would open AppKit's word completion: it closes the find bar, else does nothing.
     override func complete(_ sender: Any?) { cancelOperation(sender) }

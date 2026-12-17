@@ -14776,6 +14776,8 @@ Core `Session/FileEditor.swift` (`FileEditorStore`, the `AppState` part) decides
   go through, keeps the app open. The plain "Quit ReviewGate?" is left out when this question comes.
 - **A window without a project** (its engine stopped, or an open failed) keeps the unsaved text: a banner over the start screen names
   the file and copies the text. Opening the folder the project was opened with, or its repository, asks nothing: the editor goes on.
+- **Text stays as typed**: the text view has no text checking, and the system's "full stop with double space", which asks no
+  property of the view, is undone in `CodeTextView.insertText`.
 - **Removing a workbench** whose window has unsaved text asks there first. After "저장" nothing is removed: the clean-up sheet skips
   the row and says why, the menu's remove asks again. A row that is only open in a window goes without `force` (§75.5), so the
   engine looks for uncommitted changes once more.

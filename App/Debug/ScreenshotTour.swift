@@ -4375,6 +4375,26 @@ private final class Tour {
         check("reloaded", view.string == theirs && editor.trouble == nil && !editor.isUnsaved)
         view.undoManager?.undo()
         check("⌘Z brings the dropped text back", view.string.contains("(mine)") && editor.isUnsaved, String(view.string.prefix(400)))
+        try await eventEnds()
+        // "Full stop with double space" as AppKit sends it for the second space: asked of the system setting, not of the text view.
+        check("no text checking in the editor", view.enabledTextCheckingTypes == 0, "\(view.enabledTextCheckingTypes)")
+        view.setSelectedRange(NSRange(location: (view.string as NSString).length, length: 0))
+        view.insertText("ok ", replacementRange: NSRange(location: NSNotFound, length: 0))
+        view.insertText(". ", replacementRange: NSRange(location: view.selectedRange().location - 1, length: 1))
+        check("two spaces stay two spaces", view.string.hasSuffix("ok  ") && view.selectedRange().location == (view.string as NSString).length, String(view.string.suffix(6)))
+        try await eventEnds()
+        // The find bar's Replace All changes the text through these.
+        await store.reloadEditedFile()
+        try await Task.sleep(for: .milliseconds(300))
+        let found = (view.string as NSString).range(of: "quantity")
+        let before = editor.isUnsaved
+        if view.shouldChangeText(inRanges: [NSValue(range: found)], replacementStrings: ["amount"]) {
+            view.textStorage?.replaceCharacters(in: found, with: "amount")
+            view.didChangeText()
+        }
+        check("a Replace All counts as unsaved", !before && editor.isUnsaved && editor.text.contains("amount"))
+        try await eventEnds()
+
         // One key per menu item (⌘E is free: no "Use Selection for Find" in this app's menus).
         func items(_ menu: NSMenu) -> [NSMenuItem] { menu.items.flatMap { [$0] + ($0.submenu.map(items) ?? []) } }
         let commandE = NSApp.mainMenu.map(items)?.filter { $0.keyEquivalent == "e" && $0.keyEquivalentModifierMask == .command }.map(\.title) ?? []
