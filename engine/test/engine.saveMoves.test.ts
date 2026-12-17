@@ -228,6 +228,16 @@ describe("§83.4 a file the user saved, moved by Claude", () => {
     await asks(h, dir, "in/back.txt");
   });
 
+  it("§83.8 stashed in one turn and popped in the next: the file is no call's, and Reject all leaves it", async () => {
+    const { h, dir } = await reviewed("old.txt", ["old.txt"]);
+    await runs(h, dir, () => void sh(dir, "stash", "-q"));
+    expect(h.engine.state.changedFiles).toEqual([]);
+    await runs(h, dir, () => void sh(dir, "stash", "pop", "-q"), "b2");
+    expect(h.engine.state.changedFiles.map((f) => [f.path, f.origin])).toEqual([["old.txt", "external"]]);
+    await h.engine.request({ type: "reject_all" });
+    expect(read(dir, "old.txt")).toBe(MINE);
+  });
+
   it("moved and edited, then the new file moved and edited too: it still asks, and a file from before that does not start to", async () => {
     const { h, dir } = await reviewed();
     const again = (from: string, to: string) => () => {

@@ -14733,8 +14733,11 @@ What an editor has to handle:
 - **Lines taken out of a file that stays** are known again only as they were. Those Claude rewrites on the way into another
   file, or takes out in one turn and puts elsewhere in a later one, do not ask there; the file they came from does.
 - **Text that was away.** A file that leaves the project in one turn and comes back in a later one is known again only with
-  exactly the saved content, or under its old name. So is a saved change that a `git stash` or `git checkout` took away: when it
-  comes back in a later turn it is Claude's change, without the question.
+  exactly the saved content, or under its old name. A saved change of a committed file that a `git stash` or `git checkout` took
+  away is no longer remembered as the user's. When it comes back in a later turn (`git stash pop`):
+  - with exactly the saved content, the file is `external`, without `savedInApp`: "Reject all" leaves it, and an explicit
+    `reject` of it reverts it like any `external` file (the client confirms it). This holds until the engine restarts;
+  - with other changes on top, or after such a restart, it is Claude's change, and a reject does not ask.
 - **After a forced reject** of the file the user saved, a copy of it that Claude made does not ask.
 - **Another program's write** in the instant between the last check and the rename cannot be seen; it is replaced.
 - **A shell command** that read the file before a save and writes it after puts its own text in place of the user's (83.5).
