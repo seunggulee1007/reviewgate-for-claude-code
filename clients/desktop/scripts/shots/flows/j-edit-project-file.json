@@ -20,8 +20,8 @@
         "  clear(): void {\n    this.items.clear();\n  }\n\n  add(sku"
        ],
        [
-        "    return this.items.has(sku);",
-        "    return this.items.has(sku.trim());"
+        "    return this.items.size;",
+        "    return this.items.size | 0;"
        ]
       ]
      },
@@ -159,6 +159,10 @@
    "click": "Save edit"
   },
   {
+   "until": "s.changedFiles.some((f) => f.path === 'src/coupon.ts' && f.savedInApp === true && f.origin === 'external')",
+   "timeoutMs": 5000
+  },
+  {
    "wait": 500
   },
   {
@@ -178,10 +182,6 @@
   },
   {
    "click": "Project file back to review"
-  },
-  {
-   "until": "s.changedFiles.some((f) => f.path === 'src/coupon.ts' && f.savedInApp === true && f.origin === 'external')",
-   "timeoutMs": 5000
   },
   {
    "click": "File src/coupon.ts"
