@@ -144,6 +144,16 @@ import Testing
         #expect(store.capabilitiesAreCached)
     }
 
+    /// §56.5 `/skills`: before the first message the extensions hold no names; the palette's are shown then.
+    @Test func appliedSkillsFallBackToThePalettesNames() {
+        let before = SlashCommandCatalog.applied(SessionExtensions(), sample)
+        #expect(before.skills == nil && before.commands == sample.commands.map(\.name))
+        let after = SlashCommandCatalog.applied(SessionExtensions(skills: ["deck"], slashCommands: ["deck", "mcp"]), sample)
+        #expect(after.skills == ["deck"] && after.commands == ["deck", "mcp"])
+        let none = SlashCommandCatalog.applied(SessionExtensions(), nil)
+        #expect(none.skills == [] && none.commands.isEmpty)
+    }
+
     /// The app's own cache (shown before the engine reports) keeps the session's real lists, not the placeholder a §36
     /// engine reports while the CLI starts (its cache or empty lists, `state: starting`).
     @Test func appCacheKeepsTheReadyLists() {

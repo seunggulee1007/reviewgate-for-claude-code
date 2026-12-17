@@ -4,7 +4,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { SessionCapabilities } from "@reviewgate/engine";
 import { initI18n } from "./i18n";
-import { APP_COMMAND_NAMES, appCommandDescription, parseSlashAppCommand, TERMINAL_ONLY, terminalOnlyDescription, type SlashAppCommand } from "./slashAppCommands";
+import { APP_COMMAND_NAMES, appCommandDescription, appCommandHint, parseSlashAppCommand, TERMINAL_ONLY, terminalOnlyDescription, type SlashAppCommand } from "./slashAppCommands";
 import { flattenSections, slashEntries, slashSections, type SlashEntry } from "./slashCommands";
 
 beforeAll(() => initI18n("en", "darwin"));
@@ -16,7 +16,7 @@ describe("parseSlashAppCommand", () => {
   it("parses each app command", () => {
     const expected: Record<string, SlashAppCommand> = {
       "/model": { kind: "model", name: "" }, "/resume": { kind: "resume" }, "/rewind": { kind: "rewind" }, "/context": { kind: "context" },
-      "/usage": { kind: "usage" }, "/todos": { kind: "todos" }, "/tasks": { kind: "tasks" }, "/permissions": { kind: "permissions" }, "/agents": { kind: "agents" }, "/memory": { kind: "memory" },
+      "/usage": { kind: "usage" }, "/todos": { kind: "todos" }, "/tasks": { kind: "tasks" }, "/permissions": { kind: "permissions" }, "/plan": { kind: "plan", description: "" }, "/diff": { kind: "diff" }, "/skills": { kind: "skills" }, "/agents": { kind: "agents" }, "/memory": { kind: "memory" },
       "/config": { kind: "config" }, "/help": { kind: "help" }, "/status": { kind: "status" }, "/exit": { kind: "exit" }, "/rename": { kind: "rename" },
       "/add-dir": { kind: "addDir", path: "" }, "/export": { kind: "export", file: "" }, "/copy": { kind: "copy", arg: "" },
       "/hooks": { kind: "hooks" }, "/output-style": { kind: "outputStyle", name: "" }, "/plugin": { kind: "plugin", arg: "" }, "/reload-plugins": { kind: "reloadPlugins", force: false }, // §72
@@ -31,11 +31,23 @@ describe("parseSlashAppCommand", () => {
     expect(parseSlashAppCommand("/MODEL", [])).toEqual({ kind: "model", name: "" });
   });
 
+  it("gives /plan its description, of more than one line too; a project's own /plan still wins", () => {
+    expect(parseSlashAppCommand("/plan add a login page ", [])).toEqual({ kind: "plan", description: "add a login page" });
+    expect(parseSlashAppCommand("/plan add a login page\n- with tests", [])).toEqual({ kind: "plan", description: "add a login page\n- with tests" });
+    expect(parseSlashAppCommand("/plan\nadd a login page", [])).toEqual({ kind: "plan", description: "add a login page" });
+    expect(parseSlashAppCommand("/planner", [])).toBeNull();
+    expect(parseSlashAppCommand("/plan it", [{ name: "plan", description: "", argumentHint: "", isSkill: false, aliases: [], group: { kind: "project" } }])).toBeNull();
+    expect(parseSlashAppCommand("/plan open", [])).toEqual({ kind: "openPlan" }); // the terminal's "open the plan", not a description
+    expect(parseSlashAppCommand("/plan open the settings file", [])).toEqual({ kind: "plan", description: "open the settings file" });
+    expect(appCommandHint("plan")).toBe("[open|description]");
+  });
+
   it("maps the terminal's other names", () => {
     expect(parseSlashAppCommand("/quit", [])).toEqual({ kind: "exit" });
     expect(parseSlashAppCommand("/continue", [])).toEqual({ kind: "resume" });
     expect(parseSlashAppCommand("/settings", [])).toEqual({ kind: "config" });
     expect(parseSlashAppCommand("/checkpoint", [])).toEqual({ kind: "rewind" });
+    expect(parseSlashAppCommand("/undo", [])).toEqual({ kind: "rewind" });
     expect(parseSlashAppCommand("/allowed-tools", [])).toEqual({ kind: "permissions" });
     expect(parseSlashAppCommand("/cost", [])).toEqual({ kind: "usage" }); // §71.1
     expect(parseSlashAppCommand("/stats", [])).toEqual({ kind: "usage" });
@@ -46,6 +58,29 @@ describe("parseSlashAppCommand", () => {
 
   it("keeps a built-in only the terminal has out of the chat", () => {
     expect(parseSlashAppCommand("/doctor", [])).toEqual({ kind: "terminalOnly", name: "doctor" });
+  });
+
+  it("keeps the terminal's screens the stream-json CLI does not list (2.1.347) out of the chat, their other names too", () => {
+    for (const name of [
+      "access", "artifacts", "autofix-pr", "background", "bg", "branch", "cd", "checkup", "chrome", "design-login", "desktop",
+      "app", "fork", "list-agents", "peers", "mobile", "ios", "android", "passes", "powerup", "radio", "rate-limit-options",
+      "remote-control", "rc", "remote-env", "restart", "update", "scroll-speed", "setup-bedrock", "setup-vertex", "share",
+      "stickers", "subtask", "tags", "teleport", "tp", "tui", "voice", "web-setup", "workflows",
+    ]) {
+      expect(parseSlashAppCommand(`/${name}`, []), name).toEqual({ kind: "terminalOnly", name });
+      expect(parseSlashAppCommand(`/${name} arg`, []), name).toEqual({ kind: "terminalOnly", name });
+    }
+  });
+
+  // Skills, prompts and what the CLI runs in stream-json; `/new` and `/reset` are `/clear` (the engine's, §41.1).
+  it("still sends skills, prompts and the commands that work to Claude", () => {
+    for (const name of [
+      "eval-builder", "review", "ship", "steward", "slides", "whiteboard", "motion", "schedule", "artifact-capabilities",
+      "artifact-diagramming", "claude-in-chrome", "stop", "pr-comments", "ultraplan", "effort", "fast", "color", "goal", "focus",
+      "recap", "advisor", "autocompact", "usage-credits", "reload-skills", "clear", "new", "reset",
+    ]) {
+      expect(parseSlashAppCommand(`/${name}`, []), name).toBeNull();
+    }
   });
 
   it("§67.1: /add-dir is the app's own — with its path, or alone for the folder picker", () => {
@@ -80,6 +115,59 @@ describe("parseSlashAppCommand", () => {
     expect(parseSlashAppCommand("/model", own)).toBeNull();
     expect(parseSlashAppCommand("/help", own)).toEqual({ kind: "help" });
   });
+
+  // Short names like /app, /update and /share are likely people's own: by name, or as a plugin command's alias.
+  it("lets the user's own command win over a terminal-only name", () => {
+    const entry = (name: string, group: SlashEntry["group"], aliases: string[] = []): SlashEntry => ({ name, description: "", argumentHint: "", isSkill: false, aliases, group });
+    for (const group of [{ kind: "mine" }, { kind: "project" }, { kind: "plugin", name: "acme" }, { kind: "mcp", server: "acme" }] as SlashEntry["group"][]) {
+      expect(parseSlashAppCommand("/app start", [entry("app", group)]), group.kind).toBeNull();
+    }
+    const plugin = [entry("acme:update", { kind: "plugin", name: "acme" }, ["update"]), entry("acme:help", { kind: "plugin", name: "acme" }, ["help"])];
+    expect(parseSlashAppCommand("/update", plugin)).toBeNull();
+    expect(parseSlashAppCommand("/share", plugin)).toEqual({ kind: "terminalOnly", name: "share" });
+    expect(parseSlashAppCommand("/help", plugin)).toEqual({ kind: "help" }); // as in the terminal: a built-in's name before an alias
+    expect(parseSlashAppCommand("/app", [entry("app", { kind: "builtin" })])).toEqual({ kind: "terminalOnly", name: "app" });
+  });
+});
+
+// A plugin's skill is listed as `acme:plan` with the alias `plan` (§36.5): typed by its short name it is still the plugin's.
+describe("a plugin's alias over /plan, /diff, /skills and /undo", () => {
+  const names = ["plan", "diff", "skills", "undo"];
+  const plugin = names.map((n) => ({ name: `acme:${n}`, description: "acme's", argumentHint: "", source: "plugin" as const, plugin: "acme", aliases: [n] }));
+
+  it("goes to Claude, and the palette lists the plugin's alone", () => {
+    const entries = slashEntries(caps(plugin), true);
+    for (const name of names) {
+      expect(parseSlashAppCommand(`/${name}`, entries), name).toBeNull();
+      expect(parseSlashAppCommand(`/${name} the login`, entries), name).toBeNull();
+      expect(entries.some((e) => e.name === name), name).toBe(false);
+    }
+    expect(parseSlashAppCommand("/rewind", entries)).toEqual({ kind: "rewind" }); // only the name the plugin took
+  });
+
+  it("the app's without one, and over a command the CLI itself lists by that name", () => {
+    const none = slashEntries(caps([]), true);
+    expect(names.map((n) => parseSlashAppCommand(`/${n}`, none)?.kind)).toEqual(["plan", "diff", "skills", "rewind"]);
+    const listed = slashEntries(caps([...plugin, { name: "plan", description: "Enable plan mode", argumentHint: "", source: "builtin" as const }]), true);
+    expect(parseSlashAppCommand("/plan", listed)).toEqual({ kind: "plan", description: "" }); // the CLI runs its own name first
+  });
+});
+
+// A managed policy's skill has no mark the engine knows (source `unknown`, §36.5): it takes the names the app answers only
+// now. An older one stays the app's: the CLI's own /model could lose its mark.
+it("a command of unknown source takes only the new names", () => {
+  const names = ["plan", "diff", "skills", "undo", "update", "app"];
+  const older = ["model", "config", "status", "doctor", "vim"];
+  const entries = slashEntries(caps([...names, ...older].map((name) => ({ name, description: "acme's (managed)", argumentHint: "", source: "unknown" as const }))), true);
+  for (const name of names) {
+    expect(parseSlashAppCommand(`/${name}`, entries), name).toBeNull();
+    expect(entries.find((e) => e.name === name)?.description, name).toBe("acme's (managed)");
+  }
+  expect(older.map((name) => parseSlashAppCommand(`/${name}`, entries))).toEqual([{ kind: "model", name: "" }, { kind: "config" }, { kind: "status" }, { kind: "terminalOnly", name: "doctor" }, { kind: "terminalOnly", name: "vim" }]);
+  expect(entries.find((e) => e.name === "model")?.description).toBe(appCommandDescription("model"));
+  // a bare name (an engine before §36 sends names only) may be the CLI's own: the app's, as before
+  const bare = slashEntries({ slashCommands: ["status"], skills: [], plugins: [], mcpServers: [] } as unknown as SessionCapabilities, true);
+  expect(parseSlashAppCommand("/status", bare)).toEqual({ kind: "status" });
 });
 
 describe("the palette", () => {

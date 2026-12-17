@@ -379,6 +379,7 @@ struct MainWindow: View {
             if !tab.showsReview { tab = .changes }
             showAgentPanel = true
         }
+        .onChange(of: model.showReviewTick) { _, _ in showReview() }
         .sheet(isPresented: $showGitInit, onDismiss: { if store.needsGitInit { store.cancelGitInit() } }) {
             GitInitSheet()
         }
@@ -720,6 +721,15 @@ struct MainWindow: View {
             withAnimation(.easeInOut(duration: 0.15)) { diffCollapsed = collapsed }
         }
         if remember { updateUIState { $0.diffCollapsed = collapsed } }
+    }
+
+    /// §56.5 `/diff`: the current review in the diff pane — over a past round's file or a project file — opened when it is
+    /// collapsed, as ⌘⇧D opens it; never closed. The running turn's change (§34.6), already shown there, stays.
+    private func showReview() {
+        tab = .changes
+        store.closeHistoryDiff()
+        store.closeProjectFile()
+        setDiffCollapsed(false)
     }
 
     /// §57.5: the layout the review panel opens in — side by side where moving the file list away makes room for it.

@@ -23,12 +23,14 @@ import {
   changedBetween,
   containmentRoot,
   finishWindow,
+  inBashOrder,
   GIT_MUTATING_RE,
   isClaudeMemoryFile,
   isOutsideRoot,
   isPlanFile,
   openWindow,
   readOnlyContextOf,
+  runningAgentWindows,
   toolFile,
   UNPROMPTED_REASON,
   budgetAfterBash,
@@ -277,7 +279,8 @@ export class TerminalSession implements ClaudeSessionLike, TerminalHookHandler {
   private ctx: HookContext;
   private touched = new Map<string, Touched>();
   private changedOutside = new Set<string>();
-  private editsSinceBash = new Set<string>();
+  /** Files edit tools changed that the last post-Bash snapshot may not hold (`normalizeForCompare` keys → the last edit's id), §12. */
+  private editsSinceBash = new Map<string, string>();
   /** §57.16: the config dir learned from `transcript_path` (and the last path read, so each is checked once). */
   private configDir: string | null;
   private lastTranscript: string | null = null;
@@ -484,6 +487,7 @@ export class TerminalSession implements ClaudeSessionLike, TerminalHookHandler {
     this.costTotal = null; // §57.13: the new spawn's first status is the baseline
     this.transcriptNoted = false; // §57.16: its first hook names the config dir
     this.running = false;
+    this.ctx.toolWindows = new Map(); // the calls of the spawn before
     this.hooksSeen = false;
     this.hookCount = 0;
     this.waiting = null;
@@ -844,7 +848,7 @@ export class TerminalSession implements ClaudeSessionLike, TerminalHookHandler {
     this.opts.emit({ type: "tool_use", id, name, input: ti, ...(file ? { file } : {}) });
     if (file && !failed) {
       this.touch_(file, name, id);
-      this.editsSinceBash.add(normalizeForCompare(file));
+      this.editsSinceBash.set(normalizeForCompare(file), id);
       if (!isPlanFile(file, this.ctx)) {
         const reason = editScopeReason(file, await containmentRoot(this.ctx), isOutsideRoot, [], this.opts.scratchDirs);
         if (reason && reason.code !== "claude_config") this.changedOutside.add(file);
@@ -1001,9 +1005,10 @@ export class TerminalSession implements ClaudeSessionLike, TerminalHookHandler {
     if (prior.root) this.ctx.root = prior.root;
     if (prior.permissionMode) this.ctx.permissionMode = prior.permissionMode;
     if (checkpointTree !== undefined) this.ctx.checkpointTree = checkpointTree;
+    Object.assign(this.ctx, runningAgentWindows(prior, () => true)); // §31: the TUI tells of no subagent's end; `setToken` drops them
     this.touched = new Map();
     this.changedOutside = new Set();
-    this.editsSinceBash = new Set();
+    this.editsSinceBash = new Map();
     this.interruptSuspected = false;
     this.open = turn;
   }
@@ -1046,7 +1051,7 @@ export class TerminalSession implements ClaudeSessionLike, TerminalHookHandler {
     this.touched.set(key, entry);
   }
 
-  /** Before a Bash call: a read-only one takes no snapshot (§31); otherwise the turn's base, then the call's window. */
+  /** Before a Bash call: a read-only one takes no snapshot (§31); otherwise the turn's base, the call's window already open. */
   private async beforeBash(input: Record<string, unknown>): Promise<void> {
     const ti = input.tool_input && typeof input.tool_input === "object" ? (input.tool_input as Record<string, unknown>) : {};
     const command = String(ti.command ?? "");
@@ -1058,9 +1063,9 @@ export class TerminalSession implements ClaudeSessionLike, TerminalHookHandler {
     } catch {
       readOnly = false;
     }
+    const window = openWindow(this.ctx, input as unknown as HookInput, command); // before the baseline: see preBash
     if (readOnly && ti.run_in_background !== true && id) this.ctx.readOnlyBash?.add(id);
-    else await bashBaseline(this.ctx);
-    openWindow(this.ctx, input as unknown as HookInput, command);
+    else await bashBaseline(this.ctx, window);
   }
 
   /** After a Bash call (it ran, or failed after running): what it changed — postBash's attribution without budget or notices. */
@@ -1069,21 +1074,28 @@ export class TerminalSession implements ClaudeSessionLike, TerminalHookHandler {
     const window = finishWindow(ctx, input as unknown as HookInput);
     if (/\bworktree\b/.test(command)) ctx.worktrees = undefined;
     if (ctx.readOnlyBash?.delete(toolUseId)) return;
-    if (!ctx.checkpointTree) return;
+    const start = ctx.checkpointTree;
+    if (!start) return;
     try {
       if (!ctx.checkpoint) ctx.checkpoint = await openCheckpoint(ctx.cwd);
       const cp = ctx.checkpoint;
-      const tree = await cp.snapshot();
-      const base = ctx.bashBaseTree ?? ctx.checkpointTree;
-      ctx.bashBaseTree = tree;
-      // §46: what a git command changed (a merge brings in another branch's files) is not Claude's.
-      const changed = GIT_MUTATING_RE.test(command) ? [] : await changedBetween(cp, base, tree, ctx.ignorePatterns);
-      const within = window ? await changedWithin(changed, window, cp.root, this.opts.windowMarginMs ?? WINDOW_MARGIN_MS) : changed;
-      const attributed = within.filter((f) => !this.editsSinceBash.has(normalizeForCompare(f)));
-      this.editsSinceBash = new Set();
-      for (const f of attributed) this.touch_(f, "Bash", toolUseId);
-      if (attributed.length > 0) this.opts.emit({ type: "tool_files", toolUseId, files: attributed });
-      this.opts.emit({ type: "bash_snapshot", toolUseId, tree, root: cp.root });
+      const { tree, attributed } = await inBashOrder(ctx, async () => {
+        const before = [...this.editsSinceBash]; // sure to be in the tree; an edit that ends from here on may not be (§12)
+        const base = ctx.bashBaseTree ?? start;
+        const tree = await cp.snapshot();
+        ctx.bashBaseTree = tree;
+        // §46: what a git command changed (a merge brings in another branch's files) is not Claude's. §31: a call whose start
+        // was not seen (no window) is given nothing.
+        const changed = !window || GIT_MUTATING_RE.test(command) ? [] : await changedBetween(cp, base, tree, ctx.ignorePatterns);
+        const within = window ? await changedWithin(changed, window, cp.root, this.opts.windowMarginMs ?? WINDOW_MARGIN_MS) : [];
+        const attributed = within.filter((f) => !this.editsSinceBash.has(normalizeForCompare(f)));
+        // Its turn is over: the next one's base is not this tree.
+        if (this.ctx === ctx) for (const [key, id] of before) if (this.editsSinceBash.get(key) === id) this.editsSinceBash.delete(key);
+        for (const f of attributed) this.touch_(f, "Bash", toolUseId);
+        if (attributed.length > 0) this.opts.emit({ type: "tool_files", toolUseId, files: attributed });
+        this.opts.emit({ type: "bash_snapshot", toolUseId, tree, root: cp.root });
+        return { tree, attributed };
+      });
       await budgetAfterBash(ctx, cp, tree, attributed); // §54
     } catch (e) {
       this.opts.log("debug", `terminal: snapshot after Bash failed: ${String(e)}`);

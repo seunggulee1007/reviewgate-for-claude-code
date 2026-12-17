@@ -168,6 +168,71 @@ describe("Shift+Tab in the store (§44.1)", () => {
     await until(() => useStore.getState().requestedPermissionMode === null);
   });
 
+  // §56.5: `/plan <description>` sends only once the session runs plan mode — the pick says what became of it.
+  it("an answered pick says whether the mode is on, waits for the turn's end or was refused", async () => {
+    const useStore = await loadStore();
+    useStore.setState({ scheduledPermissionMode: null, autoModeUnavailable: false, requestedPermissionMode: null, errorBanner: null });
+    const pick = () => useStore.getState().pickPermissionModeAnswered("plan");
+    snapshot(useStore, "default");
+    const on = pick();
+    await flush();
+    snapshot(useStore, "plan"); // ends the answer's settle()
+    expect(await on).toBe("on");
+    expect(await pick()).toBe("on"); // already on: nothing asked
+    expect(modeCalls()).toEqual(["plan"]);
+    snapshot(useStore, "default", { running: true });
+    expect(await pick()).toBe("waits"); // a turn: not even asked
+    expect(modeCalls()).toEqual(["plan"]);
+    useStore.setState({ scheduledPermissionMode: null });
+    respond = (c) => (c.type === "set_permission_mode" ? { ok: false, error: "no_session", code: "no_session" } : { ok: true, reply: { type: "result", ok: true } });
+    snapshot(useStore, "default");
+    const refused = pick();
+    await flush();
+    snapshot(useStore, "default");
+    expect(await refused).toBe("refused");
+    expect(useStore.getState().errorBanner).not.toBeNull(); // why, as for the mode menu
+    useStore.setState({ errorBanner: null });
+  });
+
+  // §56.5: `/plan <description>` is never queued — the queue would send it after the plan was approved, outside plan mode.
+  it("what `/plan` could not send into a plan-mode turn is not queued, so approving the plan sends nothing", async () => {
+    const useStore = await loadStore();
+    useStore.setState((s) => ({ queue: { ...s.queue, items: [], paused: null, inflight: false, awaitingTurn: false } }));
+    snapshot(useStore, "plan", { running: true });
+    respond = (c) => (c.type === "steer" ? { ok: false, error: "steer_unavailable:collecting", code: "steer_unavailable" } : { ok: true, reply: { type: "result", ok: true } });
+    expect(await useStore.getState().sendOrRefuse("steer", "use OAuth", { mentions: ["src/a.ts"] })).not.toBeNull();
+    expect(calls).toEqual([{ type: "steer", text: "use OAuth", mentions: ["src/a.ts"] }]);
+    expect(useStore.getState().queue.items).toEqual([]);
+    snapshot(useStore, "plan"); // the plan
+    snapshot(useStore, "default", { running: true }); // approved: the implementation runs
+    snapshot(useStore, "default");
+    await flush();
+    expect(calls.some((c) => c.type === "send")).toBe(false);
+  });
+
+  // §56.5: the mode shows before the engine answered, so a second `/plan` meanwhile waits for the same answer.
+  it("a second pick waits for the answer of the first; a pick of another mode overtakes it", async () => {
+    const useStore = await loadStore();
+    useStore.setState({ scheduledPermissionMode: null, autoModeUnavailable: false, requestedPermissionMode: null, errorBanner: null });
+    const pick = () => useStore.getState().pickPermissionModeAnswered("plan");
+    snapshot(useStore, "default");
+    respond = (c) => (c.type === "set_permission_mode" ? { ok: false, error: "no_session", code: "no_session" } : { ok: true, reply: { type: "result", ok: true } });
+    const first = pick();
+    const second = pick();
+    expect(modeCalls()).toEqual(["plan"]); // asked once
+    await flush();
+    snapshot(useStore, "default"); // ends the refusal's settle()
+    expect([await first, await second]).toEqual(["refused", "refused"]);
+    respond = () => ({ ok: true, reply: { type: "result", ok: true } });
+    const third = pick();
+    useStore.getState().pickPermissionMode("acceptEdits");
+    await flush();
+    snapshot(useStore, "acceptEdits");
+    expect(await third).toBe("overtaken");
+    await until(() => useStore.getState().requestedPermissionMode === null);
+    useStore.setState({ errorBanner: null });
+  });
+
   it("a switch the engine refuses session_busy (the turn began to be collected) waits for the turn's end, with no banner", async () => {
     const useStore = await loadStore();
     useStore.setState({ scheduledPermissionMode: null, autoModeUnavailable: false, requestedPermissionMode: null, errorBanner: null });

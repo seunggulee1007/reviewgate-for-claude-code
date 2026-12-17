@@ -133,6 +133,7 @@ private struct ChatPlanSlot: View {
                          model.showNewWorkbench = true
                      },
                      // what is typed survives a look at another chat tab; a new proposal (another key) starts empty
+                     openTick: model.showPlanTick,   // §56.5 `/plan open`
                      stepNotes: transcript.planDraftBinding(key, \.stepNotes),
                      note: transcript.planDraftBinding(key, \.note))
                 .padding(.horizontal, 12).padding(.top, 10)

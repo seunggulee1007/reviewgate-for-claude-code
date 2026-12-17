@@ -13,6 +13,7 @@ import { planApproveMode } from "../../terminalMode"; // MARK: wave6 w6-terminal
 import { planEscape } from "../../permissionKeys";
 import { isPlanLocked } from "../../planLock";
 import { pendingPlan, useStore } from "../../store";
+import { useSlashUi } from "../../slashAppRun"; // §56.5 `/plan open`
 import { Markdown } from "./Markdown";
 // MARK: wave4d w4d-plan — §42.1: the plan at full size with per-step notes; implement in a new chat / workbench
 import { planHandoffBlocker, planNoteCount, planNotesMessage, suggestPlanBranch } from "../../planReview";
@@ -28,6 +29,13 @@ export function PlanCard() {
   const [note, setNote] = useState("");
   const [stepNotes, setStepNotes] = useState<Record<number, string>>({});
   const [large, setLarge] = useState(false);
+  const openRequest = useSlashUi((s) => s.plan);
+  const openedFor = useRef(openRequest);
+  useEffect(() => {
+    if (openedFor.current === openRequest) return;
+    openedFor.current = openRequest;
+    setLarge(true);
+  }, [openRequest]);
   const answering = useStore((s) => s.planAnswering);
   const planNotice = useStore((s) => s.planNotice);
   const autoUnavailable = useStore((s) => s.autoModeUnavailable); // MARK: wave6 w6-terminal (§44.1)

@@ -14,7 +14,7 @@
 #   the home folder's path fails the run (HOME PATH);
 # - the session loads no user settings (no ~/.claude skills, plugins, hooks, MCP servers or CLAUDE.md); the app starts
 #   from launchd (`open`), not with this shell's environment, in English (SHOTS_LANG=ko: in Korean, layout check only);
-# - a layout on the fake claude (SHOTS_LAYOUT=terminal, composerbar, settings, demo, flows) never reads ~/.claude at all: the app and its engine get
+# - a layout on the fake claude (SHOTS_LAYOUT=terminal, composerbar, slash, settings, demo, flows) never reads ~/.claude at all: the app and its engine get
 #   CLAUDE_CONFIG_DIR=SHOTS_DIR/claude-config, a fresh folder whose settings.json holds only a harmless status line
 #   (`printf TOUR`) for the terminal chat's status line tee (§57.13) to wrap — the fake runs it only when it is exactly that;
 # - the layouts on the real claude (the README run and every other SHOTS_LAYOUT, composer among them) keep the user's
@@ -101,6 +101,10 @@
 #                  the definition popover with the language server's answer (정확) and the search's while it starts (추정),
 #                  "언어 서버 시작 중…" beside "Looking for…", the hover card's type line and the setting
 #                  (composerbar-nav-*-<appearance>.png).
+#                  slash: the terminal's slash commands typed in a classic chat (§56.5) at 1000 × 637, dark, on the fake claude
+#                  (its turns end when the tour says): /skills, /diff, /plan open, /desktop, /status, /usage, /resume, and
+#                  /plan <text> sent, with another chat picked at once, into its turn, over a waiting plan and in a normal
+#                  turn (`slash <step>:` lines: the box, the mode, what went out; slash-<nn>-<step>.png).
 #                  settings: the Settings window (§55.11) on the same fake claude — each pane at its first size and its
 #                  smallest, the search, a jump to a row and the restart banner, dark and light (`settings` lines;
 #                  settings-*.png; TALLER when the window with its title bar is taller than 637 pt); the update banner on the laptop
@@ -155,7 +159,7 @@ case "$(cd "$SHOTS_DIR" 2>/dev/null && pwd -P || echo "$SHOTS_DIR")/" in
   "$HOME/"|"$HOME/.reviewgate/"*|//) die "SHOTS_DIR must be a scratch folder of its own (not \$HOME, not ~/.reviewgate)";;
 esac
 command -v xcodegen >/dev/null || die "xcodegen missing (brew install xcodegen)"
-case "${SHOTS_LAYOUT:-}" in terminal|composerbar|settings|demo|flows) ;; *) command -v claude >/dev/null || die "the Claude Code CLI is missing";; esac
+case "${SHOTS_LAYOUT:-}" in terminal|composerbar|slash|settings|demo|flows) ;; *) command -v claude >/dev/null || die "the Claude Code CLI is missing";; esac
 NODE_DIR="$("$ROOT/scripts/find-node.sh")" || die "Node.js >= 24 not found"
 PATH="$NODE_DIR:$PATH"
 
@@ -381,7 +385,7 @@ fi
 rm -rf "$DATA" "$RAW"
 mkdir -p "$DATA" "$RAW"
 CLAUDE_BIN=claude
-if [ "${SHOTS_LAYOUT:-}" = terminal ] || [ "${SHOTS_LAYOUT:-}" = composerbar ] || [ "${SHOTS_LAYOUT:-}" = settings ] \
+if [ "${SHOTS_LAYOUT:-}" = terminal ] || [ "${SHOTS_LAYOUT:-}" = composerbar ] || [ "${SHOTS_LAYOUT:-}" = slash ] || [ "${SHOTS_LAYOUT:-}" = settings ] \
    || [ "${SHOTS_LAYOUT:-}" = demo ] || [ "${SHOTS_LAYOUT:-}" = flows ]; then
   # §57 terminal tour (and the composer bar check, and §55.11's settings shots, whose window opens a terminal chat on it): a fake claude. --version passes the engine's preflight; in the terminal chat's PTY it prints its
   # session, and for each line typed posts the hooks a real turn would (UserPromptSubmit, a Write to notes.txt in its cwd,
@@ -389,7 +393,7 @@ if [ "${SHOTS_LAYOUT:-}" = terminal ] || [ "${SHOTS_LAYOUT:-}" = composerbar ] |
   # on each SIGWINCH (`winsize CxR`) and when a line is `size` (`size CxR COLUMNS=…`, no turn). It never reads or writes
   # ~/.claude. Run as the app's chat CLI (stream-json) it fails at once — but for composerbar, below.
   mkdir -p "$SHOTS_DIR/fakebin"
-  rm -f "$SHOTS_DIR/fakebin/fake-chat" "$SHOTS_DIR/fakebin/fake-demo"   # a marker from an earlier layout
+  rm -f "$SHOTS_DIR/fakebin/fake-chat" "$SHOTS_DIR/fakebin/fake-turns" "$SHOTS_DIR/fakebin/fake-demo"   # a marker from an earlier layout
   CLAUDE_BIN="$SHOTS_DIR/fakebin/claude"
   cat > "$CLAUDE_BIN" <<'EOF'
 #!/usr/bin/env node
@@ -405,12 +409,44 @@ if (argv.some((a) => a.includes("stream-json"))) {
   if (!require("node:fs").existsSync(join(__dirname, "fake-chat"))) { console.error("fake-claude: only the terminal chat is faked"); process.exit(1); }
   const reply = (id, ok, response = {}) => process.stdout.write(JSON.stringify({ type: "control_response",
     response: ok ? { subtype: "success", request_id: id, response } : { subtype: "error", request_id: id, error: "fake-claude: not faked" } }) + "\n");
+  // SHOTS_LAYOUT=slash (`fake-turns`): a message starts a turn that runs until the tour writes `end-turn` next to the fake —
+  // what the file holds is a plan Claude proposes first (ExitPlanMode asked for, as the CLI asks).
+  const fs = require("node:fs");
+  const turns = fs.existsSync(join(__dirname, "fake-turns"));
+  const commands = ["compact", "clear", "init", "review", "security-review", "release-notes", "standup"];
+  const at = argv.findIndex((a) => a === "--session-id" || a === "--resume");
+  const sid = at >= 0 ? argv[at + 1] : (argv.find((a) => /^--(session-id|resume)=/.test(a))?.split("=")[1] ?? randomUUID());
+  const emit = (o) => process.stdout.write(JSON.stringify({ session_id: sid, uuid: randomUUID(), ...o }) + "\n");
+  let turn = false;
+  let asked = null;
+  const result = () => { turn = false; emit({ type: "result", subtype: "success", is_error: false, duration_ms: 900, duration_api_ms: 800, num_turns: 1, result: "",
+    total_cost_usd: 0.01, usage: { input_tokens: 1200, output_tokens: 90 }, modelUsage: {}, permission_denials: [] }); };
+  const onTurnLine = (msg) => {
+    if (msg.type === "control_response" && asked && msg.response?.request_id === asked) { asked = null; result(); }
+    if (msg.type !== "user" || turn) return;
+    turn = true;
+    emit({ type: "system", subtype: "init", model: "claude-acme-test", cwd: process.cwd(), tools: [], mcp_servers: [], slash_commands: commands,
+      skills: ["release-notes", "standup"], plugins: [], claude_code_version: "2.1.325" });
+    emit({ type: "assistant", parent_tool_use_id: null, message: { id: `msg_${randomUUID()}`, type: "message", role: "assistant", model: "claude-acme-test",
+      content: [{ type: "text", text: "Looking at the cart first." }], stop_reason: null, usage: { input_tokens: 1200, output_tokens: 90 } } });
+  };
+  if (turns) setInterval(() => {
+    const file = join(__dirname, "end-turn");
+    if (!turn || asked || !fs.existsSync(file)) return;
+    const plan = fs.readFileSync(file, "utf8");
+    fs.rmSync(file);
+    if (!plan) return result();
+    asked = randomUUID();
+    process.stdout.write(JSON.stringify({ type: "control_request", request_id: asked,
+      request: { subtype: "can_use_tool", tool_name: "ExitPlanMode", input: { plan }, tool_use_id: `toolu_${randomUUID()}` } }) + "\n");
+  }, 100);
   readline.createInterface({ input: process.stdin, terminal: false }).on("line", (line) => {
     let msg;
     try { msg = JSON.parse(line); } catch { return; }
+    if (turns) onTurnLine(msg);
     if (msg.type !== "control_request") return;
     const kind = msg.request?.subtype;
-    if (kind === "initialize") reply(msg.request_id, true, { commands: [], agents: [], models: [], output_style: "default", available_output_styles: ["default"], account: {} });
+    if (kind === "initialize") reply(msg.request_id, true, { commands: turns ? commands.map((name) => ({ name, description: "", argumentHint: "" })) : [], agents: [], models: [], output_style: "default", available_output_styles: ["default"], account: {} });
     else reply(msg.request_id, ["set_permission_mode", "set_model", "interrupt"].includes(kind));
   });
   return;
@@ -652,6 +688,7 @@ rl.on("line", async (line) => {
 EOF
   chmod +x "$CLAUDE_BIN"
   [ "${SHOTS_LAYOUT:-}" != composerbar ] || touch "$SHOTS_DIR/fakebin/fake-chat"   # its chat session starts (no turn)
+  [ "${SHOTS_LAYOUT:-}" != slash ] || touch "$SHOTS_DIR/fakebin/fake-chat" "$SHOTS_DIR/fakebin/fake-turns"   # turns the tour ends
   [ "${SHOTS_LAYOUT:-}" != demo ] || touch "$SHOTS_DIR/fakebin/fake-demo"   # the README demo's script
   [ "${SHOTS_LAYOUT:-}" != flows ] || touch "$SHOTS_DIR/fakebin/fake-demo"  # the flow sweep plays the same script
 fi

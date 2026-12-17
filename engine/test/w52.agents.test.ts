@@ -1,9 +1,12 @@
+import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { CanUseTool, HookCallback, HookInput, Options, Query, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { ClaudeSession, handbackOf, ownSubagentOrigin, peerOriginOf, type SessionSettings } from "../src/session/claude.js";
 import type { SessionEvent } from "../src/session/events.js";
-import { UNPROMPTED_REASON } from "../src/session/hooks.js";
+import { UNPROMPTED_REASON, type HookContext } from "../src/session/hooks.js";
+import { makeHarness } from "./helpers/engine.js";
+import { makeRepo, read, removeDir, write } from "./helpers/repo.js";
 import { WAIT_MS } from "./helpers/wait.js";
 
 /**
@@ -21,10 +24,11 @@ const AGENT = "a065d9d8a270268c5";
 const CALL = "toolu_agent";
 const REPORT = "big.txt 전체 읽기는 거부되어 offset 0, limit 5로 읽었고, sub.txt를 만들었습니다.";
 
-type Script = { options: Options | undefined; push: (m: unknown) => void; sent: SDKUserMessage[] };
+/** `die`: the CLI's process goes, the query ends by itself or (`error`) throws, once it gave the frames pushed before. */
+type Script = { options: Options | undefined; push: (m: unknown) => void; die: (error?: Error) => void; sent: SDKUserMessage[] };
 
 function scriptedSdk(): { queryFn: (args: { prompt: AsyncIterable<SDKUserMessage>; options?: Options }) => Query; script: Script } {
-  const script: Script = { options: undefined, push: () => {}, sent: [] };
+  const script: Script = { options: undefined, push: () => {}, die: () => {}, sent: [] };
   const queryFn = (args: { prompt: AsyncIterable<SDKUserMessage>; options?: Options }): Query => {
     script.options = args.options;
     void (async () => {
@@ -33,14 +37,21 @@ function scriptedSdk(): { queryFn: (args: { prompt: AsyncIterable<SDKUserMessage
     const queue: unknown[] = [];
     let wake: (() => void) | undefined;
     let ended = false;
+    let thrown: Error | undefined;
     script.push = (m) => {
       queue.push(m);
+      wake?.();
+    };
+    script.die = (error) => {
+      thrown = error;
+      ended = true;
       wake?.();
     };
     const q = {
       async next(): Promise<IteratorResult<SDKMessage>> {
         while (queue.length === 0 && !ended) await new Promise<void>((r) => (wake = r));
         const m = queue.shift();
+        if (!m && thrown) throw thrown;
         return m ? { done: false, value: m as SDKMessage } : { done: true, value: undefined };
       },
       async return() {
@@ -429,5 +440,180 @@ describe("§52.2 a message of the session's own subagent", () => {
     expect(ofType(t.events, "tool_result").filter((e) => e.agentEnded)).toEqual([expect.objectContaining({ toolUseId: CALL, isError: false, preview: REPORT })]);
     expect(ofType(t.events, "peer_delivered")).toEqual([]);
     await t.s.dispose();
+  });
+});
+
+// ------------------------------------------------------------------ a command that outlives its turn (§31)
+
+describe("§52.2 / §31 a background subagent's command that outlives its turn keeps its execution window", () => {
+  const dirs: string[] = [];
+  afterEach(() => dirs.splice(0).forEach(removeDir));
+  const gap = () => new Promise((r) => setTimeout(r, 200)); // past the file clock's tick and a window's end slack
+
+  /** A Bash call's hooks as the CLI runs them, in folder `dir`. */
+  function bash(script: Script, dir: string) {
+    const run = async (event: "PreToolUse" | "PostToolUse", id: string, command: string, agentId?: string, extra: Record<string, unknown> = {}): Promise<void> => {
+      const input = { hook_event_name: event, tool_name: "Bash", tool_input: { command }, ...(event === "PostToolUse" ? { tool_response: {} } : {}), session_id: SID, transcript_path: "", cwd: dir, tool_use_id: id, ...(agentId ? { agent_id: agentId, agent_type: "general-purpose" } : {}), ...extra } as unknown as HookInput;
+      for (const m of script.options!.hooks![event]!) {
+        if (m.matcher && !new RegExp(`^(${m.matcher})$`).test("Bash")) continue;
+        for (const h of m.hooks) await (h as HookCallback)(input, id, opts);
+      }
+    };
+    return {
+      start: async (id: string, command = "make", agentId: string | undefined = AGENT) => {
+        script.push(toolUse(id, "Bash", { command }, agentId ? CALL : null));
+        await run("PreToolUse", id, command, agentId);
+      },
+      end: async (id: string, command = "make", agentId: string | undefined = AGENT, extra: Record<string, unknown> = {}) => {
+        await run("PostToolUse", id, command, agentId, extra);
+        script.push(toolResult(id, "", agentId ? CALL : null));
+      },
+    };
+  }
+  const hookCtx = (s: ClaudeSession) => (s as unknown as { hookCtx: HookContext }).hookCtx;
+
+  it("the next review: the command's files are its own, what the user saved before it ran (in the turn, or between the turns while its card was open) is external, and Reject all leaves it", async () => {
+    const dir = realpathSync(makeRepo());
+    dirs.push(dir);
+    const { queryFn, script } = scriptedSdk();
+    let s!: ClaudeSession;
+    const h = makeHarness({
+      sessionFactory: (o) => (s = new ClaudeSession({ ...o, env: { ...o.env, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: undefined }, queryFn: queryFn as never })),
+    });
+    try {
+      await h.hello({ permissionMode: "auto" });
+      await h.open(dir);
+      hookCtx(s).windowMarginMs = 0;
+      const say = async (text: string): Promise<string> => {
+        const n = script.sent.length;
+        await h.engine.handle({ type: "send", text });
+        await until(() => script.sent.length > n, "sent");
+        const id = script.sent.at(-1)!.uuid!;
+        script.push(lifecycle(id, "started"));
+        script.push(init());
+        return id;
+      };
+      const endTurn = async (id: string, n: number) => {
+        script.push(result(0.01 * n, { user_message_uuid: id, user_message_uuids: [id] }));
+        script.push(lifecycle(id, "completed"));
+        await until(() => h.ofType("turn_end").length === n, `turn ${n} ends`);
+        await h.waitFor((x) => x.gate.phase !== "running" && x.gate.phase !== "collecting", `turn ${n} collected`);
+      };
+      const own = await say("서브에이전트로 빌드해줘");
+      script.push(toolUse(CALL, "Agent", { description: "Build", subagent_type: "general-purpose", prompt: "…", run_in_background: true }));
+      script.push(sys("background_tasks_changed", { tasks: [{ task_id: AGENT, task_type: "local_agent", subagent_type: "general-purpose", description: "Build" }] }));
+      script.push(sys("task_started", { task_id: AGENT, tool_use_id: CALL, description: "Build", subagent_type: "general-purpose", is_backgrounded: true, spawn_depth: 1, task_type: "local_agent", prompt: "…" }));
+      script.push(toolResult(CALL, LAUNCHED));
+      write(dir, "other.txt", "saved in the IDE\n");
+      await gap();
+      const sh = bash(script, dir);
+      await sh.start("long"); // its permission card outlives the turn (§52.2)
+      await endTurn(own, 1);
+
+      // No turn runs: the user saves a file, then allows the command; it runs and ends before the next turn.
+      write(dir, "README.md", "saved in the IDE\n");
+      await gap();
+      const ran = Date.now();
+      await gap();
+      write(dir, "built.txt", "1\n");
+      await sh.end("long", "make", AGENT, { duration_ms: Date.now() - ran });
+      await until(() => h.ofType("tool_result").some((e) => e.toolUseId === "long"), "the command's result");
+      const second = await say("2+2는?");
+      await endTurn(second, 2);
+      const state = await h.waitFor((x) => x.gate.phase === "reviewing" && x.changedFiles.length === 3, "turn 2's review");
+      expect(Object.fromEntries(state.changedFiles.map((f) => [f.path, [f.origin, ...f.toolUseIds]]))).toEqual({ "README.md": ["external"], "built.txt": ["bash", "long"], "other.txt": ["external"] });
+      await h.engine.request({ type: "reject_all" });
+      expect(read(dir, "README.md")).toBe("saved in the IDE\n");
+      expect(read(dir, "other.txt")).toBe("saved in the IDE\n");
+      expect(read(dir, "built.txt")).toBeNull();
+    } finally {
+      await h.engine.dispose();
+    }
+  });
+
+  it("only a live background subagent's call is carried, until it ends: not the main agent's or a waited-for subagent's (interrupted), not one of a subagent that ended, no finished one; a hook after dispose is harmless", async () => {
+    const dir = realpathSync(makeRepo());
+    dirs.push(dir);
+    const t = await withBackgroundAgent();
+    const ctx = hookCtx(t.s);
+    ctx.cwd = dir;
+    const sh = bash(t.script, dir);
+    const windows = () => [...ctx.toolWindows!.keys()];
+    await until(() => ofType(t.events, "tool_result").length === 1, "launched");
+    t.script.push(sys("task_started", { task_id: "a-waited", tool_use_id: "toolu_waited", description: "Look", subagent_type: "Explore", is_backgrounded: false, spawn_depth: 1, task_type: "local_agent" }));
+    await until(() => ofType(t.events, "agent_signal").filter((e) => e.signal.kind === "task_started").length === 2, "the waited-for subagent");
+    await sh.start("main", "make", "");
+    await sh.start("waited", "make", "a-waited");
+    await sh.start("long");
+    await sh.start("never");
+    await sh.start("reads", "git status");
+    await sh.start("short");
+    await sh.end("short");
+    await endFirstTurn(t);
+    expect(windows()).toEqual(["long", "never", "reads"]);
+    expect([...ctx.readOnlyBash!]).toEqual(["reads"]);
+
+    const second = await send(t, "next", "tree-1");
+    expect(windows()).toEqual(["long", "never", "reads"]);
+    await sh.end("long");
+    t.script.push(lifecycle(second, "started"));
+    t.script.push(result(0.02, { user_message_uuid: second }));
+    await until(() => ofType(t.events, "turn_end").length === 2, "turn 2 ends");
+    expect(ofType(t.events, "turn_end").map((e) => e.toolWindows!.map((w) => w.toolUseId))).toEqual([["short"], ["long"]]);
+    expect(windows()).toEqual(["never", "reads"]);
+
+    // The subagent is stopped: what it left open is gone with the next turn.
+    t.script.push(sys("task_notification", { task_id: AGENT, tool_use_id: CALL, status: "stopped", summary: "Task stopped" }));
+    await until(() => ofType(t.events, "agent_signal").some((e) => e.signal.kind === "task_notification"), "stopped");
+    await send(t, "more", "tree-2");
+    expect([windows(), [...ctx.readOnlyBash!]]).toEqual([[], []]);
+    await sh.start("last", "make", "");
+    await t.s.dispose();
+    await sh.end("last", "make", "");
+  });
+});
+
+describe("§31 the CLI dies in a turn while an edit still waits on its card", () => {
+  const dirs: string[] = [];
+  afterEach(() => dirs.splice(0).forEach(removeDir));
+
+  it.each([
+    ["the query ends by itself", "ended"],
+    ["the query throws", "error"],
+    ["the query ends after an interrupt it never answered", "interrupted"],
+  ])("%s: what the user saved there meanwhile is external and Reject all leaves it; the finished edit is Claude's", async (_how, stopReason) => {
+    const dir = realpathSync(makeRepo());
+    dirs.push(dir);
+    const original = read(dir, "README.md");
+    const { queryFn, script } = scriptedSdk();
+    const h = makeHarness({ autoRestartDelayMs: 60_000, sessionFactory: (o) => new ClaudeSession({ ...o, queryFn: queryFn as never }) });
+    try {
+      await h.hello({ permissionMode: "default" });
+      await h.open(dir);
+      await h.engine.handle({ type: "send", text: "work" });
+      await until(() => script.sent.length === 1, "sent");
+      script.push(lifecycle(script.sent[0]!.uuid!, "started"));
+      script.push(init());
+      script.push(toolUse("done", "Edit", { file_path: resolve(dir, "README.md") }));
+      write(dir, "README.md", "by Claude\n");
+      script.push(toolResult("done", "ok"));
+      script.push(toolUse("waits", "Edit", { file_path: resolve(dir, "other.txt") }));
+      script.push(toolUse("subagent", "Write", { file_path: resolve(dir, "new.txt") }, CALL));
+      await until(() => h.ofType("tool_use").length === 3, "the calls");
+      write(dir, "other.txt", "saved in the IDE\n");
+      write(dir, "new.txt", "saved in the IDE\n");
+      if (stopReason === "interrupted") await h.engine.handle({ type: "interrupt" });
+      script.die(stopReason === "error" ? new Error("Claude Code process exited with code 1") : undefined);
+      await until(() => h.ofType("turn_end").length === 1, "the turn ends");
+      expect(h.ofType("turn_end")[0]!.stopReason).toBe(stopReason);
+      const state = await h.waitFor((x) => x.gate.phase === "reviewing" && x.changedFiles.length === 3, "the review");
+      expect(Object.fromEntries(state.changedFiles.map((f) => [f.path, [f.origin, ...f.toolUseIds]]))).toEqual({ "README.md": ["tool", "done"], "new.txt": ["external"], "other.txt": ["external"] });
+      await h.engine.request({ type: "reject_all" });
+      expect(read(dir, "README.md")).toBe(original);
+      expect(read(dir, "other.txt")).toBe("saved in the IDE\n");
+      expect(read(dir, "new.txt")).toBe("saved in the IDE\n");
+    } finally {
+      await h.engine.dispose();
+    }
   });
 });

@@ -42,6 +42,8 @@ type Act =
   | { hold: string; output?: Localized }
   /** A permission request the user answers in the app; the call runs (or is refused) after. */
   | { ask: { tool: string; input: Record<string, unknown> } }
+  /** The plan of a plan-mode turn (`ExitPlanMode`): the plan card. */
+  | { plan: Localized }
   | { wait: number };
 
 /** A turn of Claude's: the first unused one whose `when` (a regex on the prompt) matches, else the first unused without `when`. */
@@ -184,7 +186,7 @@ class ScriptedClaude extends FakeClaudeSession {
 
   override sendUser(text: string, checkpointTree?: string, images?: Parameters<FakeClaudeSession["sendUser"]>[2], opts?: Parameters<FakeClaudeSession["sendUser"]>[3]): void {
     super.sendUser(text, checkpointTree, images, opts);
-    this.script.log.push(`send: ${text.slice(0, 200).replace(/\s+/g, " ")}`);
+    this.script.log.push(`send: ${text.slice(0, 200).replace(/\s+/g, " ")}${images?.length ? ` [images: ${images.length}]` : ""}`);
     void this.play(text).catch((e: unknown) => this.script.log.push(`play failed: ${String(e)}`));
   }
 
@@ -286,6 +288,11 @@ class ScriptedClaude extends FakeClaudeSession {
     }
     if ("wait" in act) {
       await sleep(act.wait);
+      return;
+    }
+    if ("plan" in act) {
+      this.emit({ type: "plan_exit", plan: loc(act.plan, l), planFiles: [] });
+      await sleep(120);
       return;
     }
     const id = `toolu_flow_${randomUUID().slice(0, 8)}_${++this.calls}`;

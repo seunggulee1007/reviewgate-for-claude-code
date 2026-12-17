@@ -8,6 +8,7 @@ import type { SessionCapabilities } from "@reviewgate/engine";
 import { initI18n } from "./i18n";
 import { mcpDescription } from "./mcpPalette";
 import {
+  appliedSkills,
   capabilitiesCaption,
   flattenSections,
   freshCapabilities,
@@ -214,5 +215,16 @@ describe("recently used commands (per project)", () => {
     const throwing = { getItem: () => { throw new Error("denied"); }, setItem: () => { throw new Error("denied"); } };
     expect(loadSlashRecents("abcd1234", throwing)).toEqual([]);
     expect(() => saveSlashRecents("abcd1234", ["x"], throwing)).not.toThrow();
+  });
+});
+
+// §56.5 `/skills`: before the first message the extensions hold no names; the palette's are shown then.
+describe("the applied extensions' skills and commands", () => {
+  const caps = { slashCommands: [], skills: [], plugins: [], mcpServers: [], commands: [{ name: "mcp", description: "", argumentHint: "", source: "builtin" }, { name: "acme:deck", description: "", argumentHint: "", source: "plugin" }] } as SessionCapabilities;
+
+  it("are the session's, else the palette's names", () => {
+    expect(appliedSkills({ skills: [], slashCommands: [] }, caps)).toEqual({ skills: null, commands: ["mcp", "acme:deck"] });
+    expect(appliedSkills({ skills: ["deck"], slashCommands: ["deck", "mcp"] }, caps)).toEqual({ skills: ["deck"], commands: ["deck", "mcp"] });
+    expect(appliedSkills({ skills: [], slashCommands: [] }, null)).toEqual({ skills: [], commands: [] });
   });
 });

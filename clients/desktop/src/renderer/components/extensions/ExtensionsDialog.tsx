@@ -5,7 +5,7 @@
  * loaded and the hook sources. Switches apply at the next session start; "Restart now" issues `restart_session`.
  * After an init-timeout fallback the session runs without user settings until the project is opened again.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ExtensionHook, ExtensionPlugin, SessionExtensions } from "@reviewgate/engine";
 import { t } from "../../i18n";
 import { isRunning, useStore } from "../../store";
@@ -15,6 +15,7 @@ import "./extensions.css";
 // MARK: wave3 desktop-session — §36.6
 import { LocalSettingsSection } from "./LocalSettings";
 import { knowsSessionTools, localSettingsNeedRestart, projectLoadsLocal } from "../../sessionTools";
+import { appliedSkills } from "../../slashCommands";
 import { InstructionsSection } from "./Instructions"; // MARK: wave4d w4d-config (§42.3)
 import { ModsSection } from "./Mods"; // MARK: wave5 w5-graph (§43.3)
 
@@ -24,8 +25,14 @@ export { mcpTone } from "../../mcp";
 
 const sameSet = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join("\n") === [...b].sort().join("\n");
 
-export function ExtensionsDialog({ onClose }: { onClose: () => void }) {
+export function ExtensionsDialog({ onClose, section }: { onClose: () => void; section?: "skills" }) {
   const ext = useStore((s) => s.state.session.extensions ?? null);
+  const caps = useStore((s) => s.state.session.capabilities);
+  const listed = ext ? appliedSkills(ext, caps) : null;
+  const skillsRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (section === "skills") skillsRef.current?.scrollIntoView?.({ block: "start" });
+  }, [section]);
   const settings = useStore((s) => s.settings);
   const saveSettings = useStore((s) => s.saveSettings);
   const restartSession = useStore((s) => s.restartSession);
@@ -95,11 +102,11 @@ export function ExtensionsDialog({ onClose }: { onClose: () => void }) {
             <HookList hooks={ext.hooks} applied={ext.userHooksDisabled} />
           </section>
           <McpServers />
-          <section className="ext-section">
+          <section className="ext-section" ref={skillsRef}>
             <h4>{t("Skills and commands")}</h4>
             <div className="row wrap" style={{ gap: 6 }}>
-              <CountList label={t("{0} skills", ext.skills.length)} items={ext.skills} />
-              <CountList label={t("{0} commands", ext.slashCommands.length)} items={ext.slashCommands.map((c) => `/${c}`)} />
+              {listed?.skills && <CountList label={t("{0} skills", listed.skills.length)} items={listed.skills} startsOpen={section === "skills"} />}
+              {listed && <CountList label={t("{0} commands", listed.commands.length)} items={listed.commands.map((c) => `/${c}`)} startsOpen={section === "skills"} />}
             </div>
           </section>
           {/* MARK: wave4d w4d-config — §42.3: CLAUDE.md and memory (open, edit the project's), the subagents */}
@@ -201,8 +208,8 @@ function HookList({ hooks, applied }: { hooks: ExtensionHook[]; applied: boolean
   );
 }
 
-function CountList({ label, items }: { label: string; items: string[] }) {
-  const [open, setOpen] = useState(false);
+function CountList({ label, items, startsOpen }: { label: string; items: string[]; startsOpen: boolean }) {
+  const [open, setOpen] = useState(startsOpen);
   return (
     <span className="ext-count">
       <button type="button" className="small" disabled={items.length === 0} onClick={() => setOpen((v) => !v)} aria-expanded={open}>

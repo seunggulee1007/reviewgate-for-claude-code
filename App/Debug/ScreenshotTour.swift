@@ -167,6 +167,11 @@ private final class Tour {
             do { try await flowsOnly(); finish(nil) } catch { finish(error) }
             return
         }
+        // `SHOTS_LAYOUT=slash`: the terminal's slash commands typed in a classic chat (§56.5), on the fake claude.
+        if ProcessInfo.processInfo.environment["REVIEWGATE_SCREENSHOT_LAYOUT"] == "slash" {
+            do { try await slashOnly(); finish(nil) } catch { finish(error) }
+            return
+        }
         // §55.11 `SHOTS_LAYOUT=settings`: the Settings window's panes, its search and its restart banner (fake claude).
         if ProcessInfo.processInfo.environment["REVIEWGATE_SCREENSHOT_LAYOUT"] == "settings" {
             do { try await settingsOnly(); finish(nil) } catch { finish(error) }
@@ -1037,6 +1042,122 @@ private final class Tour {
         try await parityEShots(window)
         try await parityFShots(window)
         try await lspNavShots()
+    }
+
+    // MARK: §56.5 at the laptop size (`SHOTS_LAYOUT=slash`): the slash commands typed and sent with ↩
+
+    /// What the fake claude does with the turn that runs (`fakebin/end-turn`): ends it, with a plan first when there is one.
+    private func endTurn(plan: String = "") async throws {
+        let file = out.deletingLastPathComponent().appendingPathComponent("fakebin/end-turn")
+        try plan.write(to: file, atomically: true, encoding: .utf8)
+        try await until("the turn's end") { [store] in store.canSend && !FileManager.default.fileExists(atPath: file.path) }
+    }
+
+    /// Types each command into the box and presses ↩, as the user does, at 1000 × 637, dark: `slash-<nn>-<step>.png`, and what
+    /// the box, the mode and the chat have after it (`slash <step>:` lines). A sheet is shot alone. Not typed here: /model and
+    /// /context (a popover) and /config and /permissions (the Settings window) — a quiet run cannot promise they stay unseen.
+    private func slashOnly() async throws {
+        try await wait("session ready", timeout: 180) { $0.isSessionOpen && !$0.isStarting && $0.canSend }
+        guard let window = entry.window, let box = composerView(window) else { throw TourError("no window or message box") }
+        AppSettings.setAppearance(.dark)
+        window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: 1000, height: 637)), display: true)
+        let composer = entry.model.chatComposer
+        var n = 0
+        func press() { box.doCommand(by: #selector(NSResponder.insertNewline(_:))) }
+        func type(_ text: String) async throws {
+            setComposerText(text, in: window)
+            try await Task.sleep(for: .milliseconds(500))
+            press()
+        }
+        func shoot(_ step: String, settle: Double = 1.2) async throws {
+            try await Task.sleep(for: .seconds(settle))
+            n += 1
+            let sheet = window.attachedSheet
+            let asked = store.transcript.filter { if case .user = $0 { true } else { false } }.count
+            log("slash \(step): box \"\(composer.draft)\", mentions \(composer.mentions.count), images \(composer.images.count), mode \(store.permissionMode), "
+                + "messages \(asked), queued \(store.queuedMessages.count), notice \(composer.notice ?? "none"), sheet \(sheet != nil)")
+            try write(try render(sheet ?? window), String(format: "slash-%02d-", n) + step)
+            guard let sheet else { return }
+            let esc = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                       windowNumber: sheet.windowNumber, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)
+            if let esc, !sheet.performKeyEquivalent(with: esc) { sheet.cancelOperation(nil) }
+            try? await until("\(step)'s sheet closed", timeout: 3) { window.attachedSheet == nil }
+            if let left = window.attachedSheet { log("slash \(step): Esc left the sheet"); window.endSheet(left) }
+        }
+        func picture() throws -> ComposerImage {
+            let image = NSImage(size: NSSize(width: 40, height: 40), flipped: false) { rect in
+                NSGradient(starting: .systemTeal, ending: .systemPink)?.draw(in: rect, angle: 45)
+                return true
+            }
+            guard let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { throw TourError("no picture") }
+            return ComposerImage(mediaType: .png, data: png, name: "cart.png")
+        }
+
+        // Before the first message.
+        try await type("/skills")
+        try await shoot("skills-before")
+        try await type("/diff")
+        try await shoot("diff-no-changes")
+        entry.model.toggleDiffTick += 1
+        try await shoot("diff-collapsed")
+        try await type("/diff")
+        try await shoot("diff-opened")
+        try await type("/plan open")
+        try await shoot("plan-open-no-plan")
+        try await type("/desktop")
+        try await shoot("desktop-new-chat")
+        // Once there is a conversation.
+        try await type("What does taxFor do?")
+        try await until("the first turn") { [store] in !store.canSend }
+        try await endTurn()
+        for command in ["skills", "status", "usage", "resume", "desktop"] {
+            try await type("/\(command)")
+            try await shoot(command)
+        }
+
+        // /plan <text>: another chat picked at once, back, then sent, in its turn, over the plan, and in a normal turn.
+        let first = store.currentSessionId
+        guard await store.newChat() else { throw TourError("New Chat refused") }
+        try await until("the second chat") { [store] in store.currentSessionId != first && store.isSessionOpen && store.canSend }
+        try await Task.sleep(for: .seconds(1))
+        let second = store.currentSessionId
+        composer.mentions = ["src/pricing.ts"]
+        composer.images = [try picture()]
+        setComposerText("/plan Add a discount code to the cart", in: window)
+        try await shoot("plan-typed")
+        press()
+        if let first { await store.viewChat(id: first) }
+        try await shoot("plan-switched-at-once")
+        store.stopViewing()
+        if let second, store.currentSessionId != second { _ = await store.openChat(id: second) }
+        try await shoot("plan-back-in-its-chat")
+        press()
+        try await until("the plan turn") { [store] in !store.canSend }
+        try await shoot("plan-sent")
+        try await type("/plan Keep the old codes working")
+        try await shoot("plan-into-the-turn")
+        composer.images = [try picture()]
+        try await type("/plan Match this picture")
+        try await shoot("plan-image-in-the-turn")
+        composer.images = []
+        setComposerText("", in: window)
+        try await endTurn(plan: "# Discount codes\n\n1. Add the codes to `src/pricing.ts`\n2. Apply one in the cart\n3. Refuse an unknown code\n")
+        try await until("the plan") { [store] in store.pendingPlan != nil }
+        try await type("/plan open")
+        try await shoot("plan-open")
+        try await type("/plan Split it into two steps")
+        try await until("the next plan turn") { [store] in !store.canSend }
+        try await shoot("plan-over-a-waiting-plan")
+        try await endTurn()
+        store.setPermissionMode(.default)
+        try await until("the default mode") { [store] in store.permissionMode == .default }
+        try await type("Start with the codes")
+        try await until("a normal turn") { [store] in !store.canSend }
+        try await type("/plan Then the receipts")
+        try await shoot("plan-in-a-normal-turn")
+        setComposerText("", in: window)
+        try await endTurn()
+        try await shoot("after-the-normal-turn")
     }
 
     // MARK: §73.5 at the laptop size (the composer bar check): who answered a definition — 정확 / 추정 — and the start.

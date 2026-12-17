@@ -36,6 +36,7 @@ import {
   planModeBlocked,
   plansDir,
   readOnlyContextOf,
+  runningAgentWindows,
   UNPROMPTED_AGENT_REASON,
   UNPROMPTED_REASON,
   unpromptedBlocked,
@@ -47,7 +48,7 @@ import { defaultScratchDirs, editScopeReason, GIT_INSTRUCTION, isolatedCall, SCO
 import { addedDirsInstruction } from "./addedDirs.js"; // §67.1
 import { settingsEditRisk } from "./settingsDiff.js";
 import { allowPatternSuggestions, cliSuggestionPatterns, mcpToolName, type McpToolHints, type UserRules } from "./permissionRules.js";
-import { commandOfWindowId, commandWindowId, SKILL_TOOL } from "./provenance.js"; // MARK: r2-skills-side (§31.1, M35)
+import { commandOfWindowId, commandWindowId, namedTools, SKILL_TOOL } from "./provenance.js"; // MARK: r2-skills-side (§31.1, M35)
 import { normalizeForCompare } from "../platform/paths.js";
 import { API_ERROR_MESSAGES, codeOfAssistantError, codeOfErrorText, codeOfStatus, firstLineOf, isoFromEpoch, type ApiErrorCode } from "./apiErrors.js";
 import { codeOfStartFailure, redactDetail, START_FAILURE_MESSAGES, type StartFailureCode } from "./cliRecords.js";
@@ -404,7 +405,7 @@ export class ClaudeSession implements ClaudeSessionLike {
   /** Keyed by `normalizeForCompare` (one entry per file however it was spelled); `path` is the first spelling seen. */
   private turnToolFiles = new Map<string, TouchedFile>();
   /**
-   * Files edit tools touched since the last post-Bash snapshot (`normalizeForCompare` keys → those calls' ids): a file
+   * Files edit tools touched that the last post-Bash snapshot may not hold (`normalizeForCompare` keys → those calls' ids): a file
    * the snapshot sees changed is attributed to that Bash call only when no edit tool touched it in between.
    */
   private editsSinceBash = new Map<string, string[]>();
@@ -617,10 +618,8 @@ export class ClaudeSession implements ClaudeSessionLike {
       onOutsideEdit: (file) => this.noteOutside(file), // §8 / §39.5: an edit the review does not see
       onUnprompted: (toolName) => this.onUnprompted(toolName),
       onBashFiles: (toolUseId, files) => this.attributeBashFiles(toolUseId, files),
-      onBashSnapshot: (toolUseId, tree, root) => {
-        this.forgetEditsBeforeSnapshot();
-        this.emit({ type: "bash_snapshot", toolUseId, tree, root });
-      },
+      onBashSnapshotStart: () => this.editsBeforeSnapshot(),
+      onBashSnapshot: (toolUseId, tree, root) => this.emit({ type: "bash_snapshot", toolUseId, tree, root }),
       ...(opts.reviewPaths ? { reviewPaths: opts.reviewPaths } : {}), // MARK: r1-git (§46)
       ...(opts.reviewFirst ? { reviewFirst: opts.reviewFirst, onReviewFirst: (toolName: string) => this.emit({ type: "review_first_denied", toolName }) } : {}), // §64
       ...(opts.skillAllowedTools ? { skillAllowedTools: opts.skillAllowedTools } : {}), // MARK: r2-skills-side (§33.5, M20)
@@ -1331,6 +1330,7 @@ export class ClaudeSession implements ClaudeSessionLike {
     try {
       for await (const m of query) this.handleSdkMessage(m);
       if (this.turnActive) {
+        this.dropOpenEdits();
         this.emitTurnEnd({ stopReason: this.wasInterrupted() ? "interrupted" : "ended", sessionId: this.currentSessionId ?? "" });
       }
       this.opts.log("info", "query loop ended");
@@ -1348,6 +1348,7 @@ export class ClaudeSession implements ClaudeSessionLike {
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       if (this.turnActive) {
+        this.dropOpenEdits();
         this.emitTurnEnd({ stopReason: this.disposing ? "interrupted" : "error", sessionId: this.currentSessionId ?? "" });
       }
       if (!this.disposing) {
@@ -1386,8 +1387,8 @@ export class ClaudeSession implements ClaudeSessionLike {
     this.lastTextByAgent = new Map();
     this.callsSinceText = new Map();
     this.hookCtx.bashBaseTree = undefined;
-    this.hookCtx.readOnlyBash = new Set();
-    this.hookCtx.toolWindows = new Map();
+    this.hookCtx.bashTurn = undefined;
+    Object.assign(this.hookCtx, runningAgentWindows(this.hookCtx, (agentId) => this.isBackgroundAgent(agentId)));
     this.hookCtx.scopeReasons = new Map();
     this.hookCtx.scopeWatches = new Map();
     this.hookCtx.worktrees = undefined;
@@ -1412,12 +1413,14 @@ export class ClaudeSession implements ClaudeSessionLike {
     return this.interruptRequested;
   }
 
-  /** Plan files are excluded: they are bookkeeping, not part of the review or the budget (docs/M20-MODES.md). */
+  /**
+   * Plan files are excluded: they are bookkeeping, not part of the review or the budget (docs/M20-MODES.md).
+   */
   private toolFilesArray(): ToolFileEntry[] {
     const plan = new Set([...(this.hookCtx.planFiles ?? [])].map(normalizeForCompare));
     return [...this.turnToolFiles.entries()]
       .filter(([key]) => !plan.has(key))
-      .map(([, v]) => ({ path: v.path, tools: [...v.tools], count: v.count, toolUseIds: [...v.calls.keys()] }));
+      .map(([, v]) => ({ path: v.path, tools: namedTools(v.tools, [...v.calls.values()]), count: v.count, toolUseIds: [...v.calls.keys()] }));
   }
 
   /**
@@ -1436,9 +1439,27 @@ export class ClaudeSession implements ClaudeSessionLike {
     files.set(key, entry);
   }
 
-  /** Removes `toolUseId` from every file it touched (the tool name stays: it still says what was tried). */
+  /** A failed edit: removes `toolUseId` from every file it touched (the tool name stays: it still says what was tried); it explains no change (§12). */
   private dropToolUseId(toolUseId: string): void {
     for (const entry of [...this.turnToolFiles.values(), ...this.idleToolFiles.values()]) entry.calls.delete(toolUseId);
+    this.unmarkEdits(new Set([toolUseId]));
+  }
+
+  /**
+   * §31: the CLI is gone, so an edit without a result never gets one: it may have waited on its card, and what changed the
+   * file is then the user's save. Only here: at an ordinary turn's end a background subagent's edit may still land (§52.2).
+   */
+  private dropOpenEdits(): void {
+    for (const [id, call] of this.openCalls) if (AUTO_ALLOW_RE.test(call.name)) this.dropToolUseId(id);
+  }
+
+  /** Those edits explain no later change of their files (`editsSinceBash`). */
+  private unmarkEdits(ids: ReadonlySet<string>): void {
+    for (const [key, marked] of this.editsSinceBash) {
+      const left = marked.filter((id) => !ids.has(id));
+      if (left.length > 0) this.editsSinceBash.set(key, left);
+      else this.editsSinceBash.delete(key);
+    }
   }
 
   /** §50: an edit the CLI never ran: gone from the file it named, and the file too when no other call changed or read it. */
@@ -1450,7 +1471,9 @@ export class ClaudeSession implements ClaudeSessionLike {
         entry.calls.delete(toolUseId);
         entry.count -= 1;
         if (![...entry.calls.values()].includes(name)) entry.tools.delete(name);
-        if (!this.editsSinceBash.get(key)?.some((id) => entry.calls.has(id))) this.editsSinceBash.delete(key);
+        const left = (this.editsSinceBash.get(key) ?? []).filter((id) => entry.calls.has(id));
+        if (left.length > 0) this.editsSinceBash.set(key, left);
+        else this.editsSinceBash.delete(key);
         if (entry.tools.size === 0) files.delete(key);
       }
     }
@@ -1487,13 +1510,14 @@ export class ClaudeSession implements ClaudeSessionLike {
     if (attributed.length > 0) this.emit({ type: "tool_files", toolUseId, files: attributed });
   }
 
-  /** Every post-Bash snapshot, files changed or not (the hook calls it right after attributeBashFiles): the edits that ended before it explain nothing after it; one still running does (§12). */
-  private forgetEditsBeforeSnapshot(): void {
-    for (const [key, ids] of this.editsSinceBash) {
-      const running = ids.filter((id) => this.openCalls.has(id));
-      if (running.length > 0) this.editsSinceBash.set(key, running);
-      else this.editsSinceBash.delete(key);
-    }
+  /**
+   * Right before every post-Bash snapshot (hooks.ts), files changed or not: the edits that ended by now are in its tree and
+   * explain nothing after it, so the returned call forgets them once the snapshot's files are attributed. One still running
+   * now, or made while the snapshot is taken and compared, may be missing from the tree: it keeps its mark (§12).
+   */
+  private editsBeforeSnapshot(): () => void {
+    const ended = new Set([...this.editsSinceBash.values()].flat().filter((id) => !this.openCalls.has(id)));
+    return () => this.unmarkEdits(ended);
   }
 
   private emitTurnEnd(opts: {

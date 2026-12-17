@@ -617,7 +617,7 @@ The review boundary is path-aware and the gate outlives the engine process. Ever
 
 | File / ref | Written | Content |
 |---|---|---|
-| `reviewgate-review.json` | after every gate mutation (send, collection, accept, reject, note, request_changes, commit); atomic temp + rename | `{version:1, turnStartTree, turnEndTree, changedFiles[], reviewNotes[], acceptedPatchHashes{}, acceptedPaths[], rejectedPaths[], lastReviewSummary, isRequestingChanges, isAnsweringReview, lastUserText, sessionId, savedAt, head?: {sha, branch} (§31: HEAD at save time), modsCaptured?: true (§32: A / B include the mods paths), ranges?: {turnBaseTree, heldEndTree, requestTree, lastRequest, lastTurnChanges, acceptedTrees{}} (§34.1), runningTurn?: {toolFiles[]} (sweep2 f.1: the uncollected turn's edits so far, also written at each edit it reports)}` |
+| `reviewgate-review.json` | after every gate mutation (send, collection, accept, reject, note, request_changes, commit); atomic temp + rename | `{version:1, turnStartTree, turnEndTree, changedFiles[], reviewNotes[], acceptedPatchHashes{}, acceptedPaths[], rejectedPaths[], lastReviewSummary, isRequestingChanges, isAnsweringReview, lastUserText, sessionId, savedAt, head?: {sha, branch} (§31: HEAD at save time), modsCaptured?: true (§32: A / B include the mods paths), ranges?: {turnBaseTree, heldEndTree, requestTree, lastRequest, lastTurnChanges, acceptedTrees{}} (§34.1), runningTurn?: {toolFiles[]} (sweep2 f.1: the uncollected turn's edits so far, also written at each edit that succeeds and at each Bash call that changed files)}` |
 | `refs/reviewgate/<ns>/turn-start`, `refs/reviewgate/<ns>/turn-end` | with the review file, whenever A / B change | pin snapshot A / B so `git gc` cannot prune the trees (they are visible in `git for-each-ref`). `<ns>` = `main` for the main worktree, `wt-<name>` for a linked one (§14) |
 | `refs/reviewgate/<ns>/range/<tree>` | with the review file, whenever a range tree is referenced or dropped | §34.1: one pin per tree a `since` range starts from (turn base, request tree, accepted trees) and the held B; deleted with the review, leftovers pruned on `open_project` |
 | `reviewgate/history.json`, `refs/reviewgate/<ns>/history/<id>/…` | when a review round ends (§14) | `{version:1, entries: ReviewHistoryEntry[]}` oldest first, ≤ 50; the refs pin each entry's trees |
@@ -651,7 +651,9 @@ The review boundary is path-aware and the gate outlives the engine process. Ever
   `origin: "external"` (§31: no tool explains them, so `reject_all` leaves them alone) — except what the interrupted turn
   itself edited (sweep2 f.1): until a turn is collected the review file keeps its attribution so far
   (`runningTurn: {toolFiles: [{path, tools, toolUseIds}]}`, the edit tools' files and Bash's post-call files, written as
-  each call reports one), and the restore gives those files their `tools` / `toolUseIds` — Claude's (`origin: "tool"` /
+  each call reports one; an edit once its result says it succeeded — one that failed or still waits on its card changed
+  nothing, so a file the user saved there is not Claude's. A crash between an edit's write and its result leaves that file
+  `external`), and the restore gives those files their `tools` / `toolUseIds` — Claude's (`origin: "tool"` /
   `"bash"`), reviewable and reverted by `reject_all`; a file nothing of the turn explains stays `external`. `tools[]` / `state` / notes /
   `lastReviewSummary` / `lastUserText` (→ `commit.suggestedMessage`) are restored, `changesRequested` files become
   `pending` again and an interrupted request-changes round applies the accepted-patch-hash rule of §3. `gate.phase` is
@@ -965,15 +967,24 @@ Data for "why did this change" next to a diff; every field is optional on the wi
   first text. Subagent calls get their own subagent's text, never the main agent's. Persisted in the transcript row.
 - **`changedFiles[].toolUseIds`**: the tool_use ids that changed the file this turn, in order — edit tools (`Edit`, `Write`,
   `MultiEdit`, `NotebookEdit`) by their `file_path` (a `Read` of the file is listed in `tools` but is not a cause, and neither is
-  an edit whose `tool_result` is an error — denied, `old_string` not found: its id is dropped, its tool name stays), and **Bash**
+  an edit whose `tool_result` is an error — denied, `old_string` not found: its id is dropped, its tool name stays
+  unless another call changed the file and none of that tool did — a failed `Edit`, then Bash: `["Bash"]`, origin `bash`), and **Bash**
   through the post-Bash snapshot: before the turn's first Bash call the engine snapshots the worktree, after every Bash call —
   PostToolUse, or PostToolUseFailure for a command that exited non-zero — it snapshots again and attributes to that call the
   files that changed since the previous snapshot **and** whose change time falls inside the call's execution window (§31; a
-  change made between two calls is nobody's), except files an edit tool touched in between (the edit explains them — every snapshot ends "in between", also one of a
-  command that changed nothing; an edit still running then counts as after it); `tools`
+  change made between two calls is nobody's), except files an edit tool touched in between (the edit explains them). An edit
+  stops explaining its file with the first post-Bash snapshot — also one of a command that changed nothing; not the snapshot
+  before the turn's first Bash call, which forgets no edit — that **started after the edit had ended** (its `tool_result` was
+  seen): only then is it sure to be in that tree. One still running when the snapshot starts, or made while it is taken and
+  compared (another agent's), counts as after it and explains the file for the next command. A failed edit explains nothing:
+  a command that changes the file after it is its cause. The post-Bash hooks of parallel calls take turns (snapshot, compare,
+  report), so each is compared with the one before it; one that fails lets the next go on, and a turn's hooks never wait for
+  an earlier turn's; one still waiting when its turn ends neither moves the next turn's base nor forgets its edits. The snapshot before the first Bash call, when it returns late, replaces no newer one; `tools`
   then lists `"Bash"`. An MCP call's window attributes the files nothing else explains (§31). An answer / request-changes turn
-  merges the ids into the existing review like `tools` (files the follow-up did not touch keep theirs). Restored reviews
-  persisted before this field read `[]`.
+  merges the ids into the existing review like `tools` (files the follow-up did not touch keep theirs). The rule for a failed
+  edit holds across the merge: once one turn's call changed the file, the other turn's edit tools are named only when one of
+  its calls changed it — a failed `Edit`, then Request changes and Bash: `["Bash"]`, origin `bash`. Restored reviews
+  persisted before this field read `[]`; there the names are all that is known, so such a merge keeps them.
 - **`tools` on screen**: a tag per tool on the file's row (and in Accept All's sheet). The English UI keeps Claude Code's
   names; Korean says "수정" (`Edit`, `MultiEdit`) and "새 파일" (`Write`) beside the other Korean tags, any other tool its own
   name (Mac `ReviewSpeech.toolTag`, sweep 3.9).
@@ -2179,11 +2190,21 @@ type StaleReview = {
   diff is the call's only when its **change time** (`ctime`, which `touch -t` / `cp -p` cannot set back; a deleted file: its
   nearest existing parent directory) falls inside the call's **execution window**: from the PreToolUse hook — moved up to
   `PostToolUse − duration_ms` (tool execution only, so a permission card the user thought about is not part of it) — minus
-  1.5 s, to the PostToolUse hook plus 0.1 s. A change made between two calls is nobody's. **Not after a read-only command**
+  1.5 s, to the PostToolUse hook plus 0.1 s. The window opens before the snapshot that precedes the turn's first command, so a
+  command the CLI ran while that snapshot was still taken (it gave up on the hook) has one. Without `duration_ms` (older
+  CLIs) the window starts when that snapshot is taken, and a call that ended before it was is given nothing: a save made
+  meanwhile could be either's. A change made between two calls is nobody's. **Not after a read-only command**
   (§10, §19.3 — judged at its PreToolUse, where it runs; not one run in the background): it changes nothing, so it takes no
   snapshot and no diff (0.2–0.6 s each on a large repository, before Claude got its result) and leaves the previous
   snapshot as the base; the turn's first snapshot is taken before its first command that may write. A file such a command
   wrote all the same still reaches the review at the turn's end (snapshot B, §34.1) as `external` — only its cause is lost.
+  A background subagent's call that outlives its turn (§52.2) keeps its window (and a read-only one stays read-only), turn
+  after turn while the subagent lives: what the user saved before it ran — in that turn, or between the turns while its card
+  was open — stays `external`. A terminal chat (§57) keeps it the same way, until its next spawn: the TUI tells of no
+  subagent's end. **A call whose start was not seen has no window and is given nothing** (a stopped subagent's hook that
+  comes in a later turn): what it wrote cannot be told from a person's save, so it stays `external`, which `reject_all`
+  leaves. Its snapshot is still the next call's base. Before, such a call was given every file changed since the last
+  snapshot, which `reject_all` then reverted.
 - **`skill`** (2026-11, r2 M35) — a skill's own work: a `!`command`` line of a SKILL.md / command .md runs while the CLI
   expands it — no tool_use, no hook — so what it wrote read `external` and "Reject all" left it. Now a **slash command's
   turn** (a `send` of one of the session's commands, §36.13) has a window from the message to its first tool call (the
@@ -2205,13 +2226,20 @@ An **MCP call** records its window the same way (PreToolUse → PostToolUse / Po
 after the collection, a file with no other cause whose change time falls inside a finished MCP window gets that call
 (`tools` += its name, `toolUseIds` += its id) — the IDE's own MCP server (`mcp__idea__*`) edits files with no `file_path` the
 session could see. A call that never finished (denied, interrupted) has no window. `turn_end.toolWindows` (session → engine)
-carries the finished windows. A turn that ends without the session's `turn_end` (the CLI died, `restart_session` mid-turn)
-is attributed from the turn's own events instead: edit `tool_use.file` (failed calls dropped) and the post-Bash `tool_files`.
+carries the finished windows. **When the CLI dies in a turn** a chat's session still sends the `turn_end` itself (`ended`,
+`error`, or `interrupted` after an interrupt), with its `toolFiles`; an edit that had no result yet (a subagent's too) is dropped
+from them first: it may have waited on its card, so the file is `external` unless another call changed it, and `reject_all`
+leaves what the user saved there. An edit that was written but whose result was lost reads `external` too. An ordinary turn's
+end keeps such an edit (a background subagent's, §52.2). A turn that ends without the session's `turn_end` (`restart_session`
+mid-turn, a chat that moves) is attributed from the turn's own events instead, by the same rule: edit `tool_use.file` (calls that
+failed or have no result yet dropped, their tool's name by §12's rule) and the post-Bash `tool_files` — and so is the turn a
+restart of the engine cut short (`runningTurn`, §8).
 A symlink a Bash call created is attributed to itself, not to its target. A question / request-changes follow-up adds its
 causes to the files' existing ones (a file the follow-up did not touch keeps its origin; an external file Claude then edits
 becomes `tool`).
 
-**Limits.** Another writer active *during* a Bash call's window (IDE save while `mvn test` runs) is attributed to that call;
+**Limits.** Another writer active *during* a Bash call's window (IDE save while `mvn test` runs) is attributed to that call —
+also between two turns, while a background subagent's command runs;
 a background process a command left running writes outside its window (`external`). Hosts whose file systems keep only
 1–2 s timestamps (FAT) blur the windows.
 
@@ -5432,7 +5460,8 @@ type GHReadiness = "ok" | "not_found" | "not_logged_in";
 - **`/clear` is the app's new chat** (SME-11; engine `send`). The CLI's `/clear` empties Claude's memory and starts a new
   session id while the app kept showing the old conversation under it (§30 adopted the new id). A `send` whose first word is
   `/clear` — or an alias the session's `capabilities.commands` lists for `clear` (`/reset`, `/new` in CLI 2.1.30x) — is now
-  `session_new` (same refusals; the earlier chat stays in the list; arguments mean nothing, as in the CLI). Typed, picked in
+  `session_new` (same refusals; the earlier chat stays in the list; arguments mean nothing, as in the CLI). A command the
+  session lists by that very name goes first, as in the CLI: the user's own `/new` is sent. Typed, picked in
   the palette or queued: the same. The palette's description of `clear` says so ("앱에서 새 채팅을 열어요 — 지금 채팅은 목록에
   남아요"; Core `SlashCommandCatalog.entries`, Electron `slashBuiltins.ts`).
 - **`/compact` stays the CLI's** (§27) and the chat now says what happened: the session reads `compact_boundary`'s
@@ -7836,7 +7865,8 @@ feature flag of its own, and on this machine both folded alike.
 - **What was recorded when it was announced is undone** by its result:
   - *The edit.* Its file leaves `hud.turnFiles` and the turn's attribution unless another call touched it; an edit a
     background subagent made before the turn (§52.2) stays the file's cause. A later Bash change of the file is Bash's
-    unless another edit of it ran since the last post-Bash snapshot (§12).
+    unless another edit of it still explains the file (§12: one that had not ended when the last post-Bash snapshot
+    started).
   - *An agent's `files`* (`hud.agents`, and `agentHistory` rebuilt from the rows): the file leaves the agent that planned
     the edit and the agents above it, unless another call of theirs touched it.
   - *The to-do list* (§71.2, and the plan it is for §42.1): a `TodoWrite` / `TaskCreate` / `TaskUpdate` still shows as soon
@@ -9267,7 +9297,7 @@ not touched.
 |---|---|
 | `/model` | the HUD's model picker; `/model <name>` sets that model at once (a listed model by value or name, else the name as typed, e.g. `opus`) — as a pick in the picker, auto mode goes manual; a refusal in the notice line |
 | `/resume` (`/continue`) | the chat history (⌘Y · Ctrl+H) |
-| `/rewind` (`/checkpoint`) | the rewind sheet of the latest rewind point; none yet: a notice |
+| `/rewind` (`/checkpoint`, `/undo`) | the rewind sheet of the latest rewind point; none yet: a notice |
 | `/context` | Mac: the HUD's context popover (usage + Compact) · Windows: the Compact dialog (usage + Compact) |
 | `/usage` (`/cost`, `/stats`) | §71.1: the usage sheet · dialog — session cost and times, usage by model, plan windows (before: `/cost` the HUD's cost popover) |
 | `/todos` | §71.2: Claude's to-do checklist over the box (as ⌃T · Ctrl+Shift+L) |
@@ -9277,36 +9307,64 @@ not touched.
 | `/plugin [subcommand]` (`/plugins`, `/marketplace`) | §72.3: the plugin sheet · dialog (설치됨 · 찾아보기 · 마켓플레이스) through `claude plugin` |
 | `/reload-plugins [--force]` | §72.3: the session's plugins again, the terminal's summary in the line under the box |
 | `/permissions` (`/allowed-tools`) | Settings — Mac › General (its permission section) · Windows › Permissions |
+| `/plan [description]` | plan mode as a pick in the mode menu (§39.5: during a turn it waits for the turn's end); with a description (one line or more), that goes out once the session runs plan mode, and never outside it (below) |
+| `/plan open` | the plan that waits for an answer, at full size (the card's [크게 보기], §42.1); none in the chat shown: a notice. The terminal opens its plan file; more words after `open` are a description |
+| `/diff` | the diff pane on the current review (Changes; over a past round's or a project file), opened when it is collapsed as ⌘⇧D · Ctrl+Shift+D opens it — never closed |
 | `/config` (`/settings`) | Settings |
 | `/agents` | the agent panel opens (never toggles closed) |
 | `/memory` | Applied extensions (CLAUDE.md and memory, subagents) |
+| `/skills` | Applied extensions at its "Skills and commands" (Windows: the lists open): the session's, by name — before its first message, when `extensions` has none yet, the names of `capabilities.commands` (§36.5) |
 | `/help` | Keyboard Shortcuts |
 | `/status` | a card over the box: model, effort, permission mode, chat, session id, MCP servers (and how many need attention) |
 | `/rename` | the chat tab's rename |
 | `/exit` (`/quit`) | closes the chat tab as ⌘⇧W / Ctrl+Shift+W (it stays in the history, ⌘⇧T / Ctrl+Shift+T reopens it); a tab that cannot close says why |
 
-- **Kept as before:** `/clear` (the app's new chat, §41.1), `/compact` (§27), `/btw` (§56.1), `/mcp` (§56.4), prompt
-  built-ins that work in stream-json (`/init`, `/review`, `/security-review`, `/pr-comments` …) and every command or skill of
-  the user, a project, a plugin or an MCP server — **a command of the user's own with one of these names wins** (a
-  project's `/status` still goes to Claude).
+- **Kept as before:** `/clear` (the app's new chat, §41.1; its other names `/new` and `/reset` too), `/compact` (§27),
+  `/btw` (§56.1), `/mcp` (§56.4), prompt built-ins that work in stream-json (`/init`, `/review`, `/security-review`,
+  `/pr-comments` …) and every command or skill of the user, a project, a plugin or an MCP server — **a command of the user's
+  own with one of these names wins** (a project's `/status` still goes to Claude). Over `/plan`, `/diff`, `/skills` and
+  `/undo` it wins by its alias too, unless the CLI lists a command of that very name: a plugin's `acme:plan` (alias `plan`,
+  §36.5) ran by its short name before the app answered these, and the palette then lists the plugin's alone. A command of
+  source `unknown` (§36.5: a managed policy's skill, its description ends ` (managed)`; one of a git-ignored project setting)
+  wins only over `/plan`, `/diff`, `/skills`, `/undo` and the names written out under "Only the terminal has it" below, which
+  went to the CLI until the app answered them. Over every other name the app's stays: such a command may be the CLI's
+  own with its `builtin` mark missing, and `/model` must not stop opening the picker for that.
+- **`/plan <description>` goes out in plan mode or comes back.** The text, its mentions and its images are taken from the
+  box at ↩. Once the engine answered the pick: the gate is open → `send`; a plan-mode turn runs and there are no images →
+  `steer` (§50), as a plain ↩ does; anything else — a turn in another mode, a start, a collection, images during a turn, a
+  plan just answered, a review that holds messages back (§64), a refusal of the mode, the `send` or the `steer`, another chat
+  or another mode picked meanwhile — sends nothing and says why. It is never queued: the queue goes on after a plan was
+  approved, outside plan mode. What was taken comes back part by part, each only where nothing new is, and only to the chat
+  it was typed in (its kept draft when another one is shown); a text that finds a new one there stays in the prompt history.
+  A second `/plan` before the engine answered the first waits for the same answer.
 - **`/add-dir`** is the app's own since §67.1 (it adds a directory to the chat); before, it was among the terminal's.
 - **Only the terminal has it** (`/vim`, `/doctor`, `/login`, `/theme` … the list is
-  `SlashAppCommand.terminalOnly` / `TERMINAL_ONLY`): not sent; the draft stays in the box and a card over it says
-  "/doctor — 이 명령은 터미널 채팅에서 써요" with **[Continue as Terminal Chat]** (the chat on screen, §57.9; disabled with
-  its reason) — or **[New Terminal Chat]** when the chat has nothing to continue yet. A typo or an unknown name still goes
-  to Claude as before.
-- **When:** the draft is one line `/name [args]`, on ↩ / ⌘↩ (send, queue, steer, stop-and-send) — and on ↩ with the
-  palette open once the name is typed out (a part of a name still picks from the palette). Names match without case;
-  the terminal's other names (in brackets above) too.
+  `SlashAppCommand.terminalOnly` / `TERMINAL_ONLY`). Compared with the commands CLI 2.1.347 lists in stream-json, these are
+  the terminal's too: `/access`, `/artifacts`, `/autofix-pr`, `/background` (`/bg`), `/branch`, `/cd`, `/chrome`,
+  `/design-login`, `/desktop` (`/app`), `/fork`, `/list-agents` (`/peers`), `/mobile` (`/ios`, `/android`), `/passes`,
+  `/powerup`, `/radio`, `/rate-limit-options`, `/remote-control` (`/rc`), `/remote-env`, `/restart` (`/update`),
+  `/scroll-speed`, `/setup-bedrock`, `/setup-vertex`, `/stickers`, `/subtask`, `/tags`, `/teleport` (`/tp`), `/tui`, `/voice`,
+  `/web-setup`, `/workflows`, and the other names `/checkup` (`/doctor`) and `/share` (`/bug`). The user's own command wins
+  here by its alias too (`/update` for a plugin's `acme:update`): the CLI here runs it. They are not sent; the draft stays in
+  the box and a card over it says "/doctor — 이 명령은 터미널 채팅에서 써요" with **[Continue as Terminal Chat]** (the chat on
+  screen, §57.9; disabled with its reason) — or **[New Terminal Chat]** when the chat has nothing to continue yet. A typo or
+  an unknown name still goes to Claude as before.
+- **When:** the draft is one line `/name [args]` (`/plan`'s description may have more), on ↩ / ⌘↩ (send, queue, steer,
+  stop-and-send) — and on ↩ with the palette open once the name is typed out (a part of a name still picks from the
+  palette). Names match without case; the terminal's other names (in brackets above) too.
 - **The palette** (classic chats) lists all of them under Built-in with a Korean line of what they do here, `/model`
-  with `[model]`; a built-in the CLI lists that only the terminal has reads "터미널 채팅에서만 돼요 — …".
+  with `[model]`, `/plan` with `[open|description]`; a built-in the CLI lists that only the terminal has reads "터미널 채팅에서만
+  돼요 — …".
 - **Mac:** Core `SlashAppCommand.parse` / `SlashCommandCatalog.entries(offersAppCommands:)`; App
   `ComposerSlashCommands.swift` (`ComposerModel.takeSlashCommand`, `ComposerSlashSlot`, `ComposerSlashHooks`); the HUD's
-  chips open on `WindowModel.hudPopoverTick`, the agent panel on `showAgentPanelTick`. Core: `SlashAppCommandsTests`.
+  chips open on `WindowModel.hudPopoverTick`, the agent panel on `showAgentPanelTick`, the diff pane on `showReviewTick`;
+  `/plan` is Core's `AppState.runPlanCommand` / `giveBack` (`AppState+PlanCommand.swift`). Core: `SlashAppCommandsTests`,
+  `AutoModeTests`, `PlanCommandTests`.
 - **Windows:** `slashAppCommands.ts` (`parseSlashAppCommand`; the palette's entries through `slashEntries(caps, true)` /
   `withAppMeanings`), `slashAppRun.ts` (`runSlashAppCommand`), taken in `Composer.tsx` (`takeAppCommand`), the card in
-  `SlashCard.tsx`; the HUD's model picker and cost popover and the tab strip's rename take `useSlashUi` requests. Vitest:
-  `slashAppCommands.test.ts`.
+  `SlashCard.tsx`; the HUD's model picker and cost popover and the tab strip's rename take `useSlashUi` requests; `/plan` is
+  `planCommand.ts` (`runPlanCommand`; the composer hands it the store's calls and its box). Vitest:
+  `slashAppCommands.test.ts`, `slashAppRun.test.ts`, `planCommand.test.ts`, `terminalMode.test.ts`.
 
 ### 56.6 The rows around the message box
 
@@ -9528,7 +9586,7 @@ chat's id);
 | UserPromptSubmit | A turn still open with another `prompt_id` ends first (`interrupted`, the Esc rule). The engine adopts the prompt as a review turn (below) | `additionalContext` when there is a review summary / unsent notes / files waiting (§64: `[Review gate] N files await review. Fixing them is fine; other changes wait until the user reviewed them.`, with `prompts` `…; questions only until then.`); `{decision:"block", reason}` when the review cannot start, and (§64 `prompts`) while files wait — not a slash command, nor a prompt that carries a staged Request changes |
 | PreToolUse (Edit, Write, MultiEdit, NotebookEdit, Bash) | First the guard (§57.8): a git command that throws work away is denied before anything else. Then the review-first rule (§64): while files wait, an edit tool's call on a file not under review is denied (`prompts`: an edit tool or a Bash command that is not read-only) — before any turn opens for it. Then, no turn open (Claude goes on by itself: a user's Stop hook that blocked, a background task's result): taken as a turn Claude started (§52.1, `auto_turn_start {trigger:"continue"}`), A first. Bash: the base snapshot (not for a read-only command) and the call's window (§31) | `{}` (the TUI's own permission flow runs), or the guard's `ask` / `deny` (§57.8), or §64's `deny`; refused: `permissionDecision:"deny"` (the unprompted-turn reason; when the turn could not start in time — the engine waits ≤ 45 s for the collection in flight, the session ≤ 55 s, the hook 60 s — a "still busy, try it again" reason) |
 | PostToolUse (edit tools) | The file is the turn's (`tool_use` with `file`, `tool_result`); an edit the review does not see (outside the project, a nested repository, Claude's memory) goes to `changedOutside` | `{}` |
-| PostToolUse / PostToolUseFailure (Bash) | The post-Bash snapshot: `tool_files` (what changed inside the call's window), `bash_snapshot`, the rows. `is_interrupt` sets `interruptSuspected` | `{}` |
+| PostToolUse / PostToolUseFailure (Bash) | The post-Bash snapshot: `tool_files` (what changed inside the call's window and no edit explains — §12's rule, an edit having ended at its PostToolUse), `bash_snapshot`, the rows. A background subagent's command that ends in a later turn keeps its window; one that ends while no turn is open is given nothing (§31). `is_interrupt` sets `interruptSuspected` | `{}` |
 | Stop | The open turn ends: `turn_end {stopReason:"end_turn"}` (no usage, no budget) → snapshot B, the review. `background_tasks` it names go first, so the next turn keeps A (§52) | `{}` at once — the next prompt waits for the collection |
 | StopFailure | As Stop with `stopReason:"stop_failure:<error>"`, and a non-fatal `error {code:"api_error"}` | `{}` |
 | Notification | `permission_prompt` / `agent_needs_input` → `waiting {kind:"permission"}`; `elicitation_dialog` → `{kind:"question"}`; `idle_prompt` ends an open turn (`interrupted`) | `{}` |

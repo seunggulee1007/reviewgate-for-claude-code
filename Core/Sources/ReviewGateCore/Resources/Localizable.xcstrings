@@ -5681,6 +5681,22 @@
         }
       }
     },
+    "Go back to the running chat to plan this there": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go back to the running chat to plan this there"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계획을 세우려면 실행 중인 채팅으로 돌아가세요"
+          }
+        }
+      }
+    },
     "Has uncommitted changes": {
       "localizations": {
         "en": {
@@ -6065,6 +6081,38 @@
         }
       }
     },
+    "Plan mode starts once the session is ready — send this again then": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan mode starts once the session is ready — send this again then"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "세션이 준비되면 계획 모드로 바뀌어요 — 그때 다시 보내 주세요"
+          }
+        }
+      }
+    },
+    "Plan mode starts when this turn ends — send this again then": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan mode starts when this turn ends — send this again then"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이번 턴이 끝나면 계획 모드로 바뀌어요 — 그때 다시 보내 주세요"
+          }
+        }
+      }
+    },
     "PR #%lld merged": {
       "localizations": {
         "en": {
@@ -6305,6 +6353,38 @@
         }
       }
     },
+    "Show the diff pane with this chat's changes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the diff pane with this chat's changes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 채팅의 변경 사항을 Diff 패널에 보여 줘요"
+          }
+        }
+      }
+    },
+    "Show the skills and commands Claude can use here": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the skills and commands Claude can use here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여기서 Claude가 쓸 수 있는 스킬과 커맨드를 보여 줘요"
+          }
+        }
+      }
+    },
     "Start from %@": {
       "localizations": {
         "en": {
@@ -6513,6 +6593,22 @@
         }
       }
     },
+    "Switch to plan mode — or type what to plan: /plan add a login page": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch to plan mode — or type what to plan: /plan add a login page"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계획 모드로 바꿔요 — 계획할 내용을 함께 적어도 돼요: /plan 로그인 화면 추가"
+          }
+        }
+      }
+    },
     "That branch already exists": {
       "localizations": {
         "en": {
@@ -6593,6 +6689,22 @@
         }
       }
     },
+    "The chat or its mode changed before plan mode was on — nothing was sent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The chat or its mode changed before plan mode was on — nothing was sent"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계획 모드가 켜지기 전에 채팅이나 모드가 바뀌어서 보내지 않았어요"
+          }
+        }
+      }
+    },
     "The folder is taken — making %@ instead": {
       "localizations": {
         "en": {
@@ -6657,6 +6769,22 @@
         }
       }
     },
+    "The permission mode can be picked once the session has started": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The permission mode can be picked once the session has started"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "세션이 시작되면 권한 모드를 고를 수 있어요"
+          }
+        }
+      }
+    },
     "The project or chat changed as it started, so it stopped": {
       "localizations": {
         "en": {
@@ -6705,6 +6833,22 @@
         }
       }
     },
+    "The running turn can't take this — send it again when the turn ends": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The running turn can't take this — send it again when the turn ends"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "진행 중인 턴에는 넣을 수 없어요 — 턴이 끝나면 다시 보내 주세요"
+          }
+        }
+      }
+    },
     "There are no files to review": {
       "localizations": {
         "en": {
@@ -6717,6 +6861,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "리뷰할 파일이 없어요"
+          }
+        }
+      }
+    },
+    "There is no plan to open in this chat": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is no plan to open in this chat"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 채팅에는 열 계획이 없어요"
           }
         }
       }

@@ -353,7 +353,8 @@ export type Dialog =
   | { kind: "commit" }
   /** `highlight`: the chat to point at (§30 resume notice → "이전 대화 보기"). */
   | { kind: "history"; highlight?: string }
-  | { kind: "extensions" }
+  /** `section`: opened there (§56.5 `/skills`); without one at the top. */
+  | { kind: "extensions"; section?: "skills" }
   /** §27: "대화 압축" with an optional focus. */
   | { kind: "compact" }
   /** §26: "이 시점으로 되돌리기" for the user message of `turn`. */
@@ -596,6 +597,8 @@ export type Store = SessionSlice & SideSlice & ComposerSlice & PeerSlice & Backg
    * collected, another session's turn) queues it instead, so it is never lost. Resolves once it went in or was queued.
    */
   steer(text: string, extras?: Pick<QueuedExtras, "mentions">): Promise<void>;
+  /** §56.5 `/plan <description>`: the message goes out now, as a send or into the turn → null, else why not (never queued). */
+  sendOrRefuse(how: "send" | "steer", text: string, extras: QueuedExtras): Promise<string | null>;
   /**
    * §50.3 (Mac `AppState.takeBackSteering`): `steer_take_back` — the message in Claude's turn comes back before Claude
    * reads it. `toComposer` (Edit): its text and mentions go into the composer; ↩ sends them again. Too late (Claude read
@@ -1856,6 +1859,22 @@ export const useStore = create<Store>((set, get, api) => {
       } catch (e: unknown) {
         appendLog(`[info] steer refused (${refusalOf(e).error}) — queued instead`);
         get().enqueueMessage(trimmed, false, mentions.length > 0 ? { mentions } : {});
+      }
+    },
+
+    async sendOrRefuse(how, text, extras) {
+      const payload = sendExtras(extras);
+      if (how === "send") {
+        sendAttempt = null;
+        for (const a of payload.attachments ?? []) void seedAttachment(a);
+      }
+      try {
+        await engineRequest(how === "send" ? { type: "send", text, ...payload } : { type: "steer", text, ...(payload.mentions ? { mentions: payload.mentions } : {}) });
+        return null;
+      } catch (e: unknown) {
+        const r = refusalOf(e);
+        appendLog(`[info] ${how} refused (${r.error}) — given back`);
+        return refusalMessage(r);
       }
     },
 

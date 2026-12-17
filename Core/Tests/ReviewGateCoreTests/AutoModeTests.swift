@@ -132,6 +132,68 @@ import Testing
         #expect(store.errorBanner == nil)
     }
 
+    /// §56.5 `/plan <description>` sends only once the session runs plan mode: the pick says what became of it.
+    @Test func anAnsweredPickSaysWhetherTheModeIsOn() async {
+        let store = makeStore()
+        var asked: [EngineCommand] = []
+        var refusal: EngineClientError?
+        store.requestSink = { command in
+            asked.append(command)
+            if let refusal { throw refusal }
+        }
+        #expect(await store.pickPermissionModeAnswered(.plan) == .refused)   // no session yet, as the menu
+        store.handle(.state(snapshot(seq: 1)))
+        #expect(await store.pickPermissionModeAnswered(.plan) == .on)
+        #expect(store.permissionMode == .plan)
+        #expect(await store.pickPermissionModeAnswered(.plan) == .on)   // already on: nothing asked
+        #expect(asked == [.setPermissionMode(mode: .plan)])
+        store.handle(.state(snapshot(seq: 2)))
+        refusal = .refused("session_busy", code: "session_busy")
+        #expect(await store.pickPermissionModeAnswered(.plan) == .waits)
+        store.handle(.state(snapshot(seq: 3, phase: .running)))
+        #expect(await store.pickPermissionModeAnswered(.plan) == .waits)   // a turn: not even asked
+        refusal = .refused("no_session", code: "no_session")
+        let other = makeStore()
+        other.requestSink = store.requestSink
+        other.handle(.state(snapshot(seq: 1)))
+        #expect(await other.pickPermissionModeAnswered(.plan) == .refused)
+        #expect(other.permissionMode == .default && other.permissionModeRefusal != nil)
+    }
+
+    /// §56.5: the mode shows before the engine answered, so a second `/plan` meanwhile waits for the same answer.
+    @Test func aSecondPickWaitsForTheAnswerOfTheFirst() async {
+        let store = makeStore()
+        var asked: [EngineCommand] = []
+        var answer: CheckedContinuation<Void, any Error>?
+        store.requestSink = { command in
+            asked.append(command)
+            try await withCheckedThrowingContinuation { answer = $0 }
+        }
+        store.handle(.state(snapshot(seq: 1)))
+        let first = Task { await store.pickPermissionModeAnswered(.plan) }
+        await eventually { answer != nil }
+        #expect(store.permissionMode == .plan)
+        let second = Task { await store.pickPermissionModeAnswered(.plan) }
+        for _ in 0..<5 { await Task.yield() }
+        #expect(asked == [.setPermissionMode(mode: .plan)])   // asked once
+        answer?.resume(throwing: EngineClientError.refused("no_session", code: "no_session"))
+        #expect(await first.value == .refused)
+        #expect(await second.value == .refused)
+        #expect(store.permissionMode == .default)
+
+        // another mode picked meanwhile: the first pick is not on
+        answer = nil
+        let third = Task { await store.pickPermissionModeAnswered(.plan) }
+        await eventually { answer != nil }
+        let plan = answer
+        answer = nil
+        store.pickPermissionMode(.acceptEdits)
+        await eventually { answer != nil }
+        plan?.resume()
+        #expect(await third.value == .overtaken)
+        answer?.resume()
+    }
+
     @Test func pickingTheCurrentModeOrLeavingTheProjectDropsTheWait() {
         let store = makeStore()
         var sent: [EngineCommand] = []
