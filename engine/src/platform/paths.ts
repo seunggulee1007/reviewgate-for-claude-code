@@ -1,4 +1,4 @@
-import { realpathSync } from "node:fs";
+import { lstatSync, readdirSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -234,6 +234,51 @@ export function isInside(child: string, parent: string): boolean {
 export function toRepoRelative(abs: string, root: string): string | null {
   if (lexicallyUnsafe(abs)) return null;
   return relativeInside(realpathLenient(abs), realpathLenient(root));
+}
+
+/**
+ * True when two repo-relative paths are two spellings of one file, git's and the disk's: macOS and Windows ignore case, macOS
+ * keeps a decomposed name git has composed. Two files that differ only in case, where the file system tells them apart, are
+ * two: the real path decides.
+ */
+export function namesFile(root: string, a: string, b: string): boolean {
+  if (a === b) return true;
+  if (foldName(a) !== foldName(b)) return false;
+  const real = toRepoRelative(path.join(root, a), root);
+  return real !== null && real === toRepoRelative(path.join(root, b), root);
+}
+
+const caseless = new Map<string, boolean>();
+
+/** True when the file system of the folder `root` takes `.GIT` for `.git`: the default on macOS and Windows. */
+export function ignoresCase(root: string): boolean {
+  let known = caseless.get(root);
+  if (known === undefined) {
+    known = probeCase(root);
+    caseless.set(root, known);
+  }
+  return known;
+}
+
+function probeCase(root: string): boolean {
+  let names = [".git"];
+  try {
+    names = [...names, ...readdirSync(root)];
+  } catch {
+    // not there: the platform's default
+  }
+  for (const name of names) {
+    const other = name === name.toLowerCase() ? name.toUpperCase() : name.toLowerCase();
+    const st = other === name ? undefined : lstatSync(path.join(root, name), { throwIfNoEntry: false });
+    if (!st) continue;
+    const same = lstatSync(path.join(root, other), { throwIfNoEntry: false });
+    return same !== undefined && same.ino === st.ino && same.dev === st.dev;
+  }
+  return process.platform === "darwin" || process.platform === "win32";
+}
+
+function foldName(p: string): string {
+  return p.normalize("NFC").toLowerCase();
 }
 
 /**

@@ -65,7 +65,7 @@ export function largeStubSize(content: Buffer | string): number | null {
 export async function findLargeFiles(root: string, untracked: readonly string[], minBytes: number): Promise<LargeFile[]> {
   if (minBytes <= 0) return [];
   const out: LargeFile[] = [];
-  const candidates = untracked.filter((rel) => rel.length > 0 && !rel.endsWith("/") && !isModsGroup(rel));
+  const candidates = untracked.filter((rel) => rel.length > 0 && !rel.endsWith("/") && !isModsGroup(rel, root));
   const CHUNK = 64;
   for (let i = 0; i < candidates.length; i += CHUNK) {
     const part = candidates.slice(i, i + CHUNK);

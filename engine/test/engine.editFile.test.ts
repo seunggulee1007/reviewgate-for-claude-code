@@ -137,6 +137,30 @@ describe("§83 save_file", () => {
     expect(bytes(dir, "win.txt").toString()).toBe("\uFEFFone\r\n2\r\nnew\r\nthree\r\n");
   });
 
+  it("a path git has no name for is refused as any other: never there, in a nested repository, a folder, no text at all", async () => {
+    const { h, dir } = await opened({ "src/b.txt": "b\n" });
+    mkdirSync(join(dir, "vendor/acme"), { recursive: true });
+    sh(join(dir, "vendor/acme"), "init", "-q");
+    write(dir, "vendor/acme/y.txt", "y\n");
+    for (const [path, want] of [
+      ["never.txt", { code: "file_not_found" }],
+      ["vendor/acme/y.txt", { code: "file_not_editable", reason: "nested_repository" }],
+      ["src", { code: "not_a_file" }],
+      [7 as unknown as string, { code: "invalid_path" }],
+    ] as const) {
+      expect(await refused(h, h.engine.request({ type: "save_file", path, text: "x\n", version: "0" })), String(path)).toMatchObject(want);
+    }
+    expect(h.ofType("error")).toEqual([]);
+  });
+
+  it("takes only the mark it left out: a second U+FEFF at the start is the file's text", async () => {
+    const { h, dir } = await opened({ "two.txt": "\uFEFF\uFEFFone\n" });
+    const { text } = await openForEdit(h, "two.txt");
+    expect(text).toBe("\uFEFFone\n");
+    await save(h, "two.txt", `${text}two\n`);
+    expect(bytes(dir, "two.txt").toString()).toBe("\uFEFF\uFEFFone\ntwo\n");
+  });
+
   it("the final newline is as the user left it", async () => {
     const { h, dir } = await opened({ "none.txt": "a\r\nb" });
     await save(h, "none.txt", "a\nc");
@@ -154,6 +178,14 @@ describe("§83 save_file", () => {
     expect(keepLineEndings("a\r\nb\nc\r\nd\n", "a\nb\nc\nd\n")).toBe("a\r\nb\nc\r\nd\n");
     expect(keepLineEndings("a\rb\r", "a\nc\n")).toBe("a\rc\r");
     expect(keepLineEndings("", "a\r\nb\n")).toBe("a\r\nb\n"); // nothing to keep
+  });
+
+  it("a lone \\r is never put right before an empty line that ends in \\n: the two would read as one line ending", () => {
+    const lines = (s: string) => s.split(/\r\n|\n|\r/);
+    expect(keepLineEndings("a\rb\nc\n", "a\n\nc\n")).toBe("a\r\rc\n");
+    for (const [old, text] of [["a\rb\nc\n", "a\n\n\nc\n"], ["a\rb\n\n\nc\n", "a\n\n\n\nc\n"], ["a\rb\r\nc\n", "a\n\nc\n"], ["a\rb\n", "a\n\n"], ["\n\ra\r\nb\r", "\n\n\n\nb\n"]] as const) {
+      expect(lines(keepLineEndings(old, text))).toEqual(lines(text));
+    }
   });
 
   it("a mixed file of many changed lines is saved in time", () => {

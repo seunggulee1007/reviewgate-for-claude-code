@@ -1009,7 +1009,7 @@ async function treeNumstat(
 ): Promise<{ file: string; lines: number }[]> {
   const entries: { file: string; lines: number }[] = [];
   for (const f of await cp.changes(checkpointTree, tree)) {
-    if (matchesIgnore(f.path, ignorePatterns) && !isModsPath(f.path)) continue;
+    if (matchesIgnore(f.path, ignorePatterns) && !isModsPath(f.path, cp.root)) continue;
     entries.push({ file: resolveToolPath(f.path, cp.root), lines: f.added + f.deleted });
   }
   return entries;
@@ -1065,7 +1065,7 @@ export async function changedBetween(cp: GitCheckpoint, a: string, b: string, ig
   const files: string[] = [];
   for (const f of await cp.changes(a, b)) {
     // Mods paths (§32) are never noise: a Bash call that rewrote a hook is that call's change.
-    if (!matchesIgnore(f.path, ignorePatterns) || isModsPath(f.path)) files.push(resolveToolPath(f.path, cp.root));
+    if (!matchesIgnore(f.path, ignorePatterns) || isModsPath(f.path, cp.root)) files.push(resolveToolPath(f.path, cp.root));
   }
   return files;
 }

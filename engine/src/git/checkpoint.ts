@@ -3,10 +3,13 @@ import { chmod, copyFile, lstat, mkdir, readdir, readFile, readlink, rename, rm,
 import { tmpdir } from "node:os";
 import { dirname, join, normalize } from "node:path";
 import { GitCommandError, NotARepositoryError, nulSplit, runGit, type GitOptions, type GitResult } from "./exec.js";
-import { isModsPath, isStubContent, MODS_MAX_FILES, modsCandidates, stubText, uncapturedReason, type ModsRisk } from "./mods.js";
+import { isModsPath, isStubContent, MODS_DIR, MODS_MAX_FILES, MODS_ROOT_FILES, modsCandidates, stubText, uncapturedReason, type ModsCandidate, type ModsRisk } from "./mods.js";
 import { findLargeFiles, isLargeStubContent, largeFileLimit, largeStubSize, largeStubText, STUB_MAX_BYTES, type LargeFile } from "./largeFiles.js"; // MARK: wave4b w4b-bigturn
-import { isInsidePath, samePath, toNativeAbs } from "../platform/paths.js";
+import { isInsidePath, namesFile, samePath, toNativeAbs } from "../platform/paths.js";
 import type { ChangedFileReview } from "../protocol.js";
+
+/** macOS and Windows may find a file under another spelling of its name (case, composition) than the one git has. */
+const ONE_FILE_MANY_NAMES = process.platform === "darwin" || process.platform === "win32";
 
 export type ChangeStatus = "A" | "M" | "D" | "R" | "X";
 
@@ -343,12 +346,7 @@ export class GitCheckpoint {
     const tmpIndex = join(tmpdir(), `rg-index-${randomUUID()}`);
     const excludesFile = ignorePatterns.length > 0 ? join(tmpdir(), `rg-excludes-${randomUUID()}`) : null;
     try {
-      const indexOut = await this.git(["rev-parse", "--git-path", "index"], { allowFailure: true });
-      if (indexOut.status === 0) {
-        let realIndex = indexOut.text.trim();
-        if (!isAbsoluteGitPath(realIndex)) realIndex = this.root + "/" + realIndex;
-        if (await exists(realIndex)) await copyIndex(realIndex, tmpIndex);
-      }
+      await this.copyOwnIndex(tmpIndex);
       const env = { GIT_INDEX_FILE: tmpIndex };
       if (excludesFile) await writeFile(excludesFile, excludesFileLines(ignorePatterns));
       // MARK: wave4b w4b-bigturn — §39.1: large untracked files are kept out of `add -A` and stand in the tree as stubs.
@@ -411,12 +409,14 @@ export class GitCheckpoint {
   /**
    * §32: the mods paths (`.claude/**`, `.mcp.json`, `CLAUDE*.md`; git/mods.ts) go into the temporary index whatever
    * .gitignore or the ignore patterns say — `update-index --add --remove` (plumbing: no ignore rules, no pathspec
-   * globbing, a file that vanished meanwhile simply drops out). Content that is not captured is a stub blob.
+   * globbing, a file that vanished meanwhile simply drops out). Content that is not captured is a stub blob. `only`: just
+   * that path.
    */
-  private async addMods(env: Record<string, string>): Promise<void> {
-    const candidates = await modsCandidates(this.root);
+  private async addMods(env: Record<string, string>, only?: string): Promise<void> {
+    const all = await this.underGitNames(env, await modsCandidates(this.root));
+    const tooMany = all.length > MODS_MAX_FILES;
+    const candidates = only === undefined ? all : all.filter((c) => c.rel === only);
     if (candidates.length === 0) return;
-    const tooMany = candidates.length > MODS_MAX_FILES;
     const real: string[] = [];
     const stubs: { rel: string; text: string }[] = [];
     for (const c of candidates) {
@@ -438,6 +438,18 @@ export class GitCheckpoint {
     } finally {
       await rm(dir, { recursive: true, force: true }).catch(() => undefined);
     }
+  }
+
+  /** `candidates` under the names the temporary index has for them already: the disk may spell one another way (`gitSpelling`). */
+  private async underGitNames(env: Record<string, string>, candidates: ModsCandidate[]): Promise<ModsCandidate[]> {
+    if (!ONE_FILE_MANY_NAMES || candidates.length === 0) return candidates;
+    const specs = [MODS_DIR, ...MODS_ROOT_FILES].map((p) => `:(top,icase)${p}`);
+    const names = async (opts: GitOptions) => nulSplit((await this.git(["ls-files", "-z", "--", ...specs], opts)).stdout);
+    const here = await names({ env });
+    const exact = new Set(here);
+    if (candidates.every((c) => exact.has(c.rel))) return candidates;
+    const known = [...here, ...(await names({}))]; // the app's ignore patterns took tracked ones out of the temporary index
+    return candidates.map((c) => (exact.has(c.rel) ? c : { ...c, rel: known.find((n) => namesFile(this.root, n, c.rel)) ?? c.rel }));
   }
 
   // MARK: wave4b w4b-bigturn — §39.1
@@ -538,9 +550,49 @@ export class GitCheckpoint {
 
   /** True when `tree:path` is a mods stub (§32): content the snapshot did not capture, never to be written to disk. */
   async isModsStub(tree: string, path: string): Promise<boolean> {
-    if (!isModsPath(path)) return false;
+    if (!isModsPath(path, this.root)) return false;
     const out = await this.git(["cat-file", "-p", `${tree}:${path}`], { allowFailure: true });
     return out.status === 0 && isStubContent(out.stdout);
+  }
+
+  /**
+   * §83.4: git's spelling of the worktree file the disk spells `path`: the one in the first of `trees` that holds the file, else
+   * the index's, else the one `git add` would give it (nothing is stored). Another than `path` only where the file system ignores case or the
+   * composition of a name (`namesFile`).
+   */
+  async gitSpelling(path: string, trees: readonly (string | null)[]): Promise<string> {
+    if (!ONE_FILE_MANY_NAMES) return path;
+    const known = trees.filter((t): t is string => t !== null);
+    const pick = (names: string[]) => (names.includes(path) ? path : names.find((n) => namesFile(this.root, n, path)));
+    for (const tree of new Set(known)) {
+      if ((await this.treeMode(tree, path)) !== null) return path;
+      const name = pick(nulSplit((await this.git(["ls-tree", "-r", "-z", "--name-only", tree])).stdout));
+      if (name !== undefined) return name;
+    }
+    const tracked = pick(nulSplit((await this.git(["ls-files", "-z"])).stdout));
+    if (tracked !== undefined) return tracked;
+    if (isModsPath(path, this.root) && (await this.ignored([path])).length > 0) return path; // §32: a snapshot takes it in under the disk's name
+    const tmpIndex = join(tmpdir(), `rg-index-${randomUUID()}`);
+    const env = { GIT_INDEX_FILE: tmpIndex };
+    try {
+      if (known[0] !== undefined) await this.git(["read-tree", known[0]], { env });
+      else await this.copyOwnIndex(tmpIndex);
+      // `-N`: the name only. The content of an ignored file (a `.env`) must not stay behind in git's objects.
+      await this.git(["--literal-pathspecs", "add", "-f", "-N", "--", path], { env });
+      return pick(nulSplit((await this.git(["ls-files", "-z"], { env })).stdout)) ?? path;
+    } finally {
+      await rm(tmpIndex, { force: true }).catch(() => undefined);
+      await rm(tmpIndex + ".lock", { force: true }).catch(() => undefined);
+    }
+  }
+
+  /** The repository's index copied to `to`; nothing when it has none yet. */
+  private async copyOwnIndex(to: string): Promise<void> {
+    const out = await this.git(["rev-parse", "--git-path", "index"], { allowFailure: true });
+    if (out.status !== 0) return;
+    let own = out.text.trim();
+    if (!isAbsoluteGitPath(own)) own = this.root + "/" + own;
+    if (await exists(own)) await copyIndex(own, to);
   }
 
   /**
@@ -555,6 +607,21 @@ export class GitCheckpoint {
       await this.git(["read-tree", tree], { env });
       // MARK: wave4 w4-install: the paths on stdin — hundreds of them overflow a Windows command line.
       await this.git(["update-index", "--add", "--remove", "-z", "--stdin"], { env, stdin: Buffer.from(paths.join("\0") + "\0") });
+      return (await this.git(["write-tree"], { env })).text.trim();
+    } finally {
+      await rm(tmpIndex, { force: true }).catch(() => undefined);
+      await rm(tmpIndex + ".lock", { force: true }).catch(() => undefined);
+    }
+  }
+
+  /** §83.5: `tree` with `path`, a file the user just saved, as a snapshot taken now would have it; everything else as it was. */
+  async overlaySaved(tree: string, path: string): Promise<string> {
+    if (!isModsPath(path, this.root)) return this.overlayWorktree(tree, [path]);
+    const tmpIndex = join(tmpdir(), `rg-index-${randomUUID()}`);
+    const env = { GIT_INDEX_FILE: tmpIndex };
+    try {
+      await this.git(["read-tree", tree], { env });
+      await this.addMods(env, path);
       return (await this.git(["write-tree"], { env })).text.trim();
     } finally {
       await rm(tmpIndex, { force: true }).catch(() => undefined);
@@ -608,16 +675,27 @@ export class GitCheckpoint {
    */
   /**
    * `files` without the deletions that are not deletions: an A taken before a `.gitignore` rule hid a file still has it,
-   * the snapshot after leaves it out — the file is on disk, now ignored, and was never deleted.
+   * the snapshot after leaves it out — the file is on disk, now ignored, and was never deleted. Nor is a mods file an older
+   * engine's `start` held under two names (§32.1), of which `end` has the other: a reject would write its old text over the file.
    */
-  async dropIgnoredDeletions<T extends { path: string; status: string }>(files: T[]): Promise<T[]> {
+  async dropIgnoredDeletions<T extends { path: string; status: string }>(files: T[], start: string, end: string): Promise<T[]> {
     const deleted = files.filter((f) => f.status === "D").map((f) => f.path);
     if (deleted.length === 0) return files;
     const ignored = new Set(await this.ignored(deleted));
-    if (ignored.size === 0) return files;
     const present = new Set<string>();
-    for (const p of ignored) if (await lstat(this.fsPath(p)).then(() => true, () => false)) present.add(p);
+    for (const p of deleted) {
+      if (!ignored.has(p) && !isModsPath(p, this.root)) continue;
+      if (!(await lstat(this.fsPath(p)).then(() => true, () => false))) continue;
+      if (ignored.has(p) || (await this.underAnotherName(p, start, end))) present.add(p);
+    }
     return present.size === 0 ? files : files.filter((f) => !(f.status === "D" && present.has(f.path)));
+  }
+
+  /** The file on disk that `path` names is in both trees under another spelling. */
+  private async underAnotherName(path: string, start: string, end: string): Promise<boolean> {
+    const names = async (tree: string) => nulSplit((await this.git(["ls-tree", "-r", "-z", "--name-only", tree])).stdout).filter((n) => n !== path && namesFile(this.root, n, path));
+    const other = await names(end);
+    return other.length > 0 && (await names(start)).some((n) => other.includes(n));
   }
 
   async ignored(paths: string[]): Promise<string[]> {
@@ -775,7 +853,7 @@ export class GitCheckpoint {
       } else restores.push(f.path);
     }
     for (const p of restores) {
-      if (isModsPath(p) && (await this.isModsStub(a, p))) throw new Error(`${p} was not captured (too large / binary): it cannot be restored`);
+      if (isModsPath(p, this.root) && (await this.isModsStub(a, p))) throw new Error(`${p} was not captured (too large / binary): it cannot be restored`);
     }
     const stubs = await this.largeStubs(restores.map((path) => ({ tree: a, path })));
     if (stubs.size > 0) throw new Error(`${[...stubs.keys()][0]!.slice(a.length + 1)} was not captured (too large): it cannot be restored`);

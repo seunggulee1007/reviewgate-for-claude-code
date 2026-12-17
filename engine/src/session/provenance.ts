@@ -104,10 +104,15 @@ export function mergeCauses(a: { tools: readonly string[]; toolUseIds?: readonly
  * the directory). null when nothing could be read.
  */
 export async function changeTimeOf(abs: string, root: string): Promise<number | null> {
+  return (await changeSource(abs, root))?.time ?? null;
+}
+
+/** `changeTimeOf` with the path it was read from: `abs`, or the folder that stands for a missing one. */
+export async function changeSource(abs: string, root: string): Promise<{ path: string; time: number } | null> {
   let p = abs;
   for (;;) {
     const st = await lstat(p).catch(() => null);
-    if (st) return st.ctimeMs;
+    if (st) return { path: p, time: st.ctimeMs };
     const parent = dirname(p);
     if (parent === p || !isInsidePath(parent, root)) return null;
     p = parent;
