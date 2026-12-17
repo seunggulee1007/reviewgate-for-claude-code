@@ -5729,6 +5729,22 @@
         }
       }
     },
+    "No longer listed as finished": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No longer listed as finished"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이제 끝난 워크벤치 목록에 없어요"
+          }
+        }
+      }
+    },
     "Has uncommitted changes": {
       "localizations": {
         "en": {

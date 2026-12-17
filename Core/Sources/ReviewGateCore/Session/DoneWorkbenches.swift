@@ -31,6 +31,15 @@ public enum DoneWorkbenchRules {
         return out
     }
 
+    /// The warnings of `now` (a new scan) that `ticked`, the row the user ticked, did not have; more commits count as new.
+    static func newSinceTicked(_ ticked: WorkbenchDone, now: WorkbenchDone) -> [String] {
+        var fresh = now
+        fresh.dirty = now.dirty && !ticked.dirty
+        fresh.unpushed = now.unpushed > ticked.unpushed ? now.unpushed : 0
+        fresh.locked = now.locked && !ticked.locked
+        return warnings(fresh, openHere: false)
+    }
+
     /// Why it cannot be ticked: another session (not a window of this app) holds it.
     public static func blocked(_ item: WorkbenchDone, openHere: Bool) -> String? {
         item.locked && !openHere ? String(localized: "Another Claude session holds it — close it there first", bundle: .module) : nil
@@ -94,8 +103,20 @@ extension AppState {
     }
 
     /// `workbench_remove {path, deleteBranch, force}` for a finished workbench; it leaves `doneWorkbenches` once removed.
+    /// `item`: the row as it was when ticked. With `force` a new scan comes first: not removed when it has a warning that
+    /// row did not have, is no longer listed, or the scan fails.
     public func removeDoneWorkbench(_ item: WorkbenchDone, deleteBranch: Bool, force: Bool) async -> DoneRemoveOutcome {
         do {
+            if force {
+                let scan = try await typedReply(.workbenchDoneScan(fetch: false))
+                guard case let .workbenchDone(r) = scan else { throw EngineClientError.unexpectedReply(String(describing: scan)) }
+                doneWorkbenches = doneWorkbenches.map { old in r.items.first { $0.path == old.path } ?? old }
+                guard let now = r.items.first(where: { $0.path == item.path && $0.branch == item.branch }) else {
+                    return .failed(String(localized: "No longer listed as finished", bundle: .module))
+                }
+                let fresh = DoneWorkbenchRules.newSinceTicked(item, now: now)
+                if !fresh.isEmpty { return .failed(fresh.joined(separator: " · ")) }
+            }
             let reply = try await typedReply(.workbenchRemove(path: item.path, force: force, deleteBranch: deleteBranch))
             doneWorkbenches.removeAll { $0.path == item.path }
             var kept: String?
