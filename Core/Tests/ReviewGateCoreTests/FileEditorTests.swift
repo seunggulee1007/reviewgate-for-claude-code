@@ -129,10 +129,48 @@ import Testing
             #expect(app.editability(of: changed(name)).reason == block.map(FileEditorText.blocked), "\(name)")
         }
         #expect(disk.sent.filter { if case .projectFile = $0 { true } else { false } }.isEmpty)
+        // The same content made writable: asked again — when the button is pointed at, and when the app comes to the front.
+        let locked = root.appendingPathComponent("locked").path
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: locked)
+        app.checkEditability(of: changed("locked"))
+        #expect(app.editability(of: changed("locked")).reason == nil)
+        // A save replaces the file in its folder: that has to be writable too.
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: root.path)
+        app.checkEditability(of: changed("plain"))
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root.path)
+        #expect(app.editability(of: changed("plain")).reason == FileEditorText.blocked(.readOnly))
+        app.checkEditability(of: changed("plain"))
+        #expect(app.editability(of: changed("plain")).reason == nil)
         // What only the content tells is said when it is opened, and beside the button from then on.
         disk.blocked = .notUTF8
         #expect(await app.startEditing(path: "latin", line: 1, fromReview: true) == FileEditorText.blocked(.notUTF8))
         #expect(app.editability(of: changed("latin")).reason == FileEditorText.blocked(.notUTF8))
+        app.checkEditability(of: changed("latin"))   // the entry says nothing of that: it stays said
+        #expect(app.editability(of: changed("latin")).reason == FileEditorText.blocked(.notUTF8))
+    }
+
+    /// The file view's "Edit" is the engine's answer: read again once the file was made writable.
+    @Test func aProjectFileMadeWritableCanBeEdited() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("FileEditorTests.\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("a.ts")
+        try Data("x".utf8).write(to: file)
+        try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: file.path)
+        let disk = Disk("x")
+        disk.blocked = .readOnly
+        let app = makeApp(disk)
+        app.handle(.state(snapshot(2, root: root.path)))
+        #expect(app.openProjectFile(path: "a.ts"))
+        await eventually { app.codeBrowser.file != nil }
+        app.recheckEditability()
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(disk.sent.count == 1)   // still so: nothing is read
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
+        disk.blocked = nil
+        app.recheckEditability()
+        await eventually { app.codeBrowser.file.map(AppState.editability) == .editable }
+        #expect(app.codeBrowser.file.map(AppState.editability) == .editable)
     }
 
     /// Another file, chat or project while the file is still being read: it does not open over it.
@@ -604,20 +642,6 @@ import Testing
         }
     }
 
-    /// Two windows at quit: every answer before the first save, and what is typed after an answer is asked about again.
-    @Test func quittingNeverLosesTextTypedAfterItsWindowAnswered() async {
-        let one = Disk("0"), two = Disk("0")
-        let a = makeApp(one), b = makeApp(two)
-        await edit(a)
-        await edit(b)
-        a.fileEditor.textChanged("a")
-        b.fileEditor.textChanged("b")
-        var asked: [String] = []
-        let settled = await AppState.settleUnsavedEdits([a, b]) { store, _ in
-            #expect(one.saves.isEmpty && two.saves.isEmpty)
-            asked.append(store.fileEditor.text)
-            if store === b { a.fileEditor.textChanged("a, and more") }
-            return store === a ? .discard : .save
     /// A file grown past what is opened for editing (20 000 lines), by the user's own save most of all, can still be saved: no banner.
     @Test func aFileThatGrewTooLongToOpenGoesOnBeingEdited() async {
         let disk = Disk("0")
@@ -661,6 +685,20 @@ import Testing
         #expect(app.fileEditor.trouble == .changedOnDisk(version: "v:long", refused: true) && app.fileEditor.text == "long")
     }
 
+    /// Two windows at quit: every answer before the first save, and what is typed after an answer is asked about again.
+    @Test func quittingNeverLosesTextTypedAfterItsWindowAnswered() async {
+        let one = Disk("0"), two = Disk("0")
+        let a = makeApp(one), b = makeApp(two)
+        await edit(a)
+        await edit(b)
+        a.fileEditor.textChanged("a")
+        b.fileEditor.textChanged("b")
+        var asked: [String] = []
+        let settled = await AppState.settleUnsavedEdits([a, b]) { store, _ in
+            #expect(one.saves.isEmpty && two.saves.isEmpty)
+            asked.append(store.fileEditor.text)
+            if store === b { a.fileEditor.textChanged("a, and more") }
+            return store === a ? .discard : .save
         }
         #expect(settled && asked == ["a", "b", "a, and more"] && two.text == "b" && one.text == "0")
         #expect(!a.fileEditor.isOpen && !b.fileEditor.isOpen)

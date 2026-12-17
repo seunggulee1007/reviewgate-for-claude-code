@@ -343,6 +343,7 @@ struct MainWindow: View {
             // Coming back from another editor: the same review re-diff as ⌘R, so files saved there show up.
             if store.gatePhase == .reviewing, !store.isRefreshing { Task { await store.refresh(scope: [.review]) } }
             Task { await store.lookAtEditedFile() }   // MARK: file-edit (§83.7)
+            store.recheckEditability()
         }
         .onChange(of: store.changedFiles.isEmpty) { _, empty in
             // M16: files arriving expand the diff pane; an empty review (nothing selected) collapses it — unless a project

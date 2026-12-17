@@ -14756,7 +14756,8 @@ Core `Session/FileEditor.swift` (`FileEditorStore`, the `AppState` part) decides
   the file cannot be changed "편집" is off, its tooltip the reason (`FileEditorText.blocked`), Open in Editor beside it; an engine
   before §83 says it can't save files. Showing a diff reads nothing for that: the app looks only at the file's entry on disk (a
   link, over 2 MB, no right to write). What its content tells (not UTF-8, too many lines) is said when "편집" is pressed, and by the
-  button from then on.
+  button from then on. The entry is looked at again when the pointer comes to a "편집" that is off and when the app comes to the
+  front: the user may have made the file writable.
 - **⌘E** acts only where nothing else takes the keys (`FileEditKeys`): not in the message box, a search field or a terminal, not
   under a sheet, not while a syllable is composed. A click on the menu item always acts.
 - **A file still being read** for editing is dropped when the user goes to another file, chat, project or the PRs tab meanwhile.

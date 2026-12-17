@@ -50,7 +50,8 @@ public enum FileEditability: Sendable, Equatable {
         guard let values = try? url.resourceValues(forKeys: [.isSymbolicLinkKey, .fileSizeKey]) else { return nil }
         if values.isSymbolicLink == true { return .symlink }
         if let size = values.fileSize, size > maxBytes { return .tooLarge }
-        return access(url.path, W_OK) == 0 ? nil : .readOnly
+        // A save replaces the file in its folder.
+        return access(url.path, W_OK) == 0 && access(url.deletingLastPathComponent().path, W_OK) == 0 ? nil : .readOnly
     }
 
     /// The engine opens no larger file for editing (§83.1).
@@ -368,10 +369,25 @@ extension AppState {
     /// Looks at the file's entry on disk when its diff shows: the file itself is read only once "Edit" is pressed — what only its
     /// content tells (not UTF-8, too many lines) is said then, and beside the button from then on.
     public func checkEditability(of file: ChangedFile) {
-        let key = Self.editabilityKey(file)
-        guard let root = projectInfo?.root, file.status != .deleted, !file.isBinary, fileEditor.editability(file.path, key: key) == nil,
-              let block = FileEditability.block(at: URL(fileURLWithPath: root).appendingPathComponent(file.path)) else { return }
-        fileEditor.setEditability(.blocked(FileEditorText.blocked(block)), file.path, key: key)
+        guard let root = projectInfo?.root, file.status != .deleted, !file.isBinary else { return }
+        let key = Self.editabilityKey(file), known = fileEditor.editability(file.path, key: key)
+        if let block = FileEditability.block(at: URL(fileURLWithPath: root).appendingPathComponent(file.path)) {
+            let now = FileEditability.blocked(FileEditorText.blocked(block))
+            if known != now { fileEditor.setEditability(now, file.path, key: key) }
+        } else if let why = known?.reason, [FileEditBlock.readOnly, .symlink].map(FileEditorText.blocked).contains(why) {
+            fileEditor.setEditability(.editable, file.path, key: key)   // no longer so, the content the same
+        }
+    }
+
+    /// Looks again at the file on screen: the pointer comes to "Edit", or the user to the app — they may have made it writable.
+    public func recheckEditability() {
+        guard let shown = codeBrowser.file else {
+            if let file = selectedFile { checkEditability(of: file) }
+            return
+        }
+        guard shown.edit?.blocked == .readOnly, let root = projectInfo?.root,
+              FileEditability.block(at: URL(fileURLWithPath: root).appendingPathComponent(shown.path)) == nil else { return }
+        Task { await reloadProjectFile() }
     }
 
     private static func editabilityKey(_ file: ChangedFile) -> String { file.blob ?? "" }

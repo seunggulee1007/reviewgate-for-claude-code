@@ -370,6 +370,7 @@ struct EditFileButton: View {
             .help(editability.reason ?? String(localized: "Edit this file here (⌘E)"))
             .accessibilityLabel("Edit")
             .accessibilityIdentifier("Edit file")
+            .onHover { if $0, editability.reason != nil { store.recheckEditability() } }
     }
 }
 
