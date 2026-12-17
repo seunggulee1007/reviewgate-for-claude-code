@@ -968,7 +968,8 @@ Data for "why did this change" next to a diff; every field is optional on the wi
   turn instead (real CLIs explain, `Read`, then `Edit` in a separate message — CLI 2.1.303 observed); none before the agent's
   first text. Subagent calls get their own subagent's text, never the main agent's. Persisted in the transcript row.
 - **`changedFiles[].toolUseIds`**: the tool_use ids that changed the file this turn, in order — edit tools (`Edit`, `Write`,
-  `MultiEdit`, `NotebookEdit`) by their `file_path` (a `Read` of the file is listed in `tools` but is not a cause, and neither is
+  `MultiEdit`, `NotebookEdit`) by their `file_path`, in whichever spelling the tool was given: where the file system ignores
+  case or the composition of a name, git may spell the file another way than the disk does (a `Read` of the file is listed in `tools` but is not a cause, and neither is
   an edit whose `tool_result` is an error — denied, `old_string` not found: its id is dropped, its tool name stays
   unless another call changed the file and none of that tool did — a failed `Edit`, then Bash: `["Bash"]`, origin `bash`), and **Bash**
   through the post-Bash snapshot: before the turn's first Bash call the engine snapshots the worktree, after every Bash call —
