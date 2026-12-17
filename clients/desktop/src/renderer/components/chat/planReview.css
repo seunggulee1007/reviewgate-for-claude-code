@@ -1,11 +1,18 @@
 /* MARK: wave4d w4d-plan — §42.1 the plan at full size with per-step notes (PlanReviewDialog) */
+/* As wide as the window gives; the plan and the notes take the height the title and the answers leave, each scrolling by
+   itself. The caption has a line of its own, so the answers wrap below it instead of squeezing it to a letter a line. */
+.dialog.wide:has(> .dialog-body > .plan-review) { width: 900px; }
+.dialog-body:has(> .plan-review) { overflow: hidden; }
 .plan-review {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 12px;
-  height: min(64vh, 640px);
-  min-width: min(860px, 86vw);
+  flex: 0 1 640px;
+  min-height: 0;
 }
+.dialog > .actions.plan-review-answers { flex-wrap: wrap; }
+.plan-review-answers > .grow { flex: 1 0 100%; }
 .plan-review-text {
   overflow: auto;
   padding: 10px 12px;

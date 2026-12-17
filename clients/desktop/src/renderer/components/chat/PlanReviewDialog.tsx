@@ -97,7 +97,7 @@ export function PlanReviewDialog(props: {
         </div>
       </div>
       {props.notice && <div className="caption orange" role="alert">⚠ {props.notice}</div>}
-      <div className="actions">
+      <div className="actions plan-review-answers">
         <span className="tiny muted grow">{t("Approving runs the plan as normal turns — every file it changes still goes through the review.")}</span>
         <button type="button" disabled={busy} onClick={then(props.answers.keepPlanning)} title={t("Stay in plan mode and send your notes back for a revision")} data-testid="Plan review keep planning">
           {noted > 0 ? t("Keep planning ({0} notes)", noted) : t("Keep planning")}

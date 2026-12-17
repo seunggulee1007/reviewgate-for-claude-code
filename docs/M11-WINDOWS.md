@@ -333,7 +333,7 @@ made small — it ends inside the window, the cards and the composer whole); `co
 `panel-run`, `panel-references`, `mcp-palette`, `settings-search`, `settings-search-none`; and the update banner's states
 `update-available`, `update-pending`, `update-downloading`, `update-waiting`, `update-ready`, `update-failed`,
 `update-notice-updated`, `update-notice-failed`, `update-settings`; §56.5: `skills-before`, `skills-after` (`/skills` before
-and after the first message) and `slash-terminal-card` (`/desktop` beside the diff). A request with no reply in the scene (or the harness's common empty
+and after the first message) and `slash-terminal-card` (`/desktop` beside the diff); `plan-review` (the plan's dialog). A request with no reply in the scene (or the harness's common empty
 replies) is refused and listed as `note: no fixture for …`.
 
 **Checks** — any finding marks the shot (`MARK` in the output, details in `report.json`) and the run exits 1:
