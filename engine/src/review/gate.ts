@@ -11,7 +11,8 @@ import { matchesIgnore } from "../git/ignore.js";
 import { isModsGroup, isModsPath, isStubContent, modsRisks } from "../git/mods.js";
 import { realpathLenient, relativeInside, toRepoRelative } from "../platform/paths.js";
 import type { ToolFileEntry } from "../session/events.js";
-import { changeTimeOf, inWindow, isWriterWindow, mergeCauses, originOf, type ToolWindow } from "../session/provenance.js";
+import { changeTimesOf, inWindow, isWriterWindow, mergeCauses, originOf, type ToolWindow } from "../session/provenance.js";
+import { UserSaves } from "../session/userSaves.js";
 import type { ConcurrentClaude, HeadInfo, HeadMove, LocalSettingsChange, NestedChange, StaleReview, TurnUsage } from "../protocol.js";
 import { CommandRefused } from "../errors.js";
 import { makeNote, requestChangesMessage, unsentNotesContext, type DiffSide, type ReviewNote } from "./notes.js";
@@ -224,6 +225,11 @@ export class ReviewGate {
    */
   annotateFiles: (args: AnnotateArgs) => Promise<void> = (args) => annotateDetail(args.cp, args.files, args.start, args.end);
 
+  /** §83.3: what the user saved in the app: no command, skill or MCP call is its cause. */
+  readonly userSaves = new UserSaves();
+  /** §83.4: the files the user saved in the app since A (repo-relative). Reverting one drops their text, so a reject asks first. */
+  private savedByUser = new Map<string, SavedMark>();
+
   private acceptedPaths: string[] = [];
   private rejectedPaths: string[] = [];
   /** Files `reject_hunks` partly reverted since the last send (→ `lastReviewSummary`). */
@@ -290,7 +296,7 @@ export class ReviewGate {
    * §37.8: what a fresh `snapshotStart` replaced (A, B, the ranges, what A left out) — `abortTurn` puts it back when the turn
    * is called off before it ran (a refused `peer_accept`, a session gone right after A); its collection drops it.
    */
-  private freshUndo: { start: string | null; end: string | null; skipped: SkippedPath[]; ranges: RangeState; baseMerge: string | null; ownCommits: string[]; replacedCommits: string[] } | null = null;
+  private freshUndo: { start: string | null; end: string | null; skipped: SkippedPath[]; ranges: RangeState; baseMerge: string | null; ownCommits: string[]; replacedCommits: string[]; saves: ReadonlyMap<string, SavedMark> } | null = null;
   /**
    * §52.2: the B a `finish_review` left while background work ran (`finishReview(keepBase)`): the next turn that carries
    * (`prepareAnswer(true)`) starts from it instead of a fresh A. Gone with that turn, a fresh A or a reset. §46: with what
@@ -303,6 +309,7 @@ export class ReviewGate {
     this.restoredFrom = null; // MARK: wave2 check-engine (§35.9)
     this.causesUnknown = new Set();
     this.freshUndo = null; // MARK: wave3 check-engine (§37.8)
+    this.savedByUser.clear(); // §83.4
     this.carryBase = null; // §52.2
     this.running = false;
     this.collecting = false;
@@ -393,7 +400,55 @@ export class ReviewGate {
       prereviews: structuredClone(this.prereviews), // MARK: wave3 engine-flow (§36.13)
       ...persistedGuide(this.guide, this.changedFiles), // MARK: guide (§79.2)
       ...(this.ownCommits.length > 0 ? { ownCommits: [...this.ownCommits] } : {}), // MARK: r1-git (§46)
+      ...(this.savedByUser.size > 0 ? { userSaves: [...this.savedByUser].map(([path, m]) => ({ path, ...(m.sinceAccept ? { sinceAccept: true as const } : {}) })) } : {}), // §83.4
     };
+  }
+
+  // MARK: - The user's saves (docs/PROTOCOL.md §83.4)
+
+  /** `save_file` wrote `path`. */
+  noteUserSave(path: string): void {
+    this.savedByUser.set(path, { sinceAccept: true, inB: false });
+    if (this.turnStartTree !== null) this.onChange();
+  }
+
+  isSavedInApp(f: Pick<ChangedFile, "path" | "oldPath">): boolean {
+    return this.savedMark(f) !== undefined;
+  }
+
+  private savedMark(f: Pick<ChangedFile, "path" | "oldPath">): SavedMark | undefined {
+    return this.savedByUser.get(f.path) ?? (f.oldPath !== null ? this.savedByUser.get(f.oldPath) : undefined);
+  }
+
+  private forgetSave(f: Pick<ChangedFile, "path" | "oldPath">): void {
+    this.savedByUser.delete(f.path);
+    if (f.oldPath !== null) this.savedByUser.delete(f.oldPath);
+  }
+
+  /** The accepted content of `f` holds what the user saved of it up to B. */
+  private acceptSave(f: Pick<ChangedFile, "path" | "oldPath">): void {
+    for (const p of f.oldPath !== null ? [f.path, f.oldPath] : [f.path]) if (this.savedByUser.get(p)?.inB) this.savedByUser.set(p, { sinceAccept: false, inB: true });
+  }
+
+  /** `saves` (taken before a snapshot began) as that snapshot leaves them: as A they are its content; as B they wait with `files`. */
+  private settleSaves(saves: ReadonlyMap<string, SavedMark>, files: readonly ChangedFile[]): void {
+    const listed = new Set(files.flatMap((f) => [f.path, f.oldPath]));
+    for (const [path, mark] of saves) {
+      if (this.savedByUser.get(path) !== mark) continue; // saved again meanwhile
+      if (listed.has(path)) this.savedByUser.set(path, { ...mark, inB: true });
+      else this.savedByUser.delete(path);
+    }
+  }
+
+  /**
+   * The files among `files` whose revert to A (`toAccepted`: to what was accepted, §66) would drop what the user saved in the
+   * app. Not one only the user changed (`external`): rejecting that is about nothing else.
+   */
+  private savedIn(files: readonly ChangedFile[], toAccepted: boolean): string[] {
+    return files.filter((f) => {
+      const mark = originOf(f) === "external" ? undefined : this.savedMark(f);
+      return mark !== undefined && (!toAccepted || mark.sinceAccept);
+    }).map((f) => f.path);
   }
 
   /**
@@ -453,6 +508,7 @@ export class ReviewGate {
     this.restored = false;
     this.stale = null;
     this.resetRanges();
+    for (const [path, mark] of this.savedByUser) if (mark.inB) this.savedByUser.delete(path); // §83.4: the next A holds them
     this.onChange();
   }
 
@@ -569,6 +625,7 @@ export class ReviewGate {
     this.prereviews = restoreRuns(saved.prereviews); // MARK: wave3 engine-flow (§36.13)
     this.guide = restoreGuide(saved.guide); // MARK: guide — §79.2: a file whose blob no longer matches goes in followB
     await this.restoreRanges(cp, saved, end);
+    this.savedByUser = new Map((saved.userSaves ?? []).map((s) => [s.path, { sinceAccept: s.sinceAccept === true, inB: true }])); // §83.4
     await this.pinRefs();
     this.onChange();
     return true;
@@ -859,13 +916,21 @@ export class ReviewGate {
    * `refresh` while reviewing (docs/M15-POLISH.md): B is re-snapshotted and the list re-diffed against
    * the same A — external edits appear, files whose diff became empty are dropped (with their notes),
    * new files appear pending; reviewed states and `tools[]` are kept. Returns false when not reviewing.
+   * `saved` (§83.5): only this file, which the user just saved in the app, is taken into B: what changed in another one stays
+   * "since the review" (§19.1, §35.9). Nothing to do for a file no snapshot holds (ignored).
    */
-  async refresh(opts: { repend?: ReadonlySet<string> } = {}): Promise<boolean> {
+  async refresh(opts: { repend?: ReadonlySet<string>; saved?: string } = {}): Promise<boolean> {
     const cp = this.checkpoint;
     const start = this.turnStartTree;
     if (!cp || start === null || this.turnEndTree === null || this.running || this.collecting || this.reverting) return false;
     const ignore = this.ignorePatterns();
-    const end = await cp.snapshot(ignore);
+    let saves = new Map(this.savedByUser);
+    const one = opts.saved !== undefined && !isModsPath(opts.saved) ? opts.saved : null; // §32: a mods path's entry is the snapshot's to make
+    if (one !== null) {
+      if (matchesIgnore(one, ignore) || (await cp.ignored([one])).length > 0) return false;
+      saves = new Map([...saves].filter(([path]) => path === one));
+    }
+    const end = one !== null ? await cp.overlayWorktree(this.turnEndTree, [one]) : await cp.snapshot(ignore);
     const hidden = (f: ChangedFile) => hiddenBy(f, ignore);
     const all = await cp.changes(start, end);
     const byPath = new Map((await cp.dropIgnoredDeletions(all.filter((f) => !hidden(f)))).map((f) => [f.path, f]));
@@ -898,7 +963,8 @@ export class ReviewGate {
     for (const p of [...this.acceptedPatchHashes.keys()]) if (!paths.has(p)) this.acceptedPatchHashes.delete(p);
     this.filteredByPattern = all.filter(hidden).map((f) => f.path);
     this.diffCache = new Map();
-    this.restoredFrom = null; // MARK: wave2 check-engine — §35.9: the refreshed diff is what the user reviews now
+    if (one === null) this.restoredFrom = null; // MARK: wave2 check-engine — §35.9: the refreshed diff is what the user reviews now
+    this.settleSaves(saves, files);
     this.trackRound(null);
     this.completeRoundIfResolved();
     this.onChange();
@@ -1050,8 +1116,10 @@ export class ReviewGate {
   async noteShellBase(): Promise<string | null> {
     const cp = this.checkpoint;
     if (!cp || this.running || this.collecting || this.reverting) return null;
+    const saves = new Map(this.savedByUser);
     const tree = (await cp.snapshotDetailed(this.ignorePatterns())).tree;
     if (this.turnStartTree === null && this.turnEndTree === null && this.carryBase === null) {
+      this.settleSaves(saves, []);
       const baseHead = await cp.head().catch(() => null);
       const baseMerge = (await cp.mergeInProgress().catch(() => null))?.head ?? null;
       this.carryBase = { tree, baseHead, baseMerge, ownCommits: [], replacedCommits: [], ownCopies: new Map() };
@@ -1073,7 +1141,9 @@ export class ReviewGate {
     if (this.turnStartTree !== null || this.turnEndTree !== null) this.finishReview(false);
     this.carryBase = null;
     if (!carried && !keep) return;
+    const saves = new Map(this.savedByUser);
     const tree = (await cp.snapshotDetailed(this.ignorePatterns())).tree;
+    this.settleSaves(saves, []);
     const baseHead = await cp.head().catch(() => null);
     const baseMerge = (await cp.mergeInProgress().catch(() => null))?.head ?? null;
     this.carryBase = { tree, baseHead, baseMerge, ownCommits: [], replacedCommits: [], ownCopies: new Map() };
@@ -1167,11 +1237,13 @@ export class ReviewGate {
     const keep = this.keepsTurnStart;
     let tree = this.turnStartTree!;
     if (!keep) {
+      const saves = new Map(this.savedByUser);
       const snap = await cp.snapshotDetailed(this.ignorePatterns());
       tree = snap.tree;
       this.carryAccepted(); // sweep2 b.7: the ending round's accepted files go into A — still the commit's default
       // MARK: wave3 check-engine — §37.8: kept until the turn is collected, for an `abortTurn` before it ran.
-      this.freshUndo = { start: this.turnStartTree, end: this.turnEndTree, skipped: this.snapshotSkipped, ranges: this.rangeState(), baseMerge: this.baseMerge, ownCommits: this.ownCommits, replacedCommits: this.replacedCommits };
+      this.freshUndo = { start: this.turnStartTree, end: this.turnEndTree, skipped: this.snapshotSkipped, ranges: this.rangeState(), baseMerge: this.baseMerge, ownCommits: this.ownCommits, replacedCommits: this.replacedCommits, saves };
+      this.settleSaves(saves, []);
       this.ownCommits = []; // MARK: r1-git — §46: A holds what Claude committed before
       this.replacedCommits = [];
       this.ownCopies = new Map();
@@ -1220,6 +1292,7 @@ export class ReviewGate {
       this.turnStartTree = undo.start;
       this.turnEndTree = undo.end;
       this.snapshotSkipped = undo.skipped;
+      this.savedByUser = new Map([...undo.saves, ...this.savedByUser]);
       this.restoreRangeState(undo.ranges);
       this.diffCache = new Map();
       this.onChange();
@@ -1268,6 +1341,7 @@ export class ReviewGate {
       }
       this.runningTurnBase = carried[carried.length - 1]!;
       const ignore = this.ignorePatterns();
+      const saves = new Map(this.savedByUser);
       const snap = await cp.snapshotDetailed(ignore);
       const end = snap.tree;
       const skipped = mergeSkipped(this.snapshotSkipped, snap.skipped);
@@ -1292,8 +1366,8 @@ export class ReviewGate {
       if (writers.length > 0) {
         for (const f of files) {
           if (f.toolUseIds.length > 0) continue;
-          const t = await changeTimeOf(cp.fsPath(f.path), cp.root);
-          const w = t === null ? undefined : writers.find((x) => inWindow(t, x));
+          const times = await changeTimesOf(cp.fsPath(f.path), cp.root, this.userSaves);
+          const w = writers.find((x) => times.some((t) => inWindow(t, x)));
           if (!w) continue;
           Object.assign(f, mergeCauses(f, { tools: [w.name], toolUseIds: [w.toolUseId] }));
         }
@@ -1369,6 +1443,7 @@ export class ReviewGate {
       this.restoredFrom = null; // MARK: wave2 check-engine (§35.9)
       this.freshUndo = null; // MARK: wave3 check-engine (§37.8): the turn ran — nothing to put back
       this.changedFiles = files;
+      this.settleSaves(saves, files);
       this.filteredByPattern = filteredByPattern;
       this.ignoredTouched = ignoredTouched;
       this.snapshotSkipped = skipped;
@@ -1418,6 +1493,7 @@ export class ReviewGate {
       if (this.reviewEndTree !== null) {
         this.acceptedTrees.set(path, this.reviewEndTree);
         this.acceptedAt.set(path, this.acceptedNow()); // §66
+        this.acceptSave(f);
       }
       delete f.changedSinceAccepted;
     }
@@ -1448,9 +1524,10 @@ export class ReviewGate {
 
   /**
    * Reverts pending `paths` one by one (each success re-snapshots B and drops the file from the list);
-   * the first failure stops the batch and is thrown. Non-pending paths are skipped.
+   * the first failure stops the batch and is thrown. Non-pending paths are skipped. `force` "saved": only what the user saved
+   * in the app may go (§83.4); a file that changed on disk since the review is refused all the same.
    */
-  async reject(paths: string[], force = false, to: RejectTarget = "accepted"): Promise<void> {
+  async reject(paths: string[], force: boolean | "saved" = false, to: RejectTarget = "accepted"): Promise<void> {
     if (this.reverting) return;
     this.reverting = true;
     try {
@@ -1467,8 +1544,9 @@ export class ReviewGate {
       const files = all.filter((f) => !toAccepted.includes(f));
       // Checked for the whole batch before anything is written: each revert re-snapshots B, which would
       // silently absorb the user's edits to the files still waiting in the batch.
-      if (!force) {
-        const edited = [...(await this.editedSinceReview(files)), ...(await this.editedSinceAccepted(this.requireCheckpoint(), toAccepted))];
+      if (force !== true) {
+        const saved = force === "saved" ? [] : [...this.savedIn(files, false), ...this.savedIn(toAccepted, true)];
+        const edited = [...new Set([...(await this.editedSinceReview(files)), ...(await this.editedSinceAccepted(this.requireCheckpoint(), toAccepted)), ...saved])];
         if (edited.length > 0) throw new CommandRefused(`file_changed_since_review:${edited.join(", ")}`, { code: "file_changed_since_review", paths: edited });
       }
       for (const f of toAccepted) await this.revertToAccepted(f);
@@ -1529,6 +1607,7 @@ export class ReviewGate {
     this.lastReject = null; // MARK: wave4c w4c-trust — §41.2: only a single-file reject can be put back
     for (const file of done) {
       this.noteRejected(file); // MARK: wave4c w4c-trust (§41.2)
+      this.forgetSave(file);
       this.changedFiles = this.changedFiles.filter((f) => f.path !== file.path);
       this.dropNotesOf(file.path); // §37.2
       this.diffCache.delete(file.path);
@@ -1594,6 +1673,7 @@ export class ReviewGate {
       throw new Error(`Failed to revert ${file.path}: ${errorMessage(e)}`);
     }
     const newlyRejected = this.noteRejected(file); // MARK: wave4c w4c-trust (§41.2)
+    this.forgetSave(file);
     this.changedFiles = this.changedFiles.filter((f) => f.path !== file.path);
     this.dropNotesOf(file.path); // MARK: wave3 check-engine (§37.2)
     this.diffCache.delete(file.path);
@@ -1616,9 +1696,10 @@ export class ReviewGate {
    * turn-start content and keeps the rest under review (`partial`). Hunk ids are `FileDiff.hunks[].id`
    * of this file's current A→B diff. Selecting every hunk is a whole-file `reject`. Refused (nothing
    * written) for binary / added / deleted / renamed files, unknown ids, a stale `expectedEndTree`, and
-   * when the file on disk is no longer the reviewed content (the user edited it): no data loss.
+   * when the file on disk is no longer the reviewed content (the user edited it): no data loss. Nor, unless `force`, when the
+   * user saved the file in the app (§83.4): a hunk may hold their lines.
    */
-  async rejectHunks(path: string, hunkIds: number[], expectedEndTree: string | null = null, expectedBaseTree: string | null = null): Promise<"partial" | "whole"> {
+  async rejectHunks(path: string, hunkIds: number[], expectedEndTree: string | null = null, expectedBaseTree: string | null = null, force = false): Promise<"partial" | "whole"> {
     if (this.reverting) throw new CommandRefused("reverting");
     const cp = this.requireCheckpoint();
     const start = this.turnStartTree;
@@ -1650,8 +1731,9 @@ export class ReviewGate {
     const diff = parseUnifiedDiff(sinceAccepted ? await cp.patch(base, end, file.path) : await cp.patch(start, end, file.path, file.oldPath));
     if (diff.isBinary) throw new CommandRefused("binary_file");
     for (const id of ids) if (!Number.isInteger(id) || !diff.hunks.some((h) => h.id === id)) throw new CommandRefused(`unknown_hunk:${id}`);
+    if (!force && this.savedIn([file], sinceAccepted).length > 0) throw new CommandRefused(`file_changed_since_review:${path}`, { code: "file_changed_since_review", paths: [path] });
     if (ids.length === diff.hunks.length) {
-      await this.reject([path], false, sinceAccepted ? "accepted" : "round");
+      await this.reject([path], force ? "saved" : false, sinceAccepted ? "accepted" : "round");
       return "whole";
     }
     this.reverting = true;
@@ -1684,6 +1766,7 @@ export class ReviewGate {
       if (!now) {
         // Nothing left (the kept hunks cancelled out): same outcome as a whole-file reject.
         this.changedFiles = this.changedFiles.filter((f) => f.path !== path);
+        this.forgetSave(file);
         this.dropNotesOf(path); // MARK: wave3 check-engine (§37.2)
         this.rejectedPaths.push(path);
         setVerdict(this.round, path, "rejected", { endTree: this.round?.files.find((f) => f.path === path)?.endTree ?? end });
@@ -1737,6 +1820,7 @@ export class ReviewGate {
     const specs = [...new Set(files.flatMap((f) => (f.oldPath !== null && f.oldPath !== f.path ? [f.path, f.oldPath] : [f.path])))];
     this.changedFiles = this.changedFiles.filter((f) => !set.has(f.path));
     this.reviewNotes = this.reviewNotes.filter((n) => !set.has(n.path));
+    for (const f of files) this.forgetSave(f);
     for (const p of set) this.acceptedPatchHashes.delete(p);
     this.diffCache = new Map();
     const kept = this.changedFiles.filter((f) => series?.kept.includes(f.path));
@@ -2014,6 +2098,7 @@ export class ReviewGate {
       if (hash !== undefined) this.acceptedPatchHashes.set(f.path, hash);
       this.acceptedTrees.set(f.path, held);
       this.acceptedAt.set(f.path, this.acceptedNow()); // §66
+      this.acceptSave(f);
       this.acceptedDuringTurn.add(f.path);
       setVerdict(this.round, f.path, "accepted");
     }
@@ -2031,9 +2116,10 @@ export class ReviewGate {
    * `reject` / `reject_all` while a turn runs on a standing review: the pending `paths` (others are ignored, as `reject` ignores
    * them) are reverted right after the turn's collection — when the turn left them as they are now. Their patch A → held B is
    * recorded for that check. Refused `session_running` while collecting and without a held B (a fresh turn: nothing is
-   * pending), `not_captured` for a file whose content was never stored (as `reject`). Returns the paths scheduled.
+   * pending), `not_captured` for a file whose content was never stored (as `reject`), and — asked now, not at the turn's end —
+   * `file_changed_since_review` for one the user saved in the app (§83.4) unless `force`. Returns the paths scheduled.
    */
-  async scheduleReject(paths: readonly string[]): Promise<string[]> {
+  async scheduleReject(paths: readonly string[], force = false): Promise<string[]> {
     const cp = this.requireCheckpoint();
     const start = this.turnStartTree;
     const held = this.heldEndTree;
@@ -2041,6 +2127,9 @@ export class ReviewGate {
     const files = [...new Set(paths)].map((p) => this.changedFiles.find((f) => f.path === p && f.state === "pending")).filter((f): f is ChangedFile => f !== undefined);
     const uncaptured = files.filter((f) => f.uncaptured).map((f) => f.path);
     if (uncaptured.length > 0) throw new CommandRefused(`not_captured:${uncaptured.join(", ")}`, { code: "not_captured", paths: uncaptured });
+    const toAccepted = files.filter((f) => this.acceptedBaseOf(f) !== undefined);
+    const saved = force ? [] : [...this.savedIn(files.filter((f) => !toAccepted.includes(f)), false), ...this.savedIn(toAccepted, true)];
+    if (saved.length > 0) throw new CommandRefused(`file_changed_since_review:${saved.join(", ")}`, { code: "file_changed_since_review", paths: saved });
     const hashes = new Map<string, string | null>();
     for (const f of files) {
       try {
@@ -2089,7 +2178,7 @@ export class ReviewGate {
     let error: string | undefined;
     if (revert.length > 0) {
       try {
-        await this.reject(revert);
+        await this.reject(revert, "saved"); // asked when it was scheduled; saved since, its patch is another
       } catch (e) {
         error = errorMessage(e);
       }
@@ -2240,8 +2329,10 @@ export class ReviewGate {
     const end = this.turnEndTree!;
     const now = (await cp.changes(start, end)).find((f) => f.path === file.path);
     this.diffCache = new Map();
+    this.acceptSave(file);
     if (!now) {
       this.changedFiles = this.changedFiles.filter((f) => f.path !== file.path);
+      this.forgetSave(file);
       this.dropNotesOf(file.path);
     } else {
       Object.assign(file, { status: now.status, oldPath: now.oldPath, added: now.added, deleted: now.deleted, isBinary: now.isBinary });
@@ -2711,6 +2802,7 @@ export class ReviewGate {
       const file: ChangedFile = { ...u.file, state: "pending" };
       this.changedFiles = [...this.changedFiles.filter((f) => f.path !== file.path), file].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
       this.reviewNotes = [...this.reviewNotes, ...u.notes];
+      if (u.saved) this.savedByUser.set(file.path, u.saved);
       const i = this.rejectedPaths.lastIndexOf(file.path);
       if (i >= 0) this.rejectedPaths.splice(i, 1);
       if (u.newlyRejected) {
@@ -2735,9 +2827,10 @@ export class ReviewGate {
   }
 
   /** What a reject must remember before it changes anything, for `undoReject`. */
-  private rejectUndoBase(file: ChangedFile): Pick<RejectUndo, "file" | "notes" | "start" | "round" | "roundFile" | "ranges"> {
+  private rejectUndoBase(file: ChangedFile): Pick<RejectUndo, "file" | "notes" | "saved" | "start" | "round" | "roundFile" | "ranges"> {
     return {
       file: structuredClone(file),
+      saved: this.savedMark(file),
       notes: this.reviewNotes.filter((n) => n.path === file.path).map((n) => ({ ...n })),
       start: this.turnStartTree ?? "",
       round: this.round ? structuredClone(this.round) : null,
@@ -2757,12 +2850,17 @@ export class ReviewGate {
   }
 }
 
+/** §83.4: a file the user saved in the app since A. `sinceAccept`: what was accepted of it does not hold the save; `inB`: B does. */
+type SavedMark = { readonly sinceAccept: boolean; readonly inB: boolean };
+
 /** MARK: wave4c w4c-trust — §41.2: one single-file reject, as `undoReject` needs it. */
 type RejectUndo = {
   /** The file as the list had it (pending). */
   file: ChangedFile;
   /** Its notes the reject dropped (§37.2). */
   notes: ReviewNote[];
+  /** §83.4: the user had saved it in the app. */
+  saved: SavedMark | undefined;
   /** A at the reject. */
   start: string;
   /** B before the revert: the proposal that comes back. */

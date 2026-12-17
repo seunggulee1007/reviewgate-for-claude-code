@@ -45,6 +45,8 @@ export type CheckpointRecord = {
   // MARK: wave2 check-engine
   /** §35.11: the turn's files nothing of Claude's explains (§31 origin `external` at its collection): a file rewind leaves them. */
   external?: string[];
+  /** §83.4: files the user saved in the app while this was the last record: a file rewind over it drops their text. */
+  saved?: string[];
 };
 
 export type CheckpointFile = {
@@ -150,24 +152,26 @@ export function indexOfTurn(records: readonly CheckpointRecord[], turn: number):
  * should still hold each path's content (the end tree of the last record that changed it — anything else on disk
  * was written by someone else since), and the target start tree. null when the timeline has a gap (a turn that
  * was never collected, a missing start tree). MARK: wave2 check-engine — §35.11: `external` = the paths no record of
- * the range changed as Claude's (each one that changed them said `external`): the rewind leaves those.
+ * the range changed as Claude's (each one that changed them said `external`): the rewind leaves those. §83.4: `saved` = what the user saved in the app in the range.
  */
-export function filesPlan(records: readonly CheckpointRecord[], index: number): { startTree: string; paths: string[]; lastEnd: Map<string, string>; external: Set<string> } | null {
+export function filesPlan(records: readonly CheckpointRecord[], index: number): { startTree: string; paths: string[]; lastEnd: Map<string, string>; external: Set<string>; saved: Set<string> } | null {
   const target = records[index];
   if (!target || target.kind !== "turn" || !target.startTree) return null;
   const lastEnd = new Map<string, string>();
   const claude = new Set<string>();
+  const saved = new Set<string>();
   for (let i = index; i < records.length; i++) {
     const r = records[i]!;
     if (!r.endTree || !r.files) return null;
     const external = new Set(Array.isArray(r.external) ? r.external : []);
+    for (const p of Array.isArray(r.saved) ? r.saved : []) saved.add(p);
     for (const p of r.files) {
       lastEnd.set(p, r.endTree);
       if (!external.has(p)) claude.add(p);
     }
   }
   const paths = [...lastEnd.keys()].sort();
-  return { startTree: target.startTree, paths, lastEnd, external: new Set(paths.filter((p) => !claude.has(p))) };
+  return { startTree: target.startTree, paths, lastEnd, external: new Set(paths.filter((p) => !claude.has(p))), saved };
 }
 
 /**

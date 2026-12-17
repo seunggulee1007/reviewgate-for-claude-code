@@ -1,6 +1,7 @@
 import { lstat } from "node:fs/promises";
 import { dirname } from "node:path";
 import { isInsidePath } from "../platform/paths.js";
+import type { UserSaves } from "./userSaves.js";
 
 /**
  * Review provenance (docs/PROTOCOL.md §31): who changed a file of the review. `tool` — an edit tool
@@ -113,18 +114,24 @@ export async function changeTimeOf(abs: string, root: string): Promise<number | 
   }
 }
 
+/** `changeTimeOf`, leaving out the changes `saves` knows as the user's. */
+export async function changeTimesOf(abs: string, root: string, saves: UserSaves | undefined): Promise<number[]> {
+  if (saves) return saves.changeTimes(abs, root);
+  const t = await changeTimeOf(abs, root);
+  return t === null ? [] : [t];
+}
+
 /** True when change time `t` falls inside the finished window `w` (start − `marginMs`, end + a slack). */
 export function inWindow(t: number, w: Pick<ToolWindow, "start" | "end">, marginMs = WINDOW_MARGIN_MS): boolean {
   if (w.end === null) return false;
   return t >= w.start - marginMs && t <= w.end + WINDOW_END_SLACK_MS;
 }
 
-/** The files among `abs` whose change time falls inside `w`. */
-export async function changedWithin(abs: readonly string[], w: Pick<ToolWindow, "start" | "end">, root: string, marginMs = WINDOW_MARGIN_MS): Promise<string[]> {
+/** The files among `abs` whose change time falls inside `w`; what the user saved in the app (`saves`, §83.3) is not a change of `w`'s. */
+export async function changedWithin(abs: readonly string[], w: Pick<ToolWindow, "start" | "end">, root: string, marginMs = WINDOW_MARGIN_MS, saves?: UserSaves): Promise<string[]> {
   const out: string[] = [];
   for (const f of abs) {
-    const t = await changeTimeOf(f, root);
-    if (t !== null && inWindow(t, w, marginMs)) out.push(f);
+    if ((await changeTimesOf(f, root, saves)).some((t) => inWindow(t, w, marginMs))) out.push(f);
   }
   return out;
 }

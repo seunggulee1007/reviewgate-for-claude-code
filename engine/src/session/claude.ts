@@ -42,6 +42,7 @@ import {
   unpromptedBlocked,
   type HookContext,
 } from "./hooks.js";
+import type { UserSaves } from "./userSaves.js";
 import { AsyncQueue } from "./queue.js";
 import type { ReviewFirstHold } from "./reviewFirst.js"; // §64
 import { defaultScratchDirs, editScopeReason, GIT_INSTRUCTION, isolatedCall, SCOPE_MESSAGES, scopeInstruction, worktreeToolBlocked } from "./reviewScope.js";
@@ -165,6 +166,8 @@ export type ClaudeSessionOptions = {
   resolvePeer?: (address: string) => Promise<PeerSessionInfo | null>;
   /** MARK: r1-git — §46: repo-relative paths still under review (the hooks' git card); owned by the engine. */
   reviewPaths?: () => ReadonlySet<string>;
+  /** §83.3: what the user saved in the app (the hooks credit it to no call); owned by the gate. */
+  userSaves?: UserSaves;
   /** §64: what the review-first rule holds Claude back with now (null: nothing); owned by the engine. */
   reviewFirst?: () => ReviewFirstHold | null;
   /** MARK: r2-skills-side — §33.5 (M20): a skill's `allowed-tools` by name (skillTools.ts); owned by the engine. */
@@ -621,6 +624,7 @@ export class ClaudeSession implements ClaudeSessionLike {
       onBashSnapshotStart: () => this.editsBeforeSnapshot(),
       onBashSnapshot: (toolUseId, tree, root) => this.emit({ type: "bash_snapshot", toolUseId, tree, root }),
       ...(opts.reviewPaths ? { reviewPaths: opts.reviewPaths } : {}), // MARK: r1-git (§46)
+      ...(opts.userSaves ? { userSaves: opts.userSaves } : {}), // §83.3
       ...(opts.reviewFirst ? { reviewFirst: opts.reviewFirst, onReviewFirst: (toolName: string) => this.emit({ type: "review_first_denied", toolName }) } : {}), // §64
       ...(opts.skillAllowedTools ? { skillAllowedTools: opts.skillAllowedTools } : {}), // MARK: r2-skills-side (§33.5, M20)
       turnWallStart: Date.now(), // release-2 review (§33.5): until the first message, the session's start
