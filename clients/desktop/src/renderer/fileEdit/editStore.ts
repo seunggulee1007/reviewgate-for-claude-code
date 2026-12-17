@@ -12,7 +12,7 @@ import { useNav } from "../nav/navStore";
 import { isRunning, useStore } from "../store";
 import { showToast } from "../toast";
 import { heldByEdit, registerEditGate } from "./editGuard";
-import { editOffReason, pathKey, problemOfLook, problemOfSave, type EditOrigin, type EditSession } from "./editModel";
+import { editOffReason, pathKey, problemOfLook, problemOfSave, type EditOrigin, type EditProblem, type EditSession } from "./editModel";
 
 /** The text being edited (a Monaco model in the app). */
 export type EditDoc = {
@@ -32,7 +32,7 @@ type EditState = {
   /** "Save your changes?" is open; `saving`: a save is on its way, and the question goes by itself once it is done. */
   asking: { answer(a: LeaveAnswer): void; saving: boolean } | null;
   /** The text on disk next to the user's ("See the version on disk"). */
-  compare: { text: string } | null;
+  compare: { version: string; text: string } | null;
   /** The `edit` of the review's selected file, by `key` (its content then); null while it is asked. */
   known: { key: string; edit: ProjectFileEdit | undefined | null } | null;
 };
@@ -64,6 +64,13 @@ const patch = (id: number, p: Partial<EditSession>) => {
   const s = get().session;
   if (s?.id === id) set({ session: { ...s, ...p } });
 };
+
+/** What is in the way now. A comparison of another version than the one it names goes: Overwrite never replaces text nobody saw. */
+function setProblem(id: number, problem: EditProblem | null): void {
+  patch(id, { problem });
+  const { session, compare } = get();
+  if (session?.id === id && compare && !(problem?.kind === "disk" && problem.version === compare.version)) set({ compare: null });
+}
 
 /** Whether the text differs from what is on disk — exactly: typed and taken back by hand, or composed again, is the same. */
 function settle(): void {
@@ -153,7 +160,8 @@ async function write(overwrite?: string): Promise<boolean> {
       afterSave();
     } catch (e) {
       const r = refusalOf(e);
-      patch(s.id, { saving: false, problem: problemOfSave(r, refusalMessage(r)) });
+      patch(s.id, { saving: false });
+      setProblem(s.id, problemOfSave(r, refusalMessage(r), get().session?.problem));
       return false;
     }
     overwrite = undefined;
@@ -183,7 +191,7 @@ export async function lookAtDisk(): Promise<void> {
   // A save went through meanwhile: what was read may be from before it.
   if (now?.id !== s.id || now.saving || now.version !== s.version) return;
   const problem = problemOfLook(now, found);
-  if (problem !== now.problem) patch(s.id, { problem });
+  if (problem !== now.problem) setProblem(s.id, problem);
 }
 
 /** "See the version on disk" — and back to editing. What is shown is what Overwrite would replace. */
@@ -195,8 +203,9 @@ export async function toggleCompare(): Promise<void> {
     const { edit } = await read(s.path);
     if (get().session?.id !== s.id) return;
     if (!edit || !("version" in edit) || edit.text === undefined) return showToast(editOffReason({ edit }) ?? t("This file can't be edited here"));
-    if (edit.version !== s.version) patch(s.id, { problem: problemOfLook(get().session!, { edit }) });
-    set({ compare: { text: edit.text } });
+    const problem = problemOfLook(get().session!, { edit });
+    patch(s.id, { problem: problem?.kind === "disk" ? { ...problem, again: false } : problem });
+    if (problem?.kind === "disk") set({ compare: { version: edit.version, text: edit.text } }); // else the disk is back at what was opened
   } catch (e) {
     showToast(messageOf(e));
   }
@@ -216,7 +225,7 @@ export async function reloadEdit(): Promise<void> {
     set({ compare: null });
   } catch (e) {
     const r = refusalOf(e);
-    if (get().session?.id === s.id) patch(s.id, { problem: problemOfSave(r, refusalMessage(r)) });
+    if (get().session?.id === s.id) setProblem(s.id, problemOfSave(r, refusalMessage(r), get().session!.problem));
   }
 }
 

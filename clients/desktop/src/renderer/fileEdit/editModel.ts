@@ -12,9 +12,10 @@ export const samePath = (a: string, b: string): boolean => pathKey(a) === pathKe
 /** Where Edit was pressed — where Done goes back to: the review's diff, or the project file view. */
 export type EditOrigin = "review" | "file";
 
-/** What stands between the text and the file on disk. `disk`: it changed; `refused` once a save ran into it. */
+/** What stands between the text and the file on disk. `disk`: it changed; `refused` once a save ran into it,
+ *  `again`: once more since the user was told or looked. */
 export type EditProblem =
-  | { kind: "disk"; version: string; refused: boolean }
+  | { kind: "disk"; version: string; refused: boolean; again: boolean }
   | { kind: "gone" }
   | { kind: "blocked"; reason: EditBlock | null }
   | { kind: "failed"; message: string };
@@ -68,9 +69,12 @@ export function editOffReason(file: { deleted?: boolean; edit: ProjectFileEdit |
   return "blocked" in file.edit ? blockedText(file.edit.blocked) : null;
 }
 
-/** What a refused save means for the text (it stays in every case). */
-export function problemOfSave(r: { code: string; version?: string; reason?: EditBlock }, message: string): EditProblem {
-  if (r.code === "file_changed_on_disk" && r.version) return { kind: "disk", version: r.version, refused: true };
+const diskProblem = (was: EditProblem | null, version: string, refused: boolean): EditProblem =>
+  was?.kind === "disk" ? { kind: "disk", version, refused: refused || was.refused, again: was.again || was.version !== version } : { kind: "disk", version, refused, again: false };
+
+/** What a refused save means for the text (it stays in every case). `was`: what was told before it. */
+export function problemOfSave(r: { code: string; version?: string; reason?: EditBlock }, message: string, was: EditProblem | null = null): EditProblem {
+  if (r.code === "file_changed_on_disk" && r.version) return diskProblem(was, r.version, true);
   if (r.code === "file_not_found" || r.code === "not_a_file") return { kind: "gone" };
   if (r.code === "file_not_editable") return { kind: "blocked", reason: r.reason ?? null };
   return { kind: "failed", message };
@@ -84,8 +88,7 @@ export function problemOfLook(s: Pick<EditSession, "version" | "problem">, found
   if ("blocked" in found.edit && found.edit.blocked === "too_large") return s.problem;
   if ("blocked" in found.edit) return { kind: "blocked", reason: found.edit.blocked };
   if (found.edit.version === s.version) return s.problem?.kind === "failed" ? s.problem : null;
-  const told = s.problem?.kind === "disk" ? s.problem : null;
-  return told?.version === found.edit.version ? told : { kind: "disk", version: found.edit.version, refused: told?.refused ?? false };
+  return s.problem?.kind === "disk" && s.problem.version === found.edit.version ? s.problem : diskProblem(s.problem, found.edit.version, false);
 }
 
 /** A row on screen: its place and its line in the file now (null: a removed line, a header). */

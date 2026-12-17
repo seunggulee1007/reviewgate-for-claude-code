@@ -1,6 +1,6 @@
 {
   "name": "i-edit-file",
-  "description": "PROTOCOL §83: a changed file edited from its diff and saved (Ctrl+S, also while a Korean syllable is composed), what was not touched kept byte for byte, the file changed on disk meanwhile (compare, overwrite, reload), the question before another file, and a file that cannot be edited.",
+  "description": "PROTOCOL §83: a changed file edited from its diff and saved (Ctrl+S, also while a Korean syllable is composed), what was not touched kept byte for byte, the file changed on disk meanwhile (compare, changed again, overwrite, reload), the question before another file, and a file that cannot be edited.",
   "fixture": {
     "files": {
       "README.md": "# acme-shop\n\nA tiny shop used by the screenshot flows.\n",
@@ -64,8 +64,11 @@
     { "click": "Compare with disk" },
     { "wait": 900 },
     { "shot": "compare" },
-    { "click": "Compare with disk" },
-    { "wait": 300 },
+    { "disk": { "path": "src/cart.ts", "content": "export class Cart { }\n" } },
+    { "probe": "window.dispatchEvent(new Event('focus'))", "label": "the window gets the focus" },
+    { "wait": 400 },
+    { "assert": "!document.querySelector('[data-testid=\"Disk comparison\"]')", "label": "a comparison goes once the file changes again" },
+    { "shot": "changed-again" },
     { "click": "Overwrite file" },
     { "wait": 500 },
     { "shot": "overwritten" },

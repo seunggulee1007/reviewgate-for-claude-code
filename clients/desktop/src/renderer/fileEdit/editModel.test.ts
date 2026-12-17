@@ -22,7 +22,7 @@ describe("§83 why a file cannot be edited", () => {
 
 describe("§83.2 a refused save", () => {
   it("names what is in the way", () => {
-    expect(problemOfSave({ code: "file_changed_on_disk", version: "v2" }, "")).toEqual({ kind: "disk", version: "v2", refused: true });
+    expect(problemOfSave({ code: "file_changed_on_disk", version: "v2" }, "")).toEqual({ kind: "disk", version: "v2", refused: true, again: false });
     expect(problemOfSave({ code: "file_not_found" }, "")).toEqual({ kind: "gone" });
     expect(problemOfSave({ code: "file_not_editable", reason: "read_only" }, "")).toEqual({ kind: "blocked", reason: "read_only" });
     expect(problemOfSave({ code: "write_failed" }, "The disk is full")).toEqual({ kind: "failed", message: "The disk is full" });
@@ -33,16 +33,16 @@ describe("§83.7 a look at the disk while editing", () => {
   const s = { version: "v1", problem: null };
   it("tells another version, once, and clears the notice when the bytes are back", () => {
     const told = problemOfLook(s, { edit: { version: "v2" } });
-    expect(told).toEqual({ kind: "disk", version: "v2", refused: false });
+    expect(told).toEqual({ kind: "disk", version: "v2", refused: false, again: false });
     expect(problemOfLook({ ...s, problem: told }, { edit: { version: "v2" } })).toBe(told);
     expect(problemOfLook({ ...s, problem: told }, { edit: { version: "v1" } })).toBeNull();
   });
   it("keeps saying that a save was refused when the file changes once more", () => {
-    expect(problemOfLook({ version: "v1", problem: { kind: "disk", version: "v2", refused: true } }, { edit: { version: "v3" } })).toEqual({ kind: "disk", version: "v3", refused: true });
+    expect(problemOfLook({ version: "v1", problem: { kind: "disk", version: "v2", refused: true, again: false } }, { edit: { version: "v3" } })).toEqual({ kind: "disk", version: "v3", refused: true, again: true });
   });
   it("says nothing of a file that grew past what opens: it can still be saved (§83.2)", () => {
     expect(problemOfLook(s, { edit: { blocked: "too_large" } })).toBeNull();
-    const told = { kind: "disk" as const, version: "v2", refused: true };
+    const told = { kind: "disk" as const, version: "v2", refused: true, again: false };
     expect(problemOfLook({ version: "v1", problem: told }, { edit: { blocked: "too_large" } })).toBe(told);
   });
   it("says when the file is gone or no longer editable, and leaves a failed save's message", () => {

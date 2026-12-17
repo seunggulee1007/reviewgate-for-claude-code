@@ -157,7 +157,7 @@ describe("the file changed on disk", () => {
     expect(session()).toMatchObject({ dirty: true, version: "v1", problem: { kind: "disk", version: "v2", refused: true } });
     Object.assign(disk, { version: "v3" }); // once more since
     expect(await saveEdit("v2")).toBe(false);
-    expect(session()!.problem).toEqual({ kind: "disk", version: "v3", refused: true });
+    expect(session()!.problem).toEqual({ kind: "disk", version: "v3", refused: true, again: true });
     expect(await saveEdit("v3")).toBe(true);
     expect(disk.text).toBe("mine\n");
     expect(session()).toMatchObject({ dirty: false, problem: null });
@@ -174,8 +174,54 @@ describe("the file changed on disk", () => {
 
   it("is told before a save runs into it, the text untouched", async () => {
     await lookAtDisk();
-    expect(session()!.problem).toEqual({ kind: "disk", version: "v2", refused: false });
+    expect(session()!.problem).toEqual({ kind: "disk", version: "v2", refused: false, again: false });
     expect(edit.editText()).toBe("mine\n");
+  });
+
+  describe("and once more while the user decides", () => {
+    const compare = () => useFileEdit.getState().compare;
+    const third = () => Object.assign(disk, { version: "v3", text: "theirs again\n" });
+
+    it("a look says so and closes the comparison, which shows what is no longer there", async () => {
+      await saveEdit();
+      await edit.toggleCompare();
+      expect(compare()).toEqual({ version: "v2", text: "theirs\n" });
+      await lookAtDisk();
+      expect([compare()?.version, session()!.problem]).toEqual(["v2", { kind: "disk", version: "v2", refused: true, again: false }]);
+      third();
+      await lookAtDisk();
+      expect(compare()).toBeNull();
+      expect(session()!.problem).toEqual({ kind: "disk", version: "v3", refused: true, again: true });
+      await edit.toggleCompare();
+      expect(compare()).toEqual({ version: "v3", text: "theirs again\n" });
+      expect(session()!.problem).toEqual({ kind: "disk", version: "v3", refused: true, again: false });
+    });
+
+    it("Overwrite of the version that was shown writes nothing then, and says the same", async () => {
+      await saveEdit();
+      await edit.toggleCompare();
+      third();
+      expect(await saveEdit("v2")).toBe(false);
+      expect(disk.text).toBe("theirs again\n");
+      expect([compare(), session()!.problem]).toEqual([null, { kind: "disk", version: "v3", refused: true, again: true }]);
+    });
+
+    it("is told without the comparison too, until it was looked at", async () => {
+      await lookAtDisk();
+      third();
+      await lookAtDisk();
+      expect(session()!.problem).toEqual({ kind: "disk", version: "v3", refused: false, again: true });
+      await lookAtDisk();
+      expect(session()!.problem).toMatchObject({ again: true });
+    });
+
+    it("the comparison goes with its notice when the disk is back at what was opened", async () => {
+      await saveEdit();
+      await edit.toggleCompare();
+      Object.assign(disk, { version: "v1", text: "one\ntwo\n" });
+      await lookAtDisk();
+      expect([compare(), session()!.problem]).toEqual([null, null]);
+    });
   });
 
   it("a look that a save overtook says nothing", async () => {

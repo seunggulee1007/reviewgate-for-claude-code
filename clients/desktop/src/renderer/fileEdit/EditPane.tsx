@@ -82,8 +82,9 @@ function ProblemBar({ session, comparing }: { session: EditSession; comparing: b
   let actions: ReactNode;
   switch (p.kind) {
     case "disk":
-      tone = p.refused ? "orange" : "gray";
-      text = p.refused ? t("Not saved — the file changed on disk while you were editing.") : t("The file changed on disk. Your text here is as you left it.");
+      tone = p.refused || p.again ? "orange" : "gray";
+      if (p.again) text = p.refused ? t("Not saved — the file changed on disk again.") : t("The file changed on disk again. Your text here is as you left it.");
+      else text = p.refused ? t("Not saved — the file changed on disk while you were editing.") : t("The file changed on disk. Your text here is as you left it.");
       actions = (
         <>
           <button type="button" className="small" aria-pressed={comparing} onClick={() => void toggleCompare()} data-testid="Compare with disk">
