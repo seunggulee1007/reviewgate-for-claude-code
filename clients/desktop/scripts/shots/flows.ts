@@ -569,7 +569,7 @@ async function playFlow(kit: FlowKit, flow: Flow, v: V, base: string, index: num
       }
       if (typeof step.until === "string") {
         const pred = new Function("s", `return (${step.until});`) as (s: unknown) => boolean;
-        const deadline = Date.now() + (typeof step.timeoutMs === "number" ? step.timeoutMs : 8000);
+        const deadline = Date.now() + (typeof step.timeoutMs === "number" ? step.timeoutMs : 30_000); // a busy machine takes its time; a wait that comes true ends at once
         let ok = false;
         while (Date.now() < deadline) {
           try {

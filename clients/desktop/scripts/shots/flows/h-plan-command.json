@@ -157,6 +157,51 @@
       "label": "typed"
     },
     {
+      "click": {
+        "selector": "[data-testid=\"PRs tab\"]"
+      }
+    },
+    {
+      "wait": 500
+    },
+    {
+      "menu": {
+        "type": "sidebar_tab",
+        "tab": "changes"
+      }
+    },
+    {
+      "wait": 500
+    },
+    {
+      "probe": "({ box: document.querySelector('[data-testid=\"Composer input\"]')?.value ?? null, images: document.querySelectorAll('[data-testid=\"Image chip\"]').length, mentions: [...document.querySelectorAll(\".mention-chip\")].map((e) => e.textContent), notice: [...document.querySelectorAll('[data-testid=\"Attach errors\"]')].map((e) => e.textContent) })",
+      "label": "only attached, after the PRs tab"
+    },
+    {
+      "click": {
+        "selector": "[data-testid=\"Chat tabs\"] [role=tab]"
+      }
+    },
+    {
+      "wait": 900
+    },
+    {
+      "probe": "({ box: document.querySelector('[data-testid=\"Composer input\"]')?.value ?? null, images: document.querySelectorAll('[data-testid=\"Image chip\"]').length, mentions: [...document.querySelectorAll(\".mention-chip\")].map((e) => e.textContent), notice: [...document.querySelectorAll('[data-testid=\"Attach errors\"]')].map((e) => e.textContent) })",
+      "label": "the other chat has none of it"
+    },
+    {
+      "click": {
+        "selector": "[data-testid=\"Chat tabs\"] .chat-tab:nth-child(2)"
+      }
+    },
+    {
+      "wait": 900
+    },
+    {
+      "probe": "({ box: document.querySelector('[data-testid=\"Composer input\"]')?.value ?? null, images: document.querySelectorAll('[data-testid=\"Image chip\"]').length, mentions: [...document.querySelectorAll(\".mention-chip\")].map((e) => e.textContent), notice: [...document.querySelectorAll('[data-testid=\"Attach errors\"]')].map((e) => e.textContent) })",
+      "label": "its chat again"
+    },
+    {
       "probe": "(() => { const b = document.querySelector('[data-testid=\"Composer input\"]'); b.focus(); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); document.querySelector(\"[data-testid=\\\"Chat tabs\\\"] [role=tab]\").click(); return b.value; })()",
       "label": "Enter, then at once [data-testid=\"Chat tabs\"] [role=tab]"
     },
@@ -246,6 +291,27 @@
       "label": "after the send"
     },
     {
+      "click": {
+        "selector": "[data-testid=\"PRs tab\"]"
+      }
+    },
+    {
+      "wait": 500
+    },
+    {
+      "menu": {
+        "type": "sidebar_tab",
+        "tab": "changes"
+      }
+    },
+    {
+      "wait": 500
+    },
+    {
+      "probe": "({ box: document.querySelector('[data-testid=\"Composer input\"]')?.value ?? null, images: document.querySelectorAll('[data-testid=\"Image chip\"]').length, mentions: [...document.querySelectorAll(\".mention-chip\")].map((e) => e.textContent), notice: [...document.querySelectorAll('[data-testid=\"Attach errors\"]')].map((e) => e.textContent) })",
+      "label": "sent: nothing comes back after the PRs tab"
+    },
+    {
       "type": {
         "testid": "Composer input",
         "value": {
@@ -311,6 +377,9 @@
       "wait": 400
     },
     {
+      "shot": "plan-card"
+    },
+    {
       "type": {
         "testid": "Composer input",
         "value": "/plan open"
@@ -324,6 +393,9 @@
     },
     {
       "wait": 500
+    },
+    {
+      "shot": "plan-open"
     },
     {
       "key": "Escape"
@@ -354,6 +426,9 @@
     },
     {
       "wait": 400
+    },
+    {
+      "shot": "over-a-waiting-plan"
     },
     {
       "probe": "({ box: document.querySelector('[data-testid=\"Composer input\"]')?.value ?? null, images: document.querySelectorAll('[data-testid=\"Image chip\"]').length, mentions: [...document.querySelectorAll(\".mention-chip\")].map((e) => e.textContent), notice: [...document.querySelectorAll('[data-testid=\"Attach errors\"]')].map((e) => e.textContent) })",
