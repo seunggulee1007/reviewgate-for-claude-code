@@ -559,7 +559,7 @@ export class ReviewGate {
     const start = saved.modsCaptured === true ? pinnedStart : await cp.withMods(pinnedStart);
     const ignore = this.ignorePatterns();
     const end = await cp.snapshot(ignore);
-    const current = await cp.dropIgnoredDeletions((await cp.changes(start, end)).filter((f) => !hiddenBy(f, ignore, cp.root)));
+    const current = await cp.dropIgnoredDeletions((await cp.changes(start, end)).filter((f) => !hiddenBy(f, ignore, cp.root)), start, end);
     const byPath = new Map(current.map((f) => [f.path, f]));
     const files: ChangedFile[] = [];
     this.causesUnknown = new Set(saved.changedFiles.filter((f) => (f as Partial<ChangedFile>).toolUseIds === undefined).map((f) => f.path));
@@ -931,7 +931,7 @@ export class ReviewGate {
     const end = one !== null ? await cp.overlaySaved(this.turnEndTree, one) : await cp.snapshot(ignore);
     const hidden = (f: ChangedFile) => hiddenBy(f, ignore, cp.root);
     const all = await cp.changes(start, end);
-    const byPath = new Map((await cp.dropIgnoredDeletions(all.filter((f) => !hidden(f)))).map((f) => [f.path, f]));
+    const byPath = new Map((await cp.dropIgnoredDeletions(all.filter((f) => !hidden(f)), start, end)).map((f) => [f.path, f]));
     const files: ChangedFile[] = [];
     for (const old of this.changedFiles) {
       const cur = byPath.get(old.path);
@@ -1344,7 +1344,7 @@ export class ReviewGate {
       const end = snap.tree;
       const skipped = mergeSkipped(this.snapshotSkipped, snap.skipped);
       const all = await cp.changes(start, end);
-      const files = await cp.dropIgnoredDeletions(all.filter((f) => !hiddenBy(f, ignore, cp.root)));
+      const files = await cp.dropIgnoredDeletions(all.filter((f) => !hiddenBy(f, ignore, cp.root)), start, end);
       const touchedRel: string[] = [];
       for (const tf of toolFiles) {
         const inside = toRepoRelative(tf.path, cp.root);

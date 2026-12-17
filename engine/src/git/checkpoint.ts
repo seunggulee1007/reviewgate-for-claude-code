@@ -675,16 +675,27 @@ export class GitCheckpoint {
    */
   /**
    * `files` without the deletions that are not deletions: an A taken before a `.gitignore` rule hid a file still has it,
-   * the snapshot after leaves it out — the file is on disk, now ignored, and was never deleted.
+   * the snapshot after leaves it out — the file is on disk, now ignored, and was never deleted. Nor is a mods file an older
+   * engine's `start` held under two names (§32.1), of which `end` has the other: a reject would write its old text over the file.
    */
-  async dropIgnoredDeletions<T extends { path: string; status: string }>(files: T[]): Promise<T[]> {
+  async dropIgnoredDeletions<T extends { path: string; status: string }>(files: T[], start: string, end: string): Promise<T[]> {
     const deleted = files.filter((f) => f.status === "D").map((f) => f.path);
     if (deleted.length === 0) return files;
     const ignored = new Set(await this.ignored(deleted));
-    if (ignored.size === 0) return files;
     const present = new Set<string>();
-    for (const p of ignored) if (await lstat(this.fsPath(p)).then(() => true, () => false)) present.add(p);
+    for (const p of deleted) {
+      if (!ignored.has(p) && !isModsPath(p, this.root)) continue;
+      if (!(await lstat(this.fsPath(p)).then(() => true, () => false))) continue;
+      if (ignored.has(p) || (await this.underAnotherName(p, start, end))) present.add(p);
+    }
     return present.size === 0 ? files : files.filter((f) => !(f.status === "D" && present.has(f.path)));
+  }
+
+  /** The file on disk that `path` names is in both trees under another spelling. */
+  private async underAnotherName(path: string, start: string, end: string): Promise<boolean> {
+    const names = async (tree: string) => nulSplit((await this.git(["ls-tree", "-r", "-z", "--name-only", tree])).stdout).filter((n) => n !== path && namesFile(this.root, n, path));
+    const other = await names(end);
+    return other.length > 0 && (await names(start)).some((n) => other.includes(n));
   }
 
   async ignored(paths: string[]): Promise<string[]> {

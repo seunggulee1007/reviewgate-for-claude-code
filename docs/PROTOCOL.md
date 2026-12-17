@@ -2347,7 +2347,8 @@ session from the next prompt on. Engine: `engine/src/git/mods.ts`, `GitCheckpoin
   changed in every part) between the start and the end of every turn: `state.gate.localSettingsChanged = {path, hooks,
   permissions, env, mcp}` until the next turn plus `local_settings_changed {turn, …}`. There is no diff and no revert — clients
   say what changed and offer to open the file.
-- **Older data.** A review saved before mods were captured (no `modsCaptured` in the file) gets today's mods entries added to
+- **Older data.** A's of older engines may hold a mods file under two names, git's and `CLAUDE.md` or `.claude/…`. The second is not
+  listed as deleted: rejecting it would write A's text over the file that is there. A review saved before mods were captured (no `modsCaptured` in the file) gets today's mods entries added to
   its A on restore (no phantom additions; their earlier changes are simply not part of it). A checkpoint record (§26) of an
   older engine has no `modsCaptured`: a file rewind to it leaves the mods paths alone.
 
