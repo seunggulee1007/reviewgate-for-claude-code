@@ -2191,7 +2191,7 @@ type StaleReview = {
 - **`bash`** — a Bash call changed it. After each call (PostToolUse, or PostToolUseFailure when the command exited non-zero —
   CLI 2.1.308 reports those only there) the worktree is snapshotted and diffed against the previous snapshot; a file of that
   diff is the call's only when its **change time** (`ctime`, which `touch -t` / `cp -p` cannot set back; a deleted file: its
-  nearest existing parent directory) falls inside the call's **execution window**: from the PreToolUse hook — moved up to
+  nearest existing parent directory; a save in the app is nobody's change here, §83.3) falls inside the call's **execution window**: from the PreToolUse hook — moved up to
   `PostToolUse − duration_ms` (tool execution only, so a permission card the user thought about is not part of it) — minus
   1.5 s, to the PostToolUse hook plus 0.1 s. The window opens before the snapshot that precedes the turn's first command, so a
   command the CLI ran while that snapshot was still taken (it gave up on the hook) has one. Without `duration_ms` (older
@@ -14582,3 +14582,14 @@ type FileSavedEvent = { type: "file_saved"; id?; path: string; version: string; 
   disk; on Windows a file another program holds open, after a few tries).
 - **When.** On the main lane, so a save never runs beside a revert, a commit or a branch switch; it waits for the collection at
   a turn's end. It is allowed while a turn runs.
+
+### 83.3 Whose change it is
+
+A file saved in the app is the user's. Bash, skill and MCP calls are credited by when a file changed (§31), so a save made while
+one ran would have been its file, and "Reject all" would have reverted it. The engine keeps what each save wrote
+(`session/userSaves.ts`), and the save's time explains nothing, in SDK chats and in terminal chats alike:
+
+- A file only the user changed is `external`: "Reject all" leaves it, and the change budget does not count it.
+- A file a call wrote **before** the save, or changes **after** it, is that call's too (`bash`, `tool`, `skill`): what the save
+  replaced keeps its own time, and a file that no longer holds what was saved counts again.
+- A save of the same file in another editor is still told by its time only, as before.

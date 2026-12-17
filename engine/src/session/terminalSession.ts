@@ -41,6 +41,7 @@ import {
   type HookContext,
 } from "./hooks.js";
 import { changedWithin, WINDOW_MARGIN_MS } from "./provenance.js";
+import type { UserSaves } from "./userSaves.js";
 import { editScopeReason } from "./reviewScope.js";
 import { terminalBashDecision, terminalEditDecision, type GuardDecision } from "./terminalGuard.js";
 import { isCliSessionId } from "./terminalSpec.js";
@@ -78,6 +79,8 @@ export type TerminalSessionOptions = {
   permissionBridge?: () => boolean;
   /** §57.8: repo-relative paths still under review (the guard's §46 check: a checkout over them throws work away). */
   reviewPaths?: () => ReadonlySet<string>;
+  /** §83.3: what the user saved in the app — never a command's change. */
+  userSaves?: UserSaves;
   /** §64: what the review-first rule holds Claude back with now (null: nothing). */
   reviewFirst?: () => ReviewFirstHold | null;
   emit: (ev: SessionEvent) => void;
@@ -1087,7 +1090,7 @@ export class TerminalSession implements ClaudeSessionLike, TerminalHookHandler {
         // §46: what a git command changed (a merge brings in another branch's files) is not Claude's. §31: a call whose start
         // was not seen (no window) is given nothing.
         const changed = !window || GIT_MUTATING_RE.test(command) ? [] : await changedBetween(cp, base, tree, ctx.ignorePatterns);
-        const within = window ? await changedWithin(changed, window, cp.root, this.opts.windowMarginMs ?? WINDOW_MARGIN_MS) : [];
+        const within = window ? await changedWithin(changed, window, cp.root, this.opts.windowMarginMs ?? WINDOW_MARGIN_MS, this.opts.userSaves) : [];
         const attributed = within.filter((f) => !this.editsSinceBash.has(normalizeForCompare(f)));
         // Its turn is over: the next one's base is not this tree.
         if (this.ctx === ctx) for (const [key, id] of before) if (this.editsSinceBash.get(key) === id) this.editsSinceBash.delete(key);

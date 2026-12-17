@@ -3156,6 +3156,7 @@ export class ReviewEngine {
       ...(meta.cliConfigDir ? { configDir: meta.cliConfigDir } : {}), // §57.16
       scratchDirs: defaultScratchDirs(),
       reviewPaths: () => this.pathsUnderReview(), // MARK: terminal-guard (§57.8)
+      userSaves: this.gate.userSaves, // §83.3
       reviewFirst: () => this.reviewFirstHoldNow(), // §64
       // §57.14: the notes go with the running turn's Stop (marked sent with it); back when the answer never went out.
       // §64: that turn is a change request from then on — it may edit.
@@ -4374,6 +4375,7 @@ export class ReviewEngine {
         // MARK: wave4d w4d-peers — §42.2: whom a SendMessage address reaches (the registry, only read).
         resolvePeer: (address) => peerAtAddress({ configDir: claudeConfigDir(this.childEnv()), address }),
         reviewPaths: () => this.pathsUnderReview(), // MARK: r1-git (§46)
+        userSaves: this.gate.userSaves, // §83.3
         reviewFirst: () => this.reviewFirstHoldNow(), // §64
         skillAllowedTools: (name, since) => this.skillAllowedTools(name, since), // MARK: r2-skills-side (§33.5, M20)
       });
@@ -5668,6 +5670,7 @@ export class ReviewEngine {
     const cp = this.requireProject();
     while (this.gate.collecting || this.gate.reverting) await pause(20);
     const saved = await saveProjectFile(cp.root, this.projectGitDir && join(this.projectGitDir, "reviewgate", "tmp"), cmd);
+    if (saved.was) this.gate.userSaves.note(cp.fsPath(saved.path), saved, saved.was);
     return { type: "file_saved", path: saved.path, version: saved.version, size: saved.size };
   }
 

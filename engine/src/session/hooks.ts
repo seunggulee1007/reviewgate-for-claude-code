@@ -18,6 +18,7 @@ import { BudgetState, estimateEditLines, resolveToolPath } from "./budget.js";
 import type { GitCommandResult, SessionEvent, SessionLog } from "./events.js";
 import { isReadMcpTool, matchesToolPattern, rememberable, userBashRuleAllows, userRuleAllows, type McpToolHints, type UserRules } from "./permissionRules.js";
 import { changedWithin, isMcpTool, WINDOW_MARGIN_MS, type ToolWindow } from "./provenance.js";
+import type { UserSaves } from "./userSaves.js";
 import { skillCallName } from "./skillTools.js"; // MARK: r2-skills-side (§33.5, M20)
 import { autoModeDecides, hookPermissionMode, inAutoMode } from "./autoMode.js"; // MARK: wave4b w4b-auto (§39.5)
 import { remembersSessions, sendMessageKey, type SendTarget } from "./peerSend.js"; // MARK: r2-peers (§33.2)
@@ -443,6 +444,8 @@ export type HookContext = {
   // MARK: r1-git — §46
   /** Repo-relative paths still under review (pending, changes requested): a git command overwriting one asks first. */
   reviewPaths?: () => ReadonlySet<string>;
+  /** §83.3: what the user saved in the app — never a call's change. */
+  userSaves?: UserSaves;
   /** Test seam: what the git card asks the repository (`gitDestructive.gitProbe`). */
   gitProbe?: GitProbe;
   /** What a git command of Claude's did (`postGitCommand`): files a `git stash` took out of the working tree, a HEAD move. */
@@ -1497,7 +1500,7 @@ export function buildHooks(ctx: HookContext): Partial<Record<HookEvent, HookCall
         // §31: a call whose start was not seen (no window) is given nothing: what it wrote cannot be told from a person's save.
         const unseen = ctx.toolWindows !== undefined && !window;
         const changed = git || unseen ? [] : await changedBetween(cp, base, tree, ctx.ignorePatterns);
-        const attributed = window ? await changedWithin(changed, window, cp.root, ctx.windowMarginMs ?? WINDOW_MARGIN_MS) : changed;
+        const attributed = window ? await changedWithin(changed, window, cp.root, ctx.windowMarginMs ?? WINDOW_MARGIN_MS, ctx.userSaves) : changed;
         if (attributed.length > 0) ctx.onBashFiles?.(input.tool_use_id, attributed);
         if (ctx.bashTurn === turn) forgetEdits?.(); // its turn is over: the next one's base is not this tree
         ctx.onBashSnapshot?.(input.tool_use_id, tree, cp.root);

@@ -11,7 +11,8 @@ import { matchesIgnore } from "../git/ignore.js";
 import { isModsGroup, isModsPath, isStubContent, modsRisks } from "../git/mods.js";
 import { realpathLenient, relativeInside, toRepoRelative } from "../platform/paths.js";
 import type { ToolFileEntry } from "../session/events.js";
-import { changeTimeOf, inWindow, isWriterWindow, mergeCauses, originOf, type ToolWindow } from "../session/provenance.js";
+import { changeTimesOf, inWindow, isWriterWindow, mergeCauses, originOf, type ToolWindow } from "../session/provenance.js";
+import { UserSaves } from "../session/userSaves.js";
 import type { ConcurrentClaude, HeadInfo, HeadMove, LocalSettingsChange, NestedChange, StaleReview, TurnUsage } from "../protocol.js";
 import { CommandRefused } from "../errors.js";
 import { makeNote, requestChangesMessage, unsentNotesContext, type DiffSide, type ReviewNote } from "./notes.js";
@@ -223,6 +224,9 @@ export class ReviewGate {
    * `why`. Must never throw (a failed annotation leaves the files without it).
    */
   annotateFiles: (args: AnnotateArgs) => Promise<void> = (args) => annotateDetail(args.cp, args.files, args.start, args.end);
+
+  /** §83.3: what the user saved in the app: no command, skill or MCP call is its cause. */
+  readonly userSaves = new UserSaves();
 
   private acceptedPaths: string[] = [];
   private rejectedPaths: string[] = [];
@@ -1292,8 +1296,8 @@ export class ReviewGate {
       if (writers.length > 0) {
         for (const f of files) {
           if (f.toolUseIds.length > 0) continue;
-          const t = await changeTimeOf(cp.fsPath(f.path), cp.root);
-          const w = t === null ? undefined : writers.find((x) => inWindow(t, x));
+          const times = await changeTimesOf(cp.fsPath(f.path), cp.root, this.userSaves);
+          const w = writers.find((x) => times.some((t) => inWindow(t, x)));
           if (!w) continue;
           Object.assign(f, mergeCauses(f, { tools: [w.name], toolUseIds: [w.toolUseId] }));
         }
