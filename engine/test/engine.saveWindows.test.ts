@@ -68,7 +68,7 @@ async function runs(h: Harness, dir: string, what: () => void, id = "b1"): Promi
 const origins = (h: Harness) => h.engine.state.changedFiles.map((f) => [f.path, f.origin, f.savedInApp]);
 async function asks(h: Harness, dir: string, path: string, commands: EngineCommand[]): Promise<void> {
   for (const cmd of commands) {
-    expect((await refused(h, h.engine.request(cmd))).paths, cmd.type).toContain(path);
+    expect((await refused(h, h.engine.request(cmd), cmd.type)).paths, cmd.type).toContain(path);
     expect(readFileSync(join(dir, path), "utf8"), cmd.type).toBe("one\nmine\n");
   }
 }

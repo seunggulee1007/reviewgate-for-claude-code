@@ -56,7 +56,7 @@ async function runs(h: Harness, dir: string, what: () => void | Promise<void>, i
 async function asks(h: Harness, dir: string, path: string): Promise<void> {
   const text = read(dir, path);
   for (const cmd of [{ type: "reject", paths: [path] }, { type: "reject_all" }, { type: "rewind", toTurn: 1, mode: "files" }] as EngineCommand[]) {
-    const r = await refused(h, h.engine.request(cmd));
+    const r = await refused(h, h.engine.request(cmd), cmd.type);
     expect(r, cmd.type).toMatchObject({ code: "file_changed_since_review" });
     expect(r.paths, cmd.type).toContain(path);
     expect(read(dir, path)).toBe(text);

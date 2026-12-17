@@ -1,6 +1,6 @@
+import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import type { HookInput } from "@anthropic-ai/claude-agent-sdk";
-import { expect } from "vitest";
 import type { EngineEvent, ReviewState } from "../../src/protocol.js";
 import { BudgetState } from "../../src/session/budget.js";
 import type { ToolFileEntry } from "../../src/session/events.js";
@@ -18,9 +18,20 @@ export async function save(h: Harness, path: string, change: (text: string) => s
   if (!edit || !("version" in edit)) throw new Error(`${path} cannot be edited`);
   await h.engine.request({ type: "save_file", path, text: change(edit.text!), version: edit.version });
 }
-export async function refused(h: Harness, request: Promise<unknown>): Promise<Extract<EngineEvent, { type: "result"; ok: false }>> {
-  await expect(request).rejects.toThrow();
+export async function refused(h: Harness, request: Promise<unknown>, what = "the command"): Promise<Extract<EngineEvent, { type: "result"; ok: false }>> {
+  const before = known(h);
+  const ok = await request.then(() => true, () => false);
+  if (ok) throw new Error(`${what} went through unasked; before it: ${before}; after it: ${known(h)}`);
   return h.ofType("result").filter((r): r is Extract<EngineEvent, { type: "result"; ok: false }> => !r.ok).at(-1)!;
+}
+/** What the engine goes by: the list with each file's times, and its marks of the user's saves — for a failure only CI shows. */
+function known(h: Harness): string {
+  const { gate } = h.engine as unknown as { gate: { savedByUser: Map<string, object>; checkpoint: { root: string } | null } };
+  const files = h.engine.state.changedFiles.map((f) => {
+    const st = gate.checkpoint ? lstatSync(join(gate.checkpoint.root, f.path), { throwIfNoEntry: false }) : undefined;
+    return { path: f.path, status: f.status, state: f.state, origin: f.origin, savedInApp: f.savedInApp, ctime: st?.ctimeMs, birthtime: st?.birthtimeMs, mtime: st?.mtimeMs };
+  });
+  return JSON.stringify({ files, marks: [...gate.savedByUser] });
 }
 const reviewing = (h: Harness) => h.waitFor((s) => s.gate.phase === "reviewing" || s.gate.phase === "idle", "the collection");
 
