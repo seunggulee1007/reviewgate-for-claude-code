@@ -38,6 +38,14 @@ describe("requestWithDetails", () => {
     expect(await requestWithDetails(engine, { type: "commit_series", commits: [] })).toEqual({ __error: "commit_failed:hook failed", __code: "commit_failed", __partial: partial });
   });
 
+  it("passes the version of a file_changed_on_disk and the reason of a file_not_editable refusal (§83)", async () => {
+    const save = { type: "save_file", path: "a.ts", text: "a", version: "v1" } as const;
+    const changed = fakeEngine(() => ({ type: "result", id: "1", ok: false, error: "file_changed_on_disk:a.ts", code: "file_changed_on_disk", version: "v2" }));
+    expect(await requestWithDetails(changed, save)).toEqual({ __error: "file_changed_on_disk:a.ts", __code: "file_changed_on_disk", __version: "v2" });
+    const blocked = fakeEngine(() => ({ type: "result", id: "1", ok: false, error: "file_not_editable:read_only", code: "file_not_editable", reason: "read_only" }));
+    expect(await requestWithDetails(blocked, save)).toEqual({ __error: "file_not_editable:read_only", __code: "file_not_editable", __reason: "read_only" });
+  });
+
   it("works with an older engine that sends no code", async () => {
     const engine = fakeEngine(() => ({ type: "result", id: "1", ok: false, error: "session_running" }));
     expect(await requestWithDetails(engine, { type: "accept_all" })).toEqual({ __error: "session_running" });

@@ -3,7 +3,7 @@
  * `EngineRefusal`: `message` is still the engine's `error` text (what older code parses), `code` the stable id
  * (the leading word of `error` when the engine sent none), `paths` the files a refusal is about.
  */
-import type { EngineCommand, PartialSeries, ReplyFor } from "@reviewgate/engine";
+import type { EditBlock, EngineCommand, PartialSeries, ReplyFor } from "@reviewgate/engine";
 import type { RGBridge } from "../shared/ipc";
 
 export class EngineRefusal extends Error {
@@ -11,12 +11,17 @@ export class EngineRefusal extends Error {
   readonly paths?: string[];
   /** §53: what a `commit_series` that stopped in the middle made (on its `commit_failed` refusal). */
   readonly partial?: PartialSeries;
-  constructor(message: string, code?: string, paths?: string[], partial?: PartialSeries) {
+  /** §83: the version on disk now (`file_changed_on_disk`) / why the file cannot be edited (`file_not_editable`). */
+  readonly version?: string;
+  readonly reason?: EditBlock;
+  constructor(message: string, code?: string, paths?: string[], partial?: PartialSeries, save: { version?: string; reason?: EditBlock } = {}) {
     super(message);
     this.name = "EngineRefusal";
     this.code = code ?? leadingCode(message);
     if (paths) this.paths = paths;
     if (partial) this.partial = partial;
+    if (save.version) this.version = save.version;
+    if (save.reason) this.reason = save.reason;
   }
 }
 
@@ -26,13 +31,13 @@ export function leadingCode(message: string): string {
   return m ? m[1]! : "refused";
 }
 
-/** `{code, error, detail, paths}` of anything a request rejected with (an `EngineRefusal` or a plain Error). */
-export function refusalOf(e: unknown): { code: string; error: string; detail: string; paths?: string[] } {
+/** `{code, error, detail, paths}` (and a save's `version` / `reason`, §83) of anything a request rejected with (an `EngineRefusal` or a plain Error). */
+export function refusalOf(e: unknown): { code: string; error: string; detail: string; paths?: string[]; version?: string; reason?: EditBlock } {
   const error = e instanceof Error ? e.message : String(e);
   const code = e instanceof EngineRefusal ? e.code : leadingCode(error);
   const detail = error.startsWith(`${code}:`) ? error.slice(code.length + 1) : "";
-  const paths = e instanceof EngineRefusal ? e.paths : undefined;
-  return paths ? { code, error, detail, paths } : { code, error, detail };
+  if (!(e instanceof EngineRefusal)) return { code, error, detail };
+  return { code, error, detail, ...(e.paths ? { paths: e.paths } : {}), ...(e.version ? { version: e.version } : {}), ...(e.reason ? { reason: e.reason } : {}) };
 }
 
 type Bridge = Pick<RGBridge, "request"> & Partial<Pick<RGBridge, "requestDetailed">>;
@@ -41,6 +46,6 @@ type Bridge = Pick<RGBridge, "request"> & Partial<Pick<RGBridge, "requestDetaile
 export async function engineRequest<C extends EngineCommand>(cmd: C, bridge: Bridge = window.rg): Promise<ReplyFor<C>> {
   if (typeof bridge.requestDetailed !== "function") return bridge.request(cmd);
   const r = await bridge.requestDetailed(cmd);
-  if (!r.ok) throw new EngineRefusal(r.error, r.code, r.paths, r.partial);
+  if (!r.ok) throw new EngineRefusal(r.error, r.code, r.paths, r.partial, r);
   return r.reply;
 }
