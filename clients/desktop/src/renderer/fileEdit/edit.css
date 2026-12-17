@@ -1,0 +1,10 @@
+/* §83 — the file editor in the diff pane's place (EditPane.tsx). */
+.file-edit .diff-header .folder { color: var(--fg-3); }
+/* The bar's buttons keep their width and go under its text when both do not fit. */
+.edit-problem { flex: none; flex-wrap: wrap; row-gap: 6px; border-bottom: 1px solid var(--border); }
+.edit-problem.gray { background: var(--bg-3); color: var(--fg); }
+.edit-problem > .grow { flex: 1 1 200px; min-width: 0; }
+.edit-problem-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.edit-compare-key { display: flex; gap: 12px; padding: 4px 12px; border-bottom: 1px solid var(--border); flex: none; }
+/* Edit off for a reason beside Open in Editor. */
+.edit-button { flex: none; }

@@ -115,11 +115,12 @@ export function installMode(o: { platform: NodeJS.Platform; packaged: boolean; e
 }
 
 /** A window the restart waits for. */
-export type Blocker = { id: number; name: string; reason: "working" | "waiting" };
+export type Blocker = { id: number; name: string; reason: "working" | "waiting" | "editing" };
 
 /** "acme-api: Claude is working" / "acme-api: a card waits for your answer" (a window without a project is "ReviewGate"). */
 export function blockerLine(b: Blocker): string {
   const name = b.name || "ReviewGate";
+  if (b.reason === "editing") return t("{0}: a file you are editing is not saved", name); // §83.7
   return b.reason === "working" ? t("{0}: Claude is working", name) : t("{0}: a card waits for your answer", name);
 }
 
@@ -141,7 +142,7 @@ export type InstallDeps = {
   verify(target: InstallTarget, prepared: Prepared, checksumText: string): Promise<string | null>;
   /** Removes a download folder (quietly). */
   discard(folder: string): void;
-  /** The windows where Claude works or a card waits. */
+  /** The windows where Claude works, a card waits or a file being edited is unsaved. */
   blockers(): Blocker[];
   /** [Restart Now] while Claude works: "The turns that run are stopped." — true to go on. */
   confirmRestartNow(blockers: Blocker[]): Promise<boolean>;
@@ -217,11 +218,13 @@ export class UpdateInstaller {
     }, READY_MS);
   }
 
-  /** [Restart Now]: while Claude works, asked first ("The turns that run are stopped."); "Ready" goes straight on. */
+  /** [Restart Now]: while Claude works, asked first ("The turns that run are stopped."); "Ready" goes straight on,
+   * unless something began since (a file edited in those seconds, §83.7). */
   async restartNow(): Promise<void> {
     const v = this.view;
     if (!this.prepared || (v?.kind !== "waiting" && v?.kind !== "ready")) return;
-    if (v.kind === "waiting" && !(await this.deps.confirmRestartNow(v.blockers))) return;
+    const blockers = this.deps.blockers();
+    if (blockers.length > 0 && !(await this.deps.confirmRestartNow(blockers))) return;
     if (!this.prepared || (this.view?.kind !== "waiting" && this.view?.kind !== "ready")) return; // cancelled meanwhile
     this.restart();
   }

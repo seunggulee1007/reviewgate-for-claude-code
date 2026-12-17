@@ -3,6 +3,8 @@
  * back to the engine's `message` / `error` text for a code they do not know. English strings are the i18n keys
  * (ko.extra.json / ko.json hold the Korean).
  */
+import type { EditBlock } from "@reviewgate/engine";
+import { blockedText } from "./fileEdit/editModel"; // §83
 import { currentLanguage, t } from "./i18n";
 import { gateText, requestChangesUnavailableText } from "./gateText"; // MARK: wave4d w4d-windows
 import { cliChangeText } from "./sessionTools"; // MARK: wave3 desktop-session
@@ -98,6 +100,14 @@ export const REFUSAL_CODES = [
   "empty_title",
   "engine_disposed",
   "file_changed_since_review",
+  // §83 project_file / save_file (the editor says the first two in its own words, fileEdit/EditPane.tsx)
+  "file_changed_on_disk",
+  "file_not_editable",
+  "file_not_found",
+  "file_unreadable",
+  "invalid_text",
+  "not_a_file",
+  "write_failed",
   "gate_closed",
   "git_identity_missing",
   "git_init_not_needed",
@@ -639,8 +649,24 @@ export function refusalCodeText(code: string, detail: string, paths?: string[]):
       return t("The engine has shut down — reopen the project.");
     case "file_changed_since_review": {
       const list = paths && paths.length > 0 ? paths.join(", ") : d;
-      return t("Edited by you after the review: {0}. Reverting would discard those edits.", list);
+      return t("Changed after the review: {0}. Reverting would discard those changes.", list);
     }
+    case "file_changed_on_disk":
+      return t("The file changed on disk since you opened it: {0}", d);
+    case "file_not_editable":
+      return blockedText(d as EditBlock);
+    case "file_not_found":
+      return t("The file is no longer there: {0}", d);
+    case "not_a_file":
+      return t("This is not a regular file: {0}", d);
+    case "file_unreadable":
+      return t("The file could not be read ({0})", d);
+    case "invalid_text":
+      return t("The text holds a character a file can't store (a NUL or half an emoji) — remove it and save again");
+    case "write_failed":
+      if (d === "ENOSPC") return t("The disk is full");
+      if (/^(EBUSY|EPERM|EACCES)$/.test(d)) return t("Another program is holding the file, or writing to it isn't allowed");
+      return t("The file could not be written ({0})", d);
     case "gate_closed":
       // §29: another session's turn is running — the message waits in the queue (composer hint, no banner).
       if (d === "external_turn") return t("It goes out once the other work is done.");

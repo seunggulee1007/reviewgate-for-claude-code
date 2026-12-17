@@ -15,12 +15,16 @@ import { setBandSlot, useBandSlot, type BandAnchor } from "./bandSlot";
 import { ctrlClickAction } from "./peekModel";
 import { useStore } from "../store";
 import { openInIde } from "./openInIde";
+import type { EditOrigin } from "../fileEdit/editModel"; // §83
+import { beginEdit } from "../fileEdit/editStore";
 
 type Opts = {
   /** The file's repo-relative path. */
   path: string;
   /** Where the user is when they jump from `line` (Back returns there). */
   from: (line: number) => NavLocation | null;
+  /** §83: "Edit here" in the context menu, and where Done goes back to; absent: the text is not the file as it is now. */
+  edit?: EditOrigin;
 };
 
 /** The name at a position of the editor's model, or at its selection when a name is selected. */
@@ -223,6 +227,19 @@ export function attachMonacoNav(ed: monaco.editor.IStandaloneCodeEditor, opts: O
       },
     }),
   );
+
+  const origin = opts.edit;
+  if (origin) {
+    disposables.push(
+      ed.addAction({
+        id: "rg.edit.here",
+        label: t("Edit here"),
+        contextMenuGroupId: "navigation",
+        contextMenuOrder: 4,
+        run: () => beginEdit({ path: opts.path, line: ed.getPosition()?.lineNumber ?? 1, origin }),
+      }),
+    );
+  }
 
   return {
     dispose: () => {

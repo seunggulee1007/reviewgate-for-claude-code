@@ -99,6 +99,21 @@ describe("the install's steps", () => {
     expect(h.log.filter((l) => l.startsWith("quit")).length).toBe(1);
   });
 
+  it("waits for a file being edited, and asks again when one is edited in the Ready seconds (§83.7)", async () => {
+    const h = harness();
+    h.setBlockers([{ id: 1, name: "acme", reason: "editing" }]);
+    await h.installer.start(target);
+    expect(h.installer.view?.kind).toBe("waiting");
+    expect(blockerLine({ id: 1, name: "acme", reason: "editing" })).toBe("acme: a file you are editing is not saved");
+    h.setBlockers([]);
+    await vi.advanceTimersByTimeAsync(WAIT_POLL_MS);
+    expect(h.installer.view?.kind).toBe("ready");
+    h.setBlockers([{ id: 1, name: "acme", reason: "editing" }]);
+    h.setConfirm(false);
+    await h.installer.restartNow();
+    expect(h.records).toEqual([]);
+  });
+
   it("Cancel while waiting removes the download and the banner is the release's again; no record", async () => {
     const h = harness();
     h.setBlockers([{ id: 1, name: "acme", reason: "working" }]);

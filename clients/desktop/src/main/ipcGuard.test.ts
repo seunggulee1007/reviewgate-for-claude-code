@@ -92,6 +92,12 @@ describe("isSafeExternalURL / validateCommand", () => {
     expect(validateCommand({ type: "project_search", query: "CartService", wholeWord: true, caseSensitive: true }).ok).toBe(true);
   });
 
+  it("allows save_file and the project_file read with its text (§83: editing a project file)", () => {
+    expect(validateCommand({ type: "project_file", path: "src/a.ts", text: true }).ok).toBe(true);
+    expect(validateCommand({ type: "save_file", path: "src/a.ts", text: "a\n", version: "v1" }).ok).toBe(true);
+    expect(validateCommand({ type: "save_file", path: "src/a.ts", text: "a\n", version: "v1", overwrite: "v2" }).ok).toBe(true);
+  });
+
   it("allows the symbol index commands (§65) and go to definition's receiver / column", () => {
     expect(validateCommand({ type: "document_symbols", path: "src/A.java" }).ok).toBe(true);
     expect(validateCommand({ type: "workspace_symbols", query: "UsrSvc", limit: 100 }).ok).toBe(true);

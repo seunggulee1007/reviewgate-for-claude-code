@@ -119,13 +119,15 @@ let pendingInstaller: Prepared | null = null;
 let cleaned: Promise<void> = Promise.resolve();
 
 export type UpdateHooks = {
-  /** The windows where Claude works or a card waits (src/shared/closeGuard.ts `closeGuardReason`). */
+  /** The windows where Claude works, a card waits (src/shared/closeGuard.ts `closeGuardReason`) or a file being edited is unsaved. */
   blockers: () => Blocker[];
   /** Quit without the "Quit ReviewGate?" question (the wait already saw every window idle, or the user said Restart Now). */
   quit: () => void;
+  /** §83.7: asks about unsaved text in the file editor; false: the user keeps editing. */
+  leaveEdits: () => Promise<boolean>;
   focus: (windowId: number) => void;
 };
-let hooks: UpdateHooks = { blockers: () => [], quit: () => app.quit(), focus: () => undefined };
+let hooks: UpdateHooks = { blockers: () => [], quit: () => app.quit(), leaveEdits: async () => true, focus: () => undefined };
 
 const discard = (folder: string) => void rm(folder, { recursive: true, force: true }).catch(() => undefined);
 
@@ -163,10 +165,13 @@ const installer = new UpdateInstaller({
     verifyInstaller({ file: prepared.file, name: target.assets.installer.name, version: target.version, current: app.getVersion(), checksumText, digest: target.assets.installer.digest }),
   discard,
   blockers: () => hooks.blockers(),
-  confirmRestartNow: async (blockers) => {
+  confirmRestartNow: async (all) => {
+    // §83.7: the editor asks its own question (save, discard, cancel), in its window, after this one.
+    const blockers = all.filter((b) => b.reason !== "editing");
+    if (blockers.length === 0) return hooks.leaveEdits();
     const owner = BrowserWindow.getFocusedWindow();
     const o: Electron.MessageBoxOptions = { type: "warning", message: t("Restart now?"), detail: [t("The turns that run are stopped."), ...blockers.map(blockerLine)].join("\n"), buttons: [t("Restart Now"), t("Cancel")], defaultId: 1, cancelId: 1, noLink: true };
-    return (await (owner ? dialog.showMessageBox(owner, o) : dialog.showMessageBox(o))).response === 0;
+    return (await (owner ? dialog.showMessageBox(owner, o) : dialog.showMessageBox(o))).response === 0 && hooks.leaveEdits();
   },
   saveRecord: (record) => saveSettings({ pendingUpdateInstall: record ? { ...record, at: Date.now() } : undefined, restoreOnceAfterRelaunch: record ? true : undefined }),
   quit: (prepared) => {

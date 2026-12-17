@@ -1,6 +1,6 @@
 /**
  * §62 / §47 on Windows — a file of the project opened by Go to Definition / Find References that is not one of the review's
- * changed files: read-only (`project_file`), in the diff pane's place, at the line with the name marked. Ctrl+click in it
+ * changed files: as it is on disk (`project_file`; §83: Edit opens it for a small change), in the diff pane's place, at the line with the name marked. Ctrl+click in it
  * goes on; Back / Forward, Open in IDE and "Back to review" are in its header.
  */
 import { useEffect, useRef, useState } from "react";
@@ -12,6 +12,7 @@ import { attachMonacoNav } from "./monacoNav";
 import { splitPath, searchedWord } from "./navModel";
 import { useNav } from "./navStore";
 import { NavHistoryButtons } from "./NavViews";
+import { EditProjectFile } from "../fileEdit/EditButton"; // §83
 import "../components/diff/diff.css";
 import "./nav.css";
 
@@ -22,7 +23,7 @@ export function ProjectFilePane() {
   const hostRef = useRef<HTMLDivElement>(null);
   const [editor, setEditor] = useState<monaco.editor.IStandaloneCodeEditor | null>(null);
   const path = file?.path ?? "";
-  const data = file?.data && file.data.path === path ? file.data : null;
+  const data = file?.data ?? null; // this file's (navStore asks per `seq`); its `path` is the disk's spelling, not always ours (§83.2)
 
   // One editor while the pane is open; a model per file.
   useEffect(() => {
@@ -40,7 +41,7 @@ export function ProjectFilePane() {
       fontSize: 12,
       glyphMargin: false,
     });
-    const nav = attachMonacoNav(ed, { path, from: (line) => ({ kind: "file", path, line, column: 1 }) });
+    const nav = attachMonacoNav(ed, { path, from: (line) => ({ kind: "file", path, line, column: 1 }), edit: "file" });
     const caret = ed.onDidChangeCursorPosition((e) => useNav.getState().setHere(path, e.position.lineNumber));
     setEditor(ed);
     return () => {
@@ -80,9 +81,10 @@ export function ProjectFilePane() {
   return (
     <div className="pane diff project-file" data-testid="Project file pane">
       <div className="pane-header diff-header project-file-head">
-        <div className="row" style={{ gap: 8 }}>
+        {/* A narrow pane puts the buttons on a second line, so the file's name stays readable. */}
+        <div className="row wrap" style={{ gap: 8 }}>
           <NavHistoryButtons always />
-          <div className="col grow" style={{ gap: 1, minWidth: 0 }}>
+          <div className="col" style={{ gap: 1, minWidth: 0, flex: "1 1 150px" }}>
             <span className="bold truncate" title={file.path} data-testid="Project file path">
               {name}
             </span>
@@ -91,13 +93,13 @@ export function ProjectFilePane() {
               {data && !data.isBinary ? ` · ${t("{0} lines", data.lines.length)}` : ""}
             </span>
           </div>
-          <span className="pill gray" style={{ flex: "none" }} title={t("Files outside the review open read-only")}>
-            {t("Read-only")}
-          </span>
-          <OpenInEditor absolutePath={absolutePath} line={line} ide={{ path: file.path, line, column: 1 }} />
-          <button type="button" className="small primary" onClick={() => useNav.getState().closeFile()} data-testid="Project file back to review">
-            {t("Back to review")}
-          </button>
+          <div className="row" style={{ gap: 8, marginLeft: "auto" }}>
+            {data && <EditProjectFile path={path} edit={data.edit} line={line} /* §83 */ />}
+            <OpenInEditor absolutePath={absolutePath} line={line} ide={{ path: file.path, line, column: 1 }} />
+            <button type="button" className="small primary" onClick={() => useNav.getState().closeFile()} data-testid="Project file back to review">
+              {t("Back to review")}
+            </button>
+          </div>
         </div>
       </div>
       {data?.truncated && (

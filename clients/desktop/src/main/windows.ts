@@ -5,10 +5,11 @@
  * windows (docs/M19-MULTIPROJECT.md). The engine runs in-process (docs/M9-ENGINE.md §3.2).
  */
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, type WebContents } from "electron";
+import { realpathSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createPlatform, ReviewEngine, type EngineEvent, type HelloCommand } from "@reviewgate/engine";
-import type { OpenWindow, WindowBounds } from "../shared/ipc.js";
+import type { OpenWindow, WindowBounds, WindowClosed } from "../shared/ipc.js";
 import type { E2EMode } from "./e2e.js";
 import { logLine } from "./log.js";
 import { lspDir } from "./lspDir.js"; // MARK: lsp (§73.4)
@@ -32,6 +33,7 @@ import { flowRepoRoot } from "../shared/flowSettings.js"; // MARK: c-panel (§57
 import { projectRootHash } from "../shared/hash.js";
 import { runnableCommand } from "../shared/runConfigs.js";
 import { requestWithDetails } from "./engineRequest.js"; // MARK: task-rules (§75.10)
+import { EditLeaves, type UnsavedEdit } from "./editLeave.js"; // §83.7
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const PRELOAD = join(here, "preload.cjs");
@@ -58,6 +60,8 @@ export type Workbench = {
   menuEnabled?: MenuEnabled | null;
   /** The chat tabs the menu last listed for this window (their ids and titles). */
   menuTabs?: string;
+  /** §83.7: the file with unsaved text in this window's editor (`rg:unsavedEdit`). */
+  unsavedEdit?: UnsavedEdit | null;
   /** MARK: terminal-win — §57.17: this window's PTYs. */
   pty: PtyHub;
 };
@@ -76,6 +80,30 @@ let lastWindowQuit = false;
 /** P1-chrome-01: the page's answers to `rg:closeGuardQuery`, by query id. */
 const extrasWaiters = new Map<number, { sender: number; done: (extras: CloseGuardExtras) => void }>();
 let nextExtrasQuery = 1;
+
+/** §83.7: the page did not answer — asked here, without Save (only the page has the text). */
+const editLeaves = new EditLeaves(async (page) => {
+  const wb = windows.get(page.id);
+  if (!wb) return true;
+  const prompt = { title: t("{0} has changes you did not save", page.unsaved?.file ?? ""), message: t("This window does not respond, so they can't be saved. If you close it, they are lost."), confirm: t("Close and Lose Them"), cancel: t("Cancel"), dontAskAgain: "", offersSuppression: false, cancelIsDefault: true };
+  return (await ask(wb.win, prompt)).ok;
+});
+
+/** §83.7: asks in each of `of`'s windows with unsaved text; false: the user keeps editing. `keep`: src/main/editLeave.ts. */
+export function leaveEdits(of: readonly Workbench[], keep: boolean): Promise<boolean | "saved"> {
+  if (config.e2e || sessionEnding) return Promise.resolve(true);
+  const pages = of
+    .filter((w) => !w.closing && !w.win.isDestroyed())
+    .map((w) => ({
+      id: w.win.webContents.id,
+      get unsaved() {
+        return w.closing || w.win.isDestroyed() ? null : (w.unsavedEdit ?? null);
+      },
+      send: (channel: string, ...args: unknown[]) => void (w.win.isDestroyed() || w.win.webContents.send(channel, ...args)),
+      front: () => void (w.win.isDestroyed() || focusWindow(w.win)),
+    }));
+  return editLeaves.leave(pages, keep);
+}
 
 export function initWindows(c: Config): void {
   config = c;
@@ -98,6 +126,13 @@ export function initWindows(c: Config): void {
     wb.menuEnabled = next;
     if (BrowserWindow.getFocusedWindow() === wb.win) config.rebuildMenu();
   });
+  // §83.7: the page says whether its editor has unsaved text, and answers main's question about it.
+  ipcMain.on("rg:unsavedEdit", (evt, name: unknown) => {
+    const wb = windows.get(evt.sender.id);
+    if (wb) wb.unsavedEdit = typeof name === "string" && name !== "" ? { file: name.slice(0, 300) } : null;
+  });
+  ipcMain.on("rg:leaveEditHeard", (evt, id: unknown) => editLeaves.heard(evt.sender.id, id));
+  ipcMain.on("rg:leaveEditAnswer", (evt, id: unknown, ok: unknown) => editLeaves.answered(evt.sender.id, id, ok));
   // MARK: polish p-lifecycle (P1-chrome-03): switching or closing the window's project stops its session — the page asks
   // here before it does, with what only it knows; the question is the close's (src/shared/closeGuard.ts `projectChangePrompt`).
   ipcMain.handle("rg:confirmProjectChange", async (evt, change: unknown, raw: unknown) => {
@@ -146,8 +181,38 @@ export function focusedWorkbench(): Workbench | undefined {
 
 /** The window that has `projectPath` open — matched on the opened path or on its repository root. */
 export function findWindowFor(projectPath: string): Workbench | undefined {
-  const p = resolve(projectPath);
-  return [...windows.values()].find((w) => [w.projectPath, w.projectRoot].some((x) => x !== null && x !== undefined && resolve(x) === p));
+  const having = (name: (p: string) => string) => {
+    const p = name(projectPath);
+    return [...windows.values()].find((w) => [w.projectPath, w.projectRoot].some((x) => x !== null && x !== undefined && name(x) === p));
+  };
+  return having(resolve) ?? having(diskName);
+}
+
+/** The folder's own name: opened through a link, or written in another case, it is one folder. */
+function diskName(path: string): string {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    return resolve(path);
+  }
+}
+
+/**
+ * A workbench is about to be removed from window `exceptId`: the window that has it open closes first. Text in its file
+ * editor (§83.7) is asked about there; unless it is given up nothing is closed and the folder must stay — a forced removal
+ * would delete what was saved, or still may be.
+ */
+export async function closeProjectInWindow(path: string, exceptId: number): Promise<WindowClosed> {
+  const other = findWindowFor(path);
+  if (!other || other.win.webContents.id === exceptId) return "none";
+  const asked = other.unsavedEdit;
+  const left = await leaveEdits([other], false);
+  if (left !== true) return left === "saved" ? "saved" : "kept";
+  await other.engine.handle({ type: "close_project" });
+  if (other.unsavedEdit && other.unsavedEdit !== asked) return "kept"; // typed while the project closed: the window stays with it
+  other.unsavedEdit = null; // given up; a page that hangs can't say so itself, and the close would ask again
+  if (!other.win.isDestroyed()) other.win.close();
+  return "closed";
 }
 
 export function focusWindow(win: BrowserWindow): void {
@@ -332,8 +397,9 @@ export function createWindow(opts: { project?: string; bounds?: WindowBounds; e2
       const settings = loadSettings();
       const prompt = win.isDestroyed() ? null : closePrompt(windowQuitState(engine.state, extras), settings);
       const answer = prompt ? await ask(win, prompt) : { ok: true, suppress: false };
+      const ok = answer.ok && !win.isDestroyed() && (await leaveEdits([wb], true)); // §83.7
       wb.confirmingClose = false;
-      if (!answer.ok || win.isDestroyed()) return;
+      if (!ok || win.isDestroyed()) return;
       if (answer.suppress) saveSettings({ confirmCloseWhileWorking: false });
       closeNow();
     });
@@ -348,8 +414,16 @@ export function createWindow(opts: { project?: string; bounds?: WindowBounds; e2
       if (!win.isDestroyed()) win.destroy();
     });
   }
+  // §83.7: a page that crashed or loads again has no text any more.
+  const noEdit = () => {
+    wb.unsavedEdit = null;
+    editLeaves.gone(id);
+  };
+  win.webContents.on("render-process-gone", noEdit);
+  win.webContents.on("did-navigate", noEdit);
   win.on("closed", () => {
     windows.delete(id);
+    editLeaves.gone(id);
     void wb.pty.killAll().catch(() => undefined);
     // P1-chrome-02 / P5-sheets-54: the last window going away keeps the list it was in (`persistWindows` writes none then).
     persistWindows();
@@ -460,11 +534,10 @@ export async function confirmQuit(kind: "quit" | "lastWindow"): Promise<boolean>
   const projects = open.filter((w) => w.projectPath !== null).length;
   const reopen = settings.reopenLastProjects === false ? null : Math.min(projects, MAX_RESTORED_WINDOWS);
   const prompt = quitPrompt(states, kind, settings, reopen);
-  if (!prompt) return true;
   const owner = BrowserWindow.getFocusedWindow() ?? open[0]?.win ?? null;
-  const answer = await ask(owner, prompt);
+  const answer = prompt ? await ask(owner, prompt) : { ok: true, suppress: false };
   if (answer.ok && answer.suppress) saveSettings({ confirmQuit: false });
-  return answer.ok;
+  return answer.ok && (await leaveEdits(open, true)) !== false; // §83.7
 }
 
 /** P1-chrome-05: once a quit goes ahead every window goes at once; the engines stop behind them. */

@@ -16,6 +16,7 @@ import { samePathLoose } from "./newProject";
 import { isShadowProject } from "./noGit";
 import { useStore } from "./store";
 import { showToast } from "./toast";
+import { workbenchHeld } from "./workbenchWindow";
 
 type Bridge = Parameters<typeof engineRequest>[1];
 
@@ -42,7 +43,8 @@ const log = (line: string) => useStore.setState((s) => ({ logs: [...s.logs, line
  */
 export async function removeDoneWorkbench(item: WorkbenchDone, deleteBranch: boolean, force = removeForce(item), bridge?: Bridge): Promise<{ removed: boolean; note: string | null }> {
   try {
-    if (typeof window !== "undefined" && typeof window.rg?.closeProjectInWindow === "function") await window.rg.closeProjectInWindow(item.path).catch(() => false);
+    const held = await workbenchHeld(item.path);
+    if (held) return { removed: false, note: held };
     // Ticked for the warnings it had: what was changed there since the scan is not what the user gave up.
     if (force) {
       const items = doneItemsOf(await engineRequest({ type: "workbench_done_scan", fetch: false } as unknown as EngineCommand, bridge));

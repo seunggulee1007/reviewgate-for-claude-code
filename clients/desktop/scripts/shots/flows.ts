@@ -12,7 +12,7 @@
  *
  * Flows are `scripts/shots/flows/*.json` — see `Flow` below.
  */
-import { BrowserWindow, nativeTheme, session, type WebContents } from "electron";
+import { BrowserWindow, ipcMain, nativeTheme, session, type WebContents } from "electron";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -58,6 +58,19 @@ type FlowStep =
   | { until: string; timeoutMs?: number }
   /** Writes a file of the project on disk (as the user's editor would), `path` repo-relative. */
   | { disk: { path: string; content?: string; append?: string; repo?: "repo" | "repo2" } }
+  /** Page JS that has to be `true`, or a step error. */
+  | { assert: string; label?: string }
+  /** The file on disk is exactly `content` (its bytes as UTF-8), or a step error. */
+  | { onDisk: { path: string; content: string } }
+  /**
+   * The keyboard, through the page's own input pipeline (an editor that reads keys, not values): `typed` text; `compose`
+   * the states of one IME syllable, the last one committed unless `open`; `press` a key with its modifiers.
+   */
+  | { typed: Localized }
+  | { compose: string[]; open?: boolean }
+  /** The window is about to close: main's question about unsaved text (§83.7); the page's answer goes into the log. */
+  | { leaveEdit: true }
+  | { press: string; code?: string; modifiers?: ("control" | "shift" | "alt" | "meta")[] }
   /** Runs git in the project (`repo`, default) or pushes a commit to the remote from another clone (`upstream`). */
   | { git: string[]; in?: "repo" | "repo2" }
   | { upstream: { files: Record<string, string>; message: string } }
@@ -534,6 +547,31 @@ async function openWindow(kit: FlowKit, host: FlowHost, v: V, partition: string,
   return win;
 }
 
+const MODIFIER_BITS = { alt: 1, control: 2, meta: 4, shift: 8 } as const;
+const KEY_CODES: Record<string, number> = { Enter: 13, Tab: 9, Escape: 27, Backspace: 8, Home: 36, End: 35, ArrowUp: 38, ArrowDown: 40 };
+
+/** Keys as DevTools sends them: the page gets trusted events and compositions; the window is never shown or focused. */
+async function keyboard(wc: WebContents, step: { typed?: string; compose?: string[]; open?: boolean; press?: string; code?: string; modifiers?: (keyof typeof MODIFIER_BITS)[] }): Promise<void> {
+  if (!wc.debugger.isAttached()) {
+    wc.debugger.attach("1.3");
+    await wc.debugger.sendCommand("Emulation.setFocusEmulationEnabled", { enabled: true });
+  }
+  const send = (method: string, params: object) => wc.debugger.sendCommand(method, params);
+  if (step.typed !== undefined) return void (await send("Input.insertText", { text: step.typed }));
+  if (step.compose) {
+    for (const text of step.compose) await send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length });
+    if (!step.open) await send("Input.insertText", { text: step.compose.at(-1) ?? "" });
+    return;
+  }
+  const key = step.press!;
+  const modifiers = (step.modifiers ?? []).reduce((n, m) => n | MODIFIER_BITS[m], 0);
+  const code = step.code ?? (/^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : key);
+  const windowsVirtualKeyCode = KEY_CODES[key] ?? (/^Key([A-Z])$/.exec(code)?.[1] ?? key.toUpperCase()).charCodeAt(0);
+  const text = modifiers & (MODIFIER_BITS.control | MODIFIER_BITS.alt | MODIFIER_BITS.meta) ? undefined : key === "Enter" ? "\r" : key.length === 1 ? key : undefined;
+  await send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", key, code, windowsVirtualKeyCode, modifiers, ...(text ? { text } : {}) });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode, modifiers });
+}
+
 async function playFlow(kit: FlowKit, flow: Flow, v: V, base: string, index: number, log: string[]): Promise<FlowShot[]> {
   const fx = makeFixture(flow, base);
   const script: Script = { turns: localize(flow.claude.turns, v.locale) as Turn[], used: new Set(), steer: (localize(flow.claude.steer ?? [{ say: { en: "Noted — I'll take that into account.", ko: "알겠어요. 반영할게요." } }], v.locale) as Act[]), locale: v.locale, releases: [], log };
@@ -604,6 +642,25 @@ async function playFlow(kit: FlowKit, flow: Flow, v: V, base: string, index: num
         await sleep(300);
         continue;
       }
+      if (isPlainObject(step.onDisk)) {
+        const d = step.onDisk as { path: string; content: string };
+        const got = readFileSync(join(fx.repo, d.path), "utf8");
+        if (got !== d.content) errors.push(`step: ${d.path} on disk is ${JSON.stringify(got.slice(0, 400))}, not ${JSON.stringify(d.content.slice(0, 400))}`);
+        else log.push(`onDisk ${d.path}: ${JSON.stringify(got.slice(0, 200))}`);
+        continue;
+      }
+      if (typeof step.typed === "string" || Array.isArray(step.compose) || typeof step.press === "string") {
+        await keyboard(win.webContents, step as Parameters<typeof keyboard>[1]);
+        await sleep(150);
+        continue;
+      }
+      if (step.leaveEdit === true) {
+        ipcMain.removeAllListeners("shots:leaveEditAnswer");
+        ipcMain.once("shots:leaveEditAnswer", (_e, ok: unknown) => log.push(`leaveEdit: ${ok === true ? "the window may close" : "the window stays"}`));
+        win.webContents.send("shots:leaveEdit", true);
+        await sleep(300);
+        continue;
+      }
       if (Array.isArray(step.git)) {
         try {
           git(step.in === "repo2" ? fx.repo2! : fx.repo, ...(step.git as string[]));
@@ -642,6 +699,11 @@ async function playFlow(kit: FlowKit, flow: Flow, v: V, base: string, index: num
         host.bridge = bridge;
         win.webContents.send("shots:update", step.updateStatus);
         await sleep(300);
+        continue;
+      }
+      if (typeof step.assert === "string") {
+        const value = await win.webContents.executeJavaScript(step.assert).catch((e: unknown) => `error: ${String(e)}`);
+        if (value !== true) errors.push(`step: not true: ${String(step.label ?? step.assert).slice(0, 120)} (${JSON.stringify(value)?.slice(0, 200)})`);
         continue;
       }
       if (typeof step.probe === "string") {

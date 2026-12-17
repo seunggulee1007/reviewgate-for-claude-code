@@ -28,7 +28,8 @@ import { TaskStartDialog } from "../start/TaskStartDialog"; // MARK: task-start 
 import { NewProjectDialog } from "../start/NewProjectDialog"; // §69
 import { CloneProjectDialog } from "../start/CloneProjectDialog"; // §74
 // MARK: wave1 desktop-review
-import { planRejectAll } from "../../reviewGate";
+import { workbenchHeld } from "../../workbenchWindow";
+import { forceRevertWords, planRejectAll } from "../../reviewGate";
 import { FinishReviewDialog, RejectExternalDialog, StaleReviewDialog } from "./ReviewGateDialogs";
 // MARK: wave3 desktop-agents — §36.1 the agent details sheet
 import { AgentDetailSheet } from "../agents/AgentDetailSheet";
@@ -222,17 +223,18 @@ function RejectAllDialog({ onClose }: { onClose: () => void }) {
 }
 
 /**
- * §19.1: the reject was refused because the user edited these files after the review. Revert anyway re-sends it
+ * §19.1: the reject was refused because these files changed after the review (or hold text the user saved). Revert anyway re-sends it
  * with `force: true`; Cancel (or Esc) keeps the edits and reverts nothing.
  */
 function ForceRejectDialog({ paths, all }: { paths: string[]; all: boolean }) {
   const answer = useStore((s) => s.answerForceReject);
+  const words = forceRevertWords(useStore((s) => s.state.changedFiles), paths, "reject");
   return (
     <ConfirmDialog
-      title={t("Your own edits will be lost — revert anyway?")}
+      title={words.title}
       message={
         <div className="col" style={{ gap: 8, alignItems: "stretch" }}>
-          <div>{t("You edited these files after the review. Reverting puts them back to the start of the turn and discards those edits:")}</div>
+          <div>{words.message}</div>
           <ul className="list accept-all-list" data-testid="Force reject files">
             {paths.map((p) => (
               <li key={p} className="mono" data-testid={`Force reject row ${p}`}>{p}</li>
@@ -242,7 +244,7 @@ function ForceRejectDialog({ paths, all }: { paths: string[]; all: boolean }) {
         </div>
       }
       confirmLabel={t("Revert anyway")}
-      cancelLabel={t("Keep my edits")}
+      cancelLabel={words.keep}
       danger
       onConfirm={() => answer(true)}
       onCancel={() => answer(false)}
@@ -264,10 +266,10 @@ function RemoveWorkbenchDialog({ wb, refusal, onClose }: { wb: WorkbenchInfo; re
 
   const remove = async (force: boolean) => {
     setBusy(true);
-    await window.rg.closeProjectInWindow(wb.path);
-    const result = await removeWorkbench(wb.path, force);
+    const held = await workbenchHeld(wb.path);
+    const result = held ?? (await removeWorkbench(wb.path, force));
     setBusy(false);
-    if (result !== null && !force) {
+    if (result !== null && (held !== null || !force)) {
       openDialog({ kind: "removeWorkbench", wb, refusal: result });
       return;
     }

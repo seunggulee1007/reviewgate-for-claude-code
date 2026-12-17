@@ -293,6 +293,46 @@ describe("review round 2 in the store (wave2 desktop-flow)", () => {
     expect(useStore.getState().diffSince).toBe<DiffSince>("accepted");
   });
 
+  it("§83.4 hunks of a file the user saved in the app: asked each time, the same hunks resent with force", async () => {
+    const useStore = await loadStore();
+    reset(useStore);
+    snapshot(useStore, [file("a.ts")], { turnEndTree: "B1", reviewEndTree: "B1" });
+    await flush();
+    const edited: Reply = { ok: false, error: "file_changed_since_review", code: "file_changed_since_review", paths: ["a.ts"] };
+    const rejects = () => sent.filter((c) => c.type === "reject_hunks" || c.type === "reject");
+    const plain = { type: "reject_hunks", path: "a.ts", hunks: [1], expectedEndTree: "B1" };
+
+    sent.length = 0;
+    respond = () => edited;
+    const kept = useStore.getState().rejectHunks("a.ts", [1]);
+    await flush();
+    expect(useStore.getState().dialog).toEqual({ kind: "forceReject", paths: ["a.ts"], all: false });
+    useStore.getState().answerForceReject(false);
+    expect(await kept).toBe("file_changed_since_review");
+    expect(rejects()).toEqual([expect.objectContaining(plain)]);
+
+    // it changed again while the question was open: asked again
+    sent.length = 0;
+    let left = 2;
+    respond = (c) => (c.type === "reject_hunks" && left-- > 0 ? edited : { ok: true, reply: { type: "result", ok: true } });
+    const forced = useStore.getState().rejectHunks("a.ts", [1]);
+    for (let i = 0; i < 2; i++) {
+      await flush();
+      expect(useStore.getState().dialog).toMatchObject({ kind: "forceReject" });
+      useStore.getState().answerForceReject(true);
+    }
+    expect(await forced).toBeNull();
+    expect(rejects()).toEqual([expect.objectContaining(plain), expect.objectContaining({ ...plain, force: true }), expect.objectContaining({ ...plain, force: true })]);
+    expect(rejects()[0]).not.toHaveProperty("force");
+
+    // it changed on disk instead (no `paths`): force does not cover that, so there is nothing to ask
+    sent.length = 0;
+    respond = (c) => (c.type === "reject_hunks" ? { ok: false, error: "file_changed_since_review:a.ts", code: "file_changed_since_review" } : { ok: true, reply: { type: "result", ok: true } });
+    expect(await useStore.getState().rejectHunks("a.ts", [1])).toBe("file_changed_since_review:a.ts");
+    expect(useStore.getState().dialog).toBeNull();
+    expect(rejects()).toHaveLength(1);
+  });
+
   it("§34.1 defaults: pending again after a request → since request; else the whole review (and an engine before §34 never sends since)", async () => {
     const useStore = await loadStore();
     reset(useStore);

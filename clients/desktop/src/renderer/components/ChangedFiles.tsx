@@ -8,12 +8,12 @@
  * "진행 중 변경" section, the previous round's decided files dimmed while a fresh turn runs, and the list's own order
  * (groups, risky first) shared with ⌘] / ⌘[ and the move after accept (store `riskFirst`).
  */
-import { Fragment, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { ChangedFileState, ChangeStatus, GateState, SideThread } from "@reviewgate/engine";
 import { t } from "../i18n";
 import { committedBadge, committedHelp } from "../gitNotices"; // MARK: r1-git
 import { MENTION_DRAG_TYPE } from "../mentions";
-import { finishReviewBlocked, groupChanges, groupHelp, groupLabel, modsRiskHelp, modsRiskLabel, modsRisksOf, showsGroupHeaders, splitAccepted, uncapturedText, type ChangeGroup, type ChangeGroupKind } from "../reviewGate";
+import { externalHelp, externalLabel, finishReviewBlocked, groupChanges, groupHelp, groupLabel, modsRiskHelp, modsRiskLabel, modsRisksOf, showsGroupHeaders, splitAccepted, uncapturedText, type ChangeGroup, type ChangeGroupKind } from "../reviewGate";
 import { ALL_RISKS, mechanicalTag, riskHelp, riskKinds, riskLabel, riskTone, sortForList, useUsesFirst } from "../risk";
 import { commitOf, pendingFiles, useStore } from "../store";
 import { GateNotices } from "./GateNotices";
@@ -52,13 +52,15 @@ import type { FileAuthor } from "../agentGlance";
 import { AutoAcceptedBadge } from "./trust/TrustViews"; // MARK: wave4c w4c-trust (§41.2)
 import { countsText, stateWord, statusWord } from "../a11yText"; // MARK: wave4d w4d-speed
 import "./a11y.css";
+import { afterEdit } from "../fileEdit/editGuard"; // §83
 
 const MODS_LEGEND = ["hook", "script", "mcp", "permissions", "env"];
 
 export function ChangedFiles() {
   const state = useStore((s) => s.state);
   const selectedPath = useStore((s) => s.selectedPath);
-  const selectFile = useStore((s) => s.selectFile);
+  const select = useStore((s) => s.selectFile);
+  const selectFile = useCallback((path: string) => afterEdit(() => select(path)), [select]); // §83
   const accept = useStore((s) => s.accept);
   const reject = useStore((s) => s.reject);
   const retryCollect = useStore((s) => s.retryCollect);
@@ -366,8 +368,8 @@ export function reviewMoreItems(p: {
 function GroupHeader({ group }: { group: ChangeGroup }) {
   return (
     <>
-      <li className={`section row group-head ${group.kind}`} title={groupHelp(group.kind)} data-testid={`Group ${group.kind}`}>
-        <span className="grow truncate">{groupLabel(group.kind)}</span>
+      <li className={`section row group-head ${group.kind}`} title={groupHelp(group.kind, group.files)} data-testid={`Group ${group.kind}`}>
+        <span className="grow truncate">{groupLabel(group.kind, group.files)}</span>
         <span className="group-count num" title={t("{0} pending · {1} in all", group.pending, group.files.length)} aria-label={t("{0} pending · {1} in all", group.pending, group.files.length)}>
           {group.pending}
         </span>
@@ -499,7 +501,7 @@ function FileRow(props: {
               </span>
             )}
             {risks.map((k) => (
-              <span key={k} className={`pill ${riskTone(k)} risk`} title={riskHelp(k)} data-testid={`Risk ${k}`}>{riskLabel(k)}</span>
+              <span key={k} className={`pill ${riskTone(k)} risk`} title={k === "external" ? externalHelp(f) : riskHelp(k)} data-testid={`Risk ${k}`}>{k === "external" ? externalLabel(f) : riskLabel(k)}</span>
             ))}
             {/* §81.2: every change mechanical — it sorts last; the tag says why */}
             {mechanical && (

@@ -52,7 +52,7 @@ async function launch(version: string, quit: () => void = () => undefined) {
   h.version = version;
   vi.resetModules();
   const m = await import("./update");
-  m.installUpdates({ blockers: () => [], quit, focus: () => undefined });
+  m.installUpdates({ blockers: () => [], quit, leaveEdits: async () => true, focus: () => undefined });
   return m;
 }
 const started = (calls: Array<[string, readonly string[]]>): SpawnInstaller => (file, args) => {

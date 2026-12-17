@@ -37,6 +37,7 @@ import { ReviewFirstAllowTurnButton } from "../chat/ErrorNoticeRow"; // §64
 import { engineRequest, refusalOf } from "../../engineRequest";
 import { TerminalView } from "./TerminalView";
 import "./terminal.css";
+import { afterEdit } from "../../fileEdit/editGuard"; // §83
 
 /** A PTY that runs while the engine says its terminal does not, for this long, is no longer reviewed (the engine was reset). */
 const DISCONNECT_GRACE_MS = 5000;
@@ -216,7 +217,7 @@ function ReviewFirstChip() {
   if (!path) return null;
   return (
     <>
-      <button type="button" className="small terminal-review-first" onClick={() => selectFile(path)} title={reviewFirstBlockedHelp(mode)} aria-label={reviewFirstBlockedText()} data-testid="Terminal review-first chip">
+      <button type="button" className="small terminal-review-first" onClick={() => afterEdit(() => selectFile(path))} title={reviewFirstBlockedHelp(mode)} aria-label={reviewFirstBlockedText()} data-testid="Terminal review-first chip">
         <span className="long truncate">{reviewFirstBlockedText()} · {openReviewTitle()}</span>
         <span className="short truncate">{openReviewTitle()}</span>
       </button>

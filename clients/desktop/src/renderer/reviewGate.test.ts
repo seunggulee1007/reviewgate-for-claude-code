@@ -17,10 +17,15 @@ import {
   dismissConcurrent,
   dismissGateNotice,
   EMPTY_GATE_NOTICES,
+  editedHere,
   externalCountOf,
+  externalHelp,
+  externalLabel,
   externalPendingOf,
   finishReviewBlocked,
   groupChanges,
+  groupHelp,
+  groupLabel,
   headLabel,
   headMovedText,
   isConcurrentShown,
@@ -43,9 +48,10 @@ import {
   staleSheetKey,
   turnDoneBody,
   uncapturedText,
+  forceRevertWords,
 } from "./reviewGate";
 import { riskKinds, sortByRisk } from "./risk";
-import { refusalOf } from "./engineRequest";
+import { EngineRefusal, refusalOf } from "./engineRequest";
 import { refusalMessage } from "./errorCodes";
 
 /** store.ts `refusalText` without importing the store (it needs the window stub below). */
@@ -155,6 +161,30 @@ describe("review provenance (§31)", () => {
     expect(showsGroupHeaders(groupChanges([file("a.ts")]))).toBe(false);
     expect(showsGroupHeaders(groupChanges([ext("a.ts")]))).toBe(true);
     expect(groupChanges([])).toEqual([]);
+  });
+
+  it("a file the user saved in the app's editor is edited by them, not changed outside the app (§83.7)", () => {
+    const mine = ext("mine.ts", { savedInApp: true });
+    expect([editedHere(mine), editedHere(ext("ide.txt")), editedHere(file("both.ts", { savedInApp: true }))]).toEqual([true, false, false]); // Claude's too: Claude's
+    expect([externalLabel(mine), externalLabel(ext("ide.txt"))]).toEqual(["직접 수정", "앱 밖 변경"]);
+    expect(externalHelp(mine)).not.toBe(externalHelp(ext("ide.txt")));
+    expect([groupLabel("external", [mine]), groupLabel("external", [ext("ide.txt")]), groupLabel("external", [mine, ext("ide.txt")])]).toEqual(["직접 수정", "앱 밖 변경", "앱 밖 변경·직접 수정"]);
+    expect(groupHelp("external", [mine])).toContain("모두 거절해도 그대로");
+    expect(planRejectAll([file("a.ts"), mine], false).revert.map((f) => f.path)).toEqual(["a.ts"]);
+  });
+
+  it("the question before text is lost says “you edited” only for files the user saved here (§83.4)", () => {
+    const files = [file("saved.ts", { savedInApp: true }), file("moved.ts")];
+    for (const what of ["reject", "rewind"] as const) {
+      const mine = forceRevertWords(files, ["saved.ts"], what);
+      expect(mine.title + mine.message + mine.keep).toContain("직접 수정");
+      // Claude moved a file the user had saved: every file that may hold its text is named, without the mark.
+      for (const paths of [["moved.ts"], ["saved.ts", "moved.ts"], ["not-in-the-review.ts"]]) {
+        const w = forceRevertWords(files, paths, what);
+        expect(w.title + w.message + w.keep).not.toMatch(/직접|내 수정/);
+      }
+    }
+    expect(refusalMessage(refusalOf(new EngineRefusal("file_changed_since_review:moved.ts", "file_changed_since_review", ["moved.ts"])))).not.toContain("직접");
   });
 
   it("“모두 되돌리기” plans Claude's changes only; includeExternal adds the outside ones (M3)", () => {

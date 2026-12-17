@@ -32,9 +32,9 @@ const bridge: Required<RGBridge> = {
   },
   requestDetailed: async (cmd: EngineCommand) => {
     // As the real preload: a refusal keeps its `paths` (the files a pull would overwrite, a conflict's files) and `partial`.
-    const r = (await ipcRenderer.invoke("shots:request", cmd)) as { __error?: string; __code?: string; __paths?: string[]; __partial?: never };
+    const r = (await ipcRenderer.invoke("shots:request", cmd)) as { __error?: string; __code?: string; __paths?: string[]; __partial?: never; __version?: string; __reason?: never };
     if (r && typeof r === "object" && "__error" in r) {
-      return { ok: false as const, error: String(r.__error), ...(r.__code ? { code: r.__code } : {}), ...(Array.isArray(r.__paths) ? { paths: r.__paths.map(String) } : {}), ...(r.__partial ? { partial: r.__partial } : {}) };
+      return { ok: false as const, error: String(r.__error), ...(r.__code ? { code: r.__code } : {}), ...(Array.isArray(r.__paths) ? { paths: r.__paths.map(String) } : {}), ...(r.__partial ? { partial: r.__partial } : {}), ...(r.__version ? { version: r.__version } : {}), ...(r.__reason ? { reason: r.__reason } : {}) };
     }
     return { ok: true as const, reply: r as never };
   },
@@ -92,6 +92,12 @@ const bridge: Required<RGBridge> = {
   onCloseGuardQuery: none,
   confirmProjectChange: call("confirmProjectChange"),
   reportMenuState: () => undefined,
+  reportUnsavedEdit: (name) => ipcRenderer.send("shots:unsavedEdit", name),
+  onLeaveEdit: (ask) => {
+    const listener = (_e: unknown, keep: boolean) => void ask(keep).then((ok) => ipcRenderer.send("shots:leaveEditAnswer", ok));
+    ipcRenderer.on("shots:leaveEdit", listener);
+    return () => ipcRenderer.removeListener("shots:leaveEdit", listener);
+  },
   onToast: (cb: (text: string) => void) => listen<[string]>("shots:toast", cb),
   updateStatus: call("updateStatus"),
   // Flow mode's `{"updateStatus": …}` step pushes a new status, as main does when the update moves on.

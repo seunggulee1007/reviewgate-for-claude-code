@@ -15,6 +15,8 @@ import { UnifiedDiff, type DiffContextSource } from "../UnifiedDiff";
 import { useGuideDiff } from "../guide/useGuideDiff"; // §79.7
 import { useNav } from "../../nav/navStore"; // §62 / §81.3
 import { useFullFileContext } from "./UnifiedView";
+import { newLineNear } from "../../diffTools";
+import { editHereItem } from "../../fileEdit/EditButton"; // §83
 
 /** The toolbar's "공백 무시" switch (shared by the normal and the whitespace-ignoring view). */
 export function WhitespaceToggle(props: { file: Pick<ChangedFileState, "whitespaceOnly" | "isBinary"> }) {
@@ -125,6 +127,7 @@ export function WhitespaceRows(props: { path: string; diff: FileDiff; truncated:
       lineMarks={guide.lineMarks}
       reveal={reveal}
       onRevealed={revealDone}
+      lineMenuItems={(line) => editHereItem(props.path, newLineNear(props.diff, line)) /* §83 */}
     />
   );
 }

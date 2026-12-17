@@ -11,9 +11,10 @@ import { ConfirmDialog } from "../dialogs/ConfirmDialog";
 // accept-baseline — §66: "수락 이후 변경", the since-accepted letter, reject's words and the way back to the round's start
 import { badgeStatus, offersRoundReject, roundRejectHelp, roundRejectLabel, roundRejectMessage, roundRejectTitle, sinceAcceptedHelp, sinceAcceptedLabel, sinceAcceptedRejectHelp } from "../../sinceAccepted";
 import { statusWord } from "../../a11yText";
-import { isExternalChange } from "../../reviewGate";
+import { externalHelp, externalLabel, isExternalChange } from "../../reviewGate";
 import { statusColor } from "../ChangedFiles";
 import { OpenInEditor } from "./OpenInEditor";
+import { EditReviewFile } from "../../fileEdit/EditButton"; // §83
 import { NavHistoryButtons } from "../../nav/NavViews"; // §62
 import { useStore } from "../../store"; // §77
 import { summaryQuestion } from "../../explainQuestions"; // §77
@@ -74,8 +75,8 @@ export function DiffHeader(props: DiffHeaderProps) {
           </span>
         )}
         {isExternalChange(file) && (
-          <span className="pill gray external" style={{ flex: "none" }} title={t("Not changed by a Claude tool — it may be the IDE, another session or a git pull")} data-testid="External badge">
-            {t("Outside change")}
+          <span className="pill gray external" style={{ flex: "none" }} title={externalHelp(file)} data-testid="External badge">
+            {externalLabel(file)}
           </span>
         )}
         {props.noteCount > 0 && (
@@ -123,6 +124,7 @@ export function DiffHeader(props: DiffHeaderProps) {
         <SummarizeButton path={file.path} cardsShown={props.cardsShown === true} /* §77 */ />
         <GuideHeaderMenu path={file.path} /* MARK: guide — §79.7 해설 쓰기 / the quick actions */ />
         <NavHistoryButtons /* §62: after a Go to Definition */ />
+        <EditReviewFile file={file} line={props.editorLine} /* §83 */ />
         <OpenInEditor absolutePath={props.absolutePath} line={props.editorLine} ide={{ path: file.path, line: props.editorLine }} />
         <StateControls
           file={file}

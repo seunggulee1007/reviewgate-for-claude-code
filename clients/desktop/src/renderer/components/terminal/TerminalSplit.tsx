@@ -25,6 +25,8 @@ import { ErrorBoundary } from "../ErrorBoundary";
 import { HistoryDiffPane } from "../history/HistoryDiffPane";
 import { PointerMenu } from "../agents/AgentBits";
 import { ProjectFilePane } from "../../nav/ProjectFilePane"; // §62
+import { EditPane } from "../../fileEdit/EditPane"; // §83
+import { useFileEdit } from "../../fileEdit/editStore";
 import { useNav } from "../../nav/navStore";
 import { TerminalReviewFiles } from "./TerminalReviewFiles"; // sweep 2 m.2 / m.4
 import "./terminal.css";
@@ -74,7 +76,8 @@ export function TerminalSplit() {
   const minTerminal = terminalMinWidth(cell);
   const layout = terminalReviewLayout(area, minTerminal);
   const fileOpen = useNav((s) => s.file !== null); // §62
-  const open = !collapsed || historyOpen || liveOpen || fileOpen;
+  const editOpen = useFileEdit((s) => s.session !== null); // §83
+  const open = !collapsed || historyOpen || liveOpen || fileOpen || editOpen;
   const inset = terminalDrawerInset(area, layout, open); // sweep 2 m.1
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const dragged = useRef<number | null>(null);
@@ -255,6 +258,8 @@ function ReviewPane() {
   const historyOpen = useStore((s) => s.historyView !== null);
   const liveOpen = useStore((s) => s.liveView !== null && s.historyView === null);
   const fileOpen = useNav((s) => s.file !== null); // §62: a project file opened by Go to Definition
+  const editOpen = useFileEdit((s) => s.session !== null); // §83
+  if (editOpen) return <ErrorBoundary key="edit" name="File editor" className="pane diff"><EditPane /></ErrorBoundary>;
   if (fileOpen) return <ErrorBoundary key="project-file" name="Project file" className="pane diff"><ProjectFilePane /></ErrorBoundary>;
   if (historyOpen) return <ErrorBoundary key="history" name="History" className="pane diff"><HistoryDiffPane /></ErrorBoundary>;
   if (liveOpen) return <ErrorBoundary key="live" name="Live diff" className="pane diff"><LiveDiffPane /></ErrorBoundary>;

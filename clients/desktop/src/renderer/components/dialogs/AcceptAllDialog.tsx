@@ -8,7 +8,7 @@
  * while a turn runs, the dialog says that a file the turn changes again comes back as pending.
  */
 import { t } from "../../i18n";
-import { isExternalChange } from "../../reviewGate";
+import { editedHere, externalHelp, externalLabel, isExternalChange } from "../../reviewGate";
 import { viewStateOf } from "../../reviewRound";
 import { pendingFiles, useStore } from "../../store";
 import { isSensitivePath } from "../../sensitive";
@@ -27,7 +27,7 @@ export function AcceptAllDialog({ continues = false, onClose }: { continues?: bo
   const changedAfterView = pending.filter((f) => viewState(f) === "changed").length;
   const running = state.gate.phase === "running";
   const sensitive = pending.filter((f) => isSensitivePath(f.path)).length;
-  const external = pending.filter((f) => isExternalChange(f)).length;
+  const external = pending.filter((f) => isExternalChange(f) && !editedHere(f)).length;
   return (
     <ConfirmDialog
       title={t("Accept all pending files?")}
@@ -57,8 +57,8 @@ export function AcceptAllDialog({ continues = false, onClose }: { continues?: bo
                         <span key={tool} className="pill" title={tool}>{toolTag(tool) /* sweep 2 b.4: the Changes list's tag (sweep 3.9) */}</span>
                       ))}
                       {isExternalChange(f) && (
-                        <span className="pill gray external" title={t("Not changed by a Claude tool — it may be the IDE, another session or a git pull")} data-testid="External">
-                          {t("Outside change")}
+                        <span className="pill gray external" title={externalHelp(f)} data-testid="External">
+                          {externalLabel(f)}
                         </span>
                       )}
                       {isSensitivePath(f.path) && <span className="pill orange" data-testid="Sensitive">{t("sensitive")}</span>}

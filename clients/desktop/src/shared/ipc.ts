@@ -3,7 +3,7 @@
  * types); this file only adds the client-side settings shape, the `window.rg` bridge and the
  * menu → renderer messages.
  */
-import type { EngineCommand, EngineEvent, PartialSeries, PeerInboundMode, PermissionMode, ReplyFor, SessionCapabilities } from "@reviewgate/engine";
+import type { EditBlock, EngineCommand, EngineEvent, PartialSeries, PeerInboundMode, PermissionMode, ReplyFor, SessionCapabilities } from "@reviewgate/engine";
 import type { PickedImage } from "./attachments.js";
 // MARK: wave3 desktop-flow
 import type { PreReviewEffort, WorkbenchProgressEvent, WorkbenchSetup } from "@reviewgate/engine";
@@ -403,6 +403,12 @@ export type DraftEditStart = { ok: true; id: string; name: string; waits: boolea
 /** §56.3: a save of the draft `id` (`text`), the editor closed (`done`), or it failed to start (`error`). */
 export type DraftEditEvent = { id: string; text?: string; done?: true; error?: string };
 
+/**
+ * What became of the other window that has a folder open (§83.7): none has it, it closed, or it stays because of its file
+ * editor — the user kept editing, or a save there only just landed or may still land.
+ */
+export type WindowClosed = "none" | "closed" | "kept" | "saved";
+
 export type RGBridge = {
   send(cmd: EngineCommand): void;
   request<C extends EngineCommand>(cmd: C): Promise<ReplyFor<C>>;
@@ -410,7 +416,7 @@ export type RGBridge = {
    * Like `request`, but a refusal resolves `{ok:false}` with the `result`'s `code` / `paths` (docs/PROTOCOL.md §19.6) —
    * an Error thrown across the context bridge keeps only its message. The renderer wraps it (src/renderer/engineRequest.ts).
    */
-  requestDetailed<C extends EngineCommand>(cmd: C): Promise<{ ok: true; reply: ReplyFor<C> } | { ok: false; error: string; code?: string; paths?: string[]; partial?: PartialSeries }>;
+  requestDetailed<C extends EngineCommand>(cmd: C): Promise<{ ok: true; reply: ReplyFor<C> } | { ok: false; error: string; code?: string; paths?: string[]; partial?: PartialSeries; /** §83 */ version?: string; /** §83 */ reason?: EditBlock }>;
   onEvent(cb: (ev: EngineEvent) => void): () => void;
   onMenu(cb: (action: MenuAction) => void): () => void;
   chooseDirectory(): Promise<string | null>;
@@ -484,8 +490,8 @@ export type RGBridge = {
   openInNewWindow(path?: string): Promise<void>;
   /** M19: focuses another of our windows that has `path` open; false when no other window has it. */
   focusProjectWindow(path: string): Promise<boolean>;
-  /** Asks the main process to close this window's project in another window (workbench removal). */
-  closeProjectInWindow(path: string): Promise<boolean>;
+  /** Before a workbench is removed: closes the other window that has it open. `kept` / `saved`: do not remove it. */
+  closeProjectInWindow(path: string): Promise<WindowClosed>;
   toolchainInfo(): Promise<ToolchainInfo>;
   /** Writes a renderer error (ErrorBoundary, window.onerror) to the main process log. */
   logError(message: string): Promise<void>;
@@ -532,6 +538,10 @@ export type RGBridge = {
   confirmProjectChange?(change: "switch" | "close", extras: CloseGuardExtras): Promise<{ asked: boolean; ok: boolean }>;
   /** P1-chrome-09: what this window's Review and Chat menu items can do now (main builds the menu with the focused window's). */
   reportMenuState?(state: MenuEnabled): void;
+  /** §83.7: the file with unsaved text in this window's editor (null: none) — a close, a quit and an update ask first. */
+  reportUnsavedEdit?(name: string | null): void;
+  /** §83.7: main asks before the window goes; `ask` resolves true to go on. `keep`: "Discard" keeps the text until then. */
+  onLeaveEdit?(ask: (keep: boolean) => Promise<boolean | "saved">): () => void;
   /** P1-chrome-13: main says something it did happened (Help › Copy Diagnostics → "진단 정보를 복사했어요 — …"). */
   onToast?(cb: (text: string) => void): () => void;
   /** P5-sheets-49 / §48 Windows: the update's state, and when it changes; its download page; Later. */

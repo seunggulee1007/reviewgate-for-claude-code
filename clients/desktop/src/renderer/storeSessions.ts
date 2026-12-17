@@ -14,6 +14,7 @@ import { continueAsTerminalBlocker, continueRefusalText, defaultChatKind } from 
 import { ptyAvailable } from "./terminal/ptyInfo"; // §57.17
 import { engineRequest, refusalOf } from "./engineRequest";
 import { refusalMessage } from "./errorCodes";
+import { leaveEdit } from "./fileEdit/editGuard"; // §83
 
 export type SessionSlice = {
   isRefreshing: boolean;
@@ -61,6 +62,7 @@ export const createSessionSlice: StateCreator<Store, [], [], SessionSlice> = (se
     // MARK: wave4b w4b-side — §40.3: a running side answer ends with the switch — ask first.
     const sideWarning = sideSwitchWarning(get().side);
     if (sideWarning && typeof window !== "undefined" && typeof window.confirm === "function" && !window.confirm(sideWarning)) return false;
+    if (!(await leaveEdit())) return false; // §83
     set({ replaceTranscript: true });
     const ok = await get().run(cmd, { reportFailure: false });
     if (!ok) set({ replaceTranscript: false });
@@ -106,6 +108,7 @@ export const createSessionSlice: StateCreator<Store, [], [], SessionSlice> = (se
         set({ lastError: why, errorBanner: { message: why, scope: "session", fatal: false } });
         return false;
       }
+      if (!(await leaveEdit())) return false; // §83
       set({ replaceTranscript: true });
       try {
         await engineRequest({ type: "session_continue_terminal", sessionId: id });

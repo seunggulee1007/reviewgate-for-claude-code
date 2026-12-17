@@ -24,6 +24,7 @@ import { PathText, StateIndicator, statusColor } from "../ChangedFiles";
 import { Menu } from "../Menu";
 import { OrderMenu } from "../OrderMenu";
 import { GuideListMark, GuideOverview, useGuideListItems } from "../guide/GuideViews"; // MARK: guide — §79.7
+import { heldByEdit } from "../../fileEdit/editGuard"; // §83
 
 const FOLDED_KEY = "rg.terminalReviewFilesFolded";
 
@@ -84,6 +85,7 @@ export function TerminalReviewFiles() {
     setFolded(!folded);
   };
   const show = (path: string) => {
+    if (heldByEdit(() => show(path))) return; // §83
     const s = useStore.getState();
     if (useNav.getState().file) useNav.getState().closeFile();
     if (s.historyView) s.closeHistoryView();

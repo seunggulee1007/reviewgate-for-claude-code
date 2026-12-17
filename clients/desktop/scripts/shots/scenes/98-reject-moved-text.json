@@ -1,0 +1,15 @@
+{
+  "extends": "04-review.json",
+  "name": "reject-moved-text",
+  "description": "A reject refused for a file that changed after the review or may hold text the user saved (PROTOCOL §83.4: Claude moved it here) — the question does not say the user edited it.",
+  "replies": {
+    "reject": {"__error": "file_changed_since_review:src/checkout/discount.ts", "__code": "file_changed_since_review", "__paths": ["src/checkout/discount.ts"]}
+  },
+  "steps": [
+    {"click": "File src/checkout/discount.ts"},
+    {"waitFor": "Reject"},
+    {"click": "Reject"},
+    {"waitFor": "Force reject dialog"},
+    {"wait": 300}
+  ]
+}

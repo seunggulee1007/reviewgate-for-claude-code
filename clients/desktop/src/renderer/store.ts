@@ -53,7 +53,7 @@ import { createSessionSlice, type SessionSlice } from "./storeSessions";
 import { createSideSlice, type SideSlice } from "./storeSide";
 import { createComposerSlice, seedAttachment, type ComposerSlice } from "./storeComposer";
 import { planAfterFollowupFailure } from "./planLock";
-import { changedPathsOf, runReject, type RejectCommand } from "./rejectFlow";
+import { changedPathsOf, FILE_CHANGED_SINCE_REVIEW, runReject, type RejectCommand } from "./rejectFlow";
 import { hunkRejectBase, roundRejectBlocked } from "./sinceAccepted"; // accept-baseline (§66)
 import { setAppearance } from "./theme";
 import { notificationFor } from "./attention";
@@ -72,6 +72,7 @@ import { createPeerSlice, type PeerSlice } from "./storePeer";
 import { autoTurnRowOf, type AutoTurnRow } from "./background"; // MARK: §52
 import { createBackgroundSlice, type BackgroundSlice } from "./storeBackground"; // MARK: §52
 import { showToast } from "./toast";
+import { afterEdit, heldByEdit, heldByUnsaved, leaveCleanEdit, leaveEdit } from "./fileEdit/editGuard"; // §83
 import { keepQueueWhileLeaving } from "./sessionKeep"; // MARK: polish p-lifecycle (P4-composer-07)
 import { confirmProjectChange, isOpenProject } from "./projectChange"; // MARK: polish p-lifecycle (P1-chrome-03)
 // MARK: wave1 desktop-review
@@ -1538,6 +1539,8 @@ export const useStore = create<Store>((set, get, api) => {
     // ------------------------------------------------------------ lifecycle
 
     async openProject(path, takeover = false, keepDialog = false) {
+      if (!get().state.project) leaveCleanEdit(); // §83
+      else if (!(await leaveEdit())) return;
       keepQueueWhileLeaving(get().state.project?.root ?? null); // MARK: polish p-lifecycle (P4-composer-07): the queue stays kept
       resetProjectView();
       // MARK: task-rules — §75.4: the one-step task sheet opens its base project and stays on screen while it runs.
@@ -1563,6 +1566,7 @@ export const useStore = create<Store>((set, get, api) => {
     },
 
     async switchProject(path) {
+      if (!(await leaveEdit())) return; // §83
       keepQueueWhileLeaving(get().state.project?.root ?? null); // MARK: polish p-lifecycle (P4-composer-07)
       resetProjectView();
       set({ lockedProjectPath: null, refusedLockPid: null, dialog: null, tab: "changes" });
@@ -1610,6 +1614,7 @@ export const useStore = create<Store>((set, get, api) => {
     },
 
     async createProject(name, parent, expected) {
+      if (!(await leaveEdit())) return { error: t("The file you are editing is not saved yet") }; // §83
       resetProjectView();
       set({ lockedProjectPath: null, refusedLockPid: null, tab: "changes" });
       const opening = beginOpening(expected);
@@ -1625,6 +1630,7 @@ export const useStore = create<Store>((set, get, api) => {
     },
 
     async cloneProject({ url, name, branch, parent, expected }) {
+      if (!(await leaveEdit())) return { error: t("The file you are editing is not saved yet") }; // §83
       resetProjectView();
       set({ lockedProjectPath: null, refusedLockPid: null, tab: "changes" });
       useCloneProgress.setState({ progress: null });
@@ -1665,6 +1671,7 @@ export const useStore = create<Store>((set, get, api) => {
     async closeProject() {
       // MARK: polish p-lifecycle (P1-chrome-03): closing stops the session — asked like a window's close (the review is saved).
       if (get().state.project && !(await confirmProjectChange(get(), "close")).ok) return;
+      if (!(await leaveEdit())) return; // §83
       keepQueueWhileLeaving(get().state.project?.root ?? null); // MARK: polish p-lifecycle (P4-composer-07)
       resetProjectView();
       set({ lockedProjectPath: null, refusedLockPid: null, dialog: null });
@@ -2190,6 +2197,7 @@ export const useStore = create<Store>((set, get, api) => {
 
     revealFile(path) {
       if (!get().state.changedFiles.some((f) => f.path === path)) return;
+      if (heldByEdit(() => get().revealFile(path))) return; // §83
       if (get().tab !== "changes") get().setTab("changes");
       if (get().historyView) set({ historyView: null });
       if (get().liveView) set({ liveView: null }); // wave2 desktop-flow — the review's diff, not the running turn's
@@ -2218,8 +2226,20 @@ export const useStore = create<Store>((set, get, api) => {
       const shown = selected && range ? selected : null;
       const tree = (shown ?? get().diffCache[path])?.endTree ?? s.gate.turnEndTree;
       const base = shown ? range?.base : get().diffCache[path]?.baseTree;
+      const cmd = { type: "reject_hunks" as const, path, hunks, ...(tree ? { expectedEndTree: tree } : {}), ...(base ? { expectedBaseTree: base } : {}) };
       try {
-        await engineRequest({ type: "reject_hunks", path, hunks, ...(tree ? { expectedEndTree: tree } : {}), ...(base ? { expectedBaseTree: base } : {}) });
+        // §83.4: the file holds what the user saved here (the refusal names it) → the file reject's "your edits will be lost"
+        // confirm, each time. One that changed on disk since the diff names none: `force` does not cover it.
+        for (let force = false; ; force = true) {
+          try {
+            await engineRequest(force ? { ...cmd, force } : cmd);
+            break;
+          } catch (e) {
+            const saved = refusalOf(e).code === FILE_CHANGED_SINCE_REVIEW ? (refusalOf(e).paths ?? []) : [];
+            if (saved.length === 0) throw e;
+            if (!(await confirmOverwrite(saved, false))) return refusalOf(e).error;
+          }
+        }
         await get().settle();
         return null;
       } catch (e) {
@@ -2270,6 +2290,7 @@ export const useStore = create<Store>((set, get, api) => {
     },
 
     openHistoryDiff(entry, path) {
+      if (heldByEdit(() => get().openHistoryDiff(entry, path))) return; // §83
       set({ historyView: { entry, path, diff: null, loading: true, error: null }, liveView: null });
       if (get().ui.diffCollapsed === true) get().setUI({ diffCollapsed: undefined });
       const isCurrent = () => get().historyView?.entry.id === entry.id && get().historyView?.path === path;
@@ -2309,7 +2330,7 @@ export const useStore = create<Store>((set, get, api) => {
     selectPending(dir) {
       // wave2 desktop-flow — comp-10: in the order the Changes list shows (groups, the active order — §79.7 / §81.2).
       const next = stepPending(screenOrder(get().state), get().selectedPath, dir);
-      if (next) get().selectFile(next);
+      if (next) afterEdit(() => get().selectFile(next)); // §83
     },
 
     accept(path) {
@@ -2404,7 +2425,7 @@ export const useStore = create<Store>((set, get, api) => {
 
     async switchBranch(name) {
       const s = get().state;
-      if (!s.project || s.branches.switchBlocker || isShadowProject(s)) return;
+      if (!s.project || s.branches.switchBlocker || isShadowProject(s) || !(await leaveEdit())) return; // §83
       if (await get().run({ type: "switch_branch", name }, { reportFailure: false })) set({ gitSyncNotice: null }); // sweep 2 d.3: another branch, another situation
     },
 
@@ -2560,6 +2581,7 @@ export const useStore = create<Store>((set, get, api) => {
 
     setTab(tab) {
       if (tab === "prs" && isShadowProject(get().state)) return; // §59: no PRs without a repository
+      if (tab === "prs" && heldByUnsaved(() => get().setTab(tab))) return; // §83
       set({ tab, ...(tab !== "history" ? { historyView: null } : {}) });
       if (get().ui.tab !== tab) get().setUI({ tab });
       if (tab === "history") void get().loadReviewHistory();

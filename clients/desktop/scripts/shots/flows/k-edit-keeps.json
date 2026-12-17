@@ -1,0 +1,469 @@
+{
+ "name": "k-edit-keeps",
+ "description": "PROTOCOL \u00a783: what an edit must not lose \u2014 U+2028, lone CRs, two byte order marks and mixed endings around the edited line; doubled endings (CR CR LF) through an edit of the last line and a reload; the text and its undo history when the pane is drawn again (the PRs tab and back, the comparison and back); a file whose decomposed Korean name git composes is one entry.",
+ "fixture": {
+  "files": {
+   "README.md": "# acme-shop\n",
+   "src/odd.txt": "\ufeff\ufeffone\u2028still one\r\rtwo\r\nthree\n\u0085four\r",
+   "src/\u1106\u1166\u1106\u1169.ts": "export const memo = 1;\n",
+   "src/cart.ts": "export class Cart {}\n",
+   "src/doubled.txt": "x\r\r\ny\r\r\nz\n"
+  }
+ },
+ "claude": {
+  "turns": [
+   {
+    "acts": [
+     {
+      "edit": "src/cart.ts",
+      "append": "export const cart = new Cart();\n"
+     },
+     {
+      "say": {
+       "en": "Done.",
+       "ko": "\ub05d\ub0ac\uc5b4\uc694."
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "steps": [
+  {
+   "waitFor": "Composer input",
+   "timeoutMs": 8000
+  },
+  {
+   "until": "s.project !== null && s.session.open && !s.session.starting",
+   "timeoutMs": 10000
+  },
+  {
+   "type": {
+    "testid": "Composer input",
+    "value": {
+     "en": "Add a shared cart",
+     "ko": "\uacf5\uc6a9 \uc7a5\ubc14\uad6c\ub2c8\ub97c \ub123\uc5b4 \uc918"
+    }
+   }
+  },
+  {
+   "click": "Send"
+  },
+  {
+   "until": "s.gate.phase === 'reviewing' && s.changedFiles.length === 1",
+   "timeoutMs": 10000
+  },
+  {
+   "wait": 400
+  },
+  {
+   "key": "p",
+   "ctrl": true
+  },
+  {
+   "waitFor": "Palette query"
+  },
+  {
+   "type": {
+    "testid": "Palette query",
+    "value": "odd.txt"
+   }
+  },
+  {
+   "waitFor": "Palette row src/odd.txt:1"
+  },
+  {
+   "click": "Palette row src/odd.txt:1"
+  },
+  {
+   "waitFor": "Project file view"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "click": "Edit file"
+  },
+  {
+   "waitFor": "File editor text"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "press": "ArrowDown"
+  },
+  {
+   "press": "ArrowDown"
+  },
+  {
+   "press": "End"
+  },
+  {
+   "typed": "!"
+  },
+  {
+   "press": "s",
+   "modifiers": [
+    "control"
+   ]
+  },
+  {
+   "wait": 600
+  },
+  {
+   "shot": "odd-endings"
+  },
+  {
+   "onDisk": {
+    "path": "src/odd.txt",
+    "content": "\ufeff\ufeffone\u2028still one\r\rtwo!\r\nthree\n\u0085four\r"
+   }
+  },
+  {
+   "click": "PRs tab"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "assert": "!document.querySelector('[data-testid=\"Unsaved edit dialog\"]') && !document.querySelector('[data-testid=\"File editor\"]')",
+   "label": "a saved file does not hold the PRs tab"
+  },
+  {
+   "click": {
+    "selector": "[data-testid=\"Sidebar tab\"] button"
+   }
+  },
+  {
+   "wait": 500
+  },
+  {
+   "assert": "[...document.querySelectorAll('[data-testid=\"File editor text\"] .view-line')].map((l) => l.textContent.replaceAll(\"\\u00a0\", \" \")).join(\"|\").includes(\"two!\")",
+   "label": "the editor is there after the PRs tab"
+  },
+  {
+   "press": "z",
+   "modifiers": [
+    "meta"
+   ]
+  },
+  {
+   "wait": 200
+  },
+  {
+   "assert": "![...document.querySelectorAll('[data-testid=\"File editor text\"] .view-line')].map((l) => l.textContent.replaceAll(\"\\u00a0\", \" \")).join(\"|\").includes(\"two!\")",
+   "label": "undo after the PRs tab"
+  },
+  {
+   "press": "z",
+   "modifiers": [
+    "meta",
+    "shift"
+   ]
+  },
+  {
+   "wait": 200
+  },
+  {
+   "assert": "[...document.querySelectorAll('[data-testid=\"File editor text\"] .view-line')].map((l) => l.textContent.replaceAll(\"\\u00a0\", \" \")).join(\"|\").includes(\"two!\")",
+   "label": "redo"
+  },
+  {
+   "typed": "?"
+  },
+  {
+   "wait": 200
+  },
+  {
+   "click": "PRs tab"
+  },
+  {
+   "waitFor": "Unsaved edit dialog"
+  },
+  {
+   "click": "Keep editing"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "assert": "[...document.querySelectorAll('[data-testid=\"File editor text\"] .view-line')].map((l) => l.textContent.replaceAll(\"\\u00a0\", \" \")).join(\"|\").includes(\"two!?\")",
+   "label": "Cancel keeps the text"
+  },
+  {
+   "disk": {
+    "path": "src/odd.txt",
+    "content": "\ufeff\ufeffone\u2028still one\r\rtwo\r\nthree\n\u0085FOUR\r"
+   }
+  },
+  {
+   "press": "s",
+   "modifiers": [
+    "control"
+   ]
+  },
+  {
+   "wait": 500
+  },
+  {
+   "click": "Compare with disk"
+  },
+  {
+   "wait": 700
+  },
+  {
+   "click": "Compare with disk"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "assert": "[...document.querySelectorAll('[data-testid=\"File editor text\"] .view-line')].map((l) => l.textContent.replaceAll(\"\\u00a0\", \" \")).join(\"|\").includes(\"two!?\")",
+   "label": "the text after the comparison"
+  },
+  {
+   "press": "z",
+   "modifiers": [
+    "meta"
+   ]
+  },
+  {
+   "wait": 200
+  },
+  {
+   "assert": "![...document.querySelectorAll('[data-testid=\"File editor text\"] .view-line')].map((l) => l.textContent.replaceAll(\"\\u00a0\", \" \")).join(\"|\").includes(\"two!?\")",
+   "label": "undo after the comparison"
+  },
+  {
+   "click": "Reload from disk"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "assert": "[...document.querySelectorAll('[data-testid=\"File editor text\"] .view-line')].map((l) => l.textContent.replaceAll(\"\\u00a0\", \" \")).join(\"|\").includes(\"FOUR\")",
+   "label": "reloaded"
+  },
+  {
+   "press": "End"
+  },
+  {
+   "typed": "#"
+  },
+  {
+   "press": "s",
+   "modifiers": [
+    "control"
+   ]
+  },
+  {
+   "wait": 600
+  },
+  {
+   "shot": "reloaded-and-saved"
+  },
+  {
+   "onDisk": {
+    "path": "src/odd.txt",
+    "content": "\ufeff\ufeffone\u2028still one\r\rtwo#\r\nthree\n\u0085FOUR\r"
+   }
+  },
+  {
+   "click": "Done editing"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "key": "p",
+   "ctrl": true
+  },
+  {
+   "waitFor": "Palette query"
+  },
+  {
+   "type": {
+    "testid": "Palette query",
+    "value": "\uba54\ubaa8"
+   }
+  },
+  {
+   "waitFor": "Palette row src/\uba54\ubaa8.ts:1"
+  },
+  {
+   "click": "Palette row src/\uba54\ubaa8.ts:1"
+  },
+  {
+   "waitFor": "Project file view"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "click": "Edit file"
+  },
+  {
+   "waitFor": "File editor text"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "press": "End"
+  },
+  {
+   "typed": " // mine"
+  },
+  {
+   "press": "s",
+   "modifiers": [
+    "control"
+   ]
+  },
+  {
+   "until": "s.changedFiles.filter((f) => f.path.normalize('NFC') === \"src/\\uba54\\ubaa8.ts\").length === 1 && s.changedFiles.find((f) => f.path === \"src/\\uba54\\ubaa8.ts\").savedInApp === true",
+   "timeoutMs": 5000
+  },
+  {
+   "wait": 400
+  },
+  {
+   "assert": "!document.querySelector('[data-testid^=\"Edit problem\"]')",
+   "label": "nothing in the way"
+  },
+  {
+   "shot": "korean-name"
+  },
+  {
+   "click": "Done editing"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "key": "p",
+   "ctrl": true
+  },
+  {
+   "waitFor": "Palette query"
+  },
+  {
+   "type": {
+    "testid": "Palette query",
+    "value": "doubled"
+   }
+  },
+  {
+   "waitFor": "Palette row src/doubled.txt:1"
+  },
+  {
+   "click": "Palette row src/doubled.txt:1"
+  },
+  {
+   "waitFor": "Project file view"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "click": "Edit file"
+  },
+  {
+   "waitFor": "File editor text"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "press": "End",
+   "modifiers": [
+    "meta"
+   ]
+  },
+  {
+   "press": "ArrowDown",
+   "modifiers": [
+    "meta"
+   ]
+  },
+  {
+   "press": "ArrowUp"
+  },
+  {
+   "press": "End"
+  },
+  {
+   "typed": "!"
+  },
+  {
+   "press": "s",
+   "modifiers": [
+    "control"
+   ]
+  },
+  {
+   "wait": 600
+  },
+  {
+   "onDisk": {
+    "path": "src/doubled.txt",
+    "content": "x\r\r\ny\r\r\nz!\n"
+   }
+  },
+  {
+   "disk": {
+    "path": "src/doubled.txt",
+    "content": "x\r\r\nY\r\r\nz!\n"
+   }
+  },
+  {
+   "probe": "window.dispatchEvent(new Event('focus'))",
+   "label": "the window gets the focus"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "click": "Reload from disk"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "click": {
+    "selector": ".monaco-editor textarea"
+   }
+  },
+  {
+   "press": "ArrowDown",
+   "modifiers": [
+    "meta"
+   ]
+  },
+  {
+   "press": "ArrowUp"
+  },
+  {
+   "press": "End"
+  },
+  {
+   "typed": "?"
+  },
+  {
+   "press": "s",
+   "modifiers": [
+    "control"
+   ]
+  },
+  {
+   "wait": 600
+  },
+  {
+   "onDisk": {
+    "path": "src/doubled.txt",
+    "content": "x\r\r\nY\r\r\nz!?\n"
+   }
+  }
+ ]
+}

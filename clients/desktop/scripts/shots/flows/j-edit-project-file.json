@@ -1,0 +1,259 @@
+{
+ "name": "j-edit-project-file",
+ "description": "PROTOCOL §83: \"Edit here\" on a diff line, a file outside the review opened with Go to File and edited there (its BOM kept) — it enters the review as edited by you —, the question when the window closes, and a part of a file that holds the user's own edit reverted after asking.",
+ "fixture": {
+  "files": {
+   "README.md": "# acme-shop\n\nA tiny shop used by the screenshot flows.\n",
+   "src/coupon.ts": "﻿export const COUPONS = {\r\n    WELCOME: 0.1,\r\n    LOYAL: 0.2,\r\n};\r\n",
+   "src/cart.ts": "export class Cart {\n  private readonly items = new Map<string, number>();\n\n  add(sku: string, price: number): void {\n    this.items.set(sku, price);\n  }\n\n  subtotal(): number {\n    return [...this.items.values()].reduce((a, b) => a + b, 0);\n  }\n\n  size(): number {\n    return this.items.size;\n  }\n\n  has(sku: string): boolean {\n    return this.items.has(sku);\n  }\n}\n"
+  }
+ },
+ "claude": {
+  "turns": [
+   {
+    "acts": [
+     {
+      "edit": "src/cart.ts",
+      "replace": [
+       [
+        "  add(sku",
+        "  clear(): void {\n    this.items.clear();\n  }\n\n  add(sku"
+       ],
+       [
+        "    return this.items.size;",
+        "    return this.items.size | 0;"
+       ]
+      ]
+     },
+     {
+      "say": {
+       "en": "The cart can be cleared now.",
+       "ko": "이제 장바구니를 비울 수 있어요."
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "steps": [
+  {
+   "waitFor": "Composer input",
+   "timeoutMs": 8000
+  },
+  {
+   "until": "s.project !== null && s.session.open && !s.session.starting",
+   "timeoutMs": 10000
+  },
+  {
+   "type": {
+    "testid": "Composer input",
+    "value": {
+     "en": "Let the cart be cleared",
+     "ko": "장바구니 비우기를 넣어 줘"
+    }
+   }
+  },
+  {
+   "click": "Send"
+  },
+  {
+   "until": "s.gate.phase === 'reviewing' && s.changedFiles.length === 1",
+   "timeoutMs": 10000
+  },
+  {
+   "wait": 500
+  },
+  {
+   "click": "File src/cart.ts"
+  },
+  {
+   "wait": 700
+  },
+  {
+   "probe": "(() => { const el = [...document.querySelectorAll(\".pane.diff *\")].filter((e) => e.children.length === 0 && e.textContent.includes(\"clear(): void\")).pop() ?? [...document.querySelectorAll(\".pane.diff *\")].filter((e) => e.textContent.includes(\"clear(): void\")).pop(); if (!el) return \"no line\"; const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent(\"contextmenu\", { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 5, button: 2 })); return \"menu\"; })()",
+   "label": "right click on a line"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "shot": "line-menu"
+  },
+  {
+   "click": "Edit here"
+  },
+  {
+   "waitFor": "File editor text"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "shot": "edit-here"
+  },
+  {
+   "click": "Done editing"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "key": "p",
+   "ctrl": true
+  },
+  {
+   "waitFor": "Palette query"
+  },
+  {
+   "type": {
+    "testid": "Palette query",
+    "value": "coupon"
+   }
+  },
+  {
+   "waitFor": "Palette row src/coupon.ts:1"
+  },
+  {
+   "click": "Palette row src/coupon.ts:1"
+  },
+  {
+   "waitFor": "Project file view"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "shot": "project-file"
+  },
+  {
+   "click": "Edit file"
+  },
+  {
+   "waitFor": "File editor text"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "press": "End"
+  },
+  {
+   "press": "Enter"
+  },
+  {
+   "press": "Tab"
+  },
+  {
+   "typed": "SPRING: 0.15,"
+  },
+  {
+   "wait": 200
+  },
+  {
+   "leaveEdit": true
+  },
+  {
+   "shot": "window-closing"
+  },
+  {
+   "click": "Save edit"
+  },
+  {
+   "until": "s.changedFiles.some((f) => f.path === 'src/coupon.ts' && f.savedInApp === true && f.origin === 'external')",
+   "timeoutMs": 5000
+  },
+  {
+   "wait": 500
+  },
+  {
+   "onDisk": {
+    "path": "src/coupon.ts",
+    "content": "﻿export const COUPONS = {\r\n    SPRING: 0.15,\r\n    WELCOME: 0.1,\r\n    LOYAL: 0.2,\r\n};\r\n"
+   }
+  },
+  {
+   "click": "Done editing"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "shot": "project-file-edited"
+  },
+  {
+   "click": "Project file back to review"
+  },
+  {
+   "click": "File src/coupon.ts"
+  },
+  {
+   "wait": 700
+  },
+  {
+   "shot": "edited-by-you"
+  },
+  {
+   "click": "File src/cart.ts"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "click": "Edit file"
+  },
+  {
+   "waitFor": "File editor text"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "press": "End"
+  },
+  {
+   "typed": " // mine"
+  },
+  {
+   "press": "s",
+   "modifiers": [
+    "control"
+   ]
+  },
+  {
+   "wait": 500
+  },
+  {
+   "click": "Done editing"
+  },
+  {
+   "wait": 700
+  },
+  {
+   "click": "Revert hunk 0"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "shot": "revert-part-asks"
+  },
+  {
+   "click": {
+    "selector": "[data-testid=\"Force reject dialog\"] button.danger"
+   }
+  },
+  {
+   "wait": 800
+  },
+  {
+   "until": "s.changedFiles.find((f) => f.path === 'src/cart.ts')?.partial === true",
+   "timeoutMs": 5000
+  },
+  {
+   "wait": 700
+  },
+  {
+   "shot": "part-reverted"
+  }
+ ]
+}

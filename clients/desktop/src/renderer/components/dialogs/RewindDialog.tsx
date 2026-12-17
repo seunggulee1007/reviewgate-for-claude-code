@@ -8,6 +8,7 @@ import { useState } from "react";
 import type { RewindMode } from "@reviewgate/engine";
 import { t } from "../../i18n";
 import { rewindAvailability, rewindModeLabel, rewindRefusalView, type RewindRefusalView } from "../../rewind";
+import { forceRevertWords } from "../../reviewGate";
 import { useStore } from "../../store";
 import type { RewindRequest } from "../../storeComposer";
 import { Modal } from "../Menu";
@@ -20,6 +21,7 @@ export function useRewindRun(onDone: () => void) {
   const busy = useStore((s) => s.rewinding);
   const [refusal, setRefusal] = useState<RewindRefusalView | null>(null);
   const [force, setForce] = useState<{ paths: string[]; req: RewindRequest } | null>(null);
+  const words = forceRevertWords(useStore((s) => s.state.changedFiles), force?.paths ?? [], "rewind");
   const run = async (req: RewindRequest): Promise<boolean> => {
     setRefusal(null);
     const r = await rewind(req);
@@ -38,10 +40,10 @@ export function useRewindRun(onDone: () => void) {
   };
   const forceDialog = force ? (
     <ConfirmDialog
-      title={t("Your own edits will be lost — revert anyway?")}
+      title={words.title}
       message={
         <div className="col" style={{ gap: 8, alignItems: "stretch" }}>
-          <div>{t("You edited these files after Claude's changes. Rewinding puts them back and discards those edits:")}</div>
+          <div>{words.message}</div>
           <ul className="list accept-all-list" data-testid="Force rewind files">
             {force.paths.map((p) => (
               <li key={p} className="mono">{p}</li>
@@ -51,7 +53,7 @@ export function useRewindRun(onDone: () => void) {
         </div>
       }
       confirmLabel={t("Revert anyway")}
-      cancelLabel={t("Keep my edits")}
+      cancelLabel={words.keep}
       danger
       busy={busy}
       onConfirm={() => void run({ ...force.req, force: true })}

@@ -31,6 +31,9 @@ import { useNav } from "./nav/navStore"; // §62 code navigation
 import { chatWidthBounds, draggedWidth, flowWidth, sidebarWidthBounds, type WidthBounds } from "./paneWidths";
 import { NavLayer, NavRefsPanel } from "./nav/NavViews";
 import { ProjectFilePane } from "./nav/ProjectFilePane";
+import { EditPane } from "./fileEdit/EditPane"; // §83
+import { useFileEdit } from "./fileEdit/editStore";
+import { EditLeaveDialog } from "./fileEdit/EditLeaveDialog";
 import { useNotificationNotices } from "./components/NotificationNotices"; // MARK: wave4b w4-notify
 import { receiveMovedChat } from "./chatMove"; // MARK: wave4b w4b-follow
 import { BoardDialog } from "./components/board/BoardDialog"; // MARK: wave5 w5-board
@@ -65,6 +68,7 @@ export function App() {
   const liveOpen = useStore((s) => s.liveView !== null && s.historyView === null);
   const sideOpen = useStore((s) => s.sidePanelOpen);
   const fileOpen = useNav((s) => s.file !== null); // §62: a project file opened by Go to Definition, in the diff pane's place
+  const editOpen = useFileEdit((s) => s.session !== null); // §83: a file being edited, before anything else there
   const boardOpen = useStore((s) => s.boardOpen); // MARK: wave5 w5-board
   // §57.5: a terminal chat on screen lays the window out terminal-first (components/terminal/TerminalSplit.tsx).
   const viewingId = useViewing()?.id ?? null;
@@ -182,11 +186,13 @@ export function App() {
               </>
             ) : hasProject ? (
               <>
-                {diffCollapsed && !historyOpen && !liveOpen && !fileOpen ? (
+                {diffCollapsed && !historyOpen && !liveOpen && !fileOpen && !editOpen ? (
                   <ErrorBoundary name="Diff"><DiffEdgeTab /></ErrorBoundary>
                 ) : (
                   <>
-                    {fileOpen ? (
+                    {editOpen ? (
+                      <ErrorBoundary key="edit" name="File editor" className="pane diff"><EditPane /></ErrorBoundary>
+                    ) : fileOpen ? (
                       <ErrorBoundary key="project-file" name="Project file" className="pane diff"><ProjectFilePane /></ErrorBoundary>
                     ) : historyOpen ? (
                       <ErrorBoundary key="history" name="History" className="pane diff"><HistoryDiffPane /></ErrorBoundary>
@@ -201,6 +207,9 @@ export function App() {
                 <ErrorBoundary name="Chat" className="pane chat"><ChatPane /></ErrorBoundary>
                 {sideOpen && <ErrorBoundary name="Side" className="side-panel"><SidePanel /></ErrorBoundary>}
               </>
+            ) : editOpen ? (
+              // §83.7: the project closed under unsaved text — it stays in reach.
+              <ErrorBoundary key="edit" name="File editor" className="pane diff"><EditPane /></ErrorBoundary>
             ) : (
               <ErrorBoundary name="Start" className="pane diff"><NoProject /></ErrorBoundary>
             )}
@@ -216,6 +225,7 @@ export function App() {
         </div>
         {boardOpen && hasProject && <ErrorBoundary name="Agent board"><BoardDialog /></ErrorBoundary>}{/* MARK: wave5 w5-board */}
         <ErrorBoundary name="Dialogs"><Dialogs /></ErrorBoundary>
+        <ErrorBoundary name="Unsaved edit"><EditLeaveDialog /></ErrorBoundary>{/* §83 */}
         <ErrorBoundary name="Code navigation"><NavLayer /></ErrorBoundary>
         <Toast />
       </div>
