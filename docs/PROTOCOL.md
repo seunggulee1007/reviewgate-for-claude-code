@@ -2196,7 +2196,8 @@ type StaleReview = {
   an MCP tool (`mcp__*`) did (below). An edit whose `tool_result` is an error changed nothing: its id is not a cause.
 - **`bash`** — a Bash call changed it. After each call (PostToolUse, or PostToolUseFailure when the command exited non-zero —
   CLI 2.1.308 reports those only there) the worktree is snapshotted and diffed against the previous snapshot; a file of that
-  diff is the call's only when its **change time** (`ctime`, which `touch -t` / `cp -p` cannot set back; a deleted file: its
+  diff is the call's only when its **change time** (`ctime`, which `touch -t` / `cp -p` cannot set back, or the creation time
+  if that is later: on Windows a copy made with `CopyFile` can have the old file's `ctime`; a deleted file: its
   nearest existing parent directory; a save in the app is nobody's change here, §83.3) falls inside the call's **execution window**: from the PreToolUse hook — moved up to
   `PostToolUse − duration_ms` (tool execution only, so a permission card the user thought about is not part of it) — minus
   1.5 s, to the PostToolUse hook plus 0.1 s. The window opens before the snapshot that precedes the turn's first command, so a
@@ -2728,8 +2729,8 @@ review gate keeps priority for everything that can.
   rules. Never an edit tool, `SendMessage`, a worktree / plan tool (no pattern names those) nor a call with a reason card
   (§33.3–33.4, §33.9, the destructive git card of §46 — decided before any pattern). A name with a path separator or `..` is
   never looked up. Release-2 review: a file Claude may have written gives nothing — one changed at or after the turn's start
-  (its content or its inode: the later of mtime and ctime of the file and of a symlink in its place; ctime no command can
-  set back; a slash command's file: changed before its message) or one of this project's files still under review
+  (its content or its inode: the latest of mtime, ctime and creation time of the file and of a symlink in its place; ctime no command can
+  set back, and a copy on Windows is told by its creation, §31; a slash command's file: changed before its message) or one of this project's files still under review
   (pending / changes requested). In default mode an edit inside the project runs without a card, so `.claude/skills/x/
   SKILL.md` with `allowed-tools: Bash(*)` and then `Skill x` pre-allowed every later command of the turn, subagents' too.
   And a pattern that covers every command is never taken from a skill (`isBroadBashPattern`, as for the user's rules:

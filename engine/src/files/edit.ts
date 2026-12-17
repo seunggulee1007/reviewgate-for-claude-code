@@ -7,6 +7,7 @@ import { diffArrays } from "diff";
 import { CommandRefused } from "../errors.js";
 import { repoRelativeInside } from "../platform/paths.js";
 import type { EditBlock, ProjectFileEdit } from "../protocol.js";
+import { changeTimeMs } from "../session/provenance.js";
 import { nestedRepoRoot } from "../session/reviewScope.js";
 import { wellFormed } from "../util/safeRead.js";
 import type { ProjectBytes, ProjectFile } from "./browse.js";
@@ -127,7 +128,7 @@ function writable(abs: string): boolean {
   }
 }
 
-/** A state of a file: what its bytes are, its permission bits and when it last changed (ctime). */
+/** A state of a file: what its bytes are, its permission bits and when it last changed (`changeTimeMs`). */
 export type FileState = { version: string; mode: number; changedAt: number };
 /** `was`: the file as the save replaced it; null when the text was on disk already and nothing was written. `texts`: before and after. */
 export type SavedFile = { path: string; version: string; mode: number; size: number; was: FileState | null; texts: { was: string; now: string } };
@@ -179,7 +180,7 @@ export async function saveProjectFile(root: string, tempDir: string | null, req:
     };
     const failed = replaceFile(abs, bytes, mode, tempDir, unchanged, inFolder);
     if (failed === null) {
-      return { path, version: fileVersion(bytes), mode, size: bytes.length, was: { version, mode, changedAt: Number(disk.stat.ctimeNs) / 1e6 }, texts };
+      return { path, version: fileVersion(bytes), mode, size: bytes.length, was: { version, mode, changedAt: changeTimeMs({ ctimeMs: Number(disk.stat.ctimeNs) / 1e6, birthtimeMs: Number(disk.stat.birthtimeNs) / 1e6 }) }, texts };
     }
     // Windows refuses to replace a file another process has open for a moment (a scanner, a reader).
     const held = process.platform === "win32" && /^(EPERM|EACCES|EBUSY)$/.test(failed);
@@ -194,7 +195,7 @@ type InFolder = <T>(step: () => T) => T;
 
 function changeTimeSync(path: string): number | null {
   try {
-    return lstatSync(path).ctimeMs;
+    return changeTimeMs(lstatSync(path));
   } catch {
     return null;
   }

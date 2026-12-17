@@ -99,7 +99,15 @@ export function mergeCauses(a: { tools: readonly string[]; toolUseIds?: readonly
 }
 
 /**
- * When `abs` last changed (its ctime: unlike mtime, `touch -t` / `cp -p` cannot set it back). A path that
+ * When a file last changed: its ctime, or when it was made, if that is later — on Windows `CopyFile` gives the copy the times of
+ * the file it was copied from, and only its creation time says that it is new.
+ */
+export function changeTimeMs(st: { ctimeMs: number; birthtimeMs: number }): number {
+  return Math.max(st.ctimeMs, st.birthtimeMs);
+}
+
+/**
+ * When `abs` last changed (`changeTimeMs`: unlike mtime, `touch -t` / `cp -p` cannot set it back). A path that
  * no longer exists counts its nearest existing parent directory below `root` (a delete or rename updates
  * the directory). null when nothing could be read.
  */
@@ -112,7 +120,7 @@ export async function changeSource(abs: string, root: string): Promise<{ path: s
   let p = abs;
   for (;;) {
     const st = await lstat(p).catch(() => null);
-    if (st) return { path: p, time: st.ctimeMs };
+    if (st) return { path: p, time: changeTimeMs(st) };
     const parent = dirname(p);
     if (parent === p || !isInsidePath(parent, root)) return null;
     p = parent;

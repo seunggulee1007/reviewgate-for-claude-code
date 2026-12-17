@@ -1,6 +1,7 @@
 import { lstat, readFile, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { isBroadBashPattern } from "./bashClass.js";
+import { changeTimeMs } from "./provenance.js";
 
 /**
  * MARK: r2-skills-side — docs/PROTOCOL.md §33.5 (M20): what a running skill or slash command pre-allowed. A SKILL.md /
@@ -20,7 +21,7 @@ export type SkillDirs = {
   plugins: readonly { name: string; path: string | null }[];
   /**
    * Release-2 review: a file changed at or after this time (wall clock, ms: the turn's start) gives no patterns — Claude may
-   * have written it this turn. As changed counts its content (mtime) or its inode (ctime, which no command can set back).
+   * have written it this turn. As changed counts its content (mtime) or its inode (ctime, which no command can set back; a copy on Windows: its creation).
    */
   unchangedSince?: number;
   /** Release-2 review: a file still under review (Claude changed it in an earlier turn, not accepted yet) gives none. */
@@ -147,11 +148,11 @@ export function parseAllowedTools(value: string | readonly string[] | undefined)
   return [...new Set(items.filter((i) => i.length > 0 && i.length <= 500))].slice(0, MAX_PATTERNS);
 }
 
-/** The latest change time (content or inode) of `file` and of a symlink in its place; null when it cannot be read. */
+/** The latest change time (content, inode or creation: `changeTimeMs`) of `file` and of a symlink in its place; null when it cannot be read. */
 async function changedAt(file: string): Promise<number | null> {
   try {
     const [l, t] = await Promise.all([lstat(file), stat(file)]);
-    return Math.max(l.mtimeMs, l.ctimeMs, t.mtimeMs, t.ctimeMs);
+    return Math.max(l.mtimeMs, changeTimeMs(l), t.mtimeMs, changeTimeMs(t));
   } catch {
     return null;
   }
