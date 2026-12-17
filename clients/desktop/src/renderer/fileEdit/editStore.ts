@@ -173,8 +173,14 @@ async function write(overwrite?: string): Promise<boolean> {
       afterSave();
     } catch (e) {
       const r = refusalOf(e);
+      const refused = e instanceof EngineRefusal && !e.unanswered;
+      if (get().session?.id !== s.id) {
+        // Left without waiting: there is no bar to say it. Without an answer it stays what the question said, "may or may not".
+        if (refused) showToast(t("Your changes to {0} were not saved", s.path.split("/").pop() ?? s.path));
+        return false;
+      }
       patch(s.id, { saving: false });
-      if (get().session?.id === s.id && !(e instanceof EngineRefusal && !e.unanswered)) {
+      if (!refused) {
         unsure = { doc: sent.version, text: sent.text, version: s.version };
         settle();
         setProblem(s.id, { kind: "unknown" });

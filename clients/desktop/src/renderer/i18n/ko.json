@@ -5432,6 +5432,7 @@
   "Your changes can't come along — the new branch changes the same files. Nothing changed.": "변경을 가져갈 수 없어요 — 새 브랜치에서도 같은 파일이 바뀌어 있어요. 아무것도 바뀌지 않았어요.",
   "Your changes to {0} and {1} more can't come along — the new branch changes them too. Nothing changed.": "{0} 외 {1}개 파일의 변경을 가져갈 수 없어요 — 새 브랜치에서도 바뀌어 있어요. 아무것도 바뀌지 않았어요.",
   "Your changes to {0} can't come along — the new branch changes it too. Nothing changed.": "{0}의 변경을 가져갈 수 없어요 — 새 브랜치에서도 바뀌어 있어요. 아무것도 바뀌지 않았어요.",
+  "Your changes to {0} were not saved": "{0}에 수정한 내용이 저장되지 않았어요",
   "Your changes were left on {0} — switch back to it to restore them": "변경은 {0}에 두었어요 — 그 브랜치로 돌아가면 되돌릴 수 있어요",
   "Your earlier searches show here": "앞서 찾은 것들이 여기 보여요",
   "Your first message's list": "첫 메시지의 목록",

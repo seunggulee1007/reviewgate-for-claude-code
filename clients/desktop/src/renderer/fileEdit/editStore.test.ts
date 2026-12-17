@@ -11,6 +11,7 @@ let answer: (cmd: EngineCommand) => Answer | Promise<Answer>;
 (globalThis as unknown as { document: unknown }).document = { documentElement: { dataset: {} }, addEventListener: () => undefined };
 
 const { useStore } = await import("../store");
+const { useToast } = await import("../toast");
 const { useNav } = await import("../nav/navStore");
 const { afterEdit, heldByEdit, leaveEdit } = await import("./editGuard");
 const edit = await import("./editStore");
@@ -380,6 +381,28 @@ describe("leaving the editor (§83.7)", () => {
       // One more asked for while b.ts' own save runs waits for that one.
       void saveEdit();
       expect(saves()).toHaveLength(2);
+    });
+
+    it("a save the user did not wait for says so when it is refused, with the file's name — and nothing when it went through", async () => {
+      useToast.setState({ text: null });
+      void saveEdit();
+      heldByEdit(() => undefined);
+      asking()!.answer("discard");
+      await tick();
+      await letOneThrough();
+      expect([session(), disk.text, useToast.getState().text]).toEqual([null, "mine\n", null]);
+
+      beginEdit({ path: "a.ts", line: 1, origin: "review" });
+      await tick();
+      doc.type("mine 2\n");
+      void saveEdit();
+      heldByEdit(() => undefined);
+      asking()!.answer("discard");
+      await tick();
+      disk.version = "v9";
+      await letOneThrough();
+      expect(useToast.getState().text).toMatch(/a\.ts/);
+      expect(disk.text).toBe("mine\n");
     });
 
     it("main keeps hearing of unsaved text while the save runs, also when undo went back to the text on disk", () => {

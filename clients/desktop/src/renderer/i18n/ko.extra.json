@@ -1796,5 +1796,6 @@
   "the engine stopped before it answered": "답하기 전에 엔진이 멈췄어요",
   "Revert these files anyway?": "이 파일들을 그래도 되돌릴까요?",
   "These files changed after the review, or may hold text you saved. Reverting puts them back to the start of the turn and discards it:": "리뷰 이후에 바뀌었거나, 저장한 내용이 들어 있을 수 있는 파일이에요. 되돌리면 턴 시작 시점으로 돌아가고 그 내용은 사라져요:",
-  "These files changed after Claude's changes, or may hold text you saved. Rewinding puts them back and discards it:": "Claude가 바꾼 뒤에 또 바뀌었거나, 저장한 내용이 들어 있을 수 있는 파일이에요. 되돌리면 그 내용이 사라져요:"
+  "These files changed after Claude's changes, or may hold text you saved. Rewinding puts them back and discards it:": "Claude가 바꾼 뒤에 또 바뀌었거나, 저장한 내용이 들어 있을 수 있는 파일이에요. 되돌리면 그 내용이 사라져요:",
+  "Your changes to {0} were not saved": "{0}에 수정한 내용이 저장되지 않았어요"
 }
