@@ -207,7 +207,7 @@ import Testing
         #expect(ReviewProvenanceText.noCause(external: true, savedInApp: true).hasPrefix("Edited by you"))
         func title(_ files: [ChangedFile]) -> String? { ChangedFileSection.build(files, riskOrder: false).first?.title }
         #expect(title([saved]) == "Edited by you 1" && title([outside]) == "Outside the app 1")
-        #expect(title([saved, outside]) == "Edited by you · outside the app 2")
+        #expect(title([saved, outside]) == "Outside changes and your edits 2")
     }
 
     @Test func uncapturedFilesHaveNoPartialRevert() {

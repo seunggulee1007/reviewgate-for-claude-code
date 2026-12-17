@@ -75,7 +75,7 @@ public struct ChangedFileSection: Identifiable, Equatable, Sendable {
             switch files.count(where: \.savedInApp) {
             case 0: String(localized: "Outside the app \(files.count)", bundle: .module)
             case files.count: String(localized: "Edited by you \(files.count)", bundle: .module)
-            default: String(localized: "Edited by you · outside the app \(files.count)", bundle: .module)
+            default: String(localized: "Outside changes and your edits \(files.count)", bundle: .module)
             }
         }
     }
