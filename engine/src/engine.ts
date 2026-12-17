@@ -5670,7 +5670,9 @@ export class ReviewEngine {
     const cp = this.requireProject();
     const path = await this.savedPath(cp, cmd.path);
     while (this.gate.collecting || this.gate.reverting) await pause(20);
-    const saved = await saveProjectFile(cp.root, this.projectGitDir && join(this.projectGitDir, "reviewgate", "tmp"), cmd);
+    const saved = await saveProjectFile(cp.root, this.projectGitDir && join(this.projectGitDir, "reviewgate", "tmp"), cmd, {
+      folderChanged: (dir, before, after) => this.gate.userSaves.noteFolder(dir, before, after),
+    });
     if (saved.was) {
       this.gate.userSaves.note(cp.fsPath(saved.path), saved, saved.was);
       this.gate.noteUserSave(path);

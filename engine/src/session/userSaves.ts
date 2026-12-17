@@ -2,7 +2,7 @@
 import { lstat, readFile } from "node:fs/promises";
 import { fileVersion, type FileState, type SavedFile } from "../files/edit.js";
 import { normalizeForCompare } from "../platform/paths.js";
-import { changeTimeOf } from "./provenance.js";
+import { changeSource } from "./provenance.js";
 
 /** A file's last save, and when what the user's saves replaced had been written by someone else. */
 type UserSave = { version: string; mode: number; size: number; others: number[] };
@@ -13,6 +13,8 @@ type UserSave = { version: string; mode: number; size: number; others: number[] 
  */
 export class UserSaves {
   private readonly files = new Map<string, UserSave>();
+  /** Folders a save changed: their time right after the last one, and the time they would have without any. */
+  private readonly folders = new Map<string, { now: number; without: number }>();
 
   /** `abs` was saved; `was`: what the save replaced. */
   note(abs: string, saved: Pick<SavedFile, "version" | "mode" | "size">, was: FileState): void {
@@ -23,9 +25,22 @@ export class UserSaves {
     this.files.set(key, { version: saved.version, mode: saved.mode, size: saved.size, others });
   }
 
-  /** When anyone but the user's saves changed `abs`, as far as known: its change time (`changeTimeOf`), or the times before its saves. */
+  /**
+   * A save changed the folder `dir` (a rename into it, a temporary file beside the target): `before` and `after` are its times.
+   * A deleted file is dated by its folder (§31), and a save of another file is not its deletion. What counts is the folder's last
+   * change by anyone else — the time it would have had the user saved nothing — however many saves came in a row.
+   */
+  noteFolder(dir: string, before: number, after: number): void {
+    const key = keyOf(dir);
+    const last = this.folders.get(key);
+    this.folders.set(key, { now: after, without: last && last.now === before ? last.without : before });
+  }
+
+  /** When anyone but the user's saves changed `abs`, as far as known: its change time (`changeTimeOf`, `noteFolder`), or the times before its saves. */
   async changeTimes(abs: string, root: string): Promise<number[]> {
-    const now = await changeTimeOf(abs, root);
+    const source = await changeSource(abs, root);
+    const folder = source !== null && source.path !== abs ? this.folders.get(keyOf(source.path)) : undefined;
+    const now = folder && folder.now === source!.time ? folder.without : (source?.time ?? null);
     const last = this.files.get(keyOf(abs));
     if (!last) return now === null ? [] : [now];
     const others = [...last.others];

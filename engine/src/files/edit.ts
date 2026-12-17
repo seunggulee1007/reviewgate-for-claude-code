@@ -79,13 +79,18 @@ export type FileState = { version: string; mode: number; changedAt: number };
 /** `was`: the file as the save replaced it; null when the text was on disk already and nothing was written. */
 export type SavedFile = { path: string; version: string; mode: number; size: number; was: FileState | null };
 
+export type SaveHooks = {
+  /** A try changed the file's folder, also one that failed: its change times before and after (`UserSaves.noteFolder`). */
+  folderChanged?: (dir: string, before: number, after: number) => void;
+};
+
 /**
  * `save_file`: `text` becomes the content of the project file `path`, when the disk still holds `version` (or `overwrite`, the
  * version an earlier refusal named); else `file_changed_on_disk` and nothing is written. The file's own line endings
  * (`keepLineEndings`), byte order mark and mode stay. The new content is written beside git's data (`tempDir`: a snapshot
  * never sees it) and renamed over the file — checked again right before, with nothing in between that gives way to another task.
  */
-export async function saveProjectFile(root: string, tempDir: string | null, req: { path: unknown; text: unknown; version: unknown; overwrite?: unknown }): Promise<SavedFile> {
+export async function saveProjectFile(root: string, tempDir: string | null, req: { path: unknown; text: unknown; version: unknown; overwrite?: unknown }, on: SaveHooks = {}): Promise<SavedFile> {
   const text = req.text;
   if (typeof text !== "string" || text.includes("\0") || wellFormed(text) !== text) throw new CommandRefused("invalid_text", { code: "invalid_text" });
   for (let attempt = 1; ; attempt++) {
@@ -104,7 +109,11 @@ export async function saveProjectFile(root: string, tempDir: string | null, req:
     const mode = Number(disk.stat.mode) & 0o7777;
     if (bytes.equals(disk.bytes)) return { path, version, mode, size: bytes.length, was: null };
     const unchanged = () => repoRelativeInside(root, path) === path && sameFile(lstatSync(abs, { bigint: true }), disk.stat);
+    const folder = dirname(abs);
+    const before = changeTimeSync(folder);
     const failed = replaceFile(abs, bytes, mode, tempDir, unchanged);
+    const after = changeTimeSync(folder);
+    if (before !== null && after !== null && after !== before) on.folderChanged?.(folder, before, after);
     if (failed === null) {
       return { path, version: fileVersion(bytes), mode, size: bytes.length, was: { version, mode, changedAt: Number(disk.stat.ctimeNs) / 1e6 } };
     }
@@ -113,6 +122,14 @@ export async function saveProjectFile(root: string, tempDir: string | null, req:
     if (failed !== "changed" && !held) throw new CommandRefused(`write_failed:${failed}`, { code: "write_failed" });
     if (attempt >= SAVE_ATTEMPTS) throw failed === "changed" ? stale : new CommandRefused(`write_failed:${failed}`, { code: "write_failed" });
     await new Promise((r) => setTimeout(r, SAVE_RETRY_MS));
+  }
+}
+
+function changeTimeSync(path: string): number | null {
+  try {
+    return lstatSync(path).ctimeMs;
+  } catch {
+    return null;
   }
 }
 
