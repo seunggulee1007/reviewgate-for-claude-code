@@ -1,0 +1,57 @@
+{
+  "name": "l-save-waits",
+  "description": "PROTOCOL §83.7: a save that waits in the engine behind a push whose hook runs — the window's close and Done say so at once, Cancel answers meanwhile, and the question goes by itself once the save is done.",
+  "fixture": {
+    "remote": true,
+    "files": {
+      "README.md": "# acme-shop\n",
+      "hooks/pre-push": "#!/bin/sh\ni=0\nwhile [ ! -e .git/go ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i+1)); done\n",
+      "src/cart.ts": "export class Cart {}\n"
+    }
+  },
+  "claude": {
+    "turns": [{ "acts": [{ "edit": "src/cart.ts", "append": "export const cart = new Cart();\n" }, { "say": { "en": "Done.", "ko": "끝났어요." } }] }]
+  },
+  "steps": [
+    { "git": ["update-index", "--chmod=+x", "hooks/pre-push"] },
+    { "git": ["checkout-index", "--prefix=.git/slow/", "hooks/pre-push"] },
+    { "git": ["update-index", "--chmod=-x", "hooks/pre-push"] },
+    { "git": ["config", "core.hooksPath", ".git/slow/hooks"] },
+    { "git": ["commit", "--allow-empty", "-m", "Open the shop"] },
+    { "waitFor": "Composer input", "timeoutMs": 8000 },
+    { "until": "s.project !== null && s.session.open && !s.session.starting", "timeoutMs": 10000 },
+    { "type": { "testid": "Composer input", "value": { "en": "Add a shared cart", "ko": "공용 장바구니를 넣어 줘" } } },
+    { "click": "Send" },
+    { "until": "s.gate.phase === 'reviewing' && s.changedFiles.length === 1", "timeoutMs": 10000 },
+    { "click": "File src/cart.ts" },
+    { "wait": 500 },
+    { "click": "Edit file" },
+    { "waitFor": "File editor text" },
+    { "wait": 400 },
+    { "press": "End" },
+    { "typed": " // mine" },
+    { "click": "Branch switcher" },
+    { "wait": 300 },
+    { "click": "Push" },
+    { "wait": 800 },
+    { "press": "s", "modifiers": ["control"] },
+    { "wait": 300 },
+    { "shot": "saving" },
+    { "leaveEdit": true },
+    { "assert": "document.querySelector('[data-testid=\"Unsaved edit dialog\"] .spinner') !== null", "label": "the waiting save shows at once" },
+    { "shot": "closing-while-saving" },
+    { "click": "Keep editing" },
+    { "wait": 200 },
+    { "assert": "!document.querySelector('[data-testid=\"Unsaved edit dialog\"]') && document.querySelector('[data-testid=\"Edit status\"]') !== null", "label": "Cancel answers while the save goes on" },
+    { "click": "Done editing" },
+    { "wait": 200 },
+    { "assert": "document.querySelector('[data-testid=\"Unsaved edit dialog\"] .spinner') !== null", "label": "Done says it too" },
+    { "onDisk": { "path": "src/cart.ts", "content": "export class Cart {}\nexport const cart = new Cart();\n" } },
+    { "disk": { "path": ".git/go", "content": "" } },
+    { "until": "s.changedFiles.some((f) => f.savedInApp === true)", "timeoutMs": 10000 },
+    { "wait": 800 },
+    { "assert": "!document.querySelector('[data-testid=\"Unsaved edit dialog\"]') && !document.querySelector('[data-testid=\"File editor\"]')", "label": "the editor goes once the save is done" },
+    { "onDisk": { "path": "src/cart.ts", "content": "export class Cart {}\nexport const cart = new Cart(); // mine\n" } },
+    { "shot": "saved-and-left" }
+  ]
+}

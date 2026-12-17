@@ -1784,5 +1784,8 @@
   "Closes this and shows this window, where Claude is working": "닫고 Claude가 작업 중인 이 창을 보여줘요",
   "The branch is made — Try Again opens its chat": "브랜치는 만들었어요 — 다시 시도하면 채팅을 열어요",
   "The project or chat changed as it started, so it stopped": "시작하는 사이에 프로젝트나 채팅이 바뀌어 멈췄어요",
-  "The file changed, so the ask box closed — what you typed is back when you ask here again": "파일이 바뀌어 묻기 창을 닫았어요 — 여기서 다시 물으면 쓰던 글이 그대로 있어요"
+  "The file changed, so the ask box closed — what you typed is back when you ask here again": "파일이 바뀌어 묻기 창을 닫았어요 — 여기서 다시 물으면 쓰던 글이 그대로 있어요",
+  "Saving {0}…": "{0} 저장하는 중…",
+  "It may be waiting for a commit or a push to finish. If you don't wait, your changes may or may not be saved.": "커밋이나 push가 끝나길 기다리는 중일 수 있어요. 기다리지 않으면 수정한 내용이 저장될 수도, 안 될 수도 있어요.",
+  "Don't wait": "기다리지 않기"
 }

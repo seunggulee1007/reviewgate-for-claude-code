@@ -247,6 +247,105 @@ describe("leaving the editor (§83.7)", () => {
     expect(session()!.dirty).toBe(true);
   });
 
+  // `save_file` waits on the engine's main lane: a commit's or a push's hook can hold it without a limit.
+  describe("while a save waits in the engine", () => {
+    const asking = () => useFileEdit.getState().asking;
+    let waiting: (() => void)[];
+    const letOneThrough = async () => {
+      waiting.shift()?.();
+      await tick();
+    };
+    beforeEach(() => {
+      waiting = [];
+      const plain = answer;
+      answer = (cmd) => (cmd.type === "save_file" ? new Promise<Answer>((r) => waiting.push(() => r(plain(cmd) as Answer))) : plain(cmd));
+      doc.type("mine\n");
+    });
+    afterEach(async () => {
+      while (waiting.length) await letOneThrough();
+    });
+
+    it("says so at once, and Cancel keeps the window with the save still on its way", async () => {
+      void saveEdit();
+      const left = leave(true);
+      await tick();
+      expect(asking()).toMatchObject({ saving: true });
+      asking()!.answer("cancel");
+      expect(await left).toBe(false);
+      expect([asking(), session()!.saving]).toEqual([null, true]);
+      await letOneThrough();
+      expect(session()).toMatchObject({ saving: false, dirty: false, version: "v1+" });
+    });
+
+    it("goes on by itself when the save is done", async () => {
+      void saveEdit();
+      const go = vi.fn();
+      heldByEdit(go);
+      await tick();
+      expect([go.mock.calls.length, asking()?.saving]).toEqual([0, true]);
+      await letOneThrough();
+      expect([go.mock.calls.length, session(), asking()]).toEqual([1, null, null]);
+    });
+
+    it("asks about what was typed since once the save is done", async () => {
+      void saveEdit();
+      doc.type("mine 2\n");
+      const left = leave();
+      await tick();
+      expect(asking()).toMatchObject({ saving: true });
+      await letOneThrough();
+      expect(asking()).toMatchObject({ saving: false });
+      asking()!.answer("cancel");
+      expect(await left).toBe(false);
+      expect(edit.editText()).toBe("mine 2\n");
+    });
+
+    it("Save chosen in the question: Cancel and Discard still answer", async () => {
+      const first = leave(true);
+      await tick();
+      asking()!.answer("save");
+      await tick();
+      expect(asking()).toMatchObject({ saving: true });
+      asking()!.answer("cancel");
+      await tick();
+      expect(asking()).toBeNull();
+      expect(await first).toBe(false);
+      const second = leave(true);
+      await tick();
+      asking()!.answer("discard");
+      expect(await second).toBe(true);
+      expect(saves()).toHaveLength(1);
+    });
+
+    it("a file opened without waiting has saves of its own, and the late one does not touch it", async () => {
+      void saveEdit();
+      heldByEdit(() => beginEdit({ path: "b.ts", line: 1, origin: "review" }));
+      await tick();
+      expect(asking()).not.toBeNull();
+      asking()!.answer("discard");
+      await tick();
+      expect(session()).toMatchObject({ path: "b.ts", saving: false, dirty: false });
+      doc.type("b\n");
+      void saveEdit();
+      await tick();
+      expect(saves().map((c) => c.path)).toEqual(["a.ts", "b.ts"]);
+      await letOneThrough();
+      expect(session()).toMatchObject({ path: "b.ts", saving: true, dirty: true, version: "v1", saved: 0 });
+      // One more asked for while b.ts' own save runs waits for that one.
+      void saveEdit();
+      expect(saves()).toHaveLength(2);
+    });
+
+    it("main keeps hearing of unsaved text while the save runs, also when undo went back to the text on disk", () => {
+      const told: (string | null)[] = [];
+      const stop = edit.reportUnsaved((name) => told.push(name));
+      void saveEdit();
+      doc.undo();
+      stop();
+      expect(told).toEqual([]);
+    });
+  });
+
   it("holds another file, a past round, the PRs tab and a project switch", async () => {
     doc.type("mine\n");
     const s = useStore.getState();

@@ -29,8 +29,8 @@ export type LeaveAnswer = "save" | "discard" | "cancel";
 
 type EditState = {
   session: EditSession | null;
-  /** "Save your changes?" is open. */
-  asking: { answer(a: LeaveAnswer): void; busy: boolean } | null;
+  /** "Save your changes?" is open; `saving`: a save is on its way, and the question goes by itself once it is done. */
+  asking: { answer(a: LeaveAnswer): void; saving: boolean } | null;
   /** The text on disk next to the user's ("See the version on disk"). */
   compare: { text: string } | null;
   /** The `edit` of the review's selected file, by `key` (its content then); null while it is asked. */
@@ -86,6 +86,7 @@ function end(): void {
   doc?.dispose();
   doc = null;
   again = false;
+  inFlight = null; // left without waiting: the next file's saves are its own
   set({ session: null, compare: null });
 }
 
@@ -122,10 +123,10 @@ export function saveEdit(overwrite?: string): Promise<boolean> {
     again = true;
     return inFlight;
   }
-  inFlight = write(overwrite).finally(() => {
-    inFlight = null;
+  const mine = write(overwrite).finally(() => {
+    if (inFlight === mine) inFlight = null;
   });
-  return inFlight;
+  return (inFlight = mine);
 }
 
 async function write(overwrite?: string): Promise<boolean> {
@@ -224,26 +225,38 @@ export async function reloadEdit(): Promise<void> {
  * gone, so a close that is called off after "Discard" loses nothing.
  */
 export async function leave(keep = false): Promise<boolean> {
-  if (inFlight) await inFlight;
   settle();
-  if (get().session?.dirty) {
-    get().asking?.answer("cancel"); // a newer question takes the older one's place
-    let mine!: NonNullable<EditState["asking"]>;
-    const answer = await new Promise<LeaveAnswer>((resolve) => set({ asking: (mine = { answer: resolve, busy: false }) }));
-    const show = (next: EditState["asking"]) => {
-      if (get().asking === mine) set({ asking: next });
-      if (next) mine = next;
-    };
-    if (answer === "save") {
-      show({ ...mine, busy: true });
-      await saveEdit();
-      settle();
-    }
-    show(null);
-    if (answer === "cancel" || (answer === "save" && get().session?.dirty)) return false;
-  }
+  if ((inFlight || get().session?.dirty) && !(await askToLeave())) return false;
   if (!keep) end();
   return true;
+}
+
+/**
+ * The question. A save can wait in the engine without a limit (a commit's or a push's hook runs): that is said at once, the
+ * answers keep working, and the window is never held by a question nobody sees.
+ */
+async function askToLeave(): Promise<boolean> {
+  get().asking?.answer("cancel"); // a newer question takes the older one's place
+  let chosen = false;
+  for (;;) {
+    const save = inFlight;
+    let mine: EditState["asking"] = null;
+    const answer = await new Promise<LeaveAnswer | "saved">((resolve) => {
+      set({ asking: (mine = { answer: resolve, saving: save !== null }) });
+      void save?.then(() => resolve("saved"));
+    });
+    if (get().asking === mine) set({ asking: null });
+    if (answer === "cancel") return false;
+    if (answer === "discard") return true;
+    if (answer === "save") {
+      chosen = true;
+      void saveEdit();
+      continue;
+    }
+    settle();
+    if (!get().session?.dirty) return true;
+    if (chosen) return false; // refused: the editor says why
+  }
 }
 
 /** Done: back to the diff or the file, at the caret's line (asks first while something is unsaved). */
@@ -306,7 +319,7 @@ registerEditGate({
 
 /** Tells main which file has unsaved text, whenever that changes (lifecyclePage.ts). */
 export function reportUnsaved(send: (name: string | null) => void): () => void {
-  const nameOf = (s: EditSession | null) => (s?.dirty ? (s.path.split("/").pop() ?? s.path) : null);
+  const nameOf = (s: EditSession | null) => (s?.dirty || s?.saving ? (s.path.split("/").pop() ?? s.path) : null);
   return useFileEdit.subscribe((s, prev) => {
     const now = nameOf(s.session);
     if (now !== nameOf(prev.session)) send(now);

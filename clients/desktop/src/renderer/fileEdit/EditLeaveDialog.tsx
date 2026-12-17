@@ -9,22 +9,26 @@ export function EditLeaveDialog() {
   const asking = useFileEdit((s) => s.asking);
   const path = useFileEdit((s) => s.session?.path ?? "");
   if (!asking) return null;
-  const { answer, busy } = asking;
+  const { answer, saving } = asking;
+  const { name } = splitPath(path);
   return (
-    <Modal title={t("Save your changes to {0}?", splitPath(path).name)} onClose={busy ? undefined : () => answer("cancel")} dismissOnBackdrop={false} testId="Unsaved edit dialog">
-      <div className="message">{t("What you changed is lost if you don't save it.")}</div>
+    <Modal title={saving ? t("Saving {0}…", name) : t("Save your changes to {0}?", name)} onClose={() => answer("cancel")} dismissOnBackdrop={false} testId="Unsaved edit dialog">
+      <div className="message">{saving ? t("It may be waiting for a commit or a push to finish. If you don't wait, your changes may or may not be saved.") : t("What you changed is lost if you don't save it.")}</div>
       <div className="actions">
-        {busy && <span className="spinner" />}
-        <button type="button" className="danger" disabled={busy} onClick={() => answer("discard")} data-testid="Discard edit">
-          {t("Discard")}
+        {saving && <span className="spinner" />}
+        <button type="button" className="danger" onClick={() => answer("discard")} data-testid="Discard edit">
+          {saving ? t("Don't wait") : t("Discard")}
         </button>
         <span className="spacer" />
-        <button type="button" disabled={busy} onClick={() => answer("cancel")} data-testid="Keep editing">
+        {/* Saving: the focus moves here when the Save button goes. */}
+        <button key={String(saving)} type="button" autoFocus={saving} onClick={() => answer("cancel")} data-testid="Keep editing">
           {t("Cancel")}
         </button>
-        <button type="button" className="primary" autoFocus disabled={busy} onClick={() => answer("save")} data-testid="Save edit">
-          {t("Save")}
-        </button>
+        {!saving && (
+          <button type="button" className="primary" autoFocus onClick={() => answer("save")} data-testid="Save edit">
+            {t("Save")}
+          </button>
+        )}
       </div>
     </Modal>
   );
