@@ -304,11 +304,13 @@ as epoch ms and `{"$isoFromNow": s}` now + s seconds as an ISO time (§71: a ses
 | `{"type": {"testid": "…", "value": "…"}}` | sets a field's value as React sees typing; `value` may be `{"en": "…", "ko": "…"}` |
 | `{"key": "Enter", "ctrl": true}` | a key on the focused element |
 | `{"menu": {"type": "settings"}}` | a menu action (as main sends `rg:menu`) |
+| `{"press": "Enter"}` / `{"press": {"testid": "…"}}` | Chromium's own input, not an event made in the page: a key (Enter clicks the button that has the focus), or the mouse on a control's centre |
 | `{"event": {…}}` | an engine event |
+| `{"state": {…}}` | the engine's next snapshot: this over the scene's state (the review changes while a dialog is open) |
 | `{"waitFor": "<data-testid>"}`, `{"wait": 300}` | |
 | `{"resize": "1400x900"}` | the window made another of the sizes, as the user resizes it |
 | `{"drag": {"testid": "…", "dx": -200}}` / `{"drag": {…, "path": [[-600, 0], [200, 0]], "follow": true}}` | presses the mouse on its centre, moves through the offsets from the press (`dx` / `dy`: one leg) and releases — a divider's drag; `follow`: its centre must end under the pointer (±3 px) |
-| `{"expect": {"testid": "…", "width": {"equals": 280}, "height": {"min": 80, "max": 300}}}` | its border box within the bounds (±`tolerance`, default 2 px); `{"atMin": true}`: at its own CSS min-width / min-height; `"inside": true`: not past the window's right or bottom edge — a miss marks the shot |
+| `{"expect": {"testid": "…", "width": {"equals": 280}, "height": {"min": 80, "max": 300}}}` | its border box within the bounds (±`tolerance`, default 2 px); `{"atMin": true}`: at its own CSS min-width / min-height; `"inside": true`: not past the window's right or bottom edge — a miss marks the shot; `"focused": true`: it has the keyboard focus |
 
 The first scenes: `no-project` (§69 cards, recent projects, one gone), `new-project` (New Project with a long Korean
 first prompt), `task-project` (Start from a task, an issue link, the matching project preselected), `review` (three
@@ -392,7 +394,8 @@ reached Claude, `steer:`, `probe …:` values, an edit that did not apply) and `
 - **Claude** is `ScriptedClaude` (`scripts/shots/flows.ts`): the engine tests' `FakeClaudeSession` playing the flow's
   `claude.turns` — each user message takes the first unused turn whose `when` (a regex) matches it, else the first
   unused one without `when`. A turn's acts: `{"say": …}` (text), `{"edit": "<path>", "replace": [[from, to]] |
-  "append": … | "content": …}` (an Edit / Write call, written to disk as it runs), `{"bash": "<cmd>", "output": …}`,
+  "append": … | "content": …}` (an Edit / Write call, written to disk as it runs), `{"bash": "<cmd>", "output": …, "writes": {"<path>": …}}`
+  (`writes`: the files that change while it runs, credited to it),
   `{"hold": "<cmd>"}` (a call that runs until Stop interrupts it or a `{"claude": "release"}` step ends it),
   `{"ask": {"tool", "input"}}` (a permission request answered in the app), `{"plan": …}` (a plan-mode turn's plan: the card),
   `{"wait": ms}`; `claude.steer` is what it
@@ -419,9 +422,11 @@ queued message, Stop mid-tool, the queue after it, continue), `d-refusals` (Reje
 pull refused over uncommitted changes, a push the remote rejects, pull / rebase over a diverged branch),
 `e-chats-projects` (a second chat over the first's review, a closed tab reopened from Chat History, a second project and
 back), `f-restart-update` (a restart after an update with the review restored, an update waiting while Claude works, a
-restart mid-turn with the failed-update notice, continue), `g-slash-screens` (PROTOCOL §56.5: each slash command typed, the
-app's screen it opens), `h-plan-command` (`/plan <text>`: another chat or the PRs tab picked at once and the text, mention and
-image back in their chat, sent once in plan mode, into that turn, held back with an image, over a waiting plan, in a normal turn).
+restart mid-turn with the failed-update notice, continue), `g-reject-all` (Reject all over files Claude edited and files
+its command changed, one the user's own save: Return cancels, the others are reverted alone, then only those are left),
+`g-slash-screens` (PROTOCOL §56.5: each slash command typed, the app's screen it opens), `h-plan-command` (`/plan <text>`:
+another chat or the PRs tab picked at once and the text, mention and image back in their chat, sent once in plan mode, into
+that turn, held back with an image, over a waiting plan, in a normal turn).
 
 ## Updating (PROTOCOL §48 "Windows")
 

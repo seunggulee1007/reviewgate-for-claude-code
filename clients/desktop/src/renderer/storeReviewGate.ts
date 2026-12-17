@@ -15,6 +15,7 @@ import {
   dismissGateNotice,
   EMPTY_GATE_NOTICES,
   isExternalChange,
+  rejectAllChanged,
   staleSheetKey,
 } from "./reviewGate";
 import type { Store } from "./store";
@@ -23,8 +24,7 @@ import { t } from "./i18n";
 
 /**
  * The outside changes a second confirm listed are still exactly what would be reverted: from "Reject all" (`all`) the
- * pending outside changes are that list (no new one slipped in meanwhile — `reject_all {includeExternal}` would revert
- * it unseen); for one file, it is still a pending outside change (not edited by Claude, accepted or gone since).
+ * pending outside changes are that list (no new one slipped in meanwhile); for one file, it is still a pending outside change (not edited by Claude, accepted or gone since).
  * Uncaptured files are never reverted, so they are on neither side.
  */
 export function externalListUnchanged(paths: readonly string[], all: boolean, files: readonly ChangedFileState[]): boolean {
@@ -35,8 +35,11 @@ export function externalListUnchanged(paths: readonly string[], all: boolean, fi
 
 /** The dialogs this slice drives (members of `Dialog`). */
 export type ReviewGateDialog =
-  /** §31.2: "these may not be Claude's — revert them too?" before outside changes are reverted (`all`: from "Reject all"). */
-  | { kind: "rejectExternal"; paths: string[]; all: boolean }
+  /**
+   * §31.2: "these may not be Claude's — revert them too?" before outside changes are reverted (`all`: from "Reject all");
+   * `commandFiles`: how many files credited to a command by time go with them.
+   */
+  | { kind: "rejectExternal"; paths: string[]; all: boolean; commandFiles?: number }
   /** §31.5: the restored review is stale — "정리" (`finish_review`) / "이어서 리뷰" (`keep_review`). */
   | { kind: "staleReview" }
   /** §31.5: "리뷰 끝내기" confirm. */
@@ -125,18 +128,21 @@ export const createReviewGateSlice: StateCreator<Store, [], [], ReviewGateSlice>
       if (f) get().revealFile(f.path);
     },
 
-    confirmRejectExternal(paths, all) {
+    confirmRejectExternal(paths, shown) {
+      const all = shown !== undefined;
       takeResolver()?.(false);
       return new Promise<boolean>((resolve) => {
         // wave2 check-clients (as the Mac's `confirmExternalReject`): only the list the user confirmed is reverted.
         externalResolver = (revert) => {
-          if (revert && !externalListUnchanged(paths, all, get().state.changedFiles)) {
+          const files = get().state.changedFiles;
+          if (revert && (!externalListUnchanged(paths, all, files) || (shown && rejectAllChanged(shown, files)))) {
             notice(t("The files changed meanwhile, so nothing was reverted — check the list again"));
             return resolve(false);
           }
           resolve(revert);
         };
-        set({ dialog: { kind: "rejectExternal", paths, all } });
+        const commandFiles = shown?.byCommand.length ?? 0;
+        set({ dialog: { kind: "rejectExternal", paths, all, ...(commandFiles > 0 ? { commandFiles } : {}) } });
       });
     },
 

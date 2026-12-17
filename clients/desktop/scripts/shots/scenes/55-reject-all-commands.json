@@ -1,0 +1,40 @@
+{
+  "extends": "04-review.json",
+  "name": "reject-all-commands",
+  "description": "Reject all (§31.2) with files that changed while a command ran: every one named (the added last), the rest can be reverted alone; a file outside the app and one not captured too. Cancel has the focus.",
+  "state": {
+    "gate": {
+      "pendingCount": 14,
+      "externalPendingCount": 1
+    },
+    "changedFiles": [
+      {"path": "src/checkout/discount.ts", "oldPath": null, "status": "M", "added": 6, "deleted": 2, "isBinary": false, "tools": ["Edit"], "toolUseIds": ["t2"], "state": "pending", "noteCount": 0, "origin": "tool", "blob": "src/checkout/discount.ts"},
+      {"path": "package.json", "oldPath": null, "status": "M", "added": 6, "deleted": 2, "isBinary": false, "tools": ["Edit"], "toolUseIds": ["t2"], "state": "pending", "noteCount": 0, "origin": "tool", "blob": "package.json"},
+      {"path": "services/orders/src/main/java/com/acme/orders/billing/service/InvoiceSettlementService.java", "oldPath": null, "status": "M", "added": 6, "deleted": 2, "isBinary": false, "tools": ["Bash"], "toolUseIds": ["t2"], "state": "pending", "noteCount": 0, "origin": "bash", "blob": "services/orders/src/main/java/com/acme/orders/billing/service/InvoiceSettlementService.java"},
+      {"path": "services/orders/src/main/java/com/acme/orders/billing/service/InvoiceSettlementServiceTest.java", "oldPath": null, "status": "M", "added": 6, "deleted": 2, "isBinary": false, "tools": ["Bash"], "toolUseIds": ["t2"], "state": "pending", "noteCount": 0, "origin": "bash", "blob": "services/orders/src/main/java/com/acme/orders/billing/service/InvoiceSettlementServiceTest.java"},
+      {"path": "gen/api/cart.ts", "oldPath": null, "status": "A", "added": 6, "deleted": 2, "isBinary": false, "tools": ["Bash"], "toolUseIds": ["t2"], "state": "pending", "noteCount": 0, "origin": "bash", "blob": "gen/api/cart.ts"},
+      {"path": "gen/api/checkout.ts", "oldPath": null, "status": "A", "added": 6, "deleted": 2, "isBinary": false, "tools": ["Bash"], "toolUseIds": ["t2"], "state": "pending", "noteCount": 0, "origin": "bash", "blob": "gen/api/checkout.ts"},
+      {"path": "gen/api/coupon.ts", "oldPath": null, "status": "A", "added": 6, "deleted": 2, "isBinary": false, "tools": ["Bash"], "toolUseIds": ["t2"], "state": "pending", "noteCount": 0, "origin": "bash", "blob": "gen/api/coupon.ts"},
+      {"path": "gen/api/customer.ts", "oldPath": null, "status": "A", "added": 6, "deleted": 2, "isBinary": false, "tools": ["Bash"], "toolUseIds": ["t2"], "state": "pending", "noteCount": 0, "origin": "bash", "blob": "gen/api/customer.ts"},
+      {"path": "gen/api/discount.ts", "oldPath": null, "status": "A", "added": 6, "deleted": 2, "isBinary": false, "tools": ["Bash"], "toolUseIds": ["t2"], "state": "pending", "noteCount": 0, "origin": "bash", "blob": "gen/api/discount.ts"},
+      {"path": "gen/api/invoice.ts", "oldPath": null, "status": "A", "added": 6, "deleted": 2, "isBinary": false, "tools": ["Bash"], "toolUseIds": ["t2"], "state": "pending", "noteCount": 0, "origin": "bash", "blob": "gen/api/invoice.ts"},
+      {"path": "gen/api/order.ts", "oldPath": null, "status": "A", "added": 6, "deleted": 2, "isBinary": false, "tools": ["Bash"], "toolUseIds": ["t2"], "state": "pending", "noteCount": 0, "origin": "bash", "blob": "gen/api/order.ts"},
+      {"path": "gen/api/refund.ts", "oldPath": null, "status": "A", "added": 6, "deleted": 2, "isBinary": false, "tools": ["Bash"], "toolUseIds": ["t2"], "state": "pending", "noteCount": 0, "origin": "bash", "blob": "gen/api/refund.ts"},
+      {"path": "assets/hero.png", "oldPath": null, "status": "M", "added": 6, "deleted": 2, "isBinary": false, "tools": ["Edit"], "toolUseIds": ["t2"], "state": "pending", "noteCount": 0, "origin": "tool", "blob": "assets/hero.png", "uncaptured": true},
+      {"path": "docs/notes.md", "oldPath": null, "status": "M", "added": 6, "deleted": 2, "isBinary": false, "tools": [], "toolUseIds": [], "state": "pending", "noteCount": 0, "origin": "external", "blob": "docs/notes.md"}
+    ]
+  },
+  "diffs": {
+    "services/orders/src/main/java/com/acme/orders/billing/service/InvoiceSettlementService.java": "diff --git a/services/orders/src/main/java/com/acme/orders/billing/service/InvoiceSettlementService.java b/services/orders/src/main/java/com/acme/orders/billing/service/InvoiceSettlementService.java\n--- a/services/orders/src/main/java/com/acme/orders/billing/service/InvoiceSettlementService.java\n+++ b/services/orders/src/main/java/com/acme/orders/billing/service/InvoiceSettlementService.java\n@@ -1,3 +1,3 @@\n package com.acme.orders.billing.service;\n-import java.util.List;\n+import java.util.Set;\n \n"
+  },
+  "steps": [
+    {"waitFor": "Changes header more"},
+    {"click": "Changes header more"},
+    {"waitFor": "Reject all"},
+    {"click": "Reject all"},
+    {"waitFor": "Reject all dialog"},
+    {"expect": {"testid": "Cancel", "focused": true}},
+    {"waitFor": "Reject all except commands"},
+    {"wait": 300}
+  ]
+}

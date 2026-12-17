@@ -2248,9 +2248,24 @@ a background process a command left running writes outside its window (`external
 - **Budget** (§4): only the turn's edit-tool and Bash files count (files and lines); external changes are never charged,
   so another session's work cannot exhaust Claude's budget and get its edits denied.
 - **`reject_all`** reverts the pending files with origin `tool` / `bash` / `skill`; the `external` ones stay pending unless
-  `includeExternal: true` — clients send that only after confirming with the list of files (they are the user's or another
-  session's work). `reject {paths}` is an explicit choice and is honored for any origin; clients confirm external ones first.
-  Uncaptured files among the targets are skipped (§35.2).
+  `includeExternal: true`. `reject {paths}` is an explicit choice and is honored for any origin; clients confirm external ones
+  first (they are the user's or another session's work). Uncaptured files among `reject_all`'s targets are skipped (§35.2).
+  **The clients never send `reject_all`:** it works its list out when it arrives, so with `force` (§19.1) it would revert a save
+  of the user's that joined the review while "Your own edits will be lost" was open. "Reject all" and "Revert outside changes
+  too" go out as `reject {paths}` of the files their dialogs showed, and the forced retry sends the same paths; uncaptured
+  files are left out (one refuses the whole batch), and with no captured external file "Revert outside changes too" sends
+  nothing and says why. Undo, the summary for Claude and the round's end are the same for both commands.
+  **Files of commands:** a `bash` or `skill` file is credited by its change time alone, so it may be the user's own save
+  made while the command ran — a skill's window even spans Claude's thinking (§31.1). (A file credited to an MCP call is
+  matched by time too, as origin `tool`, and is not named yet.) So when the pending files "Reject all" would revert
+  include some, both clients' dialog names them — the added files last; Windows all of them (its list scrolls), the Mac 8,
+  then "…and N more" — under "These files changed while a command ran. Some may be your own saves:" and, when there are
+  others too, offers "Revert only the other M" — `reject {paths}` of those others; the files of commands stay pending. With
+  no such file the dialog is the counts alone. With or without them it keeps the plan it opened with: when the files it would revert, or which
+  of them are of commands, differ at the click, nothing is sent and the notice says the files changed meanwhile. The second
+  confirmation of the external files counts the files of commands that go with them, and needs them unchanged as well. The menu and
+  the review list's "⋯" open this one dialog; it has no shortcut. Return reverts nothing in either (the Mac: no default
+  button, Windows: Cancel has the focus) and Esc cancels.
   `accept` / `accept_all` are unchanged (accepting writes nothing).
 - **Counts:** `state.gate.externalPendingCount` (pending external files — what "Reject all" leaves), `turn_end.external`
   (external files among `files`), `turn_summary.files[].origin`. `gate.pendingCount` still counts every pending file.

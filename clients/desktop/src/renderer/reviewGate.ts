@@ -155,11 +155,22 @@ export function uncapturedText(f: Pick<ChangedFileState, "path">, gate: Pick<Gat
 
 // ---------------------------------------------------------------- Reject all (M3, §31.2)
 
+/** Credited by change time alone (§31.1: a Bash call, a skill's own work): the user's own save meanwhile reads the same. */
+const isTimedFile = (f: ChangedFileState): boolean => ["bash", "skill"].includes(originOf(f));
+
 export type RejectAllPlan = {
-  /** What to send — `reject_all` (`includeExternal` when asked), or `reject {paths}` when uncaptured files must stay out; null: nothing to revert. */
+  /**
+   * What to send: `reject {paths}` of `revert` — the same on the §19.1 forced retry, so a file that joins the review
+   * meanwhile never goes with them (`reject_all` works the list out again); null: nothing to revert.
+   */
   cmd: RejectCommand | null;
   /** The pending files that will be reverted. */
   revert: ChangedFileState[];
+  /**
+   * The ones of `revert` only a Bash command or a skill's own work explains (`isTimedFile`), the added files last: the
+   * dialog names them and can leave them out (`keepCommandFiles`).
+   */
+  byCommand: ChangedFileState[];
   /** Pending outside changes left as they are (without `includeExternal`). */
   keptExternal: ChangedFileState[];
   /** Pending files whose content was not captured (§32): never revertible, so they stay. */
@@ -169,23 +180,34 @@ export type RejectAllPlan = {
 };
 
 /**
- * Mirrors the engine's `rejectAllPaths` (pending files, outside ones only with `includeExternal`). The engine refuses
- * the whole batch with `not_captured` when an uncaptured file is in it, so then the rest goes out as `reject {paths}`.
+ * The pending files, outside ones only with `includeExternal`, without the uncaptured ones: the engine refuses the whole
+ * batch with `not_captured` when one is in it. `keepCommandFiles` ("나머지 M개만 되돌리기") leaves the files only a command
+ * explains pending.
  */
-export function planRejectAll(files: readonly ChangedFileState[], includeExternal: boolean): RejectAllPlan {
+export function planRejectAll(files: readonly ChangedFileState[], includeExternal: boolean, keepCommandFiles = false): RejectAllPlan {
   const pending = files.filter((f) => f.state === "pending");
-  const targets = pending.filter((f) => includeExternal || !isExternalChange(f));
+  const targets = pending.filter((f) => (includeExternal || !isExternalChange(f)) && !(keepCommandFiles && isTimedFile(f)));
   const uncaptured = targets.filter((f) => f.uncaptured === true);
   const revert = targets.filter((f) => f.uncaptured !== true);
-  const cmd: RejectCommand | null =
-    revert.length === 0 ? null : uncaptured.length > 0 ? { type: "reject", paths: revert.map((f) => f.path) } : { type: "reject_all", ...(includeExternal ? { includeExternal: true as const } : {}) };
+  const timed = revert.filter(isTimedFile);
   return {
-    cmd,
+    cmd: revert.length === 0 ? null : { type: "reject", paths: revert.map((f) => f.path) },
     revert,
+    byCommand: [...timed.filter((f) => f.status !== "A"), ...timed.filter((f) => f.status === "A")],
     keptExternal: includeExternal ? [] : pending.filter((f) => isExternalChange(f)),
     uncaptured,
     external: includeExternal ? revert.filter((f) => isExternalChange(f)) : [],
   };
+}
+
+/**
+ * What "Reject all" would revert now is not what its dialog showed (the plan it opened with), or not the same of it is
+ * credited to a command by time (§31.2) — nothing is reverted then.
+ */
+export function rejectAllChanged(shown: RejectAllPlan, files: readonly ChangedFileState[]): boolean {
+  const now = planRejectAll(files, false);
+  const key = (plan: RejectAllPlan) => JSON.stringify([plan.revert, plan.byCommand].map((list) => list.map((f) => f.path).sort()));
+  return key(shown) !== key(now);
 }
 
 // ---------------------------------------------------------------- commit sheet (§32.1 ignored)

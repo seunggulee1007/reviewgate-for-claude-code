@@ -58,7 +58,7 @@ import Testing
             app.accept(a)
             app.reject(a)
             app.acceptAll()
-            app.rejectAll()
+            app.confirmRejectAll(app.rejectAllPlan)
             #expect(sent.isEmpty)
             // wave2 mac-flow (§34.2): a running turn says when reject comes back; the last refusal here is reject all's.
             let expected = phase == .running ? String(localized: "Reject is available when this turn ends", bundle: .module)
@@ -68,8 +68,8 @@ import Testing
         app.handle(.state(reviewing(seq: 4, files: [a, file("b.txt")])))
         #expect(!app.isReviewLocked)
         app.accept(a)
-        app.rejectAll()
-        #expect(sent == [.accept(paths: ["a.txt"]), .rejectAll()])
+        app.confirmRejectAll(app.rejectAllPlan)
+        #expect(sent == [.accept(paths: ["a.txt"]), .reject(paths: ["a.txt", "b.txt"])])
         #expect(AppState.sessionRefusalText("session_running") == AppState.sessionRefusalText("session_busy"))
     }
 

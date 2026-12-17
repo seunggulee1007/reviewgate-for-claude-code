@@ -160,12 +160,12 @@ describe("review provenance (§31)", () => {
   it("“모두 되돌리기” plans Claude's changes only; includeExternal adds the outside ones (M3)", () => {
     const files = [file("a.ts"), bash("b.sh"), ext("ide.txt"), file("done.ts", { state: "accepted" })];
     const plain = planRejectAll(files, false);
-    expect(plain.cmd).toEqual({ type: "reject_all" });
+    expect(plain.cmd).toEqual({ type: "reject", paths: ["a.ts", "b.sh"] });
     expect(plain.revert.map((f) => f.path)).toEqual(["a.ts", "b.sh"]);
     expect(plain.keptExternal.map((f) => f.path)).toEqual(["ide.txt"]);
     expect(plain.external).toEqual([]);
     const all = planRejectAll(files, true);
-    expect(all.cmd).toEqual({ type: "reject_all", includeExternal: true });
+    expect(all.cmd).toEqual({ type: "reject", paths: ["a.ts", "b.sh", "ide.txt"] });
     expect(all.revert.map((f) => f.path)).toEqual(["a.ts", "b.sh", "ide.txt"]);
     expect(all.external.map((f) => f.path)).toEqual(["ide.txt"]);
     expect(all.keptExternal).toEqual([]);
@@ -182,6 +182,19 @@ describe("review provenance (§31)", () => {
     expect(all.cmd).toEqual({ type: "reject", paths: ["a.ts"] });
     expect(all.uncaptured.map((f) => f.path)).toEqual([".claude/big.bin", "logs/root.log"]);
     expect(planRejectAll([file("x", { uncaptured: true })], false)).toMatchObject({ cmd: null, uncaptured: [{ path: "x" }] });
+  });
+
+  it("the files only a command explains are told apart, and can be left out by path (§31.2)", () => {
+    const files = [file("a.ts"), bash("src/Mine.java"), file("both.ts", { tools: ["Edit", "Bash"] }), bash("big.bin", { uncaptured: true }), ext("ide.txt"), bash("done.ts", { state: "accepted" })];
+    expect(planRejectAll(files, false).byCommand.map((f) => f.path)).toEqual(["src/Mine.java"]);
+    expect(planRejectAll(files, false, true)).toMatchObject({ cmd: { type: "reject", paths: ["a.ts", "both.ts"] }, byCommand: [], uncaptured: [] });
+    expect(planRejectAll([bash("gen.ts")], false, true).cmd).toBeNull();
+  });
+
+  it("a skill's own work is told apart like a command's: it is matched by time too (§31.2)", () => {
+    const files = [file("a.ts"), file("src/Mine.java", { tools: ["Skill"], origin: "skill" }), bash("gen.ts")];
+    expect(planRejectAll(files, false).byCommand.map((f) => f.path)).toEqual(["src/Mine.java", "gen.ts"]);
+    expect(planRejectAll(files, false, true).cmd).toEqual({ type: "reject", paths: ["a.ts"] });
   });
 
   it("the commit sheet never lists gitignored files (§32 ignored)", () => {
@@ -414,29 +427,29 @@ describe("review store flows (wave1 desktop-review)", () => {
     });
   };
 
-  it("“모두 되돌리기” leaves the outside changes; “앱 밖 변경도 되돌리기” asks again, then includeExternal (test points 8–9)", async () => {
+  it("“모두 되돌리기” leaves the outside changes; “앱 밖 변경도 되돌리기” asks again, then they go too (test points 8–9)", async () => {
     const useStore = await loadStore();
     useStore.setState({ dialog: null });
     snapshot(useStore, [file("a.ts"), ext("ide/Mine.java")]);
-    useStore.getState().rejectAll();
+    useStore.getState().rejectAll(false, { shown: planRejectAll(useStore.getState().state.changedFiles, false) });
     await flush();
-    expect(sent.filter((c) => c.type.startsWith("reject"))).toEqual([{ type: "reject_all" }]);
+    expect(sent.filter((c) => c.type.startsWith("reject"))).toEqual([{ type: "reject", paths: ["a.ts"] }]);
 
     sent.length = 0;
-    useStore.getState().rejectAll(true);
+    useStore.getState().rejectAll(true, { shown: planRejectAll(useStore.getState().state.changedFiles, false) });
     await flush();
     expect(useStore.getState().dialog).toEqual({ kind: "rejectExternal", paths: ["ide/Mine.java"], all: true });
     expect(sent.filter((c) => c.type.startsWith("reject"))).toEqual([]);
     useStore.getState().answerRejectExternal(true);
     await flush();
     expect(useStore.getState().dialog).toBeNull();
-    expect(sent.filter((c) => c.type.startsWith("reject"))).toEqual([{ type: "reject_all", includeExternal: true }]);
+    expect(sent.filter((c) => c.type.startsWith("reject"))).toEqual([{ type: "reject", paths: ["a.ts", "ide/Mine.java"] }]);
   });
 
   it("closing the second confirm any other way keeps the outside changes", async () => {
     const useStore = await loadStore();
     snapshot(useStore, [file("a.ts"), ext("ide/Mine.java")]);
-    useStore.getState().rejectAll(true);
+    useStore.getState().rejectAll(true, { shown: planRejectAll(useStore.getState().state.changedFiles, false) });
     await flush();
     expect(useStore.getState().dialog?.kind).toBe("rejectExternal");
     useStore.getState().openDialog(null);
@@ -471,8 +484,8 @@ describe("review store flows (wave1 desktop-review)", () => {
   it("a not_captured refusal reaches the banner in Korean", async () => {
     const useStore = await loadStore();
     snapshot(useStore, [file("a.ts")]);
-    respond = (c) => (c.type === "reject_all" ? { ok: false, error: "not_captured:a.ts", code: "not_captured", paths: ["a.ts"] } : { ok: true, reply: {} });
-    useStore.getState().rejectAll();
+    respond = (c) => (c.type === "reject" ? { ok: false, error: "not_captured:a.ts", code: "not_captured", paths: ["a.ts"] } : { ok: true, reply: {} });
+    useStore.getState().rejectAll(false, { shown: planRejectAll(useStore.getState().state.changedFiles, false) });
     await flush();
     expect(useStore.getState().errorBanner?.message).toBe("내용을 수집하지 못한 파일이라 되돌릴 수 없어요: a.ts — 직접 고치거나 수락하세요");
   });
@@ -649,6 +662,56 @@ describe("review store flows (wave1 desktop-review)", () => {
     const second = render(useStore, Dialogs);
     expect(second).toContain("이 파일들은 Claude가 바꾸지 않았을 수 있어요. 되돌리면 그 수정이 사라져요:");
     expect(second).toContain("ide/Mine.java");
+    expect(second).not.toContain("명령이 실행되는 동안");
+    for (const [n, text] of [[1, "명령이 실행되는 동안 바뀐 파일 1개도 함께 되돌려요."], [3, "명령이 실행되는 동안 바뀐 파일 3개도 함께 되돌려요."]] as const) {
+      useStore.setState({ dialog: { kind: "rejectExternal", paths: ["ide/Mine.java"], all: true, commandFiles: n } });
+      expect(render(useStore, Dialogs)).toContain(text);
+    }
+    useStore.setState({ dialog: null });
+  });
+
+  it("the Reject all dialog names the files of commands and offers the rest alone (§31.2)", async () => {
+    const useStore = await loadStore();
+    const { Dialogs } = await import("./components/dialogs/Dialogs");
+    const gen = Array.from({ length: 9 }, (_, i) => bash(`gen/f${i + 1}.ts`, { status: "A" }));
+    snapshot(useStore, [file("a.ts"), file("b.ts"), ...gen, bash("src/Mine.java")]);
+    useStore.setState({ dialog: { kind: "rejectAll" } });
+    const html = render(useStore, Dialogs);
+    expect(html).toContain("명령이 실행되는 동안 바뀐 파일이에요. 직접 저장한 파일도 있을 수 있어요:");
+    // Every file (the list scrolls), what existed before first: the user's own is never behind "…외 N개" or a scroll.
+    expect([...html.matchAll(/>([^<>]+)<\/li>/g)].map((m) => m[1])).toEqual(["src/Mine.java", ...gen.map((f) => f.path)]);
+    expect(html).toContain("나머지 2개만 되돌리기");
+    useStore.getState().rejectAll(false, { shown: planRejectAll(useStore.getState().state.changedFiles, false), keepCommandFiles: true });
+    await flush();
+    expect(sent.filter((c) => c.type.startsWith("reject"))).toEqual([{ type: "reject", paths: ["a.ts", "b.ts"] }]);
+    // only files of commands: named, with no rest to offer
+    snapshot(useStore, gen.slice(0, 1));
+    const only = render(useStore, Dialogs);
+    expect(only).toContain("gen/f1.ts</li>");
+    expect(only).not.toContain("Reject all except commands");
+    // none: the dialog as it was
+    snapshot(useStore, [file("a.ts")]);
+    expect(render(useStore, Dialogs)).not.toContain("Reject all command files");
+    useStore.setState({ dialog: null });
+  });
+
+  it("Return never reverts: Cancel has the focus in every state of the Reject all dialogs", async () => {
+    const useStore = await loadStore();
+    const { Dialogs } = await import("./components/dialogs/Dialogs");
+    const focused = () => [...render(useStore, Dialogs).matchAll(/<button[^>]*autofocus[^>]*>/gi)].map((m) => /data-testid="([^"]*)"/.exec(m[0])?.[1]);
+    const states: [string, ChangedFileState[]][] = [
+      ["Claude's alone", [file("a.ts")]],
+      ["files of commands and others", [file("a.ts"), bash("b.ts"), ext("c.ts")]],
+      ["files of commands alone", [bash("b.ts")]],
+      ["nothing to revert", [ext("c.ts")]],
+    ];
+    for (const [what, files] of states) {
+      useStore.setState({ dialog: { kind: "rejectAll" } });
+      snapshot(useStore, files);
+      expect([what, focused()]).toEqual([what, ["Cancel"]]);
+    }
+    useStore.setState({ dialog: { kind: "rejectExternal", paths: ["c.ts"], all: true, commandFiles: 1 } });
+    expect(focused()).toEqual(["Cancel"]);
     useStore.setState({ dialog: null });
   });
 

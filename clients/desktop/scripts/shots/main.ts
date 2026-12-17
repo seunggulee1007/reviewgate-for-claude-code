@@ -64,6 +64,10 @@ type Step =
   | { key: string; ctrl?: boolean; shift?: boolean; alt?: boolean }
   | { menu: Record<string, unknown> }
   | { event: Record<string, unknown> }
+  /** The engine's next snapshot: this merged over the scene's state (the review changes while a dialog is open). */
+  | { state: Record<string, unknown> }
+  /** Chromium's own input, where `key` / `click` act in the page: a key ("Enter" on a focused button clicks it), or the mouse on a control's centre. */
+  | { press: string | Target }
   | { waitFor: string | Target; timeoutMs?: number }
   | { wait: number }
   /** The window made this size (a `SIZES` name or `1400x900`), as the user resizes it. */
@@ -76,9 +80,9 @@ type Step =
   /**
    * The target's border box: `width` / `height` within `min` … `max`, `equals` (±`tolerance`, default 2 px), or `atMin` —
    * at its own CSS min-width / min-height; `inside`: within the window (not cut at its right or bottom edge). A miss is an
-   * error of the shot.
+   * error of the shot. `focused`: it has the keyboard focus.
    */
-  | { expect: Target & { width?: Extent; height?: Extent; inside?: boolean } };
+  | { expect: Target & { width?: Extent; height?: Extent; inside?: boolean; focused?: boolean } };
 type Extent = { min?: number; max?: number; equals?: number; atMin?: boolean; tolerance?: number };
 type Reply = unknown;
 type Scene = {
@@ -168,7 +172,7 @@ const loc = (v: Localized, locale: "en" | "ko") => (typeof v === "string" ? v : 
 
 // ---------------------------------------------------------------- the fake main: one per window
 
-type Live = { scene: Scene; variant: Variant; settings: AppSettings; unanswered: Set<string> };
+type Live = { scene: Scene; variant: Variant; settings: AppSettings; unanswered: Set<string>; seq: number };
 const live = new Map<number, Live>();
 const liveOf = (sender: WebContents): Live => {
   const l = live.get(sender.id);
@@ -416,6 +420,7 @@ function pageStep(step: Record<string, unknown>): string {
         if (want.max !== undefined && got > want.max + tol) misses.push(dim + " " + got + " > " + want.max);
       }
       if (step.expect.inside && (r.right > innerWidth + 1 || r.bottom > innerHeight + 1)) misses.push("ends at " + Math.round(r.right) + " × " + Math.round(r.bottom) + ", past the window's " + innerWidth + " × " + innerHeight);
+      if (step.expect.focused && document.activeElement !== el) misses.push("the focus is on " + (document.activeElement?.getAttribute("data-testid") || document.activeElement?.tagName));
       return misses.length ? "expect " + JSON.stringify(step.expect) + ": " + misses.join("; ") : null;
     }
     if (step.waitFor) {
@@ -428,6 +433,25 @@ function pageStep(step: Record<string, unknown>): string {
     }
     return null;
   })(${JSON.stringify(step)})`;
+}
+
+async function press(wc: WebContents, what: string | Target): Promise<string | null> {
+  if (typeof what === "string") {
+    wc.sendInputEvent({ type: "keyDown", keyCode: what });
+    if (what === "Enter") wc.sendInputEvent({ type: "char", keyCode: "\r" });
+    wc.sendInputEvent({ type: "keyUp", keyCode: what });
+  } else {
+    const selector = "testid" in what ? `[data-testid="${what.testid}"]` : "selector" in what ? what.selector : "";
+    const at = (await wc.executeJavaScript(`(() => {
+      const r = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect();
+      return r ? { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) } : null;
+    })()`)) as { x: number; y: number } | null;
+    if (!at) return `no element for press ${JSON.stringify(what)}`;
+    wc.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...at });
+    wc.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, ...at });
+  }
+  await sleep(250);
+  return null;
 }
 
 async function runStep(wc: WebContents, step: Step, locale: "en" | "ko"): Promise<string | null> {
@@ -446,6 +470,17 @@ async function runStep(wc: WebContents, step: Step, locale: "en" | "ko"): Promis
     wc.send("shots:menu", step.menu);
     await sleep(150);
     return null;
+  }
+  if ("state" in step) {
+    const l = liveOf(wc);
+    l.scene = { ...l.scene, state: deepMerge(l.scene.state ?? {}, step.state) };
+    l.seq += 1;
+    wc.send("shots:evt", { type: "state", state: { ...stateOf(l), seq: l.seq } });
+    await sleep(200);
+    return null;
+  }
+  if ("press" in step) {
+    return press(wc, step.press);
   }
   if ("event" in step) {
     wc.send("shots:evt", step.event);
@@ -510,7 +545,7 @@ async function shoot(scene: Scene, variant: Variant, index: number): Promise<Sho
     if (details.level === "error") errors.push(`console: ${details.message.slice(0, 300)}`);
   });
   wc.on("render-process-gone", (_e, d) => errors.push(`renderer gone: ${d.reason}`));
-  const l: Live = { scene, variant, settings: { ...DEFAULTS, ...scene.settings, appearance: variant.theme }, unanswered: new Set() };
+  const l: Live = { scene, variant, settings: { ...DEFAULTS, ...scene.settings, appearance: variant.theme }, unanswered: new Set(), seq: 1 };
   live.set(wc.id, l);
   try {
     await win.loadFile(join(rendererDir, "index.html"));
@@ -588,10 +623,11 @@ void app.whenReady().then(async () => {
           frame: FRAME,
           sizes: SIZES,
           pageStep,
+          press: (wc, what) => press(wc, what as string | Target),
           varied,
           violation,
           violations,
-          defaults: (settings, recent, name, args) => defaults({ scene: { name: "flow", recent }, variant: null as never, settings, unanswered: new Set() }, name, args),
+          defaults: (settings, recent, name, args) => defaults({ scene: { name: "flow", recent }, variant: null as never, settings, unanswered: new Set(), seq: 1 }, name, args),
         })
       : await run();
   } catch (e) {
