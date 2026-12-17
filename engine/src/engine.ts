@@ -5547,6 +5547,7 @@ export class ReviewEngine {
     try {
       const recent = this.history.slice(-HISTORY_REJECT_ROUNDS).flatMap((e) => e.files.filter((f) => f.verdict === "rejected" || (f.rejectedHunks ?? 0) > 0).flatMap((f) => (f.oldPath ? [f.path, f.oldPath] : [f.path])));
       const plan = planAutoAccept(this.gate.changedFiles, {
+        root: this.gate.checkpoint?.root ?? null,
         rules: this.autoAcceptRules,
         lastTest,
         rejectedBefore: this.gate.rejectedForTrust(recent),
@@ -7517,7 +7518,7 @@ export class ReviewEngine {
 
   private async rewindFiles(cp: GitCheckpoint, plan: NonNullable<ReturnType<typeof filesPlan>>, toTurn: number, force: boolean, modsCaptured: boolean): Promise<{ restored: string[]; kept: string[] }> {
     // §32: a start tree an older engine took has no mods entries — absent there does not mean "added since".
-    if (!modsCaptured) plan = { ...plan, paths: plan.paths.filter((p) => !isModsPath(p)) };
+    if (!modsCaptured) plan = { ...plan, paths: plan.paths.filter((p) => !isModsPath(p, cp.root)) };
     // MARK: wave2 check-engine — §35.11: what nothing of Claude's changed in those turns (the user's save meanwhile) stays.
     const kept: string[] = [];
     for (const p of plan.paths) if (plan.external.has(p) && !(await cp.worktreeMatches(plan.startTree, p))) kept.push(p);

@@ -8,7 +8,7 @@ import { markLabels } from "../diff/hunkLabels.js"; // §81.1
 import { overlayTree } from "../git/series.js"; // §53
 import type { ChangedFile, GitCheckpoint, SkippedPath } from "../git/checkpoint.js";
 import { matchesIgnore } from "../git/ignore.js";
-import { isModsGroup, isModsPath, isStubContent, modsRisks } from "../git/mods.js";
+import { isModsGroup, isModsPath, isStubContent, modsName, modsRisks } from "../git/mods.js";
 import { namesFile, realpathLenient, relativeInside, toRepoRelative } from "../platform/paths.js";
 import type { ToolFileEntry } from "../session/events.js";
 import { changeTimesOf, inWindow, isWriterWindow, mergeCauses, originOf, type ToolWindow } from "../session/provenance.js";
@@ -559,7 +559,7 @@ export class ReviewGate {
     const start = saved.modsCaptured === true ? pinnedStart : await cp.withMods(pinnedStart);
     const ignore = this.ignorePatterns();
     const end = await cp.snapshot(ignore);
-    const current = await cp.dropIgnoredDeletions((await cp.changes(start, end)).filter((f) => !hiddenBy(f, ignore)));
+    const current = await cp.dropIgnoredDeletions((await cp.changes(start, end)).filter((f) => !hiddenBy(f, ignore, cp.root)));
     const byPath = new Map(current.map((f) => [f.path, f]));
     const files: ChangedFile[] = [];
     this.causesUnknown = new Set(saved.changedFiles.filter((f) => (f as Partial<ChangedFile>).toolUseIds === undefined).map((f) => f.path));
@@ -925,11 +925,11 @@ export class ReviewGate {
     let saves = new Map(this.savedByUser);
     const one = opts.saved ?? null;
     if (one !== null) {
-      if (!isModsPath(one) && (matchesIgnore(one, ignore) || (await cp.ignored([one])).length > 0)) return false;
+      if (!isModsPath(one, cp.root) && (matchesIgnore(one, ignore) || (await cp.ignored([one])).length > 0)) return false;
       saves = new Map([...saves].filter(([path]) => path === one));
     }
     const end = one !== null ? await cp.overlaySaved(this.turnEndTree, one) : await cp.snapshot(ignore);
-    const hidden = (f: ChangedFile) => hiddenBy(f, ignore);
+    const hidden = (f: ChangedFile) => hiddenBy(f, ignore, cp.root);
     const all = await cp.changes(start, end);
     const byPath = new Map((await cp.dropIgnoredDeletions(all.filter((f) => !hidden(f)))).map((f) => [f.path, f]));
     const files: ChangedFile[] = [];
@@ -1344,7 +1344,7 @@ export class ReviewGate {
       const end = snap.tree;
       const skipped = mergeSkipped(this.snapshotSkipped, snap.skipped);
       const all = await cp.changes(start, end);
-      const files = await cp.dropIgnoredDeletions(all.filter((f) => !hiddenBy(f, ignore)));
+      const files = await cp.dropIgnoredDeletions(all.filter((f) => !hiddenBy(f, ignore, cp.root)));
       const touchedRel: string[] = [];
       for (const tf of toolFiles) {
         const inside = toRepoRelative(tf.path, cp.root);
@@ -1369,18 +1369,18 @@ export class ReviewGate {
       }
       // Tool-touched paths that git ignores never reach the snapshot: surface them instead of losing them.
       // (Mods paths do reach it, gitignored or not: they are in the list — §32.)
-      const ignoredTouched = [...new Set(await cp.ignored(touchedRel))].filter((p) => !isModsPath(p)).sort();
+      const ignoredTouched = [...new Set(await cp.ignored(touchedRel))].filter((p) => !isModsPath(p, cp.root)).sort();
       // Ditto for ignorePatterns: `snapshot()` excludes them via pathspec magic so they never enter
       // either tree and can't be recovered from the diff; derive them from the tool-touched paths
       // instead, same as `ignoredTouched`.
-      const filteredByPattern = [...new Set(touchedRel.filter((p) => matchesIgnore(p, ignore) && !isModsPath(p)))].sort();
+      const filteredByPattern = [...new Set(touchedRel.filter((p) => matchesIgnore(p, ignore) && !isModsPath(p, cp.root)))].sort();
       await annotateMods(cp, files, start, end);
       await annotateLarge(cp, files, start, end); // MARK: wave4b w4b-bigturn (§39.1)
       // §34.3: what THIS turn changed (its own start tree → B) and who explains it, before the merge adds the earlier
       // turns' causes — and before the merge mutates the gate, so a failure here still leaves a clean retry.
       const turnBase = this.runningTurnBase ?? this.heldEndTree ?? start;
       const ownAll = turnBase === start ? all : await cp.changes(turnBase, end);
-      const own = turnBase === start ? files : ownAll.filter((f) => !hiddenBy(f, ignore));
+      const own = turnBase === start ? files : ownAll.filter((f) => !hiddenBy(f, ignore, cp.root));
       // MARK: wave3 check-engine — §37.3: the same delta says which files get a fresh `why` (no second diff of these trees).
       await this.annotateFiles({ cp, files, start, end, previous: this.changedFiles, reason: "collect", turnPaths: turnPaths(own) });
       markSkipped(files, skipped);
@@ -2938,8 +2938,8 @@ function markSkipped(files: ChangedFile[], skipped: readonly SkippedPath[]): voi
 }
 
 /** Hidden from the list by the app's ignore patterns — never a mods path (§32: hooks and settings are not noise). */
-function hiddenBy(f: ChangedFile, ignore: string[]): boolean {
-  const hides = (p: string) => !isModsPath(p) && matchesIgnore(p, ignore);
+function hiddenBy(f: ChangedFile, ignore: string[], root: string): boolean {
+  const hides = (p: string) => !isModsPath(p, root) && matchesIgnore(p, ignore);
   return hides(f.path) || (f.oldPath !== null && hides(f.oldPath));
 }
 
@@ -2948,7 +2948,7 @@ function hiddenBy(f: ChangedFile, ignore: string[]): boolean {
  * either side is a stub, `ignored` when gitignored (force-added: reviewable, not committable). Other files untouched.
  */
 async function annotateMods(cp: GitCheckpoint, files: ChangedFile[], start: string, end: string): Promise<void> {
-  const mods = files.filter((f) => isModsGroup(f.path));
+  const mods = files.filter((f) => isModsGroup(f.path, cp.root));
   if (mods.length === 0) return;
   const ignored = new Set(await cp.ignored(mods.map((f) => f.path)));
   const blob = async (tree: string, path: string): Promise<Buffer | null> => {
@@ -2957,7 +2957,7 @@ async function annotateMods(cp: GitCheckpoint, files: ChangedFile[], start: stri
   };
   for (const f of mods) {
     const [before, after, modeA, modeB] = await Promise.all([blob(start, f.oldPath ?? f.path), blob(end, f.path), cp.treeMode(start, f.oldPath ?? f.path), cp.treeMode(end, f.path)]);
-    const risk = modsRisks(f.path, modeA === "100755" || modeB === "100755", before, after);
+    const risk = modsRisks(modsName(f.path, cp.root), modeA === "100755" || modeB === "100755", before, after);
     if (risk.length > 0) f.risk = risk;
     else delete f.risk;
     if ((before !== null && isStubContent(before)) || (after !== null && isStubContent(after))) f.uncaptured = true;

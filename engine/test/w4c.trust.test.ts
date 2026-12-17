@@ -20,7 +20,7 @@ const file = (path: string, over: Partial<ChangedFile> = {}): ChangedFile => ({
 
 const passed: LastTest = { verdict: "pass", command: "./mvnw -q test", toolUseId: "b1", at: "2026-10-24T00:00:00Z", afterLastEdit: true, runs: 1 };
 const all = { whitespace: true, lockfile: true, tests: true };
-const ctx = (over: Partial<TrustContext> = {}): TrustContext => ({ rules: all, lastTest: passed, rejectedBefore: new Set(), noted: new Set(), ...over });
+const ctx = (over: Partial<TrustContext> = {}): TrustContext => ({ root: null, rules: all, lastTest: passed, rejectedBefore: new Set(), noted: new Set(), ...over });
 
 describe("planAutoAccept — the rules (§41.2)", () => {
   it("accepts a whitespace-only file", () => {

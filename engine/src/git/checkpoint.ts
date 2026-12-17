@@ -444,9 +444,12 @@ export class GitCheckpoint {
   private async underGitNames(env: Record<string, string>, candidates: ModsCandidate[]): Promise<ModsCandidate[]> {
     if (!ONE_FILE_MANY_NAMES || candidates.length === 0) return candidates;
     const specs = [MODS_DIR, ...MODS_ROOT_FILES].map((p) => `:(top,icase)${p}`);
-    const names = nulSplit((await this.git(["ls-files", "-z", "--", ...specs], { env })).stdout);
-    const exact = new Set(names);
-    return candidates.map((c) => (exact.has(c.rel) ? c : { ...c, rel: names.find((n) => namesFile(this.root, n, c.rel)) ?? c.rel }));
+    const names = async (opts: GitOptions) => nulSplit((await this.git(["ls-files", "-z", "--", ...specs], opts)).stdout);
+    const here = await names({ env });
+    const exact = new Set(here);
+    if (candidates.every((c) => exact.has(c.rel))) return candidates;
+    const known = [...here, ...(await names({}))]; // the app's ignore patterns took tracked ones out of the temporary index
+    return candidates.map((c) => (exact.has(c.rel) ? c : { ...c, rel: known.find((n) => namesFile(this.root, n, c.rel)) ?? c.rel }));
   }
 
   // MARK: wave4b w4b-bigturn — §39.1
@@ -547,7 +550,7 @@ export class GitCheckpoint {
 
   /** True when `tree:path` is a mods stub (§32): content the snapshot did not capture, never to be written to disk. */
   async isModsStub(tree: string, path: string): Promise<boolean> {
-    if (!isModsPath(path)) return false;
+    if (!isModsPath(path, this.root)) return false;
     const out = await this.git(["cat-file", "-p", `${tree}:${path}`], { allowFailure: true });
     return out.status === 0 && isStubContent(out.stdout);
   }
@@ -568,7 +571,7 @@ export class GitCheckpoint {
     }
     const tracked = pick(nulSplit((await this.git(["ls-files", "-z"])).stdout));
     if (tracked !== undefined) return tracked;
-    if (isModsPath(path) && (await this.ignored([path])).length > 0) return path; // §32: a snapshot takes it in under the disk's name
+    if (isModsPath(path, this.root) && (await this.ignored([path])).length > 0) return path; // §32: a snapshot takes it in under the disk's name
     const tmpIndex = join(tmpdir(), `rg-index-${randomUUID()}`);
     const env = { GIT_INDEX_FILE: tmpIndex };
     try {
@@ -613,7 +616,7 @@ export class GitCheckpoint {
 
   /** §83.5: `tree` with `path`, a file the user just saved, as a snapshot taken now would have it; everything else as it was. */
   async overlaySaved(tree: string, path: string): Promise<string> {
-    if (!isModsPath(path)) return this.overlayWorktree(tree, [path]);
+    if (!isModsPath(path, this.root)) return this.overlayWorktree(tree, [path]);
     const tmpIndex = join(tmpdir(), `rg-index-${randomUUID()}`);
     const env = { GIT_INDEX_FILE: tmpIndex };
     try {
@@ -839,7 +842,7 @@ export class GitCheckpoint {
       } else restores.push(f.path);
     }
     for (const p of restores) {
-      if (isModsPath(p) && (await this.isModsStub(a, p))) throw new Error(`${p} was not captured (too large / binary): it cannot be restored`);
+      if (isModsPath(p, this.root) && (await this.isModsStub(a, p))) throw new Error(`${p} was not captured (too large / binary): it cannot be restored`);
     }
     const stubs = await this.largeStubs(restores.map((path) => ({ tree: a, path })));
     if (stubs.size > 0) throw new Error(`${[...stubs.keys()][0]!.slice(a.length + 1)} was not captured (too large): it cannot be restored`);

@@ -150,7 +150,7 @@ export class LiveView {
         rel = toRepoRelative(e.path, root);
         this.rel.set(e.path, rel);
       }
-      if (rel === null || hidden(rel, ignore)) continue;
+      if (rel === null || hidden(rel, ignore, root)) continue;
       seen.add(normalizeForCompare(rel));
     }
     return seen.size;
@@ -158,12 +158,12 @@ export class LiveView {
 }
 
 /** Hidden by the app's ignore patterns — never a mods path (§32). */
-function hidden(path: string, ignore: readonly string[]): boolean {
-  return !isModsPath(path) && matchesIgnore(path, [...ignore]);
+function hidden(path: string, ignore: readonly string[], root: string): boolean {
+  return !isModsPath(path, root) && matchesIgnore(path, [...ignore]);
 }
 
-function hiddenFile(f: Pick<ChangedFile, "path" | "oldPath">, ignore: readonly string[]): boolean {
-  return hidden(f.path, ignore) || (f.oldPath !== null && hidden(f.oldPath, ignore));
+function hiddenFile(f: Pick<ChangedFile, "path" | "oldPath">, ignore: readonly string[], root: string): boolean {
+  return hidden(f.path, ignore, root) || (f.oldPath !== null && hidden(f.oldPath, ignore, root));
 }
 
 /** The cache key of a live list. */
@@ -173,7 +173,7 @@ export function liveKey(base: string, tree: string, ignore: readonly string[]): 
 
 /** The live list of `base` → `tree`: path order, ignore patterns applied, at most `LIVE_MAX_FILES`, `generated` set. */
 export async function liveFileList(cp: GitCheckpoint, base: string, tree: string, ignore: readonly string[]): Promise<LiveList> {
-  const all = (await cp.changes(base, tree)).filter((f) => !hiddenFile(f, ignore));
+  const all = (await cp.changes(base, tree)).filter((f) => !hiddenFile(f, ignore, cp.root));
   all.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const shown = all.slice(0, LIVE_MAX_FILES);
   const kinds = await classifyGenerated(cp, shown).catch(() => new Map<string, GeneratedKind>());
