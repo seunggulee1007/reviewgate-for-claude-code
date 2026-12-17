@@ -406,12 +406,14 @@ export class GitCheckpoint {
   /**
    * §32: the mods paths (`.claude/**`, `.mcp.json`, `CLAUDE*.md`; git/mods.ts) go into the temporary index whatever
    * .gitignore or the ignore patterns say — `update-index --add --remove` (plumbing: no ignore rules, no pathspec
-   * globbing, a file that vanished meanwhile simply drops out). Content that is not captured is a stub blob.
+   * globbing, a file that vanished meanwhile simply drops out). Content that is not captured is a stub blob. `only`: just
+   * that path.
    */
-  private async addMods(env: Record<string, string>): Promise<void> {
-    const candidates = await modsCandidates(this.root);
+  private async addMods(env: Record<string, string>, only?: string): Promise<void> {
+    const all = await modsCandidates(this.root);
+    const tooMany = all.length > MODS_MAX_FILES;
+    const candidates = only === undefined ? all : all.filter((c) => c.rel === only);
     if (candidates.length === 0) return;
-    const tooMany = candidates.length > MODS_MAX_FILES;
     const real: string[] = [];
     const stubs: { rel: string; text: string }[] = [];
     for (const c of candidates) {
@@ -588,6 +590,21 @@ export class GitCheckpoint {
       await this.git(["read-tree", tree], { env });
       // MARK: wave4 w4-install: the paths on stdin — hundreds of them overflow a Windows command line.
       await this.git(["update-index", "--add", "--remove", "-z", "--stdin"], { env, stdin: Buffer.from(paths.join("\0") + "\0") });
+      return (await this.git(["write-tree"], { env })).text.trim();
+    } finally {
+      await rm(tmpIndex, { force: true }).catch(() => undefined);
+      await rm(tmpIndex + ".lock", { force: true }).catch(() => undefined);
+    }
+  }
+
+  /** §83.5: `tree` with `path`, a file the user just saved, as a snapshot taken now would have it; everything else as it was. */
+  async overlaySaved(tree: string, path: string): Promise<string> {
+    if (!isModsPath(path)) return this.overlayWorktree(tree, [path]);
+    const tmpIndex = join(tmpdir(), `rg-index-${randomUUID()}`);
+    const env = { GIT_INDEX_FILE: tmpIndex };
+    try {
+      await this.git(["read-tree", tree], { env });
+      await this.addMods(env, path);
       return (await this.git(["write-tree"], { env })).text.trim();
     } finally {
       await rm(tmpIndex, { force: true }).catch(() => undefined);

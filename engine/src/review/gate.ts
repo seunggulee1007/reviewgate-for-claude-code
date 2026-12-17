@@ -923,12 +923,12 @@ export class ReviewGate {
     if (!cp || start === null || this.turnEndTree === null || this.running || this.collecting || this.reverting) return false;
     const ignore = this.ignorePatterns();
     let saves = new Map(this.savedByUser);
-    const one = opts.saved !== undefined && !isModsPath(opts.saved) ? opts.saved : null; // §32: a mods path's entry is the snapshot's to make
+    const one = opts.saved ?? null;
     if (one !== null) {
-      if (matchesIgnore(one, ignore) || (await cp.ignored([one])).length > 0) return false;
+      if (!isModsPath(one) && (matchesIgnore(one, ignore) || (await cp.ignored([one])).length > 0)) return false;
       saves = new Map([...saves].filter(([path]) => path === one));
     }
-    const end = one !== null ? await cp.overlayWorktree(this.turnEndTree, [one]) : await cp.snapshot(ignore);
+    const end = one !== null ? await cp.overlaySaved(this.turnEndTree, one) : await cp.snapshot(ignore);
     const hidden = (f: ChangedFile) => hiddenBy(f, ignore);
     const all = await cp.changes(start, end);
     const byPath = new Map((await cp.dropIgnoredDeletions(all.filter((f) => !hidden(f)))).map((f) => [f.path, f]));

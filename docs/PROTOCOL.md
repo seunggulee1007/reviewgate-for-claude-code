@@ -14640,8 +14640,8 @@ save was protected (§19.1) only until the review took it in (a window focus, th
 No refresh is needed. Before `file_saved` is sent the engine takes the saved file into what it shows:
 
 - **Between turns:** into B, so the list's lines, the diff and the branch's dirty state follow with the next `state`. Only this
-  file: one that changed outside the app meanwhile still counts as changed since the review (§19.1, §35.9). A file of the
-  user's own enters a standing review as `external`; with nothing left to review it starts none, as an edit in another editor
+  file: one that changed outside the app meanwhile still counts as changed since the review (§19.1, §35.9). The same for
+  a file of the mods group (`CLAUDE.md`, `.claude/**`, §32). A file of the user's own enters a standing review as `external`; with nothing left to review it starts none, as an edit in another editor
   does not. A file saved back to how it was leaves the list. An accepted file stays accepted. A file git or the ignore
   patterns hide is saved and not listed.
 - **While a turn runs:** `live_changes` (§34.6) no longer reuses a tree from before the save: ask for it after `file_saved`. The

@@ -2,6 +2,7 @@ import { readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HookInput } from "@anthropic-ai/claude-agent-sdk";
 import { afterEach, describe, expect, it } from "vitest";
+import { GitCheckpoint } from "../src/git/checkpoint.js";
 import type { EngineEvent, ReviewState } from "../src/protocol.js";
 import { REVIEW_FILE } from "../src/review/persist.js";
 import { BudgetState } from "../src/session/budget.js";
@@ -441,6 +442,26 @@ describe("§83.5 the review follows a save by itself", () => {
     await h.engine.handle({ type: "set_settings", settings: { ignorePatterns: ["mine.txt"] } });
     await save(h, "mine.txt", mine);
     expect(h.engine.state.changedFiles.map((f) => f.path)).toEqual(["both.txt", "claude.txt"]);
+  });
+
+  it("a file of the mods group (§32), also one git ignores: only it is taken in, as a snapshot would have it", async () => {
+    const { h, dir } = await reviewed();
+    write(dir, ".gitignore", ".claude/\n");
+    write(dir, "CLAUDE.md", "a\n");
+    write(dir, ".claude/commands/acme.md", "a\n");
+    await focus(h);
+    write(dir, "claude.txt", "edited in an IDE\n");
+    write(dir, ".claude/commands/other.md", "outside\n");
+    for (const [i, path] of ["CLAUDE.md", ".claude/commands/acme.md"].entries()) {
+      await save(h, path, (s) => `${s}mine\n`);
+      expect(row(h, path)).toMatchObject({ added: 2, origin: "external", savedInApp: true, group: "mods" });
+      expect(row(h, ".claude/commands/other.md"), `${i}`).toBeUndefined();
+    }
+    expect(await refused(h, h.engine.request({ type: "reject", paths: ["claude.txt"] }))).toMatchObject({ code: "file_changed_since_review", paths: ["claude.txt"] });
+    const own = h.engine.state.gate.turnEndTree!;
+    const cp = new GitCheckpoint(dir);
+    const full = await cp.snapshot();
+    for (const path of ["CLAUDE.md", ".claude/commands/acme.md"]) expect(await cp.blobId(own, path)).toBe(await cp.blobId(full, path));
   });
 
   it("while a turn runs: live_changes holds it at once, though the last live tree could be reused", async () => {
