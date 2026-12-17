@@ -161,6 +161,8 @@ type EngineCommand =
   | Cmd<"document_symbols", { path: string }>             // → document_symbols: one file's outline (§65; lane "nav")
   | Cmd<"workspace_symbols", { query: string; limit?: number }>   // → workspace_symbols: fuzzy over the symbol index, ≤ 500 (§65; lane "nav")
   | Cmd<"definition_preview", { path: string; line: number; before?: number; after?: number }>   // → definition_preview: ≤ 80 lines for a peek / hover (§65; lane "nav")
+  | Cmd<"project_file", { path: string; text?: boolean }>  // → project_file: one file of the project (§47; `text`: with its exact text, to edit it, §83; lane "query")
+  | Cmd<"save_file", { path: string; text: string; version: string; overwrite?: string }>   // → file_saved: writes the user's edit of a project file (§83)
   | Cmd<"nav_index_build", { full?: boolean }>            // → nav_index: (re)builds the symbol index, progress in state.nav (§65; lane "nav")
   | Cmd<"shutdown">;                                       // result (if id) → dispose → in stdio mode the process exits 0
 ```
@@ -1561,7 +1563,8 @@ skipped file; `reject_all` only when nothing else is revertible, it skips them o
 `cli_session_running`, `commit_draft_failed`, `fetch_failed`, `prereview_running`, `invalid_prereview`,
 `unknown_prereview`, `unknown_finding`, `invalid_pr_number` (reused there: `no_project`, `no_session`, `session_busy`, `side_limit`,
 `cli_not_found`, `cli_not_executable`, `nothing_to_commit`, `invalid_branch_name`, `branch_in_use`, `no_review`,
-`not_a_changed_file`, `invalid_mcp_scope`); `command_failed` for a non-refusal failure
+`not_a_changed_file`, `invalid_mcp_scope`); §83: `file_changed_on_disk` (+ `version`), `file_not_editable` (+ `reason`),
+`invalid_text`, `write_failed` (reused: `invalid_path`, `file_not_found`, `not_a_file`, `file_unreadable`); `command_failed` for a non-refusal failure
 (its text is the underlying error). A refusal whose text has no code word and no explicit code reports `refused`.
 
 ## 20. Paths (all platforms; engine/src/platform/paths.ts)
@@ -14531,10 +14534,13 @@ text, writes it back safely, and knows the write as the user's own. Additive on 
 ```ts
 // commands
 project_file { path: string; text?: boolean }   // §47; `text: true`: `edit` carries the whole text too
+save_file    { path: string; text: string; version: string; overwrite?: string } → file_saved
 // replies
 type ProjectFileEvent = { …§47…; edit?: ProjectFileEdit };   // absent: an engine before §83 — everything is read-only
 type ProjectFileEdit = { version: string; text?: string } | { blocked: EditBlock };
 type EditBlock = "binary" | "too_large" | "not_utf8" | "symlink" | "read_only" | "nested_repository";
+type FileSavedEvent = { type: "file_saved"; id?; path: string; version: string; size: number };
+// result{ok: false} gains: version? (file_changed_on_disk), reason?: EditBlock (file_not_editable)
 ```
 
 ### 83.1 Reading for editing
@@ -14548,3 +14554,31 @@ type EditBlock = "binary" | "too_large" | "not_utf8" | "symlink" | "read_only" |
   `symlink` (the file or a folder on the way to it; one that leads out of the project is `invalid_path`, as in §47),
   `read_only` (the user may not write the file, or its folder), `nested_repository` (in a submodule, a worktree or a clone
   inside the project: the review does not see it). A file outside the project or under `.git` is refused `invalid_path`.
+
+### 83.2 Saving
+
+`save_file` writes `text` as the content of an **existing** file. It never creates, renames or deletes one. It replies
+`file_saved` with the `version` the next save goes with.
+
+- **The version.** The file is read again, and its bytes must still be `version`'s. Otherwise the save is refused
+  `file_changed_on_disk` with the `version` on disk now, and nothing is written. To write over it all the same, send the same
+  save with `overwrite: <that version>`. A file that changed once more since is refused again: the user never overwrites a
+  content the client did not tell them about.
+- **What is kept.** The client may send any line endings (many editors turn them all into `\n`); the file keeps its own. In a
+  file of one kind every line gets it. In a mixed one a line that is still there keeps its own, a changed line takes the one
+  of the line it replaces, a new line the one before it. The byte order mark stays (`text` goes without it). The final
+  newline is as `text` has it. Permission bits stay, the executable bit too. So a save cannot change a file's line endings
+  from one kind to another. A text that gives the bytes already on disk writes nothing and replies the same `version`.
+- **How it is written.** A new file under `<gitdir>/reviewgate/tmp` (no snapshot or file watcher sees it; beside the target
+  when git's folder is on another volume), flushed, then renamed over the target. Right before the rename the path and the
+  file's identity, size and times are checked again, with nothing of the engine's in between; a file that moved on is read and
+  checked from the start. Another program's write in the instant between that check and the rename cannot be seen. Like any
+  editor that replaces the file, a save breaks a hard link and drops extended attributes.
+- **Where.** The path rules are §47's, and nothing is ever written through a symlink, also one inside the project.
+- **Refusals** (`result{ok: false, code}`), all with nothing written: `file_changed_on_disk` (+ `version`);
+  `file_not_editable` (+ `reason`, as `blocked`; `too_large` here is 4 MB, for the file and for the text, so a file that grew
+  past the limits while it was edited can still be saved); `file_not_found` (deleted meanwhile); `invalid_path`;
+  `not_a_file`; `file_unreadable:<errno>`; `invalid_text` (a NUL or half a surrogate pair); `write_failed:<errno>` (a full
+  disk; on Windows a file another program holds open, after a few tries).
+- **When.** On the main lane, so a save never runs beside a revert, a commit or a branch switch; it waits for the collection at
+  a turn's end. It is allowed while a turn runs.

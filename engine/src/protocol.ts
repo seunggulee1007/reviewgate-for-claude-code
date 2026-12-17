@@ -1027,6 +1027,11 @@ export type EngineCommand =
   // MARK: code-browser — §47
   /** Any file of the project, read-only (repo-relative, as `list_files` / `project_search` name it); replies `project_file`. */
   | Cmd<"project_file", { path: string; /** §83: the reply's `edit` carries the file's whole text too. */ text?: boolean }>
+  /**
+   * §83: writes the user's `text` to an existing project file, when the disk still holds `version` (`project_file.edit`) — or
+   * `overwrite`, the `version` a `file_changed_on_disk` refusal named. Replies `file_saved`.
+   */
+  | Cmd<"save_file", { path: string; text: string; version: string; overwrite?: string }>
   /** `git grep` over the project's files (a fixed string, case ignored unless `caseSensitive`); replies `project_search`. */
   | Cmd<"project_search", { query: string; caseSensitive?: boolean; wholeWord?: boolean; limit?: number }>
   // MARK: code-nav — §62
@@ -2010,7 +2015,7 @@ export type StateEvent = { type: "state"; state: ReviewState };
  * `code`: the stable refusal / failure id (docs/PROTOCOL.md "Error and refusal codes"), always set on `ok:false` from this
  * engine; `paths`: the files a refusal is about (`file_changed_since_review` from `reject` / `reject_all`).
  */
-export type ResultEvent = { type: "result"; id: string; ok: true } | { type: "result"; id: string; ok: false; error: string; code?: string; paths?: string[]; partial?: PartialSeries };
+export type ResultEvent = { type: "result"; id: string; ok: true } | { type: "result"; id: string; ok: false; error: string; code?: string; paths?: string[]; partial?: PartialSeries; /** §83 `file_changed_on_disk` */ version?: string; /** §83 `file_not_editable` */ reason?: EditBlock };
 /**
  * `endTree` (scope `turn`): the B the diff was computed for (`gate.reviewEndTree`) — what `reject_hunks.expectedEndTree` must
  * echo (§17); scope `live`: the live snapshot. §34: `since` echoes the range (absent = `review`; §66: always present for a
@@ -2684,6 +2689,7 @@ export type EngineEvent =
   | CodeGraphEvent // MARK: wave5 w5-graph (§43.3)
   | StatusLineEvent // MARK: wave6 w6-statusline (§44.2)
   | ProjectFileEvent // MARK: code-browser (§47)
+  | FileSavedEvent // §83
   | ProjectSearchEvent
   | DefinitionsEvent // MARK: code-nav (§62)
   | ReferencesEvent
@@ -2746,6 +2752,7 @@ export type ReplyFor<C extends EngineCommand> =
   : C extends { type: "code_graph" | "code_graph_build" } ? CodeGraphEvent // MARK: wave5 w5-graph (§43.3)
   : C extends { type: "status_line" } ? StatusLineEvent // MARK: wave6 w6-statusline (§44.2)
   : C extends { type: "project_file" } ? ProjectFileEvent // MARK: code-browser (§47)
+  : C extends { type: "save_file" } ? FileSavedEvent // §83
   : C extends { type: "project_search" } ? ProjectSearchEvent
   : C extends { type: "find_definition" } ? DefinitionsEvent // MARK: code-nav (§62)
   : C extends { type: "find_references" } ? ReferencesEvent
@@ -2791,7 +2798,7 @@ export type ReplyEvent = ReadyEvent | ResultEvent | FileDiffEvent | FullFileCont
   | BrainEvent | BrainMemoryEvent // MARK: wave5 w5-brain (§43.2)
   | CodeGraphEvent // MARK: wave5 w5-graph (§43.3)
   | StatusLineEvent // MARK: wave6 w6-statusline (§44.2)
-  | ProjectFileEvent | ProjectSearchEvent // MARK: code-browser (§47)
+  | ProjectFileEvent | FileSavedEvent | ProjectSearchEvent // MARK: code-browser (§47)
   | DefinitionsEvent | ReferencesEvent // MARK: code-nav (§62)
   | DocumentSymbolsEvent | WorkspaceSymbolsEvent | SymbolPreviewEvent | NavIndexEvent // MARK: ide-nav (§65)
   | TaskFetchedEvent // MARK: task-start (§63)
@@ -3764,6 +3771,8 @@ export type ProjectFileEvent = { type: "project_file"; id?: string; path: string
 export type ProjectFileEdit = { version: string; text?: string } | { blocked: EditBlock };
 /** §83: why a file is read-only here. `too_large`: over §47's limits; `read_only`: the user may not write it (or its folder). */
 export type EditBlock = "binary" | "too_large" | "not_utf8" | "symlink" | "read_only" | "nested_repository";
+/** §83: reply to `save_file` — the file holds the text; `version` is what the next save is checked against. */
+export type FileSavedEvent = { type: "file_saved"; id?: string; path: string; version: string; size: number };
 
 /** §47: one matching line — repo-relative path, 1-based line, its text (≤ 400 characters around the first match, "…" where cut). */
 export type ProjectSearchMatch = { path: string; line: number; text: string };

@@ -1,9 +1,11 @@
-import { chmodSync, existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { PROJECT_FILE_MAX_LINES } from "../src/files/browse.js";
-import type { ProjectFileEdit } from "../src/protocol.js";
+import { keepLineEndings, SAVE_FILE_MAX_BYTES } from "../src/files/edit.js";
+import type { EngineEvent, ProjectFileEdit } from "../src/protocol.js";
 import { makeHarness, type Harness } from "./helpers/engine.js";
 import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
 
@@ -43,6 +45,12 @@ async function openForEdit(h: Harness, path: string): Promise<{ text: string; ve
   const edit = await editOf(h, path, true);
   if (!("version" in edit)) throw new Error(`${path} is blocked: ${edit.blocked}`);
   return { text: edit.text!, version: edit.version };
+}
+
+/** The refusal `request` ends with: its `code` and what comes with it. */
+async function refused(h: Harness, request: Promise<unknown>): Promise<Extract<EngineEvent, { type: "result" }>> {
+  await expect(request).rejects.toThrow();
+  return h.ofType("result").filter((r) => !r.ok).at(-1)!;
 }
 
 const posix = process.platform !== "win32";
@@ -102,5 +110,163 @@ describe("§83 project_file says whether the file can be edited", () => {
     } finally {
       chmodSync(join(dir, "ro"), 0o755);
     }
+  });
+});
+
+describe("§83 save_file", () => {
+  const bytes = (dir: string, rel: string) => readFileSync(join(dir, rel));
+  /** Opens `path`, saves `text` over it and gives the reply. */
+  const save = async (h: Harness, path: string, text: string) => h.engine.request({ type: "save_file", path, text, version: (await openForEdit(h, path)).version });
+
+  it("writes the text and replies the version the next save goes with", async () => {
+    const { h, dir } = await opened();
+    const first = await save(h, "a.txt", "one\n2\n");
+    expect(first).toMatchObject({ type: "file_saved", path: "a.txt", size: 6 });
+    expect(bytes(dir, "a.txt").toString()).toBe("one\n2\n");
+    expect(first.version).toBe((await openForEdit(h, "a.txt")).version);
+    const second = await h.engine.request({ type: "save_file", path: "a.txt", text: "", version: first.version });
+    expect(second.size).toBe(0);
+    expect(bytes(dir, "a.txt")).toHaveLength(0);
+    expect(readdirSync(dir).sort()).toEqual([".git", "a.txt"]); // no temporary file left
+    expect(readdirSync(join(dir, ".git/reviewgate/tmp"))).toEqual([]);
+  });
+
+  it("keeps CRLF and the byte order mark of a text an editor gives back with \\n", async () => {
+    const { h, dir } = await opened({ "win.txt": "\uFEFFone\r\ntwo\r\nthree\r\n" });
+    await save(h, "win.txt", "one\n2\nnew\nthree\n");
+    expect(bytes(dir, "win.txt").toString()).toBe("\uFEFFone\r\n2\r\nnew\r\nthree\r\n");
+  });
+
+  it("the final newline is as the user left it", async () => {
+    const { h, dir } = await opened({ "none.txt": "a\r\nb" });
+    await save(h, "none.txt", "a\nc");
+    expect(bytes(dir, "none.txt").toString()).toBe("a\r\nc");
+    await save(h, "none.txt", "a\nc\n");
+    expect(bytes(dir, "none.txt").toString()).toBe("a\r\nc\r\n");
+    await save(h, "a.txt", "one\ntwo");
+    expect(bytes(dir, "a.txt").toString()).toBe("one\ntwo");
+  });
+
+  it("mixed line endings: untouched lines keep theirs, a changed line the one it replaces, a new line the one before it", () => {
+    expect(keepLineEndings("a\r\nb\nc\r\nd\n", "a\nB\nc\nd\n")).toBe("a\r\nB\nc\r\nd\n");
+    expect(keepLineEndings("a\r\nb\nc\r\nd\n", "0\na\nb\nc\nnew\nd\n")).toBe("0\r\na\r\nb\nc\r\nnew\r\nd\n");
+    expect(keepLineEndings("a\r\nb\nc\r\nd\n", "b\nd\n")).toBe("b\nd\n");
+    expect(keepLineEndings("a\r\nb\nc\r\nd\n", "a\nb\nc\nd\n")).toBe("a\r\nb\nc\r\nd\n");
+    expect(keepLineEndings("a\rb\r", "a\nc\n")).toBe("a\rc\r");
+    expect(keepLineEndings("", "a\r\nb\n")).toBe("a\r\nb\n"); // nothing to keep
+  });
+
+  it("a mixed file of many changed lines is saved in time", () => {
+    const old = Array.from({ length: 20_000 }, (_, i) => `old ${i}${i % 2 ? "\r\n" : "\n"}`).join("");
+    const text = Array.from({ length: 20_000 }, (_, i) => `new ${i}\n`).join("");
+    const started = Date.now();
+    const out = keepLineEndings(old, text);
+    expect(Date.now() - started).toBeLessThan(5000);
+    expect(out.startsWith("new 0\nnew 1\r\nnew 2\n")).toBe(true);
+  });
+
+  it.runIf(posix)("keeps the mode: executable, private", async () => {
+    const { h, dir } = await opened({ "run.sh": "#!/bin/sh\necho a\n", "secret.env": "A=1\n" });
+    chmodSync(join(dir, "run.sh"), 0o755);
+    chmodSync(join(dir, "secret.env"), 0o600);
+    await save(h, "run.sh", "#!/bin/sh\necho b\n");
+    await save(h, "secret.env", "A=2\n");
+    expect(statSync(join(dir, "run.sh")).mode & 0o777).toBe(0o755);
+    expect(statSync(join(dir, "secret.env")).mode & 0o777).toBe(0o600);
+  });
+
+  it("refuses a stale version with the one on disk, writing nothing; `overwrite` with that version writes", async () => {
+    const { h, dir } = await opened();
+    const { version } = await openForEdit(h, "a.txt");
+    write(dir, "a.txt", "someone else\n");
+    const now = (await openForEdit(h, "a.txt")).version;
+    expect(await refused(h, h.engine.request({ type: "save_file", path: "a.txt", text: "mine\n", version }))).toMatchObject({ code: "file_changed_on_disk", version: now });
+    expect(bytes(dir, "a.txt").toString()).toBe("someone else\n");
+    // Changed once more since the refusal: refused again.
+    write(dir, "a.txt", "again\n");
+    const last = (await openForEdit(h, "a.txt")).version;
+    expect(await refused(h, h.engine.request({ type: "save_file", path: "a.txt", text: "mine\n", version, overwrite: now }))).toMatchObject({ code: "file_changed_on_disk", version: last });
+    await h.engine.request({ type: "save_file", path: "a.txt", text: "mine\n", version, overwrite: last });
+    expect(bytes(dir, "a.txt").toString()).toBe("mine\n");
+  });
+
+  it("never creates: a missing or deleted file, a folder", async () => {
+    const { h, dir } = await opened({ "src/b.txt": "b\n" });
+    const { version } = await openForEdit(h, "a.txt");
+    rmSync(join(dir, "a.txt"));
+    expect(await refused(h, h.engine.request({ type: "save_file", path: "a.txt", text: "x", version }))).toMatchObject({ code: "file_not_found" });
+    expect(existsSync(join(dir, "a.txt"))).toBe(false);
+    expect(await refused(h, h.engine.request({ type: "save_file", path: "src", text: "x", version }))).toMatchObject({ code: "not_a_file" });
+  });
+
+  it("refuses paths outside the project and under .git", async () => {
+    const { h, dir } = await opened();
+    const outside = tempDir("rg-edit-out");
+    write(outside, "x.txt", "x\n");
+    const version = (await openForEdit(h, "a.txt")).version;
+    for (const path of ["../x.txt", join(outside, "x.txt"), ".git/config", "src/../../x.txt", ""]) {
+      expect(await refused(h, h.engine.request({ type: "save_file", path, text: "no", version }))).toMatchObject({ code: "invalid_path" });
+    }
+    expect(bytes(dir, ".git/config").toString()).not.toBe("no");
+  });
+
+  it.runIf(posix)("never through a symlink — out of the project, inside it, or a folder that is one", async () => {
+    const { h, dir } = await opened({ "src/b.txt": "b\n" });
+    const outside = tempDir("rg-edit-out");
+    write(outside, "x.txt", "one\ntwo\n"); // the bytes of a.txt: the version matches
+    const { version } = await openForEdit(h, "a.txt");
+    symlinkSync(join(outside, "x.txt"), join(dir, "out.txt"));
+    symlinkSync(outside, join(dir, "outdir"));
+    symlinkSync("a.txt", join(dir, "in.txt"));
+    symlinkSync("src", join(dir, "srclink"));
+    const save = (path: string) => h.engine.request({ type: "save_file", path, text: "no", version });
+    expect(await refused(h, save("out.txt"))).toMatchObject({ code: "invalid_path" });
+    expect(await refused(h, save("outdir/x.txt"))).toMatchObject({ code: "invalid_path" });
+    expect(await refused(h, save("in.txt"))).toMatchObject({ code: "file_not_editable", reason: "symlink" });
+    expect(await refused(h, save("srclink/b.txt"))).toMatchObject({ code: "file_not_editable", reason: "symlink" });
+    expect(bytes(outside, "x.txt").toString()).toBe("one\ntwo\n");
+    expect(bytes(dir, "a.txt").toString()).toBe("one\ntwo\n");
+    // The file opened became a link out since.
+    rmSync(join(dir, "a.txt"));
+    symlinkSync(join(outside, "x.txt"), join(dir, "a.txt"));
+    expect(await refused(h, save("a.txt"))).toMatchObject({ code: "invalid_path" });
+    expect(bytes(outside, "x.txt").toString()).toBe("one\ntwo\n");
+  });
+
+  it.runIf(posix)("a FIFO is refused at once", async () => {
+    const { h, dir } = await opened();
+    execFileSync("mkfifo", [join(dir, "pipe")]);
+    expect(await refused(h, h.engine.request({ type: "project_file", path: "pipe", text: true }))).toMatchObject({ code: "not_a_file" });
+    expect(await refused(h, h.engine.request({ type: "save_file", path: "pipe", text: "x", version: "v" }))).toMatchObject({ code: "not_a_file" });
+  });
+
+  it("refuses what cannot be edited, and a text that is none", async () => {
+    const { h, dir } = await opened({ "blob.bin": Buffer.from([1, 0]), "latin1.txt": Buffer.from([0xe9, 0x0a]) });
+    mkdirSync(join(dir, "vendor/acme"), { recursive: true });
+    sh(join(dir, "vendor/acme"), "init", "-q");
+    write(dir, "vendor/acme/y.txt", "one\ntwo\n");
+    const { version } = await openForEdit(h, "a.txt");
+    const at = (path: string) => createHash("sha256").update(bytes(dir, path)).digest("hex");
+    const save = (path: string, text: string, v = version) => h.engine.request({ type: "save_file", path, text, version: v });
+    expect(await refused(h, save("vendor/acme/y.txt", "x"))).toMatchObject({ code: "file_not_editable", reason: "nested_repository" });
+    expect(await refused(h, save("blob.bin", "x", at("blob.bin")))).toMatchObject({ code: "file_not_editable", reason: "binary" });
+    expect(await refused(h, save("latin1.txt", "x", at("latin1.txt")))).toMatchObject({ code: "file_not_editable", reason: "not_utf8" });
+    expect(await refused(h, save("a.txt", "x\0"))).toMatchObject({ code: "invalid_text" });
+    expect(await refused(h, save("a.txt", "x\uD800"))).toMatchObject({ code: "invalid_text" });
+    expect(await refused(h, save("a.txt", 5 as unknown as string))).toMatchObject({ code: "invalid_text" });
+    expect(await refused(h, save("a.txt", "x".repeat(SAVE_FILE_MAX_BYTES + 1)))).toMatchObject({ code: "file_not_editable", reason: "too_large" });
+    expect(bytes(dir, "a.txt").toString()).toBe("one\ntwo\n");
+    if (asUser) {
+      chmodSync(join(dir, "a.txt"), 0o444);
+      expect(await refused(h, save("a.txt", "x"))).toMatchObject({ code: "file_not_editable", reason: "read_only" });
+    }
+  });
+
+  it("the same text writes nothing", async () => {
+    const { h, dir } = await opened({ "win.txt": "a\r\nb\r\n" });
+    const before = statSync(join(dir, "win.txt"), { bigint: true });
+    const { version } = await openForEdit(h, "win.txt");
+    expect((await save(h, "win.txt", "a\nb\n")).version).toBe(version);
+    expect(statSync(join(dir, "win.txt"), { bigint: true }).ctimeNs).toBe(before.ctimeNs);
   });
 });

@@ -193,7 +193,7 @@ import { nulSplit } from "./git/exec.js";
 import { MAX_OTHER_CHANGES, otherChanges, otherSpecs } from "./git/otherChanges.js";
 import type { CommitOthersEvent, FetchedEvent, OtherChange, PulledEvent } from "./protocol.js";
 // MARK: wave2 engine-why
-import type { FileWhy, LiveChangesEvent } from "./protocol.js";
+import type { FileSavedEvent, FileWhy, LiveChangesEvent } from "./protocol.js";
 import type { ChangedFile } from "./git/checkpoint.js";
 import type { AnnotateArgs, ScheduledRejectOutcome, SummaryPaths } from "./review/gate.js";
 import type { TurnDelta } from "./review/turnDelta.js"; // MARK: wave3 check-engine (§37.3)
@@ -248,7 +248,7 @@ import { matchesIgnore } from "./git/ignore.js"; // §82
 import { taskStartCheck } from "./git/taskStartCheck.js"; // §82.3
 import { runGit } from "./git/exec.js";
 import { projectFileLines, readProjectBytes, searchProject } from "./files/browse.js"; // MARK: code-browser (§47)
-import { projectFileEdit } from "./files/edit.js"; // §83
+import { projectFileEdit, saveProjectFile } from "./files/edit.js"; // §83
 import { findDefinition, findReferences } from "./files/navigate.js"; // MARK: code-nav (§62)
 import { gitFiles, SymbolIndex } from "./files/symbolIndex.js"; // MARK: ide-nav (§65)
 import { findBundle, type LspBundle } from "./lsp/locate.js"; // MARK: lsp (§73)
@@ -1945,6 +1945,8 @@ export class ReviewEngine {
         this.navLsp().warm(file.path); // MARK: lsp — §73.2: a JS / TS / Vue file shown starts the server (its project loads)
         return { type: "project_file", ...file, edit: projectFileEdit(root, cmd.path, read, file, cmd.text === true) };
       }
+      case "save_file": // §83
+        return this.saveFile(cmd);
       case "project_search": {
         const found = await searchProject(this.requireProject().root, { query: cmd.query, caseSensitive: cmd.caseSensitive, wholeWord: cmd.wholeWord, limit: cmd.limit });
         return { type: "project_search", query: found.query, matches: found.matches, truncated: found.truncated, ...(found.timedOut ? { timedOut: true as const } : {}) };
@@ -5656,6 +5658,17 @@ export class ReviewEngine {
     } finally {
       this.touch();
     }
+  }
+
+  /**
+   * §83 `save_file`: on the main lane, so no revert, commit or branch switch runs meanwhile; the reverts at a turn's end (§34.2)
+   * and their collection are waited for.
+   */
+  private async saveFile(cmd: Extract<EngineCommand, { type: "save_file" }>): Promise<FileSavedEvent> {
+    const cp = this.requireProject();
+    while (this.gate.collecting || this.gate.reverting) await pause(20);
+    const saved = await saveProjectFile(cp.root, this.projectGitDir && join(this.projectGitDir, "reviewgate", "tmp"), cmd);
+    return { type: "file_saved", path: saved.path, version: saved.version, size: saved.size };
   }
 
   // ------------------------------------------------------------------ branches
@@ -11643,6 +11656,7 @@ function scopeOf(type: EngineCommand["type"]): ErrorScope {
     case "history_file_lines": // MARK: wave4c w4c-review (§41.3)
     case "file_image":
     case "project_file": // MARK: code-browser (§47)
+    case "save_file": // §83
     case "project_search":
     case "find_definition": // MARK: code-nav (§62)
     case "find_references":
