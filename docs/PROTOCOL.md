@@ -14666,6 +14666,7 @@ save was protected (§19.1) only until the review took it in (a window focus, th
 - **Where the file went.** When Claude moves the file, the text is asked about in its new place. After a turn, a refresh or a
   restart the engine looks for it among the files of the review, never in the rest of the repository:
   - Git sees a rename, or only the case or composition of the name changed: the protection follows the name.
+    It asks there as an `external` file too, which a folder renamed in case only leaves (nothing says who did it).
   - A changed file holds **exactly** what was saved (a `mv`, a new file plus a deletion, a renamed folder, another file put in
     the old place): it takes the protection over, `savedInApp` too.
   - The saved path is gone and no file has that content (moved **and** edited in one go, split up, merged into another file, or

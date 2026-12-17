@@ -107,4 +107,14 @@ describe.skipIf(!CASELESS)("§83.4 only the case of the name changed", () => {
     expect(origins(h)).toEqual([["New.txt", "bash", true]]);
     await asks(h, dir, "New.txt", all("New.txt"));
   });
+
+  it.each([["as macOS compares them", false], ["as Windows compares them", true]])("its folder's, %s: no call explains the file any more, and a reject of it asks", async (_, ignoresCase) => {
+    windows.ignoresCase = ignoresCase;
+    const { h, dir } = await reviewed("src/new.txt");
+    await runs(h, dir, () => renameSync(join(dir, "src"), join(dir, "Src")));
+    expect(origins(h)).toEqual([["Src/new.txt", "external", true]]);
+    await asks(h, dir, "Src/new.txt", [{ type: "reject", paths: ["Src/new.txt"] }]);
+    await h.engine.request({ type: "reject_all" });
+    expect(readFileSync(join(dir, "Src/new.txt"), "utf8")).toBe("one\nmine\n");
+  });
 });

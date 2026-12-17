@@ -504,7 +504,7 @@ export class ReviewGate {
     for (const [path, mark] of saves) {
       const respelled = listed.has(path) || renamed.has(path) ? undefined : spellings.get(foldName(path))?.find((f) => namesFile(cp.root, f.path, path));
       if (respelled) {
-        moves.to.set(respelled.path, { ...mark, inB: true });
+        moves.to.set(respelled.path, { ...mark, inB: true, moved: mark.moved ?? "same" });
         continue;
       }
       const gone = !(await isFileOnDisk(cp.fsPath(path)));
@@ -557,7 +557,7 @@ export class ReviewGate {
   /**
    * The files among `files` whose revert to A (`toAccepted`: to what was accepted, §66) would drop what the user saved in the
    * app. Not one only the user changed (`external`): rejecting that is about nothing else — unless their text came there with a
-   * move (a folder renamed as a whole leaves no trace of the command on its files).
+   * move (a folder renamed as a whole, also in case only, leaves no trace of the command on its files).
    */
   private savedIn(files: readonly ChangedFile[], toAccepted: boolean): string[] {
     return files.filter((f) => {
