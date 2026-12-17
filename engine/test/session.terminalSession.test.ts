@@ -1,11 +1,13 @@
-import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { fileVersion, saveProjectFile } from "../src/files/edit.js";
 import { openCheckpoint } from "../src/git/checkpoint.js";
 import type { SessionEvent } from "../src/session/events.js";
 import { RETIRED_REASON } from "../src/session/hookServer.js";
 import { UNPROMPTED_REASON } from "../src/session/hooks.js";
 import { ADOPT_BUSY_REASON, BRIDGE_DENY_MESSAGE, permissionSummary, BACKGROUND_PROMPT_REASON, BACKGROUND_TOOL_REASON, configDirOfTranscript, movingReason, STOP_FEEDBACK_PREFIX, PROMPT_TIMEOUT_REASON, TerminalSession, transcriptReport, type PromptAnswer } from "../src/session/terminalSession.js";
+import { UserSaves } from "../src/session/userSaves.js";
 import { holdNextDiff, holdNextSnapshot } from "./helpers/holdDiff.js";
 import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
 
@@ -33,7 +35,7 @@ function makeRepo(): string {
 type Rig = { ts: TerminalSession; events: SessionEvent[]; dir: string; of: <T extends SessionEvent["type"]>(t: T) => Extract<SessionEvent, { type: T }>[]; hook: (input: Record<string, unknown>) => Promise<Record<string, unknown>>; tree: () => Promise<string> };
 
 /** `answer`: how the fake engine answers `terminal_prompt` (null: it does not — the test answers). */
-function rig(opts: { answer?: ((ev: Extract<SessionEvent, { type: "terminal_prompt" }>, tree: string) => PromptAnswer) | null; promptWaitMs?: number; adoptWaitMs?: number; bridge?: boolean; budget?: { maxFiles: number; maxLines: number }; windowMarginMs?: number } = {}): Rig {
+function rig(opts: { answer?: ((ev: Extract<SessionEvent, { type: "terminal_prompt" }>, tree: string) => PromptAnswer) | null; promptWaitMs?: number; adoptWaitMs?: number; bridge?: boolean; budget?: { maxFiles: number; maxLines: number }; windowMarginMs?: number; userSaves?: UserSaves } = {}): Rig {
   const dir = makeRepo();
   const events: SessionEvent[] = [];
   let ts!: TerminalSession;
@@ -50,6 +52,7 @@ function rig(opts: { answer?: ((ev: Extract<SessionEvent, { type: "terminal_prom
     windowMarginMs: opts.windowMarginMs ?? 60_000,
     ...(opts.bridge ? { permissionBridge: () => true } : {}),
     ...(opts.budget ? { budget: opts.budget } : {}),
+    ...(opts.userSaves ? { userSaves: opts.userSaves } : {}),
     emit: (ev) => {
       events.push(ev);
       if (ev.type === "terminal_prompt" && answer) void tree().then((t) => ts.answerPrompt(ev.seq, answer(ev, t)));
@@ -63,8 +66,8 @@ function rig(opts: { answer?: ((ev: Extract<SessionEvent, { type: "terminal_prom
 }
 
 /** A rig in an open turn whose checkpoint the test holds: `edit` writes and reports an edit, `before` / `after` are a Bash call's hooks. */
-async function bashRig(windowMarginMs?: number) {
-  const r = rig(windowMarginMs !== undefined ? { windowMarginMs } : {});
+async function bashRig(windowMarginMs?: number, userSaves?: UserSaves) {
+  const r = rig({ ...(windowMarginMs !== undefined ? { windowMarginMs } : {}), ...(userSaves ? { userSaves } : {}) });
   await r.hook(ups("p1"));
   const cp = await openCheckpoint(r.dir);
   (r.ts as unknown as { ctx: { checkpoint?: typeof cp } }).ctx.checkpoint = cp;
@@ -278,6 +281,20 @@ describe("TerminalSession", () => {
     write(r.dir, "twice.txt", "b3\n");
     await after("b3");
     expect(bashFiles()).toEqual([["b1", ["made.txt"]], ["b2", ["once.txt"]], ["b3", ["twice.txt"]]]);
+  });
+
+  it("§83.3 a file the user saved in the app while a command ran is not the command's — also when the next one changes it", async () => {
+    const saves = new UserSaves();
+    const { r, before, after, bashFiles } = await bashRig(undefined, saves);
+    await before("b1");
+    write(r.dir, "made.txt", "b1\n");
+    const saved = await saveProjectFile(r.dir, null, { path: "README.md", text: "mine\n", version: fileVersion(readFileSync(join(r.dir, "README.md"))) });
+    saves.note(join(r.dir, saved.path), saved, { ...saved.was!, changedAt: 0 }); // the rig's margin is a minute: the repository's own write would count
+    await after("b1");
+    await before("b2");
+    write(r.dir, "README.md", "mine\nb2\n");
+    await after("b2");
+    expect(bashFiles()).toEqual([["b1", ["made.txt"]], ["b2", ["README.md"]]]);
   });
 
   it("§12 an edit that ends while a Bash call's snapshot is taken stays the cause of its file: the edits before it are read first", async () => {

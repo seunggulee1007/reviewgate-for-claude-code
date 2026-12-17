@@ -193,7 +193,7 @@ import { nulSplit } from "./git/exec.js";
 import { MAX_OTHER_CHANGES, otherChanges, otherSpecs } from "./git/otherChanges.js";
 import type { CommitOthersEvent, FetchedEvent, OtherChange, PulledEvent } from "./protocol.js";
 // MARK: wave2 engine-why
-import type { FileWhy, LiveChangesEvent } from "./protocol.js";
+import type { FileSavedEvent, FileWhy, LiveChangesEvent } from "./protocol.js";
 import type { ChangedFile } from "./git/checkpoint.js";
 import type { AnnotateArgs, ScheduledRejectOutcome, SummaryPaths } from "./review/gate.js";
 import type { TurnDelta } from "./review/turnDelta.js"; // MARK: wave3 check-engine (§37.3)
@@ -247,7 +247,8 @@ import { applyAndDrop, changedPaths, checkRestore, dropLeftStash, isCommitName, 
 import { matchesIgnore } from "./git/ignore.js"; // §82
 import { taskStartCheck } from "./git/taskStartCheck.js"; // §82.3
 import { runGit } from "./git/exec.js";
-import { readProjectFile, searchProject } from "./files/browse.js"; // MARK: code-browser (§47)
+import { projectFileLines, readProjectBytes, searchProject } from "./files/browse.js"; // MARK: code-browser (§47)
+import { projectFileEdit, saveProjectFile } from "./files/edit.js"; // §83
 import { findDefinition, findReferences } from "./files/navigate.js"; // MARK: code-nav (§62)
 import { gitFiles, SymbolIndex } from "./files/symbolIndex.js"; // MARK: ide-nav (§65)
 import { findBundle, type LspBundle } from "./lsp/locate.js"; // MARK: lsp (§73)
@@ -1416,7 +1417,7 @@ export class ReviewEngine {
         this.guardNoShell();
         // M32 (§34.2): while a turn runs on a standing review the reject waits for its end; Claude is told at once.
         if (this.rejectSchedulable()) {
-          await this.scheduleRejects(Array.isArray(cmd.paths) ? cmd.paths : []);
+          await this.scheduleRejects(Array.isArray(cmd.paths) ? cmd.paths : [], cmd.force === true);
           return;
         }
         this.guardReviewMutation();
@@ -1436,7 +1437,7 @@ export class ReviewEngine {
         const skipped = targets.filter((p) => uncaptured.has(p));
         const revertible = targets.filter((p) => !uncaptured.has(p));
         if (revertible.length === 0 && skipped.length > 0) throw new CommandRefused(`not_captured:${skipped.join(", ")}`, { code: "not_captured", paths: skipped });
-        if (scheduled) await this.scheduleRejects(revertible);
+        if (scheduled) await this.scheduleRejects(revertible, cmd.force === true);
         else await this.reject(revertible, cmd.force === true);
         if (revertible.length > 0 && !scheduled) this.autoRetry = "rejected"; // MARK: wave5 w5-model (§43.4)
         if (skipped.length === 0) return;
@@ -1448,7 +1449,7 @@ export class ReviewEngine {
       case "reject_hunks":
         this.guardNoShell();
         this.guardReviewMutation();
-        await this.rejectHunks(cmd.path, Array.isArray(cmd.hunks) ? cmd.hunks : [], cmd.expectedEndTree ?? null, cmd.expectedBaseTree ?? null);
+        await this.rejectHunks(cmd.path, Array.isArray(cmd.hunks) ? cmd.hunks : [], cmd.expectedEndTree ?? null, cmd.expectedBaseTree ?? null, cmd.force === true);
         this.autoRetry = "rejected"; // MARK: wave5 w5-model (§43.4)
         return;
       case "retry_collect":
@@ -1937,11 +1938,15 @@ export class ReviewEngine {
         return this.statusLine.request(cmd.columns, cmd.visible);
       // MARK: code-browser — §47: read-only, any file of the project
       case "project_file": {
-        const file = readProjectFile(this.requireProject().root, cmd.path);
+        const root = this.requireProject().root;
+        const read = readProjectBytes(root, cmd.path);
+        const file = projectFileLines(read);
         this.symbolIndex?.refresh([file.path]); // MARK: ide-nav — §65: a file read is a file the index re-checks
         this.navLsp().warm(file.path); // MARK: lsp — §73.2: a JS / TS / Vue file shown starts the server (its project loads)
-        return { type: "project_file", ...file };
+        return { type: "project_file", ...file, edit: projectFileEdit(root, cmd.path, read, file, cmd.text === true) };
       }
+      case "save_file": // §83
+        return this.saveFile(cmd);
       case "project_search": {
         const found = await searchProject(this.requireProject().root, { query: cmd.query, caseSensitive: cmd.caseSensitive, wholeWord: cmd.wholeWord, limit: cmd.limit });
         return { type: "project_search", query: found.query, matches: found.matches, truncated: found.truncated, ...(found.timedOut ? { timedOut: true as const } : {}) };
@@ -3151,6 +3156,7 @@ export class ReviewEngine {
       ...(meta.cliConfigDir ? { configDir: meta.cliConfigDir } : {}), // §57.16
       scratchDirs: defaultScratchDirs(),
       reviewPaths: () => this.pathsUnderReview(), // MARK: terminal-guard (§57.8)
+      userSaves: this.gate.userSaves, // §83.3
       reviewFirst: () => this.reviewFirstHoldNow(), // §64
       // §57.14: the notes go with the running turn's Stop (marked sent with it); back when the answer never went out.
       // §64: that turn is a change request from then on — it may edit.
@@ -4369,6 +4375,7 @@ export class ReviewEngine {
         // MARK: wave4d w4d-peers — §42.2: whom a SendMessage address reaches (the registry, only read).
         resolvePeer: (address) => peerAtAddress({ configDir: claudeConfigDir(this.childEnv()), address }),
         reviewPaths: () => this.pathsUnderReview(), // MARK: r1-git (§46)
+        userSaves: this.gate.userSaves, // §83.3
         reviewFirst: () => this.reviewFirstHoldNow(), // §64
         skillAllowedTools: (name, since) => this.skillAllowedTools(name, since), // MARK: r2-skills-side (§33.5, M20)
       });
@@ -5459,8 +5466,8 @@ export class ReviewEngine {
    * when the turn left them alone (else a row asks), shown `rejectScheduled` meanwhile; Claude is told at once (a message into
    * the turn, §50) not to build on them, and a gray row says so.
    */
-  private async scheduleRejects(paths: string[]): Promise<void> {
-    const scheduled = await this.gate.scheduleReject(paths);
+  private async scheduleRejects(paths: string[], force: boolean): Promise<void> {
+    const scheduled = await this.gate.scheduleReject(paths, force);
     this.touch();
     if (scheduled.length === 0) return;
     const shown = shownPaths(scheduled);
@@ -5642,8 +5649,8 @@ export class ReviewEngine {
   }
 
   /** `reject_hunks` (§17): refusals are `result{ok:false}` only; a git failure also emits `error{scope:"git"}`. */
-  private async rejectHunks(path: string, hunks: number[], expectedEndTree: string | null, expectedBaseTree: string | null = null): Promise<void> {
-    const run = this.gate.rejectHunks(path, hunks, expectedEndTree, expectedBaseTree);
+  private async rejectHunks(path: string, hunks: number[], expectedEndTree: string | null, expectedBaseTree: string | null, force: boolean): Promise<void> {
+    const run = this.gate.rejectHunks(path, hunks, expectedEndTree, expectedBaseTree, force);
     this.touch();
     try {
       await run;
@@ -5653,6 +5660,45 @@ export class ReviewEngine {
     } finally {
       this.touch();
     }
+  }
+
+  /**
+   * §83 `save_file`: on the main lane, so no revert, commit or branch switch runs meanwhile; the reverts at a turn's end (§34.2)
+   * and their collection are waited for.
+   */
+  private async saveFile(cmd: Extract<EngineCommand, { type: "save_file" }>): Promise<FileSavedEvent> {
+    const cp = this.requireProject();
+    while (this.gate.collecting || this.gate.reverting) await pause(20);
+    const saved = await saveProjectFile(cp.root, this.projectGitDir && join(this.projectGitDir, "reviewgate", "tmp"), cmd);
+    if (saved.was) {
+      this.gate.userSaves.note(cp.fsPath(saved.path), saved, saved.was);
+      this.gate.noteUserSave(saved.path);
+      const record = this.checkpoints.records.at(-1);
+      if (record && !record.saved?.includes(saved.path)) {
+        record.saved = [...(record.saved ?? []), saved.path];
+        this.saveCheckpointFile();
+      }
+      await this.persistChain; // it holds after a crash from the reply on
+      await this.followSave(saved.path);
+    }
+    return { type: "file_saved", path: saved.path, version: saved.version, size: saved.size };
+  }
+
+  /** §83.5: what the app shows follows a save: the live changes of a running turn, else the review (a turn's end takes it in itself). */
+  private async followSave(path: string): Promise<void> {
+    this.live.onSave();
+    this.symbolIndex?.refresh([path]);
+    this.lsp?.filesChanged();
+    if (this.gate.running) return;
+    try {
+      // With nothing left to review, a file of the user's own starts no review (as an edit outside the app does not).
+      if (this.gate.hasPendingReview || this.gate.changedFiles.some((f) => f.path === path || f.oldPath === path)) await this.gate.refresh({ saved: path });
+      await this.gate.recheckRejectUndo();
+    } catch (e) {
+      this.log("warn", `the review after a save: ${errorMessage(e)}`);
+    }
+    this.touch();
+    void this.refreshBranches(); // git status: the reply does not wait for it
   }
 
   // ------------------------------------------------------------------ branches
@@ -7450,7 +7496,7 @@ export class ReviewEngine {
     plan = { ...plan, paths: plan.paths.filter((p) => !plan.external.has(p)) };
     const edited: string[] = [];
     for (const p of plan.paths) {
-      if ((await cp.worktreeMatches(plan.lastEnd.get(p)!, p)) || (await cp.worktreeMatches(plan.startTree, p))) continue;
+      if ((!plan.saved.has(p) && (await cp.worktreeMatches(plan.lastEnd.get(p)!, p))) || (await cp.worktreeMatches(plan.startTree, p))) continue;
       edited.push(p);
     }
     if (edited.length > 0 && !force) {
@@ -11640,6 +11686,7 @@ function scopeOf(type: EngineCommand["type"]): ErrorScope {
     case "history_file_lines": // MARK: wave4c w4c-review (§41.3)
     case "file_image":
     case "project_file": // MARK: code-browser (§47)
+    case "save_file": // §83
     case "project_search":
     case "find_definition": // MARK: code-nav (§62)
     case "find_references":

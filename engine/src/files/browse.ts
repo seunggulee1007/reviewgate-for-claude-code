@@ -21,12 +21,14 @@ export const PROJECT_SEARCH_LINE_MAX = 400;
 
 export type ProjectFile = { path: string; lines: string[]; isBinary: boolean; truncated: boolean; size: number };
 
+/** The bytes `project_file` reads: at most `PROJECT_FILE_MAX_BYTES` of the file, `size` its whole size. */
+export type ProjectBytes = { path: string; bytes: Buffer; size: number };
+
 /**
- * `project_file`: the worktree file at repo-relative `rel`, split into lines (`\r?\n`, the last empty one dropped). Only a
- * regular file inside the repository is read (no `..`, no symlink out of it, nothing under `.git`, no FIFO or device — the
- * descriptor is checked, as `safeReadText` does), at most `PROJECT_FILE_MAX_BYTES` of it and `PROJECT_FILE_MAX_LINES` lines.
+ * The worktree file at repo-relative `rel`. Only a regular file inside the repository is read (no `..`, no symlink out of
+ * it, nothing under `.git`, no FIFO or device — the descriptor is checked, as `safeReadText` does).
  */
-export function readProjectFile(root: string, rel: unknown): ProjectFile {
+export function readProjectBytes(root: string, rel: unknown): ProjectBytes {
   const path = typeof rel === "string" ? repoRelativeInside(root, rel) : null;
   if (path === null) throw new CommandRefused(`invalid_path:${String(rel).slice(0, 200)}`, { code: "invalid_path" });
   let fd: number;
@@ -48,26 +50,34 @@ export function readProjectFile(root: string, rel: unknown): ProjectFile {
       if (n <= 0) break;
       read += n;
     }
-    const bytes = buf.subarray(0, read);
-    if (bytes.subarray(0, 8192).includes(0)) return { path, lines: [], isBinary: true, truncated: false, size: st.size };
-    let cut = st.size > read;
-    // A cut in the middle of a line (or a UTF-8 sequence) drops that partial line — unless it is the only one (a minified
-    // bundle): then what was read shows, not an empty file.
-    const lastNewline = bytes.lastIndexOf(0x0a);
-    const text = bytes.toString("utf8", 0, cut && lastNewline >= 0 ? lastNewline + 1 : read);
-    const lines = text.split(/\r?\n/);
-    if (lines[lines.length - 1] === "") lines.pop();
-    if (lines.length > PROJECT_FILE_MAX_LINES) {
-      lines.length = PROJECT_FILE_MAX_LINES;
-      cut = true;
-    }
-    return { path, lines, isBinary: false, truncated: cut, size: st.size };
+    return { path, bytes: buf.subarray(0, read), size: st.size };
   } catch (e) {
     if (e instanceof CommandRefused) throw e;
     throw new CommandRefused(`file_unreadable:${(e as NodeJS.ErrnoException).code ?? String(e)}`, { code: "file_unreadable" });
   } finally {
     closeSync(fd);
   }
+}
+
+/** `project_file`: `readProjectBytes` split into lines (`\r?\n`, the last empty one dropped), at most `PROJECT_FILE_MAX_LINES`. */
+export function readProjectFile(root: string, rel: unknown): ProjectFile {
+  return projectFileLines(readProjectBytes(root, rel));
+}
+
+export function projectFileLines({ path, bytes, size }: ProjectBytes): ProjectFile {
+  if (bytes.subarray(0, 8192).includes(0)) return { path, lines: [], isBinary: true, truncated: false, size };
+  let cut = size > bytes.length;
+  // A cut in the middle of a line (or a UTF-8 sequence) drops that partial line — unless it is the only one (a minified
+  // bundle): then what was read shows, not an empty file.
+  const lastNewline = bytes.lastIndexOf(0x0a);
+  const text = bytes.toString("utf8", 0, cut && lastNewline >= 0 ? lastNewline + 1 : bytes.length);
+  const lines = text.split(/\r?\n/);
+  if (lines[lines.length - 1] === "") lines.pop();
+  if (lines.length > PROJECT_FILE_MAX_LINES) {
+    lines.length = PROJECT_FILE_MAX_LINES;
+    cut = true;
+  }
+  return { path, lines, isBinary: false, truncated: cut, size };
 }
 
 export type ProjectSearchOptions = { query: unknown; caseSensitive?: unknown; wholeWord?: unknown; limit?: unknown; timeoutMs?: number };

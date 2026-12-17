@@ -52,8 +52,10 @@ export type LiveList = { files: LiveChangedFile[]; truncated: boolean; all: Chan
 export class LiveView {
   /** Writer calls started this turn. */
   private gen = 0;
-  /** Writer calls started and not finished (tool_result / post-Bash snapshot). */
-  private readonly running = new Set<string>();
+  /** Writer calls started and not finished (tool_result / post-Bash snapshot), each with the `saves` there were then. */
+  private readonly running = new Map<string, number>();
+  /** §83.5: files the user saved in the app this turn. */
+  private saves = 0;
   private latest: LiveTree | null = null;
   private list: { key: string; value: LiveList } | null = null;
   /** Absolute path → repo-relative (null outside), for `turnFileCount`. */
@@ -66,6 +68,7 @@ export class LiveView {
   /** A turn starts or ends: nothing of the last one is reused. */
   reset(): void {
     this.gen = 0;
+    this.saves = 0;
     this.running.clear();
     this.latest = null;
     this.list = null;
@@ -76,7 +79,13 @@ export class LiveView {
   onToolUse(id: string, name: string): void {
     if (!isWriterTool(name)) return;
     this.gen += 1;
-    this.running.add(id);
+    this.running.set(id, this.saves);
+  }
+
+  /** §83.5: the user saved a file: no tree from before that stands for now. */
+  onSave(): void {
+    this.saves += 1;
+    this.latest = null;
   }
 
   onToolResult(id: string): void {
@@ -85,7 +94,9 @@ export class LiveView {
 
   /** A post-Bash snapshot (its call has finished running when the hook takes it). */
   onBashSnapshot(id: string, tree: string): void {
+    const saves = this.running.get(id) ?? 0;
     this.running.delete(id);
+    if (saves !== this.saves) return; // the user saved a file since the call began: it may be missing from the tree
     this.latest = { tree, at: this.now(), gen: this.gen, idle: this.running.size === 0 };
   }
 
@@ -108,13 +119,13 @@ export class LiveView {
   async liveTree(take: () => Promise<string>): Promise<{ tree: string; at: number }> {
     const reuse = this.reusable();
     if (reuse) return reuse;
-    const before = { gen: this.gen, idle: this.running.size === 0 };
+    const before = { gen: this.gen, idle: this.running.size === 0, saves: this.saves };
     const at = this.now();
     const tree = await take();
     this.snapshotsTaken += 1;
     // A writer that started while git ran may be missing from the tree: it only stands for "now" for 2 s then.
     const t = { tree, at, gen: before.gen, idle: before.idle };
-    if (!this.latest || this.latest.at <= at) this.latest = t;
+    if (before.saves === this.saves && (!this.latest || this.latest.at <= at)) this.latest = t;
     return t;
   }
 
