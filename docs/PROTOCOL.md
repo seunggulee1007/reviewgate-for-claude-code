@@ -2226,9 +2226,14 @@ An **MCP call** records its window the same way (PreToolUse → PostToolUse / Po
 after the collection, a file with no other cause whose change time falls inside a finished MCP window gets that call
 (`tools` += its name, `toolUseIds` += its id) — the IDE's own MCP server (`mcp__idea__*`) edits files with no `file_path` the
 session could see. A call that never finished (denied, interrupted) has no window. `turn_end.toolWindows` (session → engine)
-carries the finished windows. A turn that ends without the session's `turn_end` (the CLI died, `restart_session` mid-turn)
-is attributed from the turn's own events instead: edit `tool_use.file` (calls that failed or have no result yet dropped, their
-tool's name by §12's rule) and the post-Bash `tool_files` — and so is the turn a restart cut short (`runningTurn`, §8).
+carries the finished windows. **When the CLI dies in a turn** a chat's session still sends the `turn_end` itself (`ended`,
+`error`, or `interrupted` after an interrupt), with its `toolFiles`; an edit that had no result yet (a subagent's too) is dropped
+from them first: it may have waited on its card, so the file is `external` unless another call changed it, and `reject_all`
+leaves what the user saved there. An edit that was written but whose result was lost reads `external` too. An ordinary turn's
+end keeps such an edit (a background subagent's, §52.2). A turn that ends without the session's `turn_end` (`restart_session`
+mid-turn, a chat that moves) is attributed from the turn's own events instead, by the same rule: edit `tool_use.file` (calls that
+failed or have no result yet dropped, their tool's name by §12's rule) and the post-Bash `tool_files` — and so is the turn a
+restart of the engine cut short (`runningTurn`, §8).
 A symlink a Bash call created is attributed to itself, not to its target. A question / request-changes follow-up adds its
 causes to the files' existing ones (a file the follow-up did not touch keeps its origin; an external file Claude then edits
 becomes `tool`).

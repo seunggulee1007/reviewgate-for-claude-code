@@ -699,7 +699,7 @@ export class ReviewEngine {
   /**
    * §31: what the running turn's own events said about its files — edit tools by their `file` (a call whose result was
    * an error dropped), Bash by the post-Bash `tool_files`. The attribution of a turn that ends without the session's
-   * `turn_end` (the CLI died, `restart_session` mid-turn); otherwise the session's `toolFiles` are used.
+   * `turn_end` (`restart_session` mid-turn, a chat that moved); otherwise the session's `toolFiles` are used.
    */
   private readonly turnFiles = new Map<string, ToolFileEntry>();
   /** Edit tool_use id → its file, for dropping a failed call from `turnFiles`. */
@@ -9687,7 +9687,7 @@ export class ReviewEngine {
   }
 
   /**
-   * The running turn's attribution when no `turn_end` of the session gives it (a dead CLI, a restart), named by §12's rule.
+   * The running turn's attribution when no `turn_end` of the session gives it (`turnFiles`, a restart), named by §12's rule.
    * An edit without a result is no cause: it may still wait on its card, and what changed the file is then the user's save.
    */
   private turnToolFiles(): (ToolFileEntry & { toolUseIds: string[] })[] {
