@@ -23,6 +23,7 @@ import { cancelPendingSwitch, pendingSwitchLabel, pendingSwitchText, switchWaits
 import { startPendingSwitchDrain } from "../../pendingSwitchDrain";
 import { isHistoryKey, isReopenTabKey, rememberClosedTab, stepTab, tabStepKey, takeClosedTab, useClosedTabs } from "../../chatTabsState";
 import { loadDraft, windowStorage } from "../../sessionKeep";
+import { useComposerPresence } from "../../storeComposer";
 import { chatDraftKey } from "../../workSafety";
 import { copyWithToast } from "../common/CopyButton";
 import { showToast } from "../../toast";
@@ -92,6 +93,7 @@ export function ChatTabs() {
   const shown = viewing?.id ?? sessions.currentId;
   const ids = sessions.openTabIds;
   const root = state.project?.root ?? null;
+  useComposerPresence((s) => s.byChat); // the box got or lost its draft: the tabs' marks (`hasDraft`) are drawn again
   // §57.5: the live terminal chat's Claude Code exited, could not start, or the engine stopped hearing it.
   const liveChatPty = useTerminalChats((s) => (sessions.currentId ? s.bySession[sessions.currentId] : undefined));
   useSyncExternalStore(subscribeTerminals, terminalsVersion, terminalsVersion);

@@ -1334,6 +1334,7 @@ export class ClaudeSession implements ClaudeSessionLike {
     try {
       for await (const m of query) this.handleSdkMessage(m);
       if (this.turnActive) {
+        this.dropOpenEdits();
         this.emitTurnEnd({ stopReason: this.wasInterrupted() ? "interrupted" : "ended", sessionId: this.currentSessionId ?? "" });
       }
       this.opts.log("info", "query loop ended");
@@ -1351,6 +1352,7 @@ export class ClaudeSession implements ClaudeSessionLike {
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       if (this.turnActive) {
+        this.dropOpenEdits();
         this.emitTurnEnd({ stopReason: this.disposing ? "interrupted" : "error", sessionId: this.currentSessionId ?? "" });
       }
       if (!this.disposing) {
@@ -1445,6 +1447,14 @@ export class ClaudeSession implements ClaudeSessionLike {
   private dropToolUseId(toolUseId: string): void {
     for (const entry of [...this.turnToolFiles.values(), ...this.idleToolFiles.values()]) entry.calls.delete(toolUseId);
     this.unmarkEdits(new Set([toolUseId]));
+  }
+
+  /**
+   * §31: the CLI is gone, so an edit without a result never gets one: it may have waited on its card, and what changed the
+   * file is then the user's save. Only here: at an ordinary turn's end a background subagent's edit may still land (§52.2).
+   */
+  private dropOpenEdits(): void {
+    for (const [id, call] of this.openCalls) if (AUTO_ALLOW_RE.test(call.name)) this.dropToolUseId(id);
   }
 
   /** Those edits explain no later change of their files (`editsSinceBash`). */

@@ -1343,6 +1343,8 @@ path re-used).
   every such file in batch order.
 - Re-sending the same command with **`force: true`** reverts them anyway (the client confirms first: "직접 수정한 내용이
   사라져요").
+  `force` skips the check for **every** path of the command, not only the refused ones: a file that is edited while the
+  confirmation is open, and that it does not name, is reverted too (known limit).
 - §83.4: a file of Claude's the user also saved in the app counts as edited too, when B already holds the save.
 
 ### 19.2 Commit holds only the accepted paths
@@ -2233,9 +2235,14 @@ An **MCP call** records its window the same way (PreToolUse → PostToolUse / Po
 after the collection, a file with no other cause whose change time falls inside a finished MCP window gets that call
 (`tools` += its name, `toolUseIds` += its id) — the IDE's own MCP server (`mcp__idea__*`) edits files with no `file_path` the
 session could see. A call that never finished (denied, interrupted) has no window. `turn_end.toolWindows` (session → engine)
-carries the finished windows. A turn that ends without the session's `turn_end` (the CLI died, `restart_session` mid-turn)
-is attributed from the turn's own events instead: edit `tool_use.file` (calls that failed or have no result yet dropped, their
-tool's name by §12's rule) and the post-Bash `tool_files` — and so is the turn a restart cut short (`runningTurn`, §8).
+carries the finished windows. **When the CLI dies in a turn** a chat's session still sends the `turn_end` itself (`ended`,
+`error`, or `interrupted` after an interrupt), with its `toolFiles`; an edit that had no result yet (a subagent's too) is dropped
+from them first: it may have waited on its card, so the file is `external` unless another call changed it, and `reject_all`
+leaves what the user saved there. An edit that was written but whose result was lost reads `external` too. An ordinary turn's
+end keeps such an edit (a background subagent's, §52.2). A turn that ends without the session's `turn_end` (`restart_session`
+mid-turn, a chat that moves) is attributed from the turn's own events instead, by the same rule: edit `tool_use.file` (calls that
+failed or have no result yet dropped, their tool's name by §12's rule) and the post-Bash `tool_files` — and so is the turn a
+restart of the engine cut short (`runningTurn`, §8).
 A symlink a Bash call created is attributed to itself, not to its target. A question / request-changes follow-up adds its
 causes to the files' existing ones (a file the follow-up did not touch keeps its origin; an external file Claude then edits
 becomes `tool`).
@@ -2250,9 +2257,24 @@ a background process a command left running writes outside its window (`external
 - **Budget** (§4): only the turn's edit-tool and Bash files count (files and lines); external changes are never charged,
   so another session's work cannot exhaust Claude's budget and get its edits denied.
 - **`reject_all`** reverts the pending files with origin `tool` / `bash` / `skill`; the `external` ones stay pending unless
-  `includeExternal: true` — clients send that only after confirming with the list of files (they are the user's or another
-  session's work). `reject {paths}` is an explicit choice and is honored for any origin; clients confirm external ones first.
-  Uncaptured files among the targets are skipped (§35.2).
+  `includeExternal: true`. `reject {paths}` is an explicit choice and is honored for any origin; clients confirm external ones
+  first (they are the user's or another session's work). Uncaptured files among `reject_all`'s targets are skipped (§35.2).
+  **The clients never send `reject_all`:** it works its list out when it arrives, so with `force` (§19.1) it would revert a save
+  of the user's that joined the review while "Your own edits will be lost" was open. "Reject all" and "Revert outside changes
+  too" go out as `reject {paths}` of the files their dialogs showed, and the forced retry sends the same paths; uncaptured
+  files are left out (one refuses the whole batch), and with no captured external file "Revert outside changes too" sends
+  nothing and says why. Undo, the summary for Claude and the round's end are the same for both commands.
+  **Files of commands:** a `bash` or `skill` file is credited by its change time alone, so it may be the user's own save
+  made while the command ran — a skill's window even spans Claude's thinking (§31.1). (A file credited to an MCP call is
+  matched by time too, as origin `tool`, and is not named yet.) So when the pending files "Reject all" would revert
+  include some, both clients' dialog names them — the added files last; Windows all of them (its list scrolls), the Mac 8,
+  then "…and N more" — under "These files changed while a command ran. Some may be your own saves:" and, when there are
+  others too, offers "Revert only the other M" — `reject {paths}` of those others; the files of commands stay pending. With
+  no such file the dialog is the counts alone. With or without them it keeps the plan it opened with: when the files it would revert, or which
+  of them are of commands, differ at the click, nothing is sent and the notice says the files changed meanwhile. The second
+  confirmation of the external files counts the files of commands that go with them, and needs them unchanged as well. The menu and
+  the review list's "⋯" open this one dialog; it has no shortcut. Return reverts nothing in either (the Mac: no default
+  button, Windows: Cancel has the focus) and Esc cancels.
   `accept` / `accept_all` are unchanged (accepting writes nothing).
 - **Counts:** `state.gate.externalPendingCount` (pending external files — what "Reject all" leaves), `turn_end.external`
   (external files among `files`), `turn_summary.files[].origin`. `gate.pendingCount` still counts every pending file.
@@ -4374,7 +4396,10 @@ Client rules (Mac and Electron the same, same i18n keys); the wire does not chan
   project to start". A newer open replaces it; an older one ending does not clear it. The `project_open_failed` banner
   above the empty window has **Reopen**, which opens that folder again. Test: `Core/Tests/…/OpenProjectStallTests.swift`.
 - **A draft per chat (polish-12).** The composer's draft, mentions and images are kept per chat (`sessions.currentId`):
-  another chat tab shows its own. An engine without `state.sessions` keeps the one window draft as before.
+  another chat tab shows its own, and a box new on screen starts with the draft of the chat shown — read-only (§39.2) or
+  not —, never the running chat's in its place. An engine without `state.sessions` keeps the one window draft as before. Windows: when
+  the box leaves the screen (the PRs tab) its mentions and images wait for its chat in memory as well (`workSafety.ts`);
+  closing the window meanwhile counts the images as lost.
 - **A draft that lasts (r1-composer M12, Mac).** The chat column lived only in the Changes / History / Search tabs with
   a project open: the PRs tab, or an engine that stopped and the project opened again, made a new one, and what was
   typed (its mentions and images), the question card's picks, a deny instruction, the plan card's notes and the scroll
@@ -9342,6 +9367,7 @@ not touched.
   or another mode picked meanwhile — sends nothing and says why. It is never queued: the queue goes on after a plan was
   approved, outside plan mode. What was taken comes back part by part, each only where nothing new is, and only to the chat
   it was typed in (its kept draft when another one is shown); a text that finds a new one there stays in the prompt history.
+  Windows: with no box on screen (the PRs tab) the reason waits too, and is said when the chat's box is back.
   A second `/plan` before the engine answered the first waits for the same answer.
 - **`/add-dir`** is the app's own since §67.1 (it adds a directory to the chat); before, it was among the terminal's.
 - **Only the terminal has it** (`/vim`, `/doctor`, `/login`, `/theme` … the list is
@@ -9355,6 +9381,7 @@ not touched.
   the box and a card over it says "/doctor — 이 명령은 터미널 채팅에서 써요" with **[Continue as Terminal Chat]** (the chat on
   screen, §57.9; disabled with its reason) — or **[New Terminal Chat]** when the chat has nothing to continue yet. A typo or
   an unknown name still goes to Claude as before.
+- **One answer at a time.** The card or the line over the box belongs to the last command: the next one clears it at once.
 - **When:** the draft is one line `/name [args]` (`/plan`'s description may have more), on ↩ / ⌘↩ (send, queue, steer,
   stop-and-send) — and on ↩ with the palette open once the name is typed out (a part of a name still picks from the
   palette). Names match without case; the terminal's other names (in brackets above) too.

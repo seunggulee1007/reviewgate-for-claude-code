@@ -24,10 +24,11 @@ const AGENT = "a065d9d8a270268c5";
 const CALL = "toolu_agent";
 const REPORT = "big.txt 전체 읽기는 거부되어 offset 0, limit 5로 읽었고, sub.txt를 만들었습니다.";
 
-type Script = { options: Options | undefined; push: (m: unknown) => void; sent: SDKUserMessage[] };
+/** `die`: the CLI's process goes, the query ends by itself or (`error`) throws, once it gave the frames pushed before. */
+type Script = { options: Options | undefined; push: (m: unknown) => void; die: (error?: Error) => void; sent: SDKUserMessage[] };
 
 function scriptedSdk(): { queryFn: (args: { prompt: AsyncIterable<SDKUserMessage>; options?: Options }) => Query; script: Script } {
-  const script: Script = { options: undefined, push: () => {}, sent: [] };
+  const script: Script = { options: undefined, push: () => {}, die: () => {}, sent: [] };
   const queryFn = (args: { prompt: AsyncIterable<SDKUserMessage>; options?: Options }): Query => {
     script.options = args.options;
     void (async () => {
@@ -36,14 +37,21 @@ function scriptedSdk(): { queryFn: (args: { prompt: AsyncIterable<SDKUserMessage
     const queue: unknown[] = [];
     let wake: (() => void) | undefined;
     let ended = false;
+    let thrown: Error | undefined;
     script.push = (m) => {
       queue.push(m);
+      wake?.();
+    };
+    script.die = (error) => {
+      thrown = error;
+      ended = true;
       wake?.();
     };
     const q = {
       async next(): Promise<IteratorResult<SDKMessage>> {
         while (queue.length === 0 && !ended) await new Promise<void>((r) => (wake = r));
         const m = queue.shift();
+        if (!m && thrown) throw thrown;
         return m ? { done: false, value: m as SDKMessage } : { done: true, value: undefined };
       },
       async return() {
@@ -562,5 +570,50 @@ describe("§52.2 / §31 a background subagent's command that outlives its turn k
     await sh.start("last", "make", "");
     await t.s.dispose();
     await sh.end("last", "make", "");
+  });
+});
+
+describe("§31 the CLI dies in a turn while an edit still waits on its card", () => {
+  const dirs: string[] = [];
+  afterEach(() => dirs.splice(0).forEach(removeDir));
+
+  it.each([
+    ["the query ends by itself", "ended"],
+    ["the query throws", "error"],
+    ["the query ends after an interrupt it never answered", "interrupted"],
+  ])("%s: what the user saved there meanwhile is external and Reject all leaves it; the finished edit is Claude's", async (_how, stopReason) => {
+    const dir = realpathSync(makeRepo());
+    dirs.push(dir);
+    const original = read(dir, "README.md");
+    const { queryFn, script } = scriptedSdk();
+    const h = makeHarness({ autoRestartDelayMs: 60_000, sessionFactory: (o) => new ClaudeSession({ ...o, queryFn: queryFn as never }) });
+    try {
+      await h.hello({ permissionMode: "default" });
+      await h.open(dir);
+      await h.engine.handle({ type: "send", text: "work" });
+      await until(() => script.sent.length === 1, "sent");
+      script.push(lifecycle(script.sent[0]!.uuid!, "started"));
+      script.push(init());
+      script.push(toolUse("done", "Edit", { file_path: resolve(dir, "README.md") }));
+      write(dir, "README.md", "by Claude\n");
+      script.push(toolResult("done", "ok"));
+      script.push(toolUse("waits", "Edit", { file_path: resolve(dir, "other.txt") }));
+      script.push(toolUse("subagent", "Write", { file_path: resolve(dir, "new.txt") }, CALL));
+      await until(() => h.ofType("tool_use").length === 3, "the calls");
+      write(dir, "other.txt", "saved in the IDE\n");
+      write(dir, "new.txt", "saved in the IDE\n");
+      if (stopReason === "interrupted") await h.engine.handle({ type: "interrupt" });
+      script.die(stopReason === "error" ? new Error("Claude Code process exited with code 1") : undefined);
+      await until(() => h.ofType("turn_end").length === 1, "the turn ends");
+      expect(h.ofType("turn_end")[0]!.stopReason).toBe(stopReason);
+      const state = await h.waitFor((x) => x.gate.phase === "reviewing" && x.changedFiles.length === 3, "the review");
+      expect(Object.fromEntries(state.changedFiles.map((f) => [f.path, [f.origin, ...f.toolUseIds]]))).toEqual({ "README.md": ["tool", "done"], "new.txt": ["external"], "other.txt": ["external"] });
+      await h.engine.request({ type: "reject_all" });
+      expect(read(dir, "README.md")).toBe(original);
+      expect(read(dir, "other.txt")).toBe("saved in the IDE\n");
+      expect(read(dir, "new.txt")).toBe("saved in the IDE\n");
+    } finally {
+      await h.engine.dispose();
+    }
   });
 });

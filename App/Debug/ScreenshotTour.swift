@@ -71,7 +71,7 @@ enum ScreenshotTour {
         // (no choice saved → a terminal chat). Only this build's own defaults domain.
         // §55.11: `SHOTS_LAYOUT=settings` runs on the same fake claude — a terminal chat, which it fakes.
         // The README demo (`SHOTS_LAYOUT=demo`) shows the default too: a terminal chat.
-        if ["terminal", "settings", "demo", "flows"].contains(env["REVIEWGATE_SCREENSHOT_LAYOUT"] ?? "") {
+        if ["terminal", "settings", "demo", "flows", "reject"].contains(env["REVIEWGATE_SCREENSHOT_LAYOUT"] ?? "") {
             UserDefaults.standard.removeObject(forKey: AppSettings.Key.newChatKind)
         } else {
             AppSettings.setNewChatKind(.chat)
@@ -165,6 +165,11 @@ private final class Tour {
         // `SHOTS_LAYOUT=flows`: the flow sweep's journeys with real state, on the fake claude's demo script.
         if ProcessInfo.processInfo.environment["REVIEWGATE_SCREENSHOT_LAYOUT"] == "flows" {
             do { try await flowsOnly(); finish(nil) } catch { finish(error) }
+            return
+        }
+        // `SHOTS_LAYOUT=reject`: "Reject all"'s sheet and the questions after it (§31.2), on the fake claude's scripted turns.
+        if ProcessInfo.processInfo.environment["REVIEWGATE_SCREENSHOT_LAYOUT"] == "reject" {
+            do { try await rejectOnly(); finish(nil) } catch { finish(error) }
             return
         }
         // `SHOTS_LAYOUT=slash`: the terminal's slash commands typed in a classic chat (§56.5), on the fake claude.
@@ -1143,6 +1148,7 @@ private final class Tour {
         setComposerText("", in: window)
         try await endTurn(plan: "# Discount codes\n\n1. Add the codes to `src/pricing.ts`\n2. Apply one in the cart\n3. Refuse an unknown code\n")
         try await until("the plan") { [store] in store.pendingPlan != nil }
+        try await shoot("plan-card")
         try await type("/plan open")
         try await shoot("plan-open")
         try await type("/plan Split it into two steps")
@@ -1158,6 +1164,278 @@ private final class Tour {
         setComposerText("", in: window)
         try await endTurn()
         try await shoot("after-the-normal-turn")
+    }
+
+    // MARK: §31.2 "Reject all" at the laptop size (`SHOTS_LAYOUT=reject`)
+
+    /// One call of the fake claude's next turn (`fakebin/turn.json`): `tool` "Edit" / "Bash" with the files it writes, or ""
+    /// for the user's own save beside it; `big`: files it writes past the size a snapshot captures (§32).
+    private struct FakeCall: Encodable {
+        var tool: String
+        var files: [String: String]
+        var big: [String] = []
+    }
+
+    /// "Reject all" at 1000 × 637, dark, over real reviews: its sheet with four buttons and a long list, only files of commands,
+    /// only outside files; Return and Esc; the files of commands left out; the outside files' question and the edited files' one
+    /// after it; the review changing under each. `reject <step>:` lines, `— WRONG` where the result is not the expected one;
+    /// reject-<nn>-<step>.png (the window with its sheet on it). Keys and clicks go to the sheet itself: the app is not active.
+    private func rejectOnly() async throws {
+        try await wait("project open", timeout: 180) { $0.projectURL != nil && !$0.isStarting }
+        guard let window = entry.window, let root = store.projectURL else { throw TourError("no window") }
+        AppSettings.setAppearance(.dark)
+        window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: 1000, height: 637)), display: true)
+        let host = try await terminalChat(banner: "fake-claude session=")
+        let fakebin = out.deletingLastPathComponent().appendingPathComponent("fakebin")
+        var n = 0
+
+        func disk(_ path: String) -> String { (try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)) ?? "(none)" }
+        func pending() -> Set<String> { Set(store.pendingFiles.map(\.path)) }
+        func expect(_ step: String, _ what: String, _ ok: Bool) { log("reject \(step): \(what)\(ok ? "" : " — WRONG")") }
+        func play(_ calls: [FakeCall], until paths: [String]) async throws {
+            try JSONEncoder().encode(calls).write(to: fakebin.appendingPathComponent("turn.json"), options: .atomic)
+            host.send(text: "turn\r")
+            guard await waitFor(seconds: 60, { [store] in store.gatePhase == .reviewing && Set(paths).isSubset(of: store.pendingFiles.map(\.path)) }) else {
+                throw TourError("no review of \(paths.sorted()): \(store.gatePhase) \(pending().sorted())")
+            }
+        }
+        func reset() async throws {
+            if let left = window.attachedSheet { throw TourError("a sheet was left open: \(Self.texts(left.contentView))") }
+            try Self.git(root, "checkout", "-q", "--", ".")
+            try Self.git(root, "clean", "-fdq")
+            if store.canFinishReview { _ = await store.finishReview() }
+            try await until("an empty review") { [store] in store.changedFiles.isEmpty }
+        }
+        func buttons(_ sheet: NSWindow) -> [NSButton] {
+            ((try? views(NSButton.self, in: sheet, minSize: 0)) ?? []).filter { $0.bezelStyle != .helpButton && !$0.title.isEmpty }
+        }
+        /// The sheet on the window, what it says, its buttons with their keys, and anything of it cut off.
+        func shoot(_ step: String) async throws {
+            try await Task.sleep(for: .milliseconds(700))
+            n += 1
+            let name = String(format: "reject-%02d-", n) + step
+            guard let sheet = window.attachedSheet, let content = sheet.contentView else {
+                try write(try renderWithTerminals(window), name)
+                return
+            }
+            let f = sheet.frame, w = window.frame
+            log("reject \(step): sheet \(Int(f.width))×\(Int(f.height)) in \(Int(w.width))×\(Int(w.height))\(f.height > w.height || f.width > w.width ? " — CUT" : "")")
+            log("reject \(step): says \(Self.texts(content).joined(separator: " | ").replacingOccurrences(of: "\n", with: " / "))")
+            for button in buttons(sheet) {
+                let r = button.convert(button.bounds, to: nil)
+                let isDefault = sheet.defaultButtonCell != nil && sheet.defaultButtonCell === button.cell
+                let cut = !content.bounds.insetBy(dx: -1, dy: -1).contains(r) || button.intrinsicContentSize.width > r.width + 1
+                log("reject \(step): button \"\(button.title)\" at \(Int(r.minX)),\(Int(r.minY)) \(Int(r.width))×\(Int(r.height)), key \(button.keyEquivalent.debugDescription)"
+                    + (isDefault ? ", DEFAULT — WRONG" : "") + (cut ? " — CUT" : ""))
+            }
+            for field in try views(NSTextField.self, in: sheet, minSize: 0) where !field.stringValue.isEmpty {
+                let r = field.convert(field.bounds, to: nil)
+                let needs = field.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: field.bounds.width, height: 10_000)).height ?? 0
+                if needs > field.bounds.height + 1 || !content.bounds.insetBy(dx: -1, dy: -1).contains(r) {
+                    log("reject \(step): text \"\(field.stringValue.prefix(40))…\" needs \(Int(needs)) pt, has \(Int(field.bounds.height)) — CUT")
+                }
+            }
+            // The content alone: the sheet's own ground is glass, which `cacheDisplay` draws plain white.
+            guard let own = content.bitmapImageRepForCachingDisplay(in: content.bounds) else { throw TourError("no bitmap") }
+            content.cacheDisplay(in: content.bounds, to: own)
+            try write(try compose(try renderWithTerminals(window), w, own, f), name)
+        }
+        /// As the Review menu opens it; a quiet app has no focused window, so the item may be off: then the call it makes.
+        func open(_ step: String) async throws {
+            let title = String(localized: "Reject All…")
+            let found = NSApp.mainMenu?.items.compactMap(\.submenu).compactMap { menu in menu.items.firstIndex { $0.title == title }.map { (menu, $0) } }.first
+            if let (menu, index) = found {
+                menu.update()
+                menu.performActionForItem(at: index)
+                if await waitFor(seconds: 1, { window.attachedSheet != nil }) { return log("reject \(step): opened from the Review menu") }
+            }
+            log("reject \(step): the menu item opened nothing (the app is not active) — opened by the call it makes")
+            WorkSafetyAlerts.confirmRejectAll(store: store, window: window)
+            try await until("\(step)'s sheet", timeout: 5) { window.attachedSheet != nil }
+        }
+        func press(_ key: String, _ code: UInt16) {
+            guard let sheet = window.attachedSheet, let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: sheet.windowNumber, context: nil, characters: key,
+                charactersIgnoringModifiers: key, isARepeat: false, keyCode: code) else { return }
+            sheet.sendEvent(event)
+        }
+        /// Return (and the keypad's Enter) leaves the sheet up, Esc closes it, and neither reverts anything.
+        func returnThenEsc(_ step: String) async throws {
+            let before = pending(), files = before.sorted().map(disk)
+            press("\r", 36)
+            press("\u{3}", 76)
+            try await Task.sleep(for: .seconds(1))
+            expect(step, "Return and Enter leave the sheet up", window.attachedSheet != nil)
+            press("\u{1b}", 53)
+            let closed = await waitFor(seconds: 3) { window.attachedSheet == nil }
+            try await Task.sleep(for: .seconds(1))
+            expect(step, "Esc closes it", closed)
+            expect(step, "nothing was reverted (\(before.count) pending)", pending() == before && before.sorted().map(disk) == files)
+        }
+        func click(_ step: String, _ title: String) async throws {
+            guard let sheet = window.attachedSheet, let button = buttons(sheet).first(where: { $0.title == title }) else {
+                throw TourError("\(step): no button \"\(title)\" in \(window.attachedSheet.map { buttons($0).map(\.title) } ?? [])")
+            }
+            button.performClick(nil)
+            try await until("\(step): the sheet goes", timeout: 5) { window.attachedSheet !== sheet }
+        }
+        /// After a click that must revert nothing.
+        func unchanged(_ step: String, _ what: String, _ act: () async throws -> Void) async throws {
+            let before = pending(), files = before.sorted().map(disk)
+            try await act()
+            try await Task.sleep(for: .seconds(2))
+            expect(step, what, pending() == before && before.sorted().map(disk) == files)
+        }
+        let cancel = String(localized: "Cancel"), outside = String(localized: "Revert changes from outside the app too…")
+        let long = "services/orders/src/main/java/com/acme/orders/billing/settlement/"
+        let memory = ".claude/agent-memory.log"
+        let committed = { (path: String) in try Self.git(root, "diff", "--quiet", "HEAD", "--", path) }
+
+        // Four buttons over a long list: two edits, ten files of a command (one the user's own save), one too big to
+        // capture, and the user's save after it.
+        let generated = ["InvoiceSettlementService", "InvoiceSettlementServiceTest", "InvoiceSettlementController", "InvoiceSettlementRepository",
+                         "InvoiceSettlementMapper", "InvoiceSettlementScheduler", "InvoiceSettlementProperties", "InvoiceSettlementEvent",
+                         "InvoiceSettlementListener"].map { long + $0 + ".java" }
+        let edits = ["src/pricing.ts": disk("src/pricing.ts") + "// edited\n", "src/cart.ts": disk("src/cart.ts") + "// edited\n"]
+        let commands = Dictionary(uniqueKeysWithValues: generated.map { ($0, "class A {}\n") } + [("src/format.ts", disk("src/format.ts") + "// saved in the IDE meanwhile\n")])
+        let save = ["README.md": disk("README.md") + "\nSaved in the IDE.\n"]
+        try await play([FakeCall(tool: "Edit", files: edits), FakeCall(tool: "Bash", files: commands, big: [memory]), FakeCall(tool: "", files: save)],
+                       until: Array(edits.keys) + commands.keys + ["README.md", memory])
+        log("reject: review \(store.changedFiles.map { "\($0.path.split(separator: "/").last ?? "")=\($0.origin.map { "\($0)" } ?? "?")\($0.uncaptured ? "(uncaptured)" : "")" }.joined(separator: ", "))")
+        try await open("four-buttons")
+        try await shoot("four-buttons")
+        try await returnThenEsc("four-buttons")
+
+        // Both sidebars folded, then only the edits go back.
+        let sidebar = Self.sidebarItem(window)
+        sidebar?.isCollapsed = true
+        try await Task.sleep(for: .milliseconds(600))
+        try await open("sidebar-collapsed")
+        expect("sidebar-collapsed", "the sidebar is collapsed and the sheet is up", sidebar?.isCollapsed == true && window.attachedSheet != nil)
+        try await shoot("sidebar-collapsed")
+        try await click("others", String(localized: "Revert only the other \(2)"))
+        try await until("the edits reverted") { [store] in store.gatePhase == .reviewing && !store.pendingFiles.contains { edits.keys.contains($0.path) } }
+        for path in edits.keys { try committed(path) }
+        expect("others", "the edits are back, the files of the command are pending and as they were",
+               Set(commands.keys).isSubset(of: pending()) && commands.allSatisfy { disk($0.key) == $0.value } && disk("README.md") == save["README.md"])
+        sidebar?.isCollapsed = false
+        try await shoot("others-reverted")
+
+        // Files of commands and outside ones: the second question follows the first.
+        try await open("commands-and-outside")
+        try await shoot("commands-and-outside")
+        try await returnThenEsc("commands-and-outside")
+        for answer in [cancel, String(localized: "Reject all")] {
+            try await open("outside")
+            try await click("outside", outside)
+            try await until("the second question", timeout: 5) { window.attachedSheet != nil }
+            if answer == cancel {
+                try await shoot("outside-question")
+                try await returnThenEsc("outside-question")
+                try await open("outside")
+                try await click("outside", outside)
+                try await until("the second question again", timeout: 5) { window.attachedSheet != nil }
+                try await unchanged("outside-question", "Cancel reverts nothing") { try await click("outside-question", cancel) }
+            } else {
+                try await click("outside-question", answer)
+                try await until("everything shown reverted") { [store] in store.gatePhase == .reviewing && store.pendingFiles.map(\.path) == [memory] }
+                try committed("README.md")
+                try committed("src/format.ts")
+                expect("outside-question", "its button reverted the files both questions showed; the uncaptured one stays", generated.allSatisfy { disk($0) == "(none)" })
+            }
+        }
+        try await reset()
+
+        // Only files of a command, then only outside ones.
+        try await play([FakeCall(tool: "Bash", files: ["src/format.ts": commands["src/format.ts"] ?? ""])], until: ["src/format.ts"])
+        try await open("only-commands")
+        try await shoot("only-commands")
+        try await returnThenEsc("only-commands")
+        try await reset()
+        try await play([FakeCall(tool: "", files: save)], until: ["README.md"])
+        try await open("only-outside")
+        try await shoot("only-outside")
+        try await returnThenEsc("only-outside")
+        try await reset()
+
+        // Edited by hand after the review: the warning follows the sheet.
+        try await play([FakeCall(tool: "Edit", files: edits)], until: Array(edits.keys))
+        let mine = (edits["src/cart.ts"] ?? "") + "// and mine\n"
+        try mine.write(to: root.appendingPathComponent("src/cart.ts"), atomically: true, encoding: .utf8)
+        let all = String(localized: "Revert \(2) Claude change(s)")
+        for answer in [cancel, String(localized: "Revert anyway")] {
+            try await open("edited")
+            try await click("edited", all)
+            try await until("the warning", timeout: 10) { window.attachedSheet != nil }
+            if answer == cancel {
+                try await shoot("edited-warning")
+                try await unchanged("edited-warning", "Cancel keeps everything, the hand edit too") { try await click("edited-warning", cancel) }
+            } else {
+                // A turn ends under the warning with a save of the user's its command is credited with.
+                try await play([FakeCall(tool: "Bash", files: ["src/format.ts": commands["src/format.ts"] ?? ""])], until: ["src/format.ts"])
+                try await click("edited-warning", answer)
+                try await until("the shown files reverted") { [store] in store.gatePhase == .reviewing && store.pendingFiles.map(\.path) == ["src/format.ts"] }
+                for path in edits.keys { try committed(path) }
+                expect("edited-warning", "forced: the two shown files are back, the save that joined meanwhile is pending and on disk", disk("src/format.ts") == commands["src/format.ts"])
+            }
+        }
+        try await reset()
+
+        // A turn ends while the sheet is open.
+        try await play([FakeCall(tool: "Edit", files: edits)], until: Array(edits.keys))
+        try await open("turn-ends")
+        try await play([FakeCall(tool: "Edit", files: ["package.json": disk("package.json").replacingOccurrences(of: "0.3.0", with: "0.4.0")])], until: ["package.json"])
+        try await unchanged("turn-ends", "the click reverts nothing") { try await click("turn-ends", all) }
+        expect("turn-ends", "the notice: \(store.lastError ?? "none")", store.lastError != nil)
+        try await shoot("turn-ends-notice")
+        try await reset()
+    }
+
+    /// A sheet's content drawn on its window, each at its frame, over a plain ground for the sheet's glass.
+    private func compose(_ base: NSBitmapImageRep, _ window: NSRect, _ sheet: NSBitmapImageRep, _ frame: NSRect) throws -> NSBitmapImageRep {
+        let all = window.union(frame), scale = CGFloat(base.pixelsWide) / base.size.width
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(all.width * scale), pixelsHigh: Int(all.height * scale), bitsPerSample: 8,
+                                         samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+              let context = NSGraphicsContext(bitmapImageRep: rep) else { throw TourError("no bitmap") }
+        rep.size = all.size
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = context
+        context.cgContext.scaleBy(x: CGFloat(rep.pixelsWide) / all.width / (context.cgContext.ctm.a), y: CGFloat(rep.pixelsHigh) / all.height / (context.cgContext.ctm.d))
+        let place = { (r: NSRect) in r.offsetBy(dx: -all.minX, dy: -all.minY) }
+        base.draw(in: place(window))
+        let dim = NSBezierPath(rect: place(window))
+        NSColor.black.withAlphaComponent(0.25).setFill()
+        dim.fill()
+        NSColor(white: 0.16, alpha: 1).setFill()
+        NSBezierPath(roundedRect: place(frame), xRadius: 10, yRadius: 10).fill()
+        sheet.draw(in: place(frame), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        return rep
+    }
+
+    private static func git(_ dir: URL, _ args: String...) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        process.arguments = ["-C", dir.path] + args
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { throw TourError("git \(args.joined(separator: " ")) failed in \(dir.lastPathComponent)") }
+    }
+
+    /// The live terminal chat on the fake claude, its `banner` on the screen (a new chat when the first one was not one).
+    private func terminalChat(banner: String) async throws -> TerminalHost {
+        let hub = entry.model.terminals
+        for attempt in 0..<2 {
+            if attempt > 0, !(await store.newChat()) { throw TourError("New Chat refused") }
+            let id = store.currentSessionId
+            if await waitFor(seconds: 15, { id.flatMap { hub.host(for: $0) }?.screenText().contains(banner) == true }), let host = id.flatMap({ hub.host(for: $0) }) {
+                host.view.suspendsRenderingWhenNotVisible = false
+                return host
+            }
+        }
+        throw TourError("the fake claude's banner never showed")
     }
 
     // MARK: §73.5 at the laptop size (the composer bar check): who answered a definition — 정확 / 추정 — and the start.

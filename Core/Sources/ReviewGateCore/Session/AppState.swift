@@ -285,7 +285,7 @@ public final class AppState {
     /// §19.6: a transient status (`api_retrying` "재시도 중 (2/10)…", `cli_start_slow`) shown in the HUD — not a banner;
     /// it goes away when the turn makes progress, ends or the session has started.
     public private(set) var transientNotice: TransientNotice?
-    /// §19.1: a `reject` / `reject_all` the engine refused because the user edited files after the review; the window
+    /// §19.1: a `reject` the engine refused because the user edited files after the review; the window
     /// asks whether to revert anyway (`confirmForceReject()` re-sends it with `force: true`) or keep everything.
     public internal(set) var forceRejectRequest: ForceRejectRequest?
     // MARK: wave4b w4b-follow (AppState+ChatMove.swift)
@@ -1647,13 +1647,7 @@ public final class AppState {
         fireReviewAction(.acceptAll)
     }
 
-    /// §31: `includeExternal` also reverts the files nothing of Claude's explains — only after the user confirmed them.
-    public func rejectAll(includeExternal: Bool = false) {
-        guard !pendingFiles.isEmpty, !rejectLockedNotice() else { return }
-        sendRejectAll(includeExternal: includeExternal)   // wave1 mac-review
-    }
-
-    /// §19.1: `reject` / `reject_all` as request/reply. Refused with `file_changed_since_review` (+ `paths`) — nothing
+    /// §19.1: `reject` as request/reply ("Reject all" too: `confirmRejectAll`). Refused with `file_changed_since_review` (+ `paths`) — nothing
     /// was reverted — the window asks before re-sending it with `force: true`; other refusals become an error row.
     func fireReject(_ command: EngineCommand) {
         if requestSink == nil, let commandSink { commandSink(command); return }
@@ -1687,7 +1681,6 @@ public final class AppState {
         let forced: EngineCommand
         switch request.command {
         case let .reject(paths, _, to): forced = .reject(paths: paths, force: true, to: to)
-        case let .rejectAll(_, includeExternal): forced = .rejectAll(force: true, includeExternal: includeExternal)
         case let .rewind(toTurn, mode, editText, mentions, attachments, _):
             // §26: the same rewind again, overwriting the user's own edits of those files.
             Task { await sendRewind(.rewind(toTurn: toTurn, mode: mode, editText: editText, mentions: mentions, attachments: attachments, force: true)) }
@@ -2973,7 +2966,7 @@ public struct TransientNotice: Sendable, Equatable {
 
 /// §19.1: a refused whole-file reject waiting for the user's "revert anyway?".
 public struct ForceRejectRequest: Sendable, Equatable {
-    /// The refused `reject` / `reject_all` (without `force`).
+    /// The refused `reject` or `rewind` (without `force`).
     public var command: EngineCommand
     /// The files the user edited since the review, in batch order.
     public var paths: [String]

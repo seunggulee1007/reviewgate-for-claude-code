@@ -11,10 +11,10 @@ import { useStore } from "../../store";
 import { AutoModelPickerSection, useModelMode } from "./AutoModelBits"; // MARK: wave5 w5-model (§43.4)
 import { isTerminalTarget } from "../../terminal/terminalKeys"; // §57.17
 
-/** A fixed popover above (or below, when there is no room) `anchor`, closed by Escape / a click outside. */
+/** A fixed popover above (or below, when there is no room) `anchor`, never taller than that room; closed by Escape / a click outside. */
 export function AnchoredPopover(props: { anchor: HTMLElement | null; onClose: () => void; children: ReactNode; className?: string; testId?: string; width?: number }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; bottom?: number; top?: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; maxHeight: number; bottom?: number; top?: number } | null>(null);
   const width = props.width ?? 340;
   useLayoutEffect(() => {
     const a = props.anchor;
@@ -22,7 +22,10 @@ export function AnchoredPopover(props: { anchor: HTMLElement | null; onClose: ()
     const r = a.getBoundingClientRect();
     const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
     const roomAbove = r.top;
-    setPos(roomAbove > 260 ? { left, bottom: window.innerHeight - r.top + 6 } : { left, top: r.bottom + 6 });
+    const roomBelow = window.innerHeight - r.bottom;
+    const above = roomAbove > 260 || roomAbove > roomBelow;
+    const maxHeight = (above ? roomAbove : roomBelow) - 14; // 6 px to the anchor, 8 px to the window's edge
+    setPos(above ? { left, maxHeight, bottom: window.innerHeight - r.top + 6 } : { left, maxHeight, top: r.bottom + 6 });
   }, [props.anchor, width]);
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {
@@ -42,7 +45,7 @@ export function AnchoredPopover(props: { anchor: HTMLElement | null; onClose: ()
   }, [props]);
   if (!pos) return null;
   return createPortal(
-    <div ref={ref} className={`hud-popover ${props.className ?? ""}`} style={{ left: pos.left, bottom: pos.bottom, top: pos.top, width }} data-testid={props.testId}>
+    <div ref={ref} className={`hud-popover ${props.className ?? ""}`} style={{ ...pos, width }} data-testid={props.testId}>
       {props.children}
     </div>,
     document.body,

@@ -1,0 +1,17 @@
+{
+  "extends": "55-reject-all-commands.json",
+  "name": "reject-all-outside",
+  "description": "“Revert outside changes too” from that dialog: the second confirmation lists the outside files and counts the ones of commands. Cancel has the focus.",
+  "steps": [
+    {"waitFor": "Changes header more"},
+    {"click": "Changes header more"},
+    {"waitFor": "Reject all"},
+    {"click": "Reject all"},
+    {"waitFor": "Reject all dialog"},
+    {"expect": {"testid": "Cancel", "focused": true}},
+    {"click": "Reject outside too"},
+    {"waitFor": "Reject external dialog"},
+    {"expect": {"testid": "Cancel", "focused": true}},
+    {"wait": 300}
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "name": "g-reject-all",
+  "description": "Journey (g): Reject all over files Claude edited and files that changed while its command ran — one of them the user's own save (§31.2): Return cancels, “Revert only the other 2” leaves those pending, then only they are left.",
+  "fixture": {
+    "files": {
+      "README.md": "# acme-shop\n\nA tiny shop.\n",
+      "src/pricing.ts": "export const TAX_RATE = 0.08;\n",
+      "src/Mine.java": "class Mine {}\n"
+    }
+  },
+  "claude": {
+    "turns": [
+      {
+        "acts": [
+          {"say": {"en": "Changing the tax rate, then generating the client.", "ko": "세율을 바꾸고 클라이언트를 생성할게요."}},
+          {"edit": "src/pricing.ts", "replace": [["0.08", "0.1"]]},
+          {"edit": "README.md", "append": "\nThe tax rate is 10%.\n"},
+          {"bash": "npm run generate", "output": "generated 2 files", "writes": {"gen/api/cart.ts": "export const cart = 1;\n", "gen/api/order.ts": "export const order = 1;\n", "src/Mine.java": "class Mine { /* saved in the IDE meanwhile */ }\n"}},
+          {"say": {"en": "Done.", "ko": "끝났어요."}}
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {"waitFor": "Composer input", "timeoutMs": 8000},
+    {"until": "s.project !== null && s.session.open && !s.session.starting", "timeoutMs": 10000},
+    {"type": {"testid": "Composer input", "value": {"en": "Raise the tax rate and generate the client", "ko": "세율을 올리고 클라이언트를 생성해 줘"}}},
+    {"click": "Send"},
+    {"until": "s.gate.phase === 'reviewing' && s.changedFiles.length === 5", "timeoutMs": 10000},
+    {"click": "Changes header more"},
+    {"waitFor": "Reject all"},
+    {"click": "Reject all"},
+    {"waitFor": "Reject all dialog"},
+    {"expect": {"testid": "Cancel", "focused": true}},
+    {"shot": "dialog"},
+    {"press": "Enter"},
+    {"until": "s.changedFiles.filter((f) => f.state === 'pending').length === 5"},
+    {"probe": "document.querySelector('[data-testid=\"Reject all dialog\"]') === null", "label": "Return closed the dialog"},
+    {"click": "Changes header more"},
+    {"waitFor": "Reject all"},
+    {"click": "Reject all"},
+    {"waitFor": "Reject all dialog"},
+    {"expect": {"testid": "Cancel", "focused": true}},
+    {"press": {"testid": "Reject all except commands"}},
+    {"until": "s.gate.phase === 'reviewing' && s.changedFiles.map((f) => f.path + ':' + f.state).sort().join() === 'gen/api/cart.ts:pending,gen/api/order.ts:pending,src/Mine.java:pending'", "timeoutMs": 8000},
+    {"shot": "others-reverted"},
+    {"click": "Changes header more"},
+    {"waitFor": "Reject all"},
+    {"click": "Reject all"},
+    {"waitFor": "Reject all dialog"},
+    {"expect": {"testid": "Cancel", "focused": true}},
+    {"shot": "commands-only"},
+    {"press": "Escape"},
+    {"until": "s.changedFiles.length === 3"}
+  ]
+}
