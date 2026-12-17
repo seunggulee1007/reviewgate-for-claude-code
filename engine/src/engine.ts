@@ -9324,7 +9324,7 @@ export class ReviewEngine {
         if (ev.name === "Bash") this.turnCommandIds.push(ev.id);
         if (ev.file !== undefined && EDIT_TOOL_RE.test(ev.name) && this.gate.running) {
           this.turnOpenEdits.add(ev.id);
-          this.noteTurnFile(ev.file, ev.name, ev.id);
+          this.noteTurnFiles([ev.file], ev.name, ev.id);
           this.turnEditCalls.set(ev.id, ev.file);
         }
         this.noteCallWhy(ev);
@@ -9366,7 +9366,7 @@ export class ReviewEngine {
         return;
       }
       case "tool_files":
-        if (this.gate.running) for (const f of ev.files) this.noteTurnFile(f, "Bash", ev.toolUseId);
+        if (this.gate.running) this.noteTurnFiles(ev.files, "Bash", ev.toolUseId);
         this.noteBashFilesWhy(ev.toolUseId);
         if (this.agents.onToolFiles(ev.toolUseId, ev.files)) this.agentsChanged();
         return;
@@ -9655,15 +9655,21 @@ export class ReviewEngine {
     return true;
   }
 
-  /** §31: one attribution of the running turn's events (see `turnFiles`). */
-  private noteTurnFile(file: string, tool: string, toolUseId: string): void {
-    const entry = this.turnFiles.get(file) ?? { path: file, tools: [], count: 0, toolUseIds: [] };
-    if (!entry.tools.includes(tool)) entry.tools.push(tool);
-    entry.count += 1;
-    const fresh = !entry.toolUseIds!.includes(toolUseId);
-    if (fresh) entry.toolUseIds!.push(toolUseId);
-    this.turnFiles.set(file, entry);
-    // Sweep2 f.1: saved with the review, so a restart before the turn ends still knows these changes are Claude's.
+  /** §31: the files one call of the running turn changed (see `turnFiles`). */
+  private noteTurnFiles(files: readonly string[], tool: string, toolUseId: string): void {
+    let fresh = false;
+    for (const file of files) {
+      const entry = this.turnFiles.get(file) ?? { path: file, tools: [], count: 0, toolUseIds: [] };
+      if (!entry.tools.includes(tool)) entry.tools.push(tool);
+      entry.count += 1;
+      if (!entry.toolUseIds!.includes(toolUseId)) {
+        entry.toolUseIds!.push(toolUseId);
+        fresh = true;
+      }
+      this.turnFiles.set(file, entry);
+    }
+    // Sweep2 f.1: saved with the review, so a restart before the turn ends still knows these changes are Claude's. Once for
+    // all of them: each save copies the whole review, and a command can change thousands of files.
     if (fresh && this.gate.running && !this.turnOpenEdits.has(toolUseId)) this.persistReview();
   }
 
