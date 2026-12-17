@@ -140,6 +140,17 @@ describe("the file changed on disk", () => {
     Object.assign(disk, { version: "v2", text: "theirs\n" });
   });
 
+  it("keeps the question when the version on disk is too large to open", async () => {
+    await saveEdit();
+    const { problem } = session()!;
+    answer = () => ({ ok: true, reply: { type: "project_file", path: "a.ts", lines: [], isBinary: false, truncated: true, size: 3e6, edit: { blocked: "too_large" } } });
+    await edit.toggleCompare();
+    await reloadEdit();
+    expect(useFileEdit.getState().compare).toBeNull();
+    expect(session()!.problem).toEqual(problem);
+    expect(edit.editText()).toBe("mine\n");
+  });
+
   it("writes nothing and keeps the text; Overwrite names the version that was told", async () => {
     expect(await saveEdit()).toBe(false);
     expect(disk.text).toBe("theirs\n");

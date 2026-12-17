@@ -75,6 +75,8 @@ export function problemOfSave(r: { code: string; version?: string; reason?: Edit
 export function problemOfLook(s: Pick<EditSession, "version" | "problem">, found: { edit: ProjectFileEdit | undefined } | { gone: true }): EditProblem | null {
   if ("gone" in found) return { kind: "gone" };
   if (!found.edit) return s.problem;
+  // Past what opens, it can still be saved (§83.2) — and names no version to compare.
+  if ("blocked" in found.edit && found.edit.blocked === "too_large") return s.problem;
   if ("blocked" in found.edit) return { kind: "blocked", reason: found.edit.blocked };
   if (found.edit.version === s.version) return s.problem?.kind === "failed" ? s.problem : null;
   const told = s.problem?.kind === "disk" ? s.problem : null;

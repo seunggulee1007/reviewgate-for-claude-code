@@ -186,7 +186,8 @@ export async function toggleCompare(): Promise<void> {
   if (!s) return;
   try {
     const { edit } = await read(s.path);
-    if (get().session?.id !== s.id || !edit || !("version" in edit) || edit.text === undefined) return;
+    if (get().session?.id !== s.id) return;
+    if (!edit || !("version" in edit) || edit.text === undefined) return showToast(editOffReason({ edit }) ?? t("This file can't be edited here"));
     if (edit.version !== s.version) patch(s.id, { problem: problemOfLook(get().session!, { edit }) });
     set({ compare: { text: edit.text } });
   } catch (e) {
@@ -201,7 +202,7 @@ export async function reloadEdit(): Promise<void> {
   try {
     const { edit } = await read(s.path);
     if (get().session?.id !== s.id || !doc) return;
-    if (!edit || !("version" in edit) || edit.text === undefined) return patch(s.id, { problem: problemOfLook(s, { edit }) });
+    if (!edit || !("version" in edit) || edit.text === undefined) return showToast(editOffReason({ edit }) ?? t("This file can't be edited here"));
     doc.replace(edit.text);
     onDisk = { version: doc.version(), text: doc.text() };
     patch(s.id, { version: edit.version, problem: null, dirty: false });

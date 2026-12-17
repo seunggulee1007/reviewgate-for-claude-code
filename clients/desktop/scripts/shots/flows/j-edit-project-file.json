@@ -246,11 +246,14 @@
    "wait": 800
   },
   {
-   "shot": "part-reverted"
-  },
-  {
    "until": "s.changedFiles.find((f) => f.path === 'src/cart.ts')?.partial === true",
    "timeoutMs": 5000
+  },
+  {
+   "wait": 700
+  },
+  {
+   "shot": "part-reverted"
   }
  ]
 }

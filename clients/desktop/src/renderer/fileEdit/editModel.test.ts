@@ -40,6 +40,11 @@ describe("§83.7 a look at the disk while editing", () => {
   it("keeps saying that a save was refused when the file changes once more", () => {
     expect(problemOfLook({ version: "v1", problem: { kind: "disk", version: "v2", refused: true } }, { edit: { version: "v3" } })).toEqual({ kind: "disk", version: "v3", refused: true });
   });
+  it("says nothing of a file that grew past what opens: it can still be saved (§83.2)", () => {
+    expect(problemOfLook(s, { edit: { blocked: "too_large" } })).toBeNull();
+    const told = { kind: "disk" as const, version: "v2", refused: true };
+    expect(problemOfLook({ version: "v1", problem: told }, { edit: { blocked: "too_large" } })).toBe(told);
+  });
   it("says when the file is gone or no longer editable, and leaves a failed save's message", () => {
     expect(problemOfLook(s, { gone: true })).toEqual({ kind: "gone" });
     expect(problemOfLook(s, { edit: { blocked: "symlink" } })).toEqual({ kind: "blocked", reason: "symlink" });
