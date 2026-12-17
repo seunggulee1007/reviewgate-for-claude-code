@@ -916,14 +916,21 @@ export class ReviewGate {
    * `refresh` while reviewing (docs/M15-POLISH.md): B is re-snapshotted and the list re-diffed against
    * the same A — external edits appear, files whose diff became empty are dropped (with their notes),
    * new files appear pending; reviewed states and `tools[]` are kept. Returns false when not reviewing.
+   * `saved` (§83.5): only this file, which the user just saved in the app, is taken into B: what changed in another one stays
+   * "since the review" (§19.1, §35.9). Nothing to do for a file no snapshot holds (ignored).
    */
-  async refresh(opts: { repend?: ReadonlySet<string> } = {}): Promise<boolean> {
+  async refresh(opts: { repend?: ReadonlySet<string>; saved?: string } = {}): Promise<boolean> {
     const cp = this.checkpoint;
     const start = this.turnStartTree;
     if (!cp || start === null || this.turnEndTree === null || this.running || this.collecting || this.reverting) return false;
     const ignore = this.ignorePatterns();
-    const saves = new Map(this.savedByUser);
-    const end = await cp.snapshot(ignore);
+    let saves = new Map(this.savedByUser);
+    const one = opts.saved !== undefined && !isModsPath(opts.saved) ? opts.saved : null; // §32: a mods path's entry is the snapshot's to make
+    if (one !== null) {
+      if (matchesIgnore(one, ignore) || (await cp.ignored([one])).length > 0) return false;
+      saves = new Map([...saves].filter(([path]) => path === one));
+    }
+    const end = one !== null ? await cp.overlayWorktree(this.turnEndTree, [one]) : await cp.snapshot(ignore);
     const hidden = (f: ChangedFile) => hiddenBy(f, ignore);
     const all = await cp.changes(start, end);
     const byPath = new Map((await cp.dropIgnoredDeletions(all.filter((f) => !hidden(f)))).map((f) => [f.path, f]));
@@ -956,7 +963,7 @@ export class ReviewGate {
     for (const p of [...this.acceptedPatchHashes.keys()]) if (!paths.has(p)) this.acceptedPatchHashes.delete(p);
     this.filteredByPattern = all.filter(hidden).map((f) => f.path);
     this.diffCache = new Map();
-    this.restoredFrom = null; // MARK: wave2 check-engine — §35.9: the refreshed diff is what the user reviews now
+    if (one === null) this.restoredFrom = null; // MARK: wave2 check-engine — §35.9: the refreshed diff is what the user reviews now
     this.settleSaves(saves, files);
     this.trackRound(null);
     this.completeRoundIfResolved();

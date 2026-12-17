@@ -5674,8 +5674,26 @@ export class ReviewEngine {
       this.gate.userSaves.note(cp.fsPath(saved.path), saved, saved.was);
       this.gate.noteUserSave(saved.path);
       await this.persistChain; // it holds after a crash from the reply on
+      await this.followSave(saved.path);
     }
     return { type: "file_saved", path: saved.path, version: saved.version, size: saved.size };
+  }
+
+  /** §83.5: what the app shows follows a save: the live changes of a running turn, else the review (a turn's end takes it in itself). */
+  private async followSave(path: string): Promise<void> {
+    this.live.onSave();
+    this.symbolIndex?.refresh([path]);
+    this.lsp?.filesChanged();
+    if (this.gate.running) return;
+    try {
+      // With nothing left to review, a file of the user's own starts no review (as an edit outside the app does not).
+      if (this.gate.hasPendingReview || this.gate.changedFiles.some((f) => f.path === path || f.oldPath === path)) await this.gate.refresh({ saved: path });
+      await this.gate.recheckRejectUndo();
+    } catch (e) {
+      this.log("warn", `the review after a save: ${errorMessage(e)}`);
+    }
+    this.touch();
+    void this.refreshBranches(); // git status: the reply does not wait for it
   }
 
   // ------------------------------------------------------------------ branches

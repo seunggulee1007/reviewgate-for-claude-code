@@ -14621,3 +14621,26 @@ save was protected (§19.1) only until the review took it in (a window focus, th
   confirms it, §31) reverts it.
 - **After an engine restart**, in the middle of a turn too, all of this holds: the review file keeps it (`userSaves`, §8) before
   `file_saved` is sent.
+
+### 83.5 What the app shows after a save
+
+No refresh is needed. Before `file_saved` is sent the engine takes the saved file into what it shows:
+
+- **Between turns:** into B, so the list's lines, the diff and the branch's dirty state follow with the next `state`. Only this
+  file: one that changed outside the app meanwhile still counts as changed since the review (§19.1, §35.9). A file of the
+  user's own enters a standing review as `external`; with nothing left to review it starts none, as an edit in another editor
+  does not. A file saved back to how it was leaves the list. An accepted file stays accepted. A file git or the ignore
+  patterns hide is saved and not listed.
+- **While a turn runs:** `live_changes` (§34.6) no longer reuses a tree from before the save: ask for it after `file_saved`. The
+  turn's collection brings the file into the review.
+- The symbol index (§65) reads the file again.
+
+**When Claude edits the same file at that moment**, whoever writes second sees the other's change:
+
+- Claude wrote first: the save is refused `file_changed_on_disk`.
+- The user saved first: Claude Code's edit tools compare the file with what Claude last read and are expected to fail, so Claude
+  reads it again. A failed edit is no cause (§12): the file stays the user's. An edit that succeeds on top of the save makes the
+  file Claude's as well (§83.4).
+- A shell command does not look. One that read the file before the save and writes it after (`sed -i`, a formatter) puts its own
+  text in place of the user's, as it would with any editor. Nothing can be refused there; the client's next save gets
+  `file_changed_on_disk`, and it still holds the user's text.

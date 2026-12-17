@@ -44,6 +44,24 @@ describe("LiveView reuse rules (§34.6)", () => {
     expect((await v.liveTree(take)).tree).toBe("tree2");
   });
 
+  it("§83.5 a save in the app: no tree from before it stands for now — the last one, one being taken, a command's that started before it", async () => {
+    const { v, take } = view();
+    await v.liveTree(take);
+    v.onSave();
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const slow = v.liveTree(async () => (await held, "slow"));
+    v.onToolUse("b1", "Bash");
+    v.onSave();
+    release();
+    expect((await slow).tree).toBe("slow"); // asked before the save
+    v.onBashSnapshot("b1", "bash1");
+    expect(v.reusable()).toBeNull();
+    v.onToolUse("b2", "Bash");
+    v.onBashSnapshot("b2", "bash2");
+    expect((await v.liveTree(take)).tree).toBe("bash2");
+  });
+
   it("a tree taken while a writer runs is never reused beyond 2 s (the writer may still change files)", async () => {
     const { v, take, tick } = view();
     v.onToolUse("b1", "Bash");

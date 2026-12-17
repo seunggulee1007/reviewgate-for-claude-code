@@ -330,3 +330,53 @@ describe("§83.4 a reject never drops what the user saved without asking", () =>
     expect([read(dir, "both.txt"), read(dir, "claude.txt"), read(dir, "mine.txt")]).toEqual([BODY, BODY, mine(BODY)]);
   });
 });
+
+describe("§83.5 the review follows a save by itself", () => {
+  const row = (h: Harness, path: string) => h.engine.state.changedFiles.find((f) => f.path === path);
+
+  it("between turns: the file's lines, a file of the user's own, one saved back to how it was — and no other file's edit is taken in", async () => {
+    const { h, dir } = await reviewed();
+    expect(row(h, "both.txt")).toMatchObject({ added: 1, deleted: 1 });
+    write(dir, "claude.txt", "edited in an IDE\n");
+    await save(h, "both.txt", mine);
+    expect(row(h, "both.txt")).toMatchObject({ added: 2, deleted: 2, origin: "tool", savedInApp: true });
+    await save(h, "mine.txt", mine);
+    expect(row(h, "mine.txt")).toMatchObject({ added: 1, deleted: 1, origin: "external", state: "pending", savedInApp: true });
+    await save(h, "mine.txt", () => BODY);
+    expect(row(h, "mine.txt")).toBeUndefined();
+    const { diff } = await h.engine.request({ type: "select_file", path: "both.txt" });
+    expect(JSON.stringify(diff)).toContain("mine");
+    // The IDE's edit of another file is still "since the review" (§19.1).
+    expect(await refused(h, h.engine.request({ type: "reject", paths: ["claude.txt"] }))).toMatchObject({ code: "file_changed_since_review", paths: ["claude.txt"] });
+  });
+
+  it("an accepted file stays accepted, and with nothing left to review the user's own files are none", async () => {
+    const { h } = await reviewed();
+    await h.engine.request({ type: "accept_all" });
+    await save(h, "both.txt", mine);
+    await save(h, "mine.txt", mine);
+    expect(h.engine.state.changedFiles.map((f) => [f.path, f.state, f.added])).toEqual([["both.txt", "accepted", 2], ["claude.txt", "accepted", 1]]);
+    expect(h.engine.state.gate.phase).toBe("idle");
+  });
+
+  it("a file git ignores, or the app's ignore patterns, does not enter the list", async () => {
+    const { h, dir } = await reviewed();
+    write(dir, ".gitignore", "*.log\n");
+    write(dir, "x.log", "a\n");
+    await save(h, "x.log", () => "b\n");
+    await h.engine.handle({ type: "set_settings", settings: { ignorePatterns: ["mine.txt"] } });
+    await save(h, "mine.txt", mine);
+    expect(h.engine.state.changedFiles.map((f) => f.path)).toEqual(["both.txt", "claude.txt"]);
+  });
+
+  it("while a turn runs: live_changes holds it at once, though the last live tree could be reused", async () => {
+    const { h, dir } = await opened();
+    const t = await turn(h, dir);
+    t.edit("claude.txt", "made\n");
+    const live = async () => (await h.engine.request({ type: "live_changes" })).files.map((f) => f.path);
+    expect(await live()).toEqual(["claude.txt"]);
+    await save(h, "mine.txt", mine);
+    expect(await live()).toEqual(["claude.txt", "mine.txt"]);
+    expect((await t.end()).changedFiles.map((f) => [f.path, f.origin])).toEqual([["claude.txt", "tool"], ["mine.txt", "external"]]);
+  });
+});
