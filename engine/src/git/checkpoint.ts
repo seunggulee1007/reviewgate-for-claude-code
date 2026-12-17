@@ -943,6 +943,25 @@ export class GitCheckpoint {
 
   // MARK: - Content
 
+  /** The text each of `paths` has in `tree` — one call whatever the count; a path it does not hold is missing from the map. */
+  async textsAt(tree: string, paths: readonly string[]): Promise<Map<string, string>> {
+    const texts = new Map<string, string>();
+    const asked = paths.filter((p) => !p.includes("\n"));
+    if (asked.length === 0) return texts;
+    const out = await this.git(["cat-file", "--batch"], { stdin: Buffer.from(asked.map((p) => `${tree}:${p}\n`).join("")), allowFailure: true });
+    let at = 0;
+    for (const path of asked) {
+      const nl = out.stdout.indexOf(0x0a, at);
+      if (nl < 0) break;
+      const size = /^[0-9a-f]{40,64} \S+ (\d+)$/.exec(out.stdout.subarray(at, nl).toString("utf8"))?.[1];
+      at = nl + 1;
+      if (size === undefined) continue; // "<tree>:<path> missing"
+      texts.set(path, out.stdout.subarray(at, at + Number(size)).toString("utf8"));
+      at += Number(size) + 1;
+    }
+    return texts;
+  }
+
   /** File bytes: the worktree file when `tree` is null, else `git cat-file -p <tree>:<path>`. */
   async fileContent(path: string, tree: string | null = null): Promise<Buffer> {
     if (tree === null) return readFile(this.fsPath(path));

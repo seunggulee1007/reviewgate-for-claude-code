@@ -152,23 +152,6 @@ struct ChangedFilesList: View {
                 }
             }
         }
-        // §31 (M3): Claude's changes are reverted; the ones from outside the app stay unless the user adds them after a
-        // second confirmation with their list (`ReviewProvenanceModals`); uncaptured files are never sent (§32).
-        .confirmationDialog("Reject all pending files?", isPresented: $model.showRejectAll, titleVisibility: .visible) {
-            let plan = store.rejectAllPlan
-            if !plan.claude.isEmpty {
-                Button(String(localized: "Revert \(plan.claude.count) Claude change(s)"), role: .destructive) { store.rejectAll() }
-                    .accessibilityIdentifier("Reject all confirm")
-            }
-            if plan.externalCount > 0 {
-                // The dialog closes first; the second confirmation (with the files) opens right after it.
-                Button("Revert changes from outside the app too…") { DispatchQueue.main.async { store.requestRejectAllIncludingExternal() } }
-                    .accessibilityIdentifier("Reject all including external")
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(verbatim: store.rejectAllPlan.message)
-        }
         .sheet(isPresented: $model.showAcceptAll) { AcceptAllSheet() }
         .sheet(isPresented: $model.showCommit) { CommitSheet() }
     }
@@ -264,7 +247,7 @@ struct ChangedFilesList: View {
                 .accessibilityLabel("Accept all")
                 .accessibilityIdentifier("Accept all")
             // §31 (M3): reverts Claude's pending changes; the confirmation names what stays.
-            Button("Reject all", systemImage: "arrow.uturn.backward") { model.showRejectAll = true }
+            Button("Reject all", systemImage: "arrow.uturn.backward") { WorkSafetyAlerts.confirmRejectAll(store: store, window: NSApp.keyWindow) }
                 .disabled(pending == 0 || store.isRejectLocked)
                 .help(pending == 0 ? String(localized: "No pending files") : (store.rejectLockReason ?? String(localized: "Revert Claude's pending changes to the start of the turn; changes from outside the app stay unless you add them")))
                 .accessibilityLabel("Reject all")

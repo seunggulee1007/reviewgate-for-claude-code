@@ -14,7 +14,7 @@
 #   the home folder's path fails the run (HOME PATH);
 # - the session loads no user settings (no ~/.claude skills, plugins, hooks, MCP servers or CLAUDE.md); the app starts
 #   from launchd (`open`), not with this shell's environment, in English (SHOTS_LANG=ko: in Korean, layout check only);
-# - a layout on the fake claude (SHOTS_LAYOUT=terminal, composerbar, slash, settings, demo, flows, editor) never reads ~/.claude at all: the app and its engine get
+# - a layout on the fake claude (SHOTS_LAYOUT=terminal, composerbar, slash, settings, demo, flows, editor, reject) never reads ~/.claude at all: the app and its engine get
 #   CLAUDE_CONFIG_DIR=SHOTS_DIR/claude-config, a fresh folder whose settings.json holds only a harmless status line
 #   (`printf TOUR`) for the terminal chat's status line tee (§57.13) to wrap — the fake runs it only when it is exactly that;
 # - the layouts on the real claude (the README run and every other SHOTS_LAYOUT, composer among them) keep the user's
@@ -127,7 +127,12 @@
 #                  editor: a small edit of a project file (§83) on the demo script's fake claude, at SHOTS_FLOW_SIZE, dark —
 #                  opened from its diff, 한글 composed and saved, the file changed on disk by another program, the unsaved
 #                  question, a file that cannot be edited, one saved by hand, 20 000 lines (`editor` lines; editor-<nn>-<step>.png).
-#                  A shot marked TALLER, CUT, OUT OF THE WINDOW, LOST, BLANK, SILENT, JUMP, OVERLAP or ENDLESS in tour.log fails the run (exit 1)
+#                  reject: "Reject all" (§31.2) at 1000 × 637, dark, over reviews the fake claude's scripted turns make in a terminal
+#                  chat (`fakebin/turn.json`: edits, a command's files, the user's own saves): its sheet with four buttons and a
+#                  long list, with only files of commands, only outside ones; Return and Esc, each button's result on disk,
+#                  the questions after it, a turn ending under it (`reject <step>:` lines, WRONG where a result is not the expected
+#                  one; reject-<nn>-<step>.png: the sheet drawn on the window).
+#                  A shot marked TALLER, CUT, OUT OF THE WINDOW, LOST, BLANK, SILENT, JUMP, OVERLAP, ENDLESS or WRONG in tour.log fails the run (exit 1)
 #   SHOTS_LANG     en (default) or ko: the app's language — ko only with SHOTS_LAYOUT (docs/images stays English), for
 #                  checking the Korean words at the laptop size
 #   SHOTS_VISIBLE  1: a SHOTS_LAYOUT run shows its windows and comes to the front as the README run does. By default it is
@@ -162,7 +167,7 @@ case "$(cd "$SHOTS_DIR" 2>/dev/null && pwd -P || echo "$SHOTS_DIR")/" in
   "$HOME/"|"$HOME/.reviewgate/"*|//) die "SHOTS_DIR must be a scratch folder of its own (not \$HOME, not ~/.reviewgate)";;
 esac
 command -v xcodegen >/dev/null || die "xcodegen missing (brew install xcodegen)"
-case "${SHOTS_LAYOUT:-}" in terminal|composerbar|slash|settings|demo|flows|editor) ;; *) command -v claude >/dev/null || die "the Claude Code CLI is missing";; esac
+case "${SHOTS_LAYOUT:-}" in terminal|composerbar|slash|settings|demo|flows|editor|reject) ;; *) command -v claude >/dev/null || die "the Claude Code CLI is missing";; esac
 NODE_DIR="$("$ROOT/scripts/find-node.sh")" || die "Node.js >= 24 not found"
 PATH="$NODE_DIR:$PATH"
 
@@ -389,14 +394,14 @@ rm -rf "$DATA" "$RAW"
 mkdir -p "$DATA" "$RAW"
 CLAUDE_BIN=claude
 if [ "${SHOTS_LAYOUT:-}" = terminal ] || [ "${SHOTS_LAYOUT:-}" = composerbar ] || [ "${SHOTS_LAYOUT:-}" = slash ] || [ "${SHOTS_LAYOUT:-}" = settings ] \
-   || [ "${SHOTS_LAYOUT:-}" = demo ] || [ "${SHOTS_LAYOUT:-}" = flows ] || [ "${SHOTS_LAYOUT:-}" = editor ]; then
+   || [ "${SHOTS_LAYOUT:-}" = demo ] || [ "${SHOTS_LAYOUT:-}" = flows ] || [ "${SHOTS_LAYOUT:-}" = editor ] || [ "${SHOTS_LAYOUT:-}" = reject ]; then
   # §57 terminal tour (and the composer bar check, and §55.11's settings shots, whose window opens a terminal chat on it): a fake claude. --version passes the engine's preflight; in the terminal chat's PTY it prints its
   # session, and for each line typed posts the hooks a real turn would (UserPromptSubmit, a Write to notes.txt in its cwd,
   # Stop) to the URL in its --settings with the token from RG_HOOK_TOKEN. It prints its terminal's size (the PTY's winsize)
   # on each SIGWINCH (`winsize CxR`) and when a line is `size` (`size CxR COLUMNS=…`, no turn). It never reads or writes
   # ~/.claude. Run as the app's chat CLI (stream-json) it fails at once — but for composerbar, below.
   mkdir -p "$SHOTS_DIR/fakebin"
-  rm -f "$SHOTS_DIR/fakebin/fake-chat" "$SHOTS_DIR/fakebin/fake-turns" "$SHOTS_DIR/fakebin/fake-demo"   # a marker from an earlier layout
+  rm -f "$SHOTS_DIR/fakebin/fake-chat" "$SHOTS_DIR/fakebin/fake-turns" "$SHOTS_DIR/fakebin/fake-demo" "$SHOTS_DIR/fakebin/turn.json"   # a marker from an earlier layout
   CLAUDE_BIN="$SHOTS_DIR/fakebin/claude"
   cat > "$CLAUDE_BIN" <<'EOF'
 #!/usr/bin/env node
@@ -676,6 +681,34 @@ rl.on("line", async (line) => {
   const promptId = randomUUID();
   const answer = await post({ hook_event_name: "UserPromptSubmit", prompt: line, prompt_id: promptId });
   if (answer.decision === "block") { console.log(`blocked: ${answer.reason}`); rl.resume(); return; }
+  // SHOTS_LAYOUT=reject: the line `turn` plays the calls the tour left in turn.json — an Edit's or a Bash's files ("" is the
+  // user's own save, after the command's window); `big`: files it writes past what a snapshot captures.
+  const script = join(__dirname, "turn.json");
+  if (line.trim() === "turn" && require("node:fs").existsSync(script)) {
+    const fs = require("node:fs");
+    const { dirname } = require("node:path");
+    for (const { tool, files, big } of JSON.parse(fs.readFileSync(script, "utf8"))) {
+      const id = `toolu_turn_${randomUUID()}`;
+      const tool_input = { command: "npm run generate" };
+      if (tool === "Bash") await post({ hook_event_name: "PreToolUse", tool_name: tool, tool_input, tool_use_id: id, prompt_id: promptId });
+      else if (tool === "") await new Promise((r) => setTimeout(r, 600));
+      for (const [rel, text] of Object.entries(files)) {
+        const file = join(process.cwd(), rel);
+        fs.mkdirSync(dirname(file), { recursive: true });
+        fs.writeFileSync(file, text);
+        if (tool === "Edit") await post({ hook_event_name: "PostToolUse", tool_name: tool, tool_input: { file_path: file }, tool_response: { filePath: file }, tool_use_id: `${id}_${rel}`, prompt_id: promptId });
+      }
+      for (const rel of big) {
+        fs.mkdirSync(dirname(join(process.cwd(), rel)), { recursive: true });
+        fs.writeFileSync(join(process.cwd(), rel), "x".repeat(2 * 1024 * 1024));
+      }
+      if (tool === "Bash") await post({ hook_event_name: "PostToolUse", tool_name: tool, tool_input, tool_response: { stdout: "" }, tool_use_id: id, prompt_id: promptId });
+    }
+    await post({ hook_event_name: "Stop", prompt_id: promptId, stop_hook_active: false });
+    console.log("turn done");
+    rl.resume();
+    return;
+  }
   const context = (answer.hookSpecificOutput?.additionalContext ?? "").replace(/\s+/g, " ");
   console.log(context ? `context: ${context.slice(0, 400)}` : "context: none");
   const file = join(process.cwd(), "notes.txt");
@@ -825,12 +858,12 @@ if [ -n "${SHOTS_LAYOUT:-}" ]; then   # the layout / scroll check: its PNGs stay
   say "layout shots: $(ls "$RAW"/*.png | tr '\n' ' ')"
   # What the check marks fails the run (§49.2, §45.1): a part taller than the window, a card cut, the send button out of
   # the window, a typed message lost, a transcript that shows none of its rows.
-  marked="$(grep -E 'TALLER|— CUT|OUT OF THE WINDOW|LOST|BLANK|SILENT|— JUMP|— OVERLAP|— ENDLESS' "$RAW/tour.log" || true)"
+  marked="$(grep -E 'TALLER|— CUT|OUT OF THE WINDOW|LOST|BLANK|SILENT|— JUMP|— OVERLAP|— ENDLESS|— WRONG' "$RAW/tour.log" || true)"
   if [ -n "$marked" ]; then
     printf '%s\n' "$marked" >&2
-    die "the layout check failed: $(printf '%s\n' "$marked" | wc -l | tr -d ' ') marked (TALLER / CUT / OUT OF THE WINDOW / LOST / BLANK / SILENT / JUMP / OVERLAP / ENDLESS; log: $RAW/tour.log)"
+    die "the layout check failed: $(printf '%s\n' "$marked" | wc -l | tr -d ' ') marked (TALLER / CUT / OUT OF THE WINDOW / LOST / BLANK / SILENT / JUMP / OVERLAP / ENDLESS / WRONG; log: $RAW/tour.log)"
   fi
-  say "layout check: nothing marked (TALLER / CUT / OUT OF THE WINDOW / LOST / BLANK / SILENT / JUMP / OVERLAP / ENDLESS)"
+  say "layout check: nothing marked (TALLER / CUT / OUT OF THE WINDOW / LOST / BLANK / SILENT / JUMP / OVERLAP / ENDLESS / WRONG)"
   exit 0
 fi
 

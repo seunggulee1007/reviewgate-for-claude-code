@@ -159,14 +159,14 @@ struct ReviewProvenanceModals: ViewModifier {
 
     /// "…도" when "Reject all" adds the external files to Claude's changes; one external file is asked about on its own.
     private func confirmQuestion(_ request: ExternalRejectRequest?) -> Text {
-        if case .rejectAll? = request?.command { return Text("Revert changes from outside the app too?") }
+        if request?.plan != nil { return Text("Revert changes from outside the app too?") }
         if let path = request?.paths.first, store.changedFile(path: path)?.savedInApp == true { return Text("Revert what you edited?") }   // §83.5
         return Text("Revert this change from outside the app?")
     }
 
     /// "Reject all" with the external files reverts Claude's pending changes too; one file is just that file.
     private static func confirmTitle(_ request: ExternalRejectRequest) -> String {
-        if case .rejectAll = request.command { return String(localized: "Reject all") }
+        if request.plan != nil { return String(localized: "Reject all") }
         return String(localized: "Revert")
     }
 }

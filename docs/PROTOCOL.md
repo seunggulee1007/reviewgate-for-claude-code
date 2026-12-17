@@ -619,7 +619,7 @@ The review boundary is path-aware and the gate outlives the engine process. Ever
 
 | File / ref | Written | Content |
 |---|---|---|
-| `reviewgate-review.json` | after every gate mutation (send, collection, accept, reject, note, request_changes, commit); atomic temp + rename | `{version:1, turnStartTree, turnEndTree, changedFiles[], reviewNotes[], acceptedPatchHashes{}, acceptedPaths[], rejectedPaths[], lastReviewSummary, isRequestingChanges, isAnsweringReview, lastUserText, sessionId, savedAt, head?: {sha, branch} (§31: HEAD at save time), modsCaptured?: true (§32: A / B include the mods paths), ranges?: {turnBaseTree, heldEndTree, requestTree, lastRequest, lastTurnChanges, acceptedTrees{}} (§34.1), runningTurn?: {toolFiles[]} (sweep2 f.1: the uncollected turn's edits so far, also written at each edit that succeeds and at each Bash call that changed files), userSaves?: [{path, sinceAccept?, version?, since?, hidden?, gone?, moved?}] (§83.4: the files the user saved in the app since A, and where their text went)}` |
+| `reviewgate-review.json` | after every gate mutation (send, collection, accept, reject, note, request_changes, commit); atomic temp + rename | `{version:1, turnStartTree, turnEndTree, changedFiles[], reviewNotes[], acceptedPatchHashes{}, acceptedPaths[], rejectedPaths[], lastReviewSummary, isRequestingChanges, isAnsweringReview, lastUserText, sessionId, savedAt, head?: {sha, branch} (§31: HEAD at save time), modsCaptured?: true (§32: A / B include the mods paths), ranges?: {turnBaseTree, heldEndTree, requestTree, lastRequest, lastTurnChanges, acceptedTrees{}} (§34.1), runningTurn?: {toolFiles[]} (sweep2 f.1: the uncollected turn's edits so far, also written at each edit that succeeds and at each Bash call that changed files), userSaves?: [{path, sinceAccept?, version?, since?, hidden?, gone?, moved?, lines?}] (§83.4: the files the user saved in the app since A, and where their text went)}` |
 | `refs/reviewgate/<ns>/turn-start`, `refs/reviewgate/<ns>/turn-end` | with the review file, whenever A / B change | pin snapshot A / B so `git gc` cannot prune the trees (they are visible in `git for-each-ref`). `<ns>` = `main` for the main worktree, `wt-<name>` for a linked one (§14) |
 | `refs/reviewgate/<ns>/range/<tree>` | with the review file, whenever a range tree is referenced or dropped | §34.1: one pin per tree a `since` range starts from (turn base, request tree, accepted trees) and the held B; deleted with the review, leftovers pruned on `open_project` |
 | `reviewgate/history.json`, `refs/reviewgate/<ns>/history/<id>/…` | when a review round ends (§14) | `{version:1, entries: ReviewHistoryEntry[]}` oldest first, ≤ 50; the refs pin each entry's trees |
@@ -1343,6 +1343,8 @@ path re-used).
   every such file in batch order.
 - Re-sending the same command with **`force: true`** reverts them anyway (the client confirms first: "직접 수정한 내용이
   사라져요").
+  `force` skips the check for **every** path of the command, not only the refused ones: a file that is edited while the
+  confirmation is open, and that it does not name, is reverted too (known limit).
 - §83.4: a file of Claude's the user also saved in the app counts as edited too, when B already holds the save.
 
 ### 19.2 Commit holds only the accepted paths
@@ -2255,9 +2257,24 @@ a background process a command left running writes outside its window (`external
 - **Budget** (§4): only the turn's edit-tool and Bash files count (files and lines); external changes are never charged,
   so another session's work cannot exhaust Claude's budget and get its edits denied.
 - **`reject_all`** reverts the pending files with origin `tool` / `bash` / `skill`; the `external` ones stay pending unless
-  `includeExternal: true` — clients send that only after confirming with the list of files (they are the user's or another
-  session's work). `reject {paths}` is an explicit choice and is honored for any origin; clients confirm external ones first.
-  Uncaptured files among the targets are skipped (§35.2).
+  `includeExternal: true`. `reject {paths}` is an explicit choice and is honored for any origin; clients confirm external ones
+  first (they are the user's or another session's work). Uncaptured files among `reject_all`'s targets are skipped (§35.2).
+  **The clients never send `reject_all`:** it works its list out when it arrives, so with `force` (§19.1) it would revert a save
+  of the user's that joined the review while "Your own edits will be lost" was open. "Reject all" and "Revert outside changes
+  too" go out as `reject {paths}` of the files their dialogs showed, and the forced retry sends the same paths; uncaptured
+  files are left out (one refuses the whole batch), and with no captured external file "Revert outside changes too" sends
+  nothing and says why. Undo, the summary for Claude and the round's end are the same for both commands.
+  **Files of commands:** a `bash` or `skill` file is credited by its change time alone, so it may be the user's own save
+  made while the command ran — a skill's window even spans Claude's thinking (§31.1). (A file credited to an MCP call is
+  matched by time too, as origin `tool`, and is not named yet.) So when the pending files "Reject all" would revert
+  include some, both clients' dialog names them — the added files last; Windows all of them (its list scrolls), the Mac 8,
+  then "…and N more" — under "These files changed while a command ran. Some may be your own saves:" and, when there are
+  others too, offers "Revert only the other M" — `reject {paths}` of those others; the files of commands stay pending. With
+  no such file the dialog is the counts alone. With or without them it keeps the plan it opened with: when the files it would revert, or which
+  of them are of commands, differ at the click, nothing is sent and the notice says the files changed meanwhile. The second
+  confirmation of the external files counts the files of commands that go with them, and needs them unchanged as well. The menu and
+  the review list's "⋯" open this one dialog; it has no shortcut. Return reverts nothing in either (the Mac: no default
+  button, Windows: Cancel has the focus) and Esc cancels.
   `accept` / `accept_all` are unchanged (accepting writes nothing).
 - **Counts:** `state.gate.externalPendingCount` (pending external files — what "Reject all" leaves), `turn_end.external`
   (external files among `files`), `turn_summary.files[].origin`. `gate.pendingCount` still counts every pending file.
@@ -4379,7 +4396,10 @@ Client rules (Mac and Electron the same, same i18n keys); the wire does not chan
   project to start". A newer open replaces it; an older one ending does not clear it. The `project_open_failed` banner
   above the empty window has **Reopen**, which opens that folder again. Test: `Core/Tests/…/OpenProjectStallTests.swift`.
 - **A draft per chat (polish-12).** The composer's draft, mentions and images are kept per chat (`sessions.currentId`):
-  another chat tab shows its own. An engine without `state.sessions` keeps the one window draft as before.
+  another chat tab shows its own, and a box new on screen starts with the draft of the chat shown — read-only (§39.2) or
+  not —, never the running chat's in its place. An engine without `state.sessions` keeps the one window draft as before. Windows: when
+  the box leaves the screen (the PRs tab) its mentions and images wait for its chat in memory as well (`workSafety.ts`);
+  closing the window meanwhile counts the images as lost.
 - **A draft that lasts (r1-composer M12, Mac).** The chat column lived only in the Changes / History / Search tabs with
   a project open: the PRs tab, or an engine that stopped and the project opened again, made a new one, and what was
   typed (its mentions and images), the question card's picks, a deny instruction, the plan card's notes and the scroll
@@ -9349,6 +9369,7 @@ not touched.
   or another mode picked meanwhile — sends nothing and says why. It is never queued: the queue goes on after a plan was
   approved, outside plan mode. What was taken comes back part by part, each only where nothing new is, and only to the chat
   it was typed in (its kept draft when another one is shown); a text that finds a new one there stays in the prompt history.
+  Windows: with no box on screen (the PRs tab) the reason waits too, and is said when the chat's box is back.
   A second `/plan` before the engine answered the first waits for the same answer.
 - **`/add-dir`** is the app's own since §67.1 (it adds a directory to the chat); before, it was among the terminal's.
 - **Only the terminal has it** (`/vim`, `/doctor`, `/login`, `/theme` … the list is
@@ -9362,6 +9383,7 @@ not touched.
   the box and a card over it says "/doctor — 이 명령은 터미널 채팅에서 써요" with **[Continue as Terminal Chat]** (the chat on
   screen, §57.9; disabled with its reason) — or **[New Terminal Chat]** when the chat has nothing to continue yet. A typo or
   an unknown name still goes to Claude as before.
+- **One answer at a time.** The card or the line over the box belongs to the last command: the next one clears it at once.
 - **When:** the draft is one line `/name [args]` (`/plan`'s description may have more), on ↩ / ⌘↩ (send, queue, steer,
   stop-and-send) — and on ↩ with the palette open once the name is typed out (a part of a name still picks from the
   palette). Names match without case; the terminal's other names (in brackets above) too.
@@ -14645,7 +14667,12 @@ save was protected (§19.1) only until the review took it in (a window focus, th
   - The saved path is gone and no file has that content (moved **and** edited in one go, split up, merged into another file, or
     just deleted): **every file of the review that changed since the save** asks, up to the moment the path was gone, an
     `external` one too. Some of them ask needlessly; none drops the text unasked. They have no `savedInApp`, as it may not be
-    true: the refusal is the plain `file_changed_since_review`.
+    true: the refusal is the plain `file_changed_since_review`. When such a file is gone in a later turn, the files that changed
+    since **it** began to ask do too. This costs one look at the list and one diff per turn, however many files ask.
+  - The file is still there (or git sees it renamed) but **lines the user saved are missing from it**: every file of the review
+    that got one of those lines since the save asks, without `savedInApp`. It is looked for once, when the line is first missed.
+    The review file keeps a short hash of each such line, not its text, for at most 2,000 lines per file and none of a file git
+    ignores (83.2). The space around a line does not count, nor does a line without a letter or a digit (`}`).
   - A **copy** does not ask while the original still holds the text. It does once the original is gone or holds something else.
 - **A reject while a turn runs** (§34.2) is refused when it is asked for, not at the turn's end; with `force` it is scheduled. A
   file the user saves after that has another patch, so it stays pending (`reject_changed_again`), and so does one that the
@@ -14732,11 +14759,14 @@ What an editor has to handle:
 
 ### 83.8 Limits
 
-- **Text taken out of a file that stays.** When Claude cuts the user's lines out of a file that is still there (or that git sees
-  renamed) and puts them into another, only the first one asks (§83.4).
+- **Lines taken out of a file that stays** are known again only as they were. Those Claude rewrites on the way into another
+  file, or takes out in one turn and puts elsewhere in a later one, do not ask there; the file they came from does.
 - **Text that was away.** A file that leaves the project in one turn and comes back in a later one is known again only with
-  exactly the saved content, or under its old name. So is a saved change that a `git stash` or `git checkout` took away: when it
-  comes back in a later turn it is Claude's change, without the question.
+  exactly the saved content, or under its old name. A saved change of a committed file that a `git stash` or `git checkout` took
+  away is no longer remembered as the user's. When it comes back in a later turn (`git stash pop`):
+  - with exactly the saved content, the file is `external`, without `savedInApp`: "Reject all" leaves it, and an explicit
+    `reject` of it reverts it like any `external` file (the client confirms it). This holds until the engine restarts;
+  - with other changes on top, or after such a restart, it is Claude's change, and a reject does not ask.
 - **After a forced reject** of the file the user saved, a copy of it that Claude made does not ask.
 - **Another program's write** in the instant between the last check and the rename cannot be seen; it is replaced.
 - **A shell command** that read the file before a save and writes it after puts its own text in place of the user's (83.5).

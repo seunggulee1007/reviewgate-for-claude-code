@@ -2881,6 +2881,38 @@
         }
       }
     },
+    "Also reverts %lld files that changed while a command ran.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Also reverts %lld files that changed while a command ran."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "명령이 실행되는 동안 바뀐 파일 %lld개도 함께 되돌려요."
+          }
+        }
+      }
+    },
+    "Also reverts 1 file that changed while a command ran.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Also reverts 1 file that changed while a command ran."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "명령이 실행되는 동안 바뀐 파일 1개도 함께 되돌려요."
+          }
+        }
+      }
+    },
     "An edit in a directory added with /add-dir — the review shows no diff for it, so it asks here": {
       "localizations": {
         "en": {
@@ -7293,6 +7325,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "리뷰할 파일이 없어요"
+          }
+        }
+      }
+    },
+    "These files changed while a command ran. Some may be your own saves:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These files changed while a command ran. Some may be your own saves:"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "명령이 실행되는 동안 바뀐 파일이에요. 직접 저장한 파일도 있을 수 있어요:"
           }
         }
       }

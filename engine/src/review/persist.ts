@@ -119,7 +119,7 @@ export type PersistedReview = {
    */
   runningTurn?: { toolFiles: { path: string; tools: string[]; toolUseIds: string[] }[] };
   /** §83.4: the files the user saved in the app since A (`sinceAccept`: after their accept), and where that text went; absent without any and in older files. */
-  userSaves?: { path: string; sinceAccept?: true; version?: string; since?: string; hidden?: true; gone?: true; moved?: "same" | "maybe" }[];
+  userSaves?: { path: string; sinceAccept?: true; version?: string; since?: string; hidden?: true; gone?: true; moved?: "same" | "maybe"; lines?: string[] }[];
 };
 
 export type PersistedSession = { version: 1; sessionId: string; openTabIds?: string[]; permissionMode?: PermissionMode; model?: string | null; effort?: EffortLevel | null; peerInbound?: PeerInboundMode; savedAt: string };
@@ -213,6 +213,7 @@ function userSaveOf(s: NonNullable<PersistedReview["userSaves"]>[number]): NonNu
     ...(s.hidden === true ? { hidden: true } : {}),
     ...(s.gone === true ? { gone: true } : {}),
     ...(s.moved === "same" || s.moved === "maybe" ? { moved: s.moved } : {}),
+    ...(Array.isArray(s.lines) ? { lines: s.lines.filter((l) => typeof l === "string") } : {}),
   };
 }
 

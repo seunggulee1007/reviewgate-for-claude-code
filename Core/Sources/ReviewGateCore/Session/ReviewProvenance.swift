@@ -115,13 +115,19 @@ public struct ChangedFileSection: Identifiable, Equatable, Sendable {
 public struct RejectAllPlan: Equatable, Sendable {
     /// Pending files Claude changed that will be reverted.
     public var claude: [String]
-    /// Pending external files left alone (`gate.externalPendingCount` of them); "앱 밖 변경도 되돌리기" adds them.
+    /// The ones of `claude` only a Bash command or a skill's own work explains (§31.1: by change time — the user's own save
+    /// meanwhile reads the same), so the dialog names them. What existed before
+    /// comes first: the list is capped, and the user's own file must not be behind the generated ones.
+    public var byCommand: [String]
+    /// Pending external files left alone; "앱 밖 변경도 되돌리기" adds them. Without the ones whose content was not captured:
+    /// they cannot be reverted, and one makes the engine refuse the whole batch (`externalCount` has them).
     public var external: [String]
     /// Pending Claude files whose content was not captured — they cannot be reverted and are left alone.
     public var uncaptured: [String]
 
-    public init(claude: [String], external: [String], uncaptured: [String]) {
+    public init(claude: [String], byCommand: [String] = [], external: [String], uncaptured: [String]) {
         self.claude = claude
+        self.byCommand = byCommand
         self.external = external
         self.uncaptured = uncaptured
     }
@@ -131,9 +137,11 @@ public struct RejectAllPlan: Equatable, Sendable {
     public init(pending: [ChangedFile], externalCount: Int? = nil) {
         let pending = pending.filter { $0.state == .pending }
         claude = pending.filter { !$0.isExternal && !$0.uncaptured }.map(\.path)
-        external = pending.filter(\.isExternal).map(\.path)
+        let timed = pending.filter { ($0.isViaBash || $0.origin == .skill) && !$0.uncaptured }
+        byCommand = (timed.filter { $0.status != .added } + timed.filter { $0.status == .added }).map(\.path)
+        external = pending.filter { $0.isExternal && !$0.uncaptured }.map(\.path)
         uncaptured = pending.filter { !$0.isExternal && $0.uncaptured }.map(\.path)
-        externalCountOverride = externalCount
+        externalCountOverride = max(externalCount ?? 0, pending.count(where: \.isExternal))
     }
 
     private var externalCountOverride: Int?
@@ -141,7 +149,13 @@ public struct RejectAllPlan: Equatable, Sendable {
     /// M in "앱 밖 변경 M개는 그대로 둬요".
     public var externalCount: Int { max(external.count, externalCountOverride ?? 0) }
 
-    /// The dialog's body.
+    /// What "나머지 M개만 되돌리기" reverts: `claude` without the files of commands.
+    public var exceptCommands: [String] {
+        let left = Set(byCommand)
+        return claude.filter { !left.contains($0) }
+    }
+
+    /// The dialog's body: the counts, then the files of commands when there are any.
     public var message: String {
         var parts: [String] = []
         if claude.isEmpty {
@@ -155,27 +169,32 @@ public struct RejectAllPlan: Equatable, Sendable {
         if !uncaptured.isEmpty {
             parts.append(String(localized: "\(uncaptured.count) file(s) whose content was not captured cannot be reverted and stay as they are.", bundle: .module))
         }
-        return parts.joined(separator: " ")
+        let counts = parts.joined(separator: " ")
+        return byCommand.isEmpty ? counts : counts + "\n\n" + ReviewProvenanceText.commandRejectWarning + "\n\n" + ReviewProvenanceText.fileList(byCommand)
     }
 }
 
 /// A reject the user still has to confirm because it reverts files Claude may not have changed (origin `external`).
 public struct ExternalRejectRequest: Sendable, Equatable {
-    /// `reject {paths}` of one external file, or `reject_all {includeExternal: true}`.
+    /// `reject {paths}`: one external file, or from "Reject all" every file its dialog showed and `paths`.
     public var command: EngineCommand
     /// The external files it would revert (shown in the alert).
     public var paths: [String]
+    /// From "Reject all": the plan its dialog showed — Claude's files are reverted too, only as shown. nil: one file's own reject.
+    public var plan: RejectAllPlan?
 
-    public init(command: EngineCommand, paths: [String]) {
+    public init(command: EngineCommand, paths: [String], plan: RejectAllPlan? = nil) {
         self.command = command
         self.paths = paths
+        self.plan = plan
     }
 
-    /// The alert's body: the warning plus the files (at most 8 listed).
+    /// The alert's body: the warning plus the files, then how many files of commands go with them.
     public var message: String {
-        let shown = paths.prefix(8).joined(separator: "\n")
-        let more = paths.count > 8 ? "\n" + String(localized: "…and \(paths.count - 8) more", bundle: .module) : ""
-        return ReviewProvenanceText.externalRejectWarning + "\n\n" + shown + more
+        let body = ReviewProvenanceText.externalRejectWarning + "\n\n" + ReviewProvenanceText.fileList(paths)
+        guard let count = plan?.byCommand.count, count > 0 else { return body }
+        return body + "\n\n" + (count == 1 ? String(localized: "Also reverts 1 file that changed while a command ran.", bundle: .module)
+            : String(localized: "Also reverts \(count) files that changed while a command ran.", bundle: .module))
     }
 }
 
@@ -417,6 +436,17 @@ public enum ReviewProvenanceText {
     /// The second confirmation before external files are reverted.
     public static var externalRejectWarning: String {
         String(localized: "Claude may not have changed these files. Reverting them discards those edits:", bundle: .module)
+    }
+
+    /// Over the files of commands in the reject-all dialog.
+    public static var commandRejectWarning: String {
+        String(localized: "These files changed while a command ran. Some may be your own saves:", bundle: .module)
+    }
+
+    /// The files a confirmation names, one per line (at most 8).
+    static func fileList(_ paths: [String]) -> String {
+        let shown = paths.prefix(8).joined(separator: "\n")
+        return paths.count > 8 ? shown + "\n" + String(localized: "…and \(paths.count - 8) more", bundle: .module) : shown
     }
 
     /// `branch@sha7`; a detached HEAD is its commit alone, an unborn one its branch.

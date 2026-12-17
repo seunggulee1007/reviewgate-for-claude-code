@@ -96,7 +96,7 @@ export function Dialogs() {
       return <ForceRejectDialog paths={dialog.paths} all={dialog.all} />;
     // MARK: wave1 desktop-review
     case "rejectExternal":
-      return <RejectExternalDialog paths={dialog.paths} all={dialog.all} />;
+      return <RejectExternalDialog paths={dialog.paths} all={dialog.all} commandFiles={dialog.commandFiles ?? 0} />;
     case "staleReview":
       return <StaleReviewDialog onClose={close} />;
     case "finishReview":
@@ -159,20 +159,23 @@ function SwitchProjectDialog({ path, onClose }: { path: string; onClose: () => v
 /**
  * §31.2 (M3): "Reject all" reverts Claude's changes only — the files changed outside the app stay unless the user picks
  * "앱 밖 변경도 되돌리기" (then a second confirm lists them). Files whose content was not captured (§32) stay either way.
+ * The files only a command explains are named, and can be left out: the user's own save may be among them.
  */
 function RejectAllDialog({ onClose }: { onClose: () => void }) {
   const files = useStore((s) => s.state.changedFiles);
   const rejectAll = useStore((s) => s.rejectAll);
-  const plan = planRejectAll(files, false);
+  const [plan] = useState(() => planRejectAll(files, false)); // as it opened: nothing the user did not see is reverted
   const claude = plan.revert.length;
   const outside = plan.keptExternal.length;
+  const commands = plan.byCommand.map((f) => f.path);
+  const others = claude - commands.length;
   // Close first: the second confirm (outside changes) opens in the same dialog slot.
-  const go = (includeExternal: boolean) => {
+  const go = (includeExternal: boolean, keepCommandFiles = false) => {
     onClose();
-    rejectAll(includeExternal);
+    rejectAll(includeExternal, { shown: plan, keepCommandFiles });
   };
   return (
-    <Modal title={t("Reject all pending files?")} onClose={onClose} testId="Reject all dialog">
+    <Modal title={t("Reject all pending files?")} onClose={onClose} wide={commands.length > 0} testId="Reject all dialog">
       <div className="message col" style={{ gap: 6 }}>
         <div data-testid="Reject all summary">
           {outside === 0
@@ -186,16 +189,31 @@ function RejectAllDialog({ onClose }: { onClose: () => void }) {
             {t("{0} file(s) whose content was not captured cannot be reverted and stay as they are.", plan.uncaptured.length)}
           </div>
         )}
+        {commands.length > 0 && (
+          <>
+            <div>{t("These files changed while a command ran. Some may be your own saves:")}</div>
+            <ul className="list accept-all-list" data-testid="Reject all command files">
+              {commands.map((p) => (
+                <li key={p} className="mono" style={{ overflowWrap: "anywhere" }}>{p}</li>
+              ))}
+            </ul>
+          </>
+        )}
       </div>
       <div className="actions">
         <span className="spacer" />
-        <button type="button" onClick={onClose} data-testid="Cancel">{t("Cancel")}</button>
+        <button type="button" onClick={onClose} autoFocus data-testid="Cancel">{t("Cancel")}</button>
         {outside > 0 && (
           <button type="button" className="danger" onClick={() => go(true)} title={t("Asks once more with the list of those files")} data-testid="Reject outside too">
             {t("Revert outside changes too")}
           </button>
         )}
-        <button type="button" className="danger" autoFocus={claude > 0} disabled={claude === 0} onClick={() => go(false)} data-testid={t("Reject all")}>
+        {commands.length > 0 && others > 0 && (
+          <button type="button" className="danger" onClick={() => go(false, true)} data-testid="Reject all except commands">
+            {t("Revert only the other {0}", others)}
+          </button>
+        )}
+        <button type="button" className="danger" disabled={claude === 0} onClick={() => go(false)} data-testid={t("Reject all")}>
           {t("Reject all")}
         </button>
       </div>

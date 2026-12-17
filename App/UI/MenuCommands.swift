@@ -207,7 +207,7 @@ struct ReviewCommands: Commands {
                 .keyboardShortcut("a", modifiers: [.command, .option, .shift])
                 .disabled(!menu.canAcceptAll)
                 .accessibilityIdentifier("Review menu Accept all")
-            Button("Reject All…") { model?.showRejectAll = true }
+            Button("Reject All…") { if let store { WorkSafetyAlerts.confirmRejectAll(store: store, window: focused?.window) } }
                 .disabled(!menu.canRejectAll)
                 .accessibilityIdentifier("Review menu Reject all")
             // wave1 mac-review — §31.5: empties the list without touching a file.

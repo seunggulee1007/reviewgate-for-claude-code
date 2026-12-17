@@ -37,7 +37,8 @@ type Act =
   | { say: Localized }
   /** Edit (`replace` pairs, or `append`) or Write (`content`) of a fixture file (repo-relative), written to disk as the call runs. */
   | { edit: string; replace?: [string, string][]; append?: string; content?: string; why?: Localized }
-  | { bash: string; output?: Localized; error?: boolean; ms?: number }
+  /** A command; `writes`: the files (repo-relative → text) that change while it runs — credited to it, as §31.1 does by time. */
+  | { bash: string; output?: Localized; error?: boolean; ms?: number; writes?: Record<string, string> }
   /** A tool call that waits (a long Bash) until Stop interrupts it or a `{"claude": "release"}` step lets it end. */
   | { hold: string; output?: Localized }
   /** A permission request the user answers in the app; the call runs (or is refused) after. */
@@ -92,6 +93,7 @@ export type FlowKit = {
   frame: { w: number; h: number };
   sizes: { name: string; window: [number, number] }[];
   pageStep: (step: Record<string, unknown>) => string;
+  press: (wc: WebContents, what: unknown) => Promise<string | null>;
   varied: (bitmap: Buffer) => number;
   violation: (what: string) => void;
   violations: string[];
@@ -328,6 +330,8 @@ class ScriptedClaude extends FakeClaudeSession {
       this.emit({ type: "activity", kind: "tool_start", toolName: "Bash", detail: act.bash });
       this.emit({ type: "tool_use", id, name: "Bash", input: { command: act.bash, description: act.bash } });
       await sleep(act.ms ?? 300);
+      writeTree(this.opts.cwd, act.writes ?? {});
+      for (const rel of Object.keys(act.writes ?? {})) this.touch(files, rel, "Bash", id);
       this.emit({ type: "tool_result", toolUseId: id, isError: act.error === true, preview: loc(act.output, l) });
       this.emit({ type: "activity", kind: "tool_end", toolName: "Bash" });
       return;
@@ -569,7 +573,7 @@ async function playFlow(kit: FlowKit, flow: Flow, v: V, base: string, index: num
       }
       if (typeof step.until === "string") {
         const pred = new Function("s", `return (${step.until});`) as (s: unknown) => boolean;
-        const deadline = Date.now() + (typeof step.timeoutMs === "number" ? step.timeoutMs : 8000);
+        const deadline = Date.now() + (typeof step.timeoutMs === "number" ? step.timeoutMs : 30_000); // a busy machine takes its time; a wait that comes true ends at once
         let ok = false;
         while (Date.now() < deadline) {
           try {
@@ -648,6 +652,11 @@ async function playFlow(kit: FlowKit, flow: Flow, v: V, base: string, index: num
       }
       if (typeof step.wait === "number") {
         await sleep(step.wait);
+        continue;
+      }
+      if (step.press !== undefined) {
+        const miss = await kit.press(win.webContents, step.press);
+        if (miss) errors.push(`step: ${miss}`);
         continue;
       }
       if (isPlainObject(step.menu)) {

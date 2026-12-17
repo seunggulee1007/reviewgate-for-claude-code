@@ -9953,6 +9953,22 @@
         }
       }
     },
+    "Revert only the other %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revert only the other %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "나머지 %lld개만 되돌리기"
+          }
+        }
+      }
+    },
     "Revert the whole file to how it was before the turn": {
       "localizations": {
         "en": {

@@ -37,6 +37,44 @@ export async function diskVersion(abs: string): Promise<string | null> {
   }
 }
 
+/** Whether a regular file is there, as far as can be told (`diskVersion` is not null). */
+export async function isFileOnDisk(abs: string): Promise<boolean> {
+  try {
+    return (await lstat(abs)).isFile();
+  } catch (e) {
+    return !/^(ENOENT|ENOTDIR)$/.test((e as NodeJS.ErrnoException).code ?? "");
+  }
+}
+
+/** How many lines of one file are known again (`savedLines`): the user's own edits, not a file they pasted in. */
+export const SAVED_LINES_MAX = 2000;
+
+/**
+ * The lines of `text` as short hashes: enough to find a line again in another file, and no copy of it is kept. Without the space
+ * around it, which a move often changes, and only a line with a letter or a digit in it: every file has a `}`.
+ */
+export function lineMarks(text: string): Set<string> {
+  const lines = new Set(text.split(/\r\n|\n|\r/).map((l) => l.trim()).filter((l) => /[\p{L}\p{N}]/u.test(l)));
+  return new Set([...lines].map((l) => createHash("sha1").update(l).digest("base64url").slice(0, 10)));
+}
+
+/** `lineMarks` of the file on disk; null when it is too large or cannot be read. */
+export async function diskLineMarks(abs: string): Promise<Set<string> | null> {
+  try {
+    const st = await lstat(abs);
+    return st.isFile() && st.size <= SAVE_FILE_MAX_BYTES ? lineMarks(await readFile(abs, "utf8")) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The lines that are the user's after a save: the ones it added, and of the `earlier` ones all but those it took out. */
+export function savedLines(earlier: readonly string[], texts: SavedFile["texts"]): string[] {
+  const was = lineMarks(texts.was);
+  const now = lineMarks(texts.now);
+  return [...new Set([...earlier.filter((l) => now.has(l) || !was.has(l)), ...[...now].filter((l) => !was.has(l))])].slice(0, SAVED_LINES_MAX);
+}
+
 /** `project_file.edit`: the version (and, with `withText`, the text) of the file just read, or why it is read-only here. */
 export function projectFileEdit(root: string, rel: string, read: ProjectBytes, file: Pick<ProjectFile, "truncated">, withText: boolean): ProjectFileEdit {
   const place = blockedPlace(root, rel, read.path);
@@ -91,8 +129,8 @@ function writable(abs: string): boolean {
 
 /** A state of a file: what its bytes are, its permission bits and when it last changed (ctime). */
 export type FileState = { version: string; mode: number; changedAt: number };
-/** `was`: the file as the save replaced it; null when the text was on disk already and nothing was written. */
-export type SavedFile = { path: string; version: string; mode: number; size: number; was: FileState | null };
+/** `was`: the file as the save replaced it; null when the text was on disk already and nothing was written. `texts`: before and after. */
+export type SavedFile = { path: string; version: string; mode: number; size: number; was: FileState | null; texts: { was: string; now: string } };
 
 export type SaveHooks = {
   /** Asked before every try, with nothing awaited between the answer and the write: true to ask again a moment later; may refuse. */
@@ -125,7 +163,8 @@ export async function saveProjectFile(root: string, tempDir: string | null, req:
     const bytes = Buffer.from(mark + keepLineEndings(old.slice(mark.length), text), "utf8");
     if (bytes.length > SAVE_FILE_MAX_BYTES) throw notEditable("too_large");
     const mode = Number(disk.stat.mode) & 0o7777;
-    if (bytes.equals(disk.bytes)) return { path, version, mode, size: bytes.length, was: null };
+    const texts = { was: old, now: text };
+    if (bytes.equals(disk.bytes)) return { path, version, mode, size: bytes.length, was: null, texts };
     const unchanged = () => repoRelativeInside(root, path) === path && sameFile(lstatSync(abs, { bigint: true }), disk.stat);
     // Measured step by step: what another process changes in the folder while the new file is written is not the save's.
     const inFolder: InFolder = (step) => {
@@ -140,7 +179,7 @@ export async function saveProjectFile(root: string, tempDir: string | null, req:
     };
     const failed = replaceFile(abs, bytes, mode, tempDir, unchanged, inFolder);
     if (failed === null) {
-      return { path, version: fileVersion(bytes), mode, size: bytes.length, was: { version, mode, changedAt: Number(disk.stat.ctimeNs) / 1e6 } };
+      return { path, version: fileVersion(bytes), mode, size: bytes.length, was: { version, mode, changedAt: Number(disk.stat.ctimeNs) / 1e6 }, texts };
     }
     // Windows refuses to replace a file another process has open for a moment (a scanner, a reader).
     const held = process.platform === "win32" && /^(EPERM|EACCES|EBUSY)$/.test(failed);

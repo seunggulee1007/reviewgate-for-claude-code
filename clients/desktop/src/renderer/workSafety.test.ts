@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chatDraftKey, defersNotification, draftAfterKeyChange, mergeStop, rejectConfirmMessage, stopFromError, TurnStopTracker } from "./workSafety";
+import { chatDraftKey, defersNotification, draftAfterKeyChange, mergeStop, rejectConfirmMessage, stashChips, stashedImages, stopFromError, takeChips, TurnStopTracker } from "./workSafety";
 import { notificationFor } from "./attention";
 import type { EngineEvent } from "@reviewgate/engine";
 
@@ -80,5 +80,21 @@ describe("draft per chat (polish-12)", () => {
     expect(draftAfterKeyChange("p", "p:c1", "", "kept")).toBe("kept");
     expect(draftAfterKeyChange(null, "p:c1", "", "kept")).toBe("kept");
     expect(draftAfterKeyChange("p:c1", "q:c9", "typed", "other project")).toBe("other project");
+  });
+});
+
+describe("the chips of a box not on screen", () => {
+  const chips = (images: string[], mentions: string[] = []) => ({ mentions, mentionDirs: {}, images });
+  it("come back once, only to their own chat", () => {
+    stashChips("p:c1", chips(["cart.png"], ["src/pricing.ts"]));
+    expect(takeChips("p:c2")).toBeNull();
+    expect(stashedImages()).toBe(1);
+    expect(takeChips("p:c1")).toEqual(chips(["cart.png"], ["src/pricing.ts"]));
+    expect([takeChips("p:c1"), stashedImages()]).toEqual([null, 0]);
+  });
+  it("a box that leaves empty (its message went out) forgets what was kept", () => {
+    stashChips("p:c1", chips(["cart.png"]));
+    stashChips("p:c1", chips([]));
+    expect(takeChips("p:c1")).toBeNull();
   });
 });

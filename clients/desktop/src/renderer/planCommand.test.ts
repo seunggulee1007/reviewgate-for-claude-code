@@ -25,6 +25,7 @@ function setup(facts: PlanFacts, o: { refuse?: string; holds?: boolean; model?: 
     model: o.model ?? (null as string | null),
     box: { text: "", chips: NO_CHIPS, key: "p:a" } as TakenDraft | null,
     kept: new Map<string, BoxDraft>(),
+    notes: new Map<string, string>(),
     answer: (_: ModePick) => {},
     run(description: string, taken: BoxDraft, pick?: ModePick) {
       return runPlanCommand(description, { ...taken, key: "p:a" }, {
@@ -42,7 +43,7 @@ function setup(facts: PlanFacts, o: { refuse?: string; holds?: boolean; model?: 
         modelUsed: () => void (w.model = null),
         say: (why) => void w.said.push(why),
         remember: (text) => void w.history.push(text),
-      }, { load: (key) => w.kept.get(key) ?? { text: "", chips: NO_CHIPS }, save: (key, d) => void w.kept.set(key, d) });
+      }, { load: (key) => w.kept.get(key) ?? { text: "", chips: NO_CHIPS }, save: (key, d) => void w.kept.set(key, d), note: (key, why) => void w.notes.set(key, why) });
     },
   };
   return w;
@@ -133,6 +134,16 @@ describe("/plan <description>: what comes back", () => {
     expect([w.sent, w.said]).toEqual([[], [CHANGED]]);
     expect(w.box).toBe(other);
     expect(w.kept.get("p:a")).toEqual(taken);
+  });
+
+  it("no box on screen when the answer comes: the draft waits for its chat with why", async () => {
+    const w = setup(idle);
+    const run = w.run("x", taken);
+    w.box = null;
+    w.answer("on");
+    await run;
+    expect([w.sent, w.said]).toEqual([[], []]);
+    expect([w.kept.get("p:a"), w.notes.get("p:a")]).toEqual([taken, CHANGED]);
   });
 
   it("another mode picked meanwhile: nothing goes out", async () => {
