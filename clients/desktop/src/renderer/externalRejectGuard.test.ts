@@ -5,7 +5,7 @@ import { planRejectAll } from "./reviewGate";
 
 // wave2 check-clients — §31.2 / handoff M3 as on the Mac (77f055a): "앱 밖 변경도 되돌리기" reverts exactly the outside
 // changes its second confirm listed. When a newer snapshot changed that list while the confirm was open (another IDE save,
-// a pull), `reject_all {includeExternal}` would also revert a file the user never saw in it — nothing is reverted then
+// a pull), nothing is reverted
 // and the banner says to check again. The same for one outside file that is no longer an outside change.
 
 type Reply = { ok: true; reply: unknown } | { ok: false; error: string; code?: string; paths?: string[] };
@@ -88,7 +88,7 @@ describe("reverting outside changes needs the list the user confirmed", () => {
 
   it("Reject all: a new outside change while the confirm was open → nothing is reverted, the banner says why", async () => {
     snapshot([file("a.ts"), ext("ide/Mine.java")]);
-    useStore.getState().rejectAll(true);
+    useStore.getState().rejectAll(true, { shown: opened() });
     await flush();
     expect(useStore.getState().dialog).toEqual({ kind: "rejectExternal", paths: ["ide/Mine.java"], all: true });
     snapshot([file("a.ts"), ext("ide/Mine.java"), ext("ide/Other.java")]);
@@ -98,20 +98,20 @@ describe("reverting outside changes needs the list the user confirmed", () => {
     expect(useStore.getState().errorBanner?.message).toBe(CHANGED);
   });
 
-  it("the same list → reject_all {includeExternal} as before", async () => {
+  it("the same list → the files the two dialogs showed", async () => {
     snapshot([file("a.ts"), ext("ide/Mine.java")]);
-    useStore.getState().rejectAll(true);
+    useStore.getState().rejectAll(true, { shown: opened() });
     await flush();
     snapshot([file("a.ts", { added: 2 }), ext("ide/Mine.java")]);
     useStore.getState().answerRejectExternal(true);
     await flush();
-    expect(rejects()).toEqual([{ type: "reject_all", includeExternal: true }]);
+    expect(rejects()).toEqual([{ type: "reject", paths: ["a.ts", "ide/Mine.java"] }]);
     expect(useStore.getState().errorBanner).toBeNull();
   });
 
   it("an uncaptured outside file (never revertible, not on the list) does not count as a change", async () => {
     snapshot([file("a.ts"), ext("ide/Mine.java"), ext("logs/big.bin", { uncaptured: true })]);
-    useStore.getState().rejectAll(true);
+    useStore.getState().rejectAll(true, { shown: opened() });
     await flush();
     expect(useStore.getState().dialog).toEqual({ kind: "rejectExternal", paths: ["ide/Mine.java"], all: true });
     useStore.getState().answerRejectExternal(true);
@@ -171,7 +171,7 @@ describe("reverting outside changes needs the list the user confirmed", () => {
     useStore.getState().rejectAll(false, { shown, keepCommandFiles: true });
     useStore.getState().rejectAll(false, { shown });
     await flush();
-    expect(rejects()).toEqual([{ type: "reject", paths: ["a.ts"] }, { type: "reject_all" }]);
+    expect(rejects()).toEqual([{ type: "reject", paths: ["a.ts"] }, { type: "reject", paths: ["src/Mine.java", "a.ts"] }]);
   });
 
   it("“앱 밖 변경도 되돌리기” counts the files of commands in its second confirm, and needs them as shown", async () => {
@@ -191,7 +191,7 @@ describe("reverting outside changes needs the list the user confirmed", () => {
     expect(useStore.getState().dialog).toMatchObject({ commandFiles: 2 });
     useStore.getState().answerRejectExternal(true);
     await flush();
-    expect(rejects()).toEqual([{ type: "reject_all", includeExternal: true }]);
+    expect(rejects()).toEqual([{ type: "reject", paths: ["a.ts", "src/Mine.java", "gen.ts", "ide.txt"] }]);
   });
 
   it("§19.1: the forced retry of the others sends the same paths — never reject_all", async () => {
@@ -203,5 +203,68 @@ describe("reverting outside changes needs the list the user confirmed", () => {
     useStore.getState().answerForceReject(true);
     await flush();
     expect(rejects()).toEqual([{ type: "reject", paths: ["a.ts", "b.ts"] }, { type: "reject", paths: ["a.ts", "b.ts"], force: true }]);
+  });
+
+  // The whole "Reject all" too: a save of the user's that joined the review while the force confirm was open is never in the retry.
+  it.each([
+    ["Reject all", false, ["a.ts", "b.ts"]],
+    ["“앱 밖 변경도 되돌리기”", true, ["a.ts", "b.ts", "ide.txt"]],
+  ])("§19.1: the forced retry of %s after a newer snapshot sends the paths the dialog showed", async (_what, outside, paths) => {
+    respond = (c) => (c.type.startsWith("reject") && !("force" in c) ? { ok: false, error: "file_changed_since_review:a.ts", code: "file_changed_since_review", paths: ["a.ts"] } : OK);
+    const files = [file("a.ts"), file("b.ts"), ext("ide.txt")];
+    snapshot(files);
+    useStore.getState().rejectAll(outside, { shown: opened() });
+    await flush();
+    if (outside) useStore.getState().answerRejectExternal(true);
+    await flush();
+    expect(useStore.getState().dialog?.kind).toBe("forceReject");
+    snapshot([...files, mine, ext("Other.java")]); // the turn ended meanwhile
+    useStore.getState().answerForceReject(true);
+    await flush();
+    expect(rejects()).toEqual([{ type: "reject", paths }, { type: "reject", paths, force: true }]);
+  });
+
+  it("one file alone is still “from Reject all”: the dialog's title, the changed-list check and the count of commands", async () => {
+    snapshot([ext("ide.txt")]);
+    useStore.getState().rejectAll(true, { shown: opened() });
+    await flush();
+    expect(useStore.getState().dialog).toEqual({ kind: "rejectExternal", paths: ["ide.txt"], all: true });
+    snapshot([ext("ide.txt"), file("a.ts")]);
+    useStore.getState().answerRejectExternal(true);
+    await flush();
+    expect(rejects()).toEqual([]);
+    expect(useStore.getState().errorBanner?.message).toBe(CHANGED);
+
+    respond = () => ({ ok: false, error: "file_changed_since_review:a.ts", code: "file_changed_since_review", paths: ["a.ts"] });
+    snapshot([file("a.ts")]);
+    useStore.getState().rejectAll(false, { shown: opened() });
+    await flush();
+    expect(useStore.getState().dialog).toEqual({ kind: "forceReject", paths: ["a.ts"], all: true });
+  });
+
+  it("without files of commands too: a list that changed while the dialog was open reverts nothing", async () => {
+    snapshot([file("a.ts")]);
+    const shown = opened();
+    snapshot([file("a.ts"), file("b.ts")]);
+    useStore.getState().rejectAll(false, { shown });
+    await flush();
+    expect(rejects()).toEqual([]);
+    expect(useStore.getState().errorBanner?.message).toBe(CHANGED);
+  });
+
+  it("nothing from outside can be reverted (not captured): nothing goes out without the second confirm", async () => {
+    snapshot([file("a.ts"), ext("big.bin", { uncaptured: true })]);
+    useStore.getState().rejectAll(true, { shown: opened() });
+    await flush();
+    expect(rejects()).toEqual([]);
+    expect(useStore.getState().errorBanner?.code).toBe("not_captured");
+    // The outside change left the review while the dialog was open.
+    snapshot([file("a.ts"), ext("ide.txt")]);
+    const shown = opened();
+    snapshot([file("a.ts")]);
+    useStore.getState().rejectAll(true, { shown });
+    await flush();
+    expect(rejects()).toEqual([]);
+    expect(useStore.getState().errorBanner?.message).toBe(CHANGED);
   });
 });

@@ -160,12 +160,12 @@ describe("review provenance (§31)", () => {
   it("“모두 되돌리기” plans Claude's changes only; includeExternal adds the outside ones (M3)", () => {
     const files = [file("a.ts"), bash("b.sh"), ext("ide.txt"), file("done.ts", { state: "accepted" })];
     const plain = planRejectAll(files, false);
-    expect(plain.cmd).toEqual({ type: "reject_all" });
+    expect(plain.cmd).toEqual({ type: "reject", paths: ["a.ts", "b.sh"] });
     expect(plain.revert.map((f) => f.path)).toEqual(["a.ts", "b.sh"]);
     expect(plain.keptExternal.map((f) => f.path)).toEqual(["ide.txt"]);
     expect(plain.external).toEqual([]);
     const all = planRejectAll(files, true);
-    expect(all.cmd).toEqual({ type: "reject_all", includeExternal: true });
+    expect(all.cmd).toEqual({ type: "reject", paths: ["a.ts", "b.sh", "ide.txt"] });
     expect(all.revert.map((f) => f.path)).toEqual(["a.ts", "b.sh", "ide.txt"]);
     expect(all.external.map((f) => f.path)).toEqual(["ide.txt"]);
     expect(all.keptExternal).toEqual([]);
@@ -427,29 +427,29 @@ describe("review store flows (wave1 desktop-review)", () => {
     });
   };
 
-  it("“모두 되돌리기” leaves the outside changes; “앱 밖 변경도 되돌리기” asks again, then includeExternal (test points 8–9)", async () => {
+  it("“모두 되돌리기” leaves the outside changes; “앱 밖 변경도 되돌리기” asks again, then they go too (test points 8–9)", async () => {
     const useStore = await loadStore();
     useStore.setState({ dialog: null });
     snapshot(useStore, [file("a.ts"), ext("ide/Mine.java")]);
-    useStore.getState().rejectAll();
+    useStore.getState().rejectAll(false, { shown: planRejectAll(useStore.getState().state.changedFiles, false) });
     await flush();
-    expect(sent.filter((c) => c.type.startsWith("reject"))).toEqual([{ type: "reject_all" }]);
+    expect(sent.filter((c) => c.type.startsWith("reject"))).toEqual([{ type: "reject", paths: ["a.ts"] }]);
 
     sent.length = 0;
-    useStore.getState().rejectAll(true);
+    useStore.getState().rejectAll(true, { shown: planRejectAll(useStore.getState().state.changedFiles, false) });
     await flush();
     expect(useStore.getState().dialog).toEqual({ kind: "rejectExternal", paths: ["ide/Mine.java"], all: true });
     expect(sent.filter((c) => c.type.startsWith("reject"))).toEqual([]);
     useStore.getState().answerRejectExternal(true);
     await flush();
     expect(useStore.getState().dialog).toBeNull();
-    expect(sent.filter((c) => c.type.startsWith("reject"))).toEqual([{ type: "reject_all", includeExternal: true }]);
+    expect(sent.filter((c) => c.type.startsWith("reject"))).toEqual([{ type: "reject", paths: ["a.ts", "ide/Mine.java"] }]);
   });
 
   it("closing the second confirm any other way keeps the outside changes", async () => {
     const useStore = await loadStore();
     snapshot(useStore, [file("a.ts"), ext("ide/Mine.java")]);
-    useStore.getState().rejectAll(true);
+    useStore.getState().rejectAll(true, { shown: planRejectAll(useStore.getState().state.changedFiles, false) });
     await flush();
     expect(useStore.getState().dialog?.kind).toBe("rejectExternal");
     useStore.getState().openDialog(null);
@@ -484,8 +484,8 @@ describe("review store flows (wave1 desktop-review)", () => {
   it("a not_captured refusal reaches the banner in Korean", async () => {
     const useStore = await loadStore();
     snapshot(useStore, [file("a.ts")]);
-    respond = (c) => (c.type === "reject_all" ? { ok: false, error: "not_captured:a.ts", code: "not_captured", paths: ["a.ts"] } : { ok: true, reply: {} });
-    useStore.getState().rejectAll();
+    respond = (c) => (c.type === "reject" ? { ok: false, error: "not_captured:a.ts", code: "not_captured", paths: ["a.ts"] } : { ok: true, reply: {} });
+    useStore.getState().rejectAll(false, { shown: planRejectAll(useStore.getState().state.changedFiles, false) });
     await flush();
     expect(useStore.getState().errorBanner?.message).toBe("내용을 수집하지 못한 파일이라 되돌릴 수 없어요: a.ts — 직접 고치거나 수락하세요");
   });

@@ -1,5 +1,5 @@
 /**
- * Whole-file reject with the §19.1 safety net (docs/PROTOCOL.md): `reject` / `reject_all` refused with
+ * Whole-file reject with the §19.1 safety net (docs/PROTOCOL.md): a `reject` refused with
  * `file_changed_since_review` (+ `paths`) asks the user first — "직접 수정한 내용이 사라져요 — 그래도 되돌릴까요?" —
  * and only a confirmed answer re-sends the same command with `force: true`. Cancel sends nothing.
  * §31.2: a command that reverts files changed outside the app (`origin: "external"` — the IDE, another session, a pull)
@@ -8,7 +8,7 @@
 import { refusalOf } from "./engineRequest";
 
 /** §66 `to: "round"`: a file reviewed since its accept goes back to the round's start instead of the accepted content. */
-export type RejectCommand = { type: "reject"; paths: string[]; to?: "round" } | { type: "reject_all"; includeExternal?: true };
+export type RejectCommand = { type: "reject"; paths: string[]; to?: "round" };
 
 export type RejectOutcome =
   | { kind: "done"; forced: boolean }

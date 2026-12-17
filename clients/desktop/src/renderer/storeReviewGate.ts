@@ -24,8 +24,7 @@ import { t } from "./i18n";
 
 /**
  * The outside changes a second confirm listed are still exactly what would be reverted: from "Reject all" (`all`) the
- * pending outside changes are that list (no new one slipped in meanwhile — `reject_all {includeExternal}` would revert
- * it unseen); for one file, it is still a pending outside change (not edited by Claude, accepted or gone since).
+ * pending outside changes are that list (no new one slipped in meanwhile); for one file, it is still a pending outside change (not edited by Claude, accepted or gone since).
  * Uncaptured files are never reverted, so they are on neither side.
  */
 export function externalListUnchanged(paths: readonly string[], all: boolean, files: readonly ChangedFileState[]): boolean {
@@ -129,19 +128,20 @@ export const createReviewGateSlice: StateCreator<Store, [], [], ReviewGateSlice>
       if (f) get().revealFile(f.path);
     },
 
-    confirmRejectExternal(paths, all, shown) {
+    confirmRejectExternal(paths, shown) {
+      const all = shown !== undefined;
       takeResolver()?.(false);
       return new Promise<boolean>((resolve) => {
         // wave2 check-clients (as the Mac's `confirmExternalReject`): only the list the user confirmed is reverted.
         externalResolver = (revert) => {
           const files = get().state.changedFiles;
-          if (revert && (!externalListUnchanged(paths, all, files) || (all && rejectAllChanged(shown, files)))) {
+          if (revert && (!externalListUnchanged(paths, all, files) || (shown && rejectAllChanged(shown, files)))) {
             notice(t("The files changed meanwhile, so nothing was reverted — check the list again"));
             return resolve(false);
           }
           resolve(revert);
         };
-        const commandFiles = all ? (shown?.byCommand.length ?? 0) : 0;
+        const commandFiles = shown?.byCommand.length ?? 0;
         set({ dialog: { kind: "rejectExternal", paths, all, ...(commandFiles > 0 ? { commandFiles } : {}) } });
       });
     },
