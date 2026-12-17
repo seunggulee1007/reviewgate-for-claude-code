@@ -1688,6 +1688,9 @@ public final class AppState {
         switch request.command {
         case let .reject(paths, _, to): forced = .reject(paths: paths, force: true, to: to)
         case let .rejectAll(_, includeExternal): forced = .rejectAll(force: true, includeExternal: includeExternal)
+        case let .rejectHunks(path, hunks, endTree, baseTree, _):
+            Task { _ = await sendRejectHunks(.rejectHunks(path: path, hunks: hunks, expectedEndTree: endTree, expectedBaseTree: baseTree, force: true), allHunks: false) }
+            return
         case let .rewind(toTurn, mode, editText, mentions, attachments, _):
             // §26: the same rewind again, overwriting the user's own edits of those files.
             Task { await sendRewind(.rewind(toTurn: toTurn, mode: mode, editText: editText, mentions: mentions, attachments: attachments, force: true)) }
@@ -2086,6 +2089,12 @@ public final class AppState {
         let command = EngineCommand.rejectHunks(path: file.path, hunks: hunks.sorted(), expectedEndTree: shown?.endTree ?? state.gate.turnEndTree,
                                                 expectedBaseTree: base)
         if let commandSink { commandSink(command); return true }
+        return await sendRejectHunks(command, allHunks: Set(shown?.diff.hunks.map(\.id) ?? []) == Set(hunks))
+    }
+
+    /// `command`: a `reject_hunks`; `allHunks`: it names every hunk of the diff on screen.
+    private func sendRejectHunks(_ command: EngineCommand, allHunks: Bool) async -> Bool {
+        guard case let .rejectHunks(path, hunks, endTree, baseTree, _) = command else { return false }
         isRejectingHunks = true
         defer { isRejectingHunks = false }
         do {
@@ -2093,18 +2102,23 @@ public final class AppState {
             await settle()
             return true
         } catch let EngineClientError.refused(code, errorCode, paths, _) {
-            // Every hunk of the file = a whole-file reject: parity with the other client, ask before discarding the user's edit.
-            let allHunks = Set(shown?.diff.hunks.map(\.id) ?? [])
-            if (errorCode ?? HunkRefusal.from(code).code) == "file_changed_since_review", !allHunks.isEmpty, Set(hunks) == allHunks {
-                forceRejectRequest = ForceRejectRequest(command: .reject(paths: [file.path]), paths: paths.isEmpty ? [file.path] : paths)
-                appendLog("[warn] reject_hunks \(file.path): \(code) — asking to force")
+            let changed = (errorCode ?? HunkRefusal.from(code).code) == "file_changed_since_review"
+            // MARK: file-edit — §83.2: `paths` names what the user saved in the app; the same hunks go with `force` once they agree.
+            if changed, !paths.isEmpty {
+                forceRejectRequest = ForceRejectRequest(command: .rejectHunks(path: path, hunks: hunks, expectedEndTree: endTree, expectedBaseTree: baseTree), paths: paths)
                 return false
             }
-            hunkRefusal = (file.path, HunkRefusal.from(code))
-            appendLog("[warn] reject_hunks \(file.path): \(code)")
+            // Every hunk of the file = a whole-file reject: parity with the other client, ask before discarding the user's edit.
+            if changed, allHunks {
+                forceRejectRequest = ForceRejectRequest(command: .reject(paths: [path]), paths: [path])
+                appendLog("[warn] reject_hunks \(path): \(code) — asking to force")
+                return false
+            }
+            hunkRefusal = (path, HunkRefusal.from(code))
+            appendLog("[warn] reject_hunks \(path): \(code)")
             return false
         } catch {
-            hunkRefusal = (file.path, HunkRefusal(code: "", message: error.localizedDescription, remedy: .none))
+            hunkRefusal = (path, HunkRefusal(code: "", message: error.localizedDescription, remedy: .none))
             return false
         }
     }
@@ -2973,7 +2987,7 @@ public struct TransientNotice: Sendable, Equatable {
 
 /// §19.1: a refused whole-file reject waiting for the user's "revert anyway?".
 public struct ForceRejectRequest: Sendable, Equatable {
-    /// The refused `reject` / `reject_all` (without `force`).
+    /// The refused `reject` / `reject_all` / `reject_hunks` / `rewind` (without `force`).
     public var command: EngineCommand
     /// The files the user edited since the review, in batch order.
     public var paths: [String]

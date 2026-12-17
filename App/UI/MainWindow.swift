@@ -1031,6 +1031,9 @@ struct MainWindow: View {
     private func forceRejectMessage(_ request: ForceRejectRequest) -> String {
         let shown = request.paths.prefix(8).joined(separator: "\n")
         let more = request.paths.count > 8 ? "\n" + String(localized: "…and \(request.paths.count - 8) more") : ""
+        if case .rejectHunks = request.command {   // MARK: file-edit (§83.2)
+            return String(localized: "You edited this file here after Claude's change. Your edits in the parts being reverted are discarded:") + "\n\n" + shown
+        }
         return String(localized: "You edited these files after the review. Reverting restores the content from before Claude's turn and discards your edits:") + "\n\n" + shown + more
     }
 

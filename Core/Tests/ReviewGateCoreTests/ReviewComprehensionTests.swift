@@ -297,7 +297,8 @@ import Testing
         var sent: [EngineCommand] = []
         app.requestSink = { command in
             sent.append(command)
-            if case .rejectHunks = command { throw EngineClientError.refused("file_changed_since_review:a.ts", code: "file_changed_since_review", paths: ["a.ts"]) }
+            // No `paths`: the file changed on disk since the diff — forcing would not help (§17).
+            if case .rejectHunks = command { throw EngineClientError.refused("file_changed_since_review:a.ts", code: "file_changed_since_review") }
         }
         let a = file("a.ts")
         app.handle(.state(reviewing(seq: 1, files: [a], tree: "B1")))
@@ -312,6 +313,41 @@ import Testing
         app.confirmForceReject()
         await eventually { sent.last == .reject(paths: ["a.ts"], force: true) }
         #expect(sent.last == .reject(paths: ["a.ts"], force: true))
+    }
+
+    /// §83.2: the refusal names the file the user saved in the app: asked, then the same hunks again with `force`.
+    @Test func rejectingHunksOfAFileSavedInTheAppAsksEachTimeAndForcesThoseHunks() async {
+        let app = makeState()
+        var sent: [EngineCommand] = []
+        var refusals = 1
+        app.requestSink = { command in
+            sent.append(command)
+            guard refusals > 0 else { return }
+            refusals -= 1
+            throw EngineClientError.refused("file_changed_since_review:a.ts", code: "file_changed_since_review", paths: ["a.ts"])
+        }
+        let a = file("a.ts")
+        app.handle(.state(reviewing(seq: 1, files: [a], tree: "B1")))
+        app.showDiff(FileDiff(oldPath: "a.ts", newPath: "a.ts", isBinary: false, hunks: [DiffHunk(id: 0, header: "@@", lines: []), DiffHunk(id: 1, header: "@@", lines: [])]), truncated: false, endTree: "B1", for: "a.ts")
+        let plain = EngineCommand.rejectHunks(path: "a.ts", hunks: [1], expectedEndTree: "B1")
+        let forced = EngineCommand.rejectHunks(path: "a.ts", hunks: [1], expectedEndTree: "B1", force: true)
+        #expect(await app.rejectHunks(a, hunks: [1]) == false)
+        #expect(app.forceRejectRequest == ForceRejectRequest(command: plain, paths: ["a.ts"]) && app.hunkRefusal == nil)
+        app.cancelForceReject()
+        #expect(sent == [plain])
+        // Saved once more meanwhile: asked again, never forced on its own.
+        #expect(await app.rejectHunks(a, hunks: [1]))
+        refusals = 1
+        #expect(await app.rejectHunks(a, hunks: [1]) == false)
+        refusals = 1
+        app.confirmForceReject()
+        await eventually { app.forceRejectRequest != nil }
+        #expect(sent.last == forced && app.forceRejectRequest == ForceRejectRequest(command: plain, paths: ["a.ts"]))
+        app.confirmForceReject()
+        await eventually { sent.count == 5 }
+        #expect(sent.last == forced && app.forceRejectRequest == nil)
+        #expect(try! json(EngineCommandEnvelope(command: forced))["force"] as? Bool == true)
+        #expect(try! json(EngineCommandEnvelope(command: plain))["force"] == nil)
     }
 
     @Test func rejectHunksEchoesTheTreeOfTheShownDiffNotTheLatestSnapshot() async {
