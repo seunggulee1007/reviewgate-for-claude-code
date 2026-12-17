@@ -353,8 +353,15 @@ try {
   // The registry entry of OUR receiver only (never another session's file, never a .key file); written just after the socket.
   const regFile = join(homedir(), ".claude", "sessions", `${pid}.json`);
   for (let i = 0; i < 100 && !existsSync(regFile); i++) await sleep(100);
-  const registry = JSON.parse(readFileSync(regFile, "utf8"));
-  assert(registry.name === `ReviewGate · ${basename(REPO)}`, `registry name (got ${JSON.stringify(registry.name)})`);
+  // The CLI (2.1.351) first writes a derived name (`receiver-65`), ~5 ms later the one from --name; wait for the latter.
+  const wantName = `ReviewGate · ${basename(REPO)}`;
+  let registry = null;
+  for (let i = 0; i < 100; i++) {
+    try { registry = JSON.parse(readFileSync(regFile, "utf8")); } catch { /* read in the middle of a write */ }
+    if (registry?.name === wantName) break;
+    await sleep(50);
+  }
+  assert(registry?.name === wantName, `registry name (got ${JSON.stringify(registry?.name)})`);
   assert(s.session.peerInbound === "ask", "peer mode ask");
   summary.steps.name = { registryName: registry.name, nameSource: registry.nameSource ?? null };
   log(`1. receiver pid ${pid} registered as ${JSON.stringify(registry.name)}`);
