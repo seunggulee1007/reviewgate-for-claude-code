@@ -125,7 +125,15 @@ export function Composer() {
   const openDialog = useStore((s) => s.openDialog);
   const keep = useMemo(() => windowStorage(), []);
 
-  const [draft, setDraft] = useState(() => loadDraft(keep, chatDraftKey(root ? projectRootHash(root) : null, useStore.getState().state.sessions?.currentId)));
+  // polish-03: the draft is kept per project (localStorage since p-lifecycle P4-composer-07: a reload, closing the window or
+  // quitting brings it back).
+  // MARK: wave4 w4-safety — polish-12: and per chat (`state.sessions.currentId`): a chat tab shows its own draft and chips.
+  // wave4b w4b-tabs (§39.2): a chat shown read-only has its own draft too — also as the box's first one (the PRs tab and back).
+  const viewing = useViewing();
+  const chatId = useStore((s) => viewing?.id ?? s.state.sessions?.currentId ?? null);
+  const projectHash = root ? projectRootHash(root) : null;
+  const draftKey = chatDraftKey(projectHash, chatId);
+  const [draft, setDraft] = useState(() => loadDraft(keep, draftKey));
   // §23 / §24: chips that go out with the text.
   const [mentions, setMentions] = useState<string[]>([]);
   const [mentionDirs, setMentionDirs] = useState<Record<string, true>>({});
@@ -182,7 +190,6 @@ export function Composer() {
   const splitRef = useRef<HTMLDivElement>(null);
 
   // ↑ / ↓ prompt history, per project (localStorage).
-  const projectHash = root ? projectRootHash(root) : null;
   const [history, setHistory] = useState<string[]>(() => loadHistory(projectHash));
   const [nav, setNav] = useState<HistoryNav>(IDLE_NAV);
   // §70.1: the Ctrl+R search over those prompts while its bar is open.
@@ -193,13 +200,6 @@ export function Composer() {
     setHistory(loadHistory(projectHash));
     setNav(IDLE_NAV);
   }, [projectHash]);
-  // polish-03: the draft is kept per project (localStorage since p-lifecycle P4-composer-07: a reload, closing the window or
-  // quitting brings it back).
-  // MARK: wave4 w4-safety — polish-12: and per chat (`state.sessions.currentId`): a chat tab shows its own draft and chips.
-  // wave4b w4b-tabs (§39.2): a chat shown read-only has its own draft too.
-  const viewing = useViewing();
-  const chatId = useStore((s) => viewing?.id ?? s.state.sessions?.currentId ?? null);
-  const draftKey = chatDraftKey(projectHash, chatId);
   // polish P4-composer-07: what closing the window (or quitting) would lose here — the images (never saved) and the draft
   // (kept for this window only).
   useUnsavedWork("composerImages", () => (images.length > 0 ? t("{0} attached images will be lost.", images.length) : null));

@@ -4352,7 +4352,8 @@ Client rules (Mac and Electron the same, same i18n keys); the wire does not chan
   project to start". A newer open replaces it; an older one ending does not clear it. The `project_open_failed` banner
   above the empty window has **Reopen**, which opens that folder again. Test: `Core/Tests/…/OpenProjectStallTests.swift`.
 - **A draft per chat (polish-12).** The composer's draft, mentions and images are kept per chat (`sessions.currentId`):
-  another chat tab shows its own. An engine without `state.sessions` keeps the one window draft as before. Windows: when
+  another chat tab shows its own, and a box new on screen starts with the draft of the chat shown — read-only (§39.2) or
+  not —, never the running chat's in its place. An engine without `state.sessions` keeps the one window draft as before. Windows: when
   the box leaves the screen (the PRs tab) its mentions and images wait for its chat in memory as well (`workSafety.ts`);
   closing the window meanwhile counts the images as lost.
 - **A draft that lasts (r1-composer M12, Mac).** The chat column lived only in the Changes / History / Search tabs with

@@ -1,6 +1,6 @@
 {
   "name": "h-plan-command",
-  "description": "/plan <description> (PROTOCOL §56.5): another chat or the PRs tab picked at once (the text, the mention and the image come back to their chat), sent once in plan mode, into the plan-mode turn, held back with an image, /plan open, over a waiting plan, and in a normal turn.",
+  "description": "/plan <description> (PROTOCOL §56.5): the PRs tab with a draft, images and mentions in both chats, one of them shown read-only (§39.2), another chat or the PRs tab picked at once (the text, the mention and the image come back to their chat), sent once in plan mode, into the plan-mode turn, held back with an image, /plan open, over a waiting plan, and in a normal turn.",
   "fixture": {
     "files": {
       "README.md": "# acme-shop\n",
@@ -157,6 +157,10 @@
       "label": "typed"
     },
     {
+      "probe": "window.liveDraft = JSON.stringify([document.querySelector('[data-testid=\"Composer input\"]')?.value, document.querySelectorAll('[data-testid=\"Image chip\"]').length, [...document.querySelectorAll('[data-testid=\"Mention chip\"]')].map((e) => e.title)])",
+      "label": "liveDraft kept"
+    },
+    {
       "click": {
         "selector": "[data-testid=\"PRs tab\"]"
       }
@@ -178,6 +182,10 @@
       "label": "only attached, after the PRs tab"
     },
     {
+      "probe": "(() => { const now = JSON.stringify([document.querySelector('[data-testid=\"Composer input\"]')?.value, document.querySelectorAll('[data-testid=\"Image chip\"]').length, [...document.querySelectorAll('[data-testid=\"Mention chip\"]')].map((e) => e.title)]); if (now !== window.liveDraft) console.error(`the live chat lost its draft: ${now}, was ${window.liveDraft}`); return now === window.liveDraft; })()",
+      "label": "liveDraft is as it was"
+    },
+    {
       "click": {
         "selector": "[data-testid=\"Chat tabs\"] [role=tab]"
       }
@@ -188,6 +196,130 @@
     {
       "probe": "({ box: document.querySelector('[data-testid=\"Composer input\"]')?.value ?? null, images: document.querySelectorAll('[data-testid=\"Image chip\"]').length, mentions: [...document.querySelectorAll(\".mention-chip\")].map((e) => e.textContent), notice: [...document.querySelectorAll('[data-testid=\"Attach errors\"]')].map((e) => e.textContent) })",
       "label": "the other chat has none of it"
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": "@README"
+      }
+    },
+    {
+      "wait": 700
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "wait": 250
+    },
+    {
+      "click": "Attach images"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "click": "Attach images"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": {
+          "en": "And the rounding?",
+          "ko": "반올림은?"
+        }
+      }
+    },
+    {
+      "wait": 250
+    },
+    {
+      "probe": "({ box: document.querySelector('[data-testid=\"Composer input\"]')?.value ?? null, images: document.querySelectorAll('[data-testid=\"Image chip\"]').length, mentions: [...document.querySelectorAll(\".mention-chip\")].map((e) => e.textContent), notice: [...document.querySelectorAll('[data-testid=\"Attach errors\"]')].map((e) => e.textContent) })",
+      "label": "a draft in the other chat too"
+    },
+    {
+      "probe": "window.otherDraft = JSON.stringify([document.querySelector('[data-testid=\"Composer input\"]')?.value, document.querySelectorAll('[data-testid=\"Image chip\"]').length, [...document.querySelectorAll('[data-testid=\"Mention chip\"]')].map((e) => e.title)])",
+      "label": "otherDraft kept"
+    },
+    {
+      "click": {
+        "selector": "[data-testid=\"PRs tab\"]"
+      }
+    },
+    {
+      "wait": 500
+    },
+    {
+      "menu": {
+        "type": "sidebar_tab",
+        "tab": "changes"
+      }
+    },
+    {
+      "wait": 600
+    },
+    {
+      "shot": "another-chat-after-the-prs-tab"
+    },
+    {
+      "probe": "({ box: document.querySelector('[data-testid=\"Composer input\"]')?.value ?? null, images: document.querySelectorAll('[data-testid=\"Image chip\"]').length, mentions: [...document.querySelectorAll(\".mention-chip\")].map((e) => e.textContent), notice: [...document.querySelectorAll('[data-testid=\"Attach errors\"]')].map((e) => e.textContent) })",
+      "label": "the other chat after the PRs tab"
+    },
+    {
+      "probe": "(() => { const now = JSON.stringify([document.querySelector('[data-testid=\"Composer input\"]')?.value, document.querySelectorAll('[data-testid=\"Image chip\"]').length, [...document.querySelectorAll('[data-testid=\"Mention chip\"]')].map((e) => e.title)]); if (now !== window.otherDraft) console.error(`the other chat lost its draft: ${now}, was ${window.otherDraft}`); return now === window.otherDraft; })()",
+      "label": "otherDraft is as it was"
+    },
+    {
+      "click": {
+        "selector": "[data-testid=\"Chat tabs\"] .chat-tab:nth-child(2)"
+      }
+    },
+    {
+      "wait": 900
+    },
+    {
+      "probe": "({ box: document.querySelector('[data-testid=\"Composer input\"]')?.value ?? null, images: document.querySelectorAll('[data-testid=\"Image chip\"]').length, mentions: [...document.querySelectorAll(\".mention-chip\")].map((e) => e.textContent), notice: [...document.querySelectorAll('[data-testid=\"Attach errors\"]')].map((e) => e.textContent) })",
+      "label": "the live chat, untouched by the other's"
+    },
+    {
+      "probe": "(() => { const now = JSON.stringify([document.querySelector('[data-testid=\"Composer input\"]')?.value, document.querySelectorAll('[data-testid=\"Image chip\"]').length, [...document.querySelectorAll('[data-testid=\"Mention chip\"]')].map((e) => e.title)]); if (now !== window.liveDraft) console.error(`the live chat lost its draft: ${now}, was ${window.liveDraft}`); return now === window.liveDraft; })()",
+      "label": "liveDraft is as it was"
+    },
+    {
+      "click": {
+        "selector": "[data-testid=\"Chat tabs\"] [role=tab]"
+      }
+    },
+    {
+      "wait": 900
+    },
+    {
+      "probe": "({ box: document.querySelector('[data-testid=\"Composer input\"]')?.value ?? null, images: document.querySelectorAll('[data-testid=\"Image chip\"]').length, mentions: [...document.querySelectorAll(\".mention-chip\")].map((e) => e.textContent), notice: [...document.querySelectorAll('[data-testid=\"Attach errors\"]')].map((e) => e.textContent) })",
+      "label": "the other chat again"
+    },
+    {
+      "probe": "(() => { const now = JSON.stringify([document.querySelector('[data-testid=\"Composer input\"]')?.value, document.querySelectorAll('[data-testid=\"Image chip\"]').length, [...document.querySelectorAll('[data-testid=\"Mention chip\"]')].map((e) => e.title)]); if (now !== window.otherDraft) console.error(`the other chat lost its draft: ${now}, was ${window.otherDraft}`); return now === window.otherDraft; })()",
+      "label": "otherDraft is as it was"
+    },
+    {
+      "probe": "(async () => { for (let i = 0; i < 4; i++) { document.querySelector('[data-testid=\"Remove image\"], [data-testid=\"Mention chip\"] .chip-x')?.click(); await new Promise((r) => setTimeout(r, 80)); } return null; })()",
+      "label": "its chips removed"
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": ""
+      }
+    },
+    {
+      "wait": 250
+    },
+    {
+      "probe": "({ box: document.querySelector('[data-testid=\"Composer input\"]')?.value ?? null, images: document.querySelectorAll('[data-testid=\"Image chip\"]').length, mentions: [...document.querySelectorAll(\".mention-chip\")].map((e) => e.textContent), notice: [...document.querySelectorAll('[data-testid=\"Attach errors\"]')].map((e) => e.textContent) })",
+      "label": "the other chat emptied"
     },
     {
       "click": {
