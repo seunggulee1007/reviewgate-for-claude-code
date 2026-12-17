@@ -14813,6 +14813,7 @@ Core `Session/FileEditor.swift` (`FileEditorStore`, the `AppState` part) decides
   engine looks for uncommitted changes once more.
 - **A save that takes long** (a commit or a push holds the engine's lane) shows "저장하는 중…" after 0.3 s wherever something waits
   for it, with 취소 (stay) and 기다리지 않기 (go on without it): the app can always be closed.
+  When the engine refuses that save after all, a notice names the file.
 - **A save without an answer** (83.7) shows as unsaved with a banner, also when the text is put back. The next `state` of the
   project looks; ⌘S looks first too, and sends only when the file turned out not to be written.
 - **The disk.** The look of §83.7 runs at a turn's end, as tools finish, when the app comes to the front and after the review

@@ -529,6 +529,7 @@ private struct WorkbenchWindow: View {
                 entry.store.confirmSideSwitch = SideSwitchAlert.confirm   // wave4b w4b-side (§40.3)
                 entry.store.confirmSaveWait = { [weak entry] notice in await UnsavedEditAlert.waitForSave(notice, in: entry?.window) }
                 entry.store.confirmUnsavedEdit = { [weak entry] question in await UnsavedEditAlert.ask(question, in: entry?.window) }   // §83
+                entry.store.fileEditNotice = { Toast.show($0, systemImage: "exclamationmark.triangle.fill") }
                 // wave3 mac-session: hand-offs wait while this window opens its first project.
                 let handoff = FolderHandoffRouter.shared
                 handoff.openWindow = openWindow

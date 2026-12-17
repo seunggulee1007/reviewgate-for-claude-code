@@ -7729,6 +7729,22 @@
         }
       }
     },
+    "Your changes to %@ were not saved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your changes to %@ were not saved"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에 수정한 내용이 저장되지 않았어요"
+          }
+        }
+      }
+    },
     "Your changes were left on %@ — switch back to it to restore them": {
       "localizations": {
         "en": {

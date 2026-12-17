@@ -116,6 +116,9 @@ public enum FileEditorText {
     /// A save without an answer, of a file now too long to be read for editing.
     static var notComparable: String { String(localized: "the engine stopped during the save, and the file is too large to check — save again", bundle: .module) }
 
+    /// A save the user did not wait for was refused.
+    static func notSaved(_ name: String) -> String { String(localized: "Your changes to \(name) were not saved", bundle: .module) }
+
     static func otherProject(_ root: String) -> String {
         String(localized: "Another project is open in this window now — open \((root as NSString).lastPathComponent) again to save here", bundle: .module)
     }
@@ -500,7 +503,11 @@ extension AppState {
             if codeBrowser.selection?.path == file.path { Task { await reloadProjectFile() } }
             return true
         } catch {
-            guard fileEditor.file?.id == file.id else { return false }
+            guard fileEditor.file?.id == file.id else {
+                // Left without waiting. Without an answer it stays what the notice said: it may be saved or not.
+                if !Self.isUnanswered(error) { fileEditNotice?(FileEditorText.notSaved(file.name)) }
+                return false
+            }
             if Self.isUnanswered(error) {
                 fileEditor.saveUnanswered(sent)
                 return false

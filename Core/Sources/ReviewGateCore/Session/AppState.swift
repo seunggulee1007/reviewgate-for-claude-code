@@ -471,6 +471,8 @@ public final class AppState {
     /// "Saving…" while a way out waits for a save: `.cancel` stays, `.discard` goes on without it. Its task is cancelled when the save
     /// is done; it then goes away and answers nil.
     @ObservationIgnored public var confirmSaveWait: (@MainActor (UnsavedEditQuestion) async -> UnsavedEditAnswer?)?
+    /// Says something about the edited file for a moment (the app shows a toast): what has no place in the editor, or no editor left.
+    @ObservationIgnored public var fileEditNotice: (@MainActor (String) -> Void)?
     /// code-nav (§62): Go to Definition / Find References and Back / Forward.
     public let codeNav = CodeNavStore()
     /// MARK: guide — §79.7: the guide of the review in progress (GuideStore.swift).

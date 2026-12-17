@@ -685,6 +685,30 @@ import Testing
         #expect(app.fileEditor.trouble == .changedOnDisk(version: "v:long", refused: true) && app.fileEditor.text == "long")
     }
 
+    /// "Don't Wait", then the engine refuses the save: no editor is left to say it, so a notice does. Not for a save that went through,
+    /// nor for one without an answer, which may be on disk.
+    @Test func aSaveRefusedAfterTheEditorWasLeftIsSaid() async {
+        for (failure, said) in [(EngineClientError.saveRefused(FileSaveRefusal(code: "file_changed_on_disk", version: "v:x")), true), (.exited, false), (nil, false)]
+            as [(EngineClientError?, Bool)] {
+            let disk = Disk("0")
+            let app = makeApp(disk)
+            var notices: [String] = []
+            app.fileEditNotice = { notices.append($0) }
+            app.confirmSaveWait = { _ in .discard }
+            await edit(app)
+            app.fileEditor.textChanged("1")
+            disk.holds = true
+            let save = Task { await app.saveEditedFile() }
+            await eventually { disk.gate != nil }
+            #expect(await app.mayLeaveEditor())
+            #expect(notices.isEmpty && !app.fileEditor.isOpen)
+            disk.failure = failure
+            disk.gate?.resume()
+            _ = await save.value
+            #expect(notices == (said ? [FileEditorText.notSaved("a.ts")] : []))
+        }
+    }
+
     /// Two windows at quit: every answer before the first save, and what is typed after an answer is asked about again.
     @Test func quittingNeverLosesTextTypedAfterItsWindowAnswered() async {
         let one = Disk("0"), two = Disk("0")
