@@ -204,10 +204,6 @@ export function Composer() {
   // (kept for this window only).
   useUnsavedWork("composerImages", () => (images.length > 0 ? t("{0} attached images will be lost.", images.length) : null));
   useUnsavedWork("composerDraft", () => (draft.trim().length > 0 ? t("The message you are typing will be lost.") : null));
-  // polish P4-composer-08: the chat tabs show which chat holds an unsent draft or images (ChatTabs reads it).
-  useEffect(() => {
-    if (chatId && !viewing) useComposerPresence.getState().report(chatId, { images: images.length, draft: draft.trim().length > 0 });
-  }, [chatId, viewing, images.length, draft]);
   const draftHash = useRef(draftKey);
   draftHash.current = draftKey;
   const shownKey = useRef(draftKey);
@@ -242,6 +238,10 @@ export function Composer() {
   }, [draftKey, keep]);
   // MARK: wave6 w6-terminal — §44.1: while a recalled prompt is shown, the draft typed before ↑ is what is kept.
   useEffect(() => saveDraft(keep, draftHash.current, draftOf(nav, draft)), [draft, nav, keep]);
+  // polish P4-composer-08: the chat tabs show which chat holds an unsent draft — told once the draft is kept (ChatTabs reads it there).
+  useEffect(() => {
+    if (chatId) useComposerPresence.getState().report(chatId, { images: images.length, draft: draftOf(nav, draft).trim().length > 0 });
+  }, [chatId, images.length, draft, nav]);
   const keepPrompt = (text: string) => {
     palette.recordText(text); // wave3 desktop-session — §36.5: a sent /command leads the palette next time
     const next = pushHistory(history, text);
