@@ -157,6 +157,30 @@ describe("§83.2 git's folder on another volume than the worktree", () => {
     expect(existsSync(join(dir, "src"))).toBe(false);
     expect(readdirSync(join(dir, ".git/reviewgate/tmp"))).toEqual([]);
   });
+
+  it("what a crash left of a save is gone once the project is open again, and nothing else is", async () => {
+    const { h, dir } = await opened();
+    const tmp = join(dir, ".git/reviewgate/tmp");
+    const atCrash = new Map<string, Buffer>();
+    otherVolume((temp, _to, real) => {
+      for (const f of [temp, ...readdirSync(tmp).map((n) => join(tmp, n))]) atCrash.set(f, readFileSync(f));
+      real();
+    });
+    await (await save(h, "mine\n")).saved;
+    await h.engine.dispose();
+    for (const [f, content] of atCrash) writeFileSync(f, content);
+    const own = "a.txt.rg-00000000-0000-4000-8000-000000000000";
+    write(dir, `src/${own}`, "the user's\n");
+    writeFileSync(join(tmp, "save-1"), "half of a te");
+    writeFileSync(join(tmp, "beside-11111111-1111-4111-8111-111111111111"), join(dir, "src", own)); // not that save's name
+    expect(readdirSync(join(dir, "src"))).toHaveLength(3);
+    const { h: next } = await opened(dir);
+    expect(readdirSync(join(dir, "src"))).toEqual(["a.txt", own]);
+    expect(existsSync(tmp) ? readdirSync(tmp) : []).toEqual([]);
+    expect(read(dir)).toBe("mine\n");
+    await (await save(next, "again\n")).saved;
+    expect(read(dir)).toBe("again\n");
+  });
 });
 
 describe("§83.2 write_failed", () => {

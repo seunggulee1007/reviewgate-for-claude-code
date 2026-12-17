@@ -1,6 +1,6 @@
 // docs/PROTOCOL.md §83: editing a project file in the app — what can be edited, and the version a save is checked against.
 import { createHash, randomUUID } from "node:crypto";
-import { accessSync, closeSync, constants, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readSync, renameSync, rmSync, writeSync, type BigIntStats } from "node:fs";
+import { accessSync, closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, writeFileSync, writeSync, type BigIntStats } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { diffArrays } from "diff";
 import { CommandRefused } from "../errors.js";
@@ -17,6 +17,8 @@ export const SAVE_FILE_MAX_BYTES = 4 * 1024 * 1024;
 const SAVE_ATTEMPTS = 6;
 const SAVE_RETRY_MS = 50;
 const SAVE_WAIT_MS = 20;
+/** `<tempDir>/beside-<id>` holds the path of a temporary file outside `tempDir`, which ends in `.rg-<id>`. */
+const BESIDE = "beside-";
 
 /** The version token of a file's bytes. */
 export function fileVersion(bytes: Buffer): string {
@@ -184,32 +186,65 @@ function sameFile(a: BigIntStats, b: BigIntStats): boolean {
 
 /** Writes `bytes` to a new file and renames it over `abs` if it is still `unchanged`; null, or why not ("changed", an errno). */
 function replaceFile(abs: string, bytes: Buffer, mode: number, tempDir: string | null, unchanged: () => boolean): string | null {
-  let failed = "EXDEV";
-  // Git's folder on another volume than the worktree: a file beside the target instead.
-  for (const temp of [...(tempDir ? [join(tempDir, `save-${randomUUID()}`)] : []), `${abs}.rg-${randomUUID()}`]) {
-    let fd: number | null = null;
-    try {
-      if (tempDir && dirname(temp) === tempDir) mkdirSync(tempDir, { recursive: true }); // never the target's own folder: it was deleted
-      fd = openSync(temp, "wx", 0o600);
-      for (let at = 0; at < bytes.length; ) at += writeSync(fd, bytes, at);
-      if (process.platform !== "win32") fchmodSync(fd, mode);
-      fsyncSync(fd);
-      closeSync(fd);
-      fd = null;
-      if (!unchanged()) failed = "changed";
-      else {
-        renameSync(temp, abs);
-        return null;
-      }
-    } catch (e) {
-      const code = (e as NodeJS.ErrnoException).code ?? String(e);
-      failed = code === "ENOENT" ? "changed" : code; // the file, or its folder, went away meanwhile: the next look says so
-    }
-    if (fd !== null) closeSync(fd);
-    rmSync(temp, { force: true });
-    if (failed !== "EXDEV") break;
+  const id = randomUUID();
+  const beside = `${abs}.rg-${id}`;
+  if (!tempDir) return renameOver(beside, abs, bytes, mode, unchanged);
+  const note = join(tempDir, BESIDE + id);
+  try {
+    mkdirSync(tempDir, { recursive: true });
+    const failed = renameOver(join(tempDir, `save-${id}`), abs, bytes, mode, unchanged);
+    if (failed !== "EXDEV") return failed;
+    // Git's folder is on another volume than the worktree: a file beside the target, noted first for `clearSaveTemps`.
+    writeFileSync(note, beside);
+    return renameOver(beside, abs, bytes, mode, unchanged);
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code ?? String(e);
+  } finally {
+    discard(note);
   }
-  return failed;
+}
+
+function renameOver(temp: string, abs: string, bytes: Buffer, mode: number, unchanged: () => boolean): string | null {
+  let fd: number | null = null;
+  try {
+    fd = openSync(temp, "wx", 0o600);
+    for (let at = 0; at < bytes.length; ) at += writeSync(fd, bytes, at);
+    if (process.platform !== "win32") fchmodSync(fd, mode);
+    fsyncSync(fd);
+    closeSync(fd);
+    fd = null;
+    if (unchanged()) {
+      renameSync(temp, abs);
+      return null;
+    }
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code ?? String(e);
+    if (code !== "ENOENT") return code;
+  } finally {
+    if (fd !== null) closeSync(fd);
+    discard(temp);
+  }
+  return "changed"; // the file, or its folder, may be gone: the next look says so
+}
+
+/** Never throws: the save may be written already, and `clearSaveTemps` takes what stays. */
+function discard(temp: string): void {
+  try {
+    rmSync(temp, { force: true });
+  } catch {
+    // another process holds it
+  }
+}
+
+/** Removes what saves cut off by a crash left: the files in `tempDir`, and the ones beside their target that are noted there. */
+export function clearSaveTemps(tempDir: string): void {
+  if (!existsSync(tempDir)) return;
+  for (const name of readdirSync(tempDir)) {
+    if (!name.startsWith(BESIDE)) continue;
+    const temp = readFileSync(join(tempDir, name), "utf8");
+    if (temp.endsWith(`.rg-${name.slice(BESIDE.length)}`)) rmSync(temp, { force: true });
+  }
+  rmSync(tempDir, { recursive: true, force: true });
 }
 
 type Line = { text: string; ending: string };

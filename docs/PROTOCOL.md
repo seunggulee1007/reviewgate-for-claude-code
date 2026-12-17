@@ -14580,11 +14580,11 @@ that git has composed, and macOS and Windows take `Readme.md` for `README.md`. I
   it came, and a U+FEFF at its start is text. The final newline is as `text` has it. Permission bits stay, the executable bit
   too. So a save cannot change a file's line endings from one kind to another. A text that gives the bytes already on disk
   writes nothing and replies the same `version`.
-- **How it is written.** A new file under `<gitdir>/reviewgate/tmp` (no snapshot or file watcher sees it; beside the target
-  when git's folder is on another volume), flushed, then renamed over the target. Right before the rename the path and the
-  file's identity, size and times are checked again, with nothing of the engine's in between; a file that moved on is read and
-  checked from the start. Another program's write in the instant between that check and the rename cannot be seen. Like any
-  editor that replaces the file, a save breaks a hard link and drops extended attributes.
+- **How it is written.** A new file under `<gitdir>/reviewgate/tmp` (no snapshot or file watcher sees it; beside the target, as
+  `<name>.rg-<id>`, when git's folder is on another volume), flushed, then renamed over the target. Right before the rename
+  the path and the file's identity, size and times are checked again, with nothing of the engine's in between; a file that
+  moved on is read and checked from the start. What a crash left of it is removed when the project opens, before the first
+  snapshot: a file beside the target is noted in `reviewgate/tmp` first, and only a noted one is removed.
 - **Where.** The path rules are §47's, and nothing is ever written through a symlink, also one inside the project.
 - **Refusals** (`result{ok: false, code}`), all with nothing written: `file_changed_on_disk` (+ `version`);
   `file_not_editable` (+ `reason`, as `blocked`; `too_large` here is 4 MB, for the file and for the text, so a file that grew
@@ -14699,3 +14699,17 @@ What an editor has to handle:
 - **Rejecting:** `file_changed_since_review` is the known confirm for `reject`, `reject_all` and `rewind`, and now for
   `reject_hunks` (resend with `force: true`). With `savedInApp` the client can say that the user's own edits go too. An
   `external` file with `savedInApp` is "edited by you", not "changed outside the app".
+
+### 83.8 Limits
+
+- **A file Claude moves without git seeing a rename loses its protection** (§83.4) under the new name. That is a file that was
+  rewritten as it moved, and any file that is new in the review (git pairs a rename only with a file the turn's start had). A
+  reject of the new name then drops the user's text without asking. Where the old name is still listed, as deleted, it keeps
+  `savedInApp`, so "Reject all" asks.
+- **Another program's write** in the instant between the last check and the rename cannot be seen; it is replaced.
+- **A shell command** that read the file before a save and writes it after puts its own text in place of the user's (83.5).
+- **A file rewind** (§26) knows the saves of the open chat only.
+- A save gives the file a new identity, like any editor that replaces it: a **hard link** is broken, **extended attributes** are
+  dropped.
+- A save cannot change a file's **line endings** from one kind to another.
+- The spelling of a name (83.2) is looked up on macOS and Windows only: elsewhere the disk's name is git's.
