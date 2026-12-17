@@ -631,6 +631,19 @@ describe("a save without an answer (§83.2): the engine stopped, and the text ma
     expect(saves().at(-1)).toMatchObject({ version: "v1+", text: "later\n" });
   });
 
+  it("“Check the file” says when the file cannot be read, and the text stays; once it can, it says nothing", async () => {
+    await lose(true);
+    useToast.setState({ text: null });
+    await edit.checkSave();
+    expect(useToast.getState().text).toBeTruthy();
+    expect(edit.editText()).toBe("mine\r\nand more\n");
+    expect(session()).toMatchObject({ dirty: true, problem: { kind: "unknown" } });
+    useToast.setState({ text: null });
+    back();
+    await edit.checkSave();
+    expect([useToast.getState().text, session()!.problem]).toEqual([null, null]);
+  });
+
   it("keeps what was typed since as unsaved", async () => {
     await lose(true);
     doc.type("later\n");

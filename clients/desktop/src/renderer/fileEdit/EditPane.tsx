@@ -14,7 +14,7 @@ import { isRunning, useStore } from "../store";
 import { isTerminalTarget } from "../terminal/terminalKeys";
 import { EDIT_OPTIONS, openDocument } from "./editDoc";
 import { blockedText, isSaveKey, type EditSession } from "./editModel";
-import { doneEdit, editText, lookAtDisk, reloadEdit, saveEdit, setEditCaret, settleEdit, toggleCompare, useFileEdit } from "./editStore";
+import { checkSave, doneEdit, editText, lookAtDisk, reloadEdit, saveEdit, setEditCaret, settleEdit, toggleCompare, useFileEdit } from "./editStore";
 import "../components/diff/diff.css";
 import "../nav/nav.css";
 import "./edit.css";
@@ -105,7 +105,7 @@ function ProblemBar({ session, comparing }: { session: EditSession; comparing: b
       text = t("The engine stopped before it answered, so this may or may not be saved. Your text is still here.");
       actions = (
         <>
-          <button type="button" className="small" onClick={() => void lookAtDisk()} data-testid="Check the save">
+          <button type="button" className="small" onClick={() => void checkSave()} data-testid="Check the save">
             {t("Check the file")}
           </button>
           {copy}

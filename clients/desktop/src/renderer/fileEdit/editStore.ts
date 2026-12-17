@@ -221,6 +221,12 @@ export async function lookAtDisk(): Promise<void> {
   if (problem !== now.problem) setProblem(s.id, problem);
 }
 
+/** "Check the file" after a save without an answer: the look the editor takes by itself, which says when it cannot. */
+export async function checkSave(): Promise<void> {
+  await lookAtDisk();
+  if (unsure) showToast(t("The file can't be read right now — your text is still here"));
+}
+
 /** An engine is there again and read the file a save without an answer went to. */
 function settleUnsure(id: number, went: NonNullable<typeof unsure>, found: Parameters<typeof problemOfLook>[1]): void {
   unsure = null;
