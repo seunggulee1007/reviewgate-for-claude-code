@@ -238,7 +238,9 @@ export function keepLineEndings(old: string, text: string): string {
   let before = "";
   return now.map((l, i) => {
     if (!l.ending) return l.text;
-    before = endings[i] || before || usual;
+    const ending = endings[i] || before || usual;
+    // A `\r` right before an empty line's `\n` would read as one `\r\n`, and the empty line would be gone.
+    before = before === "\r" && l.text === "" && ending === "\n" ? "\r" : ending;
     return l.text + before;
   }).join("");
 }

@@ -156,6 +156,14 @@ describe("§83 save_file", () => {
     expect(keepLineEndings("", "a\r\nb\n")).toBe("a\r\nb\n"); // nothing to keep
   });
 
+  it("a lone \\r is never put right before an empty line that ends in \\n: the two would read as one line ending", () => {
+    const lines = (s: string) => s.split(/\r\n|\n|\r/);
+    expect(keepLineEndings("a\rb\nc\n", "a\n\nc\n")).toBe("a\r\rc\n");
+    for (const [old, text] of [["a\rb\nc\n", "a\n\n\nc\n"], ["a\rb\n\n\nc\n", "a\n\n\n\nc\n"], ["a\rb\r\nc\n", "a\n\nc\n"], ["a\rb\n", "a\n\n"], ["\n\ra\r\nb\r", "\n\n\n\nb\n"]] as const) {
+      expect(lines(keepLineEndings(old, text))).toEqual(lines(text));
+    }
+  });
+
   it("a mixed file of many changed lines is saved in time", () => {
     const old = Array.from({ length: 20_000 }, (_, i) => `old ${i}${i % 2 ? "\r\n" : "\n"}`).join("");
     const text = Array.from({ length: 20_000 }, (_, i) => `new ${i}\n`).join("");

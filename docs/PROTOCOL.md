@@ -14574,8 +14574,8 @@ the disk's spelling: macOS keeps a decomposed Korean name that git has composed,
   content the client did not tell them about.
 - **What is kept.** The client may send any line endings (many editors turn them all into `\n`); the file keeps its own. In a
   file of one kind every line gets it. In a mixed one a line that is still there keeps its own, a changed line takes the one
-  of the line it replaces, a new line the one before it. The byte order mark stays (`text` goes without it). The final
-  newline is as `text` has it. Permission bits stay, the executable bit too. So a save cannot change a file's line endings
+  of the line it replaces, a new line the one before it; an empty line after a lone `\r` gets `\r` where a `\n` would join the
+  two into one ending, so no line is ever lost. The byte order mark stays (`text` goes without it). The final newline is as `text` has it. Permission bits stay, the executable bit too. So a save cannot change a file's line endings
   from one kind to another. A text that gives the bytes already on disk writes nothing and replies the same `version`.
 - **How it is written.** A new file under `<gitdir>/reviewgate/tmp` (no snapshot or file watcher sees it; beside the target
   when git's folder is on another volume), flushed, then renamed over the target. Right before the rename the path and the
