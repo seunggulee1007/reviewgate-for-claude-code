@@ -10,12 +10,17 @@
 export type EditGate = {
   /** A file is being edited. */
   open(): boolean;
+  /** Nothing would be lost if the editor went. */
+  clean(): boolean;
   /** Closes the editor at once when nothing would be lost; false: it has to ask. */
   closeClean(): boolean;
   /** Asks (save, discard, cancel) when there is unsaved text. True: the editor is closed, go on. */
   leave(keep?: boolean): Promise<boolean>;
-  /** The caret moves to `line` when `path` is the file being edited. */
-  goTo(path: string, line: number): boolean;
+  /**
+   * The caret moves to `line` when `path` is the file being edited. Two names that differ only in case may be one file or
+   * two: the engine is asked then, and `otherwise` runs if it is another one.
+   */
+  goTo(path: string, line: number, otherwise: () => void): boolean;
 };
 
 let gate: EditGate | null = null;
@@ -31,6 +36,11 @@ export function heldByEdit(again: () => void): boolean {
     if (ok) again();
   });
   return true;
+}
+
+/** The same for a place the user comes back from to the editor (the PRs tab): a saved file stays open behind it. */
+export function heldByUnsaved(again: () => void): boolean {
+  return gate?.open() === true && !gate.clean() && heldByEdit(again);
 }
 
 /** Runs `go` now, or once the user saved or discarded. */
@@ -49,6 +59,6 @@ export async function leaveEditForMain(keep: boolean): Promise<boolean> {
 }
 
 /** A link into the file being edited moves the caret there; the editor stays. */
-export function goToInEdit(path: string, line: number): boolean {
-  return gate?.goTo(path, line) ?? false;
+export function goToInEdit(path: string, line: number, otherwise: () => void): boolean {
+  return gate?.goTo(path, line, otherwise) ?? false;
 }

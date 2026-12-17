@@ -5,6 +5,10 @@
 import type { EditBlock, ProjectFileEdit } from "@reviewgate/engine";
 import { t } from "../i18n";
 
+/** A path as it is compared: the disk may spell a Korean name decomposed where git composes it (§83.7). */
+export const pathKey = (path: string): string => path.normalize("NFC");
+export const samePath = (a: string, b: string): boolean => pathKey(a) === pathKey(b);
+
 /** Where Edit was pressed — where Done goes back to: the review's diff, or the project file view. */
 export type EditOrigin = "review" | "file";
 
@@ -17,6 +21,7 @@ export type EditProblem =
 
 export type EditSession = {
   id: number;
+  /** The name it was opened with; from the first save on git's, the one `changedFiles` uses (§83.2). */
   path: string;
   /** The project the file was opened in: a save never goes to another one. */
   root: string;

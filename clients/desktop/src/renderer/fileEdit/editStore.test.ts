@@ -286,3 +286,89 @@ describe("leaving the editor (§83.7)", () => {
     expect(useNav.getState().reveal).toMatchObject({ path: "a.ts", line: 2, mode: "near" });
   });
 });
+
+describe("one file under two names (§83.2)", () => {
+  // The disk's name and git's: macOS keeps a decomposed Korean name git has composed; macOS and Windows ignore case.
+  const DISK = { "src/\u1106\u1166\u1106\u1169.ts": "src/메모.ts", "src/Readme.ts": "src/README.ts" };
+  const openAs = async (path: string, diskName: string, gitName: string) => {
+    await leave();
+    const before = answer;
+    answer = async (cmd) => {
+      const same = (p: string) => p.normalize("NFC").toLowerCase() === gitName.toLowerCase();
+      if (cmd.type === "project_file" && !same(cmd.path)) return { ok: true, reply: { type: "project_file", path: cmd.path, lines: [], isBinary: false, truncated: false, size: 1, edit: { version: "o1", text: "other\n" } } };
+      const r = (await before(cmd)) as { ok: true; reply: object };
+      if (!r.ok) return r;
+      if (cmd.type === "project_file") return { ok: true, reply: { ...r.reply, path: diskName } };
+      if (cmd.type === "save_file") return { ok: true, reply: { ...r.reply, path: gitName } };
+      return r;
+    };
+    beginEdit({ path, line: 1, origin: "file" });
+    await tick();
+    expect(session()!.path).toBe(path);
+  };
+
+  for (const [diskName, gitName] of Object.entries(DISK)) {
+    it(`goes on with the reply's path, and the other spelling is the same editor: ${gitName}`, async () => {
+      await openAs(diskName, diskName, gitName);
+      doc.type("mine\n");
+      const id = session()!.id;
+      // Before any save: git's name (the review's list), from a link and from Edit.
+      useNav.getState().openTarget({ path: gitName, line: 2, column: 1 }, null);
+      await tick();
+      expect([session()!.id, session()!.line, useFileEdit.getState().asking]).toEqual([id, 2, null]);
+      beginEdit({ path: gitName, line: 1, origin: "review" });
+      await tick();
+      expect([session()!.id, session()!.line, session()!.dirty, useFileEdit.getState().asking]).toEqual([id, 1, true, null]);
+
+      expect(await saveEdit()).toBe(true);
+      expect(session()).toMatchObject({ id, path: gitName, dirty: false });
+      doc.type("mine 2\n");
+      await saveEdit();
+      expect(saves().map((c) => [c.path, c.text])).toEqual([[diskName, "mine\n"], [gitName, "mine 2\n"]]);
+      // and the disk's name after it
+      useNav.getState().openTarget({ path: diskName, line: 2, column: 1 }, null);
+      expect([session()!.id, session()!.line]).toEqual([id, 2]);
+    });
+  }
+
+  it("two files whose names differ only in case stay two (a file system that tells them apart)", async () => {
+    await openAs("src/README.ts", "src/README.ts", "src/README.ts");
+    const before = answer;
+    answer = (cmd) => (cmd.type === "project_file" && cmd.path === "src/readme.ts" ? { ok: true, reply: { type: "project_file", path: "src/readme.ts", lines: [], isBinary: false, truncated: false, size: 1, edit: { version: "o1", text: "other\n" } } } : before(cmd));
+    doc.type("mine\n");
+    beginEdit({ path: "src/readme.ts", line: 1, origin: "file" });
+    await tick();
+    expect(session()!.path).toBe("src/README.ts");
+    useFileEdit.getState().asking!.answer("discard");
+    await tick();
+    await tick();
+    expect(session()).toMatchObject({ path: "src/readme.ts", dirty: false });
+    expect(edit.editText()).toBe("other\n");
+  });
+});
+
+describe("what keeps the text", () => {
+  it("an engine that stopped answers the save: the text stays, and the same save can be sent again", async () => {
+    const before = answer;
+    answer = () => ({ ok: false, error: "engine_disposed", code: "engine_disposed" });
+    doc.type("mine\n");
+    expect(await saveEdit()).toBe(false);
+    expect(session()).toMatchObject({ dirty: true, saving: false, version: "v1", problem: { kind: "failed" } });
+    expect(edit.editText()).toBe("mine\n");
+    answer = before;
+    expect(await saveEdit()).toBe(true);
+    expect(session()).toMatchObject({ dirty: false, problem: null });
+  });
+
+  it("the PRs tab asks about unsaved text only: a saved file stays open behind it, its undo history with it", async () => {
+    doc.type("mine\n");
+    await saveEdit();
+    const { id } = session()!;
+    useStore.getState().setTab("prs");
+    expect(useStore.getState().tab).toBe("prs");
+    useStore.getState().setTab("changes");
+    expect([session()?.id, doc.disposed]).toEqual([id, false]);
+    doc.undo();
+    expect([edit.editText(), session()!.dirty]).toEqual(["one\ntwo\n", true]);
+  });
+});

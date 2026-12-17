@@ -11,6 +11,7 @@ import { t } from "../i18n";
 import { useStore } from "../store";
 import { showToast } from "../toast";
 import { goToInEdit, heldByEdit } from "../fileEdit/editGuard"; // §83
+import { samePath } from "../fileEdit/editModel";
 import { isSendableSymbol } from "./identifier";
 import { EMPTY_HISTORY, goBack, goForward, peekRows, pushHistory, referenceOrder, referenceRows, searchRows, stepReference, type NavHistory, type NavLocation, type PeekRow, type RefRow } from "./navModel";
 import { sameAnchor, useBandSlot, type BandAnchor } from "./bandSlot"; // §65.8
@@ -421,7 +422,7 @@ export const useNav = create<NavState>((set, get) => {
     },
 
     openTarget(target, from) {
-      if (goToInEdit(target.path, target.line) || heldByEdit(() => get().openTarget(target, from))) return; // §83
+      if (goToInEdit(target.path, target.line, () => get().openTarget(target, from)) || heldByEdit(() => get().openTarget(target, from))) return; // §83
       if (from) set((st) => ({ history: pushHistory(st.history, from) }));
       set({ peek: null });
       dropBand();
@@ -487,7 +488,8 @@ export const useNav = create<NavState>((set, get) => {
     },
 
     returnFromEdit(origin, path, line) {
-      if (origin === "review" && useStore.getState().state.changedFiles.some((f) => f.path === path && f.status !== "D")) return showReview({ path, line, column: 1 }, "near");
+      const file = useStore.getState().state.changedFiles.find((f) => samePath(f.path, path) && f.status !== "D");
+      if (origin === "review" && file) return showReview({ path: file.path, line, column: 1 }, "near");
       set({ file: null }); // the text that was shown is from before the edit
       openFile({ path, line, column: 1 });
     },

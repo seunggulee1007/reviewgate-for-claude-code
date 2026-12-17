@@ -72,7 +72,7 @@ import { createPeerSlice, type PeerSlice } from "./storePeer";
 import { autoTurnRowOf, type AutoTurnRow } from "./background"; // MARK: §52
 import { createBackgroundSlice, type BackgroundSlice } from "./storeBackground"; // MARK: §52
 import { showToast } from "./toast";
-import { afterEdit, heldByEdit, leaveEdit } from "./fileEdit/editGuard"; // §83
+import { afterEdit, heldByEdit, heldByUnsaved, leaveEdit } from "./fileEdit/editGuard"; // §83
 import { keepQueueWhileLeaving } from "./sessionKeep"; // MARK: polish p-lifecycle (P4-composer-07)
 import { confirmProjectChange, isOpenProject } from "./projectChange"; // MARK: polish p-lifecycle (P1-chrome-03)
 // MARK: wave1 desktop-review
@@ -2580,7 +2580,7 @@ export const useStore = create<Store>((set, get, api) => {
 
     setTab(tab) {
       if (tab === "prs" && isShadowProject(get().state)) return; // §59: no PRs without a repository
-      if (tab === "prs" && heldByEdit(() => get().setTab(tab))) return; // §83
+      if (tab === "prs" && heldByUnsaved(() => get().setTab(tab))) return; // §83
       set({ tab, ...(tab !== "history" ? { historyView: null } : {}) });
       if (get().ui.tab !== tab) get().setUI({ tab });
       if (tab === "history") void get().loadReviewHistory();

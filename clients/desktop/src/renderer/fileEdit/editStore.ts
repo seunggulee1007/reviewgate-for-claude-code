@@ -12,7 +12,7 @@ import { useNav } from "../nav/navStore";
 import { isRunning, useStore } from "../store";
 import { showToast } from "../toast";
 import { heldByEdit, registerEditGate } from "./editGuard";
-import { editOffReason, problemOfLook, problemOfSave, type EditOrigin, type EditSession } from "./editModel";
+import { editOffReason, pathKey, problemOfLook, problemOfSave, type EditOrigin, type EditSession } from "./editModel";
 
 /** The text being edited (a Monaco model in the app). */
 export type EditDoc = {
@@ -45,6 +45,9 @@ let makeDoc: ((path: string, text: string) => EditDoc) | null = null;
 let doc: EditDoc | null = null;
 /** The document's state that is on disk, and its text. */
 let onDisk = { version: 0, text: "" };
+/** The names that are known to be the file's (`pathKey`: as asked for, the disk's, git's), and ones that turned out not to be. */
+let names = new Set<string>();
+let others = new Set<string>();
 let ids = 0;
 let opening = 0;
 let inFlight: Promise<boolean> | null = null;
@@ -92,7 +95,7 @@ const read = (path: string): Promise<ProjectFileEvent> => engineRequest({ type: 
 
 /** Edit: the whole file, the caret at `line`. A file that cannot be edited says why (a toast). */
 export function beginEdit(q: { path: string; line: number; origin: EditOrigin }): void {
-  if (goTo(q.path, q.line) || heldByEdit(() => beginEdit(q))) return;
+  if (goTo(q.path, q.line, () => beginEdit(q)) || heldByEdit(() => beginEdit(q))) return;
   const seq = ++opening;
   const root = rootNow();
   read(q.path)
@@ -104,6 +107,8 @@ export function beginEdit(q: { path: string; line: number; origin: EditOrigin })
       onDisk = { version: doc.version(), text: doc.text() };
       doc.onChange(changed);
       caret = q.line;
+      names = new Set([pathKey(q.path), pathKey(reply.path)]);
+      others = new Set();
       set({ session: { id: ++ids, path: q.path, root, origin: q.origin, line: q.line, version: reply.edit.version, dirty: false, saving: false, saved: 0, problem: null }, compare: null });
     })
     .catch((e: unknown) => {
@@ -140,7 +145,8 @@ async function write(overwrite?: string): Promise<boolean> {
       const reply = await engineRequest({ type: "save_file", path: s.path, text: sent.text, version: s.version, ...(overwrite ? { overwrite } : {}) });
       if (get().session?.id !== s.id) return true;
       onDisk = sent;
-      patch(s.id, { version: reply.version, saving: false, saved: get().session!.saved + 1, problem: null });
+      names.add(pathKey(reply.path));
+      patch(s.id, { path: reply.path, version: reply.version, saving: false, saved: get().session!.saved + 1, problem: null });
       set({ compare: null });
       settle();
       afterSave();
@@ -251,11 +257,22 @@ export function setEditCaret(line: number): void {
   caret = line;
 }
 
-function goTo(path: string, line: number): boolean {
+function goTo(path: string, line: number, otherwise: () => void): boolean {
   const s = get().session;
-  if (!s || s.path !== path || s.root !== rootNow()) return false;
-  caret = line;
-  set({ session: { ...s, line }, compare: null });
+  if (!s || s.root !== rootNow()) return false;
+  const key = pathKey(path);
+  if (names.has(key)) {
+    caret = line;
+    set({ session: { ...s, line }, compare: null });
+    return true;
+  }
+  if (others.has(key) || ![...names].some((n) => n.toLowerCase() === key.toLowerCase())) return false;
+  // Another case: one file on a disk that ignores it, two on one that does not. The reply has the disk's name.
+  const settled = (same: boolean) => {
+    if (get().session?.id === s.id) (same ? names : others).add(key);
+    if (!goTo(path, line, otherwise)) otherwise();
+  };
+  engineRequest({ type: "project_file", path }).then((r) => settled(names.has(pathKey(r.path))), () => settled(false));
   return true;
 }
 
@@ -269,12 +286,17 @@ export function askEditable(path: string, key: string): void {
   engineRequest({ type: "project_file", path }).then((r) => done(r.edit)).catch(() => done(null)); // Edit says the refusal
 }
 
+function clean(): boolean {
+  if (inFlight) return false;
+  settle();
+  return !get().session?.dirty;
+}
+
 registerEditGate({
   open: () => get().session !== null,
+  clean,
   closeClean: () => {
-    if (inFlight) return false;
-    settle();
-    if (get().session?.dirty) return false;
+    if (!clean()) return false;
     end();
     return true;
   },
