@@ -615,6 +615,7 @@ export function Composer() {
     const q = btwQuestion(draft);
     if (q === null) return false;
     setSplitOpen(false);
+    setAttachErrors([]); // an earlier command's line
     if (state.project === null) {
       setAttachErrors([t("Open a project first (⌘O)")]);
       return true;
@@ -704,6 +705,7 @@ export function Composer() {
     const cmd = state.project !== null ? parseMcpCommand(draft) : null;
     if (!cmd) return false;
     setSplitOpen(false);
+    setAttachErrors([]);
     closePalette();
     setPaletteForced(false);
     if (cmd.kind === "list" && mcpCmd === null) setDraft("/mcp ");
@@ -723,6 +725,7 @@ export function Composer() {
     setSplitOpen(false);
     closePalette();
     setSlashCard(null);
+    setAttachErrors([]);
     if (cmd.kind === "addDir") {
       // §67.1 / §67.3: ok empties the box (unless edited meanwhile) and says so; a refusal keeps the draft and says why.
       palette.record("add-dir");

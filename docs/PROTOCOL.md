@@ -9336,6 +9336,7 @@ not touched.
   the box and a card over it says "/doctor — 이 명령은 터미널 채팅에서 써요" with **[Continue as Terminal Chat]** (the chat on
   screen, §57.9; disabled with its reason) — or **[New Terminal Chat]** when the chat has nothing to continue yet. A typo or
   an unknown name still goes to Claude as before.
+- **One answer at a time.** The card or the line over the box belongs to the last command: the next one clears it at once.
 - **When:** the draft is one line `/name [args]` (`/plan`'s description may have more), on ↩ / ⌘↩ (send, queue, steer,
   stop-and-send) — and on ↩ with the palette open once the name is typed out (a part of a name still picks from the
   palette). Names match without case; the terminal's other names (in brackets above) too.
