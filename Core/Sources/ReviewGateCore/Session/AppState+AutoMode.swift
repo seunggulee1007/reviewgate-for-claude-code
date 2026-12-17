@@ -6,6 +6,25 @@ import Foundation
 // mode, and any while the turn's changes are collected, waits for the turn's end. A refused switch (a model without auto
 // mode) goes back to the mode the engine runs and says why.
 
+/// What became of a mode pick once the engine answered (`pickPermissionModeAnswered`).
+public enum PermissionModePick: Sendable, Equatable {
+    /// The session runs it.
+    case on
+    /// It waits for the turn's end (`scheduledPermissionMode`).
+    case waits
+    /// The session keeps its mode (`permissionModeRefusal` says why; no session is open: it says nothing).
+    case refused
+    /// Another mode was picked before the engine answered this one.
+    case overtaken
+}
+
+/// A `set_permission_mode` on its way: a second pick of the same mode waits for the same answer.
+struct PermissionModeRequest {
+    let id = UUID()
+    let mode: PermissionMode
+    var answer: Task<PermissionModePick, Never>?
+}
+
 extension AppState {
     /// A session is open: the mode can be picked (now, or for after the turn).
     public var canPickPermissionMode: Bool { sessionInfo.open }
@@ -22,21 +41,38 @@ extension AppState {
     /// works — from its next step, as Shift+Tab in the terminal), else waits for the turn to end. Picking the current mode
     /// while one waits drops the waiting one.
     public func pickPermissionMode(_ mode: PermissionMode) {
-        guard canPickPermissionMode else { return }
-        permissionModeRefusal = nil
-        if canSetPermissionMode(to: mode) {
-            scheduledPermissionMode = nil
-            requestPermissionMode(mode)
-        } else {
-            scheduledPermissionMode = mode == permissionMode ? nil : mode
+        startPermissionModePick(mode)
+    }
+
+    /// §56.5 `/plan`: the same pick, and what became of it.
+    public func pickPermissionModeAnswered(_ mode: PermissionMode) async -> PermissionModePick {
+        guard canPickPermissionMode else { return .refused }
+        startPermissionModePick(mode)
+        // The mode shows before the engine answered: a pick of it meanwhile is on only once that answer is.
+        guard let request = permissionModeRequest, request.mode == mode, let answer = request.answer else {
+            return scheduledPermissionMode == nil ? .on : .waits
         }
+        let outcome = await answer.value
+        return lastPickedPermissionMode == mode ? outcome : .overtaken
+    }
+
+    private func startPermissionModePick(_ mode: PermissionMode) {
+        guard canPickPermissionMode else { return }
+        lastPickedPermissionMode = mode
+        permissionModeRefusal = nil
+        guard canSetPermissionMode(to: mode) else {
+            scheduledPermissionMode = mode == permissionMode ? nil : mode
+            return
+        }
+        scheduledPermissionMode = nil
+        requestPermissionMode(mode)
     }
 
     /// `set_permission_mode` as request/reply: the mode shows at once and is remembered for the project; a refusal puts
     /// the previous mode back and keeps the reason in `permissionModeRefusal` — `session_busy` (the turn's changes began to
     /// be collected meanwhile) makes the pick wait for the turn's end instead.
     public func requestPermissionMode(_ mode: PermissionMode) {
-        guard mode != permissionMode, canSetPermissionMode(to: mode) else { return }
+        guard mode != permissionModeRequest?.mode ?? permissionMode, canSetPermissionMode(to: mode) else { return }
         let previous = permissionMode
         let key = projectURL.map(AppSettings.projectKey)
         state.session.permissionMode = mode
@@ -46,18 +82,26 @@ extension AppState {
             commandSink(command)
             return
         }
-        Task {
+        var sent = PermissionModeRequest(mode: mode)
+        let id = sent.id
+        sent.answer = Task {
+            defer { if self.permissionModeRequest?.id == id { self.permissionModeRequest = nil } }
             do {
                 try await self.request(command)
                 if mode == .auto { self.autoModeUnavailable = false }   // wave6 w6-terminal (§44.1): it runs after all
+                return .on
             } catch let error as EngineClientError where error.refusalCode == "session_busy" {
                 self.permissionModeWaits(mode: mode, previous: previous, key: key)
+                return self.scheduledPermissionMode == nil ? .on : .waits
             } catch let error as EngineClientError {
                 self.permissionModeRefused(mode: mode, previous: previous, key: key, text: error.userMessage, code: error.refusalCode)
+                return .refused
             } catch {
                 self.permissionModeRefused(mode: mode, previous: previous, key: key, text: error.localizedDescription, code: nil)
+                return .refused
             }
         }
+        permissionModeRequest = sent
     }
 
     /// The engine could not take the switch now (`session_busy`): the mode it runs shows again and the pick waits for the

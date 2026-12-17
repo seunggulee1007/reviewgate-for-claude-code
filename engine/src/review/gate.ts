@@ -11,7 +11,7 @@ import { matchesIgnore } from "../git/ignore.js";
 import { isModsGroup, isModsPath, isStubContent, modsRisks } from "../git/mods.js";
 import { realpathLenient, relativeInside, toRepoRelative } from "../platform/paths.js";
 import type { ToolFileEntry } from "../session/events.js";
-import { changeTimeOf, inWindow, isWriterWindow, originOf, type ToolWindow } from "../session/provenance.js";
+import { changeTimeOf, inWindow, isWriterWindow, mergeCauses, originOf, type ToolWindow } from "../session/provenance.js";
 import type { ConcurrentClaude, HeadInfo, HeadMove, LocalSettingsChange, NestedChange, StaleReview, TurnUsage } from "../protocol.js";
 import { CommandRefused } from "../errors.js";
 import { makeNote, requestChangesMessage, unsentNotesContext, type DiffSide, type ReviewNote } from "./notes.js";
@@ -251,6 +251,8 @@ export class ReviewGate {
    * the next collection, `refresh`, `finish_review` and `reset`.
    */
   private restoredFrom: { tree: string; paths: Set<string> } | null = null;
+  /** §12: restored files whose review was saved before `toolUseIds` existed: their tool names are all that tells the cause. */
+  private causesUnknown = new Set<string>();
 
   // MARK: wave2 engine-review — §34.1–34.5 trees, ranges and request bookkeeping
   /**
@@ -299,6 +301,7 @@ export class ReviewGate {
 
   reset(): void {
     this.restoredFrom = null; // MARK: wave2 check-engine (§35.9)
+    this.causesUnknown = new Set();
     this.freshUndo = null; // MARK: wave3 check-engine (§37.8)
     this.carryBase = null; // §52.2
     this.running = false;
@@ -503,6 +506,7 @@ export class ReviewGate {
     const current = await cp.dropIgnoredDeletions((await cp.changes(start, end)).filter((f) => !hiddenBy(f, ignore)));
     const byPath = new Map(current.map((f) => [f.path, f]));
     const files: ChangedFile[] = [];
+    this.causesUnknown = new Set(saved.changedFiles.filter((f) => (f as Partial<ChangedFile>).toolUseIds === undefined).map((f) => f.path));
     for (const old of saved.changedFiles) {
       const cur = byPath.get(old.path);
       if (!cur) continue;
@@ -526,8 +530,7 @@ export class ReviewGate {
       const rel = toRepoRelative(tf.path, cp.root) ?? tf.path;
       const f = (leaf !== null ? files.find((x) => x.path === leaf || x.oldPath === leaf) : undefined) ?? files.find((x) => x.path === rel || x.oldPath === rel);
       if (!f) continue;
-      f.tools = [...new Set([...f.tools, ...tf.tools])].sort();
-      f.toolUseIds = [...new Set([...f.toolUseIds, ...tf.toolUseIds])];
+      Object.assign(f, mergeCauses(this.knownCauses(f), tf));
     }
     carryAutoAccepted(files, saved.changedFiles); // MARK: wave4c w4c-trust (§41.2)
     this.lastReject = null;
@@ -1227,6 +1230,11 @@ export class ReviewGate {
 
   // MARK: - Turn end
 
+  /** §12: a reviewed file's causes for `mergeCauses`: no ids when the review it was restored from had none. */
+  private knownCauses(f: ChangedFile): { tools: string[]; toolUseIds?: string[] } {
+    return f.toolUseIds.length === 0 && this.causesUnknown.has(f.path) ? { tools: f.tools } : f;
+  }
+
   /**
    * Snapshots the working tree after a turn and builds the review list. Throws on failure, in which
    * case the gate stays closed (`collectError`) until `retryCollect()` succeeds.
@@ -1274,8 +1282,7 @@ export class ReviewGate {
         const leaf = leafRelative(tf.path, cp.root);
         const f = (leaf !== null ? files.find((x) => x.path === leaf || x.oldPath === leaf) : undefined) ?? files.find((x) => x.path === rel || x.oldPath === rel);
         if (f) {
-          f.tools = [...new Set([...f.tools, ...tf.tools])].sort();
-          f.toolUseIds = [...new Set([...f.toolUseIds, ...(tf.toolUseIds ?? [])])];
+          Object.assign(f, mergeCauses(f, tf));
         }
       }
       // §31: an MCP tool's writes (an IDE's MCP server, a filesystem server) have no file_path the session could
@@ -1288,8 +1295,7 @@ export class ReviewGate {
           const t = await changeTimeOf(cp.fsPath(f.path), cp.root);
           const w = t === null ? undefined : writers.find((x) => inWindow(t, x));
           if (!w) continue;
-          f.tools = [...new Set([...f.tools, w.name])].sort();
-          f.toolUseIds = [...f.toolUseIds, w.toolUseId];
+          Object.assign(f, mergeCauses(f, { tools: [w.name], toolUseIds: [w.toolUseId] }));
         }
       }
       // Tool-touched paths that git ignores never reach the snapshot: surface them instead of losing them.
@@ -1319,8 +1325,7 @@ export class ReviewGate {
         for (const f of files) {
           const old = previous.get(f.path);
           if (!old) continue;
-          f.tools = [...new Set([...old.tools, ...f.tools])].sort();
-          f.toolUseIds = [...new Set([...old.toolUseIds, ...f.toolUseIds])];
+          Object.assign(f, mergeCauses(this.knownCauses(old), f));
           f.state = old.state;
           Object.assign(f, partialOf(old));
           if (old.state !== "accepted") continue;
@@ -1340,10 +1345,7 @@ export class ReviewGate {
         const previous = new Map(this.changedFiles.map((f) => [f.path, f]));
         for (const f of files) {
           const old = previous.get(f.path);
-          if (old) {
-            f.tools = [...new Set([...old.tools, ...f.tools])].sort();
-            f.toolUseIds = [...new Set([...old.toolUseIds, ...f.toolUseIds])];
-          }
+          if (old) Object.assign(f, mergeCauses(this.knownCauses(old), f));
           const hash = this.acceptedPatchHashes.get(f.path);
           if (hash === undefined) continue;
           const patch = await cp.patch(start, end, f.path, f.oldPath);
@@ -1355,6 +1357,8 @@ export class ReviewGate {
         this.isRequestingChanges = false;
         // §34.4: the follow-up no longer clears the notes — a sent note stays ("요청함") until the user removes it.
         this.reviewNotes = this.reviewNotes.filter((n) => paths.has(n.path));
+      } else {
+        this.causesUnknown = new Set(); // a new review: every file of it has its ids
       }
       carryAutoAccepted(files, before); // MARK: wave4c w4c-trust — §41.2: a file that stays accepted keeps its rule
       const turn = await this.collectTurn(cp, files, before, end, merged, turnBase, own, ownOrigins);
@@ -2821,8 +2825,8 @@ function mergeToolFiles(a: readonly ToolFileEntry[], b: readonly ToolFileEntry[]
       out.set(tf.path, { ...tf, tools: [...tf.tools], ...(tf.toolUseIds ? { toolUseIds: [...tf.toolUseIds] } : {}) });
       continue;
     }
-    const ids = [...new Set([...(had.toolUseIds ?? []), ...(tf.toolUseIds ?? [])])];
-    out.set(tf.path, { path: tf.path, tools: [...new Set([...had.tools, ...tf.tools])], count: had.count + tf.count, ...(ids.length > 0 ? { toolUseIds: ids } : {}) });
+    const { tools, toolUseIds } = mergeCauses(had, tf);
+    out.set(tf.path, { path: tf.path, tools, count: had.count + tf.count, ...(had.toolUseIds || tf.toolUseIds ? { toolUseIds } : {}) });
   }
   return [...out.values()];
 }

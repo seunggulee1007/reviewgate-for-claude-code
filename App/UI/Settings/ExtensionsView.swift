@@ -230,9 +230,11 @@ struct AppliedExtensionsView: View {
 
     private func skillsSection(_ applied: SessionExtensions) -> some View {
         section(title: "Skills and commands", count: nil) {
-            Text("\(applied.skills.count) skills · \(applied.slashCommands.count) commands")
+            let listed = SlashCommandCatalog.applied(applied, store.capabilities)
+            (listed.skills.map { Text("\($0.count) skills · \(listed.commands.count) commands") } ?? Text("\(listed.commands.count) commands"))
                 .font(.callout)
-            let names = (applied.skills + applied.slashCommands.filter { !applied.skills.contains($0) }).sorted()
+            let skills = listed.skills ?? []
+            let names = (skills + listed.commands.filter { !skills.contains($0) }).sorted()
             if !names.isEmpty {
                 Text(verbatim: names.prefix(compact ? 24 : 200).map { "/" + $0 }.joined(separator: "  "))
                     .font(.caption.monospaced())
@@ -291,9 +293,11 @@ struct ExtensionsSettingsView: View {
     }
 }
 
-/// The fallback banner's "Extensions…".
+/// The fallback banner's "Extensions…", `/memory` and `/skills`.
 struct ExtensionsSheet: View {
     @Environment(\.dismiss) private var dismiss
+    /// The section it opens at (its `settingAnchor`); nil: the top.
+    var section: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -305,10 +309,16 @@ struct ExtensionsSheet: View {
             }
             .padding(14)
             Divider()
-            ScrollView {
-                AppliedExtensionsView()
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    AppliedExtensionsView()
+                        .padding(16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .task {
+                    guard let section else { return }
+                    proxy.scrollTo(section, anchor: .top)
+                }
             }
         }
         .frame(width: 540, height: 620)

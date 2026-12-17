@@ -8,10 +8,12 @@ import { addDir } from "./addedDirs"; // §67.1
 import { copyResponse, exportToFile, loadExport } from "./chatExport"; // §70.3
 import { t } from "./i18n";
 import { pressKey } from "./menuActions.lifecycle";
+import { useNav } from "./nav/navStore";
 import { checkpointsOf } from "./rewind";
 import { sessionsOf, sessionSwitchRefusal } from "./sessions";
 import type { SlashAppCommand } from "./slashAppCommands";
-import { useStore } from "./store";
+import { pendingPlan, useStore } from "./store";
+import { diffCollapsedNow } from "./terminal/terminalChat";
 import { useViewedChat, viewingOf } from "./viewedChat";
 import { showTodos, todoBlocker, todosOf } from "./todoChecklist"; // §71.2
 import { showToast } from "./toast";
@@ -22,15 +24,20 @@ import { parsePluginRequest, reloadPlugins, reloadPluginsBlocker } from "./plugi
 type SlashUi = {
   hud: { kind: "model"; seq: number } | null;
   rename: number;
+  /** `/plan open`: the plan card opens its plan at full size. */
+  plan: number;
   requestHud(kind: "model"): void;
   requestRename(): void;
+  requestPlan(): void;
 };
 
 export const useSlashUi = create<SlashUi>((set, get) => ({
   hud: null,
   rename: 0,
+  plan: 0,
   requestHud: (kind) => set({ hud: { kind, seq: (get().hud?.seq ?? 0) + 1 } }),
   requestRename: () => set({ rename: get().rename + 1 }),
+  requestPlan: () => set({ plan: get().plan + 1 }),
 }));
 
 /** What the composer shows after a command: the card over the box, or a line in its notice. */
@@ -87,6 +94,18 @@ export function runSlashAppCommand(cmd: SlashAppCommand, notify: (text: string) 
       if (cmd.name === "") st.openDialog({ kind: "outputStyle" });
       else void setOutputStyle(cmd.name).then((r) => notify(r.notice));
       return null;
+    case "plan": // the composer runs it itself (the description goes out with the box's chips); from elsewhere: the mode
+      st.pickPermissionMode("plan");
+      return null;
+    case "openPlan":
+      if (!pendingPlan(st.state) || viewingOf(useViewedChat.getState().chat, st.state) !== null) return { notice: t("There is no plan to open in this chat") };
+      useSlashUi.getState().requestPlan();
+      return null;
+    case "diff": // the current review, over a past round's or a project file; a running turn's change shown there stays
+      st.setTab("changes");
+      useNav.getState().closeFile();
+      if (diffCollapsedNow()) st.toggleDiffPane(true); // as Ctrl+Shift+D opens it
+      return null;
     case "todos": { // §71.2: the checklist shown (it says so when Claude has none yet)
       const todos = todosOf(st.state.session);
       const viewing = viewingOf(useViewedChat.getState().chat, st.state) !== null;
@@ -106,6 +125,9 @@ export function runSlashAppCommand(cmd: SlashAppCommand, notify: (text: string) 
       return null;
     case "memory":
       st.openDialog({ kind: "extensions" });
+      return null;
+    case "skills":
+      st.openDialog({ kind: "extensions", section: "skills" });
       return null;
     case "help":
       st.openDialog({ kind: "shortcuts" });

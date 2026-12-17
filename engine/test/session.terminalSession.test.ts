@@ -6,6 +6,7 @@ import type { SessionEvent } from "../src/session/events.js";
 import { RETIRED_REASON } from "../src/session/hookServer.js";
 import { UNPROMPTED_REASON } from "../src/session/hooks.js";
 import { ADOPT_BUSY_REASON, BRIDGE_DENY_MESSAGE, permissionSummary, BACKGROUND_PROMPT_REASON, BACKGROUND_TOOL_REASON, configDirOfTranscript, movingReason, STOP_FEEDBACK_PREFIX, PROMPT_TIMEOUT_REASON, TerminalSession, transcriptReport, type PromptAnswer } from "../src/session/terminalSession.js";
+import { holdNextDiff, holdNextSnapshot } from "./helpers/holdDiff.js";
 import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
 
 // docs/PROTOCOL.md §57.4: how a terminal chat's hooks become review-turn events.
@@ -32,7 +33,7 @@ function makeRepo(): string {
 type Rig = { ts: TerminalSession; events: SessionEvent[]; dir: string; of: <T extends SessionEvent["type"]>(t: T) => Extract<SessionEvent, { type: T }>[]; hook: (input: Record<string, unknown>) => Promise<Record<string, unknown>>; tree: () => Promise<string> };
 
 /** `answer`: how the fake engine answers `terminal_prompt` (null: it does not — the test answers). */
-function rig(opts: { answer?: ((ev: Extract<SessionEvent, { type: "terminal_prompt" }>, tree: string) => PromptAnswer) | null; promptWaitMs?: number; adoptWaitMs?: number; bridge?: boolean; budget?: { maxFiles: number; maxLines: number } } = {}): Rig {
+function rig(opts: { answer?: ((ev: Extract<SessionEvent, { type: "terminal_prompt" }>, tree: string) => PromptAnswer) | null; promptWaitMs?: number; adoptWaitMs?: number; bridge?: boolean; budget?: { maxFiles: number; maxLines: number }; windowMarginMs?: number } = {}): Rig {
   const dir = makeRepo();
   const events: SessionEvent[] = [];
   let ts!: TerminalSession;
@@ -46,7 +47,7 @@ function rig(opts: { answer?: ((ev: Extract<SessionEvent, { type: "terminal_prom
     promptWaitMs: opts.promptWaitMs ?? 5000,
     adoptWaitMs: opts.adoptWaitMs ?? 5000,
     plansDir: join(dir, ".no-plans"),
-    windowMarginMs: 60_000,
+    windowMarginMs: opts.windowMarginMs ?? 60_000,
     ...(opts.bridge ? { permissionBridge: () => true } : {}),
     ...(opts.budget ? { budget: opts.budget } : {}),
     emit: (ev) => {
@@ -59,6 +60,22 @@ function rig(opts: { answer?: ((ev: Extract<SessionEvent, { type: "terminal_prom
   const of = <T extends SessionEvent["type"]>(t: T) => events.filter((e): e is Extract<SessionEvent, { type: T }> => e.type === t);
   const base = { session_id: "chat-1", cwd: dir, permission_mode: "default", transcript_path: "/dev/null" };
   return { ts, events, dir, of, tree, hook: (input) => ts.handleHook({ ...base, ...input }) };
+}
+
+/** A rig in an open turn whose checkpoint the test holds: `edit` writes and reports an edit, `before` / `after` are a Bash call's hooks. */
+async function bashRig(windowMarginMs?: number) {
+  const r = rig(windowMarginMs !== undefined ? { windowMarginMs } : {});
+  await r.hook(ups("p1"));
+  const cp = await openCheckpoint(r.dir);
+  (r.ts as unknown as { ctx: { checkpoint?: typeof cp } }).ctx.checkpoint = cp;
+  const edit = async (id: string, file: string) => {
+    write(r.dir, file, `${id}\n`);
+    await r.hook(post("Edit", { file_path: join(r.dir, file) }, id));
+  };
+  const before = (id: string, command = "make", extra: Record<string, unknown> = {}) => r.hook({ ...pre("Bash", { command }, id), ...extra });
+  const after = (id: string, command = "make", extra: Record<string, unknown> = {}) => r.hook(post("Bash", { command }, id, extra));
+  const bashFiles = () => r.of("tool_files").map((e) => [e.toolUseId, e.files.map((f) => f.slice(r.dir.length + 1))]);
+  return { r, cp, edit, before, after, bashFiles };
 }
 
 /** §81.5: a CLI transcript (JSONL) whose last turn wrote a file, then reported (a subagent and an API error around it). */
@@ -238,6 +255,143 @@ describe("TerminalSession", () => {
     expect(order).toEqual(["tool_use", "tool_files", "bash_snapshot", "tool_result"]);
     await r.hook({ hook_event_name: "Stop" });
     expect(r.of("turn_end")[0]!.toolFiles).toEqual([{ path: join(r.dir, "made.txt"), tools: ["Bash"], count: 1, toolUseIds: ["b2"] }]);
+  });
+
+  it("§12 an edit made while a Bash call's snapshots are compared stays the cause of its file for the next command — also a second edit of a file", async () => {
+    const { r, cp, edit, before, after, bashFiles } = await bashRig();
+    await before("b1");
+    await edit("e1", "once.txt");
+    await edit("e2", "twice.txt");
+    write(r.dir, "made.txt", "b1\n");
+    const diff = holdNextDiff(cp);
+    const hook = after("b1");
+    await diff.reached;
+    await edit("e3", "twice.txt");
+    await edit("e4", "during.txt");
+    diff.release();
+    await hook;
+    // once.txt: its edit is in the first snapshot, so the next command that changes it is a cause.
+    await before("b2");
+    write(r.dir, "once.txt", "b2\n");
+    await after("b2");
+    await before("b3");
+    write(r.dir, "twice.txt", "b3\n");
+    await after("b3");
+    expect(bashFiles()).toEqual([["b1", ["made.txt"]], ["b2", ["once.txt"]], ["b3", ["twice.txt"]]]);
+  });
+
+  it("§12 an edit that ends while a Bash call's snapshot is taken stays the cause of its file: the edits before it are read first", async () => {
+    const { r, cp, edit, before, after, bashFiles } = await bashRig();
+    await before("b1");
+    write(r.dir, "made.txt", "b1\n");
+    const snapshot = holdNextSnapshot(cp);
+    const hook = after("b1");
+    await snapshot.reached;
+    await edit("e1", "late.txt");
+    snapshot.release();
+    await hook;
+    await before("b2");
+    await after("b2");
+    expect(bashFiles()).toEqual([["b1", ["made.txt"]]]);
+  });
+
+  it("§12 post-Bash hooks of parallel calls take turns: no edit is lost to the other call, no older tree replaces a newer one, a failure stops only itself", async () => {
+    const given = (p: Promise<unknown>) => Promise.race([p, new Promise((res) => setTimeout(res, 1500))]);
+    const { r, cp, edit, before, after, bashFiles } = await bashRig();
+    await before("b1");
+    await before("b2");
+    await edit("e1", "edited.txt");
+    write(r.dir, "one.txt", "b1\n");
+    const diff = holdNextDiff(cp);
+    let first = after("b1");
+    await diff.reached;
+    write(r.dir, "two.txt", "b2\n");
+    let second = after("b2");
+    await given(second);
+    diff.release();
+    await Promise.all([first, second]);
+    expect(bashFiles()).toEqual([["b1", ["one.txt"]], ["b2", ["two.txt"]]]);
+
+    for (const id of ["b3", "b4", "b5"]) await before(id);
+    const snapshot = holdNextSnapshot(cp);
+    first = after("b3");
+    await snapshot.reached;
+    write(r.dir, "four.txt", "b4\n");
+    second = after("b4");
+    await given(second);
+    snapshot.release();
+    await Promise.all([first, second]);
+    await after("b5");
+    expect(bashFiles().slice(2)).toEqual([["b4", ["four.txt"]]]);
+
+    await before("b6");
+    await before("b7");
+    write(r.dir, "seven.txt", "b7\n");
+    const real = cp.snapshot;
+    cp.snapshot = async () => {
+      cp.snapshot = real;
+      throw new Error("index.lock");
+    };
+    expect(await Promise.all([after("b6"), after("b7")])).toEqual([{}, {}]);
+    expect(bashFiles().slice(3)).toEqual([["b7", ["seven.txt"]]]);
+  });
+
+  it("§12 a hook that waited past its turn's end forgets no edit of the next turn", async () => {
+    const { r, cp, edit, before, after, bashFiles } = await bashRig();
+    await before("b1");
+    await before("b2");
+    write(r.dir, "one.txt", "1\n");
+    const diff = holdNextDiff(cp);
+    const first = after("b1");
+    await diff.reached;
+    const queued = after("b2"); // a background subagent's: its turn ends while it waits
+    await r.hook({ hook_event_name: "Stop" });
+    await r.hook(ups("p2"));
+    await before("b3");
+    await edit("e1", "edited.txt");
+    diff.release();
+    await Promise.all([first, queued]);
+    await after("b3");
+    expect(bashFiles().flatMap(([, files]) => files)).not.toContain("edited.txt");
+  });
+
+  it("§31 a background subagent's command that ends in a later turn is not given what the user saved: its own files only, a read-only one nothing; one whose start was not seen nothing", async () => {
+    const { r, before, after, bashFiles } = await bashRig(0);
+    const gap = () => new Promise((res) => setTimeout(res, 200)); // past the file clock's tick and a window's end slack
+    const agent = { agent_id: "a1", agent_type: "general-purpose" };
+    await before("reads", "git status", agent);
+    await before("long", "make", agent); // the TUI's permission dialog stays open over the turn's end
+    await r.hook({ hook_event_name: "Stop" });
+    await r.hook(ups("p2"));
+    write(r.dir, "ide.txt", "saved in the IDE\n");
+    await after("reads", "git status", agent);
+    await after("unseen", "make", agent);
+    expect(bashFiles()).toEqual([]);
+    await gap();
+    const ran = Date.now();
+    await gap();
+    write(r.dir, "built.txt", "1\n");
+    await after("long", "make", { ...agent, duration_ms: Date.now() - ran });
+    expect(bashFiles()).toEqual([["long", ["built.txt"]]]);
+    await r.hook({ hook_event_name: "Stop" });
+    expect(r.of("turn_end")[1]!.toolFiles.map((f) => [f.path, f.toolUseIds])).toEqual([[join(r.dir, "built.txt"), ["long"]]]);
+  });
+
+  it("§31 a command that ended while the snapshot before it was still taken is the cause of its file; what the user saved meanwhile is not", async () => {
+    const { r, cp, before, after, bashFiles } = await bashRig(0);
+    const gap = () => new Promise((res) => setTimeout(res, 200));
+    const slow = holdNextSnapshot(cp);
+    const first = before("b1");
+    await slow.reached;
+    write(r.dir, "ide.txt", "saved in the IDE\n");
+    await gap();
+    const ran = Date.now();
+    await gap();
+    write(r.dir, "built.txt", "1\n");
+    await after("b1", "make", { duration_ms: Date.now() - ran });
+    expect(bashFiles()).toEqual([["b1", ["built.txt"]]]);
+    slow.release();
+    await first;
   });
 
   it("the Esc rule: a new prompt_id while open ends the turn first (interrupted); is_interrupt is noted", async () => {

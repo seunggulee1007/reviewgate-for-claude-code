@@ -78,7 +78,7 @@ export function Dialogs() {
     case "history":
       return <HistoryDialog onClose={close} highlight={dialog.highlight} />;
     case "extensions":
-      return <ExtensionsDialog onClose={close} />;
+      return <ExtensionsDialog onClose={close} section={dialog.section} />;
     case "settings":
       return (
         <Modal title={t("Settings")} onClose={close} wide testId="Settings dialog">

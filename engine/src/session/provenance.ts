@@ -46,6 +46,10 @@ export type ToolWindow = {
   cwdAfter?: string;
   /** Bash only. */
   command?: string;
+  /** Bash only: when the snapshot before the command was taken; null while it is, absent when the call needed none. */
+  baselineAt?: number | null;
+  /** The subagent whose call it is (the hook's `agent_id`). */
+  agentId?: string;
 };
 
 /**
@@ -72,6 +76,25 @@ export function originOf(f: { tools: readonly string[]; toolUseIds?: readonly st
   if (f.tools.includes("Bash")) return "bash";
   if (f.tools.includes(SKILL_TOOL)) return "skill"; // MARK: r2-skills-side (§31.1, M35)
   return "external";
+}
+
+/**
+ * The tools a turn names for a file (§12): an edit tool whose calls all failed only when nothing else changed it — else its
+ * origin would be the tool's (§31). `causes`: the tool of each call that changed it; one unknown (`undefined`) keeps every name.
+ */
+export function namedTools(tools: Iterable<string>, causes: readonly (string | undefined)[]): string[] {
+  return [...tools].filter((t) => causes.length === 0 || causes.includes(undefined) || causes.includes(t) || !EDIT_TOOL_NAMES.has(t));
+}
+
+/**
+ * Two attributions of one file as one (§12), e.g. the standing review's and the follow-up turn's. When one of them has a
+ * cause, the other's edit tools are named only if they are one too: an edit that failed would make the file `tool` (§31).
+ * `toolUseIds` absent: its causes are unknown, so its names stay.
+ */
+export function mergeCauses(a: { tools: readonly string[]; toolUseIds?: readonly string[] }, b: { tools: readonly string[]; toolUseIds?: readonly string[] }): { tools: string[]; toolUseIds: string[] } {
+  const toolUseIds = [...new Set([...(a.toolUseIds ?? []), ...(b.toolUseIds ?? [])])];
+  const named = [a, b].flatMap((f) => (toolUseIds.length > 0 && f.toolUseIds?.length === 0 ? f.tools.filter((t) => !EDIT_TOOL_NAMES.has(t)) : f.tools));
+  return { tools: [...new Set(named)].sort(), toolUseIds };
 }
 
 /**

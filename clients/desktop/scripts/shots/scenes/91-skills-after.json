@@ -1,0 +1,229 @@
+{
+  "extends": "32-chat-idle.json",
+  "name": "skills-after",
+  "description": "`/skills` once the session reported its skills: both lists open, at \"Skills and commands\".",
+  "state": {
+    "session": {
+      "capabilities": {
+        "slashCommands": [],
+        "skills": [],
+        "plugins": [
+          "acme"
+        ],
+        "mcpServers": [
+          {
+            "name": "acme-docs",
+            "status": "connected"
+          }
+        ],
+        "commands": [
+          {
+            "name": "compact",
+            "description": "",
+            "argumentHint": "",
+            "source": "builtin"
+          },
+          {
+            "name": "clear",
+            "description": "",
+            "argumentHint": "",
+            "source": "builtin"
+          },
+          {
+            "name": "init",
+            "description": "",
+            "argumentHint": "",
+            "source": "builtin"
+          },
+          {
+            "name": "review",
+            "description": "",
+            "argumentHint": "",
+            "source": "builtin"
+          },
+          {
+            "name": "security-review",
+            "description": "",
+            "argumentHint": "",
+            "source": "builtin"
+          },
+          {
+            "name": "release-notes",
+            "description": "",
+            "argumentHint": "",
+            "source": "project"
+          },
+          {
+            "name": "changelog-entry",
+            "description": "",
+            "argumentHint": "",
+            "source": "project"
+          },
+          {
+            "name": "seed-database",
+            "description": "",
+            "argumentHint": "",
+            "source": "project"
+          },
+          {
+            "name": "standup",
+            "description": "",
+            "argumentHint": "",
+            "source": "user"
+          },
+          {
+            "name": "explain-error",
+            "description": "",
+            "argumentHint": "",
+            "source": "user"
+          },
+          {
+            "name": "acme:deploy-preview",
+            "description": "",
+            "argumentHint": "",
+            "source": "plugin",
+            "plugin": "acme"
+          },
+          {
+            "name": "acme:migrate",
+            "description": "",
+            "argumentHint": "",
+            "source": "plugin",
+            "plugin": "acme"
+          },
+          {
+            "name": "acme-docs:search",
+            "description": "",
+            "argumentHint": "",
+            "source": "mcp",
+            "server": "acme-docs"
+          }
+        ],
+        "state": "ready"
+      },
+      "extensions": {
+        "settingSources": [
+          "user",
+          "project",
+          "local"
+        ],
+        "fallback": null,
+        "plugins": [
+          {
+            "name": "acme",
+            "id": "acme@acme-tools",
+            "path": "C:\\Users\\dev\\.claude\\plugins\\acme",
+            "version": "1.4.0",
+            "enabled": true
+          }
+        ],
+        "disabledPlugins": [],
+        "unresolvedDisabledPlugins": [],
+        "userHooksDisabled": false,
+        "skills": [
+          "release-notes",
+          "changelog-entry",
+          "seed-database",
+          "standup",
+          "explain-error",
+          "acme:deploy-preview"
+        ],
+        "slashCommands": [
+          "compact",
+          "clear",
+          "init",
+          "review",
+          "security-review",
+          "release-notes",
+          "changelog-entry",
+          "seed-database",
+          "standup",
+          "explain-error",
+          "acme:deploy-preview",
+          "acme:migrate",
+          "acme-docs:search"
+        ],
+        "mcpServers": [
+          {
+            "name": "acme-docs",
+            "status": "connected"
+          }
+        ],
+        "memoryFiles": [],
+        "claudeMd": {
+          "user": true,
+          "project": true,
+          "source": "files"
+        },
+        "hooks": [
+          {
+            "source": "project",
+            "path": "C:\\work\\acme-shop\\.claude\\settings.json",
+            "events": [
+              "PostToolUse"
+            ],
+            "active": true
+          }
+        ]
+      }
+    }
+  },
+  "steps": [
+    {
+      "waitFor": "Composer input"
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": "/skills"
+      }
+    },
+    {
+      "wait": 200
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "waitFor": "Extensions dialog"
+    },
+    {
+      "wait": 400
+    }
+  ],
+  "replies": {
+    "mcp_status": {
+      "type": "mcp_status",
+      "servers": [
+        {
+          "name": "acme-docs",
+          "status": "connected",
+          "scope": "project",
+          "source": "project",
+          "transport": "stdio",
+          "toolCount": 4,
+          "tools": [
+            "search",
+            "get",
+            "list",
+            "recent"
+          ],
+          "error": null,
+          "serverInfo": {
+            "name": "acme-docs",
+            "version": "1.2.0"
+          },
+          "config": {
+            "command": "node",
+            "args": [
+              "tools/docs-mcp.js"
+            ]
+          },
+          "disabledByUser": false,
+          "sessionAdded": false
+        }
+      ],
+      "restartRequired": false
+    }
+  }
+}

@@ -59,6 +59,8 @@ import { McpPalette } from "./McpPalette"; // §56.4
 import { SlashCard, type SlashCardKind } from "./SlashCard"; // §56.5
 import { parseSlashAppCommand } from "../../slashAppCommands";
 import { runSlashAppCommand } from "../../slashAppRun";
+import { NO_CHIPS, runPlanCommand, type KeptDrafts, type PlanBox, type PlanStore, type TakenDraft } from "../../planCommand"; // §56.5 /plan
+import { reviewFirstHolds } from "../../reviewFirst"; // §64
 import { addDir } from "../../addedDirs"; // §67.1
 import { copyResponse, exportToFile } from "../../chatExport"; // §70.3
 import { isHistorySearchKey, noteHistorySearchKey, searchAccepted, startHistorySearch, type HistorySearch } from "../../historySearch"; // §70.1
@@ -84,7 +86,7 @@ import { isComposing, isEnter } from "../../ime";
 // MARK: wave4b w4b-tabs — §39.2 a send from another chat shown read-only switches there first
 import { sendInViewedChat, useViewing, viewingSendBlocker, viewingSendWait } from "../../viewedChat";
 import { ViewingChatBar } from "./ViewingChat";
-import { canSteerDraft, composerEnter, plainEnterAction, primarySend, separateEnter, workingHint } from "../../sendNow"; // MARK: §50
+import { canSteerDraft, composerEnter, plainEnterAction, primarySend, separateEnter, steerPossible, workingHint } from "../../sendNow"; // MARK: §50
 import { shortcutTargetId } from "../../permissionQueue"; // r2-chats-cards M24
 import { annotationsFor, clearQuestionNotes } from "../../questionNotes"; // r2-chats-cards M08b
 // MARK: r1-composer M08 — Claude's open question answered from the box
@@ -217,6 +219,14 @@ export function Composer() {
     const kept = loadDraft(keep, draftKey);
     if (previous === draftKey) {
       if (kept) setDraft((d) => (d.length === 0 ? kept : d));
+      // The box is new on screen: the chips kept for its chat meanwhile (§56.5: a `/plan` that came back) are its again.
+      const now = chipsRef.current;
+      const chips = now.mentions.length === 0 && now.images.length === 0 ? takeChips<typeof now>(draftKey) : null;
+      if (chips) {
+        setMentions(chips.mentions);
+        setMentionDirs(chips.mentionDirs);
+        setImages(chips.images);
+      }
       return;
     }
     // MARK: wave6 w6-terminal — §44.1: a recalled prompt on screen is not the draft; the one typed before ↑ goes on.
@@ -232,15 +242,28 @@ export function Composer() {
   }, [draftKey, keep]);
   // MARK: wave6 w6-terminal — §44.1: while a recalled prompt is shown, the draft typed before ↑ is what is kept.
   useEffect(() => saveDraft(keep, draftHash.current, draftOf(nav, draft)), [draft, nav, keep]);
-  const remember = (text: string) => {
+  const keepPrompt = (text: string) => {
     palette.recordText(text); // wave3 desktop-session — §36.5: a sent /command leads the palette next time
     const next = pushHistory(history, text);
     if (next !== history) {
       setHistory(next);
       saveHistory(projectHash, next);
     }
+  };
+  const remember = (text: string) => {
+    keepPrompt(text);
     setNav(IDLE_NAV);
   };
+  // §56.5 `/plan`: the box as it is when the engine answers (null: no longer on screen).
+  const keepPromptRef = useRef(keepPrompt);
+  keepPromptRef.current = keepPrompt;
+  const nextModelRef = useRef(nextModel);
+  nextModelRef.current = nextModel;
+  const boxNow = useRef<TakenDraft | null>(null);
+  useLayoutEffect(() => {
+    boxNow.current = { text: draft, chips: { mentions, mentionDirs, images }, key: draftKey };
+  });
+  useLayoutEffect(() => () => void (boxNow.current = null), []);
   /** Puts `text` in the box with the caret at its end (or start: wave6 w6-terminal — after ↑, so the next ↑ walks on). */
   const showDraft = (text: string, at: "start" | "end" = "end") => {
     setDraft(text);
@@ -715,12 +738,17 @@ export function Composer() {
       inputRef.current?.focus();
       return true;
     }
+    if (cmd.kind === "plan") {
+      palette.record("plan");
+      runPlan(cmd.description, draft);
+      return true;
+    }
     if (cmd.kind === "export" && viewing) {
       setAttachErrors([t("Go back to the running chat to export or copy from it")]);
       return true;
     }
     if (cmd.kind !== "terminalOnly") {
-      palette.record(cmd.kind);
+      palette.record(cmd.kind === "openPlan" ? "plan" : cmd.kind);
       setDraft("");
       setNav(IDLE_NAV);
     }
@@ -731,6 +759,41 @@ export function Composer() {
     return true;
   };
   useEffect(() => setSlashCard(null), [liveChatId]); // the card was the other chat's
+
+  /**
+   * §56.5 `/plan [description]` (src/renderer/planCommand.ts): the text — and with a description the chips — leaves the box
+   * at once; what does not go out comes back to its chat.
+   */
+  const runPlan = (description: string, typed: string) => {
+    if (description !== "" && viewing) {
+      setAttachErrors([t("Go back to the running chat to plan this there")]);
+      return;
+    }
+    const taken = { text: typed, chips: description === "" ? NO_CHIPS : { mentions, mentionDirs, images }, key: draftKey };
+    setDraft("");
+    setNav(IDLE_NAV);
+    setAttachErrors([]);
+    if (description !== "") {
+      setMentions([]);
+      setMentionDirs({});
+      setImages([]);
+    }
+    void runPlanCommand(description, taken, planStore, planBox, keptDrafts(keep));
+    inputRef.current?.focus();
+  };
+  const planBox: PlanBox = {
+    shown: () => (boxNow.current ? { ...boxNow.current, chips: { ...boxNow.current.chips, images: imagesRef.current } } : null),
+    show: (d) => {
+      setDraft(d.text);
+      setMentions(d.chips.mentions);
+      setMentionDirs(d.chips.mentionDirs);
+      setImages(d.chips.images);
+    },
+    model: () => nextModelRef.current,
+    modelUsed: (used) => setNextModel((m) => (m === used ? null : m)),
+    say: (why) => setAttachErrors([why]),
+    remember: (text) => keepPromptRef.current(text),
+  };
 
   /**
    * §67.2: a draft starting with `!` is the user's own command — `shell_run`, never sent to Claude or queued, whatever the
@@ -1639,6 +1702,34 @@ export function Composer() {
  * them with its own) and the retry is right here, not only in the Changes list a narrow window hides; the error's own words
  * can be copied (polish P2-review-41).
  */
+/** §56.5 `/plan` (src/renderer/planCommand.ts): the session as it is when asked. */
+const planStore: PlanStore = {
+  now: () => {
+    const { state, planAnswering } = useStore.getState();
+    return {
+      open: state.session.open,
+      starting: state.session.starting === true || state.gate.phase === "starting",
+      turn: state.gate.phase === "running" || state.gate.phase === "collecting",
+      reverting: state.gate.phase === "reverting",
+      canSend: state.gate.canSend,
+      canSteer: steerPossible(state, false), // another chat shown: its box is not the one `/plan` was typed in
+      answeringPlan: planAnswering,
+    };
+  },
+  pick: () => useStore.getState().pickPermissionModeAnswered("plan"),
+  holds: (text) => reviewFirstHolds(useStore.getState().state.gate, text),
+  send: (how, text, extras) => useStore.getState().sendOrRefuse(how, text, extras),
+};
+
+/** The drafts and chips kept for the chats not on screen. */
+const keptDrafts = (keep: ReturnType<typeof windowStorage>): KeptDrafts => ({
+  load: (key) => ({ text: loadDraft(keep, key), chips: takeChips<TakenDraft["chips"]>(key) ?? NO_CHIPS }),
+  save: (key, d) => {
+    saveDraft(keep, key, d.text);
+    stashChips(key, d.chips);
+  },
+});
+
 function CollectFailedLine() {
   const error = useStore((s) => s.state.gate.collectError ?? null);
   const collecting = useStore((s) => s.state.gate.phase === "collecting");

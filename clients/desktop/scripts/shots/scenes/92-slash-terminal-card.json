@@ -1,0 +1,28 @@
+{
+  "extends": "04-review.json",
+  "name": "slash-terminal-card",
+  "description": "`/desktop` in a classic chat beside the diff (§56.5): the card over the box with Continue as Terminal Chat.",
+  "settings": {
+    "terminalChatPreview": true
+  },
+  "steps": [
+    {
+      "waitFor": "Composer input"
+    },
+    {
+      "type": {
+        "testid": "Composer input",
+        "value": "/desktop"
+      }
+    },
+    {
+      "wait": 200
+    },
+    {
+      "key": "Enter"
+    },
+    {
+      "wait": 500
+    }
+  ]
+}

@@ -506,6 +506,9 @@ public final class AppState {
     public internal(set) var scheduledPermissionMode: PermissionMode?
     /// §39.5: why the last mode switch was refused (`auto_mode_unavailable`, …); cleared by the next pick.
     public internal(set) var permissionModeRefusal: String?
+    /// The mode picked last, and the switch on its way until the engine answered it (`pickPermissionModeAnswered`).
+    @ObservationIgnored var lastPickedPermissionMode: PermissionMode?
+    @ObservationIgnored var permissionModeRequest: PermissionModeRequest?
     // MARK: wave6 w6-terminal (TerminalMode.swift)
     /// §44.1: the CLI cannot run auto mode here (the engine said `auto_mode_unavailable`): shift+tab skips it. Cleared by
     /// another project, another model, or auto mode taken after all.
@@ -1064,10 +1067,14 @@ public final class AppState {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         // A normal message supersedes a plan (the engine clears `pendingPlan`), a refused answer included.
-        planRefusal = nil
-        answeredPlan = nil
+        planSuperseded()
         // wave1 mac-session (M7): request/reply — a `gate_closed:*` refusal puts the message back at the front of the queue.
         deliver(withNextMessageModel(QueuedMessage(text: trimmed, mentions: mentions, images: images)), acceptPending: acceptPending)   // wave5 w5-model
+    }
+
+    func planSuperseded() {
+        planRefusal = nil
+        answeredPlan = nil
     }
 
     /// §28: `interrupt` also answers an open permission card (deny) — the card shows that right away.

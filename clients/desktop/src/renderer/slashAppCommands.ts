@@ -23,6 +23,14 @@ export type SlashAppCommand =
   | { kind: "export"; file: string }
   /** §70.3 `/copy [N]`: the argument as typed ("" is the latest answer). */
   | { kind: "copy"; arg: string }
+  /** `/plan [description]`: plan mode, as the mode menu switches to it; with a description, that is sent once it is on. */
+  | { kind: "plan"; description: string }
+  /** `/plan open`: the plan that waits for an answer, at full size (the terminal opens its plan file). */
+  | { kind: "openPlan" }
+  /** `/diff`: the review's diff pane, opened when it is collapsed (never closed). */
+  | { kind: "diff" }
+  /** `/skills`: the applied extensions, as `/memory` — they list the session's skills and commands. */
+  | { kind: "skills" }
   | { kind: "resume" | "rewind" | "context" | "permissions" | "agents" | "memory" | "config" | "help" | "status" | "exit" | "rename" }
   /** §71.1 `/usage` (the terminal's `/cost` and `/stats` are its aliases): the usage dialog. */
   | { kind: "usage" }
@@ -41,7 +49,7 @@ export type SlashAppCommand =
   | { kind: "terminalOnly"; name: string };
 
 /** The app's commands, as the palette lists them (each the terminal's name). */
-export const APP_COMMAND_NAMES = ["add-dir", "agents", "config", "context", "copy", "exit", "export", "help", "hooks", "memory", "model", "output-style", "permissions", "plugin", "reload-plugins", "rename", "resume", "rewind", "status", "tasks", "todos", "usage"] as const;
+export const APP_COMMAND_NAMES = ["add-dir", "agents", "config", "context", "copy", "diff", "exit", "export", "help", "hooks", "memory", "model", "output-style", "permissions", "plan", "plugin", "reload-plugins", "rename", "resume", "rewind", "skills", "status", "tasks", "todos", "usage"] as const;
 type AppName = (typeof APP_COMMAND_NAMES)[number];
 
 /** The terminal's other names for them. */
@@ -50,6 +58,7 @@ export const APP_COMMAND_ALIASES: Readonly<Record<string, AppName>> = {
   quit: "exit",
   settings: "config",
   checkpoint: "rewind",
+  undo: "rewind",
   "allowed-tools": "permissions",
   cost: "usage", // §71.1: the commands reference — "`/cost` and `/stats` are aliases"
   stats: "usage",
@@ -58,33 +67,71 @@ export const APP_COMMAND_ALIASES: Readonly<Record<string, AppName>> = {
   marketplace: "plugin",
 };
 
-/** The terminal's built-ins that only its own screen has (CLI 2.x) — the app has nothing to show for them. */
-export const TERMINAL_ONLY: ReadonlySet<string> = new Set([
-  "bug", "changelog", "doctor", "extra-usage", "feedback", "ide", "install-github-app",
-  "install-slack-app", "keybindings", "login", "logout", "migrate-installer", "privacy-settings",
-  "release-notes", "sandbox", "statusline", "terminal-setup", "theme", "upgrade", "vim",
-]);
+const EARLIER_TERMINAL_ONLY = [
+  "bug", "changelog", "doctor", "extra-usage", "feedback", "ide", "install-github-app", "install-slack-app", "keybindings",
+  "login", "logout", "migrate-installer", "privacy-settings", "release-notes", "sandbox", "statusline", "terminal-setup",
+  "theme", "upgrade", "vim",
+];
+/** Added with `/plan`, `/diff`, `/skills` and `/undo` (CLI 2.1.347). */
+const LATER_TERMINAL_ONLY = [
+  "access", "android", "app", "artifacts", "autofix-pr", "background", "bg", "branch", "cd", "checkup", "chrome",
+  "design-login", "desktop", "fork", "ios", "list-agents", "mobile", "passes", "peers", "powerup", "radio",
+  "rate-limit-options", "rc", "remote-control", "remote-env", "restart", "scroll-speed", "setup-bedrock", "setup-vertex",
+  "share", "stickers", "subtask", "tags", "teleport", "tp", "tui", "update", "voice", "web-setup", "workflows",
+];
+
+/**
+ * The terminal's built-ins that only its own screen has (CLI 2.x; its other names for them are listed too, the card says what
+ * was typed) — the app has nothing to show for them, and the CLI does not run them in stream-json.
+ */
+export const TERMINAL_ONLY: ReadonlySet<string> = new Set([...EARLIER_TERMINAL_ONLY, ...LATER_TERMINAL_ONLY]);
+
+/** A command of the user, a project, a plugin or an MCP server (not the CLI's own) — or, over one of `YIELD_TO_FOREIGN`, of unknown source. */
+const isUsersOwn = (e: SlashEntry, typed: string): boolean => (e.foreign === true && YIELD_TO_FOREIGN.has(typed)) || e.group.kind !== "builtin" && e.group.kind !== "other";
+
+/**
+ * The app's names a command of the user's takes by its alias too, as it does a terminal-only one: a plugin's `acme:plan`
+ * (alias `plan`) ran by its short name before the app answered these (§36.5).
+ */
+const YIELD_TO_ALIASES: ReadonlySet<string> = new Set(["plan", "diff", "skills", "undo"]);
+
+/**
+ * The names a command of unknown source (`foreign`) takes from the app: the ones that went to the CLI until the app answered
+ * them. Over the others it stays the app's, as before — it may be the CLI's own with its mark missing, and `/model` must not
+ * stop opening the picker for that.
+ */
+const YIELD_TO_FOREIGN: ReadonlySet<string> = new Set([...YIELD_TO_ALIASES, ...LATER_TERMINAL_ONLY]);
+
+/** A command of the user, a project, a plugin or an MCP server has the alias `typed`, and the CLI lists none of that very name (which it would run first). */
+const isUsersAlias = (typed: string, entries: readonly SlashEntry[]): boolean =>
+  !entries.some((e) => e.name.toLowerCase() === typed) && entries.some((e) => isUsersOwn(e, typed) && e.aliases.some((a) => a.toLowerCase() === typed));
 
 const isAppName = (name: string): name is AppName => (APP_COMMAND_NAMES as readonly string[]).includes(name);
 
 /**
- * `text` (one line, `/name [args]`) as the app's command; null when it goes to Claude as before — another command, a
- * message, or a command of the same name that is the user's own (theirs wins: a project's `/status` keeps working).
+ * `text` (one line, `/name [args]` — `/plan`'s description may have more) as the app's command; null when it goes to Claude as before — another command, a
+ * message, or a command of the same name that is the user's own (theirs wins: a project's `/status` keeps working). Over a
+ * terminal-only name and `YIELD_TO_ALIASES` their command's alias wins too (`/update` for `acme:update`): the CLI here runs it, as it has no other.
  */
 export function parseSlashAppCommand(text: string, entries: readonly SlashEntry[]): SlashAppCommand | null {
   const trimmed = text.trim();
-  if (!trimmed.startsWith("/") || /[\r\n]/.test(trimmed)) return null;
-  const m = /^\/(\S+)(?:\s+(.*))?$/.exec(trimmed);
+  const m = /^\/(\S+)(?:\s+([^]*))?$/.exec(trimmed);
   if (!m) return null;
   const typed = m[1]!.toLowerCase();
-  const own = entries.find((e) => e.name.toLowerCase() === typed);
-  if (own && own.group.kind !== "builtin" && own.group.kind !== "other") return null;
+  const named = entries.find((e) => e.name.toLowerCase() === typed);
+  if (named && isUsersOwn(named, typed)) return null;
   const name = APP_COMMAND_ALIASES[typed] ?? typed;
+  if ((YIELD_TO_ALIASES.has(typed) || TERMINAL_ONLY.has(name)) && isUsersAlias(typed, entries)) return null;
+  if (name !== "plan" && /[\r\n]/.test(trimmed)) return null;
   if (isAppName(name)) {
     if (name === "model") return { kind: "model", name: (m[2] ?? "").trim() };
     if (name === "add-dir") return { kind: "addDir", path: (m[2] ?? "").trim() }; // §67.1
     if (name === "export") return { kind: "export", file: (m[2] ?? "").trim() }; // §70.3
     if (name === "copy") return { kind: "copy", arg: (m[2] ?? "").trim() };
+    if (name === "plan") {
+      const description = (m[2] ?? "").trim();
+      return description.toLowerCase() === "open" ? { kind: "openPlan" } : { kind: "plan", description };
+    }
     if (name === "output-style") return { kind: "outputStyle", name: (m[2] ?? "").trim() }; // §72.2
     if (name === "plugin") return { kind: "plugin", arg: (typed === "marketplace" ? `marketplace ${m[2] ?? ""}` : (m[2] ?? "")).trim() }; // §72.3
     if (name === "reload-plugins") return { kind: "reloadPlugins", force: ["--force", "force"].includes((m[2] ?? "").trim().toLowerCase()) };
@@ -101,6 +148,7 @@ export function appCommandDescription(name: string): string | null {
     case "config": return t("Open Settings");
     case "context": return t("Show how full the context is — and compact it");
     case "copy": return copyDescription(); // §70.3
+    case "diff": return t("Show the diff pane with this chat's changes");
     case "export": return exportDescription();
     case "exit": return t("Close this chat tab — it stays in the chat history");
     case "help": return t("Show the keyboard shortcuts");
@@ -111,9 +159,11 @@ export function appCommandDescription(name: string): string | null {
     case "memory": return t("Show CLAUDE.md and the memory files Claude reads");
     case "model": return t("Choose the model — or type one: /model sonnet");
     case "permissions": return t("Open Settings › permissions");
+    case "plan": return t("Switch to plan mode — or type what to plan: /plan add a login page");
     case "rename": return t("Rename this chat");
     case "resume": return t("Open the chat history to resume an earlier chat");
     case "rewind": return t("Rewind to before your last message");
+    case "skills": return t("Show the skills and commands Claude can use here");
     case "status": return t("Show the model, effort, session and MCP servers");
     case "todos": return todosDescription(); // §71.2
     case "tasks": case "bashes": return tasksDescription(); // §71.3
@@ -123,7 +173,7 @@ export function appCommandDescription(name: string): string | null {
 }
 
 export const appCommandHint = (name: string): string =>
-  name === "model" ? "[model]" : name === "add-dir" ? "[path]" : name === "export" ? "[file]" : name === "copy" ? "[N]" : name === "output-style" ? "[style]" : name === "plugin" ? PLUGIN_HINT : name === "reload-plugins" ? "[--force]" : "";
+  name === "model" ? "[model]" : name === "add-dir" ? "[path]" : name === "export" ? "[file]" : name === "copy" ? "[N]" : name === "output-style" ? "[style]" : name === "plan" ? "[open|description]" : name === "plugin" ? PLUGIN_HINT : name === "reload-plugins" ? "[--force]" : "";
 
 /** The palette's line for a built-in only the terminal has. */
 export function terminalOnlyDescription(original: string): string {
@@ -138,15 +188,15 @@ export function terminalOnlyNotice(): string {
 
 /** The palette's entries: the app's meaning over a built-in the CLI lists, the missing ones added (sorted by the caller). */
 export function withAppCommands(entries: SlashEntry[]): SlashEntry[] {
-  const builtin = (e: SlashEntry) => e.group.kind === "builtin" || e.group.kind === "other";
   const out = entries.map((e) => {
-    if (!builtin(e)) return e;
+    if (isUsersOwn(e, e.name)) return e;
     const app = appCommandDescription(e.name);
     if (app !== null) return { ...e, description: app, argumentHint: appCommandHint(e.name) };
     return TERMINAL_ONLY.has(e.name) ? { ...e, description: terminalOnlyDescription(e.description) } : e;
   });
   for (const name of APP_COMMAND_NAMES) {
     if (out.some((e) => e.name === name)) continue;
+    if (YIELD_TO_ALIASES.has(name) && isUsersAlias(name, entries)) continue; // a plugin's takes it by its alias: that is what typing it runs
     const aliases = Object.keys(APP_COMMAND_ALIASES).filter((a) => APP_COMMAND_ALIASES[a] === name).sort();
     out.push({ name, description: appCommandDescription(name) ?? "", argumentHint: appCommandHint(name), isSkill: false, aliases, group: { kind: "builtin" } });
   }

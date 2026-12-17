@@ -4,10 +4,10 @@ import ReviewGateCore
 // MARK: b-slash — docs/PROTOCOL.md §56.5: the terminal's built-ins typed in a classic chat open the app's own screens
 // (`SlashAppCommand`): /model the HUD's model picker (or sets the model), /resume the chat history, /rewind the rewind sheet
 // of the last message, /context the HUD's popover, /usage (/cost, /stats) the usage sheet (§71.1), /permissions and /config Settings, /agents the agent panel,
-// /memory the applied extensions (CLAUDE.md and memory), /help the keyboard shortcuts, /status a card over the box, /rename
+// /memory and /skills the applied extensions (CLAUDE.md and memory, the skills), /help the keyboard shortcuts, /status a card over the box, /rename
 // the tab's rename, /exit closes the chat tab (it stays in the history — ⌘⇧T brings it back). A built-in only the terminal
 // has is never sent: the card offers "Continue as Terminal Chat". §67.1: /add-dir <path> adds a directory to the chat
-// (`add_dir`), /add-dir alone opens the folder picker first. §70.3: /export [file] and /copy [N] (ComposerExport.swift).
+// (`add_dir`), /add-dir alone opens the folder picker first. /plan [description] picks plan mode, then sends the description; /diff shows the diff pane. §70.3: /export [file] and /copy [N] (ComposerExport.swift).
 
 /// A HUD popover a typed built-in opens (the HUD's chip shows it).
 enum HUDPopoverRequest: Equatable { case model, context }
@@ -25,11 +25,19 @@ struct PluginSheetItem: Identifiable {
     let request: PluginRequest
 }
 
+/// The applied extensions, opened at a section (`/skills`) or the top (`/memory`).
+struct ExtensionsSheetItem: Identifiable {
+    let id = UUID()
+    let section: String?
+}
+
 struct SlashRequest: Equatable {
     let id = UUID()
     let command: SlashAppCommand
     /// What was typed (§67.1: a refused /add-dir gives it back).
     var draft = ""
+    /// `/plan`: what was taken from the box with it — the text, and with a description its mentions and images.
+    var taken: TakenDraft?
 }
 
 extension ComposerModel {
@@ -40,11 +48,17 @@ extension ComposerModel {
               let command = SlashAppCommand.parse(draft, entries: store.slashEntries) else { return false }
         closePalette()
         let typed = draft
+        var taken: TakenDraft?
+        if case let .plan(description) = command {
+            let goes = !description.isEmpty
+            taken = store.takenDraft(ChatDraft(text: typed, mentions: goes ? mentions : [], images: goes ? images : []), chat: draftChatId)
+            if goes { _ = takeInputs(history: store.promptHistory) }
+        }
         if case .terminalOnly = command {} else {
             store.recordSlashUse(inPrompt: draft)
             draft = ""
         }
-        slashRequest = SlashRequest(command: command, draft: typed)
+        slashRequest = SlashRequest(command: command, draft: typed, taken: taken)
         inputFocused = true
         return true
     }
@@ -148,7 +162,7 @@ struct ComposerSlashHooks: ViewModifier {
     @Environment(\.openWindow) private var openWindow
     let composer: ComposerModel
     @State private var rewind: TurnCheckpoint?
-    @State private var showExtensions = false
+    @State private var extensionsItem: ExtensionsSheetItem?
     @State private var exportItem: ChatExportItem?   // §70.3
     @State private var showUsage = false   // §71.1
     @State private var showTasks = false   // §71.3
@@ -165,7 +179,7 @@ struct ComposerSlashHooks: ViewModifier {
             }
             .onChange(of: store.draftChatId) { _, _ in composer.slashCard = nil }   // the card was the other chat's
             .sheet(item: $rewind) { RewindSheet(checkpoint: $0) }
-            .sheet(isPresented: $showExtensions) { ExtensionsSheet() }
+            .sheet(item: $extensionsItem) { ExtensionsSheet(section: $0.section) }
             .sheet(item: $exportItem) { item in
                 ChatExportSheet(item: item, done: { composer.infoNotice = $0 }, failed: { composer.notice = $0 })
             }
@@ -205,8 +219,13 @@ struct ComposerSlashHooks: ViewModifier {
             if name.isEmpty { showOutputStyle = true } else { setOutputStyle(name, typed: request.draft) }
         case .permissions: settings(.general)   // the permissions are in General
         case .config: settings(.general)
+        case let .plan(description): if let taken = request.taken { plan(description, taken: taken) }
+        case .openPlan:
+            if store.pendingPlan != nil, store.viewingChat == nil { model.showPlanTick += 1 } else { composer.notice = SlashAppCommand.noPlanNotice }
+        case .diff: model.showReviewTick += 1
         case .agents: model.showAgentPanelTick += 1
-        case .memory: showExtensions = true
+        case .memory: extensionsItem = ExtensionsSheetItem(section: nil)
+        case .skills: extensionsItem = ExtensionsSheetItem(section: "skills")
         case .help: openWindow(id: keyboardShortcutsWindowID)
         case .status: composer.slashCard = .status
         case .rename: model.renameChatTick += 1
@@ -233,6 +252,24 @@ struct ComposerSlashHooks: ViewModifier {
     private func settings(_ tab: SettingsView.Tab) {
         UserDefaults.standard.set(tab.rawValue, forKey: SettingsView.tabKey)
         openSettings()
+    }
+
+    /// `/plan [description]` (Core `runPlanCommand`): plan mode, then the description — or why not, with what was taken from the
+    /// box back in it.
+    private func plan(_ description: String, taken: TakenDraft) {
+        Task {
+            switch await store.runPlanCommand(description, taken: taken) {
+            case .done: break
+            case .sent: model.chatTranscript.follow = true
+            case let .kept(why):
+                composer.notice = why
+                let box = ChatDraft(text: composer.draft, mentions: composer.mentions, images: composer.images)
+                guard let filled = store.giveBack(taken, to: box, of: composer.draftChatId) else { return }
+                composer.draft = filled.text
+                composer.mentions = filled.mentions
+                composer.images = filled.images
+            }
+        }
     }
 
     /// `/model <name>`: a model of the list by its value or name, else the name as typed (the CLI's aliases: opus, sonnet …).

@@ -164,7 +164,7 @@ import { clearRememberedAllows, forgetRememberedAllows, loadRememberedAllows, re
 import { sendMessageKey } from "./session/peerSend.js"; // MARK: r2-peers (§33.2)
 import type { SessionEvent, ToolFileEntry } from "./session/events.js";
 import type { GitCommandResult } from "./session/events.js"; // MARK: r1-git (§46)
-import { originOf, type ToolWindow } from "./session/provenance.js";
+import { namedTools, originOf, type ToolWindow } from "./session/provenance.js";
 import { ToolOutputStore } from "./session/toolOutput.js";
 import { AgentTracker, STOP_AGENT_TIMEOUT_MS } from "./session/agents.js";
 import { realpathLenient, repoRelativeInside, samePath, toNativeAbs, toRepoRelative } from "./platform/paths.js";
@@ -704,6 +704,8 @@ export class ReviewEngine {
   private readonly turnFiles = new Map<string, ToolFileEntry>();
   /** Edit tool_use id → its file, for dropping a failed call from `turnFiles`. */
   private readonly turnEditCalls = new Map<string, string>();
+  /** Edit calls of `turnEditCalls` without a result: they may wait on a card and have changed nothing (§8). */
+  private readonly turnOpenEdits = new Set<string>();
   /** Sweep2 c.1: the user stopped the running turn (`interrupt`, deny & stop): its failing calls are `stoppedBy: "user"`. */
   private turnStoppedByUser = false;
   /** §31: HEAD / branch when the running turn started (compared after its collection → `head_moved`). */
@@ -5123,6 +5125,7 @@ export class ReviewEngine {
     this.turnCommandIds = [];
     this.turnFiles.clear();
     this.turnEditCalls.clear();
+    this.turnOpenEdits.clear();
     if (this.chatPlan) this.chatPlan.turnCalls = [];
     this.turnStoppedByUser = false; // sweep2 c.1
     this.resetTurnWhy();
@@ -7701,13 +7704,13 @@ export class ReviewEngine {
     };
   }
 
-  /** §41.1: `/clear` or one of the aliases the session lists for it (`/reset`, `/new` in CLI 2.1.30x) as the first word. */
+  /** §41.1: `/clear` or one of the aliases the session lists for it (`/reset`, `/new` in CLI 2.1.30x) as the first word — unless a command has that very name (the user's own `/new`): the CLI runs it first. */
   private isClearCommand(text: unknown): boolean {
     const m = typeof text === "string" ? /^\/([^\s/]+)(?:\s|$)/.exec(text.trim()) : null;
     if (!m) return false;
     if (m[1] === "clear") return true;
-    const caps = this.sessionState.capabilities ?? this.cachedCapabilities;
-    return (caps?.commands ?? []).some((c) => c.name === "clear" && (c.aliases ?? []).includes(m[1]!));
+    const commands = (this.sessionState.capabilities ?? this.cachedCapabilities)?.commands ?? [];
+    return !commands.some((c) => c.name === m[1]) && commands.some((c) => c.name === "clear" && (c.aliases ?? []).includes(m[1]!));
   }
 
   /** `commit_format`: what the commit sheet shows as "팀 형식" and offers for the project's setting. Reads only. */
@@ -9320,6 +9323,7 @@ export class ReviewEngine {
         });
         if (ev.name === "Bash") this.turnCommandIds.push(ev.id);
         if (ev.file !== undefined && EDIT_TOOL_RE.test(ev.name) && this.gate.running) {
+          this.turnOpenEdits.add(ev.id);
           this.noteTurnFile(ev.file, ev.name, ev.id);
           this.turnEditCalls.set(ev.id, ev.file);
         }
@@ -9352,6 +9356,8 @@ export class ReviewEngine {
           if (entry) entry.toolUseIds = (entry.toolUseIds ?? []).filter((id) => id !== ev.toolUseId);
         }
         if (ev.skipped) this.forgetSkippedCall(ev.toolUseId); // §50
+        // Sweep2 f.1: an edit is the saved turn's once it succeeded (`turnToolFiles`).
+        if (this.turnOpenEdits.delete(ev.toolUseId) && !ev.isError && this.gate.running) this.persistReview();
         this.noteResultWhy(ev.toolUseId, ev.isError);
         this.subBrain.onToolResult(ev.toolUseId, ev.isError); // MARK: wave5 w5-brain (§43.2)
         if (this.agents.onToolResult(ev.toolUseId, ev.isError, ev.agentLaunched === true)) this.agentsChanged();
@@ -9657,8 +9663,8 @@ export class ReviewEngine {
     const fresh = !entry.toolUseIds!.includes(toolUseId);
     if (fresh) entry.toolUseIds!.push(toolUseId);
     this.turnFiles.set(file, entry);
-    // Sweep2 f.1: saved with the review, so a restart before the turn ends still knows these edits are Claude's.
-    if (fresh && this.gate.running) this.persistReview();
+    // Sweep2 f.1: saved with the review, so a restart before the turn ends still knows these changes are Claude's.
+    if (fresh && this.gate.running && !this.turnOpenEdits.has(toolUseId)) this.persistReview();
   }
 
   /**
@@ -9681,12 +9687,23 @@ export class ReviewEngine {
   }
 
   /**
+   * The running turn's attribution when no `turn_end` of the session gives it (a dead CLI, a restart), named by §12's rule.
+   * An edit without a result is no cause: it may still wait on its card, and what changed the file is then the user's save.
+   */
+  private turnToolFiles(): (ToolFileEntry & { toolUseIds: string[] })[] {
+    return [...this.turnFiles.values()].map((f) => {
+      const toolUseIds = (f.toolUseIds ?? []).filter((id) => !this.turnOpenEdits.has(id));
+      return { ...f, tools: namedTools(f.tools, toolUseIds.map((id) => this.toolCalls.get(id)?.name)), toolUseIds };
+    });
+  }
+
+  /**
    * Sweep2 f.1: the attribution of the turn not collected yet (running, or ended without its collection: the engine stopping
    * mid-turn) as the review file keeps it (`runningTurn`); nothing once its B is taken.
    */
   private runningTurnFiles(): Pick<PersistedReview, "runningTurn"> {
     if (this.gate.turnStartTree === null || this.gate.turnEndTree !== null || this.turnFiles.size === 0) return {};
-    const toolFiles = [...this.turnFiles.values()].filter((f) => (f.toolUseIds?.length ?? 0) > 0).map((f) => ({ path: f.path, tools: [...f.tools], toolUseIds: [...f.toolUseIds!] }));
+    const toolFiles = this.turnToolFiles().filter((f) => f.toolUseIds.length > 0).map((f) => ({ path: f.path, tools: f.tools, toolUseIds: f.toolUseIds }));
     return toolFiles.length > 0 ? { runningTurn: { toolFiles } } : {};
   }
 
@@ -10730,7 +10747,7 @@ export class ReviewEngine {
       this.flushTurnText();
       this.noteTurnEnd(null);
       // No toolFiles from the session: the turn's own tool events attribute its files (§31).
-      void this.finishTurn([...this.turnFiles.values()].map((f) => ({ ...f, tools: [...f.tools], toolUseIds: [...(f.toolUseIds ?? [])] })), stopReason, null);
+      void this.finishTurn(this.turnToolFiles(), stopReason, null);
     }
   }
 

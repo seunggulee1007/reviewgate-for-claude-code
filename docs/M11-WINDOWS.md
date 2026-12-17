@@ -334,7 +334,8 @@ down to its 80 px; the file list at its widest without cutting the chat), `agent
 made small — it ends inside the window, the cards and the composer whole); `commit-dialog`, `commit-split`, `branch-menu`, `pull-refused`, `fetch-failed`; `panel-terminal`, `panel-terminal-failed` (the shell cannot start: the panel's words, the error under Details), `panel-output`,
 `panel-run`, `panel-references`, `mcp-palette`, `settings-search`, `settings-search-none`; and the update banner's states
 `update-available`, `update-pending`, `update-downloading`, `update-waiting`, `update-ready`, `update-failed`,
-`update-notice-updated`, `update-notice-failed`, `update-settings`. A request with no reply in the scene (or the harness's common empty
+`update-notice-updated`, `update-notice-failed`, `update-settings`; §56.5: `skills-before`, `skills-after` (`/skills` before
+and after the first message) and `slash-terminal-card` (`/desktop` beside the diff). A request with no reply in the scene (or the harness's common empty
 replies) is refused and listed as `note: no fixture for …`.
 
 **Checks** — any finding marks the shot (`MARK` in the output, details in `report.json`) and the run exits 1:
@@ -396,7 +397,8 @@ reached Claude, `steer:`, `probe …:` values, an edit that did not apply) and `
   "append": … | "content": …}` (an Edit / Write call, written to disk as it runs), `{"bash": "<cmd>", "output": …, "writes": {"<path>": …}}`
   (`writes`: the files that change while it runs, credited to it),
   `{"hold": "<cmd>"}` (a call that runs until Stop interrupts it or a `{"claude": "release"}` step ends it),
-  `{"ask": {"tool", "input"}}` (a permission request answered in the app), `{"wait": ms}`; `claude.steer` is what it
+  `{"ask": {"tool", "input"}}` (a permission request answered in the app), `{"plan": …}` (a plan-mode turn's plan: the card),
+  `{"wait": ms}`; `claude.steer` is what it
   does with a message sent into the turn. The engine checks run.mjs's fake `claude` (it answers `--version` only).
 - **Fixture**: `fixture.files` committed on `main`; `remote: true` adds a local bare `origin` (pushed) and a teammate's
   clone of it; `second` a second repository (`$repo2`); `untracked` files left uncommitted. `$repo`, `$repo2`, `$origin`
@@ -420,9 +422,11 @@ queued message, Stop mid-tool, the queue after it, continue), `d-refusals` (Reje
 pull refused over uncommitted changes, a push the remote rejects, pull / rebase over a diverged branch),
 `e-chats-projects` (a second chat over the first's review, a closed tab reopened from Chat History, a second project and
 back), `f-restart-update` (a restart after an update with the review restored, an update waiting while Claude works, a
-restart mid-turn with the failed-update notice, continue), `g-reject-all` (Reject
-all over files Claude edited and files its command changed, one the user's own save: Return cancels, the others are
-reverted alone, then only those are left).
+restart mid-turn with the failed-update notice, continue), `g-reject-all` (Reject all over files Claude edited and files
+its command changed, one the user's own save: Return cancels, the others are reverted alone, then only those are left),
+`g-slash-screens` (PROTOCOL §56.5: each slash command typed, the app's screen it opens), `h-plan-command` (`/plan <text>`:
+another chat or the PRs tab picked at once and the text, mention and image back in their chat, sent once in plan mode, into
+that turn, held back with an image, over a waiting plan, in a normal turn).
 
 ## Updating (PROTOCOL §48 "Windows")
 
