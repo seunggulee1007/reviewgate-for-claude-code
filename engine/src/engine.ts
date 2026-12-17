@@ -5673,6 +5673,11 @@ export class ReviewEngine {
     if (saved.was) {
       this.gate.userSaves.note(cp.fsPath(saved.path), saved, saved.was);
       this.gate.noteUserSave(saved.path);
+      const record = this.checkpoints.records.at(-1);
+      if (record && !record.saved?.includes(saved.path)) {
+        record.saved = [...(record.saved ?? []), saved.path];
+        this.saveCheckpointFile();
+      }
       await this.persistChain; // it holds after a crash from the reply on
       await this.followSave(saved.path);
     }
@@ -7491,7 +7496,7 @@ export class ReviewEngine {
     plan = { ...plan, paths: plan.paths.filter((p) => !plan.external.has(p)) };
     const edited: string[] = [];
     for (const p of plan.paths) {
-      if ((await cp.worktreeMatches(plan.lastEnd.get(p)!, p)) || (await cp.worktreeMatches(plan.startTree, p))) continue;
+      if ((!plan.saved.has(p) && (await cp.worktreeMatches(plan.lastEnd.get(p)!, p))) || (await cp.worktreeMatches(plan.startTree, p))) continue;
       edited.push(p);
     }
     if (edited.length > 0 && !force) {

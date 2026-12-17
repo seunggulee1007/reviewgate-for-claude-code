@@ -331,6 +331,27 @@ describe("§83.4 a reject never drops what the user saved without asking", () =>
   });
 });
 
+describe("§83.4 a file rewind (§26)", () => {
+  it("warns for a file the user saved since that turn; a later turn starts from their text", async () => {
+    const { h, dir } = await opened();
+    const first = await turn(h, dir);
+    first.edit("both.txt", BODY.replace("2\n", "claude\n"));
+    await first.end();
+    await save(h, "both.txt", mine);
+    const both = read(dir, "both.txt");
+    const second = await turn(h, dir);
+    second.edit("both.txt", read(dir, "both.txt").replace("5\n", "later\n"));
+    await second.end();
+    const turns = h.engine.state.session.checkpoints!.map((c) => c.turn);
+    expect(await refused(h, h.engine.request({ type: "rewind", toTurn: turns[0]!, mode: "files" }))).toMatchObject({ code: "file_changed_since_review", paths: ["both.txt"] });
+    expect(read(dir, "both.txt")).toContain("later\n");
+    await h.engine.request({ type: "rewind", toTurn: turns[1]!, mode: "files" });
+    expect(read(dir, "both.txt")).toBe(both);
+    await h.engine.request({ type: "rewind", toTurn: turns[0]!, mode: "files", force: true });
+    expect(read(dir, "both.txt")).toBe(BODY);
+  });
+});
+
 describe("§83.5 the review follows a save by itself", () => {
   const row = (h: Harness, path: string) => h.engine.state.changedFiles.find((f) => f.path === path);
 

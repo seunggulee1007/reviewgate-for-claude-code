@@ -1914,7 +1914,8 @@ type TurnCheckpointView = {
   turns (origin `external`, §31: the user's save while Claude worked), which stay as they are (`keptFiles`, §35.11). A record written by an engine before §32 has no
   mods paths in its trees: rewinding to it leaves the mods paths (`.claude/**`, `.mcp.json`, `CLAUDE*.md`) alone. First, for **every** path, the worktree must still hold what the last record that
   changed it left (or already the target content): otherwise `file_changed_since_review:<p1>, <p2>` with `code` /
-  `paths` (§19.1) and nothing is written — unless `force: true`. During the restore `gate.phase` is `reverting`. Then the
+  `paths` (§19.1) and nothing is written — unless `force: true`. So too for a file the user saved in the app since `toTurn`
+  (§83.4). During the restore `gate.phase` is `reverting`. Then the
   review follows the worktree like `refresh`: when files are under review, B is re-snapshotted and re-diffed against the
   same A — files back at A drop out, a file whose accepted content the rewind replaced is `pending` again; without a
   standing review nothing becomes one (the gate stays turn-based; the restored files show as worktree changes, and are in
@@ -14617,6 +14618,8 @@ save was protected (§19.1) only until the review took it in (a window focus, th
 - **The next turn.** With nothing pending, A is taken with the user's text in it: rejecting what Claude does next goes back to
   that text. In a standing review A stays, and so does the protection.
 - **Commit.** A file is committed as it is on disk, the user's text included, as with any editor. A holds it from then on.
+- **A file rewind** (§26) warns the same way for a file the user saved in the open chat since that turn (also between turns, where
+  the next turn's tree had taken it in). Rewinding to a turn that began after the save goes back to their text.
 - **A file only the user changed** is `external`: "Reject all" leaves it, and an explicit `reject` of that one file (the client
   confirms it, §31) reverts it.
 - **After an engine restart**, in the middle of a turn too, all of this holds: the review file keeps it (`userSaves`, §8) before
@@ -14644,3 +14647,38 @@ No refresh is needed. Before `file_saved` is sent the engine takes the saved fil
 - A shell command does not look. One that read the file before the save and writes it after (`sed -i`, a formatter) puts its own
   text in place of the user's, as it would with any editor. Nothing can be refused there; the client's next save gets
   `file_changed_on_disk`, and it still holds the user's text.
+
+### 83.6 Compatibility
+
+- **Older client:** nothing changes for it. It never sends `text` or `save_file`, and ignores `edit`, `savedInApp`, `version` and
+  `reason`. A `file_changed_since_review` is the one it knows; only `reject_hunks` has no way on there (it sends no `force`),
+  the whole-file `reject` has.
+- **Older engine:** `project_file` answers without `edit`: show no "Edit". `save_file` would be refused `unknown_command`.
+- **Windows client:** the main process passes on only the commands it lists (`ipcGuard.ts`): `save_file` has to be added there.
+- `version` is opaque: compare it, never compute it. It names the bytes on disk, so it is not a hash of `text`.
+
+### 83.7 For the clients
+
+What an editor has to handle:
+
+| state | how it shows | what to do |
+| --- | --- | --- |
+| not supported | no `edit` in the reply | the read-only viewer, as before |
+| read-only | `edit.blocked` | say why next to the disabled "Edit"; offer "Open in Editor" |
+| editing | `project_file {text: true}`, its `version` kept | keep the text and that `version` together; edit the reply's `text`, not `lines` |
+| unsaved | the text differs from what was opened | ask before closing the file, the window or the project, and before another chat or branch is opened over it |
+| saving | `save_file` sent | one save at a time; typing may go on — what was typed since is unsaved against the new `version` |
+| saved | `file_saved` | keep its `version`; while a turn runs ask `live_changes` again |
+| changed on disk | `file_changed_on_disk` + `version` | offer **Reload** (`project_file {text: true}`, the edit is lost), **Compare** (the same reply beside the edit) or **Overwrite** (the same save with `overwrite`: the refusal's `version`); never by itself |
+| gone | `file_not_found` | keep the text so it can be copied; a save does not bring the file back |
+| no longer editable | `file_not_editable` + `reason` | as read-only, the text kept |
+| failed | `write_failed`, `invalid_text`, a lost engine | say so, keep the text, let the user try again |
+
+- **Look before the user runs into it.** At a turn's end, when the window gets the focus and after a reject, a rewind or a branch
+  switch, ask `project_file` for an open file again (without `text`) and compare `edit.version`: unchanged, nothing to do;
+  changed with nothing unsaved, load it; changed with unsaved text, show "changed on disk" at once.
+- **While a turn runs** editing stays possible; a hint that Claude is working is enough.
+- **Line endings:** send the editor's own (`\n` is fine). A save cannot turn `\r\n` into `\n` or back.
+- **Rejecting:** `file_changed_since_review` is the known confirm for `reject`, `reject_all` and `rewind`, and now for
+  `reject_hunks` (resend with `force: true`). With `savedInApp` the client can say that the user's own edits go too. An
+  `external` file with `savedInApp` is "edited by you", not "changed outside the app".
