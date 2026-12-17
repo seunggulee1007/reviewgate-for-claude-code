@@ -110,4 +110,12 @@ describe("finished workbenches (§75.5)", () => {
     expect((await m.removeDoneWorkbench(now, true)).removed).toBe(true);
     expect(sent.at(-1)).toMatchObject({ type: "workbench_remove", force: true });
   });
+
+  it("a row the second look no longer lists is not removed with force", async () => {
+    answer = (c) => (c.type === ("workbench_done_scan" as string) ? { ok: true, reply: { type: "workbench_done", items: [] } } : { ok: true, reply: { type: "result", ok: true } });
+    const r = await m.removeDoneWorkbench(item("/work/acme-wt/a", { unpushed: 2 }), true);
+    expect(r.removed).toBe(false);
+    expect(r.note).toBeTruthy();
+    expect(sent.map((c) => c.type)).toEqual(["workbench_done_scan"]);
+  });
 });

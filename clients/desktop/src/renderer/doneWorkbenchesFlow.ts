@@ -48,7 +48,9 @@ export async function removeDoneWorkbench(item: WorkbenchDone, deleteBranch: boo
     // Ticked for its unpushed commits only: what was changed there since the scan is not what the user gave up.
     if (force && !item.dirty) {
       const now = doneItemsOf(await engineRequest({ type: "workbench_done_scan", fetch: false } as unknown as EngineCommand, bridge));
-      if (now.find((i) => samePathLoose(i.path, item.path))?.dirty) return { removed: false, note: t("Has uncommitted changes") };
+      const row = now.find((i) => samePathLoose(i.path, item.path));
+      if (!row) return { removed: false, note: t("No longer among the finished workbenches") };
+      if (row.dirty) return { removed: false, note: t("Has uncommitted changes") };
     }
     const reply = (await engineRequest({ type: "workbench_remove", path: item.path, force, deleteBranch } as EngineCommand, bridge)) as { branchKept?: unknown };
     // §75.3: the folder is gone but git kept the branch (`branchKept`: git's own line) — said short, logged in full.

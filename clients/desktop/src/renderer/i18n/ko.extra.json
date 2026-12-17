@@ -1801,5 +1801,6 @@
   "The file can't be read right now — your text is still here": "지금은 파일을 읽을 수 없어요 — 편집 중인 내용은 그대로예요",
   "Nothing was removed — a file is still being edited in its window": "지우지 않았어요 — 그 창에서 아직 파일을 편집하고 있어요",
   "Nothing was removed — a file was just saved in its window": "지우지 않았어요 — 그 창에서 방금 파일을 저장했어요",
-  "No project is open — open {0} again to save here": "열린 프로젝트가 없어요 — {0}을(를) 다시 열면 여기서 저장할 수 있어요"
+  "No project is open — open {0} again to save here": "열린 프로젝트가 없어요 — {0}을(를) 다시 열면 여기서 저장할 수 있어요",
+  "No longer among the finished workbenches": "이제 끝난 워크벤치 목록에 없어요"
 }
