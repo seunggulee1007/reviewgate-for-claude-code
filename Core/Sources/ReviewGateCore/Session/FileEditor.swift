@@ -648,7 +648,10 @@ extension AppState {
         do {
             guard case let .projectFile(r) = try await reply(.projectFile(path: file.path, text: true)),
                   fileEditor.file?.id == file.id, !fileEditor.isSaving else { return nil }
-            if let block = r.edit?.blocked { fileEditor.setTrouble(.blocked(block)) }
+            if let block = r.edit?.blocked {
+                // It can still be overwritten: the banner stays.
+                if block == .tooLarge { fileEditNotice?(FileEditorText.blocked(block)) } else { fileEditor.setTrouble(.blocked(block)) }
+            }
             guard let text = r.edit?.text, let version = r.edit?.version else { return nil }
             return (text, version)
         } catch {

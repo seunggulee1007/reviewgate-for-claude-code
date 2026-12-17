@@ -685,6 +685,25 @@ import Testing
         #expect(app.fileEditor.trouble == .changedOnDisk(version: "v:long", refused: true) && app.fileEditor.text == "long")
     }
 
+    /// The version on disk is too large to open: that is only said, the banner stays with its Overwrite.
+    @Test func aVersionOnDiskTooLargeToShowKeepsTheBanner() async {
+        let disk = Disk("0")
+        let app = makeApp(disk)
+        var notices: [String] = []
+        app.fileEditNotice = { notices.append($0) }
+        await edit(app)
+        app.fileEditor.textChanged("mine")
+        disk.text = "theirs"
+        #expect(await !app.saveEditedFile())
+        let told = app.fileEditor.trouble
+        disk.blocked = .tooLarge
+        await app.showDiskVersion()
+        await app.reloadEditedFile()
+        #expect(told == .changedOnDisk(version: "v:theirs", refused: true) && app.fileEditor.trouble == told)
+        #expect(app.fileEditor.text == "mine" && app.fileEditor.disk == nil)
+        #expect(notices == Array(repeating: FileEditorText.blocked(.tooLarge), count: 2))
+    }
+
     /// "Don't Wait", then the engine refuses the save: no editor is left to say it, so a notice does. Not for a save that went through,
     /// nor for one without an answer, which may be on disk.
     @Test func aSaveRefusedAfterTheEditorWasLeftIsSaid() async {
