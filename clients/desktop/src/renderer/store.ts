@@ -53,7 +53,7 @@ import { createSessionSlice, type SessionSlice } from "./storeSessions";
 import { createSideSlice, type SideSlice } from "./storeSide";
 import { createComposerSlice, seedAttachment, type ComposerSlice } from "./storeComposer";
 import { planAfterFollowupFailure } from "./planLock";
-import { changedPathsOf, runReject, type RejectCommand } from "./rejectFlow";
+import { changedPathsOf, FILE_CHANGED_SINCE_REVIEW, runReject, type RejectCommand } from "./rejectFlow";
 import { hunkRejectBase, roundRejectBlocked } from "./sinceAccepted"; // accept-baseline (§66)
 import { setAppearance } from "./theme";
 import { notificationFor } from "./attention";
@@ -2222,8 +2222,20 @@ export const useStore = create<Store>((set, get, api) => {
       const shown = selected && range ? selected : null;
       const tree = (shown ?? get().diffCache[path])?.endTree ?? s.gate.turnEndTree;
       const base = shown ? range?.base : get().diffCache[path]?.baseTree;
+      const cmd = { type: "reject_hunks" as const, path, hunks, ...(tree ? { expectedEndTree: tree } : {}), ...(base ? { expectedBaseTree: base } : {}) };
       try {
-        await engineRequest({ type: "reject_hunks", path, hunks, ...(tree ? { expectedEndTree: tree } : {}), ...(base ? { expectedBaseTree: base } : {}) });
+        // §83.4: the file holds what the user saved here (the refusal names it) → the file reject's "your edits will be lost"
+        // confirm, each time. One that changed on disk since the diff names none: `force` does not cover it.
+        for (let force = false; ; force = true) {
+          try {
+            await engineRequest(force ? { ...cmd, force } : cmd);
+            break;
+          } catch (e) {
+            const saved = refusalOf(e).code === FILE_CHANGED_SINCE_REVIEW ? (refusalOf(e).paths ?? []) : [];
+            if (saved.length === 0) throw e;
+            if (!(await confirmOverwrite(saved, false))) return refusalOf(e).error;
+          }
+        }
         await get().settle();
         return null;
       } catch (e) {
