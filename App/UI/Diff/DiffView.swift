@@ -906,6 +906,7 @@ struct DiffViewHeader: View {
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .task(id: [file.path, file.blob ?? ""]) { store.checkEditability(of: file) }   // MARK: file-edit (§83)
         // Review › Add Note… is on exactly when this header's "Add note" is.
         .onChange(of: addNoteDisabled, initial: true) { _, off in model.canAddNote = !off }
         .onDisappear { model.canAddNote = false }
@@ -956,10 +957,16 @@ struct DiffViewHeader: View {
                     .accessibilityLabel("Revert selected")
                     .accessibilityIdentifier("Revert selected hunks")
             }
+            editButton(iconOnly: true)
             moreMenu(folded: true, range: true)
             verdictControls(measuring: false, oneLine: true)
         }
         .fixedSize()
+    }
+
+    /// MARK: file-edit (§83): the file for a small edit in this pane; its reason when that is off.
+    private func editButton(iconOnly: Bool) -> some View {
+        EditFileButton(editability: store.editability(of: file), iconOnly: iconOnly)
     }
 
     private var addNoteDisabled: Bool {
@@ -1011,6 +1018,7 @@ struct DiffViewHeader: View {
                     .accessibilityLabel("Revert selected")
                     .accessibilityIdentifier("Revert selected hunks")
             }
+            editButton(iconOnly: true)
             moreMenu(folded: true)
             verdictControls(measuring: false).labelStyle(.iconOnly)
         }
@@ -1121,6 +1129,10 @@ struct DiffViewHeader: View {
                 .accessibilityLabel("Add note")
                 .accessibilityIdentifier("Add note")
             if !showFullFile { DiffLayoutPicker(iconOnly: iconOnly) }   // §34.11 합쳐 보기 | 나란히 보기 over the diff
+            editButton(iconOnly: iconOnly)
+            if store.editability(of: file).reason != nil, file.status != .deleted {   // §83: the other way to change it, beside
+                DiffEditorButton(file: file, line: { editorLine() }).labelStyle(.iconOnly)
+            }
             moreMenu(folded: false)
             verdictControls(measuring: measuring)
         }

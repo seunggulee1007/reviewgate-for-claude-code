@@ -99,63 +99,82 @@ struct ProjectFileView: View {
 
     // MARK: Header
 
+    /// The name beside its buttons; in a narrow pane they go on a line of their own, so the name stays readable.
     private func header(_ path: String, file: ProjectFileReply?) -> some View {
-        let name = (path as NSString).lastPathComponent
-        let folder = (path as NSString).deletingLastPathComponent
-        return HStack(spacing: 8) {
-            CodeNavHistoryButtons()   // MARK: code-nav (§62): Back / Forward over the jumps
-            Image(systemName: "doc.text").foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: name).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
-                    .textSelection(.enabled)
-                if !folder.isEmpty {
-                    Text(verbatim: folder).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                title(path, file: file)
+                actions(path, file: file, narrow: false)
+                backButton
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    title(path, file: file)
+                    backButton
                 }
+                HStack(spacing: 8) { actions(path, file: file, narrow: true) }
             }
-            .help(path)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if let file, !file.isBinary {
-                Text("\(file.lines.count) lines")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .fixedSize()
-            }
-            Text("Read-only")
-                .font(.caption2.weight(.semibold))
-                .padding(.horizontal, 5).padding(.vertical, 1)
-                .background(.quaternary, in: Capsule())
-                .foregroundStyle(.secondary)
-                .fixedSize()
-            Button("Copy path", systemImage: "doc.on.doc") { DiffLineCopyMenuItems.copy(path) }
-                .labelStyle(.iconOnly)
-                .fixedSize()
-                .help("Copy path")
-                .accessibilityIdentifier("Copy project file path")
-            Button("Reload", systemImage: "arrow.clockwise") { Task { await store.reloadProjectFile() } }
-                .labelStyle(.iconOnly)
-                .fixedSize()
-                .disabled(store.codeBrowser.isLoading)
-                .help("Read the file again")
-                .accessibilityIdentifier("Reload project file")
-            Toggle("Wrap lines", systemImage: "arrow.turn.down.left", isOn: $wrapLines)
-                .toggleStyle(.button)
-                .labelStyle(.iconOnly)
-                .fixedSize()
-                .help("Wrap long lines — turn off to keep each on one line and scroll sideways")
-                .accessibilityIdentifier("Wrap lines")
-            Button("Find in file", systemImage: "magnifyingglass") { find.open() }
-                .labelStyle(.iconOnly)
-                .fixedSize()
-                .disabled(file == nil || file?.isBinary == true)
-                .help("Find in file (⌘F)")
-                .accessibilityIdentifier("Find in project file")
-            openInEditor(path)
-            Button("Back to review", systemImage: "arrow.uturn.left") { store.closeProjectFile() }
-                .fixedSize()
-                .help("Close the file and show the review again")
-                .accessibilityIdentifier("Back from project file")
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
+    }
+
+    @ViewBuilder
+    private func title(_ path: String, file: ProjectFileReply?) -> some View {
+        let folder = (path as NSString).deletingLastPathComponent
+        CodeNavHistoryButtons()   // MARK: code-nav (§62): Back / Forward over the jumps
+        Image(systemName: "doc.text").foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 1) {
+            Text(verbatim: (path as NSString).lastPathComponent).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
+                .textSelection(.enabled)
+            if !folder.isEmpty {
+                Text(verbatim: folder).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
+            }
+        }
+        .help(path)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        if let file, !file.isBinary {
+            Text("\(file.lines.count) lines")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .fixedSize()
+        }
+    }
+
+    private var backButton: some View {
+        Button("Back to review", systemImage: "arrow.uturn.left") { store.closeProjectFile() }
+            .fixedSize()
+            .help("Close the file and show the review again")
+            .accessibilityIdentifier("Back from project file")
+    }
+
+    @ViewBuilder
+    private func actions(_ path: String, file: ProjectFileReply?, narrow: Bool) -> some View {
+        // MARK: file-edit (§83): its reason when it cannot be edited; Open in Editor is in the same row.
+        if let file { EditFileButton(editability: AppState.editability(of: file)) }
+        Button("Copy path", systemImage: "doc.on.doc") { DiffLineCopyMenuItems.copy(path) }
+            .labelStyle(.iconOnly)
+            .fixedSize()
+            .help("Copy path")
+            .accessibilityIdentifier("Copy project file path")
+        Button("Reload", systemImage: "arrow.clockwise") { Task { await store.reloadProjectFile() } }
+            .labelStyle(.iconOnly)
+            .fixedSize()
+            .disabled(store.codeBrowser.isLoading)
+            .help("Read the file again")
+            .accessibilityIdentifier("Reload project file")
+        Toggle("Wrap lines", systemImage: "arrow.turn.down.left", isOn: $wrapLines)
+            .toggleStyle(.button)
+            .labelStyle(.iconOnly)
+            .fixedSize()
+            .help("Wrap long lines — turn off to keep each on one line and scroll sideways")
+            .accessibilityIdentifier("Wrap lines")
+        Button("Find in file", systemImage: "magnifyingglass") { find.open() }
+            .labelStyle(.iconOnly)
+            .fixedSize()
+            .disabled(file == nil || file?.isBinary == true)
+            .help("Find in file (⌘F)")
+            .accessibilityIdentifier("Find in project file")
+        openInEditor(path).labelStyle(IconOnlyIf(on: narrow))
     }
 
     private func truncatedBanner(_ file: ProjectFileReply) -> some View {
@@ -282,6 +301,7 @@ struct ProjectFileView: View {
 
     @ViewBuilder
     private func rowMenu(_ line: DiffLine, path: String, editor: ExternalEditor) -> some View {
+        EditHereMenuItem(path: path, line: line.newNo)   // MARK: file-edit (§83)
         CodeNavMenuItems(line: line.newNo, text: line.text)   // MARK: code-nav (§62)
         DiffLineCopyMenuItems(line: line, path: path)
         Divider()

@@ -103,9 +103,12 @@ struct EditMenuFindCommands: Commands {
         CommandGroup(after: .textEditing) {
             // MARK: code-browser (§47): with a project file open in the diff pane, ⌘F finds in that file (as ⌥⌘F does);
             // Find in Chat stays in the menu without its key.
-            let fileOpen = focused?.store.codeBrowser.isOpen == true
+            // MARK: file-edit (§83): while a file is edited every find key is the editor's find bar.
+            let editing = focused?.store.menuState.isEditingFile == true && focused?.model.tab.showsReview == true
+            let edits = { (action: NSTextFinder.Action) in if let store = focused?.store { FileEditing.find(action, store: store) } }
+            let fileOpen = editing || focused?.store.codeBrowser.isOpen == true
             if fileOpen {
-                Button("Find in File…") { focused?.model.diffFindTick += 1 }
+                Button("Find in File…") { if editing { edits(.showFindInterface) } else { focused?.model.diffFindTick += 1 } }
                     .keyboardShortcut("f", modifiers: .command)
                     .accessibilityIdentifier("Edit menu Find in file")
             }
@@ -123,16 +126,16 @@ struct EditMenuFindCommands: Commands {
                           || (focused?.store.menuState.shownChatIsTerminal == true && focused?.model.tab != .history))
                 .accessibilityIdentifier("Edit menu Find in chat")
             // polish P3-transcript-17: the next / previous match of the chat's find, with its bar closed too.
-            Button("Find Next") { focused?.model.transcriptFindNextTick += 1 }
+            Button("Find Next") { if editing { edits(.nextMatch) } else { focused?.model.transcriptFindNextTick += 1 } }
                 .keyboardShortcut("g", modifiers: .command)
                 .disabled(focused?.store.menuState.hasProject != true)
                 .accessibilityIdentifier("Edit menu Find next")
-            Button("Find Previous") { focused?.model.transcriptFindPreviousTick += 1 }
+            Button("Find Previous") { if editing { edits(.previousMatch) } else { focused?.model.transcriptFindPreviousTick += 1 } }
                 .keyboardShortcut("g", modifiers: [.command, .shift])
                 .disabled(focused?.store.menuState.hasProject != true)
                 .accessibilityIdentifier("Edit menu Find previous")
             // wave2 mac-diff (comp-19): the diff in front — the review diff, its full file, a history or PR diff.
-            Button("Find in Diff…") { focused?.model.diffFindTick += 1 }
+            Button("Find in Diff…") { if editing { edits(.showFindInterface) } else { focused?.model.diffFindTick += 1 } }
                 .keyboardShortcut("f", modifiers: [.command, .option])
                 .disabled(focused == nil)
                 .accessibilityIdentifier("Edit menu Find in diff")
@@ -179,7 +182,7 @@ struct ReviewCommands: Commands {
             Divider()
             // polish P2-review-20: the next / previous change block of the diff on screen (the review's, its full file or -w
             // view, a live, history or PR diff), then the next / previous file of its list (⌘] / ⌘[ go to pending files).
-            let changeOff = model?.changeNavigationPanes.isEmpty != false
+            let changeOff = model?.changeNavigationPanes.isEmpty != false || menu.isEditingFile
             Button("Next Change") { model?.nextChangeTick += 1 }
                 .keyboardShortcut("]", modifiers: [.command, .option])
                 .disabled(changeOff)
@@ -216,7 +219,7 @@ struct ReviewCommands: Commands {
             // editor, its path.
             Button("Add Note…") { model?.addNoteTick += 1 }
                 .keyboardShortcut("n", modifiers: [.command, .option])
-                .disabled(model?.canAddNote != true)
+                .disabled(model?.canAddNote != true || menu.isEditingFile)
                 .accessibilityIdentifier("Review menu Add note")
             Button("Open in Editor") {
                 guard let store, let file = store.selectedFile, let root = store.projectInfo?.root ?? store.projectURL?.path else { return }

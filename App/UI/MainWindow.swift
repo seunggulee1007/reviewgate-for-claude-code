@@ -338,11 +338,12 @@ struct MainWindow: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             // Coming back from another editor: the same review re-diff as ⌘R, so files saved there show up.
             if store.gatePhase == .reviewing, !store.isRefreshing { Task { await store.refresh(scope: [.review]) } }
+            Task { await store.lookAtEditedFile() }   // MARK: file-edit (§83.7)
         }
         .onChange(of: store.changedFiles.isEmpty) { _, empty in
             // M16: files arriving expand the diff pane; an empty review (nothing selected) collapses it — unless a project
             // file is open there (code-browser, §47).
-            setDiffCollapsed(empty && store.selectedFile == nil && !store.codeBrowser.isOpen, remember: false)
+            setDiffCollapsed(empty && store.selectedFile == nil && !store.codeBrowser.isOpen && !store.fileEditor.isOpen, remember: false)
         }
         .onChange(of: model.toggleDiffTick) { _, _ in setDiffCollapsed(!diffCollapsed) }
         .onChange(of: store.gatePhase) { _, phase in
@@ -467,8 +468,22 @@ struct MainWindow: View {
 
     /// What the diff pane shows: a project file (§47), a past round's file (§14), the running turn's change (§34.6) or the
     /// current review's file.
-    @ViewBuilder
     private var reviewPane: some View {
+        // MARK: file-edit (§83): the editor over what it was opened from, which keeps its place for "Done".
+        let editing = store.fileEditor.file
+        return Color.clear   // each as wide as the pane, whatever the other needs
+            .overlay {
+                shownInReviewPane
+                    .opacity(editing == nil ? 1 : 0)
+                    .disabled(editing != nil)
+                    .allowsHitTesting(editing == nil)
+                    .accessibilityHidden(editing != nil)
+            }
+            .overlay { if let editing { FileEditorView(file: editing) } }
+    }
+
+    @ViewBuilder
+    private var shownInReviewPane: some View {
         if store.codeBrowser.isOpen {
             // MARK: code-browser (§47): a project file, read-only, until "Back to review".
             ProjectFileView()
@@ -825,6 +840,7 @@ struct MainWindow: View {
                 return
             }
             await ownWindow.store.closeProject()
+            if ownWindow.store.fileEditor.isOpen { return }   // MARK: file-edit (§83): unsaved text, and the user stayed
         }
         if let refusal = await store.removeWorkbench(path: wb.path, force: force) {
             if !force {
@@ -840,7 +856,6 @@ struct MainWindow: View {
     @ViewBuilder
     private var workbenchSection: some View {
         let current = store.projectURL?.standardizedFileURL.path
-            if ownWindow.store.fileEditor.isOpen { return }   // MARK: file-edit (§83): unsaved text, and the user stayed
         Section("Workbenches") {
             ForEach(store.workbenches.list) { wb in
                 let isCurrent = URL(fileURLWithPath: wb.path).standardizedFileURL.path == current
@@ -1028,10 +1043,18 @@ struct MainWindow: View {
         SessionErrorBanner(banner: banner)
     }
 
+    private var forceRejectTitle: String {
+        if let request = store.forceRejectRequest, !store.isAboutOwnSaves(request) { return String(localized: "Changes made after the review will be lost — revert anyway?") }
+        return String(localized: "Your own edits will be lost — revert anyway?")
+    }
+
     /// The force-reject alert's body: the files whose own edits would be lost.
     private func forceRejectMessage(_ request: ForceRejectRequest) -> String {
         let shown = request.paths.prefix(8).joined(separator: "\n")
         let more = request.paths.count > 8 ? "\n" + String(localized: "…and \(request.paths.count - 8) more") : ""
+        if !store.isAboutOwnSaves(request) {   // MARK: file-edit (§83.4)
+            return String(localized: "These files changed after the review and may hold edits of your own. Reverting discards those too:") + "\n\n" + shown + more
+        }
         if case .rejectHunks = request.command {   // MARK: file-edit (§83.2)
             return String(localized: "You edited this file here after Claude's change. Your edits in the parts being reverted are discarded:") + "\n\n" + shown
         }
@@ -1044,18 +1067,10 @@ struct MainWindow: View {
     /// hooks until the project is reopened. Retry reopens it; "Extensions…" shows what was applied (and lets the user
     /// turn the hanging plugin off).
     private func extensionsFallbackBanner(_ fallback: ExtensionsFallback) -> some View {
-    private var forceRejectTitle: String {
-        if let request = store.forceRejectRequest, !store.isAboutOwnSaves(request) { return String(localized: "Changes made after the review will be lost — revert anyway?") }
-        return String(localized: "Your own edits will be lost — revert anyway?")
-    }
-
         HStack(spacing: 8) {
             Image(systemName: "puzzlepiece.extension.fill").foregroundStyle(.orange)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Extensions took longer than \(fallback.timeoutSeconds) s to load, so the session started without them")
-        if !store.isAboutOwnSaves(request) {   // MARK: file-edit (§83.4)
-            return String(localized: "These files changed after the review and may hold edits of your own. Reverting discards those too:") + "\n\n" + shown + more
-        }
                     .font(.callout.weight(.medium))
                     .lineLimit(2)
                     .accessibilityIdentifier("Extensions fallback text")

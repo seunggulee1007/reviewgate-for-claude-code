@@ -23,6 +23,18 @@ struct CodeBrowserCommands: Commands {
             .keyboardShortcut("f", modifiers: [.command, .shift])
             .disabled(!hasProject)
             .accessibilityIdentifier("File menu Find in project")
+            // MARK: file-edit (§83): the file on screen for a small edit, ⌘S while it is edited.
+            Divider()
+            let onReview = focused?.model.tab.showsReview == true   // the PRs tab hides the pane: nothing there to edit
+            let editing = onReview && store?.menuState.isEditingFile == true
+            Button(editing ? "Done Editing" : "Edit File") { FileEditing.menuItem(focused) }
+                .keyboardShortcut("e", modifiers: .command)
+                .disabled(!onReview || !editing && store?.menuState.canEditFile != true)
+                .accessibilityIdentifier("File menu Edit file")
+            Button("Save") { Task { await store?.saveEditedFile() } }
+                .keyboardShortcut("s", modifiers: .command)
+                .disabled(!editing)
+                .accessibilityIdentifier("File menu Save file")
         }
     }
 }
@@ -31,6 +43,7 @@ struct CodeBrowserCommands: Commands {
 /// tab); "Find in Project" brings the Search tab forward; a past round's or a live diff opened from elsewhere closes the file.
 struct CodeBrowserObservers: ViewModifier {
     @Environment(AppState.self) private var store
+    @Environment(WindowModel.self) private var model
     @Binding var tab: MainTab
     /// Expands a collapsed diff pane.
     let onShowFile: () -> Void
@@ -43,6 +56,20 @@ struct CodeBrowserObservers: ViewModifier {
                 guard tick != nil else { return }
                 if !tab.showsReview { tab = .changes }
                 onShowFile()
+            }
+            .onChange(of: store.fileEditor.file?.id) { _, id in   // MARK: file-edit (§83): the pane shows the editor
+                guard id != nil else { return model.codeEditor = nil }
+                if !tab.showsReview { tab = .changes }
+                onShowFile()
+            }
+            .onChange(of: tab) { old, new in
+                // The PRs tab takes the pane: unsaved text asks first; a file with nothing unsaved waits behind it, its undo
+                // steps with it.
+                guard new == .prs else { return }
+                store.fileEditor.dropOpening()
+                guard store.unsavedEditQuestion != nil else { return }
+                tab = old
+                Task { if await store.mayLeaveEditor() { tab = .prs } }
             }
             .onChange(of: browser.searchPresentTick) { _, _ in
                 if tab != .search { tab = .search }

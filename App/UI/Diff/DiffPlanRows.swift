@@ -504,6 +504,7 @@ private struct DiffLineStack: View {
     @Environment(\.colorScheme) private var colorScheme
     /// MARK: guide — §81.1: a narrow pane — the hunk header's controls show their icons, so its label keeps the room.
     @Environment(\.diffNarrow) private var narrow
+    @Environment(\.codeNavContext) private var navContext
     let row: DiffPlanRow
     let line: DiffLine
 
@@ -626,6 +627,8 @@ private struct DiffLineStack: View {
                 // A click picks the line (the "Add note" target too), ⇧-click / a drag the lines up to it, for ⌘C.
                 .diffLinePicking(select: pick, dragTo: row.actions.dragTo)
                 .contextMenu {
+                    // MARK: file-edit (§83): the review's own diff, not a past one
+                    if navContext?.view == .review { EditHereMenuItem(path: row.path, line: line.newNo, file: row.file) }
                     CodeNavMenuItems(line, side: row.splitSide)   // MARK: code-nav (§62)
                     if let anchor {
                         AddNoteMenuItem { row.actions.openComposer(line) }

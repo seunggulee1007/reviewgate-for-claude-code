@@ -178,7 +178,7 @@ struct ChangedFilesList: View {
     /// The list's selection: none while the code browser (§47) covers the diff, so a click on any row — the file selected
     /// before too — is a new selection, and `selectedPath`'s setter closes the browser and shows that file's diff.
     private var listSelection: Binding<String?> {
-        let shown = store.codeBrowser.isOpen ? nil : store.selectedPath
+        let shown = store.codeBrowser.isOpen || store.fileEditor.isOpen ? nil : store.selectedPath
         return Binding(get: { shown }, set: { store.selectedPath = $0 })
     }
 

@@ -227,6 +227,9 @@ final class WindowModel {
     let noteDrafts = NoteDrafts()
     /// P2-review-22: where the diff of each file was scrolled to (path → the row key the list scrolls by). Not observed.
     @ObservationIgnored var diffScrollAnchor: [String: String] = [:]
+    /// MARK: file-edit (§83): the text view of the file being edited (`EditedFile.id`), kept while another tab hides it: its
+    /// undo steps, selection and place. Not observed.
+    @ObservationIgnored var codeEditor: (fileId: Int, controller: CodeEditorController)?
     /// PX-20: where each chat was read (chat id → anchor), to come back there. Not observed.
     @ObservationIgnored var chatScrollAnchors: [String: ChatScrollAnchor] = [:]
     /// P5-sheets-09: the commit sheet's split cards, kept when the sheet closes; reused when it opens on the same files

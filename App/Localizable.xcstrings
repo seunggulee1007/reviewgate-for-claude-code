@@ -6257,6 +6257,22 @@
         }
       }
     },
+    "Back to editing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to editing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "편집으로 돌아가기"
+          }
+        }
+      }
+    },
     "Back to the Suggestion": {
       "localizations": {
         "en": {
@@ -6285,6 +6301,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "기본 템플릿으로 되돌려요"
+          }
+        }
+      }
+    },
+    "Back to the diff (⌘E)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to the diff (⌘E)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "diff로 돌아가기 (⌘E)"
+          }
+        }
+      }
+    },
+    "Back to the file (⌘E)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to the file (⌘E)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일 보기로 돌아가기 (⌘E)"
           }
         }
       }
@@ -6669,6 +6717,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Claude Code가 프롬프트와 수정을 하나씩 ReviewGate에 알려요. 다음 변경은 왼쪽에 나와서 리뷰할 수 있어요"
+          }
+        }
+      }
+    },
+    "Claude may change this file too — you are told before a save writes over it": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude may change this file too — you are told before a save writes over it"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude도 이 파일을 바꿀 수 있어요 — 저장하면서 덮어쓰기 전에 알려 드려요"
           }
         }
       }
@@ -7185,6 +7249,38 @@
         }
       }
     },
+    "Copy text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy text"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내용 복사"
+          }
+        }
+      }
+    },
+    "Copy the whole text as it is here": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy the whole text as it is here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 편집 중인 텍스트 전체를 복사해요"
+          }
+        }
+      }
+    },
     "Could not open %@ in the background: %@": {
       "localizations": {
         "en": {
@@ -7277,6 +7373,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "만들 위치: %@"
+          }
+        }
+      }
+    },
+    "Cut": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cut"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "오려두기"
           }
         }
       }
@@ -7393,6 +7505,22 @@
         }
       }
     },
+    "Done Editing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done Editing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "편집 완료"
+          }
+        }
+      }
+    },
     "Done·finished": {
       "localizations": {
         "en": {
@@ -7405,6 +7533,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "끝남"
+          }
+        }
+      }
+    },
+    "Drop mine and reload": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drop mine and reload"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내 수정 버리고 다시 불러오기"
           }
         }
       }
@@ -7501,6 +7645,118 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 창에서 앞서 찾은 것들"
+          }
+        }
+      }
+    },
+    "Edit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "편집"
+          }
+        }
+      }
+    },
+    "Edit File": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit File"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일 편집"
+          }
+        }
+      }
+    },
+    "Edit here": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여기서 편집"
+          }
+        }
+      }
+    },
+    "Edit the whole file, starting at this line": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit the whole file, starting at this line"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일 전체를 열고 이 줄부터 편집해요"
+          }
+        }
+      }
+    },
+    "Edit this file": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit this file"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 파일 편집"
+          }
+        }
+      }
+    },
+    "Edit this file here (⌘E)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit this file here (⌘E)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여기서 이 파일 편집 (⌘E)"
+          }
+        }
+      }
+    },
+    "Editing %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editing %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 수정 중"
           }
         }
       }
@@ -8305,6 +8561,22 @@
         }
       }
     },
+    "In the diff or the project file view — the whole file opens at the line you are looking at": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the diff or the project file view — the whole file opens at the line you are looking at"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "diff·파일 보기에서 — 보고 있던 줄에서 파일 전체를 열어요"
+          }
+        }
+      }
+    },
     "Its values come from the pattern, the task's read or what you type when the task starts; {id} and {title} are known": {
       "localizations": {
         "en": {
@@ -8417,6 +8689,22 @@
         }
       }
     },
+    "More editor options": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More editor options"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "편집기 옵션 더 보기"
+          }
+        }
+      }
+    },
     "More guide actions": {
       "localizations": {
         "en": {
@@ -8525,6 +8813,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "더 보기: diff 범위, 메모 추가 (⌥⌘N), 공백 무시, 줄바꿈, 나란히 보기 (⌥⌘L), diff에서 찾기 (⌥⌘F), 전체 파일, 해설, 에디터에서 열기 (⇧⌘E)"
+          }
+        }
+      }
+    },
+    "More: Find in file (⌘F), Wrap lines, Copy path, Open in Editor": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More: Find in file (⌘F), Wrap lines, Copy path, Open in Editor"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "더 보기: 파일에서 찾기 (⌘F), 줄바꿈, 경로 복사, 에디터에서 열기"
           }
         }
       }
@@ -8865,6 +9169,22 @@
         }
       }
     },
+    "Not saved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not saved"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장 안 함"
+          }
+        }
+      }
+    },
     "Notes go on the diff's lines — turn Full file off to add one": {
       "localizations": {
         "en": {
@@ -8909,6 +9229,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "특별한 것 없음"
+          }
+        }
+      }
+    },
+    "Nothing to save": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing to save"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장할 변경이 없어요"
           }
         }
       }
@@ -9277,6 +9613,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "정렬: 위험한 파일 먼저, git 목록 순서, 또는 다른 파일이 쓰는 코드를 그 파일보다 먼저"
+          }
+        }
+      }
+    },
+    "Overwrite": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Overwrite"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "덮어쓰기"
+          }
+        }
+      }
+    },
+    "Paste": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "붙여넣기"
           }
         }
       }
@@ -9661,6 +10029,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "규칙"
+          }
+        }
+      }
+    },
+    "Save (⌘S)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save (⌘S)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장 (⌘S)"
+          }
+        }
+      }
+    },
+    "Save the file you are editing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save the file you are editing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "편집 중인 파일 저장"
+          }
+        }
+      }
+    },
+    "Saving…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장하는 중…"
+          }
+        }
+      }
+    },
+    "See the version on disk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See the version on disk"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "디스크 버전 보기"
+          }
+        }
+      }
+    },
+    "Select All": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select All"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "전체 선택"
           }
         }
       }
@@ -10161,6 +10609,22 @@
         }
       }
     },
+    "The file as it is on disk now — lines that differ from yours are marked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file as it is on disk now — lines that differ from yours are marked"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 디스크에 있는 파일이에요 — 내 수정과 다른 줄을 표시해요"
+          }
+        }
+      }
+    },
     "The file changed, so the ask box closed — what you typed is back when you ask here again": {
       "localizations": {
         "en": {
@@ -10173,6 +10637,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "파일이 바뀌어 묻기 창을 닫았어요 — 여기서 다시 물으면 쓰던 글이 그대로 있어요"
+          }
+        }
+      }
+    },
+    "The file you are editing is not saved yet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file you are editing is not saved yet"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "편집 중인 파일을 아직 저장하지 않았어요"
           }
         }
       }
@@ -11037,6 +11517,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "직접 수정한 파일이에요 — 되돌리기 전에 한 번 더 물어요 (⌘⇧R)"
+          }
+        }
+      }
+    },
+    "Your text replaces what is on disk now": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your text replaces what is on disk now"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 디스크에 있는 내용을 내 수정으로 바꿔요"
           }
         }
       }
@@ -46196,6 +46692,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "이름을 ⌘-클릭하면"
+          }
+        }
+      }
+    },
+    "⌘Z brings your text back": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘Z brings your text back"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘Z를 누르면 쓰던 내용이 돌아와요"
           }
         }
       }

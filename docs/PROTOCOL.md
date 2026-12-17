@@ -7281,7 +7281,8 @@ the terminal's auto mode asked for none).
 The user reviews in a Java / Spring repository every day and could only see the files a turn changed ("코드 탐색 못하는거
 너무 불편한데"). Any file of the project now opens read-only in the diff pane — found by name (Go to File, ⌘P) or by its
 text (Find in Project, ⇧⌘F) — with the full file's rows: line numbers, syntax colours, wrap / sideways scroll, find, copy,
-Open in Editor. Additive on the wire: two commands with one reply each. Nothing here writes a file.
+Open in Editor. Additive on the wire: two commands with one reply each. Nothing here writes a file — the header's "편집"
+opens it for a small edit (§83).
 
 ```ts
 // commands
@@ -7318,7 +7319,7 @@ type ProjectSearchMatch = { path: string; line: number; text: string };
     asks `list_files` (60 ms after the last key), ↑ / ↓ move, ↩ or a click opens, Esc closes. `Name.java:120` opens at line
     120. Empty, it lists the files opened lately (≤ 12, per project) and then the review's files.
   - **The file** shows in the diff pane (expanded if collapsed; a PR tab switches to Changes) under its name, folder, line
-    count and "읽기 전용": the rows of the full file without the review's marks (`DiffLinesList`, `DiffCodeText`), syntax
+    count and "편집" (§83.9; greyed with its reason where the file cannot be changed): the rows of the full file without the review's marks (`DiffLinesList`, `DiffCodeText`), syntax
     colours as one document (`SyntaxHighlighter.highlightDocument`, off the main thread), the opened line marked and centred.
     ⌘F (and ⌥⌘F) opens the find bar (`DiffFindBar`) over it — while a file is open the Edit menu's ⌘F is "Find in File…",
     Find in Chat stays in the menu without its key. A row's menu: Copy line, Copy path:line (`DiffLineCopyMenuItems`), Open in
@@ -8810,6 +8811,7 @@ other Mac apps, and every question says — per window, under the project's name
 and what stays. The decision and the words are one pure function on each client (Core `QuitGuard.swift`,
 `clients/desktop/src/shared/closeGuard.ts`; the same English keys).
 
+- **Unsaved file text** (§83.9) is a question of its own after this one: save, discard or stay.
 - **What a window has going on** (`QuitReason`). It *stops*: a turn running (`working`), a card waiting for the user
   (`waiting` — a permission, a question, a plan; it wins over working), §52 background commands, subagents still working
   after their turn (§52.2), side questions answering (§21), a workbench being created. It *loses*: images attached to
@@ -14687,3 +14689,42 @@ What an editor has to handle:
 - **Rejecting:** `file_changed_since_review` is the known confirm for `reject`, `reject_all` and `rewind`, and now for
   `reject_hunks` (resend with `force: true`). With `savedInApp` the client can say that the user's own edits go too. An
   `external` file with `savedInApp` is "edited by you", not "changed outside the app".
+
+### 83.9 The Mac app
+
+Core `Session/FileEditor.swift` (`FileEditorStore`, the `AppState` part) decides, `Session/FileEditText.swift` has the text rules; App
+`UI/Editor/*`, `UnsavedEditGuard.swift`.
+
+- **Ways in.** "편집" in the diff's header and in an opened project file's, "여기서 편집" in a line's menu (the caret on that line; a
+  deleted line has none), File › Edit File (⌘E; again: done). Without a line picked it opens at the file's first change. Where
+  the file cannot be changed "편집" is off, its tooltip the reason (`FileEditorText.blocked`), Open in Editor beside it; an engine
+  before §83 says it can't save files. Showing a diff reads nothing for that: the app looks only at the file's entry on disk (a
+  link, over 2 MB, no right to write). What its content tells (not UTF-8, too many lines) is said when "편집" is pressed, and by the
+  button from then on.
+- **⌘E** acts only where nothing else takes the keys (`FileEditKeys`): not in the message box, a search field or a terminal, not
+  under a sheet, not while a syllable is composed. A click on the menu item always acts.
+- **A file still being read** for editing is dropped when the user goes to another file, chat, project or the PRs tab meanwhile.
+- **The pane.** The editor lies over the diff or the file it came from, which stays as it was: "완료" is back at the same place.
+  Its header: the name, "저장 안 함" / "저장했어요", 저장 (⌘S), "⋯" (find, wrap, copy path, Open in Editor), 완료. ⌘F, ⌥⌘F, ⌘G and
+  ⇧⌘G are the editor's find bar meanwhile.
+- **The text view** is AppKit's `NSTextView` with nothing that rewrites what is typed. Tab and Return follow the file's own
+  indentation, ⇧Tab takes one step off. Only the lines on screen are laid out and coloured; the file is highlighted again off
+  the main thread after a pause in typing. A syllable being composed counts as typed and goes into a save.
+- **Unsaved text asks** (저장 / 버리기 / 취소) before anything replaces it: another file, ⌘] / ⌘[, a past round's or a live diff, another
+  chat or project, the PRs tab (a file with nothing unsaved waits behind that tab, its undo steps with it), the window's close, quitting — an update's restart and a logout too, which ask nothing else (§55.7). Quitting
+  asks for every window before the first save, and again for text typed after its window's answer; a Cancel, or a save that did not
+  go through, keeps the app open. The plain "Quit ReviewGate?" is left out when this question comes.
+- **A save that takes long** (a commit or a push holds the engine's lane) shows "저장하는 중…" after 0.3 s wherever something waits
+  for it, with 취소 (stay) and 기다리지 않기 (go on without it): the app can always be closed.
+- **A save without an answer** (83.7) shows as unsaved with a banner, also when the text is put back. The next `state` of the
+  project looks; ⌘S looks first too, and sends only when the file turned out not to be written.
+- **The disk.** The look of §83.7 runs at a turn's end, as tools finish, when the app comes to the front and after the review
+  changed. A change is said in a banner and never replaces the text, also with nothing unsaved (there §83.7 would load it; both
+  apps leave that to the user): 디스크 버전 보기 (read-only, the differing lines tinted), 내 수정 버리고 다시 불러오기 (⌘Z brings the
+  text back), 덮어쓰기, which sends only the version the user was told of: one more change closes the comparison and is said as
+  "또 바뀌었어요". A reload replaces only the part that differs, never half an emoji or half a `\r\n`. A branch switch asks nothing:
+  the text stays and the look finds the other branch's file.
+- **Rejecting** a file that is `external` and `savedInApp` asks for the external file first and, refused by the engine, for the
+  user's edits: two questions, as the engine has two flags. The second says "직접 수정한 내용" only when every file it names has
+  `savedInApp`; else that the files changed after the review and may hold the user's edits (§83.4).
+- Tests: `Core/Tests/ReviewGateCoreTests/FileEditorTests.swift`; on screen `SHOTS_LAYOUT=editor` (scripts/screenshots.sh).

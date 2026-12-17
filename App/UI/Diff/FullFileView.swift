@@ -198,6 +198,7 @@ struct FullFilePane: View {
         .background(changed ? Color.green.wash(colorScheme, light: 0.15, dark: 0.14) : Color.clear)
         .contentShape(Rectangle())
         .contextMenu {
+            EditHereMenuItem(path: file.path, line: number, file: file)   // MARK: file-edit (§83)
             CodeNavMenuItems(line: number, text: text)   // MARK: code-nav (§62)
             DiffLineCopyMenuItems(line: line, path: file.path, copySelected: copySelected)
         }
