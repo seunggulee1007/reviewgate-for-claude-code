@@ -4485,10 +4485,19 @@ private final class Tour {
         // 20 000 lines: opened at the end, typed in, scrolled.
         try put((1..<20_000).map { "export const value\($0) = \"line \($0)\"; // \($0)" }.joined(separator: "\n") + "\n", "src/long.ts")
         store.openProjectFile(path: "src/long.ts", line: 15_000)
-        _ = await waitFor(seconds: 10) { [store] in store.codeBrowser.file?.path == "src/long.ts" }
         let clock = ContinuousClock()
+        let shown = clock.now
+        _ = await waitFor(seconds: 10) { [store] in store.codeBrowser.file?.path == "src/long.ts" }
+        // The read-only view draws all its rows again when its colours arrive: not the editor's time.
+        var quiet = 0
+        while quiet < 30, clock.now - shown < .seconds(60) {
+            let nap = try await clock.measure { try await Task.sleep(for: .milliseconds(100)) }
+            quiet = nap < .milliseconds(200) ? quiet + 1 : 0
+        }
+        log("editor: 20 000 lines: the file view was still after \(clock.now - shown - .seconds(3))")
         let opened = clock.now
         if let why = await store.startEditing(path: "src/long.ts", line: 15_000, fromReview: false) { throw TourError(why) }
+        let readTime = clock.now - opened
         _ = await waitFor(seconds: 10) { [entry] in entry.model.codeEditor != nil }
         let long = try typing()
         let openTime = clock.now - opened
@@ -4504,13 +4513,17 @@ private final class Tour {
         }
         let middle = entry.model.codeEditor.map { e in e.controller.lineRect(at: e.controller.lines.start(ofLine: 15_000)).map { $0.midY - long.visibleRect.midY } ?? 1e9 } ?? 1e9
         check("line 15 000 in the middle", abs(middle) < 60, "\(Int(middle)) pt off")
-        log("editor: 20 000 lines: open \(openTime), slowest key \(slowest)")
+        log("editor: 20 000 lines: read \(readTime), open \(openTime), slowest key \(slowest)")
         check("a key in 20 000 lines under 50 ms", slowest < .milliseconds(50))
         let coloured = clock.now
         let colours = await waitFor(seconds: 30) { long.layoutManager?.temporaryAttributes(atCharacterIndex: long.selectedRange().location - 30, effectiveRange: nil).isEmpty == false }
         log("editor: 20 000 lines coloured " + (colours ? "after \(clock.now - coloured)" : "— LOST"))
         try await shoot("long")
         await store.saveEditedFile()
+        // What a save makes the window do while the user types on.
+        var freeze = Duration.zero
+        for _ in 0..<80 { freeze = max(freeze, try await clock.measure { try await Task.sleep(for: .milliseconds(50)) }) }
+        log("editor: 20 000 lines: longest wait after a save \(freeze)")
         await store.finishEditing()
         await hub.stopAll()
     }
