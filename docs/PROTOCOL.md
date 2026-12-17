@@ -2322,7 +2322,8 @@ session from the next prompt on. Engine: `engine/src/git/mods.ts`, `GitCheckpoin
 - **Every snapshot** (A, B, post-Bash, refresh, checkpoints) adds them after `git add -A` with `git update-index --add
   --remove` — plumbing: no ignore rules, no pathspec globbing, a file that vanished meanwhile drops out — whatever .gitignore
   **or the app's ignore patterns** say (ignore patterns hide noise; executable configuration is not noise). Path rules only,
-  so A and B always agree on which paths are in the tree. Excluded: `.claude/worktrees/` (Claude Code's worktrees — §32.2),
+  so A and B always agree on which paths are in the tree. A file git has already keeps git's name, also where the disk spells it
+  another way (§83.2): it is one entry. Excluded: `.claude/worktrees/` (Claude Code's worktrees — §32.2),
   `node_modules/` and `.git/` folders, any folder holding a `.git` (another repository), symlinked directories (a symlink is
   captured as a link), and `.claude/settings.local.json` (below). Nested `CLAUDE.md` files are reviewed like any file when git
   sees them; a gitignored nested one is not captured.

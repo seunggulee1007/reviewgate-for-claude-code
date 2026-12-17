@@ -237,13 +237,15 @@ export function toRepoRelative(abs: string, root: string): string | null {
 }
 
 /**
- * True when the repo-relative `rel` (git's spelling) names the file the disk spells `onDisk`: macOS and Windows ignore case,
- * macOS keeps a decomposed name git has composed. Two files that differ only in case, where the file system tells them apart,
- * are two: the real path of `rel` decides.
+ * True when two repo-relative paths are two spellings of one file, git's and the disk's: macOS and Windows ignore case, macOS
+ * keeps a decomposed name git has composed. Two files that differ only in case, where the file system tells them apart, are
+ * two: the real path decides.
  */
-export function namesFile(root: string, rel: string, onDisk: string): boolean {
-  if (rel === onDisk) return true;
-  return foldName(rel) === foldName(onDisk) && toRepoRelative(path.join(root, rel), root) === onDisk;
+export function namesFile(root: string, a: string, b: string): boolean {
+  if (a === b) return true;
+  if (foldName(a) !== foldName(b)) return false;
+  const real = toRepoRelative(path.join(root, a), root);
+  return real !== null && real === toRepoRelative(path.join(root, b), root);
 }
 
 function foldName(p: string): string {

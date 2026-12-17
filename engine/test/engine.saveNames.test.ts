@@ -63,6 +63,10 @@ async function save(h: Harness, path: string, change: (s: string) => string): Pr
 const NAMES: [string, boolean, string, string][] = [
   ["a decomposed name", ignoresForm, "메모.txt".normalize("NFC"), "메모.txt".normalize("NFD")],
   ["another case", ignoresCase, "src/both.txt", "Src/Both.txt"],
+  ["a decomposed name in the mods group (§32)", ignoresForm, ".claude/commands/메모.md".normalize("NFC"), ".claude/commands/메모.md".normalize("NFD")],
+  ["another case in the mods group", ignoresCase, ".claude/commands/both.md", ".claude/Commands/Both.md"],
+  ["CLAUDE.md in another case", ignoresCase, "CLAUDE.md", "Claude.md"],
+  ["a claude.md", ignoresCase, "claude.md", "claude.md"],
 ];
 
 describe.each(NAMES)("§83.4 %s on disk", (_what, here, inGit, onDisk) => {
@@ -76,6 +80,7 @@ describe.each(NAMES)("§83.4 %s on disk", (_what, here, inGit, onDisk) => {
     sh(dir, "add", "-A");
     sh(dir, "commit", "-qm", "init");
     for (const [i, part] of onDisk.split("/").entries()) {
+      if (part === inGit.split("/")[i]) continue;
       const at = onDisk.split("/").slice(0, i);
       const was = inGit.split("/")[i]!;
       renameSync(join(dir, ...at, was), join(dir, ...at, "moving"));
@@ -171,6 +176,16 @@ describe("§83.4 GitCheckpoint.gitSpelling", () => {
       expect(await cp.gitSpelling("Src/new.txt", [null])).toBe("src/new.txt");
     }
     expect(sh(dir, "ls-files")).toBe("src/a.txt\n"); // the user's index is as it was
+  });
+
+  it.runIf(ignoresForm)("a mods file git ignores and no tree has yet keeps the disk's name, as the next snapshot will have it", async () => {
+    const { dir, cp } = await repo([".gitignore"]);
+    write(dir, ".gitignore", ".claude/\n");
+    const tree = await cp.snapshot();
+    const name = ".claude/메모.md".normalize("NFD");
+    write(dir, name, "x\n");
+    expect(await cp.gitSpelling(name, [tree])).toBe(name);
+    expect(sh(dir, "ls-tree", "-r", "-z", "--name-only", await cp.snapshot()).split("\0")).toContain(name);
   });
 
   // Not on a default macOS or Windows volume; Linux, or a case-sensitive volume as the temporary folder.

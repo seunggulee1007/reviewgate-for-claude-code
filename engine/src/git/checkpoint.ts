@@ -3,10 +3,13 @@ import { chmod, copyFile, lstat, mkdir, readdir, readFile, readlink, rename, rm,
 import { tmpdir } from "node:os";
 import { dirname, join, normalize } from "node:path";
 import { GitCommandError, NotARepositoryError, nulSplit, runGit, type GitOptions, type GitResult } from "./exec.js";
-import { isModsPath, isStubContent, MODS_MAX_FILES, modsCandidates, stubText, uncapturedReason, type ModsRisk } from "./mods.js";
+import { isModsPath, isStubContent, MODS_DIR, MODS_MAX_FILES, MODS_ROOT_FILES, modsCandidates, stubText, uncapturedReason, type ModsCandidate, type ModsRisk } from "./mods.js";
 import { findLargeFiles, isLargeStubContent, largeFileLimit, largeStubSize, largeStubText, STUB_MAX_BYTES, type LargeFile } from "./largeFiles.js"; // MARK: wave4b w4b-bigturn
 import { isInsidePath, namesFile, samePath, toNativeAbs } from "../platform/paths.js";
 import type { ChangedFileReview } from "../protocol.js";
+
+/** macOS and Windows may find a file under another spelling of its name (case, composition) than the one git has. */
+const ONE_FILE_MANY_NAMES = process.platform === "darwin" || process.platform === "win32";
 
 export type ChangeStatus = "A" | "M" | "D" | "R" | "X";
 
@@ -410,7 +413,7 @@ export class GitCheckpoint {
    * that path.
    */
   private async addMods(env: Record<string, string>, only?: string): Promise<void> {
-    const all = await modsCandidates(this.root);
+    const all = await this.underGitNames(env, await modsCandidates(this.root));
     const tooMany = all.length > MODS_MAX_FILES;
     const candidates = only === undefined ? all : all.filter((c) => c.rel === only);
     if (candidates.length === 0) return;
@@ -435,6 +438,15 @@ export class GitCheckpoint {
     } finally {
       await rm(dir, { recursive: true, force: true }).catch(() => undefined);
     }
+  }
+
+  /** `candidates` under the names the temporary index has for them already: the disk may spell one another way (`gitSpelling`). */
+  private async underGitNames(env: Record<string, string>, candidates: ModsCandidate[]): Promise<ModsCandidate[]> {
+    if (!ONE_FILE_MANY_NAMES || candidates.length === 0) return candidates;
+    const specs = [MODS_DIR, ...MODS_ROOT_FILES].map((p) => `:(top,icase)${p}`);
+    const names = nulSplit((await this.git(["ls-files", "-z", "--", ...specs], { env })).stdout);
+    const exact = new Set(names);
+    return candidates.map((c) => (exact.has(c.rel) ? c : { ...c, rel: names.find((n) => namesFile(this.root, n, c.rel)) ?? c.rel }));
   }
 
   // MARK: wave4b w4b-bigturn — §39.1
@@ -546,7 +558,7 @@ export class GitCheckpoint {
    * composition of a name (`namesFile`).
    */
   async gitSpelling(path: string, trees: readonly (string | null)[]): Promise<string> {
-    if (process.platform !== "darwin" && process.platform !== "win32") return path;
+    if (!ONE_FILE_MANY_NAMES) return path;
     const known = trees.filter((t): t is string => t !== null);
     const pick = (names: string[]) => (names.includes(path) ? path : names.find((n) => namesFile(this.root, n, path)));
     for (const tree of new Set(known)) {
@@ -556,6 +568,7 @@ export class GitCheckpoint {
     }
     const tracked = pick(nulSplit((await this.git(["ls-files", "-z"])).stdout));
     if (tracked !== undefined) return tracked;
+    if (isModsPath(path) && (await this.ignored([path])).length > 0) return path; // §32: a snapshot takes it in under the disk's name
     const tmpIndex = join(tmpdir(), `rg-index-${randomUUID()}`);
     const env = { GIT_INDEX_FILE: tmpIndex };
     try {
