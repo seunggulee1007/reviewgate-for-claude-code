@@ -5668,20 +5668,30 @@ export class ReviewEngine {
    */
   private async saveFile(cmd: Extract<EngineCommand, { type: "save_file" }>): Promise<FileSavedEvent> {
     const cp = this.requireProject();
+    const path = await this.savedPath(cp, cmd.path);
     while (this.gate.collecting || this.gate.reverting) await pause(20);
     const saved = await saveProjectFile(cp.root, this.projectGitDir && join(this.projectGitDir, "reviewgate", "tmp"), cmd);
     if (saved.was) {
       this.gate.userSaves.note(cp.fsPath(saved.path), saved, saved.was);
-      this.gate.noteUserSave(saved.path);
+      this.gate.noteUserSave(path);
       const record = this.checkpoints.records.at(-1);
-      if (record && !record.saved?.includes(saved.path)) {
-        record.saved = [...(record.saved ?? []), saved.path];
+      if (record && !record.saved?.includes(path)) {
+        record.saved = [...(record.saved ?? []), path];
         this.saveCheckpointFile();
       }
       await this.persistChain; // it holds after a crash from the reply on
-      await this.followSave(saved.path);
+      await this.followSave(path);
     }
-    return { type: "file_saved", path: saved.path, version: saved.version, size: saved.size };
+    return { type: "file_saved", path, version: saved.version, size: saved.size };
+  }
+
+  /**
+   * §83.4: git's spelling of the file a save names: the list, the trees and the checkpoint records hold that one, not the disk's
+   * (a name macOS keeps decomposed, another case). A path `save_file` refuses comes back as it is.
+   */
+  private async savedPath(cp: GitCheckpoint, sent: string): Promise<string> {
+    const onDisk = repoRelativeInside(cp.root, sent);
+    return onDisk === null ? sent : cp.gitSpelling(onDisk, [this.gate.turnEndTree, this.gate.heldEndTree, this.gate.turnStartTree]);
   }
 
   /** §83.5: what the app shows follows a save: the live changes of a running turn, else the review (a turn's end takes it in itself). */

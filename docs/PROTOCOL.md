@@ -14563,7 +14563,10 @@ type FileSavedEvent = { type: "file_saved"; id?; path: string; version: string; 
 ### 83.2 Saving
 
 `save_file` writes `text` as the content of an **existing** file. It never creates, renames or deletes one. It replies
-`file_saved` with the `version` the next save goes with.
+`file_saved` with the `version` the next save goes with, and the file's `path` **in git's spelling**: the one `changedFiles`,
+`list_files` and `project_search` use. It can differ from the path the client sent, and from `project_file`'s `path`, which is
+the disk's spelling: macOS keeps a decomposed Korean name that git has composed, and macOS and Windows take `Readme.md` for
+`README.md`. It is the same file. Every other path of a `save_file` names it just as well.
 
 - **The version.** The file is read again, and its bytes must still be `version`'s. Otherwise the save is refused
   `file_changed_on_disk` with the `version` on disk now, and nothing is written. To write over it all the same, send the same
@@ -14605,6 +14608,8 @@ No new review model: the file stays one entry with its origin (`tool`, `bash`, `
 that the engine remembers the files the user saved in the app since A, so **no reject drops their text unasked**. Before, a
 save was protected (§19.1) only until the review took it in (a window focus, the turn's end).
 
+- The engine remembers the file under git's spelling, whichever name the save was sent with (83.2), so it is one entry in the
+  list. Where the file system tells case apart, two names that differ only in case stay two files.
 - **`reject`, `reject_all`** are refused `file_changed_since_review` with those `paths`, nothing reverted, as §19.1's: the
   client's confirm and `force: true` are the same. One such file refuses the whole batch.
 - **`reject_hunks`** likewise: a hunk may hold the user's lines. Its new `force: true` goes on. It covers only this: a file that
@@ -14669,7 +14674,7 @@ What an editor has to handle:
 | editing | `project_file {text: true}`, its `version` kept | keep the text and that `version` together; edit the reply's `text`, not `lines` |
 | unsaved | the text differs from what was opened | ask before closing the file, the window or the project, and before another chat or branch is opened over it |
 | saving | `save_file` sent | one save at a time; typing may go on — what was typed since is unsaved against the new `version` |
-| saved | `file_saved` | keep its `version`; while a turn runs ask `live_changes` again |
+| saved | `file_saved` | keep its `version`; go on with its `path` (below); while a turn runs ask `live_changes` again |
 | changed on disk | `file_changed_on_disk` + `version` | offer **Reload** (`project_file {text: true}`, the edit is lost), **Compare** (the same reply beside the edit) or **Overwrite** (the same save with `overwrite`: the refusal's `version`); never by itself |
 | gone | `file_not_found` | keep the text so it can be copied; a save does not bring the file back |
 | no longer editable | `file_not_editable` + `reason` | as read-only, the text kept |
@@ -14678,6 +14683,9 @@ What an editor has to handle:
 - **Look before the user runs into it.** At a turn's end, when the window gets the focus and after a reject, a rewind or a branch
   switch, ask `project_file` for an open file again (without `text`) and compare `edit.version`: unchanged, nothing to do;
   changed with nothing unsaved, load it; changed with unsaved text, show "changed on disk" at once.
+- **`file_saved.path` may be spelled otherwise than the path that was sent** (83.2). Match the reply to the save by its `id`, not by
+  the path. Look the file up in `changedFiles` with the reply's path, and compare a path of your own with one of the engine's in
+  composed form (NFC). Do not open a second editor for the other spelling.
 - **While a turn runs** editing stays possible; a hint that Claude is working is enough.
 - **Line endings:** send the editor's own (`\n` is fine). A save cannot turn `\r\n` into `\n` or back.
 - **Rejecting:** `file_changed_since_review` is the known confirm for `reject`, `reject_all` and `rewind`, and now for

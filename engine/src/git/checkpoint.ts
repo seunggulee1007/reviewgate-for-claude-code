@@ -5,7 +5,7 @@ import { dirname, join, normalize } from "node:path";
 import { GitCommandError, NotARepositoryError, nulSplit, runGit, type GitOptions, type GitResult } from "./exec.js";
 import { isModsPath, isStubContent, MODS_MAX_FILES, modsCandidates, stubText, uncapturedReason, type ModsRisk } from "./mods.js";
 import { findLargeFiles, isLargeStubContent, largeFileLimit, largeStubSize, largeStubText, STUB_MAX_BYTES, type LargeFile } from "./largeFiles.js"; // MARK: wave4b w4b-bigturn
-import { isInsidePath, samePath, toNativeAbs } from "../platform/paths.js";
+import { isInsidePath, namesFile, samePath, toNativeAbs } from "../platform/paths.js";
 import type { ChangedFileReview } from "../protocol.js";
 
 export type ChangeStatus = "A" | "M" | "D" | "R" | "X";
@@ -343,12 +343,7 @@ export class GitCheckpoint {
     const tmpIndex = join(tmpdir(), `rg-index-${randomUUID()}`);
     const excludesFile = ignorePatterns.length > 0 ? join(tmpdir(), `rg-excludes-${randomUUID()}`) : null;
     try {
-      const indexOut = await this.git(["rev-parse", "--git-path", "index"], { allowFailure: true });
-      if (indexOut.status === 0) {
-        let realIndex = indexOut.text.trim();
-        if (!isAbsoluteGitPath(realIndex)) realIndex = this.root + "/" + realIndex;
-        if (await exists(realIndex)) await copyIndex(realIndex, tmpIndex);
-      }
+      await this.copyOwnIndex(tmpIndex);
       const env = { GIT_INDEX_FILE: tmpIndex };
       if (excludesFile) await writeFile(excludesFile, excludesFileLines(ignorePatterns));
       // MARK: wave4b w4b-bigturn — §39.1: large untracked files are kept out of `add -A` and stand in the tree as stubs.
@@ -541,6 +536,44 @@ export class GitCheckpoint {
     if (!isModsPath(path)) return false;
     const out = await this.git(["cat-file", "-p", `${tree}:${path}`], { allowFailure: true });
     return out.status === 0 && isStubContent(out.stdout);
+  }
+
+  /**
+   * §83.4: git's spelling of the worktree file the disk spells `path`: the one in the first of `trees` that holds the file, else
+   * the index's, else the one `git add` would give it. Another than `path` only where the file system ignores case or the
+   * composition of a name (`namesFile`).
+   */
+  async gitSpelling(path: string, trees: readonly (string | null)[]): Promise<string> {
+    if (process.platform !== "darwin" && process.platform !== "win32") return path;
+    const known = trees.filter((t): t is string => t !== null);
+    const pick = (names: string[]) => (names.includes(path) ? path : names.find((n) => namesFile(this.root, n, path)));
+    for (const tree of new Set(known)) {
+      if ((await this.treeMode(tree, path)) !== null) return path;
+      const name = pick(nulSplit((await this.git(["ls-tree", "-r", "-z", "--name-only", tree])).stdout));
+      if (name !== undefined) return name;
+    }
+    const tracked = pick(nulSplit((await this.git(["ls-files", "-z"])).stdout));
+    if (tracked !== undefined) return tracked;
+    const tmpIndex = join(tmpdir(), `rg-index-${randomUUID()}`);
+    const env = { GIT_INDEX_FILE: tmpIndex };
+    try {
+      if (known[0] !== undefined) await this.git(["read-tree", known[0]], { env });
+      else await this.copyOwnIndex(tmpIndex);
+      await this.git(["--literal-pathspecs", "add", "-f", "--", path], { env });
+      return pick(nulSplit((await this.git(["ls-files", "-z"], { env })).stdout)) ?? path;
+    } finally {
+      await rm(tmpIndex, { force: true }).catch(() => undefined);
+      await rm(tmpIndex + ".lock", { force: true }).catch(() => undefined);
+    }
+  }
+
+  /** The repository's index copied to `to`; nothing when it has none yet. */
+  private async copyOwnIndex(to: string): Promise<void> {
+    const out = await this.git(["rev-parse", "--git-path", "index"], { allowFailure: true });
+    if (out.status !== 0) return;
+    let own = out.text.trim();
+    if (!isAbsoluteGitPath(own)) own = this.root + "/" + own;
+    if (await exists(own)) await copyIndex(own, to);
   }
 
   /**
