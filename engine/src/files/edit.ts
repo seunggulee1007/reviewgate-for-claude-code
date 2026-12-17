@@ -16,6 +16,7 @@ export const SAVE_FILE_MAX_BYTES = 4 * 1024 * 1024;
 /** How often a save starts over because the file changed, or Windows held it, between its check and its write. */
 const SAVE_ATTEMPTS = 6;
 const SAVE_RETRY_MS = 50;
+const SAVE_WAIT_MS = 20;
 
 /** The version token of a file's bytes. */
 export function fileVersion(bytes: Buffer): string {
@@ -80,6 +81,8 @@ export type FileState = { version: string; mode: number; changedAt: number };
 export type SavedFile = { path: string; version: string; mode: number; size: number; was: FileState | null };
 
 export type SaveHooks = {
+  /** Asked before every try, with nothing awaited between the answer and the write: true to ask again a moment later; may refuse. */
+  mustWait?: () => boolean;
   /** A try changed the file's folder, also one that failed: its change times before and after (`UserSaves.noteFolder`). */
   folderChanged?: (dir: string, before: number, after: number) => void;
 };
@@ -94,6 +97,7 @@ export async function saveProjectFile(root: string, tempDir: string | null, req:
   const text = req.text;
   if (typeof text !== "string" || text.includes("\0") || wellFormed(text) !== text) throw new CommandRefused("invalid_text", { code: "invalid_text" });
   for (let attempt = 1; ; attempt++) {
+    while (on.mustWait?.()) await new Promise((r) => setTimeout(r, SAVE_WAIT_MS));
     const path = editablePath(root, req.path);
     const abs = join(root, path);
     const disk = readWhole(abs, path);

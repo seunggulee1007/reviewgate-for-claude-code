@@ -5669,8 +5669,12 @@ export class ReviewEngine {
   private async saveFile(cmd: Extract<EngineCommand, { type: "save_file" }>): Promise<FileSavedEvent> {
     const cp = this.requireProject();
     const path = await this.savedPath(cp, cmd.path);
-    while (this.gate.collecting || this.gate.reverting) await pause(20);
     const saved = await saveProjectFile(cp.root, this.projectGitDir && join(this.projectGitDir, "reviewgate", "tmp"), cmd, {
+      mustWait: () => {
+        // The engine stops: the review file may be written for the last time already, and the save would not be in it.
+        if (this.disposing) throw new CommandRefused("engine disposed", { code: "engine_disposed" });
+        return this.gate.collecting || this.gate.reverting;
+      },
       folderChanged: (dir, before, after) => this.gate.userSaves.noteFolder(dir, before, after),
     });
     if (saved.was) {
