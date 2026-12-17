@@ -277,7 +277,8 @@ function probeCase(root: string): boolean {
   return process.platform === "darwin" || process.platform === "win32";
 }
 
-function foldName(p: string): string {
+/** One string for all the spellings of a name; two files can share it where the file system tells them apart (`namesFile`). */
+export function foldName(p: string): string {
   return p.normalize("NFC").toLowerCase();
 }
 
