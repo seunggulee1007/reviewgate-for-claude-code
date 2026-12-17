@@ -1417,7 +1417,7 @@ export class ReviewEngine {
         this.guardNoShell();
         // M32 (§34.2): while a turn runs on a standing review the reject waits for its end; Claude is told at once.
         if (this.rejectSchedulable()) {
-          await this.scheduleRejects(Array.isArray(cmd.paths) ? cmd.paths : []);
+          await this.scheduleRejects(Array.isArray(cmd.paths) ? cmd.paths : [], cmd.force === true);
           return;
         }
         this.guardReviewMutation();
@@ -1437,7 +1437,7 @@ export class ReviewEngine {
         const skipped = targets.filter((p) => uncaptured.has(p));
         const revertible = targets.filter((p) => !uncaptured.has(p));
         if (revertible.length === 0 && skipped.length > 0) throw new CommandRefused(`not_captured:${skipped.join(", ")}`, { code: "not_captured", paths: skipped });
-        if (scheduled) await this.scheduleRejects(revertible);
+        if (scheduled) await this.scheduleRejects(revertible, cmd.force === true);
         else await this.reject(revertible, cmd.force === true);
         if (revertible.length > 0 && !scheduled) this.autoRetry = "rejected"; // MARK: wave5 w5-model (§43.4)
         if (skipped.length === 0) return;
@@ -1449,7 +1449,7 @@ export class ReviewEngine {
       case "reject_hunks":
         this.guardNoShell();
         this.guardReviewMutation();
-        await this.rejectHunks(cmd.path, Array.isArray(cmd.hunks) ? cmd.hunks : [], cmd.expectedEndTree ?? null, cmd.expectedBaseTree ?? null);
+        await this.rejectHunks(cmd.path, Array.isArray(cmd.hunks) ? cmd.hunks : [], cmd.expectedEndTree ?? null, cmd.expectedBaseTree ?? null, cmd.force === true);
         this.autoRetry = "rejected"; // MARK: wave5 w5-model (§43.4)
         return;
       case "retry_collect":
@@ -5466,8 +5466,8 @@ export class ReviewEngine {
    * when the turn left them alone (else a row asks), shown `rejectScheduled` meanwhile; Claude is told at once (a message into
    * the turn, §50) not to build on them, and a gray row says so.
    */
-  private async scheduleRejects(paths: string[]): Promise<void> {
-    const scheduled = await this.gate.scheduleReject(paths);
+  private async scheduleRejects(paths: string[], force: boolean): Promise<void> {
+    const scheduled = await this.gate.scheduleReject(paths, force);
     this.touch();
     if (scheduled.length === 0) return;
     const shown = shownPaths(scheduled);
@@ -5649,8 +5649,8 @@ export class ReviewEngine {
   }
 
   /** `reject_hunks` (§17): refusals are `result{ok:false}` only; a git failure also emits `error{scope:"git"}`. */
-  private async rejectHunks(path: string, hunks: number[], expectedEndTree: string | null, expectedBaseTree: string | null = null): Promise<void> {
-    const run = this.gate.rejectHunks(path, hunks, expectedEndTree, expectedBaseTree);
+  private async rejectHunks(path: string, hunks: number[], expectedEndTree: string | null, expectedBaseTree: string | null, force: boolean): Promise<void> {
+    const run = this.gate.rejectHunks(path, hunks, expectedEndTree, expectedBaseTree, force);
     this.touch();
     try {
       await run;
@@ -5670,7 +5670,11 @@ export class ReviewEngine {
     const cp = this.requireProject();
     while (this.gate.collecting || this.gate.reverting) await pause(20);
     const saved = await saveProjectFile(cp.root, this.projectGitDir && join(this.projectGitDir, "reviewgate", "tmp"), cmd);
-    if (saved.was) this.gate.userSaves.note(cp.fsPath(saved.path), saved, saved.was);
+    if (saved.was) {
+      this.gate.userSaves.note(cp.fsPath(saved.path), saved, saved.was);
+      this.gate.noteUserSave(saved.path);
+      await this.persistChain; // it holds after a crash from the reply on
+    }
     return { type: "file_saved", path: saved.path, version: saved.version, size: saved.size };
   }
 

@@ -82,7 +82,7 @@ type EngineCommand =
   | Cmd<"accept", { paths: string[] }> | Cmd<"accept_all"> | Cmd<"unaccept", { paths: string[] }>   // unaccept: accepted → pending again, disk untouched; refused with session_running while a turn runs or collects
   | Cmd<"review_first_allow_turn">                         // §64 "이번 턴만 허용": the review-first rule lets the running turn through; refused no_turn between turns
   | Cmd<"reject", { paths: string[]; force?: boolean }> | Cmd<"reject_all", { force?: boolean; includeExternal?: boolean }>  // reverts on disk, re-snapshots B after every file; refused file_changed_since_review unless force (§19.1); reject_all leaves origin "external" files alone unless includeExternal (§31)
-  | Cmd<"reject_hunks", { path: string; hunks: number[]; expectedEndTree?: string; expectedBaseTree?: string }>   // revert only these hunk ids of a pending modified file (§17); expectedBaseTree §34.1
+  | Cmd<"reject_hunks", { path: string; hunks: number[]; expectedEndTree?: string; expectedBaseTree?: string; force?: boolean }>   // revert only these hunk ids of a pending modified file (§17); expectedBaseTree §34.1; force §83.4
   | Cmd<"retry_collect">                                   // after gate.phase == "collect_failed"
   | Cmd<"add_note", { path: string; line: number | null; side: "old" | "new"; excerpt: string; body: string }>
   | Cmd<"remove_note", { noteId: string }>
@@ -619,7 +619,7 @@ The review boundary is path-aware and the gate outlives the engine process. Ever
 
 | File / ref | Written | Content |
 |---|---|---|
-| `reviewgate-review.json` | after every gate mutation (send, collection, accept, reject, note, request_changes, commit); atomic temp + rename | `{version:1, turnStartTree, turnEndTree, changedFiles[], reviewNotes[], acceptedPatchHashes{}, acceptedPaths[], rejectedPaths[], lastReviewSummary, isRequestingChanges, isAnsweringReview, lastUserText, sessionId, savedAt, head?: {sha, branch} (§31: HEAD at save time), modsCaptured?: true (§32: A / B include the mods paths), ranges?: {turnBaseTree, heldEndTree, requestTree, lastRequest, lastTurnChanges, acceptedTrees{}} (§34.1), runningTurn?: {toolFiles[]} (sweep2 f.1: the uncollected turn's edits so far, also written at each edit that succeeds and at each Bash call that changed files)}` |
+| `reviewgate-review.json` | after every gate mutation (send, collection, accept, reject, note, request_changes, commit); atomic temp + rename | `{version:1, turnStartTree, turnEndTree, changedFiles[], reviewNotes[], acceptedPatchHashes{}, acceptedPaths[], rejectedPaths[], lastReviewSummary, isRequestingChanges, isAnsweringReview, lastUserText, sessionId, savedAt, head?: {sha, branch} (§31: HEAD at save time), modsCaptured?: true (§32: A / B include the mods paths), ranges?: {turnBaseTree, heldEndTree, requestTree, lastRequest, lastTurnChanges, acceptedTrees{}} (§34.1), runningTurn?: {toolFiles[]} (sweep2 f.1: the uncollected turn's edits so far, also written at each edit that succeeds and at each Bash call that changed files), userSaves?: [{path, sinceAccept?}] (§83.4: the files the user saved in the app since A)}` |
 | `refs/reviewgate/<ns>/turn-start`, `refs/reviewgate/<ns>/turn-end` | with the review file, whenever A / B change | pin snapshot A / B so `git gc` cannot prune the trees (they are visible in `git for-each-ref`). `<ns>` = `main` for the main worktree, `wt-<name>` for a linked one (§14) |
 | `refs/reviewgate/<ns>/range/<tree>` | with the review file, whenever a range tree is referenced or dropped | §34.1: one pin per tree a `since` range starts from (turn base, request tree, accepted trees) and the held B; deleted with the review, leftovers pruned on `open_project` |
 | `reviewgate/history.json`, `refs/reviewgate/<ns>/history/<id>/…` | when a review round ends (§14) | `{version:1, entries: ReviewHistoryEntry[]}` oldest first, ≤ 50; the refs pin each entry's trees |
@@ -1251,7 +1251,8 @@ and leaves the rest under review. Accept semantics are unchanged (`accept` takes
   would turn the link / gitlink into a regular file), `partial_reject_unsupported:mode` (mode-only change, same blob),
   `no_hunks`, `unknown_hunk:<id>`, `file_changed_since_review:<path>` (the worktree file no longer hashes — with the
   repository's clean / eol filters, `git hash-object --path` — to the reviewed blob `B:<path>`: the user edited it; the
-  edit is never overwritten, `refresh{scope:["review"]}` re-diffs), `diff_mismatch:<detail>` (the diff does not describe
+  edit is never overwritten, `refresh{scope:["review"]}` re-diffs; also for a file the user saved in the app, where `force`
+  goes on, §83.4), `diff_mismatch:<detail>` (the diff does not describe
   the A / B contents; safety net). A git failure while writing is `error{scope:"git"}` + `result{ok:false}`.
 - **Every hunk selected** = a whole-file `reject` (file reverted to A, dropped from the list, listed as rejected in
   `gate.lastReviewSummary`). Likewise when the kept hunks cancel out and the file's diff becomes empty.
@@ -1341,6 +1342,7 @@ path re-used).
   every such file in batch order.
 - Re-sending the same command with **`force: true`** reverts them anyway (the client confirms first: "직접 수정한 내용이
   사라져요").
+- §83.4: a file of Claude's the user also saved in the app counts as edited too, when B already holds the save.
 
 ### 19.2 Commit holds only the accepted paths
 
@@ -3066,7 +3068,8 @@ type GeneratedKind = "lockfile" | "generated" | "minified";
 - **M32 — `reject` / `reject_all` during a turn** (running, not collecting, on a standing review: a held B — a question
   turn, a change request, a peer or auto turn that kept A) are **scheduled**, not refused: a revert mid-turn would be
   swallowed by the turn's own collection (§3), so it waits for that collection. Each pending path (others are ignored, as a
-  `reject` ignores them; `not_captured` refused as before) gets `changedFiles[].rejectScheduled: true` and its patch A → held B
+  `reject` ignores them; `not_captured` refused as before, and `file_changed_since_review` for one the user saved in the app,
+  unless `force`, §83.4) gets `changedFiles[].rejectScheduled: true` and its patch A → held B
   is recorded; Claude is told at once — a message into the running turn (§50, never a `user_message` row): "[Review gate] The
   user rejected your changes to <paths>. They will be reverted on disk when this turn ends — do not build on them, and do
   not edit these files again unless the user asks." — and a gray row says so (`reject_scheduled`, `detail`: the paths).
@@ -14593,3 +14596,28 @@ one ran would have been its file, and "Reject all" would have reverted it. The e
 - A file a call wrote **before** the save, or changes **after** it, is that call's too (`bash`, `tool`, `skill`): what the save
   replaced keeps its own time, and a file that no longer holds what was saved counts again.
 - A save of the same file in another editor is still told by its time only, as before.
+
+### 83.4 A file both Claude and the user changed
+
+No new review model: the file stays one entry with its origin (`tool`, `bash`, `skill`), and its diff shows both. What is new is
+that the engine remembers the files the user saved in the app since A, so **no reject drops their text unasked**. Before, a
+save was protected (§19.1) only until the review took it in (a window focus, the turn's end).
+
+- **`reject`, `reject_all`** are refused `file_changed_since_review` with those `paths`, nothing reverted, as §19.1's: the
+  client's confirm and `force: true` are the same. One such file refuses the whole batch.
+- **`reject_hunks`** likewise: a hunk may hold the user's lines. Its new `force: true` goes on. It covers only this: a file that
+  changed on disk since the diff is refused all the same. The file stays protected for the next reject.
+- **A reject while a turn runs** (§34.2) is refused when it is asked for, not at the turn's end; with `force` it is scheduled. A
+  file the user saves after that has another patch, so it stays pending (`reject_changed_again`).
+- **`changedFiles[].savedInApp?: true`** names the files the user saved in the app since A: a client can label them ("you edited
+  this", also an `external` one, which is not "outside the app") and confirm before it asks.
+- **`reject_undo`** (§41.2) brings the user's text back, protected as before.
+- **Back to the accepted version** (§66): accepting a file accepts the user's text in it, so a later reject goes back to a
+  version that holds it and does not warn. What they saved after the accept does.
+- **The next turn.** With nothing pending, A is taken with the user's text in it: rejecting what Claude does next goes back to
+  that text. In a standing review A stays, and so does the protection.
+- **Commit.** A file is committed as it is on disk, the user's text included, as with any editor. A holds it from then on.
+- **A file only the user changed** is `external`: "Reject all" leaves it, and an explicit `reject` of that one file (the client
+  confirms it, §31) reverts it.
+- **After an engine restart**, in the middle of a turn too, all of this holds: the review file keeps it (`userSaves`, §8) before
+  `file_saved` is sent.

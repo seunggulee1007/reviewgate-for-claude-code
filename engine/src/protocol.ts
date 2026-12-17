@@ -604,6 +604,8 @@ export type ChangedFileReview = {
   autoAccepted?: AutoAcceptRule;
   /** M32 (§34.2): rejected while a turn runs — reverted right after its collection (the file is still `pending` until then). */
   rejectScheduled?: true;
+  /** §83.4: the user saved it in the app since A: a reject of it warns, unless `origin` is `external` (theirs alone). */
+  savedInApp?: true;
 };
 
 /**
@@ -742,8 +744,9 @@ export type EngineCommand =
    * Reverts only these hunks (`FileDiff.hunks[].id` of the file's current diff) of a pending modified file (§17).
    * §34.1 `expectedBaseTree`: the `file_diff.baseTree` the ids came from — A, or (§66) the file's `acceptedBase.tree` for the
    * since-accepted diff; anything else refuses `stale_diff`. Absent: the file's default range (§66).
+   * §83.4 `force`: also when the file holds what the user saved in the app; a file that changed on disk is refused all the same.
    */
-  | Cmd<"reject_hunks", { path: string; hunks: number[]; expectedEndTree?: string; expectedBaseTree?: string }>
+  | Cmd<"reject_hunks", { path: string; hunks: number[]; expectedEndTree?: string; expectedBaseTree?: string; force?: boolean }>
   | Cmd<"retry_collect">
   | Cmd<"add_note", { path: string; line: number | null; side: DiffSide; excerpt: string; body: string }>
   | Cmd<"remove_note", { noteId: string }>

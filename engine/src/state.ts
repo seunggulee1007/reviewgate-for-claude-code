@@ -439,6 +439,7 @@ export function buildState(s: EngineSlices): ReviewState {
       ...(isModsGroup(f.path) ? { group: "mods" as const } : {}),
       ...fileRiskFields({ ...f, ...sinceAcceptedFields(g, f) }), // MARK: wave4b w4b-files — §40.2
       ...(g.isRejectScheduled(f.path) ? { rejectScheduled: true as const } : {}), // M32 (§34.2)
+      ...(g.isSavedInApp(f) ? { savedInApp: true as const } : {}), // §83.4
     })),
     reviewNotes: g.reviewNotes.map((n) => ({ ...n })),
     budget: { ...s.budget },

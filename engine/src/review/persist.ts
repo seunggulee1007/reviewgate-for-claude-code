@@ -118,6 +118,8 @@ export type PersistedReview = {
    * (§8) instead of "outside the app". Absent between turns and in older files.
    */
   runningTurn?: { toolFiles: { path: string; tools: string[]; toolUseIds: string[] }[] };
+  /** §83.4: the files the user saved in the app since A (`sinceAccept`: after their accept); absent without any and in older files. */
+  userSaves?: { path: string; sinceAccept?: true }[];
 };
 
 export type PersistedSession = { version: 1; sessionId: string; openTabIds?: string[]; permissionMode?: PermissionMode; model?: string | null; effort?: EffortLevel | null; peerInbound?: PeerInboundMode; savedAt: string };
@@ -197,6 +199,7 @@ export async function loadReview(gitDir: string): Promise<PersistedReview | null
     ...(o.guide && typeof o.guide === "object" && !Array.isArray(o.guide) ? { guide: o.guide } : {}), // MARK: guide (validated by the gate's restore)
     ...(Array.isArray(o.ownCommits) ? { ownCommits: o.ownCommits.filter((x): x is string => typeof x === "string" && /^[0-9a-f]{40,64}$/.test(x)) } : {}), // MARK: r1-git
     ...runningTurnOf(o.runningTurn), // sweep2 f.1
+    ...(Array.isArray(o.userSaves) ? { userSaves: o.userSaves.filter((s) => typeof s?.path === "string").map((s) => ({ path: s.path, ...(s.sinceAccept === true ? { sinceAccept: true as const } : {}) })) } : {}), // §83.4
   };
 }
 

@@ -1,9 +1,9 @@
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HookInput } from "@anthropic-ai/claude-agent-sdk";
 import { afterEach, describe, expect, it } from "vitest";
-import { openCheckpoint } from "../src/git/checkpoint.js";
 import type { EngineEvent, ReviewState } from "../src/protocol.js";
+import { REVIEW_FILE } from "../src/review/persist.js";
 import { BudgetState } from "../src/session/budget.js";
 import type { ToolFileEntry } from "../src/session/events.js";
 import { buildHooks, type HookContext } from "../src/session/hooks.js";
@@ -97,6 +97,7 @@ async function turn(h: Harness, dir: string) {
       write(dir, path, content);
       note(join(dir, path), "Edit", id);
       session.emit({ type: "tool_use", id, name: "Edit", input: { file_path: join(dir, path) }, file: join(dir, path) });
+      session.emit({ type: "tool_result", toolUseId: id, isError: false, preview: "updated" });
     },
     end: async (windows: ToolWindow[] = []): Promise<ReviewState> => {
       session.turnActive = false;
@@ -170,5 +171,162 @@ describe("§83.3 a save in the app is the user's change", () => {
     const skill = Date.now();
     await save(h, "src/메모.txt", (x) => `${x}mine\n`);
     expect(file(await t2.end([{ toolUseId: "s1", name: "Skill", start: skill, end: Date.now() }]), "src/메모.txt")?.origin).toBe("external");
+  });
+});
+
+/** A review of Claude's edits of both.txt (line 2) and claude.txt, standing. */
+async function reviewed() {
+  const o = await opened();
+  const t = await turn(o.h, o.dir);
+  t.edit("both.txt", BODY.replace("2\n", "claude\n"));
+  t.edit("claude.txt", "made\n", "e2");
+  await t.end();
+  return o;
+}
+const mine = (s: string) => s.replace("11\n", "mine\n");
+/** The client's window got the focus (§35.9): B takes in what is on disk. */
+const focus = (h: Harness) => h.engine.request({ type: "refresh", scope: ["review"] });
+
+describe("§83.4 a reject never drops what the user saved without asking", () => {
+  it("a file Claude changed and the user saved: reject and reject_all warn, also after a refresh; force reverts it, reject_undo brings it back as it was", async () => {
+    const { h, dir } = await reviewed();
+    await save(h, "both.txt", mine);
+    await focus(h);
+    const both = read(dir, "both.txt");
+    expect(h.engine.state.changedFiles.map((f) => [f.path, f.savedInApp])).toEqual([["both.txt", true], ["claude.txt", undefined]]);
+    expect(await refused(h, h.engine.request({ type: "reject", paths: ["both.txt"] }))).toMatchObject({ code: "file_changed_since_review", paths: ["both.txt"] });
+    expect(await refused(h, h.engine.request({ type: "reject_all" }))).toMatchObject({ code: "file_changed_since_review", paths: ["both.txt"] });
+    expect(read(dir, "both.txt")).toBe(both);
+    expect(read(dir, "claude.txt")).toBe("made\n"); // nothing of the batch was reverted
+    await h.engine.request({ type: "reject", paths: ["both.txt"], force: true });
+    expect(read(dir, "both.txt")).toBe(BODY);
+    await h.engine.request({ type: "reject_undo", path: "both.txt" });
+    expect(read(dir, "both.txt")).toBe(both);
+    expect(await refused(h, h.engine.request({ type: "reject", paths: ["both.txt"] }))).toMatchObject({ code: "file_changed_since_review" });
+    await h.engine.request({ type: "reject", paths: ["claude.txt"] }); // not the user's: no warning
+    expect(read(dir, "claude.txt")).toBe(BODY);
+  });
+
+  it("the user saved during the turn, before or after Claude's edit", async () => {
+    const { h, dir } = await opened();
+    const t = await turn(h, dir);
+    await save(h, "both.txt", mine);
+    t.edit("both.txt", read(dir, "both.txt").replace("2\n", "claude\n"));
+    t.edit("claude.txt", BODY.replace("2\n", "claude\n"), "e2");
+    await save(h, "claude.txt", mine);
+    const s = await t.end();
+    expect([file(s, "both.txt")?.origin, file(s, "claude.txt")?.origin]).toEqual(["tool", "tool"]);
+    expect(await refused(h, h.engine.request({ type: "reject_all" }))).toMatchObject({ code: "file_changed_since_review", paths: ["both.txt", "claude.txt"] });
+    expect(read(dir, "both.txt")).toContain("mine\n");
+  });
+
+  it("reject_hunks warns as well; force rejects the hunk and leaves the user's lines", async () => {
+    const { h, dir } = await reviewed();
+    await save(h, "both.txt", mine);
+    await focus(h);
+    const both = read(dir, "both.txt");
+    expect(await refused(h, h.engine.request({ type: "reject_hunks", path: "both.txt", hunks: [0] }))).toMatchObject({ code: "file_changed_since_review", paths: ["both.txt"] });
+    expect(await refused(h, h.engine.request({ type: "reject_hunks", path: "both.txt", hunks: [0, 1] }))).toMatchObject({ code: "file_changed_since_review" });
+    expect(read(dir, "both.txt")).toBe(both);
+    await h.engine.request({ type: "reject_hunks", path: "both.txt", hunks: [0], force: true });
+    expect(read(dir, "both.txt")).toBe(mine(BODY));
+    // Still the user's: the rest is not dropped unasked either. And force is no leave to overwrite what is on disk now.
+    expect(await refused(h, h.engine.request({ type: "reject", paths: ["both.txt"] }))).toMatchObject({ code: "file_changed_since_review" });
+    write(dir, "both.txt", "another editor\n");
+    expect(await refused(h, h.engine.request({ type: "reject_hunks", path: "both.txt", hunks: [0], force: true }))).toMatchObject({ code: "file_changed_since_review" });
+    expect(read(dir, "both.txt")).toBe("another editor\n");
+  });
+
+  it("§66 a reject back to the accepted version keeps what was accepted of the user's; what they saved later warns", async () => {
+    const { h, dir } = await reviewed();
+    await save(h, "both.txt", mine);
+    await focus(h);
+    await h.engine.request({ type: "accept", paths: ["both.txt"] });
+    const accepted = read(dir, "both.txt");
+    const again = async (n: string) => {
+      const t = await turn(h, dir); // claude.txt still pends: the review stands
+      t.edit("both.txt", read(dir, "both.txt").replace("5\n", `${n}\n`), n);
+      const f = file(await t.end(), "both.txt");
+      expect([f?.state, f?.acceptedBase !== undefined]).toEqual(["pending", true]);
+    };
+    await again("later");
+    await h.engine.request({ type: "reject", paths: ["both.txt"] });
+    expect(read(dir, "both.txt")).toBe(accepted);
+    await save(h, "both.txt", (s) => `${s}more\n`);
+    await again("later2");
+    expect(await refused(h, h.engine.request({ type: "reject", paths: ["both.txt"] }))).toMatchObject({ code: "file_changed_since_review", paths: ["both.txt"] });
+    expect(read(dir, "both.txt")).toContain("more\n");
+    await h.engine.request({ type: "reject", paths: ["both.txt"], force: true });
+    expect(read(dir, "both.txt")).toBe(accepted);
+  });
+
+  it("the next turn starts from the user's text: rejecting it goes back to that, without a warning", async () => {
+    const { h, dir } = await reviewed();
+    await save(h, "both.txt", mine);
+    await focus(h);
+    await h.engine.request({ type: "accept_all" });
+    const both = read(dir, "both.txt");
+    const t = await turn(h, dir);
+    t.edit("both.txt", "rewritten\n");
+    await t.end();
+    await h.engine.request({ type: "reject_all" });
+    expect(read(dir, "both.txt")).toBe(both);
+  });
+
+  it("commit: an accepted file is committed with the user's text, and what Claude changes next is rejected back to it", async () => {
+    const { h, dir } = await reviewed();
+    await save(h, "both.txt", mine);
+    await focus(h);
+    await h.engine.request({ type: "accept", paths: ["both.txt"] });
+    const both = read(dir, "both.txt");
+    await h.engine.request({ type: "commit", message: "both", paths: ["both.txt"] });
+    expect(sh(dir, "show", "HEAD:both.txt")).toBe(both);
+    const t = await turn(h, dir); // claude.txt still pends: the review stands
+    t.edit("both.txt", "rewritten\n");
+    await t.end();
+    await h.engine.request({ type: "reject", paths: ["both.txt"] });
+    expect(read(dir, "both.txt")).toBe(both);
+  });
+
+  it("a reject while a turn runs (§34.2) warns at once; forced, it is done at the turn's end — unless the user saved again since", async () => {
+    const { h, dir } = await reviewed();
+    const t = await turn(h, dir);
+    await save(h, "both.txt", mine);
+    expect(await refused(h, h.engine.request({ type: "reject", paths: ["both.txt"] }))).toMatchObject({ code: "file_changed_since_review", paths: ["both.txt"] });
+    await t.end();
+    const t2 = await turn(h, dir);
+    await h.engine.request({ type: "reject", paths: ["both.txt"], force: true });
+    await t2.end();
+    await h.waitFor((s) => !file(s, "both.txt"), "the scheduled reject");
+    expect(read(dir, "both.txt")).toBe(BODY);
+    const t3 = await turn(h, dir);
+    await h.engine.request({ type: "reject", paths: ["claude.txt"] });
+    await save(h, "claude.txt", (s) => `${s}mine\n`);
+    const s = await t3.end();
+    expect(file(s, "claude.txt")?.state).toBe("pending");
+    expect(read(dir, "claude.txt")).toBe("made\nmine\n");
+    expect(await refused(h, h.engine.request({ type: "reject_all" }))).toMatchObject({ code: "file_changed_since_review", paths: ["claude.txt"] });
+  });
+
+  it.each(["in the middle of a turn", "between turns"])("holds after the engine stopped %s", async (when) => {
+    const { h, dir } = when === "between turns" ? await reviewed() : await opened();
+    if (when !== "between turns") {
+      const t = await turn(h, dir);
+      t.edit("both.txt", BODY.replace("2\n", "claude\n"));
+      t.edit("claude.txt", "made\n", "e2");
+    }
+    await save(h, "both.txt", mine);
+    await save(h, "mine.txt", mine);
+    // A crash right after the reply: what is saved by then is all there is.
+    const review = join(dir, ".git", REVIEW_FILE);
+    const atCrash = readFileSync(review, "utf8");
+    await h.engine.dispose();
+    writeFileSync(review, atCrash);
+    const b = (await opened(dir)).h;
+    expect(b.engine.state.changedFiles.map((f) => [f.path, f.origin])).toEqual([["both.txt", "tool"], ["claude.txt", "tool"], ["mine.txt", "external"]]);
+    await focus(b);
+    expect(await refused(b, b.engine.request({ type: "reject_all" }))).toMatchObject({ code: "file_changed_since_review", paths: ["both.txt"] });
+    await b.engine.request({ type: "reject_all", force: true });
+    expect([read(dir, "both.txt"), read(dir, "claude.txt"), read(dir, "mine.txt")]).toEqual([BODY, BODY, mine(BODY)]);
   });
 });
