@@ -37,6 +37,15 @@ export async function diskVersion(abs: string): Promise<string | null> {
   }
 }
 
+/** Whether a regular file is there, as far as can be told (`diskVersion` is not null). */
+export async function isFileOnDisk(abs: string): Promise<boolean> {
+  try {
+    return (await lstat(abs)).isFile();
+  } catch (e) {
+    return !/^(ENOENT|ENOTDIR)$/.test((e as NodeJS.ErrnoException).code ?? "");
+  }
+}
+
 /** `project_file.edit`: the version (and, with `withText`, the text) of the file just read, or why it is read-only here. */
 export function projectFileEdit(root: string, rel: string, read: ProjectBytes, file: Pick<ProjectFile, "truncated">, withText: boolean): ProjectFileEdit {
   const place = blockedPlace(root, rel, read.path);

@@ -14638,7 +14638,8 @@ save was protected (§19.1) only until the review took it in (a window focus, th
   - The saved path is gone and no file has that content (moved **and** edited in one go, split up, merged into another file, or
     just deleted): **every file of the review that changed since the save** asks, up to the moment the path was gone, an
     `external` one too. Some of them ask needlessly; none drops the text unasked. They have no `savedInApp`, as it may not be
-    true: the refusal is the plain `file_changed_since_review`.
+    true: the refusal is the plain `file_changed_since_review`. When such a file is gone in a later turn, the files that changed
+    since **it** began to ask do too. This costs one look at the list and one diff per turn, however many files ask.
   - A **copy** does not ask while the original still holds the text. It does once the original is gone or holds something else.
 - **A reject while a turn runs** (§34.2) is refused when it is asked for, not at the turn's end; with `force` it is scheduled. A
   file the user saves after that has another patch, so it stays pending (`reject_changed_again`), and so does one that the

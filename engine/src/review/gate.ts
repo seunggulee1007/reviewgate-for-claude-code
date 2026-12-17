@@ -9,8 +9,8 @@ import { overlayTree } from "../git/series.js"; // §53
 import type { ChangedFile, GitCheckpoint, SkippedPath } from "../git/checkpoint.js";
 import { matchesIgnore } from "../git/ignore.js";
 import { isModsGroup, isModsPath, isStubContent, modsName, modsRisks } from "../git/mods.js";
-import { namesFile, realpathLenient, relativeInside, toRepoRelative } from "../platform/paths.js";
-import { diskVersion } from "../files/edit.js";
+import { foldName, namesFile, realpathLenient, relativeInside, toRepoRelative } from "../platform/paths.js";
+import { diskVersion, isFileOnDisk } from "../files/edit.js";
 import type { ToolFileEntry } from "../session/events.js";
 import { changeTimesOf, inWindow, isWriterWindow, mergeCauses, originOf, type ToolWindow } from "../session/provenance.js";
 import { UserSaves } from "../session/userSaves.js";
@@ -460,7 +460,9 @@ export class ReviewGate {
     }
     for (const [path, mark] of moves.to) {
       const own = this.savedByUser.get(path);
-      if (own === undefined || own.moved === "maybe") this.savedByUser.set(path, mark);
+      // A file that asked already keeps its older tree: a copy of it made since then counts too.
+      if (own === undefined || (own.moved === "maybe" && mark.moved === "same")) this.savedByUser.set(path, mark);
+      else if (own.moved === "maybe") this.savedByUser.set(path, { ...own, sinceAccept: true, inB: true });
     }
   }
 
@@ -472,34 +474,53 @@ export class ReviewGate {
    */
   private async followSaves(cp: GitCheckpoint, saves: ReadonlyMap<string, SavedMark>, files: readonly ChangedFile[], end: string, taken?: ReadonlySet<string>): Promise<SaveMoves> {
     const moves: SaveMoves = { gone: new Set(), to: new Map() };
-    const versions = new Map<string, Promise<string | null>>();
-    const versionOf = (path: string) => {
-      const known = versions.get(path) ?? diskVersion(cp.fsPath(path));
-      versions.set(path, known);
-      return known;
+    if (saves.size === 0) return moves;
+    // One "maybe" mark per changed file is usual: what they share (the diff since, the list by name) is looked up once.
+    const once = <V>(look: (key: string) => Promise<V>): ((key: string) => Promise<V>) => {
+      const known = new Map<string, Promise<V>>();
+      return (key) => {
+        const value = known.get(key) ?? look(key);
+        known.set(key, value);
+        return value;
+      };
     };
+    const versionOf = once((path) => diskVersion(cp.fsPath(path)));
+    const there = files.filter((f) => f.status !== "D");
+    const since = once((tree) => cp.changes(tree, end).then((l) => new Set(l.map((f) => f.path)), () => null).then((in_) => (in_ === null ? there : there.filter((f) => in_.has(f.path)))));
+    const changedSince = (mark: SavedMark) => (mark.since === undefined ? Promise.resolve(there) : since(mark.since));
     const listed = new Set(files.map((f) => f.path));
     const renamed = new Set(files.map((f) => f.oldPath));
+    const spellings = new Map<string, ChangedFile[]>();
+    for (const f of there) {
+      const name = foldName(f.path);
+      spellings.set(name, [...(spellings.get(name) ?? []), f]);
+    }
+    const spread = new Set<readonly ChangedFile[]>();
     for (const [path, mark] of saves) {
-      const respelled = listed.has(path) || renamed.has(path) ? undefined : files.find((f) => f.status !== "D" && namesFile(cp.root, f.path, path));
+      const respelled = listed.has(path) || renamed.has(path) ? undefined : spellings.get(foldName(path))?.find((f) => namesFile(cp.root, f.path, path));
       if (respelled) {
         moves.to.set(respelled.path, { ...mark, inB: true });
         continue;
       }
-      const here = await versionOf(path);
-      if (here !== null && (here === mark.version || mark.version === undefined)) continue;
-      const since = mark.since === undefined ? null : await cp.changes(mark.since, end).then((l) => new Set(l.map((f) => f.path)), () => null);
-      const changed = files.filter((f) => f.status !== "D" && f.path !== path && f.oldPath !== path && (since === null || since.has(f.path)));
-      const carried = { sinceAccept: true, inB: true, ...(mark.since !== undefined ? { since: mark.since } : {}) };
+      const gone = !(await isFileOnDisk(cp.fsPath(path)));
+      if (!gone && (mark.version === undefined || (await versionOf(path)) === mark.version)) continue;
       let found = false;
-      for (const f of changed) {
-        if (mark.version === undefined || (await versionOf(f.path)) !== mark.version) continue;
-        moves.to.set(f.path, { ...carried, version: mark.version, moved: "same" });
-        found = true;
+      if (mark.version !== undefined) {
+        for (const f of await changedSince(mark)) {
+          if (f.path === path || f.oldPath === path || (await versionOf(f.path)) !== mark.version) continue;
+          moves.to.set(f.path, { sinceAccept: true, inB: true, version: mark.version, ...(mark.since !== undefined ? { since: mark.since } : {}), moved: "same" });
+          found = true;
+        }
       }
-      if (here !== null || renamed.has(path)) continue;
-      if (!found && !mark.gone && !taken?.has(path)) for (const f of changed) if (!moves.to.has(f.path)) moves.to.set(f.path, { ...carried, moved: "maybe" });
+      if (!gone || renamed.has(path)) continue;
       moves.gone.add(path);
+      if (found || mark.gone || taken?.has(path)) continue;
+      const changed = await changedSince(mark);
+      if (spread.has(changed)) continue;
+      spread.add(changed);
+      // From here on each of them may hold the text: where it goes next did not have it before `end`.
+      const maybe: SavedMark = { sinceAccept: true, inB: true, since: end, moved: "maybe" };
+      for (const f of changed) if (!moves.to.has(f.path)) moves.to.set(f.path, maybe);
     }
     return moves;
   }

@@ -227,4 +227,51 @@ describe("§83.4 a file the user saved, moved by Claude", () => {
     expect(marked(h)).toEqual(["in/back.txt"]);
     await asks(h, dir, "in/back.txt");
   });
+
+  it("moved and edited, then the new file moved and edited too: it still asks, and a file from before that does not start to", async () => {
+    const { h, dir } = await reviewed();
+    const again = (from: string, to: string) => () => {
+      move(dir, from, to);
+      appendFileSync(join(dir, to), "claude\n");
+    };
+    await runs(h, dir, again("new.txt", "moved.txt"));
+    await runs(h, dir, again("moved.txt", "again.txt"), "b2");
+    await asks(h, dir, "again.txt");
+    await runs(h, dir, again("again.txt", "last.txt"), "b3");
+    const b = await crashed(h, dir);
+    await asks(b, dir, "last.txt");
+    expect(await passes(b, dir, "other.txt")).toBe(false);
+  });
+
+  it("split up over a file that asked already: its copy made before the file went asks as well", async () => {
+    const { h, dir } = await reviewed();
+    await runs(h, dir, () => {
+      move(dir, "new.txt", "moved.txt");
+      appendFileSync(join(dir, "moved.txt"), "claude\n");
+    });
+    await runs(h, dir, () => write(dir, "copy.txt", `${read(dir, "moved.txt")}copy\n`), "b2");
+    await runs(h, dir, () => write(dir, "later.txt", "claude\n"), "b3");
+    await runs(h, dir, () => rmSync(join(dir, "moved.txt")), "b4");
+    await asks(h, dir, "copy.txt");
+  });
+
+  it("gone while Claude changed 1,000 files, which are gone in the next turn: the collection asks git no more often for them", async () => {
+    const { h, dir } = await reviewed();
+    const cp = (h.engine as unknown as { gate: { checkpoint: { git: (...a: unknown[]) => unknown } } }).gate.checkpoint;
+    const git = cp.git.bind(cp);
+    let calls = 0;
+    cp.git = (...a) => (calls++, git(...a));
+    mkdirSync(join(dir, "d"));
+    await runs(h, dir, () => {
+      rmSync(join(dir, "new.txt"));
+      for (let i = 0; i < 1000; i++) writeFileSync(join(dir, `d/f${i}.txt`), `${i}\n`);
+    });
+    calls = 0;
+    await runs(h, dir, () => {
+      rmSync(join(dir, "d"), { recursive: true });
+      write(dir, "last.txt", "claude\n");
+    }, "b2");
+    expect(calls).toBeLessThan(100);
+    expect(await refused(h, h.engine.request({ type: "reject", paths: ["last.txt"] }))).toMatchObject({ code: "file_changed_since_review", paths: ["last.txt"] });
+  }, 120_000);
 });
