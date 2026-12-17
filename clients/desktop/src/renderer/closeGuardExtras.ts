@@ -10,7 +10,7 @@ import { loadDraft, windowStorage, type KeepStorage } from "./sessionKeep";
 import { runningCount } from "./sideThreads";
 import type { Store } from "./store";
 import { unsavedWorkLines } from "./unsavedWork";
-import { chatDraftKey } from "./workSafety";
+import { chatDraftKey, stashedImages } from "./workSafety";
 
 type Facts = Pick<Store, "state" | "queue" | "side" | "flow">;
 
@@ -20,8 +20,8 @@ export function closeGuardExtras(s: Facts, storage: KeepStorage | null = windowS
   return {
     lines: lines(),
     draft: loadDraft(storage, key).trim().length > 0,
-    // The composer's own images register a line of their own (they are its state).
-    draftImages: 0,
+    // Those kept for a box that is not on screen; the composer's own register a line of their own (they are its state).
+    draftImages: stashedImages(),
     queued: s.queue.items.length,
     queuedImages: s.queue.items.reduce((n, m) => n + (m.attachments?.length ?? 0), 0),
     sideAnswering: runningCount(s.side),

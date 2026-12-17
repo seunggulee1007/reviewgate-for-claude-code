@@ -81,7 +81,7 @@ import { WaitingLine } from "../agents/AgentBits";
 import { joinDraft, useComposerInsert, useTaskLeftComposer } from "../../composerBridge";
 import { composerTaskText, runAsTaskEnabled } from "../../runAsTask"; // MARK: §49
 // MARK: wave4 w4-safety — polish-12 a draft per chat, robustness-07 "Force restart"
-import { chatDraftKey, draftAfterKeyChange, isFirstIdentification, stashChips, takeChips } from "../../workSafety";
+import { chatDraftKey, draftAfterKeyChange, isFirstIdentification, keepNotice, stashChips, takeChips, takeNotice } from "../../workSafety";
 import { isComposing, isEnter } from "../../ime";
 // MARK: wave4b w4b-tabs — §39.2 a send from another chat shown read-only switches there first
 import { sendInViewedChat, useViewing, viewingSendBlocker, viewingSendWait } from "../../viewedChat";
@@ -125,7 +125,15 @@ export function Composer() {
   const openDialog = useStore((s) => s.openDialog);
   const keep = useMemo(() => windowStorage(), []);
 
-  const [draft, setDraft] = useState(() => loadDraft(keep, chatDraftKey(root ? projectRootHash(root) : null, useStore.getState().state.sessions?.currentId)));
+  // polish-03: the draft is kept per project (localStorage since p-lifecycle P4-composer-07: a reload, closing the window or
+  // quitting brings it back).
+  // MARK: wave4 w4-safety — polish-12: and per chat (`state.sessions.currentId`): a chat tab shows its own draft and chips.
+  // wave4b w4b-tabs (§39.2): a chat shown read-only has its own draft too — also as the box's first one (the PRs tab and back).
+  const viewing = useViewing();
+  const chatId = useStore((s) => viewing?.id ?? s.state.sessions?.currentId ?? null);
+  const projectHash = root ? projectRootHash(root) : null;
+  const draftKey = chatDraftKey(projectHash, chatId);
+  const [draft, setDraft] = useState(() => loadDraft(keep, draftKey));
   // §23 / §24: chips that go out with the text.
   const [mentions, setMentions] = useState<string[]>([]);
   const [mentionDirs, setMentionDirs] = useState<Record<string, true>>({});
@@ -182,7 +190,6 @@ export function Composer() {
   const splitRef = useRef<HTMLDivElement>(null);
 
   // ↑ / ↓ prompt history, per project (localStorage).
-  const projectHash = root ? projectRootHash(root) : null;
   const [history, setHistory] = useState<string[]>(() => loadHistory(projectHash));
   const [nav, setNav] = useState<HistoryNav>(IDLE_NAV);
   // §70.1: the Ctrl+R search over those prompts while its bar is open.
@@ -193,21 +200,10 @@ export function Composer() {
     setHistory(loadHistory(projectHash));
     setNav(IDLE_NAV);
   }, [projectHash]);
-  // polish-03: the draft is kept per project (localStorage since p-lifecycle P4-composer-07: a reload, closing the window or
-  // quitting brings it back).
-  // MARK: wave4 w4-safety — polish-12: and per chat (`state.sessions.currentId`): a chat tab shows its own draft and chips.
-  // wave4b w4b-tabs (§39.2): a chat shown read-only has its own draft too.
-  const viewing = useViewing();
-  const chatId = useStore((s) => viewing?.id ?? s.state.sessions?.currentId ?? null);
-  const draftKey = chatDraftKey(projectHash, chatId);
   // polish P4-composer-07: what closing the window (or quitting) would lose here — the images (never saved) and the draft
   // (kept for this window only).
   useUnsavedWork("composerImages", () => (images.length > 0 ? t("{0} attached images will be lost.", images.length) : null));
   useUnsavedWork("composerDraft", () => (draft.trim().length > 0 ? t("The message you are typing will be lost.") : null));
-  // polish P4-composer-08: the chat tabs show which chat holds an unsent draft or images (ChatTabs reads it).
-  useEffect(() => {
-    if (chatId && !viewing) useComposerPresence.getState().report(chatId, { images: images.length, draft: draft.trim().length > 0 });
-  }, [chatId, viewing, images.length, draft]);
   const draftHash = useRef(draftKey);
   draftHash.current = draftKey;
   const shownKey = useRef(draftKey);
@@ -217,15 +213,19 @@ export function Composer() {
     const previous = shownKey.current;
     shownKey.current = draftKey;
     const kept = loadDraft(keep, draftKey);
+    const why = takeNotice(draftKey); // §56.5: a `/plan` came back while no box was on screen
+    if (why !== null) setAttachErrors([why]);
     if (previous === draftKey) {
       if (kept) setDraft((d) => (d.length === 0 ? kept : d));
-      // The box is new on screen: the chips kept for its chat meanwhile (§56.5: a `/plan` that came back) are its again.
+      // The box is new on screen: the chips kept for its chat meanwhile (what it held when it left, §56.5: a `/plan` that came
+      // back) are its again.
       const now = chipsRef.current;
       const chips = now.mentions.length === 0 && now.images.length === 0 ? takeChips<typeof now>(draftKey) : null;
       if (chips) {
         setMentions(chips.mentions);
         setMentionDirs(chips.mentionDirs);
         setImages(chips.images);
+        imagesRef.current = chips.images; // what waits for this box (`useComposerInsert` below) joins them
       }
       return;
     }
@@ -240,8 +240,14 @@ export function Composer() {
     setMentionDirs(chips?.mentionDirs ?? {});
     setImages(chips?.images ?? []);
   }, [draftKey, keep]);
+  // The box leaves the screen (the PRs tab, a terminal chat): its chips wait for its chat, as the draft does.
+  useEffect(() => () => stashChips(shownKey.current, chipsRef.current), []);
   // MARK: wave6 w6-terminal — §44.1: while a recalled prompt is shown, the draft typed before ↑ is what is kept.
   useEffect(() => saveDraft(keep, draftHash.current, draftOf(nav, draft)), [draft, nav, keep]);
+  // polish P4-composer-08: the chat tabs show which chat holds an unsent draft — told once the draft is kept (ChatTabs reads it there).
+  useEffect(() => {
+    if (chatId) useComposerPresence.getState().report(chatId, { images: images.length, draft: draftOf(nav, draft).trim().length > 0 });
+  }, [chatId, images.length, draft, nav]);
   const keepPrompt = (text: string) => {
     palette.recordText(text); // wave3 desktop-session — §36.5: a sent /command leads the palette next time
     const next = pushHistory(history, text);
@@ -558,10 +564,15 @@ export function Composer() {
   const extras = () => ({ mentions, attachments: images.map((i) => i.attachment), ...(nextModel ? { model: nextModel } : {}) });
   const clearChips = () => {
     setNextModel(null); // MARK: wave5 w5-model — the one-message model goes with the message it was picked for
+    dropChips();
+    setAttachErrors([]);
+  };
+  /** The chips went out or were taken: gone at once, also for a box that leaves the screen before it is drawn again. */
+  const dropChips = () => {
     setMentions([]);
     setMentionDirs({});
     setImages([]);
-    setAttachErrors([]);
+    chipsRef.current = NO_CHIPS;
   };
   // MARK: wave3 desktop-session — §36.5: sections (recently used first), descriptions, "Starting session…".
   const palette = useSlashPalette(caps, token, projectHash);
@@ -604,6 +615,7 @@ export function Composer() {
     const q = btwQuestion(draft);
     if (q === null) return false;
     setSplitOpen(false);
+    setAttachErrors([]); // an earlier command's line
     if (state.project === null) {
       setAttachErrors([t("Open a project first (⌘O)")]);
       return true;
@@ -693,6 +705,7 @@ export function Composer() {
     const cmd = state.project !== null ? parseMcpCommand(draft) : null;
     if (!cmd) return false;
     setSplitOpen(false);
+    setAttachErrors([]);
     closePalette();
     setPaletteForced(false);
     if (cmd.kind === "list" && mcpCmd === null) setDraft("/mcp ");
@@ -712,6 +725,7 @@ export function Composer() {
     setSplitOpen(false);
     closePalette();
     setSlashCard(null);
+    setAttachErrors([]);
     if (cmd.kind === "addDir") {
       // §67.1 / §67.3: ok empties the box (unless edited meanwhile) and says so; a refusal keeps the draft and says why.
       palette.record("add-dir");
@@ -773,11 +787,7 @@ export function Composer() {
     setDraft("");
     setNav(IDLE_NAV);
     setAttachErrors([]);
-    if (description !== "") {
-      setMentions([]);
-      setMentionDirs({});
-      setImages([]);
-    }
+    if (description !== "") dropChips();
     void runPlanCommand(description, taken, planStore, planBox, keptDrafts(keep));
     inputRef.current?.focus();
   };
@@ -924,8 +934,7 @@ export function Composer() {
     closePalette();
     remember(text);
     void steer(text, { mentions: sentMentions });
-    setMentions([]);
-    setMentionDirs({});
+    dropChips(); // no images here: a draft with images is not steered
     setAttachErrors([]);
     inputRef.current?.focus();
   };
@@ -1728,6 +1737,7 @@ const keptDrafts = (keep: ReturnType<typeof windowStorage>): KeptDrafts => ({
     saveDraft(keep, key, d.text);
     stashChips(key, d.chips);
   },
+  note: keepNotice,
 });
 
 function CollectFailedLine() {

@@ -1143,6 +1143,7 @@ private final class Tour {
         setComposerText("", in: window)
         try await endTurn(plan: "# Discount codes\n\n1. Add the codes to `src/pricing.ts`\n2. Apply one in the cart\n3. Refuse an unknown code\n")
         try await until("the plan") { [store] in store.pendingPlan != nil }
+        try await shoot("plan-card")
         try await type("/plan open")
         try await shoot("plan-open")
         try await type("/plan Split it into two steps")

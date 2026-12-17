@@ -96,35 +96,35 @@ export function PlanCard() {
 
   return (
     <div className="plan-card" data-testid="Plan card">
-      <div className="head">
-        <span className="title">◈ {t("Claude proposed a plan")}</span>
-        {plan.path && <span className="tiny muted mono truncate" title={plan.path} data-testid="Plan path">{plan.path}</span>}
+      <div className="content">
+        <div className="head">
+          <span className="title">◈ {t("Claude proposed a plan")}</span>
+          {plan.path && <span className="path tiny muted mono truncate" title={plan.path} data-testid="Plan path">{plan.path}</span>}
+          <button type="button" className="small" onClick={() => setLarge(true)} title={t("Opens the whole plan with a note field for each step")} data-testid="Plan view large">
+            ⤢ {t("View large")}
+          </button>
+          {plan.steps && plan.steps.length > 0 && <span className="tiny muted">{t("{0} steps", plan.steps.length)}</span>}
+          {noted > 0 && <span className="pill orange">{t("{0} step notes", noted)}</span>}
+        </div>
+        <div className="plan-body compact" data-testid="Plan body">
+          <Markdown text={plan.plan} />
+        </div>
+        <input
+          type="text"
+          value={note}
+          placeholder={t("Optional note for the next planning turn…")}
+          onChange={(e) => setNote(e.target.value)}
+          data-testid="Plan note"
+        />
+        <span className="tiny muted">{t("Approving runs the plan as a normal turn — every file it changes still goes through the review. Sending a message of your own drops the plan.")}</span>
       </div>
-      <div className="plan-body compact" data-testid="Plan body">
-        <Markdown text={plan.plan} />
-      </div>
-      <div className="row" style={{ gap: 8, alignItems: "center" }}>
-        <button type="button" className="small" onClick={() => setLarge(true)} title={t("Opens the whole plan with a note field for each step")} data-testid="Plan view large">
-          ⤢ {t("View large")}
-        </button>
-        {plan.steps && plan.steps.length > 0 && <span className="tiny muted">{t("{0} steps", plan.steps.length)}</span>}
-        {noted > 0 && <span className="pill orange">{t("{0} step notes", noted)}</span>}
-      </div>
+      {planNotice && (
+        <div className="caption orange" role="alert" data-testid="Plan notice">⚠ {planNotice}</div>
+      )}
       {large && (
         <PlanReviewDialog plan={plan} busy={busy} notice={planNotice} handoffBlocker={blocker} notes={stepNotes} general={note}
           onNote={(i, text) => setStepNotes((n) => ({ ...n, [i]: text }))} onGeneral={setNote} answers={answers} onClose={() => setLarge(false)} />
       )}
-      <input
-        type="text"
-        value={note}
-        placeholder={t("Optional note for the next planning turn…")}
-        onChange={(e) => setNote(e.target.value)}
-        data-testid="Plan note"
-      />
-      {planNotice && (
-        <div className="caption orange" role="alert" data-testid="Plan notice">⚠ {planNotice}</div>
-      )}
-      <span className="tiny muted">{t("Approving runs the plan as a normal turn — every file it changes still goes through the review. Sending a message of your own drops the plan.")}</span>
       <div className="actions">
         <button type="button" disabled={busy} onClick={() => keep.current()} title={t("Stay in plan mode and revise the plan (Esc)")} data-testid="Keep planning">
           {t("Keep planning")}

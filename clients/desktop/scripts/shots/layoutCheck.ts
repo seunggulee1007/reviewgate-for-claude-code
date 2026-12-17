@@ -14,7 +14,8 @@
  *             sideways because a row does not fit); code (pre, .mono, a diff's lines) may scroll sideways;
  * - DIFF SCROLL a diff's scroller (`.unified`) scrolling sideways although no code line is wider than the pane (something
  *             that is not code, e.g. a hunk header's buttons, widens the rows); a real long code line may scroll;
- * - OUTSIDE   a control or a line of text past the window's edge with no scrolling box around it;
+ * - OUTSIDE   a control or a line of text past the window's edge with no scrolling box around it, or a box fixed to the window
+ *             (a dialog, a popover) past its edge: what is out there cannot be scrolled to, whatever scrolls inside the box;
  * - OVERLAP   two controls on top of each other (both reachable: neither covered by a dialog, neither inside the other);
  * - NO REASON a control that is off with no tooltip saying why (its own title, or its radio group's / label's);
  * - BLANK     no text on the page (the PNG's own one-colour check is in main.ts);
@@ -40,6 +41,8 @@ export function layoutCheck(opts: { home: string }): LayoutFinding[] {
     const r = el.getBoundingClientRect();
     return r.width > 1 && r.height > 1; // a 1 px box is text for screen readers only (.sr-only)
   };
+  /** The box that can cut `el` next; none over a dialog or a popover: no box around it in the page cuts what is fixed to the window. */
+  const boxOver = (el: Element) => (getComputedStyle(el).position === "fixed" ? null : el.parentElement);
   const clips = (cs: CSSStyleDeclaration) => /hidden|clip/.test(cs.overflowX) || /hidden|clip/.test(cs.overflowY);
   const scrolls = (cs: CSSStyleDeclaration) => /auto|scroll/.test(cs.overflowX) || /auto|scroll/.test(cs.overflowY);
   // An ellipsis says "cut on purpose" across; a line clamp says it down.
@@ -53,6 +56,10 @@ export function layoutCheck(opts: { home: string }): LayoutFinding[] {
   for (const el of all) {
     const cs = getComputedStyle(el);
     const h = el as HTMLElement;
+    if (cs.position === "fixed") {
+      const f = el.getBoundingClientRect();
+      if (f.right > vw + 1 || f.bottom > vh + 1 || f.left < -1 || f.top < -1) out.push({ kind: "OUTSIDE", what: `${describe(el)} (fixed ${Math.round(f.left)},${Math.round(f.top)} ${Math.round(f.width)}×${Math.round(f.height)} in ${vw}×${vh})`, rect: rectOf(f) });
+    }
     // CLIPPED: the box hides part of its own content and does not say so.
     if (clips(cs) && !scrolls(cs) && !el.matches("input, textarea, select, img, canvas, video")) {
       const wide = /hidden|clip/.test(cs.overflowX) && !ellipsis(cs) && h.scrollWidth > h.clientWidth + 1;
@@ -80,7 +87,7 @@ export function layoutCheck(opts: { home: string }): LayoutFinding[] {
     let seen = { ...clip };
     let scroller = false;
     const ellipsized = ellipsis(cs) || (el.parentElement !== null && ellipsis(getComputedStyle(el.parentElement)));
-    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    for (let p = boxOver(el); p && p !== document.body; p = boxOver(p)) {
       const pcs = getComputedStyle(p);
       const scrolling = scrolls(pcs);
       if (scrolling) scroller = true;
@@ -148,7 +155,7 @@ export function layoutCheck(opts: { home: string }): LayoutFinding[] {
   const shownRect = (el: Element) => {
     const r = el.getBoundingClientRect();
     let v = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
-    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    for (let p = boxOver(el); p && p !== document.body; p = boxOver(p)) {
       const pcs = getComputedStyle(p);
       if (!clips(pcs) && !scrolls(pcs)) continue;
       const pr = p.getBoundingClientRect();

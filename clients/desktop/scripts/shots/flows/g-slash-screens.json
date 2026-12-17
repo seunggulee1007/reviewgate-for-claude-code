@@ -1,6 +1,6 @@
 {
   "name": "g-slash-screens",
-  "description": "Terminal slash commands typed in a classic chat (PROTOCOL §56.5): /diff, /plan open and /desktop before the first message, then the app's screen for /model and /permissions (opened, not shot), /config, /status, /context, /usage and /resume, /desktop's card once there is a conversation, and /diff over the collapsed pane.",
+  "description": "Terminal slash commands typed in a classic chat (PROTOCOL §56.5): /diff, /plan open and /desktop before the first message, then the app's screen for /model, /config, /status, /context, /usage, /permissions (opened, not shot) and /resume, /desktop's card once there is a conversation, and /diff over the collapsed pane.",
   "fixture": {
     "files": {
       "README.md": "# acme-shop\n",
@@ -118,9 +118,7 @@
       "wait": 700
     },
     {
-      "waitFor": {
-        "selector": "[data-testid='Model picker']"
-      }
+      "shot": "model"
     },
     {
       "key": "Escape"

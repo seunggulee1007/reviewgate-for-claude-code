@@ -4368,7 +4368,10 @@ Client rules (Mac and Electron the same, same i18n keys); the wire does not chan
   project to start". A newer open replaces it; an older one ending does not clear it. The `project_open_failed` banner
   above the empty window has **Reopen**, which opens that folder again. Test: `Core/Tests/…/OpenProjectStallTests.swift`.
 - **A draft per chat (polish-12).** The composer's draft, mentions and images are kept per chat (`sessions.currentId`):
-  another chat tab shows its own. An engine without `state.sessions` keeps the one window draft as before.
+  another chat tab shows its own, and a box new on screen starts with the draft of the chat shown — read-only (§39.2) or
+  not —, never the running chat's in its place. An engine without `state.sessions` keeps the one window draft as before. Windows: when
+  the box leaves the screen (the PRs tab) its mentions and images wait for its chat in memory as well (`workSafety.ts`);
+  closing the window meanwhile counts the images as lost.
 - **A draft that lasts (r1-composer M12, Mac).** The chat column lived only in the Changes / History / Search tabs with
   a project open: the PRs tab, or an engine that stopped and the project opened again, made a new one, and what was
   typed (its mentions and images), the question card's picks, a deny instruction, the plan card's notes and the scroll
@@ -9336,6 +9339,7 @@ not touched.
   or another mode picked meanwhile — sends nothing and says why. It is never queued: the queue goes on after a plan was
   approved, outside plan mode. What was taken comes back part by part, each only where nothing new is, and only to the chat
   it was typed in (its kept draft when another one is shown); a text that finds a new one there stays in the prompt history.
+  Windows: with no box on screen (the PRs tab) the reason waits too, and is said when the chat's box is back.
   A second `/plan` before the engine answered the first waits for the same answer.
 - **`/add-dir`** is the app's own since §67.1 (it adds a directory to the chat); before, it was among the terminal's.
 - **Only the terminal has it** (`/vim`, `/doctor`, `/login`, `/theme` … the list is
@@ -9349,6 +9353,7 @@ not touched.
   the box and a card over it says "/doctor — 이 명령은 터미널 채팅에서 써요" with **[Continue as Terminal Chat]** (the chat on
   screen, §57.9; disabled with its reason) — or **[New Terminal Chat]** when the chat has nothing to continue yet. A typo or
   an unknown name still goes to Claude as before.
+- **One answer at a time.** The card or the line over the box belongs to the last command: the next one clears it at once.
 - **When:** the draft is one line `/name [args]` (`/plan`'s description may have more), on ↩ / ⌘↩ (send, queue, steer,
   stop-and-send) — and on ↩ with the palette open once the name is typed out (a part of a name still picks from the
   palette). Names match without case; the terminal's other names (in brackets above) too.
