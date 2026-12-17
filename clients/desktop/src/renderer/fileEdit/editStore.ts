@@ -135,6 +135,13 @@ export function beginEdit(q: { path: string; line: number; origin: EditOrigin })
     });
 }
 
+/** The file's project is not the one open (`root`, "": none): nothing is saved, the text stays. */
+export function elsewhere(s: EditSession, root: string): EditProblem | null {
+  if (s.root === root) return null;
+  const name = s.root.split(/[\\/]/).pop() ?? "";
+  return { kind: "failed", message: root ? t("Another project is open in this window now — open {0} again to save here", name) : t("No project is open — open {0} again to save here", name) };
+}
+
 /** Writes the text. One save at a time: one asked meanwhile runs right after, with what was typed since. */
 export function saveEdit(overwrite?: string): Promise<boolean> {
   if (inFlight) {
@@ -156,10 +163,7 @@ async function write(overwrite?: string): Promise<boolean> {
     if (!s || !doc || unsure) return false;
     again = false;
     if (!s.dirty && !overwrite) return true;
-    if (rootNow() !== s.root) {
-      patch(s.id, { problem: { kind: "failed", message: t("Another project is open in this window now — open {0} again to save here", s.root.split(/[\\/]/).pop() ?? "") } });
-      return false;
-    }
+    if (elsewhere(s, rootNow())) return false;
     const sent = { version: doc.version(), text: doc.text() };
     patch(s.id, { saving: true });
     try {
@@ -325,7 +329,7 @@ async function askToLeave(): Promise<Left> {
 export async function doneEdit(): Promise<void> {
   const s = get().session;
   if (!s || !(await leave())) return;
-  useNav.getState().returnFromEdit(s.origin, s.path, caret);
+  if (!elsewhere(s, rootNow())) useNav.getState().returnFromEdit(s.origin, s.path, caret);
 }
 
 export function setEditCaret(line: number): void {

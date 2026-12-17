@@ -2659,6 +2659,7 @@
   "No plan step mentions these files — check they belong in this change.": "계획의 어느 단계도 이 파일을 언급하지 않아요 — 이번 변경에 들어가야 하는지 확인해 보세요.",
   "No plugins": "플러그인 없음",
   "No plugins installed": "설치한 플러그인이 없어요",
+  "No project is open — open {0} again to save here": "열린 프로젝트가 없어요 — {0}을(를) 다시 열면 여기서 저장할 수 있어요",
   "No project is open.": "열린 프로젝트가 없어요.",
   "No project open": "열린 프로젝트 없음",
   "No project open — these are the default for every project.": "열린 프로젝트가 없어요 — 모든 프로젝트의 기본값이에요.",

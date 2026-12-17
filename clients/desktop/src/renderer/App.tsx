@@ -207,6 +207,9 @@ export function App() {
                 <ErrorBoundary name="Chat" className="pane chat"><ChatPane /></ErrorBoundary>
                 {sideOpen && <ErrorBoundary name="Side" className="side-panel"><SidePanel /></ErrorBoundary>}
               </>
+            ) : editOpen ? (
+              // §83.7: the project closed under unsaved text — it stays in reach.
+              <ErrorBoundary key="edit" name="File editor" className="pane diff"><EditPane /></ErrorBoundary>
             ) : (
               <ErrorBoundary name="Start" className="pane diff"><NoProject /></ErrorBoundary>
             )}

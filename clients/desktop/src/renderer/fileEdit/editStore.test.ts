@@ -130,7 +130,7 @@ describe("editing", () => {
     useStore.setState((s) => ({ state: { ...s.state, project: { ...s.state.project!, root: "/work/other" } } as ReviewState }));
     expect(await saveEdit()).toBe(false);
     expect(saves()).toHaveLength(0);
-    expect(session()!.problem?.kind).toBe("failed");
+    expect(edit.elsewhere(session()!, "/work/other")?.kind).toBe("failed");
     useStore.setState((s) => ({ state: { ...s.state, project: { ...s.state.project!, root: "/work/acme" } } as ReviewState }));
   });
 });
@@ -514,6 +514,62 @@ describe("an Edit still loading when the project is switched", () => {
     await tick();
     await load();
     expect(session()).toBeNull();
+  });
+});
+
+describe("no project is open under the editor (an Edit while the project was closing)", () => {
+  const project = (root: string | null) => useStore.setState((s) => ({ state: { ...s.state, project: root === null ? null : { path: root, root, name: "acme", branch: "main" } } as unknown as ReviewState }));
+  beforeEach(() => {
+    doc.type("mine\n");
+    project(null);
+  });
+  afterEach(() => project("/work/acme"));
+
+  it("opening it again — as a subfolder, through a link — leaves the text there, and it can be saved", async () => {
+    await useStore.getState().openProject("/links/acme/src");
+    expect(useFileEdit.getState().asking).toBeNull();
+    expect(sent.some((c) => c.type === "open_project")).toBe(true);
+    expect([session()!.dirty, edit.editText()]).toEqual([true, "mine\n"]);
+    project("/work/acme"); // the engine's own name of the folder, as before
+    expect(await saveEdit()).toBe(true);
+    expect(disk.text).toBe("mine\n");
+  });
+
+  it("another project leaves it there too, says where it belongs, and saves nothing into it", async () => {
+    await useStore.getState().openProject("/work/other");
+    project("/work/other");
+    expect(edit.elsewhere(session()!, "/work/other")).toMatchObject({ kind: "failed", message: expect.stringContaining("acme") });
+    expect(edit.elsewhere(session()!, "/work/acme")).toBeNull();
+    expect(await saveEdit()).toBe(false);
+    expect(saves()).toEqual([]);
+  });
+
+  it("a file with nothing unsaved goes", async () => {
+    doc.undo();
+    await useStore.getState().openProject("/work/other");
+    expect(session()).toBeNull();
+  });
+});
+
+describe("a save waits and undo goes back to the saved text (§83.7)", () => {
+  it("closing still asks: the undone text may be written — and once it is, about the text that is not", async () => {
+    const plain = answer;
+    let release!: () => void;
+    answer = (cmd) => (cmd.type === "save_file" ? new Promise<Answer>((r) => (release = () => r(plain(cmd) as Answer))) : plain(cmd));
+    doc.type("mine\n");
+    void saveEdit();
+    doc.undo();
+    expect(session()).toMatchObject({ dirty: false, saving: true });
+    const left = leave(true);
+    await tick();
+    expect(useFileEdit.getState().asking).toMatchObject({ saving: true });
+    release();
+    await tick();
+    expect(useFileEdit.getState().asking).toMatchObject({ saving: false });
+    expect([disk.text, edit.editText(), session()!.dirty]).toEqual(["mine\n", "one\ntwo\n", true]);
+    useFileEdit.getState().asking!.answer("cancel");
+    expect(await left).toBe(false);
+    answer = plain;
   });
 });
 

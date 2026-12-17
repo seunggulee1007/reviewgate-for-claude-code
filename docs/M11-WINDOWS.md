@@ -436,9 +436,10 @@ that turn, held back with an image, over a waiting plan, in a normal turn),
 reload —, the question before another file, mixed line endings kept, a file that cannot be edited), `j-edit-project-file`
 (PROTOCOL §83: "Edit here", a file outside the review edited from Go to File, the question when the window closes, the
 "Edited by you" label, a part of a file with the user's own edit reverted after asking), `k-edit-keeps` (PROTOCOL §83: U+2028, lone `\r`,
-two byte order marks and mixed endings kept around the edited line, the text and its undo history after the PRs tab and after the
+two byte order marks, mixed and doubled endings kept around the edited line, the text and its undo history after the PRs tab and after the
 comparison, a file whose decomposed Korean name git composes), `l-save-waits` (PROTOCOL §83.7: a save behind a push whose hook
-runs: closing the window and Done say so at once, Cancel answers, the question goes once it is saved).
+runs: closing the window and Done say so at once, Cancel answers, the question goes once it is saved), `m-edit-project-closes` (PROTOCOL §83.7:
+the project closes under unsaved text: it stays with Copy, and can be saved once the project is open again).
 
 ## Updating (PROTOCOL §48 "Windows")
 

@@ -59,6 +59,12 @@ export async function leaveEdit(): Promise<boolean> {
   return !gate?.open() || gate.closeClean() || (await gate.leave()) !== false;
 }
 
+/** A project opens where none is: unsaved text stays and can be saved once its own project is there; a clean editor goes. */
+export function leaveCleanEdit(): void {
+  gate?.dropLoading();
+  gate?.closeClean();
+}
+
 /** Main asks before the window goes (a close, a quit, an update): true — go on. `keep`: editStore.ts `leave`. */
 export async function leaveEditForMain(keep: boolean): Promise<Left> {
   return !gate?.open() || gate.leave(keep);

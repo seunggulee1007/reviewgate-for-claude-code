@@ -72,7 +72,7 @@ import { createPeerSlice, type PeerSlice } from "./storePeer";
 import { autoTurnRowOf, type AutoTurnRow } from "./background"; // MARK: §52
 import { createBackgroundSlice, type BackgroundSlice } from "./storeBackground"; // MARK: §52
 import { showToast } from "./toast";
-import { afterEdit, heldByEdit, heldByUnsaved, leaveEdit } from "./fileEdit/editGuard"; // §83
+import { afterEdit, heldByEdit, heldByUnsaved, leaveCleanEdit, leaveEdit } from "./fileEdit/editGuard"; // §83
 import { keepQueueWhileLeaving } from "./sessionKeep"; // MARK: polish p-lifecycle (P4-composer-07)
 import { confirmProjectChange, isOpenProject } from "./projectChange"; // MARK: polish p-lifecycle (P1-chrome-03)
 // MARK: wave1 desktop-review
@@ -1539,7 +1539,8 @@ export const useStore = create<Store>((set, get, api) => {
     // ------------------------------------------------------------ lifecycle
 
     async openProject(path, takeover = false, keepDialog = false) {
-      if (!(await leaveEdit())) return; // §83
+      if (!get().state.project) leaveCleanEdit(); // §83
+      else if (!(await leaveEdit())) return;
       keepQueueWhileLeaving(get().state.project?.root ?? null); // MARK: polish p-lifecycle (P4-composer-07): the queue stays kept
       resetProjectView();
       // MARK: task-rules — §75.4: the one-step task sheet opens its base project and stays on screen while it runs.

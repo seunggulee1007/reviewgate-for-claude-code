@@ -14,7 +14,7 @@ import { isRunning, useStore } from "../store";
 import { isTerminalTarget } from "../terminal/terminalKeys";
 import { EDIT_OPTIONS, openDocument } from "./editDoc";
 import { blockedText, isSaveKey, type EditSession } from "./editModel";
-import { checkSave, doneEdit, editText, lookAtDisk, reloadEdit, saveEdit, setEditCaret, settleEdit, toggleCompare, useFileEdit } from "./editStore";
+import { checkSave, doneEdit, editText, elsewhere, lookAtDisk, reloadEdit, saveEdit, setEditCaret, settleEdit, toggleCompare, useFileEdit } from "./editStore";
 import "../components/diff/diff.css";
 import "../nav/nav.css";
 import "./edit.css";
@@ -26,6 +26,7 @@ export function EditPane() {
   const session = useFileEdit((s) => s.session);
   const compare = useFileEdit((s) => s.compare);
   const running = useStore((s) => isRunning(s.state));
+  const root = useStore((s) => s.state.project?.root ?? "");
   useDiskLooks(running || session?.problem?.kind === "unknown");
   useSaveKey();
   if (!session) return null;
@@ -66,7 +67,7 @@ export function EditPane() {
           </button>
         </div>
       </div>
-      <ProblemBar session={session} comparing={compare !== null} />
+      <ProblemBar session={{ ...session, problem: elsewhere(session, root) ?? session.problem }} comparing={compare !== null} />
       {compare ? <CompareView key={session.id} disk={compare.text} /> : <Editor key={session.id} line={session.line} path={session.path} />}
     </div>
   );
