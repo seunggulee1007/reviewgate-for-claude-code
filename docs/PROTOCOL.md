@@ -14643,7 +14643,8 @@ one ran would have been its file, and "Reject all" would have reverted it. The e
 
 - A file only the user changed is `external`: "Reject all" leaves it, and the change budget does not count it.
 - A file a call wrote **before** the save, or changes **after** it, is that call's too (`bash`, `tool`, `skill`): what the save
-  replaced keeps its own time, and a file that no longer holds what was saved counts again.
+  replaced keeps its own time, and a file that no longer holds what was saved counts again — so does one that was renamed,
+  also when only the case of its name changed.
 - **Deletions.** A deleted file is dated by its folder (§31), and a save changes the folder's time as well (the rename; beside
   the target, the temporary file too). The engine then uses the folder's last change by anyone else, as if the user had saved
   nothing, however many saves came in a row: a file Claude deleted stays Claude's, and one the user deleted before a call does

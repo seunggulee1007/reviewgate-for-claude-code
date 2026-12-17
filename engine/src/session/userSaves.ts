@@ -1,11 +1,12 @@
 // docs/PROTOCOL.md §83.3: the files the user saved in the app — the one writer besides an edit tool the engine knows for sure.
 import { lstat, readFile } from "node:fs/promises";
+import { basename } from "node:path";
 import { fileVersion, type FileState, type SavedFile } from "../files/edit.js";
-import { normalizeForCompare } from "../platform/paths.js";
+import { normalizeForCompare, realpathLenient } from "../platform/paths.js";
 import { changeSource } from "./provenance.js";
 
-/** A file's last save, and when what the user's saves replaced had been written by someone else. */
-type UserSave = { version: string; mode: number; size: number; others: number[] };
+/** A file's last save (`name`: as the disk spelled it), and when what the user's saves replaced had been written by someone else. */
+type UserSave = { name: string; version: string; mode: number; size: number; others: number[] };
 
 /**
  * A command's, a skill's or an MCP call's files are told by when they changed (§31). A save changes the file's time too: this
@@ -21,8 +22,9 @@ export class UserSaves {
     const key = keyOf(abs);
     const last = this.files.get(key);
     const others = last?.others ?? [];
-    if (!last || last.version !== was.version || last.mode !== was.mode) others.push(was.changedAt);
-    this.files.set(key, { version: saved.version, mode: saved.mode, size: saved.size, others });
+    const name = nameOf(abs);
+    if (!last || last.name !== name || last.version !== was.version || last.mode !== was.mode) others.push(was.changedAt);
+    this.files.set(key, { name, version: saved.version, mode: saved.mode, size: saved.size, others });
   }
 
   /**
@@ -54,11 +56,19 @@ function keyOf(abs: string): string {
   return normalizeForCompare(abs).normalize("NFC");
 }
 
+/**
+ * The file's name as the disk spells it. `keyOf` takes `a.txt` for `A.txt` on Windows: a rename from one to the other is someone's
+ * change. Not its folder's name: renaming that does not change the file.
+ */
+function nameOf(abs: string): string {
+  return basename(realpathLenient(abs)).normalize("NFC");
+}
+
 /** The file is still as the user saved it. */
 async function holds(abs: string, saved: UserSave): Promise<boolean> {
   try {
     const st = await lstat(abs);
-    return st.isFile() && st.size === saved.size && (st.mode & 0o7777) === saved.mode && fileVersion(await readFile(abs)) === saved.version;
+    return st.isFile() && nameOf(abs) === saved.name && st.size === saved.size && (st.mode & 0o7777) === saved.mode && fileVersion(await readFile(abs)) === saved.version;
   } catch {
     return false;
   }

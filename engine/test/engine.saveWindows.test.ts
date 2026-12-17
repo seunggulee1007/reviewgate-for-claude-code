@@ -1,4 +1,4 @@
-import { copyFileSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EngineCommand } from "../src/protocol.js";
@@ -95,5 +95,16 @@ describe("§31 a file a command copied has the old file's change time", () => {
     const where = { projectDirs: [dir], configDir: null, plugins: [] };
     expect(await skillAllowedTools("x", where)).toEqual(["Read"]);
     expect(await skillAllowedTools("x", { ...where, unchangedSince: turnStart })).toEqual([]);
+  });
+});
+
+const CASELESS = existsSync(import.meta.filename.toUpperCase());
+describe.skipIf(!CASELESS)("§83.4 only the case of the name changed", () => {
+  it.each([["as macOS compares them", false], ["as Windows compares them", true]])("the file's, %s: the command's, and it asks", async (_, ignoresCase) => {
+    windows.ignoresCase = ignoresCase;
+    const { h, dir } = await reviewed("new.txt");
+    await runs(h, dir, () => renameSync(join(dir, "new.txt"), join(dir, "New.txt")));
+    expect(origins(h)).toEqual([["New.txt", "bash", true]]);
+    await asks(h, dir, "New.txt", all("New.txt"));
   });
 });
