@@ -5,6 +5,7 @@
  * touched (`unusualLineTerminators: "off"`), a U+FEFF at its start is text (the engine keeps the file's mark to itself).
  */
 import { languageFor, monaco } from "../monaco";
+import { sharedEnds } from "./editModel";
 import { setDocFactory, type EditDoc } from "./editStore";
 
 type Open = { model: monaco.editor.ITextModel; view: monaco.editor.ICodeEditorViewState | null };
@@ -24,10 +25,7 @@ setDocFactory((path, text): EditDoc => {
     replace: (next) => {
       const was = model.getValue();
       const now = next.replace(/\r\n|\r|\n/g, model.getEOL());
-      let head = 0;
-      while (head < was.length && head < now.length && was[head] === now[head]) head++;
-      let tail = 0;
-      while (tail < was.length - head && tail < now.length - head && was[was.length - 1 - tail] === now[now.length - 1 - tail]) tail++;
+      const { head, tail } = sharedEnds(was, now);
       const range = monaco.Range.fromPositions(model.getPositionAt(head), model.getPositionAt(was.length - tail));
       model.pushStackElement();
       model.pushEditOperations([], [{ range, text: now.slice(head, now.length - tail) }], () => null);

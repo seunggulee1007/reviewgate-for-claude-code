@@ -91,6 +91,21 @@ export function problemOfLook(s: Pick<EditSession, "version" | "problem">, found
   return s.problem?.kind === "disk" && s.problem.version === found.edit.version ? s.problem : diskProblem(s.problem, found.edit.version, false);
 }
 
+/** `at` is inside what is one character to the user: an emoji's two halves, a CRLF. */
+const splits = (text: string, at: number): boolean => /^(?:[\uD800-\uDBFF][\uDC00-\uDFFF]|\r\n)$/.test(text.slice(Math.max(0, at - 1), at + 1));
+
+/** How much of the start and of the end two texts share, in whole characters: half an emoji is no text (`invalid_text`). */
+export function sharedEnds(a: string, b: string): { head: number; tail: number } {
+  const most = Math.min(a.length, b.length);
+  let head = 0;
+  while (head < most && a[head] === b[head]) head++;
+  while (splits(a, head) || splits(b, head)) head--;
+  let tail = 0;
+  while (tail < most - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
+  while (splits(a, a.length - tail) || splits(b, b.length - tail)) tail--;
+  return { head, tail };
+}
+
 /** A row on screen: its place and its line in the file now (null: a removed line, a header). */
 export type ShownRow = { top: number; bottom: number; line: number | null; changed: boolean };
 

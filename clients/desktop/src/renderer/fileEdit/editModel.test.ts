@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { initI18n } from "../i18n";
-import { blockedText, editOffReason, problemOfLook, problemOfSave, startLine } from "./editModel";
+import { blockedText, editOffReason, problemOfLook, problemOfSave, sharedEnds, startLine } from "./editModel";
 
 describe("§83 why a file cannot be edited", () => {
   it("says it in plain words, for every reason the engine names", () => {
@@ -63,5 +63,33 @@ describe("the line Edit starts at", () => {
     expect(startLine(rows, view, null, 1)).toBe(12);
     expect(startLine(rows, { top: 100, bottom: 200 }, null, 1)).toBe(13);
     expect(startLine([], view, 5, 7)).toBe(7);
+  });
+});
+
+describe("the part a reload replaces", () => {
+  const middle = (a: string, b: string) => {
+    const { head, tail } = sharedEnds(a, b);
+    expect(a.slice(0, head) + b.slice(head, b.length - tail) + a.slice(a.length - tail)).toBe(b);
+    return [a.slice(head, a.length - tail), b.slice(head, b.length - tail)];
+  };
+
+  it("is what differs, nothing for the same text", () => {
+    expect(middle("one\ntwo\nthree\n", "one\n2\nthree\n")).toEqual(["two", "2"]);
+    expect(middle("aa", "aaa")).toEqual(["", "a"]);
+    expect(middle("one\n", "one\n")).toEqual(["", ""]);
+  });
+
+  it("never cuts an emoji in two: two of them can share their first half, or their second", () => {
+    expect(middle("a 😀 b", "a 😁 b")).toEqual(["😀", "😁"]); // D83D DE00 / D83D DE01
+    expect(middle("a 😀 b", "a 🨀 b")).toEqual(["😀", "🨀"]); // D83D DE00 / D83E DE00
+    expect(middle("😀", "😀😀")).toEqual(["", "😀"]);
+    expect(middle("😀😁", "😁")).toEqual(["😀", ""]);
+    expect(middle("한😀", "한")).toEqual(["😀", ""]);
+  });
+
+  it("never cuts a CRLF in two", () => {
+    expect(middle("a\r\nb", "a\rb")).toEqual(["\r\n", "\r"]);
+    expect(middle("a\r\nb", "a\nb")).toEqual(["\r\n", "\n"]);
+    expect(middle("a\r\nb", "a\r\n\r\nb")).toEqual(["", "\r\n"]);
   });
 });
