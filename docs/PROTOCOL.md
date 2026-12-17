@@ -14599,7 +14599,9 @@ that git has composed, and macOS and Windows take `Readme.md` for `README.md`. I
   disk; on Windows a file another program holds open, after a few tries).
 - **When.** On the main lane, so a save never runs beside a revert, a commit or a branch switch; it waits for the collection at
   a turn's end and the reverts after it, also when it starts over. It is allowed while a turn runs. An engine that stops
-  refuses a save it has not written yet (`engine_disposed`): nothing would remember that it was the user's.
+  refuses a save it has not written yet (`code: "engine_disposed"`): nothing would remember that it was the user's.
+- **No answer.** An engine that stops right after the write may not get to its reply: the request ends with a plain "engine
+  disposed" (no `code`), or the connection is gone. That means **unknown**: the text may be on disk. Read the file again (83.7).
 
 ### 83.3 Whose change it is
 
@@ -14692,7 +14694,8 @@ What an editor has to handle:
 | changed on disk | `file_changed_on_disk` + `version` | offer **Reload** (`project_file {text: true}`, the edit is lost), **Compare** (the same reply beside the edit) or **Overwrite** (the same save with `overwrite`: the refusal's `version`); never by itself |
 | gone | `file_not_found` | keep the text so it can be copied; a save does not bring the file back |
 | no longer editable | `file_not_editable` + `reason` | as read-only, the text kept |
-| failed | `write_failed`, `invalid_text`, a lost engine | say so, keep the text, let the user try again |
+| failed | `write_failed`, `invalid_text`, `engine_disposed` | nothing was written: say so, keep the text, let the user try again |
+| unknown | no answer: a lost engine, "engine disposed" without a `code` | keep the text as unsaved, and look once an engine is there (below) |
 
 - **Look before the user runs into it.** At a turn's end, when the window gets the focus and after a reject, a rewind or a branch
   switch, ask `project_file` for an open file again (without `text`) and compare `edit.version`: unchanged, nothing to do;
@@ -14700,6 +14703,9 @@ What an editor has to handle:
 - **`file_saved.path` may be spelled otherwise than the path that was sent** (83.2). Match the reply to the save by its `id`, not by
   the path. Look the file up in `changedFiles` with the reply's path, and compare a path of your own with one of the engine's in
   composed form (NFC). Do not open a second editor for the other spelling.
+- **After a save without an answer** ask `project_file {text: true}` when the engine is back. Its `text` is the one that was sent
+  (line endings aside): it was saved, go on with the new `version`. Its `version` is the one the save went with: nothing was
+  written, save again. Neither: "changed on disk". Never send the save again without looking.
 - **While a turn runs** editing stays possible; a hint that Claude is working is enough.
 - **Line endings:** send the editor's own (`\n` is fine). A save cannot turn `\r\n` into `\n` or back.
 - **Rejecting:** `file_changed_since_review` is the known confirm for `reject`, `reject_all` and `rewind`, and now for
