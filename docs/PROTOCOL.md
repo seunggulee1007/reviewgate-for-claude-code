@@ -13138,8 +13138,8 @@ Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `fea
   (on open, then hourly — two windows of one repository never clean at once); "끝난 워크벤치 찾기" (Workbenches menu, after
   Prune) scans from any window. A warning is: uncommitted changes, unpushed commits, or open — `locked` from the engine
   or a window of this app shows it (one "다른 창에서 열려 있어요" for either). A row is not tickable only when `locked`
-  and no window of this app shows it (another Claude session holds it). A ticked row with any warning is removed with
-  `force`. Before a remove, a window of this app on that workbench is closed (its project closed first); the window the
+  and no window of this app shows it (another Claude session holds it). A ticked row with uncommitted changes
+  or unpushed commits is removed with `force`; one that is only open in a window of this app is not (Mac; §83.9). Before a remove, a window of this app on that workbench is closed (its project closed first); the window the
   sheet is in cannot close itself, so that row is skipped and said. `branchKept` is shown under the summary as
   "<branch> 브랜치는 남겼어요: <git's line>". The automatic clean-up runs right after each scan when the setting is on; it
   never forces. An engine that answers `unknown_command` (or fails the scan) shows no notice. The "끝남" tag follows the
@@ -14773,6 +14773,9 @@ Core `Session/FileEditor.swift` (`FileEditorStore`, the `AppState` part) decides
   chat or project, the PRs tab (a file with nothing unsaved waits behind that tab, its undo steps with it), the window's close, quitting — an update's restart and a logout too, which ask nothing else (§55.7). Quitting
   asks for every window before the first save, and again for text typed after its window's answer; a Cancel, or a save that did not
   go through, keeps the app open. The plain "Quit ReviewGate?" is left out when this question comes.
+- **Removing a workbench** whose window has unsaved text asks there first. After "저장" nothing is removed: the clean-up sheet skips
+  the row and says why, the menu's remove asks again. A row that is only open in a window goes without `force` (§75.5), so the
+  engine looks for uncommitted changes once more.
 - **A save that takes long** (a commit or a push holds the engine's lane) shows "저장하는 중…" after 0.3 s wherever something waits
   for it, with 취소 (stay) and 기다리지 않기 (go on without it): the app can always be closed.
 - **A save without an answer** (83.7) shows as unsaved with a banner, also when the text is put back. The next `state` of the

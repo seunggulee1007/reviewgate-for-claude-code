@@ -41,9 +41,10 @@ public enum DoneWorkbenchRules {
         warnings(item, openHere: openHere).isEmpty
     }
 
-    /// `workbench_remove {force}`: a ticked row with a warning (the user ticked it knowing).
+    /// `workbench_remove {force}`: a ticked row that would lose something (the user ticked it knowing). Only open in a window of
+    /// this app is no reason: that window closes first, and the engine then looks for uncommitted changes once more.
     public static func force(_ item: WorkbenchDone, openHere: Bool) -> Bool {
-        !warnings(item, openHere: openHere).isEmpty
+        item.dirty || item.unpushed > 0 || item.locked && !openHere
     }
 
     /// The automatic clean-up: only a row without any warning that no window shows.

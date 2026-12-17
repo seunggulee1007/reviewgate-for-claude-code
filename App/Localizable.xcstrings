@@ -605,6 +605,22 @@
         }
       }
     },
+    "%@: a file was saved there just now — nothing was removed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: a file was saved there just now — nothing was removed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: 방금 이 워크벤치의 파일을 저장해서 지우지 않았어요"
+          }
+        }
+      }
+    },
     "%@: a file you are editing is not saved": {
       "localizations": {
         "en": {
@@ -2173,6 +2189,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "두 열이 들어가지 않는 좁은 diff 패널은 합쳐 보기로 보여요"
+          }
+        }
+      }
+    },
+    "A file was saved there just now. Nothing was removed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A file was saved there just now. Nothing was removed."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "방금 그 워크벤치의 파일을 저장해서 지우지 않았어요."
           }
         }
       }

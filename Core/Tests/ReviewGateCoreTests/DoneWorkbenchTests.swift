@@ -20,7 +20,10 @@ import Foundation
         // Open in a window of this app: a warning, never removed by itself, forced when ticked.
         #expect(DoneWorkbenchRules.warnings(clean, openHere: true).count == 1)
         #expect(!DoneWorkbenchRules.autoRemovable(clean, openHere: true))
-        #expect(DoneWorkbenchRules.force(clean, openHere: true))
+        // …but not forced for that alone: its window closes first, and the engine looks for uncommitted changes once more.
+        #expect(!DoneWorkbenchRules.force(clean, openHere: true))
+        #expect(!DoneWorkbenchRules.force(WorkbenchDone(path: "/p", branch: "b", reason: .merged, locked: true), openHere: true))
+        #expect(DoneWorkbenchRules.force(dirty, openHere: true) && DoneWorkbenchRules.force(dirty, openHere: false))
         #expect(DoneWorkbenchRules.blocked(clean, openHere: true) == nil)
         // Uncommitted changes and unpushed commits: two warnings, unticked.
         #expect(DoneWorkbenchRules.warnings(dirty, openHere: false).count == 2)

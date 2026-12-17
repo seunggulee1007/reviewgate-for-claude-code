@@ -55,6 +55,15 @@ public enum FileEditability: Sendable, Equatable {
     private static let maxBytes = 2 * 1024 * 1024
 }
 
+/// How a window's project closed before its workbench is removed (`AppState.closeProjectBeforeRemoval`).
+public enum RemovalClose: Sendable, Equatable {
+    case closed
+    /// Unsaved text, and the user stayed.
+    case stayed
+    /// The user's text was saved there just now: the project stays open, nothing may be removed without asking again.
+    case saved
+}
+
 /// What the user answered to "…에 수정한 내용을 저장할까요?".
 public enum UnsavedEditAnswer: Sendable, Equatable { case save, discard, cancel }
 
@@ -653,6 +662,15 @@ extension AppState {
             return true
         }
         return await settleUnsavedEdit(await confirmUnsavedEdit?(question) ?? .cancel)
+    }
+
+    /// Closes the project so that its workbench can be removed — not when that only just saved the user's text into it.
+    public func closeProjectBeforeRemoval() async -> RemovalClose {
+        let saves = fileEditor.savedTick
+        guard await mayLeaveEditor() else { return .stayed }
+        guard fileEditor.savedTick == saves else { return .saved }
+        await closeProject()
+        return .closed
     }
 
     /// The answer carried out: the editor is closed when it returns true.

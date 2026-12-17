@@ -211,9 +211,11 @@ struct DoneWorkbenchesSheet: View {
                         progress = ((progress?.done ?? 0) + 1, chosen.count)
                         continue
                     }
-                    await entry.store.closeProject()
-                    if entry.store.fileEditor.isOpen {   // MARK: file-edit (§83): unsaved text, and the user stayed
-                        problems.append(String(localized: "\(item.branch): a file you are editing is not saved"))
+                    // MARK: file-edit (§83): unsaved text there asks first; a text saved just now is not deleted with the folder.
+                    let close = await entry.store.closeProjectBeforeRemoval()
+                    if close != .closed {
+                        problems.append(close == .saved ? String(localized: "\(item.branch): a file was saved there just now — nothing was removed")
+                                        : String(localized: "\(item.branch): a file you are editing is not saved"))
                         progress = ((progress?.done ?? 0) + 1, chosen.count)
                         continue
                     }

@@ -550,6 +550,36 @@ import Testing
         #expect(notice.titles.count == 3)
     }
 
+    /// A workbench about to be removed, open here with unsaved text: what the user saves now must not be deleted right after.
+    @Test func textSavedWhileAWorkbenchIsRemovedKeepsItsProject() async {
+        let ways: [(UnsavedEditAnswer, Bool, RemovalClose)] = [(.save, true, .saved), (.discard, true, .closed), (.cancel, true, .stayed), (.save, false, .closed)]
+        for (answer, unsaved, expected) in ways {
+            let disk = Disk("0")
+            let app = makeApp(disk)
+            app.commandSink = { _ in }
+            app.confirmUnsavedEdit = { _ in answer }
+            await edit(app)
+            if unsaved { app.fileEditor.textChanged("1") }
+            #expect(await app.closeProjectBeforeRemoval() == expected)
+            #expect(disk.text == (expected == .saved ? "1" : "0") && app.fileEditor.isOpen == (expected == .stayed))
+        }
+        // A save already on its way counts too.
+        let disk = Disk("0")
+        let app = makeApp(disk)
+        app.commandSink = { _ in }
+        app.confirmUnsavedEdit = { _ in .discard }
+        await edit(app)
+        app.fileEditor.textChanged("1")
+        disk.holds = true
+        let save = Task { await app.saveEditedFile() }
+        await eventually { disk.gate != nil }
+        let closing = Task { await app.closeProjectBeforeRemoval() }
+        try? await Task.sleep(for: .milliseconds(30))
+        disk.gate?.resume()
+        #expect(await save.value)
+        #expect(await closing.value == .saved)
+    }
+
     /// Two windows at quit: every answer before the first save, and what is typed after an answer is asked about again.
     @Test func quittingNeverLosesTextTypedAfterItsWindowAnswered() async {
         let one = Disk("0"), two = Disk("0")

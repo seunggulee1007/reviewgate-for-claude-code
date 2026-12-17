@@ -839,8 +839,15 @@ struct MainWindow: View {
                 forceRemoveCandidate = wb
                 return
             }
-            await ownWindow.store.closeProject()
-            if ownWindow.store.fileEditor.isOpen { return }   // MARK: file-edit (§83): unsaved text, and the user stayed
+            // MARK: file-edit (§83): unsaved text there asks first; a text saved just now is not deleted without saying so.
+            switch await ownWindow.store.closeProjectBeforeRemoval() {
+            case .closed: break
+            case .stayed: return
+            case .saved:
+                removeRefusal = String(localized: "A file was saved there just now. Nothing was removed.")
+                forceRemoveCandidate = wb
+                return
+            }
         }
         if let refusal = await store.removeWorkbench(path: wb.path, force: force) {
             if !force {
