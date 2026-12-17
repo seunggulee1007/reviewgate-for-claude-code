@@ -8,7 +8,11 @@ import ReviewGateCore
 // copy items, "Open in Editor" at the clicked line and "Find in Project" for the line's identifiers.
 
 /// The project file `store.codeBrowser` holds, scrolled to the line it was opened at.
-struct ProjectFileView: View {
+struct ProjectFileView: View, Equatable {
+    /// It takes nothing from outside: the window drawing itself again (opening the editor does, several times) must not draw the
+    /// file's rows again, a second each time for 20 000 lines.
+    nonisolated static func == (a: Self, b: Self) -> Bool { true }
+
     @Environment(AppState.self) private var store
     @Environment(WindowModel.self) private var model
     @Environment(\.colorScheme) private var colorScheme

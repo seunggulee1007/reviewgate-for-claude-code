@@ -298,6 +298,22 @@ import Testing
         }
     }
 
+    /// The file view under the editor reads its file again when the editor closes, not at every save.
+    @Test func theFileViewReadsASavedFileOnceTheEditorCloses() async {
+        let disk = Disk("0")
+        let app = makeApp(disk)
+        #expect(app.openProjectFile(path: "src/a.ts"))
+        await eventually { app.codeBrowser.file != nil }
+        await app.startEditing(path: "src/a.ts", line: 1, fromReview: false)
+        app.fileEditor.textChanged("1")
+        #expect(await app.saveEditedFile())
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(app.codeBrowser.file?.lines == ["0"] && disk.sent.last == disk.saves.last)
+        await app.finishEditing()
+        await eventually { app.codeBrowser.file?.lines == ["1"] }
+        #expect(app.codeBrowser.file?.lines == ["1"])
+    }
+
     /// Korean written in another Unicode form looks the same and is another text.
     @Test func textThatOnlyLooksTheSameIsAChange() async {
         let app = makeApp(Disk("가"))

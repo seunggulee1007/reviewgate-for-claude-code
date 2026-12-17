@@ -486,7 +486,7 @@ struct MainWindow: View {
     private var shownInReviewPane: some View {
         if store.codeBrowser.isOpen {
             // MARK: code-browser (§47): a project file, read-only, until "Back to review".
-            ProjectFileView()
+            ProjectFileView().equatable()
         } else if tab == .history || store.historySelection != nil {
             // §14: a past round's file, read-only, until "Back to current review".
             HistoryDiffView { tab = .changes }

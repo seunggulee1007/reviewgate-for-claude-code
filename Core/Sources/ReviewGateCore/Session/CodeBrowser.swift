@@ -319,8 +319,13 @@ extension AppState {
         leavingEditor { [self] in codeBrowser.close() }   // MARK: file-edit (§83)
     }
 
-    /// Reads the open project file again.
+    /// Reads the open project file again — under the editor once that closes: nobody sees it before, and drawing the rows of a long
+    /// file again would hold up the typing.
     public func reloadProjectFile() async {
+        if fileEditor.isOpen {
+            fileEditor.whenClosed = { [weak self] in Task { await self?.reloadProjectFile() } }
+            return
+        }
         await codeBrowser.reload { [weak self] cmd in
             guard let self else { throw EngineClientError.stopped }
             return try await self.reply(cmd)

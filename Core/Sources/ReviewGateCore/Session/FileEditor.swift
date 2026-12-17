@@ -188,6 +188,8 @@ public final class FileEditorStore {
     @ObservationIgnored var savesAgain = false
     @ObservationIgnored var isAsking = false
     @ObservationIgnored var lookTask: Task<Void, Never>?
+    /// Runs once when the editor closes: the file view under it reads its file again.
+    @ObservationIgnored var whenClosed: (() -> Void)?
     @ObservationIgnored private var opened = 0
     /// Bumped by every way out: a file still being read for editing then no longer opens.
     @ObservationIgnored private(set) var openingSeq = 0
@@ -317,6 +319,8 @@ public final class FileEditorStore {
         saveTask = nil
         savesAgain = false
         if isSaving { isSaving = false }
+        whenClosed?()
+        whenClosed = nil
     }
 
     func editability(_ path: String, key: String) -> FileEditability? {
