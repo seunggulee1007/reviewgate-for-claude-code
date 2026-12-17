@@ -188,6 +188,27 @@ describe("a workbench is removed from another window (§83.7)", () => {
     expect(said()).toBe("kept");
   });
 
+  it("a page that hangs: closed and given up there, the window closes and the folder may go — asked once; Cancel keeps both", async () => {
+    vi.useFakeTimers();
+    try {
+      const boxes = electron.boxes.length;
+      from(win, "rg:unsavedEdit", "cart.ts");
+      const remove = async (answer: number) => {
+        electron.answer = answer;
+        const said = closeProjectInWindow("/work/acme-wt/a", -1);
+        await vi.advanceTimersByTimeAsync(60_000);
+        return said;
+      };
+      expect(await remove(1)).toBe("kept");
+      expect([win.hidden, electron.boxes.length - boxes]).toEqual([false, 1]);
+      expect(await remove(0)).toBe("closed");
+      expect([win.hidden, electron.boxes.length - boxes]).toEqual([true, 2]);
+    } finally {
+      electron.answer = 0;
+      vi.useRealTimers();
+    }
+  });
+
   it("finds the window that has the folder open by another name (a link, another case)", async () => {
     const real = realpathSync.native(mkdtempSync(join(tmpdir(), "rg-edit-")));
     const link = `${real}-link`;

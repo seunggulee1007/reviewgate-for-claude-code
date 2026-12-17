@@ -205,10 +205,12 @@ function diskName(path: string): string {
 export async function closeProjectInWindow(path: string, exceptId: number): Promise<WindowClosed> {
   const other = findWindowFor(path);
   if (!other || other.win.webContents.id === exceptId) return "none";
+  const asked = other.unsavedEdit;
   const left = await leaveEdits([other], false);
   if (left !== true) return left === "saved" ? "saved" : "kept";
   await other.engine.handle({ type: "close_project" });
-  if (other.unsavedEdit) return "kept"; // typed while the project closed: the window stays with it
+  if (other.unsavedEdit && other.unsavedEdit !== asked) return "kept"; // typed while the project closed: the window stays with it
+  other.unsavedEdit = null; // given up; a page that hangs can't say so itself, and the close would ask again
   if (!other.win.isDestroyed()) other.win.close();
   return "closed";
 }
