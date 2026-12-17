@@ -1,0 +1,131 @@
+// §83.7 — the real close and quit paths of src/main/windows.ts with a window whose file editor holds unsaved text.
+import { EventEmitter } from "node:events";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+type Win = EventEmitter & { webContents: EventEmitter & { id: number; sent: unknown[][] }; destroyed: boolean; hidden: boolean; close(): void };
+const electron = vi.hoisted(() => ({ ipc: new Map<string, (...a: unknown[]) => unknown>(), wins: [] as unknown[], boxes: [] as { message: string }[], answer: 0, quits: 0 }));
+
+vi.mock("electron", async () => {
+  const { EventEmitter } = await import("node:events");
+  let ids = 0;
+  class BrowserWindow extends EventEmitter {
+    static getFocusedWindow = () => null;
+    destroyed = false;
+    hidden = false;
+    webContents = Object.assign(new EventEmitter(), { id: ++ids, sent: [] as unknown[][], isDestroyed: () => this.destroyed, send: (...a: unknown[]) => void this.webContents.sent.push(a), replaceMisspelling: () => undefined });
+    constructor() {
+      super();
+      electron.wins.push(this);
+    }
+    isDestroyed = () => this.destroyed;
+    isMinimized = () => false;
+    isMaximized = () => false;
+    isFullScreen = () => false;
+    getBounds = () => ({ x: 0, y: 0, width: 1000, height: 637 });
+    getNormalBounds = this.getBounds;
+    show = () => undefined;
+    focus = () => undefined;
+    setMenuBarVisibility = () => undefined;
+    setTitle = () => undefined;
+    loadFile = async () => undefined;
+    hide = () => void (this.hidden = true);
+    close = () => void this.emit("close", { preventDefault: () => undefined });
+    destroy = () => {
+      this.destroyed = true;
+      this.emit("closed");
+    };
+  }
+  return {
+    app: { quit: () => void (electron.quits += 1), getPath: () => "/tmp/acme", getVersion: () => "0.0.0", getLocale: () => "en", isPackaged: false },
+    BrowserWindow,
+    clipboard: {},
+    dialog: { showMessageBox: async (...a: unknown[]) => (electron.boxes.push(a.at(-1) as { message: string }), { response: electron.answer, checkboxChecked: false }) },
+    ipcMain: { on: (c: string, f: (...a: unknown[]) => unknown) => void electron.ipc.set(c, f), handle: () => undefined },
+    Menu: {},
+    nativeTheme: { shouldUseDarkColors: true },
+    screen: { getDisplayMatching: () => ({ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }), getPrimaryDisplay: () => ({ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }) },
+  };
+});
+vi.mock("@reviewgate/engine", async (real) => ({
+  ...(await real<object>()),
+  createPlatform: () => ({}),
+  ReviewEngine: class {
+    state = { gate: { phase: "idle" }, session: { open: false }, project: null, changedFiles: [], sessions: { list: [], openTabIds: [] } };
+    on = () => () => undefined;
+    handle = async () => undefined;
+    dispose = async () => undefined;
+  },
+}));
+vi.mock("../shared/closeGuard.js", async (real) => ({ ...(await real<object>()), windowQuitState: () => ({}), closePrompt: () => null, quitPrompt: () => null }));
+vi.mock("./settings.js", () => ({ loadSettings: () => ({}), saveSettings: () => undefined, engineSettings: () => ({}), addRecentProject: () => undefined, setCachedCapabilities: () => undefined }));
+vi.mock("./log.js", () => ({ logLine: () => undefined, logDir: () => "/tmp/acme" }));
+vi.mock("./pty/nodePty.js", () => ({ ptyAvailable: () => false }));
+vi.mock("./pty/ptyWindow.js", () => ({ createWindowPtyHub: () => ({ killAll: async () => undefined, killAllSync: () => undefined }) }));
+
+import { confirmQuit, createWindow, initWindows } from "./windows";
+
+const from = (win: Win, channel: string, ...args: unknown[]) => electron.ipc.get(channel)!({ sender: win.webContents }, ...args);
+const asked = (win: Win) => win.webContents.sent.filter((m) => m[0] === "rg:leaveEdit");
+const turn = () => new Promise((r) => setTimeout(r, 5));
+/** The page answers the close guard's query with nothing, as it does. */
+const extras = async (win: Win) => {
+  await turn();
+  const q = win.webContents.sent.filter((m) => m[0] === "rg:closeGuardQuery").at(-1);
+  if (q) from(win, "rg:closeGuardExtras", q[1], null);
+  await turn();
+};
+let wins: Win[];
+
+beforeEach(() => {
+  for (const w of electron.wins as Win[]) if (!w.destroyed) (w as unknown as { destroy(): void }).destroy();
+  electron.wins.length = 0;
+  initWindows({ e2e: null, rebuildMenu: () => undefined });
+  createWindow();
+  createWindow();
+  wins = electron.wins as Win[];
+});
+
+describe("unsaved text holds a window (§83.7)", () => {
+  it("a window without any closes as before", async () => {
+    wins[0]!.close();
+    await extras(wins[0]!);
+    expect(asked(wins[0]!)).toEqual([]);
+    expect(wins[0]!.hidden).toBe(true);
+  });
+
+  it("Cancel keeps the window, and the next close asks again; a discard closes it", async () => {
+    const win = wins[0]!;
+    from(win, "rg:unsavedEdit", "cart.ts");
+    win.close();
+    await extras(win);
+    expect(asked(win)).toEqual([["rg:leaveEdit", expect.any(Number), true]]);
+    expect(win.hidden).toBe(false);
+    from(win, "rg:leaveEditHeard", asked(win)[0]![1]);
+    from(win, "rg:leaveEditAnswer", asked(win)[0]![1], false);
+    await turn();
+    expect(win.hidden).toBe(false);
+    win.close();
+    await extras(win);
+    expect(asked(win)).toHaveLength(2);
+    from(win, "rg:leaveEditAnswer", asked(win)[1]![1], true);
+    await turn();
+    expect(win.hidden).toBe(true);
+  });
+
+  it("a quit asks in the window that has some, with no quit question on", async () => {
+    from(wins[1]!, "rg:unsavedEdit", "cart.ts");
+    const quit = confirmQuit("quit");
+    await Promise.all(wins.map(extras));
+    expect(asked(wins[0]!)).toEqual([]);
+    from(wins[1]!, "rg:leaveEditAnswer", asked(wins[1]!)[0]![1], false);
+    expect(await quit).toBe(false);
+  });
+
+  it("a page that loaded again has none", async () => {
+    from(wins[0]!, "rg:unsavedEdit", "cart.ts");
+    wins[0]!.webContents.emit("did-navigate");
+    wins[0]!.close();
+    await extras(wins[0]!);
+    expect(asked(wins[0]!)).toEqual([]);
+  });
+});

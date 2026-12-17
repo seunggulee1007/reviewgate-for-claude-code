@@ -13,7 +13,7 @@ export type EditGate = {
   /** Closes the editor at once when nothing would be lost; false: it has to ask. */
   closeClean(): boolean;
   /** Asks (save, discard, cancel) when there is unsaved text. True: the editor is closed, go on. */
-  leave(): Promise<boolean>;
+  leave(keep?: boolean): Promise<boolean>;
   /** The caret moves to `line` when `path` is the file being edited. */
   goTo(path: string, line: number): boolean;
 };
@@ -41,6 +41,11 @@ export function afterEdit(go: () => void): void {
 /** The same for an action that can wait: false — the user keeps editing, do nothing. */
 export async function leaveEdit(): Promise<boolean> {
   return !gate?.open() || gate.closeClean() || gate.leave();
+}
+
+/** Main asks before the window goes (a close, a quit, an update): true — go on. `keep`: editStore.ts `leave`. */
+export async function leaveEditForMain(keep: boolean): Promise<boolean> {
+  return !gate?.open() || gate.leave(keep);
 }
 
 /** A link into the file being edited moves the caret there; the editor stays. */

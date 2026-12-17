@@ -81,6 +81,7 @@ REVIEWGATE_PROJECT=/path/to/repo npm run dev -w clients/desktop   # open a proje
 | `main/orphans.ts` | child-process listing for the e2e (ps / PowerShell CIM / wmic) |
 | `main/update.ts`, `main/updateDownload.ts`, `main/updateVerify.ts`, `main/updateInstall.ts` | PROTOCOL §48: the release check and the in-app update (download from GitHub hosts, checksum / name / version / PE checks, the wait for Claude, the installer after the engines stop, the launch's notice) |
 | `main/pty/` | PROTOCOL §57.17: `nodePty.ts` (loading, availability), `selftest.ts` (`--rg-pty-selftest`), `terminalLaunch.ts` (claude / shell launches), `ptyHub.ts` (a window's PTYs, flow control, lifecycle), `ptyWindow.ts` (the hub wired to Electron) |
+| `main/editLeave.ts` | PROTOCOL §83.7: a window close, a quit and an update's restart ask in the window whose file editor has unsaved text (the page says so with `rg:unsavedEdit`); a page that does not answer in 1.5 s is asked about by main itself. The end of the Windows session asks nothing |
 | `main/e2e.ts` | `--e2e` harness: report / screenshot / secondary-window IPC, orphan-process count, exit code |
 | `preload.ts`, `shared/ipc.ts` | the `window.rg` bridge |
 | `renderer/App.tsx` | layout: Sidebar (Changes \| PRs) · `DiffPane` / `PRDetail` · `ChatPane` · `<Dialogs />`; empty state with recents; menu actions — each pane inside an `ErrorBoundary` |
@@ -407,7 +408,8 @@ reached Claude, `steer:`, `probe …:` values, an edit that did not apply) and `
   and engine closed and opened again on the same data folder: an app restart), `{"bridge": {…}}`,
   `{"typed": "…"}`, `{"compose": ["ㅎ", "하", "한"], "open": true}` (an IME composition; `open`: not committed) and `{"press": "s",
   "modifiers": ["control"]}` (real keys through DevTools, for an editor that reads keys), `{"onDisk": {"path", "content"}}` (the
-  file's exact content, or a step error), `{"updateStatus": {…}}` (the update status main would push), `{"probe": "<JS>", "label": …}` (its value into the log).
+  file's exact content, or a step error), `{"leaveEdit": true}` (the window is about to close: the page's
+  question about unsaved text, its answer into the log), `{"updateStatus": {…}}` (the update status main would push), `{"probe": "<JS>", "label": …}` (its value into the log).
   A click on a control under an open modal dialog is reported and not played (a user's click could not reach it).
 - **Safety**: run.mjs gives the harness a `HOME`, a git global config (`Dev <dev@example.com>`), a Claude Code config dir
   and a ReviewGate data dir of its own under `SHOTS_DIR`, so nothing it runs reads or writes `~/.claude`, `~/.reviewgate`
@@ -426,7 +428,9 @@ restart mid-turn with the failed-update notice, continue), `g-slash-screens` (PR
 app's screen it opens), `h-plan-command` (`/plan <text>`: another chat or the PRs tab picked at once and the text, mention and
 image back in their chat, sent once in plan mode, into that turn, held back with an image, over a waiting plan, in a normal turn),
 `i-edit-file` (PROTOCOL §83: edit from a diff, Ctrl+S in the middle of a syllable, the file changed on disk — compare, overwrite,
-reload —, the question before another file, mixed line endings kept, a file that cannot be edited).
+reload —, the question before another file, mixed line endings kept, a file that cannot be edited), `j-edit-project-file`
+(PROTOCOL §83: "Edit here", a file outside the review edited from Go to File, the question when the window closes, the
+"Edited by you" label, a part of a file with the user's own edit reverted after asking).
 
 ## Updating (PROTOCOL §48 "Windows")
 

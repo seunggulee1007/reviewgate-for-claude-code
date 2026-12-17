@@ -14,6 +14,8 @@ import { sessionSwitchRefusal } from "./sessions";
 import { workbenchChatRefusal } from "./workbenchChat"; // §9
 import { NOTHING_ENABLED, sameMenuState, type MenuEnabled } from "../shared/menuState";
 import { showToast } from "./toast";
+import { leaveEditForMain } from "./fileEdit/editGuard"; // §83.7
+import { reportUnsaved } from "./fileEdit/editStore";
 
 type Facts = Pick<Store, "state" | "selectedPath" | "tab" | "ui" | "historyView">;
 
@@ -80,6 +82,9 @@ export function wirePage(): void {
   // P1-chrome-09: the menu bar's items follow this window's state.
   const report = rg.reportMenuState;
   if (report) reportMenuState(useStore, (m) => report(m));
+  // §83.7: unsaved text in the file editor holds a close, a quit and an update's restart.
+  if (rg.reportUnsavedEdit) reportUnsaved(rg.reportUnsavedEdit);
+  rg.onLeaveEdit?.(leaveEditForMain);
   // P1-chrome-13: what main did, said in the window (Help › Copy Diagnostics).
   rg.onToast?.((text) => showToast(text));
 }

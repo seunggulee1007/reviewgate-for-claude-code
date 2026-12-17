@@ -12,7 +12,7 @@
  *
  * Flows are `scripts/shots/flows/*.json` — see `Flow` below.
  */
-import { BrowserWindow, nativeTheme, session, type WebContents } from "electron";
+import { BrowserWindow, ipcMain, nativeTheme, session, type WebContents } from "electron";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -65,6 +65,8 @@ type FlowStep =
    */
   | { typed: Localized }
   | { compose: string[]; open?: boolean }
+  /** The window is about to close: main's question about unsaved text (§83.7); the page's answer goes into the log. */
+  | { leaveEdit: true }
   | { press: string; code?: string; modifiers?: ("control" | "shift" | "alt")[] }
   /** Runs git in the project (`repo`, default) or pushes a commit to the remote from another clone (`upstream`). */
   | { git: string[]; in?: "repo" | "repo2" }
@@ -644,6 +646,13 @@ async function playFlow(kit: FlowKit, flow: Flow, v: V, base: string, index: num
       if (typeof step.typed === "string" || Array.isArray(step.compose) || typeof step.press === "string") {
         await keyboard(win.webContents, step as Parameters<typeof keyboard>[1]);
         await sleep(150);
+        continue;
+      }
+      if (step.leaveEdit === true) {
+        ipcMain.removeAllListeners("shots:leaveEditAnswer");
+        ipcMain.once("shots:leaveEditAnswer", (_e, ok: unknown) => log.push(`leaveEdit: ${ok === true ? "the window may close" : "the window stays"}`));
+        win.webContents.send("shots:leaveEdit", true);
+        await sleep(300);
         continue;
       }
       if (Array.isArray(step.git)) {

@@ -532,6 +532,10 @@ export type RGBridge = {
   confirmProjectChange?(change: "switch" | "close", extras: CloseGuardExtras): Promise<{ asked: boolean; ok: boolean }>;
   /** P1-chrome-09: what this window's Review and Chat menu items can do now (main builds the menu with the focused window's). */
   reportMenuState?(state: MenuEnabled): void;
+  /** §83.7: the file with unsaved text in this window's editor (null: none) — a close, a quit and an update ask first. */
+  reportUnsavedEdit?(name: string | null): void;
+  /** §83.7: main asks before the window goes; `ask` resolves true to go on. `keep`: "Discard" keeps the text until then. */
+  onLeaveEdit?(ask: (keep: boolean) => Promise<boolean>): () => void;
   /** P1-chrome-13: main says something it did happened (Help › Copy Diagnostics → "진단 정보를 복사했어요 — …"). */
   onToast?(cb: (text: string) => void): () => void;
   /** P5-sheets-49 / §48 Windows: the update's state, and when it changes; its download page; Later. */

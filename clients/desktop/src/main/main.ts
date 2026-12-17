@@ -38,6 +38,7 @@ import {
   focusWindow,
   hideAllWindows, // MARK: polish p-lifecycle (P1-chrome-05)
   initWindows,
+  leaveEdits, // §83.7
   isSessionEnding, // MARK: polish p-lifecycle (PX-14)
   openEngineWithoutWindow, // MARK: task-rules (§75.10)
   openInNewWindow,
@@ -298,6 +299,7 @@ void app.whenReady().then(async () => {
     rebuildMenu,
     ptyHubFor: (sender) => workbenchFor(sender)?.pty, // MARK: terminal-win (§57.17)
     openEngineWithoutWindow, // MARK: task-rules (§75.10)
+    leaveEdits: (win) => leaveEdits(allWorkbenches().filter((w) => w.win === win), false), // §83.7
   });
   installNotifications({ focusWindow });
   installCrashNotice(); // MARK: crash-report: before the first window asks for it
@@ -308,9 +310,10 @@ void app.whenReady().then(async () => {
     installUpdates({
       blockers: () =>
         allWorkbenches().flatMap((w) => {
-          const reason = !w.closing && !w.win.isDestroyed() ? closeGuardReason(w.engine.state) : null;
+          const reason = !w.closing && !w.win.isDestroyed() ? (closeGuardReason(w.engine.state) ?? (w.unsavedEdit ? ("editing" as const) : null)) : null;
           return reason ? [{ id: w.win.id, name: basename(w.projectRoot ?? w.projectPath ?? ""), reason }] : [];
         }),
+      leaveEdits: () => leaveEdits(allWorkbenches(), true), // §83.7
       quit: () => {
         quitConfirmed = true;
         app.quit();

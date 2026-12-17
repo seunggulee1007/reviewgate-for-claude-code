@@ -51,6 +51,8 @@ type Deps = {
   ptyHubFor: (sender: WebContents) => PtyHub | undefined;
   /** MARK: task-rules — §75.10: an engine on `path` without a window (src/main/windows.ts `openEngineWithoutWindow`). */
   openEngineWithoutWindow: (path: string) => Promise<ReviewEngine | string>;
+  /** §83.7: asks about unsaved text in that window's file editor; false: the user keeps editing. */
+  leaveEdits: (win: BrowserWindow) => Promise<boolean>;
 };
 
 export function installIPC(deps: Deps): void {
@@ -296,6 +298,7 @@ export function installIPC(deps: Deps): void {
   ipcMain.handle("rg:closeProjectInWindow", async (evt, path: string) => {
     const other = deps.findWindowFor(path);
     if (!other || other.win.webContents.id === evt.sender.id) return false;
+    if (!(await deps.leaveEdits(other.win))) return false; // §83.7
     await other.engine.handle({ type: "close_project" });
     other.win.close();
     return true;

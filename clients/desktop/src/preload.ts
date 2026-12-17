@@ -129,6 +129,19 @@ const bridge: RGBridge = {
     ipcRenderer.on("rg:closeGuardQuery", listener);
     return () => ipcRenderer.removeListener("rg:closeGuardQuery", listener);
   },
+  // §83.7: the file editor's unsaved text, and main's question about it before the window goes
+  reportUnsavedEdit: (name: string | null) => ipcRenderer.send("rg:unsavedEdit", name),
+  onLeaveEdit: (ask: (keep: boolean) => Promise<boolean>) => {
+    const listener = (_e: Electron.IpcRendererEvent, id: number, keep: boolean) => {
+      ipcRenderer.send("rg:leaveEditHeard", id);
+      void ask(keep).then(
+        (ok) => ipcRenderer.send("rg:leaveEditAnswer", id, ok),
+        () => ipcRenderer.send("rg:leaveEditAnswer", id, false),
+      );
+    };
+    ipcRenderer.on("rg:leaveEdit", listener);
+    return () => ipcRenderer.removeListener("rg:leaveEdit", listener);
+  },
   // MARK: polish p-lifecycle — P1-chrome-03: main asks before the page switches or closes its project
   confirmProjectChange: (change: "switch" | "close", extras: CloseGuardExtras) => ipcRenderer.invoke("rg:confirmProjectChange", change, extras),
   // MARK: polish p-lifecycle — P5-sheets-44: what the first screen checks (main finds it)

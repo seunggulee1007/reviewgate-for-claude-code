@@ -92,6 +92,12 @@ const bridge: Required<RGBridge> = {
   onCloseGuardQuery: none,
   confirmProjectChange: call("confirmProjectChange"),
   reportMenuState: () => undefined,
+  reportUnsavedEdit: (name) => ipcRenderer.send("shots:unsavedEdit", name),
+  onLeaveEdit: (ask) => {
+    const listener = (_e: unknown, keep: boolean) => void ask(keep).then((ok) => ipcRenderer.send("shots:leaveEditAnswer", ok));
+    ipcRenderer.on("shots:leaveEdit", listener);
+    return () => ipcRenderer.removeListener("shots:leaveEdit", listener);
+  },
   onToast: (cb: (text: string) => void) => listen<[string]>("shots:toast", cb),
   updateStatus: call("updateStatus"),
   // Flow mode's `{"updateStatus": …}` step pushes a new status, as main does when the update moves on.

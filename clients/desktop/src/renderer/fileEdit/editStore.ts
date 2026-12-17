@@ -277,9 +277,18 @@ registerEditGate({
     end();
     return true;
   },
-  leave: () => leave(),
+  leave,
   goTo,
 });
+
+/** Tells main which file has unsaved text, whenever that changes (lifecyclePage.ts). */
+export function reportUnsaved(send: (name: string | null) => void): () => void {
+  const nameOf = (s: EditSession | null) => (s?.dirty ? (s.path.split("/").pop() ?? s.path) : null);
+  return useFileEdit.subscribe((s, prev) => {
+    const now = nameOf(s.session);
+    if (now !== nameOf(prev.session)) send(now);
+  });
+}
 
 /** The text as it is in the editor now. */
 export const editText = (): string => doc?.text() ?? "";
