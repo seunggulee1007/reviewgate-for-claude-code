@@ -81,7 +81,7 @@ import { WaitingLine } from "../agents/AgentBits";
 import { joinDraft, useComposerInsert, useTaskLeftComposer } from "../../composerBridge";
 import { composerTaskText, runAsTaskEnabled } from "../../runAsTask"; // MARK: §49
 // MARK: wave4 w4-safety — polish-12 a draft per chat, robustness-07 "Force restart"
-import { chatDraftKey, draftAfterKeyChange, isFirstIdentification, stashChips, takeChips } from "../../workSafety";
+import { chatDraftKey, draftAfterKeyChange, isFirstIdentification, keepNotice, stashChips, takeChips, takeNotice } from "../../workSafety";
 import { isComposing, isEnter } from "../../ime";
 // MARK: wave4b w4b-tabs — §39.2 a send from another chat shown read-only switches there first
 import { sendInViewedChat, useViewing, viewingSendBlocker, viewingSendWait } from "../../viewedChat";
@@ -213,6 +213,8 @@ export function Composer() {
     const previous = shownKey.current;
     shownKey.current = draftKey;
     const kept = loadDraft(keep, draftKey);
+    const why = takeNotice(draftKey); // §56.5: a `/plan` came back while no box was on screen
+    if (why !== null) setAttachErrors([why]);
     if (previous === draftKey) {
       if (kept) setDraft((d) => (d.length === 0 ? kept : d));
       // The box is new on screen: the chips kept for its chat meanwhile (what it held when it left, §56.5: a `/plan` that came
@@ -1732,6 +1734,7 @@ const keptDrafts = (keep: ReturnType<typeof windowStorage>): KeptDrafts => ({
     saveDraft(keep, key, d.text);
     stashChips(key, d.chips);
   },
+  note: keepNotice,
 });
 
 function CollectFailedLine() {

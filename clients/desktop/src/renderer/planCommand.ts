@@ -51,8 +51,8 @@ export type PlanBox = {
   remember(text: string): void;
 };
 
-/** The drafts kept for chats that are not shown. */
-export type KeptDrafts = { load(key: string): BoxDraft; save(key: string, draft: BoxDraft): void };
+/** The drafts kept for chats that are not shown; `note`: why one came back, said when its box is on screen again. */
+export type KeptDrafts = { load(key: string): BoxDraft; save(key: string, draft: BoxDraft): void; note(key: string, why: string): void };
 
 export const NO_CHIPS: ComposerChips = { mentions: [], mentionDirs: {}, images: [] };
 
@@ -64,7 +64,10 @@ export const planNoSessionText = () => t("The permission mode can be picked once
 export async function runPlanCommand(description: string, taken: TakenDraft, store: PlanStore, box: PlanBox, kept: KeptDrafts): Promise<void> {
   const why = await planned(description, taken, store, box);
   if (why === null) return;
-  if (why !== "") box.say(why);
+  if (why !== "") {
+    if (box.shown() !== null || taken.key === null) box.say(why);
+    else kept.note(taken.key, why);
+  }
   giveBack(taken, box, kept);
 }
 

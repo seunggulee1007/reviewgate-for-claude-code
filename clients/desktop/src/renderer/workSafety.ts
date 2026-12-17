@@ -156,3 +156,17 @@ export function takeChips<T>(key: string | null): T | null {
   chipStash.delete(key);
   return chips ?? null;
 }
+
+/** Why a message came back to chat `key` while no message box was on screen; said once its box is there. */
+const noticeStash = new Map<string, string>();
+
+export function keepNotice(key: string, why: string): void {
+  noticeStash.set(key, why);
+}
+
+/** The line kept for `key` (taken), or null. */
+export function takeNotice(key: string | null): string | null {
+  const why = key ? noticeStash.get(key) : undefined;
+  if (key) noticeStash.delete(key);
+  return why ?? null;
+}

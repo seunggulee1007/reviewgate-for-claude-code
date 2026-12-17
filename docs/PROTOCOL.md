@@ -9322,6 +9322,7 @@ not touched.
   or another mode picked meanwhile — sends nothing and says why. It is never queued: the queue goes on after a plan was
   approved, outside plan mode. What was taken comes back part by part, each only where nothing new is, and only to the chat
   it was typed in (its kept draft when another one is shown); a text that finds a new one there stays in the prompt history.
+  Windows: with no box on screen (the PRs tab) the reason waits too, and is said when the chat's box is back.
   A second `/plan` before the engine answered the first waits for the same answer.
 - **`/add-dir`** is the app's own since §67.1 (it adds a directory to the chat); before, it was among the terminal's.
 - **Only the terminal has it** (`/vim`, `/doctor`, `/login`, `/theme` … the list is
