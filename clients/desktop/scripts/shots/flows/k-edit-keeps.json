@@ -1,12 +1,13 @@
 {
  "name": "k-edit-keeps",
- "description": "PROTOCOL \u00a783: what an edit must not lose \u2014 U+2028, lone CRs, two byte order marks and mixed endings around the edited line; the text and its undo history when the pane is drawn again (the PRs tab and back, the comparison and back); a file whose decomposed Korean name git composes is one entry.",
+ "description": "PROTOCOL \u00a783: what an edit must not lose \u2014 U+2028, lone CRs, two byte order marks and mixed endings around the edited line; doubled endings (CR CR LF) through an edit of the last line and a reload; the text and its undo history when the pane is drawn again (the PRs tab and back, the comparison and back); a file whose decomposed Korean name git composes is one entry.",
  "fixture": {
   "files": {
    "README.md": "# acme-shop\n",
    "src/odd.txt": "\ufeff\ufeffone\u2028still one\r\rtwo\r\nthree\n\u0085four\r",
    "src/\u1106\u1166\u1106\u1169.ts": "export const memo = 1;\n",
-   "src/cart.ts": "export class Cart {}\n"
+   "src/cart.ts": "export class Cart {}\n",
+   "src/doubled.txt": "x\r\r\ny\r\r\nz\n"
   }
  },
  "claude": {
@@ -130,7 +131,9 @@
    "label": "a saved file does not hold the PRs tab"
   },
   {
-   "click": { "selector": "[data-testid=\"Sidebar tab\"] button" }
+   "click": {
+    "selector": "[data-testid=\"Sidebar tab\"] button"
+   }
   },
   {
    "wait": 500
@@ -331,6 +334,136 @@
   },
   {
    "shot": "korean-name"
+  },
+  {
+   "click": "Done editing"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "key": "p",
+   "ctrl": true
+  },
+  {
+   "waitFor": "Palette query"
+  },
+  {
+   "type": {
+    "testid": "Palette query",
+    "value": "doubled"
+   }
+  },
+  {
+   "waitFor": "Palette row src/doubled.txt:1"
+  },
+  {
+   "click": "Palette row src/doubled.txt:1"
+  },
+  {
+   "waitFor": "Project file view"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "click": "Edit file"
+  },
+  {
+   "waitFor": "File editor text"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "press": "End",
+   "modifiers": [
+    "meta"
+   ]
+  },
+  {
+   "press": "ArrowDown",
+   "modifiers": [
+    "meta"
+   ]
+  },
+  {
+   "press": "ArrowUp"
+  },
+  {
+   "press": "End"
+  },
+  {
+   "typed": "!"
+  },
+  {
+   "press": "s",
+   "modifiers": [
+    "control"
+   ]
+  },
+  {
+   "wait": 600
+  },
+  {
+   "onDisk": {
+    "path": "src/doubled.txt",
+    "content": "x\r\r\ny\r\r\nz!\n"
+   }
+  },
+  {
+   "disk": {
+    "path": "src/doubled.txt",
+    "content": "x\r\r\nY\r\r\nz!\n"
+   }
+  },
+  {
+   "probe": "window.dispatchEvent(new Event('focus'))",
+   "label": "the window gets the focus"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "click": "Reload from disk"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "click": {
+    "selector": ".monaco-editor textarea"
+   }
+  },
+  {
+   "press": "ArrowDown",
+   "modifiers": [
+    "meta"
+   ]
+  },
+  {
+   "press": "ArrowUp"
+  },
+  {
+   "press": "End"
+  },
+  {
+   "typed": "?"
+  },
+  {
+   "press": "s",
+   "modifiers": [
+    "control"
+   ]
+  },
+  {
+   "wait": 600
+  },
+  {
+   "onDisk": {
+    "path": "src/doubled.txt",
+    "content": "x\r\r\nY\r\r\nz!?\n"
+   }
   }
  ]
 }
