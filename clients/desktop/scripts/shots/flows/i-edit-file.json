@@ -120,6 +120,7 @@
     { "click": "File logo.bin" },
     { "wait": 700 },
     { "probe": "(() => { const b = document.querySelector('[data-testid=\"Edit file\"]'); return [b.getAttribute('aria-disabled'), b.title]; })()", "label": "Edit on a binary" },
+    { "assert": "document.querySelector('[data-testid=\"Edit file\"]').getAttribute('aria-disabled') === 'true'", "label": "a binary file's Edit is off with its reason before the pointer comes near" },
     { "click": "Edit file" },
     { "wait": 200 },
     { "shot": "not-editable" }
