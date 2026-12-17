@@ -215,13 +215,15 @@ export function Composer() {
     const kept = loadDraft(keep, draftKey);
     if (previous === draftKey) {
       if (kept) setDraft((d) => (d.length === 0 ? kept : d));
-      // The box is new on screen: the chips kept for its chat meanwhile (§56.5: a `/plan` that came back) are its again.
+      // The box is new on screen: the chips kept for its chat meanwhile (what it held when it left, §56.5: a `/plan` that came
+      // back) are its again.
       const now = chipsRef.current;
       const chips = now.mentions.length === 0 && now.images.length === 0 ? takeChips<typeof now>(draftKey) : null;
       if (chips) {
         setMentions(chips.mentions);
         setMentionDirs(chips.mentionDirs);
         setImages(chips.images);
+        imagesRef.current = chips.images; // what waits for this box (`useComposerInsert` below) joins them
       }
       return;
     }
@@ -236,6 +238,8 @@ export function Composer() {
     setMentionDirs(chips?.mentionDirs ?? {});
     setImages(chips?.images ?? []);
   }, [draftKey, keep]);
+  // The box leaves the screen (the PRs tab, a terminal chat): its chips wait for its chat, as the draft does.
+  useEffect(() => () => stashChips(shownKey.current, chipsRef.current), []);
   // MARK: wave6 w6-terminal — §44.1: while a recalled prompt is shown, the draft typed before ↑ is what is kept.
   useEffect(() => saveDraft(keep, draftHash.current, draftOf(nav, draft)), [draft, nav, keep]);
   // polish P4-composer-08: the chat tabs show which chat holds an unsent draft — told once the draft is kept (ChatTabs reads it there).
@@ -558,10 +562,15 @@ export function Composer() {
   const extras = () => ({ mentions, attachments: images.map((i) => i.attachment), ...(nextModel ? { model: nextModel } : {}) });
   const clearChips = () => {
     setNextModel(null); // MARK: wave5 w5-model — the one-message model goes with the message it was picked for
+    dropChips();
+    setAttachErrors([]);
+  };
+  /** The chips went out or were taken: gone at once, also for a box that leaves the screen before it is drawn again. */
+  const dropChips = () => {
     setMentions([]);
     setMentionDirs({});
     setImages([]);
-    setAttachErrors([]);
+    chipsRef.current = NO_CHIPS;
   };
   // MARK: wave3 desktop-session — §36.5: sections (recently used first), descriptions, "Starting session…".
   const palette = useSlashPalette(caps, token, projectHash);
@@ -773,11 +782,7 @@ export function Composer() {
     setDraft("");
     setNav(IDLE_NAV);
     setAttachErrors([]);
-    if (description !== "") {
-      setMentions([]);
-      setMentionDirs({});
-      setImages([]);
-    }
+    if (description !== "") dropChips();
     void runPlanCommand(description, taken, planStore, planBox, keptDrafts(keep));
     inputRef.current?.focus();
   };
@@ -924,8 +929,7 @@ export function Composer() {
     closePalette();
     remember(text);
     void steer(text, { mentions: sentMentions });
-    setMentions([]);
-    setMentionDirs({});
+    dropChips(); // no images here: a draft with images is not steered
     setAttachErrors([]);
     inputRef.current?.focus();
   };
