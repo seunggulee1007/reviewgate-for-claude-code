@@ -14650,9 +14650,11 @@ one ran would have been its file, and "Reject all" would have reverted it. The e
   the target, the temporary file too). The engine then uses the folder's last change by anyone else, as if the user had saved
   nothing, however many saves came in a row: a file Claude deleted stays Claude's, and one the user deleted before a call does
   not become the call's. Any other change of the folder counts as before, also one while the save writes its new file.
-  **Limit:** a call's delete in the same tick of the file system's clock as a save's last change of that folder (Windows ticks
-  every 1–16 ms), or during that change, has no time of its own: it passes for the user's. The file shows as `D` `external`,
-  "Reject all" leaves it deleted, and it stays listed and in the checkpoint — a `reject` of it brings it back, nothing is lost.
+  **Limit:** a call's delete during a save's step that changes that folder, or after it in the same tick of the file system's
+  clock as the step's last change (Windows and Linux ext4 date files by a clock that ticks every few ms; Windows 1–16 ms), has
+  no time of its own: it passes for the user's. The file shows as `D` `external`, "Reject all" leaves it deleted, and it stays
+  listed and in the checkpoint — a `reject` of it brings it back, nothing is lost. One in that tick but before the step stays
+  the call's: the step then leaves the folder's time as it was, so the save notes no change of the folder.
 - A save of the same file in another editor is still told by its time only, as before.
 
 ### 83.4 A file both Claude and the user changed
