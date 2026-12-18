@@ -118,16 +118,25 @@ private struct FileTreeList: View {
 
     var body: some View {
         let tree = store.fileTree
-        let marks = store.fileTreeMarks
+        let marks = tree.marks   // built when the changed files change, not on each key
         let rows = tree.model.rows(marks: marks)
+        let expanded = tree.model.expanded
+        let root = store.projectInfo?.root ?? store.projectURL?.path
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(rows) { row in
-                        FileTreeRowView(row: row, marks: marks, selected: tree.selection == row.id, focused: focused.wrappedValue) {
+                        // Each row only what it shows: an arrow key redraws the two rows whose selection changed.
+                        FileTreeRowView(row: row,
+                                        mark: row.isFile ? marks.file(row.path) : nil,
+                                        changedBelow: row.isFolder ? marks.changedBelow(row.path) : 0,
+                                        anyOpenBelow: row.isFolder && expanded.contains { FileTreePaths.isWithin($0, row.path) },
+                                        root: root,
+                                        selected: tree.selection == row.id, focused: focused.wrappedValue) {
                             focused.wrappedValue = true
                             act(on: row)
                         }
+                        .equatable()
                         .id(row.id)
                     }
                 }
@@ -150,7 +159,7 @@ private struct FileTreeList: View {
             // The file the pane shows is selected, its folders opened (a project file, the one being edited); the review's
             // selected file is selected where it is on screen already.
             .onChange(of: shownPath, initial: true) { _, path in
-                if let path { tree.reveal(path) }
+                if let path { tree.reveal(path) }   // the column shown again over the same file: nothing asked (Core)
             }
             .onChange(of: store.selectedPath) { _, path in
                 guard shownPath == nil, let path, rows.contains(where: { $0.id == path }) else { return }
@@ -199,16 +208,29 @@ private struct FileTreeList: View {
     }
 }
 
-/// One row: indentation, chevron, icon, name, the review's mark; its menu.
-private struct FileTreeRowView: View {
+/// One row: indentation, chevron, icon, name, the review's mark; its menu. Equatable on what it shows (not its action), so
+/// a redraw of the list skips the rows that did not change.
+private struct FileTreeRowView: View, Equatable {
     @Environment(AppState.self) private var store
     @Environment(\.colorScheme) private var colorScheme
     let row: FileTreeRow
-    let marks: FileTreeMarks
+    /// The review's mark of a file row.
+    let mark: FileTreeMark?
+    /// A folder row: how many marked files are below it.
+    let changedBelow: Int
+    /// A folder row: it or a folder below it is open (모두 접기 has something to close).
+    let anyOpenBelow: Bool
+    /// The project's folder (absolute paths for the menu).
+    let root: String?
     let selected: Bool
     let focused: Bool
     let action: () -> Void
     @State private var hovered = false
+
+    nonisolated static func == (a: Self, b: Self) -> Bool {
+        a.row == b.row && a.mark == b.mark && a.changedBelow == b.changedBelow && a.anyOpenBelow == b.anyOpenBelow
+            && a.root == b.root && a.selected == b.selected && a.focused == b.focused
+    }
 
     private static let indent: CGFloat = 12
 
@@ -317,8 +339,7 @@ private struct FileTreeRowView: View {
 
     // MARK: Marks
 
-    private var mark: FileTreeMark? { row.isFile ? marks.file(row.path) : nil }
-    private var folderChanged: Int { row.isFolder ? marks.changedBelow(row.path) : 0 }
+    private var folderChanged: Int { changedBelow }
 
     private var nameColor: Color {
         guard let mark else { return .primary }
@@ -370,15 +391,17 @@ private struct FileTreeRowView: View {
     // MARK: Menu
 
     private var absolutePath: String? {
-        guard let root = store.projectInfo?.root ?? store.projectURL?.path else { return nil }
+        guard let root else { return nil }
         return (root as NSString).appendingPathComponent(row.path)
     }
 
+    /// Nothing is read from disk to build the menu (it is built with each row): a deleted file is known from the review; any
+    /// other row is looked for when "Finder에서 보기" is chosen.
     @ViewBuilder
     private var menu: some View {
         if row.isFolder || row.isFile {
             let absolute = absolutePath
-            let onDisk = absolute.map { FileManager.default.fileExists(atPath: $0) } ?? false
+            let gone = row.kind == .deletedFile || absolute == nil
             if row.isFile {
                 let deleted = row.kind == .deletedFile
                 Button("Edit", systemImage: "square.and.pencil") {
@@ -387,30 +410,40 @@ private struct FileTreeRowView: View {
                 .keyboardShortcut("e", modifiers: .command)
                 .disabled(deleted)
                 .help(deleted ? FileEditorText.deleted : String(localized: "Edit this file here in the app (⌘E)"))
+                .accessibilityIdentifier("File tree menu edit")
                 Divider()
             }
             Button("Reveal in Finder", systemImage: "folder") {
-                if let absolute { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: absolute)]) }
+                guard let absolute, FileManager.default.fileExists(atPath: absolute) else {
+                    Toast.show(String(localized: "It is not on disk any more"), systemImage: "exclamationmark.triangle")
+                    return
+                }
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: absolute)])
             }
-            .disabled(!onDisk)
-            .help(onDisk ? String(localized: "Show it in a Finder window") : String(localized: "It is not on disk any more"))
+            .disabled(gone)
+            .help(gone ? String(localized: "It is not on disk any more") : String(localized: "Show it in a Finder window"))
+            .accessibilityIdentifier("File tree menu reveal in Finder")
             Button("Copy Path", systemImage: "doc.on.doc") { if let absolute { Clipboard.copy(absolute) } }
                 .help(String(localized: "Copy the full path"))
+                .accessibilityIdentifier("File tree menu copy path")
             Button("Copy Relative Path") { Clipboard.copy(row.path) }
                 .help(String(localized: "Copy the path from the project's folder"))
+                .accessibilityIdentifier("File tree menu copy relative path")
             if row.isFolder {
                 Divider()
-                let anyOpen = store.fileTree.model.expanded.contains { FileTreePaths.isWithin($0, row.path) }
                 Button("Collapse All", systemImage: "rectangle.compress.vertical") { store.fileTree.collapseAll(in: row.path) }
-                    .disabled(!anyOpen)
-                    .help(anyOpen ? String(localized: "Close this folder and every folder open inside it") : String(localized: "No folder is open here"))
+                    .disabled(!anyOpenBelow)
+                    .help(anyOpenBelow ? String(localized: "Close this folder and every folder open inside it") : String(localized: "No folder is open here"))
+                    .accessibilityIdentifier("File tree menu collapse all")
             }
         } else if case .failed = row.kind {
             Button("Retry") { store.fileTree.retry(row.path) }
                 .help(String(localized: "Ask for this folder again"))
+                .accessibilityIdentifier("File tree menu retry")
         } else if case .more = row.kind {
             Button("Go to File") { store.codeBrowser.quickOpenShown = true }
                 .help(String(localized: "Find any file of the project by name (⌘P)"))
+                .accessibilityIdentifier("File tree menu go to file")
         }
     }
 }
