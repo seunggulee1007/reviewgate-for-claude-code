@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { CUSTOM_LANGUAGE_IDS, mappedLanguageIds, monacoLanguageFor } from "./languageMap";
+import { CUSTOM_LANGUAGE_IDS, MAKEFILE_TARGET, mappedLanguageIds, monacoLanguageFor } from "./languageMap";
 
 const monacoDir = fileURLToPath(new URL("../../../../node_modules/monaco-editor/esm/vs/languages/definitions/", import.meta.url));
 const spec = JSON.parse(readFileSync(fileURLToPath(new URL("../../../../docs/syntax-language-spec.json", import.meta.url)), "utf8")) as {
@@ -38,5 +38,19 @@ describe("languageMap", () => {
   it("matches Windows paths and names case-insensitively", () => {
     expect(monacoLanguageFor("C:\\repo\\Src\\APP.TS")).toBe("typescript");
     expect(monacoLanguageFor("C:\\repo\\DOCKERFILE")).toBe("dockerfile");
+  });
+
+  it("keeps the makefile target pattern linear on a long run of spaces", () => {
+    expect(MAKEFILE_TARGET.test("all build/x.o: dep")).toBe(true);
+    expect(MAKEFILE_TARGET.test("X := 1")).toBe(false);
+    const began = performance.now();
+    expect(MAKEFILE_TARGET.test(`x${" ".repeat(20_000)}`)).toBe(false);
+    expect(MAKEFILE_TARGET.test(`x${" ".repeat(20_000)}y`)).toBe(false);
+    expect(performance.now() - began).toBeLessThan(500);
+  });
+
+  it("lets a file's real extension win over a name prefix", () => {
+    expect(monacoLanguageFor("a/.env.d.ts")).toBe("typescript");
+    expect(monacoLanguageFor("a/.env.local")).toBe("ini");
   });
 });

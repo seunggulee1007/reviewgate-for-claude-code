@@ -3,6 +3,7 @@
  * only, small on purpose; token names are the ones the stock themes colour.
  */
 import * as monaco from "monaco-editor/editor";
+import { MAKEFILE_TARGET } from "./languageMap";
 
 const string = /"(?:[^"\\]|\\.)*"|'[^']*'/;
 
@@ -11,6 +12,7 @@ function define(id: string, grammar: monaco.languages.IMonarchLanguage): void {
   monaco.languages.setMonarchTokensProvider(id, grammar);
 }
 
+// Do not import `monaco-editor/language/json`: it registers its own "json" and worker mapping, overriding this tokenizer.
 define("json", {
   tokenizer: {
     root: [
@@ -47,10 +49,10 @@ define("toml", {
 define("diff", {
   tokenizer: {
     root: [
-      [/^(?:diff |index |---|\+\+\+).*$/, "comment"],
+      [/^(?:diff |index |--- (?:a\/|\/dev\/null)|\+\+\+ (?:b\/|\/dev\/null)).*$/, "comment"],
       [/^@@.*$/, "keyword"],
       [/^\+.*$/, "number"],
-      [/^-.*$/, "tag"],
+      [/^-.*$/, "invalid"],
     ],
   },
 });
@@ -60,7 +62,7 @@ define("makefile", {
   tokenizer: {
     root: [
       [/#.*$/, "comment"],
-      [/^[\w.%/ -]+(?=\s*:(?!=))/, "type"],
+      [MAKEFILE_TARGET, "type"],
       [/^[\w.]+(?=\s*[:+?!]?=)/, "variable"],
       [/\$[({][^)}]*[)}]|\$[@<^?*%]/, "variable"],
       [/[a-zA-Z-]+/, { cases: { "@keywords": "keyword", "@default": "" } }],

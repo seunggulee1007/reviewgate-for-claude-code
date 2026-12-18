@@ -38,12 +38,12 @@ const BY_EXTENSION = new Map<string, string>([
   ...group("vb", "vb"),
   ...group("pascal", "pas"),
   ...group("tcl", "tcl"),
-  ...group("shell", "sh bash zsh ksh fish env"),
+  ...group("shell", "sh bash zsh ksh fish"),
   ...group("powershell", "ps1 psm1 psd1"),
   ...group("bat", "bat cmd"),
   ...group("yaml", "yaml yml"),
   ...group("toml", "toml"),
-  ...group("ini", "ini cfg conf properties editorconfig npmrc gitconfig xcconfig"),
+  ...group("ini", "ini cfg conf properties editorconfig npmrc gitconfig xcconfig env"),
   ...group("hcl", "tf tfvars hcl"),
   ...group("xml", "xml plist xib storyboard svg xsd xsl xslt xaml csproj props targets entitlements"),
   ...group("html", "html htm xhtml vue svelte"),
@@ -65,28 +65,32 @@ const BY_EXTENSION = new Map<string, string>([
 const BY_FILENAME = new Map<string, string>([
   ["dockerfile", "dockerfile"], ["containerfile", "dockerfile"],
   ["makefile", "makefile"], ["gnumakefile", "makefile"],
+  ["pipfile", "toml"], [".prettierrc", "json"], [".babelrc", "json"],
   ["cmakelists.txt", "hashconf"], ["nginx.conf", "hashconf"], ["jenkinsfile", "java"],
-  ...["rakefile", "gemfile", "podfile", "fastfile", "brewfile"].map((n): [string, string] => [n, "ruby"]),
-  ...[".gitignore", ".gitattributes", ".dockerignore", ".npmignore", ".env", ".bashrc", ".bash_profile", ".bash_aliases", ".zshrc",
+  ...["rakefile", "gemfile", "podfile", "fastfile", "brewfile", "vagrantfile"].map((n): [string, string] => [n, "ruby"]),
+  ...[".gitignore", ".gitattributes", ".dockerignore", ".npmignore", ".bashrc", ".bash_profile", ".bash_aliases", ".zshrc",
     ".zprofile", ".zshenv", ".profile"].map((n): [string, string] => [n, "shell"]),
-  ...[".editorconfig", ".npmrc", ".gitconfig"].map((n): [string, string] => [n, "ini"]),
+  ...[".editorconfig", ".npmrc", ".gitconfig", ".env"].map((n): [string, string] => [n, "ini"]),
 ]);
 
 /** `Dockerfile.dev`, `.env.local`. */
-const BY_PREFIX: [string, string][] = [["dockerfile.", "dockerfile"], [".env.", "shell"]];
+const BY_PREFIX: [string, string][] = [["dockerfile.", "dockerfile"], [".env.", "ini"]];
 
 /** The Monaco language id this table gives `path`, or null. */
 export function monacoLanguageFor(path: string): string | null {
   const base = path.split(/[\\/]/).pop()?.toLowerCase() ?? "";
   const exact = BY_FILENAME.get(base);
   if (exact) return exact;
-  const prefixed = BY_PREFIX.find(([p]) => base.startsWith(p));
-  if (prefixed) return prefixed[1];
   const dot = base.lastIndexOf(".");
-  return dot >= 0 ? (BY_EXTENSION.get(base.slice(dot + 1)) ?? null) : null;
+  const byExt = dot >= 0 ? BY_EXTENSION.get(base.slice(dot + 1)) : undefined;
+  if (byExt) return byExt;   // the real extension wins over a name prefix: `.env.d.ts` is TypeScript
+  return BY_PREFIX.find(([p]) => base.startsWith(p))?.[1] ?? null;
 }
 
 /** Every language id the table can give. */
 export function mappedLanguageIds(): Set<string> {
   return new Set([...BY_EXTENSION.values(), ...BY_FILENAME.values(), ...BY_PREFIX.map(([, id]) => id)]);
 }
+
+/** A makefile line that is a rule's target(s): words separated by spaces, then `:` (not `:=`). The words and the spaces between do not overlap, so a long run of spaces stays linear. */
+export const MAKEFILE_TARGET = /^[\w.%/-]+(?:[ ]+[\w.%/-]+)*(?=[ ]*:(?!=))/;

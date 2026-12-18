@@ -52,17 +52,17 @@
  {
   "path": "a/.env",
   "hljs": "ini",
-  "monaco": "shell"
+  "monaco": "ini"
  },
  {
   "path": "a/.env.local",
   "hljs": "ini",
-  "monaco": "shell"
+  "monaco": "ini"
  },
  {
   "path": "a/prod.env",
   "hljs": "ini",
-  "monaco": "shell"
+  "monaco": "ini"
  },
  {
   "path": "a/q.sql",
@@ -488,5 +488,55 @@
   "path": "a/weird.unknownext",
   "hljs": null,
   "monaco": null
+ },
+ {
+  "path": "a/.prettierrc",
+  "hljs": "json",
+  "monaco": "json"
+ },
+ {
+  "path": "a/.babelrc",
+  "hljs": "json",
+  "monaco": "json"
+ },
+ {
+  "path": "a/Vagrantfile",
+  "hljs": "ruby",
+  "monaco": "ruby"
+ },
+ {
+  "path": "a/Pipfile",
+  "hljs": "ini",
+  "monaco": "toml"
+ },
+ {
+  "path": "a/go.mod",
+  "hljs": null,
+  "monaco": null
+ },
+ {
+  "path": "a/.env.d.ts",
+  "hljs": "typescript",
+  "monaco": "typescript"
+ },
+ {
+  "path": "a/.env.schema.json",
+  "hljs": "json",
+  "monaco": "json"
+ },
+ {
+  "path": "a/.env.production",
+  "hljs": "ini",
+  "monaco": "ini"
+ },
+ {
+  "path": "a/MAIN.PY",
+  "hljs": "python",
+  "monaco": "python"
+ },
+ {
+  "path": "a/Data.JSON",
+  "hljs": "json",
+  "monaco": "json"
  }
 ]
