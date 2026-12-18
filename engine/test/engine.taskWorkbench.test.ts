@@ -248,6 +248,14 @@ fs.writeSync(1, JSON.stringify([{ number: 12 }]));
       // The sheet opens on this scan: a merged PR, nothing to lose.
       const ticked = (await h.engine.request({ type: "workbench_done_scan", fetch: false })).items.find((i) => i.path === wt)!;
       expect(ticked).toMatchObject({ reason: "pr_merged", dirty: false, unpushed: 0 });
+      // Another branch made there at the same commit: not the branch the user saw, so not removed either.
+      sh(wt, "switch", "-q", "-c", "feature/other");
+      const switched = await resultOf(h, { type: "workbench_remove", id: "h-branch", path: wt, deleteBranch: true, force: true, head: ticked.head, branch: ticked.branch });
+      expect(switched).toMatchObject({ ok: false, code: "worktree_head_changed" });
+      expect(existsSync(wt)).toBe(true);
+      expect(sh(f.dir, "branch", "--list", "feature/other").trim()).toContain("feature/other");
+      sh(wt, "switch", "-q", "feature/squashed");
+      sh(f.dir, "branch", "-q", "-D", "feature/other");
       // While it is open: a new commit there, and the hourly scan (which renews the merged PR's tip in the engine).
       write(wt, "late.txt", "late\n");
       sh(wt, "add", "-A");

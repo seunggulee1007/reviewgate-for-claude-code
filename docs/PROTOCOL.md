@@ -535,7 +535,8 @@ All `workbench_*` commands need an open project (`no_project` otherwise) and act
   repository, so workbenches never show up in each other's `git status`.
 - `workbench_remove{path, force?}`: `unknown_worktree:<path>`, `cannot_remove_main`, `cannot_remove_current` (the
   engine's own worktree); without `force` also `worktree_locked:<pid>` (another live session has it open) and
-  `worktree_dirty`. Runs `git worktree remove [--force] <path>`; the branch survives.
+  `worktree_dirty`. §75.3 adds `deleteBranch` and `head` / `branch` (the commit and branch the client acted on: another
+  HEAD or branch there now is `worktree_head_changed`, force or not). Runs `git worktree remove [--force] <path>`; the branch survives.
 - `workbench_prune`: `git worktree prune` (drops entries whose directory was deleted by hand).
 - **Lock.** On `open_project`/`init_repo` the engine writes `<gitdir>/reviewgate.lock`
   (`gitdir` = `git rev-parse --git-dir`; for a linked worktree that is `<common>/worktrees/<name>/`, never next to the
@@ -12964,12 +12965,13 @@ give as a string is `""`. Other refusals: `task_read_failed:cancelled` (stopped 
      <branch> --not --remotes`); `locked`: a live ReviewGate session holds it (§ lock); `head`: its HEAD commit (the
      worktree's line of `git worktree list --porcelain`), for `workbench_remove {head}`.
    - At most 100 worktrees, gh calls at most 4 at a time, 15 s each.
-4. **Remove with its branch.** `workbench_remove {path, force?, deleteBranch?: boolean, head?: string}`: after `git
+4. **Remove with its branch.** `workbench_remove {path, force?, deleteBranch?: boolean, head?: string, branch?: string}`: after `git
    worktree remove`, `git branch -d <branch>` (`-D` with `force`); a branch delete failure does not fail the remove
    (`branchKept: "<why>"` in the reply data). Still refuses `cannot_remove_main`, `cannot_remove_current`; also refuse
-   `locked` (a live session holds it) unless `force`. `head`: the `WorkbenchDone.head` of the row the user acted on — a
-   worktree whose HEAD is another commit now (a commit made, amended or reset there since) is refused
-   `worktree_head_changed`, with or without `force`, and nothing is removed.
+   `locked` (a live session holds it) unless `force`. `head` / `branch`: the `WorkbenchDone.head` and `.branch` of the
+   row the user acted on — a worktree whose HEAD is another commit now (a commit made, amended or reset there since) or
+   that is on another branch (`git switch -c x` at the same commit) is refused `worktree_head_changed`, with or without
+   `force`, and nothing is removed.
 
 *Engine notes (`git/branches.ts`, `engine.ts`):* `remoteDefault` is `git symbolic-ref --quiet --short
 refs/remotes/origin/HEAD` when it names `origin/<x>`, else the first of `refs/remotes/origin/main`,
@@ -12988,8 +12990,8 @@ line>"}`. A squash-merged PR's branch is "not fully merged" to git: when the las
 `pr_merged`, its tip is still the commit it had then and the command's `head` is that commit, the delete is `-D`
 (nothing but the merged PR's commits goes); any other unmerged branch is kept unless `force`. Any scan renews that tip
 (the hourly one, another row's before a forced remove), so the client's `head` is what says the user saw it: without
-`head` the delete is git's own `-d`. `head` is checked against the worktree's HEAD in `git worktree list --porcelain`
-right after `cannot_remove_current`, before the lock and dirty checks (`worktree_head_changed`). The refusals are the
+`head` the delete is git's own `-d`. `head` and `branch` are checked against the worktree's HEAD and branch in `git
+worktree list --porcelain` right after `cannot_remove_current`, before the lock and dirty checks (`worktree_head_changed`). The refusals are the
 existing ones: `cannot_remove_main`, `cannot_remove_current`, and without `force` `worktree_locked:<pid>` (a live
 ReviewGate session holds it — this is the "`locked`" refusal above) and `worktree_dirty`.
 

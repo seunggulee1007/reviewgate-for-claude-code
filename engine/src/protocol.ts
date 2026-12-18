@@ -858,8 +858,8 @@ export type EngineCommand =
   /** §82 `requireFetch`: a failed fetch of a remote `from` is refused `fetch_failed` even when a local copy exists; an existing empty `path` is taken. */
   | Cmd<"workbench_create", { branch: string; from?: string; path?: string; fetch?: boolean; setup?: boolean; location?: WorkbenchLocation; fromPr?: WorkbenchFromPr; task?: WorkbenchTask; requireFetch?: boolean }>
   /** §75.3 `deleteBranch`: then `git branch -d` (`-D` with `force`); a refused delete keeps the branch (`branchKept` in the reply). */
-  /** §75.3 `head`: the commit the client acted on (`WorkbenchDone.head`); another HEAD there now is refused `worktree_head_changed`. */
-  | Cmd<"workbench_remove", { path: string; force?: boolean; deleteBranch?: boolean; head?: string }>
+  /** §75.3 `head` / `branch`: the commit and branch the client acted on (`WorkbenchDone`); another HEAD or branch there now is refused `worktree_head_changed`. */
+  | Cmd<"workbench_remove", { path: string; force?: boolean; deleteBranch?: boolean; head?: string; branch?: string }>
   | Cmd<"workbench_prune">
   /** §75.3: the workbenches whose work is finished (`fetch`, default true: `git fetch --prune` of the remote first); replies `workbench_done`. */
   | Cmd<"workbench_done_scan", { fetch?: boolean }>

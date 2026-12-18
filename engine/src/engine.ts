@@ -1594,7 +1594,7 @@ export class ReviewEngine {
       case "workbench_preview": // MARK: wave3 engine-flow — §36.12
         return this.workbenchPreview(cmd.branch, cmd.location);
       case "workbench_remove":
-        return this.workbenchRemove(cmd.path, cmd.force === true, cmd.deleteBranch === true, cmd.id, typeof cmd.head === "string" && cmd.head ? cmd.head : null); // §75.3 deleteBranch, head
+        return this.workbenchRemove(cmd.path, cmd.force === true, cmd.deleteBranch === true, cmd.id, typeof cmd.head === "string" && cmd.head ? cmd.head : null, typeof cmd.branch === "string" && cmd.branch ? cmd.branch : null); // §75.3 deleteBranch, head, branch
       case "workbench_done_scan": // §75.3 (the workbench lane)
         return this.workbenchDoneScan(cmd.fetch !== false);
       case "workbench_prune":
@@ -6172,11 +6172,12 @@ export class ReviewEngine {
 
   /**
    * `workbench_remove`; §75.3 `deleteBranch`: then `git branch -d` (`-D` with `force`) of its branch — a refused delete
-   * keeps the branch and does not fail the remove (`branchKept: <git's line>` in the reply). `head`: the commit the client
-   * acted on — another HEAD there now (a commit made since, even with force) is refused `worktree_head_changed` before
-   * anything goes; a merged PR's branch is deleted with -D only when `head` names the tip that scan found.
+   * keeps the branch and does not fail the remove (`branchKept: <git's line>` in the reply). `head` / `branch`: the commit
+   * and branch the client acted on — another HEAD or branch there now (a commit made since, `git switch -c` at the same
+   * commit, even with force) is refused `worktree_head_changed` before anything goes; a merged PR's branch is deleted
+   * with -D only when `head` names the tip that scan found.
    */
-  private async workbenchRemove(path: string, force: boolean, deleteBranch: boolean, id: string | undefined, head: string | null = null): Promise<WorkbenchRemoveResultEvent | undefined> {
+  private async workbenchRemove(path: string, force: boolean, deleteBranch: boolean, id: string | undefined, head: string | null = null, branch: string | null = null): Promise<WorkbenchRemoveResultEvent | undefined> {
     const cp = this.requireProject();
     const [common, worktrees] = await Promise.all([commonDir(cp.root), listWorktrees(cp.root)]);
     const wanted = canonicalPath(path);
@@ -6186,7 +6187,7 @@ export class ReviewEngine {
     if (index === 0) throw new CommandRefused("cannot_remove_main");
     if (samePath(canonicalPath(wt.path), canonicalPath(cp.root))) throw new CommandRefused("cannot_remove_current");
     // A later scan (hourly, another row's) may have renewed what it knows; the client's row is what the user gave up.
-    if (head !== null && head !== wt.head) throw new CommandRefused("worktree_head_changed");
+    if ((head !== null && head !== wt.head) || (branch !== null && branch !== wt.branch)) throw new CommandRefused("worktree_head_changed");
     if (!force) {
       const dir = await linkedGitDir(wt, common, false);
       const lock = dir ? await readLock(dir) : null;
