@@ -50,7 +50,7 @@ import Testing
     @Test func stateCarriesTreeVersion() throws {
         let text = try String(contentsOf: Self.fixtures.appendingPathComponent("state.reviewing.json"), encoding: .utf8)
         let reviewing = try NDJSON.decode(ReviewState.self, from: text)
-        #expect(reviewing.files == FileTreeState(treeVersion: 2))
+        #expect(reviewing.files == FileTreeState(treeVersion: 1_700_000_000_002))   // the test engine's clock + 2 bumps
         // An older engine (and no project) sends none.
         let initial = try NDJSON.decode(ReviewState.self, from: try String(contentsOf: Self.fixtures.appendingPathComponent("state.initial.json"), encoding: .utf8))
         #expect(initial.files == nil)

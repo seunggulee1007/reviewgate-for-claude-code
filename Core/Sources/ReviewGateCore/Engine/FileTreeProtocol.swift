@@ -1,5 +1,5 @@
 // MARK: file-tree — docs/PROTOCOL.md §84: the folder tree on the wire — one folder's children per `list_dir`, and
-// `state.files.treeVersion`, which goes up when the open folders should be asked for again. Read leniently: an odd value
+// `state.files.treeVersion`, which changes when the open folders should be asked for again. Read leniently: an odd value
 // never fails the whole reply.
 import Foundation
 
@@ -55,7 +55,8 @@ public struct DirReply: Sendable, Equatable, Decodable {
     }
 }
 
-/// §84 `state.files`: `treeVersion` goes up whenever what the folder tree lists may have changed (never down). Absent
+/// §84 `state.files`: `treeVersion` changes whenever what the folder tree lists may have changed — ask again for the shown
+/// folders when it differs from the last value seen (a restarted engine starts at its start time in ms). Absent
 /// without a project and from an older engine (no folder tree then).
 public struct FileTreeState: Sendable, Equatable, Codable {
     public var treeVersion: Int
