@@ -15039,3 +15039,35 @@ App `UI/Browse/FileTreeColumn.swift` (the column, its rows, keys and menu), `UI/
 - **Header.** "파일", ↻ (reads the open folders again; also on a new `treeVersion` and the window coming to the front) and
   모두 접기. Without a project: "프로젝트를 열면 파일이 보여요"; the first listing: "불러오는 중…"; the root failed: its words and
   다시 시도.
+
+### 84.6 The Windows app
+
+What both clients keep alike is §84.4; this is the Windows client's own. `clients/desktop/src/renderer/tree/`: `treeModel.ts`
+decides (pure: the open folders, the rows with the review's marks, the keys, what a `treeVersion` change asks again, when the
+column steps aside), `treeStore.ts` sends `list_dir`, `FolderTree.tsx` draws the column, `FolderTreeHost.tsx` has the key, the
+View item, the divider and the fit; main's `revealInProject.ts` shows a path in Explorer.
+
+- **Where.** At the window's far left, left of the file list, titled "파일" (Files), with ↻ (also sends `refresh`) and 모두
+  접기 in its header. 220 px at first, 160–420 px with its divider. Whether it shows and its width hold for every window of
+  the app (localStorage); the open folders per project and workbench (`ProjectUI.treeExpanded`).
+- **The switch.** Ctrl+Shift+E (the physical key: a Korean layout or a composing syllable reads the same), View › 폴더 트리
+  보기/숨기기, and the button left of 변경사항 · PR · 기록. With an engine before §84 the button is gone and the key says the
+  engine needs an update.
+- **Room.** While the column would leave the chat less than its 280 px beside the file list, the side panel and the open
+  review pane (its floor, `clamp(240px, 30vw, 420px)`; closed, its 26 px edge tab), it steps aside and comes back when it fits.
+  The file list does not step aside for it (unlike the Mac's §84.5). Shown again by the user meanwhile, it stays until it fits.
+- **At the laptop's 1000 × 637** with the 300 px file list: shown with the review closed (column 220, chat ~450 px); aside
+  while a diff, a past round, a live diff, a project file or the editor is open (the chat as before the column, ≥ 280 px). The
+  `folder-tree` and `folder-tree-review` scenes (`npm run shots`, docs/M11-WINDOWS.md) render this quietly and check widths.
+- **Rows.** 22 px, an indent guide per level, a folder / open folder / file icon. Letters as §84.4, R shown as A and X as M (as
+  the Windows review's list); a `savedInApp` file's letter is the "직접 수정" pill. A deleted file is added only under a
+  folder that is listed.
+- **Acting.** A click on a file opens it as Go to File does (the review's diff for a changed file, else the project file view);
+  on a folder opens or closes it. The file on screen (`navStore.currentFilePath`) is selected and its folders opened. ARIA:
+  role `tree`, rows `treeitem` with `aria-level` / `aria-expanded`, `aria-activedescendant`. Keys as §84.4, plus Home / End,
+  Ctrl+E (edits the tree's selected file, not the pane's) and Shift+F10 / the menu key (the row's menu).
+- **The menu.** 편집 (Ctrl+E; off for a deleted file, with the reason), 탐색기에서 보기, 경로 복사 (absolute, `\`), 상대 경로
+  복사, and for a folder 모두 접기 (off when nothing is open in it). Each item has a tooltip. 탐색기에서 보기 sends the
+  repo-relative path; main resolves it under the window's project root and refuses one outside it, a symlink out included.
+- Tests: `tree/treeModel.test.ts`, `tree/treeStore.test.ts` (a fake engine), `tree/treeView.test.ts`,
+  `main/revealInProject.test.ts`.
