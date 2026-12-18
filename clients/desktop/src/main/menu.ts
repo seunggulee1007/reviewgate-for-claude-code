@@ -125,6 +125,8 @@ export function buildMenu(opts: MenuHandlers): void {
     label: mn(t("View"), "V"),
     submenu: [
       { label: t("Toggle Sidebar"), accelerator: "CmdOrCtrl+B", click: () => dispatch({ type: "toggle_sidebar" }, () => undefined) },
+      // §84: the folder tree column (the key is the renderer's, src/renderer/tree/FolderTreeHost.tsx)
+      { label: t("Toggle Folder Tree"), ...shownKey("CmdOrCtrl+Shift+E"), click: () => dispatch({ type: "toggle_folder_tree" }, () => undefined) },
       { label: t("Refresh"), accelerator: "CmdOrCtrl+R", click: () => dispatch({ type: "refresh" }, () => undefined) },
       // MARK: wave4d w4d-windows (polish-08): the Mac's View menu. The renderer owns these keys (src/renderer/shortcuts.ts):
       // the menu shows them without taking them (`registerAccelerator: false`).

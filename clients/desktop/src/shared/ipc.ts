@@ -293,6 +293,8 @@ export type MenuAction =
   | { type: "toggle_side_panel" }
   // MARK: wave5 w5-board — §43.1: View › Agent Board (Ctrl+Alt+B)
   | { type: "toggle_board" }
+  // §84: View › 폴더 트리 보기/숨기기 (Ctrl+Shift+E) — the folder tree column at the far left
+  | { type: "toggle_folder_tree" }
   // MARK: r2-review-flow — M27: Help › Show Engine Log (the engine log is no line under every composer any more)
   | { type: "show_engine_log" }
   // MARK: polish p-lifecycle — P1-chrome-09 / P2-review-28 / P4-composer-06 / P5-sheets-46: the Mac's Review and Chat menus and
