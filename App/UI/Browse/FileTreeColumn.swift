@@ -20,7 +20,9 @@ struct FileTreeColumn: View {
             content(tree)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(Color.cardFill(colorScheme).opacity(0.5))
+        // Below the toolbar only: under the title bar the window's own toolbar background stays, the same shade as above the
+        // sidebar and the detail (a colour's background otherwise reaches into the title bar).
+        .background(Color.cardFill(colorScheme).opacity(0.5), ignoresSafeAreaEdges: [])
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: FileTreeText.title))
         .accessibilityIdentifier("File tree")
@@ -53,7 +55,8 @@ struct FileTreeColumn: View {
                 .accessibilityIdentifier("File tree collapse all")
         }
         .padding(.leading, 12).padding(.trailing, 6)
-        .frame(height: 30)
+        // The sidebar's tab picker row beside it (a segmented control and 8 pt above and below): the two dividers line up.
+        .frame(height: 38)
     }
 
     // MARK: Body
