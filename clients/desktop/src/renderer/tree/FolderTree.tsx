@@ -6,7 +6,7 @@
  * Changed files carry the review list's letter (A / M / D / R), their folders a dot; a file saved in the app's editor reads
  * "직접 수정". The words are the Mac's (Core `FileTreeText` and `FileTreeColumn`) wherever both apps show the same thing.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { statusWord } from "../a11yText";
 import { copyWithToast } from "../components/common/CopyButton";
 import { firstEnabled, menuKeyTarget } from "../components/menuKeys";
@@ -19,12 +19,29 @@ import { revealInFolderLabel } from "../platformWords";
 import { externalHelp, externalLabel } from "../reviewGate";
 import { useStore } from "../store";
 import { showToast } from "../toast";
-import { ROOT, absolutePathOf, changeMarks, isUnder, relativePathOf, treeKeyAction, visibleRows, type ChangeMark, type TreeRow } from "./treeModel";
+import {
+  DEFAULT_VIEWPORT,
+  ROOT,
+  ROW_HEIGHT,
+  absolutePathOf,
+  changeMarks,
+  isUnder,
+  marksKey,
+  relativePathOf,
+  rowWindow,
+  scrollToShow,
+  treeKeyAction,
+  visibleRows,
+  type ChangeMark,
+  type TreeRow,
+} from "./treeModel";
 import { collapseTree, refreshTree, retryFolder, selectRow, setFolderOpen, toggleFolder, treeMounted, useFolderTree } from "./treeStore";
 import "./tree.css";
 
 /** px per level (the indent guides are drawn at this step). */
 const INDENT = 12;
+/** `.ft-tree`'s top padding (tree.css). */
+const TREE_PAD_TOP = 4;
 
 /** The review list's colours (components/ChangedFiles.tsx `statusColor`). */
 const MARK_COLOR: Record<ChangeMark["status"], string> = { A: "green", M: "orange", D: "red", R: "blue", X: "muted" };
@@ -35,14 +52,17 @@ export function markTitle(mark: ChangeMark): string {
   return statusWord(mark.status);
 }
 
-/** One row of the tree — drawn from its props only (tree.test.ts renders it). */
-export function TreeRowView(props: {
+/**
+ * One row of the tree — drawn from its props only (treeView.test.ts renders it). Memoized: the handlers are the column's
+ * stable ones and take the row, so a key or a state push redraws only the rows that changed.
+ */
+export const TreeRowView = memo(function TreeRowView(props: {
   row: TreeRow;
   id: string;
   selected: boolean;
-  onPress?: (e: ReactMouseEvent) => void;
-  onMenu?: (e: ReactMouseEvent) => void;
-  onRetry?: () => void;
+  onPress?: (row: TreeRow, e: ReactMouseEvent) => void;
+  onMenu?: (row: TreeRow, e: ReactMouseEvent) => void;
+  onRetry?: (row: TreeRow) => void;
 }) {
   const { row } = props;
   const style = { "--depth": row.depth, paddingLeft: 6 + row.depth * INDENT } as CSSProperties;
@@ -50,11 +70,14 @@ export function TreeRowView(props: {
     id: props.id,
     role: "treeitem" as const,
     "aria-level": row.depth + 1,
+    // only a window of rows is in the DOM: each says where it is among its folder's rows
+    "aria-setsize": row.size,
+    "aria-posinset": row.pos,
     "aria-selected": props.selected,
     className: `ft-row ft-${row.kind}${props.selected ? " selected" : ""}`,
     style,
-    onClick: props.onPress,
-    onContextMenu: props.onMenu,
+    onClick: (e: ReactMouseEvent) => props.onPress?.(row, e),
+    onContextMenu: (e: ReactMouseEvent) => props.onMenu?.(row, e),
   };
   if (row.kind === "dir") {
     return (
@@ -100,14 +123,14 @@ export function TreeRowView(props: {
       ) : (
         <>
           <span className="truncate grow red">{row.load.message}</span>
-          <button type="button" className="plain small" tabIndex={-1} onClick={(e) => { e.stopPropagation(); props.onRetry?.(); }} title={t("Ask for this folder again")} data-testid={`Tree retry ${row.path}`}>
+          <button type="button" className="plain small" tabIndex={-1} onClick={(e) => { e.stopPropagation(); props.onRetry?.(row); }} title={t("Ask for this folder again")} data-testid={`Tree retry ${row.path}`}>
             {t("Retry")}
           </button>
         </>
       )}
     </div>
   );
-}
+});
 
 type MenuAt = { x: number; y: number; row: Extract<TreeRow, { kind: "dir" | "file" }> };
 type MenuEntry = { label: string; title: string; reason?: string | null; keys?: string; run: () => void; testId: string } | "sep";
@@ -264,22 +287,47 @@ export function FolderTree() {
   const width = useFolderTree((s) => s.width);
   const hasProject = useStore((s) => s.state.project !== null);
   const projectName = useStore((s) => s.state.project?.name ?? null);
-  const changed = useStore((s) => s.state.changedFiles);
-  const marks = useMemo(() => changeMarks(changed), [changed]);
-  const rows = useMemo(() => visibleRows(tree, marks), [tree, marks]);
+  // Every engine state brings a new changedFiles array: the marks (and so the rows) are rebuilt only when what they read
+  // changed — the selector returns a string, so a push about anything else does not even redraw the column.
+  const marksSig = useStore((s) => marksKey(s.state.changedFiles));
+  const marks = useMemo(() => changeMarks(useStore.getState().state.changedFiles), [marksSig]);
+  // the rows hang on the listings, the open folders and their loads — not on the selection, which a key moves
+  const rows = useMemo(() => visibleRows({ dirs: tree.dirs, expanded: tree.expanded, status: tree.status }, marks), [tree.dirs, tree.expanded, tree.status, marks]);
   const index = tree.selected === null ? -1 : rows.findIndex((r) => r.key === tree.selected);
   const [menu, setMenu] = useState<MenuAt | null>(null);
   const treeRef = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState({ top: 0, height: DEFAULT_VIEWPORT });
   const rowId = (i: number) => `ft-row-${i}`;
   useEffect(() => treeMounted(), []);
 
-  // The selected row stays in view (a reveal, the keys).
-  useEffect(() => {
-    if (index < 0) return;
-    treeRef.current?.querySelector(`#${rowId(index)}`)?.scrollIntoView({ block: "nearest" });
+  const rootFailedRow = tree.status[ROOT]?.kind === "failed" && !!tree.dirs[ROOT];
+  /** px above the first row inside the scroller: its top padding, and the root's failure row when it shows. */
+  const lead = TREE_PAD_TOP + (rootFailedRow ? ROW_HEIGHT : 0);
+  const hasRows = rows.length > 0;
+
+  // The scroller's height, as laid out (a resize of the window or the panes changes how many rows are drawn).
+  useLayoutEffect(() => {
+    const el = treeRef.current;
+    if (!el) return;
+    const measure = () => setView((v) => (v.height === el.clientHeight || el.clientHeight === 0 ? v : { ...v, height: el.clientHeight }));
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [hasRows]);
+
+  // The selected row stays in view (a reveal, the keys) — by scrolling the list, as the row may not be drawn yet.
+  useLayoutEffect(() => {
+    const el = treeRef.current;
+    if (index < 0 || !el) return;
+    const top = scrollToShow(index, el.scrollTop, el.clientHeight || view.height, lead);
+    if (top === null) return;
+    el.scrollTop = top;
+    setView((v) => ({ ...v, top: el.scrollTop }));
   }, [index, tree.selected]);
 
-  const act = (row: TreeRow) => {
+  const act = useCallback((row: TreeRow) => {
     selectRow(row.key);
     if (row.kind === "dir") toggleFolder(row.path);
     else if (row.kind === "file") {
@@ -288,13 +336,28 @@ export function FolderTree() {
       else openFile(row.path);
     } else if (row.kind === "more") useNav.getState().openPalette("files");
     else if (row.load.kind === "failed") retryFolder(row.path);
-  };
+  }, []);
 
-  const openMenuAt = (row: TreeRow, x: number, y: number) => {
+  const openMenuAt = useCallback((row: TreeRow, x: number, y: number) => {
     if (row.kind !== "dir" && row.kind !== "file") return;
     selectRow(row.key);
     setMenu({ x, y, row });
-  };
+  }, []);
+
+  // the rows' handlers: the same functions every render, so a memoized row redraws only when its own props change
+  const onRowPress = useCallback((row: TreeRow, e: ReactMouseEvent) => {
+    e.preventDefault();
+    treeRef.current?.focus({ preventScroll: true });
+    act(row);
+  }, [act]);
+  const onRowMenu = useCallback((row: TreeRow, e: ReactMouseEvent) => {
+    e.preventDefault();
+    treeRef.current?.focus({ preventScroll: true });
+    openMenuAt(row, e.clientX, e.clientY);
+  }, [openMenuAt]);
+  const onRowRetry = useCallback((row: TreeRow) => {
+    if (row.kind === "status") retryFolder(row.path);
+  }, []);
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     if (isComposing(e) || e.target !== e.currentTarget) return;
@@ -309,7 +372,7 @@ export function FolderTree() {
     if ((e.key === "F10" && e.shiftKey) || e.key === "ContextMenu") {
       if (!row) return;
       e.preventDefault();
-      const r = treeRef.current?.querySelector(`#${rowId(index)}`)?.getBoundingClientRect();
+      const r = (treeRef.current?.querySelector(`#${rowId(index)}`) ?? treeRef.current)?.getBoundingClientRect();
       openMenuAt(row, (r?.left ?? 0) + 24, (r?.bottom ?? 0) - 2);
       return;
     }
@@ -363,6 +426,7 @@ export function FolderTree() {
   } else if (rows.length === 0) {
     body = <TreeEmpty title={t("No files git does not ignore")} />;
   } else {
+    const { start, end } = rowWindow(rows.length, view.top - lead, view.height);
     body = (
       <div
         ref={treeRef}
@@ -370,8 +434,12 @@ export function FolderTree() {
         role="tree"
         tabIndex={0}
         aria-label={t("Folder tree")}
-        aria-activedescendant={index >= 0 ? rowId(index) : undefined}
+        aria-activedescendant={index >= start && index < end ? rowId(index) : undefined}
         onKeyDown={onKeyDown}
+        onScroll={(e) => {
+          const top = e.currentTarget.scrollTop;
+          setView((v) => (v.top === top ? v : { ...v, top }));
+        }}
         onFocus={() => {
           if (index < 0 && rows.length > 0) selectRow(rows[0]!.key);
         }}
@@ -383,25 +451,12 @@ export function FolderTree() {
             <button type="button" className="plain small" tabIndex={-1} onClick={() => retryFolder(ROOT)} title={t("Ask for the project's folders again")}>{t("Retry")}</button>
           </div>
         )}
-        {rows.map((row, i) => (
-          <TreeRowView
-            key={row.key}
-            row={row}
-            id={rowId(i)}
-            selected={i === index}
-            onPress={(e) => {
-              e.preventDefault();
-              treeRef.current?.focus({ preventScroll: true });
-              act(row);
-            }}
-            onMenu={(e) => {
-              e.preventDefault();
-              treeRef.current?.focus({ preventScroll: true });
-              openMenuAt(row, e.clientX, e.clientY);
-            }}
-            onRetry={() => row.kind === "status" && retryFolder(row.path)}
-          />
+        {/* only the rows in view (and a few around) are drawn: the spacers keep the scroll height of all of them */}
+        {start > 0 && <div className="ft-spacer" role="presentation" style={{ height: start * ROW_HEIGHT }} />}
+        {rows.slice(start, end).map((row, k) => (
+          <TreeRowView key={row.key} row={row} id={rowId(start + k)} selected={start + k === index} onPress={onRowPress} onMenu={onRowMenu} onRetry={onRowRetry} />
         ))}
+        {end < rows.length && <div className="ft-spacer" role="presentation" style={{ height: (rows.length - end) * ROW_HEIGHT }} />}
       </div>
     );
   }

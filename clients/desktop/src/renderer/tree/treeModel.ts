@@ -182,6 +182,16 @@ export type ChangeMarks = { files: Map<string, ChangeMark>; folders: Map<string,
 type MarkedFile = { path: string; status: ChangeStatus; state?: string; savedInApp?: boolean; acceptedBase?: { status: ChangeStatus } | null };
 
 /**
+ * What of `changedFiles` the marks read, as one string: every engine `state` brings a new array, and the rows are rebuilt
+ * only when this changes (a push about the chat or the budget leaves the tree's rows as they are).
+ */
+export function marksKey(changed: readonly MarkedFile[]): string {
+  let key = "";
+  for (const f of changed) key += `${f.path}\u0000${f.status}${f.acceptedBase?.status ?? ""}${f.state === "rejected" ? "x" : ""}${f.savedInApp ? "s" : ""}\n`;
+  return key;
+}
+
+/**
  * `changedFiles` → a mark per file and the folders holding any of them. The letter is the review list's (the change since an
  * accept where there is one, as `badgeStatus`); a rejected file has none — its change was taken back (§84.4).
  */
@@ -206,13 +216,18 @@ export function changeMarks(changed: readonly MarkedFile[]): ChangeMarks {
 
 // MARK: rows
 
-export type TreeRow =
-  | { kind: "dir"; key: string; path: string; name: string; depth: number; expanded: boolean; /** Marked files under it (0: no dot). */ dot: number; load: FolderLoad | null }
-  | { kind: "file"; key: string; path: string; name: string; depth: number; mark: ChangeMark | null; deleted: boolean }
-  /** A truncated folder's "N more — Go to File" row. */
-  | { kind: "more"; key: string; path: string; depth: number; count: number }
-  /** An open folder still loading, or its failure with a retry. */
-  | { kind: "status"; key: string; path: string; depth: number; load: FolderLoad };
+/** Where a row sits among its folder's rows (`aria-posinset` / `aria-setsize`: the column draws only a window of rows). */
+type InSet = { pos: number; size: number };
+
+export type TreeRow = InSet &
+  (
+    | { kind: "dir"; key: string; path: string; name: string; depth: number; expanded: boolean; /** Marked files under it (0: no dot). */ dot: number; load: FolderLoad | null }
+    | { kind: "file"; key: string; path: string; name: string; depth: number; mark: ChangeMark | null; deleted: boolean }
+    /** A truncated folder's "N more — Go to File" row. */
+    | { kind: "more"; key: string; path: string; depth: number; count: number }
+    /** An open folder still loading, or its failure with a retry. */
+    | { kind: "status"; key: string; path: string; depth: number; load: FolderLoad }
+  );
 
 const naturalOrder = (a: string, b: string): number => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }) || (a < b ? -1 : a > b ? 1 : 0);
 
@@ -239,28 +254,64 @@ function shownEntries(listing: DirListing, folder: string, marks: ChangeMarks): 
 }
 
 /** The rows on screen, top to bottom: every open folder's children under it (depth 0 = the root's). */
-export function visibleRows(s: TreeState, marks: ChangeMarks): TreeRow[] {
+export function visibleRows(s: Pick<TreeState, "dirs" | "expanded" | "status">, marks: ChangeMarks): TreeRow[] {
   const rows: TreeRow[] = [];
   const open = new Set(s.expanded);
   const walk = (folder: string, depth: number) => {
+    const level: TreeRow[] = [];
+    const add = (row: TreeRow) => {
+      rows.push(row);
+      level.push(row);
+    };
+    const at = { pos: 0, size: 0 }; // set once the folder's rows are all known
     const listing = s.dirs[folder];
     const load = s.status[folder] ?? null;
-    if (folder !== ROOT && load && (!listing || load.kind === "failed")) rows.push({ kind: "status", key: rowKeyOf("status", folder), path: folder, depth, load });
-    if (!listing) return;
-    for (const e of shownEntries(listing, folder, marks)) {
-      const path = childPath(folder, e.name);
-      if (e.kind === "dir") {
-        const expanded = open.has(path);
-        rows.push({ kind: "dir", key: path, path, name: e.name, depth, expanded, dot: marks.folders.get(path) ?? 0, load: s.status[path] ?? null });
-        if (expanded) walk(path, depth + 1);
-      } else {
-        rows.push({ kind: "file", key: path, path, name: e.name, depth, mark: marks.files.get(path) ?? null, deleted: e.deleted });
+    if (folder !== ROOT && load && (!listing || load.kind === "failed")) add({ kind: "status", key: rowKeyOf("status", folder), path: folder, depth, load, ...at });
+    if (listing) {
+      for (const e of shownEntries(listing, folder, marks)) {
+        const path = childPath(folder, e.name);
+        if (e.kind === "dir") {
+          const expanded = open.has(path);
+          add({ kind: "dir", key: path, path, name: e.name, depth, expanded, dot: marks.folders.get(path) ?? 0, load: s.status[path] ?? null, ...at });
+          if (expanded) walk(path, depth + 1);
+        } else {
+          add({ kind: "file", key: path, path, name: e.name, depth, mark: marks.files.get(path) ?? null, deleted: e.deleted, ...at });
+        }
       }
+      if (listing.truncated && listing.total > listing.entries.length) add({ kind: "more", key: rowKeyOf("more", folder), path: folder, depth, count: listing.total - listing.entries.length, ...at });
     }
-    if (listing.truncated && listing.total > listing.entries.length) rows.push({ kind: "more", key: rowKeyOf("more", folder), path: folder, depth, count: listing.total - listing.entries.length });
+    level.forEach((row, i) => {
+      row.pos = i + 1;
+      row.size = level.length;
+    });
   };
   walk(ROOT, 0);
   return rows;
+}
+
+// MARK: drawing a window of rows (every row is ROW_HEIGHT px; only those in view, and a few around, are in the DOM)
+
+export const ROW_HEIGHT = 22;
+/** Rows drawn above and below the visible ones, so a key or a short scroll never shows a gap. */
+export const OVERSCAN = 8;
+/** The height assumed before the column is measured (and in a render without layout). */
+export const DEFAULT_VIEWPORT = 600;
+
+/** The rows `[start, end)` to draw for a list of `count` rows scrolled to `scrollTop` in a `viewport` px high view. */
+export function rowWindow(count: number, scrollTop: number, viewport: number, rowHeight = ROW_HEIGHT, overscan = OVERSCAN): { start: number; end: number } {
+  const first = Math.floor(Math.max(0, scrollTop) / rowHeight);
+  const shown = Math.ceil(Math.max(viewport, rowHeight) / rowHeight) + 1;
+  const start = Math.max(0, Math.min(count, first) - overscan);
+  const end = Math.min(count, first + shown + overscan);
+  return { start, end: Math.max(start, end) };
+}
+
+/** The scrollTop that brings row `index` into a view (null: it is in view already) — `lead` px above the first row. */
+export function scrollToShow(index: number, scrollTop: number, viewport: number, lead = 0, rowHeight = ROW_HEIGHT): number | null {
+  const top = lead + index * rowHeight;
+  if (top < scrollTop) return top;
+  if (top + rowHeight > scrollTop + viewport) return top + rowHeight - viewport;
+  return null;
 }
 
 // MARK: keyboard (WAI-ARIA tree view: ↑ ↓ Home End move, → opens / goes in, ← closes / goes up, Enter acts)

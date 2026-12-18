@@ -16,9 +16,12 @@ beforeAll(() => {
 });
 afterAll(() => initI18n("en", "darwin"));
 
-async function draw(row: TreeRow, selected = false): Promise<string> {
+/** A row as the tests write it: where it sits among its folder's rows is filled in (2 of 5). */
+type RowIn = TreeRow extends infer R ? (R extends TreeRow ? Omit<R, "pos" | "size"> : never) : never;
+
+async function draw(row: RowIn, selected = false): Promise<string> {
   const { TreeRowView } = await import("./FolderTree");
-  return renderToStaticMarkup(createElement(TreeRowView, { row, id: "ft-row-0", selected }));
+  return renderToStaticMarkup(createElement(TreeRowView, { row: { ...row, pos: 2, size: 5 } as TreeRow, id: "ft-row-0", selected }));
 }
 
 describe("folder tree rows", () => {
@@ -26,6 +29,8 @@ describe("folder tree rows", () => {
     const html = await draw({ kind: "dir", key: "src/main", path: "src/main", name: "main", depth: 1, expanded: true, dot: 2, load: null }, true);
     expect(html).toContain('role="treeitem"');
     expect(html).toContain('aria-level="2"');
+    expect(html).toContain('aria-setsize="5"');
+    expect(html).toContain('aria-posinset="2"');
     expect(html).toContain('aria-expanded="true"');
     expect(html).toContain('aria-selected="true"');
     expect(html).toContain('aria-label="안에 바뀐 파일 2개"');
@@ -61,5 +66,35 @@ describe("folder tree rows", () => {
     expect(html).toContain("이 폴더를 읽지 못했어요: timed out — 누르면 다시 시도해요");
     expect(html).toContain('data-testid="Tree retry docs"');
     expect(html).toContain("다시 시도");
+  });
+});
+
+describe("a long folder (§84: 5 000 entries before \"N more\")", () => {
+  it("draws only a window of rows — the rest is spacer height — each with its place in the folder", async () => {
+    const { FolderTree } = await import("./FolderTree");
+    const { useFolderTree } = await import("./treeStore");
+    const { useStore } = await import("../store");
+    const entries = Array.from({ length: 5000 }, (_, i) => ({ name: `file-${i}.ts`, kind: "file" as const }));
+    const tree = { dirs: { "": { entries, truncated: false, total: 5000, treeVersion: 1 } }, expanded: [], status: {}, selected: null };
+    // a server render reads a store's initial state (no layout, no effects): the column's state goes there for this render
+    const app = useStore.getInitialState();
+    const column = useFolderTree.getInitialState();
+    const was = { state: app.state, tree: column.tree };
+    app.state = { ...app.state, project: { ...(app.state.project ?? {}), root: "/work/acme", name: "acme" } as typeof app.state.project, changedFiles: [] };
+    column.tree = tree;
+    let html: string;
+    try {
+      html = renderToStaticMarkup(createElement(FolderTree));
+    } finally {
+      app.state = was.state;
+      column.tree = was.tree;
+    }
+    const drawn = html.match(/role="treeitem"/g)?.length ?? 0;
+    expect(drawn).toBeGreaterThan(20);
+    expect(drawn).toBeLessThan(60);
+    expect(html).toContain('aria-setsize="5000"');
+    expect(html).toContain('aria-posinset="1"');
+    expect(html).not.toContain("file-4999.ts");
+    expect(html).toMatch(/class="ft-spacer"[^>]*style="height:\d+px"/);
   });
 });

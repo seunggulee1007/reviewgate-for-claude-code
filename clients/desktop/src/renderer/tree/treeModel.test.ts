@@ -14,10 +14,13 @@ import {
   foldersToLoad,
   isStaleListing,
   markFailed,
+  marksKey,
   nextAutoHide,
   refusalEffect,
   relativePathOf,
   reveal,
+  rowWindow,
+  scrollToShow,
   setExpanded,
   startRefresh,
   toggleWith,
@@ -272,6 +275,37 @@ describe("the column beside the review (1000 × 637)", () => {
   it("the toggle hides a shown column and shows a hidden one", () => {
     expect(toggleWith(true, { hidden: false, kept: false })).toEqual({ visible: false, auto: { hidden: false, kept: false } });
     expect(toggleWith(false, { hidden: false, kept: false })).toEqual({ visible: true, auto: { hidden: false, kept: true } });
+  });
+});
+
+describe("a long list drawn as a window (§84: up to 5 000 rows per folder)", () => {
+  it("draws the rows in view and a few around, never past either end", () => {
+    expect(rowWindow(5000, 0, 220)).toEqual({ start: 0, end: 19 });
+    expect(rowWindow(5000, 22 * 1000, 220)).toEqual({ start: 992, end: 1019 });
+    expect(rowWindow(5000, 22 * 5000, 220)).toEqual({ start: 4992, end: 5000 });
+    expect(rowWindow(3, 0, 600)).toEqual({ start: 0, end: 3 });
+    expect(rowWindow(0, 0, 600)).toEqual({ start: 0, end: 0 });
+  });
+
+  it("scrolls a selected row into view: up to its top, down to its bottom, not at all when it shows", () => {
+    expect(scrollToShow(10, 0, 220, 4)).toBe(4 + 11 * 22 - 220);
+    expect(scrollToShow(2, 200, 220, 4)).toBe(48);
+    expect(scrollToShow(3, 0, 220, 4)).toBeNull();
+  });
+
+  it("says where each row sits among its folder's rows", () => {
+    const rows = visibleRows(loaded(["src"]), changeMarks([]));
+    const at = (key: string) => rows.find((r) => r.key === key)!;
+    expect([at("docs").pos, at("docs").size]).toEqual([1, 3]);
+    expect([at("README.md").pos, at("README.md").size]).toEqual([3, 3]);
+    expect([at("src/app.ts").pos, at("src/app.ts").size]).toEqual([2, 2]);
+  });
+
+  it("keeps the marks' key the same for a state push that changed nothing they read", () => {
+    const a = [{ path: "src/a.ts", status: "M" as const, state: "pending" }];
+    expect(marksKey(a)).toBe(marksKey([{ ...a[0]! }]));
+    expect(marksKey(a)).not.toBe(marksKey([{ ...a[0]!, state: "rejected" }]));
+    expect(marksKey(a)).not.toBe(marksKey([{ ...a[0]!, savedInApp: true }]));
   });
 });
 
