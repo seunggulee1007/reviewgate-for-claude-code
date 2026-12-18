@@ -1038,6 +1038,8 @@ export type EngineCommand =
   | Cmd<"save_file", { path: string; text: string; version: string; overwrite?: string }>
   /** `git grep` over the project's files (a fixed string, case ignored unless `caseSensitive`); replies `project_search`. */
   | Cmd<"project_search", { query: string; caseSensitive?: boolean; wholeWord?: boolean; limit?: number }>
+  /** MARK: file-tree — §84: one folder's children for the folder tree (repo-relative, "" = the root); replies `dir` (lane "query"). */
+  | Cmd<"list_dir", { path: string }>
   // MARK: code-nav — §62
   /**
    * Where `symbol` is declared (search-based, no language server): `fromPath` / `line` = where the user clicked (ranking by
@@ -1954,6 +1956,8 @@ export type ReviewState = {
   autoAcceptRules?: AutoAcceptRules;
   /** MARK: ide-nav — §65: the symbol index; present while a project is open. */
   nav?: NavState;
+  /** MARK: file-tree — §84: the folder tree's listing; present while a project is open (absent: an older engine). */
+  files?: FileTreeState;
 };
 
 /** Final verdict of a file in a review round; `pending` only when the round ended unresolved. */
@@ -2695,6 +2699,7 @@ export type EngineEvent =
   | ProjectFileEvent // MARK: code-browser (§47)
   | FileSavedEvent // §83
   | ProjectSearchEvent
+  | DirEvent // MARK: file-tree (§84)
   | DefinitionsEvent // MARK: code-nav (§62)
   | ReferencesEvent
   | DocumentSymbolsEvent | WorkspaceSymbolsEvent | SymbolPreviewEvent | NavIndexEvent // MARK: ide-nav (§65)
@@ -2758,6 +2763,7 @@ export type ReplyFor<C extends EngineCommand> =
   : C extends { type: "project_file" } ? ProjectFileEvent // MARK: code-browser (§47)
   : C extends { type: "save_file" } ? FileSavedEvent // §83
   : C extends { type: "project_search" } ? ProjectSearchEvent
+  : C extends { type: "list_dir" } ? DirEvent // MARK: file-tree (§84)
   : C extends { type: "find_definition" } ? DefinitionsEvent // MARK: code-nav (§62)
   : C extends { type: "find_references" } ? ReferencesEvent
   : C extends { type: "document_symbols" } ? DocumentSymbolsEvent // MARK: ide-nav (§65)
@@ -2803,6 +2809,7 @@ export type ReplyEvent = ReadyEvent | ResultEvent | FileDiffEvent | FullFileCont
   | CodeGraphEvent // MARK: wave5 w5-graph (§43.3)
   | StatusLineEvent // MARK: wave6 w6-statusline (§44.2)
   | ProjectFileEvent | FileSavedEvent | ProjectSearchEvent // MARK: code-browser (§47)
+  | DirEvent // MARK: file-tree (§84)
   | DefinitionsEvent | ReferencesEvent // MARK: code-nav (§62)
   | DocumentSymbolsEvent | WorkspaceSymbolsEvent | SymbolPreviewEvent | NavIndexEvent // MARK: ide-nav (§65)
   | TaskFetchedEvent // MARK: task-start (§63)
@@ -3786,6 +3793,19 @@ export type ProjectSearchMatch = { path: string; line: number; text: string };
  * than `limit`; `timedOut`: git was stopped after 20 s (the matches are what it found until then).
  */
 export type ProjectSearchEvent = { type: "project_search"; id?: string; query: string; matches: ProjectSearchMatch[]; truncated: boolean; timedOut?: true };
+
+// ---------------------------------------------------------------- MARK: file-tree — §84 the folder tree
+// Types only (docs/PROTOCOL.md §84).
+
+/** §84: one child of a folder — its name (no `/`), a folder or a file (a symlink is a file, as git lists it). */
+export type DirEntry = { name: string; kind: "dir" | "file" };
+/**
+ * §84: reply to `list_dir` — the folder's children, folders first, then by name (natural, case-insensitive). `truncated`: only
+ * the first 5 000 of `total`. `treeVersion`: the `state.files.treeVersion` the listing was read at (newer in state: ask again).
+ */
+export type DirEvent = { type: "dir"; id?: string; path: string; entries: DirEntry[]; truncated: boolean; total: number; treeVersion: number };
+/** §84 `state.files`: `treeVersion` goes up whenever what the tree lists may have changed; it never goes down. */
+export type FileTreeState = { treeVersion: number };
 
 // ---------------------------------------------------------------- MARK: code-nav — §62 go to definition / find references
 // Types only (docs/PROTOCOL.md §62).

@@ -51,6 +51,7 @@ import { fileRiskFields } from "./review/fileRisk.js"; // MARK: wave4b w4b-files
 import type { AutoAcceptRules } from "./protocol.js";
 import type { ReviewFirstState } from "./protocol.js"; // §64
 import type { NavState } from "./protocol.js"; // MARK: ide-nav (§65)
+import type { FileTreeState } from "./protocol.js"; // MARK: file-tree (§84)
 import type { TerminalSessionState } from "./protocol.js"; // §57
 import { anyAutoAcceptRule, normalizeAutoAcceptRules } from "./review/trust.js";
 import { guideStateOf } from "./review/guide.js"; // MARK: guide (§79)
@@ -160,6 +161,8 @@ export type EngineSlices = {
   autoAcceptRules?: AutoAcceptRules;
   /** MARK: ide-nav — §65: the symbol index (while a project is open). */
   nav?: NavState;
+  /** MARK: file-tree — §84: the folder tree's listing version (while a project is open). */
+  files?: FileTreeState;
   /** MARK: guide — §79.1: the eligible review files without a fresh guide, in list order (`gate.guide.missing`; absent: none). */
   guideMissing?: string[];
 };
@@ -466,6 +469,7 @@ export function buildState(s: EngineSlices): ReviewState {
     ...(s.storage ? { storage: structuredClone(s.storage) } : {}), // MARK: wave4b w4b-bigturn (§39.1)
     ...(s.project && s.autoAcceptRules && anyAutoAcceptRule(s.autoAcceptRules) ? { autoAcceptRules: normalizeAutoAcceptRules(s.autoAcceptRules) } : {}), // MARK: wave4c w4c-trust (§41.2)
     ...(s.project && s.nav ? { nav: { index: { ...s.nav.index }, ...(s.nav.lsp ? { lsp: structuredClone(s.nav.lsp) } : {}) } } : {}), // MARK: ide-nav (§65); lsp (§73.2)
+    ...(s.project && s.files ? { files: { ...s.files } } : {}), // MARK: file-tree (§84)
   };
 }
 

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { FileIndex, LIST_FILES_MAX, mentionToken } from "./files/fileIndex.js";
+import { FileTree, parseTreeListing, treeDirPath } from "./files/tree.js"; // MARK: file-tree (§84)
 import { loadAttachment, prepareAttachments, storeAttachments, type PreparedImage } from "./session/attachments.js";
 import { STATIC_MODELS, toModelOptions, validateEffort, validateModel } from "./session/models.js";
 import {
@@ -60,6 +61,7 @@ import type {
   AttachmentRef,
   EffortLevel,
   FilesEvent,
+  DirEvent, // MARK: file-tree (§84)
   ModelOption,
   RewindMode,
   RewoundEvent,
@@ -847,6 +849,10 @@ export class ReviewEngine {
   private readonly parkedGoing = new Map<string, Promise<void>>();
   /** `list_files` index of the open project (invalidated at turn end, refresh, rewind, branch switch). */
   private fileIndex: FileIndex | null = null;
+  /** MARK: file-tree — §84: the folder tree's listing of the open project (dropped where `fileIndex` is). */
+  private fileTree: FileTree | null = null;
+  /** §84 `state.files.treeVersion`: +1 whenever what the tree lists may have changed (any project); never goes down. */
+  private treeVersion = 0;
   /** MARK: ide-nav — §65: the open project's symbol index (built on first use; refreshed where `fileIndex` is invalidated). */
   private symbolIndex: SymbolIndex | null = null;
   /** MARK: lsp — §73: the open project's language server for JS / TS / Vue (started on first use). */
@@ -1947,6 +1953,8 @@ export class ReviewEngine {
       }
       case "save_file": // §83
         return this.saveFile(cmd);
+      case "list_dir": // MARK: file-tree (§84)
+        return this.listDir(cmd.path);
       case "project_search": {
         const found = await searchProject(this.requireProject().root, { query: cmd.query, caseSensitive: cmd.caseSensitive, wholeWord: cmd.wholeWord, limit: cmd.limit });
         return { type: "project_search", query: found.query, matches: found.matches, truncated: found.truncated, ...(found.timedOut ? { timedOut: true as const } : {}) };
@@ -3704,7 +3712,7 @@ export class ReviewEngine {
     const wants = (s: RefreshScope) => scope === null || scope.includes(s);
     const cp = this.gate.checkpoint;
     if (wants("review")) {
-      this.fileIndex?.invalidate();
+      this.listingChanged();
       this.symbolIndex?.refresh(); // MARK: ide-nav — §65: every file whose mtime / size changed
       this.lsp?.filesChanged(); // MARK: lsp (§73.2)
     }
@@ -4279,6 +4287,8 @@ export class ReviewEngine {
     this.mcpLast = [];
     this.mcpLastJson = "";
     this.fileIndex = null;
+    this.fileTree = null; // MARK: file-tree — §84: another project's tree (or none): clients ask again
+    this.treeVersion += 1;
     this.symbolIndex?.stop(); // MARK: ide-nav (§65)
     this.symbolIndex = null;
     this.stopLsp(); // MARK: lsp (§73.2)
@@ -5221,7 +5231,7 @@ export class ReviewEngine {
       this.fail(`Failed to collect changes: ${errorMessage(e)}`, false, "git", { code: e instanceof LfsMissingError ? "lfs_missing" : "collect_failed" });
       this.scheduleCollectRetry(); // M30 (§3)
     }
-    this.fileIndex?.invalidate();
+    this.listingChanged();
     this.lsp?.filesChanged(); // MARK: lsp — §73.2: the implicit project's list again on the next request
     // MARK: ide-nav — §65: the review's files again (the rest at the next query's 30 s re-check)
     this.symbolIndex?.refresh(this.gate.changedFiles.flatMap((f) => (f.oldPath ? [f.path, f.oldPath] : [f.path])));
@@ -5602,7 +5612,7 @@ export class ReviewEngine {
       if (!(e instanceof CommandRefused)) this.fail(errorMessage(e), false, "git", { code: "revert_failed" });
       throw e instanceof CommandRefused ? e : new CommandRefused(errorMessage(e), { code: "revert_failed" });
     } finally {
-      this.touch();
+      this.listingChanged(); // §84: a rejected new file comes back
     }
   }
 
@@ -5638,6 +5648,8 @@ export class ReviewEngine {
       }
       this.fail(errorMessage(e), false, "git", { code: "revert_failed" });
       return;
+    } finally {
+      this.listingChanged(); // §84: a rejected new file is deleted, a rejected deletion is back
     }
     if (committed.length > 0) {
       const detail = committed.join(", ");
@@ -5664,7 +5676,7 @@ export class ReviewEngine {
       if (!(e instanceof CommandRefused)) this.fail(errorMessage(e), false, "git", { code: "revert_failed" });
       throw e instanceof CommandRefused ? e : new CommandRefused(errorMessage(e), { code: "revert_failed" });
     } finally {
-      this.touch();
+      this.listingChanged(); // §84
     }
   }
 
@@ -5772,7 +5784,7 @@ export class ReviewEngine {
       await this.refreshBranches();
       throw new CommandRefused(errorMessage(e), { code: "branch_failed" });
     }
-    this.fileIndex?.invalidate();
+    this.listingChanged();
     this.symbolIndex?.refresh(); // MARK: ide-nav (§65)
     await this.refreshBranches();
   }
@@ -5874,7 +5886,7 @@ export class ReviewEngine {
         if (!back.ok) this.log("warn", `${verb}: the left changes could not be put back (${back.line}) — they stay in stash ${stash}`);
         else this.lostStashes(verb, back.lost);
       }
-      this.fileIndex?.invalidate();
+      this.listingChanged();
       await this.refreshBranches();
       if (run.overwritten.length > 0) {
         const shown = run.overwritten.slice(0, 5).join(", ") + (run.overwritten.length > 5 ? ", …" : "");
@@ -5883,7 +5895,7 @@ export class ReviewEngine {
       this.fail(`Failed to ${create ? "create" : "switch to"} branch ${name}: ${run.line}`, false, "git", { code: "branch_failed" });
       throw new CommandRefused(run.line, { code: "branch_failed" });
     }
-    this.fileIndex?.invalidate();
+    this.listingChanged();
     this.symbolIndex?.refresh(); // MARK: ide-nav (§65)
     if (stash) await this.changesMoved(verb);
     await this.refreshBranches();
@@ -5909,7 +5921,7 @@ export class ReviewEngine {
     const check = await checkRestore(cp, wanted);
     if (!check.ok) throw new CommandRefused(`restore_conflict:${check.kind}`, { code: "restore_conflict", paths: check.paths });
     const run = await applyAndDrop(cp, wanted);
-    this.fileIndex?.invalidate();
+    this.listingChanged();
     if (run.ok) this.lostStashes("restore_left_changes", run.lost);
     if (run.ok) await this.changesMoved("restore_left_changes");
     await this.refreshBranches();
@@ -7106,7 +7118,7 @@ export class ReviewEngine {
     const to = (await cp.head().catch(() => null))?.sha ?? from;
     const changed = to === from ? [] : nulSplit((await cp.git(["diff", "--name-only", "--no-renames", "-z", from, to])).stdout);
     this.log("info", `pull (${mode}): ${branch} ${from.slice(0, 7)} → ${to.slice(0, 7)} from ${up.ref}, ${changed.length} file(s)`);
-    this.fileIndex?.invalidate();
+    this.listingChanged();
     this.symbolIndex?.refresh(); // MARK: ide-nav (§65)
     try {
       if (await this.gate.followPull(from, to)) this.log("info", "pull: its commits were carried into the review's start");
@@ -7162,6 +7174,37 @@ export class ReviewEngine {
     } catch (e) {
       throw new CommandRefused(`list_files_failed:${firstLineOf(errorMessage(e))}`, { code: "list_files_failed" });
     }
+  }
+
+  /** MARK: file-tree — §84 `list_dir {path}` → `dir`: one folder's children for the folder tree (Go to File's files). */
+  private async listDir(path: unknown): Promise<DirEvent> {
+    const cp = this.requireProject();
+    const dir = treeDirPath(cp.root, path);
+    this.fileTree ??= new FileTree(() => listTreeFiles(cp), () => this.treeVersion, () => this.treeMoved());
+    let listing;
+    try {
+      listing = await this.fileTree.list(dir);
+    } catch (e) {
+      throw new CommandRefused(`list_dir_failed:${firstLineOf(errorMessage(e))}`, { code: "list_dir_failed" });
+    }
+    if (!listing) throw new CommandRefused(`not_a_folder:${dir}`, { code: "not_a_folder" });
+    return { type: "dir", ...listing };
+  }
+
+  /**
+   * §23 / §84: what git lists may have changed — Go to File and the folder tree read it again, and `treeVersion` tells the
+   * clients to ask again for the folders they show.
+   */
+  private listingChanged(): void {
+    this.fileTree?.invalidate();
+    this.treeMoved();
+  }
+
+  /** §84: the tree's listing changed (or may have); the one `fileTree` just read stays. */
+  private treeMoved(): void {
+    this.fileIndex?.invalidate();
+    this.treeVersion += 1;
+    this.touch();
   }
 
   /** `attachment_get {hash}` → `attachment` (the image a transcript row references). */
@@ -7582,7 +7625,7 @@ export class ReviewEngine {
       throw new CommandRefused(errorMessage(e), { code: "revert_failed" });
     } finally {
       this.gate.reverting = false;
-      this.fileIndex?.invalidate();
+      this.listingChanged();
       this.symbolIndex?.refresh(); // MARK: ide-nav (§65)
     }
     try {
@@ -11218,6 +11261,7 @@ export class ReviewEngine {
       storage: { saveFailed: this.saveHealth.view, disk: this.disk ? { ...this.disk } : null }, // MARK: wave4b w4b-bigturn (§39.1)
       autoAcceptRules: this.autoAcceptRules, // MARK: wave4c w4c-trust (§41.2)
       ...(this.project && this.symbolIndex ? { nav: { index: this.symbolIndex.state, ...(this.lsp?.state ? { lsp: this.lsp.state } : {}) } } : {}), // MARK: ide-nav (§65); lsp (§73.2)
+      ...(this.project ? { files: { treeVersion: this.treeVersion } } : {}), // MARK: file-tree (§84)
       guideMissing: this.guide.missing(), // MARK: guide (§79.1)
     };
   }
@@ -11387,6 +11431,12 @@ async function listRepoFiles(cp: GitCheckpoint): Promise<string[]> {
   return out.stdout.toString("utf8").split("\0").filter(Boolean);
 }
 
+/** MARK: file-tree — §84: the folder tree's files (`parseTreeListing`): one `git ls-files`, tagged (`-t`) and with modes (`--stage`). */
+async function listTreeFiles(cp: GitCheckpoint): Promise<string[]> {
+  const out = await cp.git(["ls-files", "--cached", "--others", "--exclude-standard", "--deleted", "-t", "--stage", "-z"]);
+  return parseTreeListing(out.stdout.toString("utf8"));
+}
+
 /** §82: a directory with nothing in it (git makes a worktree in one); false for a file, a missing path or one it cannot read. */
 function isEmptyDirectory(path: string): boolean {
   try {
@@ -11545,6 +11595,7 @@ function laneOf(cmd: EngineCommand): Lane {
     case "code_graph_build":
     case "status_line": // MARK: wave6 w6-statusline — §44.2 replies with what it shows; the command runs in the background
     case "project_file": // MARK: code-browser — §47 a read of one worktree file
+    case "list_dir": // MARK: file-tree — §84 one folder of the tree (one cached git listing)
       return "query";
     // MARK: code-browser — §47: a `git grep` (≤ 20 s) never holds up the composer's reads on the query lane.
     case "project_search":
@@ -11758,6 +11809,7 @@ function scopeOf(type: EngineCommand["type"]): ErrorScope {
     case "project_file": // MARK: code-browser (§47)
     case "save_file": // §83
     case "project_search":
+    case "list_dir": // MARK: file-tree (§84)
     case "find_definition": // MARK: code-nav (§62)
     case "find_references":
     case "document_symbols": // MARK: ide-nav (§65)

@@ -163,6 +163,7 @@ type EngineCommand =
   | Cmd<"definition_preview", { path: string; line: number; before?: number; after?: number }>   // → definition_preview: ≤ 80 lines for a peek / hover (§65; lane "nav")
   | Cmd<"project_file", { path: string; text?: boolean }>  // → project_file: one file of the project (§47; `text`: with its exact text, to edit it, §83; lane "query")
   | Cmd<"save_file", { path: string; text: string; version: string; overwrite?: string }>   // → file_saved: writes the user's edit of a project file (§83)
+  | Cmd<"list_dir", { path: string }>                     // → dir: one folder's children for the folder tree, "" = the root (§84; lane "query")
   | Cmd<"nav_index_build", { full?: boolean }>            // → nav_index: (re)builds the symbol index, progress in state.nav (§65; lane "nav")
   | Cmd<"shutdown">;                                       // result (if id) → dispose → in stdio mode the process exits 0
 ```
@@ -288,6 +289,7 @@ type ReviewState = {
     openTabIds: string[];                        // tabs_set
   };
   nav?: { index: NavIndexState };                // §65: the symbol index, while a project is open (absent from an older engine)
+  files?: { treeVersion: number };               // §84: +1 whenever the folder tree's listing may have changed; while a project is open
 };
 
 type SessionMeta = {
@@ -1570,7 +1572,8 @@ skipped file; `reject_all` only when nothing else is revertible, it skips them o
 `unknown_prereview`, `unknown_finding`, `invalid_pr_number` (reused there: `no_project`, `no_session`, `session_busy`, `side_limit`,
 `cli_not_found`, `cli_not_executable`, `nothing_to_commit`, `invalid_branch_name`, `branch_in_use`, `no_review`,
 `not_a_changed_file`, `invalid_mcp_scope`); §83: `file_changed_on_disk` (+ `version`), `file_not_editable` (+ `reason`),
-`invalid_text`, `write_failed` (reused: `invalid_path`, `file_not_found`, `not_a_file`, `file_unreadable`); `command_failed` for a non-refusal failure
+`invalid_text`, `write_failed` (reused: `invalid_path`, `file_not_found`, `not_a_file`, `file_unreadable`); §84: `not_a_folder`,
+`list_dir_failed` (reused: `invalid_path`, `no_project`); `command_failed` for a non-refusal failure
 (its text is the underlying error). A refusal whose text has no code word and no explicit code reports `refused`.
 
 ## 20. Paths (all platforms; engine/src/platform/paths.ts)
@@ -1803,7 +1806,8 @@ type FileItem = { path: string; kind: "file" | "dir"; changed?: true };   // pat
 - **`list_files { query, limit? }`** → `files { query, items }` (own lane `query`: never waits behind the main lane).
   The index is `git ls-files --cached --others --exclude-standard` (gitignored files are not offered) plus every
   directory above those files (`kind: "dir"`), read once per project and cached; it is re-read after every turn's
-  collection, `refresh` (review scope / no scope), a file `rewind`, `switch_branch` / `create_branch`. Matching is a
+  collection, `refresh` (review scope / no scope), a file `rewind`, `switch_branch` / `create_branch`, and wherever §84's
+  `treeVersion` goes up (a reject, a pull, …). Matching is a
   case-insensitive **subsequence** of the query (whitespace and a leading `@` ignored) — inside the basename it scores
   far higher than spread over the directories; exact basename / stem, a basename prefix and a contiguous run score
   higher still, as do matches right after `/ . _ -`; long paths slightly lower. Files of the current review
@@ -14858,3 +14862,95 @@ Core `Session/FileEditor.swift` (`FileEditorStore`, the `AppState` part) decides
   user's edits: two questions, as the engine has two flags. The second says "직접 수정한 내용" only when every file it names has
   `savedInApp`; else that the files changed after the review and may hold the user's edits (§83.4).
 - Tests: `Core/Tests/ReviewGateCoreTests/FileEditorTests.swift`; on screen `SHOTS_LAYOUT=editor` (scripts/screenshots.sh).
+
+## 84. The folder tree
+
+The user wants the project's folders always on screen, as VS Code's Explorer shows them: a column at the window's far left,
+on Mac and Windows. The engine lists one folder at a time; the client keeps the tree, asks for a folder when it is opened, and
+asks again for the open ones when `state.files.treeVersion` goes up. Additive on the wire: one command, one reply, one state
+field. Engine: `files/tree.ts` (`FileTree`, `parseTreeListing`, `treeDirPath`); tests `engine/test/engine.fileTree.test.ts`;
+Mac decoding `Core/Sources/ReviewGateCore/Engine/FileTreeProtocol.swift` (`FileTreeTests`).
+
+```ts
+// command
+list_dir { path: string } → dir                                   // lane "query"
+// reply
+type DirEvent = { type: "dir"; id?; path: string; entries: DirEntry[]; truncated: boolean; total: number; treeVersion: number };
+type DirEntry = { name: string; kind: "dir" | "file" };
+// state
+files?: { treeVersion: number }                                   // ReviewState; present while a project is open
+```
+
+### 84.1 `list_dir`
+
+- **`path`**: repo-relative, as the engine names things (`src/main/java`); `""` (or `"."`) is the root. `\` is taken for `/`
+  and a trailing `/` is ignored. Refused `invalid_path:<path>` for anything else than a string, an absolute path (`/x`,
+  `C:/x`), a `.`, `..` or empty name inside it (`src/../x`, `a//b`), control characters, and what §47's `project_file`
+  refuses: a path under `.git`, a symlink leading out of the repository. `no_project` without a project.
+- **Which files.** Go to File's (§65.4), so the tree, ⌘P and Find in Project show the same project: `git ls-files --cached
+  --others --exclude-standard` — tracked files and untracked ones git does not ignore; `.gitignore`d output (`build/`,
+  `node_modules/`, `*.log`) is never listed. Left out as well: a tracked file deleted from the worktree, a submodule, a nested
+  repository (a clone or a `git init` inside the project), a sparse checkout's file that is not on disk, anything under
+  `.git`. A symlink is a `file`, as git lists it (opening it is §47's: a target inside the project is read, one outside is
+  `invalid_path`). All of it is one call — `git ls-files --cached --others --exclude-standard --deleted -t --stage -z` (the
+  tag tells a deleted file, the mode a submodule) — whose list is kept (§84.3).
+- **`entries`**: the folder's **immediate** children. A folder is listed when any listed file is below it, so an empty
+  folder, or one that holds ignored files only, does not appear. Folders first, then by name in natural, case-insensitive
+  order (`file2` before `file10`, `alpha` before `Zeta`; ICU's root order with numbers as numbers, names equal so in code-unit
+  order). `name` never holds `/`; the child's path is `path + "/" + name` (just `name` at the root).
+- **`truncated`**: a folder of more than **5 000** children sends its first 5 000 in this order (its folders first); `total`
+  is how many it has. There is no paging: a client shows "and N more" and offers Go to File.
+- **`not_a_folder:<path>`**: the listing has no such folder — a file, a folder that is gone (deleted, or on another branch
+  now), an ignored or empty one, a nested repository. A client drops the folder from its tree (and its children).
+- **`list_dir_failed:<git's first line>`**: git failed. The next request tries again.
+- **`treeVersion`**: the `state.files.treeVersion` the listing was read at. When the state already holds a newer one, the
+  reply may be out of date: ask again.
+- **Workbenches.** The tree is the open project's: the current worktree's root, as `project_file` reads it. A
+  `switch_project` (another workbench) lists that worktree; nothing is kept across.
+
+### 84.2 `state.files.treeVersion`
+
+A counter that goes up whenever what the tree lists may have changed. It never goes down, also across projects (an opened
+project bumps it too). Present while a project is open; absent without one and from an older engine. It goes up:
+
+- after a turn's collection (also a failed one), and so after every reject the turn's end ran (§34.2);
+- after `refresh` with the review scope or none (what picks up changes made outside the app);
+- after `reject`, `reject_all`, `reject_hunks`, `reject_undo` (a rejected new file is deleted, a rejected deletion is back);
+- after a file `rewind`, `switch_branch` / `create_branch` (also a failed switch), `restore_left_changes`, `git_pull`;
+- when another project or workbench is opened or the project closes;
+- when a `list_dir` more than 5 s after the listing was read reads git again and finds other files (§84.3).
+
+`save_file` never creates or deletes a file (§83.2), so it does not bump the counter. Nothing bumps it while a turn runs: the
+files Claude makes appear at the turn's end (the live changes, §34.6, show them meanwhile).
+
+**The client's part.** Remember the `treeVersion` each shown folder was read at. When a `state` carries a higher one, send
+`list_dir` again for the root and every **expanded** folder (all at once; they come from one git call), replace their
+children, drop the ones refused `not_a_folder`, and keep the expansion and selection where the names are still there. On a
+window coming to the front, send them again too: a listing older than 5 s is read again, and when it changed the counter
+goes up. Collapsed folders are not asked for until they are opened again.
+
+**Marking changed files.** The reply carries no review marks: they change far more often than the tree and already arrive in
+every `state`. A client marks a file whose path is in `changedFiles` (`status` A / M / R / D / X, `state` pending /
+accepted / rejected / changesRequested), and a folder that holds any of them (`changedFiles[].path` starts with
+`<folder>/`). A deleted file (`status: "D"`) is no longer listed; a client that wants it shown adds it under its folder
+from `changedFiles`.
+
+### 84.3 Lanes and speed
+
+`list_dir` runs on lane `query` (with `list_files` and `project_file`): never behind a turn, a commit or a Find in Project. The
+listing is read once and kept: until `treeVersion` goes up, and at most 5 s for a request that comes later — a burst of
+requests within 5 s of each other shares one read. Each folder's sorted children are kept with it.
+
+Measured on a repository of 52 500 files (52 000 tracked in 500 folders of 100 and one of 2 000, 500 untracked; an M2 Pro,
+three runs):
+
+| What | Time |
+| --- | --- |
+| `git ls-files … --deleted -t --stage` (`--deleted` stats every tracked file: without it 70–80 ms) | 155–200 ms |
+| Reading git's output / building the folders | 10 ms / 16 ms |
+| First `list_dir` after the counter went up (git + build) | 183–200 ms |
+| 43 folders asked at once after the counter went up (one git call) | 185–207 ms |
+| `list_dir` from the kept listing: the root / a folder of 100 / of 2 000 (sorted the first time) / again | 0.1 ms / 0.2–0.4 ms / 1.7–2.1 ms / 0.1 ms |
+
+**Compatibility.** An older engine refuses `list_dir` with `unknown_command` and sends no `state.files`: clients leave the
+folder tree out then.
