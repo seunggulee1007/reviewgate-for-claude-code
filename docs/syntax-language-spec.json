@@ -1,0 +1,492 @@
+[
+ {
+  "path": "a/App.vue",
+  "hljs": "xml",
+  "monaco": "html"
+ },
+ {
+  "path": "a/App.svelte",
+  "hljs": "xml",
+  "monaco": "html"
+ },
+ {
+  "path": "a/x.yml",
+  "hljs": "yaml",
+  "monaco": "yaml"
+ },
+ {
+  "path": "a/x.yaml",
+  "hljs": "yaml",
+  "monaco": "yaml"
+ },
+ {
+  "path": "Cargo.toml",
+  "hljs": "ini",
+  "monaco": "toml"
+ },
+ {
+  "path": "a/x.ini",
+  "hljs": "ini",
+  "monaco": "ini"
+ },
+ {
+  "path": "a/x.cfg",
+  "hljs": "ini",
+  "monaco": "ini"
+ },
+ {
+  "path": "a/nginx.conf",
+  "hljs": "nginx",
+  "monaco": "hashconf"
+ },
+ {
+  "path": "a/x.conf",
+  "hljs": "ini",
+  "monaco": "ini"
+ },
+ {
+  "path": "a/app.properties",
+  "hljs": "properties",
+  "monaco": "ini"
+ },
+ {
+  "path": "a/.env",
+  "hljs": "ini",
+  "monaco": "shell"
+ },
+ {
+  "path": "a/.env.local",
+  "hljs": "ini",
+  "monaco": "shell"
+ },
+ {
+  "path": "a/prod.env",
+  "hljs": "ini",
+  "monaco": "shell"
+ },
+ {
+  "path": "a/q.sql",
+  "hljs": "sql",
+  "monaco": "sql"
+ },
+ {
+  "path": "a/s.graphql",
+  "hljs": "graphql",
+  "monaco": "graphql"
+ },
+ {
+  "path": "a/s.gql",
+  "hljs": "graphql",
+  "monaco": "graphql"
+ },
+ {
+  "path": "a/m.proto",
+  "hljs": "protobuf",
+  "monaco": "proto"
+ },
+ {
+  "path": "a/x.xml",
+  "hljs": "xml",
+  "monaco": "xml"
+ },
+ {
+  "path": "a/Info.plist",
+  "hljs": "xml",
+  "monaco": "xml"
+ },
+ {
+  "path": "a/X.xib",
+  "hljs": "xml",
+  "monaco": "xml"
+ },
+ {
+  "path": "a/Main.storyboard",
+  "hljs": "xml",
+  "monaco": "xml"
+ },
+ {
+  "path": "a/i.svg",
+  "hljs": "xml",
+  "monaco": "xml"
+ },
+ {
+  "path": "a/i.html",
+  "hljs": "xml",
+  "monaco": "html"
+ },
+ {
+  "path": "a/i.htm",
+  "hljs": "xml",
+  "monaco": "html"
+ },
+ {
+  "path": "a/s.css",
+  "hljs": "css",
+  "monaco": "css"
+ },
+ {
+  "path": "a/s.scss",
+  "hljs": "scss",
+  "monaco": "scss"
+ },
+ {
+  "path": "a/s.less",
+  "hljs": "less",
+  "monaco": "less"
+ },
+ {
+  "path": "a/p.json",
+  "hljs": "json",
+  "monaco": "json"
+ },
+ {
+  "path": "a/tsconfig.jsonc",
+  "hljs": "json",
+  "monaco": "json"
+ },
+ {
+  "path": "a/x.json5",
+  "hljs": "json",
+  "monaco": "json"
+ },
+ {
+  "path": "README.md",
+  "hljs": "markdown",
+  "monaco": "markdown"
+ },
+ {
+  "path": "a/x.markdown",
+  "hljs": "markdown",
+  "monaco": "markdown"
+ },
+ {
+  "path": "a/x.sh",
+  "hljs": "bash",
+  "monaco": "shell"
+ },
+ {
+  "path": "a/x.bash",
+  "hljs": "bash",
+  "monaco": "shell"
+ },
+ {
+  "path": "a/x.zsh",
+  "hljs": "bash",
+  "monaco": "shell"
+ },
+ {
+  "path": "a/x.fish",
+  "hljs": "bash",
+  "monaco": "shell"
+ },
+ {
+  "path": "a/x.ps1",
+  "hljs": "powershell",
+  "monaco": "powershell"
+ },
+ {
+  "path": "a/x.bat",
+  "hljs": "dos",
+  "monaco": "bat"
+ },
+ {
+  "path": "a/x.cmd",
+  "hljs": "dos",
+  "monaco": "bat"
+ },
+ {
+  "path": "a/x.py",
+  "hljs": "python",
+  "monaco": "python"
+ },
+ {
+  "path": "a/x.rb",
+  "hljs": "ruby",
+  "monaco": "ruby"
+ },
+ {
+  "path": "a/x.php",
+  "hljs": "php",
+  "monaco": "php"
+ },
+ {
+  "path": "a/x.go",
+  "hljs": "go",
+  "monaco": "go"
+ },
+ {
+  "path": "a/x.rs",
+  "hljs": "rust",
+  "monaco": "rust"
+ },
+ {
+  "path": "a/x.c",
+  "hljs": "c",
+  "monaco": "cpp"
+ },
+ {
+  "path": "a/x.h",
+  "hljs": "c",
+  "monaco": "cpp"
+ },
+ {
+  "path": "a/x.cpp",
+  "hljs": "cpp",
+  "monaco": "cpp"
+ },
+ {
+  "path": "a/x.hpp",
+  "hljs": "cpp",
+  "monaco": "cpp"
+ },
+ {
+  "path": "a/x.m",
+  "hljs": "objectivec",
+  "monaco": "objective-c"
+ },
+ {
+  "path": "a/x.mm",
+  "hljs": "objectivec",
+  "monaco": "objective-c"
+ },
+ {
+  "path": "a/x.cs",
+  "hljs": "csharp",
+  "monaco": "csharp"
+ },
+ {
+  "path": "a/x.fs",
+  "hljs": "fsharp",
+  "monaco": "fsharp"
+ },
+ {
+  "path": "a/x.dart",
+  "hljs": "dart",
+  "monaco": "dart"
+ },
+ {
+  "path": "a/x.lua",
+  "hljs": "lua",
+  "monaco": "lua"
+ },
+ {
+  "path": "a/x.pl",
+  "hljs": "perl",
+  "monaco": "perl"
+ },
+ {
+  "path": "a/x.r",
+  "hljs": "r",
+  "monaco": "r"
+ },
+ {
+  "path": "a/x.scala",
+  "hljs": "scala",
+  "monaco": "scala"
+ },
+ {
+  "path": "a/x.groovy",
+  "hljs": "groovy",
+  "monaco": "java"
+ },
+ {
+  "path": "a/build.gradle",
+  "hljs": "groovy",
+  "monaco": "java"
+ },
+ {
+  "path": "a/build.gradle.kts",
+  "hljs": "kotlin",
+  "monaco": "kotlin"
+ },
+ {
+  "path": "a/x.ex",
+  "hljs": "elixir",
+  "monaco": "elixir"
+ },
+ {
+  "path": "a/x.erl",
+  "hljs": "erlang",
+  "monaco": null
+ },
+ {
+  "path": "a/x.hs",
+  "hljs": "haskell",
+  "monaco": null
+ },
+ {
+  "path": "a/x.ml",
+  "hljs": "ocaml",
+  "monaco": "fsharp"
+ },
+ {
+  "path": "a/x.clj",
+  "hljs": "clojure",
+  "monaco": "clojure"
+ },
+ {
+  "path": "a/x.zig",
+  "hljs": null,
+  "monaco": null
+ },
+ {
+  "path": "a/x.swift",
+  "hljs": "swift",
+  "monaco": "swift"
+ },
+ {
+  "path": "a/x.kt",
+  "hljs": "kotlin",
+  "monaco": "kotlin"
+ },
+ {
+  "path": "a/x.java",
+  "hljs": "java",
+  "monaco": "java"
+ },
+ {
+  "path": "a/x.ts",
+  "hljs": "typescript",
+  "monaco": "typescript"
+ },
+ {
+  "path": "a/x.tsx",
+  "hljs": "typescript",
+  "monaco": "typescript"
+ },
+ {
+  "path": "a/x.js",
+  "hljs": "javascript",
+  "monaco": "javascript"
+ },
+ {
+  "path": "a/x.jsx",
+  "hljs": "javascript",
+  "monaco": "javascript"
+ },
+ {
+  "path": "a/main.tf",
+  "hljs": "ini",
+  "monaco": "hcl"
+ },
+ {
+  "path": "a/x.tfvars",
+  "hljs": "ini",
+  "monaco": "hcl"
+ },
+ {
+  "path": "a/x.hcl",
+  "hljs": "ini",
+  "monaco": "hcl"
+ },
+ {
+  "path": "a/x.nix",
+  "hljs": "nix",
+  "monaco": "hashconf"
+ },
+ {
+  "path": "a/CMakeLists.txt",
+  "hljs": "cmake",
+  "monaco": "hashconf"
+ },
+ {
+  "path": "a/x.cmake",
+  "hljs": "cmake",
+  "monaco": "hashconf"
+ },
+ {
+  "path": "Makefile",
+  "hljs": "makefile",
+  "monaco": "makefile"
+ },
+ {
+  "path": "a/GNUmakefile",
+  "hljs": "makefile",
+  "monaco": "makefile"
+ },
+ {
+  "path": "a/x.mk",
+  "hljs": "makefile",
+  "monaco": "makefile"
+ },
+ {
+  "path": "Dockerfile",
+  "hljs": "dockerfile",
+  "monaco": "dockerfile"
+ },
+ {
+  "path": "a/Dockerfile.dev",
+  "hljs": "dockerfile",
+  "monaco": "dockerfile"
+ },
+ {
+  "path": "a/app.dockerfile",
+  "hljs": "dockerfile",
+  "monaco": "dockerfile"
+ },
+ {
+  "path": "a/Jenkinsfile",
+  "hljs": "groovy",
+  "monaco": "java"
+ },
+ {
+  "path": "a/.gitignore",
+  "hljs": "bash",
+  "monaco": "shell"
+ },
+ {
+  "path": "a/.gitattributes",
+  "hljs": "bash",
+  "monaco": "shell"
+ },
+ {
+  "path": "a/.editorconfig",
+  "hljs": "ini",
+  "monaco": "ini"
+ },
+ {
+  "path": "a/.npmrc",
+  "hljs": "ini",
+  "monaco": "ini"
+ },
+ {
+  "path": "a/.bashrc",
+  "hljs": "bash",
+  "monaco": "shell"
+ },
+ {
+  "path": "a/.zshrc",
+  "hljs": "bash",
+  "monaco": "shell"
+ },
+ {
+  "path": "a/.bash_profile",
+  "hljs": "bash",
+  "monaco": "shell"
+ },
+ {
+  "path": "a/x.diff",
+  "hljs": "diff",
+  "monaco": "diff"
+ },
+ {
+  "path": "a/x.patch",
+  "hljs": "diff",
+  "monaco": "diff"
+ },
+ {
+  "path": "a/x.csv",
+  "hljs": null,
+  "monaco": null
+ },
+ {
+  "path": "LICENSE",
+  "hljs": null,
+  "monaco": null
+ },
+ {
+  "path": "a/weird.unknownext",
+  "hljs": null,
+  "monaco": null
+ }
+]

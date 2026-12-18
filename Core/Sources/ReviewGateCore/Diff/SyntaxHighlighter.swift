@@ -16,23 +16,46 @@ public actor SyntaxHighlighter {
     /// `highlightDocument` gives up on documents longer than this and returns plain lines.
     public static let maxDocumentLines = 20_000
 
+    /// Names are highlight.js's, as bundled in Highlightr 2.3.0 (highlight.js 11.11). The same paths map on Windows to Monaco
+    /// ids: docs/syntax-language-spec.json is the spec both sides' tests check. No grammar in the bundle: zig, hcl (ini stands
+    /// in for it), svelte / vue (xml stands in).
     private static let languageByExtension: [String: String] = [
         "swift": "swift",
-        "ts": "typescript", "tsx": "typescript", "js": "javascript", "jsx": "javascript", "mjs": "javascript", "cjs": "javascript",
-        "java": "java", "kt": "kotlin", "kts": "kotlin",
-        "py": "python", "go": "go", "rs": "rust", "rb": "ruby", "php": "php",
-        "c": "c", "h": "c", "cpp": "cpp", "cc": "cpp", "cxx": "cpp", "hpp": "cpp", "hh": "cpp",
-        "m": "objectivec", "mm": "objectivec", "cs": "csharp",
-        "sh": "bash", "zsh": "bash", "bash": "bash",
-        "json": "json", "yaml": "yaml", "yml": "yaml", "xml": "xml", "plist": "xml",
-        "html": "xml", "htm": "xml", "css": "css", "scss": "scss",
-        "md": "markdown", "markdown": "markdown", "sql": "sql", "toml": "toml",
-        "gradle": "gradle", "dockerfile": "dockerfile", "mk": "makefile", "properties": "properties",
-        "vue": "xml", "dart": "dart",
+        "ts": "typescript", "tsx": "typescript", "mts": "typescript", "cts": "typescript",
+        "js": "javascript", "jsx": "javascript", "mjs": "javascript", "cjs": "javascript",
+        "json": "json", "jsonc": "json", "json5": "json", "geojson": "json", "webmanifest": "json",
+        "java": "java", "kt": "kotlin", "kts": "kotlin", "groovy": "groovy", "gvy": "groovy", "gradle": "groovy",
+        "py": "python", "pyi": "python", "pyw": "python", "go": "go", "rs": "rust",
+        "rb": "ruby", "rake": "ruby", "gemspec": "ruby", "podspec": "ruby", "php": "php",
+        "c": "c", "h": "c", "cpp": "cpp", "cc": "cpp", "cxx": "cpp", "c++": "cpp", "hpp": "cpp", "hh": "cpp", "hxx": "cpp", "h++": "cpp",
+        "m": "objectivec", "mm": "objectivec", "cs": "csharp", "csx": "csharp",
+        "fs": "fsharp", "fsx": "fsharp", "fsi": "fsharp", "dart": "dart", "lua": "lua", "pl": "perl", "pm": "perl", "r": "r",
+        "scala": "scala", "sc": "scala", "sbt": "scala", "ex": "elixir", "exs": "elixir", "erl": "erlang", "hrl": "erlang",
+        "hs": "haskell", "lhs": "haskell", "ml": "ocaml", "mli": "ocaml", "clj": "clojure", "cljs": "clojure", "cljc": "clojure", "edn": "clojure",
+        "jl": "julia", "vb": "vbnet", "pas": "delphi", "tcl": "tcl", "tex": "latex", "vim": "vim",
+        "sh": "bash", "zsh": "bash", "bash": "bash", "ksh": "bash", "fish": "bash",
+        "ps1": "powershell", "psm1": "powershell", "psd1": "powershell", "bat": "dos", "cmd": "dos",
+        "yaml": "yaml", "yml": "yaml", "toml": "ini", "ini": "ini", "cfg": "ini", "conf": "ini", "properties": "properties",
+        "env": "ini", "editorconfig": "ini", "npmrc": "ini", "gitconfig": "ini", "tf": "ini", "tfvars": "ini", "hcl": "ini",
+        "xml": "xml", "plist": "xml", "xib": "xml", "storyboard": "xml", "svg": "xml", "xsd": "xml", "xsl": "xml", "xslt": "xml",
+        "xaml": "xml", "csproj": "xml", "props": "xml", "targets": "xml", "entitlements": "xml", "xcconfig": "properties",
+        "html": "xml", "htm": "xml", "xhtml": "xml", "vue": "xml", "svelte": "xml",
+        "css": "css", "scss": "scss", "sass": "scss", "less": "less", "hbs": "handlebars", "erb": "erb", "twig": "twig",
+        "md": "markdown", "markdown": "markdown", "sql": "sql", "graphql": "graphql", "gql": "graphql", "proto": "protobuf",
+        "nix": "nix", "cmake": "cmake", "mk": "makefile", "dockerfile": "dockerfile", "nginx": "nginx",
+        "diff": "diff", "patch": "diff",
     ]
     private static let languageByFileName: [String: String] = [
-        "dockerfile": "dockerfile", "makefile": "makefile", "gnumakefile": "makefile",
+        "dockerfile": "dockerfile", "containerfile": "dockerfile", "makefile": "makefile", "gnumakefile": "makefile",
+        "cmakelists.txt": "cmake", "nginx.conf": "nginx", "jenkinsfile": "groovy",
+        "rakefile": "ruby", "gemfile": "ruby", "podfile": "ruby", "fastfile": "ruby", "brewfile": "ruby",
+        ".gitignore": "bash", ".gitattributes": "bash", ".dockerignore": "bash", ".npmignore": "bash",
+        ".editorconfig": "ini", ".npmrc": "ini", ".gitconfig": "ini", ".env": "ini",
+        ".bashrc": "bash", ".bash_profile": "bash", ".bash_aliases": "bash", ".zshrc": "bash", ".zprofile": "bash",
+        ".zshenv": "bash", ".profile": "bash",
     ]
+    /// Names that start a family: `Dockerfile.dev`, `.env.local`.
+    private static let languageByNamePrefix: [(prefix: String, language: String)] = [("dockerfile.", "dockerfile"), (".env.", "ini")]
 
     private final class Box { let value: AttributedString; init(_ v: AttributedString) { value = v } }
 
@@ -68,10 +91,12 @@ public actor SyntaxHighlighter {
 
     // MARK: - Language
 
-    /// Highlight.js language name for a path, by extension (or `Dockerfile` / `Makefile` by name); nil => plain.
+    /// Highlight.js language name for a path, by extension (or `Dockerfile`, `Makefile`, dotfiles ... by name); nil => plain.
     public func language(forPath path: String) -> String? {
         let name = (path as NSString).lastPathComponent
-        if let byName = Self.languageByFileName[name.lowercased()] { return byName }
+        let lower = name.lowercased()
+        if let byName = Self.languageByFileName[lower] { return byName }
+        if let family = Self.languageByNamePrefix.first(where: { lower.hasPrefix($0.prefix) }) { return family.language }
         let ext = (name as NSString).pathExtension.lowercased()
         return ext.isEmpty ? nil : Self.languageByExtension[ext]
     }

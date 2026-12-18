@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import Highlightr
 import SwiftUI
 import Testing
 @testable import ReviewGateCore
@@ -36,15 +37,38 @@ import Testing
         #expect(await hl.language(forPath: "Sources/A/B.swift") == "swift")
         #expect(await hl.language(forPath: "web/app.tsx") == "typescript")
         #expect(await hl.language(forPath: "x/main.kt") == "kotlin")
-        #expect(await hl.language(forPath: "build.gradle") == "gradle")
+        #expect(await hl.language(forPath: "build.gradle") == "groovy")
         #expect(await hl.language(forPath: "Dockerfile") == "dockerfile")
         #expect(await hl.language(forPath: "Makefile") == "makefile")
         #expect(await hl.language(forPath: "conf/app.properties") == "properties")
-        #expect(await hl.language(forPath: "Cargo.toml") == "toml")
+        #expect(await hl.language(forPath: "Cargo.toml") == "ini")
         #expect(await hl.language(forPath: "src/App.vue") == "xml")
         #expect(await hl.language(forPath: "lib/x.dart") == "dart")
         #expect(await hl.language(forPath: "LICENSE") == nil)
         #expect(await hl.language(forPath: "weird.unknownext") == nil)
+    }
+
+    private struct SpecCase: Decodable { let path: String; let hljs: String?; let monaco: String? }
+
+    /// docs/syntax-language-spec.json is shared with the Windows client (its vitest checks the Monaco column).
+    private static func specCases() throws -> [SpecCase] {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("docs/syntax-language-spec.json")
+        return try JSONDecoder().decode([SpecCase].self, from: Data(contentsOf: url))
+    }
+
+    @Test func everyPathOfTheSharedSpecMapsToItsLanguage() async throws {
+        let hl = SyntaxHighlighter.shared
+        for c in try Self.specCases() {
+            #expect(await hl.language(forPath: c.path) == c.hljs, "\(c.path)")
+        }
+    }
+
+    @Test func everyMappedLanguageExistsInTheBundledHighlightJs() throws {
+        let supported = Set(try #require(Highlightr()).supportedLanguages())
+        let mapped = Set(try Self.specCases().compactMap(\.hljs))
+        #expect(mapped.count > 25)
+        #expect(mapped.subtracting(supported).isEmpty, "missing: \(mapped.subtracting(supported).sorted())")
     }
 
     @Test func swiftLineGetsMultipleRuns() async {
