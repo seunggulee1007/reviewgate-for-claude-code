@@ -274,3 +274,11 @@ describe("the column beside the review (1000 × 637)", () => {
     expect(toggleWith(false, { hidden: false, kept: false })).toEqual({ visible: true, auto: { hidden: false, kept: true } });
   });
 });
+
+describe("drawing a folder with many changed files", () => {
+  it("finds a folder's deleted files without walking every changed file", () => {
+    const m = changeMarks([{ path: "src/old.ts", status: "D" }, { path: "gone.md", status: "D" }, { path: "src/a.ts", status: "M" }]);
+    expect(m.deletedIn.get("src")).toEqual(["old.ts"]);
+    expect(m.deletedIn.get("")).toEqual(["gone.md"]);
+  });
+});

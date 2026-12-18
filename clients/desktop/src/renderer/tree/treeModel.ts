@@ -61,9 +61,8 @@ export function ancestorsOf(path: string): string[] {
 export const isUnder = (path: string, folder: string): boolean => folder === ROOT || path === folder || path.startsWith(`${folder}/`);
 
 /** The folder is on screen as open: it and every folder above it are open. */
-export function isShownOpen(s: Pick<TreeState, "expanded">, folder: string): boolean {
+export function isShownOpen(s: Pick<TreeState, "expanded">, folder: string, open: ReadonlySet<string> = new Set(s.expanded)): boolean {
   if (folder === ROOT) return true;
-  const open = new Set(s.expanded);
   return open.has(folder) && ancestorsOf(folder).every((a) => open.has(a));
 }
 
@@ -89,7 +88,8 @@ export function reveal(s: TreeState, path: string): TreeState {
 
 /** Open folders on screen that have no listing and are not asked for or failed: what to send `list_dir` for now. */
 export function foldersToLoad(s: TreeState): string[] {
-  return [ROOT, ...s.expanded].filter((p) => isShownOpen(s, p) && !s.dirs[p] && !s.status[p]);
+  const open = new Set(s.expanded);
+  return [ROOT, ...s.expanded].filter((p) => isShownOpen(s, p, open) && !s.dirs[p] && !s.status[p]);
 }
 
 /**
@@ -97,7 +97,8 @@ export function foldersToLoad(s: TreeState): string[] {
  * hidden under a collapsed one lose their listing instead (they are asked for when they show again).
  */
 export function startRefresh(s: TreeState): { state: TreeState; paths: string[] } {
-  const paths = [ROOT, ...s.expanded.filter((p) => isShownOpen(s, p))];
+  const open = new Set(s.expanded);
+  const paths = [ROOT, ...s.expanded.filter((p) => isShownOpen(s, p, open))];
   const keep = new Set(paths);
   const dirs: Record<string, DirListing> = {};
   for (const [p, d] of Object.entries(s.dirs)) if (keep.has(p)) dirs[p] = d;
@@ -172,8 +173,11 @@ export function versionChanged(last: number | null, now: number | null | undefin
 // MARK: changed-file marks (§84.2 "Marking changed files", §84.4 "Marks")
 
 export type ChangeMark = { status: ChangeStatus; savedInApp: boolean };
-/** A mark per file, and per folder the number of marked files under it (a dot, and the number in its tooltip). */
-export type ChangeMarks = { files: Map<string, ChangeMark>; folders: Map<string, number> };
+/**
+ * A mark per file; per folder the number of marked files under it (a dot, and the number in its tooltip); per folder the
+ * names of its deleted files (no longer listed: added under it), so drawing a folder never walks every changed file.
+ */
+export type ChangeMarks = { files: Map<string, ChangeMark>; folders: Map<string, number>; deletedIn: Map<string, string[]> };
 
 type MarkedFile = { path: string; status: ChangeStatus; state?: string; savedInApp?: boolean; acceptedBase?: { status: ChangeStatus } | null };
 
@@ -184,12 +188,20 @@ type MarkedFile = { path: string; status: ChangeStatus; state?: string; savedInA
 export function changeMarks(changed: readonly MarkedFile[]): ChangeMarks {
   const files = new Map<string, ChangeMark>();
   const folders = new Map<string, number>();
+  const deletedIn = new Map<string, string[]>();
   for (const f of changed) {
     if (f.state === "rejected") continue;
-    files.set(f.path, { status: f.acceptedBase?.status ?? f.status, savedInApp: f.savedInApp === true });
+    const status = f.acceptedBase?.status ?? f.status;
+    files.set(f.path, { status, savedInApp: f.savedInApp === true });
     for (const a of ancestorsOf(f.path)) folders.set(a, (folders.get(a) ?? 0) + 1);
+    if (status === "D") {
+      const parent = parentOf(f.path) ?? ROOT;
+      const names = deletedIn.get(parent);
+      if (names) names.push(nameOf(f.path));
+      else deletedIn.set(parent, [nameOf(f.path)]);
+    }
   }
-  return { files, folders };
+  return { files, folders, deletedIn };
 }
 
 // MARK: rows
@@ -219,11 +231,7 @@ function shownEntries(listing: DirListing, folder: string, marks: ChangeMarks): 
   const listed = listing.entries.map((e) => ({ name: e.name, kind: e.kind, deleted: false }));
   const names = new Set(listing.entries.map((e) => e.name));
   const gone: { name: string; kind: "file"; deleted: boolean }[] = [];
-  for (const [path, mark] of marks.files) {
-    if (mark.status !== "D" || parentOf(path) !== folder) continue;
-    const name = nameOf(path);
-    if (!names.has(name)) gone.push({ name, kind: "file", deleted: true });
-  }
+  for (const name of marks.deletedIn.get(folder) ?? []) if (!names.has(name)) gone.push({ name, kind: "file", deleted: true });
   if (gone.length === 0) return listed;
   const dirs = listed.filter((e) => e.kind === "dir");
   const files = [...listed.filter((e) => e.kind === "file"), ...gone].sort((a, b) => naturalOrder(a.name, b.name));
