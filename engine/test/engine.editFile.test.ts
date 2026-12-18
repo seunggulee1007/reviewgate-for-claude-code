@@ -1,11 +1,12 @@
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { PROJECT_FILE_MAX_LINES } from "../src/files/browse.js";
-import { keepLineEndings, SAVE_FILE_MAX_BYTES } from "../src/files/edit.js";
+import { fileVersion, keepLineEndings, SAVE_FILE_MAX_BYTES, saveProjectFile } from "../src/files/edit.js";
 import type { EngineEvent, ProjectFileEdit } from "../src/protocol.js";
+import { changeTimeMs } from "../src/session/provenance.js";
 import { makeHarness, type Harness } from "./helpers/engine.js";
 import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
 
@@ -300,5 +301,18 @@ describe("§83 save_file", () => {
     const { version } = await openForEdit(h, "win.txt");
     expect((await save(h, "win.txt", "a\nb\n")).version).toBe(version);
     expect(statSync(join(dir, "win.txt"), { bigint: true }).ctimeNs).toBe(before.ctimeNs);
+  });
+});
+
+describe("§83.3 what a save replaced", () => {
+  it("has the change time every other reader of the file has, to the last digit", async () => {
+    const dir = tempDir("rg-edit");
+    for (let i = 0; i < 40; i++) {
+      const path = `f${i}.txt`;
+      write(dir, path, `${i}\n`);
+      const expected = changeTimeMs(lstatSync(join(dir, path)));
+      const saved = await saveProjectFile(dir, null, { path, text: "mine\n", version: fileVersion(readFileSync(join(dir, path))) });
+      expect(saved.was?.changedAt, path).toBe(expected);
+    }
   });
 });

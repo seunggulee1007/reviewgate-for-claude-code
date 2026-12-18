@@ -180,7 +180,7 @@ export async function saveProjectFile(root: string, tempDir: string | null, req:
     };
     const failed = replaceFile(abs, bytes, mode, tempDir, unchanged, inFolder);
     if (failed === null) {
-      return { path, version: fileVersion(bytes), mode, size: bytes.length, was: { version, mode, changedAt: changeTimeMs({ ctimeMs: Number(disk.stat.ctimeNs) / 1e6, birthtimeMs: Number(disk.stat.birthtimeNs) / 1e6 }) }, texts };
+      return { path, version: fileVersion(bytes), mode, size: bytes.length, was: { version, mode, changedAt: changeTimeMs({ ctimeMs: statMs(disk.stat.ctimeNs), birthtimeMs: statMs(disk.stat.birthtimeNs) }) }, texts };
     }
     // Windows refuses to replace a file another process has open for a moment (a scanner, a reader).
     const held = process.platform === "win32" && /^(EPERM|EACCES|EBUSY)$/.test(failed);
@@ -199,6 +199,20 @@ function changeTimeSync(path: string): number | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * A time of a `BigIntStats` in ms exactly as a `Stats` without `bigint` has it (whole seconds × 1000 + the rest / 1e6), so a
+ * time read either way compares equal. `Number(ns) / 1e6` is not: past 2^53 ns it rounds, and then the last digits differ.
+ */
+function statMs(ns: bigint): number {
+  let s = ns / 1_000_000_000n;
+  let rest = ns % 1_000_000_000n;
+  if (rest < 0n) {
+    s -= 1n;
+    rest += 1_000_000_000n;
+  }
+  return Number(s) * 1000 + Number(rest) / 1e6;
 }
 
 function notEditable(reason: EditBlock): CommandRefused {
