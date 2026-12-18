@@ -196,7 +196,8 @@ struct DoneWorkbenchesSheet: View {
     private func clean() {
         let picked = items.filter { ticked.contains($0.id) }
         func forced(_ item: WorkbenchDone) -> Bool { DoneWorkbenchRules.force(item, openHere: openHere(item)) }
-        // The forced ones last: their new scan also renews which merged PR's branches the engine deletes without git's check.
+        // The forced ones last (their new scan renews the engine's merged-PR tips); what keeps a commit made meanwhile is the
+        // row's head and branch, which the engine checks on every remove (§75.3).
         let chosen = picked.filter { !forced($0) } + picked.filter(forced)
         guard !chosen.isEmpty else { return }
         working = true

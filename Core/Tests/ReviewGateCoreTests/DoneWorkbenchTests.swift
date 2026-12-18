@@ -73,7 +73,7 @@ import Foundation
         #expect(store.doneWorkbench(at: "/work/acme-wt/feature/2/")?.branch == "feature/2")
         // Only the clean one, not open anywhere, goes — its branch too, never forced.
         #expect(await store.autoCleanDoneWorkbenches(openPaths: []) == 1)
-        #expect(asked.last == .workbenchRemove(path: "/work/acme-wt/feature/1", force: false, deleteBranch: true))
+        #expect(asked.last == .workbenchRemove(path: "/work/acme-wt/feature/1", force: false, deleteBranch: true, branch: "feature/1"))
         #expect(store.doneWorkbenches.map(\.branch) == ["feature/2", "feature/3"])
         #expect(store.doneCleaned == 1)
         store.dismissDoneCleaned()
@@ -109,7 +109,7 @@ import Foundation
             return .result(id: "r", ok: true, error: nil, extras: ResultExtras(branchKept: "not fully merged"))
         }
         #expect(await store.removeDoneWorkbench(dirty, deleteBranch: true, force: true) == .removed(branchKept: "not fully merged"))
-        #expect(asked == [.workbenchDoneScan(fetch: false), .workbenchRemove(path: dirty.path, force: true, deleteBranch: true)])
+        #expect(asked == [.workbenchDoneScan(fetch: false), .workbenchRemove(path: dirty.path, force: true, deleteBranch: true, branch: "feature/2")])
         #expect(store.doneWorkbenches == [clean])
         store.replySink = { _ in throw EngineClientError.refused("worktree_locked", code: "worktree_locked") }
         guard case .failed = await store.removeDoneWorkbench(clean, deleteBranch: false, force: false) else { Issue.record("not failed"); return }
@@ -143,7 +143,7 @@ import Foundation
             store.replySink = { command in
                 asked.append(command)
                 if case .workbenchDoneScan = command { return .workbenchDone(WorkbenchDoneReply(items: [force ? shown : now])) }
-                if case let .workbenchRemove(_, _, _, head) = command, head != "bbb222" {
+                if case let .workbenchRemove(_, _, _, head, _) = command, head != "bbb222" {
                     throw EngineClientError.refused("worktree_head_changed", code: "worktree_head_changed")
                 }
                 return .result(id: "r", ok: true, error: nil)
@@ -151,7 +151,7 @@ import Foundation
             let outcome = await store.removeDoneWorkbench(shown, deleteBranch: true, force: force)
             #expect(outcome == .failed(EngineMessages.refusal(code: "worktree_head_changed", error: "worktree_head_changed")))
             #expect(EngineMessages.refusal(code: "worktree_head_changed", error: "worktree_head_changed") != "worktree_head_changed")
-            #expect(asked.contains(.workbenchRemove(path: shown.path, force: force, deleteBranch: true, head: "aaa111")))
+            #expect(asked.contains(.workbenchRemove(path: shown.path, force: force, deleteBranch: true, head: "aaa111", branch: "feature/6")))
             #expect(store.doneWorkbenches == [force ? shown : now])
         }
     }

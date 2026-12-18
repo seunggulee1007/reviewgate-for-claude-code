@@ -13056,8 +13056,9 @@ Same sheet from the no-project window card 2, the start screen card 2, the menu,
   are locked otherwise; skip and say so if they cannot be).
   Before a remove with `force` the client scans again (`fetch: false`): a row with a warning it did not have when ticked
   (more unpushed commits too), one no longer listed, or a scan that fails → not removed, and the sheet says why.
-  Every remove sends the `head` of the row as the sheet showed it (not of a later scan): a commit made there while the
-  sheet was open is refused `worktree_head_changed` by the engine (§75.3), forced or not; the row then says "체크한 뒤에
+  Every remove sends the `head` and `branch` of the row as the sheet showed it (not of a later scan): a commit made there
+  while the sheet was open, or another branch switched to, is refused `worktree_head_changed` by the engine (§75.3),
+  forced or not; the row then says "체크한 뒤에
   커밋이 바뀌었어요" ("Its commits changed since it was ticked"), is looked at again and is no longer ticked.
 - Settings › Git & Workbenches: "끝난 워크벤치 자동 정리", default **on** (the user asked for it): only rows without any
   warning and not open in any window are removed (branch too), then a notice "끝난 워크벤치 2개를 정리했어요". It never

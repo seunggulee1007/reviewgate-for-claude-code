@@ -32,6 +32,7 @@ import Testing
         #expect(remove["type"] as? String == "workbench_remove" && remove["deleteBranch"] as? Bool == true && remove["force"] as? Bool == true)
         #expect(try json(.workbenchRemove(path: "/w"))["deleteBranch"] == nil)
         #expect(try json(.workbenchRemove(path: "/w", head: "abc123"))["head"] as? String == "abc123")
+        #expect(try json(.workbenchRemove(path: "/w", branch: "feature/a"))["branch"] as? String == "feature/a")
         #expect(try json(.workbenchRemove(path: "/w"))["head"] == nil)
     }
 

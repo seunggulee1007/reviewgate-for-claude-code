@@ -79,7 +79,7 @@ import Testing
         "push_failed", "request_changes_unavailable:no_notes", "refresh_failed", "revert_failed", "branch_failed", "workbench_failed",
         "reverting", "review_pending", "session_busy", "session_current", "session_running", "stale_diff", "starting",
         "switch_blocked:pending", "unknown_command", "unknown_history_entry", "unknown_hunk", "unknown_pr_file", "unknown_worktree",
-        "unsupported_remote:x", "worktree_dirty", "worktree_locked:3", "command_failed",
+        "unsupported_remote:x", "worktree_dirty", "worktree_head_changed", "worktree_locked:3", "command_failed",
         // §21
         "empty_question", "question_too_long", "unknown_side_thread:abc", "side_busy", "side_limit", "side_no_answer",
         "side_no_anchor", "side_draft_failed:empty answer", "invalid_promote", "send_failed", "cli_not_found", "cli_not_executable",

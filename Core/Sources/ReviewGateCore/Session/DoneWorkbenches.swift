@@ -105,8 +105,8 @@ extension AppState {
 
     /// `workbench_remove {path, deleteBranch, force}` for a finished workbench; it leaves `doneWorkbenches` once removed.
     /// `item`: the row as it was when ticked. With `force` a new scan comes first: not removed when it has a warning that
-    /// row did not have, is no longer listed, or the scan fails. Its `head` goes along: the engine refuses one whose HEAD
-    /// moved since (`worktree_head_changed` — a commit made there while the sheet was open), forced or not.
+    /// row did not have, is no longer listed, or the scan fails. Its `head` and `branch` go along: the engine refuses one whose
+    /// HEAD or branch changed since (`worktree_head_changed` — a commit made there while the sheet was open), forced or not.
     public func removeDoneWorkbench(_ item: WorkbenchDone, deleteBranch: Bool, force: Bool) async -> DoneRemoveOutcome {
         do {
             if force {
@@ -116,7 +116,8 @@ extension AppState {
                 let fresh = DoneWorkbenchRules.newSinceTicked(item, now: now)
                 if !fresh.isEmpty { return .failed(fresh.joined(separator: " · ")) }
             }
-            let reply = try await typedReply(.workbenchRemove(path: item.path, force: force, deleteBranch: deleteBranch, head: item.head))
+            let reply = try await typedReply(.workbenchRemove(path: item.path, force: force, deleteBranch: deleteBranch, head: item.head,
+                                                                    branch: item.branch.isEmpty ? nil : item.branch))
             doneWorkbenches.removeAll { $0.path == item.path }
             var kept: String?
             if case let .result(_, _, _, _, _, _, extras) = reply { kept = extras?.branchKept }
