@@ -263,6 +263,8 @@ export type OpenWindow = { path: string; bounds?: WindowBounds };
 export type EditorKind = AppSettings["preferredEditor"];
 /** §62: where "Open in IDE" opens a file (Settings "Open in"; absent = VS Code). */
 export type IdeKind = "vscode" | "idea" | "system";
+/** §84: what `revealInProject` did. */
+export type RevealResult = "shown" | "bad_request" | "no_project" | "outside_project" | "not_found";
 export type OpenInIdeResult = "opened" | "bad_request" | "no_project" | "outside_project" | "not_a_file" | "failed";
 
 /** The tools whose path can be overridden — only through `pickExecutable` (main's native file dialog). */
@@ -434,6 +436,11 @@ export type RGBridge = {
   /** Opens the main process log folder (userData/logs) in the file manager. */
   openLog(): Promise<void>;
   showItemInFolder(path: string): Promise<void>;
+  /**
+   * §84 the folder tree's "Show in Explorer": a repo-relative path of this window's project ("" the project folder). Main
+   * resolves it under the project root and checks it stays there (src/main/revealInProject.ts); "shown" or why not.
+   */
+  revealInProject?(path: string): Promise<RevealResult>;
   /**
    * Settings › MCP servers: the file that defines a server (`.mcp.json` / `.claude.json`, absolute). `stat` → its modification
    * time, `open` → in the editor (else the default app), `create` → a new `.mcp.json` with an empty server list.

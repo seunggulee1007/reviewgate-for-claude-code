@@ -53,6 +53,7 @@ const bridge: Required<RGBridge> = {
   openExternal: call("openExternal"),
   openLog: call("openLog"),
   showItemInFolder: call("showItemInFolder"),
+  revealInProject: call("revealInProject"), // §84
   mcpConfigFile: call("mcpConfigFile"),
   openMarkdown: call("openMarkdown"),
   openGraphHtml: call("openGraphHtml"),

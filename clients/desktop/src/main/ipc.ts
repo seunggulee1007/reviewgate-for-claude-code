@@ -12,6 +12,7 @@ import { checkImage, fitSize, fitTries, fitWith, IMAGE_EXTENSIONS, MAX_ATTACHMEN
 import { createMcpJson, isMcpConfigPath, mcpConfigMtime } from "./mcpConfigFile.js";
 import { openInEditor, vscodePath } from "./editor.js";
 import { checkOnDisk, ideTarget, isIdeUrl } from "./ideOpen.js"; // §62
+import { revealTarget, type RevealResult } from "./revealInProject.js"; // §84
 import { finishDraftEdit, startDraftEdit } from "./draftEditor.js"; // §56.3
 import { isOpenableMarkdown } from "./markdownOpen.js"; // MARK: wave4d w4d-config (§42.3)
 import { isOpenableGraphHtml } from "./graphOpen.js"; // MARK: wave5 w5-graph (§43.3)
@@ -166,6 +167,16 @@ export function installIPC(deps: Deps): void {
   });
   ipcMain.handle("rg:openLog", () => shell.openPath(logDir()));
   ipcMain.handle("rg:showItemInFolder", (_e, path: string) => shell.showItemInFolder(path));
+  // §84 the folder tree's "Show in Explorer": a repo-relative path of this window's project, resolved and checked here.
+  ipcMain.handle("rg:revealInProject", (evt, relPath: unknown): RevealResult => {
+    const target = revealTarget(deps.engineFor(evt.sender)?.state.project?.root ?? null, relPath);
+    if ("refused" in target) {
+      logLine(`w${evt.sender.id}`, "warn", `blocked revealInProject: ${target.refused}`);
+      return target.refused;
+    }
+    shell.showItemInFolder(target.path);
+    return "shown";
+  });
   // Settings › MCP servers: stat / open / create the file that defines a server (`.mcp.json`, `.claude.json`), nothing else.
   ipcMain.handle("rg:mcpConfigFile", async (evt, action: unknown, path: unknown): Promise<McpConfigFileResult> => {
     if (!isMcpConfigPath(path) || (action !== "stat" && action !== "open" && action !== "create")) {
