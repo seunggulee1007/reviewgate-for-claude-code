@@ -15,6 +15,7 @@ import {
   isStaleListing,
   markFailed,
   marksKey,
+  measuredView,
   nextAutoHide,
   refusalEffect,
   relativePathOf,
@@ -279,6 +280,21 @@ describe("the column beside the review (1000 × 637)", () => {
 });
 
 describe("a long list drawn as a window (§84: up to 5 000 rows per folder)", () => {
+  it("reads a new scroller's own offset: a list that replaced a scrolled one (loading, another project) starts where it is", () => {
+    const scrolled = { top: 22 * 3000, height: 400 };
+    expect(measuredView(scrolled, { scrollTop: 0, clientHeight: 400 })).toEqual({ top: 0, height: 400 });
+    expect(rowWindow(5000, measuredView(scrolled, { scrollTop: 0, clientHeight: 400 }).top, 400).start).toBe(0);
+    expect(measuredView(scrolled, { scrollTop: 22 * 3000, clientHeight: 400 })).toBe(scrolled); // nothing changed: the same object
+    expect(measuredView(scrolled, { scrollTop: 10, clientHeight: 0 })).toEqual({ top: 10, height: 400 }); // not laid out yet
+  });
+
+  it("does not rebuild the marks' key for the same changedFiles array", () => {
+    const files = [{ path: "src/a.ts", status: "M" as const }];
+    const key = marksKey(files);
+    expect(marksKey(files)).toBe(key);
+    expect(marksKey([...files, { path: "b.ts", status: "A" as const }])).not.toBe(key);
+  });
+
   it("draws the rows in view and a few around, never past either end", () => {
     expect(rowWindow(5000, 0, 220)).toEqual({ start: 0, end: 19 });
     expect(rowWindow(5000, 22 * 1000, 220)).toEqual({ start: 992, end: 1019 });

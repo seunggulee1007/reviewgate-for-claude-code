@@ -24,6 +24,7 @@ import {
   ROOT,
   ROW_HEIGHT,
   absolutePathOf,
+  measuredView,
   changeMarks,
   isUnder,
   marksKey,
@@ -34,6 +35,7 @@ import {
   visibleRows,
   type ChangeMark,
   type TreeRow,
+  type TreeView,
 } from "./treeModel";
 import { collapseTree, refreshTree, retryFolder, selectRow, setFolderOpen, toggleFolder, treeMounted, useFolderTree } from "./treeStore";
 import "./tree.css";
@@ -299,27 +301,40 @@ export function FolderTree() {
   const rows = useMemo(() => visibleRows({ dirs: tree.dirs, expanded: tree.expanded, status: tree.status }, marks), [tree.dirs, tree.expanded, tree.status, marks]);
   const index = tree.selected === null ? -1 : rows.findIndex((r) => r.key === tree.selected);
   const [menu, setMenu] = useState<MenuAt | null>(null);
-  const treeRef = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState({ top: 0, height: DEFAULT_VIEWPORT });
+  const treeRef = useRef<HTMLDivElement | null>(null);
+  // the scroller as attached: a new one (after loading, the empty state, another project) starts at its own scrollTop
+  const [treeEl, setTreeEl] = useState<HTMLDivElement | null>(null);
+  const attachTree = useCallback((el: HTMLDivElement | null) => {
+    treeRef.current = el;
+    setTreeEl(el);
+  }, []);
+  const [view, setView] = useState<TreeView>({ top: 0, height: DEFAULT_VIEWPORT });
+  const projectRoot = useStore((s) => s.state.project?.root ?? null);
   const rowId = (i: number) => `ft-row-${i}`;
   useEffect(() => treeMounted(), []);
 
   const rootFailedRow = tree.status[ROOT]?.kind === "failed" && !!tree.dirs[ROOT];
   /** px above the first row inside the scroller: its top padding, and the root's failure row when it shows. */
   const lead = TREE_PAD_TOP + (rootFailedRow ? ROW_HEIGHT : 0);
-  const hasRows = rows.length > 0;
 
-  // The scroller's height, as laid out (a resize of the window or the panes changes how many rows are drawn).
+  // The scroller's offset and height, as laid out — read from each scroller attached (one that replaced another starts at
+  // its own scrollTop, not the old one's) and again when it resizes (the window, the panes).
   useLayoutEffect(() => {
-    const el = treeRef.current;
+    const el = treeEl;
     if (!el) return;
-    const measure = () => setView((v) => (v.height === el.clientHeight || el.clientHeight === 0 ? v : { ...v, height: el.clientHeight }));
+    const measure = () => setView((v) => measuredView(v, el));
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [hasRows]);
+  }, [treeEl]);
+
+  // Another project or workbench starts at the top.
+  useLayoutEffect(() => {
+    if (treeRef.current) treeRef.current.scrollTop = 0;
+    setView((v) => (v.top === 0 ? v : { ...v, top: 0 }));
+  }, [projectRoot]);
 
   // The selected row stays in view (a reveal, the keys) — by scrolling the list, as the row may not be drawn yet.
   useLayoutEffect(() => {
@@ -433,7 +448,7 @@ export function FolderTree() {
     const { start, end } = rowWindow(rows.length, view.top - lead, view.height);
     body = (
       <div
-        ref={treeRef}
+        ref={attachTree}
         className="ft-tree"
         role="tree"
         tabIndex={0}

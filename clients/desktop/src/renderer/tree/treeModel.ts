@@ -186,10 +186,14 @@ type MarkedFile = { path: string; status: ChangeStatus; state?: string; savedInA
  * only when this changes (a push about the chat or the budget leaves the tree's rows as they are).
  */
 export function marksKey(changed: readonly MarkedFile[]): string {
+  // a store change that kept the array (a UI flag, the chat) costs one comparison, not a string the size of the review
+  if (changed === lastMarked.files) return lastMarked.key;
   let key = "";
   for (const f of changed) key += `${f.path}\u0000${f.status}${f.acceptedBase?.status ?? ""}${f.state === "rejected" ? "x" : ""}${f.savedInApp ? "s" : ""}\n`;
+  lastMarked = { files: changed, key };
   return key;
 }
+let lastMarked: { files: readonly MarkedFile[] | null; key: string } = { files: null, key: "" };
 
 /**
  * `changedFiles` → a mark per file and the folders holding any of them. The letter is the review list's (the change since an
@@ -296,6 +300,18 @@ export const ROW_HEIGHT = 22;
 export const OVERSCAN = 8;
 /** The height assumed before the column is measured (and in a render without layout). */
 export const DEFAULT_VIEWPORT = 600;
+
+/** What part of the list is in view: the scroller's scrollTop and its height. */
+export type TreeView = { top: number; height: number };
+
+/**
+ * The view as `el` is laid out now — its own scrollTop with its height (a height of 0, not laid out yet, keeps the last one).
+ * The same object when nothing changed, so a resize that did not change it redraws nothing.
+ */
+export function measuredView(prev: TreeView, el: { scrollTop: number; clientHeight: number }): TreeView {
+  const next = { top: el.scrollTop, height: el.clientHeight || prev.height };
+  return next.top === prev.top && next.height === prev.height ? prev : next;
+}
 
 /** The rows `[start, end)` to draw for a list of `count` rows scrolled to `scrollTop` in a `viewport` px high view. */
 export function rowWindow(count: number, scrollTop: number, viewport: number, rowHeight = ROW_HEIGHT, overscan = OVERSCAN): { start: number; end: number } {
