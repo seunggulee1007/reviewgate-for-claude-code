@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ResultEvent } from "../src/protocol.js";
@@ -309,6 +309,26 @@ fs.writeSync(1, JSON.stringify([{ number: 12 }]));
       expect(await resultOf(h, { type: "workbench_remove", id: "h-gone", path: wt, deleteBranch: true, force: true, head: again.head, branch: again.branch })).toEqual({ type: "result", id: "h-gone", ok: true });
       expect(sh(f.dir, "branch", "--list", "feature/squashed").trim()).toBe("");
       expect(sh(f.dir, "config", "--list")).not.toContain("branch.feature/squashed.");
+
+      // Another worktree rebasing the branch (its HEAD detached, the branch named in rebase-merge/head-name): kept, as -D keeps it.
+      const rebasing = await workbenchWithCommit(h, "feature/rebasing", "r.txt");
+      const other = join(f.managed, "other");
+      sh(f.dir, "worktree", "add", "-q", "--detach", other, "feature/rebasing");
+      const gitDirOf = (dir: string) => sh(dir, "rev-parse", "--absolute-git-dir").trim();
+      const rebaseDir = join(gitDirOf(other), "rebase-merge");
+      mkdirSync(rebaseDir, { recursive: true });
+      writeFileSync(join(rebaseDir, "head-name"), "refs/heads/feature/rebasing\n");
+      const tipR = sh(rebasing, "rev-parse", "HEAD").trim();
+      const keptR = await resultOf(h, { type: "workbench_remove", id: "h-rebase", path: rebasing, deleteBranch: true, force: true, head: tipR, branch: "feature/rebasing" });
+      expect((keptR as { branchKept?: string }).branchKept).toMatch(/used by worktree at/);
+      expect(sh(f.dir, "rev-parse", "refs/heads/feature/rebasing").trim()).toBe(tipR);
+      // Bisecting it there instead (BISECT_START holds the plain name): kept too.
+      rmSync(rebaseDir, { recursive: true, force: true });
+      writeFileSync(join(gitDirOf(other), "BISECT_START"), "feature/rebasing\n");
+      sh(f.dir, "worktree", "add", "-q", rebasing, "feature/rebasing");
+      const keptB = await resultOf(h, { type: "workbench_remove", id: "h-bisect", path: rebasing, deleteBranch: true, force: true, head: tipR, branch: "feature/rebasing" });
+      expect((keptB as { branchKept?: string }).branchKept).toMatch(/used by worktree at/);
+      expect(sh(f.dir, "rev-parse", "refs/heads/feature/rebasing").trim()).toBe(tipR);
     } finally {
       fake.restore();
     }

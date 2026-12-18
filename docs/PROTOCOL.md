@@ -12995,8 +12995,10 @@ worktree list --porcelain` right after `cannot_remove_current`, before the lock 
 Every "`-D`" above is atomic on the tip acted on (`head`, else the HEAD read at the start): `git update-ref -d
 refs/heads/<branch> <tip>` (then `git config --remove-section branch.<branch>`, as `-D` does), so a commit made there
 by another process while `git worktree remove` runs keeps the branch (`branchKept`: git's "cannot lock ref … is at …
-but expected …"); a branch another worktree has checked out is kept as `-D` keeps it ("cannot delete branch '<b>' used
-by worktree at '<path>'"). The refusals are the
+but expected …"); a branch another worktree has checked out, or is rebasing or bisecting (`rebase-merge/head-name`,
+`rebase-apply/head-name` naming `refs/heads/<b>` or `BISECT_START` naming `<b>` in that worktree's git dir), is kept as
+`-D` keeps it ("cannot delete branch '<b>' used by worktree at '<path>'"). A gap of milliseconds remains between that
+check and `update-ref`: a worktree that starts using the branch in it can lose it. The refusals are the
 existing ones: `cannot_remove_main`, `cannot_remove_current`, and without `force` `worktree_locked:<pid>` (a live
 ReviewGate session holds it — this is the "`locked`" refusal above) and `worktree_dirty`.
 

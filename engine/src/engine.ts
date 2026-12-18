@@ -6174,8 +6174,9 @@ export class ReviewEngine {
    * `workbench_remove`; §75.3 `deleteBranch`: then `git branch -d` (`-D` with `force`) of its branch — a refused delete
    * keeps the branch and does not fail the remove (`branchKept: <git's line>` in the reply). `head` / `branch`: the commit
    * and branch the client acted on — another HEAD or branch there now (a commit made since, `git switch -c` at the same
-   * commit, even with force) is refused `worktree_head_changed` before anything goes; a merged PR's branch is deleted
-   * with -D only when `head` names the tip that scan found.
+   * commit, even with force) is refused `worktree_head_changed` before anything goes. The -D of force, or of a merged PR's
+   * branch (only when `head` names the tip that scan found), deletes the branch atomically at that tip (`deleteBranchAt`,
+   * `git update-ref -d`).
    */
   private async workbenchRemove(path: string, force: boolean, deleteBranch: boolean, id: string | undefined, head: string | null = null, branch: string | null = null): Promise<WorkbenchRemoveResultEvent | undefined> {
     const cp = this.requireProject();
@@ -6221,10 +6222,21 @@ export class ReviewEngine {
   /**
    * §75.3: `git branch -D` of `branch` only while it is still at `tip` — the remove can take seconds, and a commit made
    * there meanwhile (Claude Code in a terminal) must not go with it: `git update-ref -d refs/heads/<branch> <tip>` is
-   * refused when the branch moved. As -D, a branch another worktree has checked out stays; its config section goes.
+   * refused when the branch moved. As -D, a branch another worktree has checked out, or is rebasing or bisecting (its
+   * HEAD is detached then: `rebase-merge/head-name`, `rebase-apply/head-name` or `BISECT_START` in its git dir names the
+   * branch), stays; its config section goes.
    */
   private async deleteBranchAt(cp: GitCheckpoint, branch: string, tip: string): Promise<{ status: number | null; stderr: string; text: string }> {
-    const holder = (await listWorktrees(cp.root)).find((w) => w.branch === branch);
+    const [common, worktrees] = await Promise.all([commonDir(cp.root), listWorktrees(cp.root)]);
+    const ref = `refs/heads/${branch}`;
+    const busyOn = async (w: GitWorktree, main: boolean): Promise<boolean> => {
+      const dir = await linkedGitDir(w, common, main);
+      if (!dir) return false;
+      const said = await Promise.all(["rebase-merge/head-name", "rebase-apply/head-name", "BISECT_START"].map((f) => readFile(join(dir, f), "utf8").then((t) => t.trim(), () => null)));
+      return said[0] === ref || said[1] === ref || said[2] === branch || said[2] === ref;
+    };
+    let holder: GitWorktree | undefined;
+    for (const [i, w] of worktrees.entries()) if (w.branch === branch || (await busyOn(w, i === 0))) { holder = w; break; }
     if (holder) return { status: 1, stderr: `error: cannot delete branch '${branch}' used by worktree at '${holder.path}'`, text: "" };
     const out = await cp.git(["update-ref", "-d", `refs/heads/${branch}`, tip], { allowFailure: true });
     if (out.status === 0) await cp.git(["config", "--remove-section", `branch.${branch}`], { allowFailure: true }).catch(() => undefined);
