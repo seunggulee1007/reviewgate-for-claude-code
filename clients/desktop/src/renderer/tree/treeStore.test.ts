@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import type { DirEntry, EngineCommand } from "@reviewgate/engine";
 import { projectRootHash } from "../../shared/hash";
 
-type Answer = { entries: DirEntry[]; treeVersion?: number } | { refuse: string };
+type Answer = { entries: DirEntry[]; treeVersion?: number } | { refuse: string } | { hang: true };
 const answers = new Map<string, Answer>();
 const asked: string[] = [];
 /** The engine's treeVersion now: a reply carries it unless the answer names another. */
@@ -19,6 +19,7 @@ vi.mock("../engineRequest", async (orig) => {
       if (cmd.type !== "list_dir") throw new real.EngineRefusal("unknown_command", "unknown_command");
       asked.push(cmd.path);
       const a = answers.get(cmd.path) ?? { refuse: `not_a_folder:${cmd.path}` };
+      if ("hang" in a) return new Promise(() => undefined); // an answer that never comes (a lost request)
       if ("refuse" in a) throw new real.EngineRefusal(a.refuse, a.refuse.split(":")[0]);
       return { type: "dir", path: cmd.path, entries: a.entries, truncated: false, total: a.entries.length, treeVersion: a.treeVersion ?? engineVersion };
     },
@@ -179,5 +180,27 @@ describe("folder tree store (§84)", () => {
     m.tree.onWindowFocus(); // before the replies land
     await flush();
     expect(asked.sort()).toEqual(["", "src", "src/main"]);
+  });
+
+  it("takes a request that never got its answer as lost after a while, and asks that folder again", async () => {
+    answers.set("src", { hang: true });
+    const clock = vi.spyOn(Date, "now");
+    try {
+      clock.mockReturnValue(1_000_000);
+      openProject(ROOT_A);
+      await flush();
+      expect(asked.filter((p) => p === "src")).toEqual(["src"]);
+      m.tree.refreshTree(); // still out: not sent twice
+      await flush();
+      expect(asked.filter((p) => p === "src")).toEqual(["src"]);
+      clock.mockReturnValue(1_000_000 + m.tree.IN_FLIGHT_LIMIT_MS);
+      answers.set("src", { entries: [{ name: "app.ts", kind: "file" }] });
+      m.tree.refreshTree();
+      await flush();
+      expect(asked.filter((p) => p === "src")).toEqual(["src", "src"]);
+      expect(m.tree.useFolderTree.getState().tree.dirs.src!.entries.map((e) => e.name)).toEqual(["app.ts"]);
+    } finally {
+      clock.mockRestore();
+    }
   });
 });

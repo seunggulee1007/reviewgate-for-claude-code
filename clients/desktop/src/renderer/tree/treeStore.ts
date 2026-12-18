@@ -107,10 +107,22 @@ let generation = 0;
 /** `path@stateVersion` already asked again for a stale listing (once each); emptied when the version changes. */
 const askedAgain = new Set<string>();
 /**
- * Folders with a `list_dir` out now: a refresh (a new treeVersion, the window to the front, ↻) does not send it twice — the
- * reply is checked against the state's version when it lands and asked again then if it is stale.
+ * Folders with a `list_dir` out now (a token per request, and when it went): a refresh (a new treeVersion, the window to the
+ * front, ↻) does not send it twice — the reply is checked against the state's version when it lands and asked again then if
+ * it is stale. A request out longer than IN_FLIGHT_LIMIT_MS is taken as lost (the engine ends each within its 15 s git limit,
+ * §84.3): it no longer holds its folder back, and its late reply cannot clear the newer one's entry.
  */
-const inFlight = new Set<string>();
+const inFlight = new Map<string, { token: number; at: number }>();
+export const IN_FLIGHT_LIMIT_MS = 20_000;
+let requestToken = 0;
+const isOut = (path: string, now: number): boolean => {
+  const out = inFlight.get(path);
+  return out !== undefined && now - out.at < IN_FLIGHT_LIMIT_MS;
+};
+/** This request's answer landed: its folder is free again (unless a newer request took it over). */
+const settle = (path: string, token: number): void => {
+  if (inFlight.get(path)?.token === token) inFlight.delete(path);
+};
 let lastVersion: number | null = null;
 
 const stateVersion = (): number | null => useStore.getState().state.files?.treeVersion ?? null;
@@ -118,16 +130,18 @@ const stateVersion = (): number | null => useStore.getState().state.files?.treeV
 /** `list_dir` for each folder at once; each reply or refusal lands on its own folder. */
 export function loadFolders(paths: readonly string[]): void {
   if (paths.length === 0 || get().root === null || mounted === 0) return;
-  const ask = paths.filter((p) => !inFlight.has(p));
+  const now = Date.now();
+  const ask = paths.filter((p) => !isOut(p, now));
   if (ask.length === 0) return;
   const gen = generation;
   setTree((tr) => markLoading(tr, ask));
   for (const path of ask) {
-    inFlight.add(path);
+    const token = ++requestToken;
+    inFlight.set(path, { token, at: now });
     engineRequest({ type: "list_dir", path })
       .then((reply: DirEvent) => {
         if (gen !== generation) return;
-        inFlight.delete(path);
+        settle(path, token);
         setTree((tr) => applyListing(tr, reply, path));
         const now = stateVersion();
         if (isStaleListing(reply.treeVersion, now) && !askedAgain.has(`${path}@${now}`)) {
@@ -139,7 +153,7 @@ export function loadFolders(paths: readonly string[]): void {
       })
       .catch((e: unknown) => {
         if (gen !== generation) return;
-        inFlight.delete(path);
+        settle(path, token);
         const refusal = refusalOf(e);
         switch (refusalEffect(refusal.code)) {
           case "drop":
