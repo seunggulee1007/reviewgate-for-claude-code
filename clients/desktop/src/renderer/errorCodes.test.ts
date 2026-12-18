@@ -84,4 +84,11 @@ describe("error / refusal codes → Korean (docs/PROTOCOL.md §19.6)", () => {
     expect(presentationOf("rate_limited")).toBe("banner");
     expect(presentationOf(undefined)).toBe("banner");
   });
+
+  it("words list_dir's refusals as the Mac does (Core FileTreeText.refusal, §84)", () => {
+    expect(refusalCodeText("invalid_path", "../up", [])).toBe("프로젝트 밖의 경로예요");
+    expect(refusalCodeText("not_a_folder", "src/gone", [])).toBe("이 폴더는 이제 프로젝트에 없어요");
+    expect(refusalCodeText("list_dir_failed", "timed out", [])).toBe("이 폴더를 읽지 못했어요: timed out");
+    expect(refusalCodeText("list_dir_failed", "", [])).toBe("이 폴더를 읽지 못했어요");
+  });
 });

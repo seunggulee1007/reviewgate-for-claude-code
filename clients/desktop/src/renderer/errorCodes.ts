@@ -664,12 +664,13 @@ export function refusalCodeText(code: string, detail: string, paths?: string[]):
       return t("The file is no longer there: {0}", d);
     case "not_a_file":
       return t("This is not a regular file: {0}", d);
+    // §84: the Mac's words (Core FileTreeText.refusal) — the path itself is the row's, so only list_dir_failed says why
     case "invalid_path":
-      return d ? t("This path can't be used here: {0}", d) : t("This path can't be used here");
+      return t("This path is outside the project");
     case "not_a_folder":
-      return d ? t("This folder is no longer in the project: {0}", d) : t("This folder is no longer in the project");
+      return t("This folder is no longer in the project");
     case "list_dir_failed":
-      return d ? t("The folder could not be listed: {0}", d) : t("The folder could not be listed");
+      return d ? t("Could not list this folder: {0}", d) : t("Could not list this folder");
     case "file_unreadable":
       return t("The file could not be read ({0})", d);
     case "invalid_text":
