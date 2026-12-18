@@ -13276,8 +13276,8 @@ Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `fea
   scans with `fetch: true` then opens the sheet; a quiet line "끝난 워크벤치 N개 · 정리…" sits under the project (✕ hides
   it until the set changes), the list's rows carry " · 끝남" with the reason as their tooltip. `DoneWorkbenchesDialog.tsx`
   removes the ticked rows one by one: this app's window that has the folder is closed first (`rg:closeProjectInWindow`),
-  then `workbench_remove {path, deleteBranch, force, head}` — `force` only for a row with a warning the user ticked
-  anyway, `head` the row's as ticked; `worktree_locked` / `worktree_dirty` / `worktree_head_changed` (then the row is
+  then `workbench_remove {path, deleteBranch, force, head, branch}` — `force` only for a row with a warning the user
+  ticked anyway, `head` / `branch` the row's as ticked; `worktree_locked` / `worktree_dirty` / `worktree_head_changed` (then the row is
   looked at again) come back as the row's reason, `branchKept` as "지웠어요 — 브랜치는 남겼어요" (git's
   line in the log). "끝난 워크벤치 자동 정리" (Settings › Git › Workbenches, `autoCleanDoneWorkbenches`, absent = on): an
   automatic scan removes, branch too and without force, every item without a warning that is not this window's own, then

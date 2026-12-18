@@ -32,7 +32,8 @@ export function DoneWorkbenchesDialog({ onClose }: { onClose: () => void }) {
     setSummary(null);
     const removed: string[] = [];
     const failed: string[] = [];
-    // The forced ones last: their new scan also renews which merged PR's branches the engine deletes without git's check.
+    // The forced ones last (their new scan renews the engine's merged-PR tips); what keeps a commit made meanwhile is the
+    // row's head and branch, which the engine checks on every remove (§75.3).
     for (const item of [...chosen.filter((i) => !removeForce(i)), ...chosen.filter(removeForce)]) {
       setResults((r) => ({ ...r, [item.path]: { state: "removing" } }));
       const done = await removeDoneWorkbench(ticked.get(item.path) ?? item, deleteBranch, removeForce(item));

@@ -54,8 +54,10 @@ export async function removeDoneWorkbench(item: WorkbenchDone, deleteBranch: boo
       const fresh = newSinceTicked(item, now);
       if (fresh.length > 0) return { removed: false, note: fresh.join(" · ") };
     }
-    // The head of the row as ticked: the engine refuses one whose HEAD moved since (a commit made there meanwhile), forced or not.
-    const reply = (await engineRequest({ type: "workbench_remove", path: item.path, force, deleteBranch, ...(item.head ? { head: item.head } : {}) } as EngineCommand, bridge)) as { branchKept?: unknown };
+    // The head and branch of the row as ticked: the engine refuses one whose HEAD or branch changed since (a commit made
+    // there meanwhile), forced or not.
+    const seen = { ...(item.head ? { head: item.head } : {}), ...(item.branch ? { branch: item.branch } : {}) };
+    const reply = (await engineRequest({ type: "workbench_remove", path: item.path, force, deleteBranch, ...seen } as EngineCommand, bridge)) as { branchKept?: unknown };
     // §75.3: the folder is gone but git kept the branch (`branchKept`: git's own line) — said short, logged in full.
     if (typeof reply?.branchKept === "string" && reply.branchKept) {
       log(`[info] workbench_remove: branch kept: ${reply.branchKept}`);

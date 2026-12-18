@@ -55,7 +55,7 @@ describe("finished workbenches (§75.5)", () => {
     answer = (c) => (c.type === ("workbench_done_scan" as string) ? { ok: true, reply: { type: "workbench_done", items } } : { ok: true, reply: { type: "result", ok: true } });
     const left = await m.scanDoneWorkbenches({ fetch: false, auto: true });
     expect(sent[0]).toMatchObject({ type: "workbench_done_scan", fetch: false });
-    expect(sent.filter((c) => c.type === "workbench_remove")).toEqual([{ type: "workbench_remove", path: "/work/acme-wt/a", force: false, deleteBranch: true }]);
+    expect(sent.filter((c) => c.type === "workbench_remove")).toEqual([{ type: "workbench_remove", path: "/work/acme-wt/a", force: false, deleteBranch: true, branch: "a" }]);
     expect(closed).toEqual(["/work/acme-wt/a"]);
     expect(left.map((i) => i.path)).toEqual(["/work/acme-wt/b", "/work/acme-wt/c", "/work/acme"]);
     expect(m.useDoneWorkbenches.getState().items).toHaveLength(3);
@@ -114,7 +114,7 @@ describe("finished workbenches (§75.5)", () => {
         return (c as { head?: string }).head === "bbb222" ? { ok: true, reply: { type: "result", ok: true } } : { ok: false, error: "worktree_head_changed", code: "worktree_head_changed" };
       };
       expect(await m.removeDoneWorkbench(shown, true, force)).toEqual({ removed: false, note: "Its commits changed since it was ticked" });
-      expect(sent.find((c) => c.type === "workbench_remove")).toEqual({ type: "workbench_remove", path: shown.path, force, deleteBranch: true, head: "aaa111" });
+      expect(sent.find((c) => c.type === "workbench_remove")).toEqual({ type: "workbench_remove", path: shown.path, force, deleteBranch: true, head: "aaa111", branch: "a" });
       expect(m.useDoneWorkbenches.getState().items).toEqual([now]);
     }
   });
