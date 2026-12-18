@@ -12991,7 +12991,12 @@ line>"}`. A squash-merged PR's branch is "not fully merged" to git: when the las
 (nothing but the merged PR's commits goes); any other unmerged branch is kept unless `force`. Any scan renews that tip
 (the hourly one, another row's before a forced remove), so the client's `head` is what says the user saw it: without
 `head` the delete is git's own `-d`. `head` and `branch` are checked against the worktree's HEAD and branch in `git
-worktree list --porcelain` right after `cannot_remove_current`, before the lock and dirty checks (`worktree_head_changed`). The refusals are the
+worktree list --porcelain` right after `cannot_remove_current`, before the lock and dirty checks (`worktree_head_changed`).
+Every "`-D`" above is atomic on the tip acted on (`head`, else the HEAD read at the start): `git update-ref -d
+refs/heads/<branch> <tip>` (then `git config --remove-section branch.<branch>`, as `-D` does), so a commit made there
+by another process while `git worktree remove` runs keeps the branch (`branchKept`: git's "cannot lock ref … is at …
+but expected …"); a branch another worktree has checked out is kept as `-D` keeps it ("cannot delete branch '<b>' used
+by worktree at '<path>'"). The refusals are the
 existing ones: `cannot_remove_main`, `cannot_remove_current`, and without `force` `worktree_locked:<pid>` (a live
 ReviewGate session holds it — this is the "`locked`" refusal above) and `worktree_dirty`.
 

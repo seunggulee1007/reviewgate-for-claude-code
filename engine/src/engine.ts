@@ -6204,7 +6204,8 @@ export class ReviewEngine {
     if (deleteBranch && wt.branch) {
       const prTip = this.prMergedTips.get(wt.branch);
       const prMerged = prTip !== undefined && prTip === wt.head && head === wt.head;
-      const out = await cp.git(["branch", force || prMerged ? "-D" : "-d", "--", wt.branch], { allowFailure: true }).catch((e: unknown) => ({ status: 1, stderr: errorMessage(e), text: "" }));
+      const out = await (force || prMerged ? this.deleteBranchAt(cp, wt.branch, head ?? wt.head) : cp.git(["branch", "-d", "--", wt.branch], { allowFailure: true }))
+        .catch((e: unknown) => ({ status: 1, stderr: errorMessage(e), text: "" }));
       if (out.status !== 0) {
         branchKept = gitErrorLine(out);
         this.log("info", `workbench_remove: kept branch ${wt.branch}: ${branchKept}`);
@@ -6215,6 +6216,19 @@ export class ReviewEngine {
     await this.refreshBranches();
     await this.refreshWorkbenches(false);
     return branchKept !== null && id ? { type: "result", id, ok: true, branchKept } : undefined;
+  }
+
+  /**
+   * §75.3: `git branch -D` of `branch` only while it is still at `tip` — the remove can take seconds, and a commit made
+   * there meanwhile (Claude Code in a terminal) must not go with it: `git update-ref -d refs/heads/<branch> <tip>` is
+   * refused when the branch moved. As -D, a branch another worktree has checked out stays; its config section goes.
+   */
+  private async deleteBranchAt(cp: GitCheckpoint, branch: string, tip: string): Promise<{ status: number | null; stderr: string; text: string }> {
+    const holder = (await listWorktrees(cp.root)).find((w) => w.branch === branch);
+    if (holder) return { status: 1, stderr: `error: cannot delete branch '${branch}' used by worktree at '${holder.path}'`, text: "" };
+    const out = await cp.git(["update-ref", "-d", `refs/heads/${branch}`, tip], { allowFailure: true });
+    if (out.status === 0) await cp.git(["config", "--remove-section", `branch.${branch}`], { allowFailure: true }).catch(() => undefined);
+    return out;
   }
 
   /**

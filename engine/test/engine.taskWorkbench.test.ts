@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ResultEvent } from "../src/protocol.js";
 import { acquireLock } from "../src/review/lock.js";
 import { makeHarness, type Harness } from "./helpers/engine.js";
@@ -9,9 +9,23 @@ import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
 
 /** docs/PROTOCOL.md §75.3: an existing task workbench, an existing branch, removing a workbench with its branch. */
 
+/** Runs after `git worktree remove` and before the branch is deleted (a commit made there by another process meanwhile). */
+const during = vi.hoisted(() => ({ remove: null as (() => void) | null }));
+vi.mock("../src/git/worktrees.js", async (original) => {
+  const worktrees = await original<typeof import("../src/git/worktrees.js")>();
+  return {
+    ...worktrees,
+    removeWorktree: async (...args: Parameters<typeof worktrees.removeWorktree>) => {
+      await worktrees.removeWorktree(...args);
+      during.remove?.();
+    },
+  };
+});
+
 const dirs: string[] = [];
 const harnesses: Harness[] = [];
 afterEach(async () => {
+  during.remove = null;
   for (const h of harnesses.splice(0)) await h.engine.dispose();
   for (const d of dirs.splice(0)) removeDir(d);
 });
@@ -273,6 +287,28 @@ fs.writeSync(1, JSON.stringify([{ number: 12 }]));
       const plain = await resultOf(h, { type: "workbench_remove", id: "h-none", path: wt, deleteBranch: true });
       expect((plain as { branchKept?: string }).branchKept).toMatch(/not fully merged/);
       expect(sh(f.dir, "rev-parse", "refs/heads/feature/squashed").trim()).toBe(late);
+
+      // The branch moves while the remove runs (a commit from elsewhere): -D would take it; only the tip acted on goes.
+      sh(f.dir, "worktree", "add", "-q", wt, "feature/squashed");
+      const acted = (await h.engine.request({ type: "workbench_done_scan", fetch: false })).items.find((i) => i.path === wt)!;
+      expect(acted.head).toBe(late);
+      let racing = "";
+      during.remove = () => {
+        racing = sh(f.dir, "commit-tree", "-p", late, "-m", "from elsewhere", `${late}^{tree}`).trim();
+        sh(f.dir, "update-ref", "refs/heads/feature/squashed", racing);
+      };
+      const raced = await resultOf(h, { type: "workbench_remove", id: "h-race", path: wt, deleteBranch: true, force: true, head: acted.head, branch: acted.branch });
+      expect(raced).toMatchObject({ ok: true });
+      expect((raced as { branchKept?: string }).branchKept).toMatch(/feature\/squashed/);
+      expect(sh(f.dir, "rev-parse", "refs/heads/feature/squashed").trim()).toBe(racing);
+      during.remove = null;
+      // Not moved: it goes, its config too.
+      sh(f.dir, "update-ref", "refs/heads/feature/squashed", late);
+      sh(f.dir, "worktree", "add", "-q", wt, "feature/squashed");
+      const again = (await h.engine.request({ type: "workbench_done_scan", fetch: false })).items.find((i) => i.path === wt)!;
+      expect(await resultOf(h, { type: "workbench_remove", id: "h-gone", path: wt, deleteBranch: true, force: true, head: again.head, branch: again.branch })).toEqual({ type: "result", id: "h-gone", ok: true });
+      expect(sh(f.dir, "branch", "--list", "feature/squashed").trim()).toBe("");
+      expect(sh(f.dir, "config", "--list")).not.toContain("branch.feature/squashed.");
     } finally {
       fake.restore();
     }
