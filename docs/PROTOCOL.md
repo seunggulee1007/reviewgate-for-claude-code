@@ -15066,8 +15066,8 @@ View item, the divider and the fit; main's `revealInProject.ts` shows a path in 
   on a folder opens or closes it. The file on screen (`navStore.currentFilePath`) is selected and its folders opened. ARIA:
   role `tree`, rows `treeitem` with `aria-level` / `aria-expanded`, `aria-activedescendant`. Keys as §84.4, plus Home / End,
   Ctrl+E (edits the tree's selected file, not the pane's) and Shift+F10 / the menu key (the row's menu).
-- **The menu.** 편집 (Ctrl+E; off for a deleted file, with the reason), 탐색기에서 보기, 경로 복사 (absolute, `\`), 상대 경로
-  복사, and for a folder 모두 접기 (off when nothing is open in it). Each item has a tooltip. 탐색기에서 보기 sends the
+- **The menu.** 편집 (Ctrl+E), 탐색기에서 보기, 경로 복사 (absolute, `\`), 상대 경로 복사, and for a folder 모두 접기 — the
+  Mac's items, tooltips and reasons (§84.5) with Explorer for Finder. 탐색기에서 보기 sends the
   repo-relative path; main resolves it under the window's project root and refuses one outside it, a symlink out included.
 - Tests: `tree/treeModel.test.ts`, `tree/treeStore.test.ts` (a fake engine), `tree/treeView.test.ts`,
   `main/revealInProject.test.ts`.

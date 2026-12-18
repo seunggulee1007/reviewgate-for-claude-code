@@ -80,7 +80,7 @@ export function FolderTreeButton() {
   const shown = useFolderTree(treeShown);
   const unsupported = useFolderTree((s) => s.unsupported);
   if (unsupported) return null;
-  const label = shown ? t("Hide the folder tree (⌘⇧E)") : t("Show the folder tree (⌘⇧E)");
+  const label = t("Show or hide the folder tree (⌘⇧E)"); // the Mac's words; its ⌃⌘E is Ctrl+Shift+E here
   return (
     <button type="button" className={`plain small icon ft-toggle${shown ? " on" : ""}`} aria-pressed={shown} aria-label={label} title={label} onClick={() => toggleFolderTree()} data-testid="Folder tree toggle">
       <Icon name="folderTree" size={15} />

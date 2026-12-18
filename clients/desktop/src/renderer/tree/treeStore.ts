@@ -216,7 +216,7 @@ export function revealInTree(path: string): void {
 export function toggleFolderTree(): void {
   const s = get();
   if (s.unsupported) {
-    showToast(t("This engine can't show the folder tree yet — update ReviewGate"));
+    showToast(t("This engine does not support it yet — update ReviewGate")); // the Mac menu item's reason (SessionToolsSupport.updateReason)
     return;
   }
   const next = toggleWith(s.visible, s.auto);

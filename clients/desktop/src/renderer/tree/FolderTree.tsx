@@ -4,7 +4,7 @@
  * does (the review's diff for a changed file, else the project file view); a folder opens and closes. The keys are the
  * WAI-ARIA tree's (treeModel.ts `treeKeyAction`); Ctrl+E edits the selected file, Shift+F10 / the menu key open its menu.
  * Changed files carry the review list's letter (A / M / D / R), their folders a dot; a file saved in the app's editor reads
- * "직접 수정".
+ * "직접 수정". The words are the Mac's (Core `FileTreeText` and `FileTreeColumn`) wherever both apps show the same thing.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { statusWord } from "../a11yText";
@@ -86,21 +86,21 @@ export function TreeRowView(props: {
   }
   if (row.kind === "more") {
     return (
-      <div {...common} className={`${common.className} faint`} title={t("Go to File (⌘P) finds every file of the folder")} data-testid={`Tree more ${row.path}`}>
+      <div {...common} className={`${common.className} faint`} title={t("This folder has more files than the tree shows — find them with Go to File (⌘P)")} data-testid={`Tree more ${row.path}`}>
         <span className="ft-chevron none" aria-hidden="true" />
         <span className="truncate">{t("{0} more — use Go to File (⌘P)", row.count.toLocaleString())}</span>
       </div>
     );
   }
   return (
-    <div {...common} className={`${common.className} ${row.load.kind === "failed" ? "failed" : "faint"}`} title={row.load.kind === "failed" ? row.load.message : undefined} data-testid={`Tree status ${row.path}`}>
+    <div {...common} className={`${common.className} ${row.load.kind === "failed" ? "failed" : "faint"}`} title={row.load.kind === "failed" ? `${row.load.message} — ${t("Click to try again")}` : undefined} data-testid={`Tree status ${row.path}`}>
       <span className="ft-chevron none" aria-hidden="true" />
       {row.load.kind === "loading" ? (
         <span className="truncate">{t("Loading…")}</span>
       ) : (
         <>
           <span className="truncate grow red">{row.load.message}</span>
-          <button type="button" className="plain small" tabIndex={-1} onClick={(e) => { e.stopPropagation(); props.onRetry?.(); }} title={t("Read this folder again")} data-testid={`Tree retry ${row.path}`}>
+          <button type="button" className="plain small" tabIndex={-1} onClick={(e) => { e.stopPropagation(); props.onRetry?.(); }} title={t("Ask for this folder again")} data-testid={`Tree retry ${row.path}`}>
             {t("Retry")}
           </button>
         </>
@@ -128,29 +128,29 @@ function showInExplorer(path: string): void {
   const reveal = window.rg.revealInProject;
   if (!reveal) return;
   void reveal(path).then((r) => {
-    if (r === "not_found") showToast(t("{0} is not on disk", path || t("The project folder")));
-    else if (r !== "shown") showToast(t("This path can't be used here: {0}", path));
+    if (r === "not_found") showToast(t("It is not on disk any more"));
+    else if (r !== "shown") showToast(t("This path is outside the project"));
   });
 }
 
 function menuEntries(row: MenuAt["row"], tree: { expanded: string[] }): MenuEntry[] {
   const platform = window.rg?.platform ?? "win32";
   const root = useStore.getState().state.project?.root ?? "";
-  const gone = row.kind === "file" && row.deleted ? t("The file was deleted — it is only in the review") : null;
+  const gone = row.kind === "file" && row.deleted ? t("The file was deleted — there is nothing to edit") : null;
   const copies: MenuEntry[] = [
-    { label: t("Copy Path"), title: absolutePathOf(root, row.path, platform), run: () => void copyWithToast(absolutePathOf(root, row.path, platform)), testId: "Tree copy path" },
-    { label: t("Copy Relative Path"), title: relativePathOf(row.path, platform), run: () => void copyWithToast(relativePathOf(row.path, platform)), testId: "Tree copy relative path" },
+    { label: t("Copy Path"), title: t("Copy the full path"), run: () => void copyWithToast(absolutePathOf(root, row.path, platform)), testId: "Tree copy path" },
+    { label: t("Copy Relative Path"), title: t("Copy the path from the project's folder"), run: () => void copyWithToast(relativePathOf(row.path, platform)), testId: "Tree copy relative path" },
   ];
   const reveal: MenuEntry = {
     label: revealInFolderLabel(platform),
-    title: t("Shows it in the file manager"),
-    reason: gone ?? (window.rg?.revealInProject ? null : t("This version can't do that — update ReviewGate")),
+    title: platform === "darwin" ? t("Show it in a Finder window") : t("Show it in an Explorer window"),
+    reason: (row.kind === "file" && row.deleted ? t("It is not on disk any more") : null) ?? (window.rg?.revealInProject ? null : t("This version can't do that — update ReviewGate")),
     run: () => showInExplorer(row.path),
     testId: "Tree reveal",
   };
   if (row.kind === "file") {
     return [
-      { label: t("Edit"), title: t("Edit this file here (⌘E)"), reason: gone, keys: editKeys(), run: () => editFile(row.path), testId: "Tree edit" },
+      { label: t("Edit"), title: t("Edit this file here in the app (⌘E)"), reason: gone, keys: editKeys(), run: () => editFile(row.path), testId: "Tree edit" },
       reveal,
       "sep",
       ...copies,
@@ -162,7 +162,7 @@ function menuEntries(row: MenuAt["row"], tree: { expanded: string[] }): MenuEntr
     "sep",
     ...copies,
     "sep",
-    { label: t("Collapse All"), title: t("Closes this folder and every folder in it"), reason: anyOpen ? null : t("No folder is open in it"), run: () => collapseTree(row.path), testId: "Tree collapse all" },
+    { label: t("Collapse All"), title: t("Close this folder and every folder open inside it"), reason: anyOpen ? null : t("No folder is open here"), run: () => collapseTree(row.path), testId: "Tree collapse all" },
   ];
 }
 
@@ -263,6 +263,7 @@ export function FolderTree() {
   const tree = useFolderTree((s) => s.tree);
   const width = useFolderTree((s) => s.width);
   const hasProject = useStore((s) => s.state.project !== null);
+  const projectName = useStore((s) => s.state.project?.name ?? null);
   const changed = useStore((s) => s.state.changedFiles);
   const marks = useMemo(() => changeMarks(changed), [changed]);
   const rows = useMemo(() => visibleRows(tree, marks), [tree, marks]);
@@ -345,11 +346,11 @@ export function FolderTree() {
   const rootListing = tree.dirs[ROOT];
   let body;
   if (!hasProject) {
-    body = <TreeEmpty title={t("No project open")} detail={t("Open a folder (⌘O) to see its files here.")} />;
+    body = <TreeEmpty title={t("Open a project to see its files")} />;
   } else if (!rootListing && rootLoad?.kind === "failed") {
     body = (
-      <TreeEmpty title={t("The folder could not be listed")} detail={rootLoad.message} tone="red">
-        <button type="button" className="small" onClick={() => retryFolder(ROOT)} title={t("Read the project's folders again")} data-testid="Tree retry root">{t("Retry")}</button>
+      <TreeEmpty title={rootLoad.message} tone="red">
+        <button type="button" className="small" onClick={() => retryFolder(ROOT)} title={t("Ask for the project's folders again")} data-testid="Tree retry root">{t("Retry")}</button>
       </TreeEmpty>
     );
   } else if (!rootListing) {
@@ -360,7 +361,7 @@ export function FolderTree() {
       </div>
     );
   } else if (rows.length === 0) {
-    body = <TreeEmpty title={t("No files to show")} detail={t("Files git ignores are not listed — Go to File (⌘P) finds the same files.")} />;
+    body = <TreeEmpty title={t("No files git does not ignore")} />;
   } else {
     body = (
       <div
@@ -368,7 +369,7 @@ export function FolderTree() {
         className="ft-tree"
         role="tree"
         tabIndex={0}
-        aria-label={t("Files")}
+        aria-label={t("Folder tree")}
         aria-activedescendant={index >= 0 ? rowId(index) : undefined}
         onKeyDown={onKeyDown}
         onFocus={() => {
@@ -379,7 +380,7 @@ export function FolderTree() {
         {rootLoad?.kind === "failed" && (
           <div className="ft-row ft-status failed" title={rootLoad.message} data-testid="Tree status root">
             <span className="truncate grow red">{rootLoad.message}</span>
-            <button type="button" className="plain small" tabIndex={-1} onClick={() => retryFolder(ROOT)} title={t("Read the project's folders again")}>{t("Retry")}</button>
+            <button type="button" className="plain small" tabIndex={-1} onClick={() => retryFolder(ROOT)} title={t("Ask for the project's folders again")}>{t("Retry")}</button>
           </div>
         )}
         {rows.map((row, i) => (
@@ -409,13 +410,16 @@ export function FolderTree() {
   return (
     <aside className="folder-tree" style={{ width }} aria-label={t("Files")} data-testid="Folder tree column">
       <div className="ft-header">
-        <span className="ft-title">{t("Files")}</span>
+        <span className="ft-title" title={projectName ? t("The files of {0}, as git sees them — ignored ones are left out", projectName) : undefined}>{t("Files")}</span>
         <span className="spacer" />
         <button type="button" className="plain small icon" onClick={() => {
+            if (!hasProject) return;
             // §84.2: the user's refresh also sends `refresh` — what changed outside the app (a terminal, another editor) is found
             void useStore.getState().refresh();
             refreshTree();
-          }} disabled={!hasProject} title={t("Read the open folders again")} aria-label={t("Refresh the folder tree")} data-testid="Tree refresh">
+          }} aria-disabled={!hasProject || undefined}
+          title={hasProject ? t("Read the folders again — the tree also does when files change and when the window comes to the front") : t("Open a project first")}
+          aria-label={t("Refresh the folder tree")} data-testid="Tree refresh">
           <Icon name="refresh" size={14} />
         </button>
         <button
@@ -444,11 +448,11 @@ export function FolderTree() {
   );
 }
 
-function TreeEmpty(props: { title: string; detail: string; tone?: "red"; children?: ReactNode }) {
+function TreeEmpty(props: { title: string; detail?: string; tone?: "red"; children?: ReactNode }) {
   return (
     <div className="ft-empty" role={props.tone ? "alert" : undefined} data-testid="Tree empty">
       <div className={`ft-empty-title${props.tone ? ` ${props.tone}` : ""}`}>{props.title}</div>
-      <div className="caption muted">{props.detail}</div>
+      {props.detail && <div className="caption muted">{props.detail}</div>}
       {props.children}
     </div>
   );

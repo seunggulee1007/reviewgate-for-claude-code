@@ -52,12 +52,13 @@ describe("folder tree rows", () => {
 
   it("a truncated folder's last row points to Go to File with the Windows key", async () => {
     const html = await draw({ kind: "more", key: "more:", path: "", depth: 0, count: 1234 });
-    expect(html).toContain("1,234개 더 — 파일로 이동(Ctrl+P)으로 찾으세요");
+    expect(html).toContain("1,234개 더 있어요 — 파일로 이동(Ctrl+P)으로 찾아요");
   });
 
   it("a folder that failed shows its message and a retry for that folder only", async () => {
-    const html = await draw({ kind: "status", key: "status:docs", path: "docs", depth: 1, load: { kind: "failed", message: "폴더 내용을 읽지 못했어요: timed out" } });
-    expect(html).toContain("폴더 내용을 읽지 못했어요: timed out");
+    const html = await draw({ kind: "status", key: "status:docs", path: "docs", depth: 1, load: { kind: "failed", message: "이 폴더를 읽지 못했어요: timed out" } });
+    expect(html).toContain("이 폴더를 읽지 못했어요: timed out");
+    expect(html).toContain("이 폴더를 읽지 못했어요: timed out — 누르면 다시 시도해요");
     expect(html).toContain('data-testid="Tree retry docs"');
     expect(html).toContain("다시 시도");
   });
