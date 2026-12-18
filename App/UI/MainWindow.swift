@@ -207,10 +207,17 @@ struct MainWindow: View {
             if treeVisible {
                 FileTreeColumn()
                     .frame(width: CGFloat(fileTreeWidth))
+                    #if DEBUG
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.debugFileTreeFrame = $0 }
+                    .onDisappear { model.debugFileTreeFrame = .zero }
+                    #endif
                 treeDivider
             }
             splitView
         }
+        #if DEBUG
+        .onChange(of: columnVisibility, initial: true) { _, visibility in model.debugSidebarHidden = visibility == .detailOnly }
+        #endif
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
             let settled = CGFloat(PaneSplit.settledWidth(Double(width), kept: Double(fullWidth)))
             guard settled != fullWidth else { return }

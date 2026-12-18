@@ -259,6 +259,10 @@ final class WindowModel {
     /// the chat tabs over the terminal, in SwiftUI's global space: the terminal tour checks the order and the drawer's top.
     @ObservationIgnored var debugReviewFrame: CGRect = .zero
     @ObservationIgnored var debugTerminalHeaderFrame: CGRect = .zero
+    /// MARK: file-tree (§84.5): the folder tree column (`.zero` while hidden) and whether the sidebar is out of the way — the
+    /// tree tour checks who stepped aside.
+    @ObservationIgnored var debugFileTreeFrame: CGRect = .zero
+    @ObservationIgnored var debugSidebarHidden = false
     /// §50.3: the queue bar's tools by name (`steer.edit`, `steer.takeBack`, `queued.edit`, `queued.remove`; `.zero` when gone).
     @ObservationIgnored var debugQueueTools: [String: CGRect] = [:]
     /// §56.1: the /btw answer over the box (`.zero` while it is not shown).

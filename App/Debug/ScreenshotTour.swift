@@ -71,7 +71,7 @@ enum ScreenshotTour {
         // (no choice saved → a terminal chat). Only this build's own defaults domain.
         // §55.11: `SHOTS_LAYOUT=settings` runs on the same fake claude — a terminal chat, which it fakes.
         // The README demo (`SHOTS_LAYOUT=demo`) shows the default too: a terminal chat.
-        if ["terminal", "settings", "demo", "flows", "editor", "reject"].contains(env["REVIEWGATE_SCREENSHOT_LAYOUT"] ?? "") {
+        if ["terminal", "settings", "demo", "flows", "editor", "reject", "tree"].contains(env["REVIEWGATE_SCREENSHOT_LAYOUT"] ?? "") {
             UserDefaults.standard.removeObject(forKey: AppSettings.Key.newChatKind)
         } else {
             AppSettings.setNewChatKind(.chat)
@@ -170,6 +170,11 @@ private final class Tour {
         // MARK: file-edit (§83) `SHOTS_LAYOUT=editor`: a small edit of a project file, on the fake claude's demo script.
         if ProcessInfo.processInfo.environment["REVIEWGATE_SCREENSHOT_LAYOUT"] == "editor" {
             do { try await editorOnly(); finish(nil) } catch { finish(error) }
+            return
+        }
+        // MARK: file-tree (§84.5) `SHOTS_LAYOUT=tree`: the folder tree column at the laptop size, on the fake claude's demo script.
+        if ProcessInfo.processInfo.environment["REVIEWGATE_SCREENSHOT_LAYOUT"] == "tree" {
+            do { try await treeOnly(); finish(nil) } catch { finish(error) }
             return
         }
         // `SHOTS_LAYOUT=reject`: "Reject all"'s sheet and the questions after it (§31.2), on the fake claude's scripted turns.
@@ -4538,6 +4543,91 @@ private final class Tour {
         let next = await waitFor(seconds: 30) { [store] in store.gatePhase == .reviewing && store.changedFiles.contains { $0.path == "README.md" && $0.state == .pending } }
         if next { try await show("README.md") }
         try await shoot("continued", settle: 1.2)
+        await hub.stopAll()
+    }
+
+    /// MARK: file-tree — `SHOTS_LAYOUT=tree` (§84.5): the folder tree column at REVIEWGATE_SCREENSHOT_SIZE (default 1000 × 637),
+    /// dark — open with no review (a folder opened, a long name cut in the middle), a review's panel open (the column steps
+    /// aside), a file of the project opened from the tree (the sidebar steps aside instead), the column closed (the sidebar
+    /// back). tree-<nn>-<step>.png; `tree:` lines in tour.log (WRONG: someone did not step aside as §84.5 says).
+    private func treeOnly() async throws {
+        try await wait("project open", timeout: 180) { $0.projectURL != nil && !$0.isStarting }
+        guard let window = entry.window, let root = store.projectURL else { throw TourError("no window") }
+        let dims = (ProcessInfo.processInfo.environment["REVIEWGATE_SCREENSHOT_SIZE"] ?? "1000x637").split(separator: "x").compactMap { Double($0) }
+        window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: dims.first ?? 1000, height: dims.count > 1 ? dims[1] : 637)), display: true)
+        AppSettings.setAppearance(.dark)
+        let tree = store.fileTree
+        let model = entry.model
+        var n = 0
+        func shoot(_ step: String, settle: Double = 1.0) async throws {
+            try await Task.sleep(for: .milliseconds(Int(settle * 1000)))
+            n += 1
+            try write(try renderWithTerminals(window), String(format: "tree-%02d-", n) + step)
+            log("tree: \(step) — column \(NSStringFromRect(model.debugFileTreeFrame)), sidebar \(model.debugSidebarHidden ? "hidden" : "shown"), "
+                + "window \(NSStringFromSize(window.frame.size))")
+        }
+        func check(_ what: String, _ ok: Bool) { log("tree: \(what) " + (ok ? "ok" : "— WRONG")) }
+
+        // A long name in a folder of its own, untracked: git lists it (Go to File's files).
+        let long = "src/components/checkout"
+        try FileManager.default.createDirectory(at: root.appendingPathComponent(long), withIntermediateDirectories: true)
+        try "export const step = 1;\n".write(to: root.appendingPathComponent(long + "/CheckoutShippingAddressFormValidationRules.ts"),
+                                             atomically: true, encoding: .utf8)
+        guard await waitFor(seconds: 30, { [tree] in tree.model.rootListing != nil }) else { throw TourError("no folder tree (\(String(describing: tree.model.rootState)))") }
+        try await Task.sleep(for: .milliseconds(5_500))   // the engine reads git again for a listing older than 5 s
+        tree.refresh()
+        tree.expand("src")
+        guard await waitFor(seconds: 15, { [tree] in tree.model.listings["src"]?.entries.contains { $0.name == "components" } == true }) else {
+            throw TourError("src has no components folder")
+        }
+        tree.expand("src/components")
+        tree.expand(long)
+        _ = await waitFor(seconds: 15) { [tree] in tree.model.listings[long] != nil }
+        try await shoot("open-no-review")
+        check("the column shows at about 220 pt", abs(model.debugFileTreeFrame.width - 220) < 2)
+        check("the sidebar stays beside it", !model.debugSidebarHidden)
+
+        // A review: the demo script edits four files in the terminal chat; its review panel opens and the column steps aside.
+        let first = store.currentSessionId
+        let hub = model.terminals
+        if await !waitFor(seconds: 15, { first.flatMap { hub.host(for: $0) }?.screenText().contains("scripted demo") == true }) {
+            guard await store.newChat() else { throw TourError("New Chat refused") }
+            try await wait("terminal chat is the live chat", timeout: 30) { $0.isTerminalChat && $0.shownChatIsTerminal }
+            _ = await waitFor(seconds: 15) { [store] in store.currentSessionId.flatMap { hub.host(for: $0) }?.screenText().contains("scripted demo") == true }
+        }
+        guard let host = store.currentSessionId.flatMap({ hub.host(for: $0) }) else { throw TourError("no terminal chat") }
+        host.view.suspendsRenderingWhenNotVisible = false
+        host.send(text: "Add discount codes\r")
+        guard await waitFor(seconds: 60, { [store] in store.gatePhase == .reviewing && store.pendingFiles.count >= 4 }) else {
+            throw TourError("no review of four files (phase \(store.gatePhase))")
+        }
+        _ = await waitFor(seconds: 10) { model.reviewPanelOpen }
+        try await shoot("review", settle: 1.5)
+        check("the column steps aside for the review panel", model.debugFileTreeFrame == .zero)
+
+        // A file of the project from the tree (as its click does) — one the review did not change, so it opens read-only, not
+        // in its diff: the column stays, the sidebar steps aside.
+        tree.collapse("src/components")
+        let picked = "README.md"
+        tree.selection = picked
+        store.goToFile(path: picked)
+        _ = await waitFor(seconds: 10) { [store] in store.codeBrowser.file?.path == picked }
+        try await shoot("from-tree", settle: 1.5)
+        check("the column stays for a file opened from it", model.debugFileTreeFrame.width > 0)
+        check("the sidebar steps aside instead", model.debugSidebarHidden)
+
+        // Back to the review, the panel closed (⌘⇧D): column and sidebar side by side again; then ⌃⌘E closes the column.
+        store.closeProjectFile()
+        model.toggleDiffTick += 1
+        _ = await waitFor(seconds: 10) { !model.reviewPanelOpen }
+        try await Task.sleep(for: .milliseconds(800))
+        check("the column is back once the panel closed", model.debugFileTreeFrame.width > 0)
+        model.toggleFileTreeTick += 1
+        try await shoot("closed", settle: 1.2)
+        check("the column is closed", model.debugFileTreeFrame == .zero)
+        check("the sidebar is shown", !model.debugSidebarHidden)
+        model.toggleFileTreeTick += 1   // as the user had it
+        try await Task.sleep(for: .milliseconds(500))
         await hub.stopAll()
     }
 
