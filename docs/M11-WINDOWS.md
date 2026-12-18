@@ -114,6 +114,13 @@ The renderer is treated as untrusted input to main:
 - **CSP** — adds `object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'`; the packaged build's
   `connect-src` is `'self'` only (a vite build plugin strips the dev server's HMR socket, which `npm run dev` keeps).
 - **Open in Editor** — only an absolute path and a positive line reach a spawn.
+- **Show in Explorer** — `rg:showItemInFolder` (the sidebar's project folder, a permission card's file, an MCP server's
+  config file, a mod's folder) shows a path only when it is inside the window's project, workbench or `/add-dir` folders or
+  the app's own folders (`userData`, `crashDumps`), or is one the window's engine named (a waiting permission's file, a mod,
+  a `.mcp.json` of the project or a folder above it, the CLI's `.claude.json`) — first by the path alone, so a `\\host\share`
+  path outside them never reaches the disk, then by real paths (no symlink out). `\\?\` / `\\.\`, drive- or root-relative
+  paths, `.` / `..` parts, a stream name and control characters are refused; the renderer gets "shown" or why not
+  (`main/revealInProject.ts` `showTarget`). The folder tree's own item sends a repo-relative path instead (§84.6).
 - **Electron 44.5.1** (was 33.4.11, EOL). `console-message` uses the event details (positional args are deprecated).
 
 Windows-specific:

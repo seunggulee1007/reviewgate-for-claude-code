@@ -265,7 +265,7 @@ export type OpenWindow = { path: string; bounds?: WindowBounds };
 export type EditorKind = AppSettings["preferredEditor"];
 /** §62: where "Open in IDE" opens a file (Settings "Open in"; absent = VS Code). */
 export type IdeKind = "vscode" | "idea" | "system";
-/** §84: what `revealInProject` did. */
+/** §84: what `revealInProject` / `showItemInFolder` did. */
 export type RevealResult = "shown" | "bad_request" | "no_project" | "outside_project" | "not_found";
 export type OpenInIdeResult = "opened" | "bad_request" | "no_project" | "outside_project" | "not_a_file" | "failed";
 
@@ -439,7 +439,12 @@ export type RGBridge = {
   openExternal(url: string): Promise<void>;
   /** Opens the main process log folder (userData/logs) in the file manager. */
   openLog(): Promise<void>;
-  showItemInFolder(path: string): Promise<void>;
+  /**
+   * An absolute path in the file manager: main shows it only inside this window's project / workbench / `/add-dir` folders or
+   * the app's own folders, or when this window's engine named it (a waiting permission's file, a mod, an MCP config file)
+   * (src/main/revealInProject.ts `showTarget`); "shown" or why not.
+   */
+  showItemInFolder(path: string): Promise<RevealResult>;
   /**
    * §84 the folder tree's "Show in Explorer": a repo-relative path of this window's project ("" the project folder). Main
    * resolves it under the project root and checks it stays there (src/main/revealInProject.ts); "shown" or why not.

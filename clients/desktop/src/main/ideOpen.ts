@@ -14,7 +14,7 @@ export const IDE_KINDS: readonly IdeKind[] = ["vscode", "idea", "system"];
 export type IdeTarget = { kind: "url"; url: string; absolutePath: string } | { kind: "path"; absolutePath: string };
 export type IdeRefusal = "bad_request" | "no_project" | "outside_project" | "not_a_file";
 
-type PathApi = Pick<typeof path.posix, "isAbsolute" | "resolve" | "relative" | "sep">;
+type PathApi = Pick<typeof path.posix, "isAbsolute" | "resolve" | "relative" | "sep" | "dirname" | "join">;
 
 /** The path API for a root: Windows rules for a drive / UNC root, POSIX otherwise (so tests on any OS read Windows paths). */
 export function pathApiFor(root: string): PathApi {

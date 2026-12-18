@@ -5,6 +5,7 @@
  */
 import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, nativeImage, shell, type WebContents } from "electron";
 import { openSync, readSync, closeSync, readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { findBundle, type EngineCommand, type ReviewEngine } from "@reviewgate/engine";
 import type { AppSettings, EditorKind, McpConfigFileResult, OpenInIdeResult, ProjectUI, ToolchainInfo, WindowClosed } from "../shared/ipc.js";
@@ -12,7 +13,7 @@ import { checkImage, fitSize, fitTries, fitWith, IMAGE_EXTENSIONS, MAX_ATTACHMEN
 import { createMcpJson, isMcpConfigPath, mcpConfigMtime } from "./mcpConfigFile.js";
 import { openInEditor, vscodePath } from "./editor.js";
 import { checkOnDisk, ideTarget, isIdeUrl } from "./ideOpen.js"; // §62
-import { revealTarget, type RevealResult } from "./revealInProject.js"; // §84
+import { revealTarget, showAllowed, showTarget, type RevealResult } from "./revealInProject.js"; // §84
 import { finishDraftEdit, startDraftEdit } from "./draftEditor.js"; // §56.3
 import { isOpenableMarkdown } from "./markdownOpen.js"; // MARK: wave4d w4d-config (§42.3)
 import { isOpenableGraphHtml } from "./graphOpen.js"; // MARK: wave5 w5-graph (§43.3)
@@ -166,7 +167,18 @@ export function installIPC(deps: Deps): void {
     return undefined;
   });
   ipcMain.handle("rg:openLog", () => shell.openPath(logDir()));
-  ipcMain.handle("rg:showItemInFolder", (_e, path: string) => shell.showItemInFolder(path));
+  // An absolute path from the renderer: shown only inside this window's project folders / the app's own folders, or when this
+  // window's engine named it (src/main/revealInProject.ts `showTarget`) — never a path to another machine or anywhere else.
+  ipcMain.handle("rg:showItemInFolder", (evt, path: unknown): RevealResult => {
+    const allowed = showAllowed(deps.engineFor(evt.sender)?.state, [app.getPath("userData"), app.getPath("crashDumps")], process.env, homedir());
+    const target = showTarget(allowed, path);
+    if ("refused" in target) {
+      logLine(`w${evt.sender.id}`, "warn", `blocked showItemInFolder: ${target.refused}`);
+      return target.refused;
+    }
+    shell.showItemInFolder(target.path);
+    return "shown";
+  });
   // §84 the folder tree's "Show in Explorer": a repo-relative path of this window's project, resolved and checked here.
   ipcMain.handle("rg:revealInProject", (evt, relPath: unknown): RevealResult => {
     const target = revealTarget(deps.engineFor(evt.sender)?.state.project?.root ?? null, relPath);

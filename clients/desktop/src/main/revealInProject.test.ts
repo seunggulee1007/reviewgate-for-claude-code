@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { revealTarget } from "./revealInProject";
+import type { ReviewState } from "@reviewgate/engine";
+import { revealTarget, showAllowed, showTarget } from "./revealInProject";
 
 const sameFs = { realpath: (p: string) => p };
 
@@ -40,5 +41,133 @@ describe("Show in Explorer from the folder tree (§84)", () => {
     expect(revealTarget(root, "alias.ts")).toEqual({ path: real(join(root, "src", "a.ts")) }); // the path checked is the one shown
     expect(revealTarget(root, "missing.ts")).toEqual({ refused: "not_found" });
     expect(revealTarget(root, "link.txt")).toEqual({ refused: "outside_project" });
+  });
+});
+
+// rg:showItemInFolder: an absolute path from the renderer, shown only inside the window's folders / the app's, or named by its engine.
+describe("Show in Explorer for an absolute path (rg:showItemInFolder)", () => {
+  const winAllowed = { roots: ["C:\\Users\\dev\\acme", "C:\\Users\\dev\\AppData\\Roaming\\ReviewGate"], files: ["C:\\Users\\dev\\.claude.json"] };
+  /** A realpath that records what it was asked: a refused path must not reach the disk (a share would be contacted). */
+  const recording = () => {
+    const asked: string[] = [];
+    return { asked, fs: { realpath: (p: string) => (asked.push(p), p) } };
+  };
+
+  it("shows a path inside the project, the project folder itself and a file the engine named", () => {
+    expect(showTarget(winAllowed, "C:\\Users\\dev\\acme\\src\\a.ts", "win32", sameFs)).toEqual({ path: "C:\\Users\\dev\\acme\\src\\a.ts" });
+    expect(showTarget(winAllowed, "C:\\Users\\dev\\acme", "win32", sameFs)).toEqual({ path: "C:\\Users\\dev\\acme" });
+    expect(showTarget(winAllowed, "c:/users/dev/ACME/src", "win32", sameFs)).toEqual({ path: "c:/users/dev/ACME/src" }); // Windows paths ignore case and take /
+    expect(showTarget(winAllowed, "C:\\Users\\dev\\.claude.json", "win32", sameFs)).toEqual({ path: "C:\\Users\\dev\\.claude.json" });
+    expect(showTarget({ roots: ["/work/acme"], files: [] }, "/work/acme/src/a.ts", "linux", sameFs)).toEqual({ path: "/work/acme/src/a.ts" });
+  });
+
+  it("shows what is inside the app's own folders (logs, crash records)", () => {
+    expect(showTarget(winAllowed, "C:\\Users\\dev\\AppData\\Roaming\\ReviewGate\\logs\\main.log", "win32", sameFs)).toEqual({ path: "C:\\Users\\dev\\AppData\\Roaming\\ReviewGate\\logs\\main.log" });
+    expect(showTarget(winAllowed, "C:\\Users\\dev\\AppData\\Roaming\\Other\\x", "win32", sameFs)).toEqual({ refused: "outside_project" });
+  });
+
+  it("refuses a path outside them, a sibling with the same prefix and a file next to a named one — without touching the disk", () => {
+    const { asked, fs } = recording();
+    for (const bad of ["C:\\Windows\\System32", "C:\\Users\\dev\\acme-other\\x", "D:\\Users\\dev\\acme", "C:\\Users\\dev\\.ssh\\id_rsa", "C:\\Users\\dev\\.claude.json.bak"]) {
+      expect(showTarget(winAllowed, bad, "win32", fs), bad).toEqual({ refused: "outside_project" });
+    }
+    expect(showTarget({ roots: ["/work/acme"], files: [] }, "/etc/passwd", "linux", fs)).toEqual({ refused: "outside_project" });
+    expect(asked).toEqual([]);
+  });
+
+  it("refuses a `..` or `.` part even when it would land inside", () => {
+    const { asked, fs } = recording();
+    for (const bad of ["C:\\Users\\dev\\acme\\..\\secret", "C:\\Users\\dev\\acme\\src\\..\\a.ts", "C:\\Users\\dev\\acme\\.\\a.ts", "C:/Users/dev/acme/../x"]) {
+      expect(showTarget(winAllowed, bad, "win32", fs), bad).toEqual({ refused: "outside_project" });
+    }
+    expect(showTarget({ roots: ["/work/acme"], files: [] }, "/work/acme/../etc", "linux", fs)).toEqual({ refused: "outside_project" });
+    expect(asked).toEqual([]);
+  });
+
+  it("never contacts another machine: a UNC path outside the folders is refused by the path alone; one inside a share project is fine", () => {
+    const { asked, fs } = recording();
+    for (const bad of ["\\\\evil.example.com\\share\\x", "//evil.example.com/share/x", "\\\\evil.example.com\\C$\\Users\\dev\\acme"]) {
+      expect(showTarget(winAllowed, bad, "win32", fs), bad).toEqual({ refused: "outside_project" });
+    }
+    expect(asked).toEqual([]);
+    const share = { roots: ["\\\\nas\\team\\acme"], files: [] };
+    expect(showTarget(share, "\\\\nas\\team\\acme\\src", "win32", sameFs)).toEqual({ path: "\\\\nas\\team\\acme\\src" });
+  });
+
+  it("refuses the \\\\?\\ and \\\\.\\ prefixes, a drive-relative or root-relative path, a stream name and a control character", () => {
+    const { asked, fs } = recording();
+    for (const bad of [
+      "\\\\?\\C:\\Users\\dev\\acme\\a.ts",
+      "//?/C:/Users/dev/acme/a.ts",
+      "\\\\?\\UNC\\nas\\team\\acme",
+      "\\\\.\\C:\\Users\\dev\\acme",
+      "C:Users\\dev\\acme\\a.ts",
+      "C:",
+      "\\Users\\dev\\acme\\a.ts",
+      "Users\\dev\\acme",
+      "C:\\Users\\dev\\acme\\a.ts:secret",
+      "C:\\Users\\dev\\acme\\a\nb",
+      "C:\\Users\\dev\\acme\\a\0b",
+      "",
+    ]) {
+      expect(showTarget(winAllowed, bad, "win32", fs), JSON.stringify(bad)).toEqual({ refused: "outside_project" });
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it("refuses what is not a string", () => {
+    for (const bad of [undefined, null, 3, ["C:\\Users\\dev\\acme"], { path: "C:\\Users\\dev\\acme" }]) expect(showTarget(winAllowed, bad, "win32", sameFs)).toEqual({ refused: "bad_request" });
+  });
+
+  const dir = mkdtempSync(join(tmpdir(), "rg-show-"));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  it("on disk: shows the real path checked; a symlink that leaves the folder, a missing path and a named file that is a link elsewhere are refused", () => {
+    const root = join(dir, "proj");
+    mkdirSync(join(root, "src"), { recursive: true });
+    writeFileSync(join(root, "src", "a.ts"), "x\n");
+    writeFileSync(join(dir, "outside.txt"), "x");
+    writeFileSync(join(dir, "named.json"), "{}");
+    symlinkSync(join(dir, "outside.txt"), join(root, "link.txt"));
+    symlinkSync(dir, join(root, "up"));
+    const real = (p: string) => realpathSync.native(p);
+    const allowed = { roots: [root], files: [join(dir, "named.json")] };
+    expect(showTarget(allowed, join(root, "src", "a.ts"), "darwin")).toEqual({ path: real(join(root, "src", "a.ts")) });
+    expect(showTarget(allowed, join(dir, "named.json"), "darwin")).toEqual({ path: real(join(dir, "named.json")) });
+    expect(showTarget(allowed, join(root, "link.txt"), "darwin")).toEqual({ refused: "outside_project" });
+    expect(showTarget(allowed, join(root, "up", "outside.txt"), "darwin")).toEqual({ refused: "outside_project" });
+    expect(showTarget(allowed, join(root, "missing.ts"), "darwin")).toEqual({ refused: "not_found" });
+    expect(showTarget(allowed, join(dir, "outside.txt"), "darwin")).toEqual({ refused: "outside_project" });
+  });
+
+  it("allows the window's project, workbenches, added folders, waiting permissions' files, mods, MCP config files and the app's folders", () => {
+    const state = {
+      project: { root: "C:\\Users\\dev\\acme", path: "C:\\Users\\dev\\acme\\web" },
+      gitInit: null,
+      workbenches: { list: [{ path: "C:\\Users\\dev\\acme-wb\\fix" }], current: "", managedRoot: "" },
+      session: {
+        addedDirs: ["D:\\shared\\docs"],
+        pendingPermissions: [{ requestId: "r1", toolName: "Write", input: {}, file: "C:\\Users\\dev\\notes\\todo.md" }, { requestId: "r2", toolName: "Bash", input: {} }],
+        extensions: { mods: [{ name: "m", description: "", path: "C:\\Users\\dev\\mods\\m", source: "plugin_dirs", loaded: true, hasHooks: false }] },
+      },
+    } as unknown as Pick<ReviewState, "project" | "gitInit" | "workbenches" | "session">;
+    const allowed = showAllowed(state, ["C:\\Users\\dev\\AppData\\Roaming\\ReviewGate"], {}, "C:\\Users\\dev");
+    expect(allowed.roots).toEqual(["C:\\Users\\dev\\AppData\\Roaming\\ReviewGate", "C:\\Users\\dev\\acme", "C:\\Users\\dev\\acme\\web", "C:\\Users\\dev\\acme-wb\\fix", "D:\\shared\\docs"]);
+    expect(allowed.files).toEqual([
+      "C:\\Users\\dev\\notes\\todo.md",
+      "C:\\Users\\dev\\mods\\m",
+      "C:\\Users\\dev\\acme\\.mcp.json",
+      "C:\\Users\\dev\\.mcp.json",
+      "C:\\Users\\.mcp.json",
+      "C:\\.mcp.json",
+      "C:\\Users\\dev\\.claude.json",
+    ]);
+    expect(showTarget(allowed, "C:\\Users\\dev\\notes\\todo.md", "win32", sameFs)).toEqual({ path: "C:\\Users\\dev\\notes\\todo.md" });
+    expect(showTarget(allowed, "C:\\Users\\dev\\notes\\other.md", "win32", sameFs)).toEqual({ refused: "outside_project" });
+    // without a window's engine only the app's folders and the CLI's own config
+    expect(showAllowed(null, ["/home/dev/.config/ReviewGate"], { CLAUDE_CONFIG_DIR: "/home/dev/cfg" }, "/home/dev")).toEqual({
+      roots: ["/home/dev/.config/ReviewGate"],
+      files: ["/home/dev/.claude.json", "/home/dev/cfg/.claude.json"],
+    });
   });
 });
