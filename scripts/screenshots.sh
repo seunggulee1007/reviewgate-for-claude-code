@@ -816,6 +816,8 @@ cleanup() {
   for pid in $(pgrep -f "$APP/Contents/MacOS/ReviewGate" || true); do kill "$pid" 2>/dev/null || true; done
   if [ -n "$OPEN_PID" ]; then kill "$OPEN_PID" 2>/dev/null || true; fi
   [ -d "$APP" ] && "$LSREGISTER" -u "$APP" >/dev/null 2>&1 || true
+  # The folder tree's run leaves nothing behind (§84.5): its demo project goes — only one carrying this script's marker.
+  if [ "${SHOTS_LAYOUT:-}" = tree ] && [ -f "$DEMO_DIR/.git/$MARKER" ]; then rm -rf "$DEMO_DIR"; fi
 }
 trap cleanup EXIT INT TERM
 

@@ -4568,8 +4568,13 @@ private final class Tour {
         }
         func check(_ what: String, _ ok: Bool) { log("tree: \(what) " + (ok ? "ok" : "— WRONG")) }
 
-        // A long name in a folder of its own, untracked: git lists it (Go to File's files).
+        // A long name in a folder of its own, untracked: git lists it (Go to File's files). Removed at the end — only in the
+        // script's demo project (its marker), only the folder this tour made.
         let long = "src/components/checkout"
+        let made = root.appendingPathComponent("src/components")
+        let ours = FileManager.default.fileExists(atPath: root.appendingPathComponent(".git/reviewgate-screenshots-demo").path)
+            && !FileManager.default.fileExists(atPath: made.path)
+        defer { if ours { try? FileManager.default.removeItem(at: made) } }
         try FileManager.default.createDirectory(at: root.appendingPathComponent(long), withIntermediateDirectories: true)
         try "export const step = 1;\n".write(to: root.appendingPathComponent(long + "/CheckoutShippingAddressFormValidationRules.ts"),
                                              atomically: true, encoding: .utf8)
@@ -4586,6 +4591,15 @@ private final class Tour {
         try await shoot("open-no-review")
         check("the column shows at about 220 pt", abs(model.debugFileTreeFrame.width - 220) < 2)
         check("the sidebar stays beside it", !model.debugSidebarHidden)
+        // A width the user left in a wider window (400 pt): here the column shows narrower — the chat keeps its 400 pt.
+        UserDefaults.standard.set(400.0, forKey: AppSettings.Key.fileTreeWidth)
+        _ = await waitFor(seconds: 5) { model.debugFileTreeFrame.width > 222 || model.debugFileTreeFrame.width == 0 }
+        try await Task.sleep(for: .milliseconds(300))
+        let narrowed = model.debugFileTreeFrame.width
+        log("tree: a 400 pt width at \(Int(window.frame.width)) pt shows \(Int(narrowed)) pt")
+        check("a width too wide for the window shows narrower, not hidden", narrowed > 222 && narrowed < 400)
+        UserDefaults.standard.set(FileTreeColumnFit.defaultWidth, forKey: AppSettings.Key.fileTreeWidth)
+        _ = await waitFor(seconds: 5) { abs(model.debugFileTreeFrame.width - 220) < 2 }
 
         // A review: the demo script edits four files in the terminal chat; its review panel opens and the column steps aside.
         let first = store.currentSessionId
