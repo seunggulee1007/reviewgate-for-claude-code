@@ -56,6 +56,8 @@ public enum ShortcutTable {
         ShortcutSection("View", rows: [
             ShortcutRow("Refresh", mac: "⌘R", windows: "Ctrl+R"),
             ShortcutRow("Toggle Sidebar", mac: "⌃⌘S", windows: "Ctrl+B"),
+            ShortcutRow("Toggle Folder Tree", mac: "⌃⌘E", windows: "Ctrl+Shift+E",
+                        note: "Mac: ⌘⇧E is Open in Editor"),   // MARK: file-tree (§84.5)
             ShortcutRow("Toggle Diff Pane", mac: "⌘⇧D", windows: "Ctrl+Shift+D",
                         note: "In a terminal chat: the review panel beside the terminal"),   // MARK: terminal-chat (§57.5)
             ShortcutRow("Split Diff", mac: "⌥⌘L", windows: "Ctrl+Alt+L", note: "A diff pane too narrow for two columns stays unified"),   // §34.11

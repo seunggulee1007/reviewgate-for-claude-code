@@ -19,6 +19,8 @@ public struct WindowToolbarState: Equatable, Sendable {
     public var agentsLive = false
     /// The spinner: a refresh runs, or the PR lists load on the PR tab.
     public var showsProgress = false
+    /// MARK: file-tree (§84.5): the folder tree's button — the engine lists folders (an older one: no button).
+    public var showsFileTreeToggle = false
 
     public init() {}
 
@@ -32,5 +34,6 @@ public struct WindowToolbarState: Equatable, Sendable {
         showsAgentsToggle = showsReview && hasProject
         agentsLive = store.liveAgentCount > 0
         showsProgress = store.isRefreshing || (onPRs && store.pr.isLoading)
+        showsFileTreeToggle = store.fileTree.isAvailable
     }
 }
