@@ -14,7 +14,6 @@ import {
   foldersToLoad,
   isStaleListing,
   markFailed,
-  markLetter,
   nextAutoHide,
   refusalEffect,
   relativePathOf,
@@ -171,11 +170,11 @@ describe("changed-file marks", () => {
   ]);
 
   it("rolls a file's change up to a dot on every folder above it", () => {
-    expect([...marks.folders].sort()).toEqual(["src", "src/main"]);
+    expect([...marks.folders].sort()).toEqual([["src", 3], ["src/main", 1]]);
     const rows = visibleRows(loaded(["src"]), marks);
-    expect(rows.find((r) => r.key === "src")).toMatchObject({ dot: true });
-    expect(rows.find((r) => r.key === "src/main")).toMatchObject({ dot: true });
-    expect(rows.find((r) => r.key === "docs")).toMatchObject({ dot: false });
+    expect(rows.find((r) => r.key === "src")).toMatchObject({ dot: 3 });
+    expect(rows.find((r) => r.key === "src/main")).toMatchObject({ dot: 1 });
+    expect(rows.find((r) => r.key === "docs")).toMatchObject({ dot: 0 });
   });
 
   it("marks files M / A / D and keeps savedInApp; a deleted file shows among its folder's files by name", () => {
@@ -184,7 +183,18 @@ describe("changed-file marks", () => {
     expect(rows.find((r) => r.key === "src/old.ts")).toMatchObject({ kind: "file", deleted: true, mark: { status: "D" } });
     expect(rows.find((r) => r.key === "README.md")).toMatchObject({ mark: { status: "M", savedInApp: true } });
     expect(rows.find((r) => r.key === "src/app.ts")).toMatchObject({ mark: null });
-    expect([markLetter("M"), markLetter("A"), markLetter("D"), markLetter("R"), markLetter("X")]).toEqual(["M", "A", "D", "A", "M"]);
+  });
+
+  it("shows the review list's letter — the change since an accept — and no mark for a rejected file (§84.4)", () => {
+    const m = changeMarks([
+      { path: "src/renamed.ts", status: "R" },
+      { path: "src/again.ts", status: "A", state: "accepted", acceptedBase: { status: "M" } },
+      { path: "src/undone.ts", status: "M", state: "rejected" },
+    ]);
+    expect(m.files.get("src/renamed.ts")?.status).toBe("R");
+    expect(m.files.get("src/again.ts")?.status).toBe("M");
+    expect(m.files.has("src/undone.ts")).toBe(false);
+    expect(m.folders.get("src")).toBe(2);
   });
 });
 

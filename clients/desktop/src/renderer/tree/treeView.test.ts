@@ -23,12 +23,13 @@ async function draw(row: TreeRow, selected = false): Promise<string> {
 
 describe("folder tree rows", () => {
   it("a folder is a tree item with its level, open state and a dot when it holds changes", async () => {
-    const html = await draw({ kind: "dir", key: "src/main", path: "src/main", name: "main", depth: 1, expanded: true, dot: true, load: null }, true);
+    const html = await draw({ kind: "dir", key: "src/main", path: "src/main", name: "main", depth: 1, expanded: true, dot: 2, load: null }, true);
     expect(html).toContain('role="treeitem"');
     expect(html).toContain('aria-level="2"');
     expect(html).toContain('aria-expanded="true"');
     expect(html).toContain('aria-selected="true"');
-    expect(html).toContain('aria-label="변경된 파일이 있어요"');
+    expect(html).toContain('aria-label="안에 바뀐 파일 2개"');
+    expect(html).toContain('title="src/main — 안에 바뀐 파일 2개"');
     expect(html).toContain(">main</span>");
   });
 

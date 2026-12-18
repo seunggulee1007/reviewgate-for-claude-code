@@ -3,7 +3,8 @@
  * title is "파일"; ↻ asks every open folder again, the square folds every folder. A click on a file opens it as Go to File
  * does (the review's diff for a changed file, else the project file view); a folder opens and closes. The keys are the
  * WAI-ARIA tree's (treeModel.ts `treeKeyAction`); Ctrl+E edits the selected file, Shift+F10 / the menu key open its menu.
- * Changed files carry the review's M / A / D, their folders a dot; a file saved in the app's editor reads "직접 수정".
+ * Changed files carry the review list's letter (A / M / D / R), their folders a dot; a file saved in the app's editor reads
+ * "직접 수정".
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { statusWord } from "../a11yText";
@@ -18,14 +19,15 @@ import { revealInFolderLabel } from "../platformWords";
 import { externalHelp, externalLabel } from "../reviewGate";
 import { useStore } from "../store";
 import { showToast } from "../toast";
-import { ROOT, absolutePathOf, changeMarks, isUnder, markLetter, relativePathOf, treeKeyAction, visibleRows, type ChangeMark, type TreeRow } from "./treeModel";
+import { ROOT, absolutePathOf, changeMarks, isUnder, relativePathOf, treeKeyAction, visibleRows, type ChangeMark, type TreeRow } from "./treeModel";
 import { collapseTree, refreshTree, retryFolder, selectRow, setFolderOpen, toggleFolder, treeMounted, useFolderTree } from "./treeStore";
 import "./tree.css";
 
 /** px per level (the indent guides are drawn at this step). */
 const INDENT = 12;
 
-const MARK_COLOR = { M: "orange", A: "green", D: "red" } as const;
+/** The review list's colours (components/ChangedFiles.tsx `statusColor`). */
+const MARK_COLOR: Record<ChangeMark["status"], string> = { A: "green", M: "orange", D: "red", R: "blue", X: "muted" };
 
 /** What a file's mark says (its letter's tooltip and its spoken name). */
 export function markTitle(mark: ChangeMark): string {
@@ -56,18 +58,18 @@ export function TreeRowView(props: {
   };
   if (row.kind === "dir") {
     return (
-      <div {...common} aria-expanded={row.expanded} title={row.path} data-testid={`Tree folder ${row.path}`}>
+      <div {...common} aria-expanded={row.expanded} title={row.dot > 0 ? t("{0} — {1} changed files inside", row.path, row.dot) : row.path} data-testid={`Tree folder ${row.path}`}>
         <span className={`ft-chevron${row.expanded ? " open" : ""}`} aria-hidden="true"><Icon name="chevronDown" size={12} /></span>
         <span className="ft-icon folder" aria-hidden="true"><Icon name={row.expanded ? "folderOpen" : "folder"} size={15} /></span>
         <span className="ft-name truncate">{row.name}</span>
         {row.load?.kind === "loading" && <span className="spinner ft-spin" aria-hidden="true" />}
-        {row.dot && <span className="ft-dot" title={t("Holds changed files")} aria-label={t("Holds changed files")} />}
+        {row.dot > 0 && <span className="ft-dot" title={t("{0} changed files inside", row.dot)} aria-label={t("{0} changed files inside", row.dot)} />}
       </div>
     );
   }
   if (row.kind === "file") {
     const mark = row.mark;
-    const letter = mark ? markLetter(mark.status) : null;
+    const letter = mark?.status ?? null;
     const tone = letter ? MARK_COLOR[letter] : "";
     return (
       <div {...common} title={row.deleted ? t("{0} — deleted in the review", row.path) : row.path} data-testid={`Tree file ${row.path}`}>

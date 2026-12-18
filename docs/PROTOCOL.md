@@ -15059,9 +15059,9 @@ View item, the divider and the fit; main's `revealInProject.ts` shows a path in 
 - **At the laptop's 1000 × 637** with the 300 px file list: shown with the review closed (column 220, chat ~450 px); aside
   while a diff, a past round, a live diff, a project file or the editor is open (the chat as before the column, ≥ 280 px). The
   `folder-tree` and `folder-tree-review` scenes (`npm run shots`, docs/M11-WINDOWS.md) render this quietly and check widths.
-- **Rows.** 22 px, an indent guide per level, a folder / open folder / file icon. Letters as §84.4, R shown as A and X as M (as
-  the Windows review's list); a `savedInApp` file's letter is the "직접 수정" pill. A deleted file is added only under a
-  folder that is listed.
+- **Rows.** 22 px, an indent guide per level, a folder / open folder / file icon. Marks as §84.4 in the review list's colours
+  (`statusColor`); a `savedInApp` file's letter is the "직접 수정" pill; a folder's dot and tooltip carry the number inside. A
+  deleted file is added only under a folder that is listed.
 - **Acting.** A click on a file opens it as Go to File does (the review's diff for a changed file, else the project file view);
   on a folder opens or closes it. The file on screen (`navStore.currentFilePath`) is selected and its folders opened. ARIA:
   role `tree`, rows `treeitem` with `aria-level` / `aria-expanded`, `aria-activedescendant`. Keys as §84.4, plus Home / End,

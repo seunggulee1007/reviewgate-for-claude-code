@@ -169,33 +169,33 @@ export function versionChanged(last: number | null, now: number | null | undefin
   return typeof now === "number" && last !== null && now !== last;
 }
 
-// MARK: changed-file marks (§84.2 "Marking changed files")
+// MARK: changed-file marks (§84.2 "Marking changed files", §84.4 "Marks")
 
 export type ChangeMark = { status: ChangeStatus; savedInApp: boolean };
-export type ChangeMarks = { files: Map<string, ChangeMark>; folders: Set<string> };
+/** A mark per file, and per folder the number of marked files under it (a dot, and the number in its tooltip). */
+export type ChangeMarks = { files: Map<string, ChangeMark>; folders: Map<string, number> };
 
-/** `changedFiles` → a mark per file and the folders holding any of them (a dot on each). */
-export function changeMarks(changed: readonly { path: string; status: ChangeStatus; savedInApp?: boolean }[]): ChangeMarks {
+type MarkedFile = { path: string; status: ChangeStatus; state?: string; savedInApp?: boolean; acceptedBase?: { status: ChangeStatus } | null };
+
+/**
+ * `changedFiles` → a mark per file and the folders holding any of them. The letter is the review list's (the change since an
+ * accept where there is one, as `badgeStatus`); a rejected file has none — its change was taken back (§84.4).
+ */
+export function changeMarks(changed: readonly MarkedFile[]): ChangeMarks {
   const files = new Map<string, ChangeMark>();
-  const folders = new Set<string>();
+  const folders = new Map<string, number>();
   for (const f of changed) {
-    files.set(f.path, { status: f.status, savedInApp: f.savedInApp === true });
-    for (const a of ancestorsOf(f.path)) folders.add(a);
+    if (f.state === "rejected") continue;
+    files.set(f.path, { status: f.acceptedBase?.status ?? f.status, savedInApp: f.savedInApp === true });
+    for (const a of ancestorsOf(f.path)) folders.set(a, (folders.get(a) ?? 0) + 1);
   }
   return { files, folders };
-}
-
-/** The letter a row shows: M / A / D as the review names them; a rename is new where it is now (A), anything else M. */
-export function markLetter(status: ChangeStatus): "M" | "A" | "D" {
-  if (status === "A" || status === "R") return "A";
-  if (status === "D") return "D";
-  return "M";
 }
 
 // MARK: rows
 
 export type TreeRow =
-  | { kind: "dir"; key: string; path: string; name: string; depth: number; expanded: boolean; dot: boolean; load: FolderLoad | null }
+  | { kind: "dir"; key: string; path: string; name: string; depth: number; expanded: boolean; /** Marked files under it (0: no dot). */ dot: number; load: FolderLoad | null }
   | { kind: "file"; key: string; path: string; name: string; depth: number; mark: ChangeMark | null; deleted: boolean }
   /** A truncated folder's "N more — Go to File" row. */
   | { kind: "more"; key: string; path: string; depth: number; count: number }
@@ -243,7 +243,7 @@ export function visibleRows(s: TreeState, marks: ChangeMarks): TreeRow[] {
       const path = childPath(folder, e.name);
       if (e.kind === "dir") {
         const expanded = open.has(path);
-        rows.push({ kind: "dir", key: path, path, name: e.name, depth, expanded, dot: marks.folders.has(path), load: s.status[path] ?? null });
+        rows.push({ kind: "dir", key: path, path, name: e.name, depth, expanded, dot: marks.folders.get(path) ?? 0, load: s.status[path] ?? null });
         if (expanded) walk(path, depth + 1);
       } else {
         rows.push({ kind: "file", key: path, path, name: e.name, depth, mark: marks.files.get(path) ?? null, deleted: e.deleted });
