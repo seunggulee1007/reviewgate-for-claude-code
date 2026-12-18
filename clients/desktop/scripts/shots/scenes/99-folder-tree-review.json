@@ -1,0 +1,12 @@
+{
+  "extends": "99-folder-tree.json",
+  "name": "folder-tree-review",
+  "description": "PROTOCOL §84: the review open beside the folder tree — at 1000 × 637 the column steps aside so the chat keeps its 280 px; at 1400 × 900 it stays, the reviewed file selected in it.",
+  "steps": [
+    { "waitFor": { "selector": ".file-row" } },
+    { "click": { "selector": ".file-row" } },
+    { "wait": 400 },
+    { "expect": { "selector": ".main > .panes > .pane.chat", "width": { "min": 280 } } },
+    { "expect": { "selector": ".main > .panes > .pane.diff", "inside": true } }
+  ]
+}

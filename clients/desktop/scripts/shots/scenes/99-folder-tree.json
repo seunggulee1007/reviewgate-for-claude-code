@@ -1,0 +1,174 @@
+{
+  "extends": "04-review.json",
+  "name": "folder-tree",
+  "description": "PROTOCOL §84: the folder tree at the far left with the review closed — the file on screen revealed and selected, the review's M / A marks and the dots on their folders, a folder cut at 5 000 entries pointing to Go to File, and a file's menu from the keyboard (Shift+F10).",
+  "sizes": [
+    "1000x637",
+    "1400x900"
+  ],
+  "state": {
+    "files": {
+      "treeVersion": 1
+    }
+  },
+  "replies": {
+    "list_dir": {
+      "$by": "path",
+      "map": {
+        "": {
+          "type": "dir",
+          "path": "",
+          "entries": [
+            {
+              "name": "docs",
+              "kind": "dir"
+            },
+            {
+              "name": "src",
+              "kind": "dir"
+            },
+            {
+              "name": ".gitignore",
+              "kind": "file"
+            },
+            {
+              "name": "package.json",
+              "kind": "file"
+            },
+            {
+              "name": "README.md",
+              "kind": "file"
+            }
+          ],
+          "truncated": false,
+          "total": 5,
+          "treeVersion": 1
+        },
+        "src": {
+          "type": "dir",
+          "path": "src",
+          "entries": [
+            {
+              "name": "checkout",
+              "kind": "dir"
+            },
+            {
+              "name": "lib",
+              "kind": "dir"
+            },
+            {
+              "name": "index.ts",
+              "kind": "file"
+            }
+          ],
+          "truncated": false,
+          "total": 3,
+          "treeVersion": 1
+        },
+        "src/checkout": {
+          "type": "dir",
+          "path": "src/checkout",
+          "entries": [
+            {
+              "name": "cart.ts",
+              "kind": "file"
+            },
+            {
+              "name": "discount.test.ts",
+              "kind": "file"
+            },
+            {
+              "name": "discount.ts",
+              "kind": "file"
+            }
+          ],
+          "truncated": false,
+          "total": 3,
+          "treeVersion": 1
+        },
+        "src/lib": {
+          "type": "dir",
+          "path": "src/lib",
+          "entries": [
+            {
+              "name": "currency.ts",
+              "kind": "file"
+            },
+            {
+              "name": "money.ts",
+              "kind": "file"
+            },
+            {
+              "name": "rounding.ts",
+              "kind": "file"
+            }
+          ],
+          "truncated": true,
+          "total": 5003,
+          "treeVersion": 1
+        },
+        "docs": {
+          "type": "dir",
+          "path": "docs",
+          "entries": [
+            {
+              "name": "pricing.md",
+              "kind": "file"
+            }
+          ],
+          "truncated": false,
+          "total": 1,
+          "treeVersion": 1
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "waitFor": "File src/checkout/discount.ts"
+    },
+    {
+      "click": "File src/checkout/discount.ts"
+    },
+    {
+      "menu": {
+        "type": "toggle_diff_pane"
+      }
+    },
+    {
+      "waitFor": "Tree file src/checkout/discount.ts"
+    },
+    {
+      "click": "Tree folder src/lib"
+    },
+    {
+      "waitFor": "Tree more src/lib"
+    },
+    {
+      "expect": {
+        "testid": "Folder tree column",
+        "width": {
+          "equals": 220
+        }
+      }
+    },
+    {
+      "expect": {
+        "selector": ".main > .panes > .pane.chat",
+        "width": {
+          "min": 280
+        }
+      }
+    },
+    {
+      "key": "F10",
+      "shift": true
+    },
+    {
+      "waitFor": "Tree menu"
+    },
+    {
+      "wait": 200
+    }
+  ]
+}
