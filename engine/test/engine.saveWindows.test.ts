@@ -17,7 +17,7 @@ vi.mock("node:fs/promises", async (original) => {
   const asCopied = (look: typeof fs.lstat) => async (path: string) => {
     const st = await look(path);
     const from = windows.copies.get(path);
-    return from === undefined ? st : Object.assign(Object.create(Object.getPrototypeOf(st)) as typeof st, st, { ctimeMs: from, mtimeMs: from, birthtimeMs: st.ctimeMs });
+    return from === undefined ? st : Object.assign(Object.create(Object.getPrototypeOf(st)) as typeof st, st, { ctimeMs: from, mtimeMs: from, birthtimeMs: Math.max(st.birthtimeMs, st.ctimeMs) });
   };
   return { ...fs, lstat: asCopied(fs.lstat as typeof fs.lstat), stat: asCopied(fs.stat as typeof fs.lstat) };
 });
