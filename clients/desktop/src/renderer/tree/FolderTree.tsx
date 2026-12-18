@@ -151,8 +151,12 @@ function showInExplorer(path: string): void {
   const reveal = window.rg.revealInProject;
   if (!reveal) return;
   void reveal(path).then((r) => {
+    if (r === "shown") return;
+    // each refusal in its own words (main/revealInProject.ts)
     if (r === "not_found") showToast(t("It is not on disk any more"));
-    else if (r !== "shown") showToast(t("This path is outside the project"));
+    else if (r === "no_project") showToast(t("Open a project first"));
+    else if (r === "outside_project") showToast(t("This path is outside the project"));
+    else showToast(t("This version can't do that — update ReviewGate")); // bad_request: main and the page disagree
   });
 }
 
