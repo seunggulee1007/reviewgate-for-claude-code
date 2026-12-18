@@ -16,6 +16,8 @@ import "monaco-editor/features/wordHighlighter/register";
 import "monaco-editor/features/smartSelect/register";
 import "monaco-editor/basic-languages/monaco.contribution";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker&inline";
+import "./monacoLanguages";
+import { monacoLanguageFor } from "./languageMap";
 import { onThemeChange } from "./theme";
 
 declare global {
@@ -32,8 +34,10 @@ onThemeChange((theme) => monaco.editor.setTheme(theme === "dark" ? "vs-dark" : "
 let byExtension: Map<string, string> | null = null;
 let byFilename: Map<string, string> | null = null;
 
-/** Monaco language id for `path` (by extension / exact filename), or "plaintext". */
+/** Monaco language id for `path`: languageMap.ts first, then the registry's extensions / filenames, else "plaintext". */
 export function languageFor(path: string): string {
+  const mapped = monacoLanguageFor(path);
+  if (mapped) return mapped;
   if (!byExtension) {
     byExtension = new Map();
     byFilename = new Map();
