@@ -160,8 +160,8 @@ describe("§75.3 workbench_done_scan", () => {
     expect(reply.type).toBe("workbench_done");
     // In `git worktree list` order.
     expect(reply.items).toEqual([
-      { path: p.gone, branch: "feature/gone", reason: "gone", dirty: true, unpushed: 1, locked: false },
-      { path: p.merged, branch: "feature/merged", reason: "merged", dirty: false, unpushed: 0, locked: true },
+      { path: p.gone, branch: "feature/gone", reason: "gone", dirty: true, unpushed: 1, locked: false, head: sh(p.gone, "rev-parse", "HEAD").trim() },
+      { path: p.merged, branch: "feature/merged", reason: "merged", dirty: false, unpushed: 0, locked: true, head: sh(p.merged, "rev-parse", "HEAD").trim() },
     ]);
     // The prune reached the remote-tracking refs.
     expect(sh(f.dir, "for-each-ref", "refs/remotes/origin/feature/gone").trim()).toBe("");
@@ -199,9 +199,10 @@ fs.writeSync(1, head === "feature/squashed" ? JSON.stringify([{ number: 12 }]) :
       // The remote's URL now names a GitHub repository (no fetch from it any more).
       sh(f.dir, "remote", "set-url", "origin", "https://github.com/acme/widgets.git");
       const reply = await h.engine.request({ type: "workbench_done_scan", fetch: false });
+      const tip = (dir: string) => sh(dir, "rev-parse", "HEAD").trim();
       expect(reply.items).toEqual([
-        { path: gone, branch: "feature/gone", reason: "gone", dirty: false, unpushed: 1, locked: false },
-        { path: squashed, branch: "feature/squashed", reason: "pr_merged", pr: 12, dirty: false, unpushed: 1, locked: false },
+        { path: gone, branch: "feature/gone", reason: "gone", dirty: false, unpushed: 1, locked: false, head: tip(gone) },
+        { path: squashed, branch: "feature/squashed", reason: "pr_merged", pr: 12, dirty: false, unpushed: 1, locked: false, head: tip(squashed) },
       ]);
       const argv = readFileSync(calls, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as string[]);
       expect(argv).toContainEqual(["pr", "list", "--repo", "github.com/acme/widgets", "--head", "feature/squashed", "--state", "merged", "--json", "number", "--limit", "1"]);
@@ -212,15 +213,58 @@ fs.writeSync(1, head === "feature/squashed" ? JSON.stringify([{ number: 12 }]) :
       const failed = await h.engine.request({ type: "workbench_done_scan", fetch: false });
       expect(failed.items.map((i) => [i.branch, i.reason])).toEqual([["feature/gone", "gone"], ["feature/squashed", "gone"]]);
 
-      // A scan that finds the merged PR lets the remove delete the squash-merged branch (-D for that very tip only);
-      // the gone one, unmerged to git, is kept.
+      // A scan that finds the merged PR lets the remove delete the squash-merged branch (-D for that very tip only, the
+      // `head` the client acted on); the gone one, unmerged to git, is kept.
       rmSync(join(bin, "fail"));
       await h.engine.request({ type: "workbench_done_scan", fetch: false });
-      expect(await resultOf(h, { type: "workbench_remove", id: "s1", path: squashed, deleteBranch: true })).toEqual({ type: "result", id: "s1", ok: true });
+      expect(await resultOf(h, { type: "workbench_remove", id: "s1", path: squashed, deleteBranch: true, head: tip(squashed) })).toEqual({ type: "result", id: "s1", ok: true });
       expect(sh(f.dir, "branch", "--list", "feature/squashed").trim()).toBe("");
       const keptGone = await resultOf(h, { type: "workbench_remove", id: "s2", path: gone, deleteBranch: true });
       expect((keptGone as { branchKept?: string }).branchKept).toMatch(/not fully merged/);
       expect(sh(f.dir, "branch", "--list", "feature/gone").trim()).toContain("feature/gone");
+    } finally {
+      fake.restore();
+    }
+  });
+});
+
+describe("§75.3 workbench_remove {head}", () => {
+  it("a commit made after the row the client acted on is never removed: another HEAD is refused (even with force), and a later scan's tip does not stand in for it", async () => {
+    const f = fixture();
+    const bin = realpathSync(makeTempDir("rg-taskwb-bin"));
+    dirs.push(bin);
+    const fake = makeFakeExe(bin, "gh", `
+if (args[0] === "--version") { fs.writeSync(1, "gh version 2.0.0 (fake)\\n"); process.exit(0); }
+fs.writeSync(1, JSON.stringify([{ number: 12 }]));
+`);
+    try {
+      const h = makeHarness();
+      harnesses.push(h);
+      await h.hello({ worktreeRoot: f.managed, ghPath: fake.path });
+      await h.open(f.dir);
+      const wt = await workbenchWithCommit(h, "feature/squashed", "s.txt");
+      sh(wt, "push", "-q", "-u", "origin", "feature/squashed");
+      sh(f.dir, "remote", "set-url", "origin", "https://github.com/acme/widgets.git");
+      // The sheet opens on this scan: a merged PR, nothing to lose.
+      const ticked = (await h.engine.request({ type: "workbench_done_scan", fetch: false })).items.find((i) => i.path === wt)!;
+      expect(ticked).toMatchObject({ reason: "pr_merged", dirty: false, unpushed: 0 });
+      // While it is open: a new commit there, and the hourly scan (which renews the merged PR's tip in the engine).
+      write(wt, "late.txt", "late\n");
+      sh(wt, "add", "-A");
+      sh(wt, "commit", "-qm", "late work");
+      const late = sh(wt, "rev-parse", "HEAD").trim();
+      await h.engine.request({ type: "workbench_done_scan", fetch: false });
+
+      for (const force of [false, true]) {
+        const r = await resultOf(h, { type: "workbench_remove", id: `h-${force}`, path: wt, deleteBranch: true, force, head: ticked.head });
+        expect(r).toMatchObject({ ok: false, code: "worktree_head_changed" });
+        expect(existsSync(join(wt, "late.txt"))).toBe(true);
+        expect(sh(f.dir, "rev-parse", "refs/heads/feature/squashed").trim()).toBe(late);
+      }
+      // Without a head the engine does not vouch for the tip: git's own check, so the late commit stays on its branch.
+      const plain = await resultOf(h, { type: "workbench_remove", id: "h-none", path: wt, deleteBranch: true });
+      expect((plain as { branchKept?: string }).branchKept).toMatch(/not fully merged/);
+      expect(sh(f.dir, "rev-parse", "refs/heads/feature/squashed").trim()).toBe(late);
     } finally {
       fake.restore();
     }

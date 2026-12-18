@@ -1550,7 +1550,7 @@ English): `binary_file`, `branch_in_use`, `cannot_remove_current`, `cannot_remov
 `request_changes_unavailable`, `refresh_failed`, `revert_failed`, `branch_failed`, `workbench_failed`, `reverting`,
 `review_pending`, `session_busy`, `session_current`, `session_running`, `stale_diff`, `starting`, `switch_blocked`,
 `unknown_command` ("unknown command: …"), `unknown_history_entry`, `unknown_hunk`, `unknown_pr_file` ("Unknown PR file: …"),
-`unknown_worktree`, `unsupported_remote`, `worktree_dirty`, `worktree_locked`; §21: `empty_question`, `question_too_long`,
+`unknown_worktree`, `unsupported_remote`, `worktree_dirty`, `worktree_head_changed` (§75.3), `worktree_locked`; §21: `empty_question`, `question_too_long`,
 `unknown_side_thread`, `side_busy`, `side_limit`, `side_no_answer`, `side_no_anchor`, `side_draft_failed`, `invalid_promote`,
 `send_failed`, `cli_not_found`, `cli_not_executable`; §22: `invalid_mcp_name`, `invalid_mcp_scope`, `invalid_mcp_config`,
 `unknown_mcp_server`, `mcp_unsupported`, `mcp_failed`, `mcp_cli_failed`, `terminal_failed`; §23–27: `invalid_mention`, `too_many_mentions`,
@@ -12951,7 +12951,7 @@ give as a string is `""`. Other refusals: `task_read_failed:cancelled` (stopped 
    `workbench`:
    ```ts
    type WorkbenchDone = { path: string; branch: string; reason: "pr_merged" | "merged" | "gone"; pr?: number;
-     dirty: boolean; unpushed: number; locked: boolean };
+     dirty: boolean; unpushed: number; locked: boolean; head: string };
    ```
    - `fetch` (default true): `git fetch --prune --no-tags <remote>` once, no credential prompt, 2 min cap; a failure
      goes on with what is local.
@@ -12961,12 +12961,15 @@ give as a string is `""`. Other refusals: `task_read_failed:cancelled` (stopped 
      pushed is NOT done: require that it was pushed once (has/had an upstream or a remote branch of that name existed)
      or a merged PR); else `gone` when its upstream is configured and `[gone]`. Others are not listed.
    - `dirty`: `git status --porcelain` non-empty; `unpushed`: commits not on any remote branch (`git rev-list --count
-     <branch> --not --remotes`); `locked`: a live ReviewGate session holds it (§ lock).
+     <branch> --not --remotes`); `locked`: a live ReviewGate session holds it (§ lock); `head`: its HEAD commit (the
+     worktree's line of `git worktree list --porcelain`), for `workbench_remove {head}`.
    - At most 100 worktrees, gh calls at most 4 at a time, 15 s each.
-4. **Remove with its branch.** `workbench_remove {path, force?, deleteBranch?: boolean}`: after `git worktree remove`,
-   `git branch -d <branch>` (`-D` with `force`); a branch delete failure does not fail the remove (`branchKept:
-   "<why>"` in the reply data). Still refuses `cannot_remove_main`, `cannot_remove_current`; also refuse `locked`
-   (a live session holds it) unless `force`.
+4. **Remove with its branch.** `workbench_remove {path, force?, deleteBranch?: boolean, head?: string}`: after `git
+   worktree remove`, `git branch -d <branch>` (`-D` with `force`); a branch delete failure does not fail the remove
+   (`branchKept: "<why>"` in the reply data). Still refuses `cannot_remove_main`, `cannot_remove_current`; also refuse
+   `locked` (a live session holds it) unless `force`. `head`: the `WorkbenchDone.head` of the row the user acted on — a
+   worktree whose HEAD is another commit now (a commit made, amended or reset there since) is refused
+   `worktree_head_changed`, with or without `force`, and nothing is removed.
 
 *Engine notes (`git/branches.ts`, `engine.ts`):* `remoteDefault` is `git symbolic-ref --quiet --short
 refs/remotes/origin/HEAD` when it names `origin/<x>`, else the first of `refs/remotes/origin/main`,
@@ -12982,8 +12985,11 @@ existingBranch: true}` (plain `result {ok: true}` otherwise). `workbench_remove 
 worktree remove [--force] -- <path>`, `git branch -d -- <branch>` (`-D` with `force`) in this worktree (git's own merged
 check: the branch's upstream, else this worktree's HEAD); a failure is `result {ok: true, branchKept: "<git's error
 line>"}`. A squash-merged PR's branch is "not fully merged" to git: when the last `workbench_done_scan` found it
-`pr_merged` and its tip is still the commit it had then, the delete is `-D` (nothing but the merged PR's commits goes);
-any other unmerged branch is kept unless `force`. The refusals are the
+`pr_merged`, its tip is still the commit it had then and the command's `head` is that commit, the delete is `-D`
+(nothing but the merged PR's commits goes); any other unmerged branch is kept unless `force`. Any scan renews that tip
+(the hourly one, another row's before a forced remove), so the client's `head` is what says the user saw it: without
+`head` the delete is git's own `-d`. `head` is checked against the worktree's HEAD in `git worktree list --porcelain`
+right after `cannot_remove_current`, before the lock and dirty checks (`worktree_head_changed`). The refusals are the
 existing ones: `cannot_remove_main`, `cannot_remove_current`, and without `force` `worktree_locked:<pid>` (a live
 ReviewGate session holds it — this is the "`locked`" refusal above) and `worktree_dirty`.
 

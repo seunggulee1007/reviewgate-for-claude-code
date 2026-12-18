@@ -103,7 +103,7 @@ export async function doneWorkbenches(
     ]);
     const count = unpushed.status === 0 ? parseInt(unpushed.text.trim(), 10) : NaN;
     // Unknown is a warning: a row with a warning is never removed without the user ticking it.
-    return { path: wt.path, branch: wt.branch, reason, ...(pr !== null ? { pr } : {}), dirty: dirty !== false, unpushed: Number.isNaN(count) ? 0 : count, locked };
+    return { path: wt.path, branch: wt.branch, reason, ...(pr !== null ? { pr } : {}), dirty: dirty !== false, unpushed: Number.isNaN(count) ? 0 : count, locked, head: wt.head };
   });
   return rows.filter((r): r is WorkbenchDone => r !== null);
 }

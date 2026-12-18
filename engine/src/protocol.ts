@@ -858,7 +858,8 @@ export type EngineCommand =
   /** §82 `requireFetch`: a failed fetch of a remote `from` is refused `fetch_failed` even when a local copy exists; an existing empty `path` is taken. */
   | Cmd<"workbench_create", { branch: string; from?: string; path?: string; fetch?: boolean; setup?: boolean; location?: WorkbenchLocation; fromPr?: WorkbenchFromPr; task?: WorkbenchTask; requireFetch?: boolean }>
   /** §75.3 `deleteBranch`: then `git branch -d` (`-D` with `force`); a refused delete keeps the branch (`branchKept` in the reply). */
-  | Cmd<"workbench_remove", { path: string; force?: boolean; deleteBranch?: boolean }>
+  /** §75.3 `head`: the commit the client acted on (`WorkbenchDone.head`); another HEAD there now is refused `worktree_head_changed`. */
+  | Cmd<"workbench_remove", { path: string; force?: boolean; deleteBranch?: boolean; head?: string }>
   | Cmd<"workbench_prune">
   /** §75.3: the workbenches whose work is finished (`fetch`, default true: `git fetch --prune` of the remote first); replies `workbench_done`. */
   | Cmd<"workbench_done_scan", { fetch?: boolean }>
@@ -3031,9 +3032,9 @@ export type WorkbenchPreviewEvent = { type: "workbench_preview"; id?: string; pa
 /**
  * §75.3: a workbench whose work is finished — its PR merged (`pr`), its branch merged into the remote's default branch, or
  * its upstream deleted. `dirty` (uncommitted changes), `unpushed` (commits on no remote branch) and `locked` (a live
- * ReviewGate session holds it) are the warnings.
+ * ReviewGate session holds it) are the warnings. `head`: its HEAD commit at the scan (`workbench_remove {head}`).
  */
-export type WorkbenchDone = { path: string; branch: string; reason: "pr_merged" | "merged" | "gone"; pr?: number; dirty: boolean; unpushed: number; locked: boolean };
+export type WorkbenchDone = { path: string; branch: string; reason: "pr_merged" | "merged" | "gone"; pr?: number; dirty: boolean; unpushed: number; locked: boolean; head: string };
 /** §75.3: reply to `workbench_done_scan`, the done workbenches in `git worktree list` order. */
 export type WorkbenchDoneEvent = { type: "workbench_done"; id?: string; items: WorkbenchDone[] };
 
