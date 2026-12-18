@@ -170,4 +170,14 @@ describe("folder tree store (§84)", () => {
     await flush();
     expect(asked.filter((p) => p === "")).toEqual(["", ""]);
   });
+
+  it("does not send list_dir again for a folder whose request is still out (a refresh, the window to the front)", async () => {
+    openProject(ROOT_A);
+    await flush();
+    asked.length = 0;
+    m.tree.refreshTree();
+    m.tree.onWindowFocus(); // before the replies land
+    await flush();
+    expect(asked.sort()).toEqual(["", "src", "src/main"]);
+  });
 });

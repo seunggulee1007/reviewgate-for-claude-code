@@ -104,8 +104,13 @@ export function treeMounted(): () => void {
 
 /** Each project (re)opened starts a generation: replies to an older one are dropped. */
 let generation = 0;
-/** `path@stateVersion` already asked again for a stale listing (once each). */
+/** `path@stateVersion` already asked again for a stale listing (once each); emptied when the version changes. */
 const askedAgain = new Set<string>();
+/**
+ * Folders with a `list_dir` out now: a refresh (a new treeVersion, the window to the front, ↻) does not send it twice — the
+ * reply is checked against the state's version when it lands and asked again then if it is stale.
+ */
+const inFlight = new Set<string>();
 let lastVersion: number | null = null;
 
 const stateVersion = (): number | null => useStore.getState().state.files?.treeVersion ?? null;
@@ -113,12 +118,16 @@ const stateVersion = (): number | null => useStore.getState().state.files?.treeV
 /** `list_dir` for each folder at once; each reply or refusal lands on its own folder. */
 export function loadFolders(paths: readonly string[]): void {
   if (paths.length === 0 || get().root === null || mounted === 0) return;
+  const ask = paths.filter((p) => !inFlight.has(p));
+  if (ask.length === 0) return;
   const gen = generation;
-  setTree((tr) => markLoading(tr, paths));
-  for (const path of paths) {
+  setTree((tr) => markLoading(tr, ask));
+  for (const path of ask) {
+    inFlight.add(path);
     engineRequest({ type: "list_dir", path })
       .then((reply: DirEvent) => {
         if (gen !== generation) return;
+        inFlight.delete(path);
         setTree((tr) => applyListing(tr, reply, path));
         const now = stateVersion();
         if (isStaleListing(reply.treeVersion, now) && !askedAgain.has(`${path}@${now}`)) {
@@ -130,6 +139,7 @@ export function loadFolders(paths: readonly string[]): void {
       })
       .catch((e: unknown) => {
         if (gen !== generation) return;
+        inFlight.delete(path);
         const refusal = refusalOf(e);
         switch (refusalEffect(refusal.code)) {
           case "drop":
@@ -250,6 +260,7 @@ export function setCrowded(crowded: boolean): void {
 function openProject(root: string | null): void {
   generation++;
   askedAgain.clear();
+  inFlight.clear();
   lastVersion = null;
   lastFile = null;
   const ui = root ? useStore.getState().settings?.ui?.[projectRootHash(root)] : undefined;
@@ -272,7 +283,10 @@ useStore.subscribe((s) => {
   // An engine before §84 sends no `files` with a project open.
   if (root !== null && s.state.files === undefined && !get().unsupported) set({ unsupported: true });
   const version = s.state.files?.treeVersion ?? null;
-  if (versionChanged(lastVersion, version)) refreshTree();
+  if (versionChanged(lastVersion, version)) {
+    askedAgain.clear(); // what was asked again was for the old version
+    refreshTree();
+  }
   if (version !== null) lastVersion = version;
   followCurrentFile();
 });
