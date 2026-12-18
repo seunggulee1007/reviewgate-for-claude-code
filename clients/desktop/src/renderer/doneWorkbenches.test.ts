@@ -10,6 +10,7 @@ describe("finished workbenches (§75.5)", () => {
 
   it("reads the reply leniently", () => {
     expect(doneItemsOf({ items: [{ path: "/p", branch: "b", reason: "pr_merged", pr: 12, dirty: 1, unpushed: 2.5, locked: false }, { path: "/q", reason: "later" }, null] })).toEqual([{ path: "/p", branch: "b", reason: "pr_merged", pr: 12, dirty: false, unpushed: 2, locked: false }]);
+    expect(doneItemsOf({ items: [{ path: "/p", branch: "b", reason: "gone", head: "abc123" }, { path: "/q", branch: "c", reason: "gone", head: 7 }] }).map((i) => i.head)).toEqual(["abc123", undefined]);
     expect(doneItemsOf(null)).toEqual([]);
   });
 

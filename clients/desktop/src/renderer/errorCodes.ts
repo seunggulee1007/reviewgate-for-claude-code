@@ -187,6 +187,7 @@ export const REFUSAL_CODES = [
   "unknown_worktree",
   "unsupported_remote",
   "worktree_dirty",
+  "worktree_head_changed",
   "worktree_locked",
   "command_failed",
   // §21 side questions
@@ -784,6 +785,8 @@ export function refusalCodeText(code: string, detail: string, paths?: string[]):
       return t("The origin remote is not a GitHub URL: {0}", d);
     case "worktree_dirty":
       return t("The workbench has uncommitted changes.");
+    case "worktree_head_changed":
+      return t("Its commits changed since it was ticked");
     case "worktree_locked":
       return t("The workbench is in use by another session (pid {0}).", d);
     case "command_failed":

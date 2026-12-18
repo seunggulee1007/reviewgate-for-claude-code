@@ -103,6 +103,22 @@ describe("finished workbenches (§75.5)", () => {
     expect((await m.removeDoneWorkbench(item("/work/acme-wt/a", { dirty: true }), true)).removed).toBe(true);
   });
 
+  it("a commit made there while the sheet was open: the ticked row's head goes along, the engine's refusal is the row's reason and the row is looked at again", async () => {
+    const shown = item("/work/acme-wt/a", { head: "aaa111" });
+    const now = item("/work/acme-wt/a", { unpushed: 1, head: "bbb222" });
+    for (const force of [false, true]) {
+      sent.length = 0;
+      m.useDoneWorkbenches.setState({ items: [shown] });
+      answer = (c) => {
+        if (c.type === ("workbench_done_scan" as string)) return { ok: true, reply: { type: "workbench_done", items: [force && !sent.some((s) => s.type === "workbench_remove") ? shown : now] } };
+        return (c as { head?: string }).head === "bbb222" ? { ok: true, reply: { type: "result", ok: true } } : { ok: false, error: "worktree_head_changed", code: "worktree_head_changed" };
+      };
+      expect(await m.removeDoneWorkbench(shown, true, force)).toEqual({ removed: false, note: "Its commits changed since it was ticked" });
+      expect(sent.find((c) => c.type === "workbench_remove")).toEqual({ type: "workbench_remove", path: shown.path, force, deleteBranch: true, head: "aaa111" });
+      expect(m.useDoneWorkbenches.getState().items).toEqual([now]);
+    }
+  });
+
   it("a row ticked for its unpushed commits only is looked at again: a file saved there since the scan is not deleted with force", async () => {
     let now = item("/work/acme-wt/a", { unpushed: 2, dirty: true });
     const shown = item("/work/acme-wt/a", { unpushed: 2 });

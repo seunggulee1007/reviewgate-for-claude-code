@@ -54,7 +54,8 @@ export async function removeDoneWorkbench(item: WorkbenchDone, deleteBranch: boo
       const fresh = newSinceTicked(item, now);
       if (fresh.length > 0) return { removed: false, note: fresh.join(" · ") };
     }
-    const reply = (await engineRequest({ type: "workbench_remove", path: item.path, force, deleteBranch } as EngineCommand, bridge)) as { branchKept?: unknown };
+    // The head of the row as ticked: the engine refuses one whose HEAD moved since (a commit made there meanwhile), forced or not.
+    const reply = (await engineRequest({ type: "workbench_remove", path: item.path, force, deleteBranch, ...(item.head ? { head: item.head } : {}) } as EngineCommand, bridge)) as { branchKept?: unknown };
     // §75.3: the folder is gone but git kept the branch (`branchKept`: git's own line) — said short, logged in full.
     if (typeof reply?.branchKept === "string" && reply.branchKept) {
       log(`[info] workbench_remove: branch kept: ${reply.branchKept}`);
@@ -67,6 +68,12 @@ export async function removeDoneWorkbench(item: WorkbenchDone, deleteBranch: boo
     // §75.3: a live session holds it (`worktree_locked:<pid>`), or it has changes and no force (`worktree_dirty`).
     if (r.code === "worktree_locked" || r.code === "locked") return { removed: false, note: t("Open in another window") };
     if (r.code === "worktree_dirty") return { removed: false, note: t("Has uncommitted changes") };
+    if (r.code === "worktree_head_changed") {
+      // Looked at again: the row shows the new commit, and only the user ticks it again.
+      const items = doneItemsOf(await engineRequest({ type: "workbench_done_scan", fetch: false } as unknown as EngineCommand, bridge).catch(() => null));
+      useDoneWorkbenches.setState((s) => ({ items: s.items.map((i) => items.find((n) => n.path === i.path) ?? i) }));
+      return { removed: false, note: t("Its commits changed since it was ticked") };
+    }
     if (r.code === "cannot_remove_current") return { removed: false, note: t("This window's own workbench") };
     return { removed: false, note: refusalMessage(r) };
   }

@@ -14,6 +14,8 @@ export type WorkbenchDone = {
   dirty: boolean;
   unpushed: number;
   locked: boolean;
+  /** Its HEAD commit at the scan: `workbench_remove {head}` (absent from an engine before it). */
+  head?: string;
 };
 
 /** The reply's items, kept only when well-formed (an engine may send fields this client does not know). */
@@ -34,6 +36,7 @@ export function doneItemsOf(raw: unknown): WorkbenchDone[] {
       dirty: r.dirty === true,
       unpushed: typeof r.unpushed === "number" && r.unpushed > 0 ? Math.floor(r.unpushed) : 0,
       locked: r.locked === true,
+      ...(typeof r.head === "string" && r.head ? { head: r.head } : {}),
     });
   }
   return out;
