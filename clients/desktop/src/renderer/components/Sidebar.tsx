@@ -4,6 +4,7 @@ import type { WorkbenchInfo } from "@reviewgate/engine";
 import { t } from "../i18n";
 import { Icon } from "../icons";
 import { revealInFolderLabel } from "../platformWords"; // MARK: wave4d w4d-windows (polish-07): Explorer on Windows
+import { showItemInFolder } from "../reveal";
 import { isMainWorkbench, lastComponent, repoDisplayName, useStore } from "../store";
 import { BranchSwitcher } from "./BranchSwitcher";
 import { ChangedFiles } from "./ChangedFiles";
@@ -301,7 +302,7 @@ function ProjectSwitcher() {
     { kind: "sep" },
     { kind: "item", label: t("Open Project…"), onClick: () => void chooseAndOpen("switch") },
     { kind: "item", label: t("Open in New Window…"), title: newWindowHint, onClick: () => void window.rg.openInNewWindow(), testId: "Open in New Window…" },
-    { kind: "item", label: revealInFolderLabel(window.rg.platform), disabled: !current, onClick: () => current && void window.rg.showItemInFolder(current) },
+    { kind: "item", label: revealInFolderLabel(window.rg.platform), disabled: !current, onClick: () => current && showItemInFolder(current) },
     { kind: "item", label: t("Close Project"), onClick: () => void closeProject() },
   );
   // MARK: wave1 desktop-session — §29 this project's own choice (`peer_set`; the effective mode is `session.peerInbound`).

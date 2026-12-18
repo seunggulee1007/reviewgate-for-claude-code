@@ -8,6 +8,7 @@ import { t } from "../../i18n";
 import { useStore } from "../../store";
 import { modState, modsNote } from "../../codeGraph";
 import { revealInFolderLabel } from "../../platformWords";
+import { showItemInFolder } from "../../reveal";
 
 /** Closes this dialog and opens the agent board (§43.1) — a board already open stays open (its key would close it). */
 export function openBoardFromMods(): void {
@@ -42,7 +43,7 @@ export function ModsSection({ ext }: { ext: SessionExtensions }) {
               {m.description && <span className="caption muted">{m.description}</span>}
               <span className="mono tiny faint truncate" title={m.path}>{m.path}</span>
             </div>
-            <button type="button" className="plain small" onClick={() => void window.rg.showItemInFolder(m.path)} aria-label={revealInFolderLabel(window.rg?.platform ?? "")} title={revealInFolderLabel(window.rg?.platform ?? "")}>
+            <button type="button" className="plain small" onClick={() => showItemInFolder(m.path)} aria-label={revealInFolderLabel(window.rg?.platform ?? "")} title={revealInFolderLabel(window.rg?.platform ?? "")}>
               📁
             </button>
           </li>

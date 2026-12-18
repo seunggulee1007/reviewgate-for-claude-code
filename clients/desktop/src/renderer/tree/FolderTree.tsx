@@ -16,6 +16,7 @@ import { t } from "../i18n";
 import { Icon } from "../icons";
 import { currentLocation, useNav } from "../nav/navStore";
 import { revealInFolderLabel } from "../platformWords";
+import { sayRevealResult } from "../reveal";
 import { externalHelp, externalLabel } from "../reviewGate";
 import { useStore } from "../store";
 import { showToast } from "../toast";
@@ -152,14 +153,7 @@ function editFile(path: string): void {
 function showInExplorer(path: string): void {
   const reveal = window.rg.revealInProject;
   if (!reveal) return;
-  void reveal(path).then((r) => {
-    if (r === "shown") return;
-    // each refusal in its own words (main/revealInProject.ts)
-    if (r === "not_found") showToast(t("It is not on disk any more"));
-    else if (r === "no_project") showToast(t("Open a project first"));
-    else if (r === "outside_project") showToast(t("This path is outside the project"));
-    else showToast(t("This version can't do that — update ReviewGate")); // bad_request: main and the page disagree
-  });
+  void reveal(path).then(sayRevealResult);
 }
 
 function menuEntries(row: MenuAt["row"], tree: { expanded: string[] }): MenuEntry[] {

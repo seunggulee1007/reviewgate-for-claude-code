@@ -14,6 +14,7 @@ import { isRunning, useStore } from "../../store";
 import { knowsSessionTools, updateReason } from "../../sessionTools"; // MARK: wave3 desktop-session
 import { isHomeConfig, mcpJsonExists, openHelp, originHint, projectMcpJson } from "../../mcpConfig";
 import { revealInFolderLabel } from "../../platformWords";
+import { showItemInFolder } from "../../reveal";
 import { AgentMenuButton, useAgentContextMenu, type AgentMenuItem } from "../agents/AgentBits";
 
 export function McpServers() {
@@ -158,7 +159,7 @@ function ServerRow({ server: s }: { server: McpServerInfo }) {
   const noFile = t("ReviewGate does not know which file defines this server");
   const configItems: AgentMenuItem[] = [
     { label: t("Open Config File"), onClick: () => file && void openConfig(file), disabled: file ? null : noFile, hint: openHelp(file), testId: `MCP open config ${s.name}` },
-    { label: revealInFolderLabel(window.rg?.platform ?? ""), onClick: () => file && void window.rg.showItemInFolder(file), disabled: file ? null : noFile, hint: t("Show the file that defines this server in the file manager"), testId: `MCP show config ${s.name}` },
+    { label: revealInFolderLabel(window.rg?.platform ?? ""), onClick: () => file && showItemInFolder(file), disabled: file ? null : noFile, hint: t("Show the file that defines this server in the file manager"), testId: `MCP show config ${s.name}` },
   ];
   // `~/.claude.json` is large and holds other state: showing it comes first.
   const configMenu = home ? [configItems[1], configItems[0]] : configItems;
@@ -195,7 +196,7 @@ function ServerRow({ server: s }: { server: McpServerInfo }) {
             className={`mcp-origin tiny truncate ${isFromParentFolder(s) ? "orange" : "faint"}`}
             title={file ? `${file}\n${originHint(file)}` : undefined}
             disabled={!file}
-            onClick={() => file && (home ? void window.rg.showItemInFolder(file) : void openConfig(file))}
+            onClick={() => file && (home ? showItemInFolder(file) : void openConfig(file))}
             data-testid={`MCP origin ${s.name}`}
           >
             {origin}

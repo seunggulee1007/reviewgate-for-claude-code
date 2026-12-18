@@ -34,6 +34,7 @@ import { CopyButton, copyWithToast } from "../common/CopyButton";
 import { PointerMenu, type AgentMenuItem } from "../agents/AgentBits";
 import { useUnsavedWork } from "../../unsavedWork";
 import { revealInFolderLabel } from "../../platformWords";
+import { showItemInFolder } from "../../reveal";
 
 export function prettyInput(input: Record<string, unknown>): string {
   const command = input["command"];
@@ -167,7 +168,7 @@ function ToolPermissionCard({ request, decision }: { request: PermissionRequest;
     ...(request.file
       ? [
           { label: t("Copy Path"), onClick: () => void copyWithToast(request.file!), testId: "Permission menu copy path" },
-          { label: revealInFolderLabel(window.rg.platform), onClick: () => void window.rg.showItemInFolder(request.file!), testId: "Permission menu reveal" },
+          { label: revealInFolderLabel(window.rg.platform), onClick: () => showItemInFolder(request.file!), testId: "Permission menu reveal" },
         ]
       : []),
   ];
