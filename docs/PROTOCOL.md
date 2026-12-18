@@ -14980,8 +14980,10 @@ Both clients alike; the Mac's in Core `Session/FileTree.swift` (`FileTreeModel`,
   project or workbench opened (the tree starts again with that project's open folders), the window coming to the front and the
   column header's refresh button. Open folders under a closed one wait until they show again; a folder opened whose listing was
   read at another version is asked for again, its old children shown meanwhile.
-- **Asking.** A folder never listed shows "불러오는 중…" under it; one listed keeps its children while it is read again. Only the
-  latest request per folder counts. A reply read before the version the state holds now is asked for again.
+- **Asking.** A folder never listed shows "불러오는 중…" under it; one listed keeps its children while it is read again. One
+  request per folder at a time: an expand, a reveal or a refresh while it is out asks nothing more. A reply read at another
+  version than the state holds now (it differs) is asked for again, twice in a row at most; a reply for the project before
+  a switch is dropped. A cut listing (`truncated`) never drops an open folder it does not name.
 - **Refusals.** `not_a_folder` drops the folder with everything below it (and a parent's new listing without an open folder
   forgets it too). `list_dir_failed` (git failed, or the engine's ~15 s limit) is that folder's alone: a row "이 폴더를 읽지
   못했어요: …" with 다시 시도 under it, its old children kept; for the root it is the column's message with 다시 시도.

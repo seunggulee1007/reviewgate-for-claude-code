@@ -94,6 +94,11 @@ import Testing
         var other = FileTreeModel(expanded: ["old", "old/deep", "keep"])
         other.apply(dir("", [d("keep")]))
         #expect(other.expanded == ["keep"])
+
+        // A cut listing names only its first entries: an open folder past the cut is still there.
+        var cut = FileTreeModel(expanded: ["zz", "zz/deep"])
+        cut.apply(dir("", [d("aa")], truncated: true, total: 6_000))
+        #expect(cut.expanded == ["zz", "zz/deep"])
     }
 
     @Test func aFailedFolderShowsItsRetryAndKeepsWhatItListedBefore() {
@@ -346,6 +351,103 @@ import Testing
         #expect(app.fileTree.root == "/work/other" && app.fileTree.model.expanded.isEmpty && app.fileTree.selection == nil)
         app.handle(.state(snapshot(seq: 3, root: nil, version: nil)))
         #expect(app.fileTree.root == nil && app.fileTree.model.rootListing == nil)
+    }
+
+    /// An engine whose replies wait until the test lets each one go (by the order they were asked in).
+    @MainActor private final class HeldEngine {
+        var asked: [String] = []
+        var released: Set<Int> = []
+        /// What each folder lists — read when it is asked, as the engine would.
+        var listings: [String: [DirEntry]] = [:]
+        var version = 1
+
+        func ask(_ command: EngineCommand) -> (index: Int, reply: EngineEvent) {
+            guard case let .listDir(path) = command else { return (-1, .dir(DirReply(path: "", entries: [], treeVersion: version))) }
+            asked.append(path)
+            return (asked.count - 1, .dir(DirReply(path: path, entries: listings[path] ?? [], treeVersion: version)))
+        }
+    }
+
+    private func held(_ app: AppState, _ engine: HeldEngine) {
+        app.replySink = { command in
+            let (index, reply) = await MainActor.run { engine.ask(command) }
+            while await MainActor.run(body: { !engine.released.contains(index) }) { try await Task.sleep(for: .milliseconds(2)) }
+            return reply
+        }
+    }
+
+    @Test func aFolderAskedForWhileItsRequestIsOutIsAskedOnce() async {
+        let app = makeState()
+        let engine = HeldEngine()
+        engine.listings = ["": [DirEntry(name: "src", kind: .dir)], "src": [DirEntry(name: "A.java")]]
+        held(app, engine)
+        app.handle(.state(snapshot(seq: 1)))
+        await eventually { engine.asked == [""] }
+        // The window coming to the front and the header's refresh while the root is out: nothing more.
+        app.fileTree.refresh()
+        app.fileTree.refresh()
+        app.fileTree.expand("src")
+        app.fileTree.reveal("src/A.java")
+        app.fileTree.collapse("src")
+        app.fileTree.expand("src")
+        await eventually { engine.asked.count == 2 }
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(engine.asked == ["", "src"])
+        #expect(app.fileTree.isLoading("") && app.fileTree.isLoading("src"))
+        engine.released = [0, 1]
+        await eventually { app.fileTree.model.listings["src"] != nil && !app.fileTree.isLoading("") }
+        #expect(app.fileTree.model.rows().map(\.id) == ["src", "src/A.java"])
+        // Once answered, the next refresh asks again.
+        app.fileTree.refresh()
+        await eventually { engine.asked.count == 4 }
+        #expect(engine.asked == ["", "src", "", "src"])
+        engine.released = [0, 1, 2, 3]
+    }
+
+    @Test func aReplyForTheProjectBeforeIsDroppedAfterASwitch() async {
+        let app = makeState()
+        let engine = HeldEngine()
+        engine.listings = ["": [DirEntry(name: "acme.txt")]]
+        held(app, engine)
+        app.handle(.state(snapshot(seq: 1, root: "/work/acme")))
+        await eventually { engine.asked.count == 1 }
+        engine.listings = ["": [DirEntry(name: "other.txt")]]
+        app.handle(.state(snapshot(seq: 2, root: "/work/other")))
+        await eventually { engine.asked.count == 2 }   // the new project asks at once, the old request still out
+        engine.released = [1]
+        await eventually { app.fileTree.model.rootListing != nil }
+        engine.released = [0, 1]   // the old project's reply comes last
+        try? await Task.sleep(for: .milliseconds(40))
+        #expect(app.fileTree.root == "/work/other")
+        #expect(app.fileTree.model.rows().map(\.id) == ["other.txt"])
+    }
+
+    @Test func aReplyReadAtAnotherVersionAsksAgainAFewTimesAtMost() async {
+        let app = makeState()
+        let engine = FakeEngine()
+        engine.listings = ["": [DirEntry(name: "README.md")]]
+        engine.version = 7   // an engine that answers at another version than its state says, however often it is asked
+        app.replySink = { command in try await MainActor.run { try engine.reply(command) } }
+        app.handle(.state(snapshot(seq: 1, version: 3)))
+        await eventually { engine.asked.count == 1 + FileTreeStore.maxReasks }
+        try? await Task.sleep(for: .milliseconds(40))
+        #expect(engine.asked.count == 1 + FileTreeStore.maxReasks)
+        #expect(app.fileTree.model.rootListing != nil)
+    }
+
+    @Test func theMarksAreBuiltOnlyWhenTheChangedFilesChange() {
+        let app = makeState()
+        app.handle(.state(snapshot(seq: 1)))
+        #expect(app.fileTree.marks == FileTreeMarks())
+        var s = snapshot(seq: 2)
+        s.changedFiles = [changed("src/a.ts", .modified)]
+        app.handle(.state(s))
+        #expect(app.fileTree.marks.file("src/a.ts")?.status == .modified && app.fileTree.marks.changedBelow("src") == 1)
+        // Another project: its own marks from nothing.
+        var other = snapshot(seq: 3, root: "/work/other")
+        other.changedFiles = []
+        app.handle(.state(other))
+        #expect(app.fileTree.marks == FileTreeMarks())
     }
 
     @Test func anOlderEngineHidesTheTreeQuietly() async {

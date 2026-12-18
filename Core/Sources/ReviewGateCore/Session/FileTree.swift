@@ -201,7 +201,9 @@ public struct FileTreeModel: Sendable, Equatable {
     public mutating func apply(_ reply: DirReply) {
         listings[reply.path] = FileTreeListing(reply)
         folderStates[reply.path] = nil
-        // Open folders that are no longer in it are gone (a deleted, renamed or now-empty folder).
+        // Open folders that are no longer in it are gone (a deleted, renamed or now-empty folder) — unless the listing was cut:
+        // a folder past the cut is still there.
+        guard !reply.truncated else { return }
         let names = Set(reply.entries.filter(\.isDirectory).map(\.name))
         for gone in expanded where FileTreePaths.parent(of: gone) == reply.path && !names.contains(FileTreePaths.name(of: gone)) {
             drop(gone)
@@ -451,15 +453,32 @@ public final class FileTreeStore {
     public private(set) var hasVersion = false
     /// Bumped by "모두 접기" and a reveal, so the list scrolls to the selection.
     public private(set) var revealTick = 0
+    /// The review's changed files as the rows mark them — built again only when they change, not on every key or redraw.
+    public private(set) var marks = FileTreeMarks()
 
     @ObservationIgnored weak var app: AppState?
     /// The `state.files.treeVersion` last seen (nil: none yet). It can go down — an engine that restarted counts anew.
     @ObservationIgnored public private(set) var seenVersion: Int?
     /// The project root the tree is of.
     @ObservationIgnored public private(set) var root: String?
-    /// Per folder, the latest request's number: an older reply is dropped.
+    /// Per folder, the request in flight (its number): another for it waits for that one; an older reply is dropped.
     @ObservationIgnored private var asked: [String: Int] = [:]
     @ObservationIgnored private var seq = 0
+    /// The changed files `marks` was built from.
+    @ObservationIgnored private var marksSource: [ChangedFile] = []
+    /// A reply read at another `treeVersion` than the state's asks once more, at most this many times in a row.
+    static let maxReasks = 2
+
+    /// Whether a request for `folder` is in flight.
+    public func isLoading(_ folder: String) -> Bool { asked[folder] != nil }
+
+    /// The review's changed files now (each state): the marks again when they differ.
+    func changedFilesSeen(_ files: [ChangedFile]) {
+        guard files != marksSource else { return }
+        marksSource = files
+        let next = FileTreeMarks(changedFiles: files)
+        if next != marks { marks = next }
+    }
 
     public init() {}
 
@@ -476,6 +495,8 @@ public final class FileTreeStore {
         seenVersion = version
         hasVersion = version != nil
         unsupported = false
+        marksSource = []
+        marks = FileTreeMarks()
         if root != nil, version != nil { refresh() }
     }
 
@@ -499,8 +520,10 @@ public final class FileTreeStore {
     /// One folder again — its retry row.
     public func retry(_ folder: String) { load(folder) }
 
-    private func load(_ folder: String) {
-        guard let app, let root else { return }
+    /// Asks for `folder` unless a request for it is in flight already (an expand, a reveal and a refresh at once ask once:
+    /// a reply read at another version asks again by itself).
+    private func load(_ folder: String, reasks: Int = 0) {
+        guard let app, let root, asked[folder] == nil else { return }
         seq += 1
         let mine = seq
         asked[folder] = mine
@@ -515,8 +538,11 @@ public final class FileTreeStore {
                 self.asked[folder] = nil
                 self.model.apply(dir)
                 self.persist()
-                // §84.1: read before the version the state holds now — ask again.
-                if let seen = self.seenVersion, dir.treeVersion < seen, dir.treeVersion > 0 { self.load(folder) }
+                // §84.2: read at another version than the state holds now (older, or an engine that restarted) — ask again,
+                // a few times at most (a state on its way says the same version soon after).
+                if let seen = self.seenVersion, dir.treeVersion != seen, reasks < Self.maxReasks {
+                    self.load(folder, reasks: reasks + 1)
+                }
             } catch {
                 guard let self, self.root == root, self.asked[folder] == mine else { return }
                 self.asked[folder] = nil
@@ -561,6 +587,8 @@ public final class FileTreeStore {
     /// Selects `path`'s row, opening the folders it is in (the file the pane shows).
     public func reveal(_ path: String) {
         guard root != nil, hasVersion, !unsupported, !path.isEmpty else { return }
+        // The column shown again over the same file: it is selected and on screen already — nothing to ask or scroll.
+        if selection == path, FileTreePaths.ancestors(of: path).allSatisfy(model.expanded.contains) { return }
         for folder in model.reveal(path, version: seenVersion) { load(folder) }
         selection = path
         revealTick &+= 1
@@ -588,8 +616,6 @@ extension AppState {
         } else {
             fileTree.versionSeen(state.files?.treeVersion)
         }
+        fileTree.changedFilesSeen(changedFiles)
     }
-
-    /// The review's changed files as the tree marks them.
-    public var fileTreeMarks: FileTreeMarks { FileTreeMarks(changedFiles: changedFiles) }
 }
