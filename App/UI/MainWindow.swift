@@ -130,6 +130,10 @@ struct MainWindow: View {
     /// The whole window's width (the column, the sidebar and the detail).
     @State private var fullWidth: CGFloat = 0
     @State private var treeDragStart: Double?
+    /// The column's width on screen: the user's (`fileTreeWidth`), narrower where the window cannot hold that (0: not fitted yet).
+    @State private var treeShownWidth: Double = 0
+    /// The inspector's width as the user left it (it counts in what the detail needs).
+    @State private var inspectorWidth: CGFloat = 340
 
     var body: some View {
         @Bindable var model = model
@@ -206,7 +210,7 @@ struct MainWindow: View {
         HStack(spacing: 0) {
             if treeVisible {
                 FileTreeColumn()
-                    .frame(width: CGFloat(fileTreeWidth))
+                    .frame(width: CGFloat(treeShownWidth > 0 ? treeShownWidth : fileTreeWidth))
                     #if DEBUG
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.debugFileTreeFrame = $0 }
                     .onDisappear { model.debugFileTreeFrame = .zero }
@@ -228,12 +232,14 @@ struct MainWindow: View {
                                        inspector: showAgentPanel || showSidePanel, visibility: columnVisibility,
                                        browsing: store.codeBrowser.isOpen || store.fileEditor.file.map { !$0.fromReview } == true,
                                        shown: fileTreeShown, width: fileTreeWidth, tab: tab, available: store.fileTree.isAvailable,
-                                       sidebar: sidebarWidth, toggleTick: model.toggleFileTreeTick,
+                                       sidebar: sidebarWidth, inspectorWidth: inspectorWidth, project: store.projectURL,
+                                       toggleTick: model.toggleFileTreeTick,
                                        onFit: fitFileTree, onToggle: toggleFileTree,
                                        onPaneClosed: { treeKept = false; sidebarKeptOverTree = false }))
     }
 
-    /// The column's edge: drag to resize (remembered per app, 160–420 pt).
+    /// The column's edge: drag to resize (remembered per app, 160–420 pt) — never so wide that the detail beside the sidebar
+    /// gets less than it needs: the drag stops there.
     private var treeDivider: some View {
         Rectangle()
             .fill(Color(nsColor: .separatorColor))
@@ -242,16 +248,17 @@ struct MainWindow: View {
                 Color.clear
                     .frame(width: 9)
                     .contentShape(Rectangle())
-                    .onHover { inside in
-                        if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
-                    }
+                    .pointerStyle(.columnResize)   // set and reset by SwiftUI (no cursor push left behind)
                     .gesture(
                         DragGesture(minimumDistance: 1, coordinateSpace: .global)
                             .onChanged { value in
-                                let start = treeDragStart ?? fileTreeWidth
+                                let start = treeDragStart ?? (treeShownWidth > 0 ? treeShownWidth : fileTreeWidth)
                                 treeDragStart = start
-                                let width = FileTreeColumnFit.clamped(start + Double(value.translation.width))
+                                let width = FileTreeColumnFit.dragged(
+                                    start + Double(value.translation.width), window: Double(fullWidth),
+                                    sidebar: columnVisibility != .detailOnly ? Double(sidebarWidth) : 0, need: treeRoom().need)
                                 if width != fileTreeWidth { fileTreeWidth = width }
+                                if width != treeShownWidth { treeShownWidth = width }
                             }
                             .onEnded { _ in
                                 treeDragStart = nil
@@ -261,6 +268,7 @@ struct MainWindow: View {
                     .help(String(localized: "Drag to resize the folder tree"))
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text("Folder tree divider"))
+                    .accessibilityIdentifier("File tree divider")
             }
     }
 
@@ -298,18 +306,9 @@ struct MainWindow: View {
             restoreSidebarFromTree()
             return
         }
-        let reviewShows = tab.showsReview && store.projectURL != nil
-        let browsing = store.codeBrowser.isOpen || store.fileEditor.file.map { !$0.fromReview } == true
-        let prefersTree = !sidebarKeptOverTree && (treeKept || browsing)
-        let need = FileTreeColumnFit.detailNeed(
-            paneOpen: reviewShows && !diffCollapsed, terminal: reviewShows && store.shownChatIsTerminal,
-            inspector: reviewShows && (showAgentPanel || showSidePanel) ? 340 : 0,
-            minTerminal: Double(TerminalHost.width(columns: Self.terminalColumns)), reviewFloor: Self.reviewFloorWidth,
-            drawerOK: prefersTree)
-        let sidebarShown = columnVisibility != .detailOnly || sidebarHiddenForTree
-        let yield = FileTreeColumnFit.yield(window: Double(fullWidth), tree: fileTreeWidth + 1,
-                                            sidebar: sidebarShown ? Double(sidebarWidth) : 0, need: need, prefersTree: prefersTree)
-        switch yield {
+        let fit = treeFit(sidebarShown: columnVisibility != .detailOnly || sidebarHiddenForTree)
+        if fit.yield != .tree, fit.width != treeShownWidth { treeShownWidth = fit.width }
+        switch fit.yield {
         case .none:
             if treeHiddenForRoom { treeHiddenForRoom = false }
             restoreSidebarFromTree()
@@ -326,11 +325,49 @@ struct MainWindow: View {
         }
     }
 
+    /// What the detail right of the sidebar needs now (`FileTreeColumnFit.detailNeed`), and whether the column is the one kept.
+    private func treeRoom() -> (need: Double, prefersTree: Bool) {
+        let reviewShows = tab.showsReview && store.projectURL != nil
+        let browsing = store.codeBrowser.isOpen || store.fileEditor.file.map { !$0.fromReview } == true
+        let prefersTree = !sidebarKeptOverTree && (treeKept || browsing)
+        let need = FileTreeColumnFit.detailNeed(
+            paneOpen: reviewShows && !diffCollapsed, terminal: reviewShows && store.shownChatIsTerminal,
+            inspector: reviewShows && (showAgentPanel || showSidePanel) ? Double(inspectorWidth) : 0,
+            minTerminal: Double(TerminalHost.width(columns: Self.terminalColumns)), reviewFloor: Self.reviewFloorWidth,
+            drawerOK: prefersTree)
+        return (need, prefersTree)
+    }
+
+    /// Who steps aside and the column's width, the sidebar counted when `sidebarShown`.
+    private func treeFit(sidebarShown: Bool) -> FileTreeColumnFit.Fit {
+        let room = treeRoom()
+        return FileTreeColumnFit.fit(window: Double(fullWidth), width: fileTreeWidth,
+                                     sidebar: sidebarShown ? Double(sidebarWidth) : 0, need: room.need, prefersTree: room.prefersTree)
+    }
+
+    /// Another rule (the agent or review panel) is about to bring the sidebar back: true when the column would send it away
+    /// again right after — the column takes it over instead, so the sidebar changes once (one resize of a terminal, not two).
+    private func treeKeepsSidebarAside() -> Bool {
+        guard fullWidth > 0, fileTreeShown, store.fileTree.isAvailable, !sidebarHiddenForTree,
+              treeFit(sidebarShown: true).yield == .sidebar else { return false }
+        sidebarHiddenForTree = true
+        if treeHiddenForRoom { treeHiddenForRoom = false }
+        return true
+    }
+
+    /// The column is about to bring the sidebar back: true when a terminal chat's review panel would send it away again right
+    /// after — the panel takes it over instead.
+    private func reviewKeepsSidebarAside() -> Bool {
+        guard reviewWantsSidebarAside(sidebarHidden: true) else { return false }
+        sidebarHiddenForReview = true
+        return true
+    }
+
     /// The sidebar back from stepping aside for the column (unless the agent or review panel still wants the room).
     private func restoreSidebarFromTree() {
         guard sidebarHiddenForTree else { return }
         sidebarHiddenForTree = false
-        guard !sidebarHiddenForPanel, !sidebarHiddenForReview else { return }
+        guard !sidebarHiddenForPanel, !sidebarHiddenForReview, !reviewKeepsSidebarAside() else { return }
         var quiet = Transaction()
         quiet.disablesAnimations = true
         withTransaction(quiet) { columnVisibility = .all }
@@ -453,6 +490,9 @@ struct MainWindow: View {
                             }
                         }
                         .inspectorColumnWidth(min: 280, ideal: 340, max: 560)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded() } action: { width in
+                            if width > 0, width != inspectorWidth { inspectorWidth = width }   // file-tree (§84.5): what the detail needs
+                        }
                     }
                 }
             case .prs:
@@ -570,6 +610,7 @@ struct MainWindow: View {
         } else if !tight, sidebarHiddenForPanel {
             sidebarHiddenForPanel = false
             guard !sidebarHiddenForReview, !sidebarHiddenForTree else { return }   // the review panel (or the folder tree) still wants the room
+            guard !treeKeepsSidebarAside() else { return }   // MARK: file-tree (§84.5): the column takes it over — one change
             withAnimation(.easeInOut(duration: 0.2)) { columnVisibility = .all }
         }
     }
@@ -584,10 +625,7 @@ struct MainWindow: View {
     private func fitReviewSidebar() {
         guard terminalAreaWidth > 0 else { return }
         let hidden = columnVisibility == .detailOnly
-        let wants = reviewHidesSidebar && store.shownChatIsTerminal && tab.showsReview && !diffCollapsed && !sidebarKeptForReview
-            && PaneSplit.reviewHidesSidebar(area: Double(terminalAreaWidth), sidebar: Double(sidebarWidth), sidebarHidden: hidden,
-                                            minTerminal: Double(TerminalHost.width(columns: Self.terminalColumns)),
-                                            reviewFloor: Self.reviewFloorWidth)
+        let wants = reviewWantsSidebarAside(sidebarHidden: hidden)
         var quiet = Transaction()
         quiet.disablesAnimations = true
         if wants, !sidebarHiddenForReview, !hidden {
@@ -595,8 +633,19 @@ struct MainWindow: View {
             withTransaction(quiet) { columnVisibility = .detailOnly }
         } else if !wants, sidebarHiddenForReview {
             sidebarHiddenForReview = false
-            if !sidebarHiddenForPanel, !sidebarHiddenForTree { withTransaction(quiet) { columnVisibility = .all } }
+            // MARK: file-tree (§84.5): where the column would send the sidebar away right after, it takes it over — one change.
+            if !sidebarHiddenForPanel, !sidebarHiddenForTree, !treeKeepsSidebarAside() { withTransaction(quiet) { columnVisibility = .all } }
         }
+    }
+
+    /// The review panel's rule alone: the sidebar steps aside for a terminal chat's open panel where beside it the panel would
+    /// be a drawer.
+    private func reviewWantsSidebarAside(sidebarHidden: Bool) -> Bool {
+        guard terminalAreaWidth > 0 else { return false }
+        return reviewHidesSidebar && store.shownChatIsTerminal && tab.showsReview && !diffCollapsed && !sidebarKeptForReview
+            && PaneSplit.reviewHidesSidebar(area: Double(terminalAreaWidth), sidebar: Double(sidebarWidth), sidebarHidden: sidebarHidden,
+                                            minTerminal: Double(TerminalHost.width(columns: Self.terminalColumns)),
+                                            reviewFloor: Self.reviewFloorWidth)
     }
 
     // MARK: Side questions (§21)
@@ -1761,6 +1810,8 @@ private struct FileTreeFitObservers: ViewModifier {
     let tab: MainTab
     let available: Bool
     let sidebar: CGFloat
+    let inspectorWidth: CGFloat
+    let project: URL?
     let toggleTick: Int
     let onFit: () -> Void
     let onToggle: () -> Void
@@ -1777,9 +1828,16 @@ private struct FileTreeFitObservers: ViewModifier {
             .onChange(of: visibility) { _, _ in onFit() }
             .onChange(of: browsing) { _, _ in onFit() }
             .onChange(of: shown) { _, _ in onFit() }
+            .onChange(of: width) { _, _ in onFit() }   // a drag's end fits it too; a width set elsewhere (another window)
             .onChange(of: tab) { _, _ in onFit() }
             .onChange(of: available) { _, _ in onFit() }
             .onChange(of: sidebar) { _, _ in onFit() }
+            .onChange(of: inspectorWidth) { _, _ in if inspector { onFit() } }
+            // Another project (or workbench): the user's moves were about the last one's pane.
+            .onChange(of: project) { _, _ in
+                onPaneClosed()
+                onFit()
+            }
             .onChange(of: toggleTick) { _, _ in onToggle() }
     }
 }
