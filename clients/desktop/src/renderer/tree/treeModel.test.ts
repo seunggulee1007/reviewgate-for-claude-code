@@ -131,10 +131,11 @@ describe("refresh on treeVersion (§84.2)", () => {
     expect(state.status.src).toEqual({ kind: "loading" });
   });
 
-  it("calls a listing read at an older version than the state's stale", () => {
+  it("calls a listing read at another version than the state's stale — an older one, or one from before an engine restart", () => {
     expect(isStaleListing(3, 4)).toBe(true);
     expect(isStaleListing(4, 4)).toBe(false);
-    expect(isStaleListing(5, 4)).toBe(false);
+    expect(isStaleListing(1_765_000_000_123, 1_766_000_000_456)).toBe(true);
+    expect(isStaleListing(1_766_000_000_460, 1_765_000_000_123)).toBe(true);
     expect(isStaleListing(5, null)).toBe(false);
   });
 });

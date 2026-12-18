@@ -154,9 +154,12 @@ export function markFailed(s: TreeState, folder: string, message: string): TreeS
   return { ...s, status: { ...s.status, [folder]: { kind: "failed", message } } };
 }
 
-/** The listing was read at an older `treeVersion` than the state now has: ask again (once — the store keeps count). */
+/**
+ * The listing was read at another `treeVersion` than the state has now: ask again (once — the store keeps count). Another,
+ * never only an older one: a restarted engine starts counting at its start time (§84.2).
+ */
 export const isStaleListing = (replyVersion: number, stateVersion: number | null | undefined): boolean =>
-  typeof stateVersion === "number" && stateVersion > replyVersion;
+  typeof stateVersion === "number" && stateVersion !== replyVersion;
 
 /**
  * §84.2 with the engine review's note: `treeVersion` may start again from a low number when the engine restarts, so any

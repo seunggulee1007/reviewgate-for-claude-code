@@ -137,6 +137,21 @@ describe("folder tree store (§84)", () => {
     expect(m.tree.useFolderTree.getState().unsupported).toBe(true);
   });
 
+  it("asks everything open again after an engine restart, whose treeVersion is lower than the last one seen", async () => {
+    openProject(ROOT_A, 1_766_000_000_500);
+    await flush();
+    asked.length = 0;
+    openProject(ROOT_A, 1_766_000_000_501);
+    await flush();
+    expect(asked.sort()).toEqual(["", "src", "src/main"]);
+    asked.length = 0;
+    // the restarted engine started its counter at an earlier clock reading than the old one had counted up to
+    openProject(ROOT_A, 1_765_999_999_000);
+    await flush();
+    expect(asked.sort()).toEqual(["", "src", "src/main"]);
+    expect(m.tree.useFolderTree.getState().tree.dirs[""]!.treeVersion).toBe(1_765_999_999_000);
+  });
+
   it("asks a listing read at an older version than the state's again, once", async () => {
     answers.set("", { entries: [{ name: "src", kind: "dir" }], treeVersion: 2 });
     openProject(ROOT_A, 3);
