@@ -54,14 +54,22 @@ export function useFolderTreeHost(reviewOpen: boolean): void {
   const hasProject = useStore((s) => s.state.project !== null);
   const width = useFolderTree((s) => s.width);
   useLayoutEffect(() => {
+    const panel = sideOpen ? document.querySelector<HTMLElement>(".panes > .side-panel") : null;
     const check = () => {
       if (!hasProject) return setCrowded(false);
-      const side = sideOpen ? document.querySelector<HTMLElement>(".panes > .side-panel")?.getBoundingClientRect().width ?? 0 : 0;
+      // the side panel takes room beside the chat only where it is in the row (side.css: below 1520 px it floats over it)
+      const side = panel && getComputedStyle(panel).position !== "absolute" ? panel.getBoundingClientRect().width : 0;
       setCrowded(treeCrowds({ window: window.innerWidth, tree: width, sidebar: sidebarWidthNow(), others: side, reviewOpen }));
     };
     check();
     window.addEventListener("resize", check);
-    return () => window.removeEventListener("resize", check);
+    // its width changes without a window resize too (it shrinks as a flex item): ask again when it does
+    const ro = panel && typeof ResizeObserver !== "undefined" ? new ResizeObserver(check) : null;
+    if (panel) ro?.observe(panel);
+    return () => {
+      window.removeEventListener("resize", check);
+      ro?.disconnect();
+    };
   }, [reviewOpen, sidebarVisible, sidebarWidth, sideOpen, hasProject, width]);
 }
 
