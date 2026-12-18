@@ -201,8 +201,11 @@ describe("§83.3 a file deleted by a command while a save writes its new file", 
           throw errno("EXDEV");
         });
       } else fs.write = deletes;
+      // A command is another process: its delete comes a tick of the file system's clock after the save's step before it
+      // (Windows and Linux date files by a clock that ticks every few ms; in one tick no time tells the two apart).
       function deletes(): void {
         fs.write = null;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
         rmSync(join(dir, "src/b.txt"));
       }
       await (await save(h, "mine\n")).saved;
