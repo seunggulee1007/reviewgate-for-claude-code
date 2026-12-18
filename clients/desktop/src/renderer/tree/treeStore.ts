@@ -5,7 +5,7 @@
  *
  * A refresh asks the root and every open folder on screen again: when `state.files.treeVersion` differs from the last value
  * seen (it starts again after an engine restart), when the project or workbench changes, when the window gets the focus,
- * and from the column's ↻. A listing read at an older version than the state's is asked again once.
+ * and from the column's ↻ (which sends `refresh` too). A listing read at another version than the state's is asked again once.
  */
 import { create } from "zustand";
 import type { DirEvent } from "@reviewgate/engine";

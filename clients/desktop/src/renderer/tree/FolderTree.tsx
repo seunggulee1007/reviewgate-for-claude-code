@@ -408,7 +408,11 @@ export function FolderTree() {
       <div className="ft-header">
         <span className="ft-title">{t("Files")}</span>
         <span className="spacer" />
-        <button type="button" className="plain small icon" onClick={() => refreshTree()} disabled={!hasProject} title={t("Read the open folders again")} aria-label={t("Refresh the folder tree")} data-testid="Tree refresh">
+        <button type="button" className="plain small icon" onClick={() => {
+            // §84.2: the user's refresh also sends `refresh` — what changed outside the app (a terminal, another editor) is found
+            void useStore.getState().refresh();
+            refreshTree();
+          }} disabled={!hasProject} title={t("Read the open folders again")} aria-label={t("Refresh the folder tree")} data-testid="Tree refresh">
           <Icon name="refresh" size={14} />
         </button>
         <button
