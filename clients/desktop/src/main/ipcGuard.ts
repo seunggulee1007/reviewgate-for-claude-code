@@ -213,6 +213,8 @@ const CLIENT_COMMANDS: ReadonlySet<EngineCommandType> = new Set<EngineCommandTyp
   "project_file",
   // §83: the user's edit of an existing project file (the engine writes it only over the version it was opened with)
   "save_file",
+  // §84: the folder tree — one folder's children at a time (a read of what Go to File lists, lane "query")
+  "list_dir",
   // §62: "Find in Project" from the "no definition found" notice (§47's search: read-only, lane "search")
   "project_search",
   // MARK: ide-nav — §65 the symbol index (read-only, lane "nav"): ⌘⇧O / ⌘T, the peek / hover preview, a rebuild

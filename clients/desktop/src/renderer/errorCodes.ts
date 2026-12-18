@@ -108,6 +108,10 @@ export const REFUSAL_CODES = [
   "invalid_text",
   "not_a_file",
   "write_failed",
+  // §84 list_dir (the folder tree says a gone folder by dropping it, the rest beside the folder with a retry)
+  "invalid_path",
+  "not_a_folder",
+  "list_dir_failed",
   "gate_closed",
   "git_identity_missing",
   "git_init_not_needed",
@@ -660,6 +664,12 @@ export function refusalCodeText(code: string, detail: string, paths?: string[]):
       return t("The file is no longer there: {0}", d);
     case "not_a_file":
       return t("This is not a regular file: {0}", d);
+    case "invalid_path":
+      return d ? t("This path can't be used here: {0}", d) : t("This path can't be used here");
+    case "not_a_folder":
+      return d ? t("This folder is no longer in the project: {0}", d) : t("This folder is no longer in the project");
+    case "list_dir_failed":
+      return d ? t("The folder could not be listed: {0}", d) : t("The folder could not be listed");
     case "file_unreadable":
       return t("The file could not be read ({0})", d);
     case "invalid_text":

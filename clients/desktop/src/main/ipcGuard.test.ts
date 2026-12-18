@@ -92,6 +92,11 @@ describe("isSafeExternalURL / validateCommand", () => {
     expect(validateCommand({ type: "project_search", query: "CartService", wholeWord: true, caseSensitive: true }).ok).toBe(true);
   });
 
+  it("allows list_dir, one folder of the folder tree (§84)", () => {
+    expect(validateCommand({ type: "list_dir", path: "" }).ok).toBe(true);
+    expect(validateCommand({ type: "list_dir", path: "src/main" }).ok).toBe(true);
+  });
+
   it("allows save_file and the project_file read with its text (§83: editing a project file)", () => {
     expect(validateCommand({ type: "project_file", path: "src/a.ts", text: true }).ok).toBe(true);
     expect(validateCommand({ type: "save_file", path: "src/a.ts", text: "a\n", version: "v1" }).ok).toBe(true);
