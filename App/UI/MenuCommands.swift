@@ -28,6 +28,14 @@ struct ViewMenuCommands: Commands {
             .keyboardShortcut("r", modifiers: .command)
             .disabled(store == nil || (!menu.hasProject && !onPRs) || menu.isRefreshing)
             .accessibilityIdentifier("View menu Refresh")
+            // MARK: file-tree (§84.5): the folder tree column at the far left. ⌃⌘E beside the sidebar's ⌃⌘S — ⇧⌘E (VS Code's
+            // Explorer) is Review › Open in Editor here. An engine before §84 has no tree: off, with the reason.
+            let treeOff = focused?.store.fileTree.isAvailable == false
+            Button("Toggle Folder Tree") { focused?.model.toggleFileTreeTick += 1 }
+                .keyboardShortcut("e", modifiers: [.control, .command])
+                .disabled(focused == nil || treeOff)
+                .help(treeOff ? SessionToolsSupport.updateReason : String(localized: "Show or hide the project's folders at the window's left edge"))
+                .accessibilityIdentifier("View menu Toggle folder tree")
             // M16: collapse / expand the diff pane (remembered per project).
             Button("Toggle Diff Pane") { focused?.model.toggleDiffTick += 1 }
                 .keyboardShortcut("d", modifiers: [.command, .shift])

@@ -14996,3 +14996,39 @@ Both clients alike; the Mac's in Core `Session/FileTree.swift` (`FileTreeModel`,
   이동(⌘P)으로 찾아요", which opens Go to File.
 - **Keys.** ↑ ↓ move (over a loading row), → opens a folder and then steps into it, ← closes it and then steps out to its
   folder, ↩ opens a file, opens or closes a folder, runs a "N more" row (Go to File) or a failed row's retry.
+
+### 84.5 The Mac app
+
+App `UI/Browse/FileTreeColumn.swift` (the column, its rows, keys and menu), `UI/MainWindow.swift` (`windowColumns`,
+`fitFileTree`), View › 폴더 트리 보기/숨기기 (`MenuCommands.swift`), the toolbar's button (`WorkbenchToolbar.swift`).
+
+- **Where.** A column of its own at the window's far left, outside the sidebar (VS Code's Explorer): hiding the sidebar
+  (⌃⌘S) leaves it. 220 pt at first; its edge drags from 160 to 420 pt. Whether it shows and its width are the app's
+  (`fileTreeShown`, `fileTreeWidth`), the open folders the project's.
+- **The switch.** ⌃⌘E, View › 폴더 트리 보기/숨기기, and the toolbar's button (left, beside Open Project). ⌃⌘E sits beside the
+  sidebar's ⌃⌘S: VS Code's ⇧⌘E is Review › Open in Editor here; Windows uses Ctrl+Shift+E. With an engine before §84 the
+  menu item is off with the reason and the button is gone.
+- **Room** (`FileTreeColumnFit`). The detail right of the sidebar needs the chat alone (edge tab + 400 pt), the diff beside the
+  chat (edge tab + 240 + 380 pt), or a terminal chat's review panel beside 80 columns (else a drawer over the terminal), plus an
+  open inspector (340 pt). Where the window cannot hold that, the column and the sidebar, the column steps aside — unless the
+  pane shows a project file (opened from the tree, Go to File, a link, or being edited) or the user brought the column back
+  with ⌃⌘E: then the sidebar steps aside instead, so clicking through the tree keeps the tree. It all comes back when the room
+  does (the pane closed, the window wider). The user's own move wins until the pane closes: the sidebar shown again over the
+  column makes the column step aside; ⌃⌘E where even without the sidebar the chat would be too narrow says so in a toast.
+  No animation, as for the review panel: beside a terminal each frame would resize it.
+- **At the laptop's 1000 × 637.** No review: column 221 + sidebar 301 + the chat 455 (a terminal ~58 columns). A review's
+  diff opens: the column steps aside (diff 296, chat 380 — as before the column). A project file from the tree: the sidebar
+  steps aside (column 221, diff 376, chat 380). A terminal chat's review panel: the column steps aside, the panel's own rules
+  (§57.5) as before.
+- **Rows.** SF Symbols — folder / folder.fill, and per file kind (Swift, JS / TS, JSON, Java / Kotlin, Python, Go, Rust,
+  markup, styles, docs, config, shell, images, archives, locks) with a few tints that hold in both themes. A click on a file
+  opens it as Go to File does (a changed file in its diff, any other read-only, §47); on a folder opens or closes it. The file
+  the pane shows (the code browser's, or the one being edited) is selected and its folders opened; the review's selected file
+  is selected where it is on screen. Status letters coloured as the review's list (A green, M orange, D red, R blue; an
+  accepted one dimmed), the name in the same colour; `savedInApp` adds the "직접 수정" pencil; a folder a dot.
+- **The menu.** Files: 편집 (⌘E: the in-app editor, §83.9; off for a deleted file, with the reason), Finder에서 보기 (off when not
+  on disk), 경로 복사 (the full path), 상대 경로 복사. Folders: the same three, then 모두 접기 (off when nothing is open inside).
+  A failed row: 다시 시도; the "N more" row: 파일로 이동. Every item has its tooltip.
+- **Header.** "파일", ↻ (reads the open folders again; also on a new `treeVersion` and the window coming to the front) and
+  모두 접기. Without a project: "프로젝트를 열면 파일이 보여요"; the first listing: "불러오는 중…"; the root failed: its words and
+  다시 시도.

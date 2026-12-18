@@ -10,6 +10,7 @@ import ReviewGateCore
 struct WorkbenchToolbar: ToolbarContent {
     let state: WindowToolbarState
     @Environment(AppState.self) private var store
+    @Environment(WindowModel.self) private var model
     @AppStorage(AgentPanel.storageKey) private var showAgentPanel = false
     @AppStorage(SidePanel.storageKey) private var showSidePanel = false
 
@@ -19,6 +20,16 @@ struct WorkbenchToolbar: ToolbarContent {
                 .help("Open a project folder (⌘O)")
                 .accessibilityLabel("Open Project")
                 .accessibilityIdentifier("Open Project")
+        }
+        ToolbarItem(placement: .navigation) {
+            // MARK: file-tree (§84.5): the folder tree column at the far left.
+            if state.showsFileTreeToggle {
+                Button { model.toggleFileTreeTick += 1 } label: {
+                    Label("Folder Tree", systemImage: "list.bullet.indent")
+                }
+                .help("Show or hide the folder tree (⌃⌘E)")
+                .accessibilityIdentifier("Toggle folder tree")
+            }
         }
         ToolbarItem(placement: .primaryAction) {
             // MARK: code-browser (§47): any file of the project, read-only.

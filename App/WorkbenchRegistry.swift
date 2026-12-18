@@ -45,6 +45,8 @@ final class WindowModel {
     var toggleDiffTick = 0
     /// Bumped by View → Toggle Agent Panel (⌥⌘A); `MainWindow` flips the remembered inspector state.
     var toggleAgentPanelTick = 0
+    /// MARK: file-tree (§84.5): bumped by View › 폴더 트리 보기/숨기기 (⌃⌘E) and the toolbar button.
+    var toggleFileTreeTick = 0
     /// "Why it changed" → transcript: the tool_use row the chat scrolls to (and flashes); set with `revealTick` bumped.
     var revealToolUseId: String?
     var revealTick = 0

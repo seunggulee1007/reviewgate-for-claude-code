@@ -115,10 +115,25 @@ struct MainWindow: View {
     /// Bumped when the switcher removes a recent, so the menu re-reads the list.
     @State private var recentsTick = 0
     @AppStorage(AppSettings.Key.runAsTaskEnabled) private var runAsTaskEnabled = true   // §49
+    // MARK: file-tree (§84.5): the folder tree column at the far left, outside the sidebar.
+    /// The user's choice (per app, ⌃⌘E / View › 폴더 트리 보기/숨기기 / the toolbar button).
+    @AppStorage(AppSettings.Key.fileTreeShown) private var fileTreeShown = true
+    @AppStorage(AppSettings.Key.fileTreeWidth) private var fileTreeWidth = FileTreeColumnFit.defaultWidth
+    /// The column is out of the way: the window cannot hold it beside what the detail needs (it comes back with the room).
+    @State private var treeHiddenForRoom = false
+    /// The user brought the column back while the room was short: the sidebar steps aside for it until the pane closes.
+    @State private var treeKept = false
+    /// The sidebar stepped aside so the column stays (a project file in the pane, or `treeKept`).
+    @State private var sidebarHiddenForTree = false
+    /// The user brought the sidebar back over the column: the column steps aside until the pane closes.
+    @State private var sidebarKeptOverTree = false
+    /// The whole window's width (the column, the sidebar and the detail).
+    @State private var fullWidth: CGFloat = 0
+    @State private var treeDragStart: Double?
 
     var body: some View {
         @Bindable var model = model
-        splitView
+        windowColumns
             // M19: when the lock holder is one of OUR windows, focus it instead of offering a takeover.
             .onChange(of: store.lockConflict?.pid) { _, _ in focusOwnWindowHoldingLock() }
             .alert("This workbench is already open", isPresented: Binding(get: { store.lockConflict != nil && ownWindowHoldingLock() == nil }, set: { if !$0 { store.cancelTakeover() } }),
@@ -179,6 +194,136 @@ struct MainWindow: View {
             } message: { _ in
                 Text("\(removeRefusal)\n\nForce removal discards uncommitted changes and ignores another session's lock.")
             }
+    }
+
+    // MARK: Folder tree column (§84.5)
+
+    /// The column shows: the user's choice, room for it, and an engine that lists folders (§84: an older one, quietly not).
+    private var treeVisible: Bool { fileTreeShown && !treeHiddenForRoom && store.fileTree.isAvailable }
+
+    /// The folder tree at the far left, then the sidebar and the detail as before.
+    private var windowColumns: some View {
+        HStack(spacing: 0) {
+            if treeVisible {
+                FileTreeColumn()
+                    .frame(width: CGFloat(fileTreeWidth))
+                treeDivider
+            }
+            splitView
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+            let settled = CGFloat(PaneSplit.settledWidth(Double(width), kept: Double(fullWidth)))
+            guard settled != fullWidth else { return }
+            fullWidth = settled
+            fitFileTree()
+        }
+        .modifier(FileTreeFitObservers(paneCollapsed: diffCollapsed, terminal: store.shownChatIsTerminal,
+                                       inspector: showAgentPanel || showSidePanel, visibility: columnVisibility,
+                                       browsing: store.codeBrowser.isOpen || store.fileEditor.file.map { !$0.fromReview } == true,
+                                       shown: fileTreeShown, width: fileTreeWidth, tab: tab, available: store.fileTree.isAvailable,
+                                       sidebar: sidebarWidth, toggleTick: model.toggleFileTreeTick,
+                                       onFit: fitFileTree, onToggle: toggleFileTree,
+                                       onPaneClosed: { treeKept = false; sidebarKeptOverTree = false }))
+    }
+
+    /// The column's edge: drag to resize (remembered per app, 160–420 pt).
+    private var treeDivider: some View {
+        Rectangle()
+            .fill(Color(nsColor: .separatorColor))
+            .frame(width: 1)
+            .overlay {
+                Color.clear
+                    .frame(width: 9)
+                    .contentShape(Rectangle())
+                    .onHover { inside in
+                        if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+                    }
+                    .gesture(
+                        DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                            .onChanged { value in
+                                let start = treeDragStart ?? fileTreeWidth
+                                treeDragStart = start
+                                let width = FileTreeColumnFit.clamped(start + Double(value.translation.width))
+                                if width != fileTreeWidth { fileTreeWidth = width }
+                            }
+                            .onEnded { _ in
+                                treeDragStart = nil
+                                fitFileTree()
+                            }
+                    )
+                    .help(String(localized: "Drag to resize the folder tree"))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text("Folder tree divider"))
+            }
+    }
+
+    /// ⌃⌘E: hides the column the user sees, or brings it back — also where the room is short, the sidebar stepping aside
+    /// for it until the pane closes; where even that leaves the chat too narrow, a toast says so.
+    private func toggleFileTree() {
+        guard store.fileTree.isAvailable else { return }
+        if treeVisible {
+            fileTreeShown = false
+            treeKept = false
+            treeHiddenForRoom = false
+            restoreSidebarFromTree()
+            return
+        }
+        fileTreeShown = true
+        treeHiddenForRoom = false
+        treeKept = true
+        sidebarKeptOverTree = false
+        fitFileTree()
+        if treeHiddenForRoom {
+            Toast.show(String(localized: "The window is too narrow for the folder tree beside the chat — widen it or close the diff pane (⌘⇧D)"),
+                       systemImage: "sidebar.left")
+        }
+    }
+
+    /// §84.5: who steps aside where the window cannot hold the column, the sidebar and what the detail needs
+    /// (`FileTreeColumnFit`) — the column, unless the pane shows a project file or the user brought the column back: then the
+    /// sidebar. No animation: beside a terminal chat each frame would resize the terminal.
+    private func fitFileTree() {
+        guard fullWidth > 0 else { return }
+        guard fileTreeShown, store.fileTree.isAvailable else {
+            if treeHiddenForRoom { treeHiddenForRoom = false }
+            restoreSidebarFromTree()
+            return
+        }
+        let reviewShows = tab.showsReview && store.projectURL != nil
+        let need = FileTreeColumnFit.detailNeed(
+            paneOpen: reviewShows && !diffCollapsed, terminal: reviewShows && store.shownChatIsTerminal,
+            inspector: reviewShows && (showAgentPanel || showSidePanel) ? 340 : 0,
+            minTerminal: Double(TerminalHost.width(columns: Self.terminalColumns)), reviewFloor: Self.reviewFloorWidth)
+        let browsing = store.codeBrowser.isOpen || store.fileEditor.file.map { !$0.fromReview } == true
+        let sidebarShown = columnVisibility != .detailOnly || sidebarHiddenForTree
+        let yield = FileTreeColumnFit.yield(window: Double(fullWidth), tree: fileTreeWidth + 1,
+                                            sidebar: sidebarShown ? Double(sidebarWidth) : 0, need: need,
+                                            prefersTree: !sidebarKeptOverTree && (treeKept || browsing))
+        switch yield {
+        case .none:
+            if treeHiddenForRoom { treeHiddenForRoom = false }
+            restoreSidebarFromTree()
+        case .sidebar:
+            if treeHiddenForRoom { treeHiddenForRoom = false }
+            guard !sidebarHiddenForTree, columnVisibility != .detailOnly else { return }
+            sidebarHiddenForTree = true
+            var quiet = Transaction()
+            quiet.disablesAnimations = true
+            withTransaction(quiet) { columnVisibility = .detailOnly }
+        case .tree:
+            restoreSidebarFromTree()
+            if !treeHiddenForRoom { treeHiddenForRoom = true }
+        }
+    }
+
+    /// The sidebar back from stepping aside for the column (unless the agent or review panel still wants the room).
+    private func restoreSidebarFromTree() {
+        guard sidebarHiddenForTree else { return }
+        sidebarHiddenForTree = false
+        guard !sidebarHiddenForPanel, !sidebarHiddenForReview else { return }
+        var quiet = Transaction()
+        quiet.disablesAnimations = true
+        withTransaction(quiet) { columnVisibility = .all }
     }
 
     /// The tab shown: with no project there are no tabs (sweep 1.1), so the start screen whatever was picked before.
@@ -344,6 +489,7 @@ struct MainWindow: View {
             if store.gatePhase == .reviewing, !store.isRefreshing { Task { await store.refresh(scope: [.review]) } }
             Task { await store.lookAtEditedFile() }   // MARK: file-edit (§83.7)
             store.recheckEditability()
+            store.fileTree.refresh()   // MARK: file-tree (§84.2): a listing older than 5 s is read again
         }
         .onChange(of: store.changedFiles.isEmpty) { _, empty in
             // M16: files arriving expand the diff pane; an empty review (nothing selected) collapses it — unless a project
@@ -372,6 +518,13 @@ struct MainWindow: View {
                                           if visibility != .detailOnly, sidebarHiddenForReview {
                                               sidebarHiddenForReview = false
                                               sidebarKeptForReview = true
+                                          }
+                                          // MARK: file-tree (§84.5): the same over the folder tree — it steps aside instead.
+                                          if visibility != .detailOnly, sidebarHiddenForTree {
+                                              sidebarHiddenForTree = false
+                                              sidebarKeptOverTree = true
+                                              treeKept = false
+                                              fitFileTree()
                                           }
                                       }))
         .modifier(InspectorObservers(showAgentPanel: $showAgentPanel, showSidePanel: $showSidePanel, tab: $tab,
@@ -406,7 +559,7 @@ struct MainWindow: View {
             withAnimation(.easeInOut(duration: 0.2)) { columnVisibility = .detailOnly }
         } else if !tight, sidebarHiddenForPanel {
             sidebarHiddenForPanel = false
-            guard !sidebarHiddenForReview else { return }   // the review panel still wants the room
+            guard !sidebarHiddenForReview, !sidebarHiddenForTree else { return }   // the review panel (or the folder tree) still wants the room
             withAnimation(.easeInOut(duration: 0.2)) { columnVisibility = .all }
         }
     }
@@ -432,7 +585,7 @@ struct MainWindow: View {
             withTransaction(quiet) { columnVisibility = .detailOnly }
         } else if !wants, sidebarHiddenForReview {
             sidebarHiddenForReview = false
-            if !sidebarHiddenForPanel { withTransaction(quiet) { columnVisibility = .all } }
+            if !sidebarHiddenForPanel, !sidebarHiddenForTree { withTransaction(quiet) { columnVisibility = .all } }
         }
     }
 
@@ -1584,6 +1737,43 @@ struct MainWindow: View {
 /// Detail-pane empty state: a prominent Open button plus the recent-projects list.
 /// The inspector column's bookkeeping, split out of `MainWindow.splitView` (one long modifier chain is too much for the
 /// type checker): the side panel and the agent panel replace each other, entry points bring the side panel forward.
+/// MARK: file-tree (§84.5): what moves the folder tree column — the pane opening or closing (closed: the user's "keep it"
+/// ends on either side), the chat kind, the inspector, the sidebar shown or hidden, a project file in the pane, the column's
+/// own switch and width, the tab, an engine that lists folders, ⌃⌘E.
+private struct FileTreeFitObservers: ViewModifier {
+    let paneCollapsed: Bool
+    let terminal: Bool
+    let inspector: Bool
+    let visibility: NavigationSplitViewVisibility
+    let browsing: Bool
+    let shown: Bool
+    let width: Double
+    let tab: MainTab
+    let available: Bool
+    let sidebar: CGFloat
+    let toggleTick: Int
+    let onFit: () -> Void
+    let onToggle: () -> Void
+    let onPaneClosed: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: paneCollapsed) { _, collapsed in
+                if collapsed { onPaneClosed() }
+                onFit()
+            }
+            .onChange(of: terminal) { _, _ in onFit() }
+            .onChange(of: inspector) { _, _ in onFit() }
+            .onChange(of: visibility) { _, _ in onFit() }
+            .onChange(of: browsing) { _, _ in onFit() }
+            .onChange(of: shown) { _, _ in onFit() }
+            .onChange(of: tab) { _, _ in onFit() }
+            .onChange(of: available) { _, _ in onFit() }
+            .onChange(of: sidebar) { _, _ in onFit() }
+            .onChange(of: toggleTick) { _, _ in onToggle() }
+    }
+}
+
 private struct InspectorObservers: ViewModifier {
     @Environment(AppState.self) private var store
     @Environment(WindowModel.self) private var model
