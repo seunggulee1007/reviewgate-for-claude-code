@@ -360,13 +360,42 @@ public enum FileTreeColumnFit {
         case sidebar
     }
 
-    /// Who steps aside in a window `window` points wide (column, sidebar and detail) for a detail that needs `need`.
-    /// `sidebar`: the sidebar's width while it is shown by the user's choice (0: hidden for another reason).
-    public static func yield(window: Double, tree: Double, sidebar: Double, need: Double, prefersTree: Bool) -> Yield {
-        guard window > 0 else { return .none }
-        if window - tree - sidebar >= need { return .none }
-        if prefersTree, sidebar > 0, window - tree >= need { return .sidebar }
-        return .tree
+    /// Who steps aside, and how wide the column shows (never wider than the user's `width`, never narrower than `minWidth`).
+    public struct Fit: Sendable, Equatable {
+        public var yield: Yield
+        public var width: Double
+        public init(_ yield: Yield, width: Double) {
+            self.yield = yield
+            self.width = width
+        }
+    }
+
+    /// The widest the column can be beside a sidebar `sidebar` wide (0: hidden) and a detail that needs `need`, in a window
+    /// `window` wide — its 1 pt edge counted, whole points.
+    public static func room(window: Double, sidebar: Double, need: Double) -> Double {
+        (window - sidebar - need - 1).rounded(.down)
+    }
+
+    /// The column's width while the user drags its edge: within its limits and never so wide the detail gets less than `need`
+    /// beside the sidebar shown (`sidebar`, 0: hidden). A window not measured yet (0) leaves the limits alone.
+    public static func dragged(_ width: Double, window: Double, sidebar: Double, need: Double) -> Double {
+        let width = clamped(width)
+        guard window > 0 else { return width }
+        return min(width, max(minWidth, room(window: window, sidebar: sidebar, need: need)))
+    }
+
+    /// Where the window cannot hold the column at the user's `width`, the sidebar (`sidebar` wide while the user has it shown,
+    /// 0: hidden for another reason) and a detail needing `need`: the column first gets narrower, down to `minWidth`; then,
+    /// with `prefersTree` (a project file in the pane, or the column brought back), the sidebar steps aside; else the column.
+    public static func fit(window: Double, width: Double, sidebar: Double, need: Double, prefersTree: Bool) -> Fit {
+        guard window > 0 else { return Fit(.none, width: width) }   // not measured yet
+        let beside = room(window: window, sidebar: sidebar, need: need)
+        if beside >= minWidth { return Fit(.none, width: min(width, beside)) }
+        if prefersTree, sidebar > 0 {
+            let alone = room(window: window, sidebar: 0, need: need)
+            if alone >= minWidth { return Fit(.sidebar, width: min(width, alone)) }
+        }
+        return Fit(.tree, width: width)
     }
 }
 

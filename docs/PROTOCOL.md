@@ -15003,15 +15003,17 @@ App `UI/Browse/FileTreeColumn.swift` (the column, its rows, keys and menu), `UI/
 `fitFileTree`), View › 폴더 트리 보기/숨기기 (`MenuCommands.swift`), the toolbar's button (`WorkbenchToolbar.swift`).
 
 - **Where.** A column of its own at the window's far left, outside the sidebar (VS Code's Explorer): hiding the sidebar
-  (⌃⌘S) leaves it. 220 pt at first; its edge drags from 160 to 420 pt. Whether it shows and its width are the app's
-  (`fileTreeShown`, `fileTreeWidth`), the open folders the project's.
+  (⌃⌘S) leaves it. 220 pt at first; its edge drags from 160 to 420 pt, and no wider than leaves the detail what it needs
+  beside the sidebar (below) — the drag stops there. Whether it shows and its width are the app's (`fileTreeShown`,
+  `fileTreeWidth`), the open folders the project's.
 - **The switch.** ⌃⌘E, View › 폴더 트리 보기/숨기기, and the toolbar's button (left, beside Open Project). ⌃⌘E sits beside the
   sidebar's ⌃⌘S: VS Code's ⇧⌘E is Review › Open in Editor here; Windows uses Ctrl+Shift+E. With an engine before §84 the
   menu item is off with the reason and the button is gone.
 - **Room** (`FileTreeColumnFit`). The detail right of the sidebar needs the chat alone (edge tab + 400 pt), the diff beside the
   chat (edge tab + 240 + 380 pt), or a terminal chat's review panel beside 80 columns (else a drawer over the terminal), plus an
-  open inspector (340 pt). While the column is the one kept (below), a terminal chat's panel may be the drawer with the
-  terminal still 360 pt (~46 columns) beside it. Where the window cannot hold that, the column and the sidebar, the column steps aside — unless the
+  open inspector (as wide as it is). While the column is the one kept (below), a terminal chat's panel may be the drawer with
+  the terminal still 360 pt (~46 columns) beside it. Where the window cannot hold that, the column and the sidebar, the column
+  first shows narrower, down to 160 pt (its width is kept for a wider window); below that the column steps aside — unless the
   pane shows a project file (opened from the tree, Go to File, a link, or being edited) or the user brought the column back
   with ⌃⌘E: then the sidebar steps aside instead, so clicking through the tree keeps the tree. It all comes back when the room
   does (the pane closed, the window wider). The user's own move wins until the pane closes: the sidebar shown again over the

@@ -199,25 +199,46 @@ import Testing
         let review = FileTreeColumnFit.detailNeed(paneOpen: true, terminal: true, minTerminal: terminal, reviewFloor: floor)
         #expect(chat == 423 && diff == 643 && review == 1010)
         // The laptop's 1000 pt window, a 301 pt sidebar, the 221 pt column: the chat alone keeps 455 pt beside both.
-        #expect(FileTreeColumnFit.yield(window: 1000, tree: 221, sidebar: 301, need: chat, prefersTree: false) == .none)
+        #expect(FileTreeColumnFit.fit(window: 1000, width: 220, sidebar: 301, need: chat, prefersTree: false).yield == .none)
         // A review's diff opens: the column steps aside (the diff 296, the chat 380 — as without the column).
-        #expect(FileTreeColumnFit.yield(window: 1000, tree: 221, sidebar: 301, need: diff, prefersTree: false) == .tree)
+        #expect(FileTreeColumnFit.fit(window: 1000, width: 220, sidebar: 301, need: diff, prefersTree: false).yield == .tree)
         // A project file from the tree: the sidebar steps aside, the column stays (the diff 376 beside the chat's 380).
-        #expect(FileTreeColumnFit.yield(window: 1000, tree: 221, sidebar: 301, need: diff, prefersTree: true) == .sidebar)
+        #expect(FileTreeColumnFit.fit(window: 1000, width: 220, sidebar: 301, need: diff, prefersTree: true).yield == .sidebar)
         // The sidebar already hidden for something else: the column steps aside only when even then it does not fit.
-        #expect(FileTreeColumnFit.yield(window: 1000, tree: 221, sidebar: 0, need: diff, prefersTree: false) == .none)
-        #expect(FileTreeColumnFit.yield(window: 1000, tree: 221, sidebar: 0, need: review, prefersTree: true) == .tree)
+        #expect(FileTreeColumnFit.fit(window: 1000, width: 220, sidebar: 0, need: diff, prefersTree: false).yield == .none)
+        #expect(FileTreeColumnFit.fit(window: 1000, width: 220, sidebar: 0, need: review, prefersTree: true).yield == .tree)
         // Wide enough for all of it.
-        #expect(FileTreeColumnFit.yield(window: 1440, tree: 221, sidebar: 301, need: diff, prefersTree: false) == .none)
-        #expect(FileTreeColumnFit.yield(window: 0, tree: 221, sidebar: 301, need: diff, prefersTree: false) == .none)   // not measured yet
+        #expect(FileTreeColumnFit.fit(window: 1440, width: 220, sidebar: 301, need: diff, prefersTree: false).yield == .none)
+        #expect(FileTreeColumnFit.fit(window: 0, width: 220, sidebar: 301, need: diff, prefersTree: false).yield == .none)   // not measured yet
         // A terminal chat's pane while the user browses with the column: the drawer over a terminal still 360 pt wide is enough
         // (1000 pt: the sidebar steps aside, column 221, the drawer 360 over a terminal of 395).
         let browsing = FileTreeColumnFit.detailNeed(paneOpen: true, terminal: true, minTerminal: terminal, reviewFloor: floor, drawerOK: true)
         #expect(browsing == 743)
-        #expect(FileTreeColumnFit.yield(window: 1000, tree: 221, sidebar: 301, need: browsing, prefersTree: true) == .sidebar)
+        #expect(FileTreeColumnFit.fit(window: 1000, width: 220, sidebar: 301, need: browsing, prefersTree: true).yield == .sidebar)
         // An open inspector counts.
         #expect(FileTreeColumnFit.detailNeed(paneOpen: false, terminal: false, inspector: 340, minTerminal: terminal, reviewFloor: floor) == 763)
         #expect(FileTreeColumnFit.clamped(90) == 160 && FileTreeColumnFit.clamped(999) == 420 && FileTreeColumnFit.clamped(233.4) == 233)
+    }
+
+    @Test func theColumnGetsNarrowerBeforeItStepsAsideAndNeverDragsTheChatUnderItsMinimum() {
+        let chat = FileTreeColumnFit.detailNeed(paneOpen: false, terminal: false, minTerminal: 627, reviewFloor: 360)
+        let diff = FileTreeColumnFit.detailNeed(paneOpen: true, terminal: false, minTerminal: 627, reviewFloor: 360)
+        // 1000 pt, a 301 pt sidebar, the chat alone: room for 275 pt — a drag stops there, the chat keeps its 400 + edge tab.
+        #expect(FileTreeColumnFit.room(window: 1000, sidebar: 301, need: chat) == 275)
+        #expect(FileTreeColumnFit.dragged(400, window: 1000, sidebar: 301, need: chat) == 275)
+        #expect(FileTreeColumnFit.dragged(240.6, window: 1000, sidebar: 301, need: chat) == 241)
+        #expect(FileTreeColumnFit.dragged(90, window: 1000, sidebar: 301, need: chat) == 160)
+        #expect(FileTreeColumnFit.dragged(400, window: 1440, sidebar: 301, need: chat) == 400)
+        #expect(FileTreeColumnFit.dragged(500, window: 0, sidebar: 301, need: chat) == 420)   // not measured yet
+        // Where even the narrowest column does not fit beside the sidebar, a drag keeps the narrowest.
+        #expect(FileTreeColumnFit.dragged(300, window: 1000, sidebar: 301, need: diff) == 160)
+        // A width the user dragged in a wider window shows narrower in a smaller one rather than hiding (and is kept for later).
+        #expect(FileTreeColumnFit.fit(window: 1000, width: 400, sidebar: 301, need: chat, prefersTree: false) == .init(.none, width: 275))
+        #expect(FileTreeColumnFit.fit(window: 1440, width: 400, sidebar: 301, need: chat, prefersTree: false) == .init(.none, width: 400))
+        // Narrower than the column's minimum would be: who steps aside, as before — the column at the width that fits.
+        #expect(FileTreeColumnFit.fit(window: 1000, width: 400, sidebar: 301, need: diff, prefersTree: true) == .init(.sidebar, width: 356))
+        #expect(FileTreeColumnFit.fit(window: 1000, width: 400, sidebar: 301, need: diff, prefersTree: false) == .init(.tree, width: 400))
+        #expect(FileTreeColumnFit.fit(window: 700, width: 220, sidebar: 0, need: diff, prefersTree: true) == .init(.tree, width: 220))
     }
 
     // MARK: Words
