@@ -131,6 +131,31 @@ import Foundation
         #expect(!DoneWorkbenchRules.tickedAtFirst(now, openHere: false))
     }
 
+    /// A commit made there while the sheet was open: the ticked row's head goes along, so the engine refuses it (a later scan
+    /// renewed the merged PR's tip it would otherwise delete with -D); looked at again, the row shows the new commit.
+    @Test func aRowWhoseCommitsChangedIsKept() async {
+        let shown = WorkbenchDone(path: "/work/acme-wt/feature/6", branch: "feature/6", reason: .prMerged, pr: 6, head: "aaa111")
+        let now = WorkbenchDone(path: shown.path, branch: shown.branch, reason: .prMerged, pr: 6, unpushed: 1, head: "bbb222")
+        for force in [false, true] {
+            let store = openStore()
+            store.doneWorkbenches = [shown]
+            var asked: [EngineCommand] = []
+            store.replySink = { command in
+                asked.append(command)
+                if case .workbenchDoneScan = command { return .workbenchDone(WorkbenchDoneReply(items: [force ? shown : now])) }
+                if case let .workbenchRemove(_, _, _, head) = command, head != "bbb222" {
+                    throw EngineClientError.refused("worktree_head_changed", code: "worktree_head_changed")
+                }
+                return .result(id: "r", ok: true, error: nil)
+            }
+            let outcome = await store.removeDoneWorkbench(shown, deleteBranch: true, force: force)
+            #expect(outcome == .failed(EngineMessages.refusal(code: "worktree_head_changed", error: "worktree_head_changed")))
+            #expect(EngineMessages.refusal(code: "worktree_head_changed", error: "worktree_head_changed") != "worktree_head_changed")
+            #expect(asked.contains(.workbenchRemove(path: shown.path, force: force, deleteBranch: true, head: "aaa111")))
+            #expect(store.doneWorkbenches == [force ? shown : now])
+        }
+    }
+
     /// The sheet shows the last scan: what came since (a file saved there, one more commit, another session) was not what
     /// the user ticked, and a forced remove would delete it without a word.
     @Test func aForcedRemoveLooksAgain() async {

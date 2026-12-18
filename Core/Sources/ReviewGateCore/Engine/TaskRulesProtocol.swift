@@ -68,10 +68,12 @@ public struct WorkbenchDone: Sendable, Equatable, Identifiable, Decodable {
     public var unpushed: Int
     /// A live ReviewGate session holds it.
     public var locked: Bool
+    /// Its HEAD commit at the scan; `workbench_remove {head}` (nil: an engine before it).
+    public var head: String?
 
     public var id: String { path }
 
-    public init(path: String, branch: String, reason: WorkbenchDoneReason, pr: Int? = nil, dirty: Bool = false, unpushed: Int = 0, locked: Bool = false) {
+    public init(path: String, branch: String, reason: WorkbenchDoneReason, pr: Int? = nil, dirty: Bool = false, unpushed: Int = 0, locked: Bool = false, head: String? = nil) {
         self.path = path
         self.branch = branch
         self.reason = reason
@@ -79,9 +81,10 @@ public struct WorkbenchDone: Sendable, Equatable, Identifiable, Decodable {
         self.dirty = dirty
         self.unpushed = unpushed
         self.locked = locked
+        self.head = head
     }
 
-    private enum CodingKeys: String, CodingKey { case path, branch, reason, pr, dirty, unpushed, locked }
+    private enum CodingKeys: String, CodingKey { case path, branch, reason, pr, dirty, unpushed, locked, head }
 
     /// An item without a path or with a reason this app does not know is no item (dropped by the list).
     public init(from decoder: Decoder) throws {
@@ -92,7 +95,7 @@ public struct WorkbenchDone: Sendable, Equatable, Identifiable, Decodable {
         }
         self.init(path: path, branch: lenientValue(String.self, c, .branch) ?? "", reason: reason, pr: lenientValue(Int.self, c, .pr),
                   dirty: lenientValue(Bool.self, c, .dirty) ?? false, unpushed: max(0, lenientValue(Int.self, c, .unpushed) ?? 0),
-                  locked: lenientValue(Bool.self, c, .locked) ?? false)
+                  locked: lenientValue(Bool.self, c, .locked) ?? false, head: lenientValue(String.self, c, .head).flatMap { $0.isEmpty ? nil : $0 })
     }
 }
 

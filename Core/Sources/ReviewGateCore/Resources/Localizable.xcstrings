@@ -5857,6 +5857,22 @@
         }
       }
     },
+    "Its commits changed since it was ticked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its commits changed since it was ticked"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "체크한 뒤에 커밋이 바뀌었어요"
+          }
+        }
+      }
+    },
     "No longer listed as finished": {
       "localizations": {
         "en": {

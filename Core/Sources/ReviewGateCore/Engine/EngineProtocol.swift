@@ -588,7 +588,8 @@ public enum EngineCommand: Sendable, Equatable {
     /// wave3 mac-flow: `options` = §36.12 fetch / setup / location and §36.14 fromPr (nil fields = the engine's defaults).
     case workbenchCreate(branch: String, from: String? = nil, path: String? = nil, options: WorkbenchCreateOptions = WorkbenchCreateOptions())
     /// §75.3 `deleteBranch`: the branch goes too (`git branch -d`, `-D` with `force`); a failed delete is `branchKept`.
-    case workbenchRemove(path: String, force: Bool = false, deleteBranch: Bool = false)
+    /// `head`: the commit of the row the user acted on (`WorkbenchDone.head`) — another HEAD there is `worktree_head_changed`.
+    case workbenchRemove(path: String, force: Bool = false, deleteBranch: Bool = false, head: String? = nil)
     /// §75.3: the workbenches whose work is finished (PR merged, merged into the base, upstream gone) → `.workbenchDone`.
     case workbenchDoneScan(fetch: Bool? = nil)
     case workbenchPrune
@@ -1032,7 +1033,7 @@ extension EngineCommand: Encodable {
         case name, from
         case summaryId, filename, startLine, draftId, event, commentId, host
         case takeover, branch, force, base, title, draft
-        case deleteBranch, fetch   // §75.3
+        case deleteBranch, fetch, head   // §75.3
         case push
         case scope, sessionId, archived, openTabIds
         case acceptPending, remember
@@ -1193,10 +1194,11 @@ extension EngineCommand: Encodable {
             try encodeFlowFields(to: encoder)
         case .guideStart, .guideCancel:   // §79
             try encodeGuideFields(to: encoder)
-        case let .workbenchRemove(path, force, deleteBranch):
+        case let .workbenchRemove(path, force, deleteBranch, head):
             try c.encode(path, forKey: .path)
             if force { try c.encode(true, forKey: .force) }
             if deleteBranch { try c.encode(true, forKey: .deleteBranch) }   // §75.3
+            try c.encodeIfPresent(head, forKey: .head)
         case .taskRead, .workbenchDoneScan:   // §75.2 / §75.3
             try encodeTaskRuleFields(to: encoder)
         case let .prCreate(base, title, body, draft):

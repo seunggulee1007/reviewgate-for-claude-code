@@ -187,6 +187,7 @@ public enum EngineMessages {
         case "locked_by_other_session": return String(localized: "This workbench is open in another window or session", bundle: .module)
         case "unknown_worktree": return String(localized: "This workbench no longer exists", bundle: .module)
         case "worktree_dirty": return String(localized: "The workbench has uncommitted changes", bundle: .module)
+        case "worktree_head_changed": return String(localized: "Its commits changed since it was ticked", bundle: .module)
         case "worktree_locked": return String(localized: "The workbench is open in another session", bundle: .module)
         case "cannot_remove_main": return String(localized: "The main worktree cannot be removed", bundle: .module)
         case "cannot_remove_current": return String(localized: "The workbench this window has open cannot be removed", bundle: .module)

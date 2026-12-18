@@ -31,6 +31,8 @@ import Testing
         let remove = try json(.workbenchRemove(path: "/work/acme-wt/f", force: true, deleteBranch: true))
         #expect(remove["type"] as? String == "workbench_remove" && remove["deleteBranch"] as? Bool == true && remove["force"] as? Bool == true)
         #expect(try json(.workbenchRemove(path: "/w"))["deleteBranch"] == nil)
+        #expect(try json(.workbenchRemove(path: "/w", head: "abc123"))["head"] as? String == "abc123")
+        #expect(try json(.workbenchRemove(path: "/w"))["head"] == nil)
     }
 
     @Test func theReplies() throws {
@@ -43,7 +45,7 @@ import Testing
 
         let raw = #"""
         {"type":"workbench_done","id":"9","items":[
-          {"path":"/work/acme-wt/a","branch":"feature/a","reason":"pr_merged","pr":123,"dirty":false,"unpushed":0,"locked":false},
+          {"path":"/work/acme-wt/a","branch":"feature/a","reason":"pr_merged","pr":123,"dirty":false,"unpushed":0,"locked":false,"head":"abc123"},
           {"path":"/work/acme-wt/b","branch":"feature/b","reason":"merged","dirty":true,"unpushed":2,"locked":true},
           {"path":"/work/acme-wt/c","branch":"feature/c","reason":"gone"},
           {"path":"/work/acme-wt/d","branch":"feature/d","reason":"later"},
@@ -51,7 +53,8 @@ import Testing
         """#
         guard case let .workbenchDone(done) = try event(raw) else { Issue.record("not workbench_done"); return }
         #expect(done.id == "9" && done.items.map(\.branch) == ["feature/a", "feature/b", "feature/c"])
-        #expect(done.items[0] == WorkbenchDone(path: "/work/acme-wt/a", branch: "feature/a", reason: .prMerged, pr: 123))
+        #expect(done.items[0] == WorkbenchDone(path: "/work/acme-wt/a", branch: "feature/a", reason: .prMerged, pr: 123, head: "abc123"))
+        #expect(done.items[1].head == nil)
         #expect(done.items[1].dirty && done.items[1].unpushed == 2 && done.items[1].locked && done.items[1].reason == .merged)
         #expect(done.items[2].reason == .gone && !done.items[2].dirty)
     }

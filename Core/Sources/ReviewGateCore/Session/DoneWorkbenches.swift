@@ -105,7 +105,8 @@ extension AppState {
 
     /// `workbench_remove {path, deleteBranch, force}` for a finished workbench; it leaves `doneWorkbenches` once removed.
     /// `item`: the row as it was when ticked. With `force` a new scan comes first: not removed when it has a warning that
-    /// row did not have, is no longer listed, or the scan fails.
+    /// row did not have, is no longer listed, or the scan fails. Its `head` goes along: the engine refuses one whose HEAD
+    /// moved since (`worktree_head_changed` — a commit made there while the sheet was open), forced or not.
     public func removeDoneWorkbench(_ item: WorkbenchDone, deleteBranch: Bool, force: Bool) async -> DoneRemoveOutcome {
         do {
             if force {
@@ -115,13 +116,14 @@ extension AppState {
                 let fresh = DoneWorkbenchRules.newSinceTicked(item, now: now)
                 if !fresh.isEmpty { return .failed(fresh.joined(separator: " · ")) }
             }
-            let reply = try await typedReply(.workbenchRemove(path: item.path, force: force, deleteBranch: deleteBranch))
+            let reply = try await typedReply(.workbenchRemove(path: item.path, force: force, deleteBranch: deleteBranch, head: item.head))
             doneWorkbenches.removeAll { $0.path == item.path }
             var kept: String?
             if case let .result(_, _, _, _, _, _, extras) = reply { kept = extras?.branchKept }
             return .removed(branchKept: kept)
         } catch let error as EngineClientError {
-            if error.refusalCode == "worktree_dirty" { _ = try? await renewDoneWorkbenches() }   // changed since the scan: its row says so
+            // Changed since the scan: its row says so.
+            if error.refusalCode == "worktree_dirty" || error.refusalCode == "worktree_head_changed" { _ = try? await renewDoneWorkbenches() }
             return .failed(error.userMessage)
         } catch {
             return .failed(error.localizedDescription)
