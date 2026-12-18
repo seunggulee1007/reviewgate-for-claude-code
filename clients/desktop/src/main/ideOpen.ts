@@ -21,6 +21,14 @@ export function pathApiFor(root: string): PathApi {
   return /^[A-Za-z]:[\\/]/.test(root) || root.startsWith("\\\\") ? path.win32 : path.posix;
 }
 
+/**
+ * `rel` (from `api.relative(root, x)`) leaves the root: `..` as a whole part, or another drive / an absolute path. A name
+ * that only starts with two dots (`..foo`, `...`) is inside.
+ */
+export function leavesRoot(rel: string, api: Pick<PathApi, "isAbsolute" | "sep">): boolean {
+  return rel === ".." || rel.startsWith(`..${api.sep}`) || rel.startsWith("../") || api.isAbsolute(rel);
+}
+
 const clampNumber = (n: unknown): number => (typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 10_000_000 ? n : 1);
 
 /**
@@ -36,7 +44,7 @@ export function insideRoot(root: string, relPath: unknown): string | null {
   if (!api.isAbsolute(root)) return null;
   const abs = api.resolve(root, ...relPath.split("/"));
   const rel = api.relative(api.resolve(root), abs);
-  if (!rel || rel.startsWith("..") || api.isAbsolute(rel)) return null;
+  if (!rel || leavesRoot(rel, api)) return null;
   return abs;
 }
 
@@ -73,7 +81,7 @@ export function checkOnDisk(root: string, absolutePath: string, fs: { realpath(p
     const realRoot = fs.realpath(root);
     const real = fs.realpath(absolutePath);
     const rel = api.relative(realRoot, real);
-    if (!rel || rel.startsWith("..") || api.isAbsolute(rel)) return "outside_project";
+    if (!rel || leavesRoot(rel, api)) return "outside_project";
     return fs.isFile(real) ? null : "not_a_file";
   } catch {
     return "not_a_file";

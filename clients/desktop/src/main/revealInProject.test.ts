@@ -8,10 +8,12 @@ import { revealTarget } from "./revealInProject";
 const sameFs = { realpath: (p: string) => p };
 
 describe("Show in Explorer from the folder tree (§84)", () => {
-  it("joins the project root and the repo-relative path; '' is the project folder", () => {
+  it("joins the project root and the repo-relative path; '' is the project folder; a name may start with two dots", () => {
     expect(revealTarget("C:\\Users\\dev\\acme", "src/main", sameFs)).toEqual({ path: "C:\\Users\\dev\\acme\\src\\main" });
     expect(revealTarget("/work/acme", "src/a.ts", sameFs)).toEqual({ path: "/work/acme/src/a.ts" });
     expect(revealTarget("/work/acme", "", sameFs)).toEqual({ path: "/work/acme" });
+    expect(revealTarget("/work/acme", "..foo", sameFs)).toEqual({ path: "/work/acme/..foo" });
+    expect(revealTarget("C:\\Users\\dev\\acme", "..foo", sameFs)).toEqual({ path: "C:\\Users\\dev\\acme\\..foo" });
   });
 
   it("refuses what is not a plain path inside the project, and anything without a project", () => {

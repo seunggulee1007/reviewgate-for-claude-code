@@ -6,7 +6,7 @@
  * the shell.
  */
 import { realpathSync } from "node:fs";
-import { insideRoot, pathApiFor } from "./ideOpen.js";
+import { insideRoot, leavesRoot, pathApiFor } from "./ideOpen.js";
 import type { RevealResult } from "../shared/ipc.js";
 export type { RevealResult };
 
@@ -24,7 +24,7 @@ export function revealTarget(root: string | null | undefined, relPath: unknown, 
     const realRoot = fs.realpath(root);
     const real = fs.realpath(absolute);
     const rel = api.relative(realRoot, real);
-    if (rel.startsWith("..") || api.isAbsolute(rel)) return { refused: "outside_project" };
+    if (leavesRoot(rel, api)) return { refused: "outside_project" };
   } catch {
     return { refused: "not_found" };
   }

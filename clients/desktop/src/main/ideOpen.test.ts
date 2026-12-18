@@ -33,6 +33,12 @@ describe("Open in IDE — main's checks (§62)", () => {
     expect(insideRoot("/work/acme", "src/A.java")).toBe("/work/acme/src/A.java");
   });
 
+  it("keeps a name that only starts with two dots inside the project (..foo, ...)", () => {
+    expect(insideRoot("/work/acme", "..foo")).toBe("/work/acme/..foo");
+    expect(insideRoot("/work/acme", "src/...")).toBe("/work/acme/src/...");
+    expect(insideRoot(WIN_ROOT, "..foo")).toBe("C:\\Users\\dev\\My Project\\..foo");
+  });
+
   it("refuses anything that is not a plain path inside the project", () => {
     for (const bad of ["../secret.txt", "src/../../x", "/etc/passwd", "C:\\Windows\\x.exe", "C:/Windows/x.exe", "src\\..\\x", "a\0b", "a\nb", "", "src//x", 42, null]) {
       expect(insideRoot(WIN_ROOT, bad), String(bad)).toBeNull();
