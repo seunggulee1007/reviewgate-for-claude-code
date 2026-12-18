@@ -5,7 +5,6 @@
  */
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { Divider } from "../components/Divider";
-import { isComposing } from "../ime";
 import { t } from "../i18n";
 import { Icon } from "../icons";
 import { registerMenuAction } from "../menuActions";
@@ -14,9 +13,16 @@ import { treeCrowds } from "./treeModel";
 import { onWindowFocus, setCrowded, setTreeWidth, toggleFolderTree, treeShown, useFolderTree } from "./treeStore";
 import "./tree.css";
 
-/** Ctrl+Shift+E (⌘⇧E): the physical key, so a Korean layout (ㄷ) and Caps Lock read the same. */
+/**
+ * Ctrl+Shift+E (⌘⇧E): the physical key, so a Korean layout (ㄷ) and Caps Lock read the same — also while a syllable is being
+ * composed (the key then arrives as "Process" / keyCode 229 with its code), as the window's other keys (keymap.ts).
+ */
 export const isTreeToggleKey = (e: { key: string; code?: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }): boolean =>
   (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.code === "KeyE" || e.key.toLowerCase() === "e");
+
+/** The window's keydown toggles the column: the key, once (no auto-repeat), not already taken by a field. */
+export const togglesTree = (e: Parameters<typeof isTreeToggleKey>[0] & { repeat?: boolean; defaultPrevented?: boolean }): boolean =>
+  isTreeToggleKey(e) && !e.repeat && !e.defaultPrevented;
 
 /** The file list's width when shown: the remembered one (300 by default) — not as laid out, which the column itself squeezes. */
 function sidebarWidthNow(): number {
@@ -28,7 +34,7 @@ function sidebarWidthNow(): number {
 export function useFolderTreeHost(reviewOpen: boolean): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!isTreeToggleKey(e) || isComposing(e) || e.repeat || e.defaultPrevented) return;
+      if (!togglesTree(e)) return;
       e.preventDefault();
       toggleFolderTree();
     };

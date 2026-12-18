@@ -98,3 +98,20 @@ describe("a long folder (§84: 5 000 entries before \"N more\")", () => {
     expect(html).toMatch(/class="ft-spacer"[^>]*style="height:\d+px"/);
   });
 });
+
+describe("Ctrl+Shift+E (§84.6)", () => {
+  const key = { key: "E", code: "KeyE", ctrlKey: true, metaKey: false, altKey: false, shiftKey: true };
+  it("toggles the column by the physical key — a Korean layout's ㄷ, and while a syllable is composed (229)", async () => {
+    const { togglesTree } = await import("./FolderTreeHost");
+    expect(togglesTree(key)).toBe(true);
+    expect(togglesTree({ ...key, key: "ㄷ" })).toBe(true);
+    expect(togglesTree({ ...key, key: "Process", keyCode: 229, isComposing: true } as typeof key)).toBe(true);
+  });
+  it("not for auto-repeat, a key a field already took, or without Shift / with Alt", async () => {
+    const { togglesTree } = await import("./FolderTreeHost");
+    expect(togglesTree({ ...key, repeat: true })).toBe(false);
+    expect(togglesTree({ ...key, defaultPrevented: true })).toBe(false);
+    expect(togglesTree({ ...key, shiftKey: false })).toBe(false);
+    expect(togglesTree({ ...key, altKey: true })).toBe(false);
+  });
+});
