@@ -27,6 +27,7 @@ vi.mock("../engineRequest", async (orig) => {
 
 type Mods = { store: typeof import("../store"); tree: typeof import("./treeStore") };
 let m: Mods;
+let unmountTree: () => void = () => undefined;
 const ROOT_A = "/work/acme";
 const ROOT_B = "/work/acme-wb";
 
@@ -50,6 +51,7 @@ beforeAll(async () => {
     rg: { platform: "win32", setUI: async () => undefined },
   };
   m = { store: await import("../store"), tree: await import("./treeStore") };
+  unmountTree = m.tree.treeMounted(); // the column is drawn (FolderTree.tsx mounts it)
   const ui = { [projectRootHash(ROOT_A)]: { treeExpanded: ["src", "src/main"] } };
   m.store.useStore.setState({ settings: { ...(m.store.useStore.getState().settings ?? {}), ui } as never });
 });
@@ -90,6 +92,16 @@ describe("folder tree store (§84)", () => {
     asked.length = 0;
     answers.set("", { entries: [{ name: "src", kind: "dir" }], treeVersion: 1 });
     openProject(ROOT_A, 1);
+    await flush();
+    expect(asked.sort()).toEqual(["", "src", "src/main"]);
+  });
+
+  it("asks nothing while no column is drawn, and reads what it shows once it is", async () => {
+    unmountTree();
+    openProject(ROOT_A);
+    await flush();
+    expect(asked).toEqual([]);
+    unmountTree = m.tree.treeMounted();
     await flush();
     expect(asked.sort()).toEqual(["", "src", "src/main"]);
   });

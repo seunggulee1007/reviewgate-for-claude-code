@@ -19,7 +19,7 @@ import { externalHelp, externalLabel } from "../reviewGate";
 import { useStore } from "../store";
 import { showToast } from "../toast";
 import { ROOT, absolutePathOf, changeMarks, isUnder, markLetter, relativePathOf, treeKeyAction, visibleRows, type ChangeMark, type TreeRow } from "./treeModel";
-import { collapseTree, refreshTree, retryFolder, selectRow, setFolderOpen, toggleFolder, useFolderTree } from "./treeStore";
+import { collapseTree, refreshTree, retryFolder, selectRow, setFolderOpen, toggleFolder, treeMounted, useFolderTree } from "./treeStore";
 import "./tree.css";
 
 /** px per level (the indent guides are drawn at this step). */
@@ -268,6 +268,7 @@ export function FolderTree() {
   const [menu, setMenu] = useState<MenuAt | null>(null);
   const treeRef = useRef<HTMLDivElement>(null);
   const rowId = (i: number) => `ft-row-${i}`;
+  useEffect(() => treeMounted(), []);
 
   // The selected row stays in view (a reveal, the keys).
   useEffect(() => {

@@ -86,7 +86,21 @@ const setTree = (f: (tree: TreeState) => TreeState) => set((s) => ({ tree: f(s.t
 
 /** The column is on screen (the user wants it, it has not stepped aside, the engine can list folders, a project is open). */
 export const treeShown = (s: Pick<FolderTreeState, "visible" | "auto" | "unsupported">): boolean => s.visible && !s.auto.hidden && !s.unsupported;
-const active = () => treeShown(get()) && get().root !== null;
+/** The column is mounted (FolderTree.tsx): nothing is asked for a window that does not draw it. */
+let mounted = 0;
+const active = () => mounted > 0 && treeShown(get()) && get().root !== null;
+
+/** FolderTree.tsx's mount: what it shows is read now (again, when it was read before), until the returned unmount. */
+export function treeMounted(): () => void {
+  mounted++;
+  if (mounted === 1) {
+    if (Object.keys(get().tree.dirs).length > 0) refreshTree();
+    else loadMissing();
+  }
+  return () => {
+    mounted = Math.max(0, mounted - 1);
+  };
+}
 
 /** Each project (re)opened starts a generation: replies to an older one are dropped. */
 let generation = 0;
@@ -98,7 +112,7 @@ const stateVersion = (): number | null => useStore.getState().state.files?.treeV
 
 /** `list_dir` for each folder at once; each reply or refusal lands on its own folder. */
 export function loadFolders(paths: readonly string[]): void {
-  if (paths.length === 0 || get().root === null) return;
+  if (paths.length === 0 || get().root === null || mounted === 0) return;
   const gen = generation;
   setTree((tr) => markLoading(tr, paths));
   for (const path of paths) {
