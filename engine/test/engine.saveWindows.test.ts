@@ -102,7 +102,7 @@ describe("§31 a file a command copied has the old file's change time", () => {
   });
 });
 
-describe("§31 a creation time later than now (set ahead, or another machine's clock)", () => {
+describe("§31 a creation time a command set ahead of now", () => {
   const ahead = () => Date.now() + 3_600_000;
 
   it("a file a command made and dated ahead is still the command's", async () => {

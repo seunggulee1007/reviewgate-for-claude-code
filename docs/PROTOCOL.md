@@ -2198,7 +2198,7 @@ type StaleReview = {
   CLI 2.1.308 reports those only there) the worktree is snapshotted and diffed against the previous snapshot; a file of that
   diff is the call's only when its **change time** (`ctime`, which `touch -t` / `cp -p` cannot set back, or the creation time
   if that is later: on Windows a copy made with `CopyFile` can have the old file's `ctime`; not a creation time more than
-  20 ms ahead of now, which a command can set ahead and a network share's clock can give, until the clock reaches it; a deleted file: its
+  20 ms ahead of now, which a command can set (PowerShell `.CreationTime =`), until the clock reaches it; a deleted file: its
   nearest existing parent directory; a save in the app is nobody's change here, §83.3) falls inside the call's **execution window**: from the PreToolUse hook — moved up to
   `PostToolUse − duration_ms` (tool execution only, so a permission card the user thought about is not part of it) — minus
   1.5 s, to the PostToolUse hook plus 0.1 s. The window opens before the snapshot that precedes the turn's first command, so a
