@@ -210,6 +210,11 @@ import Testing
         // Wide enough for all of it.
         #expect(FileTreeColumnFit.yield(window: 1440, tree: 221, sidebar: 301, need: diff, prefersTree: false) == .none)
         #expect(FileTreeColumnFit.yield(window: 0, tree: 221, sidebar: 301, need: diff, prefersTree: false) == .none)   // not measured yet
+        // A terminal chat's pane while the user browses with the column: the drawer over a terminal still 360 pt wide is enough
+        // (1000 pt: the sidebar steps aside, column 221, the drawer 360 over a terminal of 395).
+        let browsing = FileTreeColumnFit.detailNeed(paneOpen: true, terminal: true, minTerminal: terminal, reviewFloor: floor, drawerOK: true)
+        #expect(browsing == 743)
+        #expect(FileTreeColumnFit.yield(window: 1000, tree: 221, sidebar: 301, need: browsing, prefersTree: true) == .sidebar)
         // An open inspector counts.
         #expect(FileTreeColumnFit.detailNeed(paneOpen: false, terminal: false, inspector: 340, minTerminal: terminal, reviewFloor: floor) == 763)
         #expect(FileTreeColumnFit.clamped(90) == 160 && FileTreeColumnFit.clamped(999) == 420 && FileTreeColumnFit.clamped(233.4) == 233)

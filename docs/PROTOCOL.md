@@ -15010,7 +15010,8 @@ App `UI/Browse/FileTreeColumn.swift` (the column, its rows, keys and menu), `UI/
   menu item is off with the reason and the button is gone.
 - **Room** (`FileTreeColumnFit`). The detail right of the sidebar needs the chat alone (edge tab + 400 pt), the diff beside the
   chat (edge tab + 240 + 380 pt), or a terminal chat's review panel beside 80 columns (else a drawer over the terminal), plus an
-  open inspector (340 pt). Where the window cannot hold that, the column and the sidebar, the column steps aside — unless the
+  open inspector (340 pt). While the column is the one kept (below), a terminal chat's panel may be the drawer with the
+  terminal still 360 pt (~46 columns) beside it. Where the window cannot hold that, the column and the sidebar, the column steps aside — unless the
   pane shows a project file (opened from the tree, Go to File, a link, or being edited) or the user brought the column back
   with ⌃⌘E: then the sidebar steps aside instead, so clicking through the tree keeps the tree. It all comes back when the room
   does (the pane closed, the window wider). The user's own move wins until the pane closes: the sidebar shown again over the

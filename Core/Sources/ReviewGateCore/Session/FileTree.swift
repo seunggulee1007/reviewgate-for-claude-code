@@ -335,12 +335,18 @@ public enum FileTreeColumnFit {
     /// A width the user dragged to, within the column's limits (whole points).
     public static func clamped(_ width: Double) -> Double { min(max(width.rounded(), minWidth), maxWidth) }
 
+    /// A terminal chat's pane as a drawer still leaves the terminal this much beside it (~46 columns).
+    public static let terminalBesideDrawer: Double = 360
+
     /// What the window's detail area (right of the sidebar) needs: the chat alone, the diff beside the chat, or a terminal
     /// chat's review panel beside 80 columns (else it would be a drawer over the terminal); plus an open inspector.
-    public static func detailNeed(paneOpen: Bool, terminal: Bool, inspector: Double = 0, minTerminal: Double, reviewFloor: Double) -> Double {
+    /// `drawerOK`: for the column the user browses with, a terminal chat's pane may be the drawer (§57.5) with the terminal
+    /// still `terminalBesideDrawer` wide beside it.
+    public static func detailNeed(paneOpen: Bool, terminal: Bool, inspector: Double = 0, minTerminal: Double, reviewFloor: Double,
+                                  drawerOK: Bool = false) -> Double {
         let base: Double
         if !paneOpen { base = edgeTab + minChat }
-        else if terminal { base = edgeTab + minTerminal + reviewFloor }
+        else if terminal { base = edgeTab + reviewFloor + (drawerOK ? terminalBesideDrawer : minTerminal) }
         else { base = edgeTab + diffFloor + chatBesideDiff }
         return base + max(0, inspector)
     }
