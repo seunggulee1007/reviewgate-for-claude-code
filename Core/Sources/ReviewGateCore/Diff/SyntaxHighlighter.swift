@@ -15,11 +15,21 @@ public actor SyntaxHighlighter {
     public static let darkTheme = "darcula"
     /// `highlightDocument` gives up on documents longer than this and returns plain lines.
     public static let maxDocumentLines = 20_000
+    /// A line longer than this (a minified svg or json) is not run through highlight.js: it stays plain, and so does a document that has one.
+    public static let maxLineLength = 10_000
+
+    static func hasLongLine(_ text: String) -> Bool {
+        var run = 0
+        for unit in text.utf16 {
+            if unit == 10 { run = 0 } else { run += 1; if run > maxLineLength { return true } }
+        }
+        return false
+    }
 
     /// Names are highlight.js's, as bundled in Highlightr 2.3.0 (highlight.js 11.11). The same paths map on Windows to Monaco
     /// ids: docs/syntax-language-spec.json is the spec both sides' tests check. No grammar in the bundle: zig, hcl (ini stands
     /// in for it), svelte / vue (xml stands in).
-    private static let languageByExtension: [String: String] = [
+    static let languageByExtension: [String: String] = [
         "swift": "swift",
         "ts": "typescript", "tsx": "typescript", "mts": "typescript", "cts": "typescript",
         "js": "javascript", "jsx": "javascript", "mjs": "javascript", "cjs": "javascript",
@@ -45,17 +55,17 @@ public actor SyntaxHighlighter {
         "nix": "nix", "cmake": "cmake", "mk": "makefile", "dockerfile": "dockerfile", "nginx": "nginx",
         "diff": "diff", "patch": "diff",
     ]
-    private static let languageByFileName: [String: String] = [
+    static let languageByFileName: [String: String] = [
         "dockerfile": "dockerfile", "containerfile": "dockerfile", "makefile": "makefile", "gnumakefile": "makefile",
         "cmakelists.txt": "cmake", "nginx.conf": "nginx", "jenkinsfile": "groovy",
         "rakefile": "ruby", "gemfile": "ruby", "podfile": "ruby", "fastfile": "ruby", "brewfile": "ruby",
         ".gitignore": "bash", ".gitattributes": "bash", ".dockerignore": "bash", ".npmignore": "bash",
-        ".editorconfig": "ini", ".npmrc": "ini", ".gitconfig": "ini", ".env": "ini",
+        ".editorconfig": "ini", ".npmrc": "ini", ".prettierrc": "json", ".babelrc": "json", "pipfile": "ini", "vagrantfile": "ruby", ".gitconfig": "ini", ".env": "ini",
         ".bashrc": "bash", ".bash_profile": "bash", ".bash_aliases": "bash", ".zshrc": "bash", ".zprofile": "bash",
         ".zshenv": "bash", ".profile": "bash",
     ]
     /// Names that start a family: `Dockerfile.dev`, `.env.local`.
-    private static let languageByNamePrefix: [(prefix: String, language: String)] = [("dockerfile.", "dockerfile"), (".env.", "ini")]
+    static let languageByNamePrefix: [(prefix: String, language: String)] = [("dockerfile.", "dockerfile"), (".env.", "ini")]
 
     private final class Box { let value: AttributedString; init(_ v: AttributedString) { value = v } }
 
@@ -96,9 +106,9 @@ public actor SyntaxHighlighter {
         let name = (path as NSString).lastPathComponent
         let lower = name.lowercased()
         if let byName = Self.languageByFileName[lower] { return byName }
-        if let family = Self.languageByNamePrefix.first(where: { lower.hasPrefix($0.prefix) }) { return family.language }
         let ext = (name as NSString).pathExtension.lowercased()
-        return ext.isEmpty ? nil : Self.languageByExtension[ext]
+        if let byExt = Self.languageByExtension[ext] { return byExt }   // the real extension wins over a prefix: `.env.d.ts` is TypeScript
+        return Self.languageByNamePrefix.first(where: { lower.hasPrefix($0.prefix) })?.language
     }
 
     // MARK: - Highlighting
@@ -137,7 +147,7 @@ public actor SyntaxHighlighter {
                 out.append(contentsOf: lines[i...].map { Self.plain($0) })
                 break
             }
-            if line.isEmpty { out.append(Self.plain(line)); continue }
+            if line.isEmpty || line.utf16.count > Self.maxLineLength { out.append(Self.plain(line)); continue }
             let key = "\(language)|\(dark ? 1 : 0)|\(line)" as NSString
             if let hit = cache.object(forKey: key) { out.append(hit.value); continue }
             // wave2 mac-diff: each line's JavaScriptCore / AppKit temporaries go when the line is done, not at the end of a
@@ -154,7 +164,7 @@ public actor SyntaxHighlighter {
     /// the highlighter's output does not line up with the input.
     public func highlightDocument(_ text: String, language: String?, dark: Bool) async -> [AttributedString] {
         let lines = Self.splitLines(text)
-        guard let language, lines.count <= Self.maxDocumentLines, let hl = highlighter(dark: dark),
+        guard let language, lines.count <= Self.maxDocumentLines, !Self.hasLongLine(text), let hl = highlighter(dark: dark),
               let ns = hl.highlight(text, as: language) else {
             return lines.map { Self.plain($0) }
         }
@@ -180,7 +190,7 @@ public actor SyntaxHighlighter {
     /// MARK: file-edit (§83): the same colours as `highlightDocument` for the text view of the editor, as offsets in `text`;
     /// empty where that one gives plain lines.
     public func colorRuns(_ text: String, language: String?, dark: Bool) -> SyntaxRuns {
-        guard let language, let hl = highlighter(dark: dark), let ns = hl.highlight(text, as: language),
+        guard let language, !Self.hasLongLine(text), let hl = highlighter(dark: dark), let ns = hl.highlight(text, as: language),
               ns.length == (text as NSString).length else { return SyntaxRuns() }
         var runs: [SyntaxRuns.Run] = []
         ns.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: ns.length)) { value, range, _ in

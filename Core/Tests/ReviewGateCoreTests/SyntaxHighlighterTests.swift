@@ -66,9 +66,24 @@ import Testing
 
     @Test func everyMappedLanguageExistsInTheBundledHighlightJs() throws {
         let supported = Set(try #require(Highlightr()).supportedLanguages())
-        let mapped = Set(try Self.specCases().compactMap(\.hljs))
+        let table = Array(SyntaxHighlighter.languageByExtension.values) + Array(SyntaxHighlighter.languageByFileName.values)
+            + SyntaxHighlighter.languageByNamePrefix.map(\.language)
+        let mapped = Set(try Self.specCases().compactMap(\.hljs)).union(table)
         #expect(mapped.count > 25)
         #expect(mapped.subtracting(supported).isEmpty, "missing: \(mapped.subtracting(supported).sorted())")
+    }
+
+    @Test func aLineOverTheLengthCapStaysPlain() async {
+        let hl = SyntaxHighlighter()
+        let normal = "let s = \"abc\" // c"
+        let long = "let s = \"" + String(repeating: "a", count: SyntaxHighlighter.maxLineLength) + "\""
+        let lines = await hl.highlightLines([normal, long], language: "swift", dark: false)
+        #expect(lines[0].runs.count > 1)
+        #expect(lines[1].runs.count == 1)
+        let doc = await hl.highlightDocument(normal + "\n" + long, language: "swift", dark: false)
+        #expect(doc.count == 2 && doc.allSatisfy { $0.runs.count == 1 })
+        #expect(await hl.colorRuns(normal + "\n" + long, language: "swift", dark: false).runs.isEmpty)
+        #expect(!(await hl.colorRuns(normal, language: "swift", dark: false).runs.isEmpty))
     }
 
     @Test func swiftLineGetsMultipleRuns() async {
