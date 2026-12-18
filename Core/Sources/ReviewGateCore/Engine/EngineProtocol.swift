@@ -785,6 +785,9 @@ public enum EngineCommand: Sendable, Equatable {
     case saveFile(path: String, text: String, version: String, overwrite: String? = nil)
     /// §47: `git grep` over the project's files (a fixed string; case ignored unless `caseSensitive`) → `.projectSearch`.
     case projectSearch(query: String, caseSensitive: Bool = false, wholeWord: Bool = false, limit: Int? = nil)
+    // MARK: file-tree
+    /// §84: one folder's children for the folder tree (repo-relative, "" = the root) → `.dir`.
+    case listDir(path: String)
     // MARK: code-nav
     /// §62: where `symbol` is declared (search-based), ranked for the file and line clicked in → `.definitions`. §65.6:
     /// `column` (1-based UTF-16) of the clicked name on that line and its `receiver` (`user` of `user.save()`).
@@ -1001,6 +1004,7 @@ public enum EngineCommand: Sendable, Equatable {
         case .projectFile: "project_file"   // MARK: code-browser
         case .saveFile: "save_file"   // MARK: file-edit (§83)
         case .projectSearch: "project_search"
+        case .listDir: "list_dir"   // MARK: file-tree (§84)
         case .findDefinition: "find_definition"   // MARK: code-nav
         case .findReferences: "find_references"
         case .documentSymbols: "document_symbols"   // MARK: ide-nav
@@ -1354,6 +1358,8 @@ extension EngineCommand: Encodable {
             if caseSensitive { try c.encode(true, forKey: .caseSensitive) }
             if wholeWord { try c.encode(true, forKey: .wholeWord) }
             try c.encodeIfPresent(limit, forKey: .limit)
+        case let .listDir(path):   // MARK: file-tree (§84)
+            try c.encode(path, forKey: .path)
         // MARK: code-nav (§62)
         case let .findDefinition(symbol, fromPath, line, column, receiver):
             try c.encode(symbol, forKey: .symbol)
@@ -2879,6 +2885,8 @@ public struct ReviewState: Codable, Sendable, Equatable {
     public var autoAcceptRules: AutoAcceptRules? = nil
     // MARK: ide-nav — §65: the symbol index of the open worktree (absent: no project / an older engine)
     public var nav: NavState? = nil
+    // MARK: file-tree — §84: the folder tree's listing version (absent: no project / an older engine)
+    public var files: FileTreeState? = nil
 
     /// What a client shows before the engine's first snapshot (and after the engine exited).
     public static let empty = ReviewState(
@@ -3370,6 +3378,9 @@ public enum EngineEvent: Sendable, Equatable {
     case fileSaved(FileSavedReply)
     /// §47: reply to `project_search`.
     case projectSearch(ProjectSearchReply)
+    // MARK: file-tree
+    /// §84: reply to `list_dir`.
+    case dir(DirReply)
     // MARK: code-nav
     /// §62: reply to `find_definition`.
     case definitions(DefinitionsReply)
@@ -3451,6 +3462,7 @@ public enum EngineEvent: Sendable, Equatable {
         case let .projectFile(reply): reply.id   // MARK: code-browser
         case let .fileSaved(reply): reply.id
         case let .projectSearch(reply): reply.id
+        case let .dir(reply): reply.id   // MARK: file-tree (§84)
         case let .definitions(reply): reply.id   // MARK: code-nav
         case let .references(reply): reply.id
         case let .documentSymbols(reply): reply.id   // MARK: ide-nav
@@ -3732,6 +3744,8 @@ extension EngineEvent: Decodable {
             self = .fileSaved(try FileSavedReply(from: decoder))
         case "project_search":
             self = .projectSearch(try ProjectSearchReply(from: decoder))
+        case "dir":   // MARK: file-tree (§84)
+            self = .dir(try DirReply(from: decoder))
         case "definitions":   // MARK: code-nav (§62)
             self = .definitions(try DefinitionsReply(from: decoder))
         case "references":
