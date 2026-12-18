@@ -1,0 +1,265 @@
+// §84 on Windows: the folder tree's pure state — opening folders, what a treeVersion change asks again, folders that are gone,
+// the review's marks rolled up to the folders, the keys, and when the column steps aside for the review.
+import { describe, expect, it } from "vitest";
+import type { DirEntry } from "@reviewgate/engine";
+import {
+  absolutePathOf,
+  ancestorsOf,
+  applyListing,
+  changeMarks,
+  cleanExpanded,
+  collapseAll,
+  dropFolder,
+  emptyTree,
+  foldersToLoad,
+  isStaleListing,
+  markFailed,
+  markLetter,
+  nextAutoHide,
+  refusalEffect,
+  relativePathOf,
+  reveal,
+  setExpanded,
+  startRefresh,
+  toggleWith,
+  treeCrowds,
+  treeKeyAction,
+  versionChanged,
+  visibleRows,
+  type TreeState,
+} from "./treeModel";
+
+const dir = (name: string): DirEntry => ({ name, kind: "dir" });
+const file = (name: string): DirEntry => ({ name, kind: "file" });
+const listing = (path: string, entries: DirEntry[], extra: { truncated?: boolean; total?: number; treeVersion?: number } = {}) => ({
+  path,
+  entries,
+  truncated: extra.truncated ?? false,
+  total: extra.total ?? entries.length,
+  treeVersion: extra.treeVersion ?? 1,
+});
+const NO_MARKS = changeMarks([]);
+
+/** root: src/ docs/ README.md; src: main/ app.ts; src/main: Svc.java */
+function loaded(expanded: string[] = ["src"]): TreeState {
+  let s = emptyTree(expanded);
+  s = applyListing(s, listing("", [dir("docs"), dir("src"), file("README.md")]));
+  s = applyListing(s, listing("src", [dir("main"), file("app.ts")]));
+  return s;
+}
+
+describe("opening folders", () => {
+  it("loads the root first, then each open folder on screen that has no listing", () => {
+    expect(foldersToLoad(emptyTree())).toEqual([""]);
+    const s = applyListing(emptyTree(["src", "src/main", "docs/api"]), listing("", [dir("src"), dir("docs")]));
+    // docs/api is open, but docs is not: it waits until docs opens
+    expect(foldersToLoad(s)).toEqual(["src", "src/main"]);
+    expect(foldersToLoad(setExpanded(s, "docs", true))).toEqual(["src", "src/main", "docs/api", "docs"]);
+  });
+
+  it("does not ask twice for a folder on its way or failed (the retry asks)", () => {
+    let s = emptyTree(["src"]);
+    s = applyListing(s, listing("", [dir("src")]));
+    s = { ...s, status: { src: { kind: "loading" } } };
+    expect(foldersToLoad(s)).toEqual([]);
+    expect(foldersToLoad(markFailed(s, "src", "git failed"))).toEqual([]);
+  });
+
+  it("lists rows depth-first, folders before files as the engine sorts them", () => {
+    const rows = visibleRows(loaded(), NO_MARKS);
+    expect(rows.map((r) => `${r.depth}:${r.kind}:${r.key}`)).toEqual(["0:dir:docs", "0:dir:src", "1:dir:src/main", "1:file:src/app.ts", "0:file:README.md"]);
+    expect(rows.find((r) => r.key === "src")).toMatchObject({ expanded: true });
+  });
+
+  it("shows a loading row under an open folder still being read, and a failed one with its message", () => {
+    let s = loaded(["src", "src/main"]);
+    s = { ...s, status: { "src/main": { kind: "loading" } } };
+    expect(visibleRows(s, NO_MARKS).map((r) => r.key)).toContain("status:src/main");
+    s = markFailed(s, "src/main", "list_dir timed out");
+    const row = visibleRows(s, NO_MARKS).find((r) => r.key === "status:src/main");
+    expect(row).toMatchObject({ kind: "status", depth: 2, load: { kind: "failed", message: "list_dir timed out" } });
+  });
+
+  it("ends a truncated folder with its 'N more' row", () => {
+    const s = applyListing(emptyTree(), listing("", [file("a"), file("b")], { truncated: true, total: 5002 }));
+    expect(visibleRows(s, NO_MARKS).at(-1)).toMatchObject({ kind: "more", count: 5000, depth: 0 });
+  });
+
+  it("collapses a folder and everything open below it; the root's collapse empties the open list", () => {
+    const s = loaded(["src", "src/main", "src/main/java", "docs"]);
+    expect(collapseAll(s, "src").expanded).toEqual(["docs"]);
+    expect(collapseAll(s).expanded).toEqual([]);
+  });
+
+  it("reveals a file: every folder above it opens and it is selected", () => {
+    const s = reveal(loaded([]), "src/main/java/Svc.java");
+    expect(s.expanded).toEqual(["src", "src/main", "src/main/java"]);
+    expect(s.selected).toBe("src/main/java/Svc.java");
+    expect(ancestorsOf("README.md")).toEqual([]);
+  });
+
+  it("keeps only plausible remembered folders", () => {
+    expect(cleanExpanded(["src", "", "/abs", "a/../b", "a//b", "src", 3, "docs/api"])).toEqual(["src", "docs/api"]);
+    expect(cleanExpanded("src")).toEqual([]);
+  });
+});
+
+describe("refresh on treeVersion (§84.2)", () => {
+  it("asks for any different value — also a lower one after the engine restarted — but not for the first one seen", () => {
+    expect(versionChanged(null, 4)).toBe(false);
+    expect(versionChanged(4, 4)).toBe(false);
+    expect(versionChanged(4, 5)).toBe(true);
+    expect(versionChanged(9, 1)).toBe(true);
+    expect(versionChanged(4, undefined)).toBe(false);
+  });
+
+  it("asks again for the root and every open folder on screen, keeping what is shown meanwhile", () => {
+    let s = loaded(["src", "docs/api"]);
+    s = applyListing(s, listing("docs/api", [file("x.md")]));
+    const { state, paths } = startRefresh(s);
+    expect(paths).toEqual(["", "src"]);
+    // the listings stay on screen while they come again; the hidden open folder's listing is dropped (asked when shown)
+    expect(Object.keys(state.dirs).sort()).toEqual(["", "src"]);
+    expect(state.status).toEqual({});
+    expect(state.expanded).toEqual(["src", "docs/api"]);
+  });
+
+  it("asks a failed folder again with the refresh", () => {
+    const s = markFailed(applyListing(emptyTree(["src"]), listing("", [dir("src")])), "src", "boom");
+    const { state, paths } = startRefresh(s);
+    expect(paths).toEqual(["", "src"]);
+    expect(state.status.src).toEqual({ kind: "loading" });
+  });
+
+  it("calls a listing read at an older version than the state's stale", () => {
+    expect(isStaleListing(3, 4)).toBe(true);
+    expect(isStaleListing(4, 4)).toBe(false);
+    expect(isStaleListing(5, 4)).toBe(false);
+    expect(isStaleListing(5, null)).toBe(false);
+  });
+});
+
+describe("dropping folders (not_a_folder)", () => {
+  it("drops the folder, everything below it and its row in the parent; the selection moves up", () => {
+    let s = loaded(["src", "src/main"]);
+    s = applyListing(s, listing("src/main", [file("Svc.java")]));
+    s = { ...s, selected: "src/main/Svc.java" };
+    const d = dropFolder(s, "src/main");
+    expect(Object.keys(d.dirs).sort()).toEqual(["", "src"]);
+    expect(d.expanded).toEqual(["src"]);
+    expect(d.dirs.src!.entries.map((e) => e.name)).toEqual(["app.ts"]);
+    expect(d.selected).toBe("src");
+    expect(visibleRows(d, NO_MARKS).map((r) => r.key)).toEqual(["docs", "src", "src/app.ts", "README.md"]);
+  });
+
+  it("maps refusals: gone → drop, old engine → unsupported, the rest a retry", () => {
+    expect(refusalEffect("not_a_folder")).toBe("drop");
+    expect(refusalEffect("unknown_command")).toBe("unsupported");
+    expect(refusalEffect("no_project")).toBe("no_project");
+    expect(refusalEffect("list_dir_failed")).toBe("failed");
+    expect(refusalEffect("invalid_path")).toBe("failed");
+  });
+});
+
+describe("changed-file marks", () => {
+  const marks = changeMarks([
+    { path: "src/main/Svc.java", status: "M" },
+    { path: "src/new.ts", status: "A", savedInApp: false },
+    { path: "src/old.ts", status: "D" },
+    { path: "README.md", status: "M", savedInApp: true },
+  ]);
+
+  it("rolls a file's change up to a dot on every folder above it", () => {
+    expect([...marks.folders].sort()).toEqual(["src", "src/main"]);
+    const rows = visibleRows(loaded(["src"]), marks);
+    expect(rows.find((r) => r.key === "src")).toMatchObject({ dot: true });
+    expect(rows.find((r) => r.key === "src/main")).toMatchObject({ dot: true });
+    expect(rows.find((r) => r.key === "docs")).toMatchObject({ dot: false });
+  });
+
+  it("marks files M / A / D and keeps savedInApp; a deleted file shows among its folder's files by name", () => {
+    const rows = visibleRows(loaded(["src"]), marks);
+    expect(rows.map((r) => r.key)).toEqual(["docs", "src", "src/main", "src/app.ts", "src/old.ts", "README.md"]);
+    expect(rows.find((r) => r.key === "src/old.ts")).toMatchObject({ kind: "file", deleted: true, mark: { status: "D" } });
+    expect(rows.find((r) => r.key === "README.md")).toMatchObject({ mark: { status: "M", savedInApp: true } });
+    expect(rows.find((r) => r.key === "src/app.ts")).toMatchObject({ mark: null });
+    expect([markLetter("M"), markLetter("A"), markLetter("D"), markLetter("R"), markLetter("X")]).toEqual(["M", "A", "D", "A", "M"]);
+  });
+});
+
+describe("keyboard", () => {
+  const rows = visibleRows(loaded(["src"]), NO_MARKS); // docs, src, src/main, src/app.ts, README.md
+  const idx = (key: string) => rows.findIndex((r) => r.key === key);
+
+  it("↑ ↓ Home End move the selection; nothing selected starts at the top (↑ / End at the bottom)", () => {
+    expect(treeKeyAction(rows, idx("src"), "ArrowDown")).toEqual({ kind: "select", key: "src/main" });
+    expect(treeKeyAction(rows, idx("src"), "ArrowUp")).toEqual({ kind: "select", key: "docs" });
+    expect(treeKeyAction(rows, idx("README.md"), "ArrowDown")).toBeNull();
+    expect(treeKeyAction(rows, 2, "Home")).toEqual({ kind: "select", key: "docs" });
+    expect(treeKeyAction(rows, 2, "End")).toEqual({ kind: "select", key: "README.md" });
+    expect(treeKeyAction(rows, -1, "ArrowDown")).toEqual({ kind: "select", key: "docs" });
+    expect(treeKeyAction(rows, -1, "ArrowUp")).toEqual({ kind: "select", key: "README.md" });
+  });
+
+  it("→ opens a closed folder, then goes to its first child; ← closes an open folder, else goes to the parent", () => {
+    expect(treeKeyAction(rows, idx("docs"), "ArrowRight")).toEqual({ kind: "expand", path: "docs" });
+    expect(treeKeyAction(rows, idx("src"), "ArrowRight")).toEqual({ kind: "select", key: "src/main" });
+    expect(treeKeyAction(rows, idx("src/app.ts"), "ArrowRight")).toBeNull();
+    expect(treeKeyAction(rows, idx("src"), "ArrowLeft")).toEqual({ kind: "collapse", path: "src" });
+    expect(treeKeyAction(rows, idx("src/app.ts"), "ArrowLeft")).toEqual({ kind: "select", key: "src" });
+    expect(treeKeyAction(rows, idx("README.md"), "ArrowLeft")).toBeNull();
+  });
+
+  it("Enter opens a file and toggles a folder; the 'more' row goes to Go to File, a failed row retries", () => {
+    expect(treeKeyAction(rows, idx("src/app.ts"), "Enter")).toEqual({ kind: "open", path: "src/app.ts" });
+    expect(treeKeyAction(rows, idx("docs"), "Enter")).toEqual({ kind: "toggle", path: "docs" });
+    const more = visibleRows(applyListing(emptyTree(), listing("", [file("a")], { truncated: true, total: 9 })), NO_MARKS);
+    expect(treeKeyAction(more, 1, "Enter")).toEqual({ kind: "more" });
+    const failed = visibleRows(markFailed(loaded(["src", "docs"]), "docs", "x"), NO_MARKS);
+    expect(treeKeyAction(failed, failed.findIndex((r) => r.key === "status:docs"), "Enter")).toEqual({ kind: "retry", path: "docs" });
+  });
+
+  it("does not open a deleted file", () => {
+    const r = visibleRows(loaded(["src"]), changeMarks([{ path: "src/old.ts", status: "D" }]));
+    expect(treeKeyAction(r, r.findIndex((x) => x.key === "src/old.ts"), "Enter")).toBeNull();
+  });
+});
+
+describe("paths for the clipboard", () => {
+  it("spells Windows paths with backslashes, others with slashes", () => {
+    expect(absolutePathOf("C:\\Users\\dev\\acme", "src/main/Svc.java", "win32")).toBe("C:\\Users\\dev\\acme\\src\\main\\Svc.java");
+    expect(absolutePathOf("C:/Users/dev/acme/", "src/a.ts", "win32")).toBe("C:\\Users\\dev\\acme\\src\\a.ts");
+    expect(absolutePathOf("/work/acme", "src/a.ts", "darwin")).toBe("/work/acme/src/a.ts");
+    expect(absolutePathOf("/work/acme", "", "darwin")).toBe("/work/acme");
+    expect(relativePathOf("src/main/Svc.java", "win32")).toBe("src\\main\\Svc.java");
+    expect(relativePathOf("src/main/Svc.java", "darwin")).toBe("src/main/Svc.java");
+  });
+});
+
+describe("the column beside the review (1000 × 637)", () => {
+  it("steps aside at 1000 px when the review opens beside a 300 px file list, and fits without it", () => {
+    expect(treeCrowds({ window: 1000, tree: 220, sidebar: 300, reviewOpen: true })).toBe(true);
+    expect(treeCrowds({ window: 1000, tree: 220, sidebar: 300, reviewOpen: false })).toBe(false);
+    expect(treeCrowds({ window: 1600, tree: 220, sidebar: 300, reviewOpen: true })).toBe(false);
+    // the file list hidden makes room
+    expect(treeCrowds({ window: 1000, tree: 220, sidebar: 0, reviewOpen: true })).toBe(false);
+    // a narrow window crowds even with the review closed: the chat keeps its 280 px
+    expect(treeCrowds({ window: 760, tree: 220, sidebar: 300, reviewOpen: false })).toBe(true);
+  });
+
+  it("hides by itself while crowded and comes back after; shown again by the user it stays until the crowding ends", () => {
+    let a = nextAutoHide({ hidden: false, kept: false }, true);
+    expect(a).toEqual({ hidden: true, kept: false });
+    expect(nextAutoHide(a, false)).toEqual({ hidden: false, kept: false });
+    const t = toggleWith(true, a);
+    expect(t).toEqual({ visible: true, auto: { hidden: false, kept: true } });
+    a = nextAutoHide(t.auto, true);
+    expect(a).toEqual({ hidden: false, kept: true });
+    expect(nextAutoHide(a, false)).toEqual({ hidden: false, kept: false });
+  });
+
+  it("the toggle hides a shown column and shows a hidden one", () => {
+    expect(toggleWith(true, { hidden: false, kept: false })).toEqual({ visible: false, auto: { hidden: false, kept: false } });
+    expect(toggleWith(false, { hidden: false, kept: false })).toEqual({ visible: true, auto: { hidden: false, kept: true } });
+  });
+});

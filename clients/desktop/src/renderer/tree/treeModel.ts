@@ -1,0 +1,358 @@
+/**
+ * §84 on Windows — the folder tree's state, pure: which folders are open, what each one listed (`list_dir`'s `dir` reply),
+ * which are loading or failed, the rows on screen with the review's marks, what a key does, what a `treeVersion` change asks
+ * again, and when the column steps aside for the review. The store (treeStore.ts) sends the requests; nothing here does.
+ *
+ * Paths are the engine's: repo-relative with `/`, `""` the root. A folder's child is `dir + "/" + name` (just `name` at the root).
+ */
+import type { ChangeStatus, DirEntry, DirEvent } from "@reviewgate/engine";
+
+export type DirListing = { entries: DirEntry[]; truncated: boolean; total: number; treeVersion: number };
+/** A folder asked for and not answered yet, or refused (`list_dir_failed`, a lost engine): the retry is that folder's only. */
+export type FolderLoad = { kind: "loading" } | { kind: "failed"; message: string };
+
+export type TreeState = {
+  /** Every folder read, by path ("" the root). A collapsed folder keeps its listing until a refresh drops it. */
+  dirs: Record<string, DirListing>;
+  /** The open folders (the root is always open and never listed here), in the order they were opened. */
+  expanded: string[];
+  status: Record<string, FolderLoad>;
+  /** The selected row's key (`rowKey`), null: none. */
+  selected: string | null;
+};
+
+export const ROOT = "";
+
+export function emptyTree(expanded: readonly string[] = []): TreeState {
+  return { dirs: {}, expanded: cleanExpanded(expanded), status: {}, selected: null };
+}
+
+/** The remembered open folders, kept to plausible paths (a settings file edited by hand, an older format). */
+export function cleanExpanded(list: unknown): string[] {
+  if (!Array.isArray(list)) return [];
+  const out: string[] = [];
+  for (const p of list) {
+    if (typeof p !== "string" || p === ROOT || p.length > 4096 || p.startsWith("/") || p.split("/").some((part) => part === "" || part === "." || part === "..")) continue;
+    if (!out.includes(p)) out.push(p);
+  }
+  return out.slice(0, 2000);
+}
+
+export const childPath = (dir: string, name: string): string => (dir === ROOT ? name : `${dir}/${name}`);
+
+/** The folder holding `path` ("" for a top-level entry), null for the root itself. */
+export function parentOf(path: string): string | null {
+  if (path === ROOT) return null;
+  const i = path.lastIndexOf("/");
+  return i < 0 ? ROOT : path.slice(0, i);
+}
+
+export const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
+
+/** The folders above `path`, outermost first, without the root: `a/b/c.ts` → `a`, `a/b`. */
+export function ancestorsOf(path: string): string[] {
+  const parts = path.split("/");
+  const out: string[] = [];
+  for (let i = 1; i < parts.length; i++) out.push(parts.slice(0, i).join("/"));
+  return out;
+}
+
+/** `path` is `folder` or below it. */
+export const isUnder = (path: string, folder: string): boolean => folder === ROOT || path === folder || path.startsWith(`${folder}/`);
+
+/** The folder is on screen as open: it and every folder above it are open. */
+export function isShownOpen(s: Pick<TreeState, "expanded">, folder: string): boolean {
+  if (folder === ROOT) return true;
+  const open = new Set(s.expanded);
+  return open.has(folder) && ancestorsOf(folder).every((a) => open.has(a));
+}
+
+export function setExpanded(s: TreeState, folder: string, on: boolean): TreeState {
+  if (folder === ROOT) return s;
+  const has = s.expanded.includes(folder);
+  if (on === has) return s;
+  return { ...s, expanded: on ? [...s.expanded, folder] : s.expanded.filter((p) => p !== folder) };
+}
+
+/** Collapses `folder` and every folder below it (the root: the whole tree). */
+export function collapseAll(s: TreeState, folder: string = ROOT): TreeState {
+  const expanded = s.expanded.filter((p) => !isUnder(p, folder));
+  return expanded.length === s.expanded.length ? s : { ...s, expanded };
+}
+
+/** Opens every folder above `path` and selects it (the file on screen, §84 "select and reveal"). */
+export function reveal(s: TreeState, path: string): TreeState {
+  let next = s;
+  for (const a of ancestorsOf(path)) next = setExpanded(next, a, true);
+  return next.selected === path ? next : { ...next, selected: path };
+}
+
+/** Open folders on screen that have no listing and are not asked for or failed: what to send `list_dir` for now. */
+export function foldersToLoad(s: TreeState): string[] {
+  return [ROOT, ...s.expanded].filter((p) => isShownOpen(s, p) && !s.dirs[p] && !s.status[p]);
+}
+
+/**
+ * §84.2 "the client's part": what a refresh asks again — the root and every open folder on screen, in one go. Open folders
+ * hidden under a collapsed one lose their listing instead (they are asked for when they show again).
+ */
+export function startRefresh(s: TreeState): { state: TreeState; paths: string[] } {
+  const paths = [ROOT, ...s.expanded.filter((p) => isShownOpen(s, p))];
+  const keep = new Set(paths);
+  const dirs: Record<string, DirListing> = {};
+  for (const [p, d] of Object.entries(s.dirs)) if (keep.has(p)) dirs[p] = d;
+  // A failed folder is asked again too: its row goes back to "loading" only where nothing is shown yet.
+  const status: Record<string, FolderLoad> = {};
+  for (const p of paths) if (!dirs[p]) status[p] = { kind: "loading" };
+  return { state: { ...s, dirs, status }, paths };
+}
+
+export function markLoading(s: TreeState, paths: readonly string[]): TreeState {
+  const status = { ...s.status };
+  for (const p of paths) if (!s.dirs[p]) status[p] = { kind: "loading" };
+  return { ...s, status };
+}
+
+export function applyListing(s: TreeState, reply: Pick<DirEvent, "path" | "entries" | "truncated" | "total" | "treeVersion">, asked: string = reply.path): TreeState {
+  const status = { ...s.status };
+  delete status[asked];
+  return { ...s, dirs: { ...s.dirs, [asked]: { entries: reply.entries, truncated: reply.truncated, total: reply.total, treeVersion: reply.treeVersion } }, status };
+}
+
+/** What a refusal of `list_dir` means for the tree. */
+export type RefusalEffect = "drop" | "unsupported" | "no_project" | "failed";
+
+export function refusalEffect(code: string): RefusalEffect {
+  if (code === "not_a_folder") return "drop";
+  if (code === "unknown_command") return "unsupported";
+  if (code === "no_project") return "no_project";
+  return "failed";
+}
+
+/**
+ * `not_a_folder`: the folder is gone (deleted, another branch, now ignored). It leaves the tree with everything under it —
+ * its listing, its open state, its row in its parent's listing; the selection on it moves to its parent.
+ */
+export function dropFolder(s: TreeState, folder: string): TreeState {
+  if (folder === ROOT) return { ...s, dirs: {}, status: {} };
+  const dirs: Record<string, DirListing> = {};
+  for (const [p, d] of Object.entries(s.dirs)) if (!isUnder(p, folder)) dirs[p] = d;
+  const parent = parentOf(folder) ?? ROOT;
+  const above = dirs[parent];
+  if (above) {
+    const name = nameOf(folder);
+    const entries = above.entries.filter((e) => !(e.kind === "dir" && e.name === name));
+    if (entries.length !== above.entries.length) dirs[parent] = { ...above, entries, total: Math.max(entries.length, above.total - 1) };
+  }
+  const status: Record<string, FolderLoad> = {};
+  for (const [p, st] of Object.entries(s.status)) if (!isUnder(p, folder)) status[p] = st;
+  const selectedGone = s.selected !== null && isUnder(keyPath(s.selected), folder);
+  return { dirs, status, expanded: s.expanded.filter((p) => !isUnder(p, folder)), selected: selectedGone ? (parent === ROOT ? null : parent) : s.selected };
+}
+
+export function markFailed(s: TreeState, folder: string, message: string): TreeState {
+  return { ...s, status: { ...s.status, [folder]: { kind: "failed", message } } };
+}
+
+/** The listing was read at an older `treeVersion` than the state now has: ask again (once — the store keeps count). */
+export const isStaleListing = (replyVersion: number, stateVersion: number | null | undefined): boolean =>
+  typeof stateVersion === "number" && stateVersion > replyVersion;
+
+/**
+ * §84.2 with the engine review's note: `treeVersion` may start again from a low number when the engine restarts, so any
+ * difference from the last value seen asks again — not only a higher one. The first value seen asks nothing by itself.
+ */
+export function versionChanged(last: number | null, now: number | null | undefined): boolean {
+  return typeof now === "number" && last !== null && now !== last;
+}
+
+// MARK: changed-file marks (§84.2 "Marking changed files")
+
+export type ChangeMark = { status: ChangeStatus; savedInApp: boolean };
+export type ChangeMarks = { files: Map<string, ChangeMark>; folders: Set<string> };
+
+/** `changedFiles` → a mark per file and the folders holding any of them (a dot on each). */
+export function changeMarks(changed: readonly { path: string; status: ChangeStatus; savedInApp?: boolean }[]): ChangeMarks {
+  const files = new Map<string, ChangeMark>();
+  const folders = new Set<string>();
+  for (const f of changed) {
+    files.set(f.path, { status: f.status, savedInApp: f.savedInApp === true });
+    for (const a of ancestorsOf(f.path)) folders.add(a);
+  }
+  return { files, folders };
+}
+
+/** The letter a row shows: M / A / D as the review names them; a rename is new where it is now (A), anything else M. */
+export function markLetter(status: ChangeStatus): "M" | "A" | "D" {
+  if (status === "A" || status === "R") return "A";
+  if (status === "D") return "D";
+  return "M";
+}
+
+// MARK: rows
+
+export type TreeRow =
+  | { kind: "dir"; key: string; path: string; name: string; depth: number; expanded: boolean; dot: boolean; load: FolderLoad | null }
+  | { kind: "file"; key: string; path: string; name: string; depth: number; mark: ChangeMark | null; deleted: boolean }
+  /** A truncated folder's "N more — Go to File" row. */
+  | { kind: "more"; key: string; path: string; depth: number; count: number }
+  /** An open folder still loading, or its failure with a retry. */
+  | { kind: "status"; key: string; path: string; depth: number; load: FolderLoad };
+
+const naturalOrder = (a: string, b: string): number => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }) || (a < b ? -1 : a > b ? 1 : 0);
+
+/** The key of a row: a file's or folder's path; `more:` / `status:` and the folder's path for the others. */
+export const rowKeyOf = (kind: TreeRow["kind"], path: string): string => (kind === "more" ? `more:${path}` : kind === "status" ? `status:${path}` : path);
+
+/** The path a row key names. */
+export function keyPath(key: string): string {
+  if (key.startsWith("more:")) return key.slice(5);
+  if (key.startsWith("status:")) return key.slice(7);
+  return key;
+}
+
+/** The entries a folder shows: what it listed, and the review's deleted files in it (no longer listed, §84.2), among its files by name. */
+function shownEntries(listing: DirListing, folder: string, marks: ChangeMarks): { name: string; kind: "dir" | "file"; deleted: boolean }[] {
+  const listed = listing.entries.map((e) => ({ name: e.name, kind: e.kind, deleted: false }));
+  const names = new Set(listing.entries.map((e) => e.name));
+  const gone: { name: string; kind: "file"; deleted: boolean }[] = [];
+  for (const [path, mark] of marks.files) {
+    if (mark.status !== "D" || parentOf(path) !== folder) continue;
+    const name = nameOf(path);
+    if (!names.has(name)) gone.push({ name, kind: "file", deleted: true });
+  }
+  if (gone.length === 0) return listed;
+  const dirs = listed.filter((e) => e.kind === "dir");
+  const files = [...listed.filter((e) => e.kind === "file"), ...gone].sort((a, b) => naturalOrder(a.name, b.name));
+  return [...dirs, ...files];
+}
+
+/** The rows on screen, top to bottom: every open folder's children under it (depth 0 = the root's). */
+export function visibleRows(s: TreeState, marks: ChangeMarks): TreeRow[] {
+  const rows: TreeRow[] = [];
+  const open = new Set(s.expanded);
+  const walk = (folder: string, depth: number) => {
+    const listing = s.dirs[folder];
+    const load = s.status[folder] ?? null;
+    if (folder !== ROOT && load && (!listing || load.kind === "failed")) rows.push({ kind: "status", key: rowKeyOf("status", folder), path: folder, depth, load });
+    if (!listing) return;
+    for (const e of shownEntries(listing, folder, marks)) {
+      const path = childPath(folder, e.name);
+      if (e.kind === "dir") {
+        const expanded = open.has(path);
+        rows.push({ kind: "dir", key: path, path, name: e.name, depth, expanded, dot: marks.folders.has(path), load: s.status[path] ?? null });
+        if (expanded) walk(path, depth + 1);
+      } else {
+        rows.push({ kind: "file", key: path, path, name: e.name, depth, mark: marks.files.get(path) ?? null, deleted: e.deleted });
+      }
+    }
+    if (listing.truncated && listing.total > listing.entries.length) rows.push({ kind: "more", key: rowKeyOf("more", folder), path: folder, depth, count: listing.total - listing.entries.length });
+  };
+  walk(ROOT, 0);
+  return rows;
+}
+
+// MARK: keyboard (WAI-ARIA tree view: ↑ ↓ Home End move, → opens / goes in, ← closes / goes up, Enter acts)
+
+export type TreeKeyAction =
+  | { kind: "select"; key: string }
+  | { kind: "expand"; path: string }
+  | { kind: "collapse"; path: string }
+  | { kind: "open"; path: string }
+  | { kind: "toggle"; path: string }
+  | { kind: "more" }
+  | { kind: "retry"; path: string };
+
+/** What `key` does with the row `index` selected (−1: none). null: the key is not the tree's. */
+export function treeKeyAction(rows: readonly TreeRow[], index: number, key: string): TreeKeyAction | null {
+  if (rows.length === 0) return null;
+  const at = (i: number): TreeKeyAction => ({ kind: "select", key: rows[i]!.key });
+  if (index < 0 || index >= rows.length) return key === "ArrowUp" || key === "End" ? at(rows.length - 1) : ["ArrowDown", "Home", "ArrowRight", "ArrowLeft", "Enter", " "].includes(key) ? at(0) : null;
+  const row = rows[index]!;
+  switch (key) {
+    case "ArrowDown":
+      return index + 1 < rows.length ? at(index + 1) : null;
+    case "ArrowUp":
+      return index > 0 ? at(index - 1) : null;
+    case "Home":
+      return at(0);
+    case "End":
+      return at(rows.length - 1);
+    case "ArrowRight":
+      if (row.kind !== "dir") return null;
+      if (!row.expanded) return { kind: "expand", path: row.path };
+      return index + 1 < rows.length && rows[index + 1]!.depth > row.depth ? at(index + 1) : null;
+    case "ArrowLeft": {
+      if (row.kind === "dir" && row.expanded) return { kind: "collapse", path: row.path };
+      for (let i = index - 1; i >= 0; i--) if (rows[i]!.kind === "dir" && rows[i]!.depth < row.depth) return at(i);
+      return null;
+    }
+    case "Enter":
+    case " ":
+      if (row.kind === "dir") return { kind: "toggle", path: row.path };
+      if (row.kind === "file") return key === "Enter" && !row.deleted ? { kind: "open", path: row.path } : null;
+      if (row.kind === "more") return { kind: "more" };
+      return row.load.kind === "failed" ? { kind: "retry", path: row.path } : null;
+  }
+  return null;
+}
+
+// MARK: paths for the clipboard
+
+/** The absolute path of `rel` under `root`, in the platform's spelling (Windows: backslashes). */
+export function absolutePathOf(root: string, rel: string, platform: string): string {
+  const win = platform === "win32";
+  const sep = win ? "\\" : "/";
+  const base = root.replace(/[\\/]+$/, "");
+  const r = win ? rel.replace(/\//g, "\\") : rel;
+  const b = win ? base.replace(/\//g, "\\") : base;
+  return r ? `${b}${sep}${r}` : b || sep;
+}
+
+/** The repo-relative path in the platform's spelling (VS Code's "Copy Relative Path"). */
+export const relativePathOf = (rel: string, platform: string): string => (platform === "win32" ? rel.replace(/\//g, "\\") : rel);
+
+// MARK: the column beside the review (§84 "steps aside when space is short")
+
+/** The default and the range of the column's width (px). */
+export const TREE_DEFAULT_WIDTH = 220;
+export const TREE_MIN_WIDTH = 160;
+export const TREE_MAX_WIDTH = 420;
+/** The chat column's floor (styles.css `.pane.chat` min-width) and the collapsed diff pane's edge tab. */
+export const CHAT_FLOOR = 280;
+export const EDGE_TAB = 26;
+
+export const clampTreeWidth = (w: unknown): number =>
+  typeof w === "number" && Number.isFinite(w) ? Math.round(Math.min(TREE_MAX_WIDTH, Math.max(TREE_MIN_WIDTH, w))) : TREE_DEFAULT_WIDTH;
+
+/** styles.css `.pane.diff` min-width: clamp(240px, 30vw, 420px). */
+export const diffFloorFor = (windowWidth: number): number => Math.min(420, Math.max(240, Math.round(windowWidth * 0.3)));
+
+/**
+ * Whether the column would leave the panes too little: beside it, the file list (`sidebar`, 0 when hidden) and the side panel
+ * (`others`), the chat needs its floor, and the review pane its own while it is open (else only its edge tab).
+ */
+export function treeCrowds(p: { window: number; tree: number; sidebar: number; others?: number; reviewOpen: boolean }): boolean {
+  const room = p.window - p.tree - p.sidebar - (p.others ?? 0);
+  const need = CHAT_FLOOR + (p.reviewOpen ? diffFloorFor(p.window) : EDGE_TAB);
+  return room < need;
+}
+
+/**
+ * The column steps aside by itself while it crowds the panes and comes back when it no longer does — the way the file list
+ * steps aside for a terminal chat's review (TerminalSplit.tsx). Shown again by the user meanwhile, it stays (`kept`) until
+ * the crowding ends.
+ */
+export type AutoHide = { hidden: boolean; kept: boolean };
+
+export function nextAutoHide(prev: AutoHide, crowded: boolean): AutoHide {
+  if (!crowded) return prev.hidden || prev.kept ? { hidden: false, kept: false } : prev;
+  if (prev.kept || prev.hidden) return prev;
+  return { hidden: true, kept: false };
+}
+
+/** The user's toggle: on screen → hidden (the preference); hidden by the user or stepped aside → shown, and kept while crowded. */
+export function toggleWith(visible: boolean, auto: AutoHide): { visible: boolean; auto: AutoHide } {
+  if (visible && !auto.hidden) return { visible: false, auto };
+  return { visible: true, auto: { hidden: false, kept: true } };
+}

@@ -4871,6 +4871,7 @@
   "This copy of ReviewGate has no team signature, so the new one cannot be checked against it. Install the update by hand.": "지금 ReviewGate에 팀 서명이 없어 새 앱과 비교할 수 없어요. 업데이트를 직접 설치하세요.",
   "This diff can be shown when the turn ends": "이 diff는 턴이 끝나면 볼 수 있어요",
   "This domain ({0})": "이 도메인 ({0})",
+  "This engine can't show the folder tree yet — update ReviewGate": "이 엔진은 아직 폴더 트리를 보여 줄 수 없어요 — ReviewGate를 업데이트하세요",
   "This engine cannot change thinking — update ReviewGate": "이 엔진은 thinking을 바꿀 수 없어요 — ReviewGate를 업데이트하세요",
   "This engine cannot clone yet — update ReviewGate": "이 엔진은 아직 clone할 수 없어요 — ReviewGate를 업데이트해 주세요",
   "This engine cannot find finished workbenches yet — update ReviewGate": "이 엔진은 아직 끝난 워크벤치를 찾지 못해요 — ReviewGate를 업데이트하세요",

@@ -1809,5 +1809,6 @@
   "This folder is no longer in the project: {0}": "프로젝트에 더 이상 없는 폴더예요: {0}",
   "This folder is no longer in the project": "프로젝트에 더 이상 없는 폴더예요",
   "The folder could not be listed: {0}": "폴더 내용을 읽지 못했어요: {0}",
-  "The folder could not be listed": "폴더 내용을 읽지 못했어요"
+  "The folder could not be listed": "폴더 내용을 읽지 못했어요",
+  "This engine can't show the folder tree yet — update ReviewGate": "이 엔진은 아직 폴더 트리를 보여 줄 수 없어요 — ReviewGate를 업데이트하세요"
 }

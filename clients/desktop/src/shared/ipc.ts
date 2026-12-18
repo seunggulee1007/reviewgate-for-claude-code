@@ -252,6 +252,8 @@ export type ProjectUI = {
   terminalPanelTab?: "terminal" | "output" | "run" | "references";
   /** M19: the window frame this project was last seen with (clamped to a visible display on restore). */
   bounds?: WindowBounds;
+  /** §84: the folder tree's open folders (repo-relative, in the order they were opened). */
+  treeExpanded?: string[];
 };
 
 /** M19: a window frame in screen coordinates. */
