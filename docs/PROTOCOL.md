@@ -15061,13 +15061,15 @@ View item, the divider and the fit; main's `revealInProject.ts` shows a path in 
   `folder-tree` and `folder-tree-review` scenes (`npm run shots`, docs/M11-WINDOWS.md) render this quietly and check widths.
 - **Rows.** 22 px, an indent guide per level, a folder / open folder / file icon. Marks as §84.4 in the review list's colours
   (`statusColor`); a `savedInApp` file's letter is the "직접 수정" pill; a folder's dot and tooltip carry the number inside. A
-  deleted file is added only under a folder that is listed.
+  deleted file is added only under a folder that is listed. Only the rows in view, and a few around, are drawn (a folder of 5 000 entries draws a
+  window of them; each row says its place with `aria-setsize` / `aria-posinset`); a key that moves past the view scrolls it.
 - **Acting.** A click on a file opens it as Go to File does (the review's diff for a changed file, else the project file view);
   on a folder opens or closes it. The file on screen (`navStore.currentFilePath`) is selected and its folders opened. ARIA:
   role `tree`, rows `treeitem` with `aria-level` / `aria-expanded`, `aria-activedescendant`. Keys as §84.4, plus Home / End,
   Ctrl+E (edits the tree's selected file, not the pane's) and Shift+F10 / the menu key (the row's menu).
 - **The menu.** 편집 (Ctrl+E), 탐색기에서 보기, 경로 복사 (absolute, `\`), 상대 경로 복사, and for a folder 모두 접기 — the
   Mac's items, tooltips and reasons (§84.5) with Explorer for Finder. 탐색기에서 보기 sends the
-  repo-relative path; main resolves it under the window's project root and refuses one outside it, a symlink out included.
+  repo-relative path; main resolves it under the window's project root, refuses one outside it (a symlink out included; a
+  name that only starts with two dots is inside) and shows the real path it checked.
 - Tests: `tree/treeModel.test.ts`, `tree/treeStore.test.ts` (a fake engine), `tree/treeView.test.ts`,
   `main/revealInProject.test.ts`.
