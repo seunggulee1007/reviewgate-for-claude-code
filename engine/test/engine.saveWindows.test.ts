@@ -11,13 +11,16 @@ import { refused, save, turn } from "./helpers/saves.js";
  * docs/PROTOCOL.md §83.4 as Windows has it, on every OS: a file made with `CopyFile` keeps the change time of the one it was
  * copied from (only its creation time is new), and two names that differ in case compare as one path.
  */
-const windows = vi.hoisted(() => ({ copies: new Map<string, number>(), ignoresCase: false }));
+const windows = vi.hoisted(() => ({ copies: new Map<string, number>(), born: new Map<string, number>(), ignoresCase: false }));
 vi.mock("node:fs/promises", async (original) => {
   const fs = await original<typeof import("node:fs/promises")>();
   const asCopied = (look: typeof fs.lstat) => async (path: string) => {
     const st = await look(path);
     const from = windows.copies.get(path);
-    return from === undefined ? st : Object.assign(Object.create(Object.getPrototypeOf(st)) as typeof st, st, { ctimeMs: from, mtimeMs: from, birthtimeMs: Math.max(st.birthtimeMs, st.ctimeMs) });
+    const born = windows.born.get(path);
+    if (from === undefined && born === undefined) return st;
+    const copied = from === undefined ? {} : { ctimeMs: from, mtimeMs: from, birthtimeMs: Math.max(st.birthtimeMs, st.ctimeMs) };
+    return Object.assign(Object.create(Object.getPrototypeOf(st)) as typeof st, st, copied, born === undefined ? {} : { birthtimeMs: born });
   };
   return { ...fs, lstat: asCopied(fs.lstat as typeof fs.lstat), stat: asCopied(fs.stat as typeof fs.lstat) };
 });
@@ -32,6 +35,7 @@ afterEach(async () => {
   for (const h of harnesses.splice(0)) await h.engine.dispose();
   for (const d of dirs.splice(0)) removeDir(d);
   windows.copies.clear();
+  windows.born.clear();
   windows.ignoresCase = false;
 });
 
@@ -92,6 +96,32 @@ describe("§31 a file a command copied has the old file's change time", () => {
     await new Promise((r) => setTimeout(r, 50));
     mkdirSync(join(dir, ".claude/skills/x"), { recursive: true });
     copy(join(dir, "old.md"), join(dir, ".claude/skills/x/SKILL.md"));
+    const where = { projectDirs: [dir], configDir: null, plugins: [] };
+    expect(await skillAllowedTools("x", where)).toEqual(["Read"]);
+    expect(await skillAllowedTools("x", { ...where, unchangedSince: turnStart })).toEqual([]);
+  });
+});
+
+describe("§31 a creation time later than now (set ahead, or another machine's clock)", () => {
+  const ahead = () => Date.now() + 3_600_000;
+
+  it("a file a command made and dated ahead is still the command's", async () => {
+    const { h, dir } = await reviewed("new.txt");
+    await runs(h, dir, () => {
+      write(dir, "ahead.txt", "x\n");
+      windows.born.set(join(dir, "ahead.txt"), ahead());
+    });
+    expect(origins(h)).toEqual([["ahead.txt", "bash", undefined], ["new.txt", "tool", true]]);
+  });
+
+  it("§33.5 a skill file dated ahead still pre-allows nothing", async () => {
+    const dir = realpathSync(makeTempDir("rg-win"));
+    dirs.push(dir);
+    mkdirSync(join(dir, ".claude/skills/x"), { recursive: true });
+    write(dir, ".claude/skills/x/SKILL.md", "---\nallowed-tools: Read\n---\n");
+    await new Promise((r) => setTimeout(r, 50));
+    const turnStart = Date.now();
+    windows.born.set(join(dir, ".claude/skills/x/SKILL.md"), ahead());
     const where = { projectDirs: [dir], configDir: null, plugins: [] };
     expect(await skillAllowedTools("x", where)).toEqual(["Read"]);
     expect(await skillAllowedTools("x", { ...where, unchangedSince: turnStart })).toEqual([]);

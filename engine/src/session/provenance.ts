@@ -100,10 +100,12 @@ export function mergeCauses(a: { tools: readonly string[]; toolUseIds?: readonly
 
 /**
  * When a file last changed: its ctime, or when it was made, if that is later — on Windows `CopyFile` gives the copy the times of
- * the file it was copied from, and only its creation time says that it is new.
+ * the file it was copied from, and only its creation time says that it is new. A creation time later than now is no change: a
+ * command can set it ahead (PowerShell `.CreationTime =`), a network share has its own clock — it put the file past every window.
+ * Such a time counts once the clock reaches it, as it always did; until then the ctime stands alone, as before the copies.
  */
 export function changeTimeMs(st: { ctimeMs: number; birthtimeMs: number }): number {
-  return Math.max(st.ctimeMs, st.birthtimeMs);
+  return st.birthtimeMs <= Date.now() ? Math.max(st.ctimeMs, st.birthtimeMs) : st.ctimeMs;
 }
 
 /**

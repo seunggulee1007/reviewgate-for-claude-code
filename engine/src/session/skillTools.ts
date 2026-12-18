@@ -1,7 +1,6 @@
 import { lstat, readFile, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { isBroadBashPattern } from "./bashClass.js";
-import { changeTimeMs } from "./provenance.js";
 
 /**
  * MARK: r2-skills-side — docs/PROTOCOL.md §33.5 (M20): what a running skill or slash command pre-allowed. A SKILL.md /
@@ -148,11 +147,14 @@ export function parseAllowedTools(value: string | readonly string[] | undefined)
   return [...new Set(items.filter((i) => i.length > 0 && i.length <= 500))].slice(0, MAX_PATTERNS);
 }
 
-/** The latest change time (content, inode or creation: `changeTimeMs`) of `file` and of a symlink in its place; null when it cannot be read. */
+/**
+ * The latest change time (content, inode or creation) of `file` and of a symlink in its place; null when it cannot be read. Not
+ * `changeTimeMs`: a creation time later than now counts here — a skill file dated ahead gives no patterns.
+ */
 async function changedAt(file: string): Promise<number | null> {
   try {
     const [l, t] = await Promise.all([lstat(file), stat(file)]);
-    return Math.max(l.mtimeMs, changeTimeMs(l), t.mtimeMs, changeTimeMs(t));
+    return Math.max(l.mtimeMs, l.ctimeMs, l.birthtimeMs, t.mtimeMs, t.ctimeMs, t.birthtimeMs);
   } catch {
     return null;
   }
