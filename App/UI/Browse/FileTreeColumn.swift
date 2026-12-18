@@ -9,6 +9,7 @@ import ReviewGateCore
 /// The column: a header (파일 · refresh · 모두 접기), then the tree or what stands in for it.
 struct FileTreeColumn: View {
     @Environment(AppState.self) private var store
+    @Environment(WindowModel.self) private var model
     @Environment(\.colorScheme) private var colorScheme
     @FocusState private var focused: Bool
 
@@ -23,6 +24,12 @@ struct FileTreeColumn: View {
         // Below the toolbar only: under the title bar the window's own toolbar background stays, the same shade as above the
         // sidebar and the detail (a colour's background otherwise reaches into the title bar).
         .background(Color.cardFill(colorScheme).opacity(0.5), ignoresSafeAreaEdges: [])
+        // ⌃⌘E brought the column back: the keys go to it (as VS Code's ⇧⌘E does).
+        .onAppear {
+            guard model.focusFileTreeOnShow else { return }
+            model.focusFileTreeOnShow = false
+            DispatchQueue.main.async { focused = true }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: FileTreeText.title))
         .accessibilityIdentifier("File tree")

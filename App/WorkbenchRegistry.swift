@@ -47,6 +47,8 @@ final class WindowModel {
     var toggleAgentPanelTick = 0
     /// MARK: file-tree (§84.5): bumped by View › 폴더 트리 보기/숨기기 (⌃⌘E) and the toolbar button.
     var toggleFileTreeTick = 0
+    /// ⌃⌘E showed the folder tree: its list takes the keys when it appears.
+    @ObservationIgnored var focusFileTreeOnShow = false
     /// "Why it changed" → transcript: the tool_use row the chat scrolls to (and flashes); set with `revealTick` bumped.
     var revealToolUseId: String?
     var revealTick = 0

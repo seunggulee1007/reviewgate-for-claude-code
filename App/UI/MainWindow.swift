@@ -279,8 +279,10 @@ struct MainWindow: View {
         treeHiddenForRoom = false
         treeKept = true
         sidebarKeptOverTree = false
+        model.focusFileTreeOnShow = true
         fitFileTree()
         if treeHiddenForRoom {
+            model.focusFileTreeOnShow = false
             Toast.show(String(localized: "The window is too narrow for the folder tree beside the chat — widen it or close the diff pane (⌘⇧D)"),
                        systemImage: "sidebar.left")
         }
