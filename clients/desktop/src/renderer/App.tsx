@@ -18,7 +18,7 @@ import { Divider } from "./components/Divider";
 import { PRDetail } from "./components/pr/PRDetail";
 import { SidePanel } from "./components/side/SidePanel";
 import { displayPath, Sidebar } from "./components/Sidebar";
-import { isDiffCollapsed } from "./friction";
+import { isDiffCollapsed, reviewPanelCollapsed } from "./friction";
 import { t } from "./i18n";
 import { useReviewShortcuts } from "./shortcuts";
 import { lastComponent, useStore } from "./store";
@@ -48,6 +48,9 @@ import { useViewing } from "./viewedChat"; // §57.5
 import { StartScreen, useStartScreenWatch } from "./components/start/StartScreen"; // MARK: task-start (§63.4)
 import { noProjectKey, type NoProjectChoice } from "./newProject"; // §69
 import { Icon, type IconName } from "./icons";
+import { FolderTree } from "./tree/FolderTree"; // §84
+import { TreeDivider, useFolderTreeHost } from "./tree/FolderTreeHost";
+import { treeShown, useFolderTree } from "./tree/treeStore";
 import "./components/start/start.css";
 
 declare global {
@@ -73,6 +76,10 @@ export function App() {
   // §57.5: a terminal chat on screen lays the window out terminal-first (components/terminal/TerminalSplit.tsx).
   const viewingId = useViewing()?.id ?? null;
   const terminalFirst = useStore((s) => shownChatIsTerminal(s.state, viewingId));
+  // §84: the folder tree at the far left — it steps aside while the review would leave the chat too narrow beside it.
+  const treeOn = useFolderTree(treeShown) && hasProject;
+  const reviewOpen = useStore((s) => s.tab !== "prs" && !reviewPanelCollapsed(s.state, s.ui, s.selectedPath, terminalFirst)) || historyOpen || liveOpen || fileOpen || editOpen;
+  useFolderTreeHost(hasProject && tab !== "prs" && reviewOpen);
   useReviewShortcuts();
   useTermHost(); // §57.17: the window's terminals (terminal chats, the shell panel)
   useTerminalChatPty(); // §57.17: the live terminal chat's PTY and its waits
@@ -172,6 +179,8 @@ export function App() {
       <div className="app" data-testid="App">
         {/* The start cards own a window with no project: no sidebar beside them with a second empty state and tabs that
             lead nowhere (sweep 1.1). */}
+        {treeOn && <ErrorBoundary name="Folder tree" className="folder-tree"><FolderTree /></ErrorBoundary>}
+        {treeOn && <TreeDivider />}
         {sidebarVisible && hasProject && <ErrorBoundary name="Sidebar" className="sidebar"><Sidebar /></ErrorBoundary>}
         {sidebarVisible && hasProject && <PaneDivider pref="sidebarWidth" fallback={300} bounds={sidebarDividerBounds} testId="Sidebar divider" />}
         <div className="main">

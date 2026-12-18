@@ -20,6 +20,7 @@ import { noticeListsPaths, noticeOffersCommit, noticeOffersPull, noticeOffersTer
 import { commitBeforeSwitchBlocker } from "../branchFlow";
 import { commitLockReason } from "../commitLock";
 import { showPanelTab } from "./terminal/ShellPanel";
+import { FolderTreeButton } from "../tree/FolderTreeHost"; // §84
 import { doneTagTitle } from "../doneWorkbenches"; // MARK: task-rules — §75.5
 import { SCAN_EVERY_MS, doneKey, forgetDoneWorkbenches, scanDoneWorkbenches, useDoneWorkbenches } from "../doneWorkbenchesFlow";
 
@@ -32,10 +33,13 @@ export function Sidebar() {
   const shadow = useStore((s) => isShadowProject(s.state)); // §59: no PRs without a repository
   return (
     <div className="sidebar" style={width ? { width } : undefined}>
+      <div className="sidebar-tabs-row">
+      <FolderTreeButton />{/* §84 */}
       <div className="segmented" role="tablist" data-testid="Sidebar tab">
         <button type="button" className={tab === "changes" ? "active" : ""} onClick={() => setTab("changes")}>{t("Changes")}<TabStatusDot /></button>
         {!shadow && <button type="button" className={tab === "prs" ? "active" : ""} onClick={() => setTab("prs")} data-testid="PRs tab">{t("PRs")}</button>}
         <button type="button" className={tab === "history" ? "active" : ""} onClick={() => setTab("history")} title={t("Review history")} data-testid="History tab">{t("History")}</button>
+      </div>
       </div>
       <hr />
       {tab === "prs" && !shadow ? (

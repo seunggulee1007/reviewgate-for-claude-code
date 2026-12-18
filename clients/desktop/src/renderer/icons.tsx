@@ -9,7 +9,7 @@
 import type { ReactElement } from "react";
 import "./components/common/common.css";
 
-export type IconName = "refresh" | "close" | "cloud" | "branch" | "chevronDown" | "folder" | "plus" | "minus" | "warning" | "copy" | "check" | "terminal" | "search" | "play" | "stop" | "lines" | "trash" | "download" | "book";
+export type IconName = "refresh" | "close" | "cloud" | "branch" | "chevronDown" | "folder" | "plus" | "minus" | "warning" | "copy" | "check" | "terminal" | "search" | "play" | "stop" | "lines" | "trash" | "download" | "book" | "file" | "folderOpen" | "collapseAll" | "folderTree";
 
 const PATHS: Record<IconName, ReactElement> = {
   refresh: (
@@ -36,6 +36,26 @@ const PATHS: Record<IconName, ReactElement> = {
   ),
   chevronDown: <path d="M4.5 6.25 8 9.75l3.5-3.5" />,
   folder: <path d="M2.25 4.5c0-.69.56-1.25 1.25-1.25h2.9l1.4 1.5h4.7c.69 0 1.25.56 1.25 1.25v5.5c0 .69-.56 1.25-1.25 1.25h-9c-.69 0-1.25-.56-1.25-1.25z" />,
+  // §84 the folder tree: a page with a folded corner, an open folder, folders folding up, the tree column's toggle
+  file: (
+    <>
+      <path d="M4.25 2.25h4.5l3 3v8.5h-7.5z" />
+      <path d="M8.75 2.25v3h3" />
+    </>
+  ),
+  folderOpen: <path d="M2.25 12.25V4.5c0-.69.56-1.25 1.25-1.25h2.9l1.4 1.5h3.95c.69 0 1.25.56 1.25 1.25v1.25M2.25 12.25l1.7-4.6c.18-.5.66-.82 1.18-.82h8.62l-1.86 5.42z" />,
+  collapseAll: (
+    <>
+      <rect x="2.75" y="2.75" width="10.5" height="10.5" rx="1.5" />
+      <path d="M5.5 8h5" />
+    </>
+  ),
+  folderTree: (
+    <>
+      <rect x="2" y="2.75" width="12" height="10.5" rx="1.5" />
+      <path d="M6 2.75v10.5" />
+    </>
+  ),
   plus: <path d="M8 3.5v9M3.5 8h9" />,
   minus: <path d="M3.5 8h9" />,
   warning: (
