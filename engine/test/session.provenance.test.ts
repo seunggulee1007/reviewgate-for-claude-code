@@ -6,7 +6,7 @@ import { BudgetState } from "../src/session/budget.js";
 import { ClaudeSession } from "../src/session/claude.js";
 import type { SessionEvent } from "../src/session/events.js";
 import { buildHooks, type HookContext } from "../src/session/hooks.js";
-import { changeTimeOf, inWindow, originOf } from "../src/session/provenance.js";
+import { changeTimeMs, changeTimeOf, inWindow, originOf } from "../src/session/provenance.js";
 import { holdNextSnapshot } from "./helpers/holdDiff.js";
 import { makeRepo, removeDir, write } from "./helpers/repo.js";
 
@@ -261,6 +261,13 @@ describe("ClaudeSession: failed edits are no cause; turn_end carries the finishe
 });
 
 describe("provenance helpers", () => {
+  it("changeTimeMs: a later creation time counts (a copy on Windows), also one a few ms ahead — not one set far ahead", () => {
+    const now = Date.now();
+    expect(changeTimeMs({ ctimeMs: now - 60_000, birthtimeMs: now - 1 })).toBe(now - 1);
+    expect(changeTimeMs({ ctimeMs: now - 60_000, birthtimeMs: now + 0.5 })).toBe(now + 0.5);
+    expect(changeTimeMs({ ctimeMs: now - 60_000, birthtimeMs: now + 10 })).toBe(now + 10);
+    expect(changeTimeMs({ ctimeMs: now - 60_000, birthtimeMs: now + 3_600_000 })).toBe(now - 60_000);
+  });
   it("originOf: a successful edit / MCP call → tool, Bash → bash, no tool_use id (Read, failed edit) → external", () => {
     expect(originOf({ tools: ["Edit", "Read"], toolUseIds: ["e1"] })).toBe("tool");
     expect(originOf({ tools: ["mcp__idea__replace_text_in_file"], toolUseIds: ["m1"] })).toBe("tool");

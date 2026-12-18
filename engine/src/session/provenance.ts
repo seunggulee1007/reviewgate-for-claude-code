@@ -105,8 +105,10 @@ export function mergeCauses(a: { tools: readonly string[]; toolUseIds?: readonly
  * Such a time counts once the clock reaches it, as it always did; until then the ctime stands alone, as before the copies.
  */
 export function changeTimeMs(st: { ctimeMs: number; birthtimeMs: number }): number {
-  return st.birthtimeMs <= Date.now() ? Math.max(st.ctimeMs, st.birthtimeMs) : st.ctimeMs;
+  return st.birthtimeMs <= Date.now() + BIRTH_AHEAD_SLACK_MS ? Math.max(st.ctimeMs, st.birthtimeMs) : st.ctimeMs;
 }
+/** How far ahead a creation time may be and still count: one made in this very ms (`Date.now()` has whole ms), a clock NTP set back. */
+const BIRTH_AHEAD_SLACK_MS = 20;
 
 /**
  * When `abs` last changed (`changeTimeMs`: unlike mtime, `touch -t` / `cp -p` cannot set it back). A path that
