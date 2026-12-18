@@ -14969,3 +14969,30 @@ three runs):
 
 **Compatibility.** An older engine refuses `list_dir` with `unknown_command` and sends no `state.files`: clients leave the
 folder tree out then.
+
+### 84.4 The tree a client keeps
+
+Both clients alike; the Mac's in Core `Session/FileTree.swift` (`FileTreeModel`, `FileTreeStore`, `FileTreeMarks`,
+`FileTreeKeys`, `FileTreeColumnFit`; tests `FileTreeModelTests`).
+
+- **Which `treeVersion`.** The one last seen. A `state` whose `files.treeVersion` **differs** from it — higher, or lower
+  because the engine restarted and counts anew — asks for the root and every open folder on screen again, all at once. So do a
+  project or workbench opened (the tree starts again with that project's open folders), the window coming to the front and the
+  column header's refresh button. Open folders under a closed one wait until they show again; a folder opened whose listing was
+  read at another version is asked for again, its old children shown meanwhile.
+- **Asking.** A folder never listed shows "불러오는 중…" under it; one listed keeps its children while it is read again. Only the
+  latest request per folder counts. A reply read before the version the state holds now is asked for again.
+- **Refusals.** `not_a_folder` drops the folder with everything below it (and a parent's new listing without an open folder
+  forgets it too). `list_dir_failed` (git failed, or the engine's ~15 s limit) is that folder's alone: a row "이 폴더를 읽지
+  못했어요: …" with 다시 시도 under it, its old children kept; for the root it is the column's message with 다시 시도.
+  `unknown_command`, or a `state` without `files`, leaves the column out without a word (an engine before §84).
+- **Remembered.** The open folders per project (the Mac: `ProjectUIState.treeExpanded`); whether the column shows and its
+  width per app.
+- **Marks.** A file in `changedFiles` shows its status letter (A / M / D / R, as the review's list: the change since an accept
+  where there is one), coloured as there; a file the user saved in the app (`savedInApp`) the "직접 수정" pencil; a folder that
+  holds any of them a dot and their number in its tooltip. A rejected file has no mark (its change was taken back). A deleted
+  file is shown under its folder after the listed ones, struck through; clicking it shows its diff.
+- **Rows.** Folders first, in the engine's order. A folder of more than 5 000 children ends with "N개 더 있어요 — 파일로
+  이동(⌘P)으로 찾아요", which opens Go to File.
+- **Keys.** ↑ ↓ move (over a loading row), → opens a folder and then steps into it, ← closes it and then steps out to its
+  folder, ↩ opens a file, opens or closes a folder, runs a "N more" row (Go to File) or a failed row's retry.

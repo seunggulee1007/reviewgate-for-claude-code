@@ -466,6 +466,9 @@ public final class AppState {
     // MARK: file-edit
     /// §83: the file being edited in the review pane (FileEditor.swift).
     public let fileEditor = FileEditorStore()
+    // MARK: file-tree
+    /// §84: the folder tree at the window's far left (FileTree.swift).
+    public let fileTree = FileTreeStore()
     /// Asks what to do with unsaved text before the editor goes away (the app shows a sheet; nil = the user stays).
     @ObservationIgnored public var confirmUnsavedEdit: (@MainActor (UnsavedEditQuestion) async -> UnsavedEditAnswer)?
     /// "Saving…" while a way out waits for a save: `.cancel` stays, `.discard` goes on without it. Its task is cancelled when the save
@@ -575,6 +578,7 @@ public final class AppState {
         mcp.attach(self)
         sessionTools.attach(self)   // wave3 mac-session
         guide.attach(self)   // MARK: guide (§79.7)
+        fileTree.attach(self)   // MARK: file-tree (§84.4)
         side.onAnswerFinished = { [weak self] thread in self?.onAttention?(.sideAnswer(thread)) }
         eventTask = Task { [weak self] in
             for await event in client.events {
@@ -2764,6 +2768,7 @@ public final class AppState {
         if snapshot.project?.path != previous.project?.path { statusLine.reset() }   // MARK: wave6 w6-statusline (§44.2)
         if snapshot.project?.path != previous.project?.path { codeBrowser.reset(); codeNav.reset(); fileEditor.forgetEditabilities() }   // MARK: code-browser (§47), code-nav (§62)
         fileEditorSnapshotApplied(previous: previous)   // MARK: file-edit (§83.7)
+        fileTreeSnapshotApplied(previous: previous)   // MARK: file-tree (§84.4)
         flowSnapshotApplied(previous: previous)   // wave3 mac-flow (§36.11–36.13)
         guide.apply(gate: snapshot.gate)   // MARK: guide (§79.7)
         side.closeStaleInlineComposer(files: snapshot.changedFiles)   // MARK: guide (§80.1)

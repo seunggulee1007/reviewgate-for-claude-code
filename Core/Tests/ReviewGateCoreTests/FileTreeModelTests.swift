@@ -1,0 +1,346 @@
+import Foundation
+import Testing
+@testable import ReviewGateCore
+
+/// file-tree: the folder tree column's model, keys, marks, fit and its requests (docs/PROTOCOL.md §84.4).
+@Suite @MainActor struct FileTreeModelTests {
+    private func dir(_ path: String, _ entries: [DirEntry], version: Int = 1, truncated: Bool = false, total: Int? = nil) -> DirReply {
+        DirReply(path: path, entries: entries, truncated: truncated, total: total, treeVersion: version)
+    }
+
+    private func d(_ name: String) -> DirEntry { DirEntry(name: name, kind: .dir) }
+    private func f(_ name: String) -> DirEntry { DirEntry(name: name, kind: .file) }
+
+    private func changed(_ path: String, _ status: ChangeStatus, _ state: FileReviewState = .pending, saved: Bool = false) -> ChangedFile {
+        var file = ChangedFile(path: path, oldPath: nil, status: status, added: 1, deleted: 0, isBinary: false, state: state)
+        file.savedInApp = saved
+        return file
+    }
+
+    // MARK: Paths
+
+    @Test func pathsSplitAsTheEngineNamesThem() {
+        #expect(FileTreePaths.ancestors(of: "a/b/c.txt") == ["a", "a/b"])
+        #expect(FileTreePaths.ancestors(of: "top.txt").isEmpty)
+        #expect(FileTreePaths.parent(of: "a/b/c.txt") == "a/b" && FileTreePaths.parent(of: "x") == "")
+        #expect(FileTreePaths.name(of: "a/b/c.txt") == "c.txt")
+        #expect(FileTreePaths.child("c", of: "") == "c" && FileTreePaths.child("c", of: "a/b") == "a/b/c")
+        #expect(FileTreePaths.isWithin("src/main/A.java", "src") && !FileTreePaths.isWithin("srcx/A.java", "src"))
+        #expect(FileTreePaths.isWithin("anything", ""))
+    }
+
+    // MARK: Rows
+
+    @Test func rowsFollowTheListingsAndTheOpenFolders() {
+        var model = FileTreeModel()
+        #expect(model.rows().isEmpty)
+        model.apply(dir("", [d("src"), d("docs"), f("README.md")]))
+        #expect(model.rows().map(\.id) == ["src", "docs", "README.md"])
+        #expect(model.rows().first?.kind == .folder(expanded: false))
+
+        // Opening a folder never listed asks for it and shows "loading" under it meanwhile.
+        let asks = model.expand("src", version: 1)
+        #expect(asks)
+        model.beginLoading("src")
+        #expect(model.rows().map(\.kind) == [.folder(expanded: true), .loading, .folder(expanded: false), .file])
+        model.apply(dir("src", [d("main"), f("App.swift")]))
+        let rows = model.rows()
+        #expect(rows.map(\.id) == ["src", "src/main", "src/App.swift", "docs", "README.md"])
+        #expect(rows.map(\.depth) == [0, 1, 1, 0, 0])
+
+        // Collapsed it keeps its listing: opened again with the same version nothing is asked.
+        model.collapse("src")
+        #expect(model.rows().count == 3)
+        let again = model.expand("src", version: 1)
+        #expect(!again)
+        // A listing read at another version is asked for again (its children stay meanwhile).
+        model.collapse("src")
+        let newer = model.expand("src", version: 2)
+        #expect(newer)
+        model.beginLoading("src")
+        #expect(model.rows().count == 5 && model.folderStates["src"] == nil)
+    }
+
+    @Test func aCutListingEndsWithItsMoreRow() {
+        var model = FileTreeModel()
+        model.apply(dir("", [d("big")]))
+        _ = model.expand("big", version: 1)
+        model.apply(dir("big", (0..<3).map { f("f\($0)") }, truncated: true, total: 5_003))
+        let last = model.rows().last
+        #expect(last?.kind == .more(5_000) && last?.path == "big" && last?.depth == 1)
+        #expect(FileTreeText.more(5_000).contains("5000") || FileTreeText.more(5_000).contains("5,000"))
+    }
+
+    @Test func refreshAsksForTheRootAndTheOpenFoldersOnScreen() {
+        var model = FileTreeModel(expanded: ["a/b", "a", "c", "z/y"])
+        // `z` is closed: `z/y` waits until it shows again.
+        #expect(model.refreshPaths == ["", "a", "c", "a/b"])
+        model.collapse("a")
+        #expect(model.refreshPaths == ["", "c"])
+        #expect(model.expandedPaths == ["a/b", "c", "z/y"])
+    }
+
+    @Test func aFolderThatIsGoneIsDroppedWithEverythingBelow() {
+        var model = FileTreeModel(expanded: ["a", "a/b", "c"])
+        model.apply(dir("", [d("a"), d("c")]))
+        model.apply(dir("a", [d("b")]))
+        model.apply(dir("a/b", [f("x")]))
+        model.fail("a", code: "not_a_folder", message: "gone")
+        #expect(model.expanded == ["c"])
+        #expect(model.listings["a"] == nil && model.listings["a/b"] == nil)
+        #expect(model.rows().map(\.id) == ["a", "c"])   // the root's old listing still names it until it is read again
+
+        // A parent's new listing without an open folder forgets that folder too.
+        var other = FileTreeModel(expanded: ["old", "old/deep", "keep"])
+        other.apply(dir("", [d("keep")]))
+        #expect(other.expanded == ["keep"])
+    }
+
+    @Test func aFailedFolderShowsItsRetryAndKeepsWhatItListedBefore() {
+        var model = FileTreeModel(expanded: ["src"])
+        model.apply(dir("", [d("src")]))
+        model.apply(dir("src", [f("A.java")]))
+        model.fail("src", code: "list_dir_failed", message: "Could not list this folder: timed out")
+        let rows = model.rows()
+        #expect(rows.map(\.kind) == [.folder(expanded: true), .failed("Could not list this folder: timed out"), .file])
+        #expect(model.needsListing("src", version: 1))
+        // The retry's answer clears it.
+        model.apply(dir("src", [f("A.java"), f("B.java")]))
+        #expect(model.rows().count == 3 && model.folderStates["src"] == nil)
+        // The root's failure is the column's, not a row.
+        var root = FileTreeModel()
+        root.fail("", code: "not_a_folder", message: "x")
+        #expect(root.rootState == .failed("x") && root.rows().isEmpty)
+    }
+
+    @Test func revealOpensTheFoldersAFileIsIn() {
+        var model = FileTreeModel()
+        model.apply(dir("", [d("a")]))
+        model.apply(dir("a", [d("b")]))
+        let toLoad = model.reveal("a/b/c.txt", version: 1)
+        #expect(toLoad == ["a/b"])   // `a` is listed already
+        #expect(model.expanded == ["a", "a/b"])
+        model.collapseAll(in: "a")
+        #expect(model.expanded.isEmpty)
+        model = FileTreeModel(expanded: ["a", "a/b", "c"])
+        model.collapseAll(in: "")
+        #expect(model.expanded.isEmpty)
+    }
+
+    // MARK: Marks
+
+    @Test func changedFilesMarkTheirFilesAndRollUpOntoTheirFolders() {
+        let marks = FileTreeMarks(changedFiles: [
+            changed("src/main/A.java", .modified),
+            changed("src/main/B.java", .added, .accepted),
+            changed("src/Old.java", .deleted),
+            changed("README.md", .modified, saved: true),
+            changed("lib/Gone.java", .modified, .rejected),   // taken back: no mark
+        ])
+        #expect(marks.file("src/main/A.java") == FileTreeMark(status: .modified))
+        #expect(marks.file("src/main/B.java")?.state == .accepted)
+        #expect(marks.file("README.md")?.savedInApp == true)
+        #expect(marks.file("lib/Gone.java") == nil)
+        #expect(marks.changedBelow("src") == 3 && marks.changedBelow("src/main") == 2 && marks.changedBelow("lib") == 0)
+        #expect(marks.changedBelow("sr") == 0)
+        #expect(marks.deleted["src"] == ["Old.java"])
+
+        // A deleted file shows under its folder after the listed ones.
+        var model = FileTreeModel(expanded: ["src"])
+        model.apply(dir("", [d("src"), f("README.md")]))
+        model.apply(dir("src", [d("main"), f("Keep.java")]))
+        let rows = model.rows(marks: marks)
+        #expect(rows.map(\.id) == ["src", "src/main", "src/Keep.java", "src/Old.java", "README.md"])
+        #expect(rows[3].kind == .deletedFile && rows[3].isFile)
+    }
+
+    // MARK: Keys
+
+    @Test func arrowsMoveOpenAndClose() {
+        var model = FileTreeModel(expanded: ["src"])
+        model.apply(dir("", [d("src"), f("README.md")]))
+        model.apply(dir("src", [d("main"), f("A.java")]))
+        let rows = model.rows()
+        #expect(FileTreeKeys.action(.down, selected: nil, rows: rows) == .select("src"))
+        #expect(FileTreeKeys.action(.down, selected: "src", rows: rows) == .select("src/main"))
+        #expect(FileTreeKeys.action(.up, selected: "src", rows: rows) == .none)
+        #expect(FileTreeKeys.action(.down, selected: "README.md", rows: rows) == .none)
+        // → on an open folder steps into it, on a closed one opens it; ← closes, then steps out.
+        #expect(FileTreeKeys.action(.right, selected: "src", rows: rows) == .select("src/main"))
+        #expect(FileTreeKeys.action(.right, selected: "src/main", rows: rows) == .expand("src/main"))
+        #expect(FileTreeKeys.action(.left, selected: "src", rows: rows) == .collapse("src"))
+        #expect(FileTreeKeys.action(.left, selected: "src/A.java", rows: rows) == .select("src"))
+        #expect(FileTreeKeys.action(.left, selected: "README.md", rows: rows) == .none)
+        #expect(FileTreeKeys.action(.right, selected: "README.md", rows: rows) == .none)
+        // ↩ opens a file, toggles a folder.
+        #expect(FileTreeKeys.action(.open, selected: "src/A.java", rows: rows) == .open("src/A.java"))
+        #expect(FileTreeKeys.action(.open, selected: "src", rows: rows) == .collapse("src"))
+        #expect(FileTreeKeys.action(.open, selected: "src/main", rows: rows) == .expand("src/main"))
+
+        // A loading row is passed over; a "more" row goes to Go to File; a failed one retries.
+        var other = FileTreeModel(expanded: ["a", "b", "c"])
+        other.apply(dir("", [d("a"), d("b"), d("c")]))
+        other.beginLoading("a")
+        other.apply(dir("b", [f("x")], truncated: true, total: 9))
+        other.fail("c", code: "list_dir_failed", message: "boom")
+        let more = other.rows()
+        #expect(FileTreeKeys.action(.down, selected: "a", rows: more) == .select("b"))
+        #expect(FileTreeKeys.action(.open, selected: "b\u{0}more", rows: more) == .goToFile)
+        #expect(FileTreeKeys.action(.open, selected: "c\u{0}failed", rows: more) == .retry("c"))
+        #expect(FileTreeKeys.action(.left, selected: "c\u{0}failed", rows: more) == .select("c"))
+    }
+
+    // MARK: Fit
+
+    @Test func theColumnStepsAsideWhereTheChatWouldGetTooNarrow() {
+        let terminal = 627.0, floor = 360.0
+        let chat = FileTreeColumnFit.detailNeed(paneOpen: false, terminal: false, minTerminal: terminal, reviewFloor: floor)
+        let diff = FileTreeColumnFit.detailNeed(paneOpen: true, terminal: false, minTerminal: terminal, reviewFloor: floor)
+        let review = FileTreeColumnFit.detailNeed(paneOpen: true, terminal: true, minTerminal: terminal, reviewFloor: floor)
+        #expect(chat == 423 && diff == 643 && review == 1010)
+        // The laptop's 1000 pt window, a 301 pt sidebar, the 221 pt column: the chat alone keeps 455 pt beside both.
+        #expect(FileTreeColumnFit.yield(window: 1000, tree: 221, sidebar: 301, need: chat, prefersTree: false) == .none)
+        // A review's diff opens: the column steps aside (the diff 296, the chat 380 — as without the column).
+        #expect(FileTreeColumnFit.yield(window: 1000, tree: 221, sidebar: 301, need: diff, prefersTree: false) == .tree)
+        // A project file from the tree: the sidebar steps aside, the column stays (the diff 376 beside the chat's 380).
+        #expect(FileTreeColumnFit.yield(window: 1000, tree: 221, sidebar: 301, need: diff, prefersTree: true) == .sidebar)
+        // The sidebar already hidden for something else: the column steps aside only when even then it does not fit.
+        #expect(FileTreeColumnFit.yield(window: 1000, tree: 221, sidebar: 0, need: diff, prefersTree: false) == .none)
+        #expect(FileTreeColumnFit.yield(window: 1000, tree: 221, sidebar: 0, need: review, prefersTree: true) == .tree)
+        // Wide enough for all of it.
+        #expect(FileTreeColumnFit.yield(window: 1440, tree: 221, sidebar: 301, need: diff, prefersTree: false) == .none)
+        #expect(FileTreeColumnFit.yield(window: 0, tree: 221, sidebar: 301, need: diff, prefersTree: false) == .none)   // not measured yet
+        // An open inspector counts.
+        #expect(FileTreeColumnFit.detailNeed(paneOpen: false, terminal: false, inspector: 340, minTerminal: terminal, reviewFloor: floor) == 763)
+        #expect(FileTreeColumnFit.clamped(90) == 160 && FileTreeColumnFit.clamped(999) == 420 && FileTreeColumnFit.clamped(233.4) == 233)
+    }
+
+    // MARK: Words
+
+    @Test func listDirRefusalsHaveWords() {
+        #expect(EngineMessages.refusal(code: "not_a_folder", error: "not_a_folder:src/gone") == FileTreeText.notAFolder)
+        #expect(EngineMessages.refusal(code: "list_dir_failed", error: "list_dir_failed:fatal: bad index").hasSuffix("fatal: bad index"))
+        #expect(!EngineMessages.refusal(code: "list_dir_failed", error: "list_dir_failed").hasPrefix("list_dir_failed"))
+        #expect(!EngineMessages.refusal(code: "invalid_path", error: "invalid_path:../x").hasPrefix("invalid_path"))
+        #expect(EngineMessages.refusal(error: "no_project") != "no_project")
+    }
+
+    // MARK: The store
+
+    private func makeState() -> AppState {
+        AppState(engineScript: "/nonexistent/sidecar.mjs", defaults: UserDefaults(suiteName: "FileTreeModelTests.\(UUID().uuidString)")!)
+    }
+
+    private func snapshot(seq: Int, root: String? = "/work/acme", version: Int? = 1) -> ReviewState {
+        var s = ReviewState.empty
+        s.seq = seq
+        if let root { s.project = ProjectInfo(path: root, root: root, name: "acme", branch: "main", remoteURL: nil) }
+        s.files = version.map { FileTreeState(treeVersion: $0) }
+        return s
+    }
+
+    /// A fake engine: what was asked, and a listing per folder (a missing one is `not_a_folder`).
+    @MainActor private final class FakeEngine {
+        var asked: [String] = []
+        var listings: [String: [DirEntry]] = [:]
+        var version = 1
+        var refuse: [String: EngineClientError] = [:]
+
+        func reply(_ command: EngineCommand) throws -> EngineEvent {
+            guard case let .listDir(path) = command else { throw EngineClientError.refused("unknown command", code: "unknown_command") }
+            asked.append(path)
+            if let error = refuse[path] { throw error }
+            guard let entries = listings[path] else { throw EngineClientError.refused("not_a_folder:\(path)", code: "not_a_folder") }
+            return .dir(DirReply(path: path, entries: entries, treeVersion: version))
+        }
+    }
+
+    @Test func theStoreListsTheProjectAndAsksAgainWhenTheVersionChanges() async {
+        let app = makeState()
+        let engine = FakeEngine()
+        engine.listings = ["": [DirEntry(name: "src", kind: .dir), DirEntry(name: "README.md")], "src": [DirEntry(name: "A.java")]]
+        app.replySink = { command in try await MainActor.run { try engine.reply(command) } }
+
+        app.handle(.state(snapshot(seq: 1)))
+        await eventually { app.fileTree.model.rootListing != nil }
+        #expect(engine.asked == [""])
+        app.fileTree.expand("src")
+        await eventually { app.fileTree.model.listings["src"] != nil }
+        #expect(app.fileTree.model.rows().map(\.id) == ["src", "src/A.java", "README.md"])
+        // The open folders are remembered for the project.
+        #expect(AppSettings.projectUIState(root: "/work/acme", defaults: app.defaults).treeExpanded == ["src"])
+
+        // The same version again asks nothing; a higher one asks for the root and the open folder at once.
+        engine.asked = []
+        app.handle(.state(snapshot(seq: 2)))
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(engine.asked.isEmpty)
+        engine.version = 2
+        app.handle(.state(snapshot(seq: 3, version: 2)))
+        await eventually { engine.asked.count == 2 }
+        #expect(engine.asked == ["", "src"])
+
+        // An engine that restarted counts anew: a lower version is a change too. `src` is gone now: it is dropped.
+        engine.asked = []
+        engine.version = 1
+        engine.listings = ["": [DirEntry(name: "README.md")]]
+        app.handle(.state(snapshot(seq: 4, version: 1)))
+        await eventually { app.fileTree.model.expanded.isEmpty }
+        #expect(app.fileTree.model.rows().map(\.id) == ["README.md"])
+        #expect(AppSettings.projectUIState(root: "/work/acme", defaults: app.defaults).treeExpanded == [])
+    }
+
+    @Test func theStoreRestoresTheOpenFoldersAndRetriesOneFolder() async {
+        let app = makeState()
+        var saved = AppSettings.ProjectUIState()
+        saved.treeExpanded = ["src"]
+        AppSettings.setProjectUIState(saved, root: "/work/acme", defaults: app.defaults)
+        let engine = FakeEngine()
+        engine.listings = ["": [DirEntry(name: "src", kind: .dir)], "src": [DirEntry(name: "A.java")]]
+        engine.refuse["src"] = .refused("list_dir_failed:timed out", code: "list_dir_failed")
+        app.replySink = { command in try await MainActor.run { try engine.reply(command) } }
+
+        app.handle(.state(snapshot(seq: 1)))
+        await eventually { app.fileTree.model.folderStates["src"] != nil && app.fileTree.model.folderStates["src"] != .loading }
+        guard case let .failed(message)? = app.fileTree.model.folderStates["src"] else { Issue.record("not failed"); return }
+        #expect(message.hasSuffix("timed out"))
+        #expect(app.fileTree.model.rootListing != nil)   // only that folder failed
+        engine.refuse = [:]
+        app.fileTree.retry("src")
+        await eventually { app.fileTree.model.listings["src"] != nil }
+        #expect(app.fileTree.model.folderStates["src"] == nil)
+
+        // Reveal: the folders a file is in open and the file is selected.
+        app.fileTree.collapse("src")
+        app.fileTree.reveal("src/A.java")
+        #expect(app.fileTree.selection == "src/A.java" && app.fileTree.model.expanded == ["src"])
+
+        // Another project starts again with its own folders; none closes it.
+        app.handle(.state(snapshot(seq: 2, root: "/work/other")))
+        #expect(app.fileTree.root == "/work/other" && app.fileTree.model.expanded.isEmpty && app.fileTree.selection == nil)
+        app.handle(.state(snapshot(seq: 3, root: nil, version: nil)))
+        #expect(app.fileTree.root == nil && app.fileTree.model.rootListing == nil)
+    }
+
+    @Test func anOlderEngineHidesTheTreeQuietly() async {
+        let app = makeState()
+        var asked = 0
+        app.replySink = { _ in
+            asked += 1
+            throw EngineClientError.refused("unknown command: list_dir", code: "unknown_command")
+        }
+        #expect(app.fileTree.isAvailable)   // no project: the column's empty state
+        // An engine before §84 sends no `state.files`: nothing is asked, the column is left out.
+        app.handle(.state(snapshot(seq: 1, version: nil)))
+        app.fileTree.refresh()
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(asked == 0 && !app.fileTree.isAvailable)
+        // One that has the field but not the command (`unknown_command`): left out too.
+        app.handle(.state(snapshot(seq: 2, version: 3)))
+        await eventually { app.fileTree.unsupported }
+        #expect(!app.fileTree.isAvailable)
+        let before = asked
+        app.fileTree.refresh()
+        #expect(asked == before)
+    }
+}

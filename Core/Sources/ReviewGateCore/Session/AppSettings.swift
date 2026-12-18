@@ -90,6 +90,9 @@ public enum AppSettings {
         /// §57.5: a terminal chat's review panel moves the file list out of the way while it would be a drawer beside it
         /// (Bool, unset → on): side by side where that makes room, else a wider drawer (`PaneSplit.reviewHidesSidebar`).
         public static let terminalReviewHidesSidebar = "terminalReviewHidesSidebar"
+        // MARK: file-tree — §84.4: the folder tree column is shown (Bool, unset → shown) and its width (pt); per app.
+        public static let fileTreeShown = "fileTreeShown"
+        public static let fileTreeWidth = "fileTreeWidth"
     }
 
     public static let defaultWorktreeRoot = "~/.reviewgate/worktrees"
@@ -472,10 +475,13 @@ public enum AppSettings {
         public var sidebarWidth: Double?
         /// The agent panel's (inspector's) width (pt).
         public var inspectorWidth: Double?
+        // MARK: file-tree — §84.4
+        /// The folder tree's open folders (repo-relative); nil → only the root's children show.
+        public var treeExpanded: [String]?
 
         public init(diffFraction: Double? = nil, sidebarTab: String? = nil, selectedPath: String? = nil,
                     diffCollapsed: Bool? = nil, frame: String? = nil, sidebarHidden: Bool? = nil, sidebarWidth: Double? = nil,
-                    inspectorWidth: Double? = nil) {
+                    inspectorWidth: Double? = nil, treeExpanded: [String]? = nil) {
             self.diffFraction = diffFraction
             self.sidebarTab = sidebarTab
             self.selectedPath = selectedPath
@@ -484,6 +490,7 @@ public enum AppSettings {
             self.sidebarHidden = sidebarHidden
             self.sidebarWidth = sidebarWidth
             self.inspectorWidth = inspectorWidth
+            self.treeExpanded = treeExpanded
         }
     }
 

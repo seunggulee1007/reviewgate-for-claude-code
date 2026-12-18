@@ -1169,6 +1169,22 @@
         }
       }
     },
+    "%lld more — use Go to File (⌘P)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld more — use Go to File (⌘P)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld개 더 있어요 — 파일로 이동(⌘P)으로 찾아요"
+          }
+        }
+      }
+    },
     "%lld note(s) will be deleted too.": {
       "localizations": {
         "en": {
@@ -5457,6 +5473,38 @@
         }
       }
     },
+    "Could not list this folder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not list this folder"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 폴더를 읽지 못했어요"
+          }
+        }
+      }
+    },
+    "Could not list this folder: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not list this folder: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 폴더를 읽지 못했어요: %@"
+          }
+        }
+      }
+    },
     "Could not save: %@": {
       "localizations": {
         "en": {
@@ -5825,6 +5873,22 @@
         }
       }
     },
+    "Files": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일"
+          }
+        }
+      }
+    },
     "Getting the latest code (%@)…": {
       "localizations": {
         "en": {
@@ -5869,6 +5933,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "체크한 뒤에 커밋이 바뀌었어요"
+          }
+        }
+      }
+    },
+    "No files git does not ignore": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No files git does not ignore"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "git이 무시하지 않는 파일이 없어요"
           }
         }
       }
@@ -6237,6 +6317,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "열기"
+          }
+        }
+      }
+    },
+    "Open a project to see its files": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a project to see its files"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "프로젝트를 열면 파일이 보여요"
           }
         }
       }
@@ -7453,6 +7549,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 파일은 여기서 편집할 수 없어요"
+          }
+        }
+      }
+    },
+    "This folder is no longer in the project": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This folder is no longer in the project"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 폴더는 이제 프로젝트에 없어요"
           }
         }
       }
