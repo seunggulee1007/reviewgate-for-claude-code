@@ -290,15 +290,16 @@ struct MainWindow: View {
             return
         }
         let reviewShows = tab.showsReview && store.projectURL != nil
+        let browsing = store.codeBrowser.isOpen || store.fileEditor.file.map { !$0.fromReview } == true
+        let prefersTree = !sidebarKeptOverTree && (treeKept || browsing)
         let need = FileTreeColumnFit.detailNeed(
             paneOpen: reviewShows && !diffCollapsed, terminal: reviewShows && store.shownChatIsTerminal,
             inspector: reviewShows && (showAgentPanel || showSidePanel) ? 340 : 0,
-            minTerminal: Double(TerminalHost.width(columns: Self.terminalColumns)), reviewFloor: Self.reviewFloorWidth)
-        let browsing = store.codeBrowser.isOpen || store.fileEditor.file.map { !$0.fromReview } == true
+            minTerminal: Double(TerminalHost.width(columns: Self.terminalColumns)), reviewFloor: Self.reviewFloorWidth,
+            drawerOK: prefersTree)
         let sidebarShown = columnVisibility != .detailOnly || sidebarHiddenForTree
         let yield = FileTreeColumnFit.yield(window: Double(fullWidth), tree: fileTreeWidth + 1,
-                                            sidebar: sidebarShown ? Double(sidebarWidth) : 0, need: need,
-                                            prefersTree: !sidebarKeptOverTree && (treeKept || browsing))
+                                            sidebar: sidebarShown ? Double(sidebarWidth) : 0, need: need, prefersTree: prefersTree)
         switch yield {
         case .none:
             if treeHiddenForRoom { treeHiddenForRoom = false }

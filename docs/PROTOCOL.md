@@ -15020,7 +15020,8 @@ App `UI/Browse/FileTreeColumn.swift` (the column, its rows, keys and menu), `UI/
 - **At the laptop's 1000 × 637.** No review: column 221 + sidebar 301 + the chat 455 (a terminal ~58 columns). A review's
   diff opens: the column steps aside (diff 296, chat 380 — as before the column). A project file from the tree: the sidebar
   steps aside (column 221, diff 376, chat 380). A terminal chat's review panel: the column steps aside, the panel's own rules
-  (§57.5) as before.
+  (§57.5) as before; a project file opened from the tree there: the sidebar steps aside, the column stays (221) and the panel
+  is the drawer over the terminal.
 - **Rows.** SF Symbols — folder / folder.fill, and per file kind (Swift, JS / TS, JSON, Java / Kotlin, Python, Go, Rust,
   markup, styles, docs, config, shell, images, archives, locks) with a few tints that hold in both themes. A click on a file
   opens it as Go to File does (a changed file in its diff, any other read-only, §47); on a folder opens or closes it. The file
