@@ -3801,10 +3801,13 @@ export type ProjectSearchEvent = { type: "project_search"; id?: string; query: s
 export type DirEntry = { name: string; kind: "dir" | "file" };
 /**
  * §84: reply to `list_dir` — the folder's children, folders first, then by name (natural, case-insensitive). `truncated`: only
- * the first 5 000 of `total`. `treeVersion`: the `state.files.treeVersion` the listing was read at (newer in state: ask again).
+ * the first 5 000 of `total`. `treeVersion`: the `state.files.treeVersion` the listing was read at (another one in state: ask again).
  */
 export type DirEvent = { type: "dir"; id?: string; path: string; entries: DirEntry[]; truncated: boolean; total: number; treeVersion: number };
-/** §84 `state.files`: `treeVersion` goes up whenever what the tree lists may have changed; it never goes down. */
+/**
+ * §84 `state.files`: `treeVersion` changes whenever what the tree lists may have changed (+1; a restarted engine starts at its
+ * start time in ms). Clients ask again for the folders they show when it differs from the last one they saw.
+ */
 export type FileTreeState = { treeVersion: number };
 
 // ---------------------------------------------------------------- MARK: code-nav — §62 go to definition / find references

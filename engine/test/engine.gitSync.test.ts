@@ -292,7 +292,9 @@ describe("§68.2 git_pull", () => {
     sh(repo, "commit", "-qam", "more local work");
     peerPush(peer, { "mine.txt": "theirs\n" }, "conflict");
     const before = sh(repo, "rev-parse", "HEAD").trim();
+    const tree = h.engine.state.files!.treeVersion;
     expect(await resultOf(h, { type: "git_pull", merge: true })).toMatchObject({ ok: false, error: "pull_conflict:merge", code: "pull_conflict", paths: ["mine.txt"] });
+    expect(h.engine.state.files!.treeVersion).toBeGreaterThan(tree); // §84: the folder tree reads its files again
     expect(sh(repo, "rev-parse", "HEAD").trim()).toBe(before);
     expect(existsSync(join(repo, ".git", "MERGE_HEAD"))).toBe(false);
     expect(read(repo, "mine.txt")).toBe("mine again\n");

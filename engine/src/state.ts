@@ -161,7 +161,7 @@ export type EngineSlices = {
   autoAcceptRules?: AutoAcceptRules;
   /** MARK: ide-nav — §65: the symbol index (while a project is open). */
   nav?: NavState;
-  /** MARK: file-tree — §84: the folder tree's listing version (while a project is open). */
+  /** MARK: file-tree — §84: the folder tree's listing version (while a project is open); another value: ask again. */
   files?: FileTreeState;
   /** MARK: guide — §79.1: the eligible review files without a fresh guide, in list order (`gate.guide.missing`; absent: none). */
   guideMissing?: string[];

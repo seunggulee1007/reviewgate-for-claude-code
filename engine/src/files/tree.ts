@@ -1,7 +1,8 @@
 // MARK: file-tree — docs/PROTOCOL.md §84: the folder tree (an Explorer at the window's left), one folder's children at a time.
 // The files are Go to File's (§65.4): what git lists, read once and kept until the listing may have changed.
+import { createHash } from "node:crypto";
 import { CommandRefused } from "../errors.js";
-import { repoRelativeInside } from "../platform/paths.js";
+import { hasGitComponent, repoRelativeInside } from "../platform/paths.js";
 import type { DirEntry } from "../protocol.js";
 
 /** A `dir` reply holds at most this many entries (folders first, so the folders are the last to be cut); the rest: `truncated`. */
@@ -11,13 +12,16 @@ export const LIST_DIR_MAX = 5_000;
  * one is read again, and when it differs — a file made or deleted outside the app — `onChange` says so (`treeVersion`).
  */
 export const LIST_DIR_REUSE_MS = 5_000;
+/** The tree's `git ls-files` gives up after this long (`list_dir_failed`): a slow disk or a stuck git never holds its lane for minutes. */
+export const LIST_DIR_GIT_TIMEOUT_MS = 15_000;
 
 export type DirListing = { path: string; entries: DirEntry[]; truncated: boolean; total: number; treeVersion: number };
 
 /** Each folder's children by name ("" is the root). */
 type Tree = Map<string, Map<string, DirEntry["kind"]>>;
 
-type Loaded = { tree: Tree; files: string[]; at: number; version: number; sorted: Map<string, DirEntry[]> };
+/** `hash`: of the files read (a re-read compares it, not the list). */
+type Loaded = { tree: Tree; hash: string; at: number; version: number; sorted: Map<string, DirEntry[]> };
 
 /**
  * The folder tree's listing: `git ls-files` (see `parseTreeListing`) read once and kept until `invalidate()` (turn end, refresh,
@@ -52,11 +56,12 @@ export class FileTree {
     const gen = this.generation;
     const version = this.version();
     const run = this.listFiles().then((files) => {
-      if (gen !== this.generation) return { tree: buildTree(files), files, at: this.now(), version, sorted: new Map() };
-      const changed = had !== null && !sameList(had.files, files);
+      const hash = listHash(files);
+      if (gen !== this.generation) return { tree: buildTree(files), hash, at: this.now(), version, sorted: new Map() };
+      const changed = had !== null && had.hash !== hash;
       if (changed) this.onChange();
       const fresh: Loaded = changed || !had
-        ? { tree: buildTree(files), files, at: this.now(), version: changed ? this.version() : version, sorted: new Map() }
+        ? { tree: buildTree(files), hash, at: this.now(), version: changed ? this.version() : version, sorted: new Map() }
         : { ...had, at: this.now() };
       this.loaded = fresh;
       this.loading = null;
@@ -116,10 +121,16 @@ export function parseTreeListing(out: string): string[] {
   return [...kept];
 }
 
-/** Every folder's children; a folder is there when any listed file is below it. */
+/**
+ * Every folder's children; a folder is there when any listed file is below it. A folder `list_dir` could not be asked for
+ * (`treeDirPath` would refuse its path: see `browsableFolder`) is left out with everything in it.
+ */
 export function buildTree(files: readonly string[]): Tree {
   const tree: Tree = new Map([["", new Map()]]);
-  for (const f of files) {
+  next: for (const f of files) {
+    for (let start = 0, slash = f.indexOf("/"); slash >= 0; start = slash + 1, slash = f.indexOf("/", start)) {
+      if (!browsableFolder(f.slice(start, slash), start === 0)) continue next;
+    }
     let parent = "";
     let start = 0;
     for (;;) {
@@ -166,8 +177,16 @@ export function treeDirPath(root: string, rel: unknown): string {
   return path;
 }
 
-function sameList(a: readonly string[], b: readonly string[]): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
-  return true;
+/**
+ * Whether a folder named `name` can be listed: `treeDirPath` refuses a `\` (read as `/`), control characters, a name of
+ * whitespace only, a drive-like first name (`C:x`) and a name the host takes for `.git` (`git~1` on Windows).
+ */
+function browsableFolder(name: string, first: boolean): boolean {
+  return !/[\\\0-\x1f]/.test(name) && name.trim() !== "" && !(first && /^[A-Za-z]:/.test(name)) && !hasGitComponent(name);
+}
+
+function listHash(files: readonly string[]): string {
+  const h = createHash("sha1");
+  for (const f of files) h.update(f).update("\0");
+  return h.digest("hex");
 }

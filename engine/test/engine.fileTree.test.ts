@@ -1,7 +1,9 @@
 import { mkdirSync, realpathSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { buildTree, FileTree, LIST_DIR_MAX, LIST_DIR_REUSE_MS, parseTreeListing, sortEntries } from "../src/files/tree.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { buildTree, FileTree, LIST_DIR_GIT_TIMEOUT_MS, LIST_DIR_MAX, LIST_DIR_REUSE_MS, parseTreeListing, sortEntries } from "../src/files/tree.js";
+import { GitCheckpoint, GitTimeoutError } from "../src/git/checkpoint.js";
+import type { GitOptions } from "../src/git/exec.js";
 import { makeHarness, type Harness } from "./helpers/engine.js";
 import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
 
@@ -44,6 +46,7 @@ async function opened(): Promise<{ h: Harness; dir: string }> {
   return { h, dir };
 }
 afterEach(async () => {
+  vi.restoreAllMocks();
   for (const h of harnesses.splice(0)) await h.engine.dispose();
   for (const d of dirs.splice(0)) removeDir(d);
 });
@@ -123,7 +126,92 @@ describe("§84 list_dir", () => {
   });
 });
 
+describe("§84 the tree's own lane", () => {
+  /** The tree's `git ls-files` (the one with `--deleted`) waits for `release`; every other git call runs. */
+  function slowTreeGit(): { release: () => void; opts: GitOptions[] } {
+    const real = GitCheckpoint.prototype.git;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const opts: GitOptions[] = [];
+    vi.spyOn(GitCheckpoint.prototype, "git").mockImplementation(async function (this: GitCheckpoint, args: string[], o: GitOptions = {}) {
+      if (args.includes("--deleted")) {
+        opts.push(o);
+        await gate;
+      }
+      return real.call(this, args, o);
+    });
+    return { release, opts };
+  }
+
+  it("a slow tree listing never holds up list_files or project_file; one git call serves the burst; git gets a bounded timeout", async () => {
+    const { h } = await opened();
+    const slow = slowTreeGit();
+    const tree = Promise.all([h.engine.request({ type: "list_dir", path: "" }), h.engine.request({ type: "list_dir", path: "src" })]);
+    let treeDone = false;
+    void tree.then(() => (treeDone = true));
+    expect((await h.engine.request({ type: "list_files", query: "cart" })).items.length).toBeGreaterThan(0);
+    expect((await h.engine.request({ type: "project_file", path: "README.md" })).lines).toEqual(["readme"]);
+    expect(treeDone).toBe(false);
+    slow.release();
+    const [root, src] = await tree;
+    expect(names(src)).toEqual(["d:main", "d:test"]);
+    expect(root.entries.length).toBe(8);
+    expect(slow.opts).toEqual([{ timeoutMs: LIST_DIR_GIT_TIMEOUT_MS }]);
+  });
+
+  it("a git that does not answer in time is list_dir_failed; the next request reads again", async () => {
+    const { h } = await opened();
+    const real = GitCheckpoint.prototype.git;
+    let fail = true;
+    vi.spyOn(GitCheckpoint.prototype, "git").mockImplementation(async function (this: GitCheckpoint, args: string[], o: GitOptions = {}) {
+      if (fail && args.includes("--deleted")) throw new GitTimeoutError("git ls-files", o.timeoutMs ?? 0);
+      return real.call(this, args, o);
+    });
+    await expect(h.engine.request({ type: "list_dir", path: "" })).rejects.toThrow(/list_dir_failed:git ls-files did not respond within 15 s/);
+    fail = false;
+    expect((await h.engine.request({ type: "list_dir", path: "" })).entries.length).toBe(8);
+  });
+});
+
 describe("§84 treeVersion", () => {
+  it("starts at the engine's start time, so a restarted engine never repeats an older value", async () => {
+    const dir = track(makeRepo());
+    const first = makeHarness({ now: () => 5_000_000 });
+    harnesses.push(first);
+    await first.hello();
+    await first.open(dir);
+    const before = first.engine.state.files!.treeVersion;
+    expect(before).toBeGreaterThanOrEqual(5_000_000);
+    await first.engine.dispose();
+    const second = makeHarness({ now: () => 6_000_000 });
+    harnesses.push(second);
+    await second.hello();
+    await second.open(dir);
+    expect(second.engine.state.files!.treeVersion).not.toBe(before);
+    expect((await second.engine.request({ type: "list_dir", path: "" })).treeVersion).toBe(second.engine.state.files!.treeVersion);
+  });
+
+  it("HEAD moved outside the app while a review stands: carried into the review, and the tree is read again", async () => {
+    const { h, dir } = await opened();
+    await h.engine.handle({ type: "send", text: "edit" });
+    write(dir, "README.md", "claude\n");
+    h.session().emitTurnEnd({ toolFiles: [{ path: join(dir, "README.md"), tools: ["Edit"], count: 1, toolUseIds: ["e1"] }] });
+    await h.waitFor((s) => s.gate.phase === "reviewing", "review");
+    write(dir, "made/outside.txt", "x\n");
+    sh(dir, "add", "made/outside.txt");
+    sh(dir, "commit", "-qm", "outside");
+    const v = h.engine.state.files!.treeVersion;
+    await h.engine.handle({ type: "send", text: "more" });
+    expect(h.engine.state.files!.treeVersion).toBeGreaterThan(v);
+  });
+
+  it("a failed branch switch bumps it too", async () => {
+    const { h } = await opened();
+    const v = h.engine.state.files!.treeVersion;
+    await expect(h.engine.request({ type: "switch_branch", name: "no-such-branch" })).rejects.toThrow();
+    expect(h.engine.state.files!.treeVersion).toBeGreaterThan(v);
+  });
+
   it("goes up after a turn's collection, a reject and a refresh; the listing follows", async () => {
     const { h, dir } = await opened();
     const v0 = h.engine.state.files!.treeVersion;
@@ -176,6 +264,12 @@ describe("§84 FileTree", () => {
       "",
     ].join("\0");
     expect(parseTreeListing(out).sort()).toEqual(["conflict.txt", "link", "notes/a.txt", "src/a.ts"]);
+  });
+
+  it("leaves out folders list_dir could not be asked for, with everything in them", () => {
+    const tree = buildTree(["ok/a.txt", "back\\slash/b.txt", "C:odd/c.txt", "deep/C:fine/d.txt", "   /e.txt", "ctl\x01/f.txt", "file\\name.txt"]);
+    expect(sortEntries(tree.get("")!).map((e) => e.name)).toEqual(["deep", "ok", "file\\name.txt"]);
+    expect(sortEntries(tree.get("deep")!).map((e) => e.name)).toEqual(["C:fine"]);
   });
 
   it("sorts folders first, then names naturally and case-insensitively", () => {

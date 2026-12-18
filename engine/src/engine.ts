@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { FileIndex, LIST_FILES_MAX, mentionToken } from "./files/fileIndex.js";
-import { FileTree, parseTreeListing, treeDirPath } from "./files/tree.js"; // MARK: file-tree (§84)
+import { FileTree, LIST_DIR_GIT_TIMEOUT_MS, parseTreeListing, treeDirPath } from "./files/tree.js"; // MARK: file-tree (§84)
 import { loadAttachment, prepareAttachments, storeAttachments, type PreparedImage } from "./session/attachments.js";
 import { STATIC_MODELS, toModelOptions, validateEffort, validateModel } from "./session/models.js";
 import {
@@ -790,7 +790,7 @@ export class ReviewEngine {
   private agentsKey = "";
   private listeners = new Set<(ev: EngineEvent) => void>();
   private readonly pending = new Map<string, Pending>();
-  private readonly lanes: Record<Lane, Promise<void>> = { main: Promise.resolve(), pr: Promise.resolve(), side: Promise.resolve(), sidectl: Promise.resolve(), mcp: Promise.resolve(), query: Promise.resolve(), live: Promise.resolve(), workbench: Promise.resolve(), search: Promise.resolve(), nav: Promise.resolve(), steer: Promise.resolve(), btw: Promise.resolve(), remote: Promise.resolve(), plugin: Promise.resolve() };
+  private readonly lanes: Record<Lane, Promise<void>> = { main: Promise.resolve(), pr: Promise.resolve(), side: Promise.resolve(), sidectl: Promise.resolve(), mcp: Promise.resolve(), query: Promise.resolve(), live: Promise.resolve(), workbench: Promise.resolve(), search: Promise.resolve(), tree: Promise.resolve(), nav: Promise.resolve(), steer: Promise.resolve(), btw: Promise.resolve(), remote: Promise.resolve(), plugin: Promise.resolve() };
   /** Side threads of the current chat (§21). */
   private readonly side: SideThreads;
   /** §56.1: the current chat's /btw exchanges (in memory: the CLI keeps none for an SDK session). */
@@ -851,8 +851,11 @@ export class ReviewEngine {
   private fileIndex: FileIndex | null = null;
   /** MARK: file-tree — §84: the folder tree's listing of the open project (dropped where `fileIndex` is). */
   private fileTree: FileTree | null = null;
-  /** §84 `state.files.treeVersion`: +1 whenever what the tree lists may have changed (any project); never goes down. */
-  private treeVersion = 0;
+  /**
+   * §84 `state.files.treeVersion`: +1 whenever what the tree lists may have changed (any project). Starts at the engine's start
+   * time (ms), so a restarted engine's value is another one than the last engine's.
+   */
+  private treeVersion: number;
   /** MARK: ide-nav — §65: the open project's symbol index (built on first use; refreshed where `fileIndex` is invalidated). */
   private symbolIndex: SymbolIndex | null = null;
   /** MARK: lsp — §73: the open project's language server for JS / TS / Vue (started on first use). */
@@ -1049,6 +1052,7 @@ export class ReviewEngine {
     this.logFn = opts.log ?? (() => {});
     this.sessionFactory = opts.sessionFactory ?? ((o) => new ClaudeSession(o));
     this.now = opts.now ?? Date.now;
+    this.treeVersion = this.now(); // MARK: file-tree (§84)
     this.lockOwner = { pid: opts.lockOwner?.pid ?? process.pid, host: opts.lockOwner?.host ?? hostname(), client: "test", token: randomUUID() };
     this.autoRestartDelayMs = opts.autoRestartDelayMs ?? AUTO_RESTART_DELAY_MS;
     this.collectRetryMs = opts.collectRetryMs ?? COLLECT_RETRY_MS;
@@ -4051,6 +4055,7 @@ export class ReviewEngine {
     if (gatePhase(this.slices()) !== "reviewing") return;
     try {
       if (!(await this.gate.followHead())) return;
+      this.listingChanged(); // §84: a checkout / merge / reset outside the app may have changed the files
       this.log("info", "HEAD moved outside the app: its commits were carried into the review's start");
       if (rediff) await this.gate.refresh();
       this.touch();
@@ -4970,6 +4975,7 @@ export class ReviewEngine {
     };
     this.log("info", `! command ended: ${result.cancelled ? "stopped" : result.timedOut ? "timed out" : `exit ${result.exitCode}`}, ${files.length} file(s) changed`);
     if (this.shellRun === run) this.shellRun = null;
+    if (!run.dropped && this.project?.path === run.info.cwd) this.listingChanged(); // §84: a `!` command may make or delete files
     if (run.dropped || this.project?.path !== run.info.cwd) return;
     this.record({ kind: "shell", ...result });
     this.shellPending = withPendingShell(this.shellPending, result);
@@ -5781,6 +5787,7 @@ export class ReviewEngine {
       await op(cp);
     } catch (e) {
       this.fail(`Failed to ${verb} branch ${name}: ${errorMessage(e)}`, false, "git", { code: "branch_failed" });
+      this.listingChanged(); // §84: a checkout that failed half-way
       await this.refreshBranches();
       throw new CommandRefused(errorMessage(e), { code: "branch_failed" });
     }
@@ -7066,6 +7073,7 @@ export class ReviewEngine {
       return pulled;
     } finally {
       this.syncFlags = { ...this.syncFlags, pulling: false };
+      this.listingChanged(); // §84: a conflicting merge / rebase wrote files before it was undone
       await this.refreshBranches();
     }
   }
@@ -7118,7 +7126,6 @@ export class ReviewEngine {
     const to = (await cp.head().catch(() => null))?.sha ?? from;
     const changed = to === from ? [] : nulSplit((await cp.git(["diff", "--name-only", "--no-renames", "-z", from, to])).stdout);
     this.log("info", `pull (${mode}): ${branch} ${from.slice(0, 7)} → ${to.slice(0, 7)} from ${up.ref}, ${changed.length} file(s)`);
-    this.listingChanged();
     this.symbolIndex?.refresh(); // MARK: ide-nav (§65)
     try {
       if (await this.gate.followPull(from, to)) this.log("info", "pull: its commits were carried into the review's start");
@@ -11433,7 +11440,7 @@ async function listRepoFiles(cp: GitCheckpoint): Promise<string[]> {
 
 /** MARK: file-tree — §84: the folder tree's files (`parseTreeListing`): one `git ls-files`, tagged (`-t`) and with modes (`--stage`). */
 async function listTreeFiles(cp: GitCheckpoint): Promise<string[]> {
-  const out = await cp.git(["ls-files", "--cached", "--others", "--exclude-standard", "--deleted", "-t", "--stage", "-z"]);
+  const out = await cp.git(["ls-files", "--cached", "--others", "--exclude-standard", "--deleted", "-t", "--stage", "-z"], { timeoutMs: LIST_DIR_GIT_TIMEOUT_MS });
   return parseTreeListing(out.stdout.toString("utf8"));
 }
 
@@ -11541,7 +11548,7 @@ function isPrCommand(type: EngineCommand["type"]): boolean {
 }
 
 /** `live` (§34.6, wave2 engine-why): `live_changes` / `live_diff` snapshot the worktree; never behind — or holding up — another lane. */
-type Lane = "main" | "pr" | "side" | "sidectl" | "mcp" | "query" | "live" | "workbench" | "search" | "nav" | "steer" | "btw" | "remote" | "plugin"; // §72.3 plugin // MARK: git-sync — remote (§68.1) // wave3 engine-flow: workbench (§36.12); code-browser: search (§47); code-nav: nav (§62); §56.1 btw
+type Lane = "main" | "pr" | "side" | "sidectl" | "mcp" | "query" | "live" | "workbench" | "search" | "tree" | "nav" | "steer" | "btw" | "remote" | "plugin"; // §72.3 plugin // MARK: git-sync — remote (§68.1) // wave3 engine-flow: workbench (§36.12); code-browser: search (§47); code-nav: nav (§62); §56.1 btw
 
 /**
  * PR commands run on their own lane (slow `gh`), side questions too (§21: `side_ask` / drafts must never wait behind
@@ -11595,8 +11602,10 @@ function laneOf(cmd: EngineCommand): Lane {
     case "code_graph_build":
     case "status_line": // MARK: wave6 w6-statusline — §44.2 replies with what it shows; the command runs in the background
     case "project_file": // MARK: code-browser — §47 a read of one worktree file
-    case "list_dir": // MARK: file-tree — §84 one folder of the tree (one cached git listing)
       return "query";
+    // MARK: file-tree — §84: the tree's `git ls-files` (≤ 15 s) never holds up the composer's reads on the query lane.
+    case "list_dir":
+      return "tree";
     // MARK: code-browser — §47: a `git grep` (≤ 20 s) never holds up the composer's reads on the query lane.
     case "project_search":
       return "search";

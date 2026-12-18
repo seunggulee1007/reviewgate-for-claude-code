@@ -163,7 +163,7 @@ type EngineCommand =
   | Cmd<"definition_preview", { path: string; line: number; before?: number; after?: number }>   // → definition_preview: ≤ 80 lines for a peek / hover (§65; lane "nav")
   | Cmd<"project_file", { path: string; text?: boolean }>  // → project_file: one file of the project (§47; `text`: with its exact text, to edit it, §83; lane "query")
   | Cmd<"save_file", { path: string; text: string; version: string; overwrite?: string }>   // → file_saved: writes the user's edit of a project file (§83)
-  | Cmd<"list_dir", { path: string }>                     // → dir: one folder's children for the folder tree, "" = the root (§84; lane "query")
+  | Cmd<"list_dir", { path: string }>                     // → dir: one folder's children for the folder tree, "" = the root (§84; lane "tree")
   | Cmd<"nav_index_build", { full?: boolean }>            // → nav_index: (re)builds the symbol index, progress in state.nav (§65; lane "nav")
   | Cmd<"shutdown">;                                       // result (if id) → dispose → in stdio mode the process exits 0
 ```
@@ -289,7 +289,7 @@ type ReviewState = {
     openTabIds: string[];                        // tabs_set
   };
   nav?: { index: NavIndexState };                // §65: the symbol index, while a project is open (absent from an older engine)
-  files?: { treeVersion: number };               // §84: +1 whenever the folder tree's listing may have changed; while a project is open
+  files?: { treeVersion: number };               // §84: changes whenever the folder tree's listing may have changed (another value: ask again); while a project is open
 };
 
 type SessionMeta = {
@@ -14867,13 +14867,13 @@ Core `Session/FileEditor.swift` (`FileEditorStore`, the `AppState` part) decides
 
 The user wants the project's folders always on screen, as VS Code's Explorer shows them: a column at the window's far left,
 on Mac and Windows. The engine lists one folder at a time; the client keeps the tree, asks for a folder when it is opened, and
-asks again for the open ones when `state.files.treeVersion` goes up. Additive on the wire: one command, one reply, one state
+asks again for the open ones when `state.files.treeVersion` changes. Additive on the wire: one command, one reply, one state
 field. Engine: `files/tree.ts` (`FileTree`, `parseTreeListing`, `treeDirPath`); tests `engine/test/engine.fileTree.test.ts`;
 Mac decoding `Core/Sources/ReviewGateCore/Engine/FileTreeProtocol.swift` (`FileTreeTests`).
 
 ```ts
 // command
-list_dir { path: string } → dir                                   // lane "query"
+list_dir { path: string } → dir                                   // lane "tree"
 // reply
 type DirEvent = { type: "dir"; id?; path: string; entries: DirEntry[]; truncated: boolean; total: number; treeVersion: number };
 type DirEntry = { name: string; kind: "dir" | "file" };
@@ -14891,7 +14891,9 @@ files?: { treeVersion: number }                                   // ReviewState
   --others --exclude-standard` — tracked files and untracked ones git does not ignore; `.gitignore`d output (`build/`,
   `node_modules/`, `*.log`) is never listed. Left out as well: a tracked file deleted from the worktree, a submodule, a nested
   repository (a clone or a `git init` inside the project), a sparse checkout's file that is not on disk, anything under
-  `.git`. A symlink is a `file`, as git lists it (opening it is §47's: a target inside the project is read, one outside is
+  `.git`, and a folder `list_dir` would refuse to list — its name holds a `\` or a control character, is whitespace only,
+  starts like a drive (`C:x`, at the top), or is one the host takes for `.git` (`git~1` on Windows) — with all it holds
+  (Go to File still finds those files). A symlink is a `file`, as git lists it (opening it is §47's: a target inside the project is read, one outside is
   `invalid_path`). All of it is one call — `git ls-files --cached --others --exclude-standard --deleted -t --stage -z` (the
   tag tells a deleted file, the mode a submodule) — whose list is kept (§84.3).
 - **`entries`**: the folder's **immediate** children. A folder is listed when any listed file is below it, so an empty
@@ -14902,32 +14904,41 @@ files?: { treeVersion: number }                                   // ReviewState
   is how many it has. There is no paging: a client shows "and N more" and offers Go to File.
 - **`not_a_folder:<path>`**: the listing has no such folder — a file, a folder that is gone (deleted, or on another branch
   now), an ignored or empty one, a nested repository. A client drops the folder from its tree (and its children).
-- **`list_dir_failed:<git's first line>`**: git failed. The next request tries again.
-- **`treeVersion`**: the `state.files.treeVersion` the listing was read at. When the state already holds a newer one, the
-  reply may be out of date: ask again.
+- **`list_dir_failed:<git's first line>`**: git failed, or did not answer within **15 s** (`git ls-files did not respond within
+  15 s — …`; git is stopped). The next request tries again.
+- **`treeVersion`**: the `state.files.treeVersion` the listing was read at. When the state holds another one, the reply may
+  be out of date: ask again.
 - **Workbenches.** The tree is the open project's: the current worktree's root, as `project_file` reads it. A
   `switch_project` (another workbench) lists that worktree; nothing is kept across.
 
 ### 84.2 `state.files.treeVersion`
 
-A counter that goes up whenever what the tree lists may have changed. It never goes down, also across projects (an opened
-project bumps it too). Present while a project is open; absent without one and from an older engine. It goes up:
+A number that changes whenever what the tree lists may have changed: +1 each time, across projects too (an opened project
+bumps it). An engine starts it at its start time in milliseconds, so a restarted engine (the app's update, a crash) never
+sends a value the last one sent: **compare for a different value, never for a higher one**. Present while a project is open;
+absent without one and from an older engine. It changes:
 
 - after a turn's collection (also a failed one), and so after every reject the turn's end ran (§34.2);
 - after `refresh` with the review scope or none (what picks up changes made outside the app);
 - after `reject`, `reject_all`, `reject_hunks`, `reject_undo` (a rejected new file is deleted, a rejected deletion is back);
-- after a file `rewind`, `switch_branch` / `create_branch` (also a failed switch), `restore_left_changes`, `git_pull`;
+- after a file `rewind`, `switch_branch` / `create_branch` (also a failed one), `restore_left_changes`, `git_pull` (also one
+  refused part-way: a conflicting merge or rebase wrote files before it was undone);
+- when HEAD moved outside the app while a review stands and the engine carries the commits into the review (§31: on a
+  `send`, `request_changes`, `peer_accept` or before a pull);
+- when a `!` command (§67.2) ends;
 - when another project or workbench is opened or the project closes;
 - when a `list_dir` more than 5 s after the listing was read reads git again and finds other files (§84.3).
 
 `save_file` never creates or deletes a file (§83.2), so it does not bump the counter. Nothing bumps it while a turn runs: the
-files Claude makes appear at the turn's end (the live changes, §34.6, show them meanwhile).
+files Claude makes appear at the turn's end (the live changes, §34.6, show them meanwhile). What the engine does not see —
+a command typed in a terminal (the app's own terminal panel or another app), a file saved by another editor — shows when the
+client asks again: on its window coming to the front and on the user's refresh (below).
 
-**The client's part.** Remember the `treeVersion` each shown folder was read at. When a `state` carries a higher one, send
+**The client's part.** Remember the `treeVersion` each shown folder was read at. When a `state` carries another one, send
 `list_dir` again for the root and every **expanded** folder (all at once; they come from one git call), replace their
 children, drop the ones refused `not_a_folder`, and keep the expansion and selection where the names are still there. On a
-window coming to the front, send them again too: a listing older than 5 s is read again, and when it changed the counter
-goes up. Collapsed folders are not asked for until they are opened again.
+window coming to the front and on the user's refresh (⌘R / the refresh button, which also sends `refresh`), send them again
+too: a listing older than 5 s is read again, and when it changed the counter changes. Collapsed folders are not asked for until they are opened again.
 
 **Marking changed files.** The reply carries no review marks: they change far more often than the tree and already arrive in
 every `state`. A client marks a file whose path is in `changedFiles` (`status` A / M / R / D / X, `state` pending /
@@ -14937,9 +14948,13 @@ from `changedFiles`.
 
 ### 84.3 Lanes and speed
 
-`list_dir` runs on lane `query` (with `list_files` and `project_file`): never behind a turn, a commit or a Find in Project. The
-listing is read once and kept: until `treeVersion` goes up, and at most 5 s for a request that comes later — a burst of
-requests within 5 s of each other shares one read. Each folder's sorted children are kept with it.
+`list_dir` runs on a lane of its own, `tree`: never behind a turn, a commit or a Find in Project, and a slow listing (a large
+repository on a slow Windows disk, a git waiting on a lock) never holds up the composer's @-mentions, Go to File or
+`project_file` on lane `query`. Its git call stops after 15 s (`list_dir_failed`), never the 300 s of other git reads. The
+lane runs one `list_dir` at a time; the first one of a burst reads git (`FileTree.loading` is shared by any request that comes
+while it runs) and the rest answer from that read. The listing is kept until `treeVersion` changes, and at most 5 s for a
+request that comes later (a re-read compares a hash of git's list with the kept one's). Each folder's sorted children are
+kept with it.
 
 Measured on a repository of 52 500 files (52 000 tracked in 500 folders of 100 and one of 2 000, 500 untracked; an M2 Pro,
 three runs):
