@@ -95,7 +95,7 @@ struct ProblemsList: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 2) {
+            LazyVStack(alignment: .leading, spacing: 2) {   // a file can have hundreds: only the rows on screen are built
                 section((path as NSString).lastPathComponent, marks.problems) { problem in
                     if let reveal { reveal(problem) } else { FileEditing.controller(for: store)?.reveal(problem.line, column: problem.column, focus: true) }
                 }
@@ -119,17 +119,17 @@ struct ProblemsList: View {
         .accessibilityIdentifier("Problems list")
     }
 
+    /// The title and the rows as the list's own children (no stack around them), so the list builds only the rows on screen.
+    @ViewBuilder
     private func section(_ title: String, _ problems: [Diagnostic], go: @escaping (Diagnostic) -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(verbatim: title)
-                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                .lineLimit(1).truncationMode(.middle)
-                .padding(.horizontal, 8).padding(.bottom, 2)
-            ForEach(Array(problems.enumerated()), id: \.offset) { _, problem in
-                ProblemRow(problem: problem) {
-                    done()
-                    go(problem)
-                }
+        Text(verbatim: title)
+            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            .lineLimit(1).truncationMode(.middle)
+            .padding(.horizontal, 8).padding(.bottom, 2)
+        ForEach(Array(problems.enumerated()), id: \.offset) { _, problem in
+            ProblemRow(problem: problem) {
+                done()
+                go(problem)
             }
         }
     }
