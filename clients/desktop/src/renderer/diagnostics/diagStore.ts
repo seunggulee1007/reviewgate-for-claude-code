@@ -59,8 +59,42 @@ const rootNow = () => useStore.getState().state.project?.root ?? "";
 /** §85.2: the setting "JS/TS/Vue에 언어 서버 사용" is off — nothing is sent, nothing shown. */
 const turnedOff = () => useStore.getState().settings?.languageServer === false;
 
+/** How long an answer may take before the file is asked about again: the server's start (30 s), the check (15 s) and more. */
+export const ANSWER_MS = 50_000;
+/** The editor's text as last sent or about to be (a check asked again sends it). */
+let lastText = "";
+const watchers: { live?: ReturnType<typeof setTimeout>; view?: ReturnType<typeof setTimeout> } = {};
+
+/** No answer for `version` in time (a restarted engine, a lost event) or only "starting": asked again, so it never waits forever. */
+function watch(key: "live" | "view", version: string): void {
+  clearTimeout(watchers[key]);
+  watchers[key] = setTimeout(() => {
+    const shown = get()[key];
+    if (shown?.version === version && (shown.status === "waiting" || shown.status === "starting")) recheck(key);
+  }, ANSWER_MS);
+}
+
+function recheck(key: "live" | "view"): void {
+  const shown = get()[key];
+  if (!shown || shown.status === "off" || unsupported) return;
+  if (key === "live") return editLive(shown.path, lastText);
+  const version = nextVersion();
+  set({ view: { ...shown, version } });
+  send(shown.path, version);
+}
+
+/**
+ * The engine's files may have changed, or the engine started again (`state.files.treeVersion` moved, as the folder tree
+ * reads it): the editor's and the file view's files are checked again — their marks stay until the answer.
+ */
+export function recheckDiagnostics(): void {
+  if (get().live && liveRoot === rootNow()) recheck("live");
+  if (get().view) recheck("view");
+}
+
 function send(path: string, version: string, text?: string): void {
   if (unsupported) return;
+  for (const key of ["live", "view"] as const) if (get()[key]?.version === version) watch(key, version);
   engineRequest({ type: "file_diagnostics", path, version, ...(text !== undefined ? { text } : {}) }, bridge).catch((e: unknown) => {
     const { code } = refusalOf(e);
     if (code === "unknown_command") unsupported = true;
@@ -86,6 +120,7 @@ export function openLive(path: string, text: string, root: string = rootNow()): 
   liveRoot = root;
   if (!isLivePath(path) || unsupported || turnedOff() || root !== rootNow()) return set({ live: null, listOpen: false });
   const version = nextVersion();
+  lastText = text;
   set({ live: { path, version, answered: null, status: "waiting", diagnostics: [], truncated: false }, listOpen: false });
   send(path, version, text);
 }
@@ -100,6 +135,7 @@ export function editLive(path: string, text: string): void {
     return set({ live: { ...live, status: "off", diagnostics: [], truncated: false } });
   }
   const version = nextVersion();
+  lastText = text;
   set({ live: { ...live, version, ...(live.status === "off" ? { status: "waiting" as const } : {}) } });
   pending = { path, version, text, root: liveRoot };
   if (timer) clearTimeout(timer);
@@ -194,5 +230,8 @@ export function resetDiagnostics(): void {
   seq = 0;
   unsupported = false;
   liveRoot = "";
+  lastText = "";
+  clearTimeout(watchers.live);
+  clearTimeout(watchers.view);
   set({ live: null, view: null, listOpen: false });
 }

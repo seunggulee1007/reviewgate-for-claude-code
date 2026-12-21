@@ -15341,6 +15341,11 @@ marks, `DiagnosticsBar.tsx` the header's count and state and the list under it.
   dim the marks (tooltip of a small ⚠ in the header); `starting` says "언어 서버 시작 중…".
   The markers are set only when an answer brings another list: between answers Monaco moves them
   with the edits, and they are dimmed while the text differs from the version they are for.
+- **Asked again.** No answer for the shown version within 50 s (the server's 30 s start and the 15 s check), or only
+  `starting`: the file is checked again, so a lost answer or a restarted engine never leaves it waiting. When §84's
+  `state.files.treeVersion` moves (the project's files may have changed; a restarted engine counts from its own start), the
+  editor's text and the file view's file are checked again, their marks kept until the answer. The Windows engine lives in
+  the window's main process: a reloaded page starts these stores fresh.
 - **The file view (§47).** A JS / TS / Vue file it opens is checked as it is on disk (`file_diagnostics` without `text`, a
   version of its own); its answer is kept apart from the editor's and marked in the view the same way, with the same header
   count and list.

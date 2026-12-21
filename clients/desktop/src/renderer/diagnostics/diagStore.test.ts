@@ -193,3 +193,33 @@ describe("the project file view (§85.1)", () => {
     expect(useDiagnostics.getState().view).toBeNull();
   });
 });
+
+describe("never waiting forever (a restarted engine, a lost answer)", () => {
+  it("asks again when no answer came in time, or only starting; not after an answer", () => {
+    vi.useFakeTimers();
+    openLive("src/a.ts", "const a = 1;");
+    vi.advanceTimersByTime(store.ANSWER_MS);
+    vi.advanceTimersByTime(SEND_MS);
+    expect(checks()).toHaveLength(2);
+    expect(checks()[1]).toMatchObject({ path: "src/a.ts", text: "const a = 1;" });
+    applyDiagnosticsEvent(event("src/a.ts", checks()[1]!.version, { status: "starting" }));
+    vi.advanceTimersByTime(store.ANSWER_MS + SEND_MS);
+    expect(checks()).toHaveLength(3);
+    applyDiagnosticsEvent(event("src/a.ts", checks()[2]!.version, { diagnostics: [err("x")] }));
+    vi.advanceTimersByTime(store.ANSWER_MS * 2);
+    expect(checks()).toHaveLength(3);
+  });
+
+  it("checks the shown files again when the engine's files move or it starts again, keeping the marks until the answer", () => {
+    vi.useFakeTimers();
+    useStore.setState((s) => ({ state: { ...s.state, project: { path: "/work/acme", root: "/work/acme", name: "acme", branch: "main" } } as never }));
+    openLive("src/a.ts", "typed", "/work/acme");
+    applyDiagnosticsEvent(event("src/a.ts", checks()[0]!.version, { diagnostics: [err("x")] }));
+    store.openView("src/b.ts");
+    store.recheckDiagnostics();
+    vi.advanceTimersByTime(SEND_MS);
+    const again = checks().slice(2);
+    expect(again.map((c) => [c.path, c.text])).toEqual([["src/b.ts", undefined], ["src/a.ts", "typed"]]);
+    expect(marksOf("src/a.ts").list).toHaveLength(1);
+  });
+});

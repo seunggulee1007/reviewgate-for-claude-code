@@ -10,7 +10,7 @@ import { monaco } from "../monaco";
 import { useStore } from "../store";
 import { openDocument } from "../fileEdit/editDoc";
 import { editText, useFileEdit } from "../fileEdit/editStore";
-import { closeLive, editLive, marksOf, openLive, pauseLive, setProblemJumper, useDiagnostics, type DiagSlot } from "./diagStore";
+import { closeLive, editLive, marksOf, openLive, pauseLive, recheckDiagnostics, setProblemJumper, useDiagnostics, type DiagSlot } from "./diagStore";
 import { buildOnSave, followEngineState, noteBuildEdit, useBuildCheck } from "./buildStore";
 import { isBuildPath, isLivePath, nextProblem, sourceLabel, toMark, worstByLine, type MarkSeverity } from "./diagModel";
 
@@ -53,6 +53,8 @@ useFileEdit.subscribe(({ session }) => {
   openLive(path, editText(), session.root);
 });
 
+let treeSeen: number | null = null;
+
 // The setting turned on (or off) while a file is open: checked again (or its marks go).
 useStore.subscribe((s, prev) => {
   if (bound && s.settings?.languageServer !== prev.settings?.languageServer) openLive(bound.path, editText(), bound.root);
@@ -63,6 +65,10 @@ useStore.subscribe((s, prev) => {
     else pauseLive();
   }
   if (s.state !== prev.state) followEngineState(s.state.buildCheck); // §85.3: another project, a run that ended unsaid
+  // §85.1: the project's files moved, or a restarted engine counts again (§84's treeVersion): the shown files are checked again.
+  const tree = s.state.files?.treeVersion ?? null;
+  if (tree !== null && treeSeen !== null && tree !== treeSeen && root === (prev.state.project?.root ?? "")) recheckDiagnostics();
+  if (tree !== null) treeSeen = tree;
 });
 
 // ---------------------------------------------------------------- an editor's marks
