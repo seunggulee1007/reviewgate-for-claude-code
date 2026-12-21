@@ -308,6 +308,9 @@ struct BuildCheckConsentSheet: View {
             }
             Text(verbatim: BuildCheckText.consentMessage)
                 .fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: BuildCheckText.consentDetail)
+                .font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             Text(verbatim: command)
                 .font(.callout.monospaced())
                 .textSelection(.enabled)

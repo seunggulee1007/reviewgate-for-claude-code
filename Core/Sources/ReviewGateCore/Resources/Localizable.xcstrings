@@ -28732,6 +28732,22 @@
           }
         }
       }
+    },
+    "Gradle/Maven runs as it is, so any code in the build scripts can run. The permission is for this project folder only — revoke it in Settings › Review.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gradle/Maven runs as it is, so any code in the build scripts can run. The permission is for this project folder only — revoke it in Settings › Review."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gradle/Maven을 그대로 실행하므로 빌드 스크립트에 든 코드는 무엇이든 실행될 수 있어요. 허용은 이 프로젝트 폴더에만 적용되며, 설정 › 리뷰에서 취소할 수 있어요."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

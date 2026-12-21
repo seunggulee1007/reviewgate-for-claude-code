@@ -203,6 +203,10 @@ public enum BuildCheckText {
     public static var consentMessage: String {
         String(localized: "The compile check runs the project's build scripts (Gradle/Maven). Allow it only for a project you trust.", bundle: .module)
     }
+    /// What the permission lets run, and where it holds.
+    public static var consentDetail: String {
+        String(localized: "Gradle/Maven runs as it is, so any code in the build scripts can run. The permission is for this project folder only — revoke it in Settings › Review.", bundle: .module)
+    }
     public static var allow: String { String(localized: "Allow and Check", bundle: .module) }
     public static var allowed: String { String(localized: "Compile check allowed", bundle: .module) }
     public static var revoke: String { String(localized: "Revoke", bundle: .module) }

@@ -15431,7 +15431,8 @@ Core's `DiagnosticsStore` (`Session/Diagnostics.swift`; tests `DiagnosticsTests`
   last run's project totals and time), while running a spinner, "컴파일 중…" and **중지**. How it ended: "컴파일 오류 없음" for
   the 3 s after the run ended (a file opened later does not show it again); `failed` with problems, the project's totals; `failed` with `tail` "빌드가 실패했어요", `timeout` "180초 안에 끝나지 않아
   멈췄어요", each with **출력 보기** — the tail, monospaced and selectable — and a dismiss. The consent sheet: "이 프로젝트의
-  빌드를 실행할까요?", the words of 85.5, the command in monospace, **취소** (Esc) and **허용하고 검사** — neither is the default
+  빌드를 실행할까요?", the words of 85.5, then (smaller) that Gradle/Maven runs as it is so any code in the build scripts can
+  run, and that the permission holds for this project folder only and is revoked in 설정 › 리뷰; the command in monospace, **취소** (Esc) and **허용하고 검사** — neither is the default
   button.
 - **Settings › Review** lists each open window's project that has a build, "컴파일 검사 허용됨" (or not yet) with **허용 취소**
   (off with the reason when not allowed); the command on hover. §73.5's language server setting adds "편집기의 오류 표시도 이
