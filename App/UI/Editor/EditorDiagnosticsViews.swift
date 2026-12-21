@@ -327,3 +327,39 @@ struct BuildCheckConsentSheet: View {
         .accessibilityIdentifier("Build consent")
     }
 }
+
+/// Settings › Review: the open projects whose compile check may run, each with its revoke (§85.5).
+struct BuildCheckSettingsSection: View {
+    var body: some View {
+        let stores = WorkbenchRegistry.shared.allStores.filter { $0.diagnostics.build != nil }
+        if !stores.isEmpty {
+            Section("Compile check") {
+                ForEach(Array(stores.enumerated()), id: \.offset) { _, store in
+                    BuildCheckConsentRow(store: store)
+                }
+            }
+        }
+    }
+}
+
+private struct BuildCheckConsentRow: View {
+    let store: AppState
+
+    var body: some View {
+        let allowed = store.diagnostics.build?.allowed == true
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: store.projectName)
+                Text(verbatim: allowed ? BuildCheckText.allowed : String(localized: "Not allowed — the first check asks"))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button(BuildCheckText.revoke) { Task { await store.revokeBuildCheck() } }
+                .disabled(!allowed)
+                .help(allowed ? String(localized: "The project's build no longer runs until you allow it again")
+                      : String(localized: "This project's build isn't allowed to run"))
+                .accessibilityIdentifier("Revoke build check")
+        }
+        .help(store.diagnostics.build?.command ?? "")
+    }
+}

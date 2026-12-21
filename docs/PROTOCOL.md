@@ -15415,3 +15415,6 @@ Core's `DiagnosticsStore` (`Session/Diagnostics.swift`; tests `DiagnosticsTests`
   멈췄어요", each with **출력 보기** — the tail, monospaced and selectable — and a dismiss. The consent sheet: "이 프로젝트의
   빌드를 실행할까요?", the words of 85.5, the command in monospace, **취소** (Esc) and **허용하고 검사** — neither is the default
   button.
+- **Settings › Review** lists each open window's project that has a build, "컴파일 검사 허용됨" (or not yet) with **허용 취소**
+  (off with the reason when not allowed); the command on hover. §73.5's language server setting adds "편집기의 오류 표시도 이
+  언어 서버를 써요".
