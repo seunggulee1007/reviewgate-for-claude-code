@@ -13,6 +13,15 @@ import Testing
         var old = false
         var allowed = false
         var runs = 0
+        /// Requests with text wait here until `release()`.
+        var holding = false
+        private var held: [CheckedContinuation<Void, Never>] = []
+
+        func release() {
+            holding = false
+            held.forEach { $0.resume() }
+            held = []
+        }
 
         var diagnostics: [EngineCommand] { sent.filter { if case .fileDiagnostics = $0 { true } else { false } } }
         var checks: Int { sent.count { $0 == .buildCheck } }
@@ -26,7 +35,8 @@ import Testing
             case let .saveFile(path, text, _, _):
                 files[path] = text
                 return .fileSaved(FileSavedReply(path: path, version: "v:\(text)", size: text.utf8.count))
-            case .fileDiagnostics:
+            case let .fileDiagnostics(_, _, text):
+                if holding, text != nil { await withCheckedContinuation { held.append($0) } }
                 if old { throw EngineClientError.refused("unknown command", code: "unknown_command") }
                 if diagnosticsOff { throw EngineClientError.refused("diagnostics_off", code: "diagnostics_off") }
                 return .result(id: "r", ok: true, error: nil)
@@ -140,6 +150,31 @@ import Testing
         // The other window's answer, heard here too, is not this one's.
         app.handle(.diagnostics(DiagnosticsEvent(path: "src/a.ts", version: theirs, diagnostics: [error(1)])))
         #expect(app.diagnostics.marks(for: "src/a.ts") == .none)
+    }
+
+    @Test func theCloseGoesAfterTheTextBeforeIt() async throws {
+        let engine = Engine()
+        let app = makeApp(engine)
+        await app.startEditing(path: "src/a.ts", line: 1, fromReview: false)
+        await eventually { engine.diagnostics.count == 1 }
+        // Text on its way, not yet answered: the close waits for it.
+        engine.holding = true
+        app.fileEditor.textChanged("let a = 2\n")
+        await eventually { engine.diagnostics.count == 2 }
+        #expect(await app.settleUnsavedEdit(.discard))
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(engine.diagnostics.count == 2)
+        engine.release()
+        await eventually { engine.diagnostics.count == 3 }
+        #expect(try #require(lastVersion(engine)).text == nil)
+        // Text still waiting for typing to pause is never sent once the editor closed.
+        app.diagnostics.editDelay = .milliseconds(40)
+        await app.startEditing(path: "src/a.ts", line: 1, fromReview: false)
+        await eventually { engine.diagnostics.count == 4 }
+        app.fileEditor.textChanged("let a = 3\n")
+        #expect(await app.settleUnsavedEdit(.discard))
+        try await Task.sleep(for: .milliseconds(120))
+        #expect(engine.diagnostics.count == 5 && lastVersion(engine)?.text == nil)
     }
 
     @Test func otherFilesAreNotSent() async {

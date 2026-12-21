@@ -385,18 +385,25 @@ extension AppState {
     func editorTextChanged(_ file: EditedFile, _ change: EditorTextChange) {
         if change == .edited { diagnostics.edited(file.path) }
         guard DiagnosticsFiles.isLive(file.path), !diagnostics.liveUnsupported else { return }
-        diagnostics.sendTask?.cancel()
-        diagnostics.sendTask = nil
+        // One request at a time, in order: a request goes once the one before has been answered (the engine answers at
+        // once and reports later), so text already on its way is never read after the close that came after it.
+        let previous = diagnostics.sendTask
+        previous?.cancel()
         guard change != .closed else {
             // §85.1: the server forgets the unsaved text — only when it was sent some, to this project.
             guard diagnostics.sent?.fileId == file.id, projectInfo?.root == file.root else { return }
             let version = diagnostics.closingVersion()
-            Task { _ = try? await reply(.fileDiagnostics(path: file.path, version: version)) }
+            diagnostics.sendTask = Task {
+                await previous?.value
+                _ = try? await reply(.fileDiagnostics(path: file.path, version: version))
+            }
             return
         }
         let delay = change == .edited ? diagnostics.editDelay : .zero
         diagnostics.sendTask = Task { [weak self] in
             if delay > .zero { try? await Task.sleep(for: delay) }
+            guard !Task.isCancelled else { return }
+            await previous?.value
             guard !Task.isCancelled, let self, fileEditor.file?.id == file.id, projectInfo?.root == file.root else { return }
             let version = diagnostics.nextVersion(file)
             do {

@@ -15386,7 +15386,9 @@ Core's `DiagnosticsStore` (`Session/Diagnostics.swift`; tests `DiagnosticsTests`
   `version` is `<window nonce>.<opening>.<counter>`, a new one each time — every client hears every `diagnostics` event, so
   another window's never matches; text that did not change (a save) sends nothing. When the editor
   closes — saved, discarded, left — one more without `text`, so the server forgets the unsaved text; nothing is applied after
-  it. Only to the project the file belongs to.
+  it. Only to the project the file belongs to. One request at a time: each goes once the one before is answered (the engine
+  answers at once), so text on its way is never read after the close that followed it; text still waiting for typing to
+  pause is dropped.
 - **What it applies.** A `diagnostics` event whose `path` and `version` are the last sent for the open editor; anything else is
   dropped. `starting` keeps the marks and says so; `timeout` / `failed` keep them dimmed; `unavailable`, a refused request
   (`diagnostics_off` among them) and a closed editor show none. `unknown_command`: never sent again while the app runs.
