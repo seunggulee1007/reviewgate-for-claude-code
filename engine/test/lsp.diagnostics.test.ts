@@ -268,6 +268,40 @@ describe("§85.1 the queue after a clear or a failure", () => {
   });
 });
 
+describe("§85.1 after a timeout", () => {
+  it("the path's next check waits the back-off after the timeout, doubled for another timeout, reset by an answer", async () => {
+    const at: number[] = [];
+    let answer: LspDiagnosticsAnswer = { status: "timeout" };
+    const events: DiagnosticsEvent[] = [];
+    const q = new DiagnosticsQueue({
+      debounceMs: 5,
+      backoffMs: 300,
+      check: async () => {
+        at.push(Date.now());
+        return answer;
+      },
+      emit: (ev) => events.push(ev),
+    });
+    q.request("a.ts", "a.ts", "1", null);
+    await until(() => events.length === 1);
+    const timedOut = Date.now();
+    q.request("a.ts", "a.ts", "2", null); // an edit right away: held back
+    q.request("b.ts", "b.ts", "1", null); // another file is not
+    await until(() => events.length === 3);
+    expect(events.map((e) => `${e.path}@${e.version}`)).toEqual(["a.ts@1", "b.ts@1", "a.ts@2"]);
+    expect(at[2]! - timedOut).toBeGreaterThanOrEqual(280);
+    const second = Date.now();
+    answer = { status: "ok", diagnostics: [], truncated: false };
+    q.request("a.ts", "a.ts", "3", null);
+    await until(() => events.length === 4);
+    expect(at[3]! - second).toBeGreaterThanOrEqual(560); // 600 ms after the second timeout
+    q.request("a.ts", "a.ts", "4", null);
+    const third = Date.now();
+    await until(() => events.length === 5);
+    expect(at[4]! - third).toBeLessThan(200); // the answer ended the back-off
+  });
+});
+
 async function until(pred: () => boolean, ms = WAIT_MS): Promise<void> {
   const end = Date.now() + ms;
   while (!pred()) {

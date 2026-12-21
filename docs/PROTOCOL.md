@@ -15146,6 +15146,10 @@ buildCheck?: { tool: "gradle" | "maven"; command: string; allowed: boolean; runn
   for that one request only (typically a few ms, the first semantic check of a project up to its load). A click on the same
   file sends tsserver the disk's text (§73.2), so each step sends the checked text again first (nothing goes out when tsserver
   has it already), and a step during which the file was sent again is asked again: every answer is for the text of `version`.
+- **After a timeout.** tsserver cannot stop a request: a semantic check that timed out goes on inside it, and every click
+  waits behind it. So a path whose check timed out is not checked again before **30 s** after the timeout (60 s after a second
+  timeout in a row, doubling up to 8 minutes; an answer ends it): a request meanwhile waits for that, and is checked then if no
+  newer one replaced it. Other files are checked as usual. The client keeps the last marks (85.2), dimmed.
 - **Limits.** The check's three requests within **15 s** once the server is ready, else `timeout`; a server that is not
   ready yet is waited for up to 30 s (it starts as in §73.2 — a check starts it, as a file shown does), else `starting`.
   `unavailable`: no usable server (§73.2); `failed`: it crashed or refused (`error` says why), or the file could not be read.
