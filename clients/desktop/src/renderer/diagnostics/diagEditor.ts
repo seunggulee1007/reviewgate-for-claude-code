@@ -1,0 +1,118 @@
+/**
+ * §85 on Windows — the Monaco side of the diagnostics: the file editor's text goes to the language server as it changes
+ * (diagStore.ts), and an editor showing a file draws its problems — a wavy underline, a mark in the gutter with the line's
+ * worst, the message on hover, F8 / Shift+F8 to the next / previous one.
+ */
+import type { Diagnostic } from "@reviewgate/engine";
+import { t } from "../i18n";
+import { monaco } from "../monaco";
+import { useStore } from "../store";
+import { openDocument } from "../fileEdit/editDoc";
+import { editText, useFileEdit } from "../fileEdit/editStore";
+import { closeLive, editLive, marksOf, openLive, setProblemJumper, useDiagnostics } from "./diagStore";
+import { isBuildPath, isLivePath, nextProblem, sourceLabel, toMark, worstByLine, type MarkSeverity } from "./diagModel";
+
+const OWNER = "reviewgate.diagnostics";
+
+const SEVERITY: Record<MarkSeverity, monaco.MarkerSeverity> = {
+  error: monaco.MarkerSeverity.Error,
+  warning: monaco.MarkerSeverity.Warning,
+  info: monaco.MarkerSeverity.Hint, // §85.2: a faint grey dotted one
+};
+
+// ---------------------------------------------------------------- the editor's text → the language server
+
+let bound: { id: number; path: string; saved: number; sub: monaco.IDisposable } | null = null;
+
+useFileEdit.subscribe(({ session }) => {
+  if (bound && bound.id !== session?.id) {
+    bound.sub.dispose();
+    closeLive(bound.path); // closed, or the text given up
+    bound = null;
+  }
+  if (!session) return;
+  if (bound) {
+    // §85.1: after a save too (the text is now the disk's).
+    if (session.saved !== bound.saved) {
+      bound.saved = session.saved;
+      editLive(bound.path, editText());
+    }
+    return;
+  }
+  const doc = openDocument();
+  if (!doc) return;
+  const path = session.path;
+  bound = { id: session.id, path, saved: session.saved, sub: doc.model.onDidChangeContent(() => editLive(path, editText())) };
+  openLive(path, editText());
+});
+
+// The setting turned on (or off) while a file is open: checked again (or its marks go).
+useStore.subscribe((s, prev) => {
+  if (bound && s.settings?.languageServer !== prev.settings?.languageServer) openLive(bound.path, editText());
+});
+
+// ---------------------------------------------------------------- an editor's marks
+
+/** What the gutter's mark says on hover: each message of its line with its source. */
+function lineHover(list: readonly Diagnostic[], line: number): monaco.IMarkdownString[] {
+  return list.filter((d) => d.line === line).map((d) => ({ value: `\`${sourceLabel(d)}\` ${d.message.replace(/[\\`*_{}[\]()#+\-.!<>|]/g, "\\$&")}` }));
+}
+
+/**
+ * Draws `path`'s problems in `ed` and keeps them drawn as they change; `host` is dimmed while they may be out of date.
+ * A file the diagnostics never cover gets nothing (not even the gutter).
+ */
+export function attachDiagnostics(ed: monaco.editor.IStandaloneCodeEditor, path: string, host: HTMLElement | null): monaco.IDisposable {
+  if (!isLivePath(path) && !isBuildPath(path)) return { dispose: () => undefined };
+  ed.updateOptions({ glyphMargin: true, hover: { enabled: "on", delay: 300, sticky: true } });
+  const gutter = ed.createDecorationsCollection();
+  const draw = () => {
+    const model = ed.getModel();
+    if (!model) return;
+    const { list, dim } = marksOf(path);
+    const lines = model.getLineCount();
+    const marks = list.map((d) => {
+      const m = toMark(d, lines, (n) => model.getLineContent(n));
+      return { ...m, severity: SEVERITY[m.severity] };
+    });
+    monaco.editor.setModelMarkers(model, OWNER, marks);
+    gutter.set(
+      [...worstByLine(list)].filter(([line]) => line <= lines).map(([line, worst]) => ({
+        range: new monaco.Range(line, 1, line, 1),
+        options: { glyphMarginClassName: `rg-diag-glyph ${worst}`, glyphMarginHoverMessage: lineHover(list, line) },
+      })),
+    );
+    host?.classList.toggle("rg-diag-dim", dim);
+  };
+  draw();
+  const unsubscribe = useDiagnostics.subscribe(draw);
+  const go = (line: number, column: number) => {
+    const model = ed.getModel();
+    if (!model) return;
+    const lineNumber = Math.min(Math.max(1, line), model.getLineCount());
+    ed.setPosition({ lineNumber, column: Math.max(1, column) });
+    ed.revealPositionInCenterIfOutsideViewport({ lineNumber, column });
+    ed.focus();
+  };
+  const step = (back: boolean) => {
+    const pos = ed.getPosition();
+    const next = nextProblem(marksOf(path).list, { line: pos?.lineNumber ?? 1, column: pos?.column ?? 1 }, back);
+    if (next) go(next.line, next.column);
+  };
+  const actions = [
+    ed.addAction({ id: "rg.diagnostics.next", label: t("Next problem"), keybindings: [monaco.KeyCode.F8], run: () => step(false) }),
+    ed.addAction({ id: "rg.diagnostics.previous", label: t("Previous problem"), keybindings: [monaco.KeyMod.Shift | monaco.KeyCode.F8], run: () => step(true) }),
+  ];
+  const dropJumper = setProblemJumper(go);
+  return {
+    dispose: () => {
+      unsubscribe();
+      dropJumper();
+      for (const a of actions) a.dispose();
+      gutter.clear();
+      host?.classList.remove("rg-diag-dim");
+      const model = ed.getModel();
+      if (model && !model.isDisposed()) monaco.editor.setModelMarkers(model, OWNER, []);
+    },
+  };
+}

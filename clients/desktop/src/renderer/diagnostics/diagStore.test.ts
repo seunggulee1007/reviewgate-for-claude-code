@@ -1,0 +1,124 @@
+// §85.1 / §85.2 on Windows — the editor's text to the language server: a version per edit that only goes up, a short pause
+// before typing is sent, only the answer for the text on screen applied (older ones dropped), the unsaved text forgotten on
+// close, nothing sent with the setting off, and never again after an older engine's `unknown_command`.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Diagnostic, EngineCommand } from "@reviewgate/engine";
+
+type Answer = { ok: true; reply: unknown } | { ok: false; error: string; code?: string };
+const sent: EngineCommand[] = [];
+let answer: (cmd: EngineCommand) => Answer = () => ({ ok: true, reply: { type: "result", ok: true } });
+(globalThis as unknown as { window: unknown }).window = { matchMedia: () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }), rg: { platform: "win32", request: async () => ({}), requestDetailed: async (cmd: EngineCommand) => (sent.push(cmd), answer(cmd)) } };
+(globalThis as unknown as { document: unknown }).document = { documentElement: { dataset: {} }, addEventListener: () => undefined };
+
+const { useStore } = await import("../store");
+const store = await import("./diagStore");
+const { useDiagnostics, openLive, editLive, closeLive, applyDiagnosticsEvent, marksOf, resetDiagnostics, SEND_MS } = store;
+
+const checks = () => sent.filter((c) => c.type === "file_diagnostics") as Extract<EngineCommand, { type: "file_diagnostics" }>[];
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const err = (message: string): Diagnostic => ({ line: 1, column: 7, endLine: 1, endColumn: 8, severity: "error", message, source: "ts", code: "2322" });
+const event = (path: string, version: string, p: Record<string, unknown> = {}) => ({ type: "diagnostics" as const, path, version, source: "ts" as const, status: "ok" as const, diagnostics: [] as Diagnostic[], ...p });
+
+beforeEach(() => {
+  sent.length = 0;
+  answer = () => ({ ok: true, reply: { type: "result", ok: true } });
+  resetDiagnostics();
+  useStore.setState({ settings: { languageServer: true } as never });
+});
+afterEach(() => vi.useRealTimers());
+
+describe("the editor's text to the language server (§85.1)", () => {
+  it("sends the text at once when a JS / TS / Vue file opens, nothing for another kind", () => {
+    openLive("src/a.ts", "const a = 1;\n");
+    expect(checks()).toEqual([{ type: "file_diagnostics", path: "src/a.ts", version: "1", text: "const a = 1;\n" }]);
+    openLive("src/App.java", "class App {}\n");
+    expect(checks()).toHaveLength(1);
+    expect(useDiagnostics.getState().live).toBeNull();
+  });
+
+  it("sends the last text after a short pause, with a version that only goes up", async () => {
+    vi.useFakeTimers();
+    openLive("src/a.ts", "a");
+    editLive("src/a.ts", "ab");
+    editLive("src/a.ts", "abc");
+    expect(checks()).toHaveLength(1);
+    vi.advanceTimersByTime(SEND_MS);
+    const last = checks().at(-1)!;
+    expect(last).toMatchObject({ path: "src/a.ts", text: "abc" });
+    expect(Number(last.version)).toBeGreaterThan(Number(checks()[0]!.version));
+    expect(useDiagnostics.getState().live?.version).toBe(last.version);
+  });
+
+  it("applies only the answer for the path and the version on screen; an older one is dropped", async () => {
+    vi.useFakeTimers();
+    openLive("src/a.ts", "a");
+    const first = checks()[0]!.version;
+    editLive("src/a.ts", "ab");
+    vi.advanceTimersByTime(SEND_MS);
+    const second = checks().at(-1)!.version;
+    expect(applyDiagnosticsEvent(event("src/a.ts", first, { diagnostics: [err("stale")] }))).toBe(true);
+    expect(marksOf("src/a.ts").list).toEqual([]);
+    applyDiagnosticsEvent(event("src/b.ts", second, { diagnostics: [err("other file")] }));
+    expect(marksOf("src/a.ts").list).toEqual([]);
+    applyDiagnosticsEvent(event("src/a.ts", second, { diagnostics: [err("now")], truncated: true }));
+    expect(marksOf("src/a.ts").list.map((d) => d.message)).toEqual(["now"]);
+    expect(useDiagnostics.getState().live?.truncated).toBe(true);
+    // The marks of the older text stay while the newer one is being checked, then are replaced at once.
+    editLive("src/a.ts", "abc");
+    expect(marksOf("src/a.ts").list.map((d) => d.message)).toEqual(["now"]);
+  });
+
+  it("keeps the last marks dimmed when the server does not answer in time, and shows none when it is unavailable", () => {
+    openLive("src/a.ts", "a");
+    const v = checks()[0]!.version;
+    applyDiagnosticsEvent(event("src/a.ts", v, { diagnostics: [err("x")] }));
+    applyDiagnosticsEvent(event("src/a.ts", v, { status: "timeout" }));
+    expect(marksOf("src/a.ts")).toMatchObject({ dim: true, list: [{ message: "x" }] });
+    applyDiagnosticsEvent(event("src/a.ts", v, { status: "unavailable" }));
+    expect(marksOf("src/a.ts")).toEqual({ dim: false, list: [] });
+  });
+
+  it("forgets the unsaved text when the editor closes: the file on disk, without text", () => {
+    openLive("src/a.ts", "a");
+    closeLive("src/a.ts");
+    expect(checks().at(-1)).toEqual({ type: "file_diagnostics", path: "src/a.ts", version: "2" });
+    expect(useDiagnostics.getState().live).toBeNull();
+  });
+
+  it("other events are not its own", () => {
+    expect(applyDiagnosticsEvent({ type: "log", level: "info", message: "x" } as never)).toBe(false);
+  });
+});
+
+describe("off and older engines (§85.2)", () => {
+  it("sends nothing while the setting is off", () => {
+    useStore.setState({ settings: { languageServer: false } as never });
+    openLive("src/a.ts", "a");
+    closeLive("src/a.ts");
+    expect(checks()).toEqual([]);
+    expect(useDiagnostics.getState().live).toBeNull();
+  });
+
+  it("diagnostics_off: no marks and nothing said; the next edit asks again", async () => {
+    answer = (cmd) => (cmd.type === "file_diagnostics" ? { ok: false, error: "diagnostics_off", code: "diagnostics_off" } : { ok: true, reply: {} });
+    openLive("src/a.ts", "a");
+    await tick();
+    expect(useDiagnostics.getState().live?.status).toBe("off");
+    vi.useFakeTimers();
+    answer = () => ({ ok: true, reply: {} });
+    editLive("src/a.ts", "ab");
+    expect(useDiagnostics.getState().live?.status).toBe("waiting");
+    vi.advanceTimersByTime(SEND_MS);
+    expect(checks()).toHaveLength(2);
+  });
+
+  it("unknown_command: never sent again in this window", async () => {
+    answer = () => ({ ok: false, error: "unknown_command: file_diagnostics", code: "unknown_command" });
+    openLive("src/a.ts", "a");
+    await tick();
+    openLive("src/b.ts", "b");
+    closeLive("src/b.ts");
+    expect(checks()).toHaveLength(1);
+    expect(useDiagnostics.getState().live).toBeNull();
+  });
+});

@@ -1,0 +1,28 @@
+/* §85 — the editor's problems: the header's count and state, the list under it, the gutter's marks (diagEditor.ts). */
+.diag-header { flex: none; align-items: center; }
+.diag-status { display: inline-flex; align-items: center; white-space: nowrap; }
+.diag-count { flex: none; white-space: nowrap; font-size: 11px; padding: 1px 8px; border: none; cursor: pointer; }
+.diag-count[aria-expanded="true"] { outline: 1px solid currentColor; outline-offset: -1px; }
+
+/* The list: a few rows under the header, scrolled — the text keeps most of a 637 px window. */
+.diag-list { flex: none; max-height: 132px; overflow-y: auto; border-bottom: 1px solid var(--border); background: var(--bg-2); padding: 2px 0; }
+.diag-empty { padding: 4px 12px; }
+.diag-item { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 2px 12px; text-align: left; border-radius: 0; font-size: 12px; }
+.diag-item:hover, .diag-item:focus-visible { background: var(--bg-3); }
+.diag-message { flex: 1 1 auto; min-width: 0; }
+.diag-where { flex: none; white-space: nowrap; }
+.diag-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--fg-3); }
+.diag-dot.error { background: var(--red-solid); }
+.diag-dot.warning { background: var(--orange); }
+
+/* The gutter: a dot with the line's worst. */
+.rg-diag-glyph { display: flex; align-items: center; justify-content: center; }
+.rg-diag-glyph::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--fg-3); opacity: 0.7; }
+.rg-diag-glyph.error::before { background: var(--red-solid); opacity: 1; }
+.rg-diag-glyph.warning::before { background: var(--orange); opacity: 1; }
+
+/* Marks that may no longer be right (the server did not answer; the file changed since the compile check). */
+.rg-diag-dim .squiggly-error, .rg-diag-dim .squiggly-warning, .rg-diag-dim .squiggly-info, .rg-diag-dim .rg-diag-glyph { opacity: 0.4; }
+
+/* The hover's status bar would offer quick fixes no one here makes. */
+.monaco-host .monaco-hover .hover-row.status-bar { display: none; }

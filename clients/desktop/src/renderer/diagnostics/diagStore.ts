@@ -1,0 +1,136 @@
+/**
+ * §85 on Windows — the editor's diagnostics: the file being edited is sent to the language server as it is typed
+ * (`file_diagnostics`, a version of its own per edit), and only the answer for what the editor shows now is kept. The marks
+ * are drawn by diagEditor.ts (Monaco); the header and the problems list by DiagnosticsBar.tsx.
+ */
+import { create } from "zustand";
+import type { Diagnostic, EngineEvent } from "@reviewgate/engine";
+import { engineRequest, refusalOf } from "../engineRequest";
+import { useStore } from "../store";
+import { answerFits, applyAnswer, isDim, isLivePath, type Live } from "./diagModel";
+
+type DiagState = {
+  /** The file in the editor, as the language server last answered it (null: none, or not a JS / TS / Vue file). */
+  live: Live | null;
+  /** The problems list under the header is open. */
+  listOpen: boolean;
+};
+
+export const useDiagnostics = create<DiagState>(() => ({ live: null, listOpen: false }));
+const get = useDiagnostics.getState;
+const set = useDiagnostics.setState;
+
+type Bridge = Parameters<typeof engineRequest>[1];
+let bridge: Bridge | undefined;
+/** The engine's bridge (a test's own). */
+export function setDiagnosticsBridge(b: Bridge | undefined): void {
+  bridge = b;
+}
+
+/** An edit counter for the whole window: each file's versions only go up. */
+let seq = 0;
+/** §85.2 "Older engine": `file_diagnostics` was refused `unknown_command` — never sent again in this window. */
+let unsupported = false;
+/** Typing waits this long before it is sent (the engine waits 300 ms more for the last one). */
+export const SEND_MS = 150;
+let timer: ReturnType<typeof setTimeout> | null = null;
+let pending: { path: string; version: string; text: string } | null = null;
+
+/** §85.2: the setting "JS/TS/Vue에 언어 서버 사용" is off — nothing is sent, nothing shown. */
+const turnedOff = () => useStore.getState().settings?.languageServer === false;
+
+function send(path: string, version: string, text?: string): void {
+  if (unsupported) return;
+  engineRequest({ type: "file_diagnostics", path, version, ...(text !== undefined ? { text } : {}) }, bridge).catch((e: unknown) => {
+    const { code } = refusalOf(e);
+    if (code === "unknown_command") unsupported = true;
+    // Refused: no marks and nothing said (diagnostics_off: the setting's tooltip says why; another kind of file, a text over 4 MB).
+    const live = get().live;
+    if (live?.path === path && live.version === version) set({ live: { ...live, status: "off", diagnostics: [], truncated: false } });
+  });
+}
+
+function flush(): void {
+  if (timer) clearTimeout(timer);
+  timer = null;
+  const p = pending;
+  pending = null;
+  if (p) send(p.path, p.version, p.text);
+}
+
+/** The editor opened `path` with `text`: checked at once. */
+export function openLive(path: string, text: string): void {
+  dropPending();
+  if (!isLivePath(path) || unsupported || turnedOff()) return set({ live: null, listOpen: false });
+  const version = String(++seq);
+  set({ live: { path, version, status: "waiting", diagnostics: [], truncated: false }, listOpen: false });
+  send(path, version, text);
+}
+
+/** The user typed: a new version (the marks of the older one stay until its answer), sent after a short pause. */
+export function editLive(path: string, text: string): void {
+  const live = get().live;
+  if (!live || live.path !== path) return;
+  if (turnedOff()) {
+    dropPending();
+    return set({ live: { ...live, status: "off", diagnostics: [], truncated: false } });
+  }
+  const version = String(++seq);
+  set({ live: { ...live, version, ...(live.status === "off" ? { status: "waiting" as const } : {}) } });
+  pending = { path, version, text };
+  if (timer) clearTimeout(timer);
+  timer = setTimeout(flush, SEND_MS);
+}
+
+/** The editor closed or its text was given up: the server forgets the unsaved text (the file on disk is checked). */
+export function closeLive(path: string): void {
+  dropPending();
+  const live = get().live;
+  if (live?.path === path) set({ live: null, listOpen: false });
+  if (isLivePath(path) && !turnedOff()) send(path, String(++seq));
+}
+
+function dropPending(): void {
+  if (timer) clearTimeout(timer);
+  timer = null;
+  pending = null;
+}
+
+/** `diagnostics` (§85.1): applied when it is for the path and the version the editor shows; dropped otherwise. True when it was one. */
+export function applyDiagnosticsEvent(ev: EngineEvent): boolean {
+  if (ev.type !== "diagnostics") return false;
+  const live = get().live;
+  if (live && answerFits(live, ev)) set({ live: applyAnswer(live, ev) });
+  return true;
+}
+
+/** The problems of `path` the editor marks, and whether they may no longer be right. */
+export function marksOf(path: string): { list: Diagnostic[]; dim: boolean } {
+  const live = get().live;
+  if (!live || live.path !== path) return { list: [], dim: false };
+  return { list: live.diagnostics, dim: isDim(live.status) };
+}
+
+/** The editor that shows the problems (diagEditor.ts) — a click in the list goes there. */
+let jumper: ((line: number, column: number) => void) | null = null;
+export function setProblemJumper(j: typeof jumper): () => void {
+  jumper = j;
+  return () => {
+    if (jumper === j) jumper = null;
+  };
+}
+export function jumpToProblem(d: Pick<Diagnostic, "line" | "column">): void {
+  jumper?.(d.line, d.column);
+}
+
+export function toggleProblemList(open?: boolean): void {
+  set({ listOpen: open ?? !get().listOpen });
+}
+
+/** For tests: a fresh window. */
+export function resetDiagnostics(): void {
+  dropPending();
+  seq = 0;
+  unsupported = false;
+  set({ live: null, listOpen: false });
+}

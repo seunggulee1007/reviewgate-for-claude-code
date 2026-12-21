@@ -452,7 +452,7 @@ function LanguageServerSection({ settings }: PaneProps) {
   const reason = off ? t("This build does not include the language server — definitions are found by searching") : t("Finds definitions and references exactly with the TypeScript language server. Off: found by searching");
   return (
     <section data-setting="languageServer">
-      <label className="check" title={reason}>
+      <label className="check" title={off ? reason : `${reason}. ${t("The editor's error marks use this language server too")}`}>
         <input
           type="checkbox"
           checked={!off && settings.languageServer !== false}

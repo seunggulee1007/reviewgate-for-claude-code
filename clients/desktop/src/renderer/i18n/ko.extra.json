@@ -1808,5 +1808,20 @@
   "Show it in an Explorer window": "탐색기 창에서 보여 줘요",
   "{0} — deleted in the review": "{0} — 리뷰에서 삭제된 파일",
   "This version can't do that — update ReviewGate": "이 버전에서는 할 수 없어요 — ReviewGate를 업데이트하세요",
-  "Select a file to edit": "편집할 파일을 고르세요"
+  "Select a file to edit": "편집할 파일을 고르세요",
+  "Next problem": "다음 문제",
+  "Previous problem": "이전 문제",
+  "The language server checks this file once it has started": "언어 서버가 시작되면 이 파일을 검사해요",
+  "The language server did not answer in time": "언어 서버가 제때 답하지 않았어요",
+  "The language server can't be used": "언어 서버를 쓸 수 없어요",
+  "the marks shown may be out of date": "보이는 표시가 지금과 다를 수 있어요",
+  "Errors {0} · Warnings {1}": "오류 {0} · 경고 {1}",
+  "+ more": "+ 더 있어요",
+  "Hide the problems": "문제 목록 닫기",
+  "Show the problems — F8 goes to the next one, Shift+F8 to the previous": "문제 목록 보기 — F8은 다음, Shift+F8은 이전 문제로 가요",
+  "Hint": "힌트",
+  "Problems": "문제",
+  "No problems in this file": "이 파일에는 문제가 없어요",
+  "Line {0}, column {1}": "{0}행 {1}열",
+  "The editor's error marks use this language server too": "편집기의 오류 표시도 이 언어 서버를 써요"
 }

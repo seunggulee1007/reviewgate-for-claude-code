@@ -10,6 +10,7 @@ import { applyCodeGraphEvent } from "./codeGraph"; // MARK: wave5 w5-graph (§43
 import { applyStatusLineEvent } from "./statusLine"; // MARK: wave6 w6-statusline (§44.2)
 import { applyCloneEvent, cloneRefusal, useCloneProgress } from "./cloneProject"; // §74
 import { applyGuideEvent, useGuide } from "./guideStore"; // MARK: guide — §79.7
+import { applyDiagnosticsEvent } from "./diagnostics/diagStore"; // §85
 import type {
   AttachmentRef,
   Budget,
@@ -1340,6 +1341,7 @@ export const useStore = create<Store>((set, get, api) => {
       if (applyStatusLineEvent(ev)) return; // MARK: wave6 w6-statusline — §44.2 the user's status line (its own store)
       if (applyCloneEvent(ev)) return; // §74 the running clone's progress (its own store)
       if (applyGuideEvent(ev)) return; // MARK: guide — §79 a written file's guide into the detail cache (its own store)
+      if (applyDiagnosticsEvent(ev)) return; // §85 the editor's problems (their own store)
       switch (ev.type) {
         case "state":
           apply(ev.state);

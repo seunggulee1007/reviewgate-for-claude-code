@@ -1,0 +1,74 @@
+// §85.2 on Windows — the editor's header as drawn: nothing before an answer, the language server's state when it does not
+// answer, "오류 N · 경고 M" (hints not counted, "+ 더 있어요"), and the list with each problem's place and source.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import type { Diagnostic } from "@reviewgate/engine";
+import { initI18n } from "../i18n";
+
+beforeAll(() => {
+  (globalThis as unknown as { document: unknown }).document = { documentElement: { dataset: {} }, addEventListener: () => undefined };
+  (globalThis as unknown as { window: unknown }).window = { matchMedia: () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }), rg: { platform: "win32" } };
+  initI18n("ko", "win32");
+});
+afterAll(() => initI18n("en", "darwin"));
+
+const d = (p: Partial<Diagnostic>): Diagnostic => ({ line: 1, column: 1, endLine: 1, endColumn: 2, severity: "error", message: "m", source: "ts", ...p });
+
+/** The header and the list as the editor of src/a.ts draws them (the wrappers pick the store's `live` for their path). */
+async function draw(live: { path: string; diagnostics: Diagnostic[] } & Record<string, unknown>, listOpen = false): Promise<{ header: string; list: string }> {
+  const { DiagnosticsHeaderView, ProblemListView } = await import("./DiagnosticsBar");
+  const mine = live.path === "src/a.ts" ? (live as never) : null;
+  return {
+    header: renderToStaticMarkup(createElement(DiagnosticsHeaderView, { live: mine, open: listOpen })),
+    list: listOpen && mine ? renderToStaticMarkup(createElement(ProblemListView, { list: live.diagnostics })) : "",
+  };
+}
+
+describe("the editor's header (§85.2)", () => {
+  it("says nothing before the first answer, off or unavailable", async () => {
+    for (const status of ["waiting", "off", "unavailable"]) expect((await draw({ path: "src/a.ts", version: "1", status, diagnostics: [], truncated: false })).header).toBe("");
+  });
+
+  it("starting: says so in the header", async () => {
+    const { header } = await draw({ path: "src/a.ts", version: "1", status: "starting", diagnostics: [], truncated: false });
+    expect(header).toContain("언어 서버 시작 중…");
+    expect(header).not.toContain("오류 0");
+  });
+
+  it("counts errors and warnings, not hints, and says when there are more", async () => {
+    const list = [d({}), d({ severity: "warning" }), d({ severity: "warning" }), d({ severity: "info" })];
+    const { header } = await draw({ path: "src/a.ts", version: "1", status: "ok", diagnostics: list, truncated: true });
+    expect(header).toContain("오류 1 · 경고 2 + 더 있어요");
+    expect(header).toContain('aria-expanded="false"');
+    expect(header).toContain("F8");
+  });
+
+  it("timeout / failed: a quiet warning whose tooltip says why, the last count kept", async () => {
+    const { header } = await draw({ path: "src/a.ts", version: "1", status: "timeout", diagnostics: [d({})], truncated: false });
+    expect(header).toContain("언어 서버가 제때 답하지 않았어요");
+    expect(header).toContain("오류 1 · 경고 0");
+    const failed = await draw({ path: "src/a.ts", version: "1", status: "failed", diagnostics: [], truncated: false });
+    expect(failed.header).toContain("언어 서버를 쓸 수 없어요");
+  });
+
+  it("another file's answer is not this header's", async () => {
+    expect((await draw({ path: "src/b.ts", version: "1", status: "ok", diagnostics: [d({})], truncated: false })).header).toBe("");
+  });
+});
+
+describe("the problems list", () => {
+  it("is drawn only while open, each problem with its source and place", async () => {
+    const live = { path: "src/a.ts", version: "1", status: "ok", diagnostics: [d({ line: 12, column: 5, code: "2322", message: "Type 'string' is not assignable\nmore" })], truncated: false };
+    expect((await draw(live, false)).list).toBe("");
+    const { list } = await draw(live, true);
+    expect(list).toContain("ts(2322) · 12:5");
+    expect(list).toContain("Type &#x27;string&#x27; is not assignable</span>");
+    expect(list).toContain("12행 5열");
+  });
+
+  it("an empty list says so", async () => {
+    const { list } = await draw({ path: "src/a.ts", version: "1", status: "ok", diagnostics: [], truncated: false }, true);
+    expect(list).toContain("이 파일에는 문제가 없어요");
+  });
+});

@@ -15318,3 +15318,22 @@ ANSI colours and `\r` dropped):
 - Java: a build of only the changed module of a multi-module project, Gradle's warnings (a run without `-q` would need its
   progress lines filtered), Android projects (their compile tasks are named per variant: such a build is `failed` with the
   tail), Groovy / Scala sources' own compilers' formats, a project whose build sits in a subfolder (the root's only).
+
+### 85.7 The Windows app
+
+What both clients show alike is 85.2 and 85.5; this is the Windows client's own. `clients/desktop/src/renderer/diagnostics/`:
+`diagModel.ts` decides (pure: which answer is the editor's, a diagnostic as a Monaco mark, the counts, F8's next one),
+`diagStore.ts` sends `file_diagnostics` and keeps the editor's answer, `diagEditor.ts` follows the editor's text and draws the
+marks, `DiagnosticsBar.tsx` the header's count and state and the list under it.
+
+- **Live (JS / TS / Vue, the editor of §83).** The text goes at once when the editor opens, then 150 ms after the last edit
+  and after each save, with a version of the window's own counter (it only goes up). Only the answer whose `path` and
+  `version` are the editor's now is applied; the marks of the older text stay until then. Done, a discarded text or another
+  file: the same path without `text`. Nothing is sent while §73.5's setting is off (its tooltip adds "편집기의 오류 표시도 이
+  언어 서버를 써요"); a refusal shows no marks and says nothing; `unknown_command` stops it for the window.
+- **Marks.** Monaco markers (red / yellow wavy, a hint dotted) with the message, `ts(2322)` on hover; a dot in the gutter with
+  the line's worst. An empty range is widened to the word at its column, the whole line at column 1. `timeout` / `failed`
+  dim the marks (tooltip of a small ⚠ in the header); `starting` says "언어 서버 시작 중…".
+- **Header and list.** "오류 N · 경고 M" (+ "+ 더 있어요") left of the save tick; a click opens the list under the header
+  (≤ 132 px, scrolled, so the text keeps most of a 1000 × 637 window), a click on a problem goes to its line and column. F8 /
+  Shift+F8 go to the next / previous one in the editor.
