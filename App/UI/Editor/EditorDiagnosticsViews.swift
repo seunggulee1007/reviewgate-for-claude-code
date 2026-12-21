@@ -104,7 +104,7 @@ private struct ProblemsList: View {
                 ForEach(others, id: \.path) { file in
                     Divider().padding(.vertical, 4)
                     section(file.path, DiagnosticMarks(diagnostics: file.diagnostics).problems) { problem in
-                        FileEditing.start(file.path, line: problem.line, fromReview: false, store: store)
+                        FileEditing.start(file.path, line: problem.line, column: problem.column, fromReview: false, store: store)
                     }
                 }
             }

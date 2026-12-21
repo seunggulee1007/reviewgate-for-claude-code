@@ -15406,7 +15406,7 @@ Core's `DiagnosticsStore` (`Session/Diagnostics.swift`; tests `DiagnosticsTests`
   the file.
 - **Header** (`EditorDiagnosticsViews.swift`). Beside the file's name: "오류 N · 경고 M" (icons and numbers in a narrow pane,
   "+ 더 있어요" when `truncated`), shown while there is a problem; a click lists the file's problems by place — then, after a
-  compile check, the other files' — and a row goes to its line and column (another file opens in the editor at its line).
+  compile check, the other files' — and a row goes to its line and column (another file opens in the editor there too).
   `starting`: a small spinner and "언어 서버 시작 중…"; `timeout` / `failed`: an icon whose tooltip says which, the marks dimmed.
 - **The compile check's bar**, under the header of a `.java` / `.kt` / `.kts` file while `state.buildCheck` is there and the
   engine knows `build_check`: **컴파일 검사** (off with the `unavailable` reason in words as its tooltip; else the command, and the

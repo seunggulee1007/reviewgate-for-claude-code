@@ -213,7 +213,12 @@ import Testing
         // The reply that comes after its own run's end changes nothing.
         app.handle(.buildCheck(BuildCheckEvent(runId: 1, state: .running)))
         #expect(app.diagnostics.run?.state == .failed)
+        // A problem of another file opens it at its line and column.
+        await app.startEditing(path: "src/App.java", line: 12, column: 17, fromReview: false)
+        #expect(app.fileEditor.caret.line == 12 && app.fileEditor.caret.column == 17)
         // Edited since: dimmed.
+        await app.startEditing(path: "src/a.ts", line: 1, fromReview: false)
+        #expect(app.fileEditor.caret.column == nil)
         await app.startEditing(path: "src/App.java", line: 12, fromReview: false)
         app.fileEditor.textChanged("class App { }\n")
         #expect(app.diagnostics.marks(for: "src/App.java").dimmed)

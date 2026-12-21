@@ -187,8 +187,8 @@ public final class FileEditorStore {
     public var showsDisk = false
     /// The view takes `text` (opened, or read again from disk).
     public private(set) var textTick = 0
-    /// The line to put the caret on, bumped even for the same one.
-    public private(set) var caret: (line: Int, tick: Int) = (1, 0)
+    /// The line to put the caret on (at `column`, 1-based UTF-16, when given: a problem's place), bumped even for the same one.
+    public private(set) var caret: (line: Int, column: Int?, tick: Int) = (1, nil, 0)
     /// A file is being read for editing: a second "Edit" waits.
     public private(set) var isOpening = false
     /// What "Edit" can do, by path and content (`AppState.checkEditability`, and the engine's answer when one was opened).
@@ -256,12 +256,12 @@ public final class FileEditorStore {
         if isOpening { isOpening = false }
     }
 
-    func open(path: String, root: String, projectPath: String, text: String, version: String, line: Int, fromReview: Bool) {
+    func open(path: String, root: String, projectPath: String, text: String, version: String, line: Int, column: Int? = nil, fromReview: Bool) {
         close()
         opened += 1
         file = EditedFile(id: opened, path: path, root: root, projectPath: projectPath, fromReview: fromReview)
         take(text: text, version: version)
-        reveal(line)
+        reveal(line, column: column)
     }
 
     /// The text and version read from disk replace what the editor holds.
@@ -278,9 +278,9 @@ public final class FileEditorStore {
         if let file { onText?(file, .loaded) }
     }
 
-    func reveal(_ line: Int) {
+    func reveal(_ line: Int, column: Int? = nil) {
         showsDisk = false
-        caret = (max(1, line), caret.tick + 1)
+        caret = (max(1, line), column, caret.tick + 1)
     }
 
     /// `sent` is on disk as `version`; what was typed since is unsaved against it. `path`: git's spelling of the file, which the
@@ -424,13 +424,13 @@ extension AppState {
 
     // MARK: Opening
 
-    /// Opens `path` (repo-relative) for editing with the caret on `line`; the file already being edited only moves the caret.
-    /// What went wrong, in words, else nil.
+    /// Opens `path` (repo-relative) for editing with the caret on `line` (at `column` when given); the file already being edited
+    /// only moves the caret. What went wrong, in words, else nil.
     @discardableResult
-    public func startEditing(path: String, line: Int?, fromReview: Bool) async -> String? {
+    public func startEditing(path: String, line: Int?, column: Int? = nil, fromReview: Bool) async -> String? {
         guard let root = projectInfo?.root, !fileEditor.isOpening else { return nil }
         if let open = fileEditor.file, open.path == path, open.root == root {
-            fileEditor.reveal(line ?? 1)
+            fileEditor.reveal(line ?? 1, column: column)
             return nil
         }
         guard await mayLeaveEditor(), projectInfo?.root == root else { return nil }
@@ -444,7 +444,7 @@ extension AppState {
                 if let changed = changedFile(path: path) { fileEditor.setEditability(why, path, key: Self.editabilityKey(changed)) }
                 return why.reason ?? FileEditorText.blocked(.other(""))
             }
-            fileEditor.open(path: path, root: root, projectPath: projectInfo?.path ?? root, text: text, version: version, line: line ?? 1, fromReview: fromReview)
+            fileEditor.open(path: path, root: root, projectPath: projectInfo?.path ?? root, text: text, version: version, line: line ?? 1, column: column, fromReview: fromReview)
             return nil
         } catch {
             return fileEditor.endOpening(seq) ? CodeBrowserText.message(error) : nil

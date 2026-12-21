@@ -298,7 +298,7 @@ private struct FileEditorTextPane: NSViewRepresentable {
         controller.setMarks(marks.diagnostics, dimmed: marks.dimmed)
         if controller.caretTick != caretTick {
             controller.caretTick = caretTick
-            controller.reveal(editor.caret.line, focus: true)
+            controller.reveal(editor.caret.line, column: editor.caret.column, focus: true)
         }
     }
 }
@@ -332,9 +332,9 @@ private struct DiskVersionText: NSViewRepresentable {
 @MainActor
 enum FileEditing {
     /// Opens the editor; what is in the way is said in a toast.
-    static func start(_ path: String, line: Int, fromReview: Bool, store: AppState) {
+    static func start(_ path: String, line: Int, column: Int? = nil, fromReview: Bool, store: AppState) {
         Task {
-            if let why = await store.startEditing(path: path, line: line, fromReview: fromReview) { Toast.show(why) }
+            if let why = await store.startEditing(path: path, line: line, column: column, fromReview: fromReview) { Toast.show(why) }
         }
     }
 
