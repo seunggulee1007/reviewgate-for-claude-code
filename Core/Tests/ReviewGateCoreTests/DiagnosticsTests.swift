@@ -13,6 +13,7 @@ import Testing
         var old = false
         var allowed = false
         var runs = 0
+        var cancelRefused = false
         /// Requests with text wait here until `release()`.
         var holding = false
         private var held: [CheckedContinuation<Void, Never>] = []
@@ -48,6 +49,8 @@ import Testing
             case let .buildCheckConsent(allow):
                 allowed = allow
                 return .result(id: "r", ok: true, error: nil)
+            case .buildCheckCancel where cancelRefused:
+                throw EngineClientError.refused("no compile check is running", code: "build_check_not_running")
             case .buildCheckCancel, .liveChanges:
                 return .result(id: "r", ok: true, error: nil)
             default:
@@ -387,6 +390,16 @@ import Testing
         gone.seq = 0
         app.handle(.state(gone))
         #expect(app.diagnostics.run == nil && app.diagnostics.consent == nil && app.diagnostics.build == nil)
+    }
+
+    @Test func aRefusedStopIsSaid() async {
+        let engine = Engine()
+        engine.cancelRefused = true
+        let app = makeApp(engine, build: BuildCheckState(command: Engine.gradle, allowed: true))
+        var said: [String] = []
+        app.fileEditNotice = { said.append($0) }
+        await app.cancelBuildCheck()
+        #expect(said.count == 1)
     }
 
     @Test func aSaveChecksAgainOnlyAfterTheFirstCheck() async {

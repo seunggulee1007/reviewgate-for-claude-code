@@ -583,9 +583,13 @@ extension AppState {
         }
     }
 
-    /// "중지".
+    /// "중지". Refused (the run ended meanwhile, the engine is gone): said quietly, the bar follows the engine's state.
     public func cancelBuildCheck() async {
-        _ = try? await reply(.buildCheckCancel)
+        do {
+            _ = try await reply(.buildCheckCancel)
+        } catch {
+            fileEditNotice?(CodeBrowserText.message(error))
+        }
     }
 
     /// §85.5: a save of a Java / Kotlin file checks again once the user checked this project.
