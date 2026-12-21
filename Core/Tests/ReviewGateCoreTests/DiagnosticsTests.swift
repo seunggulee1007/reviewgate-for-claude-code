@@ -250,6 +250,20 @@ import Testing
         #expect(app.fileEditor.file != nil && engine.diagnostics.count == 3 && lastVersion(engine)?.text == "let a = 2\n")
     }
 
+    @Test func theLanguageServerOffClearsTheMarksAndOnAsksAgain() async throws {
+        let engine = Engine()
+        let app = makeApp(engine)
+        await app.startEditing(path: "src/a.ts", line: 1, fromReview: false)
+        await eventually { engine.diagnostics.count == 1 }
+        app.handle(.diagnostics(DiagnosticsEvent(path: "src/a.ts", version: try #require(lastVersion(engine)).version, diagnostics: [error(1)])))
+        #expect(app.diagnostics.marks(for: "src/a.ts").errors == 1)
+        app.updateLanguageServer(false)
+        #expect(app.diagnostics.marks(for: "src/a.ts") == .none)
+        app.updateLanguageServer(true)
+        await eventually { engine.diagnostics.count == 2 }
+        #expect(lastVersion(engine)?.text == "let a = 1\n")
+    }
+
     @Test func otherFilesAreNotSent() async {
         let engine = Engine()
         let app = makeApp(engine)

@@ -382,6 +382,15 @@ public final class DiagnosticsStore {
         live = moved
     }
 
+    /// The language server was turned off: no marks of it stay, no answer on its way applies.
+    func clearLive() {
+        sendTask?.cancel()
+        sendTask = nil
+        sent = nil
+        live = nil
+        shownText = nil
+    }
+
     /// `file_diagnostics` was refused: `unknown_command` never asks again; any other refusal of the latest shows nothing.
     func refused(_ code: String?, version: String) {
         if code == "unknown_command" { liveUnsupported = true }

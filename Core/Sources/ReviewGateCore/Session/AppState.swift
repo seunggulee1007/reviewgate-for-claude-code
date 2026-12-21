@@ -1482,10 +1482,18 @@ public final class AppState {
 
     /// MARK: lsp — `set_settings{languageServer}` (§73) on a running engine (Settings › Review › Diff).
     public func updateLanguageServer(_ on: Bool) {
-        guard engineStarted else { return }
-        var settings = EngineSettings()
-        settings.languageServer = on
-        fire(.setSettings(settings))
+        if !on { diagnostics.clearLive() }   // MARK: diagnostics (§85): its marks go with it
+        if engineStarted {
+            var settings = EngineSettings()
+            settings.languageServer = on
+            if on, commandSink == nil, replySink == nil {
+                // In the diagnostics' own order: the server is on before the open file is asked again.
+                diagnostics.enqueue { [weak self] in try? await self?.client.send(.setSettings(settings)) }
+            } else {
+                fire(.setSettings(settings))
+            }
+        }
+        if on { resendDiagnostics() }
     }
 
     /// MARK: git-sync — `set_settings{autoFetch}` (§68.4) on a running engine (Settings › Git).

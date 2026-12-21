@@ -15391,6 +15391,8 @@ Core's `DiagnosticsStore` (`Session/Diagnostics.swift`; tests `DiagnosticsTests`
   pause is dropped.
   A new engine (the first snapshot after the engine stopped) is asked again for the open file — the editor's text, or the
   read-only view's file on disk.
+  §73.5's language server setting turned off clears the marks (an answer on its way no longer applies); turned on, the open
+  file is asked again, after the setting in the same order.
 - **The read-only view** (§47) of such a file, not being edited: `file_diagnostics` without `text` — the file on disk — when it
   shows and when it is read again (its marks stay dimmed until the answer), version `<window nonce>.view.<counter>`. Editing it
   keeps those marks dimmed until the editor's answer.
