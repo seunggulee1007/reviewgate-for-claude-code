@@ -56,7 +56,9 @@ describe("Show in Explorer for an absolute path (rg:showItemInFolder)", () => {
   it("shows a path inside the project, the project folder itself and a file the engine named", () => {
     expect(showTarget(winAllowed, "C:\\Users\\dev\\acme\\src\\a.ts", "win32", sameFs)).toEqual({ path: "C:\\Users\\dev\\acme\\src\\a.ts" });
     expect(showTarget(winAllowed, "C:\\Users\\dev\\acme", "win32", sameFs)).toEqual({ path: "C:\\Users\\dev\\acme" });
-    expect(showTarget(winAllowed, "c:/users/dev/ACME/src", "win32", sameFs)).toEqual({ path: "c:/users/dev/ACME/src" }); // Windows paths ignore case and take /
+    // Windows paths ignore case and take / — the disk's real path (its own case) is what is shown
+    const diskCase = { realpath: (p: string) => (p === "c:/users/dev/ACME/src" ? "C:\\Users\\dev\\acme\\src" : p) };
+    expect(showTarget(winAllowed, "c:/users/dev/ACME/src", "win32", diskCase)).toEqual({ path: "C:\\Users\\dev\\acme\\src" });
     expect(showTarget(winAllowed, "C:\\Users\\dev\\.claude.json", "win32", sameFs)).toEqual({ path: "C:\\Users\\dev\\.claude.json" });
     expect(showTarget({ roots: ["/work/acme"], files: [] }, "/work/acme/src/a.ts", "linux", sameFs)).toEqual({ path: "/work/acme/src/a.ts" });
   });
@@ -113,6 +115,16 @@ describe("Show in Explorer for an absolute path (rg:showItemInFolder)", () => {
       expect(showTarget(winAllowed, bad, "win32", fs), JSON.stringify(bad)).toEqual({ refused: "outside_project" });
     }
     expect(asked).toEqual([]);
+  });
+
+  it("compares real paths as written: a name that only JS case folding matches (the Kelvin sign) is refused", () => {
+    // `path.win32.relative` lower-cases with JS rules, so U+212A passes the path-alone check; the disk says it is another folder
+    const allowed = { roots: ["C:\\Users\\dev\\kacme"], files: ["C:\\Users\\dev\\k.json"] };
+    const disk = { realpath: (p: string) => p };
+    expect(showTarget(allowed, "C:\\Users\\dev\\\u212Aacme\\a.ts", "win32", disk)).toEqual({ refused: "outside_project" });
+    expect(showTarget(allowed, "C:\\Users\\dev\\\u212A.json", "win32", disk)).toEqual({ refused: "outside_project" });
+    expect(showTarget(allowed, "C:\\Users\\dev\\kacme\\a.ts", "win32", disk)).toEqual({ path: "C:\\Users\\dev\\kacme\\a.ts" });
+    expect(showTarget({ roots: ["C:\\"], files: [] }, "C:\\Users", "win32", disk)).toEqual({ path: "C:\\Users" }); // a drive root ends in its separator
   });
 
   it("refuses what is not a string", () => {

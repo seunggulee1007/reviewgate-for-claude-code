@@ -118,7 +118,8 @@ The renderer is treated as untrusted input to main:
   config file, a mod's folder) shows a path only when it is inside the window's project, workbench or `/add-dir` folders or
   the app's own folders (`userData`, `crashDumps`), or is one the window's engine named (a waiting permission's file, a mod,
   a `.mcp.json` of the project or a folder above it, the CLI's `.claude.json`) — first by the path alone, so a `\\host\share`
-  path outside them never reaches the disk, then by real paths (no symlink out). `\\?\` / `\\.\`, drive- or root-relative
+  path outside them never reaches the disk, then by real paths (no symlink out), compared as written — a real path has the
+  disk's own case, and the path-alone check folds case with JS rules (the Kelvin sign U+212A matches `k`). `\\?\` / `\\.\`, drive- or root-relative
   paths, `.` / `..` parts, a stream name and control characters are refused; the renderer gets "shown" or why not
   (`main/revealInProject.ts` `showTarget`). The folder tree's own item sends a repo-relative path instead (§84.6).
 - **Electron 44.5.1** (was 33.4.11, EOL). `console-message` uses the event details (positional args are deprecated).

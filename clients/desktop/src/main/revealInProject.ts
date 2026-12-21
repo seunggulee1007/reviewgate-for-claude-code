@@ -111,8 +111,15 @@ export function showTarget(allowed: ShowAllowed, target: unknown, platform: Node
     } catch {
       continue;
     }
-    const rel = under(realBase, real);
-    if (rel !== null && (!exact || rel === "")) return { path: real };
+    if (exact ? real === realBase : realInside(realBase, real, api.sep)) return { path: real };
   }
   return { refused: "outside_project" };
+}
+
+/**
+ * `real` is `realBase` or below it, compared as written: real paths have the disk's own case, and `path.win32.relative` folds
+ * case with JS rules (the Kelvin sign U+212A matches `k`), which the file system does not.
+ */
+function realInside(realBase: string, real: string, sep: string): boolean {
+  return real === realBase || real.startsWith(realBase.endsWith(sep) ? realBase : realBase + sep);
 }
