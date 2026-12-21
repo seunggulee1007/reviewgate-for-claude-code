@@ -23,7 +23,7 @@
 .rg-diag-glyph.warning::before { background: var(--orange); opacity: 1; }
 
 /* Marks that may no longer be right (the server did not answer; the file changed since the compile check). */
-.rg-diag-dim .squiggly-error, .rg-diag-dim .squiggly-warning, .rg-diag-dim .squiggly-info, .rg-diag-dim .rg-diag-glyph { opacity: 0.4; }
+.rg-diag-dim .squiggly-error, .rg-diag-dim .squiggly-warning, .rg-diag-dim .squiggly-info, .rg-diag-dim .squiggly-hint, .rg-diag-dim .rg-diag-glyph { opacity: 0.4; }
 
 /* The hover's status bar would offer quick fixes no one here makes. */
 .monaco-host .monaco-hover .hover-row.status-bar { display: none; }
