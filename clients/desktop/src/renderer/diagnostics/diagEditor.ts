@@ -10,7 +10,7 @@ import { monaco } from "../monaco";
 import { useStore } from "../store";
 import { openDocument } from "../fileEdit/editDoc";
 import { editText, useFileEdit } from "../fileEdit/editStore";
-import { closeLive, editLive, marksOf, openLive, setProblemJumper, useDiagnostics } from "./diagStore";
+import { closeLive, editLive, marksOf, openLive, pauseLive, setProblemJumper, useDiagnostics } from "./diagStore";
 import { buildOnSave, followEngineState, noteBuildEdit, useBuildCheck } from "./buildStore";
 import { isBuildPath, isLivePath, nextProblem, sourceLabel, toMark, worstByLine, type MarkSeverity } from "./diagModel";
 
@@ -24,12 +24,12 @@ const SEVERITY: Record<MarkSeverity, monaco.MarkerSeverity> = {
 
 // ---------------------------------------------------------------- the editor's text → the language server
 
-let bound: { id: number; path: string; saved: number; sub: monaco.IDisposable } | null = null;
+let bound: { id: number; path: string; root: string; saved: number; sub: monaco.IDisposable } | null = null;
 
 useFileEdit.subscribe(({ session }) => {
   if (bound && bound.id !== session?.id) {
     bound.sub.dispose();
-    closeLive(bound.path); // closed, or the text given up
+    closeLive(bound.path, bound.root); // closed, or the text given up
     bound = null;
   }
   if (!session) return;
@@ -49,13 +49,19 @@ useFileEdit.subscribe(({ session }) => {
     editLive(path, editText());
     noteBuildEdit(path);
   };
-  bound = { id: session.id, path, saved: session.saved, sub: doc.model.onDidChangeContent(changed) };
-  openLive(path, editText());
+  bound = { id: session.id, path, root: session.root, saved: session.saved, sub: doc.model.onDidChangeContent(changed) };
+  openLive(path, editText(), session.root);
 });
 
 // The setting turned on (or off) while a file is open: checked again (or its marks go).
 useStore.subscribe((s, prev) => {
-  if (bound && s.settings?.languageServer !== prev.settings?.languageServer) openLive(bound.path, editText());
+  if (bound && s.settings?.languageServer !== prev.settings?.languageServer) openLive(bound.path, editText(), bound.root);
+  // §85.1: an editor that outlives a project or workbench switch sends its unsaved text to its own project's server only.
+  const root = s.state.project?.root ?? "";
+  if (bound && root !== (prev.state.project?.root ?? "")) {
+    if (root === bound.root) openLive(bound.path, editText(), bound.root);
+    else pauseLive();
+  }
   if (s.state !== prev.state) followEngineState(s.state.buildCheck); // §85.3: another project, a run that ended unsaid
 });
 

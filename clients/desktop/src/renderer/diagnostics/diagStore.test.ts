@@ -122,3 +122,42 @@ describe("off and older engines (§85.2)", () => {
     expect(useDiagnostics.getState().live).toBeNull();
   });
 });
+
+describe("another project (§85.1: no unsaved text outlives its project)", () => {
+  const acme = "/work/acme";
+  const other = "/work/acme-wb";
+  const open = (root: string) => useStore.setState((s) => ({ state: { ...s.state, project: { path: root, root, name: "acme", branch: "main" } } as never }));
+
+  it("an editor kept across a switch sends nothing to the other project, and clears its marks", async () => {
+    vi.useFakeTimers();
+    open(acme);
+    openLive("src/a.ts", "a", acme);
+    const v = checks()[0]!.version;
+    applyDiagnosticsEvent(event("src/a.ts", v, { diagnostics: [err("x")] }));
+    editLive("src/a.ts", "ab"); // typed, then the workbench changed before it went
+    open(other);
+    vi.advanceTimersByTime(SEND_MS);
+    editLive("src/a.ts", "abc");
+    vi.advanceTimersByTime(SEND_MS);
+    closeLive("src/a.ts", acme);
+    expect(checks()).toHaveLength(1);
+    expect(useDiagnostics.getState().live).toBeNull();
+    expect(marksOf("src/a.ts").list).toEqual([]);
+  });
+
+  it("an editor opened for a project that is not the open one sends nothing", () => {
+    open(other);
+    openLive("src/a.ts", "a", acme);
+    expect(checks()).toEqual([]);
+  });
+
+  it("back in its project the text is checked again", () => {
+    open(acme);
+    openLive("src/a.ts", "a", acme);
+    open(other);
+    store.pauseLive();
+    open(acme);
+    openLive("src/a.ts", "abc", acme);
+    expect(checks().at(-1)).toMatchObject({ path: "src/a.ts", text: "abc" });
+  });
+});

@@ -15331,6 +15331,9 @@ marks, `DiagnosticsBar.tsx` the header's count and state and the list under it.
   `version` are the editor's now is applied; the marks of the older text stay until then. Done, a discarded text or another
   file: the same path without `text`. Nothing is sent while §73.5's setting is off (its tooltip adds "편집기의 오류 표시도 이
   언어 서버를 써요"); a refusal shows no marks and says nothing; `unknown_command` stops it for the window.
+  The text goes to the editor's own project only: an editor kept across a project or workbench switch sends nothing (not
+  even the closing one without `text`) and shows no marks while another project is open, and is checked again when its
+  project is back.
 - **Marks.** Monaco markers (red / yellow wavy, a hint dotted) with the message, `ts(2322)` on hover; a dot in the gutter with
   the line's worst. An empty range is widened to the word at its column (on a `.`, javac's caret for a member, the name
   after it), the whole line at column 1. `timeout` / `failed`

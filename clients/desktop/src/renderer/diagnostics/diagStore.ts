@@ -36,7 +36,10 @@ let unsupported = false;
 /** Typing waits this long before it is sent (the engine waits 300 ms more for the last one). */
 export const SEND_MS = 150;
 let timer: ReturnType<typeof setTimeout> | null = null;
-let pending: { path: string; version: string; text: string } | null = null;
+let pending: { path: string; version: string; text: string; root: string } | null = null;
+/** The project the editor's file is of: its unsaved text goes to that project's language server only (§85.1). */
+let liveRoot = "";
+const rootNow = () => useStore.getState().state.project?.root ?? "";
 
 /** §85.2: the setting "JS/TS/Vue에 언어 서버 사용" is off — nothing is sent, nothing shown. */
 const turnedOff = () => useStore.getState().settings?.languageServer === false;
@@ -57,13 +60,14 @@ function flush(): void {
   timer = null;
   const p = pending;
   pending = null;
-  if (p) send(p.path, p.version, p.text);
+  if (p && p.root === rootNow()) send(p.path, p.version, p.text);
 }
 
-/** The editor opened `path` with `text`: checked at once. */
-export function openLive(path: string, text: string): void {
+/** The editor opened `path` of the project at `root` with `text`: checked at once — while that project is the open one. */
+export function openLive(path: string, text: string, root: string = rootNow()): void {
   dropPending();
-  if (!isLivePath(path) || unsupported || turnedOff()) return set({ live: null, listOpen: false });
+  liveRoot = root;
+  if (!isLivePath(path) || unsupported || turnedOff() || root !== rootNow()) return set({ live: null, listOpen: false });
   const version = String(++seq);
   set({ live: { path, version, status: "waiting", diagnostics: [], truncated: false }, listOpen: false });
   send(path, version, text);
@@ -73,23 +77,33 @@ export function openLive(path: string, text: string): void {
 export function editLive(path: string, text: string): void {
   const live = get().live;
   if (!live || live.path !== path) return;
+  if (liveRoot !== rootNow()) return pauseLive(); // another project is open now: none of this text goes there
   if (turnedOff()) {
     dropPending();
     return set({ live: { ...live, status: "off", diagnostics: [], truncated: false } });
   }
   const version = String(++seq);
   set({ live: { ...live, version, ...(live.status === "off" ? { status: "waiting" as const } : {}) } });
-  pending = { path, version, text };
+  pending = { path, version, text, root: liveRoot };
   if (timer) clearTimeout(timer);
   timer = setTimeout(flush, SEND_MS);
 }
 
-/** The editor closed or its text was given up: the server forgets the unsaved text (the file on disk is checked). */
-export function closeLive(path: string): void {
+/**
+ * The editor closed or its text was given up: the server forgets the unsaved text (the file on disk is checked) — the
+ * file's own project's server; another project open now never heard of it.
+ */
+export function closeLive(path: string, root: string = liveRoot): void {
   dropPending();
   const live = get().live;
   if (live?.path === path) set({ live: null, listOpen: false });
-  if (isLivePath(path) && !turnedOff()) send(path, String(++seq));
+  if (isLivePath(path) && !turnedOff() && root === rootNow()) send(path, String(++seq));
+}
+
+/** Another project is open while the editor keeps its file: nothing is sent and nothing shown until its project is back. */
+export function pauseLive(): void {
+  dropPending();
+  if (get().live) set({ live: null, listOpen: false });
 }
 
 function dropPending(): void {
@@ -147,5 +161,6 @@ export function resetDiagnostics(): void {
   dropPending();
   seq = 0;
   unsupported = false;
+  liveRoot = "";
   set({ live: null, listOpen: false });
 }
