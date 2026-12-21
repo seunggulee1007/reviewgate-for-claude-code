@@ -204,6 +204,8 @@ describe("Show in Explorer for an absolute path (rg:showItemInFolder)", () => {
     asked.length = 0;
     expect(showTarget(allowed, "C:\\Users\\dev\\far\\.claude.json", "win32", fs)).toEqual({ refused: "outside_project" });
     expect(asked).toEqual([]);
+    // in another A–Z case: the same file, shown by the name the engine wrote
+    expect(showTarget(allowed, "C:\\Users\\dev\\.CLAUDE.json", "win32", { ...fs, readlink: (p: string) => (p === "C:\\Users\\dev\\.CLAUDE.json" ? "D:\\dotfiles\\.claude.json" : fs.readlink(p)) })).toEqual({ path: "C:\\Users\\dev\\.claude.json" });
     // the name as the engine wrote it: a Kelvin sign for the k is another file
     links["C:\\Users\\dev\\\u212A.json"] = "D:\\x";
     expect(showTarget(allowed, "C:\\Users\\dev\\\u212A.json", "win32", fs)).toEqual({ refused: "outside_project" });

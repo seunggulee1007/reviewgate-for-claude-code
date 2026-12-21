@@ -200,11 +200,12 @@ export function showTarget(allowed: ShowAllowed, target: unknown, platform: Node
     if (!linksOk(parent)) return { refused: "outside_project" };
     if (fs.readlink(target) !== null) {
       // A named file that is itself a link (a dotfile kept elsewhere: `~/.claude.json`): the link in its folder, never followed —
-      // the folder by its real path, the name as the engine wrote it.
+      // the folder by its real path, the name as the engine wrote it (on Windows in any A–Z case, not other letters).
       const realParent = realOf(parent);
       if (realParent === null) return { refused: "not_found" };
-      const name = api.basename(target);
-      return files.some((f) => api.basename(f) === name && same(realParent, realOf(api.dirname(f)))) ? { path: api.join(realParent, name) } : { refused: "outside_project" };
+      const nameKey = (p: string): string => (platform === "win32" ? api.basename(p).replace(/[A-Z]+/g, (c) => c.toLowerCase()) : api.basename(p));
+      const namedAs = files.find((f) => nameKey(f) === nameKey(target) && same(realParent, realOf(api.dirname(f))));
+      return namedAs !== undefined ? { path: api.join(realParent, api.basename(namedAs)) } : { refused: "outside_project" };
     }
   }
   if (!linksOk(target)) return { refused: "outside_project" };
