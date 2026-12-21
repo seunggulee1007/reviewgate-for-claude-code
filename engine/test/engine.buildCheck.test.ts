@@ -3,16 +3,42 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { BuildCheck, detectBuild, GRADLE_ARGS, gradleUrlHash, spawnCall } from "../src/buildcheck/check.js";
 import type { BuildCheckEvent } from "../src/protocol.js";
-import { makeHarness, type Harness } from "./helpers/engine.js";
+import { createPlatform } from "../src/platform/index.js";
+import { fakePlatform, makeHarness, type Harness } from "./helpers/engine.js";
 import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
 
 /**
- * docs/PROTOCOL.md §85.3: the Java / Kotlin compile check through the engine — a fake Gradle / Maven wrapper (a shell
- * script in a temp project, run as `/bin/sh gradlew …`), never a real build or download.
+ * docs/PROTOCOL.md §85.3: the Java / Kotlin compile check through the engine — a fake Gradle / Maven wrapper in a temp
+ * project, never a real build or download: a shell script run as `/bin/sh gradlew …`, on Windows a real `gradlew.bat` /
+ * `mvnw.cmd` run through cmd.exe (the engine told it is Windows, with the real `taskkill /T` tree kill).
  */
+
+const WIN = process.platform === "win32";
+const GRADLEW = WIN ? "gradlew.bat" : "gradlew";
+const MVNW = WIN ? "mvnw.cmd" : "mvnw";
+const SHOWN_GRADLEW = WIN ? "gradlew.bat" : "./gradlew";
+const SHOWN_MVNW = WIN ? "mvnw.cmd" : "./mvnw";
+const NODE = `"${process.execPath}"`;
+
+/** A wrapper script: `sh` lines for macOS / Linux, `bat` lines for Windows (cmd.exe: `^` escapes the next character). */
+function script(sh: string[], bat: string[]): string {
+  return WIN ? ["@echo off", ...bat, ""].join("\r\n") : ["#!/bin/sh", ...sh, ""].join("\n");
+}
+/**
+ * Windows: a line that prints (to stderr) what `js` makes of `args` — the arguments the batch file got, handed on through
+ * `%*` the way `gradlew.bat` / `mvnw.cmd` hand them to Java — so the test sees what cmd.exe's quoting really delivered.
+ * `js` has no `"` or `%` (cmd.exe's).
+ */
+const batPrint = (js: string) => `${NODE} -e "const args = process.argv.slice(1).join(' '); console.error(${js})" -- %*`;
+/** A process that runs `ms` and ends (a running build), on every platform. */
+const sleeper = (ms: number) => `${NODE} -e "setTimeout(() => {}, ${ms})"`;
+const OK = script(["exit 0"], ["exit /b 0"]);
+const SLOW = script([sleeper(30_000)], [sleeper(30_000)]);
 
 /** The harness's own env (never the developer's ~/.claude), plus the stores. */
 const TEST_ENV = { CLAUDE_CONFIG_DIR: "/nonexistent/reviewgate-test-claude-config" };
+/** Windows: the engine runs the `.bat` as it would there (cmd.exe) and stops it with the real tree kill. */
+const PLATFORM = WIN ? { platform: { ...fakePlatform, name: "win32" as const, isWindows: true, killTree: (pid: number) => createPlatform("win32").killTree(pid) } } : {};
 const harnesses: Harness[] = [];
 const dirs: string[] = [];
 afterEach(async () => {
@@ -34,7 +60,7 @@ function stores(): { GRADLE_USER_HOME: string; MAVEN_USER_HOME: string } {
   const gradle = temp("rg-gradle-home");
   write(gradle, `wrapper/dists/gradle-8.5-bin/${gradleUrlHash(GRADLE_URL)}/gradle-8.5-bin.zip.ok`, "");
   const maven = temp("rg-m2");
-  write(maven, "wrapper/dists/apache-maven-3.9.6/0123abcd/bin/mvn", "");
+  write(maven, `wrapper/dists/apache-maven-3.9.6/0123abcd/bin/${WIN ? "mvn.cmd" : "mvn"}`, "");
   return { GRADLE_USER_HOME: gradle, MAVEN_USER_HOME: maven };
 }
 
@@ -44,8 +70,8 @@ function repo(files: Record<string, string>): string {
   sh(dir, "init", "-q");
   sh(dir, "config", "user.email", "dev@example.com");
   sh(dir, "config", "user.name", "Dev");
-  if (files.gradlew !== undefined) write(dir, "gradle/wrapper/gradle-wrapper.properties", `distributionUrl=${GRADLE_URL.replace(":", "\\:")}\n`);
-  if (files.mvnw !== undefined) write(dir, ".mvn/wrapper/maven-wrapper.properties", `distributionType=only-script\ndistributionUrl=${MAVEN_URL}\n`);
+  if (files[GRADLEW] !== undefined) write(dir, "gradle/wrapper/gradle-wrapper.properties", `distributionUrl=${GRADLE_URL.replace(":", "\\:")}\n`);
+  if (files[MVNW] !== undefined) write(dir, ".mvn/wrapper/maven-wrapper.properties", `distributionType=only-script\ndistributionUrl=${MAVEN_URL}\n`);
   for (const [rel, text] of Object.entries(files)) write(dir, rel, text);
   sh(dir, "add", ".");
   sh(dir, "commit", "-qm", "init");
@@ -53,21 +79,27 @@ function repo(files: Record<string, string>): string {
 }
 
 const JAVA = "src/main/java/acme/App.java";
-const GRADLE_ERRORS = [
-  "#!/bin/sh",
+const GRADLE_ERRORS = script([
   `echo "$PWD/${JAVA}:3: error: cannot find symbol (args: $*)" >&2`,
   "echo '        foo();' >&2",
   "echo '        ^' >&2",
   "echo '  symbol:   method foo()' >&2",
   "echo '1 error' >&2",
   "exit 1",
-].join("\n");
+], [
+  batPrint(`require('path').join(process.cwd(), '${JAVA}') + ':3: error: cannot find symbol (args: ' + args + ')'`),
+  ">&2 echo         foo();",
+  ">&2 echo         ^^",
+  ">&2 echo   symbol:   method foo()",
+  ">&2 echo 1 error",
+  "exit /b 1",
+]);
 
 async function opened(files: Record<string, string>, timeoutMs?: number, graceMs?: number): Promise<{ h: Harness; dir: string; dataDir: string }> {
   const dir = repo(files);
   const dataDir = temp("rg-build-data");
   const h = makeHarness({
-    dataDir, env: { ...TEST_ENV, ...stores() },
+    ...PLATFORM, dataDir, env: { ...TEST_ENV, ...stores() },
     ...(timeoutMs !== undefined ? { buildCheckTimeoutMs: timeoutMs } : {}), ...(graceMs !== undefined ? { buildCheckGraceMs: graceMs } : {}),
   });
   harnesses.push(h);
@@ -84,9 +116,9 @@ async function nextEnd(h: Harness, count: number): Promise<BuildCheckEvent> {
 
 describe("§85.3 the compile check", () => {
   it("state, the consent gate, a run whose javac errors become diagnostics of repo-relative files", async () => {
-    const { h, dir, dataDir } = await opened({ "build.gradle": "", gradlew: GRADLE_ERRORS, [JAVA]: "class App {}\n" });
+    const { h, dir, dataDir } = await opened({ "build.gradle": "", [GRADLEW]: GRADLE_ERRORS, [JAVA]: "class App {}\n" });
     const s = await h.waitFor((st) => st.buildCheck !== undefined, "buildCheck state");
-    expect(s.buildCheck).toEqual({ tool: "gradle", command: "./gradlew -q --offline --console=plain compileJava compileTestJava", allowed: false, running: false });
+    expect(s.buildCheck).toEqual({ tool: "gradle", command: `${SHOWN_GRADLEW} -q --offline --console=plain compileJava compileTestJava`, allowed: false, running: false });
 
     await expect(h.engine.request({ type: "build_check" })).rejects.toThrow(/^build_check_needs_consent/);
     expect(existsSync(join(dir, "args"))).toBe(false);
@@ -112,14 +144,20 @@ describe("§85.3 the compile check", () => {
   });
 
   it("ok; a failure the output does not explain carries its tail; Maven's wrapper", async () => {
-    const { h } = await opened({ "build.gradle": "", gradlew: "#!/bin/sh\nexit 0\n" });
+    const { h } = await opened({ "build.gradle": "", [GRADLEW]: OK });
     await h.engine.request({ type: "build_check_consent", allow: true });
     await h.engine.request({ type: "build_check" });
     expect(await nextEnd(h, 1)).toMatchObject({ state: "ok", exitCode: 0, files: [], errors: 0 });
 
-    const m = await opened({ "pom.xml": "<project/>", mvnw: "#!/bin/sh\necho 'Could not resolve dependencies for project acme' >&2\necho \"args: $*\" >&2\nexit 1\n" });
+    const m = await opened({
+      "pom.xml": "<project/>",
+      [MVNW]: script(
+        ["echo 'Could not resolve dependencies for project acme' >&2", "echo \"args: $*\" >&2", "exit 1"],
+        [">&2 echo Could not resolve dependencies for project acme", batPrint("'args: ' + args"), "exit /b 1"],
+      ),
+    });
     const st = await m.h.waitFor((x) => x.buildCheck !== undefined, "maven state");
-    expect(st.buildCheck).toMatchObject({ tool: "maven", command: "./mvnw -q -o -B test-compile" });
+    expect(st.buildCheck).toMatchObject({ tool: "maven", command: `${SHOWN_MVNW} -q -o -B test-compile` });
     await m.h.engine.request({ type: "build_check_consent", allow: true });
     await m.h.engine.request({ type: "build_check" });
     const end = await nextEnd(m.h, 1);
@@ -128,7 +166,7 @@ describe("§85.3 the compile check", () => {
   });
 
   it("a build that does not end in time is stopped: timeout, with its tail", async () => {
-    const { h } = await opened({ "build.gradle": "", gradlew: "#!/bin/sh\necho 'Starting a Gradle Daemon'\nsleep 30\n" }, 400);
+    const { h } = await opened({ "build.gradle": "", [GRADLEW]: script(["echo 'Starting a Gradle Daemon'", sleeper(30_000)], ["echo Starting a Gradle Daemon", sleeper(30_000)]) }, 400);
     await h.engine.request({ type: "build_check_consent", allow: true });
     const started = Date.now();
     await h.engine.request({ type: "build_check" });
@@ -139,17 +177,17 @@ describe("§85.3 the compile check", () => {
   });
 
   it("a newer request stops the running one (cancelled), as does build_check_cancel", async () => {
-    const { h, dir } = await opened({ "build.gradle": "", gradlew: "#!/bin/sh\nsleep 30\n" });
+    const { h, dir } = await opened({ "build.gradle": "", [GRADLEW]: SLOW });
     await h.engine.request({ type: "build_check_consent", allow: true });
     await h.engine.request({ type: "build_check" });
     await h.waitFor((st) => st.buildCheck?.running === true, "running");
-    write(dir, "gradlew", "#!/bin/sh\nexit 0\n");
+    write(dir, GRADLEW, OK);
     const second = await h.engine.request({ type: "build_check" });
     expect(second).toMatchObject({ runId: 2, state: "running" });
     expect(await nextEnd(h, 1)).toMatchObject({ runId: 1, state: "cancelled" });
     expect(await nextEnd(h, 2)).toMatchObject({ runId: 2, state: "ok" });
 
-    write(dir, "gradlew", "#!/bin/sh\nsleep 30\n");
+    write(dir, GRADLEW, SLOW);
     await h.engine.request({ type: "build_check" });
     await h.engine.request({ type: "build_check_cancel" }); // answered at once, before the run has ended
     expect(ended(h)).toHaveLength(2);
@@ -158,10 +196,10 @@ describe("§85.3 the compile check", () => {
   });
 
   it("a revoked consent is refused again; the consent outlives the engine; another root asks again", async () => {
-    const first = await opened({ "build.gradle": "", gradlew: "#!/bin/sh\nexit 0\n" });
+    const first = await opened({ "build.gradle": "", [GRADLEW]: OK });
     await first.h.engine.request({ type: "build_check_consent", allow: true });
     await first.h.engine.dispose();
-    const h = makeHarness({ dataDir: first.dataDir, env: { ...TEST_ENV, ...stores() } });
+    const h = makeHarness({ ...PLATFORM, dataDir: first.dataDir, env: { ...TEST_ENV, ...stores() } });
     harnesses.push(h);
     await h.hello();
     await h.open(first.dir);
@@ -172,7 +210,7 @@ describe("§85.3 the compile check", () => {
     await expect(h.engine.request({ type: "build_check" })).rejects.toThrow(/^build_check_needs_consent/);
     await expect(h.engine.request({ type: "build_check_consent", allow: "yes" } as never)).rejects.toThrow(/^invalid_consent/);
 
-    const other = await opened({ "build.gradle.kts": "", gradlew: "#!/bin/sh\nexit 0\n" });
+    const other = await opened({ "build.gradle.kts": "", [GRADLEW]: OK });
     await expect(other.h.engine.request({ type: "build_check" })).rejects.toThrow(/^build_check_needs_consent/);
   });
 
@@ -191,9 +229,10 @@ describe("§85.3 the compile check", () => {
   });
 
   it("a build that leaves a process holding its output still ends (its exit, then a grace period)", async () => {
-    // The wrapper starts a process of its own group (as a daemon would) that keeps stdout open for 5 s, and exits.
-    const orphan = `"${process.execPath}" -e "require('child_process').spawn('sleep', ['5'], { detached: true, stdio: ['ignore', 1, 2] }).unref()"`;
-    const { h } = await opened({ "build.gradle": "", gradlew: `#!/bin/sh\n${orphan}\nexit 0\n` }, undefined, 200);
+    // The wrapper starts a process of its own (as a daemon would) that keeps stdout open for 5 s — outside the project
+    // folder, which Windows could not remove meanwhile — and exits.
+    const orphan = `${NODE} -e "require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 5000)'], { cwd: require('os').tmpdir(), detached: true, stdio: ['ignore', 1, 2] }).unref()"`;
+    const { h } = await opened({ "build.gradle": "", [GRADLEW]: script([orphan, "exit 0"], [orphan, "exit /b 0"]) }, undefined, 200);
     await h.engine.request({ type: "build_check_consent", allow: true });
     const started = Date.now();
     await h.engine.request({ type: "build_check" });
@@ -203,7 +242,7 @@ describe("§85.3 the compile check", () => {
   });
 
   it("a project switch stops the running check and never reports it", async () => {
-    const { h } = await opened({ "build.gradle": "", gradlew: "#!/bin/sh\nsleep 30\n" });
+    const { h } = await opened({ "build.gradle": "", [GRADLEW]: SLOW });
     await h.engine.request({ type: "build_check_consent", allow: true });
     await h.engine.request({ type: "build_check" });
     await h.waitFor((st) => st.buildCheck?.running === true, "running");
