@@ -104,4 +104,15 @@ import Testing
         #expect(odd == BuildCheckState(tool: "bazel", command: "", allowed: false, running: false, unavailable: "the project has no Gradle wrapper (gradlew)"))
         #expect(try JSONDecoder().decode(BuildCheckState.self, from: Data(#"{"command":"mvn","unavailable":""}"#.utf8)).unavailable == nil)
     }
+
+    @Test func refusalsHaveWords() {
+        for code in ["diagnostics_off", "diagnostics_unsupported", "build_check_needs_consent", "build_check_consent_failed", "build_check_unavailable"] {
+            #expect(DiagnosticsText.refusal(code: code, detail: "") != nil, "\(code)")
+        }
+        #expect(DiagnosticsText.refusal(code: "invalid_path", detail: "") == nil)
+        #expect(EngineMessages.refusal(code: "build_check_unavailable", error: "build_check_unavailable: the project has no Gradle wrapper (gradlew)")
+            == BuildCheckText.unavailable("the project has no Gradle wrapper (gradlew)"))
+        #expect(BuildCheckText.unavailable("the project has no Gradle wrapper (gradlew)") != BuildCheckText.unavailable("the project has no Maven wrapper (mvnw) and mvn is not on PATH"))
+        #expect(BuildCheckText.unavailable("something new") == "something new")
+    }
 }

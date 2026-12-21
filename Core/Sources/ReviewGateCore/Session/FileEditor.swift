@@ -212,6 +212,8 @@ public final class FileEditorStore {
     /// Runs once when the editor closes: the file view under it reads its file again.
     @ObservationIgnored var whenClosed: (() -> Void)?
     @ObservationIgnored private var opened = 0
+    /// §85: the text was typed, read from disk, or the editor closed — the diagnostics follow (`AppState.editorTextChanged`).
+    @ObservationIgnored var onText: ((EditedFile, EditorTextChange) -> Void)?
     /// Bumped by every way out: a file still being read for editing then no longer opens.
     @ObservationIgnored private(set) var openingSeq = 0
 
@@ -228,7 +230,9 @@ public final class FileEditorStore {
 
     /// The view's text after a change. Literal comparison: text that only looks the same (another Unicode form) is a change.
     public func textChanged(_ new: String) {
+        let typed = text != new
         text = new
+        if typed, let file { onText?(file, .edited) }
         let unsaved = unanswered != nil || !savedText.isEqual(to: new)
         if unsaved != isUnsaved { isUnsaved = unsaved }
     }
@@ -271,6 +275,7 @@ public final class FileEditorStore {
         trouble = nil
         dropDisk()
         textTick += 1
+        if let file { onText?(file, .loaded) }
     }
 
     func reveal(_ line: Int) {
@@ -324,7 +329,7 @@ public final class FileEditorStore {
     }
 
     func close() {
-        guard file != nil else { return }
+        guard let closing = file else { return }
         file = nil
         text = ""
         savedText = ""
@@ -345,6 +350,7 @@ public final class FileEditorStore {
         }
         whenClosed?()
         whenClosed = nil
+        onText?(closing, .closed)
     }
 
     func editability(_ path: String, key: String) -> FileEditability? {
@@ -504,6 +510,7 @@ extension AppState {
             guard case let .fileSaved(saved) = reply else { throw EngineClientError.unexpectedReply(String(describing: reply)) }
             guard fileEditor.file?.id == file.id else { return false }
             fileEditor.saved(sent, path: saved.path, version: saved.version)
+            buildCheckAfterSave(saved.path)   // MARK: diagnostics (§85.5)
             // §83.5: the list and the diff follow by themselves; the running turn's change and the open project file are asked.
             if isRunning || isSnapshotting { Task { await refreshLiveChanges() } }
             if codeBrowser.selection?.path == file.path { Task { await reloadProjectFile() } }

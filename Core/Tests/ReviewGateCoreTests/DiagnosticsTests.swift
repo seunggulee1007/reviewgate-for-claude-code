@@ -1,0 +1,252 @@
+import Foundation
+import Testing
+@testable import ReviewGateCore
+
+/// diagnostics: the editor's compile and lint errors (docs/PROTOCOL.md §85) — what goes to the engine at which version, which
+/// answer applies, and the compile check's consent, runs and marks.
+@Suite @MainActor struct DiagnosticsTests {
+    /// The engine as these commands see it.
+    @MainActor final class Engine {
+        var files: [String: String] = ["src/a.ts": "let a = 1\n", "src/App.java": "class App {}\n", "notes.md": "x\n"]
+        var sent: [EngineCommand] = []
+        var diagnosticsOff = false
+        var old = false
+        var allowed = false
+        var runs = 0
+
+        var diagnostics: [EngineCommand] { sent.filter { if case .fileDiagnostics = $0 { true } else { false } } }
+        var checks: Int { sent.count { $0 == .buildCheck } }
+
+        func reply(_ command: EngineCommand) async throws -> EngineEvent {
+            sent.append(command)
+            switch command {
+            case let .projectFile(path, _):
+                let text = files[path] ?? ""
+                return .projectFile(ProjectFileReply(path: path, lines: text.components(separatedBy: "\n"), edit: FileEditInfo(version: "v:\(text)", text: text)))
+            case let .saveFile(path, text, _, _):
+                files[path] = text
+                return .fileSaved(FileSavedReply(path: path, version: "v:\(text)", size: text.utf8.count))
+            case .fileDiagnostics:
+                if old { throw EngineClientError.refused("unknown command", code: "unknown_command") }
+                if diagnosticsOff { throw EngineClientError.refused("diagnostics_off", code: "diagnostics_off") }
+                return .result(id: "r", ok: true, error: nil)
+            case .buildCheck:
+                if old { throw EngineClientError.refused("unknown command", code: "unknown_command") }
+                guard allowed else { throw EngineClientError.refused("build_check_needs_consent", code: "build_check_needs_consent") }
+                runs += 1
+                return .buildCheck(BuildCheckEvent(id: "r", runId: runs, command: Self.gradle, state: .running))
+            case let .buildCheckConsent(allow):
+                allowed = allow
+                return .result(id: "r", ok: true, error: nil)
+            case .buildCheckCancel, .liveChanges:
+                return .result(id: "r", ok: true, error: nil)
+            default:
+                throw EngineClientError.refused("unknown command", code: "unknown_command")
+            }
+        }
+
+        static let gradle = "./gradlew -q --offline --console=plain compileJava compileTestJava"
+    }
+
+    private func makeApp(_ engine: Engine, build: BuildCheckState? = nil) -> AppState {
+        let app = AppState(engineScript: "/nonexistent/sidecar.mjs", defaults: UserDefaults(suiteName: "DiagnosticsTests.\(UUID().uuidString)")!)
+        app.replySink = { try await engine.reply($0) }
+        app.diagnostics.editDelay = .zero
+        app.handle(.state(snapshot(1, build: build)))
+        return app
+    }
+
+    private func snapshot(_ seq: Int, root: String = "/work/acme", build: BuildCheckState? = nil) -> ReviewState {
+        var s = ReviewState.empty
+        s.seq = seq
+        s.project = ProjectInfo(path: root, root: root, name: "acme", branch: "main", remoteURL: nil)
+        s.buildCheck = build
+        return s
+    }
+
+    private func eventually(_ condition: @MainActor () -> Bool) async {
+        for _ in 0..<200 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
+    }
+
+    private func error(_ line: Int, _ column: Int = 1, severity: DiagnosticSeverity = .error, source: String = "ts") -> Diagnostic {
+        Diagnostic(line: line, column: column, endLine: line, endColumn: column + 3, severity: severity, message: "m\(line)", source: source)
+    }
+
+    private func lastVersion(_ engine: Engine) -> (version: String, text: String?)? {
+        guard case let .fileDiagnostics(_, version, text)? = engine.diagnostics.last else { return nil }
+        return (version, text)
+    }
+
+    // MARK: The language server
+
+    @Test func theUnsavedTextGoesWithANewVersionAndCloseForgetsIt() async throws {
+        let engine = Engine()
+        let app = makeApp(engine)
+        #expect(await app.startEditing(path: "src/a.ts", line: 1, fromReview: false) == nil)
+        await eventually { engine.diagnostics.count == 1 }
+        let opened = try #require(lastVersion(engine))
+        #expect(opened.text == "let a = 1\n")
+        app.fileEditor.textChanged("let a = 1\nlet b: number = 'x'\n")
+        await eventually { engine.diagnostics.count == 2 }
+        let typed = try #require(lastVersion(engine))
+        #expect(typed.text == "let a = 1\nlet b: number = 'x'\n" && typed.version != opened.version)
+        // The same text again (a save's recount) sends nothing.
+        app.fileEditor.textChanged("let a = 1\nlet b: number = 'x'\n")
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(engine.diagnostics.count == 2)
+        // Discarded: the file on disk is checked again, without text.
+        #expect(await app.settleUnsavedEdit(.discard))
+        await eventually { engine.diagnostics.count == 3 }
+        let closed = try #require(lastVersion(engine))
+        #expect(closed.text == nil && ![opened.version, typed.version].contains(closed.version))
+        #expect(app.diagnostics.marks(for: "src/a.ts") == .none)
+    }
+
+    @Test func onlyTheAnswerForTheTextShownApplies() async throws {
+        let engine = Engine()
+        let app = makeApp(engine)
+        await app.startEditing(path: "src/a.ts", line: 1, fromReview: false)
+        await eventually { engine.diagnostics.count == 1 }
+        let first = try #require(lastVersion(engine)).version
+        app.fileEditor.textChanged("let a: string = 1\n")
+        await eventually { engine.diagnostics.count == 2 }
+        let second = try #require(lastVersion(engine)).version
+        // An older version's answer, another file's, are dropped.
+        app.handle(.diagnostics(DiagnosticsEvent(path: "src/a.ts", version: first, diagnostics: [error(9)])))
+        app.handle(.diagnostics(DiagnosticsEvent(path: "src/b.ts", version: second, diagnostics: [error(9)])))
+        #expect(app.diagnostics.marks(for: "src/a.ts") == .none)
+        app.handle(.diagnostics(DiagnosticsEvent(path: "src/a.ts", version: second, diagnostics: [error(1, 8), error(1, 1, severity: .info)], truncated: true)))
+        let marks = app.diagnostics.marks(for: "src/a.ts")
+        #expect(marks.diagnostics.count == 2 && !marks.dimmed && marks.truncated)
+        #expect(marks.errors == 1 && marks.warnings == 0 && marks.problems == [error(1, 8)])   // hints are not counted
+        // Starting keeps the marks and says so; a timeout keeps them dimmed; unavailable shows nothing.
+        app.handle(.diagnostics(DiagnosticsEvent(path: "src/a.ts", version: second, status: .starting)))
+        #expect(app.diagnostics.marks(for: "src/a.ts").diagnostics.count == 2 && app.diagnostics.liveStatus(for: "src/a.ts") == .starting)
+        #expect(DiagnosticsText.status(.starting) == DiagnosticsText.starting)
+        app.handle(.diagnostics(DiagnosticsEvent(path: "src/a.ts", version: second, status: .timeout)))
+        #expect(app.diagnostics.marks(for: "src/a.ts").dimmed && app.diagnostics.marks(for: "src/a.ts").diagnostics.count == 2)
+        app.handle(.diagnostics(DiagnosticsEvent(path: "src/a.ts", version: second, status: .unavailable)))
+        #expect(app.diagnostics.marks(for: "src/a.ts") == .none && DiagnosticsText.status(.unavailable) == nil)
+    }
+
+    @Test func otherFilesAreNotSent() async {
+        let engine = Engine()
+        let app = makeApp(engine)
+        await app.startEditing(path: "notes.md", line: 1, fromReview: false)
+        app.fileEditor.textChanged("y\n")
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(engine.diagnostics.isEmpty)
+    }
+
+    @Test func anOlderEngineIsNeverAskedAgainAndOffShowsNothing() async {
+        let engine = Engine()
+        engine.diagnosticsOff = true
+        let app = makeApp(engine)
+        await app.startEditing(path: "src/a.ts", line: 1, fromReview: false)
+        await eventually { engine.diagnostics.count == 1 }
+        #expect(app.diagnostics.marks(for: "src/a.ts") == .none && !app.diagnostics.liveUnsupported)
+        engine.old = true
+        app.fileEditor.textChanged("1")
+        await eventually { app.diagnostics.liveUnsupported }
+        let count = engine.diagnostics.count
+        app.fileEditor.textChanged("2")
+        #expect(await app.settleUnsavedEdit(.discard))
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(engine.diagnostics.count == count)
+    }
+
+    @Test func nextProblemGoesRoundTheFile() {
+        let marks = DiagnosticMarks(diagnostics: [error(5, 3), error(2, 1, severity: .warning), error(9, 1, severity: .info)])
+        #expect(marks.next(after: 1, column: 1)?.line == 2)
+        #expect(marks.next(after: 2, column: 1)?.line == 5)
+        #expect(marks.next(after: 5, column: 3)?.line == 2)   // round the end; hints are skipped
+        #expect(marks.next(after: 5, column: 3, back: true)?.line == 2)
+        #expect(marks.next(after: 1, column: 1, back: true)?.line == 5)
+    }
+
+    // MARK: The compile check
+
+    @Test func theFirstCheckAsksForConsentThenRuns() async {
+        let engine = Engine()
+        let app = makeApp(engine, build: BuildCheckState(command: Engine.gradle))
+        #expect(app.diagnostics.offersBuildCheck)
+        await app.runBuildCheck()
+        #expect(app.diagnostics.consent == Engine.gradle && app.diagnostics.run == nil)
+        await app.allowBuildCheck()
+        #expect(app.diagnostics.consent == nil && engine.sent.contains(.buildCheckConsent(allow: true)))
+        #expect(engine.checks == 2 && app.diagnostics.run?.state == .running && app.diagnostics.isBuildRunning)
+    }
+
+    @Test func aRunsEndMarksTheFilesUntilTheNextEnds() async {
+        let engine = Engine()
+        engine.allowed = true
+        let app = makeApp(engine, build: BuildCheckState(command: Engine.gradle, allowed: true))
+        await app.runBuildCheck()
+        let javac = error(12, 17, source: "javac")
+        var failed = BuildCheckEvent(runId: 1, state: .failed, files: [BuildCheckFile(path: "src/App.java", diagnostics: [javac])], errors: 1)
+        // An older run's end is dropped.
+        app.handle(.buildCheck(BuildCheckEvent(runId: 0, state: .ok)))
+        #expect(app.diagnostics.run?.state == .running)
+        app.handle(.buildCheck(failed))
+        #expect(app.diagnostics.marks(for: "src/App.java").diagnostics == [javac] && app.diagnostics.buildErrorPaths == ["src/App.java"])
+        #expect(app.diagnostics.otherBuildFiles(than: "src/Other.java").map(\.path) == ["src/App.java"])
+        // The reply that comes after its own run's end changes nothing.
+        app.handle(.buildCheck(BuildCheckEvent(runId: 1, state: .running)))
+        #expect(app.diagnostics.run?.state == .failed)
+        // Edited since: dimmed.
+        await app.startEditing(path: "src/App.java", line: 12, fromReview: false)
+        app.fileEditor.textChanged("class App { }\n")
+        #expect(app.diagnostics.marks(for: "src/App.java").dimmed)
+        // A stopped run changes nothing; the next one's end replaces the marks.
+        await app.runBuildCheck()
+        app.handle(.buildCheck(BuildCheckEvent(runId: 2, state: .cancelled)))
+        #expect(app.diagnostics.marks(for: "src/App.java").diagnostics == [javac])
+        failed.runId = 3
+        failed.state = .ok
+        failed.files = []
+        let ok = app.diagnostics.okTick
+        app.handle(.buildCheck(failed))
+        #expect(app.diagnostics.marks(for: "src/App.java") == .none && app.diagnostics.okTick == ok + 1 && app.diagnostics.buildErrorPaths.isEmpty)
+    }
+
+    @Test func aSaveChecksAgainOnlyAfterTheFirstCheck() async {
+        let engine = Engine()
+        engine.allowed = true
+        let app = makeApp(engine, build: BuildCheckState(command: Engine.gradle, allowed: true))
+        await app.startEditing(path: "src/App.java", line: 1, fromReview: false)
+        app.fileEditor.textChanged("class App {}\n\n")
+        #expect(await app.saveEditedFile())
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(engine.checks == 0)   // never before the button
+        await app.runBuildCheck()
+        app.fileEditor.textChanged("class App {}\n\n\n")
+        #expect(await app.saveEditedFile())
+        await eventually { engine.checks == 2 }
+        #expect(engine.checks == 2)
+        // Revoked: a save no longer checks.
+        await app.revokeBuildCheck()
+        #expect(engine.sent.contains(.buildCheckConsent(allow: false)))
+        app.fileEditor.textChanged("class App {}\n")
+        #expect(await app.saveEditedFile())
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(engine.checks == 2)
+    }
+
+    @Test func anOlderEngineHasNoButtonAndAnotherProjectForgetsTheMarks() async {
+        let engine = Engine()
+        let app = makeApp(engine, build: BuildCheckState(command: Engine.gradle, allowed: true))
+        engine.old = true
+        await app.runBuildCheck()
+        #expect(!app.diagnostics.offersBuildCheck)
+        let other = makeApp(Engine(), build: BuildCheckState(command: Engine.gradle, allowed: true))
+        other.handle(.buildCheck(BuildCheckEvent(runId: 1, state: .failed, files: [BuildCheckFile(path: "src/App.java", diagnostics: [error(1)])])))
+        #expect(other.diagnostics.buildErrorPaths == ["src/App.java"])
+        other.handle(.state(snapshot(2, root: "/work/other")))
+        #expect(other.diagnostics.buildProblems.isEmpty && other.diagnostics.build == nil && other.diagnostics.run == nil)
+        // Unavailable: nothing runs.
+        let none = Engine()
+        let blocked = makeApp(none, build: BuildCheckState(command: "mvn", unavailable: "the project has no Maven wrapper (mvnw) and mvn is not on PATH"))
+        await blocked.runBuildCheck()
+        #expect(none.checks == 0)
+    }
+}

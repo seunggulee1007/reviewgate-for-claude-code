@@ -15375,3 +15375,26 @@ marks, `DiagnosticsBar.tsx` the header's count and state and the list under it.
   drops the runs and an open question.
 - **The folder tree (§84.6).** A file the editor's language server or the last compile check found errors in has a red dot
   after its name (tooltip "이 파일에 오류 N개"); each row reads only its own count, so an edit redraws no other row.
+
+### 85.8 The Mac app
+
+Core's `DiagnosticsStore` (`Session/Diagnostics.swift`; tests `DiagnosticsTests`, `DiagnosticsProtocolTests`) decides; the editor
+(§83) shows it.
+
+- **What it sends.** For the edited `.ts .tsx .mts .cts .js .jsx .mjs .cjs .vue` file: `file_diagnostics` with the editor's whole
+  text when the file is opened or read again from disk, and 150 ms after typing pauses (the engine waits 300 ms more). Its
+  `version` is `<opening>.<counter>`, a new one each time; text that did not change (a save) sends nothing. When the editor
+  closes — saved, discarded, left — one more without `text`, so the server forgets the unsaved text; nothing is applied after
+  it. Only to the project the file belongs to.
+- **What it applies.** A `diagnostics` event whose `path` and `version` are the last sent for the open editor; anything else is
+  dropped. `starting` keeps the marks and says so; `timeout` / `failed` keep them dimmed; `unavailable`, a refused request
+  (`diagnostics_off` among them) and a closed editor show none. `unknown_command`: never sent again while the app runs.
+- **The compile check.** `state.buildCheck` offers it; `runBuildCheck` sends `build_check`. `build_check_needs_consent` opens
+  the consent sheet with `state.buildCheck.command`; its allow sends `build_check_consent {allow: true}`, then `build_check`.
+  A save of a `.java` / `.kt` file checks again only after the user pressed the button in this project and while
+  `allowed` — a save never asks for consent. Settings' revoke sends `{allow: false}` and stops the checks on save.
+  `unknown_command`: no button.
+- **Runs.** The reply's `running` and the end (no id) are one run by `runId`: an older run's event is dropped, and a reply that
+  comes after its own end changes nothing. `cancelled` leaves the last ended run's marks; `ok`, `failed` and `timeout` replace
+  them. A file with unsaved text when the run ends, or edited after, has its marks dimmed. Another project (or none) forgets
+  everything, the run and the marks with it.

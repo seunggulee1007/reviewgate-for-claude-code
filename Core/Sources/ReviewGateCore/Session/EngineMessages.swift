@@ -108,6 +108,7 @@ public enum EngineMessages {
         if let text = OutputStyleText.refusal(code: code, detail: detail) { return text }   // §72.2
         if let text = PluginText.refusal(code: code, detail: detail) { return text }   // §72.3
         if let text = FileTreeText.refusal(code: code, detail: detail) { return text }   // MARK: file-tree (§84)
+        if let text = DiagnosticsText.refusal(code: code, detail: detail) { return text }   // MARK: diagnostics (§85)
         // Failures whose `error` is the underlying (English) text rather than `code:<detail>`.
         let underlying = plainGitFailure(detail.isEmpty && raw != code && codeWord(raw) != code ? raw : detail)
         switch code {

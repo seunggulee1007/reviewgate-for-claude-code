@@ -1,0 +1,406 @@
+import Foundation
+import Observation
+
+// MARK: diagnostics — docs/PROTOCOL.md §85: compile and lint errors in the editor. JS / TS / Vue are checked live by the language
+// server, as the user types (§85.1); Java / Kotlin by the project's own Gradle / Maven build, on demand and after the user allowed
+// it (§85.3). Everything the editor decides is here, testable without a window: what was sent at which version, which answer
+// applies, what the marks are and how dim, what the header says, and the compile check's run, consent and results.
+
+/// Which files take which check.
+public enum DiagnosticsFiles {
+    private static let live: Set<String> = ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs", "vue"]
+    private static let built: Set<String> = ["java", "kt", "kts"]
+
+    private static func ext(_ path: String) -> String { (path as NSString).pathExtension.lowercased() }
+
+    /// §85.1: the language server checks it as the user types.
+    public static func isLive(_ path: String) -> Bool { live.contains(ext(path)) }
+    /// §85.5: the compile check's button shows over it.
+    public static func isBuilt(_ path: String) -> Bool { built.contains(ext(path)) }
+    /// §85.5: a save of it checks again (after the first check of the project).
+    static func checksOnSave(_ path: String) -> Bool { ["java", "kt"].contains(ext(path)) }
+}
+
+/// The marks one file shows, and how.
+public struct DiagnosticMarks: Sendable, Equatable {
+    public var diagnostics: [Diagnostic]
+    /// Kept from an answer that may no longer fit: the server failed or timed out, or the file was edited since the check.
+    public var dimmed: Bool
+    /// More than the engine sent.
+    public var truncated: Bool
+
+    public init(diagnostics: [Diagnostic] = [], dimmed: Bool = false, truncated: Bool = false) {
+        self.diagnostics = diagnostics
+        self.dimmed = dimmed
+        self.truncated = truncated
+    }
+
+    public static let none = DiagnosticMarks()
+
+    /// Hints are not counted (§85.2).
+    public var errors: Int { diagnostics.count { $0.severity == .error } }
+    public var warnings: Int { diagnostics.count { $0.severity == .warning } }
+
+    /// Errors and warnings in the order a list and F8 go through them: by place.
+    public var problems: [Diagnostic] {
+        diagnostics.filter { $0.severity != .info }.sorted { ($0.line, $0.column) < ($1.line, $1.column) }
+    }
+
+    /// The next (or, `back`, the previous) problem after the caret's line and column, round the end.
+    public func next(after line: Int, column: Int, back: Bool = false) -> Diagnostic? {
+        let list = problems
+        guard !list.isEmpty else { return nil }
+        if back { return list.last { ($0.line, $0.column) < (line, column) } ?? list.last }
+        return list.first { ($0.line, $0.column) > (line, column) } ?? list.first
+    }
+}
+
+/// The language server's last answer for the edited file.
+public struct LiveDiagnostics: Sendable, Equatable {
+    public var path: String
+    public var status: DiagnosticsStatus
+    public var diagnostics: [Diagnostic]
+    public var truncated: Bool
+}
+
+/// What became of the edited file's text, for the language server.
+enum EditorTextChange: Sendable, Equatable {
+    /// Read from disk: opened, or read again.
+    case loaded
+    /// Typed.
+    case edited
+    /// The editor went away (saved, discarded or left).
+    case closed
+}
+
+public enum DiagnosticsText {
+    /// "오류 N · 경고 M".
+    public static func counts(errors: Int, warnings: Int) -> String {
+        String(localized: "\(errors) errors · \(warnings) warnings", bundle: .module)
+    }
+
+    public static var more: String { String(localized: "+ more", bundle: .module) }
+    public static var none: String { String(localized: "No problems", bundle: .module) }
+    public static var starting: String { String(localized: "Starting the language server…", bundle: .module) }
+    public static var timeout: String { String(localized: "The language server didn't answer in time", bundle: .module) }
+    public static var failed: String { String(localized: "The language server can't be used", bundle: .module) }
+    public static var editedSinceCheck: String {
+        String(localized: "Edited since the compile check — the lines may have moved", bundle: .module)
+    }
+
+    /// What the header says of the language server beside the counts; nil: nothing.
+    public static func status(_ status: DiagnosticsStatus?) -> String? {
+        switch status {
+        case .starting: starting
+        case .timeout: timeout
+        case .failed: failed
+        case .ok, .unavailable, nil: nil
+        }
+    }
+
+    /// The hover over a mark: each message with who found it.
+    public static func hover(_ diagnostics: [Diagnostic]) -> String {
+        diagnostics.map { "\($0.message)  \($0.origin)" }.joined(separator: "\n\n")
+    }
+
+    /// A refusal of §85's commands in the user's words (nil: not one of their own codes).
+    public static func refusal(code: String, detail: String) -> String? {
+        switch code {
+        case "diagnostics_off": String(localized: "The language server is off (Settings › Review)", bundle: .module)
+        case "diagnostics_unsupported": String(localized: "The language server doesn't check this file", bundle: .module)
+        case "build_check_unavailable": BuildCheckText.unavailable(detail)
+        case "build_check_needs_consent": String(localized: "Allow this project's build to run first", bundle: .module)
+        case "build_check_consent_failed":
+            detail.isEmpty ? String(localized: "Could not remember the permission", bundle: .module)
+                : String(localized: "Could not remember the permission: \(detail)", bundle: .module)
+        default: nil
+        }
+    }
+}
+
+public enum BuildCheckText {
+    public static var button: String { String(localized: "Compile Check", bundle: .module) }
+    public static var running: String { String(localized: "Compiling…", bundle: .module) }
+    public static var ok: String { String(localized: "No compile errors", bundle: .module) }
+    public static var failed: String { String(localized: "The build failed", bundle: .module) }
+    public static var timeout: String { String(localized: "Stopped — it didn't finish within 180 seconds", bundle: .module) }
+    public static var consentTitle: String { String(localized: "Run this project's build?", bundle: .module) }
+    public static var consentMessage: String {
+        String(localized: "The compile check runs the project's build scripts (Gradle/Maven). Allow it only for a project you trust.", bundle: .module)
+    }
+    public static var allow: String { String(localized: "Allow and Check", bundle: .module) }
+    public static var allowed: String { String(localized: "Compile check allowed", bundle: .module) }
+    public static var revoke: String { String(localized: "Revoke", bundle: .module) }
+
+    /// The button's tooltip.
+    public static func help(_ command: String) -> String {
+        String(localized: "Compiles with the project's Gradle/Maven to find errors — \(command)", bundle: .module)
+    }
+
+    /// The project's totals of the last check and when it ran, under the button's tooltip.
+    public static func totals(errors: Int, warnings: Int, at time: String) -> String {
+        String(localized: "Last check at \(time): \(errors) errors · \(warnings) warnings in the project", bundle: .module)
+    }
+
+    /// `state.buildCheck.unavailable` (English) in the user's words.
+    public static func unavailable(_ raw: String) -> String {
+        if raw.contains("no Gradle wrapper") { return String(localized: "This project has no gradlew", bundle: .module) }
+        if raw.contains("mvn is not on PATH") { return String(localized: "mvn can't be found", bundle: .module) }
+        if raw.contains("Gradle wrapper has not downloaded") {
+            return String(localized: "Gradle hasn't been downloaded yet — build the project once in a terminal", bundle: .module)
+        }
+        if raw.contains("Maven wrapper has not downloaded") {
+            return String(localized: "Maven hasn't been downloaded yet — build the project once in a terminal", bundle: .module)
+        }
+        if raw.contains("no Gradle or Maven build") { return String(localized: "This project has no Gradle or Maven build", bundle: .module) }
+        return raw
+    }
+}
+
+/// The window's diagnostics: the edited file's language server answer and the project's compile check.
+@MainActor
+@Observable
+public final class DiagnosticsStore {
+    /// The language server's last answer for the edited file (its version the last one sent).
+    public private(set) var live: LiveDiagnostics?
+    /// `state.buildCheck`: the open project has a Gradle / Maven build.
+    public private(set) var build: BuildCheckState?
+    /// The latest compile check: running, or how it ended.
+    public private(set) var run: BuildCheckEvent?
+    /// The last check that ended (not stopped): its problems mark the files until the next one ends.
+    public private(set) var finished: BuildCheckEvent?
+    /// `finished`'s problems by path.
+    public private(set) var buildProblems: [String: [Diagnostic]] = [:]
+    /// Files with a compile error (the folder tree's dot).
+    public private(set) var buildErrorPaths: Set<String> = []
+    /// Files edited in the editor since `finished` ended: their marks are dimmed.
+    public private(set) var editedSinceBuild: Set<String> = []
+    /// The command the consent sheet asks about; nil: no sheet.
+    public var consent: String?
+    /// Bumped by every check that found nothing: the header's short "컴파일 오류 없음".
+    public private(set) var okTick = 0
+    /// The engine refused `build_check` as unknown (older than §85): no button.
+    public private(set) var buildUnsupported = false
+
+    /// The engine refused `file_diagnostics` as unknown: never sent again (§85.2).
+    @ObservationIgnored private(set) var liveUnsupported = false
+    /// The user pressed the button in this project: a save checks again (§85.5).
+    @ObservationIgnored private(set) var checkedOnce = false
+    /// The last `file_diagnostics` sent with text: its file and version.
+    @ObservationIgnored private(set) var sent: (fileId: Int, path: String, version: String)?
+    @ObservationIgnored private var versions = 0
+    @ObservationIgnored var sendTask: Task<Void, Never>?
+    /// How long typing pauses before the text goes (the engine waits 300 ms more).
+    @ObservationIgnored var editDelay: Duration = .milliseconds(150)
+
+    public init() {}
+
+    /// The compile check can be offered: the project has a build, and the engine knows the command.
+    public var offersBuildCheck: Bool { build != nil && !buildUnsupported }
+    public var isBuildRunning: Bool { run?.state == .running || build?.running == true }
+
+    /// The marks `path` shows in the editor.
+    public func marks(for path: String) -> DiagnosticMarks {
+        if DiagnosticsFiles.isLive(path) {
+            guard let live, live.path == path, live.status != .unavailable else { return .none }
+            return DiagnosticMarks(diagnostics: live.diagnostics, dimmed: live.status == .timeout || live.status == .failed, truncated: live.truncated)
+        }
+        guard let found = buildProblems[path] else { return .none }
+        return DiagnosticMarks(diagnostics: found, dimmed: editedSinceBuild.contains(path), truncated: finished?.truncated == true)
+    }
+
+    /// The language server's state for `path` the header says, if any.
+    public func liveStatus(for path: String) -> DiagnosticsStatus? {
+        guard let live, live.path == path else { return nil }
+        return live.status
+    }
+
+    /// The other files the last compile check found problems in, by path.
+    public func otherBuildFiles(than path: String) -> [BuildCheckFile] {
+        buildProblems.filter { $0.key != path && $0.value.contains { $0.severity != .info } }
+            .map { BuildCheckFile(path: $0.key, diagnostics: $0.value) }
+            .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+    }
+
+    // MARK: The language server
+
+    func nextVersion(_ file: EditedFile) -> String {
+        versions += 1
+        let version = "\(file.id).\(versions)"
+        sent = (file.id, file.path, version)
+        return version
+    }
+
+    /// A version for the text-less request on close; nothing is applied any more.
+    func closingVersion() -> String {
+        versions += 1
+        sent = nil
+        live = nil
+        return "closed.\(versions)"
+    }
+
+    /// The answer, applied when it is for the text sent last (§85.1); stale marks stay until then.
+    func apply(_ event: DiagnosticsEvent, editing file: EditedFile?) {
+        guard let sent, let file, file.id == sent.fileId, event.path == file.path, event.version == sent.version else { return }
+        let kept = live?.path == event.path ? live?.diagnostics ?? [] : []
+        switch event.status {
+        case .ok: live = LiveDiagnostics(path: event.path, status: .ok, diagnostics: event.diagnostics, truncated: event.truncated)
+        case .starting, .timeout, .failed:
+            live = LiveDiagnostics(path: event.path, status: event.status, diagnostics: kept, truncated: live?.truncated ?? false)
+        case .unavailable: live = LiveDiagnostics(path: event.path, status: .unavailable, diagnostics: [], truncated: false)
+        }
+    }
+
+    /// `file_diagnostics` was refused: `unknown_command` never asks again; any other refusal of the latest shows nothing.
+    func refused(_ code: String?, version: String) {
+        if code == "unknown_command" { liveUnsupported = true }
+        guard code != nil, sent?.version == version || code == "unknown_command" else { return }
+        live = nil
+    }
+
+    // MARK: The compile check
+
+    func setBuild(_ new: BuildCheckState?) {
+        if build != new { build = new }
+    }
+
+    func buildRefusedAsUnknown() { buildUnsupported = true }
+
+    func checked() { checkedOnce = true }
+    func forgetChecked() { checkedOnce = false }
+
+    /// A run's event, the reply or the end. An older run's is dropped; a reply that comes after its own end changes nothing.
+    /// `unsaved`: the paths with unsaved text in the editor now — their marks are dimmed from the start.
+    func runEvent(_ event: BuildCheckEvent, unsaved: Set<String>) {
+        if let run {
+            if event.runId < run.runId { return }
+            if event.runId == run.runId, event.state == .running, run.state != .running { return }
+        }
+        run = event
+        switch event.state {
+        case .running, .cancelled: return   // the newer run says what it found
+        case .ok, .failed, .timeout: break
+        }
+        finished = event
+        var problems: [String: [Diagnostic]] = [:]
+        for file in event.files where !file.diagnostics.isEmpty { problems[file.path, default: []] += file.diagnostics }
+        buildProblems = problems
+        buildErrorPaths = Set(problems.filter { $0.value.contains { $0.severity == .error } }.keys)
+        editedSinceBuild = unsaved.intersection(problems.keys)
+        if event.state == .ok { okTick += 1 }
+    }
+
+    func edited(_ path: String) {
+        if buildProblems[path] != nil, !editedSinceBuild.contains(path) { editedSinceBuild.insert(path) }
+    }
+
+    /// Another project (or none): nothing of the last one stays.
+    func reset() {
+        sendTask?.cancel()
+        sendTask = nil
+        sent = nil
+        live = nil
+        build = nil
+        run = nil
+        finished = nil
+        buildProblems = [:]
+        buildErrorPaths = []
+        editedSinceBuild = []
+        consent = nil
+        checkedOnce = false
+    }
+}
+
+// MARK: - What the app does with it
+
+extension AppState {
+    /// The edited file's text changed, was read from disk, or the editor closed (`FileEditorStore.onText`).
+    func editorTextChanged(_ file: EditedFile, _ change: EditorTextChange) {
+        if change == .edited { diagnostics.edited(file.path) }
+        guard DiagnosticsFiles.isLive(file.path), !diagnostics.liveUnsupported else { return }
+        diagnostics.sendTask?.cancel()
+        diagnostics.sendTask = nil
+        guard change != .closed else {
+            // §85.1: the server forgets the unsaved text — only when it was sent some, to this project.
+            guard diagnostics.sent?.fileId == file.id, projectInfo?.root == file.root else { return }
+            let version = diagnostics.closingVersion()
+            Task { _ = try? await reply(.fileDiagnostics(path: file.path, version: version)) }
+            return
+        }
+        let delay = change == .edited ? diagnostics.editDelay : .zero
+        diagnostics.sendTask = Task { [weak self] in
+            if delay > .zero { try? await Task.sleep(for: delay) }
+            guard !Task.isCancelled, let self, fileEditor.file?.id == file.id, projectInfo?.root == file.root else { return }
+            let version = diagnostics.nextVersion(file)
+            do {
+                _ = try await reply(.fileDiagnostics(path: file.path, version: version, text: fileEditor.text))
+            } catch {
+                diagnostics.refused((error as? EngineClientError)?.refusalCode, version: version)
+            }
+        }
+    }
+
+    func diagnosticsArrived(_ event: DiagnosticsEvent) {
+        diagnostics.apply(event, editing: fileEditor.file)
+    }
+
+    func buildCheckArrived(_ event: BuildCheckEvent) {
+        diagnostics.runEvent(event, unsaved: fileEditor.isUnsaved ? Set(fileEditor.file.map { [$0.path] } ?? []) : [])
+    }
+
+    func diagnosticsSnapshotApplied(previous: ReviewState) {
+        if state.project?.path != previous.project?.path { diagnostics.reset() }
+        diagnostics.setBuild(state.buildCheck)
+    }
+
+    // MARK: The compile check
+
+    /// "컴파일 검사", and a save after the first one (`fromSave`: never asks for consent). The first time per project the engine
+    /// refuses it until the user allowed the build to run: the consent sheet asks.
+    public func runBuildCheck(fromSave: Bool = false) async {
+        guard let build = diagnostics.build, diagnostics.offersBuildCheck, build.unavailable == nil else { return }
+        do {
+            let answer = try await reply(.buildCheck)
+            diagnostics.checked()
+            if case let .buildCheck(event) = answer { buildCheckArrived(event) }
+        } catch {
+            switch (error as? EngineClientError)?.refusalCode {
+            case "build_check_needs_consent": if !fromSave { diagnostics.consent = build.command }
+            case "unknown_command": diagnostics.buildRefusedAsUnknown()
+            default: if !fromSave { fileEditNotice?(CodeBrowserText.message(error)) }
+            }
+        }
+    }
+
+    /// "허용하고 검사": the consent, then the check.
+    public func allowBuildCheck() async {
+        diagnostics.consent = nil
+        do {
+            _ = try await reply(.buildCheckConsent(allow: true))
+            await runBuildCheck()
+        } catch {
+            fileEditNotice?(CodeBrowserText.message(error))
+        }
+    }
+
+    /// Settings' "허용 취소": the engine forgets the consent and stops a running check; a save no longer checks.
+    public func revokeBuildCheck() async {
+        diagnostics.forgetChecked()
+        do {
+            _ = try await reply(.buildCheckConsent(allow: false))
+        } catch {
+            fileEditNotice?(CodeBrowserText.message(error))
+        }
+    }
+
+    /// "중지".
+    public func cancelBuildCheck() async {
+        _ = try? await reply(.buildCheckCancel)
+    }
+
+    /// §85.5: a save of a Java / Kotlin file checks again once the user checked this project.
+    func buildCheckAfterSave(_ path: String) {
+        guard DiagnosticsFiles.checksOnSave(path), diagnostics.checkedOnce, diagnostics.build?.allowed == true else { return }
+        Task { await runBuildCheck(fromSave: true) }
+    }
+}

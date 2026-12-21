@@ -28268,6 +28268,454 @@
           }
         }
       }
+    },
+    "%lld errors · %lld warnings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld errors · %lld warnings"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "오류 %1$lld · 경고 %2$lld"
+          }
+        }
+      }
+    },
+    "+ more": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+ more"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+ 더 있어요"
+          }
+        }
+      }
+    },
+    "No problems": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No problems"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "문제 없음"
+          }
+        }
+      }
+    },
+    "The language server didn't answer in time": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The language server didn't answer in time"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "언어 서버가 제때 답하지 않았어요"
+          }
+        }
+      }
+    },
+    "The language server can't be used": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The language server can't be used"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "언어 서버를 쓸 수 없어요"
+          }
+        }
+      }
+    },
+    "Edited since the compile check — the lines may have moved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edited since the compile check — the lines may have moved"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "컴파일 검사 뒤에 고쳐서 줄이 옮겨졌을 수 있어요"
+          }
+        }
+      }
+    },
+    "The language server is off (Settings › Review)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The language server is off (Settings › Review)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "언어 서버가 꺼져 있어요 (설정 › 리뷰)"
+          }
+        }
+      }
+    },
+    "The language server doesn't check this file": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The language server doesn't check this file"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 파일은 언어 서버가 검사하지 않아요"
+          }
+        }
+      }
+    },
+    "Allow this project's build to run first": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow this project's build to run first"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "먼저 이 프로젝트의 빌드 실행을 허용해 주세요"
+          }
+        }
+      }
+    },
+    "Could not remember the permission": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not remember the permission"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "허용을 저장하지 못했어요"
+          }
+        }
+      }
+    },
+    "Could not remember the permission: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not remember the permission: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "허용을 저장하지 못했어요: %@"
+          }
+        }
+      }
+    },
+    "Compile Check": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compile Check"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "컴파일 검사"
+          }
+        }
+      }
+    },
+    "Compiling…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compiling…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "컴파일 중…"
+          }
+        }
+      }
+    },
+    "No compile errors": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No compile errors"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "컴파일 오류 없음"
+          }
+        }
+      }
+    },
+    "The build failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The build failed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "빌드가 실패했어요"
+          }
+        }
+      }
+    },
+    "Stopped — it didn't finish within 180 seconds": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped — it didn't finish within 180 seconds"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "180초 안에 끝나지 않아 멈췄어요"
+          }
+        }
+      }
+    },
+    "Run this project's build?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run this project's build?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 프로젝트의 빌드를 실행할까요?"
+          }
+        }
+      }
+    },
+    "The compile check runs the project's build scripts (Gradle/Maven). Allow it only for a project you trust.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The compile check runs the project's build scripts (Gradle/Maven). Allow it only for a project you trust."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "컴파일 검사는 프로젝트의 빌드 스크립트(Gradle/Maven)를 실행해요. 믿을 수 있는 프로젝트에서만 허용하세요."
+          }
+        }
+      }
+    },
+    "Allow and Check": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow and Check"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "허용하고 검사"
+          }
+        }
+      }
+    },
+    "Compile check allowed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compile check allowed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "컴파일 검사 허용됨"
+          }
+        }
+      }
+    },
+    "Revoke": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revoke"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "허용 취소"
+          }
+        }
+      }
+    },
+    "Compiles with the project's Gradle/Maven to find errors — %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compiles with the project's Gradle/Maven to find errors — %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "프로젝트의 Gradle/Maven으로 컴파일해서 오류를 찾아요 — %@"
+          }
+        }
+      }
+    },
+    "Last check at %@: %lld errors · %lld warnings in the project": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last check at %@: %lld errors · %lld warnings in the project"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@에 마지막으로 검사: 프로젝트 전체 오류 %2$lld · 경고 %3$lld"
+          }
+        }
+      }
+    },
+    "This project has no gradlew": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This project has no gradlew"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 프로젝트에는 gradlew가 없어요"
+          }
+        }
+      }
+    },
+    "mvn can't be found": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mvn can't be found"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mvn을 찾을 수 없어요"
+          }
+        }
+      }
+    },
+    "Gradle hasn't been downloaded yet — build the project once in a terminal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gradle hasn't been downloaded yet — build the project once in a terminal"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gradle이 아직 내려받아지지 않았어요 — 터미널에서 한 번 빌드해 주세요"
+          }
+        }
+      }
+    },
+    "Maven hasn't been downloaded yet — build the project once in a terminal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maven hasn't been downloaded yet — build the project once in a terminal"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maven이 아직 내려받아지지 않았어요 — 터미널에서 한 번 빌드해 주세요"
+          }
+        }
+      }
+    },
+    "This project has no Gradle or Maven build": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This project has no Gradle or Maven build"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 프로젝트에는 Gradle이나 Maven 빌드가 없어요"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
