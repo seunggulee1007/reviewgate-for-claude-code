@@ -163,10 +163,9 @@ export function showTarget(allowed: ShowAllowed, target: unknown, platform: Node
   // folder the path is in (above it is the window's own folder), or from the drive for a named file (`linksStayLocal`).
   const folders = bases.filter((b) => !b.exact).map((b) => b.base);
   const files = bases.filter((b) => b.exact).map((b) => b.base);
-  if (platform === "win32" && fs.readlink) {
-    const from = folders.length > 0 ? folders.reduce((a, b) => (b.length > a.length ? b : a)) : path.win32.parse(target).root;
-    if (!linksStayLocal(from, target, fs.readlink, uncRoots)) return { refused: "outside_project" };
-  }
+  const from = folders.length > 0 ? folders.reduce((a, b) => (b.length > a.length ? b : a)) : path.win32.parse(target).root;
+  /** Above `from` is the window's own folder; below it every link must stay on this machine. */
+  const linksOk = (to: string): boolean => platform !== "win32" || !fs.readlink || under(from, to) === null || linksStayLocal(from, to, fs.readlink, uncRoots);
   const realOf = (p: string): string | null => {
     try {
       return fs.realpath(p);
@@ -179,13 +178,24 @@ export function showTarget(allowed: ShowAllowed, target: unknown, platform: Node
       const realBase = realOf(base);
       return realBase !== null && realInside(realBase, real, api.sep);
     });
+  const parent = api.dirname(target);
+  if (files.length > 0 && fs.readlink) {
+    if (!linksOk(parent)) return { refused: "outside_project" };
+    if (fs.readlink(target) !== null) {
+      // A named file that is itself a link (a dotfile kept elsewhere: `~/.claude.json`): the link in its folder, never followed —
+      // the folder by its real path, the name as the engine wrote it.
+      const realParent = realOf(parent);
+      if (realParent === null) return { refused: "not_found" };
+      const name = api.basename(target);
+      return files.some((f) => api.basename(f) === name && realOf(api.dirname(f)) === realParent) ? { path: api.join(realParent, name) } : { refused: "outside_project" };
+    }
+  }
+  if (!linksOk(target)) return { refused: "outside_project" };
   const real = realOf(target);
-  // a named file that is itself a link is not shown by its name: the name is not where it leads
-  const namedFile = (): boolean => (fs.readlink?.(target) ?? null) === null && files.some((f) => realOf(f) === real);
-  if (real !== null) return inFolders(real) || namedFile() ? { path: real } : { refused: "outside_project" };
+  if (real !== null) return inFolders(real) || files.some((f) => realOf(f) === real) ? { path: real } : { refused: "outside_project" };
   // Not on disk (a Write permission's file not written yet, or one removed since): the nearest folder above it that is, when
   // that is inside an allowed folder — or the folder a named file would be written in.
-  let dir = api.dirname(target);
+  let dir = parent;
   const namedFolder = files.length > 0 ? dir : null;
   while (dir === namedFolder || folders.some((base) => under(base, dir) !== null)) {
     const realDir = realOf(dir);

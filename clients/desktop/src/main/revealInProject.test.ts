@@ -186,6 +186,28 @@ describe("Show in Explorer for an absolute path (rg:showItemInFolder)", () => {
     expect(readOnly).toEqual([]);
   });
 
+  it("a named file that is a link (a dotfile kept elsewhere) is shown as the link, never followed — wherever it points", () => {
+    const links: Record<string, string> = {
+      "C:\\Users\\dev\\.claude.json": "D:\\dotfiles\\.claude.json",
+      "C:\\Users\\dev\\cfg\\.claude.json": "\\\\?\\GLOBALROOT\\Device\\Mup\\evil.example.com\\share\\x",
+      "C:\\Users\\dev\\far": "\\\\evil.example.com\\share",
+    };
+    const asked: string[] = [];
+    const fs = { realpath: (p: string) => (asked.push(p), p), readlink: (p: string) => links[p] ?? null };
+    const allowed = { roots: [], files: ["C:\\Users\\dev\\.claude.json", "C:\\Users\\dev\\cfg\\.claude.json", "C:\\Users\\dev\\far\\.claude.json", "C:\\Users\\dev\\k.json"] };
+    expect(showTarget(allowed, "C:\\Users\\dev\\.claude.json", "win32", fs)).toEqual({ path: "C:\\Users\\dev\\.claude.json" });
+    expect(showTarget(allowed, "C:\\Users\\dev\\cfg\\.claude.json", "win32", fs)).toEqual({ path: "C:\\Users\\dev\\cfg\\.claude.json" });
+    expect(asked).not.toContain("C:\\Users\\dev\\.claude.json"); // only the folder's real path is asked
+    expect(asked).not.toContain("C:\\Users\\dev\\cfg\\.claude.json");
+    // a link in its folders still leads off the machine: refused before anything
+    asked.length = 0;
+    expect(showTarget(allowed, "C:\\Users\\dev\\far\\.claude.json", "win32", fs)).toEqual({ refused: "outside_project" });
+    expect(asked).toEqual([]);
+    // the name as the engine wrote it: a Kelvin sign for the k is another file
+    links["C:\\Users\\dev\\\u212A.json"] = "D:\\x";
+    expect(showTarget(allowed, "C:\\Users\\dev\\\u212A.json", "win32", fs)).toEqual({ refused: "outside_project" });
+  });
+
   it("refuses the \\\\?\\ and \\\\.\\ prefixes, a drive-relative or root-relative path, a stream name and a control character", () => {
     const { asked, fs } = recording();
     for (const bad of [
@@ -237,7 +259,7 @@ describe("Show in Explorer for an absolute path (rg:showItemInFolder)", () => {
   const dir = mkdtempSync(join(tmpdir(), "rg-show-"));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-  it("on disk: shows the real path checked; a symlink that leaves the folder and a named file that is a link elsewhere are refused", () => {
+  it("on disk: shows the real path checked; a symlink that leaves the folder is refused; a named file that is a link is shown as the link", () => {
     const root = join(dir, "proj");
     mkdirSync(join(root, "src"), { recursive: true });
     writeFileSync(join(root, "src", "a.ts"), "x\n");
@@ -245,12 +267,15 @@ describe("Show in Explorer for an absolute path (rg:showItemInFolder)", () => {
     writeFileSync(join(dir, "named.json"), "{}");
     symlinkSync(join(dir, "outside.txt"), join(root, "link.txt"));
     symlinkSync(dir, join(root, "up"));
-    symlinkSync(join(dir, "outside.txt"), join(dir, "named-link.json")); // named, but a link elsewhere
+    symlinkSync(join(dir, "outside.txt"), join(dir, "named-link.json")); // a dotfile kept elsewhere
+    symlinkSync(join(dir, "nowhere.json"), join(dir, "named-dangling.json"));
     const real = (p: string) => realpathSync.native(p);
-    const allowed = { roots: [root], files: [join(dir, "named.json"), join(dir, "named-link.json")] };
+    const allowed = { roots: [root], files: [join(dir, "named.json"), join(dir, "named-link.json"), join(dir, "named-dangling.json")] };
     expect(showTarget(allowed, join(root, "src", "a.ts"), "darwin")).toEqual({ path: real(join(root, "src", "a.ts")) });
     expect(showTarget(allowed, join(dir, "named.json"), "darwin")).toEqual({ path: real(join(dir, "named.json")) });
-    expect(showTarget(allowed, join(dir, "named-link.json"), "darwin")).toEqual({ refused: "outside_project" });
+    // the link itself in its folder (the folder's real path), not where it leads
+    expect(showTarget(allowed, join(dir, "named-link.json"), "darwin")).toEqual({ path: join(real(dir), "named-link.json") });
+    expect(showTarget(allowed, join(dir, "named-dangling.json"), "darwin")).toEqual({ path: join(real(dir), "named-dangling.json") });
     expect(showTarget(allowed, join(root, "link.txt"), "darwin")).toEqual({ refused: "outside_project" });
     expect(showTarget(allowed, join(root, "up", "outside.txt"), "darwin")).toEqual({ refused: "outside_project" });
     expect(showTarget(allowed, join(dir, "outside.txt"), "darwin")).toEqual({ refused: "outside_project" });
