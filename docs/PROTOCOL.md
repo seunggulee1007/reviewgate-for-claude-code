@@ -15349,3 +15349,5 @@ marks, `DiagnosticsBar.tsx` the header's count and state and the list under it.
   `build_check_needs_consent` opens 85.5's question with the command and a line that the project's own Gradle / Maven runs
   whatever its scripts hold, for this folder only; **허용하고 검사** sends the consent, then the check. Settings › 리뷰 › 코드
   탐색 shows "컴파일 검사 허용됨" with **허용 취소** (or "아직 허용 안 됨") for the open project.
+- **The folder tree (§84.6).** A file the editor's language server or the last compile check found errors in has a red dot
+  after its name (tooltip "이 파일에 오류 N개"); each row reads only its own count, so an edit redraws no other row.

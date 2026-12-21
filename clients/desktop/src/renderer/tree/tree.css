@@ -79,3 +79,4 @@
 .sidebar-tabs-row > .segmented { flex: 1; min-width: 0; margin-left: 4px; }
 .ft-toggle { display: inline-flex; align-items: center; padding: 3px; color: var(--fg-2); }
 .ft-toggle.on { color: var(--accent); }
+.ft-dot.error { background: var(--red-solid); opacity: 1; }

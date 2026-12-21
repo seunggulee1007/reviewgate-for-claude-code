@@ -20,6 +20,7 @@ import { sayRevealResult } from "../reveal";
 import { externalHelp, externalLabel } from "../reviewGate";
 import { useStore } from "../store";
 import { showToast } from "../toast";
+import { useErrorCount } from "../diagnostics/diagStore"; // §85.5
 import {
   DEFAULT_VIEWPORT,
   ROOT,
@@ -102,6 +103,7 @@ export const TreeRowView = memo(function TreeRowView(props: {
         <span className="ft-chevron none" aria-hidden="true" />
         <span className="ft-icon file" aria-hidden="true"><Icon name="file" size={15} /></span>
         <span className={`ft-name truncate${tone ? ` ${tone}` : ""}${row.deleted ? " deleted" : ""}`}>{row.name}</span>
+        <ErrorDot path={row.path} />
         {mark && letter && (
           <span className={`ft-mark ${tone}${mark.savedInApp ? " edited pill gray external" : ""}`} title={markTitle(mark)} aria-label={markTitle(mark)} data-testid={`Tree mark ${row.path}`}>
             {letter}
@@ -134,6 +136,14 @@ export const TreeRowView = memo(function TreeRowView(props: {
     </div>
   );
 });
+
+/** §85.5: a red dot on a file the editor's language server or the last compile check found errors in. */
+function ErrorDot({ path }: { path: string }) {
+  const errors = useErrorCount(path);
+  if (errors <= 0) return null;
+  const said = t("{0} errors in this file", errors);
+  return <span className="ft-dot error" title={said} aria-label={said} data-testid={`Tree errors ${path}`} />;
+}
 
 type MenuAt = { x: number; y: number; row: Extract<TreeRow, { kind: "dir" | "file" }> };
 type MenuEntry = { label: string; title: string; reason?: string | null; keys?: string; run: () => void; testId: string } | "sep";

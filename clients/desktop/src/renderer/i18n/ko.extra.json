@@ -1856,5 +1856,6 @@
   "Allow this project's build first — the compile check asks when you press it": "먼저 이 프로젝트의 빌드를 허용해 주세요 — 컴파일 검사를 누르면 물어봐요",
   "The engine did not understand the answer — try again": "엔진이 답을 알아듣지 못했어요 — 다시 해 주세요",
   "Could not save that the compile check is allowed": "컴파일 검사 허용을 저장하지 못했어요",
-  "The compile check can't run here: {0}": "여기서는 컴파일 검사를 할 수 없어요: {0}"
+  "The compile check can't run here: {0}": "여기서는 컴파일 검사를 할 수 없어요: {0}",
+  "{0} errors in this file": "이 파일에 오류 {0}개"
 }

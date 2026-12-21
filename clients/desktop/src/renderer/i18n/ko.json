@@ -5879,6 +5879,7 @@
   "{0} edits outside the project": "프로젝트 밖 편집 {0}건",
   "{0} errors and {1} warnings in {2} files — the list shows them": "파일 {2}개에 오류 {0}개, 경고 {1}개 — 목록에서 볼 수 있어요",
   "{0} errors during load — see /plugin": "불러오다 오류 {0}개 — /plugin에서 확인해요",
+  "{0} errors in this file": "이 파일에 오류 {0}개",
   "{0} exists already — /export never replaces a file": "{0} 파일이 이미 있어요 — /export는 파일을 덮어쓰지 않아요",
   "{0} failed": "{0}개 실패",
   "{0} file(s)": "파일 {0}개",

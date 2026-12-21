@@ -7,7 +7,7 @@ import { create } from "zustand";
 import type { Diagnostic, EngineEvent } from "@reviewgate/engine";
 import { engineRequest, refusalOf } from "../engineRequest";
 import { useStore } from "../store";
-import { answerFits, applyAnswer, isDim, isLivePath, type Live } from "./diagModel";
+import { answerFits, applyAnswer, countOf, isDim, isLivePath, type Live } from "./diagModel";
 import { buildDiagnosticsOf } from "./buildModel";
 import { applyBuildCheckEvent, doneRun, useBuildCheck } from "./buildStore";
 
@@ -117,6 +117,13 @@ export function marksOf(path: string): { list: Diagnostic[]; dim: boolean } {
   const build = useBuildCheck.getState();
   const list = buildDiagnosticsOf(doneRun(build), path);
   return { list, dim: list.length > 0 && build.edited[path] === true };
+}
+
+/** §85.5: how many errors `path` has — the editor's answer for it, else the last compile check's (the folder tree's dot). */
+export function useErrorCount(path: string): number {
+  const live = useDiagnostics((s) => (s.live?.path === path ? countOf(s.live.diagnostics).errors : -1));
+  const build = useBuildCheck((s) => countOf(buildDiagnosticsOf(doneRun(s), path)).errors);
+  return live >= 0 ? live : build;
 }
 
 /** The editor that shows the problems (diagEditor.ts) — a click in the list goes there. */
