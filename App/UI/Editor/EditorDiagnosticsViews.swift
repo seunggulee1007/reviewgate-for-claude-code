@@ -217,10 +217,11 @@ struct BuildCheckBar: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 5)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .task(id: diagnostics.okTick) {
-                guard diagnostics.okTick > 0 else { return }
+            .task(id: diagnostics.okAt) {
+                // Only what is left of the 3 s after the run ended: another file opened later shows nothing.
+                guard let at = diagnostics.okAt, case let left = 3 - Date().timeIntervalSince(at), left > 0 else { showsOK = false; return }
                 showsOK = true
-                try? await Task.sleep(for: .seconds(3))
+                try? await Task.sleep(for: .seconds(left))
                 if !Task.isCancelled { showsOK = false }
             }
             .accessibilityElement(children: .contain)

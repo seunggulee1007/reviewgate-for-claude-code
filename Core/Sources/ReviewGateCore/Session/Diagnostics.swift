@@ -256,8 +256,8 @@ public final class DiagnosticsStore {
     public var consent: String?
     /// The last check's output (a failure without problems, a timeout) is unfolded; folded again by the next one's end.
     public var showsBuildOutput = false
-    /// Bumped by every check that found nothing: the header's short "컴파일 오류 없음".
-    public private(set) var okTick = 0
+    /// When the last check that found nothing ended: "컴파일 오류 없음" for 3 s after it — not again on a later file's open.
+    public private(set) var okAt: Date?
     /// The engine refused `build_check` as unknown (older than §85): no button.
     public private(set) var buildUnsupported = false
 
@@ -444,7 +444,7 @@ public final class DiagnosticsStore {
         buildProblems = problems
         buildErrorPaths = Set(problems.filter { $0.value.contains { $0.severity == .error } }.keys)
         editedSinceBuild = unsaved.intersection(problems.keys)
-        if event.state == .ok { okTick += 1 }
+        okAt = event.state == .ok ? Date() : nil
     }
 
     func edited(_ path: String) {
@@ -465,6 +465,7 @@ public final class DiagnosticsStore {
         buildErrorPaths = []
         editedSinceBuild = []
         consent = nil
+        okAt = nil
         checkedOnce = false
     }
 }

@@ -15428,7 +15428,7 @@ Core's `DiagnosticsStore` (`Session/Diagnostics.swift`; tests `DiagnosticsTests`
 - **The compile check's bar**, under the header of a `.java` / `.kt` / `.kts` file while `state.buildCheck` is there and the
   engine knows `build_check`: **컴파일 검사** (off with the `unavailable` reason in words as its tooltip; else the command, and the
   last run's project totals and time), while running a spinner, "컴파일 중…" and **중지**. How it ended: "컴파일 오류 없음" for
-  3 s; `failed` with problems, the project's totals; `failed` with `tail` "빌드가 실패했어요", `timeout` "180초 안에 끝나지 않아
+  the 3 s after the run ended (a file opened later does not show it again); `failed` with problems, the project's totals; `failed` with `tail` "빌드가 실패했어요", `timeout` "180초 안에 끝나지 않아
   멈췄어요", each with **출력 보기** — the tail, monospaced and selectable — and a dismiss. The consent sheet: "이 프로젝트의
   빌드를 실행할까요?", the words of 85.5, the command in monospace, **취소** (Esc) and **허용하고 검사** — neither is the default
   button.

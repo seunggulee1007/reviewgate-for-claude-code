@@ -367,9 +367,8 @@ import Testing
         failed.runId = 3
         failed.state = .ok
         failed.files = []
-        let ok = app.diagnostics.okTick
         app.handle(.buildCheck(failed))
-        #expect(app.diagnostics.marks(for: "src/App.java") == .none && app.diagnostics.okTick == ok + 1 && app.diagnostics.buildErrorPaths.isEmpty)
+        #expect(app.diagnostics.marks(for: "src/App.java") == .none && app.diagnostics.okAt != nil && app.diagnostics.buildErrorPaths.isEmpty)
     }
 
     @Test func aRestartedEngineCountsRunsAgainAndALostEndSettles() {
