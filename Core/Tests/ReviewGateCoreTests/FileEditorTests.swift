@@ -343,10 +343,14 @@ import Testing
         #expect(app.openProjectFile(path: "src/a.ts"))
         await eventually { app.codeBrowser.file != nil }
         await app.startEditing(path: "src/a.ts", line: 1, fromReview: false)
+        // The editor's own problems request (§85.1) goes on while it is open — at once here, as after a slow save on CI.
+        app.diagnostics.editDelay = .zero
         app.fileEditor.textChanged("1")
         #expect(await app.saveEditedFile())
         try? await Task.sleep(for: .milliseconds(50))
-        #expect(app.codeBrowser.file?.lines == ["0"] && disk.sent.last == disk.saves.last)
+        // Nothing read the file again while it is edited.
+        let reads = disk.sent.drop { $0 != disk.saves.last }.filter { if case .projectFile = $0 { true } else { false } }
+        #expect(app.codeBrowser.file?.lines == ["0"] && !disk.saves.isEmpty && reads.isEmpty)
         await app.finishEditing()
         await eventually { app.codeBrowser.file?.lines == ["1"] }
         #expect(app.codeBrowser.file?.lines == ["1"])
