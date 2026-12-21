@@ -157,14 +157,13 @@ export function showTarget(allowed: ShowAllowed, target: unknown, platform: Node
       .map((base) => ({ base, exact: true })),
   ];
   if (bases.length === 0) return { refused: "outside_project" };
-  // Windows: a link on the way that points at a share would have the real path contact it. Checked from the deepest allowed
-  // folder the path is in (above it is the window's own folder), or from the drive for a named file. Only the links on the
-  // path itself are read: a link to a local path that is itself a link to a share is still followed by the real path.
+  // Windows: a link on the way that leads off this machine would have the real path follow it. Read from the deepest allowed
+  // folder the path is in (above it is the window's own folder), or from the drive for a named file (`linksStayLocal`).
   const folders = bases.filter((b) => !b.exact).map((b) => b.base);
   const files = bases.filter((b) => b.exact).map((b) => b.base);
-  if (platform === "win32" && !unc && fs.readlink) {
+  if (platform === "win32" && fs.readlink) {
     const from = folders.length > 0 ? folders.reduce((a, b) => (b.length > a.length ? b : a)) : path.win32.parse(target).root;
-    if (linkToShare(from, target, fs.readlink)) return { refused: "outside_project" };
+    if (!linksStayLocal(from, target, fs.readlink, uncRoots)) return { refused: "outside_project" };
   }
   const realOf = (p: string): string | null => {
     try {
@@ -200,19 +199,48 @@ export function showTarget(allowed: ShowAllowed, target: unknown, platform: Node
 const isUnc = (p: string): boolean => /^[\\/]{2}/.test(p);
 /** The `\\host\share` a UNC path is on. */
 const shareOf = (p: string): string => /^[\\/]{2}[^\\/]+[\\/]+[^\\/]+/.exec(p)?.[0] ?? p;
-/** A link's target that names another machine: `\\host\share`, `//host/share`, `\\?\UNC\host\share`. */
-const SHARE_LINK = /^[\\/]{2}(?![?.][\\/])|^[\\/]{2}[?.][\\/]UNC[\\/]/i;
+/**
+ * Where a link at `at` leads when that is on this machine: its target is relative (no drive, no leading slash, no `:`), a
+ * drive path (`X:\…`) or the same behind `\\?\` — or a share under an allowed root on one (`\\host\share\…`,
+ * `\\?\UNC\host\share\…`). Anything else (`\\?\GLOBALROOT\…`, `\\.\…`, `\??\…`, a volume name, a root- or
+ * drive-relative path) is null: an allow-list, not a list of the ways to name another machine.
+ */
+function linkTo(at: string, text: string, uncRoots: readonly string[]): string | null {
+  const w = path.win32;
+  if (/[\0-\x1f]/.test(text)) return null;
+  let to: string;
+  if (/^[A-Za-z]:[\\/]/.test(text)) to = text;
+  else if (/^[\\/]{2}\?[\\/][A-Za-z]:[\\/]/.test(text)) to = text.slice(4);
+  else if (/^[\\/]{2}\?[\\/]UNC[\\/]/i.test(text)) to = `\\\\${text.slice(8)}`;
+  else if (/^[\\/]{2}[^\\/?.]/.test(text)) to = text;
+  else if (!/^[\\/]/.test(text) && !text.includes(":")) to = w.join(w.dirname(at), text);
+  else return null;
+  if (to.indexOf(":", 2) !== -1) return null;
+  to = w.normalize(to);
+  if (isUnc(to) && !uncRoots.some((r) => !leavesRoot(w.relative(r, to), w))) return null;
+  return to;
+}
 
-/** A part of `target` below `from` is a link that points at another machine. */
-function linkToShare(from: string, target: string, readlink: (p: string) => string | null): boolean {
-  const rel = path.win32.relative(from, target);
-  let p = from;
-  for (const part of rel ? rel.split("\\") : []) {
-    p = path.win32.join(p, part);
-    const link = readlink(p);
-    if (link !== null && SHARE_LINK.test(link)) return true;
-  }
-  return false;
+/**
+ * Every link on the way from `from` down to `target` — and on the way to where each leads, before anything is read through
+ * it — stays on this machine (`linkTo`); at most 40 links. Only then may the real path follow them.
+ */
+function linksStayLocal(from: string, target: string, readlink: (p: string) => string | null, uncRoots: readonly string[]): boolean {
+  const w = path.win32;
+  let budget = 40;
+  const walk = (start: string, to: string): boolean => {
+    const rel = w.relative(start, to);
+    let p = start;
+    for (const part of rel ? rel.split("\\") : []) {
+      p = w.join(p, part);
+      const text = readlink(p);
+      if (text === null) continue;
+      const next = --budget < 0 ? null : linkTo(p, text, uncRoots);
+      if (next === null || !walk(w.parse(next).root, next)) return false;
+    }
+    return true;
+  };
+  return walk(from, target);
 }
 
 /**

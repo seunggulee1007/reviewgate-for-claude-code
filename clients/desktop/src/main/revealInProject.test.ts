@@ -108,21 +108,36 @@ describe("Show in Explorer for an absolute path (rg:showItemInFolder)", () => {
     expect(asked).toEqual([]);
   });
 
-  it("a link on the way that points at a share is refused before the real path would follow it", () => {
+  it("a link on the way is followed only when it leads to this machine's drives — an allow-list, read before the real path", () => {
     const links: Record<string, string> = {
       "C:\\Users\\dev\\acme\\net": "\\\\evil.example.com\\share",
       "C:\\Users\\dev\\acme\\net2": "\\\\?\\UNC\\evil.example.com\\share",
       "C:\\Users\\dev\\acme\\fwd": "//evil.example.com/share",
+      "C:\\Users\\dev\\acme\\mup": "\\\\?\\GLOBALROOT\\Device\\Mup\\evil.example.com\\share",
+      "C:\\Users\\dev\\acme\\dev": "\\\\.\\UNC\\evil.example.com\\share",
+      "C:\\Users\\dev\\acme\\nt": "\\??\\UNC\\evil.example.com\\share",
+      "C:\\Users\\dev\\acme\\vol": "\\\\?\\Volume{00000000-0000-0000-0000-000000000000}\\",
+      "C:\\Users\\dev\\acme\\rootrel": "\\Users\\dev",
+      "C:\\Users\\dev\\acme\\driverel": "D:dev",
+      "C:\\Users\\dev\\acme\\stream": "a.ts:secret",
       "C:\\Users\\dev\\acme\\local": "\\\\?\\C:\\Users\\dev\\acme\\src",
+      "C:\\Users\\dev\\acme\\drive": "D:\\data",
+      "C:\\Users\\dev\\acme\\rel": "..\\acme-docs",
+      // a link to a local path that is itself a link off the machine: read before anything goes through it
+      "C:\\Users\\dev\\acme\\hop": "D:\\hop",
+      "D:\\hop": "\\\\?\\GLOBALROOT\\Device\\Mup\\evil.example.com\\share",
+      "C:\\Users\\dev\\acme\\loop": "C:\\Users\\dev\\acme\\loop",
       "C:\\Users\\dev\\notes": "\\\\evil.example.com\\notes",
     };
     const asked: string[] = [];
     const readOnly: string[] = [];
     const fs = { realpath: (p: string) => (asked.push(p), p), readlink: (p: string) => (readOnly.push(p), links[p] ?? null) };
     const allowed = { roots: ["C:\\Users\\dev\\acme"], files: ["C:\\Users\\dev\\notes\\todo.md"] };
-    for (const bad of ["C:\\Users\\dev\\acme\\net\\x", "C:\\Users\\dev\\acme\\net2", "C:\\Users\\dev\\acme\\fwd\\a\\b", "C:\\Users\\dev\\notes\\todo.md"]) {
+    for (const name of ["net\\x", "net2", "fwd\\a\\b", "mup\\x", "dev\\x", "nt\\x", "vol\\x", "rootrel\\x", "driverel\\x", "stream", "hop\\x", "loop\\x"]) {
+      const bad = `C:\\Users\\dev\\acme\\${name}`;
       expect(showTarget(allowed, bad, "win32", fs), bad).toEqual({ refused: "outside_project" });
     }
+    expect(showTarget(allowed, "C:\\Users\\dev\\notes\\todo.md", "win32", fs)).toEqual({ refused: "outside_project" });
     expect(asked).toEqual([]);
     readOnly.length = 0;
     showTarget(allowed, "C:\\Users\\dev\\acme\\net\\x", "win32", fs);
@@ -130,8 +145,20 @@ describe("Show in Explorer for an absolute path (rg:showItemInFolder)", () => {
     readOnly.length = 0;
     showTarget(allowed, "C:\\Users\\dev\\notes\\todo.md", "win32", fs);
     expect(readOnly).toEqual(["C:\\Users", "C:\\Users\\dev", "C:\\Users\\dev\\notes"]); // a named file: from its drive down
-    // a link to a local path is the real path's to judge
-    expect(showTarget(allowed, "C:\\Users\\dev\\acme\\local\\a.ts", "win32", fs)).toEqual({ path: "C:\\Users\\dev\\acme\\local\\a.ts" });
+    readOnly.length = 0;
+    showTarget(allowed, "C:\\Users\\dev\\acme\\hop\\x", "win32", fs);
+    expect(readOnly).toEqual(["C:\\Users\\dev\\acme\\hop", "D:\\hop"]); // where the link leads is read before its inside
+    // a drive path, the same behind \\?\ and a relative link are the real path's to judge
+    for (const ok of ["local\\a.ts", "drive\\x", "rel\\x"]) {
+      expect(showTarget(allowed, `C:\\Users\\dev\\acme\\${ok}`, "win32", fs), ok).toEqual({ path: `C:\\Users\\dev\\acme\\${ok}` });
+    }
+    // a share under a root on one is fine; another share is not
+    const share = { roots: ["\\\\nas\\team\\acme"], files: [] };
+    const shareLinks: Record<string, string> = { "\\\\nas\\team\\acme\\lib": "\\\\nas\\team\\lib-src", "\\\\nas\\team\\acme\\out": "\\\\?\\UNC\\other\\team" };
+    const shareFs = { realpath: (p: string) => p, readlink: (p: string) => shareLinks[p] ?? null };
+    expect(showTarget({ roots: [...share.roots, "\\\\nas\\team\\lib-src"], files: [] }, "\\\\nas\\team\\acme\\lib\\a", "win32", shareFs)).toEqual({ path: "\\\\nas\\team\\acme\\lib\\a" });
+    expect(showTarget(share, "\\\\nas\\team\\acme\\lib\\a", "win32", shareFs)).toEqual({ refused: "outside_project" }); // not under an allowed root
+    expect(showTarget(share, "\\\\nas\\team\\acme\\out\\a", "win32", shareFs)).toEqual({ refused: "outside_project" });
     // POSIX has no shares by name: no link is read
     readOnly.length = 0;
     expect(showTarget({ roots: ["/work/acme"], files: [] }, "/work/acme/src", "linux", fs)).toEqual({ path: "/work/acme/src" });
