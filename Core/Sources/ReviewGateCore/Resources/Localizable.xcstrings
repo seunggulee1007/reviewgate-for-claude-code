@@ -28748,6 +28748,38 @@
           }
         }
       }
+    },
+    "This file: %lld errors · %lld warnings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file: %lld errors · %lld warnings"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 파일: 오류 %1$lld · 경고 %2$lld"
+          }
+        }
+      }
+    },
+    "Whole build: %lld errors · %lld warnings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whole build: %lld errors · %lld warnings"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "빌드 전체: 오류 %1$lld · 경고 %2$lld"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

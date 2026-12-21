@@ -154,6 +154,16 @@ public enum DiagnosticsText {
         String(localized: "\(errors) errors · \(warnings) warnings", bundle: .module)
     }
 
+    /// The header's count, said: it is this file's (the compile check's bar counts the whole build).
+    public static func fileCounts(errors: Int, warnings: Int) -> String {
+        String(localized: "This file: \(errors) errors · \(warnings) warnings", bundle: .module)
+    }
+
+    /// The compile check's bar: the whole build's count.
+    public static func buildCounts(errors: Int, warnings: Int) -> String {
+        String(localized: "Whole build: \(errors) errors · \(warnings) warnings", bundle: .module)
+    }
+
     public static var more: String { String(localized: "+ more", bundle: .module) }
     public static var none: String { String(localized: "No problems", bundle: .module) }
     public static var starting: String { String(localized: "Starting the language server…", bundle: .module) }

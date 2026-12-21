@@ -43,7 +43,7 @@ struct DiagnosticsSummary: View {
                     .buttonStyle(.plain)
                     .fixedSize()
                     .help(help(marks))
-                    .accessibilityLabel(Text(verbatim: DiagnosticsText.counts(errors: marks.errors, warnings: marks.warnings)))
+                    .accessibilityLabel(Text(verbatim: DiagnosticsText.fileCounts(errors: marks.errors, warnings: marks.warnings)))
                     .accessibilityIdentifier("Problems count")
                     .popover(isPresented: $listed, arrowEdge: .bottom) {
                         ProblemsList(path: path, marks: marks, others: others, done: { listed = false }, reveal: reveal)
@@ -74,7 +74,8 @@ struct DiagnosticsSummary: View {
     }
 
     private func help(_ marks: DiagnosticMarks) -> String {
-        var lines = [String(localized: "Show the problems — F8 goes to the next one, ⇧F8 to the previous")]
+        var lines = [DiagnosticsText.fileCounts(errors: marks.errors, warnings: marks.warnings),
+                     String(localized: "Show the problems — F8 goes to the next one, ⇧F8 to the previous")]
         if marks.dimmed {
             lines.append(DiagnosticsFiles.isBuilt(path) ? DiagnosticsText.editedSinceCheck
                          : DiagnosticsText.status(store.diagnostics.liveStatus(for: path)) ?? "")
@@ -258,7 +259,7 @@ struct BuildCheckBar: View {
                 .font(.caption)
                 .accessibilityIdentifier("Compile check result")
             case .failed:
-                Text(verbatim: DiagnosticsText.counts(errors: run.errors, warnings: run.warnings))
+                Text(verbatim: DiagnosticsText.buildCounts(errors: run.errors, warnings: run.warnings))
                     .font(.caption).foregroundStyle(.secondary)
                     .help(String(localized: "In the whole project — the problems list shows each file"))
                     .accessibilityIdentifier("Compile check result")

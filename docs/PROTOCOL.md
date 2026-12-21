@@ -15422,7 +15422,8 @@ Core's `DiagnosticsStore` (`Session/Diagnostics.swift`; tests `DiagnosticsTests`
   the identifier the column is in (`_` and `$` count), at column 1 the line without its indentation; a column on no word, the
   character there (the one before at the line's end). F8 / ⇧F8 move the caret to the next / previous error or warning, round
   the file.
-- **Header** (`EditorDiagnosticsViews.swift`). Beside the file's name: "오류 N · 경고 M" (icons and numbers in a narrow pane,
+- **Header** (`EditorDiagnosticsViews.swift`). Beside the file's name: "오류 N · 경고 M" of this file (its tooltip and spoken
+  name say "이 파일: 오류 N · 경고 M"; the compile check's bar says "빌드 전체: …" for the project's) (icons and numbers in a narrow pane,
   "+ 더 있어요" when `truncated`), shown while there is a problem; a click lists the file's problems by place — then, after a
   compile check, the other files' — and a row goes to its line and column (another file opens in the editor there too).
   `starting`: a small spinner and "언어 서버 시작 중…"; `timeout` / `failed`: an icon whose tooltip says which, the marks dimmed.
