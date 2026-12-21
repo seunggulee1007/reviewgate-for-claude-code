@@ -126,6 +126,7 @@ private struct FileTreeList: View {
     var body: some View {
         let tree = store.fileTree
         let marks = tree.marks   // built when the changed files change, not on each key
+        let errors = store.diagnostics.buildErrorPaths   // MARK: diagnostics — §85.5: the last compile check's files with errors
         let rows = tree.model.rows(marks: marks)
         let expanded = tree.model.expanded
         let root = store.projectInfo?.root ?? store.projectURL?.path
@@ -137,6 +138,7 @@ private struct FileTreeList: View {
                         FileTreeRowView(row: row,
                                         mark: row.isFile ? marks.file(row.path) : nil,
                                         changedBelow: row.isFolder ? marks.changedBelow(row.path) : 0,
+                                        hasErrors: row.isFile && errors.contains(row.path),
                                         anyOpenBelow: row.isFolder && expanded.contains { FileTreePaths.isWithin($0, row.path) },
                                         root: root,
                                         selected: tree.selection == row.id, focused: focused.wrappedValue) {
@@ -225,6 +227,8 @@ private struct FileTreeRowView: View, Equatable {
     let mark: FileTreeMark?
     /// A folder row: how many marked files are below it.
     let changedBelow: Int
+    /// A file row: the last compile check found an error in it (§85.5).
+    let hasErrors: Bool
     /// A folder row: it or a folder below it is open (모두 접기 has something to close).
     let anyOpenBelow: Bool
     /// The project's folder (absolute paths for the menu).
@@ -235,7 +239,7 @@ private struct FileTreeRowView: View, Equatable {
     @State private var hovered = false
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
-        a.row == b.row && a.mark == b.mark && a.changedBelow == b.changedBelow && a.anyOpenBelow == b.anyOpenBelow
+        a.row == b.row && a.mark == b.mark && a.changedBelow == b.changedBelow && a.hasErrors == b.hasErrors && a.anyOpenBelow == b.anyOpenBelow
             && a.root == b.root && a.selected == b.selected && a.focused == b.focused
     }
 
@@ -290,6 +294,9 @@ private struct FileTreeRowView: View, Equatable {
                 name(row.name, color: nameColor)
                     .strikethrough(row.kind == .deletedFile, color: .red.opacity(0.7))
                 Spacer(minLength: 4)
+                if hasErrors {
+                    Circle().fill(Color.red).frame(width: 6, height: 6).padding(.trailing, mark == nil ? 4 : 0)
+                }
                 if let mark {
                     if mark.savedInApp {
                         Image(systemName: "square.and.pencil").font(.system(size: 10)).foregroundStyle(.secondary)
@@ -371,9 +378,12 @@ private struct FileTreeRowView: View, Equatable {
             let changed = folderChanged
             return changed > 0 ? String(localized: "\(row.path) — \(changed) changed files inside") : row.path
         case .file, .deletedFile:
-            guard let mark else { return row.path }
-            var parts = [row.path, ReviewSpeech.status(mark.status), ReviewSpeech.state(mark.state)]
-            if mark.savedInApp { parts.append(ReviewProvenanceText.editedBadge) }
+            var parts = [row.path]
+            if let mark {
+                parts += [ReviewSpeech.status(mark.status), ReviewSpeech.state(mark.state)]
+                if mark.savedInApp { parts.append(ReviewProvenanceText.editedBadge) }
+            }
+            if hasErrors { parts.append(BuildCheckText.hasErrors) }
             return parts.joined(separator: " · ")
         case .more: return String(localized: "This folder has more files than the tree shows — find them with Go to File (⌘P)")
         case .loading: return FileTreeText.loading
@@ -388,7 +398,8 @@ private struct FileTreeRowView: View, Equatable {
             return [String(localized: "Folder \(row.name)"), state, folderChanged > 0 ? String(localized: "\(folderChanged) changed files inside") : nil]
                 .compactMap { $0 }.joined(separator: ", ")
         case .file, .deletedFile:
-            return [row.name, mark.map { ReviewSpeech.status($0.status) }, mark.map { ReviewSpeech.state($0.state) }].compactMap { $0 }.joined(separator: ", ")
+            return [row.name, mark.map { ReviewSpeech.status($0.status) }, mark.map { ReviewSpeech.state($0.state) }, hasErrors ? BuildCheckText.hasErrors : nil]
+                .compactMap { $0 }.joined(separator: ", ")
         case let .more(count): return FileTreeText.more(count)
         case .loading: return FileTreeText.loading
         case let .failed(message): return message

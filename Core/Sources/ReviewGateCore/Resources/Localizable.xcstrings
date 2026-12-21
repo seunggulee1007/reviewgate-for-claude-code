@@ -28716,6 +28716,22 @@
           }
         }
       }
+    },
+    "Compile errors": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compile errors"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "컴파일 오류 있음"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

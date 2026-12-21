@@ -175,6 +175,8 @@ public enum BuildCheckText {
     public static var allow: String { String(localized: "Allow and Check", bundle: .module) }
     public static var allowed: String { String(localized: "Compile check allowed", bundle: .module) }
     public static var revoke: String { String(localized: "Revoke", bundle: .module) }
+    /// The folder tree's dot.
+    public static var hasErrors: String { String(localized: "Compile errors", bundle: .module) }
 
     /// The button's tooltip.
     public static func help(_ command: String) -> String {

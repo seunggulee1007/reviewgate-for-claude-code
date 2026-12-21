@@ -15418,3 +15418,5 @@ Core's `DiagnosticsStore` (`Session/Diagnostics.swift`; tests `DiagnosticsTests`
 - **Settings › Review** lists each open window's project that has a build, "컴파일 검사 허용됨" (or not yet) with **허용 취소**
   (off with the reason when not allowed); the command on hover. §73.5's language server setting adds "편집기의 오류 표시도 이
   언어 서버를 써요".
+- **The folder tree** (§84.5) puts a red dot on a file the last compile check found an error in; its tooltip and its spoken
+  name add "컴파일 오류 있음".
