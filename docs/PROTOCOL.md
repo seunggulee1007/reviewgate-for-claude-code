@@ -15404,3 +15404,14 @@ Core's `DiagnosticsStore` (`Session/Diagnostics.swift`; tests `DiagnosticsTests`
   the identifier the column is in (`_` and `$` count), at column 1 the line without its indentation; a column on no word, the
   character there (the one before at the line's end). F8 / ⇧F8 move the caret to the next / previous error or warning, round
   the file.
+- **Header** (`EditorDiagnosticsViews.swift`). Beside the file's name: "오류 N · 경고 M" (icons and numbers in a narrow pane,
+  "+ 더 있어요" when `truncated`), shown while there is a problem; a click lists the file's problems by place — then, after a
+  compile check, the other files' — and a row goes to its line and column (another file opens in the editor at its line).
+  `starting`: a small spinner and "언어 서버 시작 중…"; `timeout` / `failed`: an icon whose tooltip says which, the marks dimmed.
+- **The compile check's bar**, under the header of a `.java` / `.kt` / `.kts` file while `state.buildCheck` is there and the
+  engine knows `build_check`: **컴파일 검사** (off with the `unavailable` reason in words as its tooltip; else the command, and the
+  last run's project totals and time), while running a spinner, "컴파일 중…" and **중지**. How it ended: "컴파일 오류 없음" for
+  3 s; `failed` with problems, the project's totals; `failed` with `tail` "빌드가 실패했어요", `timeout` "180초 안에 끝나지 않아
+  멈췄어요", each with **출력 보기** — the tail, monospaced and selectable — and a dismiss. The consent sheet: "이 프로젝트의
+  빌드를 실행할까요?", the words of 85.5, the command in monospace, **취소** (Esc) and **허용하고 검사** — neither is the default
+  button.

@@ -49635,6 +49635,150 @@
           }
         }
       }
+    },
+    "Show the problems — F8 goes to the next one, ⇧F8 to the previous": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the problems — F8 goes to the next one, ⇧F8 to the previous"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "문제 목록 보기 — F8은 다음 문제로, ⇧F8은 이전 문제로 가요"
+          }
+        }
+      }
+    },
+    "Go to line %lld, column %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to line %lld, column %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld번째 줄 %2$lld열로 가기"
+          }
+        }
+      }
+    },
+    "Stop the compile check": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop the compile check"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "컴파일 검사 멈추기"
+          }
+        }
+      }
+    },
+    "Hide output": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide output"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "출력 숨기기"
+          }
+        }
+      }
+    },
+    "Show output": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show output"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "출력 보기"
+          }
+        }
+      }
+    },
+    "The build's own words: the end of what it printed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The build's own words: the end of what it printed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "빌드가 직접 출력한 내용의 끝부분이에요"
+          }
+        }
+      }
+    },
+    "In the whole project — the problems list shows each file": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the whole project — the problems list shows each file"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "프로젝트 전체 기준이에요 — 문제 목록에 파일별로 나와요"
+          }
+        }
+      }
+    },
+    "Nothing runs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing runs"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아무것도 실행하지 않아요"
+          }
+        }
+      }
+    },
+    "Remembered for this project — Settings › Review can take it back": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remembered for this project — Settings › Review can take it back"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 프로젝트에 대해 기억해요 — 설정 › 리뷰에서 취소할 수 있어요"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

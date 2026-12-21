@@ -23,6 +23,7 @@ struct FileEditorView: View {
         VStack(spacing: 0) {
             header(editor)
             Divider()
+            if DiagnosticsFiles.isBuilt(file.path) { BuildCheckBar(narrow: narrow) }   // §85.5
             if let trouble = editor.trouble {
                 FileEditTroubleBanner(trouble: trouble)
                 Divider()
@@ -59,6 +60,10 @@ struct FileEditorView: View {
             if !Task.isCancelled { showsSaved = false }
         }
         .onChange(of: file.id) { _, _ in showsSaved = false }
+        .sheet(item: Binding(get: { store.diagnostics.consent.map(BuildConsentAsk.init) },
+                             set: { if $0 == nil { store.diagnostics.consent = nil } })) { ask in
+            BuildCheckConsentSheet(command: ask.command)
+        }
     }
 
     private func header(_ editor: FileEditorStore) -> some View {
@@ -73,6 +78,7 @@ struct FileEditorView: View {
             }
             .help(file.path)
             .frame(maxWidth: .infinity, alignment: .leading)
+            DiagnosticsSummary(path: file.path, narrow: narrow)   // MARK: diagnostics (§85.2)
             status(editor)
             Button("Save") { Task { await store.saveEditedFile() } }
                 .fixedSize()
