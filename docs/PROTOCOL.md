@@ -15337,3 +15337,15 @@ marks, `DiagnosticsBar.tsx` the header's count and state and the list under it.
 - **Header and list.** "오류 N · 경고 M" (+ "+ 더 있어요") left of the save tick; a click opens the list under the header
   (≤ 132 px, scrolled, so the text keeps most of a 1000 × 637 window), a click on a problem goes to its line and column. F8 /
   Shift+F8 go to the next / previous one in the editor.
+- **The compile check (Java / Kotlin).** `buildModel.ts` (pure: the latest `runId`, the last answered run's files, what the
+  header says, `unavailable` in the user's words) and `buildStore.ts` (the requests, the question, the files edited since).
+  While `state.buildCheck` is there, a `.java` / `.kt` / `.kts` file's header in the editor and the project file view has
+  **컴파일 검사** (its tooltip the command and the last run's totals; off with the reason), while it runs (also one another
+  window started: `state.buildCheck.running`) a spinner, "컴파일 중…" and **중지**. Then "컴파일 오류 없음" for 4 s, "컴파일
+  오류 N개" (opens the list: this file's problems, then every other file's, a click opens that file at the line), "빌드가
+  실패했어요" / "180초 안에 끝나지 않아 멈췄어요" with the build's last lines folded under the header (monospace, copyable); a
+  cancelled run says nothing and its marks stay. The marks of a file typed in since are dimmed. On save: only after the user
+  ran the check in that project in this window, while `allowed` and not `unavailable`, and quietly (no question, no toast).
+  `build_check_needs_consent` opens 85.5's question with the command and a line that the project's own Gradle / Maven runs
+  whatever its scripts hold, for this folder only; **허용하고 검사** sends the consent, then the check. Settings › 리뷰 › 코드
+  탐색 shows "컴파일 검사 허용됨" with **허용 취소** (or "아직 허용 안 됨") for the open project.

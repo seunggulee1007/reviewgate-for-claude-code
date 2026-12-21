@@ -8,6 +8,8 @@ import type { Diagnostic, EngineEvent } from "@reviewgate/engine";
 import { engineRequest, refusalOf } from "../engineRequest";
 import { useStore } from "../store";
 import { answerFits, applyAnswer, isDim, isLivePath, type Live } from "./diagModel";
+import { buildDiagnosticsOf } from "./buildModel";
+import { applyBuildCheckEvent, doneRun, useBuildCheck } from "./buildStore";
 
 type DiagState = {
   /** The file in the editor, as the language server last answered it (null: none, or not a JS / TS / Vue file). */
@@ -96,19 +98,25 @@ function dropPending(): void {
   pending = null;
 }
 
-/** `diagnostics` (§85.1): applied when it is for the path and the version the editor shows; dropped otherwise. True when it was one. */
+/**
+ * `diagnostics` (§85.1): applied when it is for the path and the version the editor shows; dropped otherwise. `build_check`
+ * (§85.3) goes to the compile check's store. True when it was one of them.
+ */
 export function applyDiagnosticsEvent(ev: EngineEvent): boolean {
+  if (applyBuildCheckEvent(ev)) return true;
   if (ev.type !== "diagnostics") return false;
   const live = get().live;
   if (live && answerFits(live, ev)) set({ live: applyAnswer(live, ev) });
   return true;
 }
 
-/** The problems of `path` the editor marks, and whether they may no longer be right. */
+/** The problems of `path` an editor marks (the language server's, else the last compile check's), and whether they may no longer be right. */
 export function marksOf(path: string): { list: Diagnostic[]; dim: boolean } {
   const live = get().live;
-  if (!live || live.path !== path) return { list: [], dim: false };
-  return { list: live.diagnostics, dim: isDim(live.status) };
+  if (live && live.path === path) return { list: live.diagnostics, dim: isDim(live.status) };
+  const build = useBuildCheck.getState();
+  const list = buildDiagnosticsOf(doneRun(build), path);
+  return { list, dim: list.length > 0 && build.edited[path] === true };
 }
 
 /** The editor that shows the problems (diagEditor.ts) — a click in the list goes there. */

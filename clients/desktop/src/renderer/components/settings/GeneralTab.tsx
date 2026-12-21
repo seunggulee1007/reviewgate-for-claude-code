@@ -27,6 +27,7 @@ import { UpdateSettingsSection } from "./UpdateSettings"; // §48 Windows
 import { AppliesBadge } from "./SettingsBits"; // §55.11
 import { REVIEW_FIRST_MODES, reviewFirstModeLabel, reviewFirstModeOf, type ReviewFirstMode } from "../../reviewFirst"; // §64
 import { GuideSettingsSection } from "./GuideSettings"; // MARK: guide — §79.7
+import { revokeBuildConsent } from "../../diagnostics/buildStore"; // §85.5
 
 /** Mirrors src/main/settings.ts (which cannot be imported here: it pulls in `electron`). */
 const DEFAULT_IGNORE_PATTERNS = ".omc/\n.claude/settings.local.json";
@@ -265,6 +266,7 @@ export function ReviewPane({ settings }: PaneProps) {
         <div className="note">{t("Peek shows the definition under the line, without leaving the diff (Alt+F12 does it too); Go to opens it. F12 always goes to it.")}</div>
       </section>
       <LanguageServerSection settings={settings} />{/* MARK: lsp — §73.5 */}
+      <BuildConsentSection />{/* §85.5 */}
       <StorageSettingsSection settings={settings} />{/* MARK: wave4b w4b-bigturn — §39.1 large-file limit, [오래된 리뷰 기록 정리] */}
     </div>
   );
@@ -438,6 +440,30 @@ function SideModelInput({ value, onCommit }: { value: string; onCommit: (v: stri
       onKeyDown={(e) => isEnter(e) && commit()}
       data-testid="Side model"
     />
+  );
+}
+
+/** §85.5: the open project's compile check — allowed (with 허용 취소) or not yet asked; nothing without a Gradle / Maven build. */
+function BuildConsentSection() {
+  const check = useStore((s) => s.state.buildCheck);
+  return check ? <BuildConsentRow command={check.command} allowed={check.allowed} /> : null;
+}
+
+export function BuildConsentRow({ command, allowed }: { command: string; allowed: boolean }) {
+  return (
+    <section data-setting="buildCheckConsent" data-testid="Build check consent setting">
+      <div className="field-row">
+        <span>{allowed ? t("Compile check allowed") : t("Compile check not allowed yet")}</span>
+        {allowed && (
+          <button type="button" className="small" onClick={() => void revokeBuildConsent()} title={t("The next compile check of this project asks first; a running one stops")} data-testid="Revoke build consent">
+            {t("Revoke")}
+          </button>
+        )}
+      </div>
+      <div className="note">
+        {allowed ? t("For the open project the compile check may run its build:") : t("The first compile check of the open project asks before it runs its build:")} <code className="mono">{command}</code>
+      </div>
+    </section>
   );
 }
 

@@ -26,3 +26,11 @@
 
 /* The hover's status bar would offer quick fixes no one here makes. */
 .monaco-host .monaco-hover .hover-row.status-bar { display: none; }
+
+/* §85.5: the compile check — another file's problems in the list, the build's own words, the command it runs. */
+.diag-file { padding: 4px 12px 1px; font-weight: 600; }
+.diag-tail { flex: none; border-bottom: 1px solid var(--border); padding: 4px 12px; background: var(--bg-2); }
+.diag-tail > summary { cursor: pointer; }
+.diag-tail-body { display: flex; align-items: flex-start; gap: 8px; margin-top: 4px; }
+.diag-tail-body pre { flex: 1 1 auto; min-width: 0; max-height: 160px; overflow: auto; margin: 0; padding: 6px 8px; background: var(--bg-3); border-radius: 4px; font-size: 11px; white-space: pre-wrap; user-select: text; }
+.diag-command { margin: 8px 0; padding: 6px 8px; background: var(--bg-3); border-radius: 4px; font-size: 12px; white-space: pre-wrap; word-break: break-all; user-select: text; }

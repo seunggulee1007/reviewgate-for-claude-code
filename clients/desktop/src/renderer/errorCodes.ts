@@ -5,6 +5,7 @@
  */
 import type { EditBlock } from "@reviewgate/engine";
 import { blockedText } from "./fileEdit/editModel"; // §83
+import { unavailableText } from "./diagnostics/buildModel"; // §85.3
 import { currentLanguage, t } from "./i18n";
 import { gateText, requestChangesUnavailableText } from "./gateText"; // MARK: wave4d w4d-windows
 import { cliChangeText } from "./sessionTools"; // MARK: wave3 desktop-session
@@ -112,6 +113,11 @@ export const REFUSAL_CODES = [
   "invalid_path",
   "not_a_folder",
   "list_dir_failed",
+  // §85.3 the compile check (needs_consent opens the question instead, diagnostics/buildStore.ts)
+  "build_check_unavailable",
+  "build_check_needs_consent",
+  "invalid_consent",
+  "build_check_consent_failed",
   "gate_closed",
   "git_identity_missing",
   "git_init_not_needed",
@@ -671,6 +677,14 @@ export function refusalCodeText(code: string, detail: string, paths?: string[]):
       return t("This folder is no longer in the project");
     case "list_dir_failed":
       return d ? t("Could not list this folder: {0}", d) : t("Could not list this folder");
+    case "build_check_unavailable":
+      return d ? unavailableText(d.trim(), t) : t("This project has no Gradle or Maven build");
+    case "build_check_needs_consent":
+      return t("Allow this project's build first — the compile check asks when you press it");
+    case "invalid_consent":
+      return t("The engine did not understand the answer — try again");
+    case "build_check_consent_failed":
+      return t("Could not save that the compile check is allowed");
     case "file_unreadable":
       return t("The file could not be read ({0})", d);
     case "invalid_text":

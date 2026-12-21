@@ -13,6 +13,8 @@ import { splitPath, searchedWord } from "./navModel";
 import { useNav } from "./navStore";
 import { NavHistoryButtons } from "./NavViews";
 import { EditProjectFile } from "../fileEdit/EditButton"; // §83
+import { attachDiagnostics } from "../diagnostics/diagEditor"; // §85
+import { BuildConsentDialog, BuildTail, DiagnosticsHeader, ProblemList } from "../diagnostics/DiagnosticsBar";
 import "../components/diff/diff.css";
 import "./nav.css";
 
@@ -43,8 +45,10 @@ export function ProjectFilePane() {
     });
     const nav = attachMonacoNav(ed, { path, from: (line) => ({ kind: "file", path, line, column: 1 }), edit: "file" });
     const caret = ed.onDidChangeCursorPosition((e) => useNav.getState().setHere(path, e.position.lineNumber));
+    const marks = attachDiagnostics(ed, path, host); // §85.5: the last compile check's problems
     setEditor(ed);
     return () => {
+      marks.dispose();
       caret.dispose();
       nav.dispose();
       setEditor(null);
@@ -94,6 +98,7 @@ export function ProjectFilePane() {
             </span>
           </div>
           <div className="row" style={{ gap: 8, marginLeft: "auto" }}>
+            <DiagnosticsHeader path={path} />
             {data && <EditProjectFile path={path} edit={data.edit} line={line} /* §83 */ />}
             <OpenInEditor absolutePath={absolutePath} line={line} ide={{ path: file.path, line, column: 1 }} />
             <button type="button" className="small primary" onClick={() => useNav.getState().closeFile()} data-testid="Project file back to review">
@@ -102,6 +107,9 @@ export function ProjectFilePane() {
           </div>
         </div>
       </div>
+      <ProblemList path={path} />
+      <BuildTail />
+      <BuildConsentDialog />
       {data?.truncated && (
         <div className="banner orange">
           <span className="grow">{t("Only the first {0} lines are shown — open it in the IDE for the rest", data.lines.length)}</span>

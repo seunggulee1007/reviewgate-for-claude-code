@@ -1,12 +1,20 @@
 /**
- * §85.2 on Windows — what the editor's header says about the file's problems: the language server's state when it is not
- * answering ("언어 서버 시작 중…", a dimmed warning), "오류 N · 경고 M" (a click opens the list under the header, F8 goes
- * to the next one), and the list itself — a click on a problem goes to its line and column.
+ * §85.2 / §85.5 on Windows — what the editor's (and the file view's) header says about the file's problems: the language
+ * server's state when it is not answering ("언어 서버 시작 중…", a dimmed warning), "오류 N · 경고 M" (a click opens the list
+ * under the header, F8 goes to the next one), the list itself — a click on a problem goes to its line and column — and a
+ * Java / Kotlin file's compile check: its button, Stop, what it found, the build's own words, the consent question.
  */
-import type { Diagnostic } from "@reviewgate/engine";
-import { t } from "../i18n";
+import { useEffect, useState } from "react";
+import type { BuildCheckEvent, BuildCheckFile, BuildCheckState, Diagnostic } from "@reviewgate/engine";
+import { CopyButton } from "../components/common/CopyButton";
+import { ConfirmDialog } from "../components/dialogs/ConfirmDialog";
+import { relativeTime, t } from "../i18n";
 import { Icon } from "../icons";
-import { countOf, sourceLabel, type Live, type LiveStatus } from "./diagModel";
+import { currentLocation, useNav } from "../nav/navStore";
+import { useStore } from "../store";
+import { buildDiagnosticsOf, buildSay, unavailableText } from "./buildModel";
+import { answerConsent, cancelBuildCheck, doneRun, runBuildCheck, useBuildCheck } from "./buildStore";
+import { countOf, isBuildPath, sourceLabel, type Live, type LiveStatus } from "./diagModel";
 import { jumpToProblem, toggleProblemList, useDiagnostics } from "./diagStore";
 import "./diagnostics.css";
 
@@ -48,12 +56,19 @@ export function ProblemCount({ list, truncated, open }: { list: readonly Diagnos
   );
 }
 
-/** The problems of the file in the editor's header — nothing until the language server answered. */
+/** The problems of the file in the header: the language server's (JS / TS / Vue) or the compile check's (Java / Kotlin). */
 export function DiagnosticsHeader({ path }: { path: string }) {
   const live = useDiagnostics((s) => (s.live?.path === path ? s.live : null));
   const open = useDiagnostics((s) => s.listOpen);
-  return <DiagnosticsHeaderView live={live} open={open} />;
+  const build = useBuildCheck();
+  const bc = useStore((s) => s.state.buildCheck);
+  if (live || !isBuildPath(path)) return <DiagnosticsHeaderView live={live} open={open} />;
+  if (!bc) return null;
+  const done = doneRun(build);
+  return <BuildHeaderView check={bc} run={build.root === rootNow() ? build.run : null} done={done} list={buildDiagnosticsOf(done, path)} open={open} />;
 }
+
+const rootNow = () => useStore.getState().state.project?.root ?? "";
 
 export function DiagnosticsHeaderView({ live, open }: { live: Live | null; open: boolean }) {
   if (!live || live.status === "off" || live.status === "unavailable") return null;
@@ -67,38 +82,163 @@ export function DiagnosticsHeaderView({ live, open }: { live: Live | null; open:
   );
 }
 
-const SEVERITY_WORD = () => ({ error: t("Error"), warning: t("Warning"), info: t("Hint") });
+/** How long "컴파일 오류 없음" stays. */
+const OK_MS = 4000;
 
-/** The list under the header: each problem with its place and source; a click goes there. */
-export function ProblemList({ path }: { path: string }) {
-  const open = useDiagnostics((s) => s.listOpen);
-  const list = useDiagnostics((s) => (s.live?.path === path ? s.live.diagnostics : null));
-  return open && list ? <ProblemListView list={list} /> : null;
+/**
+ * §85.5: a Java / Kotlin file's header — the file's count from the last check, 컴파일 검사 (off with the reason), while it
+ * runs a spinner, "컴파일 중…" and 중지, then what it found.
+ */
+export function BuildHeaderView(props: { check: BuildCheckState; run: BuildCheckEvent | null; done: BuildCheckEvent | null; list: readonly Diagnostic[]; open: boolean; now?: number }) {
+  const { check, run, done, list, open } = props;
+  const say = buildSay(run, check.running);
+  const [, redraw] = useState(0);
+  const okUntil = say?.kind === "ok" && run?.finishedAt ? Date.parse(run.finishedAt) + OK_MS : 0;
+  const now = props.now ?? Date.now();
+  useEffect(() => {
+    if (okUntil <= Date.now()) return;
+    const timer = setTimeout(() => redraw((n) => n + 1), okUntil - Date.now());
+    return () => clearTimeout(timer);
+  }, [okUntil]);
+  const off = check.unavailable ? unavailableText(check.unavailable, t) : null;
+  const totals = done ? ` · ${t("Last check: {0} errors, {1} warnings ({2})", done.errors, done.warnings, relativeTime(done.finishedAt ?? done.startedAt))}` : "";
+  return (
+    <span className="row diag-header" style={{ gap: 6 }} data-testid="Build check">
+      {done && <ProblemCount list={list} truncated={done.truncated === true} open={open} />}
+      {say?.kind === "running" ? (
+        <>
+          <span className="spinner" aria-hidden="true" />
+          <span className="caption muted diag-status" role="status">{t("Compiling…")}</span>
+          <button type="button" className="small" onClick={cancelBuildCheck} title={t("Stop the compile check")} data-testid="Stop build check">
+            {t("Stop")}
+          </button>
+        </>
+      ) : (
+        <>
+          {say?.kind === "ok" && now < okUntil && (
+            <span className="pill green diag-status" role="status" data-testid="Build check result">{t("No compile errors")}</span>
+          )}
+          {say?.kind === "errors" && (
+            <button type="button" className="small plain pill red diag-count" onClick={() => toggleProblemList(true)} title={t("{0} errors and {1} warnings in {2} files — the list shows them", say.errors, say.warnings, say.files)} data-testid="Build check result">
+              {t("{0} compile errors", say.errors)}
+            </button>
+          )}
+          {say?.kind === "failed" && <span className="pill red diag-status" role="status" title={t("The build's own words are under the header")} data-testid="Build check result">{t("The build failed")}</span>}
+          {say?.kind === "timeout" && <span className="pill orange diag-status" role="status" title={t("The build's own words are under the header")} data-testid="Build check result">{t("Stopped — it did not finish within 180 seconds")}</span>}
+          <button
+            type="button"
+            className="small"
+            disabled={off !== null}
+            onClick={() => void runBuildCheck()}
+            title={off ?? `${t("Compiles with the project's Gradle/Maven to find errors — {0}", check.command)}${totals}`}
+            data-testid="Run build check"
+          >
+            {t("Check build")}
+          </button>
+        </>
+      )}
+    </span>
+  );
 }
 
-export function ProblemListView({ list }: { list: readonly Diagnostic[] }) {
-  const words = SEVERITY_WORD();
+/** §85.5: a failed check that explained nothing, or one that timed out — the build's own last lines, folded. */
+export function BuildTail() {
+  const build = useBuildCheck();
+  const bc = useStore((s) => s.state.buildCheck);
+  const run = build.root === rootNow() ? build.run : null;
+  return bc ? <BuildTailView run={run} running={bc.running} /> : null;
+}
+
+export function BuildTailView({ run, running }: { run: BuildCheckEvent | null; running: boolean }) {
+  const say = buildSay(run, running);
+  if (!say || (say.kind !== "failed" && say.kind !== "timeout") || !say.tail) return null;
+  return (
+    <details className="diag-tail" data-testid="Build output">
+      <summary className="caption" title={run?.command}>
+        {say.kind === "failed" ? t("The build failed — its last lines") : t("Stopped after 180 seconds — the build's last lines")}
+      </summary>
+      <div className="diag-tail-body">
+        <pre className="mono">{say.tail}</pre>
+        <CopyButton className="small" text={say.tail} title={t("Copy the build's output")} testId="Copy build output" />
+      </div>
+    </details>
+  );
+}
+
+/** §85.5: "이 프로젝트의 빌드를 실행할까요?" — what runs, in monospace; Allow sends the consent and then the check. */
+export function BuildConsentDialog() {
+  const asking = useBuildCheck((s) => s.asking);
+  const busy = useBuildCheck((s) => s.busy);
+  const command = useStore((s) => s.state.buildCheck?.command ?? "");
+  return asking ? <BuildConsentView command={command} busy={busy} /> : null;
+}
+
+export function BuildConsentView({ command, busy }: { command: string; busy: boolean }) {
+  return (
+    <ConfirmDialog
+      title={t("Run this project's build?")}
+      message={
+        <>
+          <p>{t("The compile check runs the project's build scripts (Gradle/Maven). Allow it only for a project you trust.")}</p>
+          <pre className="mono diag-command">{command}</pre>
+          <p className="caption muted">{t("It runs the project's own Gradle or Maven, which can run any code the project's scripts hold. This applies to this project folder only; take it back in Settings › Review › Code navigation.")}</p>
+        </>
+      }
+      confirmLabel={t("Allow and check")}
+      busy={busy}
+      onConfirm={() => void answerConsent(true)}
+      onCancel={() => void answerConsent(false)}
+      testId="Build check consent"
+    />
+  );
+}
+
+const SEVERITY_WORD = () => ({ error: t("Error"), warning: t("Warning"), info: t("Hint") });
+
+/** The list under the header: each problem with its place and source; a click goes there. A Java / Kotlin file's list has the other files the check found below. */
+export function ProblemList({ path }: { path: string }) {
+  const open = useDiagnostics((s) => s.listOpen);
+  const live = useDiagnostics((s) => (s.live?.path === path ? s.live.diagnostics : null));
+  const build = useBuildCheck();
+  if (!open) return null;
+  if (live) return <ProblemListView list={live} />;
+  const done = isBuildPath(path) ? doneRun(build) : null;
+  if (!done) return null;
+  return <ProblemListView list={buildDiagnosticsOf(done, path)} others={done.files.filter((f) => f.path !== path)} />;
+}
+
+function openOther(path: string, d: Diagnostic): void {
+  useNav.getState().openTarget({ path, line: d.line, column: d.column }, currentLocation());
+}
+
+export function ProblemListView({ list, others = [] }: { list: readonly Diagnostic[]; others?: readonly BuildCheckFile[] }) {
   return (
     <div className="diag-list" role="list" aria-label={t("Problems")} data-testid="Problem list">
-      {list.length === 0 ? (
-        <div className="caption muted diag-empty">{t("No problems in this file")}</div>
-      ) : (
-        list.map((d, i) => (
-          <button
-            key={`${d.line}:${d.column}:${i}`}
-            type="button"
-            role="listitem"
-            className={`plain diag-item ${d.severity}`}
-            onClick={() => jumpToProblem(d)}
-            title={`${words[d.severity]} · ${t("Line {0}, column {1}", d.line, d.column)} · ${sourceLabel(d)}\n${d.message}`}
-            data-testid="Problem"
-          >
-            <span className={`diag-dot ${d.severity}`} aria-label={words[d.severity]} />
-            <span className="diag-message truncate">{d.message.split("\n")[0]}</span>
-            <span className="caption muted mono diag-where">{sourceLabel(d)} · {d.line}:{d.column}</span>
-          </button>
-        ))
-      )}
+      {list.length === 0 ? <div className="caption muted diag-empty">{t("No problems in this file")}</div> : list.map((d, i) => <ProblemRow key={`${d.line}:${d.column}:${i}`} d={d} onClick={() => jumpToProblem(d)} />)}
+      {others.map((f) => (
+        <div key={f.path} role="group" aria-label={f.path}>
+          <div className="caption muted truncate diag-file" title={f.path}>{f.path}</div>
+          {f.diagnostics.map((d, i) => <ProblemRow key={`${d.line}:${d.column}:${i}`} d={d} onClick={() => openOther(f.path, d)} />)}
+        </div>
+      ))}
     </div>
+  );
+}
+
+function ProblemRow({ d, onClick }: { d: Diagnostic; onClick: () => void }) {
+  const words = SEVERITY_WORD();
+  return (
+    <button
+      type="button"
+      role="listitem"
+      className={`plain diag-item ${d.severity}`}
+      onClick={onClick}
+      title={`${words[d.severity]} · ${t("Line {0}, column {1}", d.line, d.column)} · ${sourceLabel(d)}\n${d.message}`}
+      data-testid="Problem"
+    >
+      <span className={`diag-dot ${d.severity}`} aria-label={words[d.severity]} />
+      <span className="diag-message truncate">{d.message.split("\n")[0]}</span>
+      <span className="caption muted mono diag-where">{sourceLabel(d)} · {d.line}:{d.column}</span>
+    </button>
   );
 }

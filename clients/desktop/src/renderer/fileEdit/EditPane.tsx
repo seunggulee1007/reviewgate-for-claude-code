@@ -16,7 +16,7 @@ import { EDIT_OPTIONS, openDocument } from "./editDoc";
 import { blockedText, isSaveKey, type EditSession } from "./editModel";
 import { checkSave, doneEdit, editText, elsewhere, lookAtDisk, reloadEdit, saveEdit, setEditCaret, settleEdit, toggleCompare, useFileEdit } from "./editStore";
 import { attachDiagnostics } from "../diagnostics/diagEditor"; // §85
-import { DiagnosticsHeader, ProblemList } from "../diagnostics/DiagnosticsBar";
+import { BuildConsentDialog, BuildTail, DiagnosticsHeader, ProblemList } from "../diagnostics/DiagnosticsBar";
 import "../components/diff/diff.css";
 import "../nav/nav.css";
 import "./edit.css";
@@ -72,6 +72,8 @@ export function EditPane() {
       </div>
       <ProblemBar session={{ ...session, problem: elsewhere(session, root) ?? session.problem }} comparing={compare !== null} />
       {!compare && <ProblemList path={session.path} />}
+      {!compare && <BuildTail />}
+      <BuildConsentDialog />
       {compare ? <CompareView key={session.id} disk={compare.text} /> : <Editor key={session.id} line={session.line} path={session.path} />}
     </div>
   );

@@ -1,6 +1,7 @@
 /**
  * §85 on Windows — the Monaco side of the diagnostics: the file editor's text goes to the language server as it changes
- * (diagStore.ts), and an editor showing a file draws its problems — a wavy underline, a mark in the gutter with the line's
+ * (diagStore.ts), a save of a Java / Kotlin file runs the compile check again (buildStore.ts), and an editor showing a file
+ * draws its problems (the language server's or the last compile check's) — a wavy underline, a mark in the gutter with the line's
  * worst, the message on hover, F8 / Shift+F8 to the next / previous one.
  */
 import type { Diagnostic } from "@reviewgate/engine";
@@ -10,6 +11,7 @@ import { useStore } from "../store";
 import { openDocument } from "../fileEdit/editDoc";
 import { editText, useFileEdit } from "../fileEdit/editStore";
 import { closeLive, editLive, marksOf, openLive, setProblemJumper, useDiagnostics } from "./diagStore";
+import { buildOnSave, noteBuildEdit, useBuildCheck } from "./buildStore";
 import { isBuildPath, isLivePath, nextProblem, sourceLabel, toMark, worstByLine, type MarkSeverity } from "./diagModel";
 
 const OWNER = "reviewgate.diagnostics";
@@ -36,13 +38,18 @@ useFileEdit.subscribe(({ session }) => {
     if (session.saved !== bound.saved) {
       bound.saved = session.saved;
       editLive(bound.path, editText());
+      buildOnSave(bound.path); // §85.5
     }
     return;
   }
   const doc = openDocument();
   if (!doc) return;
   const path = session.path;
-  bound = { id: session.id, path, saved: session.saved, sub: doc.model.onDidChangeContent(() => editLive(path, editText())) };
+  const changed = () => {
+    editLive(path, editText());
+    noteBuildEdit(path);
+  };
+  bound = { id: session.id, path, saved: session.saved, sub: doc.model.onDidChangeContent(changed) };
   openLive(path, editText());
 });
 
@@ -85,7 +92,7 @@ export function attachDiagnostics(ed: monaco.editor.IStandaloneCodeEditor, path:
     host?.classList.toggle("rg-diag-dim", dim);
   };
   draw();
-  const unsubscribe = useDiagnostics.subscribe(draw);
+  const unsubscribe = [useDiagnostics.subscribe(draw), useBuildCheck.subscribe(draw)];
   const go = (line: number, column: number) => {
     const model = ed.getModel();
     if (!model) return;
@@ -106,7 +113,7 @@ export function attachDiagnostics(ed: monaco.editor.IStandaloneCodeEditor, path:
   const dropJumper = setProblemJumper(go);
   return {
     dispose: () => {
-      unsubscribe();
+      for (const u of unsubscribe) u();
       dropJumper();
       for (const a of actions) a.dispose();
       gutter.clear();
