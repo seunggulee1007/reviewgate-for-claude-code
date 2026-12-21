@@ -118,10 +118,11 @@ describe.skipIf(!findBundle())("§85.1 file_diagnostics through the engine", () 
     await h.engine.request({ type: "find_definition", symbol: "add", fromPath: "src/app.ts", line: 3 }); // the server runs
     await h.engine.request({ type: "file_diagnostics", path: "src/app.ts", version: "v1", text: "const n: string = 1;\n" });
     await h.engine.request({ type: "close_project" });
+    const closed = h.events.length; // a check that ended before the close (a slow machine) was answered: that is fine
     await h.settle();
     expect(h.states.at(-1)?.nav).toBeUndefined();
     await new Promise((r) => setTimeout(r, 600));
-    expect(h.ofType("diagnostics")).toEqual([]);
+    expect(h.events.slice(closed).filter((e) => e.type === "diagnostics")).toEqual([]);
   });
 
   it("refused: the setting off, a Java file, a path outside the project, no version", async () => {
