@@ -4798,8 +4798,24 @@ private final class Tour {
         diagnostics.consent = nil
         _ = await waitFor(seconds: 10) { window.attachedSheet == nil }
 
-        store.debugShowBuildCheck(nil)
+        // (e) §47's read-only view: the Java file's build marks and bar, then a TypeScript file's problems (the tour's own
+        // answer to the view's request — the file on disk has none).
         _ = await store.settleUnsavedEdit(.discard)
+        guard await waitFor(seconds: 10, { [store] in store.fileEditor.file == nil && store.codeBrowser.file?.path == java }) else {
+            throw TourError("the read-only view did not show \(java)")
+        }
+        try await shoot("readonly-java", settle: 1.5)
+        store.goToFile(path: ts, line: 1)
+        guard await waitFor(seconds: 10, { [store] in store.codeBrowser.file?.path == ts }) else { throw TourError("no read-only view of \(ts)") }
+        try await Task.sleep(for: .seconds(3))   // the server's own answer first
+        let unused = Diagnostic(line: 2, column: 10, endLine: 2, endColumn: 21, severity: .warning,
+                                message: "'shippingFor' is declared but its value is never read.", code: "6133")
+        let wrong = Diagnostic(line: 8, column: 14, endLine: 8, endColumn: 20, severity: .error, message: "Cannot find name 'number'.", code: "2304")
+        check("the view's answer applied", store.debugAnswerDiagnostics([unused, wrong]))
+        try await shoot("readonly-ts", settle: 1.2)
+        check("the view shows its marks", diagnostics.marks(for: ts).errors == 1)
+
+        store.debugShowBuildCheck(nil)
         store.closeProjectFile()
     }
 
