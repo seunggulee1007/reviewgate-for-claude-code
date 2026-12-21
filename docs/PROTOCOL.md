@@ -164,6 +164,7 @@ type EngineCommand =
   | Cmd<"project_file", { path: string; text?: boolean }>  // → project_file: one file of the project (§47; `text`: with its exact text, to edit it, §83; lane "query")
   | Cmd<"save_file", { path: string; text: string; version: string; overwrite?: string }>   // → file_saved: writes the user's edit of a project file (§83)
   | Cmd<"list_dir", { path: string }>                     // → dir: one folder's children for the folder tree, "" = the root (§84; lane "tree")
+  | Cmd<"file_diagnostics", { path: string; version: string; text?: string }>   // → result; then `diagnostics`: a JS / TS / Vue file's problems (§85.1; lane "diag")
   | Cmd<"nav_index_build", { full?: boolean }>            // → nav_index: (re)builds the symbol index, progress in state.nav (§65; lane "nav")
   | Cmd<"shutdown">;                                       // result (if id) → dispose → in stdio mode the process exits 0
 ```
@@ -391,7 +392,8 @@ type EngineEvent =
   | { type: "workbench_preview"; id?: string; path: string; copy: { path: string; bytes: number }[]; totalBytes: number; count?: number; truncated?: true }   // §36.12
   | { type: "workbench_progress"; path: string; branch: string; step: "fetch" | "create" | "copy" | "setup" | "done"; logTail?: string; exitCode?: number | null }   // §36.12
   | ({ type: "prereview"; id?: string } & PreReviewRun)                                         // §36.13; also the reply to prereview_start
-  | { type: "guide"; id?: string; run: GuideRun; file?: GuideFile };                             // §79; also the reply to guide_start
+  | { type: "guide"; id?: string; run: GuideRun; file?: GuideFile }                              // §79; also the reply to guide_start
+  | { type: "diagnostics"; path: string; version: string; source: "ts"; status: DiagnosticsStatus; diagnostics: Diagnostic[]; truncated?: true; error?: string };   // §85.1
 
 type TurnUsage = { inputTokens: number; outputTokens: number; costUsd: number; durationMs: number;
                    cacheReadTokens: number; cacheCreationTokens: number; contextTokens: number; contextWindow?: number };
@@ -1573,7 +1575,8 @@ skipped file; `reject_all` only when nothing else is revertible, it skips them o
 `cli_not_found`, `cli_not_executable`, `nothing_to_commit`, `invalid_branch_name`, `branch_in_use`, `no_review`,
 `not_a_changed_file`, `invalid_mcp_scope`); §83: `file_changed_on_disk` (+ `version`), `file_not_editable` (+ `reason`),
 `invalid_text`, `write_failed` (reused: `invalid_path`, `file_not_found`, `not_a_file`, `file_unreadable`); §84: `not_a_folder`,
-`list_dir_failed` (reused: `invalid_path`, `no_project`); `command_failed` for a non-refusal failure
+`list_dir_failed` (reused: `invalid_path`, `no_project`); §85: `diagnostics_off`, `diagnostics_unsupported`, `invalid_version`
+(reused: `invalid_path`, `invalid_text`, `no_project`); `command_failed` for a non-refusal failure
 (its text is the underlying error). A refusal whose text has no code word and no explicit code reports `refused`.
 
 ## 20. Paths (all platforms; engine/src/platform/paths.ts)
@@ -12724,7 +12727,7 @@ that folder; one committed into git is the case that is not trusted. `state.nav.
   project unless it runs the project's own TypeScript (which loads the plugins its tsconfig names from that
   `node_modules`, as VS Code does with a workspace version; `--allowLocalPluginLoads` is never passed). Nothing leaves
   the machine.
-- **Not in this pass.** Rename, completions, diagnostics, code actions (tsserver can; the review is read-only here), a
+- **Not in this pass.** Rename, completions, code actions (diagnostics: §85) (tsserver can; the review is read-only here), a
   project's TypeScript in a nested package of a monorepo (the root's only), `vueCompilerOptions` beyond what the plugin
   reads from the tsconfig, Vue 2 without `vue`'s types installed.
 - Owner: lsp (engine `lsp/locate.ts`, `lsp/tsserver.ts`, `lsp/service.ts`, `engine.ts`, `protocol.ts`;
@@ -15073,3 +15076,87 @@ View item, the divider and the fit; main's `revealInProject.ts` shows a path in 
   name that only starts with two dots is inside) and shows the real path it checked.
 - Tests: `tree/treeModel.test.ts`, `tree/treeStore.test.ts` (a fake engine), `tree/treeView.test.ts`,
   `main/revealInProject.test.ts`.
+
+## 85. Compile and lint errors in the editor and the file view (diagnostics)
+
+The app's editor (§83) and file view (§47) show the problems a compiler finds, as an IDE does: a squiggle under the range, a
+mark in the gutter, the message on hover, a count in the header. JavaScript, TypeScript and Vue are checked live, as the user
+types, by §73's language server. Additive on the wire: new commands, one event, no new `Settings` field. Engine: `lsp/service.ts`
+(`diagnostics`, `diagnosticsOf`), `lsp/diagnostics.ts` (`DiagnosticsQueue`); tests `engine/test/lsp.diagnostics.test.ts`,
+`engine/test/engine.lsp.test.ts`.
+
+```ts
+// command
+file_diagnostics { path: string; version: string; text?: string } → result; then `diagnostics` (lane "diag")
+// event (no id)
+type DiagnosticsEvent = { type: "diagnostics"; path: string; version: string; source: "ts"; status: DiagnosticsStatus;
+                          diagnostics: Diagnostic[]; truncated?: true; error?: string };
+type DiagnosticsStatus = "ok" | "starting" | "timeout" | "failed" | "unavailable";
+type Diagnostic = { line: number; column: number; endLine: number; endColumn: number;   // 1-based, UTF-16 columns, end exclusive
+                    severity: "error" | "warning" | "info"; message: string; code?: string; source: "ts" | "javac" | "kotlinc" };
+// settings: none new — Settings.languageServer (§73) false means no JS / TS / Vue diagnostics
+```
+
+### 85.1 JavaScript, TypeScript and Vue: live, from the language server
+
+- **What the client sends.** `file_diagnostics` with the file's repo-relative `path`, a `version` of its own (any non-empty
+  string up to 200 characters — an edit counter, §83's `version` for the text on disk) and, while the user edits, the
+  editor's whole `text` (unsaved). Without `text` the file on disk is checked. The client sends it when the file view or the
+  editor opens a `.ts .tsx .mts .cts .js .jsx .mjs .cjs .vue` file, after each edit (it may send on every keystroke: the engine
+  waits), after a save, and without `text` when an edit is discarded (so the server forgets the unsaved text).
+- **Reply.** `result{ok: true}` at once: the request is queued. Refusals (nothing queued): `no_project`, `diagnostics_off`
+  (`Settings.languageServer` is false), `invalid_path` (outside the project, under `.git`, not a string),
+  `diagnostics_unsupported` (another kind of file, or a `text` over 4 MB), `invalid_version`, `invalid_text` (not a string).
+- **The answer** is a `diagnostics` event without an id, sent to every client: `path` exactly as the command sent it, its
+  `version`, `status`, and `diagnostics` when `ok`. A client applies it only when `path` and `version` are what its editor shows
+  now, and drops it otherwise. The engine drops stale answers too: it checks a path 300 ms after the last request for it, and a
+  newer request that comes while that check runs makes the engine throw the older answer away and check again. So typing
+  sends no stream of answers: one per pause, for the text the user stopped at.
+- **What is checked.** tsserver's `syntacticDiagnosticsSync`, `semanticDiagnosticsSync` and `suggestionDiagnosticsSync` for that
+  file, in that order, after `updateOpen` sent it the text (`fileContent`: the whole text, re-sent only when it changed — the
+  same path as §73.2's definitions). Errors first, then warnings, then hints (`info`: tsserver's `suggestion` and `message`
+  categories — an unused name, "this may be converted to an async function"), each group in line order, duplicates dropped,
+  **at most 200** (`truncated`), each message at most 2 000 characters (tsserver's message chain flattened with new lines).
+  `code` is tsserver's number as text (`"2322"`: a client shows `ts(2322)`). JavaScript is checked as §73.2's projects say: a
+  JS file without `// @ts-check` or `checkJs` gets syntax errors and hints only, as in VS Code. A `.vue` file is checked through
+  the Vue plugin: its `<script>` and the template's expressions.
+- **Why the sync requests and not `geterr`.** `geterr` is tsserver's push model: it answers with `syntaxDiag` / `semanticDiag`
+  / `suggestionDiag` events — which §73.2's `--suppressDiagnosticEvents` turns off for the whole server, and which would need
+  a second way of reading answers (events matched by file, completion by `requestCompleted`). The `…DiagnosticsSync` requests
+  are three more requests on §73's request plumbing: each has a promise, a timer, and a late answer dropped. What `geterr`
+  would add — tsserver stopping a check between files for a newer request — does not matter for one file.
+- **Never in the way of a click.** `file_diagnostics` runs on a lane of its own, `diag`, and only queues. One check runs at a
+  time for the whole project. tsserver answers one request at a time, so before each of its three requests a check waits
+  until no Go to Definition / Find References request is in flight; a click that comes while a check's request runs waits
+  for that one request only (typically a few ms, the first semantic check of a project up to its load).
+- **Limits.** The check's three requests within **15 s** once the server is ready, else `timeout`; a server that is not
+  ready yet is waited for up to 30 s (it starts as in §73.2 — a check starts it, as a file shown does), else `starting`.
+  `unavailable`: no usable server (§73.2); `failed`: it crashed or refused (`error` says why), or the file could not be read.
+  The idle shutdown (§73.2) waits for a running check. Nothing is written anywhere: the unsaved text lives in tsserver's
+  memory only.
+- **The setting.** `Settings.languageServer: false` refuses `file_diagnostics` and drops the queued requests; a check that
+  runs then is never answered. A project switch or close drops them too.
+
+### 85.2 How clients show it
+
+- **Marks.** A wavy underline over `line:column`–`endLine:endColumn` (red error, yellow warning, a faint grey dotted one for
+  info); an empty range underlines the word at the column, or the whole line when the column is 1. A gutter mark
+  per line with its worst severity. The hover over the range (or the gutter mark) shows each message with its source and
+  code (`ts(2322)`), monospaced.
+- **Header.** "오류 N · 경고 M" next to the file's name, a click goes to the next one (F8 / Shift+F8 too). Hints are not
+  counted. `truncated`: "+ 더 있어요".
+- **Status.** `starting`: "언어 서버 시작 중…" in the header, the last marks kept; `timeout` / `failed`: the last marks kept,
+  dimmed, tooltip "언어 서버가 제때 답하지 않았어요" / "언어 서버를 쓸 수 없어요"; `unavailable` or `diagnostics_off`: no
+  marks and nothing said (the setting's own tooltip says why). Stale marks of an older `version` stay until the new answer, then
+  are replaced at once.
+- **The setting.** §73.5's "JS/TS/Vue에 언어 서버 사용" covers it; its tooltip adds "편집기의 오류 표시도 이 언어 서버를 써요".
+- **Older engine.** `file_diagnostics` is refused `unknown_command`: show no marks and never send it again in that session.
+
+### 85.3 Not in this pass
+
+- **ESLint** (and other linters): future work. It would run only the project's own ESLint with the project's own config
+  (`node_modules/.bin/eslint`, an `eslint.config.*` / `.eslintrc*` at the root — never a bundled one or a default config), on
+  the file's text through `--stdin --stdin-filename`, `source: "eslint"`, `code` the rule's name. Running it executes the
+  project's config and plugins, so it would sit behind a consent per project, as a build check of Java code does.
+- Quick fixes and code actions, diagnostics of files no editor or file view shows (a project-wide problems list), the
+  project's `tsc --build` (tsserver checks each file as the editor does, not the project's emit).

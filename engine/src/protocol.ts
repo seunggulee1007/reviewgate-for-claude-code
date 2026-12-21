@@ -1040,6 +1040,13 @@ export type EngineCommand =
   | Cmd<"project_search", { query: string; caseSensitive?: boolean; wholeWord?: boolean; limit?: number }>
   /** MARK: file-tree — §84: one folder's children for the folder tree (repo-relative, "" = the root); replies `dir` (lane "query"). */
   | Cmd<"list_dir", { path: string }>
+  // MARK: diagnostics — §85
+  /**
+   * §85.1: check a JS / TS / Vue file with the language server — `text` the editor's (unsaved) text, absent: the file on disk;
+   * `version` the client's own token of that text, echoed by the `diagnostics` event (lane "diag"). Replies `result` at once;
+   * the answer follows as `diagnostics` (no id) after a 300 ms pause, only for the latest `version` of the path.
+   */
+  | Cmd<"file_diagnostics", { path: string; version: string; text?: string }>
   // MARK: code-nav — §62
   /**
    * Where `symbol` is declared (search-based, no language server): `fromPath` / `line` = where the user clicked (ranking by
@@ -2700,6 +2707,7 @@ export type EngineEvent =
   | FileSavedEvent // §83
   | ProjectSearchEvent
   | DirEvent // MARK: file-tree (§84)
+  | DiagnosticsEvent // MARK: diagnostics (§85)
   | DefinitionsEvent // MARK: code-nav (§62)
   | ReferencesEvent
   | DocumentSymbolsEvent | WorkspaceSymbolsEvent | SymbolPreviewEvent | NavIndexEvent // MARK: ide-nav (§65)
@@ -3904,6 +3912,46 @@ export type NavIndexState = {
   error?: string;
 };
 export type NavState = { index: NavIndexState; /** MARK: lsp — §73.2 */ lsp?: LspState };
+
+// ---------------------------------------------------------------- MARK: diagnostics — §85 compile and lint errors
+// Types only (docs/PROTOCOL.md §85).
+
+/** §85: how bad a diagnostic is — tsserver's `suggestion` / `message` and javac's notes are `info`. */
+export type DiagnosticSeverity = "error" | "warning" | "info";
+/** §85: who found it. */
+export type DiagnosticSource = "ts" | "javac" | "kotlinc";
+/**
+ * §85: one problem in a file. Lines and columns are 1-based, columns in UTF-16 code units (as §62 / §73); the end is
+ * exclusive. A compiler that knows only the start (javac without a caret line) gives `endLine = line`, `endColumn = column`.
+ */
+export type Diagnostic = {
+  line: number;
+  column: number;
+  endLine: number;
+  endColumn: number;
+  severity: DiagnosticSeverity;
+  message: string;
+  /** tsserver's number as text (`"2322"`); absent for javac / kotlinc. */
+  code?: string;
+  source: DiagnosticSource;
+};
+/** §85.1: `ok`, or why the language server gave no answer (as §73's fallbacks). */
+export type DiagnosticsStatus = "ok" | "starting" | "timeout" | "failed" | "unavailable";
+/** §85.1: the language server's diagnostics of one file for the text of `version` (emitted, no id). */
+export type DiagnosticsEvent = {
+  type: "diagnostics";
+  /** As the `file_diagnostics` command sent it. */
+  path: string;
+  version: string;
+  source: "ts";
+  status: DiagnosticsStatus;
+  /** Errors first, then warnings, then info; each group in line order; ≤ 200. Empty unless `ok`. */
+  diagnostics: Diagnostic[];
+  /** More than 200: the rest left out. */
+  truncated?: true;
+  /** `failed`: why, in English. */
+  error?: string;
+};
 export type DocumentSymbolsEvent = { type: "document_symbols"; id?: string; path: string; language: string; symbols: DocumentSymbol[]; truncated: boolean };
 export type WorkspaceSymbolsEvent = { type: "workspace_symbols"; id?: string; query: string; symbols: WorkspaceSymbol[]; truncated: boolean; index: NavIndexState };
 export type SymbolPreviewEvent = {

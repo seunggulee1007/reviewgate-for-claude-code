@@ -254,7 +254,8 @@ import { clearSaveTemps, diskVersion, projectFileEdit, saveProjectFile } from ".
 import { findDefinition, findReferences } from "./files/navigate.js"; // MARK: code-nav (§62)
 import { gitFiles, SymbolIndex } from "./files/symbolIndex.js"; // MARK: ide-nav (§65)
 import { findBundle, type LspBundle } from "./lsp/locate.js"; // MARK: lsp (§73)
-import { LspService, type LspTiming } from "./lsp/service.js";
+import { LSP_FILE, LSP_FILE_MAX_BYTES, LspService, type LspTiming } from "./lsp/service.js";
+import { DiagnosticsQueue } from "./lsp/diagnostics.js"; // MARK: diagnostics (§85.1)
 import { definitionPreview } from "./files/symbols.js";
 import { cleanCommitDraft, COMMIT_DRAFT_DIFF_LINES, COMMIT_DRAFT_SUBJECTS, COMMIT_DRAFT_SYSTEM, commitDraftPrompt, renderCommitTemplate } from "./review/commitDraft.js";
 import { roundPatch } from "./review/roundPatch.js";
@@ -790,7 +791,7 @@ export class ReviewEngine {
   private agentsKey = "";
   private listeners = new Set<(ev: EngineEvent) => void>();
   private readonly pending = new Map<string, Pending>();
-  private readonly lanes: Record<Lane, Promise<void>> = { main: Promise.resolve(), pr: Promise.resolve(), side: Promise.resolve(), sidectl: Promise.resolve(), mcp: Promise.resolve(), query: Promise.resolve(), live: Promise.resolve(), workbench: Promise.resolve(), search: Promise.resolve(), tree: Promise.resolve(), nav: Promise.resolve(), steer: Promise.resolve(), btw: Promise.resolve(), remote: Promise.resolve(), plugin: Promise.resolve() };
+  private readonly lanes: Record<Lane, Promise<void>> = { main: Promise.resolve(), pr: Promise.resolve(), side: Promise.resolve(), sidectl: Promise.resolve(), mcp: Promise.resolve(), query: Promise.resolve(), live: Promise.resolve(), workbench: Promise.resolve(), search: Promise.resolve(), tree: Promise.resolve(), nav: Promise.resolve(), diag: Promise.resolve(), steer: Promise.resolve(), btw: Promise.resolve(), remote: Promise.resolve(), plugin: Promise.resolve() };
   /** Side threads of the current chat (§21). */
   private readonly side: SideThreads;
   /** §56.1: the current chat's /btw exchanges (in memory: the CLI keeps none for an SDK session). */
@@ -860,6 +861,14 @@ export class ReviewEngine {
   private symbolIndex: SymbolIndex | null = null;
   /** MARK: lsp — §73: the open project's language server for JS / TS / Vue (started on first use). */
   private lsp: LspService | null = null;
+  /** MARK: diagnostics — §85.1: the `file_diagnostics` requests waiting for the language server. */
+  private readonly diagnostics = new DiagnosticsQueue({
+    check: (rel, text) => {
+      const lsp = this.lsp;
+      return lsp ? lsp.diagnostics(rel, text) : Promise.resolve({ status: "failed" as const, error: "no project" });
+    },
+    emit: (ev) => this.emit(ev),
+  });
   private lspBundleFound: LspBundle | null | undefined;
   private readonly lspDir: string | undefined;
   private readonly lspTiming: LspTiming | undefined;
@@ -1959,6 +1968,9 @@ export class ReviewEngine {
         return this.saveFile(cmd);
       case "list_dir": // MARK: file-tree (§84)
         return this.listDir(cmd.path);
+      case "file_diagnostics": // MARK: diagnostics (§85.1)
+        this.fileDiagnostics(cmd.path, cmd.version, cmd.text);
+        return;
       case "project_search": {
         const found = await searchProject(this.requireProject().root, { query: cmd.query, caseSensitive: cmd.caseSensitive, wholeWord: cmd.wholeWord, limit: cmd.limit });
         return { type: "project_search", query: found.query, matches: found.matches, truncated: found.truncated, ...(found.timedOut ? { timedOut: true as const } : {}) };
@@ -2436,6 +2448,7 @@ export class ReviewEngine {
     if (partial.systemPromptAppend !== undefined) this.promptBudget = budgetNumbers(this.settings.budget); // MARK: wave4 w4-longwork (daily-18)
     if ("largeFileMB" in partial) setLargeFileLimit(largeFileBytes(partial.largeFileMB)); // MARK: wave4b w4b-bigturn (§39.1, live)
     if (partial.languageServer !== undefined) this.lsp?.setEnabled(partial.languageServer !== false); // MARK: lsp — §73 (live)
+    if (partial.languageServer === false) this.diagnostics.clear(); // MARK: diagnostics — §85.1: nothing asked is answered
     if (partial.budget) this.session?.setBudget(partial.budget);
     if (partial.autoAllowReadOnlyBash !== undefined || partial.bashAllowPatterns !== undefined) {
       this.session?.setPermissionSettings({
@@ -6003,8 +6016,26 @@ export class ReviewEngine {
     return this.lsp;
   }
 
+  /**
+   * MARK: diagnostics — §85.1: queues a check of a JS / TS / Vue file (the editor's `text`, else the disk's); the answer is
+   * a `diagnostics` event. Refused when the setting is off, for another kind of file, a path outside the project.
+   */
+  private fileDiagnostics(path: unknown, version: unknown, text: unknown): void {
+    const root = this.requireProject().root;
+    if (this.settings.languageServer === false) throw new CommandRefused("diagnostics_off");
+    if (typeof version !== "string" || version === "" || version.length > 200) throw new CommandRefused("invalid_version");
+    if (text !== undefined && typeof text !== "string") throw new CommandRefused("invalid_text");
+    const rel = typeof path === "string" ? repoRelativeInside(root, path) : null;
+    if (rel === null) throw new CommandRefused("invalid_path");
+    if (!LSP_FILE.test(rel)) throw new CommandRefused("diagnostics_unsupported: not a JavaScript, TypeScript or Vue file");
+    if (typeof text === "string" && text.length > LSP_FILE_MAX_BYTES) throw new CommandRefused("diagnostics_unsupported: larger than 4 MB");
+    this.navLsp();
+    this.diagnostics.request(rel, path as string, version, text ?? null);
+  }
+
   /** MARK: lsp — §73.2: a project closes or switches: its server stops. */
   private stopLsp(): Promise<void> {
+    this.diagnostics.clear(); // MARK: diagnostics — §85.1: another project's checks are never answered
     const lsp = this.lsp;
     this.lsp = null;
     return lsp ? lsp.stop().catch(() => undefined) : Promise.resolve();
@@ -11548,7 +11579,7 @@ function isPrCommand(type: EngineCommand["type"]): boolean {
 }
 
 /** `live` (§34.6, wave2 engine-why): `live_changes` / `live_diff` snapshot the worktree; never behind — or holding up — another lane. */
-type Lane = "main" | "pr" | "side" | "sidectl" | "mcp" | "query" | "live" | "workbench" | "search" | "tree" | "nav" | "steer" | "btw" | "remote" | "plugin"; // §72.3 plugin // MARK: git-sync — remote (§68.1) // wave3 engine-flow: workbench (§36.12); code-browser: search (§47); code-nav: nav (§62); §56.1 btw
+type Lane = "main" | "pr" | "side" | "sidectl" | "mcp" | "query" | "live" | "workbench" | "search" | "tree" | "nav" | "diag" | "steer" | "btw" | "remote" | "plugin"; // §85 diag // §72.3 plugin // MARK: git-sync — remote (§68.1) // wave3 engine-flow: workbench (§36.12); code-browser: search (§47); code-nav: nav (§62); §56.1 btw
 
 /**
  * PR commands run on their own lane (slow `gh`), side questions too (§21: `side_ask` / drafts must never wait behind
@@ -11606,6 +11637,9 @@ function laneOf(cmd: EngineCommand): Lane {
     // MARK: file-tree — §84: the tree's `git ls-files` (≤ 15 s) never holds up the composer's reads on the query lane.
     case "list_dir":
       return "tree";
+    // MARK: diagnostics — §85.1: queued at once, never behind a click's definition on lane "nav" (nor holding it up).
+    case "file_diagnostics":
+      return "diag";
     // MARK: code-browser — §47: a `git grep` (≤ 20 s) never holds up the composer's reads on the query lane.
     case "project_search":
       return "search";
@@ -11819,6 +11853,7 @@ function scopeOf(type: EngineCommand["type"]): ErrorScope {
     case "save_file": // §83
     case "project_search":
     case "list_dir": // MARK: file-tree (§84)
+    case "file_diagnostics": // MARK: diagnostics (§85)
     case "find_definition": // MARK: code-nav (§62)
     case "find_references":
     case "document_symbols": // MARK: ide-nav (§65)

@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { repoRelativeInside, toRepoRelative } from "../platform/paths.js";
-import type { DefinitionCandidate, DefinitionKind, LspFallback, LspQuickInfo, LspState, ReferenceHit } from "../protocol.js";
+import type { DefinitionCandidate, DefinitionKind, Diagnostic, DiagnosticSeverity, DiagnosticsStatus, LspFallback, LspQuickInfo, LspState, ReferenceHit } from "../protocol.js";
 import { MINIFIED, navPreview, parseSymbol, REFERENCES_DEFAULT_LIMIT, REFERENCES_MAX_LIMIT } from "../files/navigate.js";
 import { INDEX_EXCLUDED_DIRS } from "../files/symbolIndex.js";
 import type { FileSymbol } from "../files/symbols.js";
@@ -31,7 +31,13 @@ export const LSP_CRASH_WINDOW_MS = 10 * 60_000;
 export const LSP_BACKOFF_BASE_MS = 1_000;
 export const LSP_BACKOFF_MAX_MS = 30_000;
 /** A file larger than this is not sent to the server (generated code, a bundle). */
-const LSP_FILE_MAX_BYTES = 4 * 1024 * 1024;
+export const LSP_FILE_MAX_BYTES = 4 * 1024 * 1024;
+/** §85.1: a diagnostics check within this long once the server is ready (its start has `START_REQUEST_MS`). */
+export const LSP_DIAGNOSTICS_TIMEOUT_MS = 15_000;
+/** §85.1: at most this many diagnostics of one file (errors first). */
+export const DIAGNOSTICS_MAX = 200;
+/** §85: a diagnostic's message is cut here. */
+export const DIAGNOSTIC_MESSAGE_MAX = 2_000;
 /** `configure` and the start's other requests. */
 const START_REQUEST_MS = 30_000;
 
@@ -44,7 +50,7 @@ const INFERRED_OPTIONS = { allowJs: true, checkJs: false, target: "ESNext", modu
 const IMPLICIT_OPTIONS = { ...INFERRED_OPTIONS, noEmit: true };
 
 export type LspTiming = {
-  definitionMs?: number; referencesMs?: number; idleMs?: number; backoffBaseMs?: number; backoffMaxMs?: number;
+  definitionMs?: number; referencesMs?: number; diagnosticsMs?: number; idleMs?: number; backoffBaseMs?: number; backoffMaxMs?: number;
   crashLimit?: number; crashWindowMs?: number; maxOldSpaceMb?: number;
 };
 
@@ -69,12 +75,44 @@ type Position = { rel: string; abs: string; text: string; line: number; offset: 
 type Span = { line: number; offset: number };
 type TsFileSpan = { file: string; start: Span; end: Span; lineText?: string; isDefinition?: boolean };
 type TsQuickInfo = { kind?: string; displayString?: string; documentation?: string | { text: string }[] };
+/** tsserver's `Diagnostic` (`includeLinePosition: false`): 1-based line / offset, the message chain already flattened. */
+export type TsDiagnostic = { start: Span; end: Span; text: string; code?: number; category?: string };
 
 export type LspDefinitionAnswer = { ok: true; symbol: string; candidates: DefinitionCandidate[]; quickInfo?: LspQuickInfo } | { ok: false; fallback: LspFallback | null };
+/** §85.1: a file's diagnostics, or why there are none. */
+export type LspDiagnosticsAnswer = { status: "ok"; diagnostics: Diagnostic[]; truncated: boolean } | { status: Exclude<DiagnosticsStatus, "ok">; error?: string };
 export type LspReferencesAnswer = { ok: true; symbol: string; hits: ReferenceHit[]; files: number; truncated: boolean } | { ok: false; fallback: LspFallback | null };
 
 export type LspDefinitionQuery = { symbol: unknown; fromPath?: unknown; line?: unknown; column?: unknown; symbolsOf?: (path: string) => Promise<readonly FileSymbol[] | null> };
 export type LspReferencesQuery = { symbol: unknown; fromPath?: unknown; line?: unknown; column?: unknown; limit?: unknown; symbolsOf?: (path: string) => Promise<readonly FileSymbol[] | null> };
+
+/** §85.1: tsserver's category → the wire's severity (`suggestion` and `message` are hints). */
+function severityOf(category: string | undefined): DiagnosticSeverity {
+  return category === "error" ? "error" : category === "warning" ? "warning" : "info";
+}
+const SEVERITY_RANK: Record<DiagnosticSeverity, number> = { error: 0, warning: 1, info: 2 };
+
+/** §85.1: tsserver's lists of one file → the wire's: duplicates dropped, errors / warnings / info each in line order, ≤ `max`. */
+export function diagnosticsOf(lists: readonly (readonly TsDiagnostic[] | null | undefined)[], max = DIAGNOSTICS_MAX): { diagnostics: Diagnostic[]; truncated: boolean } {
+  const seen = new Set<string>();
+  const all: Diagnostic[] = [];
+  for (const list of lists) {
+    for (const d of list ?? []) {
+      if (!d?.start || !d.end || typeof d.text !== "string") continue;
+      const severity = severityOf(d.category);
+      const key = `${d.start.line}:${d.start.offset}:${d.end.line}:${d.end.offset}:${d.code ?? ""}:${d.text}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      all.push({
+        line: d.start.line, column: d.start.offset, endLine: d.end.line, endColumn: d.end.offset, severity,
+        message: d.text.length > DIAGNOSTIC_MESSAGE_MAX ? `${d.text.slice(0, DIAGNOSTIC_MESSAGE_MAX - 1)}…` : d.text,
+        ...(typeof d.code === "number" ? { code: String(d.code) } : {}), source: "ts",
+      });
+    }
+  }
+  all.sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || a.line - b.line || a.column - b.column);
+  return { diagnostics: all.slice(0, max), truncated: all.length > max };
+}
 
 /** tsserver's ScriptElementKind → §62's DefinitionKind. */
 export function kindOf(tsKind: string | undefined): DefinitionKind | null {
@@ -116,6 +154,10 @@ export class LspService {
   private loading = 0;
   /** Requests past `ready()` and not answered yet (the idle timer waits for them). */
   private busy = 0;
+  /** §85.1: diagnostics checks past `ready()` (the idle timer waits for them too). */
+  private checking = 0;
+  /** §85.1: checks waiting for the definition / references requests in flight to end (they go first). */
+  private navIdle: (() => void)[] = [];
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private restartTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly t: Required<LspTiming>;
@@ -125,6 +167,7 @@ export class LspService {
     const t = opts.timing ?? {};
     this.t = {
       definitionMs: t.definitionMs ?? LSP_DEFINITION_TIMEOUT_MS, referencesMs: t.referencesMs ?? LSP_REFERENCES_TIMEOUT_MS,
+      diagnosticsMs: t.diagnosticsMs ?? LSP_DIAGNOSTICS_TIMEOUT_MS,
       idleMs: t.idleMs ?? LSP_IDLE_MS, backoffBaseMs: t.backoffBaseMs ?? LSP_BACKOFF_BASE_MS, backoffMaxMs: t.backoffMaxMs ?? LSP_BACKOFF_MAX_MS,
       crashLimit: t.crashLimit ?? LSP_CRASH_LIMIT, crashWindowMs: t.crashWindowMs ?? LSP_CRASH_WINDOW_MS, maxOldSpaceMb: t.maxOldSpaceMb ?? LSP_MAX_OLD_SPACE_MB,
     };
@@ -252,8 +295,7 @@ export class LspService {
     } catch (e) {
       return { ok: false, fallback: this.failure(e, wasStarting) };
     } finally {
-      this.busy -= 1;
-      this.touchIdle();
+      this.navDone();
     }
   }
 
@@ -303,12 +345,64 @@ export class LspService {
     } catch (e) {
       return { ok: false, fallback: this.failure(e, wasStarting) };
     } finally {
-      this.busy -= 1;
+      this.navDone();
+    }
+  }
+
+  /**
+   * §85.1: the syntactic, semantic and suggestion diagnostics of `rel` (already checked: inside the root, JS / TS / Vue) for
+   * `text` — the editor's unsaved text — or, null, the file on disk. tsserver answers one request at a time, so a check
+   * waits before each of its three requests until no definition / references request is in flight.
+   */
+  async diagnostics(rel: string, text: string | null): Promise<LspDiagnosticsAnswer> {
+    if (!this.enabled) return { status: "unavailable", error: "the language server is off" };
+    const abs = join(this.opts.root, rel);
+    const content = text ?? (await readFile(abs, "utf8").catch(() => null));
+    if (content === null) return { status: "failed", error: "the file could not be read" };
+    if (content.length > LSP_FILE_MAX_BYTES) return { status: "failed", error: "the file is larger than 4 MB" };
+    const ready = await this.ready(this.now() + START_REQUEST_MS);
+    if ("fallback" in ready) return { status: ready.fallback === "starting" || ready.fallback === "unavailable" ? ready.fallback : "failed" };
+    const { proc, wasStarting } = ready;
+    this.checking += 1;
+    try {
+      await this.navQuiet();
+      const deadline = this.now() + this.t.diagnosticsMs;
+      await this.syncImplicit(proc, deadline);
+      await this.syncFile(proc, abs, rel, content, deadline);
+      const args = { file: abs, includeLinePosition: false };
+      const syntactic = await proc.request<TsDiagnostic[]>("syntacticDiagnosticsSync", args, this.left(deadline));
+      await this.navQuiet();
+      const semantic = await proc.request<TsDiagnostic[]>("semanticDiagnosticsSync", args, this.left(deadline));
+      await this.navQuiet();
+      // Unused names, "could be async" …: cheap once the semantic check built the program; a server without it gives none.
+      const suggestion = await proc.request<TsDiagnostic[]>("suggestionDiagnosticsSync", args, this.left(deadline)).catch((e: unknown) => {
+        if (e instanceof TsServerError) return [];
+        throw e;
+      });
+      return { status: "ok", ...diagnosticsOf([syntactic, semantic, suggestion]) };
+    } catch (e) {
+      const why = this.failure(e, wasStarting);
+      if (why === "starting" || why === "timeout") return { status: why };
+      return { status: "failed", ...(e instanceof Error ? { error: e.message.slice(0, 300) } : {}) };
+    } finally {
+      this.checking -= 1;
       this.touchIdle();
     }
   }
 
   // ---------------------------------------------------------------- the process
+
+  /** A definition / references request ended: the checks waiting for a quiet server go on once none is left. */
+  private navDone(): void {
+    this.busy -= 1;
+    this.touchIdle();
+    if (this.busy === 0) for (const go of this.navIdle.splice(0)) go();
+  }
+
+  /** Resolves once no definition / references request is in flight (each has its own time budget). */
+  private navQuiet(): Promise<void> {
+    return this.busy === 0 ? Promise.resolve() : new Promise((go) => this.navIdle.push(go));
+  }
 
   private left(deadline: number): number {
     return Math.max(1, deadline - this.now());
@@ -447,7 +541,7 @@ export class LspService {
     if (this.idleTimer) clearTimeout(this.idleTimer);
     this.idleTimer = setTimeout(() => {
       this.idleTimer = null;
-      if (this.starting || this.busy > 0) {
+      if (this.starting || this.busy > 0 || this.checking > 0) {
         this.touchIdle(); // never in the middle of a start or a request
         return;
       }

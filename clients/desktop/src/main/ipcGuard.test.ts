@@ -97,6 +97,10 @@ describe("isSafeExternalURL / validateCommand", () => {
     expect(validateCommand({ type: "list_dir", path: "src/main" }).ok).toBe(true);
   });
 
+  it("allows file_diagnostics, a JS / TS / Vue file's diagnostics (§85.1)", () => {
+    expect(validateCommand({ type: "file_diagnostics", path: "src/a.ts", version: "3", text: "const a = 1;\n" }).ok).toBe(true);
+  });
+
   it("allows save_file and the project_file read with its text (§83: editing a project file)", () => {
     expect(validateCommand({ type: "project_file", path: "src/a.ts", text: true }).ok).toBe(true);
     expect(validateCommand({ type: "save_file", path: "src/a.ts", text: "a\n", version: "v1" }).ok).toBe(true);

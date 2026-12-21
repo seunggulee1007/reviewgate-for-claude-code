@@ -215,6 +215,8 @@ const CLIENT_COMMANDS: ReadonlySet<EngineCommandType> = new Set<EngineCommandTyp
   "save_file",
   // §84: the folder tree — one folder's children at a time (a read of what Go to File lists, lane "query")
   "list_dir",
+  // §85.1: the editor's / file view's diagnostics of a JS / TS / Vue file (the language server reads the text sent; lane "diag")
+  "file_diagnostics",
   // §62: "Find in Project" from the "no definition found" notice (§47's search: read-only, lane "search")
   "project_search",
   // MARK: ide-nav — §65 the symbol index (read-only, lane "nav"): ⌘⇧O / ⌘T, the peek / hover preview, a rebuild

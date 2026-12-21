@@ -101,6 +101,33 @@ describe.skipIf(!findBundle())("§73 through the engine", () => {
   });
 });
 
+describe.skipIf(!findBundle())("§85.1 file_diagnostics through the engine", () => {
+  it("the editor's text is checked; the answer is a diagnostics event with the path and version sent", async () => {
+    const { h } = await opened();
+    const r = await h.engine.request({ type: "file_diagnostics", path: "src/app.ts", version: "v1", text: "const n: string = 1;\n" });
+    expect(r).toMatchObject({ type: "result", ok: true });
+    await h.waitFor(() => h.ofType("diagnostics").length > 0, "diagnostics");
+    const [ev] = h.ofType("diagnostics");
+    expect(ev).toMatchObject({ path: "src/app.ts", version: "v1", source: "ts", status: "ok" });
+    expect(ev!.diagnostics.map((d) => `${d.line}:${d.column}:${d.severity}:${d.code}`)).toEqual(["1:7:error:2322"]);
+    expect("id" in ev!).toBe(false);
+  });
+
+  it("refused: the setting off, a Java file, a path outside the project, no version", async () => {
+    const { h } = await opened({ languageServer: false });
+    const refused = (cmd: Record<string, unknown>, code: RegExp) =>
+      expect(h.engine.request({ type: "file_diagnostics", path: "src/app.ts", version: "1", ...cmd } as never)).rejects.toThrow(code);
+    await refused({}, /^diagnostics_off/);
+    await h.engine.request({ type: "set_settings", settings: { languageServer: true } });
+    await refused({ path: "src/Main.java" }, /^diagnostics_unsupported/);
+    await refused({ path: "../outside.ts" }, /^invalid_path/);
+    await refused({ version: "" }, /^invalid_version/);
+    await refused({ text: 3 }, /^invalid_text/);
+    await h.settle();
+    expect(h.ofType("diagnostics")).toEqual([]);
+  });
+});
+
 describe("§73 without a bundle", () => {
   it("unavailable: the search answers, ready says so", async () => {
     const h = makeHarness({ lspDir: "/nonexistent/reviewgate-lsp" });
