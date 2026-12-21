@@ -309,7 +309,8 @@ import Testing
         engine.version = 2
         app.handle(.state(snapshot(seq: 3, version: 2)))
         await eventually { engine.asked.count == 2 }
-        #expect(engine.asked == ["", "src"])
+        // They go at once, each on its own (the engine answers them from one git call): in no particular order.
+        #expect(engine.asked.sorted() == ["", "src"])
 
         // An engine that restarted counts anew: a lower version is a change too. `src` is gone now: it is dropped.
         engine.asked = []
@@ -400,7 +401,7 @@ import Testing
         // Once answered, the next refresh asks again.
         app.fileTree.refresh()
         await eventually { engine.asked.count == 4 }
-        #expect(engine.asked == ["", "src", "", "src"])
+        #expect(engine.asked.prefix(2) == ["", "src"] && engine.asked.suffix(2).sorted() == ["", "src"])   // the refresh's at once
         engine.released = [0, 1, 2, 3]
     }
 
