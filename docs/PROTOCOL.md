@@ -15398,3 +15398,9 @@ Core's `DiagnosticsStore` (`Session/Diagnostics.swift`; tests `DiagnosticsTests`
   comes after its own end changes nothing. `cancelled` leaves the last ended run's marks; `ok`, `failed` and `timeout` replace
   them. A file with unsaved text when the run ends, or edited after, has its marks dimmed. Another project (or none) forgets
   everything, the run and the marks with it.
+- **Marks** (`CodeEditorController`, `DiagnosticPlace`). Wavy underlines drawn over the text for the lines on screen only (red
+  error, yellow warning, a faint dotted line for a hint), a dot in the line-number gutter in the line's worst colour, the
+  messages with their `ts(2322)` / `javac` / `kotlinc` on hover over either; dimmed marks at 40 %. An empty range underlines
+  the identifier the column is in (`_` and `$` count), at column 1 the line without its indentation; a column on no word, the
+  character there (the one before at the line's end). F8 / ⇧F8 move the caret to the next / previous error or warning, round
+  the file.

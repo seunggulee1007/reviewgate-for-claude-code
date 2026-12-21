@@ -31,6 +31,16 @@ final class CodeEditorController: NSObject, NSTextViewDelegate {
     var onChange: ((String) -> Void)?
     var textTick: Int?
     var caretTick: Int?
+    /// §85.2: the problems the file has, and whether they may no longer fit the text (drawn faint).
+    private var marks: [Diagnostic] = []
+    private var marksDimmed = false
+    /// The worst problem of each line (1-based): the gutter's mark.
+    private(set) var worstByLine: [Int: DiagnosticSeverity] = [:]
+    /// The marks on screen, in the text view's coordinates: what is drawn, and what the hover says.
+    private(set) var shownMarks: [ShownMark] = []
+    private var tips: [NSView.ToolTipTag: String] = [:]
+    private var tipRects: [NSRect] = []
+    private var gutterTipRects: [NSRect] = []
 
     init(path: String, editable: Bool) {
         self.path = path
@@ -157,6 +167,7 @@ final class CodeEditorController: NSObject, NSTextViewDelegate {
         coloured.length = 0
         colourVisible()
         ruler.fit()
+        placeMarks()
         highlight(after: max(.milliseconds(250), highlightCost * 2))
     }
 
@@ -200,11 +211,15 @@ final class CodeEditorController: NSObject, NSTextViewDelegate {
 
     var caretLine: Int { lines.line(at: view.selectedRange().location) }
 
-    /// The caret at the first character of `line`, the line in the middle of the pane.
-    func reveal(_ line: Int, focus: Bool) {
+    /// The caret at the first character of `line` (at `column`, 1-based UTF-16, when given), the line in the middle of the pane.
+    func reveal(_ line: Int, column: Int? = nil, focus: Bool) {
         let start = lines.start(ofLine: line), text = storage
         var at = start
-        while at < text.length, [0x20, 0x09].contains(text.character(at: at)) { at += 1 }
+        if let column {
+            while at < text.length, at - start < column - 1, text.character(at: at) != 0x0A { at += 1 }
+        } else {
+            while at < text.length, [0x20, 0x09].contains(text.character(at: at)) { at += 1 }
+        }
         view.setSelectedRange(NSRange(location: at, length: 0))
         revealing = (start, focus)
         center()
@@ -250,6 +265,127 @@ final class CodeEditorController: NSObject, NSTextViewDelegate {
         let chars = layout.characterRange(forGlyphRange: layout.glyphRange(forBoundingRect: visible, in: container), actualGlyphRange: nil)
         let first = lines.line(at: chars.location), last = lines.line(at: NSMaxRange(chars))
         return (first...max(first, last)).compactMap { number in lineRect(at: lines.start(ofLine: number)).map { (number, $0) } }
+    }
+
+    // MARK: Problems (§85.2)
+
+    /// A problem's place on screen.
+    struct ShownMark {
+        var rects: [NSRect]
+        var severity: DiagnosticSeverity
+        var hover: String
+    }
+
+    /// The file's problems: wavy underlines, a gutter mark per line, the messages on hover.
+    func setMarks(_ new: [Diagnostic], dimmed: Bool) {
+        guard new != marks || dimmed != marksDimmed else { return }
+        marks = new
+        marksDimmed = dimmed
+        worstByLine = [:]
+        for mark in new { worstByLine[mark.line] = min(worstByLine[mark.line] ?? .info, mark.severity) }
+        placeMarks()
+    }
+
+    var marksAreDimmed: Bool { marksDimmed }
+
+    /// F8 / ⇧F8: the caret to the next (previous) error or warning, round the file.
+    func jumpToProblem(back: Bool) {
+        let caret = view.selectedRange().location, line = lines.line(at: caret)
+        guard let next = DiagnosticMarks(diagnostics: marks).next(after: line, column: caret - lines.start(ofLine: line) + 1, back: back) else {
+            return NSSound.beep()
+        }
+        reveal(next.line, column: next.column, focus: true)
+    }
+
+    /// Where the marks on screen go, and their hovers; only the lines on screen are looked at.
+    private func placeMarks() {
+        defer {
+            view.needsDisplay = true
+            ruler.needsDisplay = true
+        }
+        guard !marks.isEmpty, let layout = view.layoutManager, let container = view.textContainer else {
+            shownMarks = []
+            return setTips([], gutter: [:])
+        }
+        let shown = visibleLines()
+        guard let first = shown.first?.number, let last = shown.last?.number else {
+            shownMarks = []
+            return setTips([], gutter: [:])
+        }
+        let text = storage, origin = view.textContainerOrigin
+        var placed: [ShownMark] = []
+        for mark in marks where mark.line <= last && max(mark.line, mark.endLine) >= first {
+            guard let range = DiagnosticPlace.range(of: mark, in: text, lines: lines) else { continue }
+            var rects: [NSRect] = []
+            let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            layout.enumerateEnclosingRects(forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: container) { rect, _ in
+                rects.append(rect.offsetBy(dx: origin.x, dy: origin.y))
+            }
+            if !rects.isEmpty { placed.append(ShownMark(rects: rects, severity: mark.severity, hover: DiagnosticsText.hover([mark]))) }
+        }
+        shownMarks = placed
+        var gutter: [Int: String] = [:]
+        for line in shown where worstByLine[line.number] != nil {
+            gutter[line.number] = DiagnosticsText.hover(marks.filter { $0.line == line.number })
+        }
+        setTips(placed, gutter: gutter)
+    }
+
+    /// The hover rects, set again only when they moved.
+    private func setTips(_ placed: [ShownMark], gutter: [Int: String]) {
+        let rects = placed.flatMap(\.rects)
+        let offset = ruler.convert(NSPoint.zero, from: view).y
+        let gutterRects = gutter.keys.sorted().compactMap { number -> (NSRect, String)? in
+            guard let line = lineRect(at: lines.start(ofLine: number)), let hover = gutter[number] else { return nil }
+            return (NSRect(x: 0, y: line.minY + offset, width: 12, height: line.height), hover)
+        }
+        guard rects != tipRects || gutterRects.map(\.0) != gutterTipRects else { return }
+        tipRects = rects
+        gutterTipRects = gutterRects.map(\.0)
+        view.removeAllToolTips()
+        ruler.removeAllToolTips()
+        tips = [:]
+        for mark in placed {
+            for rect in mark.rects { tips[view.addToolTip(rect, owner: self, userData: nil)] = mark.hover }
+        }
+        for (rect, hover) in gutterRects { tips[ruler.addToolTip(rect, owner: self, userData: nil)] = hover }
+    }
+
+    /// The wavy underlines under the text in `rect`: red errors, yellow warnings, a faint dotted line for hints.
+    func drawMarks(in rect: NSRect) {
+        let alpha: CGFloat = marksDimmed ? 0.4 : 1
+        for mark in shownMarks {
+            for line in mark.rects where line.intersects(rect) {
+                let path = NSBezierPath()
+                path.lineWidth = 1
+                let bottom = line.maxY - 1, top = bottom - 2
+                switch mark.severity {
+                case .info:
+                    NSColor.secondaryLabelColor.withAlphaComponent(0.6 * alpha).setStroke()
+                    path.setLineDash([1, 2], count: 2, phase: 0)
+                    path.move(to: NSPoint(x: line.minX, y: bottom))
+                    path.line(to: NSPoint(x: line.maxX, y: bottom))
+                case .error, .warning:
+                    (mark.severity == .error ? NSColor.systemRed : NSColor.systemYellow).withAlphaComponent(alpha).setStroke()
+                    var x = line.minX, up = true
+                    path.move(to: NSPoint(x: x, y: bottom))
+                    while x < line.maxX {
+                        x = min(x + 2, line.maxX)
+                        path.line(to: NSPoint(x: x, y: up ? top : bottom))
+                        up.toggle()
+                    }
+                }
+                path.stroke()
+            }
+        }
+    }
+
+    static func colour(_ severity: DiagnosticSeverity) -> NSColor {
+        switch severity {
+        case .error: .systemRed
+        case .warning: .systemYellow
+        case .info: .secondaryLabelColor
+        }
     }
 
     // MARK: Look
@@ -306,6 +442,7 @@ final class CodeEditorController: NSObject, NSTextViewDelegate {
 
     @objc private func scrolled() {
         colourVisible()
+        placeMarks()
         ruler.needsDisplay = true
     }
 
@@ -337,6 +474,12 @@ final class CodeEditorController: NSObject, NSTextViewDelegate {
     }
 }
 
+extension CodeEditorController: @preconcurrency NSViewToolTipOwner {
+    func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData data: UnsafeMutableRawPointer?) -> String {
+        tips[tag] ?? ""
+    }
+}
+
 extension CodeEditorController: @preconcurrency NSTextStorageDelegate {
     /// Every change, an undo and a composed syllable among them: the line numbers and the colours move with the text.
     func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions, range editedRange: NSRange, changeInLength delta: Int) {
@@ -353,6 +496,19 @@ final class CodeTextView: NSTextView {
     var markedLines = IndexSet() { didSet { needsDisplay = true } }
 
     override func insertTab(_ sender: Any?) { controller?.tab(back: false) }
+
+    /// F8 / ⇧F8: the next or previous problem (§85.2).
+    override func keyDown(with event: NSEvent) {
+        if event.specialKey == .f8, event.modifierFlags.intersection([.command, .option, .control]).isEmpty, let controller {
+            return controller.jumpToProblem(back: event.modifierFlags.contains(.shift))
+        }
+        super.keyDown(with: event)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        controller?.drawMarks(in: dirtyRect)
+    }
     override func insertBacktab(_ sender: Any?) { controller?.tab(back: true) }
     override func insertNewline(_ sender: Any?) { controller?.newline() }
 
@@ -429,7 +585,12 @@ final class LineNumberRuler: NSRulerView {
         guard let controller else { return }
         let caret = controller.view.isEditable ? controller.caretLine : 0
         let offset = convert(NSPoint.zero, from: controller.view).y
+        let alpha: CGFloat = controller.marksAreDimmed ? 0.4 : 1
         for line in controller.visibleLines() {
+            if let worst = controller.worstByLine[line.number] {   // §85.2: the line's worst problem
+                CodeEditorController.colour(worst).withAlphaComponent(alpha).setFill()
+                NSBezierPath(ovalIn: NSRect(x: 4, y: line.rect.minY + offset + (min(line.rect.height, 18) - 6) / 2, width: 6, height: 6)).fill()
+            }
             let text = String(line.number) as NSString
             let attributes: [NSAttributedString.Key: Any] = [.font: Self.font, .foregroundColor: line.number == caret ? NSColor.labelColor : NSColor.secondaryLabelColor]
             let size = text.size(withAttributes: attributes)

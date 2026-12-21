@@ -19,6 +19,7 @@ struct FileEditorView: View {
 
     var body: some View {
         let editor = store.fileEditor
+        let marks = store.diagnostics.marks(for: file.path)   // MARK: diagnostics (§85.2)
         VStack(spacing: 0) {
             header(editor)
             Divider()
@@ -35,7 +36,8 @@ struct FileEditorView: View {
                 Divider()
             }
             ZStack {
-                FileEditorTextPane(file: file, wrap: wrapLines, dark: colorScheme == .dark, textTick: editor.textTick, caretTick: editor.caret.tick)
+                FileEditorTextPane(file: file, wrap: wrapLines, dark: colorScheme == .dark, textTick: editor.textTick, caretTick: editor.caret.tick,
+                                   marks: marks)
                     .opacity(editor.showsDisk ? 0 : 1)
                     .allowsHitTesting(!editor.showsDisk)
                     .accessibilityHidden(editor.showsDisk)
@@ -256,6 +258,8 @@ private struct FileEditorTextPane: NSViewRepresentable {
     let dark: Bool
     let textTick: Int
     let caretTick: Int
+    /// §85.2: the file's problems.
+    let marks: DiagnosticMarks
 
     func makeNSView(context: Context) -> NSView { NSView() }
 
@@ -285,6 +289,7 @@ private struct FileEditorTextPane: NSViewRepresentable {
             if controller.textTick == nil { controller.load(editor.text) } else { controller.replace(with: editor.text) }
             controller.textTick = textTick
         }
+        controller.setMarks(marks.diagnostics, dimmed: marks.dimmed)
         if controller.caretTick != caretTick {
             controller.caretTick = caretTick
             controller.reveal(editor.caret.line, focus: true)

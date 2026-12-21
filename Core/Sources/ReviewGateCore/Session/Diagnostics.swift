@@ -55,6 +55,50 @@ public struct DiagnosticMarks: Sendable, Equatable {
     }
 }
 
+/// Where a mark goes in the editor's text (§85.2).
+public enum DiagnosticPlace {
+    /// The characters (UTF-16) a mark underlines; nil: none to underline (past the end, an empty line). An empty range — javac's
+    /// — underlines the word at the column, or the whole line (its indentation left out) at column 1; a range of nothing else
+    /// takes the character there.
+    public static func range(of d: Diagnostic, in text: NSString, lines: TextLineIndex) -> NSRange? {
+        guard d.line <= lines.count else { return nil }
+        let first = bounds(d.line, text, lines)
+        let start = min(first.start + d.column - 1, first.end)
+        if d.isEmptyRange, d.column == 1 {
+            var from = first.start
+            while from < first.end, [0x20, 0x09].contains(text.character(at: from)) { from += 1 }
+            return from < first.end ? NSRange(location: from, length: first.end - from) : nil
+        }
+        if !d.isEmptyRange {
+            let last = d.endLine > lines.count ? (start: text.length, end: text.length) : bounds(d.endLine, text, lines)
+            let end = min(last.start + max(0, d.endColumn - 1), last.end)
+            if end > start { return NSRange(location: start, length: end - start) }
+        }
+        return word(at: start, text, from: first.start, to: first.end)
+    }
+
+    /// The line's first character and the end of its content (before the line break).
+    private static func bounds(_ line: Int, _ text: NSString, _ lines: TextLineIndex) -> (start: Int, end: Int) {
+        let start = lines.start(ofLine: line)
+        var end = start
+        while end < text.length, text.character(at: end) != 0x0A { end += 1 }
+        return (start, end)
+    }
+
+    private static func word(at offset: Int, _ text: NSString, from lineStart: Int, to lineEnd: Int) -> NSRange? {
+        func isWord(_ at: Int) -> Bool {
+            let c = text.character(at: at)
+            return c == 0x5F || c == 0x24 || (UnicodeScalar(c).map { CharacterSet.alphanumerics.contains($0) } ?? false)
+        }
+        var from = offset, to = offset
+        while to < lineEnd, isWord(to) { to += 1 }
+        while to > offset, from > lineStart, isWord(from - 1) { from -= 1 }   // only from inside a word
+        if to > from { return NSRange(location: from, length: to - from) }
+        if offset < lineEnd { return NSRange(location: offset, length: 1) }
+        return offset > lineStart ? NSRange(location: offset - 1, length: 1) : nil
+    }
+}
+
 /// The language server's last answer for the edited file.
 public struct LiveDiagnostics: Sendable, Equatable {
     public var path: String

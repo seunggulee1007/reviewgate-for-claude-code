@@ -164,6 +164,26 @@ import Testing
         #expect(marks.next(after: 1, column: 1, back: true)?.line == 5)
     }
 
+    @Test func aMarkUnderlinesItsRangeOrTheWordAtTheColumn() {
+        let text = "class App {\n    int x = foo(1);\n\n\tbar();\n" as NSString
+        var lines = TextLineIndex()
+        lines.reset(text)
+        func underlined(_ d: Diagnostic) -> String? { DiagnosticPlace.range(of: d, in: text, lines: lines).map { text.substring(with: $0) } }
+        #expect(underlined(Diagnostic(line: 2, column: 13, endLine: 2, endColumn: 16, message: "m")) == "foo")
+        // javac's empty range: the word at the column (also from inside it), the whole line without its indentation at column 1.
+        #expect(underlined(Diagnostic(line: 2, column: 14, message: "m", source: "javac")) == "foo")
+        #expect(underlined(Diagnostic(line: 2, column: 1, message: "m", source: "javac")) == "int x = foo(1);")
+        #expect(underlined(Diagnostic(line: 4, column: 1, message: "m", source: "javac")) == "bar();")
+        // Not on a word: the character there; at the line's end the one before; an empty line or past the end: nothing.
+        #expect(underlined(Diagnostic(line: 2, column: 16, message: "m", source: "javac")) == "(")
+        #expect(underlined(Diagnostic(line: 2, column: 20, endLine: 2, endColumn: 20, message: "m")) == ";")
+        #expect(underlined(Diagnostic(line: 3, column: 1, message: "m")) == nil)
+        #expect(underlined(Diagnostic(line: 9, column: 1, message: "m")) == nil)
+        // Over two lines, and an end past the text.
+        #expect(underlined(Diagnostic(line: 1, column: 7, endLine: 2, endColumn: 8, message: "m")) == "App {\n    int")
+        #expect(underlined(Diagnostic(line: 4, column: 2, endLine: 7, endColumn: 1, message: "m")) == "bar();\n")
+    }
+
     // MARK: The compile check
 
     @Test func theFirstCheckAsksForConsentThenRuns() async {
