@@ -346,12 +346,12 @@ describe("§85.3 which build", () => {
 });
 
 describe("§85.3 starting the build on Windows (composed on any host)", () => {
-  it("a .bat / .cmd goes through %ComSpec% /d /s /c with the path and our arguments quoted for cmd.exe and %*", () => {
+  it("a .bat / .cmd goes through %ComSpec% /d /v:off /s /c with the path and our arguments quoted for cmd.exe and %*", () => {
     const call = spawnCall({ program: "C:\\Users\\dev\\My Projects\\acme\\gradlew.bat", args: GRADLE_ARGS }, true, { ComSpec: "C:\\Windows\\system32\\cmd.exe" });
     expect(call.file).toBe("C:\\Windows\\system32\\cmd.exe");
     expect(call.windowsVerbatimArguments).toBe(true);
-    expect(call.args.slice(0, 3)).toEqual(["/d", "/s", "/c"]);
-    expect(call.args[3]).toBe(`"C:\\Users\\dev\\My^ Projects\\acme\\gradlew.bat ${GRADLE_ARGS.map((a) => `^^^"${a}^^^"`).join(" ")}"`);
+    expect(call.args.slice(0, 4)).toEqual(["/d", "/v:off", "/s", "/c"]); // /v:off: a `!` in the path is not expanded
+    expect(call.args[4]).toBe(`"C:\\Users\\dev\\My^ Projects\\acme\\gradlew.bat ${GRADLE_ARGS.map((a) => `^^^"${a}^^^"`).join(" ")}"`);
     // never a bare or relative cmd.exe: libuv would look for it in the cwd (the project root) first
     const mvn = { program: "C:\\tools\\maven\\bin\\mvn.cmd", args: ["-q"] };
     expect(spawnCall(mvn, true, {}).file).toBe("C:\\Windows\\System32\\cmd.exe");

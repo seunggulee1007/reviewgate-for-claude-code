@@ -159,17 +159,19 @@ export async function detectBuild(root: string, o: DetectOptions): Promise<Build
 
 /**
  * §85.3: how a plan is started. Windows: Node refuses to spawn a `.bat` / `.cmd` (EINVAL since 18.20.2 / 20.12.2,
- * CVE-2024-27980), so `gradlew.bat`, `mvnw.cmd` and a `mvn.cmd` from PATH go through `%ComSpec% /d /s /c "<line>"` with
+ * CVE-2024-27980), so `gradlew.bat`, `mvnw.cmd` and a `mvn.cmd` from PATH go through `%ComSpec% /d /v:off /s /c "<line>"` with
  * `windowsVerbatimArguments` — the path and our fixed arguments quoted for cmd.exe and the batch file's `%*`
  * (`platform/winShell.ts`). Elsewhere (and an `.exe`) the program itself. cmd.exe is `%ComSpec%` only when that is an
  * absolute path, else `%SystemRoot%\System32\cmd.exe`: a bare `cmd.exe` would be looked up from the cwd — the project
- * root — first, so a project could plant its own.
+ * root — first, so a project could plant its own. `/v:off`: with delayed expansion turned on in the registry, a `!` in the
+ * project's path would be expanded away.
  */
 export function spawnCall(plan: Pick<BuildPlan, "program" | "args">, isWindows: boolean, env: Record<string, string | undefined>): { file: string; args: string[]; windowsVerbatimArguments?: true } {
   if (!isWindows || !isBatchFile(plan.program)) return { file: plan.program, args: [...plan.args] };
   const comspec = env.ComSpec || env.COMSPEC;
   const cmd = comspec && win32.isAbsolute(comspec) ? comspec : win32.join(env.SystemRoot || env.windir || "C:\\Windows", "System32", "cmd.exe");
-  return cmdInvocation(plan.program, plan.args, { comspec: cmd });
+  const call = cmdInvocation(plan.program, plan.args, { comspec: cmd });
+  return { ...call, args: ["/d", "/v:off", ...call.args.slice(1)] };
 }
 
 // ---------------------------------------------------------------- consent

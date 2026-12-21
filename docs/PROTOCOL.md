@@ -15200,10 +15200,11 @@ project, so its answer is project-wide: every file with a problem.
   warning-level output, which `-q` leaves out, so `warnings` is mostly 0). `--console=plain`, `-B`: no colours, no progress
   bars. `/bin/sh gradlew …` (not `./gradlew`): a wrapper checked out without its executable bit still runs. On Windows Node
   refuses to spawn a `.bat` / `.cmd` (EINVAL since Node 18.20.2 / 20.12.2, CVE-2024-27980), so `gradlew.bat`, `mvnw.cmd` and a
-  `mvn.cmd` from PATH go through `%ComSpec% /d /s /c "<line>"` with `windowsVerbatimArguments` — the path and the fixed
+  `mvn.cmd` from PATH go through `%ComSpec% /d /v:off /s /c "<line>"` with `windowsVerbatimArguments` — the path and the fixed
   arguments quoted for cmd.exe and again for the batch file's `%*` (`spawnCall`, `platform/winShell.ts`); a stop kills that
   cmd.exe's whole tree (`taskkill /T /F`). cmd.exe is `%ComSpec%` only when that is an absolute path, else
-  `%SystemRoot%\System32\cmd.exe` — never a bare `cmd.exe`, which would be looked up in the project root first.
+  `%SystemRoot%\System32\cmd.exe` — never a bare `cmd.exe`, which would be looked up in the project root first. `/v:off`: with delayed
+  expansion turned on in the registry, a `!` in the project's path would be expanded away.
 - **The wrapper's own download.** `--offline` and `-o` stop the build's dependency downloads, **not the wrapper's**: a
   wrapper downloads its Gradle / Maven (an older `mvnw` its `maven-wrapper.jar` too) the first time it runs, whatever the
   flags. So the engine runs a wrapper only when that download is already done — reads only, nothing written in either store,
