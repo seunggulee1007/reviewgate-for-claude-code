@@ -75,7 +75,8 @@ describe("a diagnostic as a mark (§85.2)", () => {
     expect(wordRange("a + b", 3)).toEqual([3, 4]); // "+": that character
     expect(wordRange("abc", 9)).toEqual([1, 4]); // past the end: the last word
     expect(wordRange("x = ;", 6)).toEqual([5, 6]);
-    expect(wordRange("", 1)).toEqual([1, 1]);
+    expect(wordRange("", 1)).toEqual([1, 2]); // an empty line: one column, never an empty range
+    expect(wordRange("", 5)).toEqual([1, 2]);
   });
 
   it("keeps lines inside the text", () => {

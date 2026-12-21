@@ -83,10 +83,11 @@ const isWord = (ch: string | undefined) => ch !== undefined && WORD.test(ch);
 /**
  * §85.2: the range an empty diagnostic (javac's: only the start is known) underlines — the word at `column`; on a `.` the
  * member after it (javac's caret for `code.amount()` is the dot); else the word just before it when the column is right after
- * one, else that one character; the whole line when the column is 1. Returns [start, end) as 1-based UTF-16 columns.
+ * one, else that one character; the whole line when the column is 1 (one column on an empty line). Returns [start, end) as 1-based UTF-16 columns.
  */
 export function wordRange(lineText: string, column: number): [number, number] {
   const len = lineText.length;
+  if (len === 0) return [1, 2]; // an empty line: one column, so the mark is not an empty range Monaco may draw as nothing
   if (column <= 1) return [1, len + 1];
   let at = Math.min(column, len + 1) - 1; // 0-based
   if (lineText[at] === "." && isWord(lineText[at + 1])) at += 1;
