@@ -352,7 +352,12 @@ describe("§85.3 starting the build on Windows (composed on any host)", () => {
     expect(call.windowsVerbatimArguments).toBe(true);
     expect(call.args.slice(0, 3)).toEqual(["/d", "/s", "/c"]);
     expect(call.args[3]).toBe(`"C:\\Users\\dev\\My^ Projects\\acme\\gradlew.bat ${GRADLE_ARGS.map((a) => `^^^"${a}^^^"`).join(" ")}"`);
-    expect(spawnCall({ program: "C:\\tools\\maven\\bin\\mvn.cmd", args: ["-q"] }, true, {}).file).toBe("cmd.exe");
+    // never a bare or relative cmd.exe: libuv would look for it in the cwd (the project root) first
+    const mvn = { program: "C:\\tools\\maven\\bin\\mvn.cmd", args: ["-q"] };
+    expect(spawnCall(mvn, true, {}).file).toBe("C:\\Windows\\System32\\cmd.exe");
+    expect(spawnCall(mvn, true, { SystemRoot: "D:\\Win" }).file).toBe("D:\\Win\\System32\\cmd.exe");
+    expect(spawnCall(mvn, true, { ComSpec: "cmd.exe", SystemRoot: "D:\\Win" }).file).toBe("D:\\Win\\System32\\cmd.exe");
+    expect(spawnCall(mvn, true, { ComSpec: ".\\cmd.exe", windir: "E:\\Windows" }).file).toBe("E:\\Windows\\System32\\cmd.exe");
     expect(spawnCall({ program: "C:\\tools\\gradle.exe", args: ["-q"] }, true, {})).toEqual({ file: "C:\\tools\\gradle.exe", args: ["-q"] });
     expect(spawnCall({ program: "/bin/sh", args: ["/work/acme/gradlew", "-q"] }, false, {})).toEqual({ file: "/bin/sh", args: ["/work/acme/gradlew", "-q"] });
   });

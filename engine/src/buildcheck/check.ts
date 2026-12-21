@@ -5,7 +5,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 import { CommandRefused } from "../errors.js";
 import { samePath } from "../platform/paths.js";
 import { cmdInvocation, isBatchFile } from "../platform/winShell.js";
@@ -161,11 +161,15 @@ export async function detectBuild(root: string, o: DetectOptions): Promise<Build
  * §85.3: how a plan is started. Windows: Node refuses to spawn a `.bat` / `.cmd` (EINVAL since 18.20.2 / 20.12.2,
  * CVE-2024-27980), so `gradlew.bat`, `mvnw.cmd` and a `mvn.cmd` from PATH go through `%ComSpec% /d /s /c "<line>"` with
  * `windowsVerbatimArguments` — the path and our fixed arguments quoted for cmd.exe and the batch file's `%*`
- * (`platform/winShell.ts`). Elsewhere (and an `.exe`) the program itself.
+ * (`platform/winShell.ts`). Elsewhere (and an `.exe`) the program itself. cmd.exe is `%ComSpec%` only when that is an
+ * absolute path, else `%SystemRoot%\System32\cmd.exe`: a bare `cmd.exe` would be looked up from the cwd — the project
+ * root — first, so a project could plant its own.
  */
 export function spawnCall(plan: Pick<BuildPlan, "program" | "args">, isWindows: boolean, env: Record<string, string | undefined>): { file: string; args: string[]; windowsVerbatimArguments?: true } {
   if (!isWindows || !isBatchFile(plan.program)) return { file: plan.program, args: [...plan.args] };
-  return cmdInvocation(plan.program, plan.args, { comspec: env.ComSpec || env.COMSPEC || "cmd.exe" });
+  const comspec = env.ComSpec || env.COMSPEC;
+  const cmd = comspec && win32.isAbsolute(comspec) ? comspec : win32.join(env.SystemRoot || env.windir || "C:\\Windows", "System32", "cmd.exe");
+  return cmdInvocation(plan.program, plan.args, { comspec: cmd });
 }
 
 // ---------------------------------------------------------------- consent
