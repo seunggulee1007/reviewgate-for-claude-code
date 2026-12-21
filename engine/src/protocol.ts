@@ -1047,6 +1047,17 @@ export type EngineCommand =
    * the answer follows as `diagnostics` (no id) after a 300 ms pause, only for the latest `version` of the path.
    */
   | Cmd<"file_diagnostics", { path: string; version: string; text?: string }>
+  // MARK: build-check — §85.3
+  /**
+   * §85.3: compile the open Java / Kotlin project with its own Gradle wrapper or Maven (in the background; a running check
+   * is stopped first). Replies `build_check` (`running`); emits `build_check` when it ends. Refused `build_check_needs_consent`
+   * until `build_check_consent {allow: true}` for this root, `build_check_unavailable` when there is nothing to run.
+   */
+  | Cmd<"build_check">
+  /** §85.3: stops the running check (`cancelled`); nothing running: nothing happens. */
+  | Cmd<"build_check_cancel">
+  /** §85.3: the user allows (or, false, no longer allows) this project root's build to run; remembered by the engine. */
+  | Cmd<"build_check_consent", { allow: boolean }>
   // MARK: code-nav — §62
   /**
    * Where `symbol` is declared (search-based, no language server): `fromPath` / `line` = where the user clicked (ranking by
@@ -1965,6 +1976,8 @@ export type ReviewState = {
   nav?: NavState;
   /** MARK: file-tree — §84: the folder tree's listing; present while a project is open (absent: an older engine). */
   files?: FileTreeState;
+  /** MARK: build-check — §85.3: the open project's compile check; present while it has a Gradle or Maven build. */
+  buildCheck?: BuildCheckState;
 };
 
 /** Final verdict of a file in a review round; `pending` only when the round ended unresolved. */
@@ -2708,6 +2721,7 @@ export type EngineEvent =
   | ProjectSearchEvent
   | DirEvent // MARK: file-tree (§84)
   | DiagnosticsEvent // MARK: diagnostics (§85)
+  | BuildCheckEvent // MARK: build-check (§85.3)
   | DefinitionsEvent // MARK: code-nav (§62)
   | ReferencesEvent
   | DocumentSymbolsEvent | WorkspaceSymbolsEvent | SymbolPreviewEvent | NavIndexEvent // MARK: ide-nav (§65)
@@ -2772,6 +2786,7 @@ export type ReplyFor<C extends EngineCommand> =
   : C extends { type: "save_file" } ? FileSavedEvent // §83
   : C extends { type: "project_search" } ? ProjectSearchEvent
   : C extends { type: "list_dir" } ? DirEvent // MARK: file-tree (§84)
+  : C extends { type: "build_check" } ? BuildCheckEvent // MARK: build-check (§85.3)
   : C extends { type: "find_definition" } ? DefinitionsEvent // MARK: code-nav (§62)
   : C extends { type: "find_references" } ? ReferencesEvent
   : C extends { type: "document_symbols" } ? DocumentSymbolsEvent // MARK: ide-nav (§65)
@@ -2818,6 +2833,7 @@ export type ReplyEvent = ReadyEvent | ResultEvent | FileDiffEvent | FullFileCont
   | StatusLineEvent // MARK: wave6 w6-statusline (§44.2)
   | ProjectFileEvent | FileSavedEvent | ProjectSearchEvent // MARK: code-browser (§47)
   | DirEvent // MARK: file-tree (§84)
+  | BuildCheckEvent // MARK: build-check (§85.3)
   | DefinitionsEvent | ReferencesEvent // MARK: code-nav (§62)
   | DocumentSymbolsEvent | WorkspaceSymbolsEvent | SymbolPreviewEvent | NavIndexEvent // MARK: ide-nav (§65)
   | TaskFetchedEvent // MARK: task-start (§63)
@@ -3951,6 +3967,49 @@ export type DiagnosticsEvent = {
   truncated?: true;
   /** `failed`: why, in English. */
   error?: string;
+};
+
+/** §85.3: the build a Java / Kotlin project's compile check runs. */
+export type BuildCheckTool = "gradle" | "maven";
+/** §85.3: a check's state — `failed`: the build exited non-zero (its errors in `files`, else `tail` says why). */
+export type BuildCheckRunState = "running" | "ok" | "failed" | "timeout" | "cancelled";
+/** §85.4: one file's problems (repo-relative path), errors first then line order, ≤ 100. */
+export type BuildCheckFile = { path: string; diagnostics: Diagnostic[] };
+/**
+ * §85.3: one compile check — the reply to `build_check` (`running`) and emitted (no id) when it ends. A client shows the
+ * latest `runId` only.
+ */
+export type BuildCheckEvent = {
+  type: "build_check";
+  id?: string;
+  runId: number;
+  tool: BuildCheckTool;
+  /** What runs, as a user would type it (`./gradlew -q --offline … compileJava compileTestJava`). */
+  command: string;
+  state: BuildCheckRunState;
+  /** ISO-8601. */
+  startedAt: string;
+  finishedAt?: string;
+  /** The build's exit status once it ended by itself (absent: running, timed out, cancelled). */
+  exitCode?: number | null;
+  files: BuildCheckFile[];
+  /** Counted before the caps. */
+  errors: number;
+  warnings: number;
+  /** More than 100 in a file or 500 in all: the rest left out. */
+  truncated?: true;
+  /** `failed` with no problem read from the output, `timeout`: the output's last lines (≤ 30 lines, 4 000 characters). */
+  tail?: string;
+};
+/** §85.3: `state.buildCheck` — present while the open project has a Gradle or Maven build. */
+export type BuildCheckState = {
+  tool: BuildCheckTool;
+  command: string;
+  /** The user allowed this project's build to run (`build_check_consent`); false: `build_check` is refused `build_check_needs_consent`. */
+  allowed: boolean;
+  running: boolean;
+  /** Why it cannot run here (the wrapper's Gradle / Maven not downloaded yet, no `mvn`); absent: it can. */
+  unavailable?: string;
 };
 export type DocumentSymbolsEvent = { type: "document_symbols"; id?: string; path: string; language: string; symbols: DocumentSymbol[]; truncated: boolean };
 export type WorkspaceSymbolsEvent = { type: "workspace_symbols"; id?: string; query: string; symbols: WorkspaceSymbol[]; truncated: boolean; index: NavIndexState };

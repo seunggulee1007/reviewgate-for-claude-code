@@ -165,6 +165,7 @@ type EngineCommand =
   | Cmd<"save_file", { path: string; text: string; version: string; overwrite?: string }>   // → file_saved: writes the user's edit of a project file (§83)
   | Cmd<"list_dir", { path: string }>                     // → dir: one folder's children for the folder tree, "" = the root (§84; lane "tree")
   | Cmd<"file_diagnostics", { path: string; version: string; text?: string }>   // → result; then `diagnostics`: a JS / TS / Vue file's problems (§85.1; lane "diag")
+  | Cmd<"build_check"> | Cmd<"build_check_cancel"> | Cmd<"build_check_consent", { allow: boolean }>   // → build_check: the Java / Kotlin compile check, after a consent per root (§85.3)
   | Cmd<"nav_index_build", { full?: boolean }>            // → nav_index: (re)builds the symbol index, progress in state.nav (§65; lane "nav")
   | Cmd<"shutdown">;                                       // result (if id) → dispose → in stdio mode the process exits 0
 ```
@@ -393,7 +394,8 @@ type EngineEvent =
   | { type: "workbench_progress"; path: string; branch: string; step: "fetch" | "create" | "copy" | "setup" | "done"; logTail?: string; exitCode?: number | null }   // §36.12
   | ({ type: "prereview"; id?: string } & PreReviewRun)                                         // §36.13; also the reply to prereview_start
   | { type: "guide"; id?: string; run: GuideRun; file?: GuideFile }                              // §79; also the reply to guide_start
-  | { type: "diagnostics"; path: string; version: string; source: "ts"; status: DiagnosticsStatus; diagnostics: Diagnostic[]; truncated?: true; error?: string };   // §85.1
+  | { type: "diagnostics"; path: string; version: string; source: "ts"; status: DiagnosticsStatus; diagnostics: Diagnostic[]; truncated?: true; error?: string }   // §85.1
+  | { type: "build_check"; id?: string; runId: number; state: "running" | "ok" | "failed" | "timeout" | "cancelled"; files: BuildCheckFile[]; … };   // §85.3 (BuildCheckEvent); also the reply to build_check
 
 type TurnUsage = { inputTokens: number; outputTokens: number; costUsd: number; durationMs: number;
                    cacheReadTokens: number; cacheCreationTokens: number; contextTokens: number; contextWindow?: number };
@@ -1575,8 +1577,9 @@ skipped file; `reject_all` only when nothing else is revertible, it skips them o
 `cli_not_found`, `cli_not_executable`, `nothing_to_commit`, `invalid_branch_name`, `branch_in_use`, `no_review`,
 `not_a_changed_file`, `invalid_mcp_scope`); §83: `file_changed_on_disk` (+ `version`), `file_not_editable` (+ `reason`),
 `invalid_text`, `write_failed` (reused: `invalid_path`, `file_not_found`, `not_a_file`, `file_unreadable`); §84: `not_a_folder`,
-`list_dir_failed` (reused: `invalid_path`, `no_project`); §85: `diagnostics_off`, `diagnostics_unsupported`, `invalid_version`
-(reused: `invalid_path`, `invalid_text`, `no_project`); `command_failed` for a non-refusal failure
+`list_dir_failed` (reused: `invalid_path`, `no_project`); §85: `diagnostics_off`, `diagnostics_unsupported`, `invalid_version`,
+`build_check_unavailable`, `build_check_needs_consent`, `invalid_consent`, `build_check_consent_failed` (reused: `invalid_path`,
+`invalid_text`, `no_project`); `command_failed` for a non-refusal failure
 (its text is the underlying error). A refusal whose text has no code word and no explicit code reports `refused`.
 
 ## 20. Paths (all platforms; engine/src/platform/paths.ts)
@@ -15081,20 +15084,32 @@ View item, the divider and the fit; main's `revealInProject.ts` shows a path in 
 
 The app's editor (§83) and file view (§47) show the problems a compiler finds, as an IDE does: a squiggle under the range, a
 mark in the gutter, the message on hover, a count in the header. JavaScript, TypeScript and Vue are checked live, as the user
-types, by §73's language server. Additive on the wire: new commands, one event, no new `Settings` field. Engine: `lsp/service.ts`
-(`diagnostics`, `diagnosticsOf`), `lsp/diagnostics.ts` (`DiagnosticsQueue`); tests `engine/test/lsp.diagnostics.test.ts`,
-`engine/test/engine.lsp.test.ts`.
+types, by §73's language server; Java and Kotlin on demand, by the project's own Gradle or Maven build — only after the user
+allowed that project's build to run. ESLint is future work (85.6). Additive on the wire: new commands, two events, one state
+field, no new `Settings` field. Engine: `lsp/service.ts` (`diagnostics`, `diagnosticsOf`), `lsp/diagnostics.ts`
+(`DiagnosticsQueue`), `buildcheck/check.ts` (`detectBuild`, `BuildConsent`, `BuildCheck`), `buildcheck/output.ts` (`parseBuildOutput`,
+`groupByFile`); tests `engine/test/lsp.diagnostics.test.ts`, `engine/test/engine.lsp.test.ts`, `engine/test/build.output.test.ts`,
+`engine/test/engine.buildCheck.test.ts`.
 
 ```ts
-// command
+// commands
 file_diagnostics { path: string; version: string; text?: string } → result; then `diagnostics` (lane "diag")
-// event (no id)
+build_check {}                     → build_check (state "running"); then `build_check` when it ends (lane "build")
+build_check_cancel {}              → result (lane "steer")
+build_check_consent { allow: boolean } → result (lane "build")
+// events (no id)
 type DiagnosticsEvent = { type: "diagnostics"; path: string; version: string; source: "ts"; status: DiagnosticsStatus;
                           diagnostics: Diagnostic[]; truncated?: true; error?: string };
 type DiagnosticsStatus = "ok" | "starting" | "timeout" | "failed" | "unavailable";
 type Diagnostic = { line: number; column: number; endLine: number; endColumn: number;   // 1-based, UTF-16 columns, end exclusive
                     severity: "error" | "warning" | "info"; message: string; code?: string; source: "ts" | "javac" | "kotlinc" };
-// settings: none new — Settings.languageServer (§73) false means no JS / TS / Vue diagnostics
+type BuildCheckEvent = { type: "build_check"; id?; runId: number; tool: "gradle" | "maven"; command: string;
+                         state: "running" | "ok" | "failed" | "timeout" | "cancelled"; startedAt: string; finishedAt?: string;
+                         exitCode?: number | null; files: { path: string; diagnostics: Diagnostic[] }[];
+                         errors: number; warnings: number; truncated?: true; tail?: string };
+// state (while the open project has a Gradle or Maven build)
+buildCheck?: { tool: "gradle" | "maven"; command: string; allowed: boolean; running: boolean; unavailable?: string }
+// settings: none new — Settings.languageServer (§73) false means no JS / TS / Vue diagnostics; the build's consent is the engine's (85.3)
 ```
 
 ### 85.1 JavaScript, TypeScript and Vue: live, from the language server
@@ -15140,9 +15155,9 @@ type Diagnostic = { line: number; column: number; endLine: number; endColumn: nu
 ### 85.2 How clients show it
 
 - **Marks.** A wavy underline over `line:column`–`endLine:endColumn` (red error, yellow warning, a faint grey dotted one for
-  info); an empty range underlines the word at the column, or the whole line when the column is 1. A gutter mark
+  info); an empty range (javac's, 85.4) underlines the word at the column, or the whole line when the column is 1. A gutter mark
   per line with its worst severity. The hover over the range (or the gutter mark) shows each message with its source and
-  code (`ts(2322)`), monospaced.
+  code (`ts(2322)`, `javac`, `kotlinc`), monospaced.
 - **Header.** "오류 N · 경고 M" next to the file's name, a click goes to the next one (F8 / Shift+F8 too). Hints are not
   counted. `truncated`: "+ 더 있어요".
 - **Status.** `starting`: "언어 서버 시작 중…" in the header, the last marks kept; `timeout` / `failed`: the last marks kept,
@@ -15152,11 +15167,126 @@ type Diagnostic = { line: number; column: number; endLine: number; endColumn: nu
 - **The setting.** §73.5's "JS/TS/Vue에 언어 서버 사용" covers it; its tooltip adds "편집기의 오류 표시도 이 언어 서버를 써요".
 - **Older engine.** `file_diagnostics` is refused `unknown_command`: show no marks and never send it again in that session.
 
-### 85.3 Not in this pass
+### 85.3 Java and Kotlin: a compile check by the project's own build
+
+Java has no language server here (§73 is JS / TS / Vue only), and javac alone cannot compile a file of a real project without its
+classpath. What knows the classpath is the project's build, so the check runs that build's compile step, on demand: the user
+presses the check button, or saves a `.java` / `.kt` file in the editor (the client decides; 85.5). It compiles the whole
+project, so its answer is project-wide: every file with a problem.
+
+- **Which build** (`detectBuild`, at the project's root only):
+  - A `build.gradle`, `build.gradle.kts`, `settings.gradle` or `settings.gradle.kts` → Gradle, through the project's wrapper
+    (`gradlew`; `gradlew.bat` on Windows): `./gradlew -q --offline --console=plain compileJava compileTestJava`. A Gradle build
+    without a wrapper is `unavailable`: the engine never runs a `gradle` from PATH, whose version the project did not choose.
+  - Else a `pom.xml` → Maven: the wrapper (`mvnw`; `mvnw.cmd`) when there is one, else `mvn` on the login shell's PATH:
+    `./mvnw -q -o -B test-compile` (`mvn …` the same).
+  - Neither: no `state.buildCheck`, and `build_check` is refused `build_check_unavailable`. Nothing is ever installed.
+- **Why these arguments.** `compileJava compileTestJava` / `test-compile` compile the main and the test sources and nothing
+  else (no tests run, no jar, no packaging); in a Kotlin project Gradle's `compileJava` depends on `compileKotlin` (and the
+  test pair likewise), so Kotlin is compiled too, and Maven's lifecycle runs the Kotlin plugin's compile. `--offline` / `-o`:
+  never a dependency download — a project whose dependencies are not in the local cache yet fails with the build's own
+  message (the user builds it once in a terminal). `-q`: only errors (javac's and kotlinc's warnings are Gradle's / Maven's
+  warning-level output, which `-q` leaves out, so `warnings` is mostly 0). `--console=plain`, `-B`: no colours, no progress
+  bars. `/bin/sh gradlew …` (not `./gradlew`): a wrapper checked out without its executable bit still runs. On Windows the
+  `.bat` / `.cmd` goes through `cmd.exe /d /s /c` (§20's quoting, `platform/winShell.ts`).
+- **The wrapper's own download.** A wrapper downloads its Gradle / Maven the first time it runs, whatever `--offline` says.
+  So when `gradle/wrapper/gradle-wrapper.properties` (`.mvn/wrapper/maven-wrapper.properties`) names a distribution
+  (`distributionUrl` → `gradle-8.5-bin`), the engine first looks for it unpacked under `$GRADLE_USER_HOME/wrapper/dists`
+  (default `~/.gradle`; `$MAVEN_USER_HOME/wrapper/dists`, default `~/.m2`, for Maven) — a read, nothing written there, no
+  settings file of either read or changed. Not there: `unavailable` ("the Gradle wrapper has not downloaded gradle-8.5-bin
+  yet — build the project once in a terminal").
+- **The daemon.** The check does not pass `--no-daemon`: Gradle's default (a daemon, or none when the project's
+  `gradle.properties` says `org.gradle.daemon=false`) holds, as in the user's terminal and IntelliJ. A check on save must take
+  seconds, and a fresh JVM per check (`--no-daemon`) takes 10–40 s on a real project. The daemon is the user's own Gradle's —
+  shared with their terminal builds — and stops by itself after Gradle's idle timeout (3 h). A stopped check (below) kills the
+  wrapper's client; the daemon notices the client is gone and cancels that build.
+- **Consent.** Running a build runs the project's own code: its build scripts, its plugins, its wrapper. So the first
+  `build_check` of each project root is refused `build_check_needs_consent` (nothing runs) until the client sends
+  `build_check_consent {allow: true}` — after the user said yes in a dialog that shows `state.buildCheck.command`. The engine
+  remembers it per root in its own file, `<data dir>/build-check.json` (§36.8's data dir: `~/.reviewgate`, `REVIEWGATE_DATA_DIR`;
+  written to a temporary file and renamed), so it holds for every client and after a restart. `build_check_consent {allow:
+  false}` forgets it and stops that root's running check. A worktree (a workbench) is a root of its own and asks again. The
+  consent covers what the build scripts are at each run — also after a pull changed them, as an IDE's "trust this project".
+  `state.buildCheck.allowed` says whether it is given. Refused `build_check_consent_failed` when the file cannot be written.
+- **The run.** `build_check` replies `build_check` with `state: "running"` and a new `runId`, at once; the build runs in the
+  background (cwd the root, the login shell's PATH, the engine's environment otherwise; a process group of its own on
+  macOS / Linux). When it ends the engine emits `build_check` (no id) with the result: `ok` (exit 0), `failed` (another exit
+  status: its problems in `files` — 85.4 — else `tail`, the output's last 30 lines, ≤ 4 000 characters), `timeout` (still
+  running after **180 s**: a cold daemon plus a large project's configuration; killed; what it printed so far is read, and
+  `tail` added), `cancelled` (stopped: `build_check_cancel`, a newer `build_check`, a revoked consent). `exitCode` is there when
+  it ended by itself. `state.buildCheck.running` is true meanwhile.
+- **One at a time.** A `build_check` while one runs stops the running one first (killed with its process tree, waited for
+  ≤ 5 s; its `cancelled` event goes out) and starts again: the user saved again, so the older answer is for older code.
+  A project switch, `close_project` or the engine's stop kill the running check and report nothing for it.
+- **Lanes.** `build_check` and `build_check_consent` run on lane `build`, `build_check_cancel` on `steer` (never behind a
+  start that waits for an older run): no chat, review, tree or navigation command ever waits for a build.
+- **Refusals.** `no_project`; `build_check_unavailable` (no build, no wrapper, the wrapper's distribution not downloaded, no
+  `mvn`; the text says which); `build_check_needs_consent`; `invalid_consent` (`allow` not a boolean);
+  `build_check_consent_failed`.
+- `state.buildCheck` is looked for in the background the first time a state is built for the project, and again after a
+  refresh or a turn's collection (a wrapper or a build file may have come or gone): absent until then.
+
+### 85.4 Reading the build's output
+
+What the build printed (stdout and stderr together, the first 2 MB kept for reading) is read line by line (`parseBuildOutput`;
+ANSI colours and `\r` dropped):
+
+| Form | Example | Source |
+| --- | --- | --- |
+| javac (Gradle; Maven's `[ERROR]` prefix stripped) | `/work/acme/src/main/java/acme/App.java:12: error: cannot find symbol` | `javac` |
+| Maven's compiler plugin | `[ERROR] /work/acme/src/main/java/acme/App.java:[12,17] cannot find symbol` | `javac` |
+| kotlinc 2.x / older | `e: file:///work/acme/src/App.kt:4:9 Unresolved reference 'foo'.` · `w: /work/acme/src/App.kt: (2, 5): …` | `kotlinc` |
+| Maven's Kotlin plugin | `[ERROR] /work/acme/src/App.kt: (8, 1) …` · `[ERROR] file:///…/App.kt:3:2 …` | `kotlinc` |
+
+- **The column.** javac prints the source line and a caret line under it: the caret's position + 1 is the column (a tab
+  counts one, as in the source line). No caret: column 1. Maven and kotlinc print it. javac knows only the start: `endLine =
+  line`, `endColumn = column`.
+- **The message.** javac's first line plus the indented lines after the caret (`symbol: method foo()`, `location: class
+  App`), joined with new lines, ≤ 2 000 characters. `error` / `warning` also in a JDK's Korean, Japanese or Chinese words
+  (`오류`, `에러`, `경고`, `エラー`, `警告`, `错误`). `[WARNING]` / `w:` are warnings.
+- **Windows paths.** `C:\work\acme\src\Main.java:12: error: …` — the drive's colon is not the line's (the path ends at
+  `.java:`); `file:///C:/work/…` is `C:/work/…`; `%20` and the like are decoded.
+- **Each problem once.** Maven prints every error twice (its "COMPILATION ERROR" block and the failure's summary): the same
+  file, line, column, severity and message count once.
+- **Files.** Paths are made repo-relative (through symlinks, as §20); a file outside the root (a generated source elsewhere) is
+  left out. Files by path; in each, errors first, then line order; **≤ 100 per file and 500 in all** (`truncated`); `errors`
+  and `warnings` count all before the caps. Lines that only look alike (`Note: …`, `warning: [options] …` without a file, a
+  `.txt:3: error:`) are not problems.
+- A `failed` run with no problem read (a dependency missing offline, a build script's error, an unknown task in a project that
+  is not Java) carries `tail` instead: the client shows it as the build's own words.
+
+### 85.5 How clients show the compile check
+
+- **The button.** While `state.buildCheck` is present, the file view's and the editor's header of a `.java` / `.kt` / `.kts`
+  file has **컴파일 검사** (tooltip: "프로젝트의 Gradle/Maven으로 컴파일해서 오류를 찾아요 — `<command>`"). Off with
+  `unavailable`'s reason as its tooltip ("이 프로젝트에는 gradlew가 없어요", "Gradle이 아직 내려받아지지 않았어요 — 터미널에서 한 번
+  빌드해 주세요", "mvn을 찾을 수 없어요"). While `running`: a spinner, "컴파일 중…", and 중지 (`build_check_cancel`).
+- **On save.** After the first check of a project, a save of a `.java` / `.kt` file in the editor sends `build_check` again
+  (a newer save stops the older check). Before the user ever pressed the button: never.
+- **Consent.** `build_check_needs_consent` opens a dialog: "이 프로젝트의 빌드를 실행할까요?" — "컴파일 검사는 프로젝트의 빌드
+  스크립트(Gradle/Maven)를 실행해요. 믿을 수 있는 프로젝트에서만 허용하세요." — the command in monospace — **허용하고 검사** /
+  취소. 허용 sends `build_check_consent {allow: true}` then `build_check`. Settings (Mac: Settings › Review; Windows: Settings ›
+  Review › Code navigation) lists "컴파일 검사 허용됨" for the open project with **허용 취소** (`allow: false`) while
+  `allowed`.
+- **Marks.** A finished check's `files` mark the files as 85.2 does (source `javac` / `kotlinc`), in the file view and the
+  editor, until the next check of that project ends. A file edited since the check keeps its marks dimmed (lines may have
+  moved). The header says "오류 N · 경고 M" for that file; the button's tooltip the project's totals and when it ran. The review
+  list and the folder tree (§84) may put a red dot on files with errors.
+- **Results.** `ok`: "컴파일 오류 없음" for a moment; `failed` with `files`: the count, the first error's file opened on
+  request; `failed` with `tail`: "빌드가 실패했어요" and the tail (monospace, copyable); `timeout`: "180초 안에 끝나지 않아
+  멈췄어요" and the tail; `cancelled`: nothing (the newer run says what it found). A client shows the latest `runId` only and
+  drops an event of an older one.
+- **Older engine.** `build_check` is refused `unknown_command` and there is no `state.buildCheck`: no button.
+
+### 85.6 Not in this pass
 
 - **ESLint** (and other linters): future work. It would run only the project's own ESLint with the project's own config
   (`node_modules/.bin/eslint`, an `eslint.config.*` / `.eslintrc*` at the root — never a bundled one or a default config), on
   the file's text through `--stdin --stdin-filename`, `source: "eslint"`, `code` the rule's name. Running it executes the
-  project's config and plugins, so it would sit behind a consent per project, as a build check of Java code does.
+  project's config and plugins, so it would sit behind the same consent per project as 85.3's build check (the same file,
+  per root), with its own lane and a per-file debounce as 85.1's.
 - Quick fixes and code actions, diagnostics of files no editor or file view shows (a project-wide problems list), the
   project's `tsc --build` (tsserver checks each file as the editor does, not the project's emit).
+- Java: a build of only the changed module of a multi-module project, Gradle's warnings (a run without `-q` would need its
+  progress lines filtered), Android projects (their compile tasks are named per variant: such a build is `failed` with the
+  tail), Groovy / Scala sources' own compilers' formats, a project whose build sits in a subfolder (the root's only).

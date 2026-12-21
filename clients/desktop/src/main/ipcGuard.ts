@@ -217,6 +217,11 @@ const CLIENT_COMMANDS: ReadonlySet<EngineCommandType> = new Set<EngineCommandTyp
   "list_dir",
   // §85.1: the editor's / file view's diagnostics of a JS / TS / Vue file (the language server reads the text sent; lane "diag")
   "file_diagnostics",
+  // §85.3: the Java / Kotlin compile check — the user's click or save runs the project's own build (only after the user's
+  // consent for that root, which the engine keeps); its stop; the consent itself, given or revoked in the app's own dialog
+  "build_check",
+  "build_check_cancel",
+  "build_check_consent",
   // §62: "Find in Project" from the "no definition found" notice (§47's search: read-only, lane "search")
   "project_search",
   // MARK: ide-nav — §65 the symbol index (read-only, lane "nav"): ⌘⇧O / ⌘T, the peek / hover preview, a rebuild

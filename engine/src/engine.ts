@@ -256,6 +256,7 @@ import { gitFiles, SymbolIndex } from "./files/symbolIndex.js"; // MARK: ide-nav
 import { findBundle, type LspBundle } from "./lsp/locate.js"; // MARK: lsp (§73)
 import { LSP_FILE, LSP_FILE_MAX_BYTES, LspService, type LspTiming } from "./lsp/service.js";
 import { DiagnosticsQueue } from "./lsp/diagnostics.js"; // MARK: diagnostics (§85.1)
+import { BuildCheck } from "./buildcheck/check.js"; // MARK: build-check (§85.3)
 import { definitionPreview } from "./files/symbols.js";
 import { cleanCommitDraft, COMMIT_DRAFT_DIFF_LINES, COMMIT_DRAFT_SUBJECTS, COMMIT_DRAFT_SYSTEM, commitDraftPrompt, renderCommitTemplate } from "./review/commitDraft.js";
 import { roundPatch } from "./review/roundPatch.js";
@@ -363,6 +364,8 @@ export type EngineOptions = {
   graphifyPath?: string | null;
   /** §43.3: limit of a `code_graph_build` run (default 10 minutes; test seam). */
   graphBuildTimeoutMs?: number;
+  /** MARK: build-check — §85.3: limit of a `build_check` run (default 180 s; test seam). */
+  buildCheckTimeoutMs?: number;
   // MARK: wave6 w6-statusline
   /** §44.2: the managed settings tier (default: read from this machine's managed sources; test seam). */
   managedPolicy?: () => ManagedPolicy;
@@ -791,7 +794,7 @@ export class ReviewEngine {
   private agentsKey = "";
   private listeners = new Set<(ev: EngineEvent) => void>();
   private readonly pending = new Map<string, Pending>();
-  private readonly lanes: Record<Lane, Promise<void>> = { main: Promise.resolve(), pr: Promise.resolve(), side: Promise.resolve(), sidectl: Promise.resolve(), mcp: Promise.resolve(), query: Promise.resolve(), live: Promise.resolve(), workbench: Promise.resolve(), search: Promise.resolve(), tree: Promise.resolve(), nav: Promise.resolve(), diag: Promise.resolve(), steer: Promise.resolve(), btw: Promise.resolve(), remote: Promise.resolve(), plugin: Promise.resolve() };
+  private readonly lanes: Record<Lane, Promise<void>> = { main: Promise.resolve(), pr: Promise.resolve(), side: Promise.resolve(), sidectl: Promise.resolve(), mcp: Promise.resolve(), query: Promise.resolve(), live: Promise.resolve(), workbench: Promise.resolve(), search: Promise.resolve(), tree: Promise.resolve(), nav: Promise.resolve(), diag: Promise.resolve(), build: Promise.resolve(), steer: Promise.resolve(), btw: Promise.resolve(), remote: Promise.resolve(), plugin: Promise.resolve() };
   /** Side threads of the current chat (§21). */
   private readonly side: SideThreads;
   /** §56.1: the current chat's /btw exchanges (in memory: the CLI keeps none for an SDK session). */
@@ -1010,6 +1013,8 @@ export class ReviewEngine {
   // MARK: wave5 w5-graph — §43.3
   /** The board's code graph: graphify's report, its freshness, `graphify update .` (built in the constructor: it needs the platform). */
   private readonly codeGraph: CodeGraph;
+  /** MARK: build-check — §85.3: the Java / Kotlin compile check (built in the constructor: it needs the platform and the data dir). */
+  private readonly buildCheck: BuildCheck;
   /** `EngineOptions.graphifyPath` when given. */
   private readonly graphifyOverride: string | null | undefined;
   /** The graphify found, re-looked for after a minute (the board polls every 15 s). */
@@ -1080,6 +1085,18 @@ export class ReviewEngine {
     this.extensionsAutoRetryMs = opts.extensionsAutoRetryMs ?? EXTENSIONS_AUTO_RETRY_MS;
     this.dataDir = opts.dataDir ?? (opts.env?.REVIEWGATE_DATA_DIR || process.env.REVIEWGATE_DATA_DIR || join(homedir(), ".reviewgate"));
     this.contextWindows = new ContextWindows(this.dataDir);
+    this.buildCheck = new BuildCheck({ // MARK: build-check (§85.3)
+      root: () => this.project?.root ?? null,
+      env: () => ({ ...this.childEnv(), ...(this.toolchainPath ? { PATH: this.toolchainPath } : {}) }),
+      which: (name) => this.platform.which(name, { ...this.childEnv(), ...(this.toolchainPath ? { PATH: this.toolchainPath } : {}) }),
+      killTree: (pid) => this.platform.killTree(pid),
+      isWindows: this.platform.isWindows,
+      dataDir: this.dataDir,
+      emit: (ev) => this.emit(ev),
+      onChange: () => this.touch(),
+      log: (level, msg) => this.log(level, msg),
+      ...(opts.buildCheckTimeoutMs !== undefined ? { timeoutMs: opts.buildCheckTimeoutMs } : {}),
+    });
     this.cliVersionsDir = opts.cliVersionsDir ?? defaultCliVersionsDir();
     this.listCliSessionsFn = opts.listCliSessions ?? ((o) => listSessions(o));
     this.side = new SideThreads({
@@ -1211,6 +1228,7 @@ export class ReviewEngine {
       for (const stop of this.setupStops) stop(); // MARK: wave3 engine-flow — §36.12: no setup outlives the engine
       this.cloneRun?.cancel(); // §74: nor a clone (its folder is removed)
       this.codeGraph.stop(); // MARK: wave5 w5-graph — §43.3: nor a graphify build
+      this.buildCheck.reset(); // MARK: build-check — §85.3: nor a compile check
       this.symbolIndex?.stop(); // MARK: ide-nav — §65: nor a symbol index build
       await this.stopLsp(); // MARK: lsp — §73.2: nor a language server
       this.statusLine.dispose(); // MARK: wave6 w6-statusline — §44.2: nor a status line run
@@ -1971,6 +1989,15 @@ export class ReviewEngine {
       case "file_diagnostics": // MARK: diagnostics (§85.1)
         this.fileDiagnostics(cmd.path, cmd.version, cmd.text);
         return;
+      case "build_check": // MARK: build-check (§85.3)
+        return this.buildCheck.start();
+      case "build_check_cancel":
+        await this.buildCheck.cancel();
+        return;
+      case "build_check_consent":
+        if (typeof cmd.allow !== "boolean") throw new CommandRefused("invalid_consent");
+        await this.buildCheck.setConsent(cmd.allow);
+        return;
       case "project_search": {
         const found = await searchProject(this.requireProject().root, { query: cmd.query, caseSensitive: cmd.caseSensitive, wholeWord: cmd.wholeWord, limit: cmd.limit });
         return { type: "project_search", query: found.query, matches: found.matches, truncated: found.truncated, ...(found.timedOut ? { timedOut: true as const } : {}) };
@@ -2698,6 +2725,7 @@ export class ReviewEngine {
     // §59: a hidden repository's branch and identity are ReviewGate's own, never shown as the folder's.
     const [branch, remoteURL] = this.shadow ? [null, null] : await Promise.all([cp.branchName(), cp.remoteURL()]);
     this.codeGraph.reset(); // MARK: wave5 w5-graph — §43.3: another project's report, freshness and build are not this one's
+    this.buildCheck.reset(); // MARK: build-check — §85.3: another project's check stops, unreported
     // MARK: r2-skills-side — §33.6 (M21): the repository every worktree of it shares (the clients' per-repository allow list).
     this.project = { path, root: cp.root, name: basename(path), branch, remoteURL, ...(this.projectCommonDir ? { commonDir: this.projectCommonDir } : {}), vcs: this.shadow ? "shadow" : "git" };
     this.statusLine.projectChanged(); // MARK: wave6 w6-statusline — §44.2: the last project's lines go now, a run of it stops
@@ -3732,6 +3760,7 @@ export class ReviewEngine {
       this.listingChanged();
       this.symbolIndex?.refresh(); // MARK: ide-nav — §65: every file whose mtime / size changed
       this.lsp?.filesChanged(); // MARK: lsp (§73.2)
+      this.buildCheck.invalidate(); // MARK: build-check — §85.3: a wrapper or a build file may have come or gone
     }
     if (cp && wants("review") && gatePhase(this.slices()) === "reviewing") {
       try {
@@ -4263,6 +4292,7 @@ export class ReviewEngine {
     this.resumeNotice = null;
     this.autoRestartsThisTurn = 0;
     this.codeGraph.reset(); // MARK: wave5 w5-graph — §43.3: a build of the closed project stops with it
+    this.buildCheck.reset(); // MARK: build-check (§85.3)
     this.project = null;
     this.statusLine.projectChanged(); // MARK: wave6 w6-statusline — §44.2: its lines go with it
     this.subBrain.close(); // MARK: wave5 w5-brain (§43.2)
@@ -5252,6 +5282,7 @@ export class ReviewEngine {
     }
     this.listingChanged();
     this.lsp?.filesChanged(); // MARK: lsp — §73.2: the implicit project's list again on the next request
+    this.buildCheck.invalidate(); // MARK: build-check (§85.3)
     // MARK: ide-nav — §65: the review's files again (the rest at the next query's 30 s re-check)
     this.symbolIndex?.refresh(this.gate.changedFiles.flatMap((f) => (f.oldPath ? [f.path, f.oldPath] : [f.path])));
     this.touch();
@@ -5750,6 +5781,7 @@ export class ReviewEngine {
     this.live.onSave();
     this.symbolIndex?.refresh([path]);
     this.lsp?.filesChanged();
+    this.buildCheck.invalidate(); // MARK: build-check (§85.3)
     if (this.gate.running) return;
     try {
       // With nothing left to review, a file of the user's own starts no review (as an edit outside the app does not).
@@ -11300,6 +11332,7 @@ export class ReviewEngine {
       autoAcceptRules: this.autoAcceptRules, // MARK: wave4c w4c-trust (§41.2)
       ...(this.project && this.symbolIndex ? { nav: { index: this.symbolIndex.state, ...(this.lsp?.state ? { lsp: this.lsp.state } : {}) } } : {}), // MARK: ide-nav (§65); lsp (§73.2)
       ...(this.project ? { files: { treeVersion: this.treeVersion } } : {}), // MARK: file-tree (§84)
+      ...(this.project ? { buildCheck: this.buildCheck.stateFor(this.project.root) } : {}), // MARK: build-check (§85.3)
       guideMissing: this.guide.missing(), // MARK: guide (§79.1)
     };
   }
@@ -11579,7 +11612,7 @@ function isPrCommand(type: EngineCommand["type"]): boolean {
 }
 
 /** `live` (§34.6, wave2 engine-why): `live_changes` / `live_diff` snapshot the worktree; never behind — or holding up — another lane. */
-type Lane = "main" | "pr" | "side" | "sidectl" | "mcp" | "query" | "live" | "workbench" | "search" | "tree" | "nav" | "diag" | "steer" | "btw" | "remote" | "plugin"; // §85 diag // §72.3 plugin // MARK: git-sync — remote (§68.1) // wave3 engine-flow: workbench (§36.12); code-browser: search (§47); code-nav: nav (§62); §56.1 btw
+type Lane = "main" | "pr" | "side" | "sidectl" | "mcp" | "query" | "live" | "workbench" | "search" | "tree" | "nav" | "diag" | "build" | "steer" | "btw" | "remote" | "plugin"; // §85 diag // §72.3 plugin // MARK: git-sync — remote (§68.1) // wave3 engine-flow: workbench (§36.12); code-browser: search (§47); code-nav: nav (§62); §56.1 btw
 
 /**
  * PR commands run on their own lane (slow `gh`), side questions too (§21: `side_ask` / drafts must never wait behind
@@ -11640,6 +11673,12 @@ function laneOf(cmd: EngineCommand): Lane {
     // MARK: diagnostics — §85.1: queued at once, never behind a click's definition on lane "nav" (nor holding it up).
     case "file_diagnostics":
       return "diag";
+    // MARK: build-check — §85.3: a check replies at once (the build runs in the background); a stop never waits behind a start.
+    case "build_check":
+    case "build_check_consent":
+      return "build";
+    case "build_check_cancel":
+      return "steer";
     // MARK: code-browser — §47: a `git grep` (≤ 20 s) never holds up the composer's reads on the query lane.
     case "project_search":
       return "search";
@@ -11854,6 +11893,9 @@ function scopeOf(type: EngineCommand["type"]): ErrorScope {
     case "project_search":
     case "list_dir": // MARK: file-tree (§84)
     case "file_diagnostics": // MARK: diagnostics (§85)
+    case "build_check": // MARK: build-check (§85.3)
+    case "build_check_cancel":
+    case "build_check_consent":
     case "find_definition": // MARK: code-nav (§62)
     case "find_references":
     case "document_symbols": // MARK: ide-nav (§65)
