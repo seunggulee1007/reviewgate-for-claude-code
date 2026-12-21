@@ -63,15 +63,25 @@ const turnedOff = () => useStore.getState().settings?.languageServer === false;
 export const ANSWER_MS = 50_000;
 /** The editor's text as last sent or about to be (a check asked again sends it). */
 let lastText = "";
+/** The longest wait between two checks asked again: a server that keeps answering "starting" is asked less and less often. */
+export const MAX_ANSWER_MS = 8 * 60_000;
 const watchers: { live?: ReturnType<typeof setTimeout>; view?: ReturnType<typeof setTimeout> } = {};
+/** The wait before the next ask, per place: doubled after each ask without an answer, back to ANSWER_MS on an answer or an edit. */
+const backoff = { live: ANSWER_MS, view: ANSWER_MS };
 
 /** No answer for `version` in time (a restarted engine, a lost event) or only "starting": asked again, so it never waits forever. */
 function watch(key: "live" | "view", version: string): void {
   clearTimeout(watchers[key]);
   watchers[key] = setTimeout(() => {
     const shown = get()[key];
-    if (shown?.version === version && (shown.status === "waiting" || shown.status === "starting")) recheck(key);
-  }, ANSWER_MS);
+    if (shown?.version !== version || (shown.status !== "waiting" && shown.status !== "starting")) return;
+    const next = Math.min(backoff[key] * 2, MAX_ANSWER_MS);
+    // The file view's ask goes at once; the editor's goes through editLive (which starts the wait over) and is sent after
+    // SEND_MS — the longer wait is set where each will read it.
+    if (key === "view") backoff.view = next;
+    recheck(key);
+    if (key === "live") backoff.live = next;
+  }, backoff[key]);
 }
 
 function recheck(key: "live" | "view"): void {
@@ -121,6 +131,7 @@ export function openLive(path: string, text: string, root: string = rootNow()): 
   if (!isLivePath(path) || unsupported || turnedOff() || root !== rootNow()) return set({ live: null, listOpen: false });
   const version = nextVersion();
   lastText = text;
+  backoff.live = ANSWER_MS;
   set({ live: { path, version, answered: null, status: "waiting", diagnostics: [], truncated: false }, listOpen: false });
   send(path, version, text);
 }
@@ -136,6 +147,7 @@ export function editLive(path: string, text: string): void {
   }
   const version = nextVersion();
   lastText = text;
+  backoff.live = ANSWER_MS;
   set({ live: { ...live, version, ...(live.status === "off" ? { status: "waiting" as const } : {}) } });
   pending = { path, version, text, root: liveRoot };
   if (timer) clearTimeout(timer);
@@ -157,6 +169,7 @@ export function closeLive(path: string, root: string = liveRoot): void {
 export function openView(path: string): void {
   if (!isLivePath(path) || unsupported || turnedOff() || !rootNow()) return set({ view: null });
   const version = nextVersion();
+  backoff.view = ANSWER_MS;
   set({ view: { path, version, answered: null, status: "waiting", diagnostics: [], truncated: false } });
   send(path, version);
 }
@@ -187,7 +200,9 @@ export function applyDiagnosticsEvent(ev: EngineEvent): boolean {
   if (ev.type !== "diagnostics") return false;
   for (const key of ["live", "view"] as const) {
     const shown = get()[key];
-    if (shown && answerFits(shown, ev)) set({ [key]: applyAnswer(shown, ev) });
+    if (!shown || !answerFits(shown, ev)) continue;
+    if (ev.status !== "starting") backoff[key] = ANSWER_MS;
+    set({ [key]: applyAnswer(shown, ev) });
   }
   return true;
 }
@@ -233,5 +248,6 @@ export function resetDiagnostics(): void {
   lastText = "";
   clearTimeout(watchers.live);
   clearTimeout(watchers.view);
+  backoff.live = backoff.view = ANSWER_MS;
   set({ live: null, view: null, listOpen: false });
 }

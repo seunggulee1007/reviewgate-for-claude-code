@@ -204,6 +204,8 @@ describe("never waiting forever (a restarted engine, a lost answer)", () => {
     expect(checks()[1]).toMatchObject({ path: "src/a.ts", text: "const a = 1;" });
     applyDiagnosticsEvent(event("src/a.ts", checks()[1]!.version, { status: "starting" }));
     vi.advanceTimersByTime(store.ANSWER_MS + SEND_MS);
+    expect(checks()).toHaveLength(2); // the second wait is twice as long
+    vi.advanceTimersByTime(store.ANSWER_MS);
     expect(checks()).toHaveLength(3);
     applyDiagnosticsEvent(event("src/a.ts", checks()[2]!.version, { diagnostics: [err("x")] }));
     vi.advanceTimersByTime(store.ANSWER_MS * 2);
@@ -221,5 +223,42 @@ describe("never waiting forever (a restarted engine, a lost answer)", () => {
     const again = checks().slice(2);
     expect(again.map((c) => [c.path, c.text])).toEqual([["src/b.ts", undefined], ["src/a.ts", "typed"]]);
     expect(marksOf("src/a.ts").list).toHaveLength(1);
+  });
+});
+
+describe("a server that keeps starting", () => {
+  it("is asked again less and less often, up to 8 minutes; an answer or an edit starts the wait over", () => {
+    vi.useFakeTimers();
+    store.openView("src/b.ts");
+    const starting = () => applyDiagnosticsEvent(event("src/b.ts", checks().at(-1)!.version, { status: "starting" }));
+    const waits: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      starting();
+      const before = checks().length;
+      let waited = 0;
+      while (checks().length === before) {
+        vi.advanceTimersByTime(10_000);
+        waited += 10_000;
+      }
+      waits.push(waited);
+    }
+    expect(waits).toEqual([50_000, 100_000, 200_000, 400_000, 480_000, 480_000]);
+    // An answer that is not "starting" starts the wait over.
+    applyDiagnosticsEvent(event("src/b.ts", checks().at(-1)!.version, { status: "timeout" }));
+    store.recheckDiagnostics(); // the files moved: asked again, and "starting" again
+    starting();
+    const before = checks().length;
+    vi.advanceTimersByTime(store.ANSWER_MS);
+    expect(checks()).toHaveLength(before + 1);
+    // An edit in the editor starts its own wait over.
+    openLive("src/a.ts", "a");
+    applyDiagnosticsEvent(event("src/a.ts", checks().at(-1)!.version, { status: "starting" }));
+    vi.advanceTimersByTime(store.ANSWER_MS + SEND_MS);
+    const n = checks().filter((c) => c.path === "src/a.ts").length;
+    editLive("src/a.ts", "ab");
+    vi.advanceTimersByTime(SEND_MS);
+    applyDiagnosticsEvent(event("src/a.ts", checks().at(-1)!.version, { status: "starting" }));
+    vi.advanceTimersByTime(store.ANSWER_MS + SEND_MS);
+    expect(checks().filter((c) => c.path === "src/a.ts").length).toBe(n + 2);
   });
 });

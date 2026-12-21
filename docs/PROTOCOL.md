@@ -15342,7 +15342,9 @@ marks, `DiagnosticsBar.tsx` the header's count and state and the list under it.
   The markers are set only when an answer brings another list: between answers Monaco moves them
   with the edits, and they are dimmed while the text differs from the version they are for.
 - **Asked again.** No answer for the shown version within 50 s (the server's 30 s start and the 15 s check), or only
-  `starting`: the file is checked again, so a lost answer or a restarted engine never leaves it waiting. When §84's
+  `starting`: the file is checked again, so a lost answer or a restarted engine never leaves it waiting. Each ask without
+  an answer doubles the wait before the next (50 s, 100 s, … up to 8 min); an answer that is not `starting`, or an edit,
+  starts it over at 50 s. When §84's
   `state.files.treeVersion` moves (the project's files may have changed; a restarted engine counts from its own start), the
   editor's text and the file view's file are checked again, their marks kept until the answer. The Windows engine lives in
   the window's main process: a reloaded page starts these stores fresh.
