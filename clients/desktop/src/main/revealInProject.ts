@@ -12,10 +12,14 @@ import { insideRoot, leavesRoot, pathApiFor } from "./ideOpen.js";
 import type { RevealResult } from "../shared/ipc.js";
 export type { RevealResult };
 
-/** `readlink`: what a symbolic link (or junction) at `p` points to, null when `p` is no link or not there. */
-type Fs = { realpath(p: string): string; readlink?(p: string): string | null };
-const realFs: Fs = {
-  realpath: (p) => realpathOf(p),
+/**
+ * `readlink`: what a symbolic link (or junction) at `p` points to, null when `p` is no link or not there. `fallback`: `realpath`
+ * has turned to Node's own walk (`realpathResolver`).
+ */
+type Fs = { realpath(p: string): string; readlink?(p: string): string | null; fallback?(): boolean };
+/** The disk, for one check: a new resolver each time (`realpathResolver`). */
+const realFs = (): Fs => ({
+  ...realpathResolver(),
   readlink: (p) => {
     try {
       return lstatSync(p).isSymbolicLink() ? readlinkSync(p) : null;
@@ -23,23 +27,33 @@ const realFs: Fs = {
       return null;
     }
   },
-};
+});
 
 /**
- * The real path of `p`: the system's (`realpathSync.native`, the disk's own case), else Node's own walk — the system call
- * fails on some RAM and virtual drives (EISDIR, EINVAL, …) where the folder is there. A missing path is missing for both.
+ * Real paths for one check: the system's (`realpathSync.native`, the disk's own case) — until that call fails where the path
+ * is there, as it does on some RAM and virtual drives (EISDIR, EINVAL, …); from then on Node's own walk (which keeps the case
+ * as written) for that path and every later one, so the target and the folders it is compared with come from one resolver.
+ * A missing path is missing for both.
  */
-export function realpathOf(p: string, impl: { native(p: string): string; js(p: string): string } = { native: realpathSync.native, js: realpathSync }): string {
-  try {
-    return impl.native(p);
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") throw e;
-    return impl.js(p);
-  }
+export function realpathResolver(impl: { native(p: string): string; js(p: string): string } = { native: realpathSync.native, js: realpathSync }): Required<Pick<Fs, "realpath" | "fallback">> {
+  let js = false;
+  return {
+    realpath: (p) => {
+      if (js) return impl.js(p);
+      try {
+        return impl.native(p);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === "ENOENT") throw e;
+        js = true;
+        return impl.js(p);
+      }
+    },
+    fallback: () => js,
+  };
 }
 
 /** The absolute path to show for `relPath`, or why not. */
-export function revealTarget(root: string | null | undefined, relPath: unknown, fs: Fs = realFs): { path: string } | { refused: Exclude<RevealResult, "shown"> } {
+export function revealTarget(root: string | null | undefined, relPath: unknown, fs: Fs = realFs()): { path: string } | { refused: Exclude<RevealResult, "shown"> } {
   if (typeof relPath !== "string") return { refused: "bad_request" };
   if (!root) return { refused: "no_project" };
   const absolute = relPath === "" ? root : insideRoot(root, relPath);
@@ -49,8 +63,8 @@ export function revealTarget(root: string | null | undefined, relPath: unknown, 
   let real: string;
   try {
     const api = pathApiFor(root);
+    real = fs.realpath(absolute); // first: a fallback it needs is the root's too (`realpathResolver`)
     const realRoot = fs.realpath(root);
-    real = fs.realpath(absolute);
     if (leavesRoot(api.relative(realRoot, real), api)) return { refused: "outside_project" };
   } catch {
     return { refused: "not_found" };
@@ -140,7 +154,7 @@ function plainAbsolute(p: string, platform: NodeJS.Platform): boolean {
 }
 
 /** The real path to show for the absolute `target`, or why not (see `ShowAllowed`). */
-export function showTarget(allowed: ShowAllowed, target: unknown, platform: NodeJS.Platform = process.platform, fs: Fs = realFs): { path: string } | { refused: Exclude<RevealResult, "shown" | "no_project"> } {
+export function showTarget(allowed: ShowAllowed, target: unknown, platform: NodeJS.Platform = process.platform, fs: Fs = realFs()): { path: string } | { refused: Exclude<RevealResult, "shown" | "no_project"> } {
   if (typeof target !== "string") return { refused: "bad_request" };
   if (!plainAbsolute(target, platform)) return { refused: "outside_project" };
   const api = platform === "win32" ? path.win32 : path.posix;
@@ -173,10 +187,13 @@ export function showTarget(allowed: ShowAllowed, target: unknown, platform: Node
       return null;
     }
   };
+  /** Real paths compare as written — unless on Windows one came from Node's walk, which keeps the case as written: then A–Z fold. */
+  const fold = (p: string): string => (platform === "win32" && fs.fallback?.() ? p.replace(/[A-Z]+/g, (c) => c.toLowerCase()) : p);
+  const same = (a: string, b: string | null): boolean => b !== null && fold(a) === fold(b);
   const inFolders = (real: string): boolean =>
     folders.some((base) => {
       const realBase = realOf(base);
-      return realBase !== null && realInside(realBase, real, api.sep);
+      return realBase !== null && realInside(fold(realBase), fold(real), api.sep);
     });
   const parent = api.dirname(target);
   if (files.length > 0 && fs.readlink) {
@@ -187,12 +204,12 @@ export function showTarget(allowed: ShowAllowed, target: unknown, platform: Node
       const realParent = realOf(parent);
       if (realParent === null) return { refused: "not_found" };
       const name = api.basename(target);
-      return files.some((f) => api.basename(f) === name && realOf(api.dirname(f)) === realParent) ? { path: api.join(realParent, name) } : { refused: "outside_project" };
+      return files.some((f) => api.basename(f) === name && same(realParent, realOf(api.dirname(f)))) ? { path: api.join(realParent, name) } : { refused: "outside_project" };
     }
   }
   if (!linksOk(target)) return { refused: "outside_project" };
   const real = realOf(target);
-  if (real !== null) return inFolders(real) || files.some((f) => realOf(f) === real) ? { path: real } : { refused: "outside_project" };
+  if (real !== null) return inFolders(real) || files.some((f) => same(real, realOf(f))) ? { path: real } : { refused: "outside_project" };
   // Not on disk (a Write permission's file not written yet, or one removed since): the nearest folder above it that is, when
   // that is inside an allowed folder — or the folder a named file would be written in.
   let dir = parent;

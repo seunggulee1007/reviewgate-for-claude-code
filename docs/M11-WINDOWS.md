@@ -123,7 +123,8 @@ The renderer is treated as untrusted input to main:
   path outside them never reaches the disk, then by real paths (no symlink out; a named file that is
   itself a link — a dotfile kept elsewhere — is shown as the link in its folder's real path, never followed), compared as written — a real path has the
   disk's own case, and the path-alone check folds case with JS rules (the Kelvin sign U+212A matches `k`). A real path is
-  the system's (`realpathSync.native`), else Node's own walk, which some RAM and virtual drives need. A `\\host\share` path is
+  the system's (`realpathSync.native`), else Node's own walk, which some RAM and virtual drives need — from then on for
+  every path of the check, and since that walk keeps the case as written, those paths compare with A–Z folded (only A–Z). A `\\host\share` path is
   shown only under a root on a share, and a named file on a share only on the share of such a root. Before the real path,
   each link on the way (from the deepest allowed folder, or from the drive for a named file) is read, and so is each link on
   the way to where it leads, before anything is read through it (at most 40 links). A link is followed only when it leads

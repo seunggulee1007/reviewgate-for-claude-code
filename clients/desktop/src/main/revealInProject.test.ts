@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import type { EngineEvent, ReviewState } from "@reviewgate/engine";
-import { EngineNamed, realpathOf, revealTarget, showAllowed, showTarget } from "./revealInProject";
+import { EngineNamed, realpathResolver, revealTarget, showAllowed, showTarget } from "./revealInProject";
 
 const sameFs = { realpath: (p: string) => p };
 
@@ -239,17 +239,52 @@ describe("Show in Explorer for an absolute path (rg:showItemInFolder)", () => {
     expect(showTarget({ roots: ["C:\\"], files: [] }, "C:\\Users", "win32", disk)).toEqual({ path: "C:\\Users" }); // a drive root ends in its separator
   });
 
-  it("a real path the system cannot tell (some RAM / virtual drives) is Node's own; a missing path stays missing", () => {
+  it("a real path the system cannot tell (some RAM / virtual drives) is Node's own — from then on for every path of the check; a missing path stays missing", () => {
     const fail = (code: string) => () => {
       throw Object.assign(new Error(code), { code });
     };
     const js: string[] = [];
     const walk = (p: string) => (js.push(p), `${p}!`);
-    expect(realpathOf("R:\\acme", { native: fail("EISDIR"), js: walk })).toBe("R:\\acme!");
-    expect(realpathOf("R:\\acme", { native: fail("EINVAL"), js: walk })).toBe("R:\\acme!");
-    expect(realpathOf("C:\\acme", { native: (p) => p, js: walk })).toBe("C:\\acme");
-    expect(() => realpathOf("R:\\gone", { native: fail("ENOENT"), js: walk })).toThrow("ENOENT");
-    expect(js).toEqual(["R:\\acme", "R:\\acme"]);
+    const native = (p: string) => (p.startsWith("R:") ? fail("EISDIR")() : p.startsWith("G:") ? fail("ENOENT")() : p);
+    const r = realpathResolver({ native, js: walk });
+    expect(r.realpath("C:\\acme")).toBe("C:\\acme");
+    expect(() => r.realpath("G:\\gone")).toThrow("ENOENT");
+    expect(r.fallback()).toBe(false);
+    expect(r.realpath("R:\\acme")).toBe("R:\\acme!");
+    expect(r.fallback()).toBe(true);
+    expect(r.realpath("C:\\acme")).toBe("C:\\acme!"); // the same resolver as the target for the folders after it
+    expect(js).toEqual(["R:\\acme", "C:\\acme"]);
+    expect(realpathResolver({ native: fail("EINVAL"), js: walk }).realpath("R:\\x")).toBe("R:\\x!");
+  });
+
+  it("after Node's walk (which keeps the case as written) the paths compare with A–Z folded — not other letters", () => {
+    // the system's call fails on R: (a RAM drive); it says C:'s own case
+    const disk = (): { realpath(p: string): string; fallback(): boolean } => {
+      const canon: Record<string, string> = { "c:\\users\\dev\\acme": "C:\\Users\\dev\\acme" };
+      return realpathResolver({
+        native: (p) => {
+          if (/^r:/i.test(p)) throw Object.assign(new Error("EISDIR"), { code: "EISDIR" });
+          return canon[p] ?? p;
+        },
+        js: (p) => p,
+      });
+    };
+    // the state names the folder in lower case; the page names a file on it as the disk does
+    expect(showTarget({ roots: ["r:\\acme"], files: [] }, "R:\\acme\\src", "win32", disk())).toEqual({ path: "R:\\acme\\src" });
+    expect(showTarget({ roots: ["r:\\acme"], files: ["r:\\acme\\.mcp.json"] }, "R:\\ACME\\.mcp.json", "win32", disk())).toEqual({ path: "R:\\ACME\\.mcp.json" });
+    // the target from the system (its case), then a folder only Node's walk can tell (the case as the state wrote it)
+    const mixed = realpathResolver({
+      native: (p) => {
+        if (p === "c:\\users\\dev\\acme") throw Object.assign(new Error("EINVAL"), { code: "EINVAL" });
+        return p.replace("c:\\users\\dev\\acme", "C:\\Users\\dev\\acme");
+      },
+      js: (p) => p,
+    });
+    expect(showTarget({ roots: ["c:\\users\\dev\\acme"], files: [] }, "c:\\users\\dev\\acme\\x", "win32", mixed)).toEqual({ path: "C:\\Users\\dev\\acme\\x" });
+    // the system's own answer stays compared as written
+    expect(showTarget({ roots: ["C:\\Users\\dev\\acme"], files: [] }, "c:\\users\\dev\\acme\\src", "win32", { realpath: (p: string) => p })).toEqual({ refused: "outside_project" });
+    // a Kelvin sign is not folded
+    expect(showTarget({ roots: ["r:\\kacme"], files: [] }, "R:\\\u212Aacme\\src", "win32", disk())).toEqual({ refused: "outside_project" });
   });
 
   it("refuses what is not a string", () => {
