@@ -260,4 +260,19 @@ describe("Show in Explorer for an absolute path (rg:showItemInFolder)", () => {
     expect(many.files()).toHaveLength(500);
     expect(many.files()[0]).toBe("/work/acme/f100");
   });
+
+  it("allows the file that defines each MCP server of the last list — an inherited .mcp.json above the main checkout too", () => {
+    const named = new EngineNamed();
+    const server = (name: string, file: string | null) => ({ name, origin: file === null ? undefined : { file, place: "parent", removable: true } });
+    named.note({ type: "mcp_status", restartRequired: false, servers: [server("a", "C:\\Users\\dev\\.mcp.json"), server("b", null), server("c", "C:\\Users\\dev\\acme\\.mcp.json")] } as unknown as EngineEvent);
+    expect(named.files()).toEqual(["C:\\Users\\dev\\.mcp.json", "C:\\Users\\dev\\acme\\.mcp.json"]);
+    // a worktree outside the main checkout: the walk up from its root never meets the main checkout's parent
+    const state = { project: { root: "D:\\wt\\fix", path: "D:\\wt\\fix" }, gitInit: null, session: {} } as unknown as Pick<ReviewState, "project" | "gitInit" | "workbenches" | "session">;
+    const allowed = showAllowed(state, [], {}, "C:\\Users\\other", named.files());
+    expect(showTarget(allowed, "C:\\Users\\dev\\.mcp.json", "win32", sameFs)).toEqual({ path: "C:\\Users\\dev\\.mcp.json" });
+    expect(showTarget(allowed, "C:\\Users\\dev\\.mcp.json.bak", "win32", sameFs)).toEqual({ refused: "outside_project" });
+    // the next list replaces it
+    named.note({ type: "mcp_status", restartRequired: false, servers: [server("c", "C:\\Users\\dev\\acme\\.mcp.json")] } as unknown as EngineEvent);
+    expect(named.files()).toEqual(["C:\\Users\\dev\\acme\\.mcp.json"]);
+  });
 });

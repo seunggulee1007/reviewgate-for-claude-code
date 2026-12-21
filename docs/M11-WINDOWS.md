@@ -118,7 +118,8 @@ The renderer is treated as untrusted input to main:
   config file, a mod's folder) shows a path only when it is inside the window's project, workbench or `/add-dir` folders or
   the app's own folders (`userData`, `crashDumps`), or is one the window's engine named (the file of a permission it asked about this session —
   waiting, answered or in a restored transcript, the last 500 kept in main — a mod,
-  a `.mcp.json` of the project or a folder above it, the CLI's `.claude.json`) — first by the path alone, so a `\\host\share`
+  a `.mcp.json` of the project or a folder above it, the file that defines each MCP server of its last list — an inherited
+  `.mcp.json` above a worktree's main checkout too — the CLI's `.claude.json`) — first by the path alone, so a `\\host\share`
   path outside them never reaches the disk, then by real paths (no symlink out), compared as written — a real path has the
   disk's own case, and the path-alone check folds case with JS rules (the Kelvin sign U+212A matches `k`). A real path is
   the system's (`realpathSync.native`), else Node's own walk, which some RAM and virtual drives need. A `\\host\share` path is

@@ -68,19 +68,23 @@ export type ShowAllowed = { roots: readonly string[]; files: readonly string[] }
 
 /**
  * What a window's engine named this session that `showAllowed` takes beyond its state: the file of every permission request
- * (live, or a row of a restored or paged transcript) — a card already answered still shows its file. The last `max` kept.
+ * (live, or a row of a restored or paged transcript) — a card already answered still shows its file; the last `max` kept. And
+ * the file that defines each MCP server of its last list (`origin.file`, §42.3) — a worktree outside the main checkout
+ * inherits a `.mcp.json` from above that checkout, which no walk up from the project finds.
  */
 export class EngineNamed {
   private readonly permissionFiles = new Set<string>();
+  private mcpFiles: string[] = [];
   constructor(private readonly max = 500) {}
 
   note(ev: EngineEvent): void {
     if (ev.type === "permission_request") this.remember(ev.file);
+    else if (ev.type === "mcp_status") this.mcpFiles = ev.servers.flatMap((s) => (s.origin?.file ? [s.origin.file] : []));
     else if (ev.type === "transcript_restore" || ev.type === "transcript_page") for (const it of ev.items) if (it.kind === "permission") this.remember(it.file);
   }
 
   files(): string[] {
-    return [...this.permissionFiles];
+    return [...this.permissionFiles, ...this.mcpFiles];
   }
 
   private remember(file: string | undefined): void {
