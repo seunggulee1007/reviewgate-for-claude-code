@@ -234,6 +234,22 @@ import Testing
         #expect(engine.diagnostics.count == 3)
     }
 
+    @Test func aRestartedEngineIsAskedAgainForTheOpenFile() async throws {
+        let engine = Engine()
+        let app = makeApp(engine)
+        await app.startEditing(path: "src/a.ts", line: 1, fromReview: false)
+        await eventually { engine.diagnostics.count == 1 }
+        app.fileEditor.textChanged("let a = 2\n")
+        await eventually { engine.diagnostics.count == 2 }
+        var gone = ReviewState.empty
+        gone.seq = 0
+        app.handle(.state(gone))
+        app.handle(.state(snapshot(1)))
+        await eventually { engine.diagnostics.count == 3 }
+        // The unsaved text is still in the editor: it goes again, to the new engine.
+        #expect(app.fileEditor.file != nil && engine.diagnostics.count == 3 && lastVersion(engine)?.text == "let a = 2\n")
+    }
+
     @Test func otherFilesAreNotSent() async {
         let engine = Engine()
         let app = makeApp(engine)

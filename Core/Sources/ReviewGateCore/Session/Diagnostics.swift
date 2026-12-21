@@ -510,6 +510,15 @@ extension AppState {
         }
     }
 
+    /// The open file asked again (§85.1): a new engine's server knows nothing of it.
+    func resendDiagnostics() {
+        if let file = fileEditor.file {
+            editorTextChanged(file, .loaded)
+        } else if let path = codeBrowser.file?.path {
+            checkViewedFile(path)
+        }
+    }
+
     func diagnosticsArrived(_ event: DiagnosticsEvent) {
         diagnostics.apply(event, editing: fileEditor.file)
         if let file = fileEditor.file, file.path == event.path { diagnostics.follow(fileEditor.text) }   // typed since it was sent
@@ -522,6 +531,7 @@ extension AppState {
     func diagnosticsSnapshotApplied(previous: ReviewState) {
         if state.project?.path != previous.project?.path { diagnostics.reset() }
         diagnostics.setBuild(state.buildCheck)
+        if previous.seq == 0, state.seq > 0, state.project != nil { resendDiagnostics() }   // the engine (re)started
     }
 
     // MARK: The compile check
