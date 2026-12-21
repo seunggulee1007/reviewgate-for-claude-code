@@ -15370,7 +15370,8 @@ marks, `DiagnosticsBar.tsx` the header's count and state and the list under it.
   The engine counts `runId` from 1 again when it starts again: a lower `runId` is dropped only when it is a `cancelled` one
   (an older run a newer request stopped, whose event may come after the newer reply); any other lower one starts the runs
   over. A run shown as running whose engine then says `running: false` (after it had said true) or has no `buildCheck`
-  settles as stopped, so a check whose end event never came (the engine stopped) does not spin forever. Another project
+  settles as stopped, so a check whose end event never came (the engine stopped) does not spin forever; a state whose
+  `treeVersion` moved and says `running: false` settles it too, even when the engine never said true (it stopped first). Another project
   drops the runs and an open question.
 - **The folder tree (§84.6).** A file the editor's language server or the last compile check found errors in has a red dot
   after its name (tooltip "이 파일에 오류 N개"); each row reads only its own count, so an edit redraws no other row.

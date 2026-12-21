@@ -49,14 +49,17 @@ function mine(): BuildState {
 let sawRunning = false;
 
 /**
- * Each engine state (diagEditor.ts follows them): another project drops the runs and the question; a run the engine no
- * longer runs (it stopped, or a restarted engine knows of none) stops showing as running.
+ * Each engine state (diagEditor.ts follows them; `treeMoved`: its treeVersion is not the last one's): another project drops
+ * the runs and the question; a run the engine no longer runs (it stopped, or a restarted engine knows of none) stops showing
+ * as running.
  */
-export function followEngineState(engine: { running: boolean } | undefined): void {
+export function followEngineState(engine: { running: boolean } | undefined, treeMoved = false): void {
   const s = mine();
   if (s.run?.state !== "running") return void (sawRunning = false);
   if (engine?.running) return void (sawRunning = true);
-  const next = settleRun(s, engine, sawRunning);
+  // A moved treeVersion is a later state than the run's start (or a restarted engine's): its running false is to be believed
+  // even when no state said true before (an engine that stopped before it reported the run).
+  const next = settleRun(s, engine, sawRunning || treeMoved);
   if (next) {
     sawRunning = false;
     set(next);

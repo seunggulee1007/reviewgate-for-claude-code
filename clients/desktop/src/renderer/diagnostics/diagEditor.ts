@@ -64,11 +64,12 @@ useStore.subscribe((s, prev) => {
     if (root === bound.root) openLive(bound.path, editText(), bound.root);
     else pauseLive();
   }
-  if (s.state !== prev.state) followEngineState(s.state.buildCheck); // §85.3: another project, a run that ended unsaid
   // §85.1: the project's files moved, or a restarted engine counts again (§84's treeVersion): the shown files are checked again.
   const tree = s.state.files?.treeVersion ?? null;
-  if (tree !== null && treeSeen !== null && tree !== treeSeen && root === (prev.state.project?.root ?? "")) recheckDiagnostics();
+  const treeMoved = tree !== null && treeSeen !== null && tree !== treeSeen && root === (prev.state.project?.root ?? "");
   if (tree !== null) treeSeen = tree;
+  if (s.state !== prev.state) followEngineState(s.state.buildCheck, treeMoved); // §85.3: another project, a run that ended unsaid
+  if (treeMoved) recheckDiagnostics();
 });
 
 // ---------------------------------------------------------------- an editor's marks

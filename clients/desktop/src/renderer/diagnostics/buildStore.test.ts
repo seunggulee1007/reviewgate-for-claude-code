@@ -114,6 +114,14 @@ describe("runs (§85.3)", () => {
     expect(marksOf(APP).list).toHaveLength(1);
   });
 
+  it("a run whose engine stopped before it ever said running settles once the treeVersion moves", () => {
+    applyDiagnosticsEvent(run({ runId: 9 }));
+    followEngineState({ running: false });
+    expect(useBuildCheck.getState().run?.state).toBe("running");
+    followEngineState({ running: false }, true);
+    expect(useBuildCheck.getState().run).toMatchObject({ runId: 9, state: "cancelled" });
+  });
+
   it("another project drops the question", async () => {
     await runBuildCheck();
     expect(useBuildCheck.getState().asking).toBe(true);
