@@ -2,10 +2,10 @@
 // UTF-16 columns, the end exclusive, javac's empty range widened to the word), the counts, F8's next one.
 import { describe, expect, it } from "vitest";
 import type { Diagnostic } from "@reviewgate/engine";
-import { answerFits, applyAnswer, countOf, isBuildPath, isBuildSavePath, isDim, isLivePath, nextProblem, sourceLabel, toMark, wordRange, worstByLine, type Live } from "./diagModel";
+import { answerFits, applyAnswer, countOf, isBuildPath, liveDim, isBuildSavePath, isDim, isLivePath, nextProblem, sourceLabel, toMark, wordRange, worstByLine, type Live } from "./diagModel";
 
 const d = (p: Partial<Diagnostic>): Diagnostic => ({ line: 1, column: 1, endLine: 1, endColumn: 2, severity: "error", message: "m", source: "ts", ...p });
-const live = (p: Partial<Live> = {}): Live => ({ path: "src/a.ts", version: "3", status: "waiting", diagnostics: [], truncated: false, ...p });
+const live = (p: Partial<Live> = {}): Live => ({ path: "src/a.ts", version: "3", answered: null, status: "waiting", diagnostics: [], truncated: false, ...p });
 
 describe("which files", () => {
   it("JS / TS / Vue are checked live; Java / Kotlin by the build", () => {
@@ -37,6 +37,16 @@ describe("the answer the editor shows (§85.1)", () => {
     expect(isDim("failed")).toBe(true);
     expect(isDim("starting")).toBe(false);
     expect(isDim("ok")).toBe(false);
+  });
+
+  it("dims the marks while the text has changed since the answer they are for", () => {
+    const answered = applyAnswer(live(), { status: "ok", diagnostics: [d({})] });
+    expect(answered.answered).toBe("3");
+    expect(liveDim(answered)).toBe(false);
+    expect(liveDim({ ...answered, version: "4" })).toBe(true); // typed: the next answer is pending
+    expect(liveDim({ ...answered, version: "4", diagnostics: [] })).toBe(false); // nothing to dim
+    expect(liveDim(applyAnswer({ ...answered, version: "4" }, { status: "ok", diagnostics: [d({})] }))).toBe(false);
+    expect(liveDim(applyAnswer(answered, { status: "timeout", diagnostics: [] }))).toBe(true);
   });
 });
 

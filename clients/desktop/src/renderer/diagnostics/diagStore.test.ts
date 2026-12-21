@@ -63,9 +63,12 @@ describe("the editor's text to the language server (§85.1)", () => {
     applyDiagnosticsEvent(event("src/a.ts", second, { diagnostics: [err("now")], truncated: true }));
     expect(marksOf("src/a.ts").list.map((d) => d.message)).toEqual(["now"]);
     expect(useDiagnostics.getState().live?.truncated).toBe(true);
-    // The marks of the older text stay while the newer one is being checked, then are replaced at once.
+    // The marks of the older text stay (the same list, so the editor does not set them again), dimmed while the newer one is checked.
+    const shown = marksOf("src/a.ts").list;
+    expect(marksOf("src/a.ts").dim).toBe(false);
     editLive("src/a.ts", "abc");
-    expect(marksOf("src/a.ts").list.map((d) => d.message)).toEqual(["now"]);
+    expect(marksOf("src/a.ts").list).toBe(shown);
+    expect(marksOf("src/a.ts").dim).toBe(true);
   });
 
   it("keeps the last marks dimmed when the server does not answer in time, and shows none when it is unavailable", () => {

@@ -28,6 +28,8 @@ export type Live = {
   path: string;
   /** The version the editor's text has now (the last one sent or about to be). */
   version: string;
+  /** The version the marks are for (null: none answered yet). */
+  answered: string | null;
   status: LiveStatus;
   diagnostics: Diagnostic[];
   truncated: boolean;
@@ -43,14 +45,22 @@ export function answerFits(live: Pick<Live, "path" | "version"> | null, ev: Pick
  * (dimmed: `isDim`); `unavailable` shows none and says nothing.
  */
 export function applyAnswer(live: Live, ev: Pick<DiagnosticsEvent, "status" | "diagnostics" | "truncated">): Live {
-  if (ev.status === "ok") return { ...live, status: "ok", diagnostics: ev.diagnostics, truncated: ev.truncated === true };
-  if (ev.status === "unavailable") return { ...live, status: "unavailable", diagnostics: [], truncated: false };
+  if (ev.status === "ok") return { ...live, status: "ok", diagnostics: ev.diagnostics, truncated: ev.truncated === true, answered: live.version };
+  if (ev.status === "unavailable") return { ...live, status: "unavailable", diagnostics: [], truncated: false, answered: live.version };
   return { ...live, status: ev.status };
 }
 
 /** The last marks are kept but may no longer be right. */
 export function isDim(status: LiveStatus): boolean {
   return status === "timeout" || status === "failed";
+}
+
+/**
+ * The marks are dimmed while they may no longer be right: the server did not answer, or the text changed since the answer
+ * they are for (Monaco moves them with the edits meanwhile; the next answer puts them right).
+ */
+export function liveDim(live: Pick<Live, "status" | "version" | "answered" | "diagnostics">): boolean {
+  return isDim(live.status) || (live.diagnostics.length > 0 && live.answered !== live.version);
 }
 
 export type MarkSeverity = Diagnostic["severity"];

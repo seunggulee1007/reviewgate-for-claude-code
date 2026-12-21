@@ -7,7 +7,7 @@ import { create } from "zustand";
 import type { Diagnostic, EngineEvent } from "@reviewgate/engine";
 import { engineRequest, refusalOf } from "../engineRequest";
 import { useStore } from "../store";
-import { answerFits, applyAnswer, countOf, isDim, isLivePath, type Live } from "./diagModel";
+import { answerFits, applyAnswer, countOf, isLivePath, liveDim, type Live } from "./diagModel";
 import { buildDiagnosticsOf } from "./buildModel";
 import { applyBuildCheckEvent, doneRun, useBuildCheck } from "./buildStore";
 
@@ -69,7 +69,7 @@ export function openLive(path: string, text: string, root: string = rootNow()): 
   liveRoot = root;
   if (!isLivePath(path) || unsupported || turnedOff() || root !== rootNow()) return set({ live: null, listOpen: false });
   const version = String(++seq);
-  set({ live: { path, version, status: "waiting", diagnostics: [], truncated: false }, listOpen: false });
+  set({ live: { path, version, answered: null, status: "waiting", diagnostics: [], truncated: false }, listOpen: false });
   send(path, version, text);
 }
 
@@ -127,7 +127,7 @@ export function applyDiagnosticsEvent(ev: EngineEvent): boolean {
 /** The problems of `path` an editor marks (the language server's, else the last compile check's), and whether they may no longer be right. */
 export function marksOf(path: string): { list: Diagnostic[]; dim: boolean } {
   const live = get().live;
-  if (live && live.path === path) return { list: live.diagnostics, dim: isDim(live.status) };
+  if (live && live.path === path) return { list: live.diagnostics, dim: liveDim(live) };
   const build = useBuildCheck.getState();
   const list = buildDiagnosticsOf(doneRun(build), path);
   return { list, dim: list.length > 0 && build.edited[path] === true };

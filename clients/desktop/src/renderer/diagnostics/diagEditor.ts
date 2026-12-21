@@ -80,10 +80,20 @@ export function attachDiagnostics(ed: monaco.editor.IStandaloneCodeEditor, path:
   if (!isLivePath(path) && !isBuildPath(path)) return { dispose: () => undefined };
   ed.updateOptions({ glyphMargin: true, hover: { enabled: "on", delay: 300, sticky: true } });
   const gutter = ed.createDecorationsCollection();
+  // Drawn again only when the problems or their dimming change: the markers move with the edits by themselves, and setting
+  // the same list again would put them back where the answer's text had them.
+  let drawn: readonly Diagnostic[] | null = null;
+  let dimmed: boolean | null = null;
   const draw = () => {
     const model = ed.getModel();
     if (!model) return;
     const { list, dim } = marksOf(path);
+    if (dim !== dimmed) {
+      dimmed = dim;
+      host?.classList.toggle("rg-diag-dim", dim);
+    }
+    if (list === drawn || (list.length === 0 && drawn?.length === 0)) return;
+    drawn = list;
     const lines = model.getLineCount();
     const marks = list.map((d) => {
       const m = toMark(d, lines, (n) => model.getLineContent(n));
@@ -93,10 +103,9 @@ export function attachDiagnostics(ed: monaco.editor.IStandaloneCodeEditor, path:
     gutter.set(
       [...worstByLine(list)].filter(([line]) => line <= lines).map(([line, worst]) => ({
         range: new monaco.Range(line, 1, line, 1),
-        options: { glyphMarginClassName: `rg-diag-glyph ${worst}`, glyphMarginHoverMessage: lineHover(list, line) },
+        options: { glyphMarginClassName: `rg-diag-glyph ${worst}`, glyphMarginHoverMessage: lineHover(list, line), stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges },
       })),
     );
-    host?.classList.toggle("rg-diag-dim", dim);
   };
   draw();
   const unsubscribe = [useDiagnostics.subscribe(draw), useBuildCheck.subscribe(draw)];
