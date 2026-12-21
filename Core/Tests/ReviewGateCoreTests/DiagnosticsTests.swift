@@ -247,7 +247,13 @@ import Testing
         var gone = ReviewState.empty
         gone.seq = 0
         app.handle(.state(gone))
-        app.handle(.state(snapshot(1)))
+        // The new engine's hello: a state without a project, then the project once it is open again.
+        var hello = ReviewState.empty
+        hello.seq = 1
+        app.handle(.state(hello))
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(engine.diagnostics.count == 2)
+        app.handle(.state(snapshot(2)))
         await eventually { engine.diagnostics.count == 3 }
         // The unsaved text is still in the editor: it goes again, to the new engine.
         #expect(app.fileEditor.file != nil && engine.diagnostics.count == 3 && lastVersion(engine)?.text == "let a = 2\n")

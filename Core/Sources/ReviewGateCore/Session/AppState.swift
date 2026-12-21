@@ -2748,6 +2748,7 @@ public final class AppState {
             turnInFlight = false
             pauseQueue(base)
             diagnostics.reset()   // MARK: diagnostics (§85): no spinner, sheet or marks of the engine that stopped
+            diagnostics.engineRestarted = true   // the next engine is asked again for the open file
             return
         }
         if let caps = snapshot.session.capabilities, previous.session.capabilities == nil {

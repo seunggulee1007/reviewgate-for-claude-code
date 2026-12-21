@@ -284,6 +284,8 @@ public final class DiagnosticsStore {
     @ObservationIgnored private(set) var sent: (fileId: Int?, path: String, version: String, text: String)?
     /// The editor's file whose unsaved text the server has: its close always says so (nothing of the view's touches it).
     @ObservationIgnored private(set) var textSentFor: Int?
+    /// The engine stopped: the first snapshot with a project after it (the new engine's hello has none) asks again.
+    @ObservationIgnored var engineRestarted = false
     /// The text `live`'s marks are placed for.
     @ObservationIgnored private var shownText: String?
     @ObservationIgnored private var versions = 0
@@ -561,7 +563,10 @@ extension AppState {
     func diagnosticsSnapshotApplied(previous: ReviewState) {
         if state.project?.path != previous.project?.path { diagnostics.reset() }
         diagnostics.setBuild(state.buildCheck)
-        if previous.seq == 0, state.seq > 0, state.project != nil { resendDiagnostics() }   // the engine (re)started
+        if diagnostics.engineRestarted, state.seq > 0, state.project != nil {   // the new engine has the project now
+            diagnostics.engineRestarted = false
+            resendDiagnostics()
+        }
     }
 
     // MARK: The compile check

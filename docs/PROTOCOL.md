@@ -15390,7 +15390,7 @@ Core's `DiagnosticsStore` (`Session/Diagnostics.swift`; tests `DiagnosticsTests`
   it. Only to the project the file belongs to. One request at a time: each goes once the one before is answered (the engine
   answers at once), so text on its way is never read after the close that followed it; text still waiting for typing to
   pause is dropped.
-  A new engine (the first snapshot after the engine stopped) is asked again for the open file — the editor's text, or the
+  A new engine (the first snapshot with a project after the engine stopped — its hello has none) is asked again for the open file — the editor's text, or the
   read-only view's file on disk.
   §73.5's language server setting turned off clears the marks (an answer on its way no longer applies); turned on, the open
   file is asked again, after the setting in the same order.
