@@ -31,6 +31,15 @@ export function setDiagnosticsBridge(b: Bridge | undefined): void {
 
 /** An edit counter for the whole window: each file's versions only go up. */
 let seq = 0;
+/**
+ * `diagnostics` events go to every client of the engine: a window's versions carry a mark of its own, so another window's
+ * answer for the same file never fits this one's ("k3f9x2ab-7").
+ */
+const WINDOW = (globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2)).replace(/-/g, "").slice(0, 8);
+/** The next version: this window's mark and the counter. */
+export const nextVersion = (): string => `${WINDOW}-${++seq}`;
+/** The counter of a version this window made (NaN: another's). */
+export const versionNumber = (version: string): number => (version.startsWith(`${WINDOW}-`) ? Number(version.slice(WINDOW.length + 1)) : NaN);
 /** §85.2 "Older engine": `file_diagnostics` was refused `unknown_command` — never sent again in this window. */
 let unsupported = false;
 /** Typing waits this long before it is sent (the engine waits 300 ms more for the last one). */
@@ -68,7 +77,7 @@ export function openLive(path: string, text: string, root: string = rootNow()): 
   dropPending();
   liveRoot = root;
   if (!isLivePath(path) || unsupported || turnedOff() || root !== rootNow()) return set({ live: null, listOpen: false });
-  const version = String(++seq);
+  const version = nextVersion();
   set({ live: { path, version, answered: null, status: "waiting", diagnostics: [], truncated: false }, listOpen: false });
   send(path, version, text);
 }
@@ -82,7 +91,7 @@ export function editLive(path: string, text: string): void {
     dropPending();
     return set({ live: { ...live, status: "off", diagnostics: [], truncated: false } });
   }
-  const version = String(++seq);
+  const version = nextVersion();
   set({ live: { ...live, version, ...(live.status === "off" ? { status: "waiting" as const } : {}) } });
   pending = { path, version, text, root: liveRoot };
   if (timer) clearTimeout(timer);
@@ -97,7 +106,7 @@ export function closeLive(path: string, root: string = liveRoot): void {
   dropPending();
   const live = get().live;
   if (live?.path === path) set({ live: null, listOpen: false });
-  if (isLivePath(path) && !turnedOff() && root === rootNow()) send(path, String(++seq));
+  if (isLivePath(path) && !turnedOff() && root === rootNow()) send(path, nextVersion());
 }
 
 /** Another project is open while the editor keeps its file: nothing is sent and nothing shown until its project is back. */

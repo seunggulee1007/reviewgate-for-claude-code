@@ -172,7 +172,7 @@ const loc = (v: Localized, locale: "en" | "ko") => (typeof v === "string" ? v : 
 
 // ---------------------------------------------------------------- the fake main: one per window
 
-type Live = { scene: Scene; variant: Variant; settings: AppSettings; unanswered: Set<string>; seq: number };
+type Live = { scene: Scene; variant: Variant; settings: AppSettings; unanswered: Set<string>; seq: number; /** The last request of each type (an event step's `$lastCommand`). */ last?: Map<string, Record<string, unknown>> };
 const live = new Map<number, Live>();
 const liveOf = (sender: WebContents): Live => {
   const l = live.get(sender.id);
@@ -247,6 +247,7 @@ const pendingForever: Promise<never>[] = [];
 
 function reply(l: Live, cmd: Record<string, unknown>): unknown {
   const type = String(cmd.type);
+  (l.last ??= new Map()).set(type, cmd);
   if (type === "select_file" && typeof cmd.path === "string" && l.scene.diffs?.[cmd.path] !== undefined) {
     return { type: "file_diff", id: cmd.id, scope: "turn", path: cmd.path, diff: addSegments(parseUnifiedDiff(l.scene.diffs[cmd.path]!)), truncated: false };
   }
@@ -483,7 +484,9 @@ async function runStep(wc: WebContents, step: Step, locale: "en" | "ko"): Promis
     return press(wc, step.press);
   }
   if ("event" in step) {
-    wc.send("shots:evt", step.event);
+    // `{"$lastCommand": "<type>", "field": "<name>"}`: that field of the last request of that type (§85: the version the page made).
+    const event = JSON.parse(JSON.stringify(step.event), (_k, v) => (isPlainObject(v) && typeof v.$lastCommand === "string" && typeof v.field === "string" ? liveOf(wc).last?.get(v.$lastCommand)?.[v.field] ?? null : v));
+    wc.send("shots:evt", event);
     await sleep(100);
     return null;
   }

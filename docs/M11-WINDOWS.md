@@ -338,7 +338,7 @@ as epoch ms and `{"$isoFromNow": s}` now + s seconds as an ISO time (§71: a ses
 | `{"key": "Enter", "ctrl": true}` | a key on the focused element |
 | `{"menu": {"type": "settings"}}` | a menu action (as main sends `rg:menu`) |
 | `{"press": "Enter"}` / `{"press": {"testid": "…"}}` | Chromium's own input, not an event made in the page: a key (Enter clicks the button that has the focus), or the mouse on a control's centre |
-| `{"event": {…}}` | an engine event |
+| `{"event": {…}}` | an engine event; `{"$lastCommand": "<type>", "field": "<name>"}` anywhere in it is that field of the page's last request of that type (PROTOCOL §85: the `version` a window makes for itself) |
 | `{"state": {…}}` | the engine's next snapshot: this over the scene's state (the review changes while a dialog is open) |
 | `{"waitFor": "<data-testid>"}`, `{"wait": 300}` | |
 | `{"resize": "1400x900"}` | the window made another of the sizes, as the user resizes it |

@@ -15327,7 +15327,8 @@ What both clients show alike is 85.2 and 85.5; this is the Windows client's own.
 marks, `DiagnosticsBar.tsx` the header's count and state and the list under it.
 
 - **Live (JS / TS / Vue, the editor of §83).** The text goes at once when the editor opens, then 150 ms after the last edit
-  and after each save, with a version of the window's own counter (it only goes up). Only the answer whose `path` and
+  and after each save, with a version of the window's own: a mark made when the window started and a counter that only goes up
+  (`k3f9x2ab-7`) — `diagnostics` go to every client, so another window's answer for the same file never fits. Only the answer whose `path` and
   `version` are the editor's now is applied; the marks of the older text stay until then. Done, a discarded text or another
   file: the same path without `text`. Nothing is sent while §73.5's setting is off (its tooltip adds "편집기의 오류 표시도 이
   언어 서버를 써요"); a refusal shows no marks and says nothing; `unknown_command` stops it for the window.

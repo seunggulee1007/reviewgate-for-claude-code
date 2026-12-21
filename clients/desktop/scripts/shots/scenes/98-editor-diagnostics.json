@@ -50,7 +50,7 @@
       "event": {
         "type": "diagnostics",
         "path": "src/checkout/discount.ts",
-        "version": "1",
+        "version": {"$lastCommand": "file_diagnostics", "field": "version"},
         "source": "ts",
         "status": "ok",
         "diagnostics": [

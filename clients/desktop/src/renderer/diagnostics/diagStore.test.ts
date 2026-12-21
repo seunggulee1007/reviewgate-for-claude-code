@@ -30,7 +30,7 @@ afterEach(() => vi.useRealTimers());
 describe("the editor's text to the language server (§85.1)", () => {
   it("sends the text at once when a JS / TS / Vue file opens, nothing for another kind", () => {
     openLive("src/a.ts", "const a = 1;\n");
-    expect(checks()).toEqual([{ type: "file_diagnostics", path: "src/a.ts", version: "1", text: "const a = 1;\n" }]);
+    expect(checks()).toEqual([{ type: "file_diagnostics", path: "src/a.ts", version: expect.stringMatching(/^[0-9a-z]{8}-1$/), text: "const a = 1;\n" }]);
     openLive("src/App.java", "class App {}\n");
     expect(checks()).toHaveLength(1);
     expect(useDiagnostics.getState().live).toBeNull();
@@ -45,7 +45,7 @@ describe("the editor's text to the language server (§85.1)", () => {
     vi.advanceTimersByTime(SEND_MS);
     const last = checks().at(-1)!;
     expect(last).toMatchObject({ path: "src/a.ts", text: "abc" });
-    expect(Number(last.version)).toBeGreaterThan(Number(checks()[0]!.version));
+    expect(store.versionNumber(last.version)).toBeGreaterThan(store.versionNumber(checks()[0]!.version));
     expect(useDiagnostics.getState().live?.version).toBe(last.version);
   });
 
@@ -84,8 +84,18 @@ describe("the editor's text to the language server (§85.1)", () => {
   it("forgets the unsaved text when the editor closes: the file on disk, without text", () => {
     openLive("src/a.ts", "a");
     closeLive("src/a.ts");
-    expect(checks().at(-1)).toEqual({ type: "file_diagnostics", path: "src/a.ts", version: "2" });
+    expect(checks().at(-1)).toEqual({ type: "file_diagnostics", path: "src/a.ts", version: expect.stringMatching(/-2$/) });
     expect(useDiagnostics.getState().live).toBeNull();
+  });
+
+  it("another window's answer for the same file and counter does not fit: the version carries this window's mark", () => {
+    openLive("src/a.ts", "a");
+    const v = checks()[0]!.version;
+    expect(store.versionNumber(v)).toBe(1);
+    applyDiagnosticsEvent(event("src/a.ts", "1", { diagnostics: [err("another window's")] }));
+    applyDiagnosticsEvent(event("src/a.ts", `zzzzzzzz-1`, { diagnostics: [err("another window's")] }));
+    expect(marksOf("src/a.ts").list).toEqual([]);
+    expect(store.versionNumber("zzzzzzzz-1")).toBeNaN();
   });
 
   it("other events are not its own", () => {
