@@ -15152,7 +15152,8 @@ buildCheck?: { tool: "gradle" | "maven"; command: string; allowed: boolean; runn
   The idle shutdown (§73.2) waits for a running check. Nothing is written anywhere: the unsaved text lives in tsserver's
   memory only.
 - **The setting.** `Settings.languageServer: false` refuses `file_diagnostics` and drops the queued requests; a check that
-  runs then is never answered. A project switch or close drops them too.
+  runs then is never answered, and the next check waits for it to end all the same (one at a time). A check that fails
+  inside the engine answers `failed` with its `error`: every request that is not dropped gets an answer. A project switch or close drops them too.
 
 ### 85.2 How clients show it
 

@@ -21,8 +21,10 @@ export class DiagnosticsQueue {
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
   /** Paths whose pause ended, in that order. */
   private due: string[] = [];
-  /** The check in flight (a token: `clear()` forgets it, so its answer is dropped). */
-  private running: object | null = null;
+  /** A check is in flight (also one `clear()` dropped: the next waits for it, tsserver runs one at a time). */
+  private running = false;
+  /** Bumped by `clear()`: an answer of an older generation is dropped. */
+  private generation = 0;
 
   constructor(private readonly opts: DiagnosticsQueueOptions) {}
 
@@ -46,7 +48,7 @@ export class DiagnosticsQueue {
     this.timers.clear();
     this.wants.clear();
     this.due = [];
-    this.running = null;
+    this.generation += 1;
   }
 
   private pump(): void {
@@ -58,17 +60,17 @@ export class DiagnosticsQueue {
       this.pump();
       return;
     }
-    const token = {};
-    this.running = token;
+    const generation = this.generation;
+    this.running = true;
     void this.opts.check(rel, want.text)
+      .catch((e: unknown): LspDiagnosticsAnswer => ({ status: "failed", error: e instanceof Error ? e.message.slice(0, 300) : String(e) }))
       .then((answer) => {
-        if (this.running !== token || this.wants.get(rel) !== want) return; // cleared, or a newer text came meanwhile
+        if (this.generation !== generation || this.wants.get(rel) !== want) return; // cleared, or a newer text came meanwhile
         this.wants.delete(rel);
         this.opts.emit(eventOf(want, answer));
-      }, () => undefined)
+      })
       .finally(() => {
-        if (this.running !== token) return;
-        this.running = null;
+        this.running = false;
         this.pump();
       });
   }

@@ -232,6 +232,42 @@ describe("§85.1 the queue", () => {
   });
 });
 
+describe("§85.1 the queue after a clear or a failure", () => {
+  it("a check dropped by clear() still holds the next one back (one at a time); a check that throws answers `failed`", async () => {
+    let inFlight = 0;
+    let most = 0;
+    let release: (() => void) | null = null;
+    const events: DiagnosticsEvent[] = [];
+    const q = new DiagnosticsQueue({
+      debounceMs: 5,
+      check: async (rel) => {
+        most = Math.max(most, ++inFlight);
+        try {
+          if (rel === "a.ts") await new Promise<void>((r) => (release = r));
+          if (rel === "c.ts") throw new Error("tsserver went away");
+          return { status: "ok", diagnostics: [], truncated: false };
+        } finally {
+          inFlight -= 1;
+        }
+      },
+      emit: (ev) => events.push(ev),
+    });
+    q.request("a.ts", "a.ts", "1", null);
+    await until(() => release !== null);
+    q.clear();
+    q.request("b.ts", "b.ts", "1", null);
+    await new Promise((r) => setTimeout(r, 40));
+    expect(inFlight).toBe(1); // b waits for a, dropped or not
+    release!();
+    await until(() => events.length === 1);
+    expect(events[0]).toMatchObject({ path: "b.ts", status: "ok" }); // a's answer was dropped
+    expect(most).toBe(1);
+    q.request("c.ts", "c.ts", "1", null);
+    await until(() => events.length === 2);
+    expect(events[1]).toEqual({ type: "diagnostics", path: "c.ts", version: "1", source: "ts", status: "failed", diagnostics: [], error: "tsserver went away" });
+  });
+});
+
 async function until(pred: () => boolean, ms = WAIT_MS): Promise<void> {
   const end = Date.now() + ms;
   while (!pred()) {
