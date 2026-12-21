@@ -788,6 +788,16 @@ public enum EngineCommand: Sendable, Equatable {
     // MARK: file-tree
     /// §84: one folder's children for the folder tree (repo-relative, "" = the root) → `.dir`.
     case listDir(path: String)
+    // MARK: diagnostics
+    /// §85.1: the language server's problems in `path` (a JS / TS / Vue file) for the editor's unsaved `text` (nil: the file on
+    /// disk, and the server forgets the unsaved text) at the client's own `version` → `result`, then a `.diagnostics` event.
+    case fileDiagnostics(path: String, version: String, text: String? = nil)
+    /// §85.3: the project's own Gradle / Maven compile step → `.buildCheck` (`running`), then `.buildCheck` when it ends.
+    case buildCheck
+    /// §85.3: stops the running compile check (`cancelled`).
+    case buildCheckCancel
+    /// §85.3: the user allowed (or revoked) running this project's build.
+    case buildCheckConsent(allow: Bool)
     // MARK: code-nav
     /// §62: where `symbol` is declared (search-based), ranked for the file and line clicked in → `.definitions`. §65.6:
     /// `column` (1-based UTF-16) of the clicked name on that line and its `receiver` (`user` of `user.save()`).
@@ -1005,6 +1015,10 @@ public enum EngineCommand: Sendable, Equatable {
         case .saveFile: "save_file"   // MARK: file-edit (§83)
         case .projectSearch: "project_search"
         case .listDir: "list_dir"   // MARK: file-tree (§84)
+        case .fileDiagnostics: "file_diagnostics"   // MARK: diagnostics (§85)
+        case .buildCheck: "build_check"
+        case .buildCheckCancel: "build_check_cancel"
+        case .buildCheckConsent: "build_check_consent"
         case .findDefinition: "find_definition"   // MARK: code-nav
         case .findReferences: "find_references"
         case .documentSymbols: "document_symbols"   // MARK: ide-nav
@@ -1360,6 +1374,14 @@ extension EngineCommand: Encodable {
             try c.encodeIfPresent(limit, forKey: .limit)
         case let .listDir(path):   // MARK: file-tree (§84)
             try c.encode(path, forKey: .path)
+        case let .fileDiagnostics(path, version, text):   // MARK: diagnostics (§85)
+            try c.encode(path, forKey: .path)
+            try c.encode(version, forKey: .version)
+            try c.encodeIfPresent(text, forKey: .text)
+        case .buildCheck, .buildCheckCancel:
+            break
+        case let .buildCheckConsent(allow):
+            try c.encode(allow, forKey: .allow)
         // MARK: code-nav (§62)
         case let .findDefinition(symbol, fromPath, line, column, receiver):
             try c.encode(symbol, forKey: .symbol)
@@ -2887,6 +2909,8 @@ public struct ReviewState: Codable, Sendable, Equatable {
     public var nav: NavState? = nil
     // MARK: file-tree — §84: the folder tree's listing version (absent: no project / an older engine)
     public var files: FileTreeState? = nil
+    // MARK: diagnostics — §85.3: the open project's Gradle / Maven compile check (absent: no such build / an older engine)
+    public var buildCheck: BuildCheckState? = nil
 
     /// What a client shows before the engine's first snapshot (and after the engine exited).
     public static let empty = ReviewState(
@@ -3381,6 +3405,11 @@ public enum EngineEvent: Sendable, Equatable {
     // MARK: file-tree
     /// §84: reply to `list_dir`.
     case dir(DirReply)
+    // MARK: diagnostics
+    /// §85.1: the language server's problems in one file (no id).
+    case diagnostics(DiagnosticsEvent)
+    /// §85.3: the reply to `build_check` (`running`), and the check's end (no id).
+    case buildCheck(BuildCheckEvent)
     // MARK: code-nav
     /// §62: reply to `find_definition`.
     case definitions(DefinitionsReply)
@@ -3463,6 +3492,8 @@ public enum EngineEvent: Sendable, Equatable {
         case let .fileSaved(reply): reply.id
         case let .projectSearch(reply): reply.id
         case let .dir(reply): reply.id   // MARK: file-tree (§84)
+        case .diagnostics: nil   // MARK: diagnostics (§85)
+        case let .buildCheck(event): event.id
         case let .definitions(reply): reply.id   // MARK: code-nav
         case let .references(reply): reply.id
         case let .documentSymbols(reply): reply.id   // MARK: ide-nav
@@ -3746,6 +3777,10 @@ extension EngineEvent: Decodable {
             self = .projectSearch(try ProjectSearchReply(from: decoder))
         case "dir":   // MARK: file-tree (§84)
             self = .dir(try DirReply(from: decoder))
+        case "diagnostics":   // MARK: diagnostics (§85)
+            self = .diagnostics(try DiagnosticsEvent(from: decoder))
+        case "build_check":
+            self = .buildCheck(try BuildCheckEvent(from: decoder))
         case "definitions":   // MARK: code-nav (§62)
             self = .definitions(try DefinitionsReply(from: decoder))
         case "references":

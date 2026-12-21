@@ -2542,6 +2542,8 @@ public final class AppState {
             break
         case .dir:   // MARK: file-tree — §84 a reply, consumed by the request that asked
             break
+        case .diagnostics, .buildCheck:   // MARK: diagnostics — §85 events, not shown yet
+            break
         case .definitions, .references:   // MARK: code-nav — §62 replies, consumed by the request that asked
             break
         case .documentSymbols, .workspaceSymbols, .definitionPreview, .navIndex:   // MARK: ide-nav — §65 replies, consumed by the request that asked
