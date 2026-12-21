@@ -15198,8 +15198,11 @@ project, so its answer is project-wide: every file with a problem.
   never a dependency download — a project whose dependencies are not in the local cache yet fails with the build's own
   message (the user builds it once in a terminal). `-q`: only errors (javac's and kotlinc's warnings are Gradle's / Maven's
   warning-level output, which `-q` leaves out, so `warnings` is mostly 0). `--console=plain`, `-B`: no colours, no progress
-  bars. `/bin/sh gradlew …` (not `./gradlew`): a wrapper checked out without its executable bit still runs. On Windows the
-  `.bat` / `.cmd` goes through `cmd.exe /d /s /c` (§20's quoting, `platform/winShell.ts`).
+  bars. `/bin/sh gradlew …` (not `./gradlew`): a wrapper checked out without its executable bit still runs. On Windows Node
+  refuses to spawn a `.bat` / `.cmd` (EINVAL since Node 18.20.2 / 20.12.2, CVE-2024-27980), so `gradlew.bat`, `mvnw.cmd` and a
+  `mvn.cmd` from PATH go through `%ComSpec% /d /s /c "<line>"` with `windowsVerbatimArguments` — the path and the fixed
+  arguments quoted for cmd.exe and again for the batch file's `%*` (`spawnCall`, `platform/winShell.ts`); a stop kills that
+  cmd.exe's whole tree (`taskkill /T /F`).
 - **The wrapper's own download.** `--offline` and `-o` stop the build's dependency downloads, **not the wrapper's**: a
   wrapper downloads its Gradle / Maven (an older `mvnw` its `maven-wrapper.jar` too) the first time it runs, whatever the
   flags. So the engine runs a wrapper only when that download is already done — reads only, nothing written in either store,

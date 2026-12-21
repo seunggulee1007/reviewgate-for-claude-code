@@ -157,6 +157,17 @@ export async function detectBuild(root: string, o: DetectOptions): Promise<Build
   return null;
 }
 
+/**
+ * §85.3: how a plan is started. Windows: Node refuses to spawn a `.bat` / `.cmd` (EINVAL since 18.20.2 / 20.12.2,
+ * CVE-2024-27980), so `gradlew.bat`, `mvnw.cmd` and a `mvn.cmd` from PATH go through `%ComSpec% /d /s /c "<line>"` with
+ * `windowsVerbatimArguments` — the path and our fixed arguments quoted for cmd.exe and the batch file's `%*`
+ * (`platform/winShell.ts`). Elsewhere (and an `.exe`) the program itself.
+ */
+export function spawnCall(plan: Pick<BuildPlan, "program" | "args">, isWindows: boolean, env: Record<string, string | undefined>): { file: string; args: string[]; windowsVerbatimArguments?: true } {
+  if (!isWindows || !isBatchFile(plan.program)) return { file: plan.program, args: [...plan.args] };
+  return cmdInvocation(plan.program, plan.args, { comspec: env.ComSpec || env.COMSPEC || "cmd.exe" });
+}
+
 // ---------------------------------------------------------------- consent
 
 type ConsentRecord = { version: 1; allowed: Record<string, string> };
@@ -403,10 +414,10 @@ export class BuildCheck {
     const timer = setTimeout(() => run.stop("timeout"), this.deps.timeoutMs ?? BUILD_CHECK_TIMEOUT_MS);
     timer.unref?.();
     try {
-      const call = this.deps.isWindows && isBatchFile(plan.program) ? cmdInvocation(plan.program, plan.args) : { file: plan.program, args: plan.args };
+      const call = spawnCall(plan, this.deps.isWindows, env);
       child = spawn(call.file, call.args, {
         cwd: root, env, detached: !this.deps.isWindows, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
-        ...("windowsVerbatimArguments" in call ? { windowsVerbatimArguments: true } : {}),
+        ...(call.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
       });
     } catch (e) {
       settled = true;

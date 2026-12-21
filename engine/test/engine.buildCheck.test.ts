@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { BuildCheck, detectBuild, GRADLE_ARGS, gradleUrlHash } from "../src/buildcheck/check.js";
+import { BuildCheck, detectBuild, GRADLE_ARGS, gradleUrlHash, spawnCall } from "../src/buildcheck/check.js";
 import type { BuildCheckEvent } from "../src/protocol.js";
 import { makeHarness, type Harness } from "./helpers/engine.js";
 import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
@@ -303,6 +303,19 @@ describe("§85.3 which build", () => {
     expect(await detectBuild(pom, { ...opts(), which: async () => "/opt/maven/bin/mvn" })).toEqual({ tool: "maven", program: "/opt/maven/bin/mvn", args: ["-q", "-o", "-B", "test-compile"], command: "mvn -q -o -B test-compile" });
     expect(await detectBuild(pom, opts())).toMatchObject({ tool: "maven", unavailable: expect.stringContaining("mvn is not on PATH") });
     expect(await detectBuild(temp("rg-detect"), opts())).toBeNull();
+  });
+});
+
+describe("§85.3 starting the build on Windows (composed on any host)", () => {
+  it("a .bat / .cmd goes through %ComSpec% /d /s /c with the path and our arguments quoted for cmd.exe and %*", () => {
+    const call = spawnCall({ program: "C:\\Users\\dev\\My Projects\\acme\\gradlew.bat", args: GRADLE_ARGS }, true, { ComSpec: "C:\\Windows\\system32\\cmd.exe" });
+    expect(call.file).toBe("C:\\Windows\\system32\\cmd.exe");
+    expect(call.windowsVerbatimArguments).toBe(true);
+    expect(call.args.slice(0, 3)).toEqual(["/d", "/s", "/c"]);
+    expect(call.args[3]).toBe(`"C:\\Users\\dev\\My^ Projects\\acme\\gradlew.bat ${GRADLE_ARGS.map((a) => `^^^"${a}^^^"`).join(" ")}"`);
+    expect(spawnCall({ program: "C:\\tools\\maven\\bin\\mvn.cmd", args: ["-q"] }, true, {}).file).toBe("cmd.exe");
+    expect(spawnCall({ program: "C:\\tools\\gradle.exe", args: ["-q"] }, true, {})).toEqual({ file: "C:\\tools\\gradle.exe", args: ["-q"] });
+    expect(spawnCall({ program: "/bin/sh", args: ["/work/acme/gradlew", "-q"] }, false, {})).toEqual({ file: "/bin/sh", args: ["/work/acme/gradlew", "-q"] });
   });
 });
 
