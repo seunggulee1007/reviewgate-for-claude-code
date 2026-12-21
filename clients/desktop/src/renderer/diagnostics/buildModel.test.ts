@@ -1,7 +1,7 @@
 // §85.5 on Windows — the compile check's runs: the latest runId only, the last answered run's marks, what the header says.
 import { describe, expect, it } from "vitest";
 import type { BuildCheckEvent, Diagnostic } from "@reviewgate/engine";
-import { applyRun, buildDiagnosticsOf, buildSay, unavailableText } from "./buildModel";
+import { applyRun, buildDiagnosticsOf, buildSay, settleRun, unavailableText } from "./buildModel";
 
 const d = (p: Partial<Diagnostic>): Diagnostic => ({ line: 1, column: 1, endLine: 1, endColumn: 2, severity: "error", message: "m", source: "javac", ...p });
 
@@ -9,9 +9,9 @@ describe("the latest compile check (§85.5)", () => {
   const run = (p: Partial<BuildCheckEvent>): BuildCheckEvent => ({ type: "build_check", runId: 1, tool: "gradle", command: "./gradlew -q compileJava", state: "running", startedAt: "2026-12-21T00:00:00Z", files: [], errors: 0, warnings: 0, ...p });
   const files = [{ path: "src/main/java/acme/App.java", diagnostics: [d({ source: "javac", line: 12, column: 17, endLine: 12, endColumn: 17 })] }];
 
-  it("drops an older run's event and keeps the last answered run's files", () => {
+  it("drops an older run's late cancelled event and keeps the last answered run's files", () => {
     let runs = applyRun({ run: null, done: null }, run({ runId: 2 }))!;
-    expect(applyRun(runs, run({ runId: 1, state: "failed", files }))).toBeNull();
+    expect(applyRun(runs, run({ runId: 1, state: "cancelled" }))).toBeNull();
     runs = applyRun(runs, run({ runId: 2, state: "failed", files, errors: 1 }))!;
     expect(runs.done?.runId).toBe(2);
     runs = applyRun(runs, run({ runId: 3 }))!;
@@ -19,6 +19,26 @@ describe("the latest compile check (§85.5)", () => {
     expect(runs.run?.state).toBe("cancelled");
     expect(buildDiagnosticsOf(runs.done, "src/main/java/acme/App.java")).toHaveLength(1); // marks stay until the next check ends
     expect(buildDiagnosticsOf(runs.done, "src/Other.java")).toEqual([]);
+  });
+
+  it("a lower runId that is not a cancelled one is a restarted engine's: the runs start over", () => {
+    let runs = applyRun({ run: null, done: null }, run({ runId: 7, state: "failed", files, errors: 1 }))!;
+    runs = applyRun(runs, run({ runId: 8 }))!; // running when the engine stopped
+    runs = applyRun(runs, run({ runId: 1 }))!; // the new engine's first run
+    expect(runs).toEqual({ run: run({ runId: 1 }), done: null });
+    runs = applyRun(runs, run({ runId: 1, state: "ok" }))!;
+    expect(runs.done?.runId).toBe(1);
+    const failed = applyRun({ run: run({ runId: 5 }), done: null }, run({ runId: 2, state: "failed", files }))!;
+    expect(failed.done?.runId).toBe(2);
+  });
+
+  it("settles a run the engine no longer runs, once it had said it did", () => {
+    const runs = { run: run({ runId: 3 }), done: null };
+    expect(settleRun(runs, { running: false }, false)).toBeNull(); // the state before the run's own may still say false
+    expect(settleRun(runs, { running: true }, true)).toBeNull();
+    expect(settleRun(runs, { running: false }, true)?.run?.state).toBe("cancelled");
+    expect(settleRun(runs, undefined, true)?.run?.state).toBe("cancelled");
+    expect(settleRun({ run: run({ state: "ok" }), done: null }, { running: false }, true)).toBeNull();
   });
 
   it("says running, ok, the errors, a failure's or a timeout's tail, nothing when cancelled", () => {

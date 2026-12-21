@@ -12,7 +12,7 @@ let answer: (cmd: EngineCommand) => Answer;
 
 const { useStore } = await import("../store");
 const { useToast } = await import("../toast");
-const { useBuildCheck, runBuildCheck, answerConsent, cancelBuildCheck, revokeBuildConsent, buildOnSave, noteBuildEdit, resetBuildCheck } = await import("./buildStore");
+const { useBuildCheck, runBuildCheck, answerConsent, cancelBuildCheck, revokeBuildConsent, buildOnSave, followEngineState, noteBuildEdit, resetBuildCheck } = await import("./buildStore");
 const { applyDiagnosticsEvent, marksOf } = await import("./diagStore");
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -92,13 +92,34 @@ describe("consent (§85.5)", () => {
 describe("runs (§85.3)", () => {
   it("shows the latest runId only; its files mark the editor until the next answered run", () => {
     applyDiagnosticsEvent(run({ runId: 2 }));
-    expect(applyDiagnosticsEvent(run({ runId: 1, state: "failed", files: [{ path: APP, diagnostics: [javac()] }] }))).toBe(true);
+    expect(applyDiagnosticsEvent(run({ runId: 1, state: "cancelled" }))).toBe(true);
     expect(useBuildCheck.getState().run?.runId).toBe(2);
     expect(marksOf(APP).list).toEqual([]);
     applyDiagnosticsEvent(run({ runId: 2, state: "failed", errors: 1, files: [{ path: APP, diagnostics: [javac()] }] }));
     expect(marksOf(APP)).toEqual({ list: [javac()], dim: false });
     applyDiagnosticsEvent(run({ runId: 3, state: "cancelled" }));
     expect(marksOf(APP).list).toHaveLength(1);
+  });
+
+  it("a run the engine stopped showing (its end never came) settles; a restarted engine's runs are taken", () => {
+    allowed = true;
+    applyDiagnosticsEvent(run({ runId: 4 }));
+    followEngineState({ running: false }); // a state from before the run started
+    expect(useBuildCheck.getState().run?.state).toBe("running");
+    followEngineState({ running: true });
+    followEngineState({ running: false });
+    expect(useBuildCheck.getState().run).toMatchObject({ runId: 4, state: "cancelled" });
+    applyDiagnosticsEvent(run({ runId: 1 }));
+    applyDiagnosticsEvent(run({ runId: 1, state: "failed", files: [{ path: APP, diagnostics: [javac()] }] }));
+    expect(marksOf(APP).list).toHaveLength(1);
+  });
+
+  it("another project drops the question", async () => {
+    await runBuildCheck();
+    expect(useBuildCheck.getState().asking).toBe(true);
+    project("/work/other");
+    followEngineState(undefined);
+    expect(useBuildCheck.getState().asking).toBe(false);
   });
 
   it("dims a file's marks once the editor changed it", () => {

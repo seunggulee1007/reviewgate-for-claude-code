@@ -9,7 +9,7 @@ import { engineRequest, refusalOf } from "../engineRequest";
 import { refusalMessage } from "../errorCodes";
 import { useStore } from "../store";
 import { showToast } from "../toast";
-import { applyRun, buildDiagnosticsOf, type BuildRuns } from "./buildModel";
+import { applyRun, buildDiagnosticsOf, settleRun, type BuildRuns } from "./buildModel";
 import { isBuildSavePath } from "./diagModel";
 
 type BuildState = BuildRuns & {
@@ -45,12 +45,33 @@ function mine(): BuildState {
   return get();
 }
 
+/** The engine's state said the shown run was running: a later state that says none runs settles it (`settleRun`). */
+let sawRunning = false;
+
+/**
+ * Each engine state (diagEditor.ts follows them): another project drops the runs and the question; a run the engine no
+ * longer runs (it stopped, or a restarted engine knows of none) stops showing as running.
+ */
+export function followEngineState(engine: { running: boolean } | undefined): void {
+  const s = mine();
+  if (s.run?.state !== "running") return void (sawRunning = false);
+  if (engine?.running) return void (sawRunning = true);
+  const next = settleRun(s, engine, sawRunning);
+  if (next) {
+    sawRunning = false;
+    set(next);
+  }
+}
+
 /** `build_check` (the reply and the end event): the latest run only. True when it was one. */
 export function applyBuildCheckEvent(ev: { type: string }): boolean {
   if (ev.type !== "build_check") return false;
   const run = ev as BuildCheckEvent;
-  const next = applyRun(mine(), run);
-  if (next) set({ ...next, ...(next.done !== get().done ? { edited: {} } : {}) });
+  const before = mine().run;
+  const next = applyRun(get(), run);
+  if (!next) return true;
+  if (next.run?.runId !== before?.runId) sawRunning = false;
+  set({ ...next, ...(next.done !== get().done ? { edited: {} } : {}) });
   return true;
 }
 
@@ -123,5 +144,6 @@ export function doneRun(s: BuildState = get()): BuildCheckEvent | null {
 /** For tests: a fresh window. */
 export function resetBuildCheck(): void {
   checked.clear();
+  sawRunning = false;
   set({ run: null, done: null, root: "", asking: false, busy: false, edited: {} });
 }

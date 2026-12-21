@@ -167,7 +167,7 @@ export function BuildTailView({ run, running }: { run: BuildCheckEvent | null; r
 
 /** §85.5: "이 프로젝트의 빌드를 실행할까요?" — what runs, in monospace; Allow sends the consent and then the check. */
 export function BuildConsentDialog() {
-  const asking = useBuildCheck((s) => s.asking);
+  const asking = useBuildCheck((s) => s.asking && s.root === rootNow()); // another project's question is not this one's
   const busy = useBuildCheck((s) => s.busy);
   const command = useStore((s) => s.state.buildCheck?.command ?? "");
   return asking ? <BuildConsentView command={command} busy={busy} /> : null;

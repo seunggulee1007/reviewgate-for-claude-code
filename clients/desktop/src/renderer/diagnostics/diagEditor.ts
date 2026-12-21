@@ -11,7 +11,7 @@ import { useStore } from "../store";
 import { openDocument } from "../fileEdit/editDoc";
 import { editText, useFileEdit } from "../fileEdit/editStore";
 import { closeLive, editLive, marksOf, openLive, setProblemJumper, useDiagnostics } from "./diagStore";
-import { buildOnSave, noteBuildEdit, useBuildCheck } from "./buildStore";
+import { buildOnSave, followEngineState, noteBuildEdit, useBuildCheck } from "./buildStore";
 import { isBuildPath, isLivePath, nextProblem, sourceLabel, toMark, worstByLine, type MarkSeverity } from "./diagModel";
 
 const OWNER = "reviewgate.diagnostics";
@@ -56,6 +56,7 @@ useFileEdit.subscribe(({ session }) => {
 // The setting turned on (or off) while a file is open: checked again (or its marks go).
 useStore.subscribe((s, prev) => {
   if (bound && s.settings?.languageServer !== prev.settings?.languageServer) openLive(bound.path, editText());
+  if (s.state !== prev.state) followEngineState(s.state.buildCheck); // §85.3: another project, a run that ended unsaid
 });
 
 // ---------------------------------------------------------------- an editor's marks

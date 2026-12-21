@@ -11,11 +11,27 @@ export type BuildRuns = {
   done: BuildCheckEvent | null;
 };
 
-/** §85.5: a client shows the latest `runId` only — an event of an older run is dropped (null: nothing changes). */
+/**
+ * §85.5: a client shows the latest `runId` only (null: nothing changes). The engine counts runs from 1 again when it starts
+ * again, so a lower `runId` is an older run only when it is a `cancelled` one (a newer request stopped it, and its event may
+ * come after the newer run's reply); any other lower one is a restarted engine's: it starts the runs over.
+ */
 export function applyRun(runs: BuildRuns, ev: BuildCheckEvent): BuildRuns | null {
-  if (runs.run && ev.runId < runs.run.runId) return null;
   const answered = ev.state === "ok" || ev.state === "failed" || ev.state === "timeout";
+  if (runs.run && ev.runId < runs.run.runId) {
+    if (ev.state === "cancelled") return null;
+    return { run: ev, done: answered ? ev : null };
+  }
   return { run: ev, done: answered ? ev : runs.done };
+}
+
+/**
+ * The engine says no check runs (`state.buildCheck.running` false, or no `buildCheck`) after it said one did, while this
+ * window still shows its run as running: the run ended without an end event (the engine stopped) — it is settled as stopped.
+ */
+export function settleRun(runs: BuildRuns, engine: { running: boolean } | undefined, sawRunning: boolean): BuildRuns | null {
+  if (runs.run?.state !== "running" || (engine?.running ?? false) || !sawRunning) return null;
+  return { run: { ...runs.run, state: "cancelled" }, done: runs.done };
 }
 
 /** The compile check's problems of one file (repo-relative path, as the engine names it). */

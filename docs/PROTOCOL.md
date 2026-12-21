@@ -15351,5 +15351,10 @@ marks, `DiagnosticsBar.tsx` the header's count and state and the list under it.
   `build_check_needs_consent` opens 85.5's question with the command and a line that the project's own Gradle / Maven runs
   whatever its scripts hold, for this folder only; **허용하고 검사** sends the consent, then the check. Settings › 리뷰 › 코드
   탐색 shows "컴파일 검사 허용됨" with **허용 취소** (or "아직 허용 안 됨") for the open project.
+  The engine counts `runId` from 1 again when it starts again: a lower `runId` is dropped only when it is a `cancelled` one
+  (an older run a newer request stopped, whose event may come after the newer reply); any other lower one starts the runs
+  over. A run shown as running whose engine then says `running: false` (after it had said true) or has no `buildCheck`
+  settles as stopped, so a check whose end event never came (the engine stopped) does not spin forever. Another project
+  drops the runs and an open question.
 - **The folder tree (§84.6).** A file the editor's language server or the last compile check found errors in has a red dot
   after its name (tooltip "이 파일에 오류 N개"); each row reads only its own count, so an edit redraws no other row.
