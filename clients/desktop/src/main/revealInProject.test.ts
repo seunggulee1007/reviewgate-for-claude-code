@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import type { ReviewState } from "@reviewgate/engine";
-import { revealTarget, showAllowed, showTarget } from "./revealInProject";
+import { realpathOf, revealTarget, showAllowed, showTarget } from "./revealInProject";
 
 const sameFs = { realpath: (p: string) => p };
 
@@ -125,6 +125,19 @@ describe("Show in Explorer for an absolute path (rg:showItemInFolder)", () => {
     expect(showTarget(allowed, "C:\\Users\\dev\\\u212A.json", "win32", disk)).toEqual({ refused: "outside_project" });
     expect(showTarget(allowed, "C:\\Users\\dev\\kacme\\a.ts", "win32", disk)).toEqual({ path: "C:\\Users\\dev\\kacme\\a.ts" });
     expect(showTarget({ roots: ["C:\\"], files: [] }, "C:\\Users", "win32", disk)).toEqual({ path: "C:\\Users" }); // a drive root ends in its separator
+  });
+
+  it("a real path the system cannot tell (some RAM / virtual drives) is Node's own; a missing path stays missing", () => {
+    const fail = (code: string) => () => {
+      throw Object.assign(new Error(code), { code });
+    };
+    const js: string[] = [];
+    const walk = (p: string) => (js.push(p), `${p}!`);
+    expect(realpathOf("R:\\acme", { native: fail("EISDIR"), js: walk })).toBe("R:\\acme!");
+    expect(realpathOf("R:\\acme", { native: fail("EINVAL"), js: walk })).toBe("R:\\acme!");
+    expect(realpathOf("C:\\acme", { native: (p) => p, js: walk })).toBe("C:\\acme");
+    expect(() => realpathOf("R:\\gone", { native: fail("ENOENT"), js: walk })).toThrow("ENOENT");
+    expect(js).toEqual(["R:\\acme", "R:\\acme"]);
   });
 
   it("refuses what is not a string", () => {

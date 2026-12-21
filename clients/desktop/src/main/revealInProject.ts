@@ -13,7 +13,20 @@ import type { RevealResult } from "../shared/ipc.js";
 export type { RevealResult };
 
 type Fs = { realpath(p: string): string };
-const realFs: Fs = { realpath: (p) => realpathSync.native(p) };
+const realFs: Fs = { realpath: (p) => realpathOf(p) };
+
+/**
+ * The real path of `p`: the system's (`realpathSync.native`, the disk's own case), else Node's own walk — the system call
+ * fails on some RAM and virtual drives (EISDIR, EINVAL, …) where the folder is there. A missing path is missing for both.
+ */
+export function realpathOf(p: string, impl: { native(p: string): string; js(p: string): string } = { native: realpathSync.native, js: realpathSync }): string {
+  try {
+    return impl.native(p);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") throw e;
+    return impl.js(p);
+  }
+}
 
 /** The absolute path to show for `relPath`, or why not. */
 export function revealTarget(root: string | null | undefined, relPath: unknown, fs: Fs = realFs): { path: string } | { refused: Exclude<RevealResult, "shown"> } {
