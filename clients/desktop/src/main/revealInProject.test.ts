@@ -1,10 +1,13 @@
 // §84 "탐색기에서 보기" from the folder tree: main shows only a path inside the window's project, resolved by itself.
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import type { EngineEvent, ReviewState } from "@reviewgate/engine";
 import { EngineNamed, partsBelow, realpathResolver, revealTarget, showAllowed, showTarget } from "./revealInProject";
+
+/** The tests that make folders on this disk check them by this machine's rules (`C:\…` on Windows, `/…` elsewhere). */
+const here = process.platform;
 
 const sameFs = { realpath: (p: string) => p };
 
@@ -350,14 +353,14 @@ describe("Show in Explorer for an absolute path (rg:showItemInFolder)", () => {
     symlinkSync(join(dir, "nowhere.json"), join(dir, "named-dangling.json"));
     const real = (p: string) => realpathSync.native(p);
     const allowed = { roots: [root], files: [join(dir, "named.json"), join(dir, "named-link.json"), join(dir, "named-dangling.json")] };
-    expect(showTarget(allowed, join(root, "src", "a.ts"), "darwin")).toEqual({ path: real(join(root, "src", "a.ts")) });
-    expect(showTarget(allowed, join(dir, "named.json"), "darwin")).toEqual({ path: real(join(dir, "named.json")) });
+    expect(showTarget(allowed, join(root, "src", "a.ts"), here)).toEqual({ path: real(join(root, "src", "a.ts")) });
+    expect(showTarget(allowed, join(dir, "named.json"), here)).toEqual({ path: real(join(dir, "named.json")) });
     // the link itself in its folder (the folder's real path), not where it leads
-    expect(showTarget(allowed, join(dir, "named-link.json"), "darwin")).toEqual({ path: join(real(dir), "named-link.json") });
-    expect(showTarget(allowed, join(dir, "named-dangling.json"), "darwin")).toEqual({ path: join(real(dir), "named-dangling.json") });
-    expect(showTarget(allowed, join(root, "link.txt"), "darwin")).toEqual({ refused: "outside_project" });
-    expect(showTarget(allowed, join(root, "up", "outside.txt"), "darwin")).toEqual({ refused: "outside_project" });
-    expect(showTarget(allowed, join(dir, "outside.txt"), "darwin")).toEqual({ refused: "outside_project" });
+    expect(showTarget(allowed, join(dir, "named-link.json"), here)).toEqual({ path: join(real(dir), "named-link.json") });
+    expect(showTarget(allowed, join(dir, "named-dangling.json"), here)).toEqual({ path: join(real(dir), "named-dangling.json") });
+    expect(showTarget(allowed, join(root, "link.txt"), here)).toEqual({ refused: "outside_project" });
+    expect(showTarget(allowed, join(root, "up", "outside.txt"), here)).toEqual({ refused: "outside_project" });
+    expect(showTarget(allowed, join(dir, "outside.txt"), here)).toEqual({ refused: "outside_project" });
   });
 
   it("allows the window's project, workbenches, added folders, waiting permissions' files, mods, MCP config files and the app's folders", () => {
@@ -387,7 +390,7 @@ describe("Show in Explorer for an absolute path (rg:showItemInFolder)", () => {
     // without a window's engine only the app's folders and the CLI's own config
     expect(showAllowed(null, ["/home/dev/.config/ReviewGate"], { CLAUDE_CONFIG_DIR: "/home/dev/cfg" }, "/home/dev")).toEqual({
       roots: ["/home/dev/.config/ReviewGate"],
-      files: ["/home/dev/.claude.json", "/home/dev/cfg/.claude.json"],
+      files: ["/home/dev/.claude.json", join(resolve("/home/dev/cfg"), ".claude.json")], // the variable is this machine's path
     });
   });
 
@@ -437,17 +440,17 @@ describe("Show in Explorer for an absolute path (rg:showItemInFolder)", () => {
     symlinkSync(join(dir, "elsewhere"), join(root, "out"));
     const real = (p: string) => realpathSync.native(p);
     const allowed = { roots: [root], files: [join(dir, "notes", "new.md"), join(dir, "gone", "x.md")] };
-    expect(showTarget(allowed, join(root, "src", "new.ts"), "darwin")).toEqual({ path: real(join(root, "src")) });
-    expect(showTarget(allowed, join(root, "src", "a", "b", "new.ts"), "darwin")).toEqual({ path: real(join(root, "src")) });
-    expect(showTarget(allowed, join(root, "new.ts"), "darwin")).toEqual({ path: real(root) });
+    expect(showTarget(allowed, join(root, "src", "new.ts"), here)).toEqual({ path: real(join(root, "src")) });
+    expect(showTarget(allowed, join(root, "src", "a", "b", "new.ts"), here)).toEqual({ path: real(join(root, "src")) });
+    expect(showTarget(allowed, join(root, "new.ts"), here)).toEqual({ path: real(root) });
     // a named file outside the folders: its folder is not shown (it could be any folder at all)
-    expect(showTarget(allowed, join(dir, "notes", "new.md"), "darwin")).toEqual({ refused: "not_found" });
-    expect(showTarget({ roots: [root], files: [join(root, "src", "named.ts")] }, join(root, "src", "named.ts"), "darwin")).toEqual({ path: real(join(root, "src")) });
-    expect(showTarget(allowed, join(dir, "gone", "x.md"), "darwin")).toEqual({ refused: "not_found" });
+    expect(showTarget(allowed, join(dir, "notes", "new.md"), here)).toEqual({ refused: "not_found" });
+    expect(showTarget({ roots: [root], files: [join(root, "src", "named.ts")] }, join(root, "src", "named.ts"), here)).toEqual({ path: real(join(root, "src")) });
+    expect(showTarget(allowed, join(dir, "gone", "x.md"), here)).toEqual({ refused: "not_found" });
     // the nearest folder is a link out of the project: not shown
-    expect(showTarget(allowed, join(root, "out", "new.ts"), "darwin")).toEqual({ refused: "outside_project" });
+    expect(showTarget(allowed, join(root, "out", "new.ts"), here)).toEqual({ refused: "outside_project" });
     // nothing above it inside the folders
-    expect(showTarget({ roots: [join(root, "missing")], files: [] }, join(root, "missing", "x.ts"), "darwin")).toEqual({ refused: "not_found" });
+    expect(showTarget({ roots: [join(root, "missing")], files: [] }, join(root, "missing", "x.ts"), here)).toEqual({ refused: "not_found" });
   });
 
   it("a named file not on disk shows no folder outside the allowed ones — not System32 — and its folder only by the real path", () => {
