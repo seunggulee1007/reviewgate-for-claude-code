@@ -234,6 +234,22 @@ import Testing
         #expect(app.diagnostics.marks(for: "src/App.java") == .none && app.diagnostics.okTick == ok + 1 && app.diagnostics.buildErrorPaths.isEmpty)
     }
 
+    @Test func aRestartedEngineCountsRunsAgainAndAnExitForgetsTheRun() {
+        let engine = Engine()
+        let app = makeApp(engine, build: BuildCheckState(command: Engine.gradle, allowed: true))
+        app.handle(.buildCheck(BuildCheckEvent(runId: 5, state: .running, startedAt: "2026-01-01T10:00:00Z")))
+        // A restarted engine counts from 1 again: its run started later, so it is the newer one.
+        app.handle(.buildCheck(BuildCheckEvent(runId: 1, state: .running, startedAt: "2026-01-01T10:05:00Z")))
+        #expect(app.diagnostics.run?.runId == 1)
+        // The engine exits: no spinner, sheet or marks stay.
+        app.handle(.buildCheck(BuildCheckEvent(runId: 2, state: .running, startedAt: "2026-01-01T10:06:00Z")))
+        app.diagnostics.consent = Engine.gradle
+        var gone = ReviewState.empty
+        gone.seq = 0
+        app.handle(.state(gone))
+        #expect(app.diagnostics.run == nil && app.diagnostics.consent == nil && app.diagnostics.build == nil)
+    }
+
     @Test func aSaveChecksAgainOnlyAfterTheFirstCheck() async {
         let engine = Engine()
         engine.allowed = true

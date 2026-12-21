@@ -2739,6 +2739,7 @@ public final class AppState {
             guide.apply(gate: snapshot.gate)   // MARK: guide (§79.7): nothing to show without an engine
             turnInFlight = false
             pauseQueue(base)
+            diagnostics.reset()   // MARK: diagnostics (§85): no spinner, sheet or marks of the engine that stopped
             return
         }
         if let caps = snapshot.session.capabilities, previous.session.capabilities == nil {

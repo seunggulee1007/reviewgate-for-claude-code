@@ -326,11 +326,12 @@ public final class DiagnosticsStore {
     func checked() { checkedOnce = true }
     func forgetChecked() { checkedOnce = false }
 
-    /// A run's event, the reply or the end. An older run's is dropped; a reply that comes after its own end changes nothing.
+    /// A run's event, the reply or the end. An older run's is dropped — a lower runId that started later is a restarted
+    /// engine's, counting from 1 again; a reply that comes after its own end changes nothing.
     /// `unsaved`: the paths with unsaved text in the editor now — their marks are dimmed from the start.
     func runEvent(_ event: BuildCheckEvent, unsaved: Set<String>) {
         if let run {
-            if event.runId < run.runId { return }
+            if event.runId < run.runId, event.startedAt <= run.startedAt { return }
             if event.runId == run.runId, event.state == .running, run.state != .running { return }
         }
         run = event
