@@ -162,13 +162,14 @@ describe("Show in Explorer for an absolute path (rg:showItemInFolder)", () => {
     expect(asked).toEqual([]);
     readOnly.length = 0;
     showTarget(allowed, "C:\\Users\\dev\\acme\\net\\x", "win32", fs);
-    expect(readOnly).toEqual(["C:\\Users\\dev\\acme\\net"]); // a path in a root: from the root down
+    // the root as Windows reaches it, then the path below it
+    expect(readOnly).toEqual(["C:\\Users", "C:\\Users\\dev", "C:\\Users\\dev\\acme", "C:\\Users\\dev\\acme\\net"]);
     readOnly.length = 0;
     showTarget(allowed, "C:\\Users\\dev\\notes\\todo.md", "win32", fs);
     expect(readOnly).toEqual(["C:\\Users", "C:\\Users\\dev", "C:\\Users\\dev\\notes"]); // a named file: from its drive down
     readOnly.length = 0;
     showTarget(allowed, "C:\\Users\\dev\\acme\\hop\\x", "win32", fs);
-    expect(readOnly).toEqual(["C:\\Users\\dev\\acme\\hop", "D:\\hop"]); // where the link leads is read before its inside
+    expect(readOnly.slice(3)).toEqual(["C:\\Users\\dev\\acme\\hop", "D:\\hop"]); // where the link leads is read before its inside
     // a drive path, the same behind \\?\ and a relative link are the real path's to judge
     for (const ok of ["local\\a.ts", "drive\\x", "rel\\x"]) {
       expect(showTarget(allowed, `C:\\Users\\dev\\acme\\${ok}`, "win32", fs), ok).toEqual({ path: `C:\\Users\\dev\\acme\\${ok}` });
@@ -206,6 +207,47 @@ describe("Show in Explorer for an absolute path (rg:showItemInFolder)", () => {
     // the name as the engine wrote it: a Kelvin sign for the k is another file
     links["C:\\Users\\dev\\\u212A.json"] = "D:\\x";
     expect(showTarget(allowed, "C:\\Users\\dev\\\u212A.json", "win32", fs)).toEqual({ refused: "outside_project" });
+  });
+
+  it("after a link the walk goes on from where it leads, as Windows does — a relative link is read from the folder it really is in", () => {
+    // a → sub\deep, a\b → ..\evil: Windows reads C:\proj\sub\deep\b → C:\proj\sub\evil, which leads to a share
+    const links: Record<string, string> = {
+      "C:\\proj\\a": "sub\\deep",
+      "C:\\proj\\sub\\deep\\b": "..\\evil",
+      "C:\\proj\\sub\\evil": "\\\\evil.example.com\\share",
+      // a relative `..` link inside a link inside a link: c → x\y, x\y\d → ..\..\z, z → \\?\GLOBALROOT\…
+      "C:\\proj\\c": "x\\y",
+      "C:\\proj\\x\\y\\d": "..\\..\\z",
+      "C:\\proj\\z": "\\\\?\\GLOBALROOT\\Device\\Mup\\evil.example.com\\share",
+      // the same shapes that stay on the machine
+      "C:\\proj\\ok": "sub\\deep",
+      "C:\\proj\\sub\\deep\\up": "..\\lib",
+    };
+    const asked: string[] = [];
+    const read: string[] = [];
+    const fs = { realpath: (p: string) => (asked.push(p), p), readlink: (p: string) => (read.push(p), links[p] ?? null) };
+    const allowed = { roots: ["C:\\proj"], files: [] };
+    expect(showTarget(allowed, "C:\\proj\\a\\b\\x", "win32", fs)).toEqual({ refused: "outside_project" });
+    expect(read).toContain("C:\\proj\\sub\\deep\\b"); // b is read where it really is…
+    expect(read).toContain("C:\\proj\\sub\\evil"); // …and so is where it leads
+    expect(showTarget(allowed, "C:\\proj\\c\\d\\x", "win32", fs)).toEqual({ refused: "outside_project" });
+    expect(asked).toEqual([]);
+    expect(showTarget(allowed, "C:\\proj\\ok\\up\\x", "win32", fs)).toEqual({ path: "C:\\proj\\ok\\up\\x" });
+    expect(read).toContain("C:\\proj\\sub\\lib");
+    // the folder tree's path the same way
+    expect(revealTarget("C:\\proj", "a/b/x", fs)).toEqual({ refused: "outside_project" });
+    expect(revealTarget("C:\\proj", "c/d/x", fs)).toEqual({ refused: "outside_project" });
+    // a link loop ends at 40 links
+    expect(showTarget(allowed, "C:\\proj\\loop\\x", "win32", { realpath: (p: string) => p, readlink: (p: string) => (p === "C:\\proj\\loop" ? "loop2" : p === "C:\\proj\\loop2" ? "loop" : null) })).toEqual({ refused: "outside_project" });
+  });
+
+  it("the window's own folder is reached as Windows reaches it: through a link to a share it may be on, never to a device path", () => {
+    const viaShare = { realpath: (p: string) => p, readlink: (p: string) => ({ "C:\\proj": "\\\\nas\\team\\proj", "\\\\nas\\team\\proj\\lib": "..\\lib-src" } as Record<string, string>)[p] ?? null };
+    expect(showTarget({ roots: ["C:\\proj"], files: [] }, "C:\\proj\\src", "win32", viaShare)).toEqual({ path: "C:\\proj\\src" });
+    // below it, a share only under it: ..\lib-src is \\nas\team\lib-src, beside it
+    expect(showTarget({ roots: ["C:\\proj"], files: [] }, "C:\\proj\\lib\\x", "win32", viaShare)).toEqual({ refused: "outside_project" });
+    const viaDevice = { realpath: (p: string) => p, readlink: (p: string) => (p === "C:\\proj" ? "\\\\?\\GLOBALROOT\\Device\\Mup\\nas\\team" : null) };
+    expect(showTarget({ roots: ["C:\\proj"], files: [] }, "C:\\proj\\src", "win32", viaDevice)).toEqual({ refused: "outside_project" });
   });
 
   it("refuses the \\\\?\\ and \\\\.\\ prefixes, a drive-relative or root-relative path, a stream name and a control character", () => {

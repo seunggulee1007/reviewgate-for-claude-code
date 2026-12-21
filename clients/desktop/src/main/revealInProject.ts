@@ -230,10 +230,10 @@ const shareOf = (p: string): string => /^[\\/]{2}[^\\/]+[\\/]+[^\\/]+/.exec(p)?.
 /**
  * Where a link at `at` leads when that is on this machine: its target is relative (no drive, no leading slash, no `:`), a
  * drive path (`X:\…`) or the same behind `\\?\` — or a share under an allowed root on one (`\\host\share\…`,
- * `\\?\UNC\host\share\…`). Anything else (`\\?\GLOBALROOT\…`, `\\.\…`, `\??\…`, a volume name, a root- or
+ * `\\?\UNC\host\share\…`; `"any"`: every share). Anything else (`\\?\GLOBALROOT\…`, `\\.\…`, `\??\…`, a root- or
  * drive-relative path) is null: an allow-list, not a list of the ways to name another machine.
  */
-function linkTo(at: string, text: string, uncRoots: readonly string[]): string | null {
+function linkTo(at: string, text: string, uncRoots: readonly string[] | "any"): string | null {
   const w = path.win32;
   if (/[\0-\x1f]/.test(text)) return null;
   let to: string;
@@ -245,30 +245,37 @@ function linkTo(at: string, text: string, uncRoots: readonly string[]): string |
   else return null;
   if (to.indexOf(":", 2) !== -1) return null;
   to = w.normalize(to);
-  if (isUnc(to) && !uncRoots.some((r) => !leavesRoot(w.relative(r, to), w))) return null;
+  if (isUnc(to) && uncRoots !== "any" && !uncRoots.some((r) => !leavesRoot(w.relative(r, to), w))) return null;
   return to;
 }
 
 /**
- * Every link on the way from `from` down to `target` — and on the way to where each leads, before anything is read through
- * it — stays on this machine (`linkTo`); at most 40 links. Only then may the real path follow them.
+ * Every link on the way to `target` stays on this machine (`linkTo`), checked as Windows follows them: each link is replaced by
+ * where it leads — itself resolved the same way — and the parts after it go on from there, so a relative target is read from
+ * the folder the link really is in. The window's own folder `from` is resolved first, its links led anywhere but a device
+ * path (it may be on a share); below it a share only under `uncRoots` (or under `from` itself, resolved). At most 40 links.
  */
 function linksStayLocal(from: string, target: string, readlink: (p: string) => string | null, uncRoots: readonly string[]): boolean {
   const w = path.win32;
   let budget = 40;
-  const walk = (start: string, to: string): boolean => {
-    const rel = w.relative(start, to);
+  const parts = (p: string, base = w.parse(p).root): string[] => w.relative(base, p).split("\\").filter(Boolean);
+  /** `start` followed by `rest` with every link on the way resolved; null when one leads off this machine. */
+  const resolve = (start: string, rest: readonly string[], shares: readonly string[] | "any"): string | null => {
     let p = start;
-    for (const part of rel ? rel.split("\\") : []) {
+    for (const part of rest) {
       p = w.join(p, part);
       const text = readlink(p);
       if (text === null) continue;
-      const next = --budget < 0 ? null : linkTo(p, text, uncRoots);
-      if (next === null || !walk(w.parse(next).root, next)) return false;
+      const next = --budget < 0 ? null : linkTo(p, text, shares);
+      const resolved = next === null ? null : resolve(w.parse(next).root, parts(next), shares);
+      if (resolved === null) return null;
+      p = resolved;
     }
-    return true;
+    return p;
   };
-  return walk(from, target);
+  const base = resolve(w.parse(from).root, parts(from), "any");
+  if (base === null) return false;
+  return resolve(base, parts(target, from), isUnc(base) ? [...uncRoots, base] : uncRoots) !== null;
 }
 
 /**
