@@ -82,7 +82,7 @@ struct DiagnosticsSummary: View {
 }
 
 /// The problems of the file, then (from a compile check) those of other files; a click goes there.
-private struct ProblemsList: View {
+struct ProblemsList: View {
     @Environment(AppState.self) private var store
     let path: String
     let marks: DiagnosticMarks

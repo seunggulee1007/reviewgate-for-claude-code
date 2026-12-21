@@ -309,8 +309,17 @@ public final class DiagnosticsStore {
     // MARK: The compile check
 
     func setBuild(_ new: BuildCheckState?) {
+        var new = new
+        #if DEBUG
+        if let debugBuild { new = debugBuild }
+        #endif
         if build != new { build = new }
     }
+
+    #if DEBUG
+    /// The screenshot tour's build (`AppState.debugShowBuildCheck`): wins over the engine's state while set.
+    @ObservationIgnored var debugBuild: BuildCheckState?
+    #endif
 
     func buildRefusedAsUnknown() { buildUnsupported = true }
 

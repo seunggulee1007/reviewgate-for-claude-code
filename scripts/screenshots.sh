@@ -14,7 +14,7 @@
 #   the home folder's path fails the run (HOME PATH);
 # - the session loads no user settings (no ~/.claude skills, plugins, hooks, MCP servers or CLAUDE.md); the app starts
 #   from launchd (`open`), not with this shell's environment, in English (SHOTS_LANG=ko: in Korean, layout check only);
-# - a layout on the fake claude (SHOTS_LAYOUT=terminal, composerbar, slash, settings, demo, flows, editor, reject, tree) never reads ~/.claude at all: the app and its engine get
+# - a layout on the fake claude (SHOTS_LAYOUT=terminal, composerbar, slash, settings, demo, flows, editor, reject, tree, diagnostics) never reads ~/.claude at all: the app and its engine get
 #   CLAUDE_CONFIG_DIR=SHOTS_DIR/claude-config, a fresh folder whose settings.json holds only a harmless status line
 #   (`printf TOUR`) for the terminal chat's status line tee (§57.13) to wrap — the fake runs it only when it is exactly that;
 # - the layouts on the real claude (the README run and every other SHOTS_LAYOUT, composer among them) keep the user's
@@ -135,6 +135,10 @@
 #                  tree: the folder tree column (§84.5) on the demo script's fake claude, at SHOTS_FLOW_SIZE (1000 × 637), dark —
 #                  open with no review, a review's panel open (the column steps aside), a file opened from the tree (the
 #                  sidebar steps aside instead), the column closed (`tree:` lines, WRONG; tree-<nn>-<step>.png).
+#                  diagnostics: the editor's problems (§85) on the demo script's fake claude, at SHOTS_FLOW_SIZE, dark — a type
+#                  error typed into src/cart.ts (the language server's answer), its problems list, then Java files of its own
+#                  under src/main (removed after) with the tour's own compile check: running, failed with the build's output,
+#                  failed with problems and the folder tree's dots, the consent sheet (`diagnostics:` lines, WRONG; diag-<nn>-<step>.png).
 #                  A shot marked TALLER, CUT, OUT OF THE WINDOW, LOST, BLANK, SILENT, JUMP, OVERLAP, ENDLESS or WRONG in tour.log fails the run (exit 1)
 #   SHOTS_LANG     en (default) or ko: the app's language — ko only with SHOTS_LAYOUT (docs/images stays English), for
 #                  checking the Korean words at the laptop size
@@ -170,7 +174,7 @@ case "$(cd "$SHOTS_DIR" 2>/dev/null && pwd -P || echo "$SHOTS_DIR")/" in
   "$HOME/"|"$HOME/.reviewgate/"*|//) die "SHOTS_DIR must be a scratch folder of its own (not \$HOME, not ~/.reviewgate)";;
 esac
 command -v xcodegen >/dev/null || die "xcodegen missing (brew install xcodegen)"
-case "${SHOTS_LAYOUT:-}" in terminal|composerbar|slash|settings|demo|flows|editor|reject|tree) ;; *) command -v claude >/dev/null || die "the Claude Code CLI is missing";; esac
+case "${SHOTS_LAYOUT:-}" in terminal|composerbar|slash|settings|demo|flows|editor|reject|tree|diagnostics) ;; *) command -v claude >/dev/null || die "the Claude Code CLI is missing";; esac
 NODE_DIR="$("$ROOT/scripts/find-node.sh")" || die "Node.js >= 24 not found"
 PATH="$NODE_DIR:$PATH"
 
@@ -398,7 +402,7 @@ mkdir -p "$DATA" "$RAW"
 CLAUDE_BIN=claude
 if [ "${SHOTS_LAYOUT:-}" = terminal ] || [ "${SHOTS_LAYOUT:-}" = composerbar ] || [ "${SHOTS_LAYOUT:-}" = slash ] || [ "${SHOTS_LAYOUT:-}" = settings ] \
    || [ "${SHOTS_LAYOUT:-}" = demo ] || [ "${SHOTS_LAYOUT:-}" = flows ] || [ "${SHOTS_LAYOUT:-}" = editor ] || [ "${SHOTS_LAYOUT:-}" = reject ] \
-   || [ "${SHOTS_LAYOUT:-}" = tree ]; then
+   || [ "${SHOTS_LAYOUT:-}" = tree ] || [ "${SHOTS_LAYOUT:-}" = diagnostics ]; then
   # §57 terminal tour (and the composer bar check, and §55.11's settings shots, whose window opens a terminal chat on it): a fake claude. --version passes the engine's preflight; in the terminal chat's PTY it prints its
   # session, and for each line typed posts the hooks a real turn would (UserPromptSubmit, a Write to notes.txt in its cwd,
   # Stop) to the URL in its --settings with the token from RG_HOOK_TOKEN. It prints its terminal's size (the PTY's winsize)
@@ -733,6 +737,7 @@ EOF
   [ "${SHOTS_LAYOUT:-}" != flows ] || touch "$SHOTS_DIR/fakebin/fake-demo"  # the flow sweep plays the same script
   [ "${SHOTS_LAYOUT:-}" != editor ] || touch "$SHOTS_DIR/fakebin/fake-demo"  # so does the editor's run
   [ "${SHOTS_LAYOUT:-}" != tree ] || touch "$SHOTS_DIR/fakebin/fake-demo"    # and the folder tree's (§84.5)
+  [ "${SHOTS_LAYOUT:-}" != diagnostics ] || touch "$SHOTS_DIR/fakebin/fake-demo"   # and the editor's problems (§85)
 fi
 # A layout on the fake claude: the app and its engine get a Claude Code config dir of their own (CLAUDE_CONFIG_DIR), so
 # nothing reads the user's ~/.claude — no user settings, hooks, status line, skills, plugins, plans, MCP servers or

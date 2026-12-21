@@ -101,4 +101,21 @@ public extension AppState {
         gitSyncNotice = notice
     }
 }
+// MARK: diagnostics — the tour's `SHOTS_LAYOUT=diagnostics` (§85): a compile check without a Gradle project, an answer of the
+// language server when the tour's build has none.
+public extension AppState {
+    /// The compile check as if the project had `build` (over the engine's state until nil), and a run's event.
+    func debugShowBuildCheck(_ build: BuildCheckState?, run: BuildCheckEvent? = nil) {
+        diagnostics.debugBuild = build
+        diagnostics.setBuild(build ?? state.buildCheck)
+        if let run { handle(.buildCheck(run)) }
+    }
+
+    /// The language server's answer for the text the editor sent last; false: nothing was sent.
+    func debugAnswerDiagnostics(_ list: [Diagnostic]) -> Bool {
+        guard let sent = diagnostics.sent else { return false }
+        handle(.diagnostics(DiagnosticsEvent(path: sent.path, version: sent.version, diagnostics: list)))
+        return true
+    }
+}
 #endif

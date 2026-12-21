@@ -172,6 +172,11 @@ private final class Tour {
             do { try await editorOnly(); finish(nil) } catch { finish(error) }
             return
         }
+        // MARK: diagnostics (§85) `SHOTS_LAYOUT=diagnostics`: the editor's problems and the compile check, on the fake claude's demo script.
+        if ProcessInfo.processInfo.environment["REVIEWGATE_SCREENSHOT_LAYOUT"] == "diagnostics" {
+            do { try await diagnosticsOnly(); finish(nil) } catch { finish(error) }
+            return
+        }
         // MARK: file-tree (§84.5) `SHOTS_LAYOUT=tree`: the folder tree column at the laptop size, on the fake claude's demo script.
         if ProcessInfo.processInfo.environment["REVIEWGATE_SCREENSHOT_LAYOUT"] == "tree" {
             do { try await treeOnly(); finish(nil) } catch { finish(error) }
@@ -4643,6 +4648,159 @@ private final class Tour {
         model.toggleFileTreeTick += 1   // as the user had it
         try await Task.sleep(for: .milliseconds(500))
         await hub.stopAll()
+    }
+
+    /// `SHOTS_LAYOUT=diagnostics` (§85): at REVIEWGATE_SCREENSHOT_SIZE (default 1000 × 637), dark — a type error typed into a
+    /// TypeScript file (the language server's answer, or the tour's own when the build has no server), the problems list over
+    /// the header, then a Java file with the compile check running, failed with the build's output, failed with problems
+    /// (the folder tree's dot), and the consent sheet. The compile check is the tour's own (`debugShowBuildCheck`): the demo
+    /// project has no Gradle build. diag-<nn>-<step>.png; `diagnostics:` lines in tour.log.
+    private func diagnosticsOnly() async throws {
+        try await wait("project open", timeout: 180) { $0.projectURL != nil && !$0.isStarting }
+        guard let window = entry.window, let root = store.projectURL else { throw TourError("no window") }
+        let dims = (ProcessInfo.processInfo.environment["REVIEWGATE_SCREENSHOT_SIZE"] ?? "1000x637").split(separator: "x").compactMap { Double($0) }
+        window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: dims.first ?? 1000, height: dims.count > 1 ? dims[1] : 637)), display: true)
+        AppSettings.setAppearance(.dark)
+        let model = entry.model, tree = store.fileTree, diagnostics = store.diagnostics
+        var n = 0
+        func name(_ step: String) -> String {
+            n += 1
+            return String(format: "diag-%02d-", n) + step
+        }
+        func shoot(_ step: String, settle: Double = 1.0) async throws {
+            try await Task.sleep(for: .milliseconds(Int(settle * 1000)))
+            try write(try renderWithTerminals(window), name(step))
+        }
+        func check(_ what: String, _ ok: Bool, _ detail: @autoclosure () -> String = "") { log("diagnostics: \(what) " + (ok ? "ok" : "— WRONG \(detail())")) }
+        func open(_ path: String, line: Int) async throws {
+            store.goToFile(path: path, line: line)
+            _ = await waitFor(seconds: 10) { [store] in store.codeBrowser.file?.path == path }
+            if let why = await store.startEditing(path: path, line: line, fromReview: false) { throw TourError("no editor for \(path): \(why)") }
+            guard await waitFor(seconds: 10, { [store, model] in store.fileEditor.file?.path == path && model.codeEditor != nil }) else {
+                throw TourError("the editor did not open \(path)")
+            }
+        }
+
+        // Java files of our own, removed at the end — only in the script's demo project (its marker), only the folder made here.
+        let made = root.appendingPathComponent("src/main")
+        let ours = FileManager.default.fileExists(atPath: root.appendingPathComponent(".git/reviewgate-screenshots-demo").path)
+            && !FileManager.default.fileExists(atPath: made.path)
+        guard ours else { throw TourError("not the script's demo project, or src/main exists") }
+        defer { try? FileManager.default.removeItem(at: made) }
+        let java = "src/main/java/acme/App.java", order = "src/main/java/acme/OrderService.java"
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("src/main/java/acme"), withIntermediateDirectories: true)
+        try "package acme;\n\npublic class App {\n    public static void main(String[] args) {\n        int total = cart.total();\n        System.out.println(total);\n    }\n}\n"
+            .write(to: root.appendingPathComponent(java), atomically: true, encoding: .utf8)
+        try "package acme;\n\nclass OrderService {\n    String id() { return 42; }\n}\n".write(to: root.appendingPathComponent(order), atomically: true, encoding: .utf8)
+        if model.debugFileTreeFrame.width == 0 { model.toggleFileTreeTick += 1 }
+        guard await waitFor(seconds: 30, { [tree] in tree.model.rootListing != nil }) else { throw TourError("no folder tree") }
+
+        // (a) A type error typed into a TypeScript file: the squiggle, the gutter's dot.
+        let ts = "src/cart.ts"
+        try await open(ts, line: 1)
+        guard let controller = model.codeEditor?.controller else { throw TourError("no editor") }
+        let view = controller.view
+        view.setSelectedRange(NSRange(location: (view.string as NSString).length, length: 0))
+        view.insertText("\nexport const shipping: number = \"free\";\n", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let errorLine = controller.lines.count - 1
+        let real = await waitFor(seconds: 45) { diagnostics.marks(for: ts).errors > 0 }
+        if !real {
+            let error = Diagnostic(line: errorLine, column: 14, endLine: errorLine, endColumn: 22, severity: .error,
+                                   message: "Type 'string' is not assignable to type 'number'.", code: "2322")
+            let hint = Diagnostic(line: 1, column: 1, endLine: 1, endColumn: 7, severity: .info, message: "'x' is declared but its value is never read.", code: "6133")
+            check("the tour's own answer applied", store.debugAnswerDiagnostics([error, hint]))
+        }
+        log("diagnostics: the language server \(real ? "answered" : "did not answer in 45 s — the tour's own answer") — "
+            + "\(diagnostics.marks(for: ts).errors) errors, status \(String(describing: diagnostics.liveStatus(for: ts)))")
+        controller.reveal(errorLine, focus: false)
+        try await shoot("ts-squiggle", settle: 1.2)
+        check("marks drawn on screen", !controller.shownMarks.isEmpty)
+
+        // (b) The problems list open under the header's count (a popover: drawn on the window where it opens).
+        let marks = diagnostics.marks(for: ts)
+        let list = NSHostingView(rootView: ProblemsList(path: ts, marks: marks, others: [], done: {})
+            .environment(store).environment(store.pr).environment(model))
+        let panel = NSWindow(contentRect: NSRect(origin: .zero, size: list.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false)
+        panel.isReleasedWhenClosed = false
+        panel.appearance = NSAppearance(named: .darkAqua)
+        panel.backgroundColor = .windowBackgroundColor
+        panel.contentView = list
+        ScreenshotTour.hideIfQuiet(panel)
+        panel.setFrameTopLeftPoint(NSPoint(x: window.frame.maxX - list.fittingSize.width - 150, y: window.frame.maxY - 92))
+        panel.orderFrontRegardless()
+        try await Task.sleep(for: .milliseconds(900))
+        try composite(name("problems-list"), panel, on: window)
+        panel.orderOut(nil)
+
+        // (c) A Java file, its project's compile check running…
+        _ = await store.settleUnsavedEdit(.discard)
+        let command = "./gradlew -q --offline --console=plain compileJava compileTestJava"
+        let started = Self.isoAgo(4)
+        store.debugShowBuildCheck(BuildCheckState(tool: "gradle", command: command, allowed: true, running: true),
+                                  run: BuildCheckEvent(runId: 1, command: command, state: .running, startedAt: started))
+        try await open(java, line: 5)
+        try await shoot("build-running")
+        check("the bar says it runs", diagnostics.isBuildRunning)
+
+        // … failed without a problem read: the build's own words …
+        let tail = """
+            FAILURE: Build failed with an exception.
+
+            * What went wrong:
+            Could not resolve all files for configuration ':compileClasspath'.
+            > Could not find com.example:acme-core:1.4.0.
+              Required by:
+                  project :
+            > No cached version available for offline mode
+
+            BUILD FAILED in 3s
+            """
+        store.debugShowBuildCheck(BuildCheckState(tool: "gradle", command: command, allowed: true),
+                                  run: BuildCheckEvent(runId: 1, command: command, state: .failed, startedAt: started, finishedAt: Self.isoAgo(0),
+                                                       exitCode: 1, tail: tail))
+        diagnostics.showsBuildOutput = true
+        try await shoot("build-failed-tail")
+
+        // … failed with problems: the file's marks, the list with the other file, the folder tree's dot.
+        let symbol = Diagnostic(line: 5, column: 21, severity: .error, message: "cannot find symbol\n  symbol:   variable cart\n  location: class App", source: "javac")
+        let types = Diagnostic(line: 4, column: 26, severity: .error, message: "incompatible types: int cannot be converted to String", source: "javac")
+        store.debugShowBuildCheck(BuildCheckState(tool: "gradle", command: command, allowed: true),
+                                  run: BuildCheckEvent(runId: 2, command: command, state: .failed, startedAt: Self.isoAgo(9), finishedAt: Self.isoAgo(0),
+                                                       exitCode: 1, files: [BuildCheckFile(path: java, diagnostics: [symbol]),
+                                                                            BuildCheckFile(path: order, diagnostics: [types])], errors: 2))
+        try await Task.sleep(for: .milliseconds(5_500))   // the engine reads git again for a listing older than 5 s
+        tree.refresh()
+        for folder in ["src", "src/main", "src/main/java", "src/main/java/acme"] {
+            tree.expand(folder)
+            _ = await waitFor(seconds: 10) { [tree] in tree.model.listings[folder] != nil }
+        }
+        tree.selection = java
+        try await shoot("build-failed-marks", settle: 1.5)
+        check("the folder tree is drawn", model.debugFileTreeFrame.width > 0, NSStringFromRect(model.debugFileTreeFrame))
+        check("both files have the dot", diagnostics.buildErrorPaths == [java, order])
+        let javaMarks = diagnostics.marks(for: java)
+        let others = diagnostics.otherBuildFiles(than: java)
+        let javaList = NSHostingView(rootView: ProblemsList(path: java, marks: javaMarks, others: others, done: {})
+            .environment(store).environment(store.pr).environment(model))
+        panel.contentView = javaList
+        panel.setContentSize(javaList.fittingSize)
+        panel.setFrameTopLeftPoint(NSPoint(x: window.frame.maxX - javaList.fittingSize.width - 150, y: window.frame.maxY - 92))
+        panel.orderFrontRegardless()
+        try await Task.sleep(for: .milliseconds(900))
+        try composite(name("java-problems-list"), panel, on: window)
+        panel.orderOut(nil)
+
+        // (d) The consent the first check asks for.
+        diagnostics.consent = command
+        guard await waitFor(seconds: 10, { window.attachedSheet != nil }), let sheet = window.attachedSheet else { throw TourError("no consent sheet") }
+        try await Task.sleep(for: .milliseconds(1200))
+        try composite(name("consent"), sheet, on: window)
+        diagnostics.consent = nil
+        _ = await waitFor(seconds: 10) { window.attachedSheet == nil }
+
+        store.debugShowBuildCheck(nil)
+        _ = await store.settleUnsavedEdit(.discard)
+        store.closeProjectFile()
     }
 
     /// `SHOTS_LAYOUT=editor` (§83): a file of the review edited in the app at REVIEWGATE_SCREENSHOT_SIZE (default 1000 × 637),
