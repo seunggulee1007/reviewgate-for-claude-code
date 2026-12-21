@@ -697,6 +697,11 @@ struct MainWindow: View {
                     .accessibilityHidden(editing != nil)
             }
             .overlay { if let editing { FileEditorView(file: editing) } }
+            // MARK: diagnostics (§85.5): the compile check's consent, asked by the editor or the read-only view under it.
+            .sheet(item: Binding(get: { store.diagnostics.consent.map(BuildConsentAsk.init) },
+                                 set: { if $0 == nil { store.diagnostics.consent = nil } })) { ask in
+                BuildCheckConsentSheet(command: ask.command)
+            }
     }
 
     @ViewBuilder

@@ -15392,6 +15392,10 @@ Core's `DiagnosticsStore` (`Session/Diagnostics.swift`; tests `DiagnosticsTests`
 - **The read-only view** (§47) of such a file, not being edited: `file_diagnostics` without `text` — the file on disk — when it
   shows and when it is read again (its marks stay dimmed until the answer), version `<window nonce>.view.<counter>`. Editing it
   keeps those marks dimmed until the editor's answer.
+  It shows them as the editor does, in its own way (`ProjectFileView`): an underline in the problem's colour where
+  `DiagnosticPlace` puts it, a dot at the line number, the messages on hover, "오류 N · 경고 M" in its header with the same list
+  (a row brings its line into view, at its column when lines are not wrapped); a `.java` / `.kt` / `.kts` file has the compile
+  check's bar under its header, with the build's marks. The consent sheet belongs to the pane, whichever of the two asked.
 - **What it applies.** A `diagnostics` event whose `path` and `version` are the last sent for the open editor; anything else is
   dropped. `starting` keeps the marks and says so; `timeout` / `failed` keep them dimmed; `unavailable`, a refused request
   (`diagnostics_off` among them) and a closed editor show none. `unknown_command`: never sent again while the app runs.

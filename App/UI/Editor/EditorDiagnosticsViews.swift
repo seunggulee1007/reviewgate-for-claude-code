@@ -11,6 +11,8 @@ struct DiagnosticsSummary: View {
     @Environment(AppState.self) private var store
     let path: String
     let narrow: Bool
+    /// Where a problem of this file goes; nil: the editor's caret.
+    var reveal: ((Diagnostic) -> Void)? = nil
     @State private var listed = false
 
     var body: some View {
@@ -44,7 +46,7 @@ struct DiagnosticsSummary: View {
                     .accessibilityLabel(Text(verbatim: DiagnosticsText.counts(errors: marks.errors, warnings: marks.warnings)))
                     .accessibilityIdentifier("Problems count")
                     .popover(isPresented: $listed, arrowEdge: .bottom) {
-                        ProblemsList(path: path, marks: marks, others: others) { listed = false }
+                        ProblemsList(path: path, marks: marks, others: others, done: { listed = false }, reveal: reveal)
                     }
             }
         }
@@ -88,12 +90,14 @@ struct ProblemsList: View {
     let marks: DiagnosticMarks
     let others: [BuildCheckFile]
     let done: () -> Void
+    /// Where a problem of this file goes; nil: the editor's caret.
+    var reveal: ((Diagnostic) -> Void)? = nil
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 2) {
                 section((path as NSString).lastPathComponent, marks.problems) { problem in
-                    FileEditing.controller(for: store)?.reveal(problem.line, column: problem.column, focus: true)
+                    if let reveal { reveal(problem) } else { FileEditing.controller(for: store)?.reveal(problem.line, column: problem.column, focus: true) }
                 }
                 if marks.problems.isEmpty {
                     Text(verbatim: DiagnosticsText.none).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 8)

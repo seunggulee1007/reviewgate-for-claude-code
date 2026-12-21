@@ -38,6 +38,7 @@ struct ProjectFileView: View, Equatable {
             if let selection = browser.selection {
                 header(selection.path, file: browser.file)
                 Divider()
+                if DiagnosticsFiles.isBuilt(selection.path) { BuildCheckBar(narrow: false) }   // MARK: diagnostics (§85.5)
                 if let file = browser.file, file.truncated, !file.isBinary {
                     truncatedBanner(file)
                     Divider()
@@ -83,8 +84,22 @@ struct ProjectFileView: View, Equatable {
             guard !Task.isCancelled else { return }
             maxColumns = widest
         }
+        // MARK: diagnostics (§85.1): the file on disk is checked when it shows, is read again, or is no longer edited.
+        .task(id: ViewedKey(path: browser.file?.path, size: browser.file?.size ?? -1, lines: browser.file?.lines.count ?? -1,
+                            turns: store.hudTurnCount, edited: store.fileEditor.file?.path)) {
+            guard let path = browser.file?.path, store.fileEditor.file?.path != path else { return }
+            store.checkViewedFile(path)
+        }
         // A turn's end may have changed the file on disk: read it again (the lines on screen stay until it answers).
         .onChange(of: store.hudTurnCount) { _, _ in Task { await store.reloadProjectFile() } }
+    }
+
+    private struct ViewedKey: Equatable {
+        let path: String?
+        let size: Int
+        let lines: Int
+        let turns: Int
+        let edited: String?
     }
 
     private struct RevealKey: Equatable {
@@ -157,6 +172,8 @@ struct ProjectFileView: View, Equatable {
 
     @ViewBuilder
     private func actions(_ path: String, file: ProjectFileReply?, narrow: Bool) -> some View {
+        // MARK: diagnostics (§85.2): the file's problems; a row of the list goes to its line.
+        DiagnosticsSummary(path: path, narrow: narrow) { problem in go(to: problem, in: file) }
         // MARK: file-edit (§83): its reason when it cannot be edited; Open in Editor is in the same row.
         if let file { EditFileButton(editability: AppState.editability(of: file)) }
         Button("Copy path", systemImage: "doc.on.doc") { DiffLineCopyMenuItems.copy(path) }
@@ -268,33 +285,47 @@ struct ProjectFileView: View, Equatable {
 
     private func lines(_ file: ProjectFileReply, target: Int?) -> some View {
         let editor = preferredEditor
+        let marks = Dictionary(grouping: store.diagnostics.marks(for: file.path).diagnostics, by: \.line)   // MARK: diagnostics (§85.2)
+        let dimmed = store.diagnostics.marks(for: file.path).dimmed
         return DiffLinesList(wrap: wrapLines, maxColumns: maxColumns, gutter: DiffCodeMetrics.fileGutter, resetKey: AnyHashable(file.path),
                              scrollTarget: scrollKey, scrollTick: scrollTick, scrollColumn: scrollColumn) {
             // The rows' ids are the ForEach's own (the line keys find and the scroll go to): a `.id()` on each row would make
             // the List build all 20 000 rows to learn their ids — only the rows on screen are built this way.
             ForEach(keysCache.keys(count: file.lines.count), id: \.self) { key in
                 let number = Self.number(key)
-                row(number, text: file.lines[number - 1], path: file.path, target: number == target, editor: editor)
+                row(number, text: file.lines[number - 1], path: file.path, target: number == target, editor: editor,
+                    marks: marks[number] ?? [], dimmed: dimmed)
                     .listRowInsets(EdgeInsets())
                     .listRowSeparator(.hidden)
             }
         }
     }
 
-    private func row(_ number: Int, text: String, path: String, target: Bool, editor: ExternalEditor) -> some View {
+    private func row(_ number: Int, text: String, path: String, target: Bool, editor: ExternalEditor,
+                     marks: [Diagnostic], dimmed: Bool) -> some View {
         let key = Self.lineKey(number)
         let line = DiffLine(id: number, kind: .context, oldNo: nil, newNo: number, text: text)
+        let worst = marks.map(\.severity).min()
         return HStack(alignment: .firstTextBaseline, spacing: 0) {
             Text(verbatim: String(number))
                 .font(DiffRow.font)
                 .foregroundStyle(target ? Color.primary : Color.secondary)
                 .frame(width: DiffRow.gutterWidth, alignment: .trailing)
+                // MARK: diagnostics (§85.2): the line's worst problem, its messages on hover.
+                .overlay(alignment: .leading) {
+                    if let worst {
+                        Circle().fill(Self.color(worst)).frame(width: 6, height: 6).opacity(dimmed ? 0.4 : 1).padding(.leading, 2)
+                    }
+                }
+                .helpIfPresent(marks.isEmpty ? nil : DiagnosticsText.hover(marks))
                 .padding(.trailing, 6)
             Text(verbatim: target ? "›" : " ")
                 .font(DiffRow.font)
                 .foregroundStyle(Color.accentColor)
                 .frame(width: 16)
-            DiffCodeText(text: text, styled: styled(line, base: highlight(number - 1), key: key), navLine: number)
+            DiffCodeText(text: text, styled: Self.underlined(styled(line, base: highlight(number - 1), key: key), text: text, number: number,
+                                                             marks: marks, dimmed: dimmed), navLine: number)
+                .helpIfPresent(marks.isEmpty ? nil : DiagnosticsText.hover(marks))
                 .font(DiffRow.font)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -339,6 +370,45 @@ struct ProjectFileView: View, Equatable {
         let ranges = query.isEmpty ? [] : DiffFind.ranges(of: query, in: DiffLineText.shown(line.text).text)
         return DiffLineText.styled(line, base: base, emphasis: nil, find: ranges,
                                    findColor: Color.yellow.opacity(find.isCurrent(key) ? 0.85 : 0.45))
+    }
+
+    // MARK: diagnostics (§85.2)
+
+    private static func color(_ severity: DiagnosticSeverity) -> Color {
+        switch severity {
+        case .error: .red
+        case .warning: .yellow
+        case .info: .secondary
+        }
+    }
+
+    /// The line's problems underlined in their colour (their place as the editor finds it, `DiagnosticPlace`).
+    private static func underlined(_ styled: AttributedString, text: String, number: Int, marks: [Diagnostic], dimmed: Bool) -> AttributedString {
+        guard !marks.isEmpty else { return styled }
+        var out = styled
+        let line = text as NSString, index = TextLineIndex(line)
+        let chars = String(out.characters), units = chars.utf16
+        for mark in marks where mark.severity != .info {
+            var one = mark
+            one.line = 1
+            (one.endLine, one.endColumn) = mark.endLine == number ? (1, mark.endColumn) : (1, line.length + 1)
+            guard let range = DiagnosticPlace.range(of: one, in: line, lines: index), NSMaxRange(range) <= units.count,
+                  let lo = units.index(units.startIndex, offsetBy: range.location).samePosition(in: chars),
+                  let hi = units.index(units.startIndex, offsetBy: NSMaxRange(range)).samePosition(in: chars),
+                  let at = Range<AttributedString.Index>(lo..<hi, in: out) else { continue }
+            out[at].swiftUI.underlineStyle = Text.LineStyle(pattern: .solid, color: color(mark.severity).opacity(dimmed ? 0.4 : 1))
+        }
+        return out
+    }
+
+    /// A problem of the list: its line in view, at its column when lines are not wrapped.
+    private func go(to problem: Diagnostic, in file: ProjectFileReply?) {
+        guard let file, problem.line >= 1, problem.line <= file.lines.count else { return }
+        let text = file.lines[problem.line - 1]
+        clickedLine = problem.line
+        scrollKey = Self.lineKey(problem.line)
+        scrollColumn = DiffLineText.columns(String(text.utf16.prefix(max(0, problem.column - 1))) ?? "")
+        scrollTick += 1
     }
 
     // MARK: Keys

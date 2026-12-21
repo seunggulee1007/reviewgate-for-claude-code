@@ -60,10 +60,6 @@ struct FileEditorView: View {
             if !Task.isCancelled { showsSaved = false }
         }
         .onChange(of: file.id) { _, _ in showsSaved = false }
-        .sheet(item: Binding(get: { store.diagnostics.consent.map(BuildConsentAsk.init) },
-                             set: { if $0 == nil { store.diagnostics.consent = nil } })) { ask in
-            BuildCheckConsentSheet(command: ask.command)
-        }
     }
 
     private func header(_ editor: FileEditorStore) -> some View {
