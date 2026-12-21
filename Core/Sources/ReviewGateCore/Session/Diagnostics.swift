@@ -313,6 +313,12 @@ public final class DiagnosticsStore {
         #if DEBUG
         if let debugBuild { new = debugBuild }
         #endif
+        // The engine no longer runs one (its end was lost): the run stops here too — only on the change, so a snapshot
+        // from before the run started, read after its reply, settles nothing.
+        if build?.running == true, new?.running != true, var stopped = run, stopped.state == .running {
+            stopped.state = .cancelled
+            run = stopped
+        }
         if build != new { build = new }
     }
 
