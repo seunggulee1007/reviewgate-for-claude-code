@@ -86,6 +86,15 @@ describe("§85.4 parseBuildOutput", () => {
     ]);
   });
 
+  it("a file URI with a host (a network share) is never a project file; localhost is", () => {
+    const out = parseBuildOutput([
+      "e: file://fileserver/share/acme/src/App.kt:4:9 Unresolved reference 'foo'.",
+      "[ERROR] file://fileserver/share/acme/src/Lib.kt:3:2 Syntax error",
+      "e: file://localhost/work/acme/src/App.kt:5:1 Expecting member declaration",
+    ].join("\n"));
+    expect(out.map((p) => `${p.file}:${p.line}`)).toEqual(["/work/acme/src/App.kt:5"]);
+  });
+
   it("a JDK in Korean; no caret: column 1; ANSI colours; lines that only look alike are not problems", () => {
     const out = parseBuildOutput([
       "\x1b[31m/work/acme/A.java:3: 오류: 기호를 찾을 수 없습니다\x1b[0m",

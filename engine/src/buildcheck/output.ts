@@ -27,10 +27,15 @@ const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
 
 const clip = (s: string): string => (s.length > MESSAGE_MAX ? `${s.slice(0, MESSAGE_MAX - 1)}…` : s);
 
-/** `file:///C:/x` → `C:/x`, `file:///work/x` → `/work/x`; anything else as it is. */
-function fromFileUri(p: string): string {
+/**
+ * `file:///C:/x` → `C:/x`, `file:///work/x` → `/work/x`; anything else as it is. A URI with a host (`file://server/share/X.kt`,
+ * a network share) is null: never inside the project, never read as a path relative to it. `localhost` is this machine.
+ */
+function fromFileUri(p: string): string | null {
   if (!p.startsWith("file:")) return p;
-  let rest = p.replace(/^file:(\/\/)?/, "");
+  const host = /^file:\/\/([^/]*)/.exec(p)?.[1];
+  if (host !== undefined && host !== "" && host.toLowerCase() !== "localhost") return null;
+  let rest = p.replace(/^file:(\/\/(localhost)?)?/i, "");
   if (/^\/[A-Za-z]:[\\/]/.test(rest)) rest = rest.slice(1);
   try {
     return decodeURIComponent(rest);
@@ -52,11 +57,12 @@ export function parseBuildOutput(output: string): BuildProblem[] {
   const lines = linesOf(output);
   const out: BuildProblem[] = [];
   const seen = new Set<string>();
-  const add = (p: BuildProblem) => {
+  const add = (p: Omit<BuildProblem, "file"> & { file: string | null }) => {
+    if (p.file === null) return; // a network share's file
     const key = `${p.file}\0${p.line}\0${p.column}\0${p.severity}\0${p.message}`;
     if (seen.has(key)) return;
     seen.add(key);
-    out.push({ ...p, message: clip(p.message) });
+    out.push({ ...p, file: p.file, message: clip(p.message) });
   };
   for (let i = 0; i < lines.length; i++) {
     let text = lines[i]!;

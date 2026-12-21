@@ -15271,7 +15271,9 @@ ANSI colours and `\r` dropped):
   App`), joined with new lines, ≤ 2 000 characters. `error` / `warning` also in a JDK's Korean, Japanese or Chinese words
   (`오류`, `에러`, `경고`, `エラー`, `警告`, `错误`). `[WARNING]` / `w:` are warnings.
 - **Windows paths.** `C:\work\acme\src\Main.java:12: error: …` — the drive's colon is not the line's (the path ends at
-  `.java:`); `file:///C:/work/…` is `C:/work/…`; `%20` and the like are decoded.
+  `.java:`); `file:///C:/work/…` is `C:/work/…`; `%20` and the like are decoded. A file URI with a host
+  (`file://fileserver/share/…`, a network share) is left out — never read as a path relative to the project; `localhost` is
+  this machine.
 - **Each problem once.** Maven prints every error twice (its "COMPILATION ERROR" block and the failure's summary): the same
   file, line, column, severity and message count once.
 - **Files.** Paths are made repo-relative (through symlinks, as §20); a file outside the root (a generated source elsewhere) is
