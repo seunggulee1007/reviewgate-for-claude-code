@@ -113,6 +113,17 @@ describe.skipIf(!findBundle())("§85.1 file_diagnostics through the engine", () 
     expect("id" in ev!).toBe(false);
   });
 
+  it("a project switch drops the unsaved text: its server stops, what was asked is never answered", async () => {
+    const { h } = await opened();
+    await h.engine.request({ type: "find_definition", symbol: "add", fromPath: "src/app.ts", line: 3 }); // the server runs
+    await h.engine.request({ type: "file_diagnostics", path: "src/app.ts", version: "v1", text: "const n: string = 1;\n" });
+    await h.engine.request({ type: "close_project" });
+    await h.settle();
+    expect(h.states.at(-1)?.nav).toBeUndefined();
+    await new Promise((r) => setTimeout(r, 600));
+    expect(h.ofType("diagnostics")).toEqual([]);
+  });
+
   it("refused: the setting off, a Java file, a path outside the project, no version", async () => {
     const { h } = await opened({ languageServer: false });
     const refused = (cmd: Record<string, unknown>, code: RegExp) =>

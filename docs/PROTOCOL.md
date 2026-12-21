@@ -15118,7 +15118,10 @@ buildCheck?: { tool: "gradle" | "maven"; command: string; allowed: boolean; runn
   string up to 200 characters — an edit counter, §83's `version` for the text on disk) and, while the user edits, the
   editor's whole `text` (unsaved). Without `text` the file on disk is checked. The client sends it when the file view or the
   editor opens a `.ts .tsx .mts .cts .js .jsx .mjs .cjs .vue` file, after each edit (it may send on every keystroke: the engine
-  waits), after a save, and without `text` when an edit is discarded (so the server forgets the unsaved text).
+  waits) and after a save. **When an editor closes or discards its edit without saving, the client must send
+  `file_diagnostics` without `text` for that file**: tsserver keeps the last text sent until then, and every other file's
+  check (an import of it) would see the unsaved text. A project switch or close stops the project's server (§73.2), so no
+  unsaved text outlives its project, and what was queued for it is never answered.
 - **Reply.** `result{ok: true}` at once: the request is queued. Refusals (nothing queued): `no_project`, `diagnostics_off`
   (`Settings.languageServer` is false), `invalid_path` (outside the project, under `.git`, not a string),
   `diagnostics_unsupported` (another kind of file, or a `text` over 4 MB), `invalid_version`, `invalid_text` (not a string).
