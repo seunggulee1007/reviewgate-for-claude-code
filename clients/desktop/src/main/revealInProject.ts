@@ -44,6 +44,8 @@ export function revealTarget(root: string | null | undefined, relPath: unknown, 
   if (!root) return { refused: "no_project" };
   const absolute = relPath === "" ? root : insideRoot(root, relPath);
   if (!absolute) return { refused: "outside_project" };
+  // Windows: a link inside the project that leads off this machine is refused before the real path would follow it.
+  if (pathApiFor(root) === path.win32 && fs.readlink && !linksStayLocal(root, absolute, fs.readlink, isUnc(root) ? [root] : [])) return { refused: "outside_project" };
   let real: string;
   try {
     const api = pathApiFor(root);

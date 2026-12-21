@@ -131,7 +131,8 @@ The renderer is treated as untrusted input to main:
   `\\?\GLOBALROOT\…`, `\\.\…`, a volume name and the rest are refused (a folder that is a volume's mount point too). A path not on disk (a Write permission's file not written yet) shows the nearest
   folder above it that is, when that folder is inside an allowed one or is the folder a named file would be written in. `\\?\` / `\\.\`, drive- or root-relative
   paths, `.` / `..` parts, a stream name and control characters are refused; the renderer gets "shown" or why not
-  (`main/revealInProject.ts` `showTarget`). The folder tree's own item sends a repo-relative path instead (§84.6).
+  (`main/revealInProject.ts` `showTarget`). The folder tree's own item sends a repo-relative path instead (§84.6),
+  whose links main reads the same way before the real path (`revealTarget`).
 - **Electron 44.5.1** (was 33.4.11, EOL). `console-message` uses the event details (positional args are deprecated).
 
 Windows-specific:

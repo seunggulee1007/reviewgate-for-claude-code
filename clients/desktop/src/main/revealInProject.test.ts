@@ -23,6 +23,27 @@ describe("Show in Explorer from the folder tree (§84)", () => {
     expect(revealTarget(null, "src", sameFs)).toEqual({ refused: "no_project" });
   });
 
+  it("a link inside the project that leads off this machine is refused before the real path would follow it", () => {
+    const links: Record<string, string> = {
+      "C:\\Users\\dev\\acme\\net": "\\\\evil.example.com\\share",
+      "C:\\Users\\dev\\acme\\mup": "\\\\?\\GLOBALROOT\\Device\\Mup\\evil.example.com\\share",
+      "C:\\Users\\dev\\acme\\lib": "D:\\lib",
+      "\\\\nas\\team\\acme\\out": "\\\\other\\team",
+      "\\\\nas\\team\\acme\\in": "..\\acme-lib",
+    };
+    const asked: string[] = [];
+    const fs = { realpath: (p: string) => (asked.push(p), p), readlink: (p: string) => links[p] ?? null };
+    expect(revealTarget("C:\\Users\\dev\\acme", "net/x", fs)).toEqual({ refused: "outside_project" });
+    expect(revealTarget("C:\\Users\\dev\\acme", "mup", fs)).toEqual({ refused: "outside_project" });
+    expect(revealTarget("\\\\nas\\team\\acme", "out/x", fs)).toEqual({ refused: "outside_project" });
+    expect(asked).toEqual([]);
+    // a link to a local drive is the real path's to judge (here the fake one does not follow it)
+    expect(revealTarget("C:\\Users\\dev\\acme", "lib/x", fs)).toEqual({ path: "C:\\Users\\dev\\acme\\lib\\x" });
+    expect(revealTarget("C:\\Users\\dev\\acme", "src/a.ts", fs)).toEqual({ path: "C:\\Users\\dev\\acme\\src\\a.ts" });
+    // a share project's link to a sibling on the same share is not under its root: refused too
+    expect(revealTarget("\\\\nas\\team\\acme", "in/x", fs)).toEqual({ refused: "outside_project" });
+  });
+
   const dir = mkdtempSync(join(tmpdir(), "rg-reveal-"));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
