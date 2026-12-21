@@ -160,27 +160,38 @@ export function showTarget(allowed: ShowAllowed, target: unknown, platform: Node
   // Windows: a link on the way that points at a share would have the real path contact it. Checked from the deepest allowed
   // folder the path is in (above it is the window's own folder), or from the drive for a named file. Only the links on the
   // path itself are read: a link to a local path that is itself a link to a share is still followed by the real path.
+  const folders = bases.filter((b) => !b.exact).map((b) => b.base);
+  const files = bases.filter((b) => b.exact).map((b) => b.base);
   if (platform === "win32" && !unc && fs.readlink) {
-    const folders = bases.filter((b) => !b.exact).map((b) => b.base);
     const from = folders.length > 0 ? folders.reduce((a, b) => (b.length > a.length ? b : a)) : path.win32.parse(target).root;
     if (linkToShare(from, target, fs.readlink)) return { refused: "outside_project" };
   }
-  let real: string;
-  try {
-    real = fs.realpath(target);
-  } catch {
-    return { refused: "not_found" };
-  }
-  for (const { base, exact } of bases) {
-    let realBase: string;
+  const realOf = (p: string): string | null => {
     try {
-      realBase = fs.realpath(base);
+      return fs.realpath(p);
     } catch {
-      continue;
+      return null;
     }
-    if (exact ? real === realBase : realInside(realBase, real, api.sep)) return { path: real };
+  };
+  const inFolders = (real: string): boolean =>
+    folders.some((base) => {
+      const realBase = realOf(base);
+      return realBase !== null && realInside(realBase, real, api.sep);
+    });
+  const real = realOf(target);
+  if (real !== null) return inFolders(real) || files.some((f) => realOf(f) === real) ? { path: real } : { refused: "outside_project" };
+  // Not on disk (a Write permission's file not written yet, or one removed since): the nearest folder above it that is, when
+  // that is inside an allowed folder — or the folder a named file would be written in.
+  let dir = api.dirname(target);
+  const namedFolder = files.length > 0 ? dir : null;
+  while (dir === namedFolder || folders.some((base) => under(base, dir) !== null)) {
+    const realDir = realOf(dir);
+    if (realDir !== null) return dir === namedFolder || inFolders(realDir) ? { path: realDir } : { refused: "outside_project" };
+    const up = api.dirname(dir);
+    if (up === dir) break;
+    dir = up;
   }
-  return { refused: "outside_project" };
+  return { refused: "not_found" };
 }
 
 /** `\\host\share\…` (or with `/`) — a path to another machine; `plainAbsolute` has already refused `\\?\` and `\\.\`. */

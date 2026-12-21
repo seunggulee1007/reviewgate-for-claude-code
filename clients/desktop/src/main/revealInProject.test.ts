@@ -189,7 +189,7 @@ describe("Show in Explorer for an absolute path (rg:showItemInFolder)", () => {
   const dir = mkdtempSync(join(tmpdir(), "rg-show-"));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-  it("on disk: shows the real path checked; a symlink that leaves the folder, a missing path and a named file that is a link elsewhere are refused", () => {
+  it("on disk: shows the real path checked; a symlink that leaves the folder and a named file that is a link elsewhere are refused", () => {
     const root = join(dir, "proj");
     mkdirSync(join(root, "src"), { recursive: true });
     writeFileSync(join(root, "src", "a.ts"), "x\n");
@@ -203,7 +203,6 @@ describe("Show in Explorer for an absolute path (rg:showItemInFolder)", () => {
     expect(showTarget(allowed, join(dir, "named.json"), "darwin")).toEqual({ path: real(join(dir, "named.json")) });
     expect(showTarget(allowed, join(root, "link.txt"), "darwin")).toEqual({ refused: "outside_project" });
     expect(showTarget(allowed, join(root, "up", "outside.txt"), "darwin")).toEqual({ refused: "outside_project" });
-    expect(showTarget(allowed, join(root, "missing.ts"), "darwin")).toEqual({ refused: "not_found" });
     expect(showTarget(allowed, join(dir, "outside.txt"), "darwin")).toEqual({ refused: "outside_project" });
   });
 
@@ -274,5 +273,25 @@ describe("Show in Explorer for an absolute path (rg:showItemInFolder)", () => {
     // the next list replaces it
     named.note({ type: "mcp_status", restartRequired: false, servers: [server("c", "C:\\Users\\dev\\acme\\.mcp.json")] } as unknown as EngineEvent);
     expect(named.files()).toEqual(["C:\\Users\\dev\\acme\\.mcp.json"]);
+  });
+
+  it("a file not on disk (a Write permission's new file) shows the nearest folder above it that is — when that is allowed", () => {
+    const root = join(dir, "proj2");
+    mkdirSync(join(root, "src"), { recursive: true });
+    mkdirSync(join(dir, "notes"));
+    mkdirSync(join(dir, "elsewhere"));
+    symlinkSync(join(dir, "elsewhere"), join(root, "out"));
+    const real = (p: string) => realpathSync.native(p);
+    const allowed = { roots: [root], files: [join(dir, "notes", "new.md"), join(dir, "gone", "x.md")] };
+    expect(showTarget(allowed, join(root, "src", "new.ts"), "darwin")).toEqual({ path: real(join(root, "src")) });
+    expect(showTarget(allowed, join(root, "src", "a", "b", "new.ts"), "darwin")).toEqual({ path: real(join(root, "src")) });
+    expect(showTarget(allowed, join(root, "new.ts"), "darwin")).toEqual({ path: real(root) });
+    // a named file's own folder, not one further up
+    expect(showTarget(allowed, join(dir, "notes", "new.md"), "darwin")).toEqual({ path: real(join(dir, "notes")) });
+    expect(showTarget(allowed, join(dir, "gone", "x.md"), "darwin")).toEqual({ refused: "not_found" });
+    // the nearest folder is a link out of the project: not shown
+    expect(showTarget(allowed, join(root, "out", "new.ts"), "darwin")).toEqual({ refused: "outside_project" });
+    // nothing above it inside the folders
+    expect(showTarget({ roots: [join(root, "missing")], files: [] }, join(root, "missing", "x.ts"), "darwin")).toEqual({ refused: "not_found" });
   });
 });
