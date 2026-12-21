@@ -15168,8 +15168,9 @@ buildCheck?: { tool: "gradle" | "maven"; command: string; allowed: boolean; runn
   info); an empty range (javac's, 85.4) underlines the word at the column, or the whole line when the column is 1. A gutter mark
   per line with its worst severity. The hover over the range (or the gutter mark) shows each message with its source and
   code (`ts(2322)`, `javac`, `kotlinc`), monospaced.
-- **Header.** "오류 N · 경고 M" next to the file's name, a click goes to the next one (F8 / Shift+F8 too). Hints are not
-  counted. `truncated`: "+ 더 있어요".
+- **Header.** "오류 N · 경고 M" next to the file's name; a click on it opens the list of the file's problems by place (after a
+  compile check, the other files' below them), and a row goes to its line and column. F8 / Shift+F8 go to the next / previous
+  one. Hints are not counted. `truncated`: "+ 더 있어요".
 - **Status.** `starting`: "언어 서버 시작 중…" in the header, the last marks kept; `timeout` / `failed`: the last marks kept,
   dimmed, tooltip "언어 서버가 제때 답하지 않았어요" / "언어 서버를 쓸 수 없어요"; `unavailable` or `diagnostics_off`: no
   marks and nothing said (the setting's own tooltip says why). Stale marks of an older `version` stay until the new answer, then
