@@ -266,13 +266,17 @@ public final class DiagnosticsStore {
     /// The user pressed the button in this project: a save checks again (§85.5).
     @ObservationIgnored private(set) var checkedOnce = false
     /// The last `file_diagnostics` sent with text: its file and version.
-    @ObservationIgnored private(set) var sent: (fileId: Int, path: String, version: String, text: String)?
+    /// The last `file_diagnostics` sent: its file (nil: the read-only view's, no text), version and text.
+    @ObservationIgnored private(set) var sent: (fileId: Int?, path: String, version: String, text: String)?
     /// The text `live`'s marks are placed for.
     @ObservationIgnored private var shownText: String?
     @ObservationIgnored private var versions = 0
     /// Every client hears every `diagnostics` event (§85.1): this window's versions start with its own nonce.
     @ObservationIgnored private let nonce = String(UUID().uuidString.prefix(8))
+    /// The edited text waiting for typing to pause.
     @ObservationIgnored var sendTask: Task<Void, Never>?
+    /// The last request: the next one goes once it has been answered.
+    @ObservationIgnored private var lastRequest: Task<Void, Never>?
     /// How long typing pauses before the text goes (the engine waits 300 ms more).
     @ObservationIgnored var editDelay: Duration = .milliseconds(150)
 
@@ -315,6 +319,34 @@ public final class DiagnosticsStore {
         return version
     }
 
+    /// A version for the read-only view's request (the file on disk): the marks there stay, dimmed, until it is answered.
+    func viewedVersion(_ path: String) -> String {
+        versions += 1
+        let version = "\(nonce).view.\(versions)"
+        sent = (nil, path, version, "")
+        shownText = nil
+        if var kept = live, kept.path == path {
+            kept.stale = true
+            live = kept
+        } else {
+            live = nil
+        }
+        return version
+    }
+
+    /// One request at a time, in order: each goes once the one before has been answered (the engine answers at once and
+    /// reports later), so text already on its way is never read after the close that came after it.
+    @discardableResult
+    func enqueue(_ request: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        let before = lastRequest
+        let task = Task { @MainActor in
+            await before?.value
+            await request()
+        }
+        lastRequest = task
+        return task
+    }
+
     /// A version for the text-less request on close; nothing is applied any more.
     func closingVersion() -> String {
         versions += 1
@@ -326,12 +358,13 @@ public final class DiagnosticsStore {
 
     /// The answer, applied when it is for the text sent last (§85.1); stale marks stay until then.
     func apply(_ event: DiagnosticsEvent, editing file: EditedFile?) {
-        guard let sent, let file, file.id == sent.fileId, event.path == file.path, event.version == sent.version else { return }
+        guard let sent, event.path == sent.path, event.version == sent.version else { return }
+        if let id = sent.fileId { guard let file, file.id == id, file.path == event.path else { return } }
         let kept = live?.path == event.path ? live?.diagnostics ?? [] : []
         switch event.status {
         case .ok:
             live = LiveDiagnostics(path: event.path, status: .ok, diagnostics: event.diagnostics, truncated: event.truncated)
-            shownText = sent.text
+            shownText = sent.fileId == nil ? nil : sent.text   // the read-only view's: placed for the file on disk
         case .starting, .timeout, .failed:
             live = LiveDiagnostics(path: event.path, status: event.status, diagnostics: kept, truncated: live?.truncated ?? false,
                                    stale: live?.path == event.path && live?.stale == true)
@@ -341,8 +374,9 @@ public final class DiagnosticsStore {
 
     /// The editor's text now: marks placed for other text move with its lines and are dimmed.
     func follow(_ text: String) {
-        guard var moved = live, let shown = shownText, shown != text else { return }
-        moved.diagnostics = DiagnosticPlace.shifted(moved.diagnostics, from: shown, to: text)
+        guard var moved = live, shownText != text else { return }
+        // Placed for the file on disk (the read-only view's): dimmed, not moved.
+        if let shown = shownText { moved.diagnostics = DiagnosticPlace.shifted(moved.diagnostics, from: shown, to: text) }
         moved.stale = true
         shownText = text
         live = moved
@@ -434,30 +468,42 @@ extension AppState {
         if change == .edited { diagnostics.edited(file.path) }
         guard DiagnosticsFiles.isLive(file.path), !diagnostics.liveUnsupported else { return }
         if change != .closed, diagnostics.live?.path == file.path { diagnostics.follow(fileEditor.text) }
-        // One request at a time, in order: a request goes once the one before has been answered (the engine answers at
-        // once and reports later), so text already on its way is never read after the close that came after it.
-        let previous = diagnostics.sendTask
-        previous?.cancel()
+        diagnostics.sendTask?.cancel()
+        diagnostics.sendTask = nil
         guard change != .closed else {
             // §85.1: the server forgets the unsaved text — only when it was sent some, to this project.
             guard diagnostics.sent?.fileId == file.id, projectInfo?.root == file.root else { return }
             let version = diagnostics.closingVersion()
-            diagnostics.sendTask = Task {
-                await previous?.value
-                _ = try? await reply(.fileDiagnostics(path: file.path, version: version))
-            }
+            diagnostics.enqueue { [weak self] in _ = try? await self?.reply(.fileDiagnostics(path: file.path, version: version)) }
             return
         }
         let delay = change == .edited ? diagnostics.editDelay : .zero
         diagnostics.sendTask = Task { [weak self] in
             if delay > .zero { try? await Task.sleep(for: delay) }
-            guard !Task.isCancelled else { return }
-            await previous?.value
             guard !Task.isCancelled, let self, fileEditor.file?.id == file.id, projectInfo?.root == file.root else { return }
             let text = fileEditor.text
             let version = diagnostics.nextVersion(file, text: text)
+            await diagnostics.enqueue { [weak self] in
+                guard let self else { return }
+                do {
+                    _ = try await reply(.fileDiagnostics(path: file.path, version: version, text: text))
+                } catch {
+                    diagnostics.refused((error as? EngineClientError)?.refusalCode, version: version)
+                }
+            }.value
+        }
+    }
+
+    /// §47's read-only view shows a `.ts` … `.vue` file: the file on disk is checked (no text, §85.1) — not while it is edited.
+    public func checkViewedFile(_ path: String) {
+        guard DiagnosticsFiles.isLive(path), !diagnostics.liveUnsupported, fileEditor.file?.path != path, projectInfo != nil else { return }
+        diagnostics.sendTask?.cancel()
+        diagnostics.sendTask = nil
+        let version = diagnostics.viewedVersion(path)
+        diagnostics.enqueue { [weak self] in
+            guard let self else { return }
             do {
-                _ = try await reply(.fileDiagnostics(path: file.path, version: version, text: text))
+                _ = try await reply(.fileDiagnostics(path: path, version: version))
             } catch {
                 diagnostics.refused((error as? EngineClientError)?.refusalCode, version: version)
             }

@@ -209,6 +209,31 @@ import Testing
         #expect(DiagnosticPlace.shifted([error(1, 5)], from: "let a = 1\n", to: "const a = 1\n").map(\.column) == [7])
     }
 
+    @Test func theReadOnlyViewChecksTheFileOnDisk() async throws {
+        let engine = Engine()
+        let app = makeApp(engine)
+        app.checkViewedFile("notes.md")
+        app.checkViewedFile("src/a.ts")
+        await eventually { engine.diagnostics.count == 1 }
+        let viewed = try #require(lastVersion(engine))
+        #expect(viewed.text == nil && engine.diagnostics.count == 1)
+        app.handle(.diagnostics(DiagnosticsEvent(path: "src/a.ts", version: viewed.version, diagnostics: [error(1, 5)])))
+        #expect(app.diagnostics.marks(for: "src/a.ts").diagnostics == [error(1, 5)] && !app.diagnostics.marks(for: "src/a.ts").dimmed)
+        // Read again (a turn ended): the marks stay, dimmed, until the answer.
+        app.checkViewedFile("src/a.ts")
+        #expect(app.diagnostics.marks(for: "src/a.ts").dimmed)
+        await eventually { engine.diagnostics.count == 2 }
+        // Edited: the editor's own text goes; the view's marks stay dimmed until its answer.
+        app.handle(.diagnostics(DiagnosticsEvent(path: "src/a.ts", version: try #require(lastVersion(engine)).version, diagnostics: [error(1, 5)])))
+        await app.startEditing(path: "src/a.ts", line: 1, fromReview: false)
+        await eventually { engine.diagnostics.count == 3 }
+        #expect(lastVersion(engine)?.text == "let a = 1\n" && app.diagnostics.marks(for: "src/a.ts").dimmed)
+        // Not while it is edited.
+        app.checkViewedFile("src/a.ts")
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(engine.diagnostics.count == 3)
+    }
+
     @Test func otherFilesAreNotSent() async {
         let engine = Engine()
         let app = makeApp(engine)

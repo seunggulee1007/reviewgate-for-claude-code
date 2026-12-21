@@ -15389,6 +15389,9 @@ Core's `DiagnosticsStore` (`Session/Diagnostics.swift`; tests `DiagnosticsTests`
   it. Only to the project the file belongs to. One request at a time: each goes once the one before is answered (the engine
   answers at once), so text on its way is never read after the close that followed it; text still waiting for typing to
   pause is dropped.
+- **The read-only view** (§47) of such a file, not being edited: `file_diagnostics` without `text` — the file on disk — when it
+  shows and when it is read again (its marks stay dimmed until the answer), version `<window nonce>.view.<counter>`. Editing it
+  keeps those marks dimmed until the editor's answer.
 - **What it applies.** A `diagnostics` event whose `path` and `version` are the last sent for the open editor; anything else is
   dropped. `starting` keeps the marks and says so; `timeout` / `failed` keep them dimmed; `unavailable`, a refused request
   (`diagnostics_off` among them) and a closed editor show none. `unknown_command`: never sent again while the app runs.
