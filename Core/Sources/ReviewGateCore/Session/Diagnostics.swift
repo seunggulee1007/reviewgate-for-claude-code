@@ -97,6 +97,35 @@ public enum DiagnosticPlace {
         if offset < lineEnd { return NSRange(location: offset, length: 1) }
         return offset > lineStart ? NSRange(location: offset - 1, length: 1) : nil
     }
+
+    /// The marks of `old` moved onto `new`: those after the changed text move with it (lines, and the column on its last
+    /// line), those before stay, those in it stay within the changed lines.
+    public static func shifted(_ list: [Diagnostic], from old: String, to new: String) -> [Diagnostic] {
+        let prefix = zip(old.utf8, new.utf8).prefix { $0 == $1 }.count
+        let limit = min(old.utf8.count, new.utf8.count) - prefix
+        let suffix = min(limit, zip(old.utf8.reversed(), new.utf8.reversed()).prefix { $0 == $1 }.count)
+        /// The 1-based line and 0-based UTF-16 column of the UTF-8 offset `end`.
+        func place(_ text: String, _ end: Int) -> (line: Int, column: Int) {
+            let head = text.utf8.prefix(end)
+            let start = head.lastIndex(of: 0x0A).map { head.index(after: $0) } ?? head.startIndex
+            return (head.count { $0 == 0x0A } + 1, String(decoding: head[start...], as: UTF8.self).utf16.count)
+        }
+        let first = place(old, prefix).line
+        let oldEnd = place(old, old.utf8.count - suffix), newEnd = place(new, new.utf8.count - suffix)
+        guard oldEnd != newEnd else { return list }
+        func moved(_ line: Int, _ column: Int) -> (Int, Int) {
+            if line > oldEnd.line { return (line + newEnd.line - oldEnd.line, column) }
+            if line == oldEnd.line, column - 1 >= oldEnd.column { return (newEnd.line, column - oldEnd.column + newEnd.column) }
+            return line >= first ? (min(line, newEnd.line), column) : (line, column)
+        }
+        return list.map { d in
+            var d = d
+            (d.line, d.column) = moved(d.line, d.column)
+            (d.endLine, d.endColumn) = moved(d.endLine, d.endColumn)
+            if (d.endLine, d.endColumn) < (d.line, d.column) { (d.endLine, d.endColumn) = (d.line, d.column) }
+            return d
+        }
+    }
 }
 
 /// The language server's last answer for the edited file.
@@ -105,6 +134,8 @@ public struct LiveDiagnostics: Sendable, Equatable {
     public var status: DiagnosticsStatus
     public var diagnostics: [Diagnostic]
     public var truncated: Bool
+    /// Typed since: the marks moved with the lines, dimmed until the answer for the new text.
+    public var stale = false
 }
 
 /// What became of the edited file's text, for the language server.
@@ -235,7 +266,9 @@ public final class DiagnosticsStore {
     /// The user pressed the button in this project: a save checks again (§85.5).
     @ObservationIgnored private(set) var checkedOnce = false
     /// The last `file_diagnostics` sent with text: its file and version.
-    @ObservationIgnored private(set) var sent: (fileId: Int, path: String, version: String)?
+    @ObservationIgnored private(set) var sent: (fileId: Int, path: String, version: String, text: String)?
+    /// The text `live`'s marks are placed for.
+    @ObservationIgnored private var shownText: String?
     @ObservationIgnored private var versions = 0
     /// Every client hears every `diagnostics` event (§85.1): this window's versions start with its own nonce.
     @ObservationIgnored private let nonce = String(UUID().uuidString.prefix(8))
@@ -253,7 +286,8 @@ public final class DiagnosticsStore {
     public func marks(for path: String) -> DiagnosticMarks {
         if DiagnosticsFiles.isLive(path) {
             guard let live, live.path == path, live.status != .unavailable else { return .none }
-            return DiagnosticMarks(diagnostics: live.diagnostics, dimmed: live.status == .timeout || live.status == .failed, truncated: live.truncated)
+            return DiagnosticMarks(diagnostics: live.diagnostics, dimmed: live.stale || live.status == .timeout || live.status == .failed,
+                                   truncated: live.truncated)
         }
         guard let found = buildProblems[path] else { return .none }
         return DiagnosticMarks(diagnostics: found, dimmed: editedSinceBuild.contains(path), truncated: finished?.truncated == true)
@@ -274,10 +308,10 @@ public final class DiagnosticsStore {
 
     // MARK: The language server
 
-    func nextVersion(_ file: EditedFile) -> String {
+    func nextVersion(_ file: EditedFile, text: String) -> String {
         versions += 1
         let version = "\(nonce).\(file.id).\(versions)"
-        sent = (file.id, file.path, version)
+        sent = (file.id, file.path, version, text)
         return version
     }
 
@@ -286,6 +320,7 @@ public final class DiagnosticsStore {
         versions += 1
         sent = nil
         live = nil
+        shownText = nil
         return "\(nonce).closed.\(versions)"
     }
 
@@ -294,11 +329,23 @@ public final class DiagnosticsStore {
         guard let sent, let file, file.id == sent.fileId, event.path == file.path, event.version == sent.version else { return }
         let kept = live?.path == event.path ? live?.diagnostics ?? [] : []
         switch event.status {
-        case .ok: live = LiveDiagnostics(path: event.path, status: .ok, diagnostics: event.diagnostics, truncated: event.truncated)
+        case .ok:
+            live = LiveDiagnostics(path: event.path, status: .ok, diagnostics: event.diagnostics, truncated: event.truncated)
+            shownText = sent.text
         case .starting, .timeout, .failed:
-            live = LiveDiagnostics(path: event.path, status: event.status, diagnostics: kept, truncated: live?.truncated ?? false)
+            live = LiveDiagnostics(path: event.path, status: event.status, diagnostics: kept, truncated: live?.truncated ?? false,
+                                   stale: live?.path == event.path && live?.stale == true)
         case .unavailable: live = LiveDiagnostics(path: event.path, status: .unavailable, diagnostics: [], truncated: false)
         }
+    }
+
+    /// The editor's text now: marks placed for other text move with its lines and are dimmed.
+    func follow(_ text: String) {
+        guard var moved = live, let shown = shownText, shown != text else { return }
+        moved.diagnostics = DiagnosticPlace.shifted(moved.diagnostics, from: shown, to: text)
+        moved.stale = true
+        shownText = text
+        live = moved
     }
 
     /// `file_diagnostics` was refused: `unknown_command` never asks again; any other refusal of the latest shows nothing.
@@ -367,6 +414,7 @@ public final class DiagnosticsStore {
         sendTask = nil
         sent = nil
         live = nil
+        shownText = nil
         build = nil
         run = nil
         finished = nil
@@ -385,6 +433,7 @@ extension AppState {
     func editorTextChanged(_ file: EditedFile, _ change: EditorTextChange) {
         if change == .edited { diagnostics.edited(file.path) }
         guard DiagnosticsFiles.isLive(file.path), !diagnostics.liveUnsupported else { return }
+        if change != .closed, diagnostics.live?.path == file.path { diagnostics.follow(fileEditor.text) }
         // One request at a time, in order: a request goes once the one before has been answered (the engine answers at
         // once and reports later), so text already on its way is never read after the close that came after it.
         let previous = diagnostics.sendTask
@@ -405,9 +454,10 @@ extension AppState {
             guard !Task.isCancelled else { return }
             await previous?.value
             guard !Task.isCancelled, let self, fileEditor.file?.id == file.id, projectInfo?.root == file.root else { return }
-            let version = diagnostics.nextVersion(file)
+            let text = fileEditor.text
+            let version = diagnostics.nextVersion(file, text: text)
             do {
-                _ = try await reply(.fileDiagnostics(path: file.path, version: version, text: fileEditor.text))
+                _ = try await reply(.fileDiagnostics(path: file.path, version: version, text: text))
             } catch {
                 diagnostics.refused((error as? EngineClientError)?.refusalCode, version: version)
             }
@@ -416,6 +466,7 @@ extension AppState {
 
     func diagnosticsArrived(_ event: DiagnosticsEvent) {
         diagnostics.apply(event, editing: fileEditor.file)
+        if let file = fileEditor.file, file.path == event.path { diagnostics.follow(fileEditor.text) }   // typed since it was sent
     }
 
     func buildCheckArrived(_ event: BuildCheckEvent) {

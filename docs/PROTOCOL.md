@@ -15392,6 +15392,9 @@ Core's `DiagnosticsStore` (`Session/Diagnostics.swift`; tests `DiagnosticsTests`
 - **What it applies.** A `diagnostics` event whose `path` and `version` are the last sent for the open editor; anything else is
   dropped. `starting` keeps the marks and says so; `timeout` / `failed` keep them dimmed; `unavailable`, a refused request
   (`diagnostics_off` among them) and a closed editor show none. `unknown_command`: never sent again while the app runs.
+  Typing moves the marks with their text (`DiagnosticPlace.shifted`: after the change by the lines added or removed, on its
+  last line by the column too) and dims them until the answer for the text now — never drawn on the tokens they no longer
+  belong to.
 - **The compile check.** `state.buildCheck` offers it; `runBuildCheck` sends `build_check`. `build_check_needs_consent` opens
   the consent sheet with `state.buildCheck.command`; its allow sends `build_check_consent {allow: true}`, then `build_check`.
   A save of a `.java` / `.kt` file checks again only after the user pressed the button in this project and while

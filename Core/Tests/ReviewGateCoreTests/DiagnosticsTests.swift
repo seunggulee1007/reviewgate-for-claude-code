@@ -177,6 +177,38 @@ import Testing
         #expect(engine.diagnostics.count == 5 && lastVersion(engine)?.text == nil)
     }
 
+    @Test func typingMovesTheMarksWithTheirLinesDimmedUntilTheAnswer() async throws {
+        let engine = Engine()
+        let app = makeApp(engine)
+        engine.files["src/a.ts"] = "let a = 1\nlet b = 2\nlet c = 3\n"
+        await app.startEditing(path: "src/a.ts", line: 1, fromReview: false)
+        await eventually { engine.diagnostics.count == 1 }
+        let first = try #require(lastVersion(engine)).version
+        app.diagnostics.editDelay = .seconds(5)   // the typing below is not sent yet
+        app.handle(.diagnostics(DiagnosticsEvent(path: "src/a.ts", version: first, diagnostics: [error(1, 5), error(3, 5)])))
+        #expect(!app.diagnostics.marks(for: "src/a.ts").dimmed)
+        // Two lines typed above line 3: its mark moves down by two, line 1's stays; both dimmed.
+        app.fileEditor.textChanged("let a = 1\nlet b = 2\nx\ny\nlet c = 3\n")
+        var marks = app.diagnostics.marks(for: "src/a.ts")
+        #expect(marks.dimmed && marks.diagnostics.map(\.line) == [1, 5] && marks.diagnostics.map(\.endLine) == [1, 5])
+        // Typing within a line moves nothing, still dimmed; a line removed moves it back up.
+        app.fileEditor.textChanged("let a = 10\nlet b = 2\nx\ny\nlet c = 3\n")
+        app.fileEditor.textChanged("let a = 10\nlet b = 2\ny\nlet c = 3\n")
+        marks = app.diagnostics.marks(for: "src/a.ts")
+        #expect(marks.dimmed && marks.diagnostics.map(\.line) == [1, 4])
+        // The answer for the text now: placed for it, not dimmed.
+        app.diagnostics.editDelay = .zero
+        app.fileEditor.textChanged("let a = 10\nlet b = 2\nlet c = 3\n")
+        await eventually { engine.diagnostics.count == 2 }
+        let now = try #require(lastVersion(engine)).version
+        app.handle(.diagnostics(DiagnosticsEvent(path: "src/a.ts", version: now, diagnostics: [error(3, 5)])))
+        marks = app.diagnostics.marks(for: "src/a.ts")
+        #expect(!marks.dimmed && marks.diagnostics.map(\.line) == [3])
+        #expect(DiagnosticPlace.shifted([error(2)], from: "a\nb\n", to: "a\nb\n") == [error(2)])
+        // Typed before it on its line: the column moves.
+        #expect(DiagnosticPlace.shifted([error(1, 5)], from: "let a = 1\n", to: "const a = 1\n").map(\.column) == [7])
+    }
+
     @Test func otherFilesAreNotSent() async {
         let engine = Engine()
         let app = makeApp(engine)
