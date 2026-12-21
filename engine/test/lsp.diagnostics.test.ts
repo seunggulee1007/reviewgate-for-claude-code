@@ -124,6 +124,37 @@ describe("§85.1 against a fake tsserver", () => {
     expect(await s.diagnostics("src/app.ts", "x")).toEqual({ status: "timeout" });
   });
 
+  it("a click on the file between two steps (its disk text sent) never makes a step check the disk's text", async () => {
+    // A server that keeps each file's last sent text and answers a diagnostics request with the text it had on arrival —
+    // the syntactic one 300 ms later, so a definition (which sends the disk's text) runs while it is out.
+    const dir = makeTempDir("rg-diag-fake");
+    dirs.push(dir);
+    const script = join(dir, "tsserver.js");
+    writeFileSync(script, [
+      "const rl = require('readline').createInterface({ input: process.stdin });",
+      "const send = (o) => { const s = JSON.stringify(o); process.stdout.write(`Content-Length: ${Buffer.byteLength(s)}\\r\\n\\r\\n${s}`); };",
+      "const texts = {};",
+      "rl.on('line', (l) => { const m = JSON.parse(l);",
+      "  const ok = (body) => send({ seq: 0, type: 'response', request_seq: m.seq, command: m.command, success: true, body });",
+      "  if (m.command === 'updateOpen') { for (const f of m.arguments.openFiles) texts[f.file] = f.fileContent; return ok(true); }",
+      "  if (m.command.endsWith('DiagnosticsSync')) {",
+      "    const d = { start: { line: 1, offset: 1 }, end: { line: 1, offset: 2 }, text: texts[m.arguments.file].trim(), code: 1, category: 'error' };",
+      "    return setTimeout(() => ok([d]), m.command.startsWith('syn') ? 300 : 0); }",
+      "  if (m.command === 'definitionAndBoundSpan') return ok({ definitions: [] });",
+      "  ok(true); });",
+    ].join("\n"));
+    const fake: LspBundle = { tsserver: script, pluginProbe: dir, typescriptVersion: "6.0.3" };
+    const root = project({ ...TS_FILES, "src/app.ts": "export const add = 1; // DISK\n" });
+    const s = service(root, { bundle: () => fake });
+    s.warm("src/app.ts");
+    await until(() => s.state?.status === "ready");
+    const check = s.diagnostics("src/app.ts", "export const add = 2; // EDITED\n");
+    await new Promise((r) => setTimeout(r, 100));
+    expect(await s.definition({ symbol: "add", fromPath: "src/app.ts", line: 1 })).toEqual({ ok: false, fallback: "no_result" });
+    const d = await check;
+    expect(d.status === "ok" && d.diagnostics.map((x) => x.message)).toEqual(["export const add = 2; // EDITED"]);
+  });
+
   it("no bundle: `unavailable`", async () => {
     const root = project(TS_FILES);
     const s = service(root, { bundle: () => null });

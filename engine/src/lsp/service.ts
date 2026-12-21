@@ -368,14 +368,23 @@ export class LspService {
       await this.navQuiet();
       const deadline = this.now() + this.t.diagnosticsMs;
       await this.syncImplicit(proc, deadline);
-      await this.syncFile(proc, abs, rel, content, deadline);
+      const hash = sha1(content);
       const args = { file: abs, includeLinePosition: false };
-      const syntactic = await proc.request<TsDiagnostic[]>("syntacticDiagnosticsSync", args, this.left(deadline));
-      await this.navQuiet();
-      const semantic = await proc.request<TsDiagnostic[]>("semanticDiagnosticsSync", args, this.left(deadline));
-      await this.navQuiet();
+      // A click on this file between two steps sends tsserver the disk's text (its `syncFile`): each step sends the checked
+      // text again first (nothing when tsserver has it), and is asked again when the file was re-sent while it ran.
+      const step = async (command: string): Promise<TsDiagnostic[]> => {
+        for (let attempt = 0; ; attempt++) {
+          await this.navQuiet();
+          await this.syncFile(proc, abs, rel, content, deadline);
+          const body = await proc.request<TsDiagnostic[]>(command, args, this.left(deadline));
+          if (this.open.get(abs) === hash) return body;
+          if (attempt >= 4) throw new Error("the file was sent again by every click meanwhile");
+        }
+      };
+      const syntactic = await step("syntacticDiagnosticsSync");
+      const semantic = await step("semanticDiagnosticsSync");
       // Unused names, "could be async" …: cheap once the semantic check built the program; a server without it gives none.
-      const suggestion = await proc.request<TsDiagnostic[]>("suggestionDiagnosticsSync", args, this.left(deadline)).catch((e: unknown) => {
+      const suggestion = await step("suggestionDiagnosticsSync").catch((e: unknown) => {
         if (e instanceof TsServerError) return [];
         throw e;
       });

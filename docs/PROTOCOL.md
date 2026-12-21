@@ -15143,7 +15143,9 @@ buildCheck?: { tool: "gradle" | "maven"; command: string; allowed: boolean; runn
 - **Never in the way of a click.** `file_diagnostics` runs on a lane of its own, `diag`, and only queues. One check runs at a
   time for the whole project. tsserver answers one request at a time, so before each of its three requests a check waits
   until no Go to Definition / Find References request is in flight; a click that comes while a check's request runs waits
-  for that one request only (typically a few ms, the first semantic check of a project up to its load).
+  for that one request only (typically a few ms, the first semantic check of a project up to its load). A click on the same
+  file sends tsserver the disk's text (§73.2), so each step sends the checked text again first (nothing goes out when tsserver
+  has it already), and a step during which the file was sent again is asked again: every answer is for the text of `version`.
 - **Limits.** The check's three requests within **15 s** once the server is ready, else `timeout`; a server that is not
   ready yet is waited for up to 30 s (it starts as in §73.2 — a check starts it, as a file shown does), else `starting`.
   `unavailable`: no usable server (§73.2); `failed`: it crashed or refused (`error` says why), or the file could not be read.
