@@ -14,6 +14,7 @@ import { useNav } from "./navStore";
 import { NavHistoryButtons } from "./NavViews";
 import { EditProjectFile } from "../fileEdit/EditButton"; // §83
 import { attachDiagnostics } from "../diagnostics/diagEditor"; // §85
+import { closeView, openView } from "../diagnostics/diagStore";
 import { BuildConsentDialog, BuildTail, DiagnosticsHeader, ProblemList } from "../diagnostics/DiagnosticsBar";
 import "../components/diff/diff.css";
 import "./nav.css";
@@ -45,10 +46,12 @@ export function ProjectFilePane() {
     });
     const nav = attachMonacoNav(ed, { path, from: (line) => ({ kind: "file", path, line, column: 1 }), edit: "file" });
     const caret = ed.onDidChangeCursorPosition((e) => useNav.getState().setHere(path, e.position.lineNumber));
-    const marks = attachDiagnostics(ed, path, host); // §85.5: the last compile check's problems
+    openView(path); // §85.1: a JS / TS / Vue file on disk is checked
+    const marks = attachDiagnostics(ed, path, host, "view"); // §85: its problems, or the last compile check's
     setEditor(ed);
     return () => {
       marks.dispose();
+      closeView(path);
       caret.dispose();
       nav.dispose();
       setEditor(null);
@@ -98,7 +101,7 @@ export function ProjectFilePane() {
             </span>
           </div>
           <div className="row" style={{ gap: 8, marginLeft: "auto" }}>
-            <DiagnosticsHeader path={path} />
+            <DiagnosticsHeader path={path} slot="view" />
             {data && <EditProjectFile path={path} edit={data.edit} line={line} /* §83 */ />}
             <OpenInEditor absolutePath={absolutePath} line={line} ide={{ path: file.path, line, column: 1 }} />
             <button type="button" className="small primary" onClick={() => useNav.getState().closeFile()} data-testid="Project file back to review">
@@ -107,7 +110,7 @@ export function ProjectFilePane() {
           </div>
         </div>
       </div>
-      <ProblemList path={path} />
+      <ProblemList path={path} slot="view" />
       <BuildTail />
       <BuildConsentDialog />
       {data?.truncated && (

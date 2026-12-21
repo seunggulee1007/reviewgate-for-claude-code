@@ -10,7 +10,7 @@ import { monaco } from "../monaco";
 import { useStore } from "../store";
 import { openDocument } from "../fileEdit/editDoc";
 import { editText, useFileEdit } from "../fileEdit/editStore";
-import { closeLive, editLive, marksOf, openLive, pauseLive, setProblemJumper, useDiagnostics } from "./diagStore";
+import { closeLive, editLive, marksOf, openLive, pauseLive, setProblemJumper, useDiagnostics, type DiagSlot } from "./diagStore";
 import { buildOnSave, followEngineState, noteBuildEdit, useBuildCheck } from "./buildStore";
 import { isBuildPath, isLivePath, nextProblem, sourceLabel, toMark, worstByLine, type MarkSeverity } from "./diagModel";
 
@@ -76,7 +76,7 @@ function lineHover(list: readonly Diagnostic[], line: number): monaco.IMarkdownS
  * Draws `path`'s problems in `ed` and keeps them drawn as they change; `host` is dimmed while they may be out of date.
  * A file the diagnostics never cover gets nothing (not even the gutter).
  */
-export function attachDiagnostics(ed: monaco.editor.IStandaloneCodeEditor, path: string, host: HTMLElement | null): monaco.IDisposable {
+export function attachDiagnostics(ed: monaco.editor.IStandaloneCodeEditor, path: string, host: HTMLElement | null, slot: DiagSlot = "edit"): monaco.IDisposable {
   if (!isLivePath(path) && !isBuildPath(path)) return { dispose: () => undefined };
   ed.updateOptions({ glyphMargin: true, hover: { enabled: "on", delay: 300, sticky: true } });
   const gutter = ed.createDecorationsCollection();
@@ -87,7 +87,7 @@ export function attachDiagnostics(ed: monaco.editor.IStandaloneCodeEditor, path:
   const draw = () => {
     const model = ed.getModel();
     if (!model) return;
-    const { list, dim } = marksOf(path);
+    const { list, dim } = marksOf(path, slot);
     if (dim !== dimmed) {
       dimmed = dim;
       host?.classList.toggle("rg-diag-dim", dim);
@@ -119,7 +119,7 @@ export function attachDiagnostics(ed: monaco.editor.IStandaloneCodeEditor, path:
   };
   const step = (back: boolean) => {
     const pos = ed.getPosition();
-    const next = nextProblem(marksOf(path).list, { line: pos?.lineNumber ?? 1, column: pos?.column ?? 1 }, back);
+    const next = nextProblem(marksOf(path, slot).list, { line: pos?.lineNumber ?? 1, column: pos?.column ?? 1 }, back);
     if (next) go(next.line, next.column);
   };
   const actions = [

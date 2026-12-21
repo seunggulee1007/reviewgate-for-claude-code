@@ -15341,6 +15341,9 @@ marks, `DiagnosticsBar.tsx` the header's count and state and the list under it.
   dim the marks (tooltip of a small ⚠ in the header); `starting` says "언어 서버 시작 중…".
   The markers are set only when an answer brings another list: between answers Monaco moves them
   with the edits, and they are dimmed while the text differs from the version they are for.
+- **The file view (§47).** A JS / TS / Vue file it opens is checked as it is on disk (`file_diagnostics` without `text`, a
+  version of its own); its answer is kept apart from the editor's and marked in the view the same way, with the same header
+  count and list.
 - **Header and list.** "오류 N · 경고 M" (+ "+ 더 있어요") at the start of the header's button row, so the file's name keeps
   the first; a click opens the list under the header
   (≤ 132 px, scrolled, so the text keeps most of a 1000 × 637 window), a click on a problem goes to its line and column. F8 /

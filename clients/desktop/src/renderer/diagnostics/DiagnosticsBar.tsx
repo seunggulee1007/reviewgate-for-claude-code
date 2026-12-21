@@ -15,7 +15,7 @@ import { useStore } from "../store";
 import { buildDiagnosticsOf, buildSay, unavailableText } from "./buildModel";
 import { answerConsent, cancelBuildCheck, doneRun, runBuildCheck, useBuildCheck } from "./buildStore";
 import { countOf, isBuildPath, sourceLabel, type Live, type LiveStatus } from "./diagModel";
-import { jumpToProblem, toggleProblemList, useDiagnostics } from "./diagStore";
+import { jumpToProblem, toggleProblemList, useDiagnostics, type DiagSlot } from "./diagStore";
 import "./diagnostics.css";
 
 /** The language server's state, when it is not simply answering (nothing for `ok`, `unavailable`, off). */
@@ -57,8 +57,8 @@ export function ProblemCount({ list, truncated, open }: { list: readonly Diagnos
 }
 
 /** The problems of the file in the header: the language server's (JS / TS / Vue) or the compile check's (Java / Kotlin). */
-export function DiagnosticsHeader({ path }: { path: string }) {
-  const live = useDiagnostics((s) => (s.live?.path === path ? s.live : null));
+export function DiagnosticsHeader({ path, slot = "edit" }: { path: string; slot?: DiagSlot }) {
+  const live = useDiagnostics((s) => shownIn(s, slot, path));
   const open = useDiagnostics((s) => s.listOpen);
   const build = useBuildCheck();
   const bc = useStore((s) => s.state.buildCheck);
@@ -69,6 +69,12 @@ export function DiagnosticsHeader({ path }: { path: string }) {
 }
 
 const rootNow = () => useStore.getState().state.project?.root ?? "";
+
+/** The language server's answer for `path` in the editor or the file view (null: another file's, or none). */
+function shownIn(s: { live: Live | null; view: Live | null }, slot: DiagSlot, path: string): Live | null {
+  const shown = slot === "edit" ? s.live : s.view;
+  return shown?.path === path ? shown : null;
+}
 
 export function DiagnosticsHeaderView({ live, open }: { live: Live | null; open: boolean }) {
   if (!live || live.status === "off" || live.status === "unavailable") return null;
@@ -196,9 +202,9 @@ export function BuildConsentView({ command, busy }: { command: string; busy: boo
 const SEVERITY_WORD = () => ({ error: t("Error"), warning: t("Warning"), info: t("Hint") });
 
 /** The list under the header: each problem with its place and source; a click goes there. A Java / Kotlin file's list has the other files the check found below. */
-export function ProblemList({ path }: { path: string }) {
+export function ProblemList({ path, slot = "edit" }: { path: string; slot?: DiagSlot }) {
   const open = useDiagnostics((s) => s.listOpen);
-  const live = useDiagnostics((s) => (s.live?.path === path ? s.live.diagnostics : null));
+  const live = useDiagnostics((s) => shownIn(s, slot, path)?.diagnostics ?? null);
   const build = useBuildCheck();
   if (!open) return null;
   if (live) return <ProblemListView list={live} />;

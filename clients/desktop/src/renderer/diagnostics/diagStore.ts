@@ -14,11 +14,17 @@ import { applyBuildCheckEvent, doneRun, useBuildCheck } from "./buildStore";
 type DiagState = {
   /** The file in the editor, as the language server last answered it (null: none, or not a JS / TS / Vue file). */
   live: Live | null;
+  /** The file in the project file view (§47), its text on disk. */
+  view: Live | null;
   /** The problems list under the header is open. */
   listOpen: boolean;
 };
 
-export const useDiagnostics = create<DiagState>(() => ({ live: null, listOpen: false }));
+export const useDiagnostics = create<DiagState>(() => ({ live: null, view: null, listOpen: false }));
+
+/** Which of a window's two places shows the file: the editor (its unsaved text) or the file view (the disk's). */
+export type DiagSlot = "edit" | "view";
+const slotKey = (slot: DiagSlot) => (slot === "edit" ? "live" : "view");
 const get = useDiagnostics.getState;
 const set = useDiagnostics.setState;
 
@@ -59,8 +65,10 @@ function send(path: string, version: string, text?: string): void {
     const { code } = refusalOf(e);
     if (code === "unknown_command") unsupported = true;
     // Refused: no marks and nothing said (diagnostics_off: the setting's tooltip says why; another kind of file, a text over 4 MB).
-    const live = get().live;
-    if (live?.path === path && live.version === version) set({ live: { ...live, status: "off", diagnostics: [], truncated: false } });
+    for (const key of ["live", "view"] as const) {
+      const shown = get()[key];
+      if (shown?.path === path && shown.version === version) set({ [key]: { ...shown, status: "off", diagnostics: [], truncated: false } });
+    }
   });
 }
 
@@ -109,6 +117,19 @@ export function closeLive(path: string, root: string = liveRoot): void {
   if (isLivePath(path) && !turnedOff() && root === rootNow()) send(path, nextVersion());
 }
 
+/** §85.1: the file view opened a JS / TS / Vue file — the file on disk is checked (no `text`). */
+export function openView(path: string): void {
+  if (!isLivePath(path) || unsupported || turnedOff() || !rootNow()) return set({ view: null });
+  const version = nextVersion();
+  set({ view: { path, version, answered: null, status: "waiting", diagnostics: [], truncated: false } });
+  send(path, version);
+}
+
+/** The file view closed or shows another file. */
+export function closeView(path: string): void {
+  if (get().view?.path === path) set({ view: null });
+}
+
 /** Another project is open while the editor keeps its file: nothing is sent and nothing shown until its project is back. */
 export function pauseLive(): void {
   dropPending();
@@ -128,14 +149,16 @@ function dropPending(): void {
 export function applyDiagnosticsEvent(ev: EngineEvent): boolean {
   if (applyBuildCheckEvent(ev)) return true;
   if (ev.type !== "diagnostics") return false;
-  const live = get().live;
-  if (live && answerFits(live, ev)) set({ live: applyAnswer(live, ev) });
+  for (const key of ["live", "view"] as const) {
+    const shown = get()[key];
+    if (shown && answerFits(shown, ev)) set({ [key]: applyAnswer(shown, ev) });
+  }
   return true;
 }
 
 /** The problems of `path` an editor marks (the language server's, else the last compile check's), and whether they may no longer be right. */
-export function marksOf(path: string): { list: Diagnostic[]; dim: boolean } {
-  const live = get().live;
+export function marksOf(path: string, slot: DiagSlot = "edit"): { list: Diagnostic[]; dim: boolean } {
+  const live = get()[slotKey(slot)];
   if (live && live.path === path) return { list: live.diagnostics, dim: liveDim(live) };
   const build = useBuildCheck.getState();
   const list = buildDiagnosticsOf(doneRun(build), path);
@@ -144,7 +167,7 @@ export function marksOf(path: string): { list: Diagnostic[]; dim: boolean } {
 
 /** §85.5: how many errors `path` has — the editor's answer for it, else the last compile check's (the folder tree's dot). */
 export function useErrorCount(path: string): number {
-  const live = useDiagnostics((s) => (s.live?.path === path ? countOf(s.live.diagnostics).errors : -1));
+  const live = useDiagnostics((s) => (s.live?.path === path ? countOf(s.live.diagnostics).errors : s.view?.path === path ? countOf(s.view.diagnostics).errors : -1));
   const build = useBuildCheck((s) => countOf(buildDiagnosticsOf(doneRun(s), path)).errors);
   return live >= 0 ? live : build;
 }
@@ -171,5 +194,5 @@ export function resetDiagnostics(): void {
   seq = 0;
   unsupported = false;
   liveRoot = "";
-  set({ live: null, listOpen: false });
+  set({ live: null, view: null, listOpen: false });
 }

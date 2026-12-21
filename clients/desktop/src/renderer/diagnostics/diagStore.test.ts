@@ -174,3 +174,22 @@ describe("another project (§85.1: no unsaved text outlives its project)", () =>
     expect(checks().at(-1)).toMatchObject({ path: "src/a.ts", text: "abc" });
   });
 });
+
+describe("the project file view (§85.1)", () => {
+  it("checks a JS / TS / Vue file on disk (no text) when it opens, and marks the view's answer apart from the editor's", () => {
+    useStore.setState((s) => ({ state: { ...s.state, project: { path: "/work/acme", root: "/work/acme", name: "acme", branch: "main" } } as never }));
+    store.openView("src/b.ts");
+    const sentView = checks().at(-1)!;
+    expect(sentView).toEqual({ type: "file_diagnostics", path: "src/b.ts", version: sentView.version });
+    expect("text" in sentView).toBe(false);
+    applyDiagnosticsEvent(event("src/b.ts", sentView.version, { diagnostics: [err("on disk")] }));
+    expect(marksOf("src/b.ts", "view").list.map((d) => d.message)).toEqual(["on disk"]);
+    expect(marksOf("src/b.ts", "edit").list).toEqual([]);
+    store.openView("src/App.java"); // not checked live
+    expect(checks()).toHaveLength(1);
+    expect(useDiagnostics.getState().view).toBeNull();
+    store.openView("src/b.ts");
+    store.closeView("src/b.ts");
+    expect(useDiagnostics.getState().view).toBeNull();
+  });
+});
