@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { BuildCheck, detectBuild, GRADLE_ARGS } from "../src/buildcheck/check.js";
+import { BuildCheck, detectBuild, GRADLE_ARGS, gradleUrlHash } from "../src/buildcheck/check.js";
 import type { BuildCheckEvent } from "../src/protocol.js";
 import { makeHarness, type Harness } from "./helpers/engine.js";
 import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
@@ -11,6 +11,8 @@ import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
  * script in a temp project, run as `/bin/sh gradlew …`), never a real build or download.
  */
 
+/** The harness's own env (never the developer's ~/.claude), plus the stores. */
+const TEST_ENV = { CLAUDE_CONFIG_DIR: "/nonexistent/reviewgate-test-claude-config" };
 const harnesses: Harness[] = [];
 const dirs: string[] = [];
 afterEach(async () => {
@@ -24,12 +26,26 @@ function temp(prefix: string): string {
   return dir;
 }
 
-/** A git project with `files` (a wrapper script among them) committed. */
+const GRADLE_URL = "https://services.example.com/distributions/gradle-8.5-bin.zip";
+const MAVEN_URL = "https://repo.example.com/maven2/org/apache/maven/apache-maven/3.9.6/apache-maven-3.9.6-bin.zip";
+
+/** The wrappers' stores with both distributions already downloaded (the engine reads them through the env). */
+function stores(): { GRADLE_USER_HOME: string; MAVEN_USER_HOME: string } {
+  const gradle = temp("rg-gradle-home");
+  write(gradle, `wrapper/dists/gradle-8.5-bin/${gradleUrlHash(GRADLE_URL)}/gradle-8.5-bin.zip.ok`, "");
+  const maven = temp("rg-m2");
+  write(maven, "wrapper/dists/apache-maven-3.9.6/0123abcd/bin/mvn", "");
+  return { GRADLE_USER_HOME: gradle, MAVEN_USER_HOME: maven };
+}
+
+/** A git project with `files` (a wrapper script among them, with its properties) committed. */
 function repo(files: Record<string, string>): string {
   const dir = temp("rg-build");
   sh(dir, "init", "-q");
   sh(dir, "config", "user.email", "dev@example.com");
   sh(dir, "config", "user.name", "Dev");
+  if (files.gradlew !== undefined) write(dir, "gradle/wrapper/gradle-wrapper.properties", `distributionUrl=${GRADLE_URL.replace(":", "\\:")}\n`);
+  if (files.mvnw !== undefined) write(dir, ".mvn/wrapper/maven-wrapper.properties", `distributionType=only-script\ndistributionUrl=${MAVEN_URL}\n`);
   for (const [rel, text] of Object.entries(files)) write(dir, rel, text);
   sh(dir, "add", ".");
   sh(dir, "commit", "-qm", "init");
@@ -50,7 +66,7 @@ const GRADLE_ERRORS = [
 async function opened(files: Record<string, string>, timeoutMs?: number): Promise<{ h: Harness; dir: string; dataDir: string }> {
   const dir = repo(files);
   const dataDir = temp("rg-build-data");
-  const h = makeHarness({ dataDir, ...(timeoutMs !== undefined ? { buildCheckTimeoutMs: timeoutMs } : {}) });
+  const h = makeHarness({ dataDir, env: { ...TEST_ENV, ...stores() }, ...(timeoutMs !== undefined ? { buildCheckTimeoutMs: timeoutMs } : {}) });
   harnesses.push(h);
   await h.hello();
   await h.open(dir);
@@ -141,7 +157,7 @@ describe("§85.3 the compile check", () => {
     const first = await opened({ "build.gradle": "", gradlew: "#!/bin/sh\nexit 0\n" });
     await first.h.engine.request({ type: "build_check_consent", allow: true });
     await first.h.engine.dispose();
-    const h = makeHarness({ dataDir: first.dataDir });
+    const h = makeHarness({ dataDir: first.dataDir, env: { ...TEST_ENV, ...stores() } });
     harnesses.push(h);
     await h.hello();
     await h.open(first.dir);
@@ -198,9 +214,10 @@ describe("§85.3 the state while the build is looked for again", () => {
     write(root, "build.gradle", ""); // still Gradle
     expect(check.stateFor(root)).toMatchObject({ tool: "gradle" }); // the last plan, while it looks again
     await until(() => changes === 2);
+    const before = check.stateFor(root)?.unavailable; // no wrapper properties here
     removeDir(join(root, "gradlew"));
     check.invalidate();
-    expect(check.stateFor(root)?.unavailable).toBeUndefined();
+    expect(check.stateFor(root)?.unavailable).toBe(before);
     await until(() => changes === 3);
     expect(check.stateFor(root)?.unavailable).toContain("no Gradle wrapper");
   });
@@ -209,17 +226,55 @@ describe("§85.3 the state while the build is looked for again", () => {
 describe("§85.3 which build", () => {
   const opts = (env: Record<string, string> = {}) => ({ isWindows: false, env, which: async () => null, home: temp("rg-home") });
 
-  it("the wrapper's distribution must be there already (never downloaded)", async () => {
+  it("Gradle's folder for a distribution: the MD5 of its URL (no user info) in base 36", () => {
+    expect(gradleUrlHash("https://services.gradle.org/distributions/gradle-7.4.1-bin.zip")).toBe("58kw26xllvsiedyf3nujyarhn");
+    expect(gradleUrlHash("https://dev:secret@services.gradle.org/distributions/gradle-7.4.1-bin.zip")).toBe("58kw26xllvsiedyf3nujyarhn");
+  });
+
+  it("Gradle: runs only when the exact distribution's .zip.ok marker is in the store (never downloads)", async () => {
     const root = temp("rg-detect");
     write(root, "build.gradle", "");
     write(root, "gradlew", "");
+    const home = temp("rg-gradle-home");
+    const at = async () => (await detectBuild(root, opts({ GRADLE_USER_HOME: home })))?.unavailable;
+    expect(await at()).toContain("name no distribution"); // no properties: the wrapper would fail, or fetch
     write(root, "gradle/wrapper/gradle-wrapper.properties", "distributionUrl=https\\://services.example.com/distributions/gradle-8.5-bin.zip\n");
-    const gradleHome = temp("rg-gradle-home");
-    const missing = await detectBuild(root, opts({ GRADLE_USER_HOME: gradleHome }));
-    expect(missing).toMatchObject({ tool: "gradle", unavailable: expect.stringContaining("gradle-8.5-bin") });
-    write(gradleHome, "wrapper/dists/gradle-8.5-bin/abc123/gradle-8.5/bin/gradle", "");
-    const there = await detectBuild(root, opts({ GRADLE_USER_HOME: gradleHome }));
-    expect(there).toEqual({ tool: "gradle", program: "/bin/sh", args: [join(root, "gradlew"), ...GRADLE_ARGS], command: `./gradlew ${GRADLE_ARGS.join(" ")}` });
+    expect(await at()).toContain("has not downloaded gradle-8.5-bin");
+    write(home, "wrapper/dists/gradle-8.5-bin/otherhash/gradle-8.5-bin.zip.ok", ""); // another URL's download
+    write(home, `wrapper/dists/gradle-8.5-bin/${gradleUrlHash("https://services.example.com/distributions/gradle-8.5-bin.zip")}/gradle-8.5/bin/gradle`, ""); // unpacking, no marker yet
+    expect(await at()).toContain("has not downloaded");
+    write(home, `wrapper/dists/gradle-8.5-bin/${gradleUrlHash("https://services.example.com/distributions/gradle-8.5-bin.zip")}/gradle-8.5-bin.zip.ok`, "");
+    expect(await detectBuild(root, opts({ GRADLE_USER_HOME: home }))).toEqual({ tool: "gradle", program: "/bin/sh", args: [join(root, "gradlew"), ...GRADLE_ARGS], command: `./gradlew ${GRADLE_ARGS.join(" ")}` });
+    // zipStoreBase=PROJECT: the store is in the project.
+    write(root, "gradle/wrapper/gradle-wrapper.properties", "zipStoreBase=PROJECT\nzipStorePath=.gradle-dists\ndistributionUrl=https\\://services.example.com/distributions/gradle-8.5-bin.zip\n");
+    expect(await at()).toContain("has not downloaded");
+    write(root, `.gradle-dists/gradle-8.5-bin/${gradleUrlHash("https://services.example.com/distributions/gradle-8.5-bin.zip")}/gradle-8.5-bin.zip.ok`, "");
+    expect(await at()).toBeUndefined();
+  });
+
+  it("Maven's wrapper: its Maven unpacked, and its jar unless it is only-script", async () => {
+    const root = temp("rg-detect");
+    write(root, "pom.xml", "<project/>");
+    write(root, "mvnw", "");
+    const home = temp("rg-m2");
+    const at = async () => (await detectBuild(root, opts({ MAVEN_USER_HOME: home })))?.unavailable;
+    expect(await at()).toContain("name no distribution");
+    const url = "distributionUrl=https://repo.example.com/maven2/org/apache/maven/apache-maven/3.9.6/apache-maven-3.9.6-bin.zip\n";
+    write(root, ".mvn/wrapper/maven-wrapper.properties", url);
+    expect(await at()).toContain("maven-wrapper.jar"); // an older script downloads its jar first
+    write(root, ".mvn/wrapper/maven-wrapper.jar", "");
+    expect(await at()).toContain("has not downloaded apache-maven-3.9.6-bin");
+    write(home, "wrapper/dists/apache-maven-3.9.6-bin/1a2b3c/apache-maven-3.9.6/bin/mvn", "");
+    expect(await at()).toBeUndefined();
+    const only = temp("rg-detect");
+    write(only, "pom.xml", "<project/>");
+    write(only, "mvnw", "");
+    write(only, ".mvn/wrapper/maven-wrapper.properties", `distributionType=only-script\n${url}`);
+    const home2 = temp("rg-m2");
+    expect((await detectBuild(only, opts({ MAVEN_USER_HOME: home2 })))?.unavailable).toContain("has not downloaded");
+    write(home2, "wrapper/dists/apache-maven-3.9.6/9f8e7d/bin/mvn", ""); // the 3.3 script's layout (no -bin, no jar)
+    expect(await detectBuild(only, opts({ MAVEN_USER_HOME: home2 }))).toMatchObject({ tool: "maven", command: "./mvnw -q -o -B test-compile" });
+    expect((await detectBuild(only, opts({ MAVEN_USER_HOME: home2 })))?.unavailable).toBeUndefined();
   });
 
   it("Windows: gradlew.bat / mvnw.cmd run as they are; Maven from PATH when there is no wrapper", async () => {

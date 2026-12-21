@@ -2,6 +2,7 @@
 // Maven, run on the user's request after a consent per project root, one run at a time, stopped after a timeout, a newer
 // request or a project switch, its output read into diagnostics (§85.4).
 import { spawn, type ChildProcess } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -43,33 +44,80 @@ const isFile = (p: string): boolean => {
   }
 };
 
-/** `distributionUrl=…/gradle-8.5-bin.zip` → `gradle-8.5-bin`; null without the file or the key. */
-function distributionName(propsFile: string): string | null {
+/** A wrapper's `.properties` (Java's format: `key=value`, `\:` escapes; comments skipped); null when unreadable. */
+function readProperties(file: string): Record<string, string> | null {
   let text: string;
   try {
-    text = readFileSync(propsFile, "utf8");
+    text = readFileSync(file, "utf8");
   } catch {
     return null;
   }
-  const url = /^\s*distributionUrl\s*[=:]\s*(\S+)\s*$/m.exec(text)?.[1]?.replace(/\\(.)/g, "$1");
-  const base = url?.split("/").pop()?.replace(/\.zip$/i, "");
-  return base && /^[\w.+-]+$/.test(base) ? base : null;
+  const out: Record<string, string> = {};
+  for (const line of text.split(/\r?\n/)) {
+    const m = /^\s*([^#!\s=:][^=:\s]*)\s*[=:]\s*(.*?)\s*$/.exec(line);
+    if (m) out[m[1]!] = m[2]!.replace(/\\(.)/g, "$1");
+  }
+  return out;
 }
 
-/** The wrapper's distribution is unpacked under `<dists>/<name>/…/bin/<tool>` (at most three folders down). */
-function distributionInstalled(dists: string, name: string, tool: string): boolean {
-  const walk = (dir: string, depth: number): boolean => {
-    if (isFile(join(dir, "bin", tool))) return true;
-    if (depth === 0) return false;
-    let names: string[];
+/** `…/gradle-8.5-bin.zip` → `gradle-8.5-bin.zip`, when it is a plain file name. */
+function zipName(url: string | undefined): string | null {
+  const base = url?.split(/[/?#]/).filter((p) => p !== "").at(-1) ?? "";
+  return /^[\w.+-]+\.zip$/i.test(base) ? base : null;
+}
+
+/**
+ * Gradle's own folder name for a distribution URL (`PathAssembler.getHash`): the MD5 of the URL without its user info,
+ * as an unsigned number in base 36.
+ */
+export function gradleUrlHash(url: string): string {
+  const safe = url.replace(/^([a-z][\w+.-]*:\/\/)[^/@]*@/i, "$1");
+  return BigInt(`0x${createHash("md5").update(safe, "utf8").digest("hex")}`).toString(36);
+}
+
+/**
+ * §85.3: the Gradle wrapper runs without a download only when its distribution is complete in the wrapper's store:
+ * `<zipStoreBase>/<zipStorePath>/<name>/<hash of the URL>/<name>.zip.ok` (the marker Gradle writes after unpacking).
+ */
+function gradleDistributionReady(root: string, props: Record<string, string> | null, gradleHome: string): string | null {
+  const url = props?.distributionUrl;
+  const zip = zipName(url);
+  if (!url || !zip) return "the Gradle wrapper's properties (gradle/wrapper/gradle-wrapper.properties) name no distribution";
+  const base = props?.zipStoreBase === "PROJECT" ? root : gradleHome;
+  const marker = join(base, props?.zipStorePath || "wrapper/dists", zip.replace(/\.zip$/i, ""), gradleUrlHash(url), `${zip}.ok`);
+  return isFile(marker) ? null : `the Gradle wrapper has not downloaded ${zip.replace(/\.zip$/i, "")} yet — build the project once in a terminal`;
+}
+
+/**
+ * §85.3: the Maven wrapper runs without a download only when its Maven is unpacked under `<dists>/<name>/<hash>/…/bin/mvn`
+ * (`<name>` with `-bin`, or without it as the 3.3 script names it; the hash is the script's, so any hash folder counts) and,
+ * unless it is `distributionType=only-script`, `.mvn/wrapper/maven-wrapper.jar` is there (else the script downloads it).
+ */
+function mavenDistributionReady(root: string, props: Record<string, string> | null, mavenHome: string, tool: string): string | null {
+  const zip = zipName(props?.distributionUrl);
+  if (!zip) return "the Maven wrapper's properties (.mvn/wrapper/maven-wrapper.properties) name no distribution";
+  if (props?.distributionType !== "only-script" && !isFile(join(root, ".mvn", "wrapper", "maven-wrapper.jar"))) {
+    return "the Maven wrapper's maven-wrapper.jar is not in the project yet — build the project once in a terminal";
+  }
+  const name = zip.replace(/\.zip$/i, "");
+  const dists = join(mavenHome, "wrapper", "dists");
+  const unpacked = (dir: string): boolean => {
+    let hashes: string[];
     try {
-      names = readdirSync(dir);
+      hashes = readdirSync(dir);
     } catch {
       return false;
     }
-    return names.some((n) => walk(join(dir, n), depth - 1));
+    return hashes.some((h) => {
+      if (isFile(join(dir, h, "bin", tool))) return true;
+      try {
+        return readdirSync(join(dir, h)).some((n) => isFile(join(dir, h, n, "bin", tool)));
+      } catch {
+        return false;
+      }
+    });
   };
-  return walk(join(dists, name), 3);
+  return unpacked(join(dists, name)) || unpacked(join(dists, name.replace(/-bin$/, ""))) ? null : `the Maven wrapper has not downloaded ${name} yet — build the project once in a terminal`;
 }
 
 /**
@@ -87,23 +135,15 @@ export async function detectBuild(root: string, o: DetectOptions): Promise<Build
     const name = o.isWindows ? "gradlew.bat" : "gradlew";
     const shown = o.isWindows ? "gradlew.bat" : "./gradlew";
     if (!isFile(at(name))) return { ...plan("gradle", null, GRADLE_ARGS, shown), unavailable: `the project has no Gradle wrapper (${name})` };
-    const dist = distributionName(at("gradle/wrapper/gradle-wrapper.properties"));
-    const dists = join(o.env.GRADLE_USER_HOME || join(home, ".gradle"), "wrapper", "dists");
-    if (dist && !distributionInstalled(dists, dist, o.isWindows ? "gradle.bat" : "gradle")) {
-      return { ...plan("gradle", at(name), GRADLE_ARGS, shown), unavailable: `the Gradle wrapper has not downloaded ${dist} yet — build the project once in a terminal` };
-    }
-    return plan("gradle", at(name), GRADLE_ARGS, shown);
+    const why = gradleDistributionReady(root, readProperties(at("gradle/wrapper/gradle-wrapper.properties")), o.env.GRADLE_USER_HOME || join(home, ".gradle"));
+    return { ...plan("gradle", at(name), GRADLE_ARGS, shown), ...(why ? { unavailable: why } : {}) };
   }
   if (isFile(at("pom.xml"))) {
     const name = o.isWindows ? "mvnw.cmd" : "mvnw";
     if (isFile(at(name))) {
-      const dist = distributionName(at(".mvn/wrapper/maven-wrapper.properties"));
-      const dists = join(o.env.MAVEN_USER_HOME || join(home, ".m2"), "wrapper", "dists");
       const shown = o.isWindows ? "mvnw.cmd" : "./mvnw";
-      if (dist && !distributionInstalled(dists, dist, o.isWindows ? "mvn.cmd" : "mvn")) {
-        return { ...plan("maven", at(name), MAVEN_ARGS, shown), unavailable: `the Maven wrapper has not downloaded ${dist} yet — build the project once in a terminal` };
-      }
-      return plan("maven", at(name), MAVEN_ARGS, shown);
+      const why = mavenDistributionReady(root, readProperties(at(".mvn/wrapper/maven-wrapper.properties")), o.env.MAVEN_USER_HOME || join(home, ".m2"), o.isWindows ? "mvn.cmd" : "mvn");
+      return { ...plan("maven", at(name), MAVEN_ARGS, shown), ...(why ? { unavailable: why } : {}) };
     }
     const mvn = await o.which("mvn").catch(() => null);
     if (!mvn) return { ...plan("maven", null, MAVEN_ARGS, "mvn"), unavailable: "the project has no Maven wrapper (mvnw) and mvn is not on PATH" };

@@ -15199,12 +15199,23 @@ project, so its answer is project-wide: every file with a problem.
   warning-level output, which `-q` leaves out, so `warnings` is mostly 0). `--console=plain`, `-B`: no colours, no progress
   bars. `/bin/sh gradlew …` (not `./gradlew`): a wrapper checked out without its executable bit still runs. On Windows the
   `.bat` / `.cmd` goes through `cmd.exe /d /s /c` (§20's quoting, `platform/winShell.ts`).
-- **The wrapper's own download.** A wrapper downloads its Gradle / Maven the first time it runs, whatever `--offline` says.
-  So when `gradle/wrapper/gradle-wrapper.properties` (`.mvn/wrapper/maven-wrapper.properties`) names a distribution
-  (`distributionUrl` → `gradle-8.5-bin`), the engine first looks for it unpacked under `$GRADLE_USER_HOME/wrapper/dists`
-  (default `~/.gradle`; `$MAVEN_USER_HOME/wrapper/dists`, default `~/.m2`, for Maven) — a read, nothing written there, no
-  settings file of either read or changed. Not there: `unavailable` ("the Gradle wrapper has not downloaded gradle-8.5-bin
-  yet — build the project once in a terminal").
+- **The wrapper's own download.** `--offline` and `-o` stop the build's dependency downloads, **not the wrapper's**: a
+  wrapper downloads its Gradle / Maven (an older `mvnw` its `maven-wrapper.jar` too) the first time it runs, whatever the
+  flags. So the engine runs a wrapper only when that download is already done — reads only, nothing written in either store,
+  no settings file of either read or changed; otherwise `unavailable` ("… has not downloaded gradle-8.5-bin yet — build the
+  project once in a terminal"):
+  - **Gradle:** `gradle/wrapper/gradle-wrapper.properties` must name a `distributionUrl` (`\:` unescaped), and
+    `<zipStoreBase>/<zipStorePath>/<name>/<hash>/<name>.zip.ok` must exist — the marker Gradle writes once the zip is
+    unpacked; `<name>` the URL's file name without `.zip` (`gradle-8.5-bin`), `<hash>` Gradle's own folder name for that
+    URL (`PathAssembler`: the MD5 of the URL without its user info, as an unsigned number in base 36), the store
+    `$GRADLE_USER_HOME` (default `~/.gradle`) or the project for `zipStoreBase=PROJECT`, the path `wrapper/dists` unless
+    `zipStorePath` says otherwise. Another URL's download of the same name does not count.
+  - **Maven:** `.mvn/wrapper/maven-wrapper.properties` must name a `distributionUrl`; unless it says
+    `distributionType=only-script`, `.mvn/wrapper/maven-wrapper.jar` must be in the project (an older script downloads it);
+    and `$MAVEN_USER_HOME/wrapper/dists/<name>/<any folder>/[<one folder>/]bin/mvn` must exist (default `~/.m2`; `<name>`
+    with `-bin` as older wrappers name it, or without as the 3.3 script does — that script's hash depends on the tools it
+    finds, so any folder under the exact name counts).
+  - No properties file, or one without a usable `distributionUrl`: `unavailable` (the wrapper would fail, or fetch).
 - **The daemon.** The check does not pass `--no-daemon`: Gradle's default (a daemon, or none when the project's
   `gradle.properties` says `org.gradle.daemon=false`) holds, as in the user's terminal and IntelliJ. A check on save must take
   seconds, and a fresh JVM per check (`--no-daemon`) takes 10–40 s on a real project. The daemon is the user's own Gradle's —
