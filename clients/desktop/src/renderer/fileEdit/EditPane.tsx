@@ -46,7 +46,6 @@ export function EditPane() {
               {folder}
             </span>
           </div>
-          <DiagnosticsHeader path={session.path} />
           <SavedTick value={session.saved} stale={session.dirty || session.saving} />
           {status && (
             <span className={`pill ${session.saving ? "gray" : "orange"}`} style={{ flex: "none" }} role="status" data-testid="Edit status">
@@ -60,6 +59,7 @@ export function EditPane() {
               {t("Claude is working…")}
             </span>
           )}
+          <DiagnosticsHeader path={session.path} />
           <span className="grow" />
           <OpenInEditor absolutePath={session.root ? `${session.root}/${session.path}` : session.path} line={session.line} />
           <button type="button" className="small" disabled={!session.dirty || session.saving} onClick={() => void saveEdit()} title={session.dirty ? t("Save (⌘S)") : t("Nothing to save")} data-testid="Save file">

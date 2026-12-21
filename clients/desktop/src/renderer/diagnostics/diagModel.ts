@@ -71,15 +71,16 @@ const WORD = /[\p{L}\p{N}_$]/u;
 const isWord = (ch: string | undefined) => ch !== undefined && WORD.test(ch);
 
 /**
- * §85.2: the range an empty diagnostic (javac's: only the start is known) underlines — the word at `column`, the word just
- * before it when the column is right after one, else that one character; the whole line when the column is 1.
- * Returns [start, end) as 1-based UTF-16 columns.
+ * §85.2: the range an empty diagnostic (javac's: only the start is known) underlines — the word at `column`; on a `.` the
+ * member after it (javac's caret for `code.amount()` is the dot); else the word just before it when the column is right after
+ * one, else that one character; the whole line when the column is 1. Returns [start, end) as 1-based UTF-16 columns.
  */
 export function wordRange(lineText: string, column: number): [number, number] {
   const len = lineText.length;
   if (column <= 1) return [1, len + 1];
   let at = Math.min(column, len + 1) - 1; // 0-based
-  if (!isWord(lineText[at]) && isWord(lineText[at - 1])) at -= 1;
+  if (lineText[at] === "." && isWord(lineText[at + 1])) at += 1;
+  else if (!isWord(lineText[at]) && isWord(lineText[at - 1])) at -= 1;
   if (!isWord(lineText[at])) return at >= len ? [Math.max(1, len), len + 1] : [at + 1, at + 2];
   let start = at;
   let end = at + 1;

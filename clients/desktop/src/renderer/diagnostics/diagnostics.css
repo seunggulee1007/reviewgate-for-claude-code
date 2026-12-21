@@ -1,5 +1,6 @@
 /* §85 — the editor's problems: the header's count and state, the list under it, the gutter's marks (diagEditor.ts). */
-.diag-header { flex: none; align-items: center; }
+/* Its pieces wrap inside it in a narrow pane (the header row ends at the right and would push them out on the left). */
+.diag-header { flex: 0 1 auto; min-width: 0; max-width: 100%; flex-wrap: wrap; row-gap: 4px; align-items: center; justify-content: flex-end; }
 .diag-status { display: inline-flex; align-items: center; white-space: nowrap; }
 .diag-count { flex: none; white-space: nowrap; font-size: 11px; padding: 1px 8px; border: none; cursor: pointer; }
 .diag-count[aria-expanded="true"] { outline: 1px solid currentColor; outline-offset: -1px; }

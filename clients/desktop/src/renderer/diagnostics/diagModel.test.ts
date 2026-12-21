@@ -58,9 +58,10 @@ describe("a diagnostic as a mark (§85.2)", () => {
     expect(toMark(d({ line: 4, column: 7, endLine: 4, endColumn: 7, source: "kotlinc" }), text.length, at)).toMatchObject({ startColumn: 7, endColumn: 9 }); // "한글"
   });
 
-  it("the word at a column: inside, right after it, on punctuation, past the end", () => {
+  it("the word at a column: inside, after a dot, right after it, on punctuation, past the end", () => {
     expect(wordRange("foo.bar(1);", 5)).toEqual([5, 8]);
-    expect(wordRange("foo.bar(1);", 4)).toEqual([1, 4]); // just after "foo"
+    expect(wordRange("foo.bar(1);", 4)).toEqual([5, 8]); // javac's caret on the dot: the member after it
+    expect(wordRange("foo(1);", 4)).toEqual([1, 4]); // just after "foo"
     expect(wordRange("a + b", 3)).toEqual([3, 4]); // "+": that character
     expect(wordRange("abc", 9)).toEqual([1, 4]); // past the end: the last word
     expect(wordRange("x = ;", 6)).toEqual([5, 6]);

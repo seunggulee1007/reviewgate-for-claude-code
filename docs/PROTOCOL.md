@@ -15332,9 +15332,11 @@ marks, `DiagnosticsBar.tsx` the header's count and state and the list under it.
   file: the same path without `text`. Nothing is sent while §73.5's setting is off (its tooltip adds "편집기의 오류 표시도 이
   언어 서버를 써요"); a refusal shows no marks and says nothing; `unknown_command` stops it for the window.
 - **Marks.** Monaco markers (red / yellow wavy, a hint dotted) with the message, `ts(2322)` on hover; a dot in the gutter with
-  the line's worst. An empty range is widened to the word at its column, the whole line at column 1. `timeout` / `failed`
+  the line's worst. An empty range is widened to the word at its column (on a `.`, javac's caret for a member, the name
+  after it), the whole line at column 1. `timeout` / `failed`
   dim the marks (tooltip of a small ⚠ in the header); `starting` says "언어 서버 시작 중…".
-- **Header and list.** "오류 N · 경고 M" (+ "+ 더 있어요") left of the save tick; a click opens the list under the header
+- **Header and list.** "오류 N · 경고 M" (+ "+ 더 있어요") at the start of the header's button row, so the file's name keeps
+  the first; a click opens the list under the header
   (≤ 132 px, scrolled, so the text keeps most of a 1000 × 637 window), a click on a problem goes to its line and column. F8 /
   Shift+F8 go to the next / previous one in the editor.
 - **The compile check (Java / Kotlin).** `buildModel.ts` (pure: the latest `runId`, the last answered run's files, what the
