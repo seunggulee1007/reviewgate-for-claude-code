@@ -40,6 +40,8 @@ import type { PtyOpenResult } from "../shared/ipc.js";
 
 type Deps = {
   engineFor: (sender: WebContents) => ReviewEngine | undefined;
+  /** What the sender window's engine named this session that Show in Explorer shows (src/main/revealInProject.ts `EngineNamed`). */
+  namedFor: (sender: WebContents) => readonly string[];
   /** Every window's engine with the project root it has open (per-project allow patterns, `engineSettings`). */
   allEngines: () => { engine: ReviewEngine; projectRoot: string | null; projectRepo?: string | null }[];
   findWindowFor: (path: string) => { win: BrowserWindow; engine: ReviewEngine } | undefined;
@@ -170,7 +172,7 @@ export function installIPC(deps: Deps): void {
   // An absolute path from the renderer: shown only inside this window's project folders / the app's own folders, or when this
   // window's engine named it (src/main/revealInProject.ts `showTarget`) — never a path to another machine or anywhere else.
   ipcMain.handle("rg:showItemInFolder", (evt, path: unknown): RevealResult => {
-    const allowed = showAllowed(deps.engineFor(evt.sender)?.state, [app.getPath("userData"), app.getPath("crashDumps")], process.env, homedir());
+    const allowed = showAllowed(deps.engineFor(evt.sender)?.state, [app.getPath("userData"), app.getPath("crashDumps")], process.env, homedir(), deps.namedFor(evt.sender));
     const target = showTarget(allowed, path);
     if ("refused" in target) {
       logLine(`w${evt.sender.id}`, "warn", `blocked showItemInFolder: ${target.refused}`);

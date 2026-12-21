@@ -3,8 +3,8 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import type { ReviewState } from "@reviewgate/engine";
-import { realpathOf, revealTarget, showAllowed, showTarget } from "./revealInProject";
+import type { EngineEvent, ReviewState } from "@reviewgate/engine";
+import { EngineNamed, realpathOf, revealTarget, showAllowed, showTarget } from "./revealInProject";
 
 const sameFs = { realpath: (p: string) => p };
 
@@ -236,5 +236,28 @@ describe("Show in Explorer for an absolute path (rg:showItemInFolder)", () => {
       roots: ["/home/dev/.config/ReviewGate"],
       files: ["/home/dev/.claude.json", "/home/dev/cfg/.claude.json"],
     });
+  });
+
+  it("keeps the file of every permission the engine asked about this session — answered, restored or paged — the last 500", () => {
+    const named = new EngineNamed();
+    const ev = (e: unknown) => named.note(e as EngineEvent);
+    ev({ type: "permission_request", requestId: "r1", toolName: "Write", input: {}, file: "C:\\Users\\dev\\notes\\todo.md" });
+    ev({ type: "permission_request", requestId: "r2", toolName: "Bash", input: {} });
+    ev({ type: "transcript_restore", items: [{ at: "", turn: 1, kind: "permission", requestId: "r0", toolName: "Edit", allow: true, file: "C:\\Users\\dev\\old.md" }, { at: "", turn: 1, kind: "assistant_text", text: "x" }] });
+    ev({ type: "transcript_page", sessionId: "s", start: 0, before: 0, items: [{ at: "", turn: 1, kind: "permission", requestId: "r9", toolName: "Edit", allow: false, file: "C:\\Users\\dev\\older.md" }] });
+    ev({ type: "state", state: {} });
+    expect(named.files()).toEqual(["C:\\Users\\dev\\notes\\todo.md", "C:\\Users\\dev\\old.md", "C:\\Users\\dev\\older.md"]);
+    // the card was answered: no longer in pendingPermissions, still shown
+    const allowed = showAllowed({ project: null, gitInit: null, workbenches: undefined, session: { pendingPermissions: [] } } as unknown as Pick<ReviewState, "project" | "gitInit" | "workbenches" | "session">, [], {}, "C:\\Users\\dev", named.files());
+    expect(showTarget(allowed, "C:\\Users\\dev\\notes\\todo.md", "win32", sameFs)).toEqual({ path: "C:\\Users\\dev\\notes\\todo.md" });
+    expect(showTarget(allowed, "C:\\Users\\dev\\notes\\other.md", "win32", sameFs)).toEqual({ refused: "outside_project" });
+
+    const few = new EngineNamed(2);
+    for (const f of ["/a", "/b", "/a", "/c"]) few.note({ type: "permission_request", requestId: f, toolName: "Write", input: {}, file: f } as EngineEvent);
+    expect(few.files()).toEqual(["/a", "/c"]); // asked again = newest; the oldest went
+    const many = new EngineNamed();
+    for (let i = 0; i < 600; i++) many.note({ type: "permission_request", requestId: `r${i}`, toolName: "Write", input: {}, file: `/work/acme/f${i}` } as EngineEvent);
+    expect(many.files()).toHaveLength(500);
+    expect(many.files()[0]).toBe("/work/acme/f100");
   });
 });

@@ -7,7 +7,7 @@
  */
 import { lstatSync, readlinkSync, realpathSync } from "node:fs";
 import path from "node:path";
-import type { ReviewState } from "@reviewgate/engine";
+import type { EngineEvent, ReviewState } from "@reviewgate/engine";
 import { insideRoot, leavesRoot, pathApiFor } from "./ideOpen.js";
 import type { RevealResult } from "../shared/ipc.js";
 export type { RevealResult };
@@ -66,12 +66,38 @@ export function revealTarget(root: string | null | undefined, relPath: unknown, 
  */
 export type ShowAllowed = { roots: readonly string[]; files: readonly string[] };
 
+/**
+ * What a window's engine named this session that `showAllowed` takes beyond its state: the file of every permission request
+ * (live, or a row of a restored or paged transcript) — a card already answered still shows its file. The last `max` kept.
+ */
+export class EngineNamed {
+  private readonly permissionFiles = new Set<string>();
+  constructor(private readonly max = 500) {}
+
+  note(ev: EngineEvent): void {
+    if (ev.type === "permission_request") this.remember(ev.file);
+    else if (ev.type === "transcript_restore" || ev.type === "transcript_page") for (const it of ev.items) if (it.kind === "permission") this.remember(it.file);
+  }
+
+  files(): string[] {
+    return [...this.permissionFiles];
+  }
+
+  private remember(file: string | undefined): void {
+    if (!file) return;
+    this.permissionFiles.delete(file); // the newest last: the oldest goes first
+    this.permissionFiles.add(file);
+    if (this.permissionFiles.size > this.max) this.permissionFiles.delete(this.permissionFiles.values().next().value as string);
+  }
+}
+
 /** What `showTarget` allows for a window: built in main from its engine's state, the app's folders and the CLI's config. */
 export function showAllowed(
   state: Pick<ReviewState, "project" | "gitInit" | "workbenches" | "session"> | null | undefined,
   appDirs: readonly string[],
   env: Record<string, string | undefined>,
   home: string,
+  named: readonly string[] = [],
 ): ShowAllowed {
   const roots = [...appDirs];
   const files: string[] = [];
@@ -81,6 +107,7 @@ export function showAllowed(
   for (const wb of state?.workbenches?.list ?? []) roots.push(wb.path);
   roots.push(...(state?.session?.addedDirs ?? []));
   for (const p of state?.session?.pendingPermissions ?? []) if (p.file) files.push(p.file);
+  files.push(...named);
   for (const m of state?.session?.extensions?.mods ?? []) files.push(m.path);
   // the MCP config files (§42.3): a `.mcp.json` of the project or a folder above it, the CLI's `.claude.json`
   if (project?.root) {

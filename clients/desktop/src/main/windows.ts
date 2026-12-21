@@ -34,6 +34,7 @@ import { projectRootHash } from "../shared/hash.js";
 import { runnableCommand } from "../shared/runConfigs.js";
 import { requestWithDetails } from "./engineRequest.js"; // MARK: task-rules (§75.10)
 import { EditLeaves, type UnsavedEdit } from "./editLeave.js"; // §83.7
+import { EngineNamed } from "./revealInProject.js"; // §84
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const PRELOAD = join(here, "preload.cjs");
@@ -64,6 +65,8 @@ export type Workbench = {
   unsavedEdit?: UnsavedEdit | null;
   /** MARK: terminal-win — §57.17: this window's PTYs. */
   pty: PtyHub;
+  /** What this window's engine named that Show in Explorer shows (src/main/revealInProject.ts). */
+  named: EngineNamed;
 };
 /** `hidden`: MARK: terminal-win — the `--e2e-terminal` run (src/main/e2eTerminal.ts): windows are never shown. */
 type Config = { e2e: E2EMode | null; rebuildMenu: () => void; hidden?: boolean };
@@ -291,7 +294,7 @@ export function createWindow(opts: { project?: string; bounds?: WindowBounds; e2
     log: (level, msg) => logLine(prefix, level, msg),
     ...((d) => (d ? { lspDir: d } : {}))(lspDir()), // MARK: lsp — §73.4: resources/lsp in the installed app
   });
-  const wb = { win, engine, projectPath: null, projectRoot: null, closing: false } as Workbench;
+  const wb = { win, engine, projectPath: null, projectRoot: null, closing: false, named: new EngineNamed() } as Workbench;
   wb.pty = createWindowPtyHub({
     win,
     engine,
@@ -309,6 +312,7 @@ export function createWindow(opts: { project?: string; bounds?: WindowBounds; e2
   logLine("main", "main", `window ${prefix}: new engine${opts.project ? ` for ${opts.project}` : ""} (${windows.size} open)`);
 
   engine.on((ev: EngineEvent) => {
+    wb.named.note(ev);
     // MARK: terminal-win — §57.17: the chat PTY follows the current chat; a project change or close ends the window's PTYs.
     if (ev.type === "state") wb.pty.onEngineState(ev.state);
     if (ev.type === "state") {

@@ -292,6 +292,7 @@ void app.whenReady().then(async () => {
   rebuildMenu();
   installIPC({
     engineFor,
+    namedFor: (sender) => workbenchFor(sender)?.named.files() ?? [],
     allEngines: () => allWorkbenches().map((w) => ({ engine: w.engine, projectRoot: w.projectRoot, projectRepo: w.projectRepo ?? null })),
     findWindowFor,
     createWindow,
