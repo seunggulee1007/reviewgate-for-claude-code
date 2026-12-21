@@ -169,7 +169,6 @@ struct BuildCheckBar: View {
     @Environment(\.colorScheme) private var colorScheme
     let narrow: Bool
     @State private var showsOK = false
-    @State private var showsTail = false
     @State private var dismissedRun: Int?
 
     var body: some View {
@@ -199,7 +198,7 @@ struct BuildCheckBar: View {
                     }
                 }
                 .controlSize(.small)
-                if showsTail, let tail = visibleTail(diagnostics.finished) {
+                if diagnostics.showsBuildOutput, let tail = visibleTail(diagnostics.finished) {
                     ScrollView {
                         Text(verbatim: tail)
                             .font(.caption.monospaced())
@@ -220,7 +219,6 @@ struct BuildCheckBar: View {
                 try? await Task.sleep(for: .seconds(3))
                 if !Task.isCancelled { showsOK = false }
             }
-            .onChange(of: diagnostics.finished?.runId) { _, _ in showsTail = false }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("Compile check bar")
             Divider()
@@ -241,7 +239,8 @@ struct BuildCheckBar: View {
                     Text(verbatim: run.state == .timeout ? BuildCheckText.timeout : BuildCheckText.failed)
                         .lineLimit(1).truncationMode(.tail)
                     if run.tail?.isEmpty == false {
-                        Button { showsTail.toggle() } label: { showsTail ? Text("Hide output") : Text("Show output") }
+                        let shows = store.diagnostics.showsBuildOutput
+                        Button { store.diagnostics.showsBuildOutput.toggle() } label: { shows ? Text("Hide output") : Text("Show output") }
                             .buttonStyle(.link)
                             .help(String(localized: "The build's own words: the end of what it printed"))
                             .accessibilityIdentifier("Toggle build output")

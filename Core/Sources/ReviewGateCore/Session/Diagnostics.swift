@@ -223,6 +223,8 @@ public final class DiagnosticsStore {
     public private(set) var editedSinceBuild: Set<String> = []
     /// The command the consent sheet asks about; nil: no sheet.
     public var consent: String?
+    /// The last check's output (a failure without problems, a timeout) is unfolded; folded again by the next one's end.
+    public var showsBuildOutput = false
     /// Bumped by every check that found nothing: the header's short "컴파일 오류 없음".
     public private(set) var okTick = 0
     /// The engine refused `build_check` as unknown (older than §85): no button.
@@ -328,6 +330,7 @@ public final class DiagnosticsStore {
         case .ok, .failed, .timeout: break
         }
         finished = event
+        showsBuildOutput = false
         var problems: [String: [Diagnostic]] = [:]
         for file in event.files where !file.diagnostics.isEmpty { problems[file.path, default: []] += file.diagnostics }
         buildProblems = problems
