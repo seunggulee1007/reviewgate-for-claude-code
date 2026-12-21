@@ -1,0 +1,186 @@
+{
+  "extends": "04-review.json",
+  "name": "build-check-result",
+  "description": "A finished compile check (PROTOCOL §85.5): javac's errors as marks (the word at the column), \"컴파일 오류 2개\", the list with this file's and another file's problems.",
+  "state": {
+    "changedFiles": [
+      {
+        "path": "src/main/java/acme/shop/Discount.java",
+        "oldPath": null,
+        "status": "M",
+        "added": 4,
+        "deleted": 1,
+        "isBinary": false,
+        "tools": [
+          "Edit"
+        ],
+        "toolUseIds": [
+          "t2"
+        ],
+        "state": "pending",
+        "noteCount": 0,
+        "changedThisTurn": true,
+        "turnAdded": 4,
+        "turnDeleted": 1,
+        "blob": "j1"
+      }
+    ],
+    "gate": {
+      "pendingCount": 1,
+      "reviewSummary": {
+        "files": 1,
+        "added": 4,
+        "deleted": 1,
+        "pending": 1,
+        "changesRequested": 0,
+        "acceptedUncommitted": 0
+      }
+    },
+    "buildCheck": {
+      "tool": "gradle",
+      "command": "gradlew.bat -q --offline --console=plain compileJava compileTestJava",
+      "allowed": true,
+      "running": false
+    }
+  },
+  "diffs": {
+    "src/main/java/acme/shop/Discount.java": "--- a/src/main/java/acme/shop/Discount.java\n+++ b/src/main/java/acme/shop/Discount.java\n@@ -1,6 +1,7 @@\n package acme.shop;\n \n public class Discount {\n-  public static double apply(double total) {\n-    return total;\n+  public static double apply(double total, Code code) {\n+    return total - code.amount();\n   }\n }\n"
+  },
+  "replies": {
+    "project_file": {
+      "type": "project_file",
+      "path": "src/main/java/acme/shop/Discount.java",
+      "lines": [
+        "package acme.shop;",
+        "",
+        "public class Discount {",
+        "  public static double apply(double total, Code code) {",
+        "    return total - code.amount();",
+        "  }",
+        "}",
+        ""
+      ],
+      "isBinary": false,
+      "truncated": false,
+      "size": 140,
+      "edit": {
+        "version": "v1",
+        "text": "package acme.shop;\n\npublic class Discount {\n  public static double apply(double total, Code code) {\n    return total - code.amount();\n  }\n}\n"
+      }
+    },
+    "build_check": {
+      "type": "build_check",
+      "runId": 1,
+      "tool": "gradle",
+      "command": "gradlew.bat -q --offline --console=plain compileJava compileTestJava",
+      "state": "running",
+      "startedAt": {
+        "$isoFromNow": -5
+      },
+      "files": [],
+      "errors": 0,
+      "warnings": 0
+    }
+  },
+  "steps": [
+    {
+      "click": "File src/main/java/acme/shop/Discount.java"
+    },
+    {
+      "waitFor": "Edit file"
+    },
+    {
+      "click": "Edit file"
+    },
+    {
+      "waitFor": "File editor text"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "waitFor": "Run build check"
+    },
+    {
+      "click": "Run build check"
+    },
+    {
+      "waitFor": "Stop build check"
+    },
+    {
+      "wait": 200
+    },
+    {
+      "event": {
+        "type": "build_check",
+        "runId": 1,
+        "tool": "gradle",
+        "command": "gradlew.bat -q --offline --console=plain compileJava compileTestJava",
+        "state": "failed",
+        "startedAt": {
+          "$isoFromNow": -5
+        },
+        "finishedAt": {
+          "$isoFromNow": 0
+        },
+        "exitCode": 1,
+        "errors": 2,
+        "warnings": 0,
+        "files": [
+          {
+            "path": "src/main/java/acme/shop/Discount.java",
+            "diagnostics": [
+              {
+                "line": 5,
+                "column": 24,
+                "endLine": 5,
+                "endColumn": 24,
+                "severity": "error",
+                "message": "cannot find symbol\n  symbol:   method amount()\n  location: variable code of type Code",
+                "source": "javac"
+              }
+            ]
+          },
+          {
+            "path": "src/main/java/acme/shop/Cart.java",
+            "diagnostics": [
+              {
+                "line": 9,
+                "column": 5,
+                "endLine": 9,
+                "endColumn": 5,
+                "severity": "error",
+                "message": "incompatible types: String cannot be converted to double",
+                "source": "javac"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "waitFor": "Build check result"
+    },
+    {
+      "click": "Build check result"
+    },
+    {
+      "waitFor": "Problem list"
+    },
+    {
+      "expect": {
+        "testid": "Problem list",
+        "inside": true
+      }
+    },
+    {
+      "expect": {
+        "testid": "Run build check",
+        "inside": true
+      }
+    },
+    {
+      "wait": 300
+    }
+  ]
+}

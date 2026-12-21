@@ -1,0 +1,115 @@
+{
+  "extends": "04-review.json",
+  "name": "editor-diagnostics",
+  "description": "The file editor with a TypeScript file's problems (PROTOCOL §85.2): wavy lines, gutter dots, \"오류 1 · 경고 1\" in the header and its list open under it.",
+  "replies": {
+    "project_file": {
+      "type": "project_file",
+      "path": "src/checkout/discount.ts",
+      "lines": [
+        "import type { Item } from \"./types\";",
+        "",
+        "export const RATE: number = \"0.1\";",
+        "",
+        "export function subtotal(items: Item[]): number {",
+        "  const unused = 1;",
+        "  return items.reduce((sum, i) => sum + i.price * i.qty, 0);",
+        "}",
+        ""
+      ],
+      "isBinary": false,
+      "truncated": false,
+      "size": 207,
+      "edit": {
+        "version": "v1",
+        "text": "import type { Item } from \"./types\";\n\nexport const RATE: number = \"0.1\";\n\nexport function subtotal(items: Item[]): number {\n  const unused = 1;\n  return items.reduce((sum, i) => sum + i.price * i.qty, 0);\n}\n"
+      }
+    },
+    "file_diagnostics": {
+      "type": "result",
+      "ok": true
+    }
+  },
+  "steps": [
+    {
+      "click": "File src/checkout/discount.ts"
+    },
+    {
+      "waitFor": "Edit file"
+    },
+    {
+      "click": "Edit file"
+    },
+    {
+      "waitFor": "File editor text"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "event": {
+        "type": "diagnostics",
+        "path": "src/checkout/discount.ts",
+        "version": "1",
+        "source": "ts",
+        "status": "ok",
+        "diagnostics": [
+          {
+            "line": 3,
+            "column": 14,
+            "endLine": 3,
+            "endColumn": 18,
+            "severity": "error",
+            "message": "Type 'string' is not assignable to type 'number'.",
+            "code": "2322",
+            "source": "ts"
+          },
+          {
+            "line": 6,
+            "column": 9,
+            "endLine": 6,
+            "endColumn": 15,
+            "severity": "warning",
+            "message": "'unused' is declared but its value is never read.",
+            "code": "6133",
+            "source": "ts"
+          },
+          {
+            "line": 5,
+            "column": 17,
+            "endLine": 5,
+            "endColumn": 25,
+            "severity": "info",
+            "message": "This may be converted to an arrow function.",
+            "code": "80002",
+            "source": "ts"
+          }
+        ]
+      }
+    },
+    {
+      "waitFor": "Problem count"
+    },
+    {
+      "click": "Problem count"
+    },
+    {
+      "waitFor": "Problem list"
+    },
+    {
+      "expect": {
+        "testid": "Problem list",
+        "inside": true
+      }
+    },
+    {
+      "expect": {
+        "testid": "Problem count",
+        "inside": true
+      }
+    },
+    {
+      "wait": 300
+    }
+  ]
+}
