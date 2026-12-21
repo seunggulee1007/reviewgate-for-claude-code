@@ -396,12 +396,32 @@ describe("Show in Explorer for an absolute path (rg:showItemInFolder)", () => {
     expect(showTarget(allowed, join(root, "src", "new.ts"), "darwin")).toEqual({ path: real(join(root, "src")) });
     expect(showTarget(allowed, join(root, "src", "a", "b", "new.ts"), "darwin")).toEqual({ path: real(join(root, "src")) });
     expect(showTarget(allowed, join(root, "new.ts"), "darwin")).toEqual({ path: real(root) });
-    // a named file's own folder, not one further up
-    expect(showTarget(allowed, join(dir, "notes", "new.md"), "darwin")).toEqual({ path: real(join(dir, "notes")) });
+    // a named file outside the folders: its folder is not shown (it could be any folder at all)
+    expect(showTarget(allowed, join(dir, "notes", "new.md"), "darwin")).toEqual({ refused: "not_found" });
+    expect(showTarget({ roots: [root], files: [join(root, "src", "named.ts")] }, join(root, "src", "named.ts"), "darwin")).toEqual({ path: real(join(root, "src")) });
     expect(showTarget(allowed, join(dir, "gone", "x.md"), "darwin")).toEqual({ refused: "not_found" });
     // the nearest folder is a link out of the project: not shown
     expect(showTarget(allowed, join(root, "out", "new.ts"), "darwin")).toEqual({ refused: "outside_project" });
     // nothing above it inside the folders
     expect(showTarget({ roots: [join(root, "missing")], files: [] }, join(root, "missing", "x.ts"), "darwin")).toEqual({ refused: "not_found" });
+  });
+
+  it("a named file not on disk shows no folder outside the allowed ones — not System32 — and its folder only by the real path", () => {
+    const asked: string[] = [];
+    const disk: Record<string, string> = { "C:\\Windows\\System32": "C:\\Windows\\System32", "C:\\Users\\dev\\acme": "C:\\Users\\dev\\acme", "C:\\Users\\dev\\acme\\src": "C:\\Users\\dev\\acme\\src", "C:\\Users\\dev\\acme\\\u212Asrc": "C:\\Users\\dev\\acme\\\u212Asrc" };
+    const fs = {
+      realpath: (p: string) => {
+        asked.push(p);
+        const r = disk[p];
+        if (r === undefined) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+        return r;
+      },
+    };
+    const allowed = { roots: ["C:\\Users\\dev\\acme\\src"], files: ["C:\\Windows\\System32\\new.dll", "C:\\Users\\dev\\acme\\ksrc\\new.ts"] };
+    expect(showTarget(allowed, "C:\\Windows\\System32\\new.dll", "win32", fs)).toEqual({ refused: "not_found" });
+    expect(asked).not.toContain("C:\\Windows\\System32");
+    // a Kelvin sign for the k names the same file to JS, another folder (a sibling of src) to the disk: not shown
+    expect(showTarget(allowed, "C:\\Users\\dev\\acme\\\u212Asrc\\new.ts", "win32", fs)).toEqual({ refused: "not_found" });
+    expect(showTarget(allowed, "C:\\Users\\dev\\acme\\src\\new.ts", "win32", fs)).toEqual({ path: "C:\\Users\\dev\\acme\\src" });
   });
 });

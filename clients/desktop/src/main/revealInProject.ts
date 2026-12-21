@@ -210,13 +210,12 @@ export function showTarget(allowed: ShowAllowed, target: unknown, platform: Node
   if (!linksOk(target)) return { refused: "outside_project" };
   const real = realOf(target);
   if (real !== null) return inFolders(real) || files.some((f) => same(real, realOf(f))) ? { path: real } : { refused: "outside_project" };
-  // Not on disk (a Write permission's file not written yet, or one removed since): the nearest folder above it that is, when
-  // that is inside an allowed folder — or the folder a named file would be written in.
+  // Not on disk (a Write permission's file not written yet, or one removed since): the nearest folder above it that is, by its
+  // real path, when that is inside an allowed folder — a named file's own folder is no more allowed than any other.
   let dir = parent;
-  const namedFolder = files.length > 0 ? dir : null;
-  while (dir === namedFolder || folders.some((base) => under(base, dir) !== null)) {
+  while (folders.some((base) => under(base, dir) !== null)) {
     const realDir = realOf(dir);
-    if (realDir !== null) return dir === namedFolder || inFolders(realDir) ? { path: realDir } : { refused: "outside_project" };
+    if (realDir !== null) return inFolders(realDir) ? { path: realDir } : { refused: "outside_project" };
     const up = api.dirname(dir);
     if (up === dir) break;
     dir = up;
