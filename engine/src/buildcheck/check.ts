@@ -21,6 +21,11 @@ const OUTPUT_KEEP = 2 * 1024 * 1024;
 const TAIL_KEEP = 16 * 1024;
 /** How long a stopped run is waited for before the next one starts. */
 const STOP_WAIT_MS = 5_000;
+/**
+ * §85.3: a run ends at most this long after its process exited (a process it left behind — a daemon it started — may hold
+ * the output open), or after it was killed (a kill that did not take): `running` always clears.
+ */
+export const BUILD_CHECK_GRACE_MS = 2_000;
 
 export const GRADLE_ARGS = ["-q", "--offline", "--console=plain", "compileJava", "compileTestJava"];
 export const MAVEN_ARGS = ["-q", "-o", "-B", "test-compile"];
@@ -216,6 +221,7 @@ export type BuildCheckDeps = {
   onChange: () => void;
   log?: (level: "info" | "warn", msg: string) => void;
   timeoutMs?: number;
+  graceMs?: number;
   home?: string;
   now?: () => number;
 };
@@ -277,13 +283,18 @@ export class BuildCheck {
     if (!plan) throw new CommandRefused("build_check_unavailable: the project has no Gradle or Maven build");
     if (plan.unavailable) throw new CommandRefused(`build_check_unavailable: ${plan.unavailable}`);
     if (!this.consent.allowed(root)) throw new CommandRefused("build_check_needs_consent");
-    await this.cancel();
+    await this.stopAndWait();
     if (this.deps.root() !== root) throw new CommandRefused("no_project");
     return this.begin(root, plan);
   }
 
-  /** `build_check_cancel`, a newer `build_check`, a revoked consent: the running check stops (`cancelled`). */
-  async cancel(): Promise<void> {
+  /** `build_check_cancel`, a revoked consent: the running check stops; its end event says `cancelled` (not waited for). */
+  cancel(): void {
+    this.run?.stop("cancelled");
+  }
+
+  /** A newer `build_check`: the running check stops and is waited for (≤ 5 s), so two never run at once. */
+  private async stopAndWait(): Promise<void> {
     const run = this.run;
     if (!run) return;
     run.stop("cancelled");
@@ -301,7 +312,7 @@ export class BuildCheck {
     } catch (e) {
       throw new CommandRefused(`build_check_consent_failed: ${e instanceof Error ? e.message : String(e)}`);
     }
-    if (!allow && this.run && samePath(this.run.root, root)) await this.cancel();
+    if (!allow && this.run && samePath(this.run.root, root)) this.cancel();
     this.deps.onChange();
   }
 
@@ -326,6 +337,13 @@ export class BuildCheck {
     };
     let head = "";
     let tail = "";
+    let settled = false;
+    let end: (exitCode: number | null, error?: string) => BuildCheckEvent = () => ev;
+    const settle = (code: number | null, error?: string) => {
+      if (settled) return;
+      settled = true;
+      end(code, error);
+    };
     let ended: "cancelled" | "timeout" | null = null;
     let child: ChildProcess | null = null;
     let finish!: () => void;
@@ -342,19 +360,29 @@ export class BuildCheck {
       }
       void this.deps.killTree(pid).catch(() => undefined);
     };
+    const grace = this.deps.graceMs ?? BUILD_CHECK_GRACE_MS;
+    let late: ReturnType<typeof setTimeout> | null = null;
+    // Ends the run `grace` after now unless it ended by then (`settle` is idempotent).
+    const endLate = (code: number | null) => {
+      if (late) return;
+      late = setTimeout(() => settle(code), grace);
+      late.unref?.();
+    };
     const run: Run = {
       root, ev, done,
       stop: (why) => {
         if (ended) return;
         ended = why;
         kill();
+        endLate(null);
       },
     };
     this.run = run;
     const env: NodeJS.ProcessEnv = {};
     for (const [k, v] of Object.entries(this.deps.env())) if (v !== undefined) env[k] = v;
-    const end = (exitCode: number | null, error?: string): BuildCheckEvent => {
+    end = (exitCode: number | null, error?: string): BuildCheckEvent => {
       clearTimeout(timer);
+      if (late) clearTimeout(late);
       if (this.run === run) this.run = null;
       const output = head + (head.length >= OUTPUT_KEEP ? `\n${tail}` : "") + (error ? `\n${error}` : "");
       const read = groupByFile(parseBuildOutput(head), root);
@@ -381,6 +409,7 @@ export class BuildCheck {
         ...("windowsVerbatimArguments" in call ? { windowsVerbatimArguments: true } : {}),
       });
     } catch (e) {
+      settled = true;
       return end(null, e instanceof Error ? e.message : String(e));
     }
     this.deps.log?.("info", `build check: ${plan.command} in ${root} (pid ${child.pid ?? "?"})`);
@@ -392,15 +421,10 @@ export class BuildCheck {
     child.stderr?.setEncoding("utf8");
     child.stdout?.on("data", take);
     child.stderr?.on("data", take);
-    let settled = false;
-    const settle = (code: number | null, error?: string) => {
-      if (settled) return;
-      settled = true;
-      end(code, error);
-    };
     child.on("error", (e) => {
       if (child?.pid === undefined) settle(null, e.message); // never started: no `close` follows
     });
+    child.on("exit", (code) => endLate(code)); // `close` waits for the output, which a process left behind may hold
     child.on("close", (code) => settle(code));
     this.deps.onChange();
     return { ...ev };

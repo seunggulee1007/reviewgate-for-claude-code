@@ -63,10 +63,13 @@ const GRADLE_ERRORS = [
   "exit 1",
 ].join("\n");
 
-async function opened(files: Record<string, string>, timeoutMs?: number): Promise<{ h: Harness; dir: string; dataDir: string }> {
+async function opened(files: Record<string, string>, timeoutMs?: number, graceMs?: number): Promise<{ h: Harness; dir: string; dataDir: string }> {
   const dir = repo(files);
   const dataDir = temp("rg-build-data");
-  const h = makeHarness({ dataDir, env: { ...TEST_ENV, ...stores() }, ...(timeoutMs !== undefined ? { buildCheckTimeoutMs: timeoutMs } : {}) });
+  const h = makeHarness({
+    dataDir, env: { ...TEST_ENV, ...stores() },
+    ...(timeoutMs !== undefined ? { buildCheckTimeoutMs: timeoutMs } : {}), ...(graceMs !== undefined ? { buildCheckGraceMs: graceMs } : {}),
+  });
   harnesses.push(h);
   await h.hello();
   await h.open(dir);
@@ -148,7 +151,8 @@ describe("§85.3 the compile check", () => {
 
     write(dir, "gradlew", "#!/bin/sh\nsleep 30\n");
     await h.engine.request({ type: "build_check" });
-    await h.engine.request({ type: "build_check_cancel" });
+    await h.engine.request({ type: "build_check_cancel" }); // answered at once, before the run has ended
+    expect(ended(h)).toHaveLength(2);
     expect(await nextEnd(h, 3)).toMatchObject({ runId: 3, state: "cancelled" });
     await h.engine.request({ type: "build_check_cancel" }); // nothing running: fine
   });
@@ -184,6 +188,18 @@ describe("§85.3 the compile check", () => {
     expect(st.buildCheck?.unavailable).toContain("no Gradle wrapper");
     await bare.h.engine.request({ type: "build_check_consent", allow: true });
     await expect(bare.h.engine.request({ type: "build_check" })).rejects.toThrow(/^build_check_unavailable/);
+  });
+
+  it("a build that leaves a process holding its output still ends (its exit, then a grace period)", async () => {
+    // The wrapper starts a process of its own group (as a daemon would) that keeps stdout open for 5 s, and exits.
+    const orphan = `"${process.execPath}" -e "require('child_process').spawn('sleep', ['5'], { detached: true, stdio: ['ignore', 1, 2] }).unref()"`;
+    const { h } = await opened({ "build.gradle": "", gradlew: `#!/bin/sh\n${orphan}\nexit 0\n` }, undefined, 200);
+    await h.engine.request({ type: "build_check_consent", allow: true });
+    const started = Date.now();
+    await h.engine.request({ type: "build_check" });
+    expect(await nextEnd(h, 1)).toMatchObject({ state: "ok", exitCode: 0 });
+    expect(Date.now() - started).toBeLessThan(4_000);
+    expect(h.engine.state.buildCheck?.running).toBe(false);
   });
 
   it("a project switch stops the running check and never reports it", async () => {

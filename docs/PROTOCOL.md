@@ -15235,7 +15235,11 @@ project, so its answer is project-wide: every file with a problem.
   status: its problems in `files` — 85.4 — else `tail`, the output's last 30 lines, ≤ 4 000 characters), `timeout` (still
   running after **180 s**: a cold daemon plus a large project's configuration; killed; what it printed so far is read, and
   `tail` added), `cancelled` (stopped: `build_check_cancel`, a newer `build_check`, a revoked consent). `exitCode` is there when
-  it ended by itself. `state.buildCheck.running` is true meanwhile.
+  it ended by itself. `state.buildCheck.running` is true meanwhile, and always clears: a run ends when its output closes, or
+  at most 2 s after its process exited (a process it left behind — a daemon it started — may hold the output open) or after
+  it was killed (a kill that did not take).
+- **`build_check_cancel`** answers at once (nothing running: nothing happens); the run's own end event, `cancelled`, follows
+  when the process is gone. A revoked consent stops the run the same way.
 - **One at a time.** A `build_check` while one runs stops the running one first (killed with its process tree, waited for
   ≤ 5 s; its `cancelled` event goes out) and starts again: the user saved again, so the older answer is for older code.
   A project switch, `close_project` or the engine's stop kill the running check and report nothing for it.

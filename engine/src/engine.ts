@@ -366,6 +366,8 @@ export type EngineOptions = {
   graphBuildTimeoutMs?: number;
   /** MARK: build-check — §85.3: limit of a `build_check` run (default 180 s; test seam). */
   buildCheckTimeoutMs?: number;
+  /** §85.3: how long a run's end waits after its exit / kill (default 2 s; test seam). */
+  buildCheckGraceMs?: number;
   // MARK: wave6 w6-statusline
   /** §44.2: the managed settings tier (default: read from this machine's managed sources; test seam). */
   managedPolicy?: () => ManagedPolicy;
@@ -1096,6 +1098,7 @@ export class ReviewEngine {
       onChange: () => this.touch(),
       log: (level, msg) => this.log(level, msg),
       ...(opts.buildCheckTimeoutMs !== undefined ? { timeoutMs: opts.buildCheckTimeoutMs } : {}),
+      ...(opts.buildCheckGraceMs !== undefined ? { graceMs: opts.buildCheckGraceMs } : {}),
     });
     this.cliVersionsDir = opts.cliVersionsDir ?? defaultCliVersionsDir();
     this.listCliSessionsFn = opts.listCliSessions ?? ((o) => listSessions(o));
@@ -1991,8 +1994,8 @@ export class ReviewEngine {
         return;
       case "build_check": // MARK: build-check (§85.3)
         return this.buildCheck.start();
-      case "build_check_cancel":
-        await this.buildCheck.cancel();
+      case "build_check_cancel": // answered at once: the run's end event says `cancelled`
+        this.buildCheck.cancel();
         return;
       case "build_check_consent":
         if (typeof cmd.allow !== "boolean") throw new CommandRefused("invalid_consent");
