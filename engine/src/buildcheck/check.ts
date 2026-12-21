@@ -187,6 +187,8 @@ export class BuildCheck {
   /** The detected build per root (undefined: not looked at yet; null: none). */
   private plans = new Map<string, BuildPlan | null>();
   private detecting = new Set<string>();
+  /** Roots whose plan is looked for again (`invalidate`): their last plan stands until then. */
+  private stale = new Set<string>();
   private run: Run | null = null;
   private seq = 0;
 
@@ -198,9 +200,12 @@ export class BuildCheck {
     return this.deps.now?.() ?? Date.now();
   }
 
-  /** `state.buildCheck` for `root` — looked for in the background the first time (`onChange` when found). */
+  /**
+   * `state.buildCheck` for `root` — looked for in the background the first time and after `invalidate` (`onChange` when
+   * found); meanwhile the last plan stands, so the button and `running` never blink out on a save or a turn's end.
+   */
   stateFor(root: string): BuildCheckState | undefined {
-    if (!this.plans.has(root)) {
+    if (!this.plans.has(root) || this.stale.has(root)) {
       if (!this.detecting.has(root)) {
         this.detecting.add(root);
         void this.detect(root).finally(() => {
@@ -208,7 +213,7 @@ export class BuildCheck {
           this.deps.onChange();
         });
       }
-      return undefined;
+      if (!this.plans.has(root)) return undefined;
     }
     const plan = this.plans.get(root);
     if (!plan) return undefined;
@@ -221,7 +226,7 @@ export class BuildCheck {
 
   /** The project's files changed (a refresh, a turn): the build is looked for again. */
   invalidate(): void {
-    this.plans.clear();
+    for (const root of this.plans.keys()) this.stale.add(root);
   }
 
   /** `build_check`: refused unless the project has a runnable build the user allowed; a running check is stopped first. */
@@ -264,11 +269,13 @@ export class BuildCheck {
   reset(): void {
     this.run?.stop("cancelled");
     this.plans.clear();
+    this.stale.clear();
   }
 
   private async detect(root: string): Promise<BuildPlan | null> {
     const plan = await detectBuild(root, { isWindows: this.deps.isWindows, env: this.deps.env(), which: this.deps.which, ...(this.deps.home ? { home: this.deps.home } : {}) }).catch(() => null);
     this.plans.set(root, plan);
+    this.stale.delete(root);
     return plan;
   }
 

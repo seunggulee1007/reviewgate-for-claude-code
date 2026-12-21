@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { detectBuild, GRADLE_ARGS } from "../src/buildcheck/check.js";
+import { BuildCheck, detectBuild, GRADLE_ARGS } from "../src/buildcheck/check.js";
 import type { BuildCheckEvent } from "../src/protocol.js";
 import { makeHarness, type Harness } from "./helpers/engine.js";
 import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
@@ -181,6 +181,31 @@ describe("§85.3 the compile check", () => {
   });
 });
 
+describe("§85.3 the state while the build is looked for again", () => {
+  it("after invalidate() the last plan stands until the new one is found — never absent in between", async () => {
+    const root = temp("rg-detect");
+    write(root, "build.gradle", "");
+    write(root, "gradlew", "");
+    let changes = 0;
+    const check = new BuildCheck({
+      root: () => root, env: () => ({}), which: async () => null, killTree: async () => undefined, isWindows: false,
+      dataDir: temp("rg-build-data"), emit: () => undefined, onChange: () => (changes += 1),
+    });
+    expect(check.stateFor(root)).toBeUndefined(); // the first look: nothing known yet
+    await until(() => changes === 1);
+    expect(check.stateFor(root)).toMatchObject({ tool: "gradle", allowed: false, running: false });
+    check.invalidate();
+    write(root, "build.gradle", ""); // still Gradle
+    expect(check.stateFor(root)).toMatchObject({ tool: "gradle" }); // the last plan, while it looks again
+    await until(() => changes === 2);
+    removeDir(join(root, "gradlew"));
+    check.invalidate();
+    expect(check.stateFor(root)?.unavailable).toBeUndefined();
+    await until(() => changes === 3);
+    expect(check.stateFor(root)?.unavailable).toContain("no Gradle wrapper");
+  });
+});
+
 describe("§85.3 which build", () => {
   const opts = (env: Record<string, string> = {}) => ({ isWindows: false, env, which: async () => null, home: temp("rg-home") });
 
@@ -209,3 +234,11 @@ describe("§85.3 which build", () => {
     expect(await detectBuild(temp("rg-detect"), opts())).toBeNull();
   });
 });
+
+async function until(pred: () => boolean): Promise<void> {
+  const end = Date.now() + 10_000;
+  while (!pred()) {
+    if (Date.now() > end) throw new Error("timed out waiting");
+    await new Promise((r) => setTimeout(r, 5));
+  }
+}

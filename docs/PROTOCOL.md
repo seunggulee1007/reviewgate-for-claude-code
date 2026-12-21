@@ -15233,8 +15233,9 @@ project, so its answer is project-wide: every file with a problem.
 - **Refusals.** `no_project`; `build_check_unavailable` (no build, no wrapper, the wrapper's distribution not downloaded, no
   `mvn`; the text says which); `build_check_needs_consent`; `invalid_consent` (`allow` not a boolean);
   `build_check_consent_failed`.
-- `state.buildCheck` is looked for in the background the first time a state is built for the project, and again after a
-  refresh or a turn's collection (a wrapper or a build file may have come or gone): absent until then.
+- `state.buildCheck` is looked for in the background the first time a state is built for the project (absent until then),
+  and again after a refresh, a save or a turn's collection (a wrapper or a build file may have come or gone) — meanwhile the
+  last one stands, so the button and `running` never blink out.
 
 ### 85.4 Reading the build's output
 
