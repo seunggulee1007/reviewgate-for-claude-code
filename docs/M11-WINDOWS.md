@@ -120,7 +120,8 @@ The renderer is treated as untrusted input to main:
   waiting, answered or in a restored transcript, the last 500 kept in main — a mod,
   a `.mcp.json` of the project or a folder above it, the file that defines each MCP server of its last list — an inherited
   `.mcp.json` above a worktree's main checkout too — the CLI's `.claude.json`) — first by the path alone, so a `\\host\share`
-  path outside them never reaches the disk, then by real paths (no symlink out), compared as written — a real path has the
+  path outside them never reaches the disk, then by real paths (no symlink out; a named file that is
+  itself a link is not shown by its name), compared as written — a real path has the
   disk's own case, and the path-alone check folds case with JS rules (the Kelvin sign U+212A matches `k`). A real path is
   the system's (`realpathSync.native`), else Node's own walk, which some RAM and virtual drives need. A `\\host\share` path is
   shown only under a root on a share, and a named file on a share only on the share of such a root. Before the real path,

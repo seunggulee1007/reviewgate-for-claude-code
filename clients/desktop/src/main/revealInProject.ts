@@ -179,7 +179,9 @@ export function showTarget(allowed: ShowAllowed, target: unknown, platform: Node
       return realBase !== null && realInside(realBase, real, api.sep);
     });
   const real = realOf(target);
-  if (real !== null) return inFolders(real) || files.some((f) => realOf(f) === real) ? { path: real } : { refused: "outside_project" };
+  // a named file that is itself a link is not shown by its name: the name is not where it leads
+  const namedFile = (): boolean => (fs.readlink?.(target) ?? null) === null && files.some((f) => realOf(f) === real);
+  if (real !== null) return inFolders(real) || namedFile() ? { path: real } : { refused: "outside_project" };
   // Not on disk (a Write permission's file not written yet, or one removed since): the nearest folder above it that is, when
   // that is inside an allowed folder — or the folder a named file would be written in.
   let dir = api.dirname(target);

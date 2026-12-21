@@ -197,10 +197,12 @@ describe("Show in Explorer for an absolute path (rg:showItemInFolder)", () => {
     writeFileSync(join(dir, "named.json"), "{}");
     symlinkSync(join(dir, "outside.txt"), join(root, "link.txt"));
     symlinkSync(dir, join(root, "up"));
+    symlinkSync(join(dir, "outside.txt"), join(dir, "named-link.json")); // named, but a link elsewhere
     const real = (p: string) => realpathSync.native(p);
-    const allowed = { roots: [root], files: [join(dir, "named.json")] };
+    const allowed = { roots: [root], files: [join(dir, "named.json"), join(dir, "named-link.json")] };
     expect(showTarget(allowed, join(root, "src", "a.ts"), "darwin")).toEqual({ path: real(join(root, "src", "a.ts")) });
     expect(showTarget(allowed, join(dir, "named.json"), "darwin")).toEqual({ path: real(join(dir, "named.json")) });
+    expect(showTarget(allowed, join(dir, "named-link.json"), "darwin")).toEqual({ refused: "outside_project" });
     expect(showTarget(allowed, join(root, "link.txt"), "darwin")).toEqual({ refused: "outside_project" });
     expect(showTarget(allowed, join(root, "up", "outside.txt"), "darwin")).toEqual({ refused: "outside_project" });
     expect(showTarget(allowed, join(dir, "outside.txt"), "darwin")).toEqual({ refused: "outside_project" });
