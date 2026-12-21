@@ -39,6 +39,8 @@ final class CodeEditorController: NSObject, NSTextViewDelegate {
     /// The marks on screen, in the text view's coordinates: what is drawn, and what the hover says.
     private(set) var shownMarks: [ShownMark] = []
     private var tips: [NSView.ToolTipTag: String] = [:]
+    /// The hover rects' owner: the views keep it, and it keeps the controller only weakly (no cycle through the views).
+    private lazy var tipOwner = TipOwner(controller: self)
     private var tipRects: [NSRect] = []
     private var gutterTipRects: [NSRect] = []
 
@@ -346,9 +348,9 @@ final class CodeEditorController: NSObject, NSTextViewDelegate {
         ruler.removeAllToolTips()
         tips = [:]
         for mark in placed {
-            for rect in mark.rects { tips[view.addToolTip(rect, owner: self, userData: nil)] = mark.hover }
+            for rect in mark.rects { tips[view.addToolTip(rect, owner: tipOwner, userData: nil)] = mark.hover }
         }
-        for (rect, hover) in gutterRects { tips[ruler.addToolTip(rect, owner: self, userData: nil)] = hover }
+        for (rect, hover) in gutterRects { tips[ruler.addToolTip(rect, owner: tipOwner, userData: nil)] = hover }
     }
 
     /// The wavy underlines under the text in `rect`: red errors, yellow warnings, a faint dotted line for hints.
@@ -474,9 +476,17 @@ final class CodeEditorController: NSObject, NSTextViewDelegate {
     }
 }
 
-extension CodeEditorController: @preconcurrency NSViewToolTipOwner {
-    func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData data: UnsafeMutableRawPointer?) -> String {
-        tips[tag] ?? ""
+extension CodeEditorController {
+    func tip(_ tag: NSView.ToolTipTag) -> String { tips[tag] ?? "" }
+
+    /// What the hover rects ask for their text.
+    final class TipOwner: NSObject, NSViewToolTipOwner {
+        private weak var controller: CodeEditorController?
+        init(controller: CodeEditorController) { self.controller = controller }
+
+        func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData data: UnsafeMutableRawPointer?) -> String {
+            MainActor.assumeIsolated { controller?.tip(tag) ?? "" }
+        }
     }
 }
 
