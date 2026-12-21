@@ -267,6 +267,19 @@ import Testing
         #expect(lastVersion(engine)?.text == "let a = 1\n")
     }
 
+    @Test func anotherProjectNeverGetsTheEditedText() async throws {
+        let engine = Engine()
+        let app = makeApp(engine)
+        await app.startEditing(path: "src/a.ts", line: 1, fromReview: false)
+        await eventually { engine.diagnostics.count == 1 }
+        app.handle(.diagnostics(DiagnosticsEvent(path: "src/a.ts", version: try #require(lastVersion(engine)).version, diagnostics: [error(1)])))
+        // The window shows another project: the editor closes, its marks go, and nothing of it — text or close — goes to
+        // the other project's engine.
+        app.handle(.state(snapshot(2, root: "/work/other")))
+        try await Task.sleep(for: .milliseconds(40))
+        #expect(app.fileEditor.file == nil && app.diagnostics.marks(for: "src/a.ts") == .none && engine.diagnostics.count == 1)
+    }
+
     @Test func otherFilesAreNotSent() async {
         let engine = Engine()
         let app = makeApp(engine)
