@@ -15389,7 +15389,7 @@ Core's `DiagnosticsStore` (`Session/Diagnostics.swift`; tests `DiagnosticsTests`
   closes — saved, discarded, left — one more without `text` whenever it sent text, so the server forgets the unsaved text; nothing is applied after
   it. Only to the project the file belongs to. One request at a time: each goes once the one before is answered (the engine
   answers at once), so text on its way is never read after the close that followed it; text still waiting for typing to
-  pause is dropped.
+  pause is dropped, and so is a queued request whose project is no longer the window's when its turn comes.
   A new engine (the first snapshot with a project after the engine stopped — its hello has none) is asked again for the open file — the editor's text, or the
   read-only view's file on disk.
   §73.5's language server setting turned off clears the marks (an answer on its way no longer applies); turned on, the open

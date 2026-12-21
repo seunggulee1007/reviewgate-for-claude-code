@@ -505,7 +505,10 @@ extension AppState {
             // §85.1: the server forgets the unsaved text — only when it was sent some, to this project.
             guard diagnostics.textSentFor == file.id, projectInfo?.root == file.root else { return }
             let version = diagnostics.closingVersion()
-            diagnostics.enqueue { [weak self] in _ = try? await self?.reply(.fileDiagnostics(path: file.path, version: version)) }
+            diagnostics.enqueue { [weak self] in
+                guard let self, projectInfo?.root == file.root else { return }   // still this project when its turn comes
+                _ = try? await reply(.fileDiagnostics(path: file.path, version: version))
+            }
             return
         }
         let delay = change == .edited ? diagnostics.editDelay : .zero
@@ -515,7 +518,7 @@ extension AppState {
             let text = fileEditor.text
             let version = diagnostics.nextVersion(file, text: text)
             await diagnostics.enqueue { [weak self] in
-                guard let self else { return }
+                guard let self, projectInfo?.root == file.root else { return }   // still this project when its turn comes
                 do {
                     _ = try await reply(.fileDiagnostics(path: file.path, version: version, text: text))
                 } catch {
@@ -531,9 +534,9 @@ extension AppState {
         guard DiagnosticsFiles.isLive(path), !diagnostics.liveUnsupported, fileEditor.file == nil, projectInfo != nil else { return }
         diagnostics.sendTask?.cancel()
         diagnostics.sendTask = nil
-        let version = diagnostics.viewedVersion(path)
+        let version = diagnostics.viewedVersion(path), root = projectInfo?.root
         diagnostics.enqueue { [weak self] in
-            guard let self else { return }
+            guard let self, projectInfo?.root == root else { return }   // still this project when its turn comes
             do {
                 _ = try await reply(.fileDiagnostics(path: path, version: version))
             } catch {

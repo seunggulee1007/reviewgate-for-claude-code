@@ -308,6 +308,22 @@ import Testing
         #expect(path == "src/a.ts" && text == nil)
     }
 
+    @Test func aQueuedRequestOfAnotherProjectIsDropped() async throws {
+        let engine = Engine()
+        let app = makeApp(engine)
+        await app.startEditing(path: "src/a.ts", line: 1, fromReview: false)
+        await eventually { engine.diagnostics.count == 1 }
+        engine.holding = true
+        app.fileEditor.textChanged("let a = 2\n")   // on its way, held
+        await eventually { engine.diagnostics.count == 2 }
+        app.fileEditor.textChanged("let a = 3\n")   // queued behind it
+        try await Task.sleep(for: .milliseconds(20))
+        app.handle(.state(snapshot(2, root: "/work/other")))
+        engine.release()
+        try await Task.sleep(for: .milliseconds(40))
+        #expect(engine.diagnostics.count == 2)
+    }
+
     @Test func otherFilesAreNotSent() async {
         let engine = Engine()
         let app = makeApp(engine)
