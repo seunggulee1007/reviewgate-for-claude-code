@@ -120,7 +120,11 @@ The renderer is treated as untrusted input to main:
   a `.mcp.json` of the project or a folder above it, the CLI's `.claude.json`) — first by the path alone, so a `\\host\share`
   path outside them never reaches the disk, then by real paths (no symlink out), compared as written — a real path has the
   disk's own case, and the path-alone check folds case with JS rules (the Kelvin sign U+212A matches `k`). A real path is
-  the system's (`realpathSync.native`), else Node's own walk, which some RAM and virtual drives need. `\\?\` / `\\.\`, drive- or root-relative
+  the system's (`realpathSync.native`), else Node's own walk, which some RAM and virtual drives need. A `\\host\share` path is
+  shown only under a root on a share, and a named file on a share only on the share of such a root. Before the real path,
+  each link on the way (from the deepest allowed folder, or from the drive for a named file) is read, and one that points at
+  a share (`\\host\share`, `\\?\UNC\…`) is refused. Left open: a link to a local path that is itself a link to a share
+  is still followed by the real path. `\\?\` / `\\.\`, drive- or root-relative
   paths, `.` / `..` parts, a stream name and control characters are refused; the renderer gets "shown" or why not
   (`main/revealInProject.ts` `showTarget`). The folder tree's own item sends a repo-relative path instead (§84.6).
 - **Electron 44.5.1** (was 33.4.11, EOL). `console-message` uses the event details (positional args are deprecated).

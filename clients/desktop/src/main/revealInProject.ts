@@ -5,15 +5,25 @@
  * disk (its real path inside the root's real path: no symlink out) — and exist. The shell gets that real path, the one
  * checked; no absolute path from the renderer reaches it.
  */
-import { realpathSync } from "node:fs";
+import { lstatSync, readlinkSync, realpathSync } from "node:fs";
 import path from "node:path";
 import type { ReviewState } from "@reviewgate/engine";
 import { insideRoot, leavesRoot, pathApiFor } from "./ideOpen.js";
 import type { RevealResult } from "../shared/ipc.js";
 export type { RevealResult };
 
-type Fs = { realpath(p: string): string };
-const realFs: Fs = { realpath: (p) => realpathOf(p) };
+/** `readlink`: what a symbolic link (or junction) at `p` points to, null when `p` is no link or not there. */
+type Fs = { realpath(p: string): string; readlink?(p: string): string | null };
+const realFs: Fs = {
+  realpath: (p) => realpathOf(p),
+  readlink: (p) => {
+    try {
+      return lstatSync(p).isSymbolicLink() ? readlinkSync(p) : null;
+    } catch {
+      return null;
+    }
+  },
+};
 
 /**
  * The real path of `p`: the system's (`realpathSync.native`, the disk's own case), else Node's own walk — the system call
@@ -106,11 +116,24 @@ export function showTarget(allowed: ShowAllowed, target: unknown, platform: Node
     const rel = api.relative(base, p);
     return leavesRoot(rel, api) ? null : rel;
   };
+  // A share (`\\host\share\…`) only under a root on one — by its folders, and a named file only on the share of such a root.
+  const unc = platform === "win32" && isUnc(target);
+  const uncRoots = allowed.roots.filter((r) => platform === "win32" && isUnc(r) && plainAbsolute(r, platform));
   const bases = [
     ...allowed.roots.filter((r) => plainAbsolute(r, platform) && under(r, target) !== null).map((base) => ({ base, exact: false })),
-    ...allowed.files.filter((f) => plainAbsolute(f, platform) && under(f, target) === "").map((base) => ({ base, exact: true })),
+    ...allowed.files
+      .filter((f) => plainAbsolute(f, platform) && under(f, target) === "" && (!unc || uncRoots.some((r) => under(shareOf(r), target) !== null)))
+      .map((base) => ({ base, exact: true })),
   ];
   if (bases.length === 0) return { refused: "outside_project" };
+  // Windows: a link on the way that points at a share would have the real path contact it. Checked from the deepest allowed
+  // folder the path is in (above it is the window's own folder), or from the drive for a named file. Only the links on the
+  // path itself are read: a link to a local path that is itself a link to a share is still followed by the real path.
+  if (platform === "win32" && !unc && fs.readlink) {
+    const folders = bases.filter((b) => !b.exact).map((b) => b.base);
+    const from = folders.length > 0 ? folders.reduce((a, b) => (b.length > a.length ? b : a)) : path.win32.parse(target).root;
+    if (linkToShare(from, target, fs.readlink)) return { refused: "outside_project" };
+  }
   let real: string;
   try {
     real = fs.realpath(target);
@@ -127,6 +150,25 @@ export function showTarget(allowed: ShowAllowed, target: unknown, platform: Node
     if (exact ? real === realBase : realInside(realBase, real, api.sep)) return { path: real };
   }
   return { refused: "outside_project" };
+}
+
+/** `\\host\share\…` (or with `/`) — a path to another machine; `plainAbsolute` has already refused `\\?\` and `\\.\`. */
+const isUnc = (p: string): boolean => /^[\\/]{2}/.test(p);
+/** The `\\host\share` a UNC path is on. */
+const shareOf = (p: string): string => /^[\\/]{2}[^\\/]+[\\/]+[^\\/]+/.exec(p)?.[0] ?? p;
+/** A link's target that names another machine: `\\host\share`, `//host/share`, `\\?\UNC\host\share`. */
+const SHARE_LINK = /^[\\/]{2}(?![?.][\\/])|^[\\/]{2}[?.][\\/]UNC[\\/]/i;
+
+/** A part of `target` below `from` is a link that points at another machine. */
+function linkToShare(from: string, target: string, readlink: (p: string) => string | null): boolean {
+  const rel = path.win32.relative(from, target);
+  let p = from;
+  for (const part of rel ? rel.split("\\") : []) {
+    p = path.win32.join(p, part);
+    const link = readlink(p);
+    if (link !== null && SHARE_LINK.test(link)) return true;
+  }
+  return false;
 }
 
 /**

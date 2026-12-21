@@ -96,6 +96,48 @@ describe("Show in Explorer for an absolute path (rg:showItemInFolder)", () => {
     expect(showTarget(share, "\\\\nas\\team\\acme\\src", "win32", sameFs)).toEqual({ path: "\\\\nas\\team\\acme\\src" });
   });
 
+  it("a named file on a share only on the share of a root that is on one; never by the name alone", () => {
+    const { asked, fs } = recording();
+    const named = { roots: ["C:\\Users\\dev\\acme"], files: ["\\\\evil.example.com\\share\\x.json", "//evil.example.com/share/y.json"] };
+    expect(showTarget(named, "\\\\evil.example.com\\share\\x.json", "win32", fs)).toEqual({ refused: "outside_project" });
+    expect(showTarget(named, "//evil.example.com/share/y.json", "win32", fs)).toEqual({ refused: "outside_project" });
+    expect(asked).toEqual([]);
+    const share = { roots: ["\\\\nas\\team\\acme"], files: ["\\\\nas\\team\\.mcp.json", "\\\\other\\team\\.mcp.json"] };
+    expect(showTarget(share, "\\\\nas\\team\\.mcp.json", "win32", sameFs)).toEqual({ path: "\\\\nas\\team\\.mcp.json" });
+    expect(showTarget(share, "\\\\other\\team\\.mcp.json", "win32", fs)).toEqual({ refused: "outside_project" });
+    expect(asked).toEqual([]);
+  });
+
+  it("a link on the way that points at a share is refused before the real path would follow it", () => {
+    const links: Record<string, string> = {
+      "C:\\Users\\dev\\acme\\net": "\\\\evil.example.com\\share",
+      "C:\\Users\\dev\\acme\\net2": "\\\\?\\UNC\\evil.example.com\\share",
+      "C:\\Users\\dev\\acme\\fwd": "//evil.example.com/share",
+      "C:\\Users\\dev\\acme\\local": "\\\\?\\C:\\Users\\dev\\acme\\src",
+      "C:\\Users\\dev\\notes": "\\\\evil.example.com\\notes",
+    };
+    const asked: string[] = [];
+    const readOnly: string[] = [];
+    const fs = { realpath: (p: string) => (asked.push(p), p), readlink: (p: string) => (readOnly.push(p), links[p] ?? null) };
+    const allowed = { roots: ["C:\\Users\\dev\\acme"], files: ["C:\\Users\\dev\\notes\\todo.md"] };
+    for (const bad of ["C:\\Users\\dev\\acme\\net\\x", "C:\\Users\\dev\\acme\\net2", "C:\\Users\\dev\\acme\\fwd\\a\\b", "C:\\Users\\dev\\notes\\todo.md"]) {
+      expect(showTarget(allowed, bad, "win32", fs), bad).toEqual({ refused: "outside_project" });
+    }
+    expect(asked).toEqual([]);
+    readOnly.length = 0;
+    showTarget(allowed, "C:\\Users\\dev\\acme\\net\\x", "win32", fs);
+    expect(readOnly).toEqual(["C:\\Users\\dev\\acme\\net"]); // a path in a root: from the root down
+    readOnly.length = 0;
+    showTarget(allowed, "C:\\Users\\dev\\notes\\todo.md", "win32", fs);
+    expect(readOnly).toEqual(["C:\\Users", "C:\\Users\\dev", "C:\\Users\\dev\\notes"]); // a named file: from its drive down
+    // a link to a local path is the real path's to judge
+    expect(showTarget(allowed, "C:\\Users\\dev\\acme\\local\\a.ts", "win32", fs)).toEqual({ path: "C:\\Users\\dev\\acme\\local\\a.ts" });
+    // POSIX has no shares by name: no link is read
+    readOnly.length = 0;
+    expect(showTarget({ roots: ["/work/acme"], files: [] }, "/work/acme/src", "linux", fs)).toEqual({ path: "/work/acme/src" });
+    expect(readOnly).toEqual([]);
+  });
+
   it("refuses the \\\\?\\ and \\\\.\\ prefixes, a drive-relative or root-relative path, a stream name and a control character", () => {
     const { asked, fs } = recording();
     for (const bad of [
