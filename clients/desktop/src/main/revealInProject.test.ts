@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import type { EngineEvent, ReviewState } from "@reviewgate/engine";
-import { EngineNamed, realpathResolver, revealTarget, showAllowed, showTarget } from "./revealInProject";
+import { EngineNamed, partsBelow, realpathResolver, revealTarget, showAllowed, showTarget } from "./revealInProject";
 
 const sameFs = { realpath: (p: string) => p };
 
@@ -464,8 +464,33 @@ describe("Show in Explorer for an absolute path (rg:showItemInFolder)", () => {
     const allowed = { roots: ["C:\\Users\\dev\\acme\\src"], files: ["C:\\Windows\\System32\\new.dll", "C:\\Users\\dev\\acme\\ksrc\\new.ts"] };
     expect(showTarget(allowed, "C:\\Windows\\System32\\new.dll", "win32", fs)).toEqual({ refused: "not_found" });
     expect(asked).not.toContain("C:\\Windows\\System32");
-    // a Kelvin sign for the k names the same file to JS, another folder (a sibling of src) to the disk: not shown
-    expect(showTarget(allowed, "C:\\Users\\dev\\acme\\\u212Asrc\\new.ts", "win32", fs)).toEqual({ refused: "not_found" });
+    // a Kelvin sign for the k is not the named file (only A–Z fold), so not its folder either
+    expect(showTarget(allowed, "C:\\Users\\dev\\acme\\\u212Asrc\\new.ts", "win32", fs)).toEqual({ refused: "outside_project" });
     expect(showTarget(allowed, "C:\\Users\\dev\\acme\\src\\new.ts", "win32", fs)).toEqual({ path: "C:\\Users\\dev\\acme\\src" });
+  });
+
+  it("matches folders part by part with only A–Z folded: a Kelvin sign walks its own name, not the allowed k folder", () => {
+    // roots C:\proj and C:\proj\pkk; the page sends C:\proj\pk<U+212A>\x, where pk<U+212A> is a link to a share
+    const read: string[] = [];
+    const asked: string[] = [];
+    const links: Record<string, string> = { "C:\\proj\\pk\u212A": "\\\\evil.example.com\\share" };
+    const fs = { realpath: (p: string) => (asked.push(p), p), readlink: (p: string) => (read.push(p), links[p] ?? null) };
+    const allowed = { roots: ["C:\\proj", "C:\\proj\\pkk"], files: [] };
+    expect(showTarget(allowed, "C:\\proj\\pk\u212A\\x", "win32", fs)).toEqual({ refused: "outside_project" });
+    expect(read).toContain("C:\\proj\\pk\u212A"); // its own name is read…
+    expect(read).not.toContain("C:\\proj\\pkk"); // …never the allowed folder it folds to in JS
+    expect(asked).toEqual([]);
+    expect(revealTarget("C:\\proj", "pk\u212A/x", fs)).toEqual({ refused: "outside_project" });
+    // the path-alone check: A–Z fold on Windows, nothing else does
+    expect(partsBelow("C:\\proj\\pkk", "C:\\proj\\pk\u212A\\x", true)).toBeNull();
+    expect(partsBelow("C:\\Proj\\PKK", "c:/proj/pkk/x", true)).toEqual(["x"]);
+    expect(partsBelow("C:\\Users\\dev\\\u00C9t\u00E9", "C:\\Users\\dev\\\u00E9t\u00E9\\x", true)).toBeNull(); // É / é: NTFS's table, not JS's — refused
+    expect(partsBelow("/work/Acme", "/work/acme/x", false)).toBeNull();
+    expect(partsBelow("\\\\nas\\team", "//NAS/team/acme", true)).toEqual(["acme"]);
+    expect(partsBelow("C:\\proj", "C:\\proj", true)).toEqual([]);
+    expect(partsBelow("C:\\proj", "D:\\proj", true)).toBeNull();
+    expect(partsBelow("C:\\proj", "C:\\project", true)).toBeNull();
+    // a named file in another letter's case is not named
+    expect(showTarget({ roots: [], files: ["C:\\Users\\dev\\\u00E9t\u00E9.json"] }, "C:\\Users\\dev\\\u00C9t\u00E9.json", "win32", { realpath: (p: string) => p })).toEqual({ refused: "outside_project" });
   });
 });

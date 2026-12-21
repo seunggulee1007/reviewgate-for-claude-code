@@ -122,8 +122,10 @@ The renderer is treated as untrusted input to main:
   `.mcp.json` above a worktree's main checkout too — the CLI's `.claude.json`) — first by the path alone, so a
   `\\host\share` path outside them never reaches the disk, then by real paths (no symlink out; a named file that is
   itself a link — a dotfile kept elsewhere — is shown as the link in its folder's real path, never followed), compared
-  as written — a real path has the disk's own case, and the path-alone check folds case with JS rules (the Kelvin sign
-  U+212A matches `k`). A real path is the system's (`realpathSync.native`), else Node's own walk, which some RAM and
+  as written — a real path has the disk's own case. The path-alone check goes part by part (never `path.win32.relative`,
+  whose JS case folding makes the Kelvin sign U+212A a `k`), folding only A–Z on Windows: NTFS folds other letters by
+  its own table, so a name that differs only in, say, `É` / `é` is refused rather than guessed; the links read are the
+  path's own parts. A real path is the system's (`realpathSync.native`), else Node's own walk, which some RAM and
   virtual drives need — from then on for every path of the check, and since that walk keeps the case as written, those
   paths compare with A–Z folded (only A–Z). A `\\host\share` path is shown only under a root on a share, and a named
   file on a share only on the share of such a root. Before the real path, the links on the way are read as Windows
@@ -136,8 +138,11 @@ The renderer is treated as untrusted input to main:
   shows the nearest folder above it that is, by its real path, when that folder is inside an allowed one (a named file's
   own folder is not allowed by the name alone). `\\?\` / `\\.\`, drive- or root-relative paths, `.` / `..` parts, a
   stream name and control characters are refused; the renderer gets "shown" or why not (`main/revealInProject.ts`
-  `showTarget`). The folder tree's own item sends a repo-relative path instead (§84.6), whose links main reads the same
-  way before the real path (`revealTarget`).
+  `showTarget`). Left open: the disk can change between the checks and the shell's own look (a link made in that
+  moment), and Windows drops a name's trailing dots and spaces, which the path-alone check does not (`a.` is not `a` to
+  it: an allowed folder named so is refused; a link is read by the name Windows reads, and the real-path check still
+  applies). The folder tree's own item sends a repo-relative path instead (§84.6), whose links main reads the same way
+  before the real path (`revealTarget`).
 - **Electron 44.5.1** (was 33.4.11, EOL). `console-message` uses the event details (positional args are deprecated).
 
 Windows-specific:

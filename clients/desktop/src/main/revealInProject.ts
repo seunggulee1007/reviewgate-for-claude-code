@@ -8,7 +8,7 @@
 import { lstatSync, readlinkSync, realpathSync } from "node:fs";
 import path from "node:path";
 import type { EngineEvent, ReviewState } from "@reviewgate/engine";
-import { insideRoot, leavesRoot, pathApiFor } from "./ideOpen.js";
+import { insideRoot, pathApiFor } from "./ideOpen.js";
 import type { RevealResult } from "../shared/ipc.js";
 export type { RevealResult };
 
@@ -59,13 +59,13 @@ export function revealTarget(root: string | null | undefined, relPath: unknown, 
   const absolute = relPath === "" ? root : insideRoot(root, relPath);
   if (!absolute) return { refused: "outside_project" };
   // Windows: a link inside the project that leads off this machine is refused before the real path would follow it.
-  if (pathApiFor(root) === path.win32 && fs.readlink && !linksStayLocal(root, absolute, fs.readlink, isUnc(root) ? [root] : [])) return { refused: "outside_project" };
+  const win = pathApiFor(root) === path.win32;
+  if (win && fs.readlink && !linksStayLocal(segments(root, true).length, absolute, fs.readlink, isUnc(root) ? [root] : [])) return { refused: "outside_project" };
   let real: string;
   try {
-    const api = pathApiFor(root);
     real = fs.realpath(absolute); // first: a fallback it needs is the root's too (`realpathResolver`)
     const realRoot = fs.realpath(root);
-    if (leavesRoot(api.relative(realRoot, real), api)) return { refused: "outside_project" };
+    if (partsBelow(realRoot, real, win) === null) return { refused: "outside_project" };
   } catch {
     return { refused: "not_found" };
   }
@@ -158,18 +158,16 @@ export function showTarget(allowed: ShowAllowed, target: unknown, platform: Node
   if (typeof target !== "string") return { refused: "bad_request" };
   if (!plainAbsolute(target, platform)) return { refused: "outside_project" };
   const api = platform === "win32" ? path.win32 : path.posix;
-  /** `p` inside `base` ("" = the same path), else null. */
-  const under = (base: string, p: string): string | null => {
-    const rel = api.relative(base, p);
-    return leavesRoot(rel, api) ? null : rel;
-  };
+  const win = platform === "win32";
+  /** `p` is `base` or below it, by the path alone (`partsBelow`). */
+  const under = (base: string, p: string): boolean => partsBelow(base, p, win) !== null;
   // A share (`\\host\share\…`) only under a root on one — by its folders, and a named file only on the share of such a root.
   const unc = platform === "win32" && isUnc(target);
   const uncRoots = allowed.roots.filter((r) => platform === "win32" && isUnc(r) && plainAbsolute(r, platform));
   const bases = [
-    ...allowed.roots.filter((r) => plainAbsolute(r, platform) && under(r, target) !== null).map((base) => ({ base, exact: false })),
+    ...allowed.roots.filter((r) => plainAbsolute(r, platform) && under(r, target)).map((base) => ({ base, exact: false })),
     ...allowed.files
-      .filter((f) => plainAbsolute(f, platform) && under(f, target) === "" && (!unc || uncRoots.some((r) => under(shareOf(r), target) !== null)))
+      .filter((f) => plainAbsolute(f, platform) && partsBelow(f, target, win)?.length === 0 && (!unc || uncRoots.some((r) => under(shareOf(r), target))))
       .map((base) => ({ base, exact: true })),
   ];
   if (bases.length === 0) return { refused: "outside_project" };
@@ -177,9 +175,10 @@ export function showTarget(allowed: ShowAllowed, target: unknown, platform: Node
   // folder the path is in (above it is the window's own folder), or from the drive for a named file (`linksStayLocal`).
   const folders = bases.filter((b) => !b.exact).map((b) => b.base);
   const files = bases.filter((b) => b.exact).map((b) => b.base);
-  const from = folders.length > 0 ? folders.reduce((a, b) => (b.length > a.length ? b : a)) : path.win32.parse(target).root;
-  /** Above `from` is the window's own folder; below it every link must stay on this machine. */
-  const linksOk = (to: string): boolean => platform !== "win32" || !fs.readlink || under(from, to) === null || linksStayLocal(from, to, fs.readlink, uncRoots);
+  /** How many of the target's parts are the deepest allowed folder (1: its drive, for a named file). */
+  const own = Math.max(1, ...folders.map((f) => segments(f, win).length));
+  /** Above the window's own folder its links may lead to a share; below it every link must stay on this machine. */
+  const linksOk = (to: string): boolean => !win || !fs.readlink || linksStayLocal(own, to, fs.readlink, uncRoots);
   const realOf = (p: string): string | null => {
     try {
       return fs.realpath(p);
@@ -214,7 +213,7 @@ export function showTarget(allowed: ShowAllowed, target: unknown, platform: Node
   // Not on disk (a Write permission's file not written yet, or one removed since): the nearest folder above it that is, by its
   // real path, when that is inside an allowed folder — a named file's own folder is no more allowed than any other.
   let dir = parent;
-  while (folders.some((base) => under(base, dir) !== null)) {
+  while (folders.some((base) => under(base, dir))) {
     const realDir = realOf(dir);
     if (realDir !== null) return inFolders(realDir) ? { path: realDir } : { refused: "outside_project" };
     const up = api.dirname(dir);
@@ -246,20 +245,20 @@ function linkTo(at: string, text: string, uncRoots: readonly string[] | "any"): 
   else return null;
   if (to.indexOf(":", 2) !== -1) return null;
   to = w.normalize(to);
-  if (isUnc(to) && uncRoots !== "any" && !uncRoots.some((r) => !leavesRoot(w.relative(r, to), w))) return null;
+  if (isUnc(to) && uncRoots !== "any" && !uncRoots.some((r) => partsBelow(r, to, true) !== null)) return null;
   return to;
 }
 
 /**
- * Every link on the way to `target` stays on this machine (`linkTo`), checked as Windows follows them: each link is replaced by
- * where it leads — itself resolved the same way — and the parts after it go on from there, so a relative target is read from
- * the folder the link really is in. The window's own folder `from` is resolved first, its links led anywhere but a device
- * path (it may be on a share); below it a share only under `uncRoots` (or under `from` itself, resolved). At most 40 links.
+ * Every link on the way to `target` stays on this machine (`linkTo`), checked as Windows follows them: the target's own parts
+ * one by one, each link replaced by where it leads — itself resolved the same way — and the parts after it going on from
+ * there, so a relative target is read from the folder the link really is in. The first `own` parts are the window's own
+ * folder: their links may lead to a share (not a device path); below them a share only under `uncRoots` (or under that
+ * folder, resolved). At most 40 links.
  */
-function linksStayLocal(from: string, target: string, readlink: (p: string) => string | null, uncRoots: readonly string[]): boolean {
+function linksStayLocal(own: number, target: string, readlink: (p: string) => string | null, uncRoots: readonly string[]): boolean {
   const w = path.win32;
   let budget = 40;
-  const parts = (p: string, base = w.parse(p).root): string[] => w.relative(base, p).split("\\").filter(Boolean);
   /** `start` followed by `rest` with every link on the way resolved; null when one leads off this machine. */
   const resolve = (start: string, rest: readonly string[], shares: readonly string[] | "any"): string | null => {
     let p = start;
@@ -268,15 +267,43 @@ function linksStayLocal(from: string, target: string, readlink: (p: string) => s
       const text = readlink(p);
       if (text === null) continue;
       const next = --budget < 0 ? null : linkTo(p, text, shares);
-      const resolved = next === null ? null : resolve(w.parse(next).root, parts(next), shares);
+      if (next === null) return null;
+      const [root, ...parts] = segments(next, true);
+      const resolved = resolve(`${root}\\`, parts, shares);
       if (resolved === null) return null;
       p = resolved;
     }
     return p;
   };
-  const base = resolve(w.parse(from).root, parts(from), "any");
+  const [root, ...parts] = segments(target, true);
+  const base = resolve(`${root}\\`, parts.slice(0, own - 1), "any");
   if (base === null) return false;
-  return resolve(base, parts(target, from), isUnc(base) ? [...uncRoots, base] : uncRoots) !== null;
+  return resolve(base, parts.slice(own - 1), isUnc(base) ? [...uncRoots, base] : uncRoots) !== null;
+}
+
+/**
+ * The parts of an absolute path: its root (`C:`, `\\host\share`; `/` elsewhere), then each name. On Windows either slash
+ * divides it, and empty parts go.
+ */
+function segments(p: string, win: boolean): string[] {
+  if (!win) return ["/", ...p.split("/").filter(Boolean)];
+  const share = /^[\\/]{2}([^\\/]+)[\\/]+([^\\/]+)/.exec(p);
+  const root = share ? `\\\\${share[1]}\\${share[2]}` : p.slice(0, 2);
+  return [root, ...p.slice(share ? share[0].length : 2).split(/[\\/]/).filter(Boolean)];
+}
+
+/**
+ * `p`'s own parts below `base` ([] = the same path), or null when it is not `base` or below it — part by part, never by
+ * `path.win32.relative`, which folds case with JS rules (the Kelvin sign U+212A is `k` to it). On Windows only A–Z fold: NTFS
+ * folds by its own table, which is not JS's, so a name that differs in another letter (`É` / `é`) is not matched — a refusal,
+ * never a wrong folder. Elsewhere parts compare as written.
+ */
+export function partsBelow(base: string, p: string, win: boolean): string[] | null {
+  const key = (s: string): string => (win ? s.replace(/[A-Z]+/g, (c) => c.toLowerCase()) : s);
+  const b = segments(base, win);
+  const t = segments(p, win);
+  if (t.length < b.length || b.some((part, i) => key(part) !== key(t[i]))) return null;
+  return t.slice(b.length);
 }
 
 /**
