@@ -129,6 +129,19 @@ import Testing
         #expect(app.diagnostics.marks(for: "src/a.ts") == .none && DiagnosticsText.status(.unavailable) == nil)
     }
 
+    @Test func anotherWindowsVersionsNeverMatch() async throws {
+        let engine = Engine(), other = Engine()
+        let app = makeApp(engine), second = makeApp(other)
+        await app.startEditing(path: "src/a.ts", line: 1, fromReview: false)
+        await second.startEditing(path: "src/a.ts", line: 1, fromReview: false)
+        await eventually { engine.diagnostics.count == 1 && other.diagnostics.count == 1 }
+        let mine = try #require(lastVersion(engine)).version, theirs = try #require(lastVersion(other)).version
+        #expect(mine != theirs)
+        // The other window's answer, heard here too, is not this one's.
+        app.handle(.diagnostics(DiagnosticsEvent(path: "src/a.ts", version: theirs, diagnostics: [error(1)])))
+        #expect(app.diagnostics.marks(for: "src/a.ts") == .none)
+    }
+
     @Test func otherFilesAreNotSent() async {
         let engine = Engine()
         let app = makeApp(engine)

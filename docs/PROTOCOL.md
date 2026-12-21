@@ -15383,7 +15383,8 @@ Core's `DiagnosticsStore` (`Session/Diagnostics.swift`; tests `DiagnosticsTests`
 
 - **What it sends.** For the edited `.ts .tsx .mts .cts .js .jsx .mjs .cjs .vue` file: `file_diagnostics` with the editor's whole
   text when the file is opened or read again from disk, and 150 ms after typing pauses (the engine waits 300 ms more). Its
-  `version` is `<opening>.<counter>`, a new one each time; text that did not change (a save) sends nothing. When the editor
+  `version` is `<window nonce>.<opening>.<counter>`, a new one each time — every client hears every `diagnostics` event, so
+  another window's never matches; text that did not change (a save) sends nothing. When the editor
   closes — saved, discarded, left — one more without `text`, so the server forgets the unsaved text; nothing is applied after
   it. Only to the project the file belongs to.
 - **What it applies.** A `diagnostics` event whose `path` and `version` are the last sent for the open editor; anything else is

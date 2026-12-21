@@ -237,6 +237,8 @@ public final class DiagnosticsStore {
     /// The last `file_diagnostics` sent with text: its file and version.
     @ObservationIgnored private(set) var sent: (fileId: Int, path: String, version: String)?
     @ObservationIgnored private var versions = 0
+    /// Every client hears every `diagnostics` event (§85.1): this window's versions start with its own nonce.
+    @ObservationIgnored private let nonce = String(UUID().uuidString.prefix(8))
     @ObservationIgnored var sendTask: Task<Void, Never>?
     /// How long typing pauses before the text goes (the engine waits 300 ms more).
     @ObservationIgnored var editDelay: Duration = .milliseconds(150)
@@ -274,7 +276,7 @@ public final class DiagnosticsStore {
 
     func nextVersion(_ file: EditedFile) -> String {
         versions += 1
-        let version = "\(file.id).\(versions)"
+        let version = "\(nonce).\(file.id).\(versions)"
         sent = (file.id, file.path, version)
         return version
     }
@@ -284,7 +286,7 @@ public final class DiagnosticsStore {
         versions += 1
         sent = nil
         live = nil
-        return "closed.\(versions)"
+        return "\(nonce).closed.\(versions)"
     }
 
     /// The answer, applied when it is for the text sent last (§85.1); stale marks stay until then.
