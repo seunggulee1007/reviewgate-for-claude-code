@@ -15386,7 +15386,7 @@ Core's `DiagnosticsStore` (`Session/Diagnostics.swift`; tests `DiagnosticsTests`
   text when the file is opened or read again from disk, and 150 ms after typing pauses (the engine waits 300 ms more). Its
   `version` is `<window nonce>.<opening>.<counter>`, a new one each time — every client hears every `diagnostics` event, so
   another window's never matches; text that did not change (a save) sends nothing. When the editor
-  closes — saved, discarded, left — one more without `text`, so the server forgets the unsaved text; nothing is applied after
+  closes — saved, discarded, left — one more without `text` whenever it sent text, so the server forgets the unsaved text; nothing is applied after
   it. Only to the project the file belongs to. One request at a time: each goes once the one before is answered (the engine
   answers at once), so text on its way is never read after the close that followed it; text still waiting for typing to
   pause is dropped.
@@ -15394,7 +15394,8 @@ Core's `DiagnosticsStore` (`Session/Diagnostics.swift`; tests `DiagnosticsTests`
   read-only view's file on disk.
   §73.5's language server setting turned off clears the marks (an answer on its way no longer applies); turned on, the open
   file is asked again, after the setting in the same order.
-- **The read-only view** (§47) of such a file, not being edited: `file_diagnostics` without `text` — the file on disk — when it
+- **The read-only view** (§47) of such a file, while no file is edited (the view stays under the editor, unseen; its requests
+  would take the editor's place): `file_diagnostics` without `text` — the file on disk — when it
   shows and when it is read again (its marks stay dimmed until the answer), version `<window nonce>.view.<counter>`. Editing it
   keeps those marks dimmed until the editor's answer.
   It shows them as the editor does, in its own way (`ProjectFileView`): an underline in the problem's colour where

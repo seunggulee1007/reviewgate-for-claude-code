@@ -282,6 +282,8 @@ public final class DiagnosticsStore {
     /// The last `file_diagnostics` sent with text: its file and version.
     /// The last `file_diagnostics` sent: its file (nil: the read-only view's, no text), version and text.
     @ObservationIgnored private(set) var sent: (fileId: Int?, path: String, version: String, text: String)?
+    /// The editor's file whose unsaved text the server has: its close always says so (nothing of the view's touches it).
+    @ObservationIgnored private(set) var textSentFor: Int?
     /// The text `live`'s marks are placed for.
     @ObservationIgnored private var shownText: String?
     @ObservationIgnored private var versions = 0
@@ -330,6 +332,7 @@ public final class DiagnosticsStore {
         versions += 1
         let version = "\(nonce).\(file.id).\(versions)"
         sent = (file.id, file.path, version, text)
+        textSentFor = file.id
         return version
     }
 
@@ -365,6 +368,7 @@ public final class DiagnosticsStore {
     func closingVersion() -> String {
         versions += 1
         sent = nil
+        textSentFor = nil
         live = nil
         shownText = nil
         return "\(nonce).closed.\(versions)"
@@ -470,6 +474,7 @@ public final class DiagnosticsStore {
         sendTask?.cancel()
         sendTask = nil
         sent = nil
+        textSentFor = nil
         live = nil
         shownText = nil
         build = nil
@@ -496,7 +501,7 @@ extension AppState {
         diagnostics.sendTask = nil
         guard change != .closed else {
             // §85.1: the server forgets the unsaved text — only when it was sent some, to this project.
-            guard diagnostics.sent?.fileId == file.id, projectInfo?.root == file.root else { return }
+            guard diagnostics.textSentFor == file.id, projectInfo?.root == file.root else { return }
             let version = diagnostics.closingVersion()
             diagnostics.enqueue { [weak self] in _ = try? await self?.reply(.fileDiagnostics(path: file.path, version: version)) }
             return
@@ -520,7 +525,8 @@ extension AppState {
 
     /// §47's read-only view shows a `.ts` … `.vue` file: the file on disk is checked (no text, §85.1) — not while it is edited.
     public func checkViewedFile(_ path: String) {
-        guard DiagnosticsFiles.isLive(path), !diagnostics.liveUnsupported, fileEditor.file?.path != path, projectInfo != nil else { return }
+        // Not while the editor is open — the view stays under it, unseen, and its file is not what the marks are for.
+        guard DiagnosticsFiles.isLive(path), !diagnostics.liveUnsupported, fileEditor.file == nil, projectInfo != nil else { return }
         diagnostics.sendTask?.cancel()
         diagnostics.sendTask = nil
         let version = diagnostics.viewedVersion(path)

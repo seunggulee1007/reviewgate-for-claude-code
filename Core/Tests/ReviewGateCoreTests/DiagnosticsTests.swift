@@ -280,6 +280,28 @@ import Testing
         #expect(app.fileEditor.file == nil && app.diagnostics.marks(for: "src/a.ts") == .none && engine.diagnostics.count == 1)
     }
 
+    @Test func theViewUnderTheEditorNeverTakesItsPlace() async throws {
+        let engine = Engine()
+        engine.files["src/b.ts"] = "let b = 1\n"
+        let app = makeApp(engine)
+        app.checkViewedFile("src/b.ts")   // the read-only view shows b.ts …
+        await eventually { engine.diagnostics.count == 1 }
+        await app.startEditing(path: "src/a.ts", line: 1, fromReview: false)   // … and the folder tree's Edit opens a.ts
+        await eventually { engine.diagnostics.count == 2 }
+        app.handle(.diagnostics(DiagnosticsEvent(path: "src/a.ts", version: try #require(lastVersion(engine)).version, diagnostics: [error(1)])))
+        app.fileEditor.textChanged("let a = 2\n")
+        await eventually { engine.diagnostics.count == 3 }
+        // The view, unseen under the editor, asks again (a turn ended): nothing goes, the editor's marks stay.
+        app.checkViewedFile("src/b.ts")
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(engine.diagnostics.count == 3 && app.diagnostics.marks(for: "src/a.ts").errors == 1)
+        // The editor's close always tells the server to forget its text.
+        #expect(await app.settleUnsavedEdit(.discard))
+        await eventually { engine.diagnostics.count == 4 }
+        guard case let .fileDiagnostics(path, _, text)? = engine.diagnostics.last else { Issue.record("no close"); return }
+        #expect(path == "src/a.ts" && text == nil)
+    }
+
     @Test func otherFilesAreNotSent() async {
         let engine = Engine()
         let app = makeApp(engine)
