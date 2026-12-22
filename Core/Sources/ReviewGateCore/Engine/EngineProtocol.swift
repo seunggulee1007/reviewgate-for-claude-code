@@ -663,8 +663,9 @@ public enum EngineCommand: Sendable, Equatable {
     case mcpRemove(name: String, scope: McpScope)
     case mcpAuth(name: String)
     // §23–27
-    /// Fuzzy file search for @-mentions → `files`; `filesOnly` (§65.4, Go to File) leaves the directories out.
-    case listFiles(query: String, limit: Int? = nil, filesOnly: Bool = false)
+    /// Fuzzy file search for @-mentions → `files`; `filesOnly` (§65.4, Go to File) leaves the directories out;
+    /// `includeIgnored` (§65.9, "Include non-project files") searches git-ignored files too.
+    case listFiles(query: String, limit: Int? = nil, filesOnly: Bool = false, includeIgnored: Bool = false)
     /// An image a transcript row references → `attachment`.
     case attachmentGet(hash: String)
     /// The model / effort of the session from its next request on (persisted per project).
@@ -809,8 +810,9 @@ public enum EngineCommand: Sendable, Equatable {
     // MARK: ide-nav
     /// §65.2: the symbols of one file in file order (`depth` = its containers) → `.documentSymbols`.
     case documentSymbols(path: String)
-    /// §65.3: fuzzy symbol search over the project's index (built on first use) → `.workspaceSymbols`.
-    case workspaceSymbols(query: String, limit: Int? = nil)
+    /// §65.3: fuzzy symbol search over the project's index (built on first use) → `.workspaceSymbols`; `kinds` (§65.9,
+    /// Search Everywhere's Classes tab): only those kinds.
+    case workspaceSymbols(query: String, limit: Int? = nil, kinds: [DefinitionKind]? = nil)
     /// §65.5: lines around `line` of a file (the comment block above it and 15 after by default) → `.definitionPreview`.
     case definitionPreview(path: String, line: Int, before: Int? = nil, after: Int? = nil)
     /// §65.1: builds the symbol index now (`full`: from scratch) → `.navIndex`; progress in `state.nav`.
@@ -1082,6 +1084,7 @@ extension EngineCommand: Encodable {
         case caseSensitive, wholeWord   // code-browser
         case symbol, fromPath   // code-nav
         case filesOnly, column, receiver, after, full   // ide-nav
+        case includeIgnored, kinds   // §65.9
         case ref   // task-start
         case confirm   // §59
         case parent   // §69
@@ -1243,10 +1246,11 @@ extension EngineCommand: Encodable {
             if !mentions.isEmpty { try c.encode(mentions, forKey: .mentions) }
             if !attachments.isEmpty { try c.encode(attachments, forKey: .attachments) }
             try c.encode(model, forKey: .model)
-        case let .listFiles(query, limit, filesOnly):
+        case let .listFiles(query, limit, filesOnly, includeIgnored):
             try c.encode(query, forKey: .query)
             try c.encodeIfPresent(limit, forKey: .limit)
             if filesOnly { try c.encode(true, forKey: .filesOnly) }
+            if includeIgnored { try c.encode(true, forKey: .includeIgnored) }
         case let .attachmentGet(hash):
             try c.encode(hash, forKey: .hash)
         case let .setModel(model, effort):
@@ -1401,9 +1405,10 @@ extension EngineCommand: Encodable {
         // MARK: ide-nav (§65)
         case let .documentSymbols(path):
             try c.encode(path, forKey: .path)
-        case let .workspaceSymbols(query, limit):
+        case let .workspaceSymbols(query, limit, kinds):
             try c.encode(query, forKey: .query)
             try c.encodeIfPresent(limit, forKey: .limit)
+            if let kinds, !kinds.isEmpty { try c.encode(kinds.map(\.rawValue), forKey: .kinds) }
         case let .definitionPreview(path, line, before, after):
             try c.encode(path, forKey: .path)
             try c.encode(line, forKey: .line)

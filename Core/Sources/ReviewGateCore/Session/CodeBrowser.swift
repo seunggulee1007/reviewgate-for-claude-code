@@ -147,8 +147,8 @@ public enum CodeBrowserText {
 @MainActor
 @Observable
 public final class CodeBrowserStore {
-    /// Recently opened files Go to File lists before anything is typed, at most this many.
-    public static let recentLimit = 12
+    /// Recently opened files Search Everywhere lists before anything is typed (§65.9), at most this many.
+    public static let recentLimit = RecentFiles.limit
 
     /// The file the diff pane shows read-only; nil = the review.
     public private(set) var selection: CodeBrowserSelection?
@@ -156,10 +156,14 @@ public final class CodeBrowserStore {
     public private(set) var file: ProjectFileReply?
     public private(set) var loadError: String?
     public private(set) var isLoading = false
-    /// Newest first.
+    /// Newest first; kept per project (§65.9, `RecentFiles`) once `restoreRecent` named it.
     public private(set) var recentPaths: [String] = []
-    /// Go to File (⌘P) is shown.
+    /// Search Everywhere (§65.9: ⇧⇧; ⌘P opens it on Files) is shown, on `quickOpenTab`.
     public var quickOpenShown = false
+    public var quickOpenTab: SearchEverywhereTab = .all
+    /// Its "Include non-project files" (git-ignored files too); kept while the window lives.
+    public var includeIgnored = false
+    @ObservationIgnored private var recentKeeping: (project: String, defaults: UserDefaults)?
     // The project search (the sidebar's Search tab).
     public var searchQuery = ""
     public var caseSensitive = false
@@ -185,9 +189,7 @@ public final class CodeBrowserStore {
     func open(_ path: String, line: Int?, using request: @escaping (EngineCommand) async throws -> EngineEvent) async {
         tick += 1
         selection = CodeBrowserSelection(path: path, line: line, tick: tick)
-        recentPaths.removeAll { $0 == path }
-        recentPaths.insert(path, at: 0)
-        if recentPaths.count > Self.recentLimit { recentPaths.removeLast(recentPaths.count - Self.recentLimit) }
+        noteRecent(path)
         if file?.path == path, loadError == nil { return }
         file = nil
         await load(path, using: request)
@@ -278,10 +280,29 @@ public final class CodeBrowserStore {
         searchPresentTick += 1
     }
 
+    /// Search Everywhere on `tab` (§65.9).
+    public func showSearchEverywhere(_ tab: SearchEverywhereTab = .all) {
+        quickOpenTab = tab
+        quickOpenShown = true
+    }
+
+    /// §65.9: `path` was opened — first in Recent Files (and kept for the project).
+    public func noteRecent(_ path: String) {
+        recentPaths = RecentFiles.adding(path, to: recentPaths)
+        if let keep = recentKeeping { RecentFiles.save(recentPaths, project: keep.project, defaults: keep.defaults) }
+    }
+
+    /// §65.9: the project's Recent Files from the last time, kept from now on.
+    public func restoreRecent(project: String, defaults: UserDefaults) {
+        recentKeeping = (project, defaults)
+        recentPaths = RecentFiles.load(project: project, defaults: defaults)
+    }
+
     /// The project changed or closed.
     public func reset() {
         close()
         recentPaths = []
+        recentKeeping = nil
         quickOpenShown = false
         searchSeq += 1
         searchReply = nil
@@ -332,10 +353,10 @@ extension AppState {
         }
     }
 
-    /// Go to File's candidates: `list_files {filesOnly: true}` (§65.4: the basename's camel humps rank too); an older
-    /// engine ignores the flag, so the directories are left out here as well.
-    public func quickOpenFiles(query: String) async -> [FileItem] {
-        guard projectInfo != nil, case let .files(_, _, items)? = try? await reply(.listFiles(query: query, limit: 50, filesOnly: true))
+    /// Go to File's candidates: `list_files {filesOnly: true}` (§65.4: the basename's camel humps rank too; §65.9
+    /// `includeIgnored`: git-ignored files too); an older engine ignores the flag, so the directories are left out here as well.
+    public func quickOpenFiles(query: String, includeIgnored: Bool = false) async -> [FileItem] {
+        guard projectInfo != nil, case let .files(_, _, items)? = try? await reply(.listFiles(query: query, limit: 50, filesOnly: true, includeIgnored: includeIgnored))
         else { return [] }
         return items.filter { !$0.isDirectory }
     }

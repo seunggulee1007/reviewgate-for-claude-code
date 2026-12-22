@@ -687,6 +687,7 @@ extension AppState {
     /// Go to File / Symbols in File / Symbols in Project: open `path` at `line` (a changed file in its diff).
     public func goToFile(path: String, line: Int? = nil, column: Int? = nil) {
         codeNav.dismissPopup()
+        codeBrowser.noteRecent(path)   // §65.9: a changed file opens in its diff — still a file opened lately
         codeNav.openFile(path, line: line, column: column, sameReviewFile: { [weak self] in self?.changedFile(path: $0) != nil })
     }
 

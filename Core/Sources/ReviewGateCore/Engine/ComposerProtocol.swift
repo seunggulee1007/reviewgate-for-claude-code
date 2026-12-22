@@ -9,23 +9,27 @@ public struct FileItem: Codable, Sendable, Hashable, Identifiable {
     public var path: String
     public var kind: Kind
     public var changed: Bool
+    /// §65.9: git ignores the file (found with "Include non-project files").
+    public var ignored: Bool
 
     public var id: String { path }
     public var isDirectory: Bool { kind == .dir }
 
-    public init(path: String, kind: Kind = .file, changed: Bool = false) {
+    public init(path: String, kind: Kind = .file, changed: Bool = false, ignored: Bool = false) {
         self.path = path
         self.kind = kind
         self.changed = changed
+        self.ignored = ignored
     }
 
-    private enum CodingKeys: String, CodingKey { case path, kind, changed }
+    private enum CodingKeys: String, CodingKey { case path, kind, changed, ignored }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         path = try c.decode(String.self, forKey: .path)
         kind = (try? c.decodeIfPresent(Kind.self, forKey: .kind)) ?? .file
         changed = (try? c.decodeIfPresent(Bool.self, forKey: .changed)) ?? false
+        ignored = (try? c.decodeIfPresent(Bool.self, forKey: .ignored)) ?? false
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -33,6 +37,7 @@ public struct FileItem: Codable, Sendable, Hashable, Identifiable {
         try c.encode(path, forKey: .path)
         try c.encode(kind, forKey: .kind)
         if changed { try c.encode(true, forKey: .changed) }
+        if ignored { try c.encode(true, forKey: .ignored) }
     }
 }
 

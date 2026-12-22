@@ -2785,7 +2785,10 @@ public final class AppState {
         if snapshot.project?.path != previous.project?.path { mcp.reset() }
         if snapshot.project?.path != previous.project?.path { codeGraph.reset() }   // MARK: wave5 w5-graph (§43.3)
         if snapshot.project?.path != previous.project?.path { statusLine.reset() }   // MARK: wave6 w6-statusline (§44.2)
-        if snapshot.project?.path != previous.project?.path { codeBrowser.reset(); codeNav.reset(); fileEditor.forgetEditabilities() }   // MARK: code-browser (§47), code-nav (§62)
+        if snapshot.project?.path != previous.project?.path {   // MARK: code-browser (§47), code-nav (§62)
+            codeBrowser.reset(); codeNav.reset(); fileEditor.forgetEditabilities()
+            if let root = snapshot.project?.root { codeBrowser.restoreRecent(project: AppSettings.projectKey(URL(fileURLWithPath: root)), defaults: defaults) }   // §65.9
+        }
         fileEditorSnapshotApplied(previous: previous)   // MARK: file-edit (§83.7)
         fileTreeSnapshotApplied(previous: previous)   // MARK: file-tree (§84.4)
         diagnosticsSnapshotApplied(previous: previous)   // MARK: diagnostics (§85)

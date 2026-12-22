@@ -244,11 +244,11 @@ extension AppState {
         }
     }
 
-    /// ⌘⇧P: the project's symbols matching `query` (§65.3, at most 100), or why there are none.
-    public func workspaceSymbols(query: String) async -> (reply: WorkspaceSymbolsReply?, error: String?) {
+    /// Search Everywhere's symbols matching `query` (§65.3, at most 100; `kinds` §65.9: the Classes tab's), or why there are none.
+    public func workspaceSymbols(query: String, kinds: [DefinitionKind]? = nil) async -> (reply: WorkspaceSymbolsReply?, error: String?) {
         guard projectInfo != nil else { return (nil, CodeBrowserText.refusal(code: "no_project", fallback: "")) }
         do {
-            guard case let .workspaceSymbols(r) = try await reply(.workspaceSymbols(query: query, limit: 100)) else { return (nil, nil) }
+            guard case let .workspaceSymbols(r) = try await reply(.workspaceSymbols(query: query, limit: 100, kinds: kinds)) else { return (nil, nil) }
             return (r, nil)
         } catch {
             return (nil, CodeNavText.message(error))
