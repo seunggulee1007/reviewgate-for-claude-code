@@ -688,6 +688,21 @@ import Testing
         #expect(other.diagnostics.count == 1)
     }
 
+    @Test func anAnswerOnItsWayAfterUnavailableShowsNothing() async throws {
+        let engine = Engine()
+        let app = makeApp(engine, lint: Self.flat)
+        await app.startEditing(path: "src/a.ts", line: 1, fromReview: false)
+        await eventually { engine.diagnostics.count == 1 }
+        let v = try #require(lastVersion(engine)).version
+        answer(app, v, [lintMark(1)], source: "eslint")
+        var missing = Self.flat
+        missing.unavailable = "ESLint is not installed in the project (node_modules/eslint) — install the project's dependencies first"
+        app.handle(.state(snapshot(2, lint: missing)))
+        #expect(app.diagnostics.marks(for: "src/a.ts") == .none)
+        answer(app, v, [lintMark(1)], source: "eslint")   // ESLint's answer was on its way
+        #expect(app.diagnostics.marks(for: "src/a.ts") == .none)
+    }
+
     @Test func revokedOrGoneDropsESLintsMarksAtOnce() async throws {
         let engine = Engine()
         let app = makeApp(engine, lint: Self.flat)

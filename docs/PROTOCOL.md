@@ -15465,7 +15465,8 @@ Core's `DiagnosticsStore` (`Session/Diagnostics.swift`; tests `DiagnosticsTests`
   first for the text of the answer that came, so all of them are placed for one text when the typing since moves them.
   `starting` keeps the marks and says so; `timeout` / `failed` keep that source's dimmed; `unavailable` shows none of that
   source's; a refused request (`diagnostics_off` among them) and a closed editor show none. An `eslint` answer while
-  `state.lint` is not `allowed`, a `ts` one while §73.5's setting is off, is dropped (on its way when it changed).
+  `state.lint` is not `allowed` or is `unavailable`, or no longer lints that file (`ts` / `vue`), and a `ts` one while §73.5's
+  setting is off, is dropped (on its way when it changed).
   `unknown_command`: never sent again while the app runs.
   Typing moves the marks with their text (`DiagnosticPlace.shifted`: after the change by the lines added or removed, on its
   last line by the column too) and dims them until the answer for the text now — never drawn on the tokens they no longer

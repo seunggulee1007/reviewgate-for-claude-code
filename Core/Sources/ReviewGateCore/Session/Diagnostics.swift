@@ -481,8 +481,8 @@ public final class DiagnosticsStore {
         guard let sent, event.path == sent.path, event.version == sent.version else { return }
         if let id = sent.fileId { guard let file, file.id == id, file.path == event.path else { return } }
         let source = event.source
-        // Turned off, revoked: an answer on its way no longer applies.
-        guard source != "ts" || languageServerOn, source != "eslint" || lint?.allowed == true else { return }
+        // Turned off, revoked, unavailable, the file no longer linted: an answer on its way no longer applies.
+        guard source != "ts" || languageServerOn, source != "eslint" || lintCovers(event.path) else { return }
         live = live.filter { $0.value.path == event.path }   // another file's answers go
         let kept = live[source]
         switch event.status {
