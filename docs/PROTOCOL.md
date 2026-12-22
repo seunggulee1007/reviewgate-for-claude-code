@@ -15380,7 +15380,8 @@ marks, `DiagnosticsBar.tsx` the header's count and state and the list under it.
   A source's marks are set only when its answer brings another list: between answers Monaco moves them with the edits,
   and they are dimmed while the text differs from the version they are for — set again where they are now, not where
   the answer's text had them.
-- **Asked again.** No answer for the shown version within 50 s (the server's 30 s start and the 15 s check), or only
+- **Asked again.** No answer for the shown version within 50 s (the server's 30 s start and the 15 s check; an older
+  version's marks are no answer for it, a refusal or a `timeout` / `failed` is — the engine waits itself then), or only
   `starting` (tsserver's; ESLint's while the setting is off and only ESLint answers): the file is checked again, so a lost
   answer or a restarted engine never leaves it waiting. Each ask without
   an answer doubles the wait before the next (50 s, 100 s, … up to 8 min); an answer that is not `starting`, or an edit,

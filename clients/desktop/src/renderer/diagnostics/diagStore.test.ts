@@ -214,6 +214,21 @@ describe("never waiting forever (a restarted engine, a lost answer)", () => {
     expect(checks()).toHaveLength(3);
   });
 
+  it("asks again when the marks shown are an older version's and the newer version's answer never came", () => {
+    vi.useFakeTimers();
+    openLive("src/a.ts", "a");
+    applyDiagnosticsEvent(event("src/a.ts", checks()[0]!.version, { diagnostics: [err("x")] }));
+    editLive("src/a.ts", "ab");
+    vi.advanceTimersByTime(SEND_MS);
+    expect(checks()).toHaveLength(2);
+    vi.advanceTimersByTime(store.ANSWER_MS + SEND_MS); // the answer for "ab" was lost
+    expect(checks()).toHaveLength(3);
+    expect(checks()[2]).toMatchObject({ path: "src/a.ts", text: "ab" });
+    applyDiagnosticsEvent(event("src/a.ts", checks()[2]!.version, { status: "timeout" })); // the engine waits itself
+    vi.advanceTimersByTime(store.ANSWER_MS * 4);
+    expect(checks()).toHaveLength(3);
+  });
+
   it("checks the shown files again when the engine's files move or it starts again, keeping the marks until the answer", () => {
     vi.useFakeTimers();
     useStore.setState((s) => ({ state: { ...s.state, project: { path: "/work/acme", root: "/work/acme", name: "acme", branch: "main" } } as never }));

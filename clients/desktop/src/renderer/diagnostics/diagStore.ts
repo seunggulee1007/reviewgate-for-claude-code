@@ -79,7 +79,9 @@ const backoff = { live: ANSWER_MS, view: ANSWER_MS };
 
 /**
  * No answer for `version` in time (a restarted engine, a lost event) or only "starting": asked again, so it never waits
- * forever. The language server's answer counts — with the setting off ESLint's, the only one that comes (§85.10).
+ * forever — also when the marks shown are an older version's answer. Not after a refusal (`off`: its answer) nor a
+ * `timeout` / `failed` (the engine waits before it checks that file again). The language server's answer counts — with
+ * the setting off ESLint's, the only one that comes (§85.10).
  */
 function watch(key: "live" | "view", version: string): void {
   clearTimeout(watchers[key]);
@@ -87,7 +89,8 @@ function watch(key: "live" | "view", version: string): void {
     const shown = get()[key];
     if (shown?.version !== version) return;
     const answer = turnedOff() ? shown.eslint : shown;
-    if (answer.status !== "waiting" && answer.status !== "starting") return;
+    const unanswered = answer.status === "waiting" || answer.status === "starting" || (answer.status === "ok" && answer.answered !== version);
+    if (!unanswered) return;
     const next = Math.min(backoff[key] * 2, MAX_ANSWER_MS);
     // The file view's ask goes at once; the editor's goes through editLive (which starts the wait over) and is sent after
     // SEND_MS — the longer wait is set where each will read it.
