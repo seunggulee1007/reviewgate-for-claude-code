@@ -164,6 +164,8 @@ public final class CodeBrowserStore {
     /// Its "Include non-project files" (git-ignored files too); kept while the window lives.
     public var includeIgnored = false
     @ObservationIgnored private var recentKeeping: (project: String, defaults: UserDefaults)?
+    /// Git-ignored files opened from Search Everywhere (a `.env`): never in Recent Files.
+    @ObservationIgnored private var notRecent: Set<String> = []
     // The project search (the sidebar's Search tab).
     public var searchQuery = ""
     public var caseSensitive = false
@@ -214,6 +216,8 @@ public final class CodeBrowserStore {
             r.path = path   // the disk may spell it another way (§83.2): it is the file that was asked for
             if r != file { file = r }
         } catch {
+            // §65.9: a file that is gone leaves Recent Files.
+            if (error as? EngineClientError)?.refusalCode == "file_not_found" { forgetRecent(path) }
             guard seq == loadSeq, selection?.path == path else { return }
             file = nil
             loadError = CodeBrowserText.message(error)
@@ -288,7 +292,21 @@ public final class CodeBrowserStore {
 
     /// §65.9: `path` was opened — first in Recent Files (and kept for the project).
     public func noteRecent(_ path: String) {
+        guard !notRecent.contains(path) else { return }
         recentPaths = RecentFiles.adding(path, to: recentPaths)
+        if let keep = recentKeeping { RecentFiles.save(recentPaths, project: keep.project, defaults: keep.defaults) }
+    }
+
+    /// §65.9: `path` is git-ignored (Search Everywhere's "Include non-project files") — opened, never kept in Recent Files.
+    public func keepOutOfRecent(_ path: String) {
+        notRecent.insert(path)
+        forgetRecent(path)
+    }
+
+    /// §65.9: `path` leaves Recent Files (it is gone, or ignored).
+    public func forgetRecent(_ path: String) {
+        guard recentPaths.contains(path) else { return }
+        recentPaths.removeAll { $0 == path }
         if let keep = recentKeeping { RecentFiles.save(recentPaths, project: keep.project, defaults: keep.defaults) }
     }
 
@@ -303,6 +321,7 @@ public final class CodeBrowserStore {
         close()
         recentPaths = []
         recentKeeping = nil
+        notRecent = []
         quickOpenShown = false
         searchSeq += 1
         searchReply = nil

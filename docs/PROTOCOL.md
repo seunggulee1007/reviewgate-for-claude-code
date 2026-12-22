@@ -11643,11 +11643,13 @@ The menu actions: `nav_palette {mode: "everywhere", tab}` (`quick_open` opens �
 **Mac** (Core `Session/SearchEverywhere.swift`: `SearchEverywhereTab` (`step`), `SearchEverywhere.classKinds` / `allGroups`,
 `DoubleShiftDetector`, `RecentFiles` (user defaults `recentFiles.<project>` — `AppSettings.projectKey` —, restored by
 `CodeBrowserStore.restoreRecent` when the project opens, written by `noteRecent` from the code browser's opening and
-`AppState.goToFile`); `CodeBrowserStore.showSearchEverywhere(_:)`, `quickOpenTab`, `includeIgnored`; `EngineCommand.listFiles
+`AppState.goToFile`; `keepOutOfRecent` for an ignored row, `forgetRecent` when `project_file` says `file_not_found`);
+`CodeBrowserStore.showSearchEverywhere(_:)`, `quickOpenTab`, `includeIgnored`; `EngineCommand.listFiles
 (includeIgnored:)`, `.workspaceSymbols(kinds:)`, `FileItem.ignored`. App `Browse/SearchEverywhereSheet.swift` (the sheet —
 §47's Go to File sheet grown into it; a segmented control for the tabs; ⌘↩ a key of the sheet, so the menu's ⌘↩ never takes
 it — and `DoubleShiftMonitor`: a local monitor per window on its own `flagsChanged` events, so a sheet's — another window's —
-never count; a SwiftTerm `TerminalView` first responder or a field with marked text starts over), File › 어디서나 찾기…
+never count; a SwiftTerm `TerminalView` first responder or a field with marked text starts over; removed with the window,
+its model's going takes it too), File › 어디서나 찾기…
 "⇧⇧" / 파일로 이동… ⌘P / 클래스로 이동… ⌥⌘⇧C, Navigate › 프로젝트 심볼… ⌥⌘⇧N (its 심볼 tab — Symbols in This File stays its own
 sheet, `NavPalette.file`), the toolbar's 어디서나 찾기 button. The Mac's menu keys reach the menu from a terminal too (SwiftTerm
 hands ⌘ keys to the menu; a terminal program never gets them). Tests: Core `SearchEverywhereTests` (the wire, the tabs, the

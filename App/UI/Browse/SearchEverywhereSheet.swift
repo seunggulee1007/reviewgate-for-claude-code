@@ -73,10 +73,12 @@ struct SearchEverywhereSheet: View {
                     .onKeyPress(.downArrow) { move(1); return .handled }
                     .onKeyPress(.upArrow) { move(-1); return .handled }
                     .onKeyPress(keys: [.tab], phases: .down) { press in
+                        guard !Self.composing else { return .ignored }   // the IME's Tab while it composes
                         browser.quickOpenTab = tab.step(press.modifiers.contains(.shift) ? -1 : 1)
                         return .handled
                     }
                     .onKeyPress(characters: CharacterSet(charactersIn: "\u{19}"), phases: .down) { _ in   // ⇧Tab arrives as a back-tab
+                        guard !Self.composing else { return .ignored }
                         browser.quickOpenTab = tab.step(-1)
                         return .handled
                     }
@@ -268,6 +270,11 @@ struct SearchEverywhereSheet: View {
         selected = 0
     }
 
+    /// An IME is composing in the field (its marked text): Tab is the IME's.
+    private static var composing: Bool {
+        (NSApp.keyWindow?.firstResponder as? NSTextInputClient)?.hasMarkedText() == true
+    }
+
     private func move(_ delta: Int) {
         guard !rows.isEmpty else { return }
         selected = min(max(0, selected + delta), rows.count - 1)
@@ -285,6 +292,7 @@ struct SearchEverywhereSheet: View {
         case let .symbol(w): (path, line, column) = (w.symbol.path, w.symbol.line, w.symbol.column)
         }
         dismiss()
+        if case let .file(item) = row.item, item.ignored { store.codeBrowser.keepOutOfRecent(path) }   // a .env: opened, not kept
         if edit {
             store.codeBrowser.noteRecent(path)
             FileEditing.start(path, line: line ?? 1, column: column, fromReview: store.changedFile(path: path) != nil, store: store)
@@ -300,8 +308,13 @@ struct SearchEverywhereSheet: View {
 /// text (an IME composing) or a terminal (its keys are Claude Code's) start over.
 @MainActor
 final class DoubleShiftMonitor {
-    private var monitor: Any?
+    /// Read by `deinit` too (nonisolated): the window's model going away takes its monitor with it.
+    nonisolated(unsafe) private var monitor: Any?
     private var detector = DoubleShiftDetector()
+
+    deinit {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+    }
 
     func install(window: @escaping @MainActor () -> NSWindow?, open: @escaping @MainActor () -> Void) {
         guard monitor == nil else { return }

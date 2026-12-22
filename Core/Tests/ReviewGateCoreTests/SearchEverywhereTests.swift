@@ -91,6 +91,23 @@ struct SearchEverywhereTests {
         #expect(RecentFiles.load(project: "/Users/dev/src/acme", defaults: defaults) == ["a.kt", "b.kt"])
     }
 
+    @Test func ignoredAndGoneFilesLeaveRecentFiles() async {
+        let defaults = defaults()
+        let b = CodeBrowserStore()
+        b.restoreRecent(project: "/Users/dev/src/acme", defaults: defaults)
+        b.noteRecent("a.kt")
+        b.noteRecent(".env")
+        b.keepOutOfRecent(".env")   // opened from "Include non-project files": out, and not kept when it opens again
+        b.noteRecent(".env")
+        #expect(b.recentPaths == ["a.kt"])
+        b.noteRecent("Gone.kt")
+        await b.open("Gone.kt", line: nil) { _ in throw EngineClientError.refused("file_not_found:Gone.kt", code: "file_not_found") }
+        #expect(b.recentPaths == ["a.kt"])
+        #expect(RecentFiles.load(project: "/Users/dev/src/acme", defaults: defaults) == ["a.kt"])
+        await b.open("a.kt", line: nil) { _ in throw EngineClientError.refused("file_unreadable:EACCES", code: "file_unreadable") }
+        #expect(b.recentPaths == ["a.kt"])   // unreadable is not gone
+    }
+
     @Test func searchEverywhereOpensOnATab() {
         let b = CodeBrowserStore()
         b.showSearchEverywhere(.classes)
