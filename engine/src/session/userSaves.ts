@@ -5,6 +5,9 @@ import { fileVersion, type FileState, type SavedFile } from "../files/edit.js";
 import { foldName, ignoresCase, normalizeForCompare, realpathLenient } from "../platform/paths.js";
 import { changeSource } from "./provenance.js";
 
+/** The folders saves changed last that are remembered (§83.8): each holds the names it had, up to 10 000 (`files/edit.ts`). */
+const FOLDERS_MAX = 64;
+
 /** A file's last save (`name`: as the disk spelled it), and when what the user's saves replaced had been written by someone else. */
 type UserSave = { name: string; version: string; mode: number; size: number; others: number[] };
 
@@ -15,7 +18,7 @@ type UserSave = { name: string; version: string; mode: number; size: number; oth
 export class UserSaves {
   private readonly files = new Map<string, UserSave>();
   /**
-   * Folders a save changed: their time right after the last step, the time they would have without any, and for each name the
+   * Folders a save changed, the one saved in last at the end (`FOLDERS_MAX`): their time right after the last step, the time they would have without any, and for each name the
    * folder held as a step began, the time right after the last such step (`fold`: names that differ in case only are one).
    */
   private readonly folders = new Map<string, { now: number; without: number; seen: Map<string, number>; fold: boolean }>();
@@ -44,7 +47,9 @@ export class UserSaves {
     const fold = goesOn ? last.fold : ignoresCase(dir);
     const seen = goesOn ? last.seen : new Map<string, number>();
     for (const n of names) seen.set(nameKey(n, fold), after);
+    this.folders.delete(key);
     this.folders.set(key, { now: after, without: goesOn ? last.without : before, seen, fold });
+    if (this.folders.size > FOLDERS_MAX) this.folders.delete(this.folders.keys().next().value!);
   }
 
   /** When anyone but the user's saves changed `abs`, as far as known: its change time (`changeTimeOf`, `noteFolder`), or the times before its saves. */

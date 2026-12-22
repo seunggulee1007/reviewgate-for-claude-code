@@ -87,4 +87,21 @@ describe("§83.3 a delete in the clock tick of a save's step", () => {
     expect(await saves.changeTimes(join(dir, "한글.txt".normalize("NFC")), root)).toEqual([step]);
     expect(await saves.changeTimes(join(dir, "B.txt"), root)).toEqual([ignoresCase(dir) ? step : WITHOUT]);
   });
+
+  it("the last 64 folders saves changed are remembered: in an older one the folder's time counts again, the saves' too", async () => {
+    const { root, dir } = project("a.txt", "b.txt");
+    const saves = new UserSaves();
+    rmSync(join(dir, "b.txt")); // before the save: never the call's while the folder is remembered
+    const step = timeOf(dir);
+    saves.noteFolder(dir, WITHOUT, step, readdirSync(dir));
+    const others = (from: number, count: number) => {
+      for (let i = from; i < from + count; i++) saves.noteFolder(join(root, `other-${i}`), WITHOUT, WITHOUT + 1, []);
+    };
+    others(0, 63);
+    saves.noteFolder(dir, step, step, readdirSync(dir)); // saved in again: the last one now
+    others(63, 63);
+    expect(await saves.changeTimes(join(dir, "b.txt"), root)).toEqual([WITHOUT]);
+    others(126, 1);
+    expect(await saves.changeTimes(join(dir, "b.txt"), root)).toEqual([step]);
+  });
 });
