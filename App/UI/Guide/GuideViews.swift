@@ -58,7 +58,8 @@ struct GuideListMark: View {
 
 /// §79.7: the file's guide in the diff header, in the "Why it changed" slot — its level and summary on up to two lines (the
 /// whole text as the tooltip; a click shows all of it, another two lines again). Without a guide: "Writing the guide…" while it is written, "Couldn't
-/// write the guide · Retry" when the latest run on this version left it out, "No guide · Write" when nothing wrote it (a
+/// write the guide · Retry" when the latest run on this version left it out (a `stale` run: "The code changed while it was
+/// writing, so no guide was written · Retry"), "No guide · Write" when nothing wrote it (a
 /// review restored after a restart, files that came outside a turn: no automatic guide, §79.1).
 struct GuideHeaderLine: View {
     @Environment(AppState.self) private var store
@@ -138,8 +139,11 @@ struct GuideHeaderLine: View {
     private var failed: some View {
         let blocker = store.guideFileBlocker
         let reason = GuideText.runError(store.guide.run?.error)
+        // A run that wrote none of its files because the code changed under it (`stale`, §79.2) says so in its own words.
+        let stale = store.guide.run?.error == "stale"
         return HStack(spacing: 6) {
-            Button("Couldn't write the guide · Retry") {
+            Button(stale ? LocalizedStringKey("The code changed while it was writing, so no guide was written · Retry")
+                         : LocalizedStringKey("Couldn't write the guide · Retry")) {
                 Task { refusal = await store.guide.start(paths: [file.path]) }
             }
             .buttonStyle(.link)

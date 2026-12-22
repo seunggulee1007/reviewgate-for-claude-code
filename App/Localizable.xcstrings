@@ -11249,6 +11249,22 @@
         }
       }
     },
+    "The code changed while it was writing, so no guide was written · Retry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The code changed while it was writing, so no guide was written · Retry"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작성하는 동안 코드가 바뀌어서 해설을 못 썼어요 · 다시"
+          }
+        }
+      }
+    },
     "The file as it is on disk now — lines that differ from yours are marked": {
       "localizations": {
         "en": {
