@@ -45,7 +45,8 @@ export class UserSaves {
     const last = this.folders.get(key);
     const goesOn = last !== undefined && last.now === before;
     const fold = goesOn ? last.fold : ignoresCase(dir);
-    const seen = goesOn ? last.seen : new Map<string, number>();
+    // No names: the folder could not be listed (or is too big). What an earlier step saw no longer tells this step's deletes apart.
+    const seen = goesOn && names.length > 0 ? last.seen : new Map<string, number>();
     for (const n of names) seen.set(nameKey(n, fold), after);
     this.folders.delete(key);
     this.folders.set(key, { now: after, without: goesOn ? last.without : before, seen, fold });

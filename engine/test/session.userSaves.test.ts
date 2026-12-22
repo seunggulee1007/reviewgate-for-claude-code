@@ -65,6 +65,16 @@ describe("§83.3 a delete in the clock tick of a save's step", () => {
     expect(await saves.changeTimes(join(dir, "b.txt"), root)).toEqual([other]);
   });
 
+  it("a step that could not list the folder: what the steps before it saw no longer counts", async () => {
+    const { root, dir } = project("a.txt", "b.txt");
+    const saves = new UserSaves();
+    const first = WITHOUT + 10;
+    saves.noteFolder(dir, WITHOUT, first, readdirSync(dir));
+    rmSync(join(dir, "b.txt")); // maybe in the second step, which listed nothing
+    saves.noteFolder(dir, first, timeOf(dir), []);
+    expect(await saves.changeTimes(join(dir, "b.txt"), root)).toEqual([WITHOUT]);
+  });
+
   it("a folder deleted with what it held: by the name of the folder", async () => {
     const { root, dir } = project("a.txt", "sub/c.txt");
     const saves = new UserSaves();
