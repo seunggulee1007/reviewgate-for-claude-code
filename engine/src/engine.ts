@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { FileIndex, LIST_FILES_MAX, mentionToken, walkIgnored } from "./files/fileIndex.js";
+import { FileIndex, IGNORED_LIST_BUDGET_MS, LIST_FILES_MAX, mentionToken, walkIgnored } from "./files/fileIndex.js";
 import { FileTree, LIST_DIR_GIT_TIMEOUT_MS, parseTreeListing, treeDirPath } from "./files/tree.js"; // MARK: file-tree (§84)
 import { loadAttachment, prepareAttachments, storeAttachments, type PreparedImage } from "./session/attachments.js";
 import { STATIC_MODELS, toModelOptions, validateEffort, validateModel } from "./session/models.js";
@@ -11577,11 +11577,13 @@ async function listRepoFiles(cp: GitCheckpoint): Promise<string[]> {
 
 /**
  * §65.9: the git-ignored files for `list_files {includeIgnored}` — `git ls-files --others --ignored --exclude-standard
- * --directory` (ignored folders as one entry each), the folders walked within `walkIgnored`'s caps.
+ * --directory` (ignored folders as one entry each), the folders walked within `walkIgnored`'s caps; git and the walk share
+ * `IGNORED_LIST_BUDGET_MS` (a git that takes it all fails, and `FileIndex` answers without ignored files).
  */
 async function listIgnoredFiles(cp: GitCheckpoint): Promise<string[]> {
-  const out = await cp.git(["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"]);
-  return walkIgnored(cp.root, out.stdout.toString("utf8").split("\0").filter(Boolean));
+  const deadline = Date.now() + IGNORED_LIST_BUDGET_MS;
+  const out = await cp.git(["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], { timeoutMs: IGNORED_LIST_BUDGET_MS });
+  return walkIgnored(cp.root, out.stdout.toString("utf8").split("\0").filter(Boolean), deadline - Date.now());
 }
 
 /** MARK: file-tree — §84: the folder tree's files (`parseTreeListing`): one `git ls-files`, tagged (`-t`) and with modes (`--stage`). */
@@ -11702,7 +11704,7 @@ type Lane = "main" | "pr" | "side" | "sidectl" | "mcp" | "query" | "live" | "wor
  * not stuck behind a draft), MCP commands on theirs (`claude mcp add` / status calls). `side_promote` with text
  * changes the main conversation / review: main lane.
  */
-function laneOf(cmd: EngineCommand): Lane {
+export function laneOf(cmd: EngineCommand): Lane {
   if (cmd.type === "pr_ai_draft") return "side"; // §51: a read-only fork, never behind (or holding up) the PR lane
   if (isPrCommand(cmd.type)) return "pr";
   switch (cmd.type) {
@@ -11724,8 +11726,10 @@ function laneOf(cmd: EngineCommand): Lane {
     case "side_close":
     case "side_cancel":
       return "sidectl";
-    // Pure reads for the composer (§23, §24): never behind a running command of the main lane.
+    // Pure reads for the composer (§23, §24): never behind a running command of the main lane. §65.9: a search with the
+    // git-ignored files (their listing ≤ IGNORED_LIST_BUDGET_MS) goes with the tree's reads, never holding up the composer's.
     case "list_files":
+      return cmd.includeIgnored === true ? "tree" : "query";
     case "attachment_get":
     case "permission_rules":
     // MARK: wave3 engine-agents — §36.1 a pure read too; §36.2 stop_agent never waits behind a send / interrupt (one quick

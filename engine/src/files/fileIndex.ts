@@ -1,4 +1,4 @@
-import { readdir } from "node:fs/promises";
+import { lstat, opendir } from "node:fs/promises";
 import { join } from "node:path";
 import type { FileItem } from "../protocol.js";
 import { MINIFIED, VENDOR } from "./navigate.js";
@@ -13,8 +13,11 @@ export const FILE_INDEX_MAX_ENTRIES = 200_000;
 export const IGNORED_FILES_MAX = 20_000;
 /** §65.9: of those, from inside `node_modules` folders (walked after every other ignored folder). */
 export const IGNORED_NODE_MODULES_MAX = 2_000;
-/** §65.9: how long the walk of the ignored folders may take (then what was found is the list). */
-export const IGNORED_WALK_BUDGET_MS = 3_000;
+/**
+ * §65.9: how long listing the ignored files may take in all — git's `ls-files` (its timeout) and the walk of the ignored
+ * folders after it (what is left; then what was found is the list).
+ */
+export const IGNORED_LIST_BUDGET_MS = 5_000;
 /** §65.9: how deep below an ignored folder the walk goes. */
 export const IGNORED_DEPTH_MAX = 12;
 
@@ -49,11 +52,13 @@ export class FileIndex {
     if (!this.listIgnored) return Promise.resolve([]);
     if (this.ignored) return this.ignored;
     const gen = this.generation;
-    const run = this.listIgnored().then((files) => files.map((f) => ({ ...fileEntry(f.replace(/\\/g, "/")), ignored: true as const })));
-    this.ignored = run;
-    run.catch(() => {
-      if (this.ignored === run && gen === this.generation) this.ignored = null;
-    });
+    // A failed or timed-out listing is an empty one, kept as a listing is: the project's files are still answered, and a
+    // slow git is not asked again on every keystroke.
+    const run = this.listIgnored().then(
+      (files) => files.map((f) => ({ ...fileEntry(f.replace(/\\/g, "/")), ignored: true as const })),
+      (): Entry[] => [],
+    );
+    if (gen === this.generation) this.ignored = run;
     return run;
   }
 
@@ -145,46 +150,47 @@ export function searchEntries(entries: readonly Entry[], query: string, changed:
 
 /**
  * §65.9: the git-ignored files below `root` from `git ls-files --others --ignored --exclude-standard --directory` (`listed`:
- * ignored files as they are, ignored folders ending in `/`): each folder walked breadth first, symlinks not followed, never
- * into a `.git`; `node_modules` folders walked last and for at most `IGNORED_NODE_MODULES_MAX` files; at most
- * `IGNORED_FILES_MAX` files, `IGNORED_DEPTH_MAX` levels and `IGNORED_WALK_BUDGET_MS` in all. Repo-relative, POSIX.
+ * ignored files as they are — a symlink dropped —, ignored folders ending in `/`): each folder walked breadth first,
+ * symlinks neither followed nor listed, nothing named `.git` (a folder, or a submodule's file); `node_modules` folders
+ * walked last and for at most `IGNORED_NODE_MODULES_MAX` files; at most `IGNORED_FILES_MAX` files, `IGNORED_DEPTH_MAX`
+ * levels and `budgetMs` (a huge folder read only as far as the caps need). Repo-relative, POSIX.
  */
-export async function walkIgnored(root: string, listed: readonly string[], budgetMs = IGNORED_WALK_BUDGET_MS): Promise<string[]> {
-  const deadline = Date.now() + budgetMs;
+export async function walkIgnored(root: string, listed: readonly string[], budgetMs = IGNORED_LIST_BUDGET_MS): Promise<string[]> {
+  const deadline = Date.now() + Math.max(0, budgetMs);
+  const late = () => Date.now() >= deadline;
   const files: string[] = [];
   const queue: { dir: string; depth: number }[] = [];
   const later: { dir: string; depth: number }[] = [];
   const isModules = (dir: string) => /(^|\/)node_modules(\/|$)/.test(dir);
+  const isGit = (path: string) => /(^|\/)\.git(\/|$)/.test(path);
   const enqueue = (dir: string, depth: number) => {
-    if (depth > IGNORED_DEPTH_MAX || /(^|\/)\.git$/.test(dir)) return;
+    if (depth > IGNORED_DEPTH_MAX || isGit(dir)) return;
     (isModules(dir) ? later : queue).push({ dir, depth });
   };
   for (const raw of listed) {
     const p = raw.replace(/\\/g, "/");
-    if (!p) continue;
+    if (!p || isGit(p)) continue;
     if (p.endsWith("/")) enqueue(p.slice(0, -1), 0);
-    else if (files.length < IGNORED_FILES_MAX) files.push(p);
+    else if (files.length < IGNORED_FILES_MAX && !late() && (await isPlainFile(join(root, p)))) files.push(p);
   }
   let modules = 0;
   for (const list of [queue, later]) {
     for (let i = 0; i < list.length; i++) {
-      if (files.length >= IGNORED_FILES_MAX || Date.now() > deadline) return files;
+      if (files.length >= IGNORED_FILES_MAX || late()) return files;
       const { dir, depth } = list[i]!;
       const inModules = list === later;
       if (inModules && modules >= IGNORED_NODE_MODULES_MAX) return files;
-      let children;
-      try {
-        children = await readdir(join(root, dir), { withFileTypes: true });
-      } catch {
-        continue;
-      }
+      const room = inModules ? Math.min(IGNORED_FILES_MAX - files.length, IGNORED_NODE_MODULES_MAX - modules) : IGNORED_FILES_MAX - files.length;
+      const children = await readSome(join(root, dir), room, late);
+      if (!children) continue;
       children.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
       for (const c of children) {
+        if (c.name === ".git") continue;
         const path = `${dir}/${c.name}`;
         if (c.isDirectory()) {
-          if (c.name === ".git") continue;
+          if (depth + 1 > IGNORED_DEPTH_MAX) continue;
           if (!inModules && c.name === "node_modules") later.push({ dir: path, depth: depth + 1 });
-          else if (depth + 1 <= IGNORED_DEPTH_MAX) list.push({ dir: path, depth: depth + 1 });
+          else list.push({ dir: path, depth: depth + 1 });
         } else if (c.isFile()) {
           if (files.length >= IGNORED_FILES_MAX || (inModules && modules >= IGNORED_NODE_MODULES_MAX)) break;
           files.push(path);
@@ -194,6 +200,36 @@ export async function walkIgnored(root: string, listed: readonly string[], budge
     }
   }
   return files;
+}
+
+/** A regular file, not a symlink (git lists an ignored symlink as a file; it may point out of the project). */
+async function isPlainFile(path: string): Promise<boolean> {
+  try {
+    return (await lstat(path)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/** A folder's entries (symlinks report as neither file nor folder), read only as far as `room` files need — a folder's
+ * folders come with them, at most as many again — or until `late()`; null when it cannot be read. */
+async function readSome(path: string, room: number, late: () => boolean): Promise<{ name: string; isDirectory(): boolean; isFile(): boolean }[] | null> {
+  const out: { name: string; isDirectory(): boolean; isFile(): boolean }[] = [];
+  let dir;
+  try {
+    dir = await opendir(path);
+  } catch {
+    return null;
+  }
+  try {
+    for await (const d of dir) {
+      out.push(d);
+      if (out.length >= room * 2 || (out.length % 256 === 0 && late())) break;
+    }
+  } catch {
+    // What was read so far is the folder (it went away or stopped being readable).
+  }
+  return out;
 }
 
 /**

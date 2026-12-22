@@ -11579,13 +11579,18 @@ type FileItem = { path; kind; changed?: true; ignored?: true };                 
 - **`includeIgnored`** — git-ignored files are searched with the project's (`build/`, `.env`, `out/`, `node_modules/` …),
   each item `ignored: true`, ranked as any file but **30 below** an equal project file (a project file wins a tie).
   The list: `git ls-files --others --ignored --exclude-standard --directory -z` (an ignored file as it is, a folder holding
-  only ignored files as one `dir/` entry), each folder then walked **breadth first** with `readdir` (names sorted; symlinks
-  are not followed; never into a folder named `.git`): at most **20 000** files in all, **12** levels below an ignored
-  folder, **3 s**; folders named **`node_modules`** are walked **after every other folder** and give at most **2 000**
-  files in all (whatever the walk reaches first). Read on the first `includeIgnored` query and kept with §23's index
-  (dropped where it is: a turn's collection, `refresh`, a rewind, a branch switch, §84's `treeVersion`). Without the flag
-  nothing changes and nothing is read. An ignored file opens as any other through `project_file` (§47: the same checks,
-  read-only in the code browser). An older engine ignores the flag (no ignored items).
+  only ignored files as one `dir/` entry), each folder then walked **breadth first** (names sorted; a folder read only as
+  far as the caps still need): symlinks are **neither followed nor listed** — one git lists is dropped too (`lstat`), so
+  nothing outside the project is offered —, nothing named **`.git`** (a folder, or a submodule's `.git` file): at most
+  **20 000** files in all, **12** levels below an ignored folder (`node_modules` too); folders named **`node_modules`**
+  are walked **after every other folder** and give at most **2 000** files in all (whatever the walk reaches first). git
+  and the walk share **5 s** (`IGNORED_LIST_BUDGET_MS`): git's timeout, the walk gets what is left (none left: no
+  ignored items). A git that fails or times out is an **empty listing** — the project's files are still answered, no
+  error. Read on the first `includeIgnored` query and kept with §23's index, an empty listing too (dropped where it is: a
+  turn's collection, `refresh`, a rewind, a branch switch, §84's `treeVersion`). A `list_files` with the flag runs on
+  lane **`tree`** (§84's `list_dir`'s), so its listing never holds up the composer's reads on lane `query`. Without the
+  flag nothing changes and nothing is read. An ignored file opens as any other through `project_file` (§47: the same
+  checks, read-only in the code browser). An older engine ignores the flag (no ignored items).
 **How clients present it** (both apps; the words are the same):
 
 - **Search Everywhere** (어디서나 찾기): Shift pressed and released **twice within 400 ms**, nothing else pressed in between

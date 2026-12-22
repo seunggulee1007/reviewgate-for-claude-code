@@ -1,7 +1,9 @@
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { FileIndex, IGNORED_NODE_MODULES_MAX, walkIgnored } from "../src/files/fileIndex.js";
+import { laneOf } from "../src/engine.js";
+import { FileIndex, IGNORED_DEPTH_MAX, IGNORED_NODE_MODULES_MAX, walkIgnored } from "../src/files/fileIndex.js";
+import { GitTimeoutError } from "../src/git/checkpoint.js";
 import { findDefinition } from "../src/files/navigate.js";
 import { humpMatch, matchName, rankSymbols, SymbolIndex, symbolKinds } from "../src/files/symbolIndex.js";
 import { definitionPreview, type FileSymbol } from "../src/files/symbols.js";
@@ -178,12 +180,34 @@ describe("§65 fuzzy matching", () => {
     expect(reads).toBe(2);
   });
 
+  it("§65.9 includeIgnored: a failed or timed-out listing answers the project's files, and is not asked again until invalidated", async () => {
+    let reads = 0;
+    const index = new FileIndex(async () => ["src/app.env.ts"], async () => {
+      reads++;
+      throw new GitTimeoutError("git ls-files", 5_000);
+    });
+    expect(await index.search("env", new Set(), 10, true, true)).toEqual([{ path: "src/app.env.ts", kind: "file" }]);
+    await index.search("app", new Set(), 10, true, true);
+    expect(reads).toBe(1);
+    index.invalidate();
+    await index.search("env", new Set(), 10, true, true);
+    expect(reads).toBe(2);
+  });
+
+  it("§65.9 the lanes: list_files with includeIgnored goes with the tree's reads, without it the composer's", () => {
+    expect(laneOf({ type: "list_files", query: "a", includeIgnored: true })).toBe("tree");
+    expect(laneOf({ type: "list_files", query: "a" })).toBe("query");
+    expect(laneOf({ type: "list_files", query: "a", includeIgnored: false })).toBe("query");
+  });
+
   it("§65.9 walkIgnored: ignored folders breadth first, never into .git, node_modules last and capped", async () => {
     const dir = makeTempDir("rg-ign");
     dirs.push(dir);
     write(dir, "build/out/Main.class", "x");
     write(dir, "build/Report.html", "x");
+    write(dir, ".env", "x");
     write(dir, "build/.git/HEAD", "x");
+    write(dir, "build/sub/.git", "gitdir: ../../.git/modules/sub");
     write(dir, "web/node_modules/left-pad/index.js", "x");
     write(dir, "deep/a/b/c/d/e/f/g/h/i/j/k/l/m/n/Too.deep", "x");
     for (let i = 0; i < IGNORED_NODE_MODULES_MAX + 5; i++) write(dir, `node_modules/pkg/f${i}.js`, "x");
@@ -193,6 +217,33 @@ describe("§65 fuzzy matching", () => {
     expect(files.some((f) => f.endsWith("Too.deep"))).toBe(false);
     expect(files.filter((f) => f.includes("node_modules/")).length).toBe(IGNORED_NODE_MODULES_MAX);
     expect(files.indexOf("node_modules/pkg/f0.js")).toBeGreaterThan(files.indexOf("build/out/Main.class"));
+  });
+
+  it("§65.9 walkIgnored: symlinks neither followed nor listed — listed by git or met in a folder — so nothing outside opens", async () => {
+    const dir = makeTempDir("rg-ign");
+    const outside = makeTempDir("rg-out");
+    dirs.push(dir, outside);
+    write(outside, "secret.txt", "x");
+    write(dir, "build/ok.txt", "x");
+    symlinkSync(join(outside, "secret.txt"), join(dir, "linked.txt"));
+    symlinkSync(join(outside, "secret.txt"), join(dir, "build/inner.txt"));
+    symlinkSync(outside, join(dir, "build/outside"));
+    expect(await walkIgnored(dir, ["linked.txt", "missing.txt", "build/"])).toEqual(["build/ok.txt"]);
+  });
+
+  it("§65.9 walkIgnored: no budget left (git took it) walks no folder; node_modules keeps the depth cap", async () => {
+    const dir = makeTempDir("rg-ign");
+    dirs.push(dir);
+    write(dir, ".env", "x");
+    write(dir, "build/Report.html", "x");
+    expect(await walkIgnored(dir, [".env", "build/"], 0)).toEqual([]);
+    expect(await walkIgnored(dir, [".env", "build/"], -5)).toEqual([]);
+    const deep = Array.from({ length: IGNORED_DEPTH_MAX }, (_, i) => `d${i}`).join("/");
+    write(dir, `out/${deep}/node_modules/x/too.js`, "x");
+    write(dir, "out/node_modules/y/ok.js", "x");
+    const files = await walkIgnored(dir, ["out/"]);
+    expect(files).toContain("out/node_modules/y/ok.js");
+    expect(files.some((f) => f.endsWith("too.js"))).toBe(false);
   });
 });
 
