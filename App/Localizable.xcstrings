@@ -429,6 +429,38 @@
         }
       }
     },
+    "%@ — a language you know: no guide": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — a language you know: no guide"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — 잘 아는 언어: 해설 안 함"
+          }
+        }
+      }
+    },
+    "%@ — a language you know: risks only": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — a language you know: risks only"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — 잘 아는 언어: 위험만 보여요"
+          }
+        }
+      }
+    },
     "%@ — choose its MCP server in Settings › Tasks": {
       "localizations": {
         "en": {
@@ -8145,6 +8177,22 @@
         }
       }
     },
+    "Explain this language too": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explain this language too"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 언어도 해설해 주세요"
+          }
+        }
+      }
+    },
     "Fetch": {
       "localizations": {
         "en": {
@@ -9121,6 +9169,22 @@
         }
       }
     },
+    "More: Ask here, Explain this language too, Rewrite the guide, Hide the guide": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More: Ask here, Explain this language too, Rewrite the guide, Hide the guide"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "더 보기: 여기에 묻기, 이 언어도 해설해 주세요, 해설 다시 쓰기, 해설 숨기기"
+          }
+        }
+      }
+    },
     "More: Ask here, I know this language, Rewrite the guide, Hide the guide": {
       "localizations": {
         "en": {
@@ -9197,6 +9261,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "더 보기: diff 범위, 메모 추가 (⌥⌘N), 공백 무시, 줄바꿈, 나란히 보기 (⌥⌘L), diff에서 찾기 (⌥⌘F), 전체 파일, 해설, 에디터에서 열기 (⇧⌘E)"
+          }
+        }
+      }
+    },
+    "More: Explain this language too, Rewrite the guide, Hide the guide": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More: Explain this language too, Rewrite the guide, Hide the guide"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "더 보기: 이 언어도 해설해 주세요, 해설 다시 쓰기, 해설 숨기기"
           }
         }
       }
@@ -11101,6 +11181,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "문법 %lld"
+          }
+        }
+      }
+    },
+    "Takes %@ off the languages you know: its files get what each change does and syntax notes again — a guide written before shows them once it is written again (Settings › Review › Guide)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Takes %@ off the languages you know: its files get what each change does and syntax notes again — a guide written before shows them once it is written again (Settings › Review › Guide)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "잘 아는 언어에서 %@ 언어를 빼요: 이 언어 파일도 바뀐 곳마다 하는 일과 문법 설명을 다시 받아요 — 전에 쓴 해설은 다시 쓰면 보여요 (설정 › 리뷰 › 해설)"
           }
         }
       }

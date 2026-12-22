@@ -425,6 +425,7 @@ struct GuideFileMenuItems: View {
                 .help(String(localized: "Files in \(known.name) get only their summary and risks from now on (Settings › Review › Guide)"))
                 .accessibilityIdentifier("Guide know language")
         }
+        GuideKnownLanguageItems(path: path)
         let blocker = store.guideFileBlocker
         Button("Rewrite the guide", systemImage: "arrow.clockwise") {
             Task { GuideMenuAction.say(await store.guide.start(paths: [path])) }
@@ -446,6 +447,28 @@ struct GuideFileMenuItems: View {
     }
 }
 
+/// A file in a language the user knows: the menu says so ("Python — 잘 아는 언어: 위험만 보여요") and takes it back — "이 언어도
+/// 해설해 주세요" takes the language off the known ones, and every window shows by it at once (the file's guide header and
+/// block rows' menus, and the diff header's "⋯" of a file "해설 안 함" left without a guide).
+struct GuideKnownLanguageItems: View {
+    @Environment(AppState.self) private var store
+    let path: String
+
+    var body: some View {
+        if let language = store.guide.knownLanguage(of: path) {
+            Text(store.guide.knownDetail == .off ? "\(language.name) — a language you know: no guide" : "\(language.name) — a language you know: risks only")
+            Button("Explain this language too", systemImage: "text.book.closed") { Self.unknow(language.id) }
+                .help(String(localized: "Takes \(language.name) off the languages you know: its files get what each change does and syntax notes again — a guide written before shows them once it is written again (Settings › Review › Guide)"))
+                .accessibilityIdentifier("Guide unknow language")
+        }
+    }
+
+    static func unknow(_ language: String) {
+        AppSettings.setGuideKnownLanguage(language, known: false)
+        for store in WorkbenchRegistry.shared.allStores { store.pushGuideSettings() }
+    }
+}
+
 /// The diff header's "⋯": the file's guide — write it when it has none, else the quick actions; the guide back in the diff.
 struct GuideHeaderMenuItems: View {
     @Environment(AppState.self) private var store
@@ -453,11 +476,12 @@ struct GuideHeaderMenuItems: View {
     let file: ChangedFile
 
     /// Whether the items draw anything for `file` (the header's "⋯" tooltip names "해설" only then): its guide's actions, a
-    /// "해설 쓰기" for a file the guide is missing, or "diff에 해설 보이기".
+    /// "해설 쓰기" for a file the guide is missing, a known language's "이 언어도 해설해 주세요", or "diff에 해설 보이기".
     static func hasItems(_ store: AppState, file: ChangedFile, showInDiff: Bool) -> Bool {
         guard store.guide.isAvailable else { return false }
         return store.guide.head(for: file.path) != nil
             || (store.guide.missing.contains(file.path) && store.guide.status(for: file.path) == .none)
+            || store.guide.knownLanguage(of: file.path) != nil
             || !showInDiff
     }
 
@@ -473,6 +497,9 @@ struct GuideHeaderMenuItems: View {
                     .disabled(blocker != nil)
                     .help(blocker ?? String(localized: "Write this file's guide — beside your work, read-only"))
                     .accessibilityIdentifier("Write the file's guide")
+            }
+            if store.guide.head(for: file.path) == nil {
+                GuideKnownLanguageItems(path: file.path)   // "해설 안 함" left it without a guide: the way back
             }
             if !showInDiff {
                 Button("Show the guide in the diff", systemImage: "eye") { showInDiff = true }
@@ -542,13 +569,17 @@ struct GuideBlockRow: View {
     }
 
     /// The "⋯" tooltip: what its menu holds now ("여기에 묻기" only where side questions run, "이 언어는 잘 알아요" only for a
-    /// language not known yet; "해설 숨기기" always — a block row shows only while the guide shows in the diff).
+    /// language not known yet, "이 언어도 해설해 주세요" for a known one; "해설 숨기기" always — a block row shows only while the guide shows in the diff).
     private var moreHelp: LocalizedStringKey {
+        if store.guide.knownLanguage(of: file.path) != nil {
+            return store.side.isSupported ? "More: Ask here, Explain this language too, Rewrite the guide, Hide the guide"
+                : "More: Explain this language too, Rewrite the guide, Hide the guide"
+        }
         switch (store.side.isSupported, GuideFileMenuItems.offersKnow(store, path: file.path)) {
-        case (true, true): "More: Ask here, I know this language, Rewrite the guide, Hide the guide"
-        case (true, false): "More: Ask here, Rewrite the guide, Hide the guide"
-        case (false, true): "More: I know this language, Rewrite the guide, Hide the guide"
-        case (false, false): "More: Rewrite the guide, Hide the guide"
+        case (true, true): return "More: Ask here, I know this language, Rewrite the guide, Hide the guide"
+        case (true, false): return "More: Ask here, Rewrite the guide, Hide the guide"
+        case (false, true): return "More: I know this language, Rewrite the guide, Hide the guide"
+        case (false, false): return "More: Rewrite the guide, Hide the guide"
         }
     }
 

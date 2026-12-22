@@ -312,31 +312,65 @@ extension GuideReply: Decodable {
 }
 
 /// §79.6: the languages of the guide — `id` on the wire (`guideKnownLanguages`, `GuideFileHead.language`), `name` in the
-/// settings. The engine's `GUIDE_LANGUAGES` has the same rows (and the extensions, which only the engine reads).
+/// settings, `extensions` to name a file's language where the guide has none to say it (a known language's file with "해설
+/// 안 함" gets no guide, yet its menu offers "이 언어도 해설해 주세요"). The engine's `GUIDE_LANGUAGES` has the same rows.
 public struct GuideLanguage: Sendable, Hashable, Identifiable {
     public var id: String
     public var name: String
+    public var extensions: [String]
 
-    public init(id: String, name: String) {
+    public init(id: String, name: String, extensions: [String] = []) {
         self.id = id
         self.name = name
+        self.extensions = extensions
     }
 
     public static let all: [GuideLanguage] = [
-        .init(id: "java", name: "Java"), .init(id: "kotlin", name: "Kotlin"), .init(id: "scala", name: "Scala"),
-        .init(id: "groovy", name: "Groovy"), .init(id: "swift", name: "Swift"), .init(id: "objc", name: "Objective-C"),
-        .init(id: "c", name: "C"), .init(id: "cpp", name: "C++"), .init(id: "csharp", name: "C#"), .init(id: "go", name: "Go"),
-        .init(id: "rust", name: "Rust"), .init(id: "python", name: "Python"), .init(id: "ruby", name: "Ruby"), .init(id: "php", name: "PHP"),
-        .init(id: "javascript", name: "JavaScript"), .init(id: "typescript", name: "TypeScript"), .init(id: "dart", name: "Dart"),
-        .init(id: "lua", name: "Lua"), .init(id: "r", name: "R"), .init(id: "perl", name: "Perl"), .init(id: "shell", name: "Shell"),
-        .init(id: "powershell", name: "PowerShell"), .init(id: "sql", name: "SQL"), .init(id: "html", name: "HTML"), .init(id: "css", name: "CSS"),
-        .init(id: "vue", name: "Vue"), .init(id: "jsp", name: "JSP"), .init(id: "xml", name: "XML"), .init(id: "yaml", name: "YAML"),
-        .init(id: "json", name: "JSON"), .init(id: "toml", name: "TOML"), .init(id: "properties", name: "Properties"),
-        .init(id: "markdown", name: "Markdown"),
+        .init(id: "java", name: "Java", extensions: ["java"]),
+        .init(id: "kotlin", name: "Kotlin", extensions: ["kt", "kts"]),
+        .init(id: "scala", name: "Scala", extensions: ["scala", "sc"]),
+        .init(id: "groovy", name: "Groovy", extensions: ["groovy", "gradle"]),
+        .init(id: "swift", name: "Swift", extensions: ["swift"]),
+        .init(id: "objc", name: "Objective-C", extensions: ["m", "mm"]),
+        .init(id: "c", name: "C", extensions: ["c", "h"]),
+        .init(id: "cpp", name: "C++", extensions: ["cpp", "cc", "cxx", "hpp", "hh", "hxx"]),
+        .init(id: "csharp", name: "C#", extensions: ["cs"]),
+        .init(id: "go", name: "Go", extensions: ["go"]),
+        .init(id: "rust", name: "Rust", extensions: ["rs"]),
+        .init(id: "python", name: "Python", extensions: ["py", "pyi"]),
+        .init(id: "ruby", name: "Ruby", extensions: ["rb"]),
+        .init(id: "php", name: "PHP", extensions: ["php"]),
+        .init(id: "javascript", name: "JavaScript", extensions: ["js", "jsx", "mjs", "cjs"]),
+        .init(id: "typescript", name: "TypeScript", extensions: ["ts", "tsx", "mts", "cts"]),
+        .init(id: "dart", name: "Dart", extensions: ["dart"]),
+        .init(id: "lua", name: "Lua", extensions: ["lua"]),
+        .init(id: "r", name: "R", extensions: ["r"]),
+        .init(id: "perl", name: "Perl", extensions: ["pl", "pm"]),
+        .init(id: "shell", name: "Shell", extensions: ["sh", "bash", "zsh"]),
+        .init(id: "powershell", name: "PowerShell", extensions: ["ps1", "psm1"]),
+        .init(id: "sql", name: "SQL", extensions: ["sql"]),
+        .init(id: "html", name: "HTML", extensions: ["html", "htm"]),
+        .init(id: "css", name: "CSS", extensions: ["css", "scss", "sass", "less"]),
+        .init(id: "vue", name: "Vue", extensions: ["vue"]),
+        .init(id: "jsp", name: "JSP", extensions: ["jsp", "jspf", "jspx", "tag"]),
+        .init(id: "xml", name: "XML", extensions: ["xml"]),
+        .init(id: "yaml", name: "YAML", extensions: ["yml", "yaml"]),
+        .init(id: "json", name: "JSON", extensions: ["json"]),
+        .init(id: "toml", name: "TOML", extensions: ["toml"]),
+        .init(id: "properties", name: "Properties", extensions: ["properties"]),
+        .init(id: "markdown", name: "Markdown", extensions: ["md", "markdown"]),
     ]
 
     /// The language `id` names (nil: not in the table — an unknown id is ignored).
     public static func named(_ id: String) -> GuideLanguage? { all.first { $0.id == id } }
+
+    /// `path`'s language by its extension (case-insensitive), as the engine names it; nil: none known.
+    public static func of(path: String) -> GuideLanguage? {
+        let name = path.split(separator: "/").last.map(String.init) ?? path
+        guard let dot = name.lastIndex(of: "."), dot != name.startIndex else { return nil }
+        let ext = name[name.index(after: dot)...].lowercased()
+        return all.first { $0.extensions.contains(ext) }
+    }
 }
 
 extension EngineCommand {

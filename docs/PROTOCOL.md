@@ -13889,7 +13889,9 @@ breaking change.
 
 `GuideLanguageId` (engine `GUIDE_LANGUAGES` in `protocol.ts`). A file's language is its extension's (case-insensitive),
 else none — no `language`, never known. The clients list `id` and `name` in the settings (Core `GuideLanguage.all`, the
-same table for Windows); only the engine reads the extensions.
+same table for Windows); the engine names a guide's language, and the clients read the extensions only to name a known
+language's file that has no guide (79.7 Quick actions; Core `GuideLanguage.of(path:)`, its rows checked against
+`protocol.ts` by `GuideWireTests`).
 
 | id | name | extensions |
 | --- | --- | --- |
@@ -14019,7 +14021,14 @@ same table for Windows); only the engine reads the extensions.
   ends the sidebar's progress row and sits in the drawer's header before ‹ / ›; its name gives way to its icon where the
   row has no room; "⋯ › 정렬" offers the same orders.
 - **Quick actions** (a block row's menu, the file header's "⋯"): "이 언어는 잘 알아요" — adds the file's `language` to
-  `guideKnownLanguages` (`set_settings`; hidden when the file has no `language` or it is known already); "해설 다시 쓰기" —
+  `guideKnownLanguages` (`set_settings`; hidden when the file has no `language` or it is known already); for a file in a
+  known language the menu says so instead — a disabled line "Python — 잘 아는 언어: 위험만 보여요" (with "해설 안 함":
+  "… 잘 아는 언어: 해설 안 함") — and offers the way back, "이 언어도 해설해 주세요": the language leaves
+  `guideKnownLanguages` (`set_settings`), every window shows by it at once (a guide written while it was known shows its
+  `does` and syntax notes once written again: its tooltip says so). The file's language is its guide's, else its
+  extension's (79.6's table, which the clients now carry with the extensions: Core `GuideLanguage.of(path:)`, Windows the
+  engine's `GUIDE_LANGUAGES`), so a known language's file "해설 안 함" left without a guide still has it in the diff
+  header's "⋯" (Mac `GuideKnownLanguageItems`, Core `GuideStore.knownLanguage(of:)`); "해설 다시 쓰기" —
   `guide_start {paths: [path]}` (off while a run runs: "해설을 쓰는 중이에요"); "해설 숨기기" — turns "diff에 해설 보이기"
   off.
 - **The list header's "⋯"** (and the terminal drawer's: a "⋯" after its order menu, the same items, so the sidebar
@@ -14082,6 +14091,9 @@ same table for Windows); only the engine reads the extensions.
 | %lld files without a guide · Write all | 해설 없는 파일 %lld개 · 모두 쓰기 |
 | See the guide in the review diff | 리뷰 diff에서 해설 보기 |
 | The files changed while it was writing | 쓰는 사이에 파일이 바뀌었어요 |
+| %@ — a language you know: risks only | %@ — 잘 아는 언어: 위험만 보여요 |
+| %@ — a language you know: no guide | %@ — 잘 아는 언어: 해설 안 함 |
+| Explain this language too | 이 언어도 해설해 주세요 |
 
 ### 79.8 Limits, security, compatibility, tests
 

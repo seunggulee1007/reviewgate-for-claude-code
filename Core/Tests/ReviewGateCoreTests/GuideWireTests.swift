@@ -208,13 +208,21 @@ import Testing
         #expect(Set(GuideLanguage.all.map(\.id)).count == GuideLanguage.all.count)
         #expect(GuideLanguage.named("csharp")?.name == "C#")
         #expect(GuideLanguage.named("cobol") == nil)
-        // The engine's GUIDE_LANGUAGES: the same ids and names in the same order.
+        // The engine's GUIDE_LANGUAGES: the same ids, names and extensions in the same order.
         let source = try String(contentsOf: Self.repo.appendingPathComponent("engine/src/protocol.ts"), encoding: .utf8)
-        let row = try NSRegularExpression(pattern: #"\{ id: "([^"]+)", name: "([^"]+)", exts: \["#)
+        let row = try NSRegularExpression(pattern: #"\{ id: "([^"]+)", name: "([^"]+)", exts: \[([^\]]*)\]"#)
         let rows = row.matches(in: source, range: NSRange(source.startIndex..., in: source)).map { match in
-            (1...2).map { String(source[Range(match.range(at: $0), in: source)!]) }
+            (1...3).map { String(source[Range(match.range(at: $0), in: source)!]) }
         }
-        #expect(rows == GuideLanguage.all.map { [$0.id, $0.name] })
+        #expect(rows == GuideLanguage.all.map { [$0.id, $0.name, $0.extensions.map { "\"\($0)\"" }.joined(separator: ", ")] })
+        // A file's language by its extension, as the engine's guideLanguageOf.
+        #expect(GuideLanguage.of(path: "tools/sync.py")?.id == "python")
+        #expect(GuideLanguage.of(path: "web/App.TSX")?.id == "typescript")
+        #expect(GuideLanguage.of(path: "build.gradle")?.id == "groovy")
+        #expect(GuideLanguage.of(path: ".py") == nil)
+        #expect(GuideLanguage.of(path: "Makefile") == nil)
+        #expect(GuideLanguage.of(path: "notes.") == nil)
+        #expect(GuideLanguage.of(path: "a.b/README") == nil)
     }
 
     // MARK: §80 ask at the code

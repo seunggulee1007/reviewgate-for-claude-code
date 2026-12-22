@@ -171,6 +171,25 @@ import Testing
         #expect(!app.guide.isKnown(nil))
     }
 
+    /// The menus name a known language and take it back ("이 언어도 해설해 주세요") — also for a file "해설 안 함" left without a
+    /// guide, named by its extension.
+    @Test func aKnownLanguageIsNamedByTheGuideOrTheExtensionAndCanBeTakenBack() {
+        let d = defaults()
+        let app = makeState(d)
+        app.handle(.state(snapshot(seq: 1, guide: GuideState(run: run(status: .done, paths: [Self.service]), files: [head(Self.service, language: "java")]))))
+        #expect(app.guide.knownLanguage(of: Self.service) == nil)
+        #expect(app.guide.knownLanguage(of: Self.script) == nil)
+        AppSettings.setGuideKnownLanguages(["java", "python"], defaults: d)
+        app.pushGuideSettings()
+        #expect(app.guide.knownLanguage(of: Self.service)?.name == "Java")
+        #expect(app.guide.knownLanguage(of: Self.script)?.name == "Python")   // no guide: its extension
+        #expect(app.guide.knownLanguage(of: "README") == nil)
+        AppSettings.setGuideKnownLanguage("python", known: false, defaults: d)
+        app.pushGuideSettings()
+        #expect(app.guide.knownLanguage(of: Self.script) == nil)
+        #expect(app.guide.knownLanguage(of: Self.service)?.id == "java")
+    }
+
     // MARK: Write and stop
 
     @Test func writeTheGuideIsOffWithItsReason() {

@@ -65,6 +65,13 @@ public final class GuideStore {
     /// `language` is one the user knows.
     public func isKnown(_ language: String?) -> Bool { language.map(knownLanguages.contains) ?? false }
 
+    /// The language of `path` when the user knows it — its guide's, else its extension's (a known language's file with "해설
+    /// 안 함" has no guide to say it): the menus say so and offer "이 언어도 해설해 주세요".
+    public func knownLanguage(of path: String) -> GuideLanguage? {
+        guard let id = state?.head(for: path)?.language ?? GuideLanguage.of(path: path)?.id, isKnown(id) else { return nil }
+        return GuideLanguage.named(id)
+    }
+
     /// The guide of `path` as shown: nil without one, or for a file in a known language while its detail is "해설 안 함".
     public func head(for path: String) -> GuideFileHead? {
         state?.head(for: path).flatMap(shown)
