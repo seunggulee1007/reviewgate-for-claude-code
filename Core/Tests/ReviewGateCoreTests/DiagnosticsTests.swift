@@ -703,6 +703,24 @@ import Testing
         #expect(app.diagnostics.marks(for: "src/a.ts") == .none)
     }
 
+    @Test func aConfigThatStopsLintingTheFileDropsItsMarks() async throws {
+        let engine = Engine()
+        let app = makeApp(engine, lint: Self.flat)
+        await app.startEditing(path: "src/a.ts", line: 1, fromReview: false)
+        await eventually { engine.diagnostics.count == 1 }
+        let v = try #require(lastVersion(engine)).version
+        answer(app, v, [error(1)])
+        answer(app, v, [lintMark(1)], source: "eslint")
+        var vueOnly = Self.flat
+        vueOnly.vue = false
+        app.handle(.state(snapshot(2, lint: vueOnly)))   // still lints .ts: kept
+        #expect(app.diagnostics.marks(for: "src/a.ts").diagnostics.count == 2)
+        var legacy = Self.flat
+        legacy.ts = false
+        app.handle(.state(snapshot(3, lint: legacy)))   // a legacy config without TypeScript now: ESLint's go
+        #expect(app.diagnostics.marks(for: "src/a.ts").diagnostics == [error(1)])
+    }
+
     @Test func revokedOrGoneDropsESLintsMarksAtOnce() async throws {
         let engine = Engine()
         let app = makeApp(engine, lint: Self.flat)

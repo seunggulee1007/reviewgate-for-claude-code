@@ -15504,7 +15504,8 @@ Core's `DiagnosticsStore` (`Session/Diagnostics.swift`; tests `DiagnosticsTests`
   state says so too) and asks again for what is shown. `lint_consent_failed`: "허용을 저장하지 못했어요: …" as a notice;
   `unknown_command`: no button and no Settings row while the app runs. When `state.lint` becomes usable — allowed (in any
   window: the state says so) or no longer `unavailable` — every window asks again for its shown file if ESLint lints it.
-  `unavailable` drops ESLint's marks at once, as `allowed: false` and a `state.lint` that is gone do. The Mac has no "asked
+  `unavailable` drops ESLint's marks at once, as `allowed: false`, a `state.lint` that is gone and a `ts` / `vue` that no
+  longer covers the shown file do. The Mac has no "asked
   again" timer (85.7's): a lost answer is asked again by the next edit, the file shown again, or a restarted engine.
 - **The compile check's bar**, under the header of a `.java` / `.kt` / `.kts` file while `state.buildCheck` is there and the
   engine knows `build_check`: **컴파일 검사** (off with the `unavailable` reason in words as its tooltip; else the command, and the

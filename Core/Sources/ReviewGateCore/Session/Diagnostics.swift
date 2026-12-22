@@ -550,12 +550,16 @@ public final class DiagnosticsStore {
         if let debugLint { new = debugLint }
         #endif
         func usable(_ lint: LintState?) -> Bool { lint?.allowed == true && lint?.unavailable == nil }
-        // Gone, revoked (in another window too), unusable: the engine sends no answer that would clear ESLint's marks.
-        if !usable(new), live["eslint"] != nil { live["eslint"] = nil }
         let became = usable(new) && !usable(lint)
         if lint != new { lint = new }
+        // Gone, revoked (in another window too), unusable, the file no longer linted (`ts` / `vue` turned off): the engine
+        // sends no answer that would clear ESLint's marks.
+        if let answer = live["eslint"], !lintCovers(answer.path) { live["eslint"] = nil }
         return became
     }
+
+    /// ESLint answers here: allowed and usable.
+    var lintUsable: Bool { lint?.allowed == true && lint?.unavailable == nil }
 
     #if DEBUG
     /// The screenshot tour's ESLint (`AppState.debugShowLint`): wins over the engine's state while set.
