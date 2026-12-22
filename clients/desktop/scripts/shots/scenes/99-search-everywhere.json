@@ -1,0 +1,39 @@
+{
+  "extends": "04-review.json",
+  "name": "search-everywhere",
+  "description": "§65.9: Shift pressed twice — Search Everywhere on its All tab: classes, files and symbols for \"CartSvc\" (camel humps), the matched letters bold, an ignored file found with Include non-project files.",
+  "state": {
+    "nav": { "index": { "status": "ready", "files": 412, "symbols": 9031, "truncated": false, "builtAt": "2026-12-01T09:00:00.000Z" } }
+  },
+  "replies": {
+    "list_files": {
+      "type": "files",
+      "query": "CartSvc",
+      "items": [
+        { "path": "src/main/java/com/acme/cart/CartService.java", "kind": "file" },
+        { "path": "src/test/java/com/acme/cart/CartServiceTest.java", "kind": "file" },
+        { "path": "build/generated/CartServiceGrpc.java", "kind": "file", "ignored": true }
+      ]
+    },
+    "workspace_symbols": {
+      "type": "workspace_symbols",
+      "query": "CartSvc",
+      "symbols": [
+        { "name": "CartService", "kind": "class", "path": "src/main/java/com/acme/cart/CartService.java", "line": 9, "column": 14, "matches": [0, 1, 2, 3, 4, 8, 10] },
+        { "name": "CartServiceTest", "kind": "class", "path": "src/test/java/com/acme/cart/CartServiceTest.java", "line": 3, "column": 7, "matches": [0, 1, 2, 3, 4, 8, 10] },
+        { "name": "cartService", "kind": "field", "path": "src/main/java/com/acme/order/OrderService.java", "line": 12, "column": 30, "container": "OrderService", "matches": [0, 1, 2, 3, 4, 8, 10] }
+      ],
+      "truncated": false,
+      "index": { "status": "ready", "files": 412, "symbols": 9031, "truncated": false, "builtAt": "2026-12-01T09:00:00.000Z" }
+    }
+  },
+  "steps": [
+    { "key": "Shift", "shift": true },
+    { "key": "Shift", "shift": true },
+    { "waitFor": "Palette everywhere all" },
+    { "click": "Palette include ignored" },
+    { "type": { "testid": "Palette query", "value": "CartSvc" } },
+    { "waitFor": "Palette row src/main/java/com/acme/order/OrderService.java:12" },
+    { "wait": 300 }
+  ]
+}

@@ -68,7 +68,10 @@ export const SHORTCUT_SECTIONS: ShortcutSection[] = [
       { action: "Find Next", mac: "⌘G", win: "—", note: "Mac app only" }, // r2-review-flow (polish)
       { action: "Find Previous", mac: "⌘⇧G", win: "—", note: "Mac app only" }, // r2-review-flow (polish)
       // MARK: polish p-lifecycle (P1-chrome-10): the keys the menus had and the table did not
+      // §65.9: Search Everywhere (IntelliJ's Double Shift) and its tabs; ⌘P / Ctrl+P is its Files tab
+      { action: "Search Everywhere", mac: "⇧⇧", win: "Shift Shift", note: "Press Shift twice: classes, files and symbols in one place — Tab switches the tabs; an empty field lists the files opened lately. Not in a terminal" },
       { action: "Go to File…", mac: "⌘P", win: "Ctrl+P" },
+      { action: "Go to Class…", mac: "⌥⌘⇧C", win: "Ctrl+Alt+Shift+C", note: "Search Everywhere's Classes tab — IntelliJ's ⌘O / Ctrl+N open a project and a window here" },
       { action: "Find in Project…", mac: "⌘⇧F", win: "Ctrl+Shift+F" },
     ],
   },
@@ -83,7 +86,7 @@ export const SHORTCUT_SECTIONS: ShortcutSection[] = [
       { action: "Next Reference", mac: "F4", win: "F4", note: "Opens it in the diff or the file view — one Back returns to where you were reading" },
       { action: "Previous Reference", mac: "⇧F4", win: "Shift+F4" },
       { action: "Symbols in This File", mac: "⌘F12", win: "Ctrl+F12", note: "Symbols in this file, filtered as you type — the outline indented" },
-      { action: "Symbols in Project", mac: "⌥⌘⇧N", win: "Ctrl+Alt+Shift+N", note: "Finds a class, method or field by name or its camel humps (UsrSvc → UserService)" },
+      { action: "Symbols in Project", mac: "⌥⌘⇧N", win: "Ctrl+Alt+Shift+N", note: "Search Everywhere's Symbols tab: a class, method or field by name or its camel humps (UsrSvc → UserService)" },
       { action: "Back", mac: "⌃-", win: "Alt+←" },
       { action: "Forward", mac: "⌃⇧-", win: "Alt+→" },
       { action: "Open in IDE", mac: "⌥⌘O", win: "Ctrl+Alt+O" },

@@ -18,6 +18,7 @@ import { openInIde } from "./openInIde";
 import { useBandSlot } from "./bandSlot"; // §65.8
 import { PeekBand } from "./PeekBand";
 import { QuickOpen } from "./QuickOpen";
+import { DoubleShift } from "./doubleShift"; // §65.9
 import { ctrlClickAction } from "./peekModel";
 import "./nav.css";
 
@@ -159,10 +160,15 @@ function useNavKeys(): void {
       const k = navKey(e);
       if (!k || e.defaultPrevented || useStore.getState().dialog || isTerminalTarget(e.target)) return;
       const inMonaco = e.target instanceof Element && e.target.closest(".monaco-editor") !== null;
-      // §65.8: the palettes open from anywhere but a terminal (a text field and Monaco too).
-      if (k === "goToFile" || k === "fileSymbols" || k === "projectSymbols") {
+      // §65.8: the palettes open from anywhere but a terminal (a text field and Monaco too); §65.9: Search Everywhere's tabs.
+      if (k === "fileSymbols") {
         e.preventDefault();
-        useNav.getState().openPalette(k === "goToFile" ? "files" : k);
+        useNav.getState().openPalette("fileSymbols");
+        return;
+      }
+      if (k === "goToFile" || k === "goToClass" || k === "projectSymbols") {
+        e.preventDefault();
+        useNav.getState().openPalette("everywhere", k === "goToFile" ? "files" : k === "goToClass" ? "classes" : "symbols");
         return;
       }
       if (k === "nextReference" || k === "previousReference") {
@@ -205,10 +211,38 @@ function useNavKeys(): void {
   }, []);
 }
 
+/**
+ * §65.9: Search Everywhere on Shift pressed twice (IntelliJ's Double Shift) — from anywhere but a terminal (Claude Code's
+ * own keys stay its), not while an IME composes, not without a project, under a dialog or while a palette is open.
+ */
+function useDoubleShift(): void {
+  useEffect(() => {
+    const counter = new DoubleShift();
+    const onDown = (e: KeyboardEvent) => counter.keydown(e, e.timeStamp);
+    const onUp = (e: KeyboardEvent) => {
+      if (!counter.keyup(e, e.timeStamp)) return;
+      if (isTerminalTarget(e.target) || !useStore.getState().state.project || useStore.getState().dialog || useNav.getState().palette) return;
+      useNav.getState().openPalette("everywhere", "all");
+    };
+    const reset = () => counter.reset();
+    window.addEventListener("keydown", onDown, true);
+    window.addEventListener("keyup", onUp, true);
+    window.addEventListener("mousedown", reset, true);
+    window.addEventListener("blur", reset);
+    return () => {
+      window.removeEventListener("keydown", onDown, true);
+      window.removeEventListener("keyup", onUp, true);
+      window.removeEventListener("mousedown", reset, true);
+      window.removeEventListener("blur", reset);
+    };
+  }, []);
+}
+
 /** Mounted once: the listeners, the peek list and the peek band (portalled into the slot under its line). */
 export function NavLayer() {
   useDomNav();
   useNavKeys();
+  useDoubleShift();
   const peek = useNav((s) => s.peek);
   const band = useNav((s) => s.band !== null);
   const slot = useBandSlot((s) => s.slot);

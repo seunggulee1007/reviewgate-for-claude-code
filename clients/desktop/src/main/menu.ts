@@ -102,7 +102,10 @@ export function buildMenu(opts: MenuHandlers): void {
       { type: "separator" },
       // MARK: polish p-lifecycle (P1-chrome-28): the Mac's File › Go to File (⌘P) and Find in Project (⇧⌘F); the pages
       // themselves are lane p-window's (`quick_open` / `project_search` in menuActions.window.ts).
+      // §65.9: Search Everywhere (the renderer's Shift twice — no accelerator can name it, the label does) and its tabs.
+      { label: searchEverywhereLabel(), ...needsProject, click: () => dispatch({ type: "nav_palette", mode: "everywhere", tab: "all" }, () => undefined) },
       { label: t("Go to File…"), accelerator: "CmdOrCtrl+P", ...needsProject, click: () => dispatch({ type: "quick_open" }, () => undefined) },
+      { label: t("Go to Class…"), ...shownKey("CmdOrCtrl+Alt+Shift+C"), ...needsProject, click: () => dispatch({ type: "nav_palette", mode: "everywhere", tab: "classes" }, () => undefined) },
       { label: t("Find in Project…"), accelerator: "CmdOrCtrl+Shift+F", ...needsProject, click: () => dispatch({ type: "project_search" }, () => undefined) },
       { type: "separator" },
       { label: t("New Workbench…"), ...needsRepo, click: () => dispatch({ type: "new_workbench" }, opts.newWindow) },
@@ -203,6 +206,9 @@ function shownKey(accelerator: string): Pick<MenuItemConstructorOptions, "accele
   return isMac ? {} : { accelerator, registerAccelerator: false };
 }
 
+/** §65.9: "Search Everywhere… (Shift Shift)" — an accelerator cannot be a double Shift, so the label says the key. */
+const searchEverywhereLabel = (): string => `${t("Search Everywhere…")} (Shift Shift)`;
+
 /**
  * MARK: polish p-lifecycle — PX-13: Windows' access key — Alt+F opens File, then the underlined letter picks an item. An
  * English label gets "&" before its letter ("&File"); a Korean one the Windows habit, "파일(&F)" (before a trailing "…").
@@ -219,7 +225,8 @@ export function mn(label: string, key: string, mac = isMac): string {
 }
 
 /**
- * §65.8: Navigate — the palettes (Go to File stays File's, its accelerator registered there), the References tab's next /
+ * §65.8: Navigate — the palettes (Go to File stays File's, its accelerator registered there; §65.9 Search Everywhere and its
+ * Classes / Symbols tabs), the References tab's next /
  * previous, Back / Forward, and Rebuild Symbol Index (`nav_index_build {full: true}`; off while the index builds — the
  * label says so, a Windows menu shows no tooltip). The keys are the renderer's (nav/NavViews.tsx).
  */
@@ -229,9 +236,11 @@ function navigateMenu(project: boolean, index: NavIndexState | undefined): MenuI
   return {
     label: mn(t("Navigate"), "N"),
     submenu: [
+      item(searchEverywhereLabel(), { type: "nav_palette", mode: "everywhere", tab: "all" }),
       item(t("Go to File…"), { type: "quick_open" }, "CmdOrCtrl+P"),
+      item(t("Go to Class…"), { type: "nav_palette", mode: "everywhere", tab: "classes" }, "CmdOrCtrl+Alt+Shift+C"),
+      item(t("Symbols in Project…"), { type: "nav_palette", mode: "everywhere", tab: "symbols" }, "CmdOrCtrl+Alt+Shift+N"),
       item(t("Symbols in This File…"), { type: "nav_palette", mode: "fileSymbols" }, "CmdOrCtrl+F12"),
-      item(t("Symbols in Project…"), { type: "nav_palette", mode: "projectSymbols" }, "CmdOrCtrl+Alt+Shift+N"),
       { type: "separator" },
       item(t("Next Reference"), { type: "nav_reference", dir: 1 }, "F4"),
       item(t("Previous Reference"), { type: "nav_reference", dir: -1 }, "Shift+F4"),

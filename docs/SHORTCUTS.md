@@ -72,7 +72,9 @@ Mac·Windows 열과 비교해요.
 | diff에서 찾기… | ⌥⌘F | Ctrl+Alt+F | |
 | 다음 찾기 | ⌘G | — | Mac 앱에만 있어요 |
 | 이전 찾기 | ⌘⇧G | — | Mac 앱에만 있어요 |
-| 파일로 이동… | ⌘P | Ctrl+P | 프로젝트의 아무 파일이나 이름으로 열어요. `경로:42` 는 그 줄에서 열어요 (PROTOCOL §65.8) |
+| 어디서나 찾기 (Search Everywhere) | ⇧⇧ | Shift Shift | Shift 를 두 번 눌러요 (IntelliJ 처럼). 클래스·파일·심볼을 한곳에서 찾고 Tab 으로 탭(전체·클래스·파일·심볼)을 바꿔요. 비워 두면 최근에 연 파일이 나와요. 터미널 안에서는 동작하지 않아요 (PROTOCOL §65.9) |
+| 파일로 이동… | ⌘P | Ctrl+P | 어디서나 찾기의 파일 탭이에요. `경로:42` 는 그 줄에서 열어요. "프로젝트 밖 파일 포함"을 켜면 git 이 무시하는 파일(build/, .env …)도 찾아요 (PROTOCOL §65.8, §65.9) |
+| 클래스로 이동… | ⌥⌘⇧C | Ctrl+Alt+Shift+C | 어디서나 찾기의 클래스 탭이에요. IntelliJ 의 ⌘O·Ctrl+N 은 여기서 프로젝트 열기·새 창이라 세 번째 수식키를 더했어요 |
 | 프로젝트에서 찾기… | ⌘⇧F | Ctrl+Shift+F | |
 
 ## 코드 탐색
@@ -88,7 +90,7 @@ Mac 은 ⌘ 를 누른 채 이름 위에 포인터를 잠시(0.6초) 두면 정�
 | 다음 참조 | F4 | F4 | diff·파일 보기에서 열어요 — 뒤로 한 번이면 읽던 자리로 돌아와요 |
 | 이전 참조 | ⇧F4 | Shift+F4 | |
 | 이 파일의 심볼 | ⌘F12 | Ctrl+F12 | 입력하는 대로 걸러요, 들여쓰기는 구조 그대로 — IntelliJ 의 File Structure 키 (⌘⇧O·Ctrl+Shift+O 는 프로젝트 전환이라서요) |
-| 프로젝트 심볼 | ⌥⌘⇧N | Ctrl+Alt+Shift+N | 이름이나 대문자 머리글자(UsrSvc → UserService)로 찾아요 — IntelliJ 의 Go to Symbol (Windows) 키. ⌘T·Ctrl+T 는 새 채팅, ⌥⌘O 는 IDE에서 열기라서 Mac 도 같은 글자 N 이에요 |
+| 프로젝트 심볼 | ⌥⌘⇧N | Ctrl+Alt+Shift+N | 어디서나 찾기의 심볼 탭이에요. 이름이나 대문자 머리글자(UsrSvc → UserService)로 찾아요 — IntelliJ 의 Go to Symbol (Windows) 키. ⌘T·Ctrl+T 는 새 채팅, ⌥⌘O 는 IDE에서 열기라서 Mac 도 같은 글자 N 이에요 |
 | 뒤로 | ⌃- | Alt+← | |
 | 앞으로 | ⌃⇧- | Alt+→ | |
 | IDE에서 열기 | ⌥⌘O | Ctrl+Alt+O | Mac 은 설정 › 리뷰 › Diff › 열 앱, Windows 는 에디터 열기 메뉴의 "IDE에서 열기"(VS Code · IntelliJ IDEA · 시스템 기본 앱) |

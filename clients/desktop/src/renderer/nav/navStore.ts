@@ -17,7 +17,9 @@ import { EMPTY_HISTORY, goBack, goForward, peekRows, pushHistory, referenceOrder
 import { sameAnchor, useBandSlot, type BandAnchor } from "./bandSlot"; // §65.8
 import { bandLines, bandRows, type BandLine, type BandRow } from "./peekModel";
 import { HoverDebounce } from "./hoverModel";
-import type { PaletteMode } from "./quickOpenModel";
+import type { EverywhereTab, PaletteMode } from "./quickOpenModel";
+import { rememberRecentFile } from "./recentFiles"; // §65.9
+import { projectRootHash } from "../../shared/hash";
 
 export type NavTarget = { path: string; line: number; column: number; symbol?: string };
 /** §73: who answered a lookup (the language server or the search) and why the search did — the "정확 / 추정" label. */
@@ -105,8 +107,10 @@ type NavState = {
   peek: PeekState | null;
   band: BandState | null;
   hover: HoverState | null;
-  /** §65.8: the quick-open palette shown (Go to File, Symbols in This File, Symbols in Project). */
-  palette: { mode: PaletteMode; seq: number; path?: string } | null;
+  /** §65.8 / §65.9: the quick-open palette shown (Search Everywhere on `tab`, Symbols in This File). */
+  palette: { mode: PaletteMode; tab: EverywhereTab; seq: number; path?: string } | null;
+  /** §65.9: Search Everywhere's "Include non-project files" (git-ignored files too) — kept while the window lives. */
+  includeIgnored: boolean;
   refs: RefsState | null;
   file: FileViewState | null;
   reveal: RevealState | null;
@@ -126,8 +130,10 @@ type NavState = {
   /** §65.8 hover: `find_definition`, then `definition_preview {after: 8}` of the first candidate; nothing for none. */
   requestHover(q: HoverQuery): void;
   hideHover(): void;
-  /** Opens a palette (a toast says why it cannot: no project, no file shown for its symbols). */
-  openPalette(mode: PaletteMode): void;
+  /** Opens a palette (a toast says why it cannot: no project, no file shown for its symbols); `tab`: Search Everywhere's. */
+  openPalette(mode: PaletteMode, tab?: EverywhereTab): void;
+  setPaletteTab(tab: EverywhereTab): void;
+  setIncludeIgnored(on: boolean): void;
   closePalette(): void;
   /** §73: `line` / `column` of the name let the language server answer (else the search does). */
   findReferences(q: { symbol: string; fromPath?: string; line?: number; column?: number }): void;
@@ -246,6 +252,7 @@ export const useNav = create<NavState>((set, get) => {
     band: null,
     hover: null,
     palette: null,
+    includeIgnored: false,
     refs: null,
     file: null,
     reveal: null,
@@ -332,16 +339,27 @@ export const useNav = create<NavState>((set, get) => {
       if (get().hover) set({ hover: null });
     },
 
-    openPalette(mode) {
+    openPalette(mode, tab = "all") {
       const blocked = paletteBlocked(mode);
       if (blocked) {
         showToast(blocked);
         return;
       }
       const path = mode === "fileSymbols" ? (currentFilePath() ?? undefined) : undefined;
-      set({ peek: null, palette: { mode, seq: (get().palette?.seq ?? 0) + 1, ...(path ? { path } : {}) } });
+      set({ peek: null, palette: { mode, tab, seq: (get().palette?.seq ?? 0) + 1, ...(path ? { path } : {}) } });
       // §65.1: the first symbol search builds the index — warm it while the user types.
-      if (mode === "projectSymbols" && useStore.getState().state.nav?.index.status === "idle") void engineRequest({ type: "nav_index_build" }).catch(() => undefined);
+      if (mode === "everywhere" && tab !== "files" && useStore.getState().state.nav?.index.status === "idle") void engineRequest({ type: "nav_index_build" }).catch(() => undefined);
+    },
+
+    setPaletteTab(tab) {
+      const p = get().palette;
+      if (!p || p.mode !== "everywhere" || p.tab === tab) return;
+      set({ palette: { ...p, tab } });
+      if (tab !== "files" && useStore.getState().state.nav?.index.status === "idle") void engineRequest({ type: "nav_index_build" }).catch(() => undefined);
+    },
+
+    setIncludeIgnored(on) {
+      if (get().includeIgnored !== on) set({ includeIgnored: on });
     },
 
     closePalette() {
@@ -427,6 +445,8 @@ export const useNav = create<NavState>((set, get) => {
       set({ peek: null });
       dropBand();
       const s = useStore.getState();
+      const root = s.state.project?.root;
+      if (root) rememberRecentFile(projectRootHash(root), target.path); // §65.9: Search Everywhere's Recent Files
       const changed = s.state.changedFiles.some((f) => f.path === target.path && f.status !== "D");
       if (changed) showReview(target);
       else openFile(target);

@@ -357,7 +357,7 @@ export function FolderTree() {
       // a deleted file is only in the review: its diff shows what went
       if (row.deleted) useNav.getState().openReview(row.path, "first", currentLocation());
       else openFile(row.path);
-    } else if (row.kind === "more") useNav.getState().openPalette("files");
+    } else if (row.kind === "more") useNav.getState().openPalette("everywhere", "files");
     else if (row.load.kind === "failed") retryFolder(row.path);
   }, []);
 
@@ -420,7 +420,7 @@ export function FolderTree() {
         openFile(action.path);
         break;
       case "more":
-        useNav.getState().openPalette("files");
+        useNav.getState().openPalette("everywhere", "files");
         break;
       case "retry":
         retryFolder(action.path);

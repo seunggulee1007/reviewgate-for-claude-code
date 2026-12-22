@@ -101,7 +101,7 @@ export function changeKey(e: ShortcutKey, own: string | undefined = e.isTrusted 
  * Ctrl+F12 (Symbols in This File — Ctrl+Shift+O is Switch Project), Ctrl+Alt+Shift+N (Symbols in Project — Ctrl+T is New
  * chat); IntelliJ IDEA's keys for the last two. The physical P / N decide (a Korean layout reads ㅔ / ㅜ).
  */
-export type NavKey = "definition" | "references" | "back" | "forward" | "openInIde" | "peek" | "nextReference" | "previousReference" | "goToFile" | "fileSymbols" | "projectSymbols";
+export type NavKey = "definition" | "references" | "back" | "forward" | "openInIde" | "peek" | "nextReference" | "previousReference" | "goToFile" | "fileSymbols" | "projectSymbols" | "goToClass";
 
 export function navKey(e: ShortcutKey): NavKey | null {
   if (e.key === "F12" && !mod(e) && !e.altKey) return e.shiftKey ? "references" : "definition";
@@ -109,6 +109,8 @@ export function navKey(e: ShortcutKey): NavKey | null {
   if (e.key === "F12" && mod(e) && !e.altKey && !e.shiftKey) return "fileSymbols";
   if (mod(e) && !e.altKey && !e.shiftKey && (e.code === "KeyP" || e.key.toLowerCase() === "p")) return "goToFile";
   if (mod(e) && e.altKey && e.shiftKey && (e.code === "KeyN" || e.key.toLowerCase() === "n")) return "projectSymbols";
+  // §65.9: Search Everywhere's Classes tab — IntelliJ's Ctrl+N is New Window here, so the third modifier as for symbols.
+  if (mod(e) && e.altKey && e.shiftKey && (e.code === "KeyC" || e.key.toLowerCase() === "c")) return "goToClass";
   // §65.8: F4 / Shift+F4 step through the References tab (Alt+F4 stays Windows' own).
   if (e.key === "F4" && !mod(e) && !e.altKey) return e.shiftKey ? "previousReference" : "nextReference";
   if (e.altKey && !mod(e) && !e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) return e.key === "ArrowLeft" ? "back" : "forward";

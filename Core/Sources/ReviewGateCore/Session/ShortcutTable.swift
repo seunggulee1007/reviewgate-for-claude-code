@@ -80,7 +80,10 @@ public enum ShortcutTable {
             ShortcutRow("Find Next", mac: "⌘G", windows: "—", note: "Mac app only"),   // r2-review-flow (polish)
             ShortcutRow("Find Previous", mac: "⌘⇧G", windows: "—", note: "Mac app only"),   // r2-review-flow (polish)
             // MARK: polish p-lifecycle (P1-chrome-10): the keys the menus had and the table did not
+            // §65.9: Search Everywhere (IntelliJ's Double Shift) and its tabs; ⌘P is its Files tab
+            ShortcutRow("Search Everywhere", mac: "⇧⇧", windows: "Shift Shift", note: "Press Shift twice: classes, files and symbols in one place — Tab switches the tabs; an empty field lists the files opened lately. Not in a terminal"),
             ShortcutRow("Go to File…", mac: "⌘P", windows: "Ctrl+P"),
+            ShortcutRow("Go to Class…", mac: "⌥⌘⇧C", windows: "Ctrl+Alt+Shift+C", note: "Search Everywhere's Classes tab — IntelliJ's ⌘O / Ctrl+N open a project and a window here"),
             ShortcutRow("Find in Project…", mac: "⌘⇧F", windows: "Ctrl+Shift+F"),
         ]),
         // MARK: code-nav (§62)
@@ -92,7 +95,7 @@ public enum ShortcutTable {
             ShortcutRow("Next Reference", mac: "F4", windows: "F4", note: "Opens it in the diff or the file view — one Back returns to where you were reading"),   // ide-nav (§65.8)
             ShortcutRow("Previous Reference", mac: "⇧F4", windows: "Shift+F4"),
             ShortcutRow("Symbols in This File", mac: "⌘F12", windows: "Ctrl+F12", note: "Symbols in this file, filtered as you type — the outline indented"),   // ide-nav (§65.8)
-            ShortcutRow("Symbols in Project", mac: "⌥⌘⇧N", windows: "Ctrl+Alt+Shift+N", note: "Finds a class, method or field by name or its camel humps (UsrSvc → UserService)"),
+            ShortcutRow("Symbols in Project", mac: "⌥⌘⇧N", windows: "Ctrl+Alt+Shift+N", note: "Search Everywhere's Symbols tab: a class, method or field by name or its camel humps (UsrSvc → UserService)"),
             ShortcutRow("Back", mac: "⌃-", windows: "Alt+←"),
             ShortcutRow("Forward", mac: "⌃⇧-", windows: "Alt+→"),
             ShortcutRow("Open in IDE", mac: "⌥⌘O", windows: "Ctrl+Alt+O"),

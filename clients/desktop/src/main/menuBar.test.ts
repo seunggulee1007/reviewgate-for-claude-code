@@ -165,18 +165,27 @@ describe("the Windows menu bar (P1-chrome-09)", () => {
     const withIndex = (status: string) => ({ ...state(), nav: { index: { status, files: 3, filesTotal: 9, symbols: 0, truncated: false, builtAt: null } } }) as unknown as ReviewState;
     let items = await menu({ state: withIndex("ready"), menu: NOTHING_ENABLED });
     const find = (label: string) => items.find((i) => i.label === label);
-    for (const [label, key] of [["Symbols in This File…", "CmdOrCtrl+F12"], ["Symbols in Project…", "CmdOrCtrl+Alt+Shift+N"], ["Next Reference", "F4"], ["Previous Reference", "Shift+F4"], ["Back", "Alt+Left"], ["Forward", "Alt+Right"]] as const) {
+    for (const [label, key] of [["Symbols in This File…", "CmdOrCtrl+F12"], ["Symbols in Project…", "CmdOrCtrl+Alt+Shift+N"], ["Go to Class…", "CmdOrCtrl+Alt+Shift+C"], ["Next Reference", "F4"], ["Previous Reference", "Shift+F4"], ["Back", "Alt+Left"], ["Forward", "Alt+Right"]] as const) {
       expect(find(label)?.accelerator, label).toBe(key);
       expect(find(label)?.registerAccelerator, label).toBe(false);
       expect(find(label)?.enabled, label).toBe(true);
     }
     // Go to File: Navigate shows it; File's item keeps the registered Ctrl+P
     expect(items.filter((i) => i.label === "Go to File…").map((i) => i.registerAccelerator)).toEqual([undefined, false]);
+    // §65.9: Search Everywhere in File and Navigate, its key in the label (no accelerator can say Shift twice)
+    expect(items.filter((i) => i.label === "Search Everywhere… (Shift Shift)").map((i) => i.accelerator)).toEqual([undefined, undefined]);
+    expect(items.filter((i) => i.label === "Go to Class…")).toHaveLength(2);
     sent.length = 0;
+    (find("Search Everywhere… (Shift Shift)")!.click as unknown as () => void)();
     (find("Symbols in Project…")!.click as unknown as () => void)();
     (find("Previous Reference")!.click as unknown as () => void)();
     (find("Rebuild Symbol Index")!.click as unknown as () => void)();
-    expect(sent).toEqual([{ type: "nav_palette", mode: "projectSymbols" }, { type: "nav_reference", dir: -1 }, { type: "nav_rebuild_index" }]);
+    expect(sent).toEqual([
+      { type: "nav_palette", mode: "everywhere", tab: "all" },
+      { type: "nav_palette", mode: "everywhere", tab: "symbols" },
+      { type: "nav_reference", dir: -1 },
+      { type: "nav_rebuild_index" },
+    ]);
 
     items = await menu({ state: withIndex("building"), menu: NOTHING_ENABLED });
     const rebuilding = items.find((i) => i.label === "Rebuild Symbol Index — indexing…");

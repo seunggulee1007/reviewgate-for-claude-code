@@ -111,6 +111,18 @@ function ProjectHeader() {
           </span>
         )}
         <span className="spacer" />
+        {/* §65.9: Search Everywhere — the button names its keys (Shift twice, Ctrl+P for files) */}
+        <button
+          type="button"
+          className="plain small icon"
+          title={t("Search Everywhere — classes, files and symbols (Shift twice; Ctrl+P for files)")}
+          aria-label={t("Search Everywhere")}
+          disabled={!info}
+          onClick={() => void import("../nav/navStore").then((m) => m.useNav.getState().openPalette("everywhere", "all"))}
+          data-testid="Search everywhere"
+        >
+          <Icon name="search" size={14} />
+        </button>
         {isRefreshing ? (
           <span className="spinner" data-testid="Refreshing" />
         ) : (

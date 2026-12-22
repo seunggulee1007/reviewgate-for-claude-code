@@ -11586,6 +11586,52 @@ type FileItem = { path; kind; changed?: true; ignored?: true };                 
   (dropped where it is: a turn's collection, `refresh`, a rewind, a branch switch, §84's `treeVersion`). Without the flag
   nothing changes and nothing is read. An ignored file opens as any other through `project_file` (§47: the same checks,
   read-only in the code browser). An older engine ignores the flag (no ignored items).
+**How clients present it** (both apps; the words are the same):
+
+- **Search Everywhere** (어디서나 찾기): Shift pressed and released **twice within 400 ms**, nothing else pressed in between
+  and each press shorter than that (typing a capital is never a tap); a key while an IME composes (Korean's Shift jamo ㅃ ㅉ
+  ㄸ ㄲ ㅆ), a mouse button or the window losing focus starts over. Not from a terminal (its keys are Claude Code's), not
+  without a project, not under a sheet / dialog, not while a palette is open. Opens on **전체** (All).
+- **Tabs** 전체 · 클래스 · 파일 · 심볼 (All · Classes · Files · Symbols — IntelliJ's order), **Tab / Shift+Tab** switch them in the
+  field (round the ends), a click too. **파일**: `list_files {query, filesOnly: true, limit: 50, includeIgnored}` (§65.4; `path:42`
+  opens at the line). **클래스**: `workspace_symbols {query, limit: 100, kinds}` with the kinds above (the reply filtered to them
+  too, for an older engine). **심볼**: `workspace_symbols {query, limit: 100}` (every kind, §65.8). **전체**: the files and the
+  symbols asked at once, shown as three groups — 클래스, 파일, 심볼 (the symbols that are no class) — at most **8** each.
+  The index line (§65.8: "Indexing… N / M files", Try Again) on every tab but 파일.
+- **Recent Files** (최근 파일): an empty field lists the files opened lately **in this project**, newest first — every file
+  the window opened through §62's opening (a palette, the folder tree, a definition, a reference) and Ctrl+Enter's / ⌘↩'s
+  edits; at most 20, kept per project across restarts. 파일 then lists the engine's empty-query list (the review's files
+  first) after them.
+- **"프로젝트 밖 파일 포함"** (Include non-project files, IntelliJ's checkbox) on 전체 and 파일 sends `includeIgnored`;
+  ignored rows carry a "무시됨" (ignored) mark. Kept while the window lives.
+- **Rows**: a kind badge (`class`, `method` …; a file icon for files), the name with the matched letters bold (`matches`;
+  for files the basename's humps / letters, §65.8), a "changed" / "In review" mark for a file of the review, the folder
+  (symbols: `container · folder`) dimmed, `:line` for symbols. ↑ / ↓ pick, **↩ / Enter** opens as §62 opens a result (a
+  file of the review in its diff, any other read-only in the code browser; Back returns), **⌘↩ / Ctrl+Enter** opens it for
+  editing (§83) at the row's line, Esc closes.
+- **Keys** (none is another key of either app or of Claude Code's terminal — a terminal keeps every key): IntelliJ's direct
+  keys collide with the apps' own on both platforms, which stay:
+
+  | IntelliJ | Mac (IntelliJ) | here | Windows (IntelliJ) | here | why |
+  | --- | --- | --- | --- | --- | --- |
+  | Search Everywhere | ⇧⇧ | ⇧⇧ | Shift Shift | Shift Shift | — |
+  | Go to File | ⌘⇧O | **⌘P** (kept, now the 파일 tab) | Ctrl+Shift+N | **Ctrl+P** (kept) | ⌘⇧O / Ctrl+Shift+O is Switch Project; Ctrl+Shift+N / ⌘⇧N is Open in New Window |
+  | Go to Class | ⌘O | **⌥⌘⇧C** | Ctrl+N | **Ctrl+Alt+Shift+C** | ⌘O / Ctrl+O is Open Project, ⌘N / Ctrl+N New Window; ⌘⇧C / Ctrl+Shift+C is Request Changes, ⌥⌘C Copy Path, ⌥⌘N / Ctrl+Alt+N a review note — a third modifier as §65.8's symbols took |
+  | Go to Symbol | ⌥⌘O | **⌥⌘⇧N** (kept, now the 심볼 tab) | Ctrl+Alt+Shift+N | **Ctrl+Alt+Shift+N** (kept) | ⌥⌘O is Open in IDE (§65.8) |
+
+- **Discoverable**: the toolbar's search button (Mac: the Go to File button, now "Search Everywhere"; Windows: a ⌕ beside
+  the sidebar's ↻) says "Shift twice" in its tooltip and opens 전체; File and Navigate list 어디서나 찾기… (the Windows label
+  ends "(Shift Shift)" — an accelerator cannot be a double Shift), 파일로 이동… ⌘P / Ctrl+P, 클래스로 이동… ⌥⌘⇧C /
+  Ctrl+Alt+Shift+C, 프로젝트 심볼… ⌥⌘⇧N / Ctrl+Alt+Shift+N. docs/SHORTCUTS.md "찾기" and both shortcut tables carry them.
+
+**Windows** (`nav/QuickOpen.tsx`, `nav/quickOpenModel.ts` `EVERYWHERE_TABS` / `stepTab` / `CLASS_KINDS`, `nav/doubleShift.ts`
+`DoubleShift` — the window's capture listeners in `nav/NavViews.tsx` `useDoubleShift`, a terminal target (`.xterm`) left alone
+—, `nav/recentFiles.ts` (localStorage `rg.recentFiles.<projectRootHash>`, written by `navStore.openTarget`), `keymap.ts`
+`navKey` "goToClass", `main/menu.ts` (File and Navigate), `components/Sidebar.tsx` (the ⌕ button), `shortcutTable.ts`).
+The menu actions: `nav_palette {mode: "everywhere", tab}` (`quick_open` opens 파일). Tests: `nav/doubleShift.test.ts`,
+`nav/recentFiles.test.ts`, `nav/quickOpenModel.test.ts`, `nav/navKeys.test.ts`, `main/menuBar.test.ts`,
+`shortcutTable.test.ts`; screenshot scene `scripts/shots/scenes/99-search-everywhere.json`.
+
 - Owner: ide-nav (engine `files/fileIndex.ts` `walkIgnored`, `files/symbolIndex.ts` `symbolKinds` / `rankSymbols`,
   `engine.ts` `listIgnoredFiles`). Tests: `engine/test/engine.symbolIndex.test.ts` (kinds, includeIgnored, the walk's caps).
 

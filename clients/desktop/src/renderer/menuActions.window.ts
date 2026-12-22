@@ -6,10 +6,10 @@
 import type { MenuActionHandlers } from "./menuActions";
 
 export const windowMenuActions: MenuActionHandlers = {
-  // §65.8: File › Go to File… (Ctrl+P) — the palette (nav/QuickOpen.tsx); the store loads with the click.
-  quick_open: () => void import("./nav/navStore").then((m) => m.useNav.getState().openPalette("files")),
-  // §65.8 Navigate
-  nav_palette: (a) => void import("./nav/navStore").then((m) => m.useNav.getState().openPalette(a.mode)),
+  // §65.8 / §65.9: File › Go to File… (Ctrl+P) — Search Everywhere's Files tab (nav/QuickOpen.tsx); the store loads with the click.
+  quick_open: () => void import("./nav/navStore").then((m) => m.useNav.getState().openPalette("everywhere", "files")),
+  // §65.8 Navigate (§65.9: Search Everywhere and its tabs)
+  nav_palette: (a) => void import("./nav/navStore").then((m) => m.useNav.getState().openPalette(a.mode, a.tab)),
   nav_reference: (a) =>
     void Promise.all([import("./nav/navStore"), import("./toast"), import("./i18n")]).then(([m, toast, i18n]) => {
       if (!m.useNav.getState().stepReferences(a.dir)) toast.showToast(i18n.t("No references yet — Shift+F12 on a name lists them"));

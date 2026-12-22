@@ -1,5 +1,6 @@
 // §62 / §65.8 — code navigation keys (Windows): F12, Shift+F12, Alt+F12, F4 / Shift+F4, Alt+← / Alt+→, Ctrl+Alt+O and the
-// palettes Ctrl+P / Ctrl+F12 / Ctrl+Alt+Shift+N; none of them is another key's — the window's key maps and the shortcut table.
+// palettes Ctrl+P / Ctrl+F12 / Ctrl+Alt+Shift+N / Ctrl+Alt+Shift+C (§65.9); none of them is another key's — the window's key
+// maps and the shortcut table.
 import { describe, expect, it } from "vitest";
 import { chatTabKey, isAskAboutKey, isWorkbenchChatKey, navKey, sideThreadKey, terminalChatKey, windowKey } from "../keymap";
 import { isNoteKey } from "../noteShortcut";
@@ -27,6 +28,8 @@ const NAV_KEYS = [
   [k("F12", { ctrlKey: true }), "fileSymbols"],
   [k("N", { code: "KeyN", ctrlKey: true, altKey: true, shiftKey: true }), "projectSymbols"],
   [k("ㅜ", { code: "KeyN", ctrlKey: true, altKey: true, shiftKey: true }), "projectSymbols"],
+  [k("C", { code: "KeyC", ctrlKey: true, altKey: true, shiftKey: true }), "goToClass"],
+  [k("ㅊ", { code: "KeyC", ctrlKey: true, altKey: true, shiftKey: true }), "goToClass"],
 ] as const;
 
 describe("navKey (§62, §65.8)", () => {
@@ -51,6 +54,10 @@ describe("navKey (§62, §65.8)", () => {
       k("p", { code: "KeyP", ctrlKey: true, altKey: true }),
       k("n", { code: "KeyN", ctrlKey: true, altKey: true }),
       k("N", { code: "KeyN", ctrlKey: true, shiftKey: true }),
+      // §65.9: IntelliJ's Ctrl+N / Ctrl+Shift+N stay New Window / Open in New Window; Ctrl+Shift+C stays Request Changes
+      k("n", { code: "KeyN", ctrlKey: true }),
+      k("C", { code: "KeyC", ctrlKey: true, shiftKey: true }),
+      k("c", { code: "KeyC", ctrlKey: true, altKey: true }),
     ])
       expect(navKey(e), JSON.stringify(e)).toBeNull();
   });
@@ -76,7 +83,7 @@ describe("navKey (§62, §65.8)", () => {
 
   it("no other row of the shortcut table (docs/SHORTCUTS.md) uses a Windows key of the navigation", () => {
     const rows = SHORTCUT_SECTIONS.flatMap((s) => s.rows.map((r) => ({ ...r, section: s.title })));
-    const nav = ["F12", "Shift+F12", "Alt+F12", "F4", "Shift+F4", "Alt+←", "Alt+→", "Ctrl+Alt+O", "Ctrl+P", "Ctrl+F12", "Ctrl+Alt+Shift+N"];
+    const nav = ["F12", "Shift+F12", "Alt+F12", "F4", "Shift+F4", "Alt+←", "Alt+→", "Ctrl+Alt+O", "Ctrl+P", "Ctrl+F12", "Ctrl+Alt+Shift+N", "Ctrl+Alt+Shift+C", "Shift Shift"];
     for (const key of nav) {
       const users = rows.filter((r) => r.win === key);
       expect(users.length, key).toBe(1);
@@ -85,5 +92,8 @@ describe("navKey (§62, §65.8)", () => {
     // the keys Windows kept: Ctrl+Shift+O and Ctrl+T are not the symbol palettes there
     expect(rows.find((r) => r.win === "Ctrl+Shift+O")?.action).toBe("Switch Project…");
     expect(rows.find((r) => r.win === "Ctrl+T")?.action).toBe("New chat");
+    // §65.9: IntelliJ's Go to Class / File keys are the window's here
+    expect(rows.find((r) => r.win === "Ctrl+N")?.action).toBe("New Window");
+    expect(rows.find((r) => r.win === "Ctrl+Shift+N")?.action).toBe("Open in New Window…");
   });
 });

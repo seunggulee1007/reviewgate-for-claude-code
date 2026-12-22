@@ -337,8 +337,9 @@ export type MenuAction =
   | { type: "toggle_terminal_panel" }
   // §9 Chat › New Chat in a Workbench… (Ctrl+Alt+W, the renderer's key)
   | { type: "new_chat_in_workbench" }
-  // §65.8 Navigate: the symbol palettes, the References tab's next / previous, Back / Forward, Rebuild Symbol Index
-  | { type: "nav_palette"; mode: "fileSymbols" | "projectSymbols" }
+  // §65.8 Navigate: the symbol palettes, the References tab's next / previous, Back / Forward, Rebuild Symbol Index;
+  // §65.9 Search Everywhere on one of its tabs
+  | { type: "nav_palette"; mode: "fileSymbols" | "everywhere"; tab?: "all" | "classes" | "files" | "symbols" }
   | { type: "nav_reference"; dir: 1 | -1 }
   | { type: "nav_history"; dir: "back" | "forward" }
   | { type: "nav_rebuild_index" };

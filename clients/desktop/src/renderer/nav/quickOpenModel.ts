@@ -1,16 +1,34 @@
 /**
- * §65.8 on Windows — the pure glue of the three quick-open palettes: Go to File (Ctrl+P, `list_files {filesOnly}`),
- * Symbols in This File (Ctrl+F12, `document_symbols`, filtered here) and Symbols in Project (Ctrl+Alt+Shift+N,
- * `workspace_symbols`): a `path:line` query split, the matched letters to make bold, the file's symbols filtered and
- * ranked the engine's way (exact > prefix > camel humps > substring > subsequence), and the index's line.
+ * §65.8 / §65.9 on Windows — the pure glue of the quick-open palettes: Search Everywhere (Shift twice; its tabs All /
+ * Classes / Files / Symbols — Ctrl+P is its Files tab, Ctrl+Alt+Shift+C its Classes, Ctrl+Alt+Shift+N its Symbols) and
+ * Symbols in This File (Ctrl+F12, `document_symbols`, filtered here): a `path:line` query split, the matched letters to
+ * make bold, the file's symbols filtered and ranked the engine's way (exact > prefix > camel humps > substring >
+ * subsequence), the tabs, and the index's line.
  */
-import type { DocumentSymbol, FileItem, NavIndexState } from "@reviewgate/engine";
+import type { DefinitionKind, DocumentSymbol, FileItem, NavIndexState } from "@reviewgate/engine";
 import { splitPath } from "./navModel";
 
-export type PaletteMode = "files" | "fileSymbols" | "projectSymbols";
+/** `everywhere`: Search Everywhere (§65.9, its `tab`); `fileSymbols`: Symbols in This File (§65.8). */
+export type PaletteMode = "everywhere" | "fileSymbols";
+/** §65.9: Search Everywhere's tabs, in IntelliJ's order. */
+export type EverywhereTab = "all" | "classes" | "files" | "symbols";
+export const EVERYWHERE_TABS: readonly EverywhereTab[] = ["all", "classes", "files", "symbols"];
+
+/** Tab / Shift+Tab: the next / previous tab, round the ends. */
+export function stepTab(tab: EverywhereTab, dir: 1 | -1): EverywhereTab {
+  const i = EVERYWHERE_TABS.indexOf(tab);
+  return EVERYWHERE_TABS[(i + dir + EVERYWHERE_TABS.length) % EVERYWHERE_TABS.length]!;
+}
+
+/** §65.9: the declarations the Classes tab asks for (`workspace_symbols.kinds`; filtered here too for an older engine). */
+export const CLASS_KINDS: readonly DefinitionKind[] = ["class", "interface", "enum", "record", "annotation", "object", "type", "component"];
+export const isClassKind = (kind: string): boolean => (CLASS_KINDS as readonly string[]).includes(kind);
+
+/** §65.9: the All tab shows at most this many of each group (classes, files, symbols). */
+export const ALL_TAB_GROUP_MAX = 8;
 
 /** What the box sends and shows per keystroke (ms; the newest reply wins). */
-export const PALETTE_DEBOUNCE_MS: Record<PaletteMode, number> = { files: 50, fileSymbols: 0, projectSymbols: 80 };
+export const PALETTE_DEBOUNCE_MS: Record<EverywhereTab | "fileSymbols", number> = { all: 80, classes: 80, files: 50, symbols: 80, fileSymbols: 0 };
 
 /** `CartService.java:42` → the path part to search and the line to open at (a `:` with no number is dropped). */
 export function parseFileQuery(raw: string): { query: string; line?: number } {
@@ -139,7 +157,7 @@ export function filterDocumentSymbols(symbols: readonly DocumentSymbol[], query:
   return hits.sort((a, b) => b.score - a.score || a.order - b.order).map((h) => h.row);
 }
 
-export type FileRow = { path: string; name: string; folder: string; marks: number[]; changed: boolean };
+export type FileRow = { path: string; name: string; folder: string; marks: number[]; changed: boolean; /** §65.9 */ ignored: boolean };
 
 /** `list_files` items as rows: directories dropped (an older engine ignores `filesOnly`), the basename's matched letters. */
 export function fileRows(items: readonly FileItem[], query: string): FileRow[] {
@@ -149,7 +167,7 @@ export function fileRows(items: readonly FileItem[], query: string): FileRow[] {
       const { name, folder } = splitPath(i.path);
       const stem = query.includes("/") ? query.slice(query.lastIndexOf("/") + 1) : query;
       const marks = camelHumps(name.replace(/\.[^.]+$/, ""), stem.replace(/\.[^.]+$/, "")) ?? subsequenceMarks(name, stem) ?? [];
-      return { path: i.path, name, folder, marks, changed: i.changed === true };
+      return { path: i.path, name, folder, marks, changed: i.changed === true, ignored: i.ignored === true };
     });
 }
 

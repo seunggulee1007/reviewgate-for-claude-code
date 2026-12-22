@@ -1,7 +1,7 @@
 // §65.8 on Windows — the palettes' filtering glue: path:line, camel humps, the file's symbols ranked, bold runs, the index line.
 import { describe, expect, it } from "vitest";
 import type { DocumentSymbol } from "@reviewgate/engine";
-import { boldParts, camelHumps, fileRows, filterDocumentSymbols, indexLine, matchName, parseFileQuery, subsequenceMarks, wordStarts } from "./quickOpenModel";
+import { boldParts, camelHumps, EVERYWHERE_TABS, fileRows, filterDocumentSymbols, indexLine, isClassKind, matchName, parseFileQuery, stepTab, subsequenceMarks, wordStarts } from "./quickOpenModel";
 
 const sym = (name: string, line: number, depth = 1, container?: string): DocumentSymbol => ({ name, kind: "method", path: "src/Cart.kt", line, column: 5, depth, ...(container ? { container } : {}) });
 const tt = (k: string, ...a: (string | number)[]) => k.replace(/\{(\d)\}/g, (_, i) => String(a[Number(i)]));
@@ -84,5 +84,21 @@ describe("the index line", () => {
     expect(indexLine({ status: "failed", files: 0, symbols: 0, truncated: false, builtAt: null, error: "fatal: not a git repository" }, tt)?.failed).toBe(true);
     expect(indexLine({ status: "ready", files: 9, symbols: 90, truncated: false, builtAt: "2026-11-23T00:00:00Z" }, tt)).toBeNull();
     expect(indexLine(undefined, tt)).toBeNull();
+  });
+});
+
+describe("Search Everywhere (§65.9)", () => {
+  it("Tab / Shift+Tab walk the tabs in IntelliJ's order, round the ends", () => {
+    expect(EVERYWHERE_TABS).toEqual(["all", "classes", "files", "symbols"]);
+    expect(stepTab("all", 1)).toBe("classes");
+    expect(stepTab("symbols", 1)).toBe("all");
+    expect(stepTab("all", -1)).toBe("symbols");
+  });
+
+  it("the Classes tab keeps declarations only; ignored files are marked", () => {
+    for (const k of ["class", "interface", "enum", "record", "object", "type", "component"]) expect(isClassKind(k), k).toBe(true);
+    for (const k of ["method", "function", "field", "property", "variable", "constant", "constructor"]) expect(isClassKind(k), k).toBe(false);
+    const rows = fileRows([{ path: "build/app.env", kind: "file", ignored: true }, { path: "src/env.ts", kind: "file" }], "env");
+    expect(rows.map((r) => [r.path, r.ignored])).toEqual([["build/app.env", true], ["src/env.ts", false]]);
   });
 });
