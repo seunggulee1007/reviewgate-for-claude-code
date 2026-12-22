@@ -172,6 +172,7 @@ struct ProjectFileView: View, Equatable {
 
     @ViewBuilder
     private func actions(_ path: String, file: ProjectFileReply?, narrow: Bool) -> some View {
+        GuideBrowserLink(path: path)   // MARK: guide (§79.7): a review file's guide is read in the review's diff
         // MARK: diagnostics (§85.2): the file's problems; a row of the list goes to its line.
         DiagnosticsSummary(path: path, narrow: narrow) { problem in go(to: problem, in: file) }
         // MARK: file-edit (§83): its reason when it cannot be edited; Open in Editor is in the same row.

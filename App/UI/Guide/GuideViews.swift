@@ -242,6 +242,30 @@ struct GuideUnwrittenLine: View {
     }
 }
 
+/// §79.7: a review file opened in the code browser (the folder tree, Go to File, Search Everywhere, Recent Files) — its
+/// guide is read in the review's diff: "리뷰 diff에서 해설 보기" selects it there; with none, "해설 없음 · 쓰기" writes it
+/// and shows it there.
+struct GuideBrowserLink: View {
+    @Environment(AppState.self) private var store
+    let path: String
+    @State private var refusal: String?
+
+    var body: some View {
+        if store.guide.isAvailable, let file = store.changedFile(path: path) {
+            if store.guide.head(for: file.path) != nil {
+                Button("See the guide in the review diff", systemImage: "text.book.closed") { store.selectFile(path: file.path) }
+                    .buttonStyle(.link)
+                    .font(.caption)
+                    .fixedSize()
+                    .help("This file is in the review — its guide (what each change does, its risks and syntax notes) is read in the review's diff")
+                    .accessibilityIdentifier("Guide in review diff")
+            } else if store.guide.unwritten.contains(file.path) {   // none written, or the last run failed on it
+                GuideUnwrittenLink(path: file.path, refusal: $refusal, select: true)
+            }
+        }
+    }
+}
+
 // MARK: - The round's overview
 
 /// §79.7: what the turn's change was about as a whole, above the lists (sidebar and drawer) — its first line; a click shows

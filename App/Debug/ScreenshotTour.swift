@@ -4630,6 +4630,16 @@ private final class Tour {
         _ = await waitFor(seconds: 10) { [store] in store.guide.unwritten.count >= 4 }
         check("the drawer says the files without a guide (\(store.guide.unwritten.count))", store.guide.unwritten.count >= 4)
 
+        // §79.7: a review file opened read-only in the code browser offers its guide in the review's diff ("해설 없음 · 쓰기").
+        if let reviewed = store.changedFiles.first?.path {
+            store.openProjectFile(path: reviewed)
+            _ = await waitFor(seconds: 10) { [store] in store.codeBrowser.file?.path == reviewed }
+            try await shoot("review-file-in-browser", settle: 1.5)
+            check("the browser offers the review file's guide", store.guide.unwritten.contains(reviewed))
+            store.closeProjectFile()
+            _ = await waitFor(seconds: 5) { [store] in store.codeBrowser.selection == nil }
+        }
+
         // A file of the project from the tree (as its click does) — one the review did not change, so it opens read-only, not
         // in its diff: the column stays, the sidebar steps aside.
         tree.collapse("src/components")

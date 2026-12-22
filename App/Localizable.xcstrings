@@ -10561,6 +10561,22 @@
         }
       }
     },
+    "See the guide in the review diff": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See the guide in the review diff"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "리뷰 diff에서 해설 보기"
+          }
+        }
+      }
+    },
     "See the version on disk": {
       "localizations": {
         "en": {
@@ -11485,6 +11501,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "push하는 중…"
+          }
+        }
+      }
+    },
+    "This file is in the review — its guide (what each change does, its risks and syntax notes) is read in the review's diff": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file is in the review — its guide (what each change does, its risks and syntax notes) is read in the review's diff"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 파일은 리뷰에 있어요 — 해설(바뀐 곳마다 하는 일, 위험, 문법 설명)은 리뷰 diff에서 읽어요"
           }
         }
       }

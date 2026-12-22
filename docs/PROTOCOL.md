@@ -13998,6 +13998,12 @@ same table for Windows); only the engine reads the extensions.
   {}` (off with its reason, `guideStartBlocker`; a refusal said on the line); "해설 없는 파일 N개"'s tooltip is the header's
   why. Hidden while a run is live (the rows and the header say "해설 쓰는 중…") and without a `gate.guide` (Mac
   `GuideUnwrittenLine`, Core `GuideStore.unwritten`; tests `GuideStoreTests.filesWithoutAGuideAreSaidWhileNoRunIsLive`).
+- **The code browser** (§47: a file opened from the folder tree, Go to File, Search Everywhere, Recent Files). A review file
+  shown there read-only has its guide in the review's diff only, so its header offers it: "리뷰 diff에서 해설 보기" (a link,
+  the tooltip "이 파일은 리뷰에 있어요 — 해설(바뀐 곳마다 하는 일, 위험, 문법 설명)은 리뷰 diff에서 읽어요") selects it in
+  the review (`select_file`; the browser closes, as a link to a changed file does) while it has a guide; while it is in
+  `missing` and no run is live, "해설 없음 · 쓰기" there selects it and writes it (`guide_start {paths: [path]}`). Nothing for
+  a file the review does not have (Mac `GuideBrowserLink`, the first of `ProjectFileView`'s header actions).
 - **Order "추천 순서" (Suggested order).** The guide's `order` (its paths that are listed, in its order), then the other
   files in the risky-first order (§40.2); mechanical-only files last (§81.2) — applied inside each group (설정·hook / Claude /
   앱 밖) and before "묶기", and followed by ⌘] / ⌘[ and the move after a verdict, as §76. It is the list's order while
@@ -14074,6 +14080,7 @@ same table for Windows); only the engine reads the extensions.
 | Update ReviewGate to write a guide | ReviewGate를 업데이트하면 해설을 쓸 수 있어요 |
 | No guide · Write | 해설 없음 · 쓰기 |
 | %lld files without a guide · Write all | 해설 없는 파일 %lld개 · 모두 쓰기 |
+| See the guide in the review diff | 리뷰 diff에서 해설 보기 |
 | The files changed while it was writing | 쓰는 사이에 파일이 바뀌었어요 |
 
 ### 79.8 Limits, security, compatibility, tests
