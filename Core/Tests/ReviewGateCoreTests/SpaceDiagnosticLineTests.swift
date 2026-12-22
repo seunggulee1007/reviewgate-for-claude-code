@@ -9,13 +9,25 @@ import Testing
         #expect(!line.contains("/") && !line.contains(" with"))
     }
 
-    @Test func limiterCapsASecondAndReportsTheDropsInTheNext() {
+    @Test func limiterCapsASecondAndReportsTheDropsAndTheirSecondInTheNext() {
         var limiter = SpaceDiagnosticLimiter(perSecond: 3)
-        let t = Date(timeIntervalSince1970: 1_000)
-        let first = (0..<5).map { _ in limiter.admit(at: t) }
+        let wall = Date(timeIntervalSince1970: 1_000)
+        let first = (0..<5).map { _ in limiter.admit(uptime: 50, epoch: wall) }
         #expect(first.map(\.allowed) == [true, true, true, false, false])
-        let next = limiter.admit(at: t.addingTimeInterval(1))
-        #expect(next.allowed && next.suppressedBefore == 2)
-        #expect(limiter.admit(at: t.addingTimeInterval(1)).suppressedBefore == 0)
+        let next = limiter.admit(uptime: 51.2, epoch: wall.addingTimeInterval(1))
+        #expect(next.allowed && next.report?.count == 2 && next.report?.epochSecond == 1_000)
+        #expect(limiter.admit(uptime: 51.3, epoch: wall.addingTimeInterval(1)).report == nil)
+    }
+
+    @Test func limiterIgnoresTheWallClockAndStillReportsAfterALongGap() {
+        var limiter = SpaceDiagnosticLimiter(perSecond: 1)
+        let wall = Date(timeIntervalSince1970: 5_000)
+        _ = limiter.admit(uptime: 10, epoch: wall)
+        _ = limiter.admit(uptime: 10.1, epoch: wall)   // dropped
+        // The wall clock jumps back an hour; the uptime says the same second continues: still capped.
+        #expect(limiter.admit(uptime: 10.5, epoch: wall.addingTimeInterval(-3_600)).allowed == false)
+        // More than 2 s later the drops are reported once, with the second they happened in.
+        let later = limiter.admit(uptime: 14, epoch: wall.addingTimeInterval(4))
+        #expect(later.allowed && later.report?.count == 2 && later.report?.epochSecond == 5_000)
     }
 }

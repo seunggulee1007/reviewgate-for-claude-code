@@ -598,6 +598,12 @@ enum WindowSpaces {
                    activeSpace: symbol("SLSGetActiveSpace", ActiveSpace.self))
     }()
 
+    /// The desktop in front on each display, in display order (diagnostics only; "Displays have separate Spaces").
+    static func currentSpaceIDs() -> [UInt64] {
+        guard let api, let displays = api.displaySpaces(api.connection())?.takeRetainedValue() as? [[String: Any]] else { return [] }
+        return displays.compactMap { ((($0["Current Space"] as? [String: Any])?["id64"]) as? NSNumber)?.uint64Value }
+    }
+
     /// The desktop in front right now (diagnostics only); nil when the call is missing.
     static func activeSpaceID() -> UInt64? {
         guard let api, let active = api.activeSpace else { return nil }

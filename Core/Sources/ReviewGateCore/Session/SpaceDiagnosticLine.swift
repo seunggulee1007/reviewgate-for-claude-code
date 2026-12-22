@@ -16,29 +16,34 @@ public enum SpaceDiagnosticLine {
     }
 }
 
-/// At most `perSecond` lines in any one-second bucket; the first line of the next bucket reports how many were dropped.
+/// At most `perSecond` lines in any one second of a monotonic clock (`ProcessInfo.systemUptime`, so a wall-clock jump cannot
+/// reopen or freeze a bucket); the first line after a bucket that dropped lines reports how many, and the wall-clock second
+/// that bucket started in.
 public struct SpaceDiagnosticLimiter: Sendable {
     public let perSecond: Int
-    private var bucket: Int = Int.min
+    private var bucketStart: TimeInterval?
+    private var bucketEpoch = 0
     private var count = 0
     private var suppressed = 0
+    private var suppressedEpoch = 0
 
     public init(perSecond: Int = 50) { self.perSecond = perSecond }
 
-    /// `allowed`: write the line; `suppressedBefore`: drop-count to write as a "suppressed N" line first (0: none).
-    public mutating func admit(at date: Date) -> (allowed: Bool, suppressedBefore: Int) {
-        let second = Int(date.timeIntervalSince1970.rounded(.down))
-        var report = 0
-        if second != bucket {
-            bucket = second
+    /// `allowed`: write the line; `report`: a "suppressed N at=<epoch s>" line to write first (nil: none).
+    public mutating func admit(uptime: TimeInterval, epoch: Date) -> (allowed: Bool, report: (count: Int, epochSecond: Int)?) {
+        var report: (count: Int, epochSecond: Int)?
+        if bucketStart == nil || uptime - bucketStart! >= 1 || uptime < bucketStart! {
+            if suppressed > 0 { report = (suppressed, suppressedEpoch) }
+            bucketStart = uptime
+            bucketEpoch = Int(epoch.timeIntervalSince1970.rounded(.down))
             count = 0
-            report = suppressed
             suppressed = 0
         }
         if count < perSecond {
             count += 1
             return (true, report)
         }
+        if suppressed == 0 { suppressedEpoch = bucketEpoch }
         suppressed += 1
         return (false, report)
     }

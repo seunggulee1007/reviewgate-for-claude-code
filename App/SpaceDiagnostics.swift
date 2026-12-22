@@ -13,16 +13,18 @@ enum SpaceDiagnostics {
         guard !installed else { return }
         installed = true
         let center = NotificationCenter.default
-        func observe(_ source: NotificationCenter, _ name: Notification.Name, _ event: String, window: Bool = false) {
+        func observe(_ source: NotificationCenter, _ name: Notification.Name, _ event: String, window: Bool = false, displays: Bool = false) {
             source.addObserver(forName: name, object: nil, queue: .main) { note in
                 let object = window ? note.object as? NSWindow : nil   // delivered on the main queue
                 MainActor.assumeIsolated {
                     let number = object?.windowNumber
-                    log(event, number.map { [("win", String($0))] } ?? [])
+                    var fields = number.map { [("win", String($0))] } ?? []
+                    if displays { fields.append(("displays", WindowSpaces.currentSpaceIDs().map(String.init).joined(separator: ">"))) }
+                    log(event, fields)
                 }
             }
         }
-        observe(NSWorkspace.shared.notificationCenter, NSWorkspace.activeSpaceDidChangeNotification, "space-changed")
+        observe(NSWorkspace.shared.notificationCenter, NSWorkspace.activeSpaceDidChangeNotification, "space-changed", displays: true)
         observe(center, NSApplication.didBecomeActiveNotification, "app-active")
         observe(center, NSApplication.didResignActiveNotification, "app-inactive")
         observe(center, NSWindow.didBecomeKeyNotification, "win-key", window: true)
@@ -41,6 +43,23 @@ enum SpaceDiagnostics {
         window.makeKeyAndOrderFront(nil)
     }
 
+    /// `window.order(place, relativeTo:)`, with `reason` logged first.
+    static func order(_ window: NSWindow, _ place: NSWindow.OrderingMode, relativeTo other: Int, _ reason: StaticString) {
+        log("order", [("why", "\(reason)"), ("win", String(window.windowNumber)), ("rel", String(other))])
+        window.order(place, relativeTo: other)
+    }
+
+    /// `window.orderFront(nil)`, with `reason` logged first.
+    static func orderFront(_ window: NSWindow, _ reason: StaticString) {
+        log("order-front-only", [("why", "\(reason)"), ("win", String(window.windowNumber))])
+        window.orderFront(nil)
+    }
+
+    /// A line for something that is about to happen (a SwiftUI `openWindow`, which can bring a desktop forward).
+    static func note(_ event: StaticString, _ reason: StaticString) {
+        log("\(event)", [("why", "\(reason)")])
+    }
+
     /// `WindowSpaces.move`, logging the window number, desktop before / wanted, and the result.
     @discardableResult
     static func move(_ window: NSWindow, to space: AppSettings.WindowSpace?) -> Bool {
@@ -53,9 +72,9 @@ enum SpaceDiagnostics {
 
     private static func log(_ event: String, _ fields: [(String, String)] = []) {
         let now = Date()
-        let admit = limiter.admit(at: now)
-        if admit.suppressedBefore > 0 {
-            EngineLogFile.shared.write("suppressed \(admit.suppressedBefore)", tag: "space", at: now)
+        let admit = limiter.admit(uptime: ProcessInfo.processInfo.systemUptime, epoch: now)
+        if let report = admit.report {
+            EngineLogFile.shared.write("suppressed \(report.count) at=\(report.epochSecond)", tag: "space", at: now)
         }
         guard admit.allowed else { return }
         let context: [(String, String)] = [
