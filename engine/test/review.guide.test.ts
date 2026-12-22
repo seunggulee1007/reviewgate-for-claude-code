@@ -1,4 +1,4 @@
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync, realpathSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parseUnifiedDiff, type FileDiff } from "../src/diff/parse.js";
@@ -615,6 +615,8 @@ async function laterTurn(h: Harness, dir: string, file: string, content: string,
   await h.waitFor((s) => s.gate.reviewEndTree !== before && s.gate.turnEndTree !== null, "later turn collected");
 }
 
+/** The engine's §79 log lines (`log` events), in order. */
+const guideLogs = (h: Harness) => h.ofType("log").filter((e) => e.message.startsWith("guide")).map((e) => [e.level, e.message]);
 const guides = (h: Harness, id: string) => h.ofType("guide").filter((e) => e.run.guideId === id);
 const runEnded = (h: Harness, id: string, status: GuideRun["status"]) => waitForEvent(h, "guide", (e) => e.run.guideId === id && e.run.status === status && !e.file);
 
@@ -656,6 +658,12 @@ describe("§79 the guide through the engine", () => {
     expect(running.run).toMatchObject({ trigger: "auto", paths: ["README.md", "util.js"], endTree: b });
     const done = await runEnded(h, id, "done");
     expect(done.run.costUSD).toBeCloseTo(0.004);
+    // §79 log: a line at the start and one at the end — counts only, never a path or the answer.
+    expect(guideLogs(h)).toEqual([
+      ["info", `guide ${id} started: auto, 2 file(s) (+queued 0), truncated 0, chain 1/3`],
+      ["info", `guide ${id} done — written 2/2, dropped 0 (stale), overview yes, order yes, $0.0040`],
+    ]);
+    expect(guideLogs(h).filter(([, m]) => m.includes(dir) || /README|util\.js|line2/.test(m))).toEqual([]);
     expect(guides(h, id).map((e) => [e.run.status, e.file?.path ?? null])).toEqual([["running", null], ["running", "util.js"], ["running", "README.md"], ["done", null]]);
     const util = guides(h, id).find((e) => e.file?.path === "util.js")!.file!;
     const blobs = Object.fromEntries(h.engine.state.changedFiles.map((f) => [f.path, f.blob]));
@@ -809,6 +817,34 @@ describe("§79 the guide through the engine", () => {
     await h.settle();
     await new Promise((r) => setTimeout(r, 50));
     expect(h.ofType("guide")).toHaveLength(count);
+    expect(guideLogs(h).at(-1)).toEqual(["info", "guide: no run after the collection — B unchanged"]);
+    expect(guideLogs(h).filter(([l]) => l === "warn").map(([, m]) => m.replace(/gd-[0-9a-f]+/, "gd-x"))).toEqual([
+      "guide gd-x failed: no_guide — written 0/2, dropped 0 (stale), overview no, order no, $0.0020",
+      "guide gd-x failed: Claude Code process exited with code 1 — written 0/2, dropped 0 (stale), overview no, order no",
+    ]);
+  });
+
+  it("§79 log: a collection that starts no run says why — 0 eligible with each reason counted, auto off", async () => {
+    const dir = makeSideRepo("rg-guide");
+    dirs.push(dir);
+    const { h, sides } = setup((o) => ({ text: answerFor(o.prompt) }));
+    await h.hello({ guideAuto: true, guideKnownLanguages: ["javascript"], guideKnownDetail: "off" });
+    await h.open(dir);
+    await h.engine.handle({ type: "send", text: "Remove README and add util.js" });
+    h.session().emitSessionInfo();
+    rmSync(join(dir, "README.md"));
+    write(dir, "util.js", "function last(a) { return a[a.length]; }\n");
+    h.session().emitTurnEnd({ toolFiles: [], lastUuid: "uuid-1" });
+    await h.waitFor((s) => s.gate.phase === "reviewing" && s.changedFiles.length === 2, "review");
+    await h.settle();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(guideLogs(h)).toEqual([["info", "guide: no run after the collection — 0 eligible (pending 2, mechanical 0, generated 0, uncaptured 0, binary/deleted/renamed 1, no blob 0, known-off 1)"]]);
+    await h.engine.request({ type: "set_settings", settings: { guideAuto: false, guideKnownLanguages: [] } });
+    await laterTurn(h, dir, "util.js", "function last(a) { return a[a.length - 1]; }\n", "uuid-2");
+    await h.settle();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(guideLogs(h).at(-1)).toEqual(["info", "guide: no run after the collection — auto off"]);
+    expect(sides.filter((x) => isGuide(x.opts))).toHaveLength(0);
   });
 
   it("cap and continuation: a file over 3 000 lines is cut alone (truncated), the rest queued and written by the next run; cancel empties the queue", async () => {
@@ -893,6 +929,7 @@ describe("§79 the guide through the engine", () => {
     await h.settle();
     expect(forks()).toHaveLength(1);
     expect(h.engine.state.gate.guide).toMatchObject({ run: { status: "done" }, queued: [], missing: ["small.txt"] });
+    expect(guideLogs(h).find(([, m]) => m.startsWith(`guide ${first.run.guideId} started`))?.[1]).toBe(`guide ${first.run.guideId} started: auto, 1 file(s) (+queued 1), truncated 1, chain 1/3`);
 
     const user = await h.engine.request({ type: "guide_start", rewrite: true });
     expect(user.run).toMatchObject({ trigger: "user", paths: ["huge.txt"] });
@@ -952,6 +989,7 @@ describe("§79 the guide through the engine", () => {
     }
     forks()[1]!.releaseHold();
     await runEnded(h, run.run.guideId, "done");
+    expect(guideLogs(h).at(-1)).toEqual(["info", `guide ${run.run.guideId} done — written 0/1, dropped 1 (stale), overview yes, order yes, $0.0020`]);
     await h.settle();
     expect(h.engine.state.gate.guide).toMatchObject({ missing: ["util.js"] });
     expect(h.engine.state.gate.guide!.files.map((f) => f.path)).toEqual(["README.md"]);
@@ -1041,6 +1079,7 @@ describe("§79 the guide through the engine", () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(h2.ofType("guide")).toEqual([]);
     expect(sides2).toHaveLength(0);
+    expect(guideLogs(h2)).toEqual([["info", "guide restored: fresh 1, missing 1 — no auto run"]]);
   });
 });
 

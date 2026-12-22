@@ -4148,6 +4148,7 @@ export class ReviewEngine {
         this.log("info", `restored review from ${dir}: ${this.gate.changedFiles.length} file(s), ${this.gate.reviewNotes.length} note(s)`);
         await this.followHeadMove();
         await this.checkStale(saved);
+        this.guide.restored(); // MARK: guide — §79 log
       } else {
         this.log("info", `stale review file in ${dir} ignored`);
         await this.clearPersistedReview();

@@ -13741,6 +13741,17 @@ The heads ride in the state; the blocks do not (a round of 100 files would put a
   chat switch — the fork belongs to the chat), `interrupted (ReviewGate was closed)` (a restored review had it running),
   `superseded`, `no_guide` (the answer held no valid line), or the CLI's first error line (≤ 300 chars).
   `costUSD` comes at the end; the cost also counts in `hud.sideCostUSD`, as a pre-review's does.
+- **Log** (the engine's log, `info`; a `failed` end `warn`) — counts and ids only, never a path, a file's content or the
+  answer (the log may hold the project's name):
+  - a run starts: `guide <id> started: <trigger>, <n> file(s) (+queued <m>), truncated <k>, chain <i>/3` (`chain <i>` for
+    a run the user started — no cap);
+  - it ends: `guide <id> <status>[: <error>] — written <x>/<n>, dropped <y> (stale), overview yes|no, order yes|no[, $<cost>]`;
+    a run whose round ended meanwhile: `guide <id> dropped: its round ended (…the same counts)`;
+  - a collection that left review files and starts no run says why: `guide: no run after the collection — <why>`, `<why>`
+    one of `B unchanged`, `run live`, `B moved again`, `auto off`, `all <n> eligible have a fresh guide`, or `0 eligible
+    (pending a, mechanical b, generated c, uncaptured d, binary/deleted/renamed e, no blob f, known-off g)` — `pending`
+    counts the files still to decide (pending, changes requested), the rest why each of them is not eligible (79.1);
+  - a restored review: `guide restored: fresh <n>, missing <m> — no auto run` (no run starts before the next collection).
 - `guide_cancel {guideId}` stops a running run (`cancelled`, the queue emptied). Refused `unknown_guide`, `not_running`.
 - Refusals of `guide_start`: `no_project`, `no_review` (no `reviewEndTree`, or no files), `guide_running`, `guide_nothing`
   (no eligible file needs one), `not_a_changed_file:<path>`, `guide_not_eligible:<path>` (79.1), `invalid_guide` (`paths`
@@ -14051,7 +14062,8 @@ same table for Windows); only the engine reads the extensions.
 - **Tests.** `engine/test/review.guide.test.ts` (the side-query seam, no real CLI): reading (fenced, array, pretty-printed,
   split lines), checking (clamping, limits, known rules, malformed), freshness (a changed blob drops one file, the others
   stay), the automatic start after a classic and a terminal collection, superseded, cancel, restore (running → failed),
-  cap and continuation, cost. Core `GuideWireTests` (decoding); Core and Electron tests of the per-file status, the
+  cap and continuation, cost, the log lines (79.2: counts only,
+  no path). Core `GuideWireTests` (decoding); Core and Electron tests of the per-file status, the
   suggested order and the row placement with the same vectors.
 
 ## 80. Ask at the code

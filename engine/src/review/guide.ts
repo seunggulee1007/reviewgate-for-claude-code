@@ -941,12 +941,33 @@ type Live = {
   stop: "cancelled" | "superseded" | "dropped" | null;
   reader: GuideReader;
   early: GuideLine[] | null;
+  /** §79.2 log: the files it wrote, the file lines dropped as stale, whether an overview / order came. */
+  written: Set<string>;
+  stale: number;
+  overview: boolean;
+  order: boolean;
   ended: Promise<void>;
   end: () => void;
 };
 
 function firstLine(s: string): string {
   return (s.split(/\r?\n/).find((l) => l.trim()) ?? s).trim().slice(0, 300);
+}
+
+/** §79 log: why none of the review's files is eligible, in counts (never paths) — the pending ones, then each reason. */
+function ineligibleCounts(files: readonly ChangedFile[], s: Pick<GuideSettings, "known" | "detail">): string {
+  const c = { pending: 0, mechanical: 0, generated: 0, uncaptured: 0, "binary/deleted/renamed": 0, "no blob": 0, "known-off": 0 };
+  for (const f of files) {
+    if (f.state !== "pending" && f.state !== "changesRequested") continue;
+    c.pending += 1;
+    if (f.mechanical !== undefined) c.mechanical += 1;
+    else if (f.generated !== undefined) c.generated += 1;
+    else if (f.uncaptured === true) c.uncaptured += 1;
+    else if (f.isBinary || f.status === "D" || (f.status === "R" && f.similarity === 100)) c["binary/deleted/renamed"] += 1;
+    else if (typeof f.blob !== "string" || f.blob === "") c["no blob"] += 1;
+    else if (!guideEligible(f, s)) c["known-off"] += 1;
+  }
+  return Object.entries(c).map(([k, n]) => `${k} ${n}`).join(", ");
 }
 
 function newGuideId(): string {
@@ -1046,16 +1067,37 @@ export class GuideRunner {
   async afterCollection(before: string | null): Promise<void> {
     const g = this.host.gate;
     const end = g.reviewEndTree;
-    if (end === null || end === before) return;
+    // §79 log: a collection that left review files and starts no run says why (counts only).
+    const none = (why: string): void => {
+      if (g.changedFiles.length > 0) this.host.log("info", `guide: no run after the collection — ${why}`);
+    };
+    if (end === null) return;
+    if (end === before) return none("B unchanged");
     const live = this.live;
     if (live && live.endTree !== end) {
       live.stop ??= "superseded";
       await live.handle?.cancel().catch(() => undefined);
       await live.ended;
     }
-    if (this.live || g.reviewEndTree !== end || !this.host.settings().auto) return;
+    if (this.live) return none("run live");
+    if (g.reviewEndTree !== end) return none("B moved again");
+    const s = this.host.settings();
+    if (!s.auto) return none("auto off");
     const files = this.missingFiles();
-    if (files.length > 0) await this.startQuietly("auto", guideImportance(files));
+    if (files.length > 0) return this.startQuietly("auto", guideImportance(files));
+    const eligible = g.changedFiles.filter((f) => guideEligible(f, s)).length;
+    none(eligible > 0 ? `all ${eligible} eligible have a fresh guide` : `0 eligible (${ineligibleCounts(g.changedFiles, s)})`);
+  }
+
+  /** §79.2: a review came back from its file — what it holds, in counts; no run starts before the next collection. */
+  restored(): void {
+    const g = this.host.gate;
+    if (g.changedFiles.length === 0) return;
+    const fresh = g.changedFiles.filter((f) => {
+      const have = g.guide.files.get(f.path);
+      return have !== undefined && guideIsFresh(have, f);
+    }).length;
+    this.host.log("info", `guide restored: fresh ${fresh}, missing ${this.missing().length} — no auto run`);
   }
 
   /** On every review change (the engine's persist): the fork of a run no longer stored (its round ended) stops. */
@@ -1115,7 +1157,7 @@ export class GuideRunner {
     const epoch = this.epoch;
     let markEnded: () => void = () => {};
     const ended = new Promise<void>((r) => (markEnded = r));
-    const live: Live = { guideId, endTree: end, startTree: g.turnStartTree, handle: null, stop: null, reader: new GuideReader(() => false), early: [], ended, end: () => markEnded() };
+    const live: Live = { guideId, endTree: end, startTree: g.turnStartTree, handle: null, stop: null, reader: new GuideReader(() => false), early: [], written: new Set(), stale: 0, overview: false, order: false, ended, end: () => markEnded() };
     this.live = live; // one at a time, from here
     try {
       // §79.3: a round of more than one turn says which turn changed each file and hunk.
@@ -1188,6 +1230,8 @@ export class GuideRunner {
       g.guide.queued = plan.rest.map((f) => f.path);
       this.chainRuns = continued ? this.chainRuns + 1 : 1;
       if (!continued) this.chainAgain = again;
+      const chain = trigger === "auto" ? `${this.chainRuns}/${GUIDE_AUTO_RUNS}` : `${this.chainRuns}`;
+      this.host.log("info", `guide ${guideId} started: ${trigger}, ${run.paths.length} file(s) (+queued ${plan.rest.length}), truncated ${truncated.length}, chain ${chain}`);
       this.host.changed(true);
       // Lines the fork wrote before the run was stored follow the reply.
       setImmediate(() => this.flushEarly(live));
@@ -1218,12 +1262,20 @@ export class GuideRunner {
     const g = this.host.gate;
     const store = g.guide;
     if (!store.run || store.run.guideId !== live.guideId) return; // the round ended meanwhile
-    if (line.kind === "overview") store.overview = line.lines;
-    else if (line.kind === "order") store.order = line.paths;
-    else {
+    if (line.kind === "overview") {
+      store.overview = line.lines;
+      live.overview = true;
+    } else if (line.kind === "order") {
+      store.order = line.paths;
+      live.order = true;
+    } else {
       // B moved meanwhile, or A did (a commit outside carried in, §79.1): the line describes another patch.
-      if (g.turnStartTree !== live.startTree || !guideIsFresh(line.file, g.changedFiles.find((f) => f.path === line.file.path))) return;
+      if (g.turnStartTree !== live.startTree || !guideIsFresh(line.file, g.changedFiles.find((f) => f.path === line.file.path))) {
+        live.stale += 1;
+        return;
+      }
       store.files.set(line.file.path, line.file);
+      live.written.add(line.file.path);
       this.host.emit({ type: "guide", run: cloneGuideRun(store.run), file: structuredClone(line.file) });
     }
     this.host.changed(false);
@@ -1235,7 +1287,10 @@ export class GuideRunner {
     if (this.live === live) this.live = null;
     const g = this.host.gate;
     const run = g.guide.run;
+    const yes = (b: boolean): string => (b ? "yes" : "no");
+    const counts = `written ${live.written.size}/${run?.guideId === live.guideId ? run.paths.length : "?"}, dropped ${live.stale} (stale), overview ${yes(live.overview)}, order ${yes(live.order)}`;
     if (!run || run.guideId !== live.guideId) {
+      this.host.log("info", `guide ${live.guideId} dropped: its round ended (${counts})`);
       live.end(); // the round ended meanwhile
       return;
     }
@@ -1251,7 +1306,8 @@ export class GuideRunner {
       ended.status = error === null ? "done" : "failed";
       if (error !== null) ended.error = error;
     }
-    if (ended.status === "failed") this.host.log("warn", `guide ${live.guideId} failed: ${ended.error}`);
+    const cost = result.costUSD > 0 ? `, $${result.costUSD.toFixed(4)}` : "";
+    this.host.log(ended.status === "failed" ? "warn" : "info", `guide ${live.guideId} ${ended.status}${ended.error ? `: ${ended.error}` : ""} — ${counts}${cost}`);
     g.guide.run = ended;
     if (ended.status !== "done") g.guide.queued = [];
     this.host.changed(true);
