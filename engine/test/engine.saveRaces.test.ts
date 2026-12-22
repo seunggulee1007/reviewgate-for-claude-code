@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EngineEvent } from "../src/protocol.js";
+import { fileVersion, saveProjectFile, setSaveFolderNamesMax } from "../src/files/edit.js";
 import type { ReviewGate } from "../src/review/gate.js";
 import { makeHarness, type Harness } from "./helpers/engine.js";
 import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
@@ -48,6 +49,7 @@ afterEach(async () => {
   fs.rename = null;
   fs.write = null;
   fs.trace = null;
+  setSaveFolderNamesMax(null);
   for (const h of harnesses.splice(0)) await h.engine.dispose();
   for (const d of dirs.splice(0)) removeDir(d);
 });
@@ -278,6 +280,58 @@ describe("§83.2 the last check before the rename", () => {
     expect(trace.slice(rename - 1, rename + 1)).toEqual(["check", "rename"]);
     expect(trace.slice(0, rename).lastIndexOf("list")).toBeGreaterThan(-1);
     expect(read(dir)).toBe("mine\n");
+  });
+});
+
+describe("§83.3 a folder the save does not list: a delete in the save's own clock tick passes for the user's, as before", () => {
+  async function deletedInTheRename(prepare: (dir: string) => () => void) {
+    const { h, dir } = await opened();
+    write(dir, "src/b.txt", "b\n");
+    const undo = prepare(dir);
+    try {
+      const t = await turn(h, dir);
+      await t.bash("b1", async () => {
+        nextRename((_from, _to, real) => {
+          real();
+          rmSync(join(dir, "src/b.txt"));
+        });
+        await (await save(h, "mine\n")).saved;
+      });
+      const s = await t.end();
+      expect(s.changedFiles.map((f) => [f.path, f.status, f.origin])).toEqual([["src/a.txt", "M", "external"], ["src/b.txt", "D", "external"]]);
+    } finally {
+      undo();
+    }
+    await h.engine.request({ type: "reject", paths: ["src/b.txt"] });
+    expect(readFileSync(join(dir, "src/b.txt"), "utf8")).toBe("b\n");
+  }
+
+  it("one with more entries than the limit", async () => {
+    await deletedInTheRename(() => {
+      setSaveFolderNamesMax(1);
+      return () => setSaveFolderNamesMax(null);
+    });
+  });
+
+  // Git cannot list it either, so no review sees a delete there: the save's step only notes no names for it.
+  it.runIf(process.platform !== "win32" && process.getuid?.() !== 0)("one that cannot be listed", async () => {
+    const dir = makeRepo();
+    const steps = async () => {
+      const names: string[][] = [];
+      await sleep(20); // a tick of the file system's clock after the last change of the folder
+      const version = fileVersion(readFileSync(join(dir, "src/a.txt")));
+      await saveProjectFile(dir, null, { path: "src/a.txt", text: `${version}\n`, version }, { folderChanged: (_dir, _before, _after, n) => names.push(n) });
+      return names;
+    };
+    expect((await steps()).some((n) => n.includes("a.txt"))).toBe(true);
+    chmodSync(join(dir, "src"), 0o300);
+    try {
+      const names = await steps();
+      expect(names.length).toBeGreaterThan(0);
+      expect(names.flat()).toEqual([]);
+    } finally {
+      chmodSync(join(dir, "src"), 0o755);
+    }
   });
 });
 

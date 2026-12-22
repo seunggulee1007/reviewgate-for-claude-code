@@ -14698,7 +14698,9 @@ one ran would have been its file, and "Reject all" would have reverted it. The e
   folder's name). After saves in a row, the last step it was there for. Names are compared as the file system does: a
   decomposed name on macOS is git's composed one, and where the folder ignores case so do they. One deleted in that tick but
   before the listing stays the call's too: the step then leaves the folder's time as it was, so the save notes no change of
-  the folder — or the step before it listed the name.
+  the folder — or the step before it listed the name. A folder whose entries cannot be listed, or with more than 10 000
+  (83.8), is not: there such a delete passes for the user's, as before the listing — `D` `external`, "Reject all" leaves it,
+  a `reject` of it brings it back.
 - A save of the same file in another editor is still told by its time only, as before.
 
 ### 83.4 A file both Claude and the user changed
@@ -14824,6 +14826,8 @@ What an editor has to handle:
   - with other changes on top, or after such a restart, it is Claude's change, and a reject does not ask.
 - **After a forced reject** of the file the user saved, a copy of it that Claude made does not ask.
 - **Another program's write** in the instant between the last check and the rename cannot be seen; it is replaced.
+- **A folder with more than 10 000 entries** is not listed before a save's steps (83.3): it would hold the save up. A call's
+  delete there in the tick of a save's step passes for the user's.
 - **A shell command** that read the file before a save and writes it after puts its own text in place of the user's (83.5).
 - **A file rewind** (§26) knows the saves of the open chat only.
 - A save gives the file a new identity, like any editor that replaces it: a **hard link** is broken, **extended attributes** are

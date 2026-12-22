@@ -1,6 +1,6 @@
 // docs/PROTOCOL.md §83: editing a project file in the app — what can be edited, and the version a save is checked against.
 import { createHash, randomUUID } from "node:crypto";
-import { accessSync, closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, writeFileSync, writeSync, type BigIntStats } from "node:fs";
+import { accessSync, closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, opendirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, writeFileSync, writeSync, type BigIntStats, type Dir } from "node:fs";
 import { lstat, readFile } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { diffArrays } from "diff";
@@ -21,6 +21,14 @@ const SAVE_RETRY_MS = 50;
 const SAVE_WAIT_MS = 20;
 /** `<tempDir>/beside-<id>` holds the path of a temporary file outside `tempDir`, which ends in `.rg-<id>`. */
 const BESIDE = "beside-";
+/** A folder with more entries is not listed before a save's step (§83.3, §83.8): it would hold up the save. */
+const FOLDER_NAMES_MAX = 10_000;
+let folderNamesMax = FOLDER_NAMES_MAX;
+
+/** For the tests: another `FOLDER_NAMES_MAX`; null for the real one. */
+export function setSaveFolderNamesMax(max: number | null): void {
+  folderNamesMax = max ?? FOLDER_NAMES_MAX;
+}
 
 /** The version token of a file's bytes. */
 export function fileVersion(bytes: Buffer): string {
@@ -198,11 +206,25 @@ export async function saveProjectFile(root: string, tempDir: string | null, req:
 /** Runs a step of a save that changes the target's folder. */
 type InFolder = <T>(step: () => T) => T;
 
+/** The names in `dir`; none when it cannot be listed or holds more than `folderNamesMax`: its deletes are then dated as before §83.3's listing. */
 function namesIn(dir: string): string[] {
+  let d: Dir | null = null;
   try {
-    return readdirSync(dir);
+    d = opendirSync(dir);
+    const names: string[] = [];
+    for (let e = d.readSync(); e !== null; e = d.readSync()) {
+      if (names.length === folderNamesMax) return [];
+      names.push(e.name);
+    }
+    return names;
   } catch {
     return [];
+  } finally {
+    try {
+      d?.closeSync();
+    } catch {
+      // closed already
+    }
   }
 }
 
