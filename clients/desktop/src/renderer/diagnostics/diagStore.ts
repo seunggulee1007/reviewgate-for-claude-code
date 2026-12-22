@@ -246,19 +246,30 @@ export function applyDiagnosticsEvent(ev: EngineEvent): boolean {
 const lintRuns = (lint: LintState | undefined) => !!lint?.allowed && !lint.unavailable;
 
 /**
- * §85.10: `state.lint` gone, not allowed (revoked here or in another window, another project) or `unavailable` (ESLint
- * uninstalled since): ESLint's marks go at once — the engine sends no answer that would take them away. Running now (the
- * user's 허용 here or in another window, or installed again): the shown files are asked about again — by the state that
- * says so, so that a file ESLint alone answers (the setting off) is sent.
+ * §85.10: whether ESLint lints each shown file, as `state.lint` says now against before. No longer (`state.lint` gone, not
+ * allowed — revoked here or in another window —, `unavailable`: uninstalled since, or a `.ts` / `.vue` file its config no
+ * longer takes): its ESLint marks go at once — the engine sends no answer that would take them away — and with the
+ * language server off nothing is asked about it. Now it does (the user's 허용 here or in another window, installed again,
+ * `ts` / `vue` that came): it is asked about again — by the state that says so, so that a file ESLint alone answers (the
+ * setting off) is sent.
  */
 export function followLint(lint: LintState | undefined, before?: LintState): void {
-  if (lintRuns(lint)) {
-    if (!lintRuns(before)) recheckDiagnostics(true);
-    return;
-  }
   for (const key of ["live", "view"] as const) {
     const shown = get()[key];
-    const said = shown && (shown.eslint.diagnostics.length > 0 || (shown.eslint.status !== "waiting" && shown.eslint.status !== "off"));
+    if (!shown) continue;
+    const now = lintCovers(lint, shown.path);
+    if (now) {
+      if (!lintCovers(before, shown.path) && (key === "view" || liveRoot === rootNow())) recheck(key, true);
+      continue;
+    }
+    if (turnedOff()) {
+      if (shown.status !== "off" || shown.eslint.status !== "off" || shown.eslint.diagnostics.length > 0) {
+        if (key === "live") dropPending();
+        set({ [key]: quiet(shown) });
+      }
+      continue;
+    }
+    const said = shown.eslint.diagnostics.length > 0 || (shown.eslint.status !== "waiting" && shown.eslint.status !== "off");
     if (said) set({ [key]: { ...shown, eslint: noAnswer("off") } });
   }
 }

@@ -15426,7 +15426,9 @@ marks, `DiagnosticsBar.tsx` the header's count and state and the list under it.
   탐색 shows "ESLint 허용됨" with **허용 취소** (`lint_consent {allow: false}`) or "ESLint 아직 허용 안 됨", with the config's
   name, below the compile check's row; the marks go with the state that then says `allowed: false`. A `state.lint` that
   gains `unavailable` (ESLint uninstalled since) drops ESLint's marks at once too — the engine answers no ESLint check then —
-  and one that loses it, still allowed, asks about the shown files again.
+  and one that loses it, still allowed, asks about the shown files again. Likewise per file when `ts` / `vue` come or go:
+  a shown `.ts` / `.vue` file the config takes now is asked about, one it no longer takes loses its ESLint marks (with the
+  setting off nothing is asked about it then).
 - **The folder tree (§84.6).** A file the editor's language server, ESLint or the last compile check found errors in has a red dot
   after its name (tooltip "이 파일에 오류 N개"); each row reads only its own count, so an edit redraws no other row.
 

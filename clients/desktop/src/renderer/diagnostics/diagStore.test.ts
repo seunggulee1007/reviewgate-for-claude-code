@@ -424,6 +424,30 @@ describe("the setting off, ESLint allowed: only ESLint answers (§85.10)", () =>
     expect(checks()).toEqual([{ type: "file_diagnostics", path: "src/a.js", version: expect.any(String), text: "ab" }]);
   });
 
+  it("the config takes TypeScript now (ts came): a shown .ts file is asked; it no longer does: its ESLint marks go, nothing is asked", () => {
+    vi.useFakeTimers();
+    lint();
+    openLive("src/a.ts", "a");
+    store.openView("src/App.vue");
+    expect(checks()).toEqual([]);
+    let before = useStore.getState().state.lint;
+    lint({ ts: true });
+    store.followLint(useStore.getState().state.lint, before);
+    vi.advanceTimersByTime(SEND_MS);
+    expect(checks().map((c) => [c.path, c.text])).toEqual([["src/a.ts", "a"]]); // the .vue file: still not taken
+    applyDiagnosticsEvent(event("src/a.ts", checks()[0]!.version, { source: "eslint", diagnostics: [es("x is not defined")] }));
+    expect(marksOf("src/a.ts").list).toHaveLength(1);
+    before = useStore.getState().state.lint;
+    lint();
+    store.followLint(useStore.getState().state.lint, before);
+    expect(marksOf("src/a.ts").list).toEqual([]);
+    expect(useDiagnostics.getState().live).toMatchObject({ status: "off", eslint: { status: "off" } });
+    vi.advanceTimersByTime(store.ANSWER_MS * 4);
+    store.recheckDiagnostics();
+    vi.advanceTimersByTime(SEND_MS);
+    expect(checks()).toHaveLength(1);
+  });
+
   it("ESLint allowed later: the shown files are asked again (forced), not before", () => {
     vi.useFakeTimers();
     useStore.setState({ settings: { languageServer: false } as never });
