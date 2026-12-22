@@ -168,12 +168,12 @@ export function editLive(path: string, text: string): void {
   const live = get().live;
   if (!live || live.path !== path) return;
   if (liveRoot !== rootNow()) return pauseLive(); // another project is open now: none of this text goes there
+  lastText = text; // also while nothing is asked: ESLint allowed later asks about the text on screen, not an older one
   if (!asks(path)) {
     dropPending();
     return set({ live: quiet(live) });
   }
   const version = nextVersion();
-  lastText = text;
   backoff.live = ANSWER_MS;
   set({ live: askedAgain(live, version) });
   pending = { path, version, text, root: liveRoot };

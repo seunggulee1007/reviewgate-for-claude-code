@@ -396,6 +396,19 @@ describe("the setting off, ESLint allowed: only ESLint answers (§85.10)", () =>
     expect(checks().at(-1)).toMatchObject({ path: "src/b.js" });
   });
 
+  it("ESLint allowed after an edit no one was asked about: the text on screen goes, not the one the editor opened with", () => {
+    vi.useFakeTimers();
+    useStore.setState({ settings: { languageServer: false } as never });
+    openLive("src/a.js", "a");
+    editLive("src/a.js", "ab");
+    vi.advanceTimersByTime(SEND_MS);
+    expect(checks()).toEqual([]);
+    lint();
+    store.recheckDiagnostics(true);
+    vi.advanceTimersByTime(SEND_MS);
+    expect(checks()).toEqual([{ type: "file_diagnostics", path: "src/a.js", version: expect.any(String), text: "ab" }]);
+  });
+
   it("ESLint allowed later: the shown files are asked again (forced), not before", () => {
     vi.useFakeTimers();
     useStore.setState({ settings: { languageServer: false } as never });
