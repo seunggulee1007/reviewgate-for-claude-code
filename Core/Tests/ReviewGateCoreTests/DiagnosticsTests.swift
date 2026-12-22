@@ -14,6 +14,8 @@ import Testing
         var allowed = false
         var lintAllowed = false
         var lintConsentFails = false
+        /// Runs as the consent is taken, before its reply: the engine's state may come first.
+        var onLintConsent: (@MainActor () -> Void)?
         var runs = 0
         var cancelRefused = false
         /// Requests with text wait here until `release()`.
@@ -55,6 +57,10 @@ import Testing
                 if old { throw EngineClientError.refused("unknown command", code: "unknown_command") }
                 if lintConsentFails { throw EngineClientError.refused("lint_consent_failed: EACCES", code: "lint_consent_failed") }
                 lintAllowed = allow
+                if let onLintConsent {
+                    onLintConsent()
+                    try? await Task.sleep(for: .milliseconds(30))   // the state's own request goes before the reply
+                }
                 return .result(id: "r", ok: true, error: nil)
             case .buildCheckCancel where cancelRefused:
                 throw EngineClientError.refused("no compile check is running", code: "build_check_not_running")
@@ -719,6 +725,19 @@ import Testing
         legacy.ts = false
         app.handle(.state(snapshot(3, lint: legacy)))   // a legacy config without TypeScript now: ESLint's go
         #expect(app.diagnostics.marks(for: "src/a.ts").diagnostics == [error(1)])
+    }
+
+    @Test func aStateBeforeTheConsentsReplyAsksOnce() async throws {
+        let engine = Engine()
+        let app = makeApp(engine, lint: LintState(config: "eslint.config.mjs", ts: true))
+        await app.startEditing(path: "src/a.ts", line: 1, fromReview: false)
+        await eventually { engine.diagnostics.count == 1 }
+        engine.onLintConsent = { app.handle(.state(self.snapshot(2, lint: Self.flat))) }
+        app.askLintConsent()
+        await app.allowLint()
+        await eventually { engine.diagnostics.count == 2 }
+        try await Task.sleep(for: .milliseconds(40))
+        #expect(engine.diagnostics.count == 2)
     }
 
     @Test func revokedOrGoneDropsESLintsMarksAtOnce() async throws {

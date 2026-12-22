@@ -798,13 +798,15 @@ extension AppState {
         diagnostics.lintConsent = lint.config
     }
 
-    /// "허용": the consent, then what is shown asked again — ESLint answers it too now.
+    /// "허용": the consent, then what is shown asked again — ESLint answers it too now. Not when the engine's state said
+    /// so before the reply came: that state asked already.
     public func allowLint() async {
         diagnostics.lintConsent = nil
         do {
             _ = try await reply(.lintConsent(allow: true))
+            let askedAlready = diagnostics.lintUsable
             diagnostics.lintAllowed()
-            resendDiagnostics()
+            if !askedAlready { resendDiagnostics() }
         } catch {
             lintConsentRefused(error)
         }
