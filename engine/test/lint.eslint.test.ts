@@ -89,7 +89,7 @@ describe("§85.9 parseEslintJson", () => {
 });
 
 describe("§85.9 Lint", () => {
-  function lint(root: string, o: { timeoutMs?: number; root?: () => string } = {}): { l: Lint; events: DiagnosticsEvent[]; dataDir: string; killed: number[] } {
+  function lint(root: string, o: { timeoutMs?: number; graceMs?: number; root?: () => string } = {}): { l: Lint; events: DiagnosticsEvent[]; dataDir: string; killed: number[] } {
     const events: DiagnosticsEvent[] = [];
     const killed: number[] = [];
     const dataDir = temp("rg-lint-data");
@@ -247,6 +247,18 @@ describe("§85.9 Lint", () => {
     await until(() => events.length === 1, "an answer");
     expect(events[0]).toMatchObject({ status: "failed", diagnostics: [], error: "the file is larger than 4 MB" });
     expect(existsSync(join(root, ".lint-log.json"))).toBe(false);
+  });
+
+  it("an ESLint that leaves a process holding its output still answers: its exit, then a grace period", async () => {
+    const root = temp("rg-lint");
+    eslintProject(root);
+    const { l, events } = lint(root, { graceMs: 200 });
+    l.setConsent(true);
+    const started = Date.now();
+    l.request("a.js", "a.js", "1", "// ORPHAN\nvar a;\n");
+    await until(() => events.length === 1, "an answer");
+    expect(events[0]).toMatchObject({ status: "ok", diagnostics: [{ code: "no-var" }] });
+    expect(Date.now() - started).toBeLessThan(4_000);
   });
 
   it("not installed: unavailable state, never active", () => {

@@ -2,7 +2,7 @@ import { write } from "./repo.js";
 
 /**
  * A fake ESLint: `var` → an error of rule `no-var` over the word, `debugger` → a warning without an end, `@@` → a fatal
- * parse error; `IGNORED` → ESLint's ignored-file warning; `CRASH` → exit 2 with ESLint's words; `SLEEP` → never ends.
+ * parse error; `IGNORED` → ESLint's ignored-file warning; `CRASH` → exit 2 with ESLint's words; `SLEEP` → never ends; `ORPHAN` → leaves a process holding its stdout for 5 s.
  * Writes what it was given (arguments, cwd, the env it read, the text) to `<cwd>/.lint-log.json` when asked (`LOG`).
  */
 export const FAKE_ESLINT = `
@@ -15,6 +15,9 @@ process.stdin.on("end", () => {
   const file = args[args.indexOf("--stdin-filename") + 1];
   if (text.includes("LOG")) fs.writeFileSync(".lint-log.json", JSON.stringify({ args, cwd: process.cwd(), flat: process.env.ESLINT_USE_FLAT_CONFIG, text }));
   if (text.includes("SLEEP")) { setInterval(() => {}, 1000); return; }
+  if (text.includes("ORPHAN")) { // a process of its own (a plugin's daemon) keeps stdout open for 5 s
+    require("child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 5000)"], { cwd: require("os").tmpdir(), detached: true, stdio: ["ignore", 1, 2] }).unref();
+  }
   if (text.includes("CRASH")) {
     process.stderr.write("\\nOops! Something went wrong! :(\\n\\nESLint: 9.9.0\\n\\nTypeError: Key \\"rules\\": bad rule\\n    at validate (config.js:1:1)\\n");
     process.exit(2);

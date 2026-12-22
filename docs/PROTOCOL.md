@@ -15521,6 +15521,8 @@ lint?: { config: string;       // the config ESLint reads: "eslint.config.mjs", 
   for a click). A newer request for a path while it is linted lets that run end — a killed run would only start cold again —
   and drops its answer: only the latest `version` is answered. A run still going after **30 s** is killed with its tree:
   `timeout`, and the path waits as after 85.1's timeout (30 s, doubling up to 8 minutes; an `ok` ends it).
+  A run ends when its output closes, or at most 2 s after ESLint exited (a process a plugin left behind may hold the output
+  open) or after it was killed: the queue never sticks behind it.
 - **The text** — the editor's, or without `text` the file on disk read by the engine — goes to ESLint's stdin: unsaved text
   is never written anywhere; a file on disk over 4 MB is not linted (`failed`, "the file is larger than 4 MB", as 85.1's
   `text` limit). `--stdin-filename` is the file's real path, so the config's `files` / `ignores` and type-aware

@@ -17,8 +17,11 @@ export const LINT_DEBOUNCE_MS = 600;
 export const LINT_TIMEOUT_MS = 30_000;
 /** §85.9: the engine-owned record of the roots whose ESLint the user allowed (`<data dir>/lint-check.json`). */
 export const LINT_CONSENT_FILE = "lint-check.json";
-/** A killed run whose output never closes ends after this long anyway (one run at a time, but never stuck). */
-const KILL_GRACE_MS = 2_000;
+/**
+ * §85.9: a run ends at most this long after ESLint exited (a process a plugin left behind may hold its output open) or
+ * after it was killed (a kill that did not take): one run at a time, but never stuck.
+ */
+export const LINT_GRACE_MS = 2_000;
 /** ESLint's JSON for one file (the report repeats the source text): more is read as a failure. */
 const OUTPUT_MAX = 16 * 1024 * 1024;
 const STDERR_KEEP = 16 * 1024;
@@ -145,6 +148,7 @@ export type LintDeps = {
   execPath?: string;
   debounceMs?: number;
   timeoutMs?: number;
+  graceMs?: number;
 };
 
 export class Lint {
@@ -256,6 +260,7 @@ export class Lint {
       let stderr = "";
       let ended: "timeout" | "killed" | "too_large" | null = null;
       let late: ReturnType<typeof setTimeout> | null = null;
+      let exited = false;
       let settled = false;
       const settle = (answer: LspDiagnosticsAnswer) => {
         if (settled) return;
@@ -270,7 +275,7 @@ export class Lint {
         if (ended || settled) return;
         ended = why;
         const pid = child?.pid;
-        if (pid !== undefined) {
+        if (pid !== undefined && !exited) { // an exited pid may be another process's by now
           if (!this.deps.isWindows) {
             try {
               process.kill(-pid, "SIGKILL"); // its process group (detached): what a plugin started too
@@ -280,7 +285,12 @@ export class Lint {
           }
           void this.deps.killTree(pid).catch(() => undefined);
         }
-        late = setTimeout(() => settle(answerOf()), KILL_GRACE_MS);
+        endLate();
+      };
+      // Ends the run a grace period from now unless it ended by then (its output closed).
+      const endLate = (code?: number | null) => {
+        if (late) return;
+        late = setTimeout(() => settle(answerOf(code)), this.deps.graceMs ?? LINT_GRACE_MS);
         late.unref?.();
       };
       const kill = () => stop("killed");
@@ -320,6 +330,10 @@ export class Lint {
       proc.on("error", (e) => {
         if (proc.pid === undefined) settle({ status: "failed", error: e.message }); // never started: no `close` follows
       });
+      proc.on("exit", (code) => {
+        exited = true;
+        endLate(code);
+      }); // `close` waits for the output, which a process left behind may hold
       proc.on("close", (code) => settle(answerOf(code)));
     });
   }
