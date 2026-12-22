@@ -13987,7 +13987,7 @@ language's file that has no guide (79.7 Quick actions; Core `GuideLanguage.of(pa
   that section's first line — one block, never two panels stacked. In the drawer this is the "what" line it never had.
   For a file in `missing`: "해설 쓰는 중…" (quiet, no spinner) while writing, "해설을 못 썼어요 · 다시" when failed (다시 =
   `guide_start {paths: [path]}`; its tooltip names why; a run that ended `stale` — it wrote none of its files, the code
-  changed under it, 79.2 — has its own line, "작성하는 동안 코드가 바뀌어서 해설을 못 썼어요 · 다시", its tooltip "쓰는
+  changed under it, 79.2 — has its own line, "쓰는 동안 코드가 바뀌어서 해설을 못 썼어요 · 다시", its tooltip "쓰는
   사이에 파일이 바뀌었어요"), else — no run
   live — a quiet "해설 없음 · 쓰기" (쓰기 = `guide_start {paths: [path]}`, off with its reason while a start is on its
   way; "해설 없음"'s tooltip says why none was written: "해설은 턴이 끝날 때만 저절로 써요 — 앱을 다시 열어 되살린 리뷰, 턴
@@ -14109,7 +14109,7 @@ language's file that has no guide (79.7 Quick actions; Core `GuideLanguage.of(pa
 | %lld files without a guide · Write all | 해설 없는 파일 %lld개 · 모두 쓰기 |
 | See the guide in the review diff | 리뷰 diff에서 해설 보기 |
 | The files changed while it was writing | 쓰는 사이에 파일이 바뀌었어요 |
-| The code changed while it was writing, so no guide was written · Retry | 작성하는 동안 코드가 바뀌어서 해설을 못 썼어요 · 다시 |
+| The code changed while it was writing, so no guide was written · Retry | 쓰는 동안 코드가 바뀌어서 해설을 못 썼어요 · 다시 |
 | %@ — a language you know: risks only | %@ — 잘 아는 언어: 위험만 보여요 |
 | %@ — a language you know: no guide | %@ — 잘 아는 언어: 해설 안 함 |
 | Explain this language too | 이 언어도 해설해 주세요 |
