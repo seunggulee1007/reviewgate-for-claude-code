@@ -81,23 +81,37 @@ type EslintMessage = { ruleId?: unknown; severity?: unknown; message?: unknown; 
 
 const position = (v: unknown): number | null => (typeof v === "number" && Number.isInteger(v) && v >= 1 ? v : null);
 
-/**
- * §85.9: ESLint's `--format json` → the wire's diagnostics: errors (severity 2, a fatal parse error among them) then
- * warnings, each in line order, ≤ 200; "File ignored because …" left out; null when it is not ESLint's JSON.
- */
-export function parseEslintJson(stdout: string): { diagnostics: Diagnostic[]; truncated: boolean } | null {
-  let results: unknown;
+type EslintResult = { messages: EslintMessage[] };
+
+const resultsOf = (json: string): EslintResult[] | null => {
   try {
-    results = JSON.parse(stdout);
+    const o: unknown = JSON.parse(json);
+    return Array.isArray(o) && o.every((r) => r && typeof r === "object" && Array.isArray((r as { messages?: unknown }).messages)) ? (o as EslintResult[]) : null;
   } catch {
     return null;
   }
-  if (!Array.isArray(results)) return null;
+};
+
+/**
+ * §85.9: ESLint's `--format json` → the wire's diagnostics: errors (severity 2, a fatal parse error among them) then
+ * warnings, each in line order, ≤ 200; "File ignored because …" left out; null when it is not ESLint's JSON. A plugin
+ * that logs to stdout puts lines around it: then the last line that is ESLint's JSON (the formatter writes one line).
+ */
+export function parseEslintJson(stdout: string): { diagnostics: Diagnostic[]; truncated: boolean } | null {
+  let results = resultsOf(stdout);
+  if (!results) {
+    for (const line of stdout.split(/\r?\n/).reverse()) {
+      const found = line.trimStart().startsWith("[") ? resultsOf(line) : null;
+      if (found && found.length > 0) {
+        results = found;
+        break;
+      }
+    }
+  }
+  if (!results) return null;
   const all: Diagnostic[] = [];
   for (const r of results) {
-    const messages = r && typeof r === "object" ? (r as { messages?: unknown }).messages : undefined;
-    if (!Array.isArray(messages)) return null;
-    for (const m of messages as EslintMessage[]) {
+    for (const m of r.messages) {
       if (!m || typeof m !== "object" || typeof m.message !== "string") continue;
       const fatal = m.fatal === true;
       if (m.ruleId == null && !fatal && /^File ignored\b/.test(m.message)) continue; // an ignored file: no marks

@@ -77,6 +77,10 @@ describe("§85.9 parseEslintJson", () => {
     expect(many?.truncated).toBe(true);
     expect(many?.diagnostics[0]?.message).toHaveLength(2000);
     expect(parseEslintJson("[]")).toEqual({ diagnostics: [], truncated: false });
+    // A plugin's console.log on stdout around ESLint's JSON (one line: the json formatter's JSON.stringify).
+    const noisy = `loading acme rules\n${JSON.stringify([{ messages: [{ ruleId: "semi", severity: 2, message: "Missing semicolon.", line: 1, column: 2 }] }])}\n[done]\n`;
+    expect(parseEslintJson(noisy)?.diagnostics.map((d) => d.code)).toEqual(["semi"]);
+    expect(parseEslintJson("[1, 2]\nnot json")).toBeNull();
     expect(parseEslintJson("Oops")).toBeNull();
     expect(parseEslintJson("{}")).toBeNull();
   });

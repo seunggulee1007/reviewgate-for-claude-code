@@ -15528,7 +15528,8 @@ lint?: { config: string;       // the config ESLint reads: "eslint.config.mjs", 
   is never written anywhere; a file on disk over 4 MB is not linted (`failed`, "the file is larger than 4 MB", as 85.1's
   `text` limit). `--stdin-filename` is the file's real path, so the config's `files` / `ignores` and type-aware
   rules see it where it is (other files they read from disk).
-- **The answer.** Exit 0 or 1 with ESLint's JSON: `ok`. Severity 2 → `error`, 1 → `warning` (ESLint has no hints); `code` is
+- **The answer.** Exit 0 or 1 with ESLint's JSON: `ok` — stdout's JSON, or when a plugin logged lines around it, the
+  last line that is ESLint's JSON (its formatter writes one line; never `--output-file`, which would write to the disk). Severity 2 → `error`, 1 → `warning` (ESLint has no hints); `code` is
   the rule id; a fatal message (a parse error, `ruleId` null) is an `error` without `code`. `line` / `column` are ESLint's
   (1-based, UTF-16 code units — JavaScript's string indices), its end as is (exclusive); a message without `endLine` /
   `endColumn` has an empty range (`endLine = line`, `endColumn = column`; 85.2 widens it to the word). Errors first, then
