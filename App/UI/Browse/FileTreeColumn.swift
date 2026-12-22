@@ -24,6 +24,11 @@ struct FileTreeColumn: View {
         // Below the toolbar only: under the title bar the window's own toolbar background stays, the same shade as above the
         // sidebar and the detail (a colour's background otherwise reaches into the title bar).
         .background(Color.cardFill(colorScheme).opacity(0.5), ignoresSafeAreaEdges: [])
+        // ⌃⌘E's pending focus is for the list of this settle only: once the root is no longer loading (listed, failed, empty,
+        // no project) it is dropped, so a later Retry or a new file does not take the keys. The list's own onAppear (same
+        // settle) has asked for focus by then.
+        .onAppear { dropPendingFocusIfSettled(store.fileTree) }
+        .onChange(of: rootSettled(store.fileTree)) { _, _ in dropPendingFocusIfSettled(store.fileTree) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: FileTreeText.title))
         .accessibilityIdentifier("File tree")
@@ -58,6 +63,17 @@ struct FileTreeColumn: View {
         .padding(.leading, 12).padding(.trailing, 6)
         // The sidebar's tab picker row beside it (a segmented control and 8 pt above and below): the two dividers line up.
         .frame(height: 38)
+    }
+
+    private func rootSettled(_ tree: FileTreeStore) -> Bool {
+        if store.projectInfo == nil || tree.model.rootListing != nil { return true }
+        if case .failed? = tree.model.rootState { return true }
+        return false
+    }
+
+    private func dropPendingFocusIfSettled(_ tree: FileTreeStore) {
+        guard rootSettled(tree) else { return }
+        DispatchQueue.main.async { model.focusFileTreeOnShow = false }
     }
 
     // MARK: Body
