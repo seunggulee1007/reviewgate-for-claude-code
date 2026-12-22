@@ -55,6 +55,7 @@ button.guide-link:hover:not(:disabled) { background: transparent; text-decoratio
 .guide-unwritten-files { display: flex; align-items: baseline; gap: 4px; min-width: 0; padding: 0 12px 4px; font-size: 12px; line-height: 1.45; color: var(--fg-3); white-space: nowrap; flex: none; }
 .guide-unwritten-files .guide-overview-label { overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: var(--fg-3); }
 .drawer-files .guide-unwritten-files { padding: 0 10px 2px; }
+.project-file-head .guide-unwritten, button.guide-browser-link { font-size: 12px; white-space: nowrap; }
 .change-cause .guide-summary + .cause-head, .change-cause.none .guide-summary + .cause-none { padding-top: 0; }
 
 /* The overview above the list (and the drawer's): one line, all of them once clicked. */

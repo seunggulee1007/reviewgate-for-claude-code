@@ -499,6 +499,32 @@ export function GuideUnwrittenFiles({ className }: { className?: string }) {
 }
 
 /**
+ * §79.7: a review file opened in the code browser (the folder tree, Go to File, Search Everywhere, Recent Files) — its
+ * guide is read in the review's diff: "리뷰 diff에서 해설 보기" opens it there (Back returns); with none, "해설 없음 · 쓰기"
+ * writes it and opens it there. Nothing for a file the review does not have.
+ */
+export function GuideBrowserLink({ path }: { path: string }) {
+  const inReview = useStore((s) => s.state.changedFiles.some((f) => f.path === path));
+  const unwritten = useStore((s) => unwrittenGuideFiles(guideOf(s.state.gate)).includes(path));
+  const head = useGuideHead(path);
+  if (!inReview) return null;
+  if (head) {
+    return (
+      <button
+        type="button"
+        className="guide-link guide-browser-link"
+        onClick={() => openReviewLink(path, "first")}
+        title={t("This file is in the review — its guide (what each change does, its risks and syntax notes) is read in the review's diff")}
+        data-testid="Guide in review diff"
+      >
+        {t("See the guide in the review diff")}
+      </button>
+    );
+  }
+  return unwritten ? <GuideUnwrittenLink path={path} select /> : null;
+}
+
+/**
  * §79.7: the list's guide items — 해설 쓰기 (`guide_start {}`, off with its reason), 해설 멈추기 while a run runs: in the
  * Changes list header's "⋯" (after its review actions) and in the terminal drawer's own "⋯" (TerminalReviewFiles.tsx).
  */

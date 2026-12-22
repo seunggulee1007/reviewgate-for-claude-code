@@ -16,6 +16,7 @@ import { EditProjectFile } from "../fileEdit/EditButton"; // §83
 import { attachDiagnostics } from "../diagnostics/diagEditor"; // §85
 import { closeView, openView } from "../diagnostics/diagStore";
 import { BuildConsentDialog, BuildTail, DiagnosticsHeader, LintConsentDialog, ProblemList } from "../diagnostics/DiagnosticsBar";
+import { GuideBrowserLink } from "../components/guide/GuideViews"; // §79.7
 import "../components/diff/diff.css";
 import "./nav.css";
 
@@ -101,6 +102,7 @@ export function ProjectFilePane() {
             </span>
           </div>
           <div className="row" style={{ gap: 8, marginLeft: "auto" }}>
+            <GuideBrowserLink path={path} /* MARK: guide — §79.7 a review file's guide is read in the review's diff */ />
             <DiagnosticsHeader path={path} slot="view" />
             {data && <EditProjectFile path={path} edit={data.edit} line={line} /* §83 */ />}
             <OpenInEditor absolutePath={absolutePath} line={line} ide={{ path: file.path, line, column: 1 }} />

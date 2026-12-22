@@ -400,6 +400,17 @@ describe("the guide in the lists (§79.7)", () => {
     expect(renderEl(ChangedFiles)).not.toContain("Guide unwritten files");
   });
 
+  it("the code browser: a review file offers its guide in the review's diff, or 해설 없음 · 쓰기; another file nothing", async () => {
+    withTwo();
+    const { GuideBrowserLink } = await import("./components/guide/GuideViews");
+    expect(renderEl(GuideBrowserLink, { path: "app/sync.py" })).toBe(
+      '<button type="button" class="guide-link guide-browser-link" title="This file is in the review — its guide (what each change does, its risks and syntax notes) is read in the review&#x27;s diff" data-testid="Guide in review diff">See the guide in the review diff</button>',
+    );
+    expect(renderEl(GuideBrowserLink, { path: "README.md" })).toBe("");
+    withTwo({ files: [], missing: ["app/sync.py", "app/util.py"] });
+    expect(renderEl(GuideBrowserLink, { path: "app/sync.py" })).toContain('data-testid="Guide write unwritten">Write</button>');
+  });
+
   it("§81.3: opened, the lines sit beside the fold button — a file name of one review file is a link to its first change", async () => {
     withTwo();
     const { GuideOverviewOpen } = await import("./components/guide/GuideViews");
