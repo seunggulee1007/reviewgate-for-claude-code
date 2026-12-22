@@ -311,10 +311,10 @@ export class Lint {
         done(answer);
       };
       const stop = (why: "timeout" | "killed" | "too_large") => {
-        if (ended || settled) return;
+        if (exited || ended || settled) return; // exited: its answer is on its way (the grace), never a timeout
         ended = why;
         const pid = child?.pid;
-        if (pid !== undefined && !exited) { // an exited pid may be another process's by now
+        if (pid !== undefined) {
           if (!this.deps.isWindows) {
             try {
               process.kill(-pid, "SIGKILL"); // its process group (detached): what a plugin started too

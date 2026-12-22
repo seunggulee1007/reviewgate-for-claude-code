@@ -313,6 +313,17 @@ describe("§85.9 Lint", () => {
     expect(events).toEqual([]);
   });
 
+  it("a timeout during the grace after ESLint exited leaves its answer ok (no timeout, no backoff)", async () => {
+    const root = temp("rg-lint");
+    eslintProject(root);
+    const { l, events, killed } = lint(root, { timeoutMs: 800, graceMs: 2_000 }); // the timeout falls inside the grace
+    l.setConsent(true);
+    l.request("a.js", "a.js", "1", "// ORPHAN\nvar a;\n");
+    await until(() => events.length === 1, "an answer");
+    expect(events[0]).toMatchObject({ status: "ok", diagnostics: [{ code: "no-var" }] });
+    expect(killed).toEqual([]);
+  });
+
   it("not installed: unavailable state, never active", () => {
     const root = temp("rg-lint");
     eslintProject(root, { installed: false });
