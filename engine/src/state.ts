@@ -50,7 +50,7 @@ import { fileRiskFields } from "./review/fileRisk.js"; // MARK: wave4b w4b-files
 // MARK: wave4c w4c-trust (§41.2)
 import type { AutoAcceptRules } from "./protocol.js";
 import type { ReviewFirstState } from "./protocol.js"; // §64
-import type { BuildCheckState, NavState } from "./protocol.js"; // MARK: ide-nav (§65); build-check (§85.3)
+import type { BuildCheckState, LintState, NavState } from "./protocol.js"; // MARK: ide-nav (§65); build-check (§85.3); lint (§85.9)
 import type { FileTreeState } from "./protocol.js"; // MARK: file-tree (§84)
 import type { TerminalSessionState } from "./protocol.js"; // §57
 import { anyAutoAcceptRule, normalizeAutoAcceptRules } from "./review/trust.js";
@@ -165,6 +165,8 @@ export type EngineSlices = {
   files?: FileTreeState;
   /** MARK: build-check — §85.3: the open project's compile check (absent: no Gradle / Maven build, or not looked at yet). */
   buildCheck?: BuildCheckState;
+  /** MARK: lint — §85.9: the open project's ESLint (absent: no ESLint config at its root). */
+  lint?: LintState;
   /** MARK: guide — §79.1: the eligible review files without a fresh guide, in list order (`gate.guide.missing`; absent: none). */
   guideMissing?: string[];
 };
@@ -473,6 +475,7 @@ export function buildState(s: EngineSlices): ReviewState {
     ...(s.project && s.nav ? { nav: { index: { ...s.nav.index }, ...(s.nav.lsp ? { lsp: structuredClone(s.nav.lsp) } : {}) } } : {}), // MARK: ide-nav (§65); lsp (§73.2)
     ...(s.project && s.files ? { files: { ...s.files } } : {}), // MARK: file-tree (§84)
     ...(s.project && s.buildCheck ? { buildCheck: { ...s.buildCheck } } : {}), // MARK: build-check (§85.3)
+    ...(s.project && s.lint ? { lint: { ...s.lint } } : {}), // MARK: lint (§85.9)
   };
 }
 

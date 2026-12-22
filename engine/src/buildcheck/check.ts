@@ -178,11 +178,14 @@ export function spawnCall(plan: Pick<BuildPlan, "program" | "args">, isWindows: 
 
 type ConsentRecord = { version: 1; allowed: Record<string, string> };
 
-/** §85.3: the roots whose build the user allowed, in `<data dir>/build-check.json` (read once, written on change). */
+/**
+ * §85.3: the roots whose build the user allowed, in `<data dir>/build-check.json` (read once, written on change); §85.9's
+ * ESLint keeps its own in `lint-check.json` (`file`), so allowing one never allows the other.
+ */
 export class BuildConsent {
   private record: ConsentRecord | null = null;
 
-  constructor(private readonly dataDir: string) {}
+  constructor(private readonly dataDir: string, private readonly file: string = BUILD_CHECK_CONSENT_FILE) {}
 
   allowed(root: string): boolean {
     return this.keyOf(root) !== null;
@@ -195,7 +198,7 @@ export class BuildConsent {
     if (key !== null) delete rec.allowed[key];
     if (allow) rec.allowed[root] = at;
     mkdirSync(this.dataDir, { recursive: true });
-    const file = join(this.dataDir, BUILD_CHECK_CONSENT_FILE);
+    const file = join(this.dataDir, this.file);
     const tmp = `${file}.${process.pid}.tmp`;
     writeFileSync(tmp, JSON.stringify(rec, null, 2) + "\n");
     renameSync(tmp, file);
@@ -209,7 +212,7 @@ export class BuildConsent {
     if (this.record) return this.record;
     let rec: ConsentRecord = { version: 1, allowed: {} };
     try {
-      const o = JSON.parse(readFileSync(join(this.dataDir, BUILD_CHECK_CONSENT_FILE), "utf8")) as Partial<ConsentRecord>;
+      const o = JSON.parse(readFileSync(join(this.dataDir, this.file), "utf8")) as Partial<ConsentRecord>;
       if (o?.version === 1 && o.allowed && typeof o.allowed === "object" && !Array.isArray(o.allowed)) {
         rec = { version: 1, allowed: Object.fromEntries(Object.entries(o.allowed).filter(([k, v]) => typeof k === "string" && typeof v === "string")) };
       }

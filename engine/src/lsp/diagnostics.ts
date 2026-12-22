@@ -19,6 +19,8 @@ export type DiagnosticsQueueOptions = {
   /** The open project's language server checks `rel` (`text`: the editor's, null: the disk's). */
   check: (rel: string, text: string | null) => Promise<LspDiagnosticsAnswer>;
   emit: (ev: DiagnosticsEvent) => void;
+  /** Who answers (default "ts"); §85.9's ESLint has a queue of its own, "eslint". */
+  source?: DiagnosticsEvent["source"];
   debounceMs?: number;
   backoffMs?: number;
   now?: () => number;
@@ -91,7 +93,7 @@ export class DiagnosticsQueue {
         } else if (answer.status === "ok") this.backoff.delete(rel);
         if (this.wants.get(rel) !== want) return; // a newer text came meanwhile
         this.wants.delete(rel);
-        this.opts.emit(eventOf(want, answer));
+        this.opts.emit(eventOf(want, answer, this.opts.source ?? "ts"));
       })
       .finally(() => {
         this.running = false;
@@ -100,8 +102,8 @@ export class DiagnosticsQueue {
   }
 }
 
-function eventOf(want: Want, answer: LspDiagnosticsAnswer): DiagnosticsEvent {
-  const base = { type: "diagnostics" as const, path: want.path, version: want.version, source: "ts" as const };
+function eventOf(want: Want, answer: LspDiagnosticsAnswer, source: DiagnosticsEvent["source"]): DiagnosticsEvent {
+  const base = { type: "diagnostics" as const, path: want.path, version: want.version, source };
   if (answer.status === "ok") return { ...base, status: "ok", diagnostics: answer.diagnostics, ...(answer.truncated ? { truncated: true as const } : {}) };
   return { ...base, status: answer.status, diagnostics: [], ...(answer.error ? { error: answer.error } : {}) };
 }

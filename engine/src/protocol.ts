@@ -1058,6 +1058,11 @@ export type EngineCommand =
   | Cmd<"build_check_cancel">
   /** §85.3: the user allows (or, false, no longer allows) this project root's build to run; remembered by the engine. */
   | Cmd<"build_check_consent", { allow: boolean }>
+  /**
+   * MARK: lint — §85.9: the user allows (or, false, no longer allows) this project root's own ESLint to run on
+   * `file_diagnostics`; remembered by the engine apart from the build's consent. Replies `result` (lane "lint").
+   */
+  | Cmd<"lint_consent", { allow: boolean }>
   // MARK: code-nav — §62
   /**
    * Where `symbol` is declared (search-based, no language server): `fromPath` / `line` = where the user clicked (ranking by
@@ -1978,6 +1983,8 @@ export type ReviewState = {
   files?: FileTreeState;
   /** MARK: build-check — §85.3: the open project's compile check; present while it has a Gradle or Maven build. */
   buildCheck?: BuildCheckState;
+  /** MARK: lint — §85.9: the open project's ESLint; present while its root has an ESLint config. */
+  lint?: LintState;
 };
 
 /** Final verdict of a file in a review round; `pending` only when the round ended unresolved. */
@@ -3934,8 +3941,8 @@ export type NavState = { index: NavIndexState; /** MARK: lsp — §73.2 */ lsp?:
 
 /** §85: how bad a diagnostic is — tsserver's `suggestion` / `message` and javac's notes are `info`. */
 export type DiagnosticSeverity = "error" | "warning" | "info";
-/** §85: who found it. */
-export type DiagnosticSource = "ts" | "javac" | "kotlinc";
+/** §85: who found it — §85.9: `eslint`, the project's own ESLint. */
+export type DiagnosticSource = "ts" | "javac" | "kotlinc" | "eslint";
 /**
  * §85: one problem in a file. Lines and columns are 1-based, columns in UTF-16 code units (as §62 / §73); the end is
  * exclusive. A compiler that knows only the start (javac without a caret line) gives `endLine = line`, `endColumn = column`.
@@ -3947,19 +3954,22 @@ export type Diagnostic = {
   endColumn: number;
   severity: DiagnosticSeverity;
   message: string;
-  /** tsserver's number as text (`"2322"`); absent for javac / kotlinc. */
+  /** tsserver's number as text (`"2322"`); ESLint's rule id (`"no-unused-vars"`, §85.9; absent for a parse error); absent for javac / kotlinc. */
   code?: string;
   source: DiagnosticSource;
 };
 /** §85.1: `ok`, or why the language server gave no answer (as §73's fallbacks). */
 export type DiagnosticsStatus = "ok" | "starting" | "timeout" | "failed" | "unavailable";
-/** §85.1: the language server's diagnostics of one file for the text of `version` (emitted, no id). */
+/**
+ * §85.1: the language server's diagnostics of one file for the text of `version` (emitted, no id); §85.9: the project's
+ * ESLint answers the same request with an event of its own, `source: "eslint"` — a client keeps the marks of each source.
+ */
 export type DiagnosticsEvent = {
   type: "diagnostics";
   /** As the `file_diagnostics` command sent it. */
   path: string;
   version: string;
-  source: "ts";
+  source: "ts" | "eslint";
   status: DiagnosticsStatus;
   /** Errors first, then warnings, then info; each group in line order; ≤ 200. Empty unless `ok`. */
   diagnostics: Diagnostic[];
@@ -3967,6 +3977,20 @@ export type DiagnosticsEvent = {
   truncated?: true;
   /** `failed`: why, in English. */
   error?: string;
+};
+/**
+ * §85.9: `state.lint` — present while the open project's root has an ESLint config. ESLint runs (on `file_diagnostics`)
+ * only while `allowed` and not `unavailable`.
+ */
+export type LintState = {
+  /** The config ESLint reads, at the root (`eslint.config.mjs`, `.eslintrc.json`, `package.json`). */
+  config: string;
+  /** `node_modules/eslint`'s version (absent: not installed). */
+  version?: string;
+  /** The user allowed this project's ESLint to run (`lint_consent`). */
+  allowed: boolean;
+  /** Why it cannot run (ESLint not installed in the project); absent: it can. */
+  unavailable?: string;
 };
 
 /** §85.3: the build a Java / Kotlin project's compile check runs. */
