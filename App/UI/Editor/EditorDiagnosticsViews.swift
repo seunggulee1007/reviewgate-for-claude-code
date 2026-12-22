@@ -445,12 +445,16 @@ struct LintSettingsSection: View {
         let stores = WorkbenchRegistry.shared.allStores.filter { $0.diagnostics.lint != nil && !$0.diagnostics.lintUnsupported }
         if !stores.isEmpty {
             Section {
-                ForEach(Array(stores.enumerated()), id: \.offset) { _, store in
+                ForEach(stores, id: \.self.lintRowId) { store in   // a row follows its window, not its place
                     LintConsentRow(store: store)
                 }
             } header: { Text(verbatim: "ESLint") }
         }
     }
+}
+
+private extension AppState {
+    var lintRowId: ObjectIdentifier { ObjectIdentifier(self) }
 }
 
 private struct LintConsentRow: View {
