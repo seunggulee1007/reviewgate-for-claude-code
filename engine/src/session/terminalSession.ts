@@ -28,6 +28,8 @@ import {
   isClaudeMemoryFile,
   isOutsideRoot,
   isPlanFile,
+  noteGitAfter,
+  noteGitBefore,
   openWindow,
   readOnlyContextOf,
   runningAgentWindows,
@@ -995,6 +997,8 @@ export class TerminalSession implements ClaudeSessionLike, TerminalHookHandler {
       readOnlyBash: new Set(),
       toolWindows: new Map(),
       onBashFiles: () => undefined, // set: bashBaseline takes a base only when attribution is on
+      // MARK: r1-git — §46: what Claude's git commands did, as a chat's hooks report it — its commits stay in the review.
+      onGitCommand: (result) => this.opts.emit({ type: "git_result", ...result }),
       emit: this.opts.emit,
       log: this.opts.log,
     };
@@ -1060,6 +1064,7 @@ export class TerminalSession implements ClaudeSessionLike, TerminalHookHandler {
     const command = String(ti.command ?? "");
     const id = str(input.tool_use_id);
     const cwd = str(input.cwd) ?? this.opts.cwd;
+    await noteGitBefore(this.ctx, input as unknown as HookInput, command); // §46: HEAD before a git command that may move it
     let readOnly = false;
     try {
       readOnly = isReadOnlyCommand(command, await readOnlyContextOf(this.ctx, cwd));
@@ -1075,6 +1080,7 @@ export class TerminalSession implements ClaudeSessionLike, TerminalHookHandler {
   private async afterBash(input: Record<string, unknown>, toolUseId: string, command: string): Promise<void> {
     const ctx = this.ctx;
     const window = finishWindow(ctx, input as unknown as HookInput);
+    await noteGitAfter(ctx, input as unknown as HookInput); // §46: `git_result` — before Stop collects the turn
     if (/\bworktree\b/.test(command)) ctx.worktrees = undefined;
     if (ctx.readOnlyBash?.delete(toolUseId)) return;
     const start = ctx.checkpointTree;

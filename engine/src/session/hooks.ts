@@ -485,8 +485,11 @@ function allow(): HookJSONOutput {
  */
 export type GitBefore = { dirty?: string[]; head?: { sha: string | null; branch: string | null }; marker?: ReflogEntry | null; at: number };
 
-/** Before a Bash call: what `postGitCommand` compares with — the dirty files when it stashes work away, HEAD when it may move it. */
-async function noteGitBefore(ctx: HookContext, input: HookInput, command: string): Promise<void> {
+/**
+ * Before a Bash call: what `postGitCommand` compares with — the dirty files when it stashes work away, HEAD when it may move it.
+ * A chat's PreToolUse hook and a terminal chat's (§57) both call it.
+ */
+export async function noteGitBefore(ctx: HookContext, input: HookInput, command: string): Promise<void> {
   const id = toolUseIdOf(input);
   if (!id || !ctx.onGitCommand || !/git|\bgh\b/i.test(command)) return;
   const cwd = hookCwd(input, ctx);
@@ -518,7 +521,7 @@ async function noteGitBefore(ctx: HookContext, input: HookInput, command: string
  * move with the commits Claude's `git commit` made in it (the reflog's commit entries written while the call ran; a move
  * from before — the user's, while the card waited — makes it `foreign`).
  */
-async function noteGitAfter(ctx: HookContext, input: HookInput): Promise<void> {
+export async function noteGitAfter(ctx: HookContext, input: HookInput): Promise<void> {
   const id = toolUseIdOf(input);
   const before = id ? ctx.gitBefore?.get(id) : undefined;
   if (!id || !before) return;

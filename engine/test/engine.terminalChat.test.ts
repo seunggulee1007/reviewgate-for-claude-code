@@ -365,6 +365,41 @@ describe("terminal chats (§57)", () => {
     expect(phase).not.toBe("running");
   });
 
+  // §46: Claude Code's Bash hook payloads as each platform sends them — the Mac's, and Windows' (Git Bash: double quotes,
+  // the tool's timeout, the result's fields, the call's duration). The engine path is the same; both must report the commit.
+  const BASH_SHAPES = [
+    { platform: "mac", command: "git add -A && git commit -m 'fix: App'", input: { description: "Commit the fix" }, post: { tool_response: { stdout: "[main 1a2b3c4] fix: App", stderr: "", interrupted: false, isImage: false } } },
+    { platform: "windows", command: 'git add -A && git commit -m "fix: App"', input: { description: "Commit the fix", timeout: 120000 }, post: { tool_response: { stdout: "[main 1a2b3c4] fix: App", stderr: "", interrupted: false, isImage: false, noOutputExpected: false }, duration_ms: 40 } },
+  ] as const;
+  it.each(BASH_SHAPES)("§46 Claude's commit in a terminal turn ($platform hook payload): its files stay in the review, head_moved is Claude's git", async (shape) => {
+    const r = await rig();
+    const id = await newTerminal(r);
+    const s = await spec(r, id);
+    await r.h.engine.handle({ type: "terminal_started", sessionId: id, pid: 4444 });
+    await hook(s, ups("p1", "fix App.java and commit"));
+    const a = r.h.engine.state.gate.turnStartTree;
+    write(r.dir, "App.java", "class App { /* fixed */ }\n");
+    const w = { tool_name: "Write", tool_input: { file_path: join(r.dir, "App.java"), content: "class App { /* fixed */ }\n" }, tool_use_id: "w1", prompt_id: "p1" };
+    expect(await hook(s, { hook_event_name: "PreToolUse", ...w })).toEqual({});
+    await hook(s, { hook_event_name: "PostToolUse", ...w, tool_response: { type: "create", filePath: join(r.dir, "App.java") } });
+    const bash = { tool_name: "Bash", tool_input: { command: shape.command, ...shape.input }, tool_use_id: "c1", prompt_id: "p1" };
+    expect((await hook(s, { hook_event_name: "PreToolUse", ...bash })).hookSpecificOutput).toMatchObject({ permissionDecision: "ask" }); // §57.8
+    const from = { sha: sh(r.dir, "rev-parse", "HEAD").trim(), branch: "main" };
+    sh(r.dir, "add", "-A");
+    sh(r.dir, "commit", "-qm", "fix: App");
+    const commit = sh(r.dir, "rev-parse", "HEAD").trim();
+    await hook(s, { hook_event_name: "PostToolUse", ...bash, ...shape.post });
+    await hook(s, { hook_event_name: "Stop", stop_hook_active: false });
+    await r.h.waitFor((st) => st.gate.phase === "reviewing" && st.gate.turnEndTree !== null, "terminal turn collected");
+    await r.h.settle();
+    const st = r.h.engine.state;
+    expect(st.changedFiles.map((f) => [f.path, f.state, f.committedIn])).toEqual([["App.java", "pending", commit.slice(0, 7)]]);
+    expect(st.gate.turnStartTree).toBe(a);
+    expect(st.gate.headMoved ?? null).toBeNull();
+    expect(r.h.ofType("head_moved")).toEqual([expect.objectContaining({ from, to: { sha: commit, branch: "main" }, explainedBy: "claude_git", commits: [commit.slice(0, 7)] })]);
+    expect(r.h.ofType("error").filter((e) => e.code === "claude_committed")).toEqual([expect.objectContaining({ fatal: false, detail: commit.slice(0, 7) })]);
+  });
+
   it("§57.9 session_continue_terminal: a chat's conversation goes on in a new terminal chat; the chat stays a record", async () => {
     const r = await rig();
     const chatId = r.h.engine.state.sessions.currentId!;
