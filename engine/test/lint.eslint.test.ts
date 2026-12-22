@@ -130,9 +130,9 @@ describe("§85.9 Lint", () => {
         { line: 3, column: 1, endLine: 3, endColumn: 1, severity: "warning", message: "Unexpected 'debugger' statement.", code: "no-debugger", source: "eslint" },
       ],
     });
-    const log = JSON.parse(readFileSync(join(root, ".lint-log.json"), "utf8")) as { args: string[]; flat: string; text: string };
+    const log = JSON.parse(readFileSync(join(root, ".lint-log.json"), "utf8")) as { args: string[]; flat?: string; text: string };
     expect(log.args).toEqual(["--stdin", "--stdin-filename", join(root, "src/app.js"), "--format", "json"]);
-    expect(log.flat).toBe("true");
+    expect(log.flat).toBeUndefined();
     expect(readFileSync(join(root, "src/app.js"), "utf8")).toBe("let ok = 1;\n"); // the unsaved text never reaches the disk
 
     l.request("src/app.js", "src/app.js", "v2", null); // the disk's text

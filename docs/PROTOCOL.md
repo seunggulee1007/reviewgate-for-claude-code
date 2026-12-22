@@ -15496,8 +15496,8 @@ lint?: { config: string;       // the config ESLint reads: "eslint.config.mjs", 
   --format json` — the bin script itself, never `node_modules/.bin/eslint`: on Windows that is a `.cmd`, which Node refuses
   to spawn (85.3) and which would need cmd.exe and 85.3's `spawnCall` quoting; an `.exe` with arguments needs neither. The
   project's `.nvmrc` / `engines` is not followed. cwd the root; the engine's environment with the login shell's PATH (a
-  plugin that runs a tool finds it, as the build's), plus `ESLINT_USE_FLAT_CONFIG` = `true` for a flat config, `false` for
-  a legacy one — the config the project has, read alike by ESLint 8 and 9 (9 reads a `.eslintrc*` only so; 10 has none). A
+  plugin that runs a tool finds it, as the build's), plus `ESLINT_USE_FLAT_CONFIG=false` for a legacy config (ESLint 9 reads
+  a `.eslintrc*` only so; 10 reads none) and without it for a flat one (ESLint 8.57 and later find it by themselves). A
   process group of its own on macOS / Linux; a stop kills it with its tree (`taskkill /T /F` on Windows).
 - **Consent.** ESLint runs the project's code: its config file and every plugin and parser it loads. So it runs only after
   `lint_consent {allow: true}` for the open project's root — sent after the user said yes (85.10). The engine remembers it per
