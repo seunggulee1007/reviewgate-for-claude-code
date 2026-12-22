@@ -14022,7 +14022,9 @@ language's file that has no guide (79.7 Quick actions; Core `GuideLanguage.of(pa
   `missing` and no run is live, "해설 없음 · 쓰기" there selects it and writes it (`guide_start {paths: [path]}`). Nothing for
   a file the review does not have (Mac `GuideBrowserLink`, the first of `ProjectFileView`'s header actions; Windows
   `GuideBrowserLink`, the first of `ProjectFilePane`'s header buttons, which opens the file with `openReviewLink` — Back
-  returns to the browser's file).
+  returns to the browser's file). On Windows a changed file opened from the tree, Go to File and the rest goes straight
+  to the review's diff (§47), so the link shows only for a file the browser had open before it joined the review (a later
+  turn changed it), or one reached again with Back from the review.
 - **Order "추천 순서" (Suggested order).** The guide's `order` (its paths that are listed, in its order), then the other
   files in the risky-first order (§40.2); mechanical-only files last (§81.2) — applied inside each group (설정·hook / Claude /
   앱 밖) and before "묶기", and followed by ⌘] / ⌘[ and the move after a verdict, as §76. It is the list's order while
