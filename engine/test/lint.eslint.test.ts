@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { detectEslint, eslintError, Lint, parseEslintJson } from "../src/lint/eslint.js";
 import { createPlatform } from "../src/platform/index.js";
 import type { DiagnosticsEvent } from "../src/protocol.js";
@@ -89,16 +89,20 @@ describe("§85.9 parseEslintJson", () => {
 });
 
 describe("§85.9 Lint", () => {
-  function lint(root: string, o: { timeoutMs?: number } = {}): { l: Lint; events: DiagnosticsEvent[]; dataDir: string } {
+  function lint(root: string, o: { timeoutMs?: number } = {}): { l: Lint; events: DiagnosticsEvent[]; dataDir: string; killed: number[] } {
     const events: DiagnosticsEvent[] = [];
+    const killed: number[] = [];
     const dataDir = temp("rg-lint-data");
     const l = new Lint({
       root: () => root, env: () => ({ ...process.env }), isWindows: process.platform === "win32",
-      killTree: (pid) => createPlatform(process.platform).killTree(pid),
+      killTree: (pid) => {
+        killed.push(pid);
+        return createPlatform(process.platform).killTree(pid);
+      },
       dataDir, emit: (ev) => events.push(ev), onChange: () => undefined, debounceMs: 20, ...o,
     });
     lints.push(l);
-    return { l, events, dataDir };
+    return { l, events, dataDir, killed };
   }
   const until = async (ok: () => boolean, what: string, ms = 20_000) => {
     const end = Date.now() + ms;
@@ -190,6 +194,24 @@ describe("§85.9 Lint", () => {
     l.reset();
     await new Promise((r) => setTimeout(r, 400));
     expect(events).toHaveLength(1);
+  });
+
+  it("a finished run is never killed later: a reset, a revoke after it kill no pid (it may be another process's now)", async () => {
+    const root = temp("rg-lint");
+    eslintProject(root);
+    const { l, events, killed } = lint(root);
+    l.setConsent(true);
+    l.request("a.js", "a.js", "1", "var a;\n");
+    await until(() => events.length === 1, "an answer");
+    const kill = vi.spyOn(process, "kill");
+    try {
+      l.setConsent(false);
+      l.reset();
+      expect(killed).toEqual([]);
+      expect(kill).not.toHaveBeenCalled();
+    } finally {
+      kill.mockRestore();
+    }
   });
 
   it("not installed: unavailable state, never active", () => {

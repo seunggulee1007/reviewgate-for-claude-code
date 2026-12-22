@@ -257,12 +257,12 @@ export class Lint {
         settled = true;
         clearTimeout(timer);
         if (late) clearTimeout(late);
-        if (this.stopRun === stop) this.stopRun = null;
+        if (this.stopRun === kill) this.stopRun = null; // never a kill of an ended run's pid (it may be reused)
         if (answer.status !== "ok") this.deps.log?.("warn", `eslint ${abs}: ${answer.status}${answer.error ? ` — ${answer.error.split("\n")[0]}` : ""}`);
         done(answer);
       };
       const stop = (why: "timeout" | "killed" | "too_large") => {
-        if (ended) return;
+        if (ended || settled) return;
         ended = why;
         const pid = child?.pid;
         if (pid !== undefined) {
@@ -278,6 +278,7 @@ export class Lint {
         late = setTimeout(() => settle(answerOf()), KILL_GRACE_MS);
         late.unref?.();
       };
+      const kill = () => stop("killed");
       const answerOf = (code?: number | null): LspDiagnosticsAnswer => {
         if (ended === "timeout") return { status: "timeout" };
         if (ended === "too_large") return { status: "failed", error: "ESLint's output was too large" };
@@ -298,7 +299,7 @@ export class Lint {
         settle({ status: "failed", error: e instanceof Error ? e.message : String(e) });
         return;
       }
-      this.stopRun = () => stop("killed");
+      this.stopRun = kill;
       const proc = child;
       proc.stdout?.setEncoding("utf8");
       proc.stderr?.setEncoding("utf8");
