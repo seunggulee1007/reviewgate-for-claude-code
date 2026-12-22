@@ -658,6 +658,36 @@ import Testing
         #expect(app.diagnostics.offersLint(for: "src/a.ts") && !app.diagnostics.offersLint(for: "src/App.vue"))
     }
 
+    @Test func allowedInAnotherWindowAsksAgainForWhatIsShown() async throws {
+        let engine = Engine()
+        let app = makeApp(engine, lint: LintState(config: "eslint.config.mjs", ts: true))
+        await app.startEditing(path: "src/a.ts", line: 1, fromReview: false)
+        await eventually { engine.diagnostics.count == 1 }
+        // Another window allowed it: the state says so, and this window's file is asked again.
+        app.handle(.state(snapshot(2, lint: Self.flat)))
+        await eventually { engine.diagnostics.count == 2 }
+        #expect(engine.diagnostics.count == 2 && lastVersion(engine)?.text == "let a = 1\n")
+        // The same state again asks nothing; neither does a usable ESLint that was usable already.
+        app.handle(.state(snapshot(3, lint: Self.flat)))
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(engine.diagnostics.count == 2)
+        // Unavailable, then installed: asked again.
+        var missing = Self.flat
+        missing.unavailable = "ESLint is not installed in the project (node_modules/eslint) — install the project's dependencies first"
+        app.handle(.state(snapshot(4, lint: missing)))
+        app.handle(.state(snapshot(5, lint: Self.flat)))
+        await eventually { engine.diagnostics.count == 3 }
+        #expect(engine.diagnostics.count == 3)
+        // A file ESLint does not lint is not asked again.
+        let other = Engine()
+        let legacy = makeApp(other, lint: LintState(config: ".eslintrc.json"))
+        await legacy.startEditing(path: "src/a.ts", line: 1, fromReview: false)
+        await eventually { other.diagnostics.count == 1 }
+        legacy.handle(.state(snapshot(2, lint: LintState(config: ".eslintrc.json", allowed: true))))
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(other.diagnostics.count == 1)
+    }
+
     @Test func revokedOrGoneDropsESLintsMarksAtOnce() async throws {
         let engine = Engine()
         let app = makeApp(engine, lint: Self.flat)

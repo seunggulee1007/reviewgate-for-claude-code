@@ -541,14 +541,20 @@ public final class DiagnosticsStore {
 
     // MARK: ESLint (§85.9, §85.10)
 
-    func setLint(_ new: LintState?) {
+    /// True when ESLint became usable here — allowed (in another window too) or no longer unavailable: what is shown is
+    /// asked again, so ESLint answers it.
+    @discardableResult
+    func setLint(_ new: LintState?) -> Bool {
         var new = new
         #if DEBUG
         if let debugLint { new = debugLint }
         #endif
+        func usable(_ lint: LintState?) -> Bool { lint?.allowed == true && lint?.unavailable == nil }
         // Gone, revoked (in another window too), unusable: the engine sends no answer that would clear ESLint's marks.
-        if new?.allowed != true || new?.unavailable != nil, live["eslint"] != nil { live["eslint"] = nil }
+        if !usable(new), live["eslint"] != nil { live["eslint"] = nil }
+        let became = usable(new) && !usable(lint)
         if lint != new { lint = new }
+        return became
     }
 
     #if DEBUG
@@ -722,10 +728,12 @@ extension AppState {
     func diagnosticsSnapshotApplied(previous: ReviewState) {
         if state.project?.path != previous.project?.path { diagnostics.reset() }
         diagnostics.setBuild(state.buildCheck)
-        diagnostics.setLint(state.lint)
+        let lintUsable = diagnostics.setLint(state.lint)
         if diagnostics.engineRestarted, state.seq > 0, state.project != nil {   // the new engine has the project now
             diagnostics.engineRestarted = false
             resendDiagnostics()
+        } else if lintUsable, let shown = fileEditor.file?.path ?? codeBrowser.file?.path, diagnostics.lintCovers(shown) {
+            resendDiagnostics()   // §85.10: allowed in another window, or installed since — ESLint answers what is shown
         }
     }
 
