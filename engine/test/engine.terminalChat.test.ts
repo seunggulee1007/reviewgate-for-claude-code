@@ -975,6 +975,38 @@ describe("terminal chats (§57)", () => {
       expect(r.h.ofType("user_message").at(-1)).toMatchObject({ text: "and also this" });
     });
 
+    it("Claude Code waits at a permission dialog: staged for the Stop after it (the turn is alive), the log says so", async () => {
+      const r = await rig();
+      const id = await newTerminal(r);
+      const s = await spec(r, id);
+      await runningWithNote(r, s);
+      await hook(s, { hook_event_name: "Notification", notification_type: "permission_prompt", message: "Claude needs your permission to use Bash" });
+      await r.h.waitFor((x) => x.session.terminal?.waiting?.kind === "permission", "waiting");
+      expect(await refusal(r.h, { type: "request_changes" })).toMatchObject({ ok: true });
+      expect(r.h.engine.state.session.terminal?.requestQueued?.via).toBe("stop");
+      expect(infos(r.h).some((m) => /Request changes staged \(stop; Claude Code waits for the user: permission\)/.test(m))).toBe(true);
+      // The user answered in the TUI; Claude goes on and stops: the notes reach it then.
+      await hook(s, { hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "ls" }, tool_use_id: "b1", tool_response: {} });
+      const stop = await hook(s, { hook_event_name: "Stop", stop_hook_active: false });
+      expect(String(stop.reason)).toContain("rename the file");
+      expect(infos(r.h).some((m) => /Request changes delivered at Stop/.test(m))).toBe(true);
+    });
+
+    it("after an Esc in a tool call (interruptSuspected) no Stop comes: staged next_prompt at once", async () => {
+      const r = await rig();
+      const id = await newTerminal(r);
+      const s = await spec(r, id);
+      await runningWithNote(r, s);
+      await hook(s, { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "sleep 9" }, tool_use_id: "b1", prompt_id: "p2" });
+      await hook(s, { hook_event_name: "PostToolUseFailure", tool_name: "Bash", tool_input: { command: "sleep 9" }, tool_use_id: "b1", error: "Interrupted by user", is_interrupt: true });
+      await r.h.waitFor((x) => x.session.terminal?.interruptSuspected === true, "interrupt suspected");
+      expect(await refusal(r.h, { type: "request_changes" })).toMatchObject({ ok: true });
+      expect(r.h.engine.state.session.terminal?.requestQueued?.via).toBe("next_prompt");
+      expect(infos(r.h).some((m) => /Request changes staged \(next_prompt; the turn was interrupted/.test(m))).toBe(true);
+      const answer = await hook(s, ups("p3", "go on"));
+      expect(contextOf(answer)).toContain("rename the file");
+    });
+
     it("terminal_request_cancel unstages; refused no_request_queued when nothing is staged", async () => {
       const r = await rig();
       const id = await newTerminal(r);

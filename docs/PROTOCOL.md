@@ -10157,7 +10157,9 @@ the TUI (no auto-Enter): the engine stages the request — `state.session.termin
 — and the reply is `result ok`. A later request replaces a staged one. Refused as in a chat
 (`request_changes_unavailable:no_notes` / `<blocked reason>` / `collect_failed` / `no_review`).
 
-- **`via: "stop"`** — a review turn runs (the session has a turn open). At that turn's Stop (not one with
+- **`via: "stop"`** — a review turn runs (the session has a turn open) — but not one an Esc stopped in a tool call
+  (`interruptSuspected` with no `waiting`): Claude Code runs no Stop after an interrupt, so that request is
+  `next_prompt` at once. While Claude Code waits at a dialog (`waiting`) the turn is alive: `stop`. At that turn's Stop (not one with
   `stop_hook_active: true`, so one block per staged request and the CLI's 8-continuation cap is never in play) the
   engine takes the unsent notes (`gate.takeNotesForStop`: the request message, the notes marked sent with this turn; file
   states unchanged — the turn is still open) and the Stop answers `{decision:"block", reason:"Review notes from the user
@@ -10173,7 +10175,8 @@ the TUI (no auto-Enter): the engine stages the request — `state.session.termin
   turn's prompt (its `user_message`). A slash prompt (`/…`) keeps the request staged. A prompt that cannot start undoes it
   (`undoRequestChanges`) and stages it again.
 - **`terminal_request_cancel {sessionId}`** unstages it; refused `no_request_queued` when nothing is staged.
-- **Log** (info), so a request that seems to do nothing can be followed: `Request changes delivered at Stop (N note(s))`,
+- **Log** (info), so a request that seems to do nothing can be followed: `Request changes staged (<via>)` — with
+  `; Claude Code waits for the user: <kind>` or `; the turn was interrupted — no Stop will come` —, `… delivered at Stop (N note(s))`,
   `… carried to the next prompt — the turn ended without taking it (<stopReason>)`, `… delivered with the prompt`,
   `… unstaged at Stop — none of its notes is unsent any more`, `… cancelled`.
 
