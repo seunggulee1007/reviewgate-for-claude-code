@@ -34,6 +34,39 @@ describe("replyQuestion (docs/PROTOCOL.md §58.1)", () => {
     expect(replyQuestion("```js\nx()\n```\nIs this the behaviour you want?")).toBe("Is this the behaviour you want?");
   });
 
+  it("closing sentences after the ask do not hide it; a request to decide is an ask", () => {
+    const q = "A 묶음으로 진행해도 될까요?";
+    expect(replyQuestion(`${q} 괜찮으면 알려주세요.`)).toBe(q);
+    expect(replyQuestion("A 묶음으로 묶어서 진행해도 될까요?\n\n원하시는 방향을 알려주세요.")).toBe("A 묶음으로 묶어서 진행해도 될까요?");
+    expect(replyQuestion("진행할까요?\n\n(참고: 테스트는 이미 통과했어요.)")).toBe("진행할까요?");
+    expect(replyQuestion("Should I proceed? Let me know.")).toBe("Should I proceed?");
+    expect(replyQuestion("진행해도 될까요?\n\n감사합니다!")).toBe("진행해도 될까요?");
+    expect(replyQuestion("진행해도 될까요? 🙂")).toBe("진행해도 될까요?");
+    expect(replyQuestion(`**${q}** (B도 가능해요)`)).toBe(q);
+    expect(replyQuestion("A로 진행할지 B로 진행할지 알려주세요.")).toBe("A로 진행할지 B로 진행할지 알려주세요.");
+    expect(replyQuestion("선택해 주세요")).toBe("선택해 주세요");
+    expect(replyQuestion("Done.\n\nWhich one do you prefer for the cache.")).toBe("Which one do you prefer for the cache.");
+    expect(replyQuestion("진행할까요? 아니면 여기서 멈출까요?")).toBe("진행할까요? 아니면 여기서 멈출까요?");
+    // "확인해 주세요" asks the user to check, not to decide.
+    expect(replyQuestion("변경한 파일을 확인해 주세요.")).toBeNull();
+  });
+
+  it("a list or table of options after the question", () => {
+    expect(replyQuestion("어느 쪽으로 할까요?\n\n- A: 묶어서 진행\n- B: 따로 진행")).toBe("어느 쪽으로 할까요?");
+    expect(replyQuestion("Which option?\n1. Keep\n2. Drop")).toBe("Which option?");
+    expect(replyQuestion("어떤 방식으로 할까요?\n\n| 안 | 설명 |\n|---|---|\n| A | 묶기 |\n| B | 따로 |")).toBe("어떤 방식으로 할까요?");
+    expect(replyQuestion("다음 중에서 골라 주세요:\n- A\n- B")).toBe("다음 중에서 골라 주세요");
+    // A list after a plain lead-in is content.
+    expect(replyQuestion("Changed files:\n- a.ts\n- b.ts")).toBeNull();
+  });
+
+  it("a ? inside inline code or ending a URL does not ask; inline code does not split a sentence", () => {
+    expect(replyQuestion("Renamed `a?.b`. Done.")).toBeNull();
+    expect(replyQuestion("See https://example.com/search?")).toBeNull();
+    expect(replyQuestion("Should I rename `x. y` to `z`?")).toBe("Should I rename `x. y` to `z`?");
+    expect(replyQuestion("결과는 다음과 같아요 (요약")).toBeNull();
+  });
+
   it("empty or only a ? is nothing", () => {
     expect(replyQuestion("")).toBeNull();
     expect(replyQuestion("  \n\n")).toBeNull();
