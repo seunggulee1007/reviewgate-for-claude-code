@@ -26,7 +26,7 @@ import { acceptBlockedReason, changedSinceViewed, collectFailedReason, diffTreeO
 import { scheduledBadge, scheduledHelp } from "../rejectSchedule"; // MARK: r2-review-flow (M32)
 import { needsAcceptAllDialog, runAcceptAll } from "../acceptAllAction"; // MARK: r2-review-flow (M28)
 // MARK: accept-continue-ui — §58.1
-import { continueCaption, continueLeavingRestBlocker, continueLeavingRestHelp, continuePrimary, continuePrimaryBlocker, continuePrimaryHelp, continuePrimaryTitle, continueWithoutAccepting, liveContinueChat, runContinuePrimary } from "../acceptAllContinue";
+import { continueAnywayItem, continueCaption, continueLeavingRestBlocker, continueLeavingRestHelp, continuePrimary, continuePrimaryBlocker, continuePrimaryHelp, continuePrimaryTitle, continueWithoutAccepting, liveContinueChat, runContinuePrimary, type ContinuePrimary } from "../acceptAllContinue";
 import { Menu, type MenuItem } from "./Menu";
 import { subscribeTerminals, terminalsVersion } from "../terminal/termHost";
 import { useTerminalChats } from "../terminal/terminalChat";
@@ -144,6 +144,7 @@ export function ChangedFiles() {
     rejectBlocked,
     finishBlocked,
     leaveRest: primary ? { blocked: leaveRestBlocked, help: continueLeavingRestHelp(state, continueChat) } : null,
+    continueAnyway: continueAnywayItem(state, continueChat, needsAcceptAllDialog()), // §58.1: Claude asked something
     openDialog,
   });
   const guideItems = useGuideListItems(); // MARK: guide — §79.7
@@ -168,7 +169,7 @@ export function ChangedFiles() {
             className={primary.kind === "continue" ? "small" : "small primary"}
             style={{ flex: "1 0 auto" }}
             disabled={continueBlocked !== null}
-            onClick={runContinuePrimary}
+            onClick={() => runContinuePrimary()}
             title={continueBlocked ?? continuePrimaryHelp(state, continueChat, needsAcceptAllDialog())}
             aria-label={continuePrimaryTitle(primary)}
             data-testid="Accept all and continue"
@@ -200,7 +201,7 @@ export function ChangedFiles() {
           />
         )}
       </div>
-      {primary?.kind === "continue" && continueCaption(state.gate) && (
+      {primary?.kind === "continue" && !primary.question && continueCaption(state.gate) && (
         <div className="caption muted" style={{ padding: "0 12px 6px" }} data-testid="Continue tells Claude">{continueCaption(state.gate)}</div>
       )}
       <ViewingReviewNote /* MARK: wave4b w4b-tabs — §39.2 "실행 중인 채팅('…')의 리뷰예요" while another chat is shown */ />
@@ -320,9 +321,22 @@ export function reviewMoreItems(p: {
   finishBlocked: "busy" | "empty" | null;
   /** Only with a primary Continue: Claude goes on, the pending files stay pending. */
   leaveRest: { blocked: string | null; help: string } | null;
+  /** §58.1: only while the primary answers Claude's question — the continuing primary, "Continue." sent. */
+  continueAnyway?: { blocked: string | null; help: string; primary: ContinuePrimary } | null;
   openDialog: (d: { kind: "rejectAll" } | { kind: "finishReview" }) => void;
 }): MenuItem[] {
   const items: MenuItem[] = [];
+  const anyway = p.continueAnyway;
+  if (anyway) {
+    items.push({
+      kind: "item",
+      label: t("Continue Anyway (Sends “Continue.”)"),
+      disabled: anyway.blocked !== null,
+      title: anyway.blocked ?? anyway.help,
+      onClick: () => runContinuePrimary(anyway.primary),
+      testId: "Continue anyway",
+    });
+  }
   if (p.leaveRest) {
     items.push({
       kind: "item",

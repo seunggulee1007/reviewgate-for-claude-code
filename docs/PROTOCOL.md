@@ -10475,12 +10475,12 @@ typed "continue" again. The primary button now follows the review's state. Clien
     with a code block, or inside an unclosed one, asks nothing; a "?" inside a URL or code never ends the line; a
     question mid-text followed by a statement is not the end.
   - *The button.* While it is set, the primary that would continue answers instead: 모두 수락하고 답하기 / "Accept All &
-    Reply", 나머지 N개 수락하고 답하기 / "Accept %lld More & Reply", 답하기 / "Reply" (for "Continue"); Request changes stays.
+    Reply", 나머지 N개 수락하고 답하기 / "Accept %lld More & Reply", 답하기 / "Reply to Claude" (for "Continue"); Request changes stays.
     The click accepts the pending files exactly as the accept would (the same summary sheet rule; its confirm reads
     "Accept N & Reply"), sends **nothing** and puts the keyboard in the message box (a terminal chat: the terminal, nothing
     typed). Off only with another chat shown read-only, or — accepting — while accepting is locked (a collection or revert
     in flight). The tooltip quotes the question: "Claude가 물었어요: “A 묶음으로 묶어서 진행해도 될까요?” 답을 입력하세요"
-    (with files: "… 대기 중인 파일 N개를 수락한 뒤 답을 입력해요"). The ⋯ menu adds **그래도 계속 (“Continue.”를 보내요)** /
+    (with files: "… 대기 중인 파일 N개를 수락한 뒤 답을 입력하세요"; a terminal chat: "터미널에 답을 입력하세요"). The ⋯ menu adds **그래도 계속 (“Continue.”를 보내요)** /
     "Continue Anyway (Sends “Continue.”)" first — the continuing primary with its own rules, words and toasts, for a user
     who means it. ⌘⇧↩ (Windows Ctrl+Shift+Enter) runs the primary, so it answers too. An AskUserQuestion card still holds
     the button off (a card waiting is the send's reason), as before.
@@ -10508,6 +10508,11 @@ typed "continue" again. The primary button now follows the review's state. Clien
   `terminalContinueBlocker` without the pending rules).
   Accepted files fold the same way (`splitAccepted`; the group's header is a button with `aria-expanded`), and the
   progress ("3/7 viewed · N decided") counts the open files only.
+  When Claude asked something the primary carries `question` (`continuePrimaryOf({…, question})`; `continuePrimary(s, null)`
+  is the continuing one): "Accept All & Reply" runs `acceptAllNow` (the undo toast — nothing went to Claude; the summary
+  dialog with `replies`, confirm "Accept N & Reply" first under the same rule) and focuses `.composer-input`, or the
+  terminal in a terminal chat (the strip's button the same); ⋯ shows "Continue Anyway (Sends “Continue.”)"
+  (`continueAnywayItem`, data-testid "Continue anyway") above "Continue, Leave the Rest Pending".
 
 ## 59. Folders that are not git repositories (track without git)
 

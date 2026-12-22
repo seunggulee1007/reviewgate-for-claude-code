@@ -123,7 +123,7 @@ function ContinueButton() {
       type="button"
       className="small"
       disabled={blocked !== null}
-      onClick={runContinuePrimary}
+      onClick={() => runContinuePrimary()}
       title={blocked ?? continuePrimaryHelp(state, chat, needsAcceptAllDialog())}
       aria-label={title}
       data-testid="Pending banner accept all and continue"

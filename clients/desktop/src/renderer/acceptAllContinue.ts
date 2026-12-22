@@ -9,7 +9,8 @@ import type { ReviewState } from "@reviewgate/engine";
 import { engineRequest, refusalOf } from "./engineRequest";
 import { canAcceptAndSend } from "./friction";
 import { t } from "./i18n";
-import { needsAcceptAllDialog } from "./acceptAllAction";
+import { acceptAllNow, needsAcceptAllDialog } from "./acceptAllAction";
+import { acceptBlockedReason } from "./reviewRound";
 import { sessionsOf } from "./sessions";
 import { cannotSendReason, useStore } from "./store";
 import { chatKindOf, chatPtyOf } from "./terminal/terminalChat";
@@ -101,11 +102,18 @@ export async function continueInTerminal(ptyId: string, count: number): Promise<
 // not been told the decisions, the change request while notes wait; none when there is nothing to tell. The pending
 // banner and Ctrl+Shift+Enter in an empty message box run the same one.
 
+// §58.1: `question` — Claude's last reply ended by asking it (`session.lastReplyQuestion`): the primary answers instead —
+// accepts as it would, sends nothing and puts the keyboard in the message box ("Accept All & Reply", "Reply").
 export type ContinuePrimary =
-  | { kind: "acceptAll"; pending: number }
-  | { kind: "acceptRest"; pending: number }
-  | { kind: "continue" }
+  | { kind: "acceptAll"; pending: number; question?: string }
+  | { kind: "acceptRest"; pending: number; question?: string }
+  | { kind: "continue"; question?: string }
   | { kind: "requestChanges"; notes: number };
+
+/** The question the primary answers (undefined: it continues, or it is the change request). */
+export function questionOf(p: ContinuePrimary | null): string | undefined {
+  return p && p.kind !== "requestChanges" ? p.question : undefined;
+}
 
 /**
  * §58.1: what "Continue" tells Claude (null: nothing to say). Sweep2 a.8: and that it is optional — the decisions go with the
@@ -118,10 +126,11 @@ export function continueCaption(gate: Pick<ReviewState["gate"], "untoldDecisions
 }
 
 /** The decision table: `decided` — a file of this review was accepted or rejected; `untold` — the next message tells Claude. */
-export function continuePrimaryOf(o: { pending: number; unsentNotes: number; decided: boolean; untold: boolean }): ContinuePrimary | null {
+export function continuePrimaryOf(o: { pending: number; unsentNotes: number; decided: boolean; untold: boolean; question?: string | null }): ContinuePrimary | null {
   if (o.unsentNotes > 0) return { kind: "requestChanges", notes: o.unsentNotes };
-  if (o.pending > 0) return o.decided || o.untold ? { kind: "acceptRest", pending: o.pending } : { kind: "acceptAll", pending: o.pending };
-  return o.untold ? { kind: "continue" } : null;
+  const asked = o.question ? { question: o.question } : {};
+  if (o.pending > 0) return o.decided || o.untold ? { kind: "acceptRest", pending: o.pending, ...asked } : { kind: "acceptAll", pending: o.pending, ...asked };
+  return o.untold ? { kind: "continue", ...asked } : null;
 }
 
 /** Decisions the next message tells Claude: the engine's count, or (an older engine) its summary text. */
@@ -130,23 +139,25 @@ export function hasUntoldDecisions(gate: Pick<ReviewState["gate"], "lastReviewSu
   return gate.lastReviewSummary != null;
 }
 
-export function continuePrimary(s: ReviewState): ContinuePrimary | null {
+/** `question` null: the primary as it would be without Claude's question (⋯ › "Continue Anyway"). */
+export function continuePrimary(s: ReviewState, question: string | null = s.session.lastReplyQuestion ?? null): ContinuePrimary | null {
   return continuePrimaryOf({
     pending: s.gate.pendingCount,
     unsentNotes: (s.reviewNotes ?? []).filter((n) => !n.sent).length,
     decided: (s.changedFiles ?? []).some((f) => f.state === "accepted"),
     untold: hasUntoldDecisions(s.gate),
+    question,
   });
 }
 
 export function continuePrimaryTitle(p: ContinuePrimary): string {
   switch (p.kind) {
     case "acceptAll":
-      return t("Accept All & Continue");
+      return p.question ? t("Accept All & Reply") : t("Accept All & Continue");
     case "acceptRest":
-      return t("Accept {0} More & Continue", p.pending);
+      return p.question ? t("Accept {0} More & Reply", p.pending) : t("Accept {0} More & Continue", p.pending);
     case "continue":
-      return t("Continue");
+      return p.question ? t("Reply to Claude") : t("Continue");
     case "requestChanges":
       return t("Request changes ({0})", p.notes);
   }
@@ -161,9 +172,9 @@ function continueOnlyBlocker(s: ReviewState, chat: ContinueChat): string | null 
 }
 
 /** Why the primary is off (null: on). */
-export function continuePrimaryBlocker(s: ReviewState, chat: ContinueChat): string | null {
-  const p = continuePrimary(s);
+export function continuePrimaryBlocker(s: ReviewState, chat: ContinueChat, p: ContinuePrimary | null = continuePrimary(s)): string | null {
   if (!p) return null;
+  if (questionOf(p) !== undefined) return replyBlocker(s, chat, p);
   if (p.kind === "acceptAll" || p.kind === "acceptRest") return acceptAllContinueBlocker(s, chat);
   if (p.kind === "continue") return continueOnlyBlocker(s, chat);
   if (chat.viewing) return t("This review belongs to the running chat — show it to continue Claude there");
@@ -171,8 +182,9 @@ export function continuePrimaryBlocker(s: ReviewState, chat: ContinueChat): stri
 }
 
 /** The primary's tooltip while it is on. */
-export function continuePrimaryHelp(s: ReviewState, chat: ContinueChat, dialog: boolean): string {
-  const p = continuePrimary(s);
+export function continuePrimaryHelp(s: ReviewState, chat: ContinueChat, dialog: boolean, p: ContinuePrimary | null = continuePrimary(s)): string {
+  const question = questionOf(p);
+  if (question !== undefined) return replyHelp(s, chat, question, p?.kind === "continue" ? 0 : s.gate.pendingCount);
   if (p?.kind === "continue") {
     const told = s.gate.untoldDecisions ?? { accepted: 0, rejected: 0 };
     // Sweep2 a.8: optional — only to let Claude go on now; the decisions reach it with the next message anyway.
@@ -201,12 +213,12 @@ export function continueLeavingRestHelp(s: ReviewState, chat: ContinueChat): str
     : t("Tells Claude to continue without deciding the {0} pending file(s) — they stay in the review; what you decided goes with it", n);
 }
 
-/** The click (header, pending banner, Ctrl+Shift+Enter in an empty message box). */
-export function runContinuePrimary(): void {
+/** The click (header, pending banner, Ctrl+Shift+Enter in an empty message box); `p`: ⋯ › "Continue Anyway" passes its own. */
+export function runContinuePrimary(p: ContinuePrimary | null = continuePrimary(useStore.getState().state)): void {
   const s = useStore.getState();
-  const p = continuePrimary(s.state);
-  if (!p || continuePrimaryBlocker(s.state, liveContinueChat()) !== null) return;
-  if (p.kind === "acceptAll" || p.kind === "acceptRest") runAcceptAllContinue();
+  if (!p || continuePrimaryBlocker(s.state, liveContinueChat(), p) !== null) return;
+  if (questionOf(p) !== undefined) runReply(p.kind !== "continue");
+  else if (p.kind === "acceptAll" || p.kind === "acceptRest") runAcceptAllContinue();
   else if (p.kind === "continue") void continueWithoutAccepting();
   else s.requestChanges(null);
 }
@@ -216,7 +228,7 @@ export async function continueWithoutAccepting(): Promise<void> {
   const s = useStore.getState();
   const chat = liveContinueChat();
   const pending = s.state.gate.pendingCount;
-  const why = pending === 0 ? continuePrimaryBlocker(s.state, chat) : continueLeavingRestBlocker(s.state, chat);
+  const why = pending === 0 ? continuePrimaryBlocker(s.state, chat, continuePrimary(s.state, null)) : continueLeavingRestBlocker(s.state, chat);
   if (why !== null) {
     showToast(why);
     return;
@@ -235,4 +247,53 @@ export async function continueWithoutAccepting(): Promise<void> {
   }
   s.send(CONTINUE_MESSAGE);
   showToast(done);
+}
+
+// §58.1: Claude's last reply asked the user something — "Continue." would read as "yes". The primary answers instead: the
+// pending files accepted as the accept would (the summary dialog first under the same rule, the undo toast), nothing sent,
+// the keyboard in the message box (a terminal chat: in the terminal, nothing typed). ⋯ keeps "Continue Anyway".
+
+/** Why "Accept All & Reply" / "Reply" is off (null: on): another chat shown read-only; accepting locked. */
+function replyBlocker(s: ReviewState, chat: ContinueChat, p: ContinuePrimary): string | null {
+  if (chat.viewing) return t("This review belongs to the running chat — show it to continue Claude there");
+  return p.kind === "continue" ? null : acceptBlockedReason(s);
+}
+
+/** The tooltip quotes the question. */
+function replyHelp(s: ReviewState, chat: ContinueChat, question: string, pending: number): string {
+  if (pending === 0) return chat.terminal ? t("Claude asked: “{0}” Type your answer in the terminal", question) : t("Claude asked: “{0}” Type your answer", question);
+  return chat.terminal
+    ? t("Claude asked: “{0}” Accepts the {1} pending file(s), then type your answer in the terminal", question, pending)
+    : t("Claude asked: “{0}” Accepts the {1} pending file(s), then type your answer", question, pending);
+}
+
+/** The click: the summary dialog first when a pending file still needs a look; else accept at once (`accepting`) and answer. */
+function runReply(accepting: boolean): void {
+  const s = useStore.getState();
+  if (!accepting) focusAnswer();
+  else if (needsAcceptAllDialog()) s.openDialog({ kind: "acceptAll", replies: true });
+  else acceptAllReplyNow();
+}
+
+/** Accepts every pending file (with the undo toast — nothing went to Claude) and puts the keyboard where the answer goes. */
+export function acceptAllReplyNow(): void {
+  acceptAllNow();
+  focusAnswer();
+}
+
+function focusAnswer(): void {
+  const chat = liveContinueChat();
+  // After the summary dialog closed (it gives the focus back to what had it).
+  requestAnimationFrame(() => {
+    if (chat.terminal) focusTerminal(chat.terminal.ptyId);
+    else document.querySelector<HTMLTextAreaElement>(".composer-input")?.focus();
+  });
+}
+
+/** ⋯ › "Continue Anyway (Sends “Continue.”)": the continuing primary, only while the primary answers a question. */
+export function continueAnywayItem(s: ReviewState, chat: ContinueChat, dialog: boolean): { blocked: string | null; help: string; primary: ContinuePrimary } | null {
+  if (questionOf(continuePrimary(s)) === undefined) return null;
+  const primary = continuePrimary(s, null);
+  if (!primary) return null;
+  return { blocked: continuePrimaryBlocker(s, chat, primary), help: continuePrimaryHelp(s, chat, dialog, primary), primary };
 }

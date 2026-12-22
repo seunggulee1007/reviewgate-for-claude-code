@@ -15,10 +15,13 @@ import { isSensitivePath } from "../../sensitive";
 import { PathText, statusColor, toolTag } from "../ChangedFiles";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { acceptAllNow } from "../../acceptAllAction";
-import { acceptAllContinueNow } from "../../acceptAllContinue"; // MARK: accept-continue-ui
+import { acceptAllContinueNow, acceptAllReplyNow } from "../../acceptAllContinue"; // MARK: accept-continue-ui
 
-/** `continues` (§58.1, "Accept All & Continue"): the confirm accepts and lets Claude continue — no undo, the turn starts. */
-export function AcceptAllDialog({ continues = false, onClose }: { continues?: boolean; onClose: () => void }) {
+/**
+ * `continues` (§58.1, "Accept All & Continue"): the confirm accepts and lets Claude continue — no undo, the turn starts.
+ * `replies` ("Accept All & Reply", Claude asked something): accepts, sends nothing, the keyboard goes to the message box.
+ */
+export function AcceptAllDialog({ continues = false, replies = false, onClose }: { continues?: boolean; replies?: boolean; onClose: () => void }) {
   const state = useStore((s) => s.state);
   const viewedPaths = useStore((s) => s.viewedPaths);
   const pending = pendingFiles(state);
@@ -83,9 +86,10 @@ export function AcceptAllDialog({ continues = false, onClose }: { continues?: bo
           )}
         </div>
       }
-      confirmLabel={continues ? t("Accept {0} & Continue", pending.length) : t("Accept all")}
+      confirmLabel={replies ? t("Accept {0} & Reply", pending.length) : continues ? t("Accept {0} & Continue", pending.length) : t("Accept all")}
       onConfirm={() => {
-        if (continues) void acceptAllContinueNow();
+        if (replies) acceptAllReplyNow();
+        else if (continues) void acceptAllContinueNow();
         else acceptAllNow(); // MARK: r2-review-flow M28: with the same undo toast
         onClose();
       }}

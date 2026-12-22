@@ -25,7 +25,7 @@ import {
 import { chatPtyOf, restartChatPty, useTerminalChats } from "../../terminal/terminalChat";
 import { acceptsPaste, clearTerminalFind, findInTerminal, focusTerminal, onTerminalEscape, pasteIntoTerminal, subscribeTerminals, terminalStatus, terminalsVersion } from "../../terminal/termHost";
 import { terminalAcceptContinueBlocker, terminalContinueBlocker } from "../../terminalAcceptContinue";
-import { continueInTerminal, continuePrimary, continuePrimaryHelp, continuePrimaryTitle, continueWithoutAccepting } from "../../acceptAllContinue";
+import { continueInTerminal, continuePrimary, continuePrimaryBlocker, continuePrimaryHelp, continuePrimaryTitle, continueWithoutAccepting, questionOf, runContinuePrimary } from "../../acceptAllContinue";
 import { firstWaitingPath, openReviewTitle, reviewFirstBlockedHelp, reviewFirstBlockedText } from "../../reviewFirst"; // §64
 import { showToast } from "../../toast";
 import { droppedMentionPaths, MENTION_DRAG_TYPE } from "../../mentions";
@@ -235,9 +235,12 @@ function AcceptContinueButton(props: { ptyId: string; running: boolean }) {
   if (!primary || primary.kind === "requestChanges") return null;
   const count = state.gate.pendingCount;
   const target = { shown: true, running: props.running, bracketed: acceptsPaste(props.ptyId) };
-  const blocker = primary.kind === "continue" ? terminalContinueBlocker(state, target) : terminalAcceptContinueBlocker(state, target);
   const chat = { viewing: false, terminal: { ...target, ptyId: props.ptyId } };
+  // §58.1: Claude asked something — accept (or not), type nothing, the keyboard in the terminal for the answer.
+  const asked = questionOf(primary) !== undefined;
+  const blocker = asked ? continuePrimaryBlocker(state, chat, primary) : primary.kind === "continue" ? terminalContinueBlocker(state, target) : terminalAcceptContinueBlocker(state, target);
   const run = async (): Promise<void> => {
+    if (asked) return runContinuePrimary(primary);
     setBusy(true);
     if (primary.kind === "continue") await continueWithoutAccepting();
     else await continueInTerminal(props.ptyId, count); // MARK: accept-continue-ui — shared with the Changes list's button (§58.1)
