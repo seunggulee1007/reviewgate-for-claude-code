@@ -15,7 +15,7 @@ let answer: (cmd: EngineCommand) => Answer;
 const { initI18n } = await import("../i18n");
 const { useStore } = await import("../store");
 const { useToast } = await import("../toast");
-const { useLintConsent, askLintConsent, answerLintConsent, resetLintConsent } = await import("./lintStore");
+const { useLintConsent, askLintConsent, answerLintConsent, revokeLintConsent, resetLintConsent } = await import("./lintStore");
 const diag = await import("./diagStore");
 
 const ROOT = "/work/acme";
@@ -63,6 +63,20 @@ describe("ESLint's consent (§85.10)", () => {
     await answerLintConsent(true);
     expect(useLintConsent.getState()).toMatchObject({ asking: true, busy: false });
     expect(useToast.getState().text).toContain("EACCES");
+  });
+
+  it("허용 취소 (Settings) sends allow: false; the state that says so drops ESLint's marks at once", async () => {
+    project({ allowed: true });
+    diag.openLive("src/a.ts", "var a = 1;", ROOT);
+    const v = (sent.at(-1) as { version: string }).version;
+    diag.applyDiagnosticsEvent({ type: "diagnostics", path: "src/a.ts", version: v, source: "eslint", status: "ok", diagnostics: [{ line: 1, column: 1, endLine: 1, endColumn: 4, severity: "error", message: "Unexpected var", source: "eslint", code: "no-var" }] });
+    expect(diag.marksOf("src/a.ts").list).toHaveLength(1);
+    await revokeLintConsent();
+    expect(sent.at(-1)).toEqual({ type: "lint_consent", allow: false });
+    const before = useStore.getState().state.lint;
+    project({ allowed: false });
+    diag.followLint(useStore.getState().state.lint, before);
+    expect(diag.marksOf("src/a.ts").list).toEqual([]);
   });
 
   it("an older engine: no ESLint button from then on", async () => {

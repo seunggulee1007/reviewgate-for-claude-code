@@ -1,7 +1,7 @@
 /**
  * §85.9 / §85.10 on Windows — ESLint's consent: the header's ESLint button asks "이 프로젝트의 ESLint를 실행할까요?", 허용 sends
- * `lint_consent` (the engine's new state then says `allowed`, and diagStore.followLint asks about the shown files again).
- * Never asked by itself: only the button asks. An older engine (`unknown_command`) hides the button.
+ * `lint_consent` (the engine's new state then says `allowed`, and diagStore.followLint asks about the shown files again),
+ * Settings takes it back. Never asked by itself: only the button asks. An older engine (`unknown_command`) hides the button.
  */
 import { create } from "zustand";
 import { engineRequest, refusalOf } from "../engineRequest";
@@ -55,6 +55,11 @@ export async function answerLintConsent(allow: boolean): Promise<void> {
   set({ busy: true });
   const ok = await consent(true);
   set({ busy: false, ...(ok ? { asking: false } : {}) });
+}
+
+/** 허용 취소 (Settings): ESLint no longer runs for the open project; its marks go with the engine's state that says so. */
+export async function revokeLintConsent(): Promise<void> {
+  await consent(false);
 }
 
 /** For tests: a fresh window. */

@@ -112,4 +112,15 @@ describe("the consent question and Settings", () => {
     expect(not).toContain("컴파일 검사 아직 허용 안 됨");
     expect(not).not.toContain("허용 취소");
   });
+
+  it("Settings lists ESLint apart: allowed with 허용 취소, or not yet, with the config it reads (§85.10)", async () => {
+    const { LintConsentRow } = await import("../components/settings/GeneralTab");
+    const allowed = renderToStaticMarkup(createElement(LintConsentRow, { config: "eslint.config.mjs", allowed: true }));
+    expect(allowed).toContain("ESLint 허용됨");
+    expect(allowed).toContain(">허용 취소</button>");
+    expect(allowed).toContain("eslint.config.mjs");
+    const not = renderToStaticMarkup(createElement(LintConsentRow, { config: "eslint.config.mjs", allowed: false }));
+    expect(not).toContain("ESLint 아직 허용 안 됨");
+    expect(not).not.toContain("허용 취소");
+  });
 });
