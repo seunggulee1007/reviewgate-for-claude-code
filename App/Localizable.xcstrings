@@ -49891,6 +49891,422 @@
           }
         }
       }
+    },
+    "Search Everywhere": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search Everywhere"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "어디서나 찾기"
+          }
+        }
+      }
+    },
+    "Search Everywhere…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search Everywhere…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "어디서나 찾기…"
+          }
+        }
+      }
+    },
+    "Go to Class…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to Class…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "클래스로 이동…"
+          }
+        }
+      }
+    },
+    "Everything": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "전체"
+          }
+        }
+      }
+    },
+    "Classes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Classes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "클래스"
+          }
+        }
+      }
+    },
+    "Files": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일"
+          }
+        }
+      }
+    },
+    "Symbols": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Symbols"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "심볼"
+          }
+        }
+      }
+    },
+    "Tab": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "탭"
+          }
+        }
+      }
+    },
+    "Recent Files": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent Files"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최근 파일"
+          }
+        }
+      }
+    },
+    "Include non-project files": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include non-project files"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "프로젝트 밖 파일 포함"
+          }
+        }
+      }
+    },
+    "Also search the files git ignores (build output, .env, …) — they open read-only like the others": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Also search the files git ignores (build output, .env, …) — they open read-only like the others"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "git 이 무시하는 파일(빌드 결과, .env …)도 찾아요 — 다른 파일처럼 읽기 전용으로 열려요"
+          }
+        }
+      }
+    },
+    "Classes, files and symbols — camel humps work: UsrSvc": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Classes, files and symbols — camel humps work: UsrSvc"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "클래스·파일·심볼 — 대문자 약자도 돼요: UsrSvc"
+          }
+        }
+      }
+    },
+    "Class name — camel humps work: UsrSvc, NPE": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Class name — camel humps work: UsrSvc, NPE"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "클래스 이름 — 대문자 약자도 돼요: UsrSvc, NPE"
+          }
+        }
+      }
+    },
+    "Open for Editing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open for Editing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "편집하려고 열기"
+          }
+        }
+      }
+    },
+    "Nothing found": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing found"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "찾은 게 없어요"
+          }
+        }
+      }
+    },
+    "No recent files yet — type a name to search": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No recent files yet — type a name to search"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아직 최근에 연 파일이 없어요 — 이름을 입력해 찾아요"
+          }
+        }
+      }
+    },
+    "ignored": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ignored"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "무시됨"
+          }
+        }
+      }
+    },
+    "Git ignores this file — found with Include non-project files": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git ignores this file — found with Include non-project files"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "git 이 무시하는 파일이에요 — 프로젝트 밖 파일 포함으로 찾았어요"
+          }
+        }
+      }
+    },
+    "Tab to switch · ↑ ↓ to move · ↩ to open · ⌘↩ to edit · Esc to close": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab to switch · ↑ ↓ to move · ↩ to open · ⌘↩ to edit · Esc to close"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab 탭 바꾸기 · ↑ ↓ 이동 · ↩ 열기 · ⌘↩ 편집 · Esc 닫기"
+          }
+        }
+      }
+    },
+    "Tab / ⇧Tab switch the tabs — ⌘P opens Files, ⌥⌘⇧C Classes, ⌥⌘⇧N Symbols": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab / ⇧Tab switch the tabs — ⌘P opens Files, ⌥⌘⇧C Classes, ⌥⌘⇧N Symbols"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab / ⇧Tab 으로 탭을 바꿔요 — ⌘P 는 파일, ⌥⌘⇧C 는 클래스, ⌥⌘⇧N 은 심볼 탭으로 열어요"
+          }
+        }
+      }
+    },
+    "Press Shift twice — classes, files and symbols in one place": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Press Shift twice — classes, files and symbols in one place"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shift 를 두 번 눌러요 — 클래스·파일·심볼을 한곳에서 찾아요"
+          }
+        }
+      }
+    },
+    "Search Everywhere's Classes tab: a class, interface or enum by name or its camel humps": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search Everywhere's Classes tab: a class, interface or enum by name or its camel humps"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "어디서나 찾기의 클래스 탭 — 클래스·인터페이스·enum 을 이름이나 대문자 약자로 찾아요"
+          }
+        }
+      }
+    },
+    "Search Everywhere — classes, files and symbols (press Shift twice; ⌘P for files, ⌥⌘⇧C for classes); Find in Project: ⇧⌘F": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search Everywhere — classes, files and symbols (press Shift twice; ⌘P for files, ⌥⌘⇧C for classes); Find in Project: ⇧⌘F"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "어디서나 찾기 — 클래스·파일·심볼 (Shift 두 번, 파일은 ⌘P, 클래스는 ⌥⌘⇧C) · 프로젝트에서 찾기: ⇧⌘F"
+          }
+        }
+      }
+    },
+    "Press Shift twice: classes, files and symbols in one place — Tab switches the tabs; an empty field lists the files opened lately. Not in a terminal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Press Shift twice: classes, files and symbols in one place — Tab switches the tabs; an empty field lists the files opened lately. Not in a terminal"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shift 를 두 번 눌러요: 클래스·파일·심볼을 한곳에서 찾아요 — Tab 으로 탭을 바꾸고, 비워 두면 최근에 연 파일이 나와요. 터미널 안에서는 동작하지 않아요"
+          }
+        }
+      }
+    },
+    "Search Everywhere's Classes tab — IntelliJ's ⌘O / Ctrl+N open a project and a window here": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search Everywhere's Classes tab — IntelliJ's ⌘O / Ctrl+N open a project and a window here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "어디서나 찾기의 클래스 탭 — IntelliJ 의 ⌘O·Ctrl+N 은 여기서 프로젝트 열기·새 창이에요"
+          }
+        }
+      }
+    },
+    "Search Everywhere's Symbols tab: a class, method or field by name or its camel humps (UsrSvc → UserService)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search Everywhere's Symbols tab: a class, method or field by name or its camel humps (UsrSvc → UserService)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "어디서나 찾기의 심볼 탭 — 클래스·메서드·필드를 이름이나 대문자 약자(UsrSvc → UserService)로 찾아요"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

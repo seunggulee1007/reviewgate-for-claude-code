@@ -343,7 +343,7 @@ import Testing
         let reply = WorkspaceSymbolsReply(query: "a", symbols: [], truncated: true, index: NavIndexState(status: .ready, truncated: true))
         #expect(NavFuzzy.projectNotes(reply, index: NavIndexState(status: .ready)).count == 2)
         #expect(NavFuzzy.projectNotes(WorkspaceSymbolsReply(query: "a", symbols: []), index: NavIndexState(status: .ready)).isEmpty)
-        #expect(NavPalette.file("a.kt").id != NavPalette.project.id)
+        #expect(NavPalette.file("a.kt").id != NavPalette.file("b.kt").id)
     }
 
     @Test func theStateSliceFollowsTheIndex() async {

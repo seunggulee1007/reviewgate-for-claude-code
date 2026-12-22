@@ -4647,6 +4647,29 @@ private final class Tour {
         check("the sidebar is shown", !model.debugSidebarHidden)
         model.toggleFileTreeTick += 1   // as the user had it
         try await Task.sleep(for: .milliseconds(500))
+
+        // §65.9: Search Everywhere (⇧⇧) — 전체 on an empty field (Recent Files: README.md was opened above), then "Cart"
+        // typed (classes, files, symbols), then the 클래스 tab. The sheet renders itself; Esc closes it.
+        store.codeBrowser.showSearchEverywhere(.all)
+        _ = await waitFor(seconds: 5) { window.attachedSheet != nil }
+        if let sheet = window.attachedSheet {
+            func shootSheet(_ step: String) async throws {
+                try await Task.sleep(for: .milliseconds(1500))
+                n += 1
+                try write(try render(sheet), String(format: "tree-%02d-", n) + step)
+                log("tree: \(step) — tab \(store.codeBrowser.quickOpenTab.rawValue), recent \(store.codeBrowser.recentPaths.count)")
+            }
+            try await shootSheet("search-everywhere-recent")
+            check("Recent Files lists the file opened from the tree", store.codeBrowser.recentPaths.first == picked)
+            sheet.firstResponder?.insertText("Cart")
+            try await shootSheet("search-everywhere-all")
+            store.codeBrowser.quickOpenTab = .classes
+            try await shootSheet("search-everywhere-classes")
+            store.codeBrowser.quickOpenShown = false
+            _ = await waitFor(seconds: 3) { window.attachedSheet == nil }
+        } else {
+            check("Search Everywhere opens", false)
+        }
         await hub.stopAll()
     }
 

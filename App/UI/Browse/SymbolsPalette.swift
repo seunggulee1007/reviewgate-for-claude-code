@@ -2,9 +2,9 @@ import SwiftUI
 import ReviewGateCore
 
 // MARK: ide-nav — docs/PROTOCOL.md §65.8 on the Mac: Symbols in This File (⌘F12, `document_symbols` filtered as you type,
-// the outline indented by depth) and Symbols in Project (⌥⌘⇧N, `workspace_symbols` per keystroke, the matched letters
-// bold, "Indexing… n / N files" while the index builds and the query sent again once it is ready). ↑ / ↓ move, ↩ opens
-// (a changed file in its diff, any other read-only; Back returns), Esc closes. The matching is Core `NavFuzzy`.
+// the outline indented by depth). ↑ / ↓ move, ↩ opens (a changed file in its diff, any other read-only; Back returns), Esc
+// closes. The matching is Core `NavFuzzy`. Symbols in Project (⌥⌘⇧N) is Search Everywhere's Symbols tab (§65.9,
+// `SearchEverywhereSheet`).
 
 struct SymbolsPaletteSheet: View {
     @Environment(AppState.self) private var store
@@ -14,12 +14,7 @@ struct SymbolsPaletteSheet: View {
     @State private var selected = 0
     @State private var loading = false
     @State private var error: String?
-    // This file
     @State private var outline: DocumentSymbolsReply?
-    // The project
-    @State private var reply: WorkspaceSymbolsReply?
-    /// Bumped to send the project query again (the index became ready).
-    @State private var requery = 0
     @FocusState private var focused: Bool
 
     private struct Row: Identifiable {
@@ -33,8 +28,8 @@ struct SymbolsPaletteSheet: View {
         let rows = self.rows
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Image(systemName: palette == .project ? "text.magnifyingglass" : "list.bullet.indent").foregroundStyle(.secondary)
-                TextField(palette == .project ? "Symbols in Project" : "Symbols in This File", text: $query)
+                Image(systemName: "list.bullet.indent").foregroundStyle(.secondary)
+                TextField("Symbols in This File", text: $query)
                     .textFieldStyle(.plain)
                     .font(.title3)
                     .focused($focused)
@@ -54,18 +49,8 @@ struct SymbolsPaletteSheet: View {
         .frame(width: 640, height: 460)
         .onAppear { focused = true }
         .task { if case let .file(path) = palette { await loadOutline(path) } }
-        .task(id: ProjectKey(query: query, requery: requery)) { await searchProject() }
-        .onChange(of: query) { _, _ in if case .file = palette { selected = filtered.best ?? 0 } }
-        .onChange(of: store.navIndex?.status) { _, status in
-            // §65.3: the list was answered from a partial index — ask again once it is ready.
-            if palette == .project, status == .ready, reply?.index.status == .building { requery += 1 }
-        }
-        .accessibilityIdentifier(palette == .project ? "Symbols in project" : "Symbols in this file")
-    }
-
-    private struct ProjectKey: Equatable {
-        let query: String
-        let requery: Int
+        .onChange(of: query) { _, _ in selected = filtered.best ?? 0 }
+        .accessibilityIdentifier("Symbols in this file")
     }
 
     // MARK: Rows
@@ -75,12 +60,7 @@ struct SymbolsPaletteSheet: View {
     }
 
     private var rows: [Row] {
-        switch palette {
-        case .file:
-            filtered.rows.enumerated().map { Row(id: $0.offset, symbol: $0.element.symbol.symbol, depth: $0.element.symbol.depth, offsets: $0.element.offsets) }
-        case .project:
-            (reply?.symbols ?? []).enumerated().map { Row(id: $0.offset, symbol: $0.element.symbol, depth: 0, offsets: $0.element.matches) }
-        }
+        filtered.rows.enumerated().map { Row(id: $0.offset, symbol: $0.element.symbol.symbol, depth: $0.element.symbol.depth, offsets: $0.element.offsets) }
     }
 
     @ViewBuilder
@@ -90,11 +70,6 @@ struct SymbolsPaletteSheet: View {
                 Label("No symbols", systemImage: "exclamationmark.triangle")
             } description: {
                 Text(verbatim: error)
-            } actions: {
-                if palette == .project, store.navIndex?.status == .failed {
-                    Button("Try Again") { Task { await store.buildNavIndex(full: false); requery += 1 } }
-                        .help("Read the project's files for the index again")
-                }
             }
             .frame(maxHeight: .infinity)
         } else if rows.isEmpty {
@@ -120,13 +95,8 @@ struct SymbolsPaletteSheet: View {
     }
 
     private var emptyText: LocalizedStringKey {
-        switch palette {
-        case .file:
-            if outline == nil { return loading ? "Reading the file…" : "" }
-            return query.trimmingCharacters(in: .whitespaces).isEmpty ? "No symbols in this file" : "No matching symbols"
-        case .project:
-            return query.trimmingCharacters(in: .whitespaces).isEmpty ? "Type part of a name — UsrSvc finds UserService" : "No matching symbols"
-        }
+        if outline == nil { return loading ? "Reading the file…" : "" }
+        return query.trimmingCharacters(in: .whitespaces).isEmpty ? "No symbols in this file" : "No matching symbols"
     }
 
     private func line(_ row: Row) -> some View {
@@ -134,11 +104,8 @@ struct SymbolsPaletteSheet: View {
         return HStack(spacing: 8) {
             Image(systemName: KindIcon.name(s.kind)).foregroundStyle(KindIcon.color(s.kind)).frame(width: 16)
             Text(NavFuzzy.emphasized(s.name, offsets: row.offsets)).lineLimit(1)
-            if palette == .project, let container = s.container {
-                Text(verbatim: container).font(.callout).foregroundStyle(.secondary).lineLimit(1)
-            }
             Spacer(minLength: 4)
-            Text(verbatim: palette == .project ? "\((s.path as NSString).lastPathComponent):\(s.line)" : String(s.line))
+            Text(verbatim: String(s.line))
                 .font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
         }
         .padding(.leading, CGFloat(min(row.depth, 8)) * 16)
@@ -150,7 +117,7 @@ struct SymbolsPaletteSheet: View {
 
     @ViewBuilder
     private var footer: some View {
-        let notes = palette == .project ? NavFuzzy.projectNotes(reply, index: store.navIndex) : (outline?.truncated == true ? [String(localized: "Only the start of a long file")] : [])
+        let notes = outline?.truncated == true ? [String(localized: "Only the start of a long file")] : []
         HStack(spacing: 10) {
             Text("↑ ↓ to move · ↩ to open · Esc to close").font(.caption).foregroundStyle(.secondary)
             Spacer()
@@ -168,25 +135,6 @@ struct SymbolsPaletteSheet: View {
         outline = r
         error = e
         selected = filtered.best ?? 0
-    }
-
-    private func searchProject() async {
-        guard palette == .project else { return }
-        let q = query.trimmingCharacters(in: .whitespaces)
-        guard !q.isEmpty else {
-            reply = nil
-            error = nil
-            return
-        }
-        try? await Task.sleep(for: .milliseconds(80))   // a moment after the typing stops
-        guard !Task.isCancelled else { return }
-        loading = true
-        let (r, e) = await store.workspaceSymbols(query: q)
-        guard !Task.isCancelled else { return }
-        loading = false
-        reply = r
-        error = e
-        selected = 0
     }
 
     private func move(_ delta: Int, _ count: Int) {

@@ -179,12 +179,10 @@ public enum NavFuzzy {
 /// §65.8: the symbol palette a window shows — this file's (its repo-relative path) or the project's.
 public enum NavPalette: Sendable, Equatable, Identifiable {
     case file(String)
-    case project
 
     public var id: String {
         switch self {
         case let .file(path): "file:" + path
-        case .project: "project"
         }
     }
 }

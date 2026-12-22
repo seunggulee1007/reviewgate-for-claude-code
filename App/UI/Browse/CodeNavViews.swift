@@ -746,7 +746,7 @@ struct CodeNavCommands: Commands {
                 .disabled(file == nil)
                 .help(file == nil ? Text("Show a file or a diff first") : Text("The classes, methods and fields of the file on screen"))
                 .accessibilityIdentifier("Navigate menu Symbols in this file")
-            Button("Symbols in Project…") { store?.codeNav.palette = .project }
+            Button("Symbols in Project…") { store?.codeBrowser.showSearchEverywhere(.symbols) }   // §65.9: its Symbols tab
                 .keyboardShortcut("n", modifiers: [.command, .option, .shift])
                 .disabled(!hasProject)
                 .help(hasProject ? Text("Find a class, method or field anywhere in the project by name") : Text("Open a project first"))

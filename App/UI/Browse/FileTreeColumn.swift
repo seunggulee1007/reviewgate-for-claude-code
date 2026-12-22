@@ -209,7 +209,7 @@ private struct FileTreeList: View {
         case let .expand(path): tree.expand(path)
         case let .collapse(path): tree.collapse(path)
         case let .open(path): open(path)
-        case .goToFile: store.codeBrowser.quickOpenShown = true
+        case .goToFile: store.codeBrowser.showSearchEverywhere(.files)
         case let .retry(path): tree.retry(path)
         case .none: return key == .open ? .ignored : .handled
         }
@@ -223,7 +223,7 @@ private struct FileTreeList: View {
         switch row.kind {
         case .folder: tree.toggle(row.path)
         case .file, .deletedFile: open(row.path)
-        case .more: store.codeBrowser.quickOpenShown = true
+        case .more: store.codeBrowser.showSearchEverywhere(.files)
         case .failed: tree.retry(row.path)
         case .loading: break
         }
@@ -477,7 +477,7 @@ private struct FileTreeRowView: View, Equatable {
                 .help(String(localized: "Ask for this folder again"))
                 .accessibilityIdentifier("File tree menu retry")
         } else if case .more = row.kind {
-            Button("Go to File") { store.codeBrowser.quickOpenShown = true }
+            Button("Go to File") { store.codeBrowser.showSearchEverywhere(.files) }
                 .help(String(localized: "Find any file of the project by name (⌘P)"))
                 .accessibilityIdentifier("File tree menu go to file")
         }

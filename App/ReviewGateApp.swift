@@ -527,6 +527,11 @@ private struct WorkbenchWindow: View {
                     entry.model.shell.toggle()
                     return true
                 }
+                // §65.9: Shift twice opens Search Everywhere (a project open, nothing in front of the window).
+                entry.model.doubleShift.install(window: { [weak entry] in entry?.window }) { [weak entry] in
+                    guard let entry, entry.store.projectInfo != nil, !entry.store.codeBrowser.quickOpenShown else { return }
+                    entry.store.codeBrowser.showSearchEverywhere(.all)
+                }
                 entry.store.confirmSideSwitch = SideSwitchAlert.confirm   // wave4b w4b-side (§40.3)
                 entry.store.confirmSaveWait = { [weak entry] notice in await UnsavedEditAlert.waitForSave(notice, in: entry?.window) }
                 entry.store.confirmUnsavedEdit = { [weak entry] question in await UnsavedEditAlert.ask(question, in: entry?.window) }   // §83
@@ -574,6 +579,7 @@ private struct WorkbenchWindow: View {
                 let terminals = entry.model.terminals   // MARK: terminal-chat (§57.5): the window's PTYs end with it
                 let shell = entry.model.shell   // §57.6
                 terminals.removeShellToggle()
+                entry.model.doubleShift.remove()   // §65.9
                 Task {
                     await shell.stopAll()
                     await terminals.stopAll()

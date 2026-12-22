@@ -32,10 +32,10 @@ struct WorkbenchToolbar: ToolbarContent {
             }
         }
         ToolbarItem(placement: .primaryAction) {
-            // MARK: code-browser (§47): any file of the project, read-only.
+            // MARK: code-browser (§47): any file of the project, read-only. §65.9: Search Everywhere, its keys in the tooltip.
             if state.hasProject {
-                Button("Go to File", systemImage: "doc.text.magnifyingglass") { store.codeBrowser.quickOpenShown = true }
-                    .help("Go to File — open any file of the project read-only (⌘P); Find in Project: ⇧⌘F")
+                Button("Search Everywhere", systemImage: "magnifyingglass") { store.codeBrowser.showSearchEverywhere(.all) }
+                    .help("Search Everywhere — classes, files and symbols (press Shift twice; ⌘P for files, ⌥⌘⇧C for classes); Find in Project: ⇧⌘F")
                     .accessibilityIdentifier("Go to File")
             }
         }

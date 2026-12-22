@@ -20,6 +20,8 @@ struct DiffJump: Equatable {
 @Observable
 final class WindowModel {
     var tab: MainTab = .changes
+    /// §65.9: Shift pressed twice in this window opens Search Everywhere.
+    @ObservationIgnored let doubleShift = DoubleShiftMonitor()
     // MARK: task-start (§63)
     /// The start screen covers the chat area (바로 시작 · 업무로 시작 · 대화로 열기).
     var showStartScreen = false
