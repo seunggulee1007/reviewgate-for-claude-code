@@ -381,6 +381,17 @@ describe("§79.2 stop: no fork outlives the side queries' stop", () => {
     const next = await b.runner.start(undefined, undefined);
     expect(next.run).toMatchObject({ status: "running", trigger: "user", paths: ["api/OrderService.java"] });
   });
+
+  it("§79.2 starting never sticks: an automatic start that launch refuses before it runs (no_project) clears it", async () => {
+    const a = runnerWith(async () => ({ diff }), async () => {});
+    a.gate.checkpoint = null as unknown as object; // the project went meanwhile: launch refuses before its try
+    const after = a.runner.afterCollection(null);
+    expect(a.gate.guide.starting).toBe(true); // decided in the collection's own tick
+    await after;
+    expect(a.gate.guide.starting).toBeUndefined();
+    expect(a.started).toEqual([]);
+    expect(a.gate.guide.run).toBeNull();
+  });
 });
 
 describe("§79.5 reading the answer", () => {

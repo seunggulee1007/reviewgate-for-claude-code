@@ -1145,6 +1145,8 @@ export class GuideRunner {
       const run = await this.launch(trigger, files, continued);
       this.host.emit({ type: "guide", run: cloneGuideRun(run) });
     } catch (e) {
+      // §79.2: launch's own catch clears `starting`, but its first checks (no_project, no_review) throw before it.
+      if (!this.live) this.setStarting(false);
       const code = e instanceof CommandRefused ? e.code : "";
       const why = e instanceof Error ? e.message : String(e);
       this.host.log("warn", `guide: ${trigger} start refused: ${why}`);
