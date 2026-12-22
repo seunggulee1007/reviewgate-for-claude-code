@@ -15492,8 +15492,9 @@ Core's `DiagnosticsStore` (`Session/Diagnostics.swift`; tests `DiagnosticsTests`
   compile check, the other files' — and a row goes to its line and column (another file opens in the editor there too).
   `starting`: a small spinner and "언어 서버 시작 중…"; `timeout` / `failed`: an icon whose tooltip says which, the marks dimmed.
   ESLint's marks are counted and listed with the language server's — each row says who found it (`ts(2322)`,
-  `eslint(no-var)`) — and its `timeout` / `failed` has an icon of its own, the tooltip 85.10's words and ESLint's own first
-  line (`LintText.status`); the count's tooltip says why each source's marks are dimmed.
+  `eslint(no-var)`) — and its `timeout` / `failed` has an icon of its own, the tooltip 85.10's words and, for `failed`, the
+  first line of `error` that does not start with `ESLint:` (its version line), trimmed — else the first (`LintText.status`);
+  the count's tooltip says why each source's marks are dimmed.
 - **ESLint** (85.10). While `state.lint` is there and not `allowed`, and the engine knows `lint_consent`, a JS / TS / Vue
   file's header — the editor's and the read-only view's — has a small **ESLint** button beside the counts (tooltip the
   config; off with `unavailable` in words). Only it asks: the question is a sheet of the pane, as the compile check's — the

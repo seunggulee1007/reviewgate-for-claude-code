@@ -543,6 +543,8 @@ import Testing
         #expect(LintText.status(app.diagnostics.answer("eslint", for: "src/a.ts")) == LintText.timeout)
         #expect(app.diagnostics.liveStatus(for: "src/a.ts") == .ok)
         answer(app, v, [], source: "eslint", status: .failed, error: "ESLint: 9.9.0\nError: Cannot find module 'eslint-plugin-acme'")
+        #expect(LintText.status(app.diagnostics.answer("eslint", for: "src/a.ts")) == LintText.failed + "\nError: Cannot find module 'eslint-plugin-acme'")
+        answer(app, v, [], source: "eslint", status: .failed, error: "  ESLint: 9.9.0  \n")   // only the version: that line, trimmed
         #expect(LintText.status(app.diagnostics.answer("eslint", for: "src/a.ts")) == LintText.failed + "\nESLint: 9.9.0")
         #expect(app.diagnostics.marks(for: "src/a.ts").diagnostics.count == 3)
         // Unavailable: none of ESLint's marks, tsserver's stay.

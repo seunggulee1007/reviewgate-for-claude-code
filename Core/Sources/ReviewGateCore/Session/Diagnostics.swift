@@ -298,7 +298,9 @@ public enum LintText {
         switch answer?.status {
         case .timeout: return timeout
         case .failed:
-            let first = answer?.error?.split(whereSeparator: \.isNewline).first.map(String.init)
+            // ESLint's own words, past its "ESLint: 9.9.0" version line.
+            let lines = (answer?.error ?? "").split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            let first = lines.first { !$0.hasPrefix("ESLint:") } ?? lines.first
             return [failed, first].compactMap { $0 }.joined(separator: "\n")
         default: return nil
         }
