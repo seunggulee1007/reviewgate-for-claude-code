@@ -220,7 +220,10 @@
    ]
   },
   {
-   "wait": 500
+   "waitFor": {
+    "selector": ".rg-saved-tick.shown"
+   },
+   "timeoutMs": 5000
   },
   {
    "click": "Done editing"
