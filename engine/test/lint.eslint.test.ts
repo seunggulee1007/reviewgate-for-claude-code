@@ -237,6 +237,18 @@ describe("§85.9 Lint", () => {
     expect(events).toEqual([]);
   });
 
+  it("a file on disk over 4 MB is not linted: failed, as tsserver's", async () => {
+    const root = temp("rg-lint");
+    eslintProject(root);
+    write(root, "big.js", `// LOG\n${"x".repeat(4 * 1024 * 1024)}\n`);
+    const { l, events } = lint(root);
+    l.setConsent(true);
+    l.request("big.js", "big.js", "1", null);
+    await until(() => events.length === 1, "an answer");
+    expect(events[0]).toMatchObject({ status: "failed", diagnostics: [], error: "the file is larger than 4 MB" });
+    expect(existsSync(join(root, ".lint-log.json"))).toBe(false);
+  });
+
   it("not installed: unavailable state, never active", () => {
     const root = temp("rg-lint");
     eslintProject(root, { installed: false });

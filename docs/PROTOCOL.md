@@ -15522,7 +15522,8 @@ lint?: { config: string;       // the config ESLint reads: "eslint.config.mjs", 
   and drops its answer: only the latest `version` is answered. A run still going after **30 s** is killed with its tree:
   `timeout`, and the path waits as after 85.1's timeout (30 s, doubling up to 8 minutes; an `ok` ends it).
 - **The text** — the editor's, or without `text` the file on disk read by the engine — goes to ESLint's stdin: unsaved text
-  is never written anywhere. `--stdin-filename` is the file's real path, so the config's `files` / `ignores` and type-aware
+  is never written anywhere; a file on disk over 4 MB is not linted (`failed`, "the file is larger than 4 MB", as 85.1's
+  `text` limit). `--stdin-filename` is the file's real path, so the config's `files` / `ignores` and type-aware
   rules see it where it is (other files they read from disk).
 - **The answer.** Exit 0 or 1 with ESLint's JSON: `ok`. Severity 2 → `error`, 1 → `warning` (ESLint has no hints); `code` is
   the rule id; a fatal message (a parse error, `ruleId` null) is an `error` without `code`. `line` / `column` are ESLint's

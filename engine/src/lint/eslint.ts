@@ -8,7 +8,7 @@ import { join, resolve, sep } from "node:path";
 import { BuildConsent } from "../buildcheck/check.js";
 import { CommandRefused } from "../errors.js";
 import { DiagnosticsQueue } from "../lsp/diagnostics.js";
-import { DIAGNOSTIC_MESSAGE_MAX, DIAGNOSTICS_MAX, type LspDiagnosticsAnswer } from "../lsp/service.js";
+import { DIAGNOSTIC_MESSAGE_MAX, DIAGNOSTICS_MAX, LSP_FILE_MAX_BYTES, type LspDiagnosticsAnswer } from "../lsp/service.js";
 import type { Diagnostic, DiagnosticsEvent, LintState } from "../protocol.js";
 
 /** §85.9: a path is linted once no request for it came for this long (ESLint starts cold each time: longer than §85.1's 300 ms). */
@@ -233,6 +233,7 @@ export class Lint {
     const abs = join(root, rel);
     const content = text ?? (await readFile(abs, "utf8").catch(() => null));
     if (content === null) return { status: "failed", error: "the file could not be read" };
+    if (content.length > LSP_FILE_MAX_BYTES) return { status: "failed", error: "the file is larger than 4 MB" }; // as tsserver's (§85.1)
     // The read took a while: a revoke, a switch or a removed ESLint meanwhile starts nothing.
     if (this.deps.root() !== root) return { status: "failed", error: "no project" };
     if (!this.consent.allowed(root)) return { status: "unavailable", error: "the project's ESLint is not allowed to run" };
