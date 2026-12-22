@@ -794,6 +794,36 @@ describe("§79 the guide through the engine", () => {
     expect(h.engine.state.gate.guide!.files.map((f) => f.path)).toEqual(["README.md", "util.js"]);
   });
 
+  it("§79.2 starting: from the collection's own snapshot until the run is running, a decided start says so — missing never shows alone; off once it runs or ends, and with auto off", async () => {
+    const dir = makeSideRepo("rg-guide");
+    dirs.push(dir);
+    const { h } = setup((o) => ({ text: answerFor(o.prompt), hold: true }));
+    await h.hello({ guideAuto: true });
+    await h.open(dir);
+    await reviewedTurn(h, dir);
+    const running = await waitForEvent(h, "guide", (e) => e.run.status === "running" && !e.file);
+    await h.settle();
+    // Every snapshot that lists files without a guide also says a run comes (starting) or runs.
+    const listed = h.states.filter((st) => (st.gate.guide?.missing.length ?? 0) > 0);
+    expect(listed.length).toBeGreaterThan(0);
+    expect(listed.filter((st) => !st.gate.guide!.starting && st.gate.guide!.run?.status !== "running")).toEqual([]);
+    expect(listed.some((st) => st.gate.guide!.starting === true)).toBe(true);
+    // Running: no longer starting.
+    expect(h.engine.state.gate.guide!.run?.status).toBe("running");
+    expect(h.engine.state.gate.guide!.starting).toBeUndefined();
+    await h.engine.request({ type: "guide_cancel", guideId: running.run.guideId });
+    await runEnded(h, running.run.guideId, "cancelled");
+    await h.settle();
+    expect(h.engine.state.gate.guide!.starting).toBeUndefined();
+    // auto off: a later turn's collection decides no start — nothing says one comes.
+    await h.engine.handle({ type: "set_settings", settings: { guideAuto: false } });
+    const before = h.states.length;
+    await laterTurn(h, dir, "README.md", "line1\nline2 changed again\nline3\n", "uuid-2");
+    await h.settle();
+    expect(h.states.slice(before).filter((st) => st.gate.guide?.starting)).toEqual([]);
+    expect(h.engine.state.gate.guide!.missing).toEqual(["README.md", "util.js"]); // the cancelled run wrote neither
+  });
+
   it("a turn that changes nothing starts nothing; a fork with no valid line fails no_guide; a CLI error fails with its first line", async () => {
     const dir = makeSideRepo("rg-guide");
     dirs.push(dir);

@@ -13683,6 +13683,7 @@ type GuideState = {
   overview: string[];                                            // ≤ 3 short lines about the latest turn; [] none
   order: string[];                                               // the suggested reading order (review paths); [] none
   files: GuideFileHead[];                                        // every fresh guide, in changedFiles order
+  starting?: true;                                               // a start is decided, its run not running yet (79.2)
 };
 ```
 
@@ -13725,7 +13726,14 @@ The heads ride in the state; the blocks do not (a round of 100 files would put a
 ### 79.2 The run
 
 - `guide_start` replies `guide` with the run `running` once the fork started (as `prereview_start`); an automatic run sends
-  the same event unsolicited. Then one `guide {run, file}` per file as soon as its line is read and checked (79.5), and
+  the same event unsolicited.
+- **`starting`.** Between the decision to start and the run stored `running` the engine reads the patches and starts the
+  fork (a second or more), while `missing` already lists the files. So `gate.guide.starting` is set the moment a start is
+  decided — an automatic start in the collection's own tick (so the snapshot that brings the new `missing` already
+  carries it), a continuation, a `guide_start` — and goes when the run is stored `running`, or when the start fails or is
+  refused (or the collection decides none after all: a run still live, B moved again, nothing missing). Never saved. The
+  clients treat it as a run that runs (79.7): no "해설 없는 파일 N개" / "해설 없음 · 쓰기" first, and "해설 쓰기" is off
+  ("해설을 쓰는 중이에요") instead of being refused `guide_running`. Test: `review.guide.test.ts` "§79.2 starting". Then one `guide {run, file}` per file as soon as its line is read and checked (79.5), and
   `guide {run}` at the end: `done`, `failed` with `error`, or `cancelled` (`guide_cancel` only). Every change is also in
   `state.gate.guide` (the state is touched; the review file is saved at a run's start and end, a file / overview / order
   line at most once a second).

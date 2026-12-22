@@ -4167,7 +4167,7 @@ export type GuideRun = {
   /** ISO-8601 */
   startedAt: string;
   endedAt?: string;
-  /** `failed`: why (English) — `interrupted`, `interrupted (ReviewGate was closed)`, `superseded`, `no_guide`, `side_limit`, or the CLI's first line. */
+  /** `failed`: why (English) — `interrupted`, `interrupted (ReviewGate was closed)`, `superseded`, `no_guide`, `stale`, `side_limit`, or the CLI's first line. */
   error?: string;
   costUSD?: number;
   /** Files whose patch was cut at the 3 000-line cap. */
@@ -4188,6 +4188,12 @@ export type GuideState = {
   order: string[];
   /** Every fresh guide, in `changedFiles` order. */
   files: GuideFileHead[];
+  /**
+   * A run is about to start (the engine decided to — an automatic start after a collection, a continuation, a
+   * `guide_start` — and reads the patches or starts the fork); absent once it is `running` or the start failed. The
+   * clients treat it as a run that runs, so `missing` does not flash "해설 없는 파일 N개" first (§79.2).
+   */
+  starting?: true;
 };
 
 /** §79: a run started, wrote a file (`file`) or ended; also the reply to `guide_start`. Mirrored in `state.gate.guide`. */

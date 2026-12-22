@@ -777,6 +777,8 @@ export type GuideStore = {
   order: string[];
   /** By path; dropped once the file's blob changes or it leaves the list (`pruneGuide`). */
   files: Map<string, GuideFile>;
+  /** §79.2: a run is about to start (state only, never persisted). */
+  starting?: boolean;
 };
 
 /** §79.2: the review file's `guide` — the fresh files with their blocks, `overview`, `order` and the last run (no queue). */
@@ -821,6 +823,7 @@ export function guideStateOf(store: GuideStore, files: readonly ChangedFile[], m
       const g = store.files.get(f.path);
       return g && guideIsFresh(g, f) ? [guideHead(g)] : [];
     }),
+    ...(store.starting ? { starting: true as const } : {}),
   };
 }
 
@@ -1075,20 +1078,37 @@ export class GuideRunner {
     };
     if (end === null) return;
     if (end === before) return none("B unchanged");
+    // §79.2 `starting`: decided now, in the collection's own tick — the snapshot that brings `missing` says a run comes,
+    // so the clients never show "해설 없는 파일 N개" (or a header's "해설 없음 · 쓰기") before "해설 쓰는 중…".
+    const auto = this.host.settings().auto && this.missingFiles().length > 0;
+    if (auto) this.setStarting(true);
     const live = this.live;
     if (live && live.endTree !== end) {
       live.stop ??= "superseded";
       await live.handle?.cancel().catch(() => undefined);
       await live.ended;
     }
-    if (this.live) return none("run live");
-    if (g.reviewEndTree !== end) return none("B moved again");
+    const noStart = (why: string): void => {
+      if (auto) this.setStarting(false);
+      none(why);
+    };
+    if (this.live) return noStart("run live");
+    if (g.reviewEndTree !== end) return noStart("B moved again");
     const s = this.host.settings();
-    if (!s.auto) return none("auto off");
+    if (!s.auto) return noStart("auto off");
     const files = this.missingFiles();
     if (files.length > 0) return this.startQuietly("auto", guideImportance(files));
     const eligible = g.changedFiles.filter((f) => guideEligible(f, s)).length;
-    none(eligible > 0 ? `all ${eligible} eligible have a fresh guide` : `0 eligible (${ineligibleCounts(g.changedFiles, s)})`);
+    noStart(eligible > 0 ? `all ${eligible} eligible have a fresh guide` : `0 eligible (${ineligibleCounts(g.changedFiles, s)})`);
+  }
+
+  /** §79.2 `gate.guide.starting`: on when a start is decided, off once its run is stored `running` or it failed. */
+  private setStarting(on: boolean): void {
+    const store = this.host.gate.guide;
+    if ((store.starting === true) === on) return;
+    if (on) store.starting = true;
+    else delete store.starting;
+    this.host.changed(false);
   }
 
   /** §79.2: a review came back from its file — what it holds, in counts; no run starts before the next collection. */
@@ -1161,6 +1181,7 @@ export class GuideRunner {
     const ended = new Promise<void>((r) => (markEnded = r));
     const live: Live = { guideId, endTree: end, startTree: g.turnStartTree, handle: null, stop: null, reader: new GuideReader(() => false), early: [], written: new Set(), stale: 0, overview: false, order: false, ended, end: () => markEnded() };
     this.live = live; // one at a time, from here
+    this.setStarting(true); // §79.2: in this tick — before the patches are read and the fork starts
     try {
       // §79.3: a round of more than one turn says which turn changed each file and hunk.
       const turns = g.turnBaseTree !== null && g.turnBaseTree !== g.turnStartTree;
@@ -1230,6 +1251,7 @@ export class GuideRunner {
       const run: GuideRun = { guideId, status: "running", trigger, paths: plan.take.map((p) => p.file.path), endTree: end, startedAt: this.iso(), ...(truncated.length > 0 ? { truncated } : {}) };
       g.guide.run = run;
       g.guide.queued = plan.rest.map((f) => f.path);
+      delete g.guide.starting; // saved and sent with the run below
       this.chainRuns = continued ? this.chainRuns + 1 : 1;
       if (!continued) this.chainAgain = again;
       const chain = trigger === "auto" ? `${this.chainRuns}/${GUIDE_AUTO_RUNS}` : `${this.chainRuns}`;
@@ -1243,6 +1265,7 @@ export class GuideRunner {
       return cloneGuideRun(run);
     } catch (e) {
       if (this.live === live) this.live = null;
+      this.setStarting(false);
       live.end();
       throw e;
     }
