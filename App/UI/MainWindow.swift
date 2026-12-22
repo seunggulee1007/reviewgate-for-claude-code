@@ -278,6 +278,7 @@ struct MainWindow: View {
         guard store.fileTree.isAvailable else { return }
         if treeVisible {
             fileTreeShown = false
+            model.focusFileTreeOnShow = false
             treeKept = false
             treeHiddenForRoom = false
             restoreSidebarFromTree()

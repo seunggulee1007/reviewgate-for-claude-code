@@ -24,12 +24,6 @@ struct FileTreeColumn: View {
         // Below the toolbar only: under the title bar the window's own toolbar background stays, the same shade as above the
         // sidebar and the detail (a colour's background otherwise reaches into the title bar).
         .background(Color.cardFill(colorScheme).opacity(0.5), ignoresSafeAreaEdges: [])
-        // ⌃⌘E brought the column back: the keys go to it (as VS Code's ⇧⌘E does).
-        .onAppear {
-            guard model.focusFileTreeOnShow else { return }
-            model.focusFileTreeOnShow = false
-            DispatchQueue.main.async { focused = true }
-        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: FileTreeText.title))
         .accessibilityIdentifier("File tree")
@@ -120,6 +114,7 @@ struct FileTreeColumn: View {
 /// The rows, the keys and the reveal of the file the pane shows.
 private struct FileTreeList: View {
     @Environment(AppState.self) private var store
+    @Environment(WindowModel.self) private var model
     @Environment(\.colorScheme) private var colorScheme
     var focused: FocusState<Bool>.Binding
 
@@ -154,6 +149,13 @@ private struct FileTreeList: View {
             .focusable()
             .focusEffectDisabled()
             .focused(focused)
+            // ⌃⌘E brought the column back: the keys go to the list (as VS Code's ⇧⌘E does) — once it is there, also where the
+            // root's listing was still on its way when the column appeared.
+            .onAppear {
+                guard model.focusFileTreeOnShow else { return }
+                model.focusFileTreeOnShow = false
+                DispatchQueue.main.async { focused.wrappedValue = true }
+            }
             .onKeyPress(.downArrow) { key(.down, rows: rows) }
             .onKeyPress(.upArrow) { key(.up, rows: rows) }
             .onKeyPress(.leftArrow) { key(.left, rows: rows) }

@@ -15016,7 +15016,8 @@ App `UI/Browse/FileTreeColumn.swift` (the column, its rows, keys and menu), `UI/
   (⌃⌘S) leaves it. 220 pt at first; its edge drags from 160 to 420 pt, and no wider than leaves the detail what it needs
   beside the sidebar (below) — the drag stops there. Whether it shows and its width are the app's (`fileTreeShown`,
   `fileTreeWidth`), the open folders the project's.
-- **The switch.** ⌃⌘E, View › 폴더 트리 보기/숨기기, and the toolbar's button (left, beside Open Project). ⌃⌘E sits beside the
+- **The switch.** ⌃⌘E, View › 폴더 트리 보기/숨기기, and the toolbar's button (left, beside Open Project). ⌃⌘E gives the tree the keys
+  once its list is there, also when the root's listing was still loading as the column appeared. ⌃⌘E sits beside the
   sidebar's ⌃⌘S: VS Code's ⇧⌘E is Review › Open in Editor here; Windows uses Ctrl+Shift+E. With an engine before §84 the
   menu item is off with the reason and the button is gone.
 - **Room** (`FileTreeColumnFit`). The detail right of the sidebar needs the chat alone (edge tab + 400 pt), the diff beside the
