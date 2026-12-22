@@ -13,6 +13,7 @@ import {
   GUIDE_MAX_RISKS,
   GUIDE_MAX_SYNTAX,
   GUIDE_PATCH_LINES,
+  GUIDE_STALE,
   GUIDE_SYSTEM,
   GuideReader,
   GuideRunner,
@@ -988,8 +989,10 @@ describe("§79 the guide through the engine", () => {
       await new Promise((r) => setTimeout(r, 5));
     }
     forks()[1]!.releaseHold();
-    await runEnded(h, run.run.guideId, "done");
-    expect(guideLogs(h).at(-1)).toEqual(["info", `guide ${run.run.guideId} done — written 0/1, dropped 1 (stale), overview yes, order yes, $0.0020`]);
+    // §79.2: every file line it wrote came too late — the run failed "stale", so the clients offer "다시".
+    const stale = await runEnded(h, run.run.guideId, "failed");
+    expect(stale.run.error).toBe(GUIDE_STALE);
+    expect(guideLogs(h).at(-1)).toEqual(["warn", `guide ${run.run.guideId} failed: stale — written 0/1, dropped 1 (stale), overview yes, order yes, $0.0020`]);
     await h.settle();
     expect(h.engine.state.gate.guide).toMatchObject({ missing: ["util.js"] });
     expect(h.engine.state.gate.guide!.files.map((f) => f.path)).toEqual(["README.md"]);

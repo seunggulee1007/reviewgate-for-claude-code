@@ -13739,7 +13739,9 @@ The heads ride in the state; the blocks do not (a round of 100 files would put a
   (the main lane). The chat's turns, the review's decisions and the next prompt never wait on the guide at all.
 - `error` (English; clients show their own words): `interrupted` (the engine stopped it: closing the project or the app, a
   chat switch — the fork belongs to the chat), `interrupted (ReviewGate was closed)` (a restored review had it running),
-  `superseded`, `no_guide` (the answer held no valid line), or the CLI's first error line (≤ 300 chars).
+  `superseded`, `no_guide` (the answer held no valid line), `stale` (it wrote none of its files: every file line it gave
+  described a patch that had changed meanwhile — A or B moved while it ran, 79.1 — so the clients offer "다시", which
+  writes them against the patch as it is now), or the CLI's first error line (≤ 300 chars).
   `costUSD` comes at the end; the cost also counts in `hud.sideCostUSD`, as a pre-review's does.
 - **Log** (the engine's log, `info`; a `failed` end `warn`) — counts and ids only, never a path, a file's content or the
   answer (the log may hold the project's name):
@@ -14062,9 +14064,9 @@ same table for Windows); only the engine reads the extensions.
 - **Tests.** `engine/test/review.guide.test.ts` (the side-query seam, no real CLI): reading (fenced, array, pretty-printed,
   split lines), checking (clamping, limits, known rules, malformed), freshness (a changed blob drops one file, the others
   stay), the automatic start after a classic and a terminal collection, superseded, cancel, restore (running → failed),
-  cap and continuation, cost, the log lines (79.2: counts only,
-  no path). Core `GuideWireTests` (decoding); Core and Electron tests of the per-file status, the
-  suggested order and the row placement with the same vectors.
+  cap and continuation, cost, a run whose every file line came stale (`failed`, `stale`), the log lines (79.2: counts
+  only, no path). Core `GuideWireTests` (decoding); Core and Electron tests of the per-file status, the suggested order
+  and the row placement with the same vectors.
 
 ## 80. Ask at the code
 

@@ -65,6 +65,8 @@ export const GUIDE_INTERRUPTED = "interrupted";
 export const GUIDE_CLOSED = "interrupted (ReviewGate was closed)";
 export const GUIDE_SUPERSEDED = "superseded";
 export const GUIDE_NO_GUIDE = "no_guide";
+/** §79.2: every file line of the run described a patch that had changed meanwhile (A or B moved) — none was written. */
+export const GUIDE_STALE = "stale";
 
 /** §79.2: the fork's system-prompt append (replaces the side question's). */
 export const GUIDE_SYSTEM =
@@ -1302,6 +1304,7 @@ export class GuideRunner {
         : result.stopReason === "interrupted" ? GUIDE_INTERRUPTED
         : result.error ? firstLine(result.error)
         : live.reader.valid === 0 ? GUIDE_NO_GUIDE
+        : live.written.size === 0 && live.stale > 0 ? GUIDE_STALE // every file line came too late: "다시" writes them anew
         : null;
       ended.status = error === null ? "done" : "failed";
       if (error !== null) ended.error = error;
