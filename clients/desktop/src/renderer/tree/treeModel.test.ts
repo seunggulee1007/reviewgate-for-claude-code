@@ -206,6 +206,18 @@ describe("keyboard", () => {
   const rows = visibleRows(loaded(["src"]), NO_MARKS); // docs, src, src/main, src/app.ts, README.md
   const idx = (key: string) => rows.findIndex((r) => r.key === key);
 
+  it("PageUp / PageDown move by a page of rows, stop at the ends, and a page is at least one row", () => {
+    expect(treeKeyAction(rows, 0, "PageDown", 2)).toEqual({ kind: "select", key: "src/main" });
+    expect(treeKeyAction(rows, 3, "PageDown", 4)).toEqual({ kind: "select", key: "README.md" });
+    expect(treeKeyAction(rows, 4, "PageDown", 2)).toBeNull();
+    expect(treeKeyAction(rows, 4, "PageUp", 2)).toEqual({ kind: "select", key: "src/main" });
+    expect(treeKeyAction(rows, 1, "PageUp", 4)).toEqual({ kind: "select", key: "docs" });
+    expect(treeKeyAction(rows, 0, "PageUp", 2)).toBeNull();
+    expect(treeKeyAction(rows, 1, "PageDown", 0)).toEqual({ kind: "select", key: "src/main" });
+    expect(treeKeyAction(rows, -1, "PageDown", 2)).toEqual({ kind: "select", key: "docs" });
+    expect(treeKeyAction(rows, -1, "PageUp", 2)).toEqual({ kind: "select", key: "README.md" });
+  });
+
   it("↑ ↓ Home End move the selection; nothing selected starts at the top (↑ / End at the bottom)", () => {
     expect(treeKeyAction(rows, idx("src"), "ArrowDown")).toEqual({ kind: "select", key: "src/main" });
     expect(treeKeyAction(rows, idx("src"), "ArrowUp")).toEqual({ kind: "select", key: "docs" });

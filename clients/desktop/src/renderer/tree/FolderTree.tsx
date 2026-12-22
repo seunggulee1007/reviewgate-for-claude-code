@@ -400,7 +400,7 @@ export function FolderTree() {
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const action = treeKeyAction(rows, index, e.key);
+    const action = treeKeyAction(rows, index, e.key, Math.floor((treeRef.current?.clientHeight || view.height) / ROW_HEIGHT));
     if (!action) return;
     e.preventDefault();
     switch (action.kind) {

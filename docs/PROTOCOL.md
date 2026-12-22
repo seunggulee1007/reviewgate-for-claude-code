@@ -15071,7 +15071,7 @@ View item, the divider and the fit; main's `revealInProject.ts` shows a path in 
   window of them; each row says its place with `aria-setsize` / `aria-posinset`); a key that moves past the view scrolls it.
 - **Acting.** A click on a file opens it as Go to File does (the review's diff for a changed file, else the project file view);
   on a folder opens or closes it. The file on screen (`navStore.currentFilePath`) is selected and its folders opened. ARIA:
-  role `tree`, rows `treeitem` with `aria-level` / `aria-expanded`, `aria-activedescendant`. Keys as §84.4, plus Home / End,
+  role `tree`, rows `treeitem` with `aria-level` / `aria-expanded`, `aria-activedescendant`. Keys as §84.4, plus PageUp / PageDown (one page of rows: the list's height ÷ the row height, at least 1; the selected row is scrolled into view) and Home / End,
   Ctrl+E (edits the tree's selected file, not the pane's) and Shift+F10 / the menu key (the row's menu).
 - **The menu.** 편집 (Ctrl+E), 탐색기에서 보기, 경로 복사 (absolute, `\`), 상대 경로 복사, and for a folder 모두 접기 — the
   Mac's items, tooltips and reasons (§84.5) with Explorer for Finder. 탐색기에서 보기 sends the

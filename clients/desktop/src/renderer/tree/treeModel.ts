@@ -330,7 +330,7 @@ export function scrollToShow(index: number, scrollTop: number, viewport: number,
   return null;
 }
 
-// MARK: keyboard (WAI-ARIA tree view: ↑ ↓ Home End move, → opens / goes in, ← closes / goes up, Enter acts)
+// MARK: keyboard (WAI-ARIA tree view: ↑ ↓ PageUp PageDown Home End move, → opens / goes in, ← closes / goes up, Enter acts)
 
 export type TreeKeyAction =
   | { kind: "select"; key: string }
@@ -341,17 +341,21 @@ export type TreeKeyAction =
   | { kind: "more" }
   | { kind: "retry"; path: string };
 
-/** What `key` does with the row `index` selected (−1: none). null: the key is not the tree's. */
-export function treeKeyAction(rows: readonly TreeRow[], index: number, key: string): TreeKeyAction | null {
+/** What `key` does with the row `index` selected (−1: none). null: the key is not the tree's. `page`: the rows PageUp / PageDown move by (a view's height ÷ ROW_HEIGHT). */
+export function treeKeyAction(rows: readonly TreeRow[], index: number, key: string, page = 1): TreeKeyAction | null {
   if (rows.length === 0) return null;
   const at = (i: number): TreeKeyAction => ({ kind: "select", key: rows[i]!.key });
-  if (index < 0 || index >= rows.length) return key === "ArrowUp" || key === "End" ? at(rows.length - 1) : ["ArrowDown", "Home", "ArrowRight", "ArrowLeft", "Enter", " "].includes(key) ? at(0) : null;
+  if (index < 0 || index >= rows.length) return key === "ArrowUp" || key === "PageUp" || key === "End" ? at(rows.length - 1) : ["ArrowDown", "PageDown", "Home", "ArrowRight", "ArrowLeft", "Enter", " "].includes(key) ? at(0) : null;
   const row = rows[index]!;
   switch (key) {
     case "ArrowDown":
       return index + 1 < rows.length ? at(index + 1) : null;
     case "ArrowUp":
       return index > 0 ? at(index - 1) : null;
+    case "PageDown":
+      return index + 1 < rows.length ? at(Math.min(rows.length - 1, index + Math.max(1, page))) : null;
+    case "PageUp":
+      return index > 0 ? at(Math.max(0, index - Math.max(1, page))) : null;
     case "Home":
       return at(0);
     case "End":
