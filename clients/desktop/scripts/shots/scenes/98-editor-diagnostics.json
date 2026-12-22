@@ -1,7 +1,7 @@
 {
   "extends": "04-review.json",
   "name": "editor-diagnostics",
-  "description": "The file editor with a TypeScript file's problems (PROTOCOL §85.2): wavy lines, gutter dots, \"오류 1 · 경고 1\" in the header and its list open under it.",
+  "description": "The file editor with a TypeScript file's problems (PROTOCOL §85.2) as tsserver gives them: a wavy error, two dotted hints (an unused name, \"may be converted to an async function\"), gutter dots, \"오류 1 · 경고 0\" in the header and its list open under it.",
   "replies": {
     "project_file": {
       "type": "project_file",
@@ -15,14 +15,18 @@
         "  const unused = 1;",
         "  return items.reduce((sum, i) => sum + i.price * i.qty, 0);",
         "}",
+        "",
+        "export function loadItems(): Promise<Item[]> {",
+        "  return fetch(\"/api/items\").then((res) => res.json());",
+        "}",
         ""
       ],
       "isBinary": false,
       "truncated": false,
-      "size": 207,
+      "size": 313,
       "edit": {
         "version": "v1",
-        "text": "import type { Item } from \"./types\";\n\nexport const RATE: number = \"0.1\";\n\nexport function subtotal(items: Item[]): number {\n  const unused = 1;\n  return items.reduce((sum, i) => sum + i.price * i.qty, 0);\n}\n"
+        "text": "import type { Item } from \"./types\";\n\nexport const RATE: number = \"0.1\";\n\nexport function subtotal(items: Item[]): number {\n  const unused = 1;\n  return items.reduce((sum, i) => sum + i.price * i.qty, 0);\n}\n\nexport function loadItems(): Promise<Item[]> {\n  return fetch(\"/api/items\").then((res) => res.json());\n}\n"
       }
     },
     "file_diagnostics": {
@@ -69,19 +73,19 @@
             "column": 9,
             "endLine": 6,
             "endColumn": 15,
-            "severity": "warning",
+            "severity": "info",
             "message": "'unused' is declared but its value is never read.",
             "code": "6133",
             "source": "ts"
           },
           {
-            "line": 5,
+            "line": 10,
             "column": 17,
-            "endLine": 5,
-            "endColumn": 25,
+            "endLine": 10,
+            "endColumn": 26,
             "severity": "info",
-            "message": "This may be converted to an arrow function.",
-            "code": "80002",
+            "message": "This may be converted to an async function.",
+            "code": "80006",
             "source": "ts"
           }
         ]
