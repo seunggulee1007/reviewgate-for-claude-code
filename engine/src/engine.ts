@@ -6085,14 +6085,15 @@ export class ReviewEngine {
   private fileDiagnostics(path: unknown, version: unknown, text: unknown): void {
     const root = this.requireProject().root;
     const ts = this.settings.languageServer !== false;
-    const lint = this.lint.active(root);
-    if (!ts && !lint) throw new CommandRefused("diagnostics_off");
+    if (!ts && !this.lint.active(root)) throw new CommandRefused("diagnostics_off");
     if (typeof version !== "string" || version === "" || version.length > 200) throw new CommandRefused("invalid_version");
     if (text !== undefined && typeof text !== "string") throw new CommandRefused("invalid_text");
     const rel = typeof path === "string" ? repoRelativeInside(root, path) : null;
     if (rel === null) throw new CommandRefused("invalid_path");
     if (!LSP_FILE.test(rel)) throw new CommandRefused("diagnostics_unsupported: not a JavaScript, TypeScript or Vue file");
     if (typeof text === "string" && text.length > LSP_FILE_MAX_BYTES) throw new CommandRefused("diagnostics_unsupported: larger than 4 MB");
+    const lint = this.lint.active(root, rel); // §85.9: a legacy config without a TypeScript / Vue parser skips those files
+    if (!ts && !lint) throw new CommandRefused("diagnostics_off");
     if (ts) {
       this.navLsp();
       this.diagnostics.request(rel, path as string, version, text ?? null);

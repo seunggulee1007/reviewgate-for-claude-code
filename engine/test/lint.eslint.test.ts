@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { detectEslint, eslintError, Lint, parseEslintJson } from "../src/lint/eslint.js";
+import { detectEslint, eslintCovers, eslintError, Lint, parseEslintJson } from "../src/lint/eslint.js";
 import { createPlatform } from "../src/platform/index.js";
 import type { DiagnosticsEvent } from "../src/protocol.js";
 import { eslintProject } from "./helpers/fakeEslint.js";
@@ -48,6 +48,39 @@ describe("§85.9 detectEslint", () => {
     write(bare, "package.json", JSON.stringify({ eslintConfig: "nope" }));
     write(bare, "node_modules/eslint/package.json", JSON.stringify({ version: "8.57.0", bin: "../../../evil.js" }));
     expect(detectEslint(bare)).toMatchObject({ version: "8.57.0", bin: null, unavailable: expect.stringContaining("no eslint program") });
+  });
+});
+
+describe("§85.9 TypeScript and Vue files under a legacy config", () => {
+  it("linted only when the config names a TypeScript / Vue parser or config; a flat config lints both", () => {
+    const root = temp("rg-lint");
+    eslintProject(root, { config: ".eslintrc.json" });
+    write(root, ".eslintrc.json", JSON.stringify({ extends: "eslint:recommended" }));
+    expect(detectEslint(root)).toMatchObject({ ts: false, vue: false });
+    expect(eslintCovers(detectEslint(root)!, "src/a.ts")).toBe(false);
+    expect(eslintCovers(detectEslint(root)!, "src/A.vue")).toBe(false);
+    expect(eslintCovers(detectEslint(root)!, "src/a.mjs")).toBe(true);
+    write(root, ".eslintrc.json", JSON.stringify({ parser: "@typescript-eslint/parser" }));
+    expect(detectEslint(root)).toMatchObject({ ts: true, vue: false });
+    rmSync(join(root, ".eslintrc.json"));
+    write(root, "package.json", JSON.stringify({ eslintConfig: { extends: ["plugin:vue/recommended"] } }));
+    expect(detectEslint(root)).toMatchObject({ config: "package.json", ts: false, vue: true });
+    write(root, "eslint.config.mjs", "export default [];\n");
+    expect(detectEslint(root)).toMatchObject({ flat: true, ts: true, vue: true });
+  });
+
+  it("Lint.active with a path: a skipped kind is not active", () => {
+    const root = temp("rg-lint");
+    eslintProject(root, { config: ".eslintrc.js" });
+    const l = new Lint({
+      root: () => root, env: () => ({}), isWindows: false, killTree: async () => undefined,
+      dataDir: temp("rg-lint-data"), emit: () => undefined, onChange: () => undefined,
+    });
+    lints.push(l);
+    l.setConsent(true);
+    expect(l.active(root)).toBe(true);
+    expect(l.active(root, "a.js")).toBe(true);
+    expect(l.active(root, "a.tsx")).toBe(false);
   });
 });
 

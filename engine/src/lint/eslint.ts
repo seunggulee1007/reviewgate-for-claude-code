@@ -32,8 +32,18 @@ const ERROR_MAX = 1_000;
 export const FLAT_CONFIGS = ["eslint.config.js", "eslint.config.mjs", "eslint.config.cjs", "eslint.config.ts", "eslint.config.mts", "eslint.config.cts"];
 export const LEGACY_CONFIGS = [".eslintrc.js", ".eslintrc.cjs", ".eslintrc.yaml", ".eslintrc.yml", ".eslintrc.json", ".eslintrc"];
 
-/** What runs for a root: its config, and `node_modules/eslint`'s bin script (null: not installed). */
-export type EslintPlan = { config: string; flat: boolean; bin: string | null; version: string | null; unavailable?: string };
+/**
+ * What runs for a root: its config, and `node_modules/eslint`'s bin script (null: not installed). `ts` / `vue`: it lints
+ * TypeScript / Vue files — a flat config always (a file no config object covers comes back ignored), a legacy one only
+ * when its text names a TypeScript / Vue parser or config: without one ESLint parses them as JavaScript, a "Parsing
+ * error" per file.
+ */
+export type EslintPlan = { config: string; flat: boolean; ts: boolean; vue: boolean; bin: string | null; version: string | null; unavailable?: string };
+
+const TS_FILE = /\.(?:ts|tsx|mts|cts)$/;
+const VUE_FILE = /\.vue$/;
+/** A legacy config's text read for the parsers it names (a larger one is not read: TypeScript and Vue left out). */
+const LEGACY_TEXT_MAX = 1024 * 1024;
 
 const isFile = (p: string): boolean => {
   try {
@@ -52,6 +62,19 @@ const readJson = (p: string): Record<string, unknown> | null => {
   }
 };
 
+const readText = (p: string): string => {
+  try {
+    return statSync(p).size <= LEGACY_TEXT_MAX ? readFileSync(p, "utf8") : "";
+  } catch {
+    return "";
+  }
+};
+
+/** §85.9: `plan` lints `rel` (JavaScript always; TypeScript / Vue as `ts` / `vue` say). */
+export function eslintCovers(plan: Pick<EslintPlan, "ts" | "vue">, rel: string): boolean {
+  return TS_FILE.test(rel) ? plan.ts : VUE_FILE.test(rel) ? plan.vue : true;
+}
+
 /**
  * §85.9: the ESLint of `root` — a config at the root (a flat `eslint.config.*`, else a legacy `.eslintrc*`, else
  * `package.json`'s `eslintConfig`) and `node_modules/eslint` at the root (its `package.json`'s `bin`). Null without a
@@ -66,7 +89,8 @@ export function detectEslint(root: string): EslintPlan | null {
   };
   const config = flat ?? legacy ?? inPackage();
   if (!config) return null;
-  const plan = { config, flat: flat !== undefined };
+  const text = flat ? "" : legacy ? readText(join(root, legacy)) : JSON.stringify(readJson(join(root, "package.json"))?.eslintConfig ?? null);
+  const plan = { config, flat: flat !== undefined, ts: flat !== undefined || /typescript/i.test(text), vue: flat !== undefined || /vue/i.test(text) };
   const pkgDir = join(root, "node_modules", "eslint");
   const pkg = readJson(join(pkgDir, "package.json"));
   if (!pkg) return { ...plan, bin: null, version: null, unavailable: "ESLint is not installed in the project (node_modules/eslint) — install the project's dependencies first" };
@@ -206,10 +230,10 @@ export class Lint {
     for (const root of this.plans.keys()) this.stale.add(root);
   }
 
-  /** `file_diagnostics` runs ESLint for `root`: it has a config and ESLint, and the user allowed it. */
-  active(root: string): boolean {
+  /** `file_diagnostics` runs ESLint for `root` (and `rel`, when given): it has a config and ESLint, the user allowed it. */
+  active(root: string, rel?: string): boolean {
     const plan = this.planFor(root);
-    return plan !== null && !plan.unavailable && this.consent.allowed(root);
+    return plan !== null && !plan.unavailable && this.consent.allowed(root) && (rel === undefined || eslintCovers(plan, rel));
   }
 
   /** Queues a lint of `rel` (`text`: the editor's, null: the disk's); `path` as the client sent it. */

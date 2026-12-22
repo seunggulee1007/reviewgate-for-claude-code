@@ -15513,9 +15513,17 @@ lint?: { config: string;       // the config ESLint reads: "eslint.config.mjs", 
   tsserver. Each answers on its own: two `diagnostics` events for that `path` and `version`, `source: "ts"` and `source:
   "eslint"`, in either order (ESLint usually later: a cold start per run). Not allowed: tsserver's only, and nothing says
   ESLint was skipped (`state.lint.allowed` does).
+- **TypeScript and Vue under a legacy config.** A `.eslintrc*` / `eslintConfig` lints every file it is given with its parser,
+  JavaScript's (espree) unless the config sets another: a project without a TypeScript parser or the Vue plugin would get
+  one "Parsing error" per `.ts` / `.vue` file. So under a legacy config ESLint lints `.ts .tsx .mts .cts` only when the
+  config's text names `typescript` (`@typescript-eslint/parser`, `plugin:@typescript-eslint/…`, a shared config with it in
+  its name), and `.vue` only when it names `vue` (`vue-eslint-parser`, `plugin:vue/…`); otherwise those files get
+  tsserver's answer only (a config that brings them in through a file of its own is not seen: the limit of a look at its
+  text). A flat config lints them all: a file no config object covers comes back "File ignored" — no marks.
 - **The language server setting.** `Settings.languageServer: false` (§73.5) turns off tsserver's diagnostics only — ESLint is
   governed by its consent alone, and a user who allowed it asked for it. With the setting off, `file_diagnostics` is refused
-  `diagnostics_off` only when ESLint would not lint either (not allowed, unavailable, no config); otherwise it is taken and
+  `diagnostics_off` only when ESLint would not lint that file either (not allowed, unavailable, no config, a TypeScript /
+  Vue file a legacy config skips); otherwise it is taken and
   only ESLint answers (no `ts` event). Turning the setting off drops tsserver's queue, not ESLint's.
 - **Its queue** (85.1's, a second one): a path is linted **600 ms** after the last request for it (ESLint loads its config and
   plugins on every run); **one ESLint at a time** for the project, independent of tsserver's (neither waits for the other, nor
