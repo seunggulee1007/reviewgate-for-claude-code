@@ -15499,7 +15499,8 @@ lint?: { config: string;       // the config ESLint reads: "eslint.config.mjs", 
   to spawn (85.3) and which would need cmd.exe and 85.3's `spawnCall` quoting; an `.exe` with arguments needs neither. The
   project's `.nvmrc` / `engines` is not followed. cwd the root; the engine's environment with the login shell's PATH (a
   plugin that runs a tool finds it, as the build's), plus `ESLINT_USE_FLAT_CONFIG=false` for a legacy config (ESLint 9 reads
-  a `.eslintrc*` only so; 10 reads none) and without it for a flat one (ESLint 8.57 and later find it by themselves). A
+  a `.eslintrc*` only so; 10 reads none) and without it for a flat one (ESLint 8.23 and later find it by themselves:
+  `eslint.config.js`; `.mjs` / `.cjs` from 8.57 — see Versions). A
   process group of its own on macOS / Linux; a stop kills it with its tree (`taskkill /T /F` on Windows).
 - **Versions** — what ESLint itself does, shown as its own `failed` words, never worked around: ESLint 8.23–8.56 finds
   only `eslint.config.js` (a project with only `eslint.config.mjs` / `.cjs` has, to it, no config); `eslint.config.ts`,

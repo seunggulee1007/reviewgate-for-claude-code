@@ -292,7 +292,7 @@ export class Lint {
       const env: NodeJS.ProcessEnv = {};
       for (const [k, v] of Object.entries(this.deps.env())) if (v !== undefined) env[k] = v;
       env.ELECTRON_RUN_AS_NODE = "1";
-      // The config the project has: ESLint 9 reads a legacy one only so; a flat one is found by itself (8.57 and later).
+      // The config the project has: ESLint 9 reads a legacy one only so; a flat one is found by itself (8.23 and later: eslint.config.js; .mjs / .cjs from 8.57).
       if (plan.flat) delete env.ESLINT_USE_FLAT_CONFIG;
       else env.ESLINT_USE_FLAT_CONFIG = "false";
       let child: ChildProcess | undefined;
