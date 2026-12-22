@@ -798,6 +798,8 @@ public enum EngineCommand: Sendable, Equatable {
     case buildCheckCancel
     /// §85.3: the user allowed (or revoked) running this project's build.
     case buildCheckConsent(allow: Bool)
+    /// §85.9: the user allowed (or revoked) running this project's ESLint.
+    case lintConsent(allow: Bool)
     // MARK: code-nav
     /// §62: where `symbol` is declared (search-based), ranked for the file and line clicked in → `.definitions`. §65.6:
     /// `column` (1-based UTF-16) of the clicked name on that line and its `receiver` (`user` of `user.save()`).
@@ -1019,6 +1021,7 @@ public enum EngineCommand: Sendable, Equatable {
         case .buildCheck: "build_check"
         case .buildCheckCancel: "build_check_cancel"
         case .buildCheckConsent: "build_check_consent"
+        case .lintConsent: "lint_consent"
         case .findDefinition: "find_definition"   // MARK: code-nav
         case .findReferences: "find_references"
         case .documentSymbols: "document_symbols"   // MARK: ide-nav
@@ -1380,7 +1383,7 @@ extension EngineCommand: Encodable {
             try c.encodeIfPresent(text, forKey: .text)
         case .buildCheck, .buildCheckCancel:
             break
-        case let .buildCheckConsent(allow):
+        case let .buildCheckConsent(allow), let .lintConsent(allow):
             try c.encode(allow, forKey: .allow)
         // MARK: code-nav (§62)
         case let .findDefinition(symbol, fromPath, line, column, receiver):
@@ -2911,6 +2914,8 @@ public struct ReviewState: Codable, Sendable, Equatable {
     public var files: FileTreeState? = nil
     // MARK: diagnostics — §85.3: the open project's Gradle / Maven compile check (absent: no such build / an older engine)
     public var buildCheck: BuildCheckState? = nil
+    // MARK: diagnostics — §85.9: the open project's ESLint (absent: no ESLint config at its root / an older engine)
+    public var lint: LintState? = nil
 
     /// What a client shows before the engine's first snapshot (and after the engine exited).
     public static let empty = ReviewState(

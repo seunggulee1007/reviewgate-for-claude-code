@@ -28,6 +28,37 @@ import Testing
         #expect(try json(.buildCheckCancel)["type"] as? String == "build_check_cancel")
         let allow = try json(.buildCheckConsent(allow: true)), revoke = try json(.buildCheckConsent(allow: false))
         #expect(allow["type"] as? String == "build_check_consent" && allow["allow"] as? Bool == true && revoke["allow"] as? Bool == false)
+        let lint = try json(.lintConsent(allow: true)), unlint = try json(.lintConsent(allow: false))
+        #expect(lint["type"] as? String == "lint_consent" && lint["allow"] as? Bool == true && unlint["allow"] as? Bool == false)
+        #expect(lint.keys.sorted() == ["allow", "type"])
+    }
+
+    @Test func eslintsAnswerHasItsSource() throws {
+        guard case let .diagnostics(event) = try decode(#"""
+            {"type":"diagnostics","path":"src/a.js","version":"3.7","source":"eslint","status":"ok",
+             "diagnostics":[{"line":1,"column":1,"endLine":1,"endColumn":12,"severity":"error","message":"Unexpected var, use let or const instead.","code":"no-var","source":"eslint"},
+                            {"line":2,"column":5,"endLine":2,"endColumn":5,"severity":"error","message":"Parsing error: Unexpected token","source":"eslint"}]}
+            """#)
+        else { Issue.record("not diagnostics"); return }
+        #expect(event.source == "eslint" && event.diagnostics.map(\.origin) == ["eslint(no-var)", "eslint"])
+        #expect(try roundTrip(event) == event)
+        // Without a source (an engine before §85.9): the language server's.
+        guard case let .diagnostics(old) = try decode(#"{"type":"diagnostics","path":"a.ts","version":"1","status":"ok","diagnostics":[]}"#)
+        else { Issue.record("not diagnostics"); return }
+        #expect(old.source == "ts")
+    }
+
+    @Test func stateCarriesLint() throws {
+        var state = ReviewState.empty
+        #expect(state.lint == nil)
+        state.lint = LintState(config: "eslint.config.mjs", version: "9.9.0", allowed: true, ts: true, vue: true)
+        #expect(try roundTrip(state).lint == state.lint)
+        let wire = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(LintState(config: ".eslintrc.json"))) as? [String: Any])
+        #expect(wire.keys.sorted() == ["allowed", "config"])   // absent flags stay absent
+        let odd = try JSONDecoder().decode(LintState.self, from: Data(#"{"config":".eslintrc.json","version":9,"allowed":"yes","ts":true,"vue":"no","unavailable":""}"#.utf8))
+        #expect(odd == LintState(config: ".eslintrc.json", ts: true))
+        let missing = try JSONDecoder().decode(ReviewState.self, from: JSONEncoder().encode(ReviewState.empty))
+        #expect(missing.lint == nil)
     }
 
     @Test func diagnosticsEventDecodes() throws {
@@ -106,7 +137,8 @@ import Testing
     }
 
     @Test func refusalsHaveWords() {
-        for code in ["diagnostics_off", "diagnostics_unsupported", "build_check_needs_consent", "build_check_consent_failed", "build_check_unavailable"] {
+        for code in ["diagnostics_off", "diagnostics_unsupported", "build_check_needs_consent", "build_check_consent_failed", "build_check_unavailable",
+                     "lint_consent_failed"] {
             #expect(DiagnosticsText.refusal(code: code, detail: "") != nil, "\(code)")
         }
         #expect(DiagnosticsText.refusal(code: "invalid_path", detail: "") == nil)

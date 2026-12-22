@@ -1,6 +1,6 @@
-// MARK: diagnostics — docs/PROTOCOL.md §85: compile and lint errors on the wire — the language server's `diagnostics` of the
-// edited JS / TS / Vue file, the Java / Kotlin compile check (`build_check`) and `state.buildCheck`. Read leniently: an odd
-// value never fails the whole event, and an older engine sends none of it.
+// MARK: diagnostics — docs/PROTOCOL.md §85: compile and lint errors on the wire — the language server's and ESLint's
+// `diagnostics` of the edited JS / TS / Vue file, the Java / Kotlin compile check (`build_check`), `state.buildCheck` and
+// `state.lint` (§85.9). Read leniently: an odd value never fails the whole event, and an older engine sends none of it.
 import Foundation
 
 /// §85: how bad a problem is. `info` is tsserver's suggestion (an unused name), never counted.
@@ -21,9 +21,9 @@ public struct Diagnostic: Sendable, Hashable, Codable {
     public var endColumn: Int
     public var severity: DiagnosticSeverity
     public var message: String
-    /// tsserver's number as text (`"2322"`); absent for javac / kotlinc.
+    /// tsserver's number as text (`"2322"`), ESLint's rule id (`"no-var"`); absent for javac / kotlinc and ESLint's parse error.
     public var code: String?
-    /// `ts`, `javac`, `kotlinc` (kept as sent).
+    /// `ts`, `javac`, `kotlinc`, `eslint` (kept as sent).
     public var source: String
 
     public init(line: Int, column: Int, endLine: Int? = nil, endColumn: Int? = nil, severity: DiagnosticSeverity = .error,
@@ -41,7 +41,7 @@ public struct Diagnostic: Sendable, Hashable, Codable {
     /// javac's: nothing but the start.
     public var isEmptyRange: Bool { endLine < line || (endLine == line && endColumn <= column) }
 
-    /// Who found it, as the hover says: `ts(2322)`, `javac`, `kotlinc`.
+    /// Who found it, as the hover says: `ts(2322)`, `javac`, `kotlinc`, `eslint(no-var)`.
     public var origin: String { code.map { "\(source)(\($0))" } ?? source }
 
     private enum CodingKeys: String, CodingKey { case line, column, endLine, endColumn, severity, message, code, source }
@@ -64,11 +64,14 @@ public enum DiagnosticsStatus: String, Sendable, Hashable, Codable {
     case ok, starting, timeout, failed, unavailable
 }
 
-/// §85.1: the language server's problems in one file for the text of `version` (emitted without an id, to every client).
+/// §85.1: the language server's (or, §85.9, ESLint's) problems in one file for the text of `version` (emitted without an id,
+/// to every client) — one event per source.
 public struct DiagnosticsEvent: Sendable, Equatable, Codable {
     /// As the `file_diagnostics` command sent it.
     public var path: String
     public var version: String
+    /// Who answered: `ts` (absent: `ts`) or `eslint` (kept as sent).
+    public var source: String
     public var status: DiagnosticsStatus
     /// Errors first, then warnings, then hints; ≤ 200. Empty unless `ok`.
     public var diagnostics: [Diagnostic]
@@ -76,16 +79,18 @@ public struct DiagnosticsEvent: Sendable, Equatable, Codable {
     /// `failed`: why (English).
     public var error: String?
 
-    public init(path: String, version: String, status: DiagnosticsStatus = .ok, diagnostics: [Diagnostic] = [], truncated: Bool = false, error: String? = nil) {
+    public init(path: String, version: String, source: String = "ts", status: DiagnosticsStatus = .ok, diagnostics: [Diagnostic] = [],
+                truncated: Bool = false, error: String? = nil) {
         self.path = path
         self.version = version
+        self.source = source
         self.status = status
         self.diagnostics = diagnostics
         self.truncated = truncated
         self.error = error
     }
 
-    private enum CodingKeys: String, CodingKey { case path, version, status, diagnostics, truncated, error }
+    private enum CodingKeys: String, CodingKey { case path, version, source, status, diagnostics, truncated, error }
 
     /// Without a path or a version nobody can apply it; an unknown status reads as `failed`.
     public init(from decoder: Decoder) throws {
@@ -93,7 +98,7 @@ public struct DiagnosticsEvent: Sendable, Equatable, Codable {
         guard let path = lenientValue(String.self, c, .path), let version = lenientValue(String.self, c, .version) else {
             throw DecodingError.dataCorruptedError(forKey: .path, in: c, debugDescription: "no path or version")
         }
-        self.init(path: path, version: version,
+        self.init(path: path, version: version, source: lenientValue(String.self, c, .source).flatMap { $0.isEmpty ? nil : $0 } ?? "ts",
                   status: lenientValue(String.self, c, .status).map { DiagnosticsStatus(rawValue: $0) ?? .failed } ?? .failed,
                   diagnostics: lenientElements(Diagnostic.self, c, .diagnostics), truncated: lenientValue(Bool.self, c, .truncated) ?? false,
                   error: lenientValue(String.self, c, .error))
@@ -213,5 +218,50 @@ public struct BuildCheckState: Sendable, Equatable, Codable {
         self.init(tool: lenientValue(String.self, c, .tool) ?? "", command: lenientValue(String.self, c, .command) ?? "",
                   allowed: lenientValue(Bool.self, c, .allowed) ?? false, running: lenientValue(Bool.self, c, .running) ?? false,
                   unavailable: lenientValue(String.self, c, .unavailable).flatMap { $0.isEmpty ? nil : $0 })
+    }
+}
+
+/// §85.9 `state.lint`: present while the open project's root has an ESLint config.
+public struct LintState: Sendable, Equatable, Codable {
+    /// The config ESLint reads: `eslint.config.mjs`, `.eslintrc.json`, `package.json`.
+    public var config: String
+    /// `node_modules/eslint`'s version; nil: not installed.
+    public var version: String?
+    /// The user allowed this project's ESLint (`lint_consent`); false: no file is linted.
+    public var allowed: Bool
+    /// ESLint lints `.ts .tsx .mts .cts` files / `.vue` files; false: they get no ESLint answer.
+    public var ts: Bool
+    public var vue: Bool
+    /// Why it cannot run (English); nil: it can.
+    public var unavailable: String?
+
+    public init(config: String, version: String? = nil, allowed: Bool = false, ts: Bool = false, vue: Bool = false, unavailable: String? = nil) {
+        self.config = config
+        self.version = version
+        self.allowed = allowed
+        self.ts = ts
+        self.vue = vue
+        self.unavailable = unavailable
+    }
+
+    private enum CodingKeys: String, CodingKey { case config, version, allowed, ts, vue, unavailable }
+
+    /// Never throws: an odd field falls back, so the snapshot around it still decodes.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func text(_ key: CodingKeys) -> String? { lenientValue(String.self, c, key).flatMap { $0.isEmpty ? nil : $0 } }
+        self.init(config: text(.config) ?? "", version: text(.version), allowed: lenientValue(Bool.self, c, .allowed) ?? false,
+                  ts: lenientValue(Bool.self, c, .ts) ?? false, vue: lenientValue(Bool.self, c, .vue) ?? false, unavailable: text(.unavailable))
+    }
+
+    /// Absent flags stay absent on the wire, as the engine sends them.
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(config, forKey: .config)
+        try c.encodeIfPresent(version, forKey: .version)
+        try c.encode(allowed, forKey: .allowed)
+        if ts { try c.encode(true, forKey: .ts) }
+        if vue { try c.encode(true, forKey: .vue) }
+        try c.encodeIfPresent(unavailable, forKey: .unavailable)
     }
 }
