@@ -166,6 +166,7 @@ type EngineCommand =
   | Cmd<"list_dir", { path: string }>                     // → dir: one folder's children for the folder tree, "" = the root (§84; lane "tree")
   | Cmd<"file_diagnostics", { path: string; version: string; text?: string }>   // → result; then `diagnostics`: a JS / TS / Vue file's problems (§85.1; lane "diag")
   | Cmd<"build_check"> | Cmd<"build_check_cancel"> | Cmd<"build_check_consent", { allow: boolean }>   // → build_check: the Java / Kotlin compile check, after a consent per root (§85.3)
+  | Cmd<"lint_consent", { allow: boolean }>               // → result: the project's own ESLint may lint on file_diagnostics, a consent per root (§85.9; lane "lint")
   | Cmd<"nav_index_build", { full?: boolean }>            // → nav_index: (re)builds the symbol index, progress in state.nav (§65; lane "nav")
   | Cmd<"shutdown">;                                       // result (if id) → dispose → in stdio mode the process exits 0
 ```
@@ -394,7 +395,7 @@ type EngineEvent =
   | { type: "workbench_progress"; path: string; branch: string; step: "fetch" | "create" | "copy" | "setup" | "done"; logTail?: string; exitCode?: number | null }   // §36.12
   | ({ type: "prereview"; id?: string } & PreReviewRun)                                         // §36.13; also the reply to prereview_start
   | { type: "guide"; id?: string; run: GuideRun; file?: GuideFile }                              // §79; also the reply to guide_start
-  | { type: "diagnostics"; path: string; version: string; source: "ts"; status: DiagnosticsStatus; diagnostics: Diagnostic[]; truncated?: true; error?: string }   // §85.1
+  | { type: "diagnostics"; path: string; version: string; source: "ts" | "eslint"; status: DiagnosticsStatus; diagnostics: Diagnostic[]; truncated?: true; error?: string }   // §85.1; "eslint" §85.9
   | { type: "build_check"; id?: string; runId: number; state: "running" | "ok" | "failed" | "timeout" | "cancelled"; files: BuildCheckFile[]; … };   // §85.3 (BuildCheckEvent); also the reply to build_check
 
 type TurnUsage = { inputTokens: number; outputTokens: number; costUsd: number; durationMs: number;
@@ -1578,7 +1579,7 @@ skipped file; `reject_all` only when nothing else is revertible, it skips them o
 `not_a_changed_file`, `invalid_mcp_scope`); §83: `file_changed_on_disk` (+ `version`), `file_not_editable` (+ `reason`),
 `invalid_text`, `write_failed` (reused: `invalid_path`, `file_not_found`, `not_a_file`, `file_unreadable`); §84: `not_a_folder`,
 `list_dir_failed` (reused: `invalid_path`, `no_project`); §85: `diagnostics_off`, `diagnostics_unsupported`, `invalid_version`,
-`build_check_unavailable`, `build_check_needs_consent`, `invalid_consent`, `build_check_consent_failed` (reused: `invalid_path`,
+`build_check_unavailable`, `build_check_needs_consent`, `invalid_consent`, `build_check_consent_failed`, `lint_consent_failed` (reused: `invalid_path`,
 `invalid_text`, `no_project`); `command_failed` for a non-refusal failure
 (its text is the underlying error). A refusal whose text has no code word and no explicit code reports `refused`.
 
@@ -15097,31 +15098,38 @@ View item, the divider and the fit; main's `revealInProject.ts` shows a path in 
 The app's editor (§83) and file view (§47) show the problems a compiler finds, as an IDE does: a squiggle under the range, a
 mark in the gutter, the message on hover, a count in the header. JavaScript, TypeScript and Vue are checked live, as the user
 types, by §73's language server; Java and Kotlin on demand, by the project's own Gradle or Maven build — only after the user
-allowed that project's build to run. ESLint is future work (85.6). Additive on the wire: new commands, two events, one state
-field, no new `Settings` field. Engine: `lsp/service.ts` (`diagnostics`, `diagnosticsOf`), `lsp/diagnostics.ts`
-(`DiagnosticsQueue`), `buildcheck/check.ts` (`detectBuild`, `BuildConsent`, `BuildCheck`), `buildcheck/output.ts` (`parseBuildOutput`,
-`groupByFile`); tests `engine/test/lsp.diagnostics.test.ts`, `engine/test/engine.lsp.test.ts`, `engine/test/build.output.test.ts`,
-`engine/test/engine.buildCheck.test.ts`.
+allowed that project's build to run. The project's own ESLint lints the same files as they are typed, only after the user
+allowed it for that project (85.9). Additive on the wire: new commands, two events, two state fields, no new `Settings` field.
+Engine: `lsp/service.ts` (`diagnostics`, `diagnosticsOf`), `lsp/diagnostics.ts` (`DiagnosticsQueue`), `buildcheck/check.ts`
+(`detectBuild`, `BuildConsent`, `BuildCheck`), `buildcheck/output.ts` (`parseBuildOutput`, `groupByFile`), `lint/eslint.ts`
+(`detectEslint`, `parseEslintJson`, `Lint`); tests `engine/test/lsp.diagnostics.test.ts`, `engine/test/engine.lsp.test.ts`,
+`engine/test/build.output.test.ts`, `engine/test/engine.buildCheck.test.ts`, `engine/test/lint.eslint.test.ts`,
+`engine/test/engine.lint.test.ts`.
 
 ```ts
 // commands
-file_diagnostics { path: string; version: string; text?: string } → result; then `diagnostics` (lane "diag")
+file_diagnostics { path: string; version: string; text?: string } → result; then `diagnostics` (lane "diag"), one per source
 build_check {}                     → build_check (state "running"); then `build_check` when it ends (lane "build")
 build_check_cancel {}              → result (lane "steer")
 build_check_consent { allow: boolean } → result (lane "build")
+lint_consent { allow: boolean }    → result (lane "lint")   // 85.9
 // events (no id)
-type DiagnosticsEvent = { type: "diagnostics"; path: string; version: string; source: "ts"; status: DiagnosticsStatus;
+type DiagnosticsEvent = { type: "diagnostics"; path: string; version: string; source: "ts" | "eslint"; status: DiagnosticsStatus;
                           diagnostics: Diagnostic[]; truncated?: true; error?: string };
 type DiagnosticsStatus = "ok" | "starting" | "timeout" | "failed" | "unavailable";
 type Diagnostic = { line: number; column: number; endLine: number; endColumn: number;   // 1-based, UTF-16 columns, end exclusive
-                    severity: "error" | "warning" | "info"; message: string; code?: string; source: "ts" | "javac" | "kotlinc" };
+                    severity: "error" | "warning" | "info"; message: string; code?: string;
+                    source: "ts" | "javac" | "kotlinc" | "eslint" };
 type BuildCheckEvent = { type: "build_check"; id?; runId: number; tool: "gradle" | "maven"; command: string;
                          state: "running" | "ok" | "failed" | "timeout" | "cancelled"; startedAt: string; finishedAt?: string;
                          exitCode?: number | null; files: { path: string; diagnostics: Diagnostic[] }[];
                          errors: number; warnings: number; truncated?: true; tail?: string };
 // state (while the open project has a Gradle or Maven build)
 buildCheck?: { tool: "gradle" | "maven"; command: string; allowed: boolean; running: boolean; unavailable?: string }
-// settings: none new — Settings.languageServer (§73) false means no JS / TS / Vue diagnostics; the build's consent is the engine's (85.3)
+// state (while the open project's root has an ESLint config)
+lint?: { config: string; version?: string; allowed: boolean; unavailable?: string }
+// settings: none new — Settings.languageServer (§73) false means no tsserver diagnostics (ESLint keeps its own consent,
+// 85.9); the build's and ESLint's consents are the engine's (85.3, 85.9)
 ```
 
 ### 85.1 JavaScript, TypeScript and Vue: live, from the language server
@@ -15179,7 +15187,7 @@ buildCheck?: { tool: "gradle" | "maven"; command: string; allowed: boolean; runn
 - **Marks.** A wavy underline over `line:column`–`endLine:endColumn` (red error, yellow warning, a faint grey dotted one for
   info); an empty range (javac's, 85.4) underlines the word at the column, or the whole line when the column is 1. A gutter mark
   per line with its worst severity. The hover over the range (or the gutter mark) shows each message with its source and
-  code (`ts(2322)`, `javac`, `kotlinc`), monospaced.
+  code (`ts(2322)`, `javac`, `kotlinc`, `eslint(no-var)`), monospaced.
 - **Header.** "오류 N · 경고 M" next to the file's name; a click on it opens the list of the file's problems by place (after a
   compile check, the other files' below them), and a row goes to its line and column. F8 / Shift+F8 go to the next / previous
   one. Hints are not counted. `truncated`: "+ 더 있어요".
@@ -15326,11 +15334,8 @@ ANSI colours and `\r` dropped):
 
 ### 85.6 Not in this pass
 
-- **ESLint** (and other linters): future work. It would run only the project's own ESLint with the project's own config
-  (`node_modules/.bin/eslint`, an `eslint.config.*` / `.eslintrc*` at the root — never a bundled one or a default config), on
-  the file's text through `--stdin --stdin-filename`, `source: "eslint"`, `code` the rule's name. Running it executes the
-  project's config and plugins, so it would sit behind the same consent per project as 85.3's build check (the same file,
-  per root), with its own lane and a per-file debounce as 85.1's.
+- **Other linters** (Stylelint, Prettier's check, Biome, oxlint) and ESLint beyond 85.9: its fixes (`--fix`, suggestions),
+  a project-wide lint, an ESLint or a config in a subfolder (a monorepo's package: the root's only), a `.eslintcache`.
 - Quick fixes and code actions, diagnostics of files no editor or file view shows (a project-wide problems list), the
   project's `tsc --build` (tsserver checks each file as the editor does, not the project's emit).
 - Java: a build of only the changed module of a multi-module project, Gradle's warnings (a run without `-q` would need its
@@ -15458,3 +15463,105 @@ Core's `DiagnosticsStore` (`Session/Diagnostics.swift`; tests `DiagnosticsTests`
   언어 서버를 써요".
 - **The folder tree** (§84.5) puts a red dot on a file the last compile check found an error in; its tooltip and its spoken
   name add "컴파일 오류 있음".
+
+### 85.9 ESLint: the project's own, live, after a consent
+
+JavaScript, TypeScript and Vue files are also linted by **the project's own ESLint with the project's own config**, on the same
+`file_diagnostics` requests as 85.1, once the user allowed it for that project. Its answer is a `diagnostics` event of its own,
+`source: "eslint"`. Engine: `lint/eslint.ts` (`detectEslint`, `parseEslintJson`, `eslintError`, `Lint`), the queue of
+`lsp/diagnostics.ts`; tests `engine/test/lint.eslint.test.ts` (a fake `node_modules/eslint` that prints ESLint's JSON),
+`engine/test/engine.lint.test.ts`.
+
+```ts
+lint_consent { allow: boolean } → result (lane "lint")   // refused: no_project, invalid_consent, lint_consent_failed
+// state, while the open project's root has an ESLint config
+lint?: { config: string;       // the config ESLint reads: "eslint.config.mjs", ".eslintrc.json", "package.json"
+         version?: string;     // node_modules/eslint's version (absent: not installed)
+         allowed: boolean;     // lint_consent given for this root
+         unavailable?: string } // why it cannot run (English); absent: it can
+// the answer: DiagnosticsEvent with source "eslint"; Diagnostic.source "eslint", code = the rule id ("no-unused-vars")
+```
+
+- **Which ESLint** (`detectEslint`, at the project's root only). A config at the root: `eslint.config.js`, `.mjs`, `.cjs`,
+  `.ts`, `.mts`, `.cts` (flat, the first in that order), else `.eslintrc.js`, `.cjs`, `.yaml`, `.yml`, `.json`, `.eslintrc`
+  (legacy), else an `eslintConfig` object in `package.json`. None: no `state.lint`, and ESLint never runs — **never with a
+  default config, never a bundled ESLint**, never one from PATH or a parent folder, nothing installed. The program is
+  `node_modules/eslint/package.json`'s `bin` (`bin.eslint`, or `bin` when it is a string) at the root, a file inside
+  `node_modules/eslint` (pnpm's linked `node_modules` is read through its links). A config without it:
+  `state.lint.unavailable` ("ESLint is not installed in the project (node_modules/eslint) — install the project's
+  dependencies first"), and nothing runs.
+- **Which Node.** The engine's own: `process.execPath` with `ELECTRON_RUN_AS_NODE=1`, as tsserver (§73.2) and the script
+  behind a `claude.cmd` shim — on the Mac the `node` the app found on the login shell's PATH and runs the engine with, on Windows
+  the app's Electron binary acting as Node. It runs `<node> <bin> --stdin --stdin-filename <the file's absolute path>
+  --format json` — the bin script itself, never `node_modules/.bin/eslint`: on Windows that is a `.cmd`, which Node refuses
+  to spawn (85.3) and which would need cmd.exe and 85.3's `spawnCall` quoting; an `.exe` with arguments needs neither. The
+  project's `.nvmrc` / `engines` is not followed. cwd the root; the engine's environment with the login shell's PATH (a
+  plugin that runs a tool finds it, as the build's), plus `ESLINT_USE_FLAT_CONFIG` = `true` for a flat config, `false` for
+  a legacy one — the config the project has, read alike by ESLint 8 and 9 (9 reads a `.eslintrc*` only so; 10 has none). A
+  process group of its own on macOS / Linux; a stop kills it with its tree (`taskkill /T /F` on Windows).
+- **Consent.** ESLint runs the project's code: its config file and every plugin and parser it loads. So it runs only after
+  `lint_consent {allow: true}` for the open project's root — sent after the user said yes (85.10). The engine remembers it per
+  root in **its own file**, `<data dir>/lint-check.json` (the format and the writing of 85.3's `build-check.json`: `{"version":
+  1, "allowed": {"<root>": "<ISO time>"}}`, a temporary file renamed), so allowing the compile check never allows ESLint, nor
+  the reverse. It holds for every client and after a restart; a worktree is a root of its own. `{allow: false}` forgets it,
+  drops what was asked of ESLint and kills a running ESLint (never answered). `lint_consent` is taken for any open project
+  (one without a config: remembered, used once a config appears). Refused `lint_consent_failed` when the file cannot be
+  written, `invalid_consent` when `allow` is not a boolean. Lane `lint`: never behind a chat, a build or a click.
+- **When it runs.** A `file_diagnostics` (85.1: the same fields, checks and refusals) of a `.ts .tsx .mts .cts .js .jsx .mjs
+  .cjs .vue` file while `state.lint` is there, `allowed` and without `unavailable` is queued for ESLint as well as for
+  tsserver. Each answers on its own: two `diagnostics` events for that `path` and `version`, `source: "ts"` and `source:
+  "eslint"`, in either order (ESLint usually later: a cold start per run). Not allowed: tsserver's only, and nothing says
+  ESLint was skipped (`state.lint.allowed` does).
+- **The language server setting.** `Settings.languageServer: false` (§73.5) turns off tsserver's diagnostics only — ESLint is
+  governed by its consent alone, and a user who allowed it asked for it. With the setting off, `file_diagnostics` is refused
+  `diagnostics_off` only when ESLint would not lint either (not allowed, unavailable, no config); otherwise it is taken and
+  only ESLint answers (no `ts` event). Turning the setting off drops tsserver's queue, not ESLint's.
+- **Its queue** (85.1's, a second one): a path is linted **600 ms** after the last request for it (ESLint loads its config and
+  plugins on every run); **one ESLint at a time** for the project, independent of tsserver's (neither waits for the other, nor
+  for a click). A newer request for a path while it is linted lets that run end — a killed run would only start cold again —
+  and drops its answer: only the latest `version` is answered. A run still going after **30 s** is killed with its tree:
+  `timeout`, and the path waits as after 85.1's timeout (30 s, doubling up to 8 minutes; an `ok` ends it).
+- **The text** — the editor's, or without `text` the file on disk read by the engine — goes to ESLint's stdin: unsaved text
+  is never written anywhere. `--stdin-filename` is the file's real path, so the config's `files` / `ignores` and type-aware
+  rules see it where it is (other files they read from disk).
+- **The answer.** Exit 0 or 1 with ESLint's JSON: `ok`. Severity 2 → `error`, 1 → `warning` (ESLint has no hints); `code` is
+  the rule id; a fatal message (a parse error, `ruleId` null) is an `error` without `code`. `line` / `column` are ESLint's
+  (1-based, UTF-16 code units — JavaScript's string indices), its end as is (exclusive); a message without `endLine` /
+  `endColumn` has an empty range (`endLine = line`, `endColumn = column`; 85.2 widens it to the word). Errors first, then
+  warnings, each in line order, **at most 200** (`truncated`), each message at most 2 000 characters. ESLint's "File ignored
+  because …" warning (a file its ignores or no config object covers) is left out: an ignored file is `ok` with no marks.
+  Exit 2 (a config error, a missing plugin, a crash) or output that is not ESLint's JSON: `failed`, `error` ESLint's own
+  words — without colours, its "Oops! Something went wrong!" line or stack frames, at most 1 000 characters
+  (`ESLint: 9.9.0⏎Error: Cannot find module 'eslint-plugin-acme'`). ESLint that cannot start, a file that cannot be read: `failed`;
+  `node_modules/eslint` gone since: `unavailable`. Never `starting`.
+- **A project switch, `close_project`, the engine's stop** drop ESLint's queue and kill a running ESLint, unanswered.
+- **`state.lint`** is read when a state is built for the project, and again after a refresh, a save or a turn's collection
+  (a config or `node_modules/eslint` may have come or gone).
+- **Older clients.** Today's clients (`DiagnosticsProtocol.swift`, `diagModel.ts`) apply a `diagnostics` event by `path` and
+  `version` and ignore `source`: an `eslint` answer would replace that version's tsserver marks. They never send
+  `lint_consent`, and the engine ships with its client (the Mac app embeds it, the Windows app runs it in its main process),
+  so a client that predates 85.9 never meets an engine that lints for it — but **a client implementing 85.9 must keep the
+  marks of each source apart**.
+- **Older engine.** `lint_consent` is refused `unknown_command`, and there is no `state.lint`: no ESLint offer.
+
+### 85.10 How clients show ESLint
+
+- **Marks of two sources.** A client keeps the last answer of each `source` for the path and `version` it shows, and draws
+  both (85.2): tsserver's answer never replaces ESLint's marks, nor the reverse. The hover says `eslint(no-var)` (a parse
+  error: `eslint`). The header's "오류 N · 경고 M" and its list count both; F8 goes through both. A source's `timeout` /
+  `failed` dims only that source's marks — tooltip "ESLint가 30초 안에 끝나지 않았어요" / "ESLint를 실행하지 못했어요" with
+  `error`'s first line; `unavailable` shows none of its marks. A client's "asked again" wait (85.7, 85.8) follows the
+  tsserver answer: ESLint's may come later, and a lost one is asked again with the next edit.
+- **What it sends.** `file_diagnostics` as 85.1 says, also while §73.5's setting is off when `state.lint.allowed` and not
+  `unavailable` (today's clients send nothing while it is off). Answers stay per source: with the setting off only `eslint`
+  ones come.
+- **The offer.** While `state.lint` is there and not `allowed`, the editor's and the file view's header of a JS / TS / Vue file
+  has a small **ESLint** button (tooltip "이 프로젝트의 ESLint(`<config>`)로 검사해요"); off with `unavailable` as its
+  tooltip ("이 프로젝트에 ESLint가 설치되어 있지 않아요 — 의존성을 먼저 설치해 주세요"). A click asks: "이 프로젝트의 ESLint를
+  실행할까요?" — "ESLint는 프로젝트의 설정 파일(`<config>`)과 그 플러그인을 실행해요. 믿을 수 있는 프로젝트에서만
+  허용하세요." — **허용** / 취소. 허용 sends `lint_consent {allow: true}`, then `file_diagnostics` again for what is shown.
+  Never asked by itself: only the button asks.
+- **Settings** (where 85.5's "컴파일 검사 허용됨" is) lists "ESLint 허용됨" for the open project with **허용 취소**
+  (`lint_consent {allow: false}`) while `allowed`. A `state.lint` that is gone or says `allowed: false` (revoked in another
+  window, another project) drops the ESLint marks at once: the engine sends no answer that would.
+- **`lint_consent_failed`**: "허용을 저장하지 못했어요" with the text; `unknown_command`: no button.

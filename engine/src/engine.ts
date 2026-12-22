@@ -257,6 +257,7 @@ import { findBundle, type LspBundle } from "./lsp/locate.js"; // MARK: lsp (§73
 import { LSP_FILE, LSP_FILE_MAX_BYTES, LspService, type LspTiming } from "./lsp/service.js";
 import { DiagnosticsQueue } from "./lsp/diagnostics.js"; // MARK: diagnostics (§85.1)
 import { BuildCheck } from "./buildcheck/check.js"; // MARK: build-check (§85.3)
+import { Lint } from "./lint/eslint.js"; // MARK: lint (§85.9)
 import { definitionPreview } from "./files/symbols.js";
 import { cleanCommitDraft, COMMIT_DRAFT_DIFF_LINES, COMMIT_DRAFT_SUBJECTS, COMMIT_DRAFT_SYSTEM, commitDraftPrompt, renderCommitTemplate } from "./review/commitDraft.js";
 import { roundPatch } from "./review/roundPatch.js";
@@ -368,6 +369,8 @@ export type EngineOptions = {
   buildCheckTimeoutMs?: number;
   /** §85.3: how long a run's end waits after its exit / kill (default 2 s; test seam). */
   buildCheckGraceMs?: number;
+  /** MARK: lint — §85.9: ESLint's pause per path and limit of a run (default 600 ms, 30 s; test seam). */
+  lintTiming?: { debounceMs?: number; timeoutMs?: number };
   // MARK: wave6 w6-statusline
   /** §44.2: the managed settings tier (default: read from this machine's managed sources; test seam). */
   managedPolicy?: () => ManagedPolicy;
@@ -796,7 +799,7 @@ export class ReviewEngine {
   private agentsKey = "";
   private listeners = new Set<(ev: EngineEvent) => void>();
   private readonly pending = new Map<string, Pending>();
-  private readonly lanes: Record<Lane, Promise<void>> = { main: Promise.resolve(), pr: Promise.resolve(), side: Promise.resolve(), sidectl: Promise.resolve(), mcp: Promise.resolve(), query: Promise.resolve(), live: Promise.resolve(), workbench: Promise.resolve(), search: Promise.resolve(), tree: Promise.resolve(), nav: Promise.resolve(), diag: Promise.resolve(), build: Promise.resolve(), steer: Promise.resolve(), btw: Promise.resolve(), remote: Promise.resolve(), plugin: Promise.resolve() };
+  private readonly lanes: Record<Lane, Promise<void>> = { main: Promise.resolve(), pr: Promise.resolve(), side: Promise.resolve(), sidectl: Promise.resolve(), mcp: Promise.resolve(), query: Promise.resolve(), live: Promise.resolve(), workbench: Promise.resolve(), search: Promise.resolve(), tree: Promise.resolve(), nav: Promise.resolve(), diag: Promise.resolve(), build: Promise.resolve(), lint: Promise.resolve(), steer: Promise.resolve(), btw: Promise.resolve(), remote: Promise.resolve(), plugin: Promise.resolve() };
   /** Side threads of the current chat (§21). */
   private readonly side: SideThreads;
   /** §56.1: the current chat's /btw exchanges (in memory: the CLI keeps none for an SDK session). */
@@ -1017,6 +1020,8 @@ export class ReviewEngine {
   private readonly codeGraph: CodeGraph;
   /** MARK: build-check — §85.3: the Java / Kotlin compile check (built in the constructor: it needs the platform and the data dir). */
   private readonly buildCheck: BuildCheck;
+  /** MARK: lint — §85.9: the project's own ESLint on `file_diagnostics` (built in the constructor: it needs the platform and the data dir). */
+  private readonly lint: Lint;
   /** `EngineOptions.graphifyPath` when given. */
   private readonly graphifyOverride: string | null | undefined;
   /** The graphify found, re-looked for after a minute (the board polls every 15 s). */
@@ -1099,6 +1104,17 @@ export class ReviewEngine {
       log: (level, msg) => this.log(level, msg),
       ...(opts.buildCheckTimeoutMs !== undefined ? { timeoutMs: opts.buildCheckTimeoutMs } : {}),
       ...(opts.buildCheckGraceMs !== undefined ? { graceMs: opts.buildCheckGraceMs } : {}),
+    });
+    this.lint = new Lint({ // MARK: lint (§85.9)
+      root: () => this.project?.root ?? null,
+      env: () => ({ ...this.childEnv(), ...(this.toolchainPath ? { PATH: this.toolchainPath } : {}) }),
+      killTree: (pid) => this.platform.killTree(pid),
+      isWindows: this.platform.isWindows,
+      dataDir: this.dataDir,
+      emit: (ev) => this.emit(ev),
+      onChange: () => this.touch(),
+      log: (level, msg) => this.log(level, msg),
+      ...(opts.lintTiming ?? {}),
     });
     this.cliVersionsDir = opts.cliVersionsDir ?? defaultCliVersionsDir();
     this.listCliSessionsFn = opts.listCliSessions ?? ((o) => listSessions(o));
@@ -1232,6 +1248,7 @@ export class ReviewEngine {
       this.cloneRun?.cancel(); // §74: nor a clone (its folder is removed)
       this.codeGraph.stop(); // MARK: wave5 w5-graph — §43.3: nor a graphify build
       this.buildCheck.reset(); // MARK: build-check — §85.3: nor a compile check
+      this.lint.reset(); // MARK: lint — §85.9: nor an ESLint run
       this.symbolIndex?.stop(); // MARK: ide-nav — §65: nor a symbol index build
       await this.stopLsp(); // MARK: lsp — §73.2: nor a language server
       this.statusLine.dispose(); // MARK: wave6 w6-statusline — §44.2: nor a status line run
@@ -2001,6 +2018,10 @@ export class ReviewEngine {
         if (typeof cmd.allow !== "boolean") throw new CommandRefused("invalid_consent");
         await this.buildCheck.setConsent(cmd.allow);
         return;
+      case "lint_consent": // MARK: lint (§85.9)
+        if (typeof cmd.allow !== "boolean") throw new CommandRefused("invalid_consent");
+        this.lint.setConsent(cmd.allow);
+        return;
       case "project_search": {
         const found = await searchProject(this.requireProject().root, { query: cmd.query, caseSensitive: cmd.caseSensitive, wholeWord: cmd.wholeWord, limit: cmd.limit });
         return { type: "project_search", query: found.query, matches: found.matches, truncated: found.truncated, ...(found.timedOut ? { timedOut: true as const } : {}) };
@@ -2729,6 +2750,7 @@ export class ReviewEngine {
     const [branch, remoteURL] = this.shadow ? [null, null] : await Promise.all([cp.branchName(), cp.remoteURL()]);
     this.codeGraph.reset(); // MARK: wave5 w5-graph — §43.3: another project's report, freshness and build are not this one's
     this.buildCheck.reset(); // MARK: build-check — §85.3: another project's check stops, unreported
+    this.lint.reset(); // MARK: lint — §85.9: nor is another project's lint answered
     // MARK: r2-skills-side — §33.6 (M21): the repository every worktree of it shares (the clients' per-repository allow list).
     this.project = { path, root: cp.root, name: basename(path), branch, remoteURL, ...(this.projectCommonDir ? { commonDir: this.projectCommonDir } : {}), vcs: this.shadow ? "shadow" : "git" };
     this.statusLine.projectChanged(); // MARK: wave6 w6-statusline — §44.2: the last project's lines go now, a run of it stops
@@ -3764,6 +3786,7 @@ export class ReviewEngine {
       this.symbolIndex?.refresh(); // MARK: ide-nav — §65: every file whose mtime / size changed
       this.lsp?.filesChanged(); // MARK: lsp (§73.2)
       this.buildCheck.invalidate(); // MARK: build-check — §85.3: a wrapper or a build file may have come or gone
+      this.lint.invalidate(); // MARK: lint — §85.9: an ESLint config or node_modules/eslint may have come or gone
     }
     if (cp && wants("review") && gatePhase(this.slices()) === "reviewing") {
       try {
@@ -4296,6 +4319,7 @@ export class ReviewEngine {
     this.autoRestartsThisTurn = 0;
     this.codeGraph.reset(); // MARK: wave5 w5-graph — §43.3: a build of the closed project stops with it
     this.buildCheck.reset(); // MARK: build-check (§85.3)
+    this.lint.reset(); // MARK: lint (§85.9)
     this.project = null;
     this.statusLine.projectChanged(); // MARK: wave6 w6-statusline — §44.2: its lines go with it
     this.subBrain.close(); // MARK: wave5 w5-brain (§43.2)
@@ -5286,6 +5310,7 @@ export class ReviewEngine {
     this.listingChanged();
     this.lsp?.filesChanged(); // MARK: lsp — §73.2: the implicit project's list again on the next request
     this.buildCheck.invalidate(); // MARK: build-check (§85.3)
+    this.lint.invalidate(); // MARK: lint (§85.9)
     // MARK: ide-nav — §65: the review's files again (the rest at the next query's 30 s re-check)
     this.symbolIndex?.refresh(this.gate.changedFiles.flatMap((f) => (f.oldPath ? [f.path, f.oldPath] : [f.path])));
     this.touch();
@@ -5785,6 +5810,7 @@ export class ReviewEngine {
     this.symbolIndex?.refresh([path]);
     this.lsp?.filesChanged();
     this.buildCheck.invalidate(); // MARK: build-check (§85.3)
+    this.lint.invalidate(); // MARK: lint (§85.9)
     if (this.gate.running) return;
     try {
       // With nothing left to review, a file of the user's own starts no review (as an edit outside the app does not).
@@ -6054,18 +6080,24 @@ export class ReviewEngine {
   /**
    * MARK: diagnostics — §85.1: queues a check of a JS / TS / Vue file (the editor's `text`, else the disk's); the answer is
    * a `diagnostics` event. Refused when the setting is off, for another kind of file, a path outside the project.
+   * MARK: lint — §85.9: the project's own ESLint lints it too, when allowed — also with the setting off (its own consent).
    */
   private fileDiagnostics(path: unknown, version: unknown, text: unknown): void {
     const root = this.requireProject().root;
-    if (this.settings.languageServer === false) throw new CommandRefused("diagnostics_off");
+    const ts = this.settings.languageServer !== false;
+    const lint = this.lint.active(root);
+    if (!ts && !lint) throw new CommandRefused("diagnostics_off");
     if (typeof version !== "string" || version === "" || version.length > 200) throw new CommandRefused("invalid_version");
     if (text !== undefined && typeof text !== "string") throw new CommandRefused("invalid_text");
     const rel = typeof path === "string" ? repoRelativeInside(root, path) : null;
     if (rel === null) throw new CommandRefused("invalid_path");
     if (!LSP_FILE.test(rel)) throw new CommandRefused("diagnostics_unsupported: not a JavaScript, TypeScript or Vue file");
     if (typeof text === "string" && text.length > LSP_FILE_MAX_BYTES) throw new CommandRefused("diagnostics_unsupported: larger than 4 MB");
-    this.navLsp();
-    this.diagnostics.request(rel, path as string, version, text ?? null);
+    if (ts) {
+      this.navLsp();
+      this.diagnostics.request(rel, path as string, version, text ?? null);
+    }
+    if (lint) this.lint.request(rel, path as string, version, text ?? null);
   }
 
   /** MARK: lsp — §73.2: a project closes or switches: its server stops. */
@@ -11336,6 +11368,7 @@ export class ReviewEngine {
       ...(this.project && this.symbolIndex ? { nav: { index: this.symbolIndex.state, ...(this.lsp?.state ? { lsp: this.lsp.state } : {}) } } : {}), // MARK: ide-nav (§65); lsp (§73.2)
       ...(this.project ? { files: { treeVersion: this.treeVersion } } : {}), // MARK: file-tree (§84)
       ...(this.project ? { buildCheck: this.buildCheck.stateFor(this.project.root) } : {}), // MARK: build-check (§85.3)
+      ...(this.project ? { lint: this.lint.stateFor(this.project.root) } : {}), // MARK: lint (§85.9)
       guideMissing: this.guide.missing(), // MARK: guide (§79.1)
     };
   }
@@ -11615,7 +11648,7 @@ function isPrCommand(type: EngineCommand["type"]): boolean {
 }
 
 /** `live` (§34.6, wave2 engine-why): `live_changes` / `live_diff` snapshot the worktree; never behind — or holding up — another lane. */
-type Lane = "main" | "pr" | "side" | "sidectl" | "mcp" | "query" | "live" | "workbench" | "search" | "tree" | "nav" | "diag" | "build" | "steer" | "btw" | "remote" | "plugin"; // §85 diag // §72.3 plugin // MARK: git-sync — remote (§68.1) // wave3 engine-flow: workbench (§36.12); code-browser: search (§47); code-nav: nav (§62); §56.1 btw
+type Lane = "main" | "pr" | "side" | "sidectl" | "mcp" | "query" | "live" | "workbench" | "search" | "tree" | "nav" | "diag" | "build" | "lint" | "steer" | "btw" | "remote" | "plugin"; // §85 diag // §85.9 lint // §72.3 plugin // MARK: git-sync — remote (§68.1) // wave3 engine-flow: workbench (§36.12); code-browser: search (§47); code-nav: nav (§62); §56.1 btw
 
 /**
  * PR commands run on their own lane (slow `gh`), side questions too (§21: `side_ask` / drafts must never wait behind
@@ -11682,6 +11715,9 @@ function laneOf(cmd: EngineCommand): Lane {
       return "build";
     case "build_check_cancel":
       return "steer";
+    // MARK: lint — §85.9: a consent writes the engine's file and may kill a run; ESLint itself runs off-lane (its queue).
+    case "lint_consent":
+      return "lint";
     // MARK: code-browser — §47: a `git grep` (≤ 20 s) never holds up the composer's reads on the query lane.
     case "project_search":
       return "search";
@@ -11899,6 +11935,7 @@ function scopeOf(type: EngineCommand["type"]): ErrorScope {
     case "build_check": // MARK: build-check (§85.3)
     case "build_check_cancel":
     case "build_check_consent":
+    case "lint_consent": // MARK: lint (§85.9)
     case "find_definition": // MARK: code-nav (§62)
     case "find_references":
     case "document_symbols": // MARK: ide-nav (§65)

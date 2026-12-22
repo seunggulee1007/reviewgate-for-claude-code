@@ -1044,7 +1044,8 @@ export type EngineCommand =
   /**
    * §85.1: check a JS / TS / Vue file with the language server — `text` the editor's (unsaved) text, absent: the file on disk;
    * `version` the client's own token of that text, echoed by the `diagnostics` event (lane "diag"). Replies `result` at once;
-   * the answer follows as `diagnostics` (no id) after a 300 ms pause, only for the latest `version` of the path.
+   * the answer follows as `diagnostics` (no id) after a 300 ms pause, only for the latest `version` of the path. MARK: lint —
+   * §85.9: while the project's own ESLint is allowed, it answers too, on an event of its own (`source: "eslint"`).
    */
   | Cmd<"file_diagnostics", { path: string; version: string; text?: string }>
   // MARK: build-check — §85.3
