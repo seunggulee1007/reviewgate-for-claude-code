@@ -3325,7 +3325,8 @@ export class ReviewEngine {
    * §57.14 `request_changes` in a terminal chat: staged, never typed into the TUI — `via: "stop"` while a review turn runs
    * (it reaches Claude as that turn's Stop block reason), else `via: "next_prompt"` once the review can take a request (it
    * goes with the next prompt the user sends, as a chat's request would). A turn an Esc stopped in a tool call
-   * (`interruptSuspected`, no dialog open) gets no Stop: `next_prompt` at once. A later request replaces a staged one.
+   * (`interruptSuspected`, no dialog open) gets no Stop: `next_prompt` at once. A later request joins a staged one (its
+   * notes added — all notes when either names none; its text replaces the staged text).
    */
   private terminalRequestChanges(ts: TerminalSession, extra: string | null, noteIds?: readonly string[]): void {
     if (noteIds && !this.gate.hasUnsentNote(noteIds)) throw new CommandRefused("request_changes_unavailable:no_notes");
@@ -3339,11 +3340,14 @@ export class ReviewEngine {
       const why = blockedReason(slices) ?? (this.gate.collectError !== null ? "collect_failed" : "no_review");
       throw new CommandRefused(`request_changes_unavailable:${why}`);
     }
-    ts.stageRequest({ via, noteIds: noteIds ? [...noteIds] : null, extra: extra && extra.trim() ? extra : null, at: new Date().toISOString() });
+    const prior = ts.requestQueued;
+    const ids = !noteIds || (prior && prior.noteIds === null) ? null : [...new Set([...(prior?.noteIds ?? []), ...noteIds])];
+    const text = extra && extra.trim() ? extra : (prior?.extra ?? null);
+    ts.stageRequest({ via, noteIds: ids, extra: text, at: new Date().toISOString() });
     const why = interrupted ? "; the turn was interrupted — no Stop will come"
       : via === "stop" && waiting ? `; Claude Code waits for the user: ${waiting.kind}`
       : "";
-    this.log("info", `terminal chat ${ts.chatId}: Request changes staged (${via}${why})`);
+    this.log("info", `terminal chat ${ts.chatId}: Request changes ${prior ? "restaged" : "staged"} (${via}${why})`);
     this.touch();
   }
 

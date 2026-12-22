@@ -10154,7 +10154,9 @@ printf '%s' "$j" | /bin/sh -c '<the user's command, POSIX-quoted>'      # only w
 
 `request_changes {extra?, noteIds?}` works in a terminal chat (it left the `terminal_chat` refusals). Nothing is typed into
 the TUI (no auto-Enter): the engine stages the request — `state.session.terminal.requestQueued {via, noteIds, extra, at}`
-— and the reply is `result ok`. A later request replaces a staged one. Refused as in a chat
+— and the reply is `result ok`. A later request joins a staged one (a note sent on its own, then another, sends both):
+its `noteIds` are added (all unsent notes — `null` — when either names none), its `extra` replaces the staged one when it
+has text, `via` and `at` are the new request's. Refused as in a chat
 (`request_changes_unavailable:no_notes` / `<blocked reason>` / `collect_failed` / `no_review`).
 
 - **`via: "stop"`** — a review turn runs (the session has a turn open) — but not one an Esc stopped in a tool call
@@ -10175,7 +10177,7 @@ the TUI (no auto-Enter): the engine stages the request — `state.session.termin
   turn's prompt (its `user_message`). A slash prompt (`/…`) keeps the request staged. A prompt that cannot start undoes it
   (`undoRequestChanges`) and stages it again.
 - **`terminal_request_cancel {sessionId}`** unstages it; refused `no_request_queued` when nothing is staged.
-- **Log** (info), so a request that seems to do nothing can be followed: `Request changes staged (<via>)` — with
+- **Log** (info), so a request that seems to do nothing can be followed: `Request changes staged (<via>)` (`restaged` when it joined one) — with
   `; Claude Code waits for the user: <kind>` or `; the turn was interrupted — no Stop will come` —, `… delivered at Stop (N note(s))`,
   `… carried to the next prompt — the turn ended without taking it (<stopReason>)`, `… delivered with the prompt`,
   `… unstaged at Stop — none of its notes is unsent any more`, `… cancelled`.

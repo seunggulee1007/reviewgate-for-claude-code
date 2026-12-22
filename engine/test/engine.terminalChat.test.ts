@@ -1007,6 +1007,30 @@ describe("terminal chats (§57)", () => {
       expect(contextOf(answer)).toContain("rename the file");
     });
 
+    it("a second note sent on its own joins the staged one (noteIds merge); all notes (null) wins", async () => {
+      const r = await rig();
+      const id = await newTerminal(r);
+      const s = await spec(r, id);
+      await runningWithNote(r, s, "first");
+      await note(r, "second");
+      await note(r, "third");
+      const [a, b] = r.h.engine.state.reviewNotes.filter((n) => !n.sent).map((n) => n.id);
+      expect(await refusal(r.h, { type: "request_changes", noteIds: [a!] })).toMatchObject({ ok: true });
+      expect(await refusal(r.h, { type: "request_changes", noteIds: [b!], extra: "and hurry" })).toMatchObject({ ok: true });
+      expect(r.h.engine.state.session.terminal?.requestQueued).toMatchObject({ via: "stop", noteIds: [a, b], extra: "and hurry" });
+      expect(await refusal(r.h, { type: "request_changes", noteIds: [a!] })).toMatchObject({ ok: true });
+      expect(r.h.engine.state.session.terminal?.requestQueued).toMatchObject({ noteIds: [a, b], extra: "and hurry" });
+      const stop = await hook(s, { hook_event_name: "Stop", stop_hook_active: false });
+      expect(String(stop.reason)).toContain("first");
+      expect(String(stop.reason)).toContain("second");
+      expect(String(stop.reason)).not.toContain("third");
+      await note(r, "fourth");
+      const [c] = r.h.engine.state.reviewNotes.filter((n) => !n.sent).map((n) => n.id);
+      expect(await refusal(r.h, { type: "request_changes", noteIds: [c!] })).toMatchObject({ ok: true });
+      expect(await refusal(r.h, { type: "request_changes" })).toMatchObject({ ok: true });
+      expect(r.h.engine.state.session.terminal?.requestQueued).toMatchObject({ noteIds: null });
+    });
+
     it("terminal_request_cancel unstages; refused no_request_queued when nothing is staged", async () => {
       const r = await rig();
       const id = await newTerminal(r);
