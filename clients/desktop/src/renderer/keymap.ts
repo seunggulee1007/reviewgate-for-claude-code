@@ -12,7 +12,11 @@ import { isEnter, type ImeKeyLike } from "./ime";
 import { layoutChar } from "./keyboardLayout"; // §81.4
 
 /** `isTrusted`: the keyboard's (a key the menu sends is not). */
-export type ShortcutKey = { key: string; code?: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; isTrusted?: boolean };
+export type ShortcutKey = {
+  key: string; code?: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; isTrusted?: boolean;
+  /** "AltGraph": AltGr held (Windows reports it as Ctrl+Alt) — it types a character, it is no shortcut. */
+  getModifierState?: (key: "AltGraph") => boolean;
+};
 
 const mod = (e: ShortcutKey) => e.metaKey || e.ctrlKey;
 
@@ -104,6 +108,8 @@ export function changeKey(e: ShortcutKey, own: string | undefined = e.isTrusted 
 export type NavKey = "definition" | "references" | "back" | "forward" | "openInIde" | "peek" | "nextReference" | "previousReference" | "goToFile" | "fileSymbols" | "projectSymbols" | "goToClass";
 
 export function navKey(e: ShortcutKey): NavKey | null {
+  // §65.9: AltGr (+Shift) + C / N / O types a character on many keyboard layouts — never Ctrl+Alt(+Shift)'s shortcuts.
+  if (e.getModifierState?.("AltGraph") === true && e.ctrlKey && e.altKey) return null;
   if (e.key === "F12" && !mod(e) && !e.altKey) return e.shiftKey ? "references" : "definition";
   if (e.key === "F12" && !mod(e) && e.altKey && !e.shiftKey) return "peek";
   if (e.key === "F12" && mod(e) && !e.altKey && !e.shiftKey) return "fileSymbols";

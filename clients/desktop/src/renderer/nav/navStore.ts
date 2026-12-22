@@ -18,10 +18,14 @@ import { sameAnchor, useBandSlot, type BandAnchor } from "./bandSlot"; // §65.8
 import { bandLines, bandRows, type BandLine, type BandRow } from "./peekModel";
 import { HoverDebounce } from "./hoverModel";
 import type { EverywhereTab, PaletteMode } from "./quickOpenModel";
-import { rememberRecentFile } from "./recentFiles"; // §65.9
+import { forgetRecentFile, rememberRecentFile } from "./recentFiles"; // §65.9
 import { projectRootHash } from "../../shared/hash";
 
-export type NavTarget = { path: string; line: number; column: number; symbol?: string };
+export type NavTarget = {
+  path: string; line: number; column: number; symbol?: string;
+  /** §65.9: a git-ignored file (Search Everywhere's "Include non-project files") — opened, not kept in Recent Files. */
+  ignored?: boolean;
+};
 /** §73: who answered a lookup (the language server or the search) and why the search did — the "정확 / 추정" label. */
 export type NavAnswer = { source?: NavSource; fallback?: LspFallback };
 /** §73: the reply's `source` / `fallback`, only when present (an older engine sends neither). */
@@ -224,6 +228,9 @@ export const useNav = create<NavState>((set, get) => {
         if (get().file?.seq === seq) set({ file: { ...get().file!, data, error: null } });
       })
       .catch((e: unknown) => {
+        // §65.9: a file that is gone leaves Recent Files.
+        const root = useStore.getState().state.project?.root;
+        if (root && refusalOf(e)?.code === "file_not_found") forgetRecentFile(projectRootHash(root), target.path);
         if (get().file?.seq === seq) set({ file: { ...get().file!, data: null, error: messageOf(e) } });
       });
   };
@@ -446,7 +453,7 @@ export const useNav = create<NavState>((set, get) => {
       dropBand();
       const s = useStore.getState();
       const root = s.state.project?.root;
-      if (root) rememberRecentFile(projectRootHash(root), target.path); // §65.9: Search Everywhere's Recent Files
+      if (root && !target.ignored) rememberRecentFile(projectRootHash(root), target.path); // §65.9: Search Everywhere's Recent Files
       const changed = s.state.changedFiles.some((f) => f.path === target.path && f.status !== "D");
       if (changed) showReview(target);
       else openFile(target);

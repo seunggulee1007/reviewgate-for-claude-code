@@ -163,10 +163,14 @@ export function QuickOpen() {
             ? symbols(true)
             : tab === "symbols"
               ? symbols()
-              : Promise.all([files(), symbols()]).then(([f, s]) => {
-                  const classes = s.rows.filter((r) => isClassKind(r.kind ?? "")).slice(0, ALL_TAB_GROUP_MAX);
-                  const others = s.rows.filter((r) => !isClassKind(r.kind ?? "")).slice(0, ALL_TAB_GROUP_MAX);
-                  return { rows: [...titled(classes, t("Classes")), ...titled(f.slice(0, ALL_TAB_GROUP_MAX), t("Files")), ...titled(others, t("Symbols"))], truncated: false };
+              : // 전체: each group stands alone (as on the Mac) — a failed symbol search still shows the files, and the other way round.
+                Promise.allSettled([files(), symbols()]).then(([f, s]) => {
+                  if (f.status === "rejected" && s.status === "rejected") throw f.reason;
+                  const found = s.status === "fulfilled" ? s.value.rows : [];
+                  const classes = found.filter((r) => isClassKind(r.kind ?? "")).slice(0, ALL_TAB_GROUP_MAX);
+                  const others = found.filter((r) => !isClassKind(r.kind ?? "")).slice(0, ALL_TAB_GROUP_MAX);
+                  const fileRows = f.status === "fulfilled" ? f.value.slice(0, ALL_TAB_GROUP_MAX) : [];
+                  return { rows: [...titled(classes, t("Classes")), ...titled(fileRows, t("Files")), ...titled(others, t("Symbols"))], truncated: false };
                 });
       ask
         .then((r) => {
@@ -191,18 +195,18 @@ export function QuickOpen() {
     close();
     if (edit) {
       // §83: Ctrl+Enter — the file for editing, at the row's line (a changed file in the review's diff, any other on its own).
-      if (root) rememberRecentFile(projectRootHash(root), row.path);
+      if (root && !row.ignored) rememberRecentFile(projectRootHash(root), row.path);
       const changed = changedFiles.some((f) => f.path === row.path && f.status !== "D");
       beginEdit({ path: row.path, line: row.line, origin: changed ? "review" : "file" });
       return;
     }
-    useNav.getState().openTarget({ path: row.path, line: row.line, column: row.column, ...(row.symbol ? { symbol: row.symbol } : {}) }, currentLocation());
+    useNav.getState().openTarget({ path: row.path, line: row.line, column: row.column, ...(row.symbol ? { symbol: row.symbol } : {}), ...(row.ignored ? { ignored: true } : {}) }, currentLocation());
   };
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
       e.preventDefault();
       close();
-    } else if (e.key === "Tab" && tab !== null && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    } else if (e.key === "Tab" && tab !== null && !e.nativeEvent.isComposing && !e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault();
       useNav.getState().setPaletteTab(stepTab(tab, e.shiftKey ? -1 : 1));
     } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {

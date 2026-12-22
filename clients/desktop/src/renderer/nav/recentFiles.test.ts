@@ -1,6 +1,6 @@
 // §65.9 on Windows — Recent Files: per project, newest first, no duplicates, at most 20, a broken store reads as empty.
 import { describe, expect, it } from "vitest";
-import { loadRecentFiles, rememberRecentFile, RECENT_FILES_MAX, withRecentFile } from "./recentFiles";
+import { forgetRecentFile, loadRecentFiles, rememberRecentFile, RECENT_FILES_MAX, withRecentFile } from "./recentFiles";
 
 const memory = () => {
   const m = new Map<string, string>();
@@ -31,5 +31,13 @@ describe("recent files (§65.9)", () => {
     expect(loadRecentFiles(null, s)).toEqual([]);
     rememberRecentFile(null, "x", s);
     expect(s.m.size).toBe(1);
+  });
+
+  it("a file gone when it opened is taken out, the rest kept in order", () => {
+    const s = memory();
+    for (const f of ["a.ts", "b.ts", "c.ts"]) rememberRecentFile("p", f, s);
+    forgetRecentFile("p", "b.ts", s);
+    forgetRecentFile("p", "never.ts", s);
+    expect(loadRecentFiles("p", s)).toEqual(["c.ts", "a.ts"]);
   });
 });

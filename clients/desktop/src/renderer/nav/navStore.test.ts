@@ -456,3 +456,38 @@ describe("§81.3 links keep your place (Windows)", () => {
     expect(m.useStore.getState().selectedPath).toBe("src/A.java");
   });
 });
+
+describe("§65.9 Recent Files (Windows)", () => {
+  const store = new Map<string, string>();
+  const recents = async () => {
+    const { loadRecentFiles } = await import("./recentFiles");
+    const { projectRootHash } = await import("../../shared/hash");
+    return loadRecentFiles(projectRootHash("/Users/dev/acme"));
+  };
+  beforeEach(() => {
+    store.clear();
+    (globalThis as unknown as { localStorage: unknown }).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+    const s = m.useStore.getState();
+    m.useStore.setState({ state: { ...s.state, project: { ...(s.state.project ?? {}), root: "/Users/dev/acme" } as NonNullable<typeof s.state.project> } });
+  });
+
+  it("a file opened from anywhere (the tree, a jump) is kept; an ignored one (.env) is opened but not kept", async () => {
+    m.useNav.getState().openTarget({ path: "lib/C.java", line: 1, column: 1 }, null);
+    m.useNav.getState().openTarget({ path: ".env", line: 1, column: 1, ignored: true }, null);
+    await flush();
+    expect(m.useNav.getState().file).toMatchObject({ path: ".env" });
+    expect(await recents()).toEqual(["lib/C.java"]);
+  });
+
+  it("a file that is gone when it opens leaves the list", async () => {
+    m.useNav.getState().openTarget({ path: "lib/Gone.java", line: 1, column: 1 }, null);
+    m.useNav.getState().openTarget({ path: "lib/C.java", line: 1, column: 1 }, null);
+    await flush();
+    expect(await recents()).toEqual(["lib/C.java", "lib/Gone.java"]);
+    replies.set("project_file", () => Promise.reject(new Error("file_not_found:lib/Gone.java")));
+    m.useNav.getState().openTarget({ path: "lib/Gone.java", line: 1, column: 1 }, null);
+    await flush();
+    expect(m.useNav.getState().file?.error).toBeTruthy();
+    expect(await recents()).toEqual(["lib/C.java"]);
+  });
+});

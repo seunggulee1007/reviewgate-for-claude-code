@@ -11601,14 +11601,16 @@ type FileItem = { path; kind; changed?: true; ignored?: true };                 
   field (round the ends), a click too. **파일**: `list_files {query, filesOnly: true, limit: 50, includeIgnored}` (§65.4; `path:42`
   opens at the line). **클래스**: `workspace_symbols {query, limit: 100, kinds}` with the kinds above (the reply filtered to them
   too, for an older engine). **심볼**: `workspace_symbols {query, limit: 100}` (every kind, §65.8). **전체**: the files and the
-  symbols asked at once, shown as three groups — 클래스, 파일, 심볼 (the symbols that are no class) — at most **8** each.
+  symbols asked at once, shown as three groups — 클래스, 파일, 심볼 (the symbols that are no class) — at most **8** each;
+  each group stands alone (a failed symbol search still shows the files, and the other way round; both failed: the error).
   The index line (§65.8: "Indexing… N / M files", Try Again) on every tab but 파일.
 - **Recent Files** (최근 파일): an empty field lists the files opened lately **in this project**, newest first — every file
   the window opened through §62's opening (a palette, the folder tree, a definition, a reference) and Ctrl+Enter's / ⌘↩'s
-  edits; at most 20, kept per project across restarts. 파일 then lists the engine's empty-query list (the review's files
-  first) after them.
+  edits; at most 20, kept per project across restarts. Not kept: a git-ignored file (a `.env` stays out of the list). A
+  file that is gone when it opens (`file_not_found`) leaves the list. 파일 then lists the engine's empty-query list (the
+  review's files first) after them.
 - **"프로젝트 밖 파일 포함"** (Include non-project files, IntelliJ's checkbox) on 전체 and 파일 sends `includeIgnored`;
-  ignored rows carry a "무시됨" (ignored) mark. Kept while the window lives.
+  ignored rows carry a "무시됨" (ignored) mark. Kept while the window lives. Tab while an IME composes is the IME's.
 - **Rows**: a kind badge (`class`, `method` …; a file icon for files), the name with the matched letters bold (`matches`;
   for files the basename's humps / letters, §65.8), a "changed" / "In review" mark for a file of the review, the folder
   (symbols: `container · folder`) dimmed, `:line` for symbols. ↑ / ↓ pick, **↩ / Enter** opens as §62 opens a result (a
@@ -11632,9 +11634,10 @@ type FileItem = { path; kind; changed?: true; ignored?: true };                 
 **Windows** (`nav/QuickOpen.tsx`, `nav/quickOpenModel.ts` `EVERYWHERE_TABS` / `stepTab` / `CLASS_KINDS`, `nav/doubleShift.ts`
 `DoubleShift` — the window's capture listeners in `nav/NavViews.tsx` `useDoubleShift`, a terminal target (`.xterm`) left alone
 —, `nav/recentFiles.ts` (localStorage `rg.recentFiles.<projectRootHash>`, written by `navStore.openTarget`), `keymap.ts`
-`navKey` "goToClass", `main/menu.ts` (File and Navigate), `components/Sidebar.tsx` (the ⌕ button), `shortcutTable.ts`).
+`navKey` "goToClass" — never with AltGr held (`getModifierState("AltGraph")`: AltGr+Shift+C / N / O type a character on
+many layouts), `main/menu.ts` (File and Navigate), `components/Sidebar.tsx` (the ⌕ button), `shortcutTable.ts`).
 The menu actions: `nav_palette {mode: "everywhere", tab}` (`quick_open` opens 파일). Tests: `nav/doubleShift.test.ts`,
-`nav/recentFiles.test.ts`, `nav/quickOpenModel.test.ts`, `nav/navKeys.test.ts`, `main/menuBar.test.ts`,
+`nav/recentFiles.test.ts`, `nav/navStore.test.ts` (Recent Files), `nav/quickOpenModel.test.ts`, `nav/navKeys.test.ts`, `main/menuBar.test.ts`,
 `shortcutTable.test.ts`; screenshot scene `scripts/shots/scenes/99-search-everywhere.json`.
 
 **Mac** (Core `Session/SearchEverywhere.swift`: `SearchEverywhereTab` (`step`), `SearchEverywhere.classKinds` / `allGroups`,

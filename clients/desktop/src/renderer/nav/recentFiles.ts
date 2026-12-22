@@ -32,6 +32,17 @@ export function withRecentFile(recents: readonly string[], path: string): string
   return [path, ...recents.filter((p) => p !== path)].slice(0, RECENT_FILES_MAX);
 }
 
+/** Takes `path` out of this project's list (opening it said the file is gone). */
+export function forgetRecentFile(hash: string | null, path: string, storage: KV | null = defaultStorage()): void {
+  if (!hash || !storage) return;
+  try {
+    const recents = loadRecentFiles(hash, storage);
+    if (recents.includes(path)) storage.setItem(key(hash), JSON.stringify(recents.filter((p) => p !== path)));
+  } catch {
+    /* private mode / quota: recents are a convenience */
+  }
+}
+
 /** Puts `path` first in this project's list. */
 export function rememberRecentFile(hash: string | null, path: string, storage: KV | null = defaultStorage()): void {
   if (!hash || !storage || !path) return;

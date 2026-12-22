@@ -37,6 +37,14 @@ describe("navKey (§62, §65.8)", () => {
     for (const [e, want] of NAV_KEYS) expect(navKey(e), `${e.key} ${JSON.stringify(e)}`).toBe(want);
   });
 
+  it("§65.9 AltGr (+Shift) + C / N / O types a character — never Ctrl+Alt's shortcuts", () => {
+    const altGr = (key: string, code: string, shiftKey = true) => ({ ...k(key, { code, ctrlKey: true, altKey: true, shiftKey }), getModifierState: (m: string) => m === "AltGraph" });
+    expect(navKey(altGr("C", "KeyC"))).toBeNull();
+    expect(navKey(altGr("N", "KeyN"))).toBeNull();
+    expect(navKey(altGr("o", "KeyO", false))).toBeNull();
+    expect(navKey({ ...k("C", { code: "KeyC", ctrlKey: true, altKey: true, shiftKey: true }), getModifierState: () => false })).toBe("goToClass");
+  });
+
   it("leaves the neighbours alone: Alt+F4 is Windows', Ctrl+Shift+O / Ctrl+T stay Switch Project / New chat", () => {
     for (const e of [
       k("F4", { altKey: true }),
