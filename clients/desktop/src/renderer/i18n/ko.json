@@ -1657,6 +1657,8 @@
   "Drop mine and reload": "내 수정 버리고 다시 불러오기",
   "Duplicate": "복제",
   "Duration": "소요 시간",
+  "ESLint couldn't run": "ESLint를 실행하지 못했어요",
+  "ESLint didn't finish within 30 seconds": "ESLint가 30초 안에 끝나지 않았어요",
   "Each key opens it at once": "누르면 바로 열려요",
   "Each kind of notification plays its own sound, out of the box too. ReviewGate plays them itself, so a Focus (Do Not Disturb) does not silence them — pick None, or turn off Play a sound.": "알림 종류마다 처음부터 다른 소리가 나요. 소리는 ReviewGate가 직접 내서 집중 모드(방해 금지)로는 꺼지지 않아요 — 없음을 고르거나 ‘소리 재생’을 끄세요.",
   "Each name at its line": "이름마다 그 줄로 가요",

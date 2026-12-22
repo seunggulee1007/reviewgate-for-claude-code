@@ -22,8 +22,9 @@
 .rg-diag-glyph.error::before { background: var(--red-solid); opacity: 1; }
 .rg-diag-glyph.warning::before { background: var(--orange); opacity: 1; }
 
-/* Marks that may no longer be right (the server did not answer; the file changed since the compile check). */
-.rg-diag-dim .squiggly-error, .rg-diag-dim .squiggly-warning, .rg-diag-dim .squiggly-info, .rg-diag-dim .squiggly-hint, .rg-diag-dim .rg-diag-glyph { opacity: 0.4; }
+/* Marks that may no longer be right (their source did not answer, or not yet for this text; the file changed since the
+   compile check) — each source's alone (§85.10), and a gutter dot only when all of its line's marks are. */
+.monaco-host .rg-diag-faded { opacity: 0.4; }
 
 /* The hover's status bar would offer quick fixes no one here makes. */
 .monaco-host .monaco-hover .hover-row.status-bar { display: none; }

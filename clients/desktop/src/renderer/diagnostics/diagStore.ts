@@ -1,18 +1,19 @@
 /**
  * §85 on Windows — the editor's diagnostics: the file being edited is sent to the language server as it is typed
- * (`file_diagnostics`, a version of its own per edit), and only the answer for what the editor shows now is kept. The marks
- * are drawn by diagEditor.ts (Monaco); the header and the problems list by DiagnosticsBar.tsx.
+ * (`file_diagnostics`, a version of its own per edit), and only the answer for what the editor shows now is kept — the
+ * language server's and ESLint's apart (§85.10). The marks are drawn by diagEditor.ts (Monaco); the header and the problems
+ * list by DiagnosticsBar.tsx.
  */
 import { create } from "zustand";
-import type { Diagnostic, EngineEvent } from "@reviewgate/engine";
+import type { Diagnostic, EngineEvent, LintState } from "@reviewgate/engine";
 import { engineRequest, refusalOf } from "../engineRequest";
 import { useStore } from "../store";
-import { answerFits, applyAnswer, countOf, isLivePath, liveDim, type Live } from "./diagModel";
+import { allMarks, answerFits, applyAnswer, countOf, isLivePath, liveDim, noAnswer, sourceDim, type Live } from "./diagModel";
 import { buildDiagnosticsOf } from "./buildModel";
 import { applyBuildCheckEvent, doneRun, useBuildCheck } from "./buildStore";
 
 type DiagState = {
-  /** The file in the editor, as the language server last answered it (null: none, or not a JS / TS / Vue file). */
+  /** The file in the editor, as the language server and ESLint last answered it (null: none, or not a JS / TS / Vue file). */
   live: Live | null;
   /** The file in the project file view (§47), its text on disk. */
   view: Live | null;
@@ -89,8 +90,14 @@ function recheck(key: "live" | "view"): void {
   if (!shown || shown.status === "off" || unsupported) return;
   if (key === "live") return editLive(shown.path, lastText);
   const version = nextVersion();
-  set({ view: { ...shown, version } });
+  set({ view: askedAgain(shown, version) });
   send(shown.path, version);
+}
+
+/** `shown` asked about again as `version`: every source's marks stay until its answer; a refused one waits again. */
+function askedAgain(shown: Live, version: string): Live {
+  const wake = <T extends { status: Live["status"] }>(a: T): T => (a.status === "off" ? { ...a, status: "waiting" } : a);
+  return { ...wake(shown), version, eslint: wake(shown.eslint) };
 }
 
 /**
@@ -108,10 +115,11 @@ function send(path: string, version: string, text?: string): void {
   engineRequest({ type: "file_diagnostics", path, version, ...(text !== undefined ? { text } : {}) }, bridge).catch((e: unknown) => {
     const { code } = refusalOf(e);
     if (code === "unknown_command") unsupported = true;
-    // Refused: no marks and nothing said (diagnostics_off: the setting's tooltip says why; another kind of file, a text over 4 MB).
+    // Refused: no marks of either source and nothing said (diagnostics_off: the setting's tooltip says why; another kind of
+    // file, a text over 4 MB).
     for (const key of ["live", "view"] as const) {
       const shown = get()[key];
-      if (shown?.path === path && shown.version === version) set({ [key]: { ...shown, status: "off", diagnostics: [], truncated: false } });
+      if (shown?.path === path && shown.version === version) set({ [key]: { ...shown, ...noAnswer("off"), eslint: noAnswer("off") } });
     }
   });
 }
@@ -132,7 +140,7 @@ export function openLive(path: string, text: string, root: string = rootNow()): 
   const version = nextVersion();
   lastText = text;
   backoff.live = ANSWER_MS;
-  set({ live: { path, version, answered: null, status: "waiting", diagnostics: [], truncated: false }, listOpen: false });
+  set({ live: { path, version, ...noAnswer(), eslint: noAnswer() }, listOpen: false });
   send(path, version, text);
 }
 
@@ -143,12 +151,12 @@ export function editLive(path: string, text: string): void {
   if (liveRoot !== rootNow()) return pauseLive(); // another project is open now: none of this text goes there
   if (turnedOff()) {
     dropPending();
-    return set({ live: { ...live, status: "off", diagnostics: [], truncated: false } });
+    return set({ live: { ...live, ...noAnswer("off"), eslint: noAnswer("off") } });
   }
   const version = nextVersion();
   lastText = text;
   backoff.live = ANSWER_MS;
-  set({ live: { ...live, version, ...(live.status === "off" ? { status: "waiting" as const } : {}) } });
+  set({ live: askedAgain(live, version) });
   pending = { path, version, text, root: liveRoot };
   if (timer) clearTimeout(timer);
   timer = setTimeout(flush, SEND_MS);
@@ -170,7 +178,7 @@ export function openView(path: string): void {
   if (!isLivePath(path) || unsupported || turnedOff() || !rootNow()) return set({ view: null });
   const version = nextVersion();
   backoff.view = ANSWER_MS;
-  set({ view: { path, version, answered: null, status: "waiting", diagnostics: [], truncated: false } });
+  set({ view: { path, version, ...noAnswer(), eslint: noAnswer() } });
   send(path, version);
 }
 
@@ -192,33 +200,63 @@ function dropPending(): void {
 }
 
 /**
- * `diagnostics` (§85.1): applied when it is for the path and the version the editor shows; dropped otherwise. `build_check`
- * (§85.3) goes to the compile check's store. True when it was one of them.
+ * `diagnostics` (§85.1): applied to its own source when it is for the path and the version the editor shows; dropped
+ * otherwise, and an ESLint one while ESLint is not allowed (revoked: its marks went, §85.10). `build_check` (§85.3) goes to
+ * the compile check's store. True when it was one of them.
  */
 export function applyDiagnosticsEvent(ev: EngineEvent): boolean {
   if (applyBuildCheckEvent(ev)) return true;
   if (ev.type !== "diagnostics") return false;
+  if (ev.source === "eslint" && !useStore.getState().state.lint?.allowed) return true;
   for (const key of ["live", "view"] as const) {
     const shown = get()[key];
     if (!shown || !answerFits(shown, ev)) continue;
-    if (ev.status !== "starting") backoff[key] = ANSWER_MS;
+    // §85.7's wait follows the language server's answer: ESLint's may come later.
+    if (ev.status !== "starting" && ev.source !== "eslint") backoff[key] = ANSWER_MS;
     set({ [key]: applyAnswer(shown, ev) });
   }
   return true;
 }
 
-/** The problems of `path` an editor marks (the language server's, else the last compile check's), and whether they may no longer be right. */
-export function marksOf(path: string, slot: DiagSlot = "edit"): { list: Diagnostic[]; dim: boolean } {
+/**
+ * §85.10: `state.lint` gone or not allowed (revoked here or in another window, another project): ESLint's marks go at once —
+ * the engine sends no answer that would take them away.
+ */
+export function followLint(lint: LintState | undefined): void {
+  if (lint?.allowed) return;
+  for (const key of ["live", "view"] as const) {
+    const shown = get()[key];
+    const said = shown && (shown.eslint.diagnostics.length > 0 || (shown.eslint.status !== "waiting" && shown.eslint.status !== "off"));
+    if (said) set({ [key]: { ...shown, eslint: noAnswer() } });
+  }
+}
+
+/** A source's problems as an editor draws them, and whether they may no longer be right. */
+export type MarkGroup = { list: Diagnostic[]; dim: boolean };
+const NONE: MarkGroup = { list: [], dim: false };
+
+/**
+ * The problems of `path` an editor marks, per source — each is dimmed on its own (§85.10): the language server's and
+ * ESLint's, else the last compile check's.
+ */
+export function markGroupsOf(path: string, slot: DiagSlot = "edit"): { ts: MarkGroup; eslint: MarkGroup; build: MarkGroup } {
   const live = get()[slotKey(slot)];
-  if (live && live.path === path) return { list: live.diagnostics, dim: liveDim(live) };
+  if (live && live.path === path) return { ts: { list: live.diagnostics, dim: liveDim(live) }, eslint: { list: live.eslint.diagnostics, dim: sourceDim(live.eslint, live.version) }, build: NONE };
   const build = useBuildCheck.getState();
   const list = buildDiagnosticsOf(doneRun(build), path);
-  return { list, dim: list.length > 0 && build.edited[path] === true };
+  return { ts: NONE, eslint: NONE, build: { list, dim: list.length > 0 && build.edited[path] === true } };
+}
+
+/** All the problems of `path` an editor marks (F8 goes through them), and whether any may no longer be right. */
+export function marksOf(path: string, slot: DiagSlot = "edit"): { list: Diagnostic[]; dim: boolean } {
+  const live = get()[slotKey(slot)];
+  if (live && live.path === path) return { list: allMarks(live), dim: liveDim(live) || sourceDim(live.eslint, live.version) };
+  return markGroupsOf(path, slot).build;
 }
 
 /** §85.5: how many errors `path` has — the editor's answer for it, else the last compile check's (the folder tree's dot). */
 export function useErrorCount(path: string): number {
-  const live = useDiagnostics((s) => (s.live?.path === path ? countOf(s.live.diagnostics).errors : s.view?.path === path ? countOf(s.view.diagnostics).errors : -1));
+  const live = useDiagnostics((s) => (s.live?.path === path ? countOf(allMarks(s.live)).errors : s.view?.path === path ? countOf(allMarks(s.view)).errors : -1));
   const build = useBuildCheck((s) => countOf(buildDiagnosticsOf(doneRun(s), path)).errors);
   return live >= 0 ? live : build;
 }

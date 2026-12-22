@@ -262,3 +262,57 @@ describe("a server that keeps starting", () => {
     expect(checks().filter((c) => c.path === "src/a.ts").length).toBe(n + 2);
   });
 });
+
+describe("ESLint's marks beside the language server's (§85.10)", () => {
+  const lint = (p: Record<string, unknown> = {}) => useStore.setState((s) => ({ state: { ...s.state, lint: { config: "eslint.config.mjs", version: "9.9.0", allowed: true, ts: true, ...p } } as never }));
+  const es = (message: string): Diagnostic => ({ line: 2, column: 1, endLine: 2, endColumn: 4, severity: "warning", message, source: "eslint", code: "no-var" });
+  afterEach(() => useStore.setState((s) => ({ state: { ...s.state, lint: undefined } as never })));
+
+  it("keeps each source's answer: neither replaces the other's marks, and a new version dims only the source not answered yet", () => {
+    vi.useFakeTimers();
+    lint();
+    openLive("src/a.ts", "a");
+    const v1 = checks()[0]!.version;
+    applyDiagnosticsEvent(event("src/a.ts", v1, { source: "eslint", diagnostics: [es("var")] }));
+    applyDiagnosticsEvent(event("src/a.ts", v1, { diagnostics: [err("type")] }));
+    expect(marksOf("src/a.ts").list.map((d) => d.message)).toEqual(["type", "var"]);
+    editLive("src/a.ts", "ab");
+    vi.advanceTimersByTime(SEND_MS);
+    const v2 = checks().at(-1)!.version;
+    applyDiagnosticsEvent(event("src/a.ts", v2, { diagnostics: [] })); // tsserver first: ESLint's older marks stay, dimmed
+    const groups = store.markGroupsOf("src/a.ts");
+    expect(groups.ts).toEqual({ list: [], dim: false });
+    expect(groups.eslint).toMatchObject({ list: [{ message: "var" }], dim: true });
+    applyDiagnosticsEvent(event("src/a.ts", v2, { source: "eslint", status: "timeout", error: "took too long" }));
+    expect(store.markGroupsOf("src/a.ts").eslint.dim).toBe(true);
+    applyDiagnosticsEvent(event("src/a.ts", v2, { source: "eslint", diagnostics: [] }));
+    expect(store.markGroupsOf("src/a.ts").eslint).toEqual({ list: [], dim: false });
+  });
+
+  it("ESLint revoked or gone: its marks go at once, the language server's stay; a late ESLint answer is dropped", () => {
+    lint();
+    openLive("src/a.ts", "a");
+    const v = checks()[0]!.version;
+    applyDiagnosticsEvent(event("src/a.ts", v, { source: "eslint", diagnostics: [es("var")] }));
+    applyDiagnosticsEvent(event("src/a.ts", v, { diagnostics: [err("type")] }));
+    lint({ allowed: false });
+    store.followLint(useStore.getState().state.lint);
+    expect(marksOf("src/a.ts").list.map((d) => d.message)).toEqual(["type"]);
+    applyDiagnosticsEvent(event("src/a.ts", v, { source: "eslint", diagnostics: [es("late")] }));
+    expect(marksOf("src/a.ts").list.map((d) => d.message)).toEqual(["type"]);
+    lint();
+    applyDiagnosticsEvent(event("src/a.ts", v, { source: "eslint", diagnostics: [es("var")] }));
+    useStore.setState((s) => ({ state: { ...s.state, lint: undefined } as never }));
+    store.followLint(undefined);
+    expect(useDiagnostics.getState().live?.eslint.diagnostics).toEqual([]);
+  });
+
+  it("the wait follows the language server's answer: an ESLint answer alone does not count", () => {
+    vi.useFakeTimers();
+    lint();
+    openLive("src/a.ts", "a");
+    applyDiagnosticsEvent(event("src/a.ts", checks()[0]!.version, { source: "eslint", diagnostics: [es("var")] }));
+    vi.advanceTimersByTime(store.ANSWER_MS + SEND_MS);
+    expect(checks()).toHaveLength(2);
+  });
+});

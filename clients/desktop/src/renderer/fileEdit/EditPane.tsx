@@ -161,7 +161,7 @@ function Editor({ line, path }: { line: number; path: string }) {
       ed.onDidChangeCursorPosition((e) => setEditCaret(e.position.lineNumber)),
       // A composition that ends writes its syllable again: the same text is not a change.
       ed.onDidCompositionEnd(() => setTimeout(settleEdit, 0)),
-      attachDiagnostics(ed, path, host.current), // §85
+      attachDiagnostics(ed, path), // §85
     ];
     if (doc.view) ed.restoreViewState(doc.view);
     else place(ed, line);

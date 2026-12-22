@@ -47,7 +47,7 @@ export function ProjectFilePane() {
     const nav = attachMonacoNav(ed, { path, from: (line) => ({ kind: "file", path, line, column: 1 }), edit: "file" });
     const caret = ed.onDidChangeCursorPosition((e) => useNav.getState().setHere(path, e.position.lineNumber));
     openView(path); // §85.1: a JS / TS / Vue file on disk is checked
-    const marks = attachDiagnostics(ed, path, host, "view"); // §85: its problems, or the last compile check's
+    const marks = attachDiagnostics(ed, path, "view"); // §85: its problems, or the last compile check's
     setEditor(ed);
     return () => {
       marks.dispose();

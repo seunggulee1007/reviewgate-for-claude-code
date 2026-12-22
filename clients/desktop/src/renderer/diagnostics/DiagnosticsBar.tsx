@@ -1,6 +1,7 @@
 /**
- * §85.2 / §85.5 on Windows — what the editor's (and the file view's) header says about the file's problems: the language
- * server's state when it is not answering ("언어 서버 시작 중…", a dimmed warning), "오류 N · 경고 M" (a click opens the list
+ * §85.2 / §85.5 / §85.10 on Windows — what the editor's (and the file view's) header says about the file's problems: the
+ * language server's and ESLint's state when they are not answering ("언어 서버 시작 중…", a dimmed warning each), "오류 N · 경고 M"
+ * of both (a click opens the list
  * under the header, F8 goes to the next one), the list itself — a click on a problem goes to its line and column — and a
  * Java / Kotlin file's compile check: its button, Stop, what it found, the build's own words, the consent question.
  */
@@ -14,7 +15,7 @@ import { currentLocation, useNav } from "../nav/navStore";
 import { useStore } from "../store";
 import { buildDiagnosticsOf, buildSay, unavailableText } from "./buildModel";
 import { answerConsent, cancelBuildCheck, doneRun, runBuildCheck, useBuildCheck } from "./buildStore";
-import { countOf, isBuildPath, sourceLabel, type Live, type LiveStatus } from "./diagModel";
+import { allMarks, countOf, isBuildPath, sourceLabel, type Live, type LiveStatus, type SourceAnswer } from "./diagModel";
 import { jumpToProblem, toggleProblemList, useDiagnostics, type DiagSlot } from "./diagStore";
 import "./diagnostics.css";
 
@@ -35,6 +36,18 @@ export function LiveStatusNote({ status }: { status: LiveStatus }) {
     );
   }
   return null;
+}
+
+/** §85.10: ESLint's state when it did not answer — a dimmed warning whose tooltip says why, with ESLint's own first line. */
+export function LintStatusNote({ answer }: { answer: Pick<SourceAnswer, "status" | "error"> }) {
+  if (answer.status !== "timeout" && answer.status !== "failed") return null;
+  const why = answer.status === "timeout" ? t("ESLint didn't finish within 30 seconds") : t("ESLint couldn't run");
+  const first = answer.error?.split("\n").find((l) => l.trim() !== "")?.trim();
+  return (
+    <span className="caption muted diag-status" role="status" title={`${why}${first ? `\n${first}` : ""}\n${t("the marks shown may be out of date")}`} aria-label={why} data-testid="Lint status">
+      <Icon name="warning" size={13} />
+    </span>
+  );
 }
 
 /** "오류 N · 경고 M" — a click opens (closes) the list. */
@@ -76,14 +89,18 @@ function shownIn(s: { live: Live | null; view: Live | null }, slot: DiagSlot, pa
   return shown?.path === path ? shown : null;
 }
 
+/** A source said something worth a count: an answer (not `unavailable`), its marks kept, or that it did not answer. */
+const said = (a: SourceAnswer) => a.diagnostics.length > 0 || (a.status !== "waiting" && a.status !== "starting" && a.status !== "off" && a.status !== "unavailable");
+
 export function DiagnosticsHeaderView({ live, open }: { live: Live | null; open: boolean }) {
-  if (!live || live.status === "off" || live.status === "unavailable") return null;
-  const answered = (live.status !== "waiting" && live.status !== "starting") || live.diagnostics.length > 0;
-  if (!answered && live.status === "waiting") return null;
+  if (!live) return null;
+  const answered = said(live) || said(live.eslint);
+  if (!answered && live.status !== "starting") return null;
   return (
     <span className="row diag-header" style={{ gap: 6 }}>
       <LiveStatusNote status={live.status} />
-      {answered && <ProblemCount list={live.diagnostics} truncated={live.truncated} open={open} />}
+      <LintStatusNote answer={live.eslint} />
+      {answered && <ProblemCount list={allMarks(live)} truncated={live.truncated || live.eslint.truncated} open={open} />}
     </span>
   );
 }
@@ -204,7 +221,10 @@ const SEVERITY_WORD = () => ({ error: t("Error"), warning: t("Warning"), info: t
 /** The list under the header: each problem with its place and source; a click goes there. A Java / Kotlin file's list has the other files the check found below. */
 export function ProblemList({ path, slot = "edit" }: { path: string; slot?: DiagSlot }) {
   const open = useDiagnostics((s) => s.listOpen);
-  const live = useDiagnostics((s) => shownIn(s, slot, path)?.diagnostics ?? null);
+  const live = useDiagnostics((s) => {
+    const shown = shownIn(s, slot, path);
+    return shown ? allMarks(shown) : null;
+  });
   const build = useBuildCheck();
   if (!open) return null;
   if (live) return <ProblemListView list={live} />;

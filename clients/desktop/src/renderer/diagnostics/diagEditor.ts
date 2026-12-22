@@ -1,26 +1,25 @@
 /**
  * §85 on Windows — the Monaco side of the diagnostics: the file editor's text goes to the language server as it changes
  * (diagStore.ts), a save of a Java / Kotlin file runs the compile check again (buildStore.ts), and an editor showing a file
- * draws its problems (the language server's or the last compile check's) — a wavy underline, a mark in the gutter with the line's
- * worst, the message on hover, F8 / Shift+F8 to the next / previous one.
+ * draws its problems (the language server's and ESLint's, or the last compile check's) — a wavy underline, a mark in the
+ * gutter with the line's worst, the message on hover, F8 / Shift+F8 to the next / previous one.
  */
-import type { Diagnostic } from "@reviewgate/engine";
 import { t } from "../i18n";
 import { monaco } from "../monaco";
 import { useStore } from "../store";
 import { openDocument } from "../fileEdit/editDoc";
 import { editText, useFileEdit } from "../fileEdit/editStore";
-import { closeLive, editLive, marksOf, openLive, pauseLive, recheckDiagnostics, setProblemJumper, useDiagnostics, type DiagSlot } from "./diagStore";
+import { closeLive, editLive, followLint, markGroupsOf, marksOf, openLive, pauseLive, recheckDiagnostics, setProblemJumper, useDiagnostics, type DiagSlot } from "./diagStore";
 import { buildOnSave, followEngineState, noteBuildEdit, useBuildCheck } from "./buildStore";
-import { isBuildPath, isLivePath, nextProblem, sourceLabel, toMark, worstByLine, type MarkSeverity } from "./diagModel";
+import { gutterOf, isBuildPath, isLivePath, nextProblem, sourceLabel, toMark, type Mark, type MarkSeverity } from "./diagModel";
 
-const OWNER = "reviewgate.diagnostics";
-
-const SEVERITY: Record<MarkSeverity, monaco.MarkerSeverity> = {
-  error: monaco.MarkerSeverity.Error,
-  warning: monaco.MarkerSeverity.Warning,
-  info: monaco.MarkerSeverity.Hint, // §85.2: a faint grey dotted one
-};
+/**
+ * Monaco's own squiggles (the classes its markers use: red / yellow wavy, a hint's faint grey dots — §85.2), drawn as
+ * decorations of our own so that each source's marks can be dimmed alone (§85.10) — a marker has no class of its own.
+ */
+const SQUIGGLE: Record<MarkSeverity, string> = { error: "squiggly-error", warning: "squiggly-warning", info: "squiggly-hint" };
+const RULER: Record<MarkSeverity, string | null> = { error: "editorOverviewRuler.errorForeground", warning: "editorOverviewRuler.warningForeground", info: null };
+const Z: Record<MarkSeverity, number> = { error: 30, warning: 20, info: 0 };
 
 // ---------------------------------------------------------------- the editor's text → the language server
 
@@ -69,48 +68,93 @@ useStore.subscribe((s, prev) => {
   const treeMoved = tree !== null && treeSeen !== null && tree !== treeSeen && root === (prev.state.project?.root ?? "");
   if (tree !== null) treeSeen = tree;
   if (s.state !== prev.state) followEngineState(s.state.buildCheck, treeMoved); // §85.3: another project, a run that ended unsaid
+  if (s.state.lint !== prev.state.lint) followLint(s.state.lint); // §85.10: revoked or gone — ESLint's marks go at once
   if (treeMoved) recheckDiagnostics();
 });
 
 // ---------------------------------------------------------------- an editor's marks
 
-/** What the gutter's mark says on hover: each message of its line with its source. */
-function lineHover(list: readonly Diagnostic[], line: number): monaco.IMarkdownString[] {
-  return list.filter((d) => d.line === line).map((d) => ({ value: `\`${sourceLabel(d)}\` ${d.message.replace(/[\\`*_{}[\]()#+\-.!<>|]/g, "\\$&")}` }));
+/** A mark's message on hover, with its source: `` `eslint(no-var)` Unexpected var… `` (§85.2). */
+function hoverOf(m: Mark): monaco.IMarkdownString {
+  return { value: `\`${sourceLabel(m)}\` ${m.message.replace(/[\\`*_{}[\]()#+\-.!<>|]/g, "\\$&")}` };
 }
 
+const rangeOf = (m: Mark) => new monaco.Range(m.startLineNumber, m.startColumn, m.endLineNumber, m.endColumn);
+
+function squiggle(m: Mark, range: monaco.IRange, dim: boolean): monaco.editor.IModelDeltaDecoration {
+  const ruler = RULER[m.severity];
+  return {
+    range,
+    options: {
+      className: `${SQUIGGLE[m.severity]}${dim ? " rg-diag-faded" : ""}`,
+      hoverMessage: hoverOf(m),
+      showIfCollapsed: true,
+      stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+      zIndex: Z[m.severity],
+      ...(ruler ? { overviewRuler: { color: { id: ruler }, position: monaco.editor.OverviewRulerLane.Right } } : {}),
+    },
+  };
+}
+
+/** One source's marks in an editor: the problems they were drawn from, whether they are dimmed, and where they are now. */
+type Layer = { coll: monaco.editor.IEditorDecorationsCollection; list: readonly unknown[]; dim: boolean; marks: Mark[] };
+const SOURCES = ["ts", "eslint", "build"] as const;
+
 /**
- * Draws `path`'s problems in `ed` and keeps them drawn as they change; `host` is dimmed while they may be out of date.
+ * Draws `path`'s problems in `ed` and keeps them drawn as they change, each source's dimmed while they may be out of date.
  * A file the diagnostics never cover gets nothing (not even the gutter).
  */
-export function attachDiagnostics(ed: monaco.editor.IStandaloneCodeEditor, path: string, host: HTMLElement | null, slot: DiagSlot = "edit"): monaco.IDisposable {
+export function attachDiagnostics(ed: monaco.editor.IStandaloneCodeEditor, path: string, slot: DiagSlot = "edit"): monaco.IDisposable {
   if (!isLivePath(path) && !isBuildPath(path)) return { dispose: () => undefined };
   ed.updateOptions({ glyphMargin: true, hover: { enabled: "on", delay: 300, sticky: true } });
   const gutter = ed.createDecorationsCollection();
-  // Drawn again only when the problems or their dimming change: the markers move with the edits by themselves, and setting
-  // the same list again would put them back where the answer's text had them.
-  let drawn: readonly Diagnostic[] | null = null;
-  let dimmed: boolean | null = null;
+  const layer = (): Layer => ({ coll: ed.createDecorationsCollection(), list: [], dim: false, marks: [] });
+  const layers = { ts: layer(), eslint: layer(), build: layer() };
+  /** Where a layer's marks are now: Monaco moves them with the edits. */
+  const where = (l: Layer) => {
+    const at = l.coll.getRanges();
+    return at.length === l.marks.length ? at : l.marks.map(rangeOf);
+  };
+  // A source's marks are drawn again only when its problems change: they move with the edits by themselves, and setting the
+  // same list again would put them back where the answer's text had them. Dimmed or not, they are set again where they are now.
   const draw = () => {
     const model = ed.getModel();
     if (!model) return;
-    const { list, dim } = marksOf(path, slot);
-    if (dim !== dimmed) {
-      dimmed = dim;
-      host?.classList.toggle("rg-diag-dim", dim);
+    const groups = markGroupsOf(path, slot);
+    let changed = false;
+    for (const key of SOURCES) {
+      const { list, dim } = groups[key];
+      const l = layers[key];
+      if (list !== l.list && (list.length > 0 || l.list.length > 0)) {
+        const lines = model.getLineCount();
+        l.marks = list.map((d) => toMark(d, lines, (n) => model.getLineContent(n)));
+        l.coll.set(l.marks.map((m) => squiggle(m, rangeOf(m), dim)));
+        changed = true;
+      } else if (dim !== l.dim && l.marks.length > 0) {
+        const at = where(l);
+        l.coll.set(l.marks.map((m, i) => squiggle(m, at[i]!, dim)));
+        changed = true;
+      }
+      l.list = list;
+      l.dim = dim;
     }
-    if (list === drawn || (list.length === 0 && drawn?.length === 0)) return;
-    drawn = list;
-    const lines = model.getLineCount();
-    const marks = list.map((d) => {
-      const m = toMark(d, lines, (n) => model.getLineContent(n));
-      return { ...m, severity: SEVERITY[m.severity] };
+    if (changed) drawGutter();
+  };
+  /** The gutter's dot per line, from where the marks are now, with each message of the line on hover. */
+  const drawGutter = () => {
+    const placed = SOURCES.flatMap((key) => {
+      const l = layers[key];
+      const at = where(l);
+      return l.marks.map((m, i) => ({ line: at[i]!.startLineNumber, severity: m.severity, dim: l.dim, hover: hoverOf(m) }));
     });
-    monaco.editor.setModelMarkers(model, OWNER, marks);
     gutter.set(
-      [...worstByLine(list)].filter(([line]) => line <= lines).map(([line, worst]) => ({
+      [...gutterOf(placed)].map(([line, { worst, dim }]) => ({
         range: new monaco.Range(line, 1, line, 1),
-        options: { glyphMarginClassName: `rg-diag-glyph ${worst}`, glyphMarginHoverMessage: lineHover(list, line), stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges },
+        options: {
+          glyphMarginClassName: `rg-diag-glyph ${worst}${dim ? " rg-diag-faded" : ""}`,
+          glyphMarginHoverMessage: placed.filter((p) => p.line === line).map((p) => p.hover),
+          stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+        },
       })),
     );
   };
@@ -140,9 +184,7 @@ export function attachDiagnostics(ed: monaco.editor.IStandaloneCodeEditor, path:
       dropJumper();
       for (const a of actions) a.dispose();
       gutter.clear();
-      host?.classList.remove("rg-diag-dim");
-      const model = ed.getModel();
-      if (model && !model.isDisposed()) monaco.editor.setModelMarkers(model, OWNER, []);
+      for (const key of SOURCES) layers[key].coll.clear();
     },
   };
 }

@@ -15368,12 +15368,15 @@ marks, `DiagnosticsBar.tsx` the header's count and state and the list under it.
   The text goes to the editor's own project only: an editor kept across a project or workbench switch sends nothing (not
   even the closing one without `text`) and shows no marks while another project is open, and is checked again when its
   project is back.
-- **Marks.** Monaco markers (red / yellow wavy, a hint dotted) with the message, `ts(2322)` on hover; a dot in the gutter with
-  the line's worst. An empty range is widened to the word at its column (on a `.`, javac's caret for a member, the name
-  after it), the whole line at column 1. `timeout` / `failed`
-  dim the marks (tooltip of a small ⚠ in the header); `starting` says "언어 서버 시작 중…".
-  The markers are set only when an answer brings another list: between answers Monaco moves them
-  with the edits, and they are dimmed while the text differs from the version they are for.
+- **Marks.** Monaco's own squiggles (red / yellow wavy, a hint dotted — the classes its markers use) drawn as decorations
+  of the app's own, one set per source (tsserver, ESLint, the compile check), so that each is dimmed alone (85.10) — a
+  marker has no class of its own; the message with `ts(2322)` / `eslint(no-var)` on hover, the overview ruler's mark; a dot
+  in the gutter with the line's worst, dimmed only when all its line's marks are. An empty range is widened to the word at
+  its column (on a `.`, javac's caret for a member, the name after it), the whole line at column 1. `timeout` / `failed`
+  dim that source's marks (tooltip of a small ⚠ in the header, one per source); `starting` says "언어 서버 시작 중…".
+  A source's marks are set only when its answer brings another list: between answers Monaco moves them with the edits,
+  and they are dimmed while the text differs from the version they are for — set again where they are now, not where
+  the answer's text had them.
 - **Asked again.** No answer for the shown version within 50 s (the server's 30 s start and the 15 s check), or only
   `starting`: the file is checked again, so a lost answer or a restarted engine never leaves it waiting. Each ask without
   an answer doubles the wait before the next (50 s, 100 s, … up to 8 min); an answer that is not `starting`, or an edit,
