@@ -10489,7 +10489,13 @@ typed "continue" again. The primary button now follows the review's state. Clien
     `continueBlocker(for:)`, `ContinueText.replyHelp` / `continueAnywayTitle`. The App's `AcceptAllAction.runReplying`
     accepts with the undo toast (or opens the summary sheet with `replied`, confirm "Accept N & Reply") and bumps
     `WindowModel.focusAnswerTick`: the composer takes the keyboard, a terminal chat's terminal does. The message box's own
-    "Accept N & Continue" item (§58) loses ⌘⇧↩ meanwhile, as it does whenever the primary does not accept.
+    "Accept N & Continue" item (§58) reads "Accept N & Reply" (N개 수락하고 답하기) meanwhile: it accepts under the same
+    sheet rule, sends nothing and keeps the keyboard in the box (⌘⇧↩ runs the primary, as whenever it does not accept).
+  - *Nothing else sends "Continue." while the question waits:* the header's primary, the pending banner, the terminal strip,
+    the empty box's ⌘⇧↩ / Ctrl+Shift+Enter and the Mac box's item all answer; ⋯ › "Continue, Leave the Rest Pending" is off
+    with "Claude가 질문했어요 — 답하거나 ‘그래도 계속’을 쓰세요" (Core / Windows `continueLeavingRestBlocker`); the
+    "Accept N & Continue" summary sheet / dialog opens only from a continuing primary. "Continue." goes only through ⋯ ›
+    "그래도 계속".
 - **The key** stays the message box's: ⌘⇧↩ with nothing typed (Windows Ctrl+Shift+Enter, empty box: no text, mention or
   image) runs whatever the primary is — the message box's "Accept N & Continue" item carries the key only while the primary
   accepts. Terminal chats: the strip's ⌘⇧↩. The header button registers none (one key, one owner).

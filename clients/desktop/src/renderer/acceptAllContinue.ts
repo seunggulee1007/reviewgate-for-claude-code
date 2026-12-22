@@ -200,6 +200,8 @@ export function continuePrimaryHelp(s: ReviewState, chat: ContinueChat, dialog: 
 export function continueLeavingRestBlocker(s: ReviewState, chat: ContinueChat): string | null {
   if (s.gate.pendingCount === 0) return t("No file waits for review");
   if (chat.viewing) return t("This review belongs to the running chat — show it to continue Claude there");
+  // §58.1: Claude asked something — "Continue." goes only through ⋯ › "Continue Anyway".
+  if (s.session.lastReplyQuestion) return t("Claude asked a question — answer it, or use Continue Anyway");
   if (reviewFirstHolds(s.gate, CONTINUE_MESSAGE)) return t("Settings › Review holds new messages until every file is accepted or rejected");
   if (chat.terminal) return terminalContinueBlocker(s, chat.terminal);
   if (!s.gate.canSend) return cannotSendReason(s) ?? t("Claude can't take a message right now");

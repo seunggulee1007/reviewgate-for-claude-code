@@ -220,6 +220,12 @@ import Testing
         #expect(app.continuePrimaryBlocker == nil)
         #expect(app.continueAnywayPrimary == .acceptAll(pending: 2))
         #expect(app.continueBlocker(for: app.continueAnywayPrimary) == nil)
+        // Continue, Leave the Rest Pending would send "Continue." too: off while the question waits, and sends nothing.
+        #expect(app.continueLeavingRestBlocker == ContinueText.answerFirst)
+        var sent: [EngineCommand] = []
+        app.commandSink = { sent.append($0) }
+        #expect(!app.continueWithoutAccepting())
+        #expect(sent.isEmpty)
         // A terminal chat not at its prompt: nothing is typed, so the answer is not held back.
         app.handle(.state(snapshot(seq: 2, files: [], untold: UntoldDecisions(accepted: 1, rejected: 0), current: "t1",
                                    terminal: TerminalSessionInfo(running: true, hooksSeen: true, promptId: "p1"), question: q)))

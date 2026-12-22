@@ -640,7 +640,7 @@ struct ChatComposer: View {
                             .accessibilityIdentifier("Request changes")
                     }
                     if accept, continuesEmpty {
-                        Button("Accept \(store.pendingFiles.count) & Continue") { acceptAndContinueTapped() }
+                        Button(acceptAndContinueTitle) { acceptAndContinueTapped() }
                             .keyboardShortcut(measuring || !primaryAccepts ? nil : KeyboardShortcut(.return, modifiers: [.command, .shift]))
                             .help(acceptAndContinueHelp)
                             .accessibilityIdentifier("Accept and continue")
@@ -657,10 +657,10 @@ struct ChatComposer: View {
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .help(request && accept ? (continuesEmpty
-                        ? String(localized: "\(requestChangesTitle) · Accept \(store.pendingFiles.count) & Continue")
+                        ? (asked ? "\(requestChangesTitle) · \(acceptAndContinueTitle)" : String(localized: "\(requestChangesTitle) · Accept \(store.pendingFiles.count) & Continue"))
                         : String(localized: "\(requestChangesTitle) · Accept \(store.pendingFiles.count) & Send"))
                       : request ? requestChangesTitle
-                      : continuesEmpty ? String(localized: "Accept \(store.pendingFiles.count) & Continue")
+                      : continuesEmpty ? acceptAndContinueTitle
                       : String(localized: "Accept \(store.pendingFiles.count) & Send"))
                 .accessibilityLabel("More send options")
                 .accessibilityIdentifier("Composer more")
@@ -682,11 +682,11 @@ struct ChatComposer: View {
                 // Nothing typed: one click accepts and tells Claude to continue (the engine puts what was accepted in front of
                 // it) — no "accepted, go on" to type every turn. The menu holds the same item with its key.
                 Menu {
-                    Button("Accept \(store.pendingFiles.count) & Continue") { acceptAndContinueTapped() }
+                    Button(acceptAndContinueTitle) { acceptAndContinueTapped() }
                         .keyboardShortcut(measuring || !primaryAccepts ? nil : KeyboardShortcut(.return, modifiers: [.command, .shift]))
                         .accessibilityIdentifier("Accept and continue")
                 } label: {
-                    Text("Accept \(store.pendingFiles.count) & Continue")
+                    Text(verbatim: acceptAndContinueTitle)
                 } primaryAction: {
                     acceptAndContinueTapped()
                 }
@@ -859,8 +859,16 @@ struct ChatComposer: View {
         default: false
         }
     }
+    /// §58.1: Claude's last reply asked something — the empty box's item accepts and stays here for the answer.
+    private var asked: Bool { store.sessionInfo.lastReplyQuestion != nil }
+    private var acceptAndContinueTitle: String {
+        asked ? String(localized: "Accept \(store.pendingFiles.count) & Reply") : String(localized: "Accept \(store.pendingFiles.count) & Continue")
+    }
     private var acceptAndContinueHelp: String {
-        store.acceptAllNeedsSheet
+        if let question = store.sessionInfo.lastReplyQuestion {
+            return ContinueText.replyHelp(question: question, pending: store.pendingFiles.count, terminal: false)
+        }
+        return store.acceptAllNeedsSheet
             ? String(localized: "Shows a summary of the \(store.pendingFiles.count) pending file(s) first, then accepts them and tells Claude to continue (⌘⇧↩)")
             : String(localized: "Accepts the \(store.pendingFiles.count) pending file(s), then tells Claude to continue (⌘⇧↩)")
     }
@@ -1269,8 +1277,18 @@ struct ChatComposer: View {
 
     /// "Accept N & Continue" (⌘⇧↩ with nothing typed): every pending file accepted and Claude told to go on — the Accept all
     /// summary sheet first when a file still needs a look (`AcceptAllAction.runContinuing`).
+    /// §58.1: while Claude's question waits it accepts (the same sheet rule) and sends nothing — the answer is typed here.
     private func acceptAndContinueTapped() {
-        guard store.canAcceptAndContinue, continuesEmpty else { return }
+        guard continuesEmpty else { return }
+        if let question = store.sessionInfo.lastReplyQuestion {
+            let reply = ContinuePrimary.reply(pending: store.pendingFiles.count, rest: false, question: question)
+            guard !store.pendingFiles.isEmpty, store.continueBlocker(for: reply) == nil else { return }
+            composer.closePalette()
+            AcceptAllAction.runReplying(store: store, model: model, accepting: true)
+            composer.inputFocused = true
+            return
+        }
+        guard store.canAcceptAndContinue else { return }
         composer.closePalette()
         transcript.follow = true
         AcceptAllAction.runContinuing(store: store, model: model)

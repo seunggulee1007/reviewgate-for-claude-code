@@ -949,6 +949,7 @@
   "Claude answers the prompts itself; denied tools stay denied": "Claude가 권한 요청에 직접 답해요. 거부된 도구는 계속 거부돼요",
   "Claude asked a question": "Claude가 질문했어요",
   "Claude asked a question in the terminal": "Claude가 터미널에서 질문했어요",
+  "Claude asked a question — answer it, or use Continue Anyway": "Claude가 질문했어요 — 답하거나 ‘그래도 계속’을 쓰세요",
   "Claude asked a question — ↩ to answer · ⌥↩ to send separately": "Claude가 질문했어요 — ↩로 답하기 · ⌥↩ 질문과 별개로 보내기",
   "Claude asked a question — ⌘↩ to answer · ⌥↩ to send separately": "Claude가 질문했어요 — ⌘↩로 답하기 · ⌥↩ 질문과 별개로 보내기",
   "Claude asked: {0} — answer it below": "Claude의 질문: {0} — 아래에서 답해 주세요",

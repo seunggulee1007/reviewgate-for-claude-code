@@ -170,6 +170,9 @@ describe("§58.1 Claude asked something: the primary answers, ⋯ keeps Continue
     expect(anyway.blocked).toBeNull();
     expect(anyway.help).toMatch(/tells Claude to continue/);
     expect(mod.continueAnywayItem(state({ files: [f("a", "pending")] }), chat, false)).toBeNull();
+    // Continue, Leave the Rest Pending would send "Continue." too: off while the question waits.
+    expect(mod.continueLeavingRestBlocker(asked, chat)).toMatch(/asked a question/);
+    expect(mod.continueLeavingRestBlocker(asked, terminal)).toMatch(/asked a question/);
   });
 });
 

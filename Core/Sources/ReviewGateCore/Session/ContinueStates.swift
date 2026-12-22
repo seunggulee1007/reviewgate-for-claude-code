@@ -144,6 +144,8 @@ extension AppState {
     public var continueLeavingRestBlocker: String? {
         guard !pendingFiles.isEmpty else { return TerminalFrictionText.nothingPending }
         if viewingChat != nil { return AcceptAllContinueText.showRunningChat }
+        // §58.1: Claude asked something — "Continue." goes only through ⋯ › "Continue Anyway".
+        if sessionInfo.lastReplyQuestion != nil { return ContinueText.answerFirst }
         if reviewFirstHolds(AcceptContinueRules.message) { return ContinueText.reviewFirstHolds }
         if isTerminalChat { return terminalContinueBlocker }
         if !canSend { return cannotSendReason ?? String(localized: "Claude can't take a message right now", bundle: .module) }
@@ -174,6 +176,11 @@ public enum ContinueText {
                 : rest ? String(localized: "Accept \(pending) More & Reply", bundle: .module)
                 : String(localized: "Accept All & Reply", bundle: .module)
         }
+    }
+
+    /// §58.1: why a click that would send "Continue." is off while Claude's question waits.
+    public static var answerFirst: String {
+        String(localized: "Claude asked a question — answer it, or use Continue Anyway", bundle: .module)
     }
 
     /// §58.1: the ⋯ item that sends "Continue." although Claude asked something.
