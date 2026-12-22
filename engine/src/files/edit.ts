@@ -303,10 +303,13 @@ function renameOver(temp: string, abs: string, bytes: Buffer, mode: number, unch
     fsyncSync(fd);
     closeSync(fd);
     fd = null;
-    if (unchanged()) {
-      inFolder(() => renameSync(temp, abs));
-      return null;
-    }
+    // The check goes inside the step: what the step measures first (the folder's names, its time) is not between it and the rename.
+    const renamed = inFolder(() => {
+      if (!unchanged()) return false;
+      renameSync(temp, abs);
+      return true;
+    });
+    if (renamed) return null;
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code ?? String(e);
     if (code !== "ENOENT") return code;

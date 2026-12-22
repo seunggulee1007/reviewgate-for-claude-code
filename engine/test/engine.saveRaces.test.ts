@@ -9,15 +9,36 @@ import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
 import { turn } from "./helpers/saves.js";
 
 /** docs/PROTOCOL.md §83.2: what may happen between a save's check and its write — the rename of the new file over the old one. */
-const fs = vi.hoisted(() => ({ write: null as (() => void) | null, rename: null as ((from: string, to: string, real: () => void) => void) | null }));
+const fs = vi.hoisted(() => ({
+  write: null as (() => void) | null,
+  rename: null as ((from: string, to: string, real: () => void) => void) | null,
+  /** When set: the folder listings ("list"), the looks at a.txt ("check") and the renames over it ("rename"), in order. */
+  trace: null as string[] | null,
+}));
 vi.mock("node:fs", async (original) => {
   const real = await original<typeof import("node:fs")>();
-  const renameSync = (from: string, to: string) => (fs.rename ? fs.rename(from, to, () => real.renameSync(from, to)) : real.renameSync(from, to));
+  const renameSync = (from: string, to: string) => {
+    if (to.endsWith("a.txt")) fs.trace?.push("rename");
+    return fs.rename ? fs.rename(from, to, () => real.renameSync(from, to)) : real.renameSync(from, to);
+  };
   const writeSync = (...args: Parameters<typeof real.writeSync>) => {
     fs.write?.();
     return real.writeSync(...args);
   };
-  return { ...real, renameSync, writeSync, default: { ...real, renameSync, writeSync } };
+  const lstatSync = ((path: string, ...rest: unknown[]) => {
+    if (String(path).endsWith("a.txt")) fs.trace?.push("check");
+    return (real.lstatSync as (...a: unknown[]) => unknown)(path, ...rest);
+  }) as typeof real.lstatSync;
+  const readdirSync = ((...args: unknown[]) => {
+    fs.trace?.push("list");
+    return (real.readdirSync as (...a: unknown[]) => unknown)(...args);
+  }) as typeof real.readdirSync;
+  const opendirSync = ((...args: unknown[]) => {
+    fs.trace?.push("list");
+    return (real.opendirSync as (...a: unknown[]) => unknown)(...args);
+  }) as typeof real.opendirSync;
+  const mocked = { renameSync, writeSync, lstatSync, readdirSync, opendirSync };
+  return { ...real, ...mocked, default: { ...real, ...mocked } };
 });
 const errno = (code: string) => Object.assign(new Error(code), { code });
 
@@ -26,6 +47,7 @@ const harnesses: Harness[] = [];
 afterEach(async () => {
   fs.rename = null;
   fs.write = null;
+  fs.trace = null;
   for (const h of harnesses.splice(0)) await h.engine.dispose();
   for (const d of dirs.splice(0)) removeDir(d);
 });
@@ -237,6 +259,24 @@ describe("§83.3 a file deleted by a command while a save writes its new file", 
     expect(s.changedFiles.map((f) => [f.path, f.status, f.origin])).toEqual([["src/a.txt", "M", "external"], ["src/b.txt", "D", "bash"]]);
     await h.engine.request({ type: "reject_all" });
     expect(readFileSync(join(dir, "src/b.txt"), "utf8")).toBe("b\n");
+    expect(read(dir)).toBe("mine\n");
+  });
+});
+
+describe("§83.2 the last check before the rename", () => {
+  it.each(["in git's folder", "beside the target"])("%s: the folder is listed before it, nothing of the engine's comes between it and the rename", async (where) => {
+    const { h, dir } = await opened();
+    if (where === "beside the target") {
+      nextRename(() => {
+        throw errno("EXDEV");
+      });
+    }
+    fs.trace = [];
+    await (await save(h, "mine\n")).saved;
+    const trace = fs.trace;
+    const rename = trace.lastIndexOf("rename");
+    expect(trace.slice(rename - 1, rename + 1)).toEqual(["check", "rename"]);
+    expect(trace.slice(0, rename).lastIndexOf("list")).toBeGreaterThan(-1);
     expect(read(dir)).toBe("mine\n");
   });
 });
