@@ -15499,6 +15499,10 @@ lint?: { config: string;       // the config ESLint reads: "eslint.config.mjs", 
   plugin that runs a tool finds it, as the build's), plus `ESLINT_USE_FLAT_CONFIG=false` for a legacy config (ESLint 9 reads
   a `.eslintrc*` only so; 10 reads none) and without it for a flat one (ESLint 8.57 and later find it by themselves). A
   process group of its own on macOS / Linux; a stop kills it with its tree (`taskkill /T /F` on Windows).
+- **Versions** — what ESLint itself does, shown as its own `failed` words, never worked around: ESLint 8.23–8.56 finds
+  only `eslint.config.js` (a project with only `eslint.config.mjs` / `.cjs` has, to it, no config); `eslint.config.ts`,
+  `.mts`, `.cts` need ESLint 9.18 or later (and its `jiti`); ESLint 10 ignores `ESLINT_USE_FLAT_CONFIG` and reads no
+  legacy config, so a `.eslintrc*` project on ESLint 10 fails as it does in a terminal.
 - **Consent.** ESLint runs the project's code: its config file and every plugin and parser it loads. So it runs only after
   `lint_consent {allow: true}` for the open project's root — sent after the user said yes (85.10). The engine remembers it per
   root in **its own file**, `<data dir>/lint-check.json` (the format and the writing of 85.3's `build-check.json`: `{"version":
@@ -15564,7 +15568,11 @@ lint?: { config: string;       // the config ESLint reads: "eslint.config.mjs", 
   error: `eslint`). The header's "오류 N · 경고 M" and its list count both; F8 goes through both. A source's `timeout` /
   `failed` dims only that source's marks — tooltip "ESLint가 30초 안에 끝나지 않았어요" / "ESLint를 실행하지 못했어요" with
   `error`'s first line; `unavailable` shows none of its marks. A client's "asked again" wait (85.7, 85.8) follows the
-  tsserver answer: ESLint's may come later, and a lost one is asked again with the next edit.
+  tsserver answer: ESLint's may come later, and a lost one is asked again with the next edit — **but while §73.5's setting
+  is off, and only ESLint answers, the wait follows ESLint's answer.**
+- **A new version replaces only its own source.** An answer for the shown `version` replaces the marks of its `source`
+  only; the other source's marks of an older version stay, dimmed (they may have moved), until that source's own answer
+  for this version — never cleared because the other source answered first.
 - **What it sends.** `file_diagnostics` as 85.1 says, also while §73.5's setting is off when `state.lint.allowed` and not
   `unavailable` (today's clients send nothing while it is off). Answers stay per source: with the setting off only `eslint`
   ones come.
