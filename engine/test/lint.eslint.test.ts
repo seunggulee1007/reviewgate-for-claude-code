@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { detectEslint, eslintError, Lint, parseEslintJson } from "../src/lint/eslint.js";
@@ -259,6 +259,21 @@ describe("§85.9 Lint", () => {
     await until(() => events.length === 1, "an answer");
     expect(events[0]).toMatchObject({ status: "ok", diagnostics: [{ code: "no-var" }] });
     expect(Date.now() - started).toBeLessThan(4_000);
+  });
+
+  it("a revoke whose file cannot be written still stops ESLint: refused lint_consent_failed, the run killed", async () => {
+    const root = temp("rg-lint");
+    eslintProject(root);
+    const { l, events, dataDir, killed } = lint(root);
+    l.setConsent(true);
+    l.request("a.js", "a.js", "1", "SLEEP");
+    await new Promise((r) => setTimeout(r, 300)); // running
+    rmSync(join(dataDir, "lint-check.json"));
+    write(dataDir, "lint-check.json/blocker", ""); // a folder where the file goes: the rename fails
+    expect(() => l.setConsent(false)).toThrow(/^lint_consent_failed/);
+    expect(killed).toHaveLength(1);
+    await new Promise((r) => setTimeout(r, 400));
+    expect(events).toEqual([]);
   });
 
   it("not installed: unavailable state, never active", () => {

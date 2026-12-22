@@ -207,13 +207,14 @@ export class Lint {
   setConsent(allow: boolean): void {
     const root = this.deps.root();
     if (!root) throw new CommandRefused("no_project");
+    if (!allow) this.drop(); // first: a revoke stops ESLint even when its file cannot be written
     try {
       this.consent.set(root, allow, new Date().toISOString());
     } catch (e) {
       throw new CommandRefused(`lint_consent_failed: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      this.deps.onChange();
     }
-    if (!allow) this.drop();
-    this.deps.onChange();
   }
 
   /** The project closes or switches, the engine stops: nothing asked is answered, a run is killed. */

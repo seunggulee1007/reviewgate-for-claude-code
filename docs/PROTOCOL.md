@@ -15504,7 +15504,8 @@ lint?: { config: string;       // the config ESLint reads: "eslint.config.mjs", 
   root in **its own file**, `<data dir>/lint-check.json` (the format and the writing of 85.3's `build-check.json`: `{"version":
   1, "allowed": {"<root>": "<ISO time>"}}`, a temporary file renamed), so allowing the compile check never allows ESLint, nor
   the reverse. It holds for every client and after a restart; a worktree is a root of its own. `{allow: false}` forgets it,
-  drops what was asked of ESLint and kills a running ESLint (never answered). `lint_consent` is taken for any open project
+  drops what was asked of ESLint and kills a running ESLint (never answered) — first, so a revoke whose file
+  cannot be written stops it all the same. `lint_consent` is taken for any open project
   (one without a config: remembered, used once a config appears). Refused `lint_consent_failed` when the file cannot be
   written, `invalid_consent` when `allow` is not a boolean. Lane `lint`: never behind a chat, a build or a click.
 - **When it runs.** A `file_diagnostics` (85.1: the same fields, checks and refusals) of a `.ts .tsx .mts .cts .js .jsx .mjs
