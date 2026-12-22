@@ -14035,7 +14035,8 @@ language's file that has no guide (79.7 Quick actions; Core `GuideLanguage.of(pa
   `does` and syntax notes once written again: its tooltip says so). The file's language is its guide's, else its
   extension's (79.6's table, which the clients now carry with the extensions: Core `GuideLanguage.of(path:)`, Windows the
   engine's `GUIDE_LANGUAGES`), so a known language's file "해설 안 함" left without a guide still has it in the diff
-  header's "⋯" (Mac `GuideKnownLanguageItems`, Core `GuideStore.knownLanguage(of:)`); "해설 다시 쓰기" —
+  header's "⋯" (Mac `GuideKnownLanguageItems`, Core `GuideStore.knownLanguage(of:)`; Windows
+  `useGuideKnownLanguageItems` — the state a menu head —, `knownGuideLanguage` / `guideLanguageOfPath` in `guide.ts`); "해설 다시 쓰기" —
   `guide_start {paths: [path]}` (off while a run runs: "해설을 쓰는 중이에요"); "해설 숨기기" — turns "diff에 해설 보이기"
   off.
 - **The list header's "⋯"** (and the terminal drawer's: a "⋯" after its order menu, the same items, so the sidebar

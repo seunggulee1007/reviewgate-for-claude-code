@@ -6,7 +6,7 @@
  */
 import type { DiffLine, GateState, GuideBlock, GuideFile, GuideFileHead, GuideLevel, GuideRisk, GuideState, GuideSyntax, SideThread } from "@reviewgate/engine";
 import { t } from "./i18n";
-import { guideKnownDetailOf, guideKnownLanguagesOf } from "../shared/guideSettings";
+import { GUIDE_LANGUAGES, guideKnownDetailOf, guideKnownLanguagesOf } from "../shared/guideSettings";
 
 // ---------------------------------------------------------------- the settings, at once
 
@@ -22,6 +22,27 @@ export function guidePrefsOf(settings: { guideKnownLanguages?: unknown; guideKno
 /** The file is in a language the user reads fluently (by the settings now; a file without a language never is). */
 export function isKnownFile(head: Pick<GuideFileHead, "language">, prefs: GuidePrefs): boolean {
   return head.language !== undefined && prefs.known.includes(head.language);
+}
+
+export type GuideLanguageRow = (typeof GUIDE_LANGUAGES)[number];
+
+/** §79.6: `path`'s language by its extension (case-insensitive), as the engine's `guideLanguageOf`; null: none. */
+export function guideLanguageOfPath(path: string): GuideLanguageRow | null {
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  const dot = name.lastIndexOf(".");
+  if (dot <= 0 || dot === name.length - 1) return null;
+  const ext = name.slice(dot + 1).toLowerCase();
+  return GUIDE_LANGUAGES.find((l) => (l.exts as readonly string[]).includes(ext)) ?? null;
+}
+
+/**
+ * §79.7: the language of `path` when the user knows it — its guide's, else its extension's (a known language's file with
+ * "해설 안 함" has no guide to say it): the menus say so and offer "이 언어도 해설해 주세요". (Core `GuideStore.knownLanguage(of:)`.)
+ */
+export function knownGuideLanguage(path: string, head: Pick<GuideFileHead, "language"> | null | undefined, prefs: GuidePrefs): GuideLanguageRow | null {
+  const id = head?.language ?? guideLanguageOfPath(path)?.id;
+  if (!id || !prefs.known.includes(id)) return null;
+  return GUIDE_LANGUAGES.find((l) => l.id === id) ?? null;
 }
 
 /** The head as shown: null with "해설 안 함" for a known file (no mark, no summary, no rows). */

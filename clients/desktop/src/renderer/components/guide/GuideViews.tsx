@@ -13,6 +13,7 @@ import {
   guideOf,
   guideRunError,
   isUnwrittenGuide,
+  knownGuideLanguage,
   levelMark,
   levelTone,
   levelWord,
@@ -28,7 +29,7 @@ import { openLineLink, openReviewLink } from "../../nav/reviewLinks"; // §81.3
 import { useStore } from "../../store";
 import { showToast } from "../../toast";
 import { Menu, type MenuItem } from "../Menu";
-import { useFileGuide, useGuideHead } from "./guideHooks";
+import { useFileGuide, useGuideHead, useGuidePrefs } from "./guideHooks";
 import "./guide.css";
 
 /** The level mark (routine a faint dot, check ●, risk ▲) with its level in words. */
@@ -48,7 +49,8 @@ export function useGuideQuickItems(path: string, head: Pick<GuideFileHead, "lang
   const known = useStore((s) => s.settings?.guideKnownLanguages);
   const saveSettings = useStore((s) => s.saveSettings);
   const rewriteOff = useStore((s) => rewriteGuideBlocker(s.state.gate));
-  const items: MenuItem[] = [];
+  const knownItems = useGuideKnownLanguageItems(path, head);
+  const items: MenuItem[] = [...knownItems];
   const language = head?.language;
   if (language && !(known ?? []).includes(language)) {
     items.push({
@@ -75,6 +77,29 @@ export function useGuideQuickItems(path: string, head: Pick<GuideFileHead, "lang
     testId: "Guide hide",
   });
   return items;
+}
+
+/**
+ * A file in a language the user knows: the menu says so (a head, "Python — 잘 아는 언어: 위험만 보여요") and takes it back —
+ * "이 언어도 해설해 주세요" takes the language off the known ones (the guide shows by it at once). Its language is its
+ * guide's, else its extension's, so a file "해설 안 함" left without a guide has it in the diff header's menu too.
+ */
+export function useGuideKnownLanguageItems(path: string, head: Pick<GuideFileHead, "language"> | null): MenuItem[] {
+  const prefs = useGuidePrefs();
+  const known = useStore((s) => s.settings?.guideKnownLanguages);
+  const saveSettings = useStore((s) => s.saveSettings);
+  const language = knownGuideLanguage(path, head, prefs);
+  if (!language) return [];
+  return [
+    { kind: "head", label: prefs.detail === "off" ? t("{0} — a language you know: no guide", language.name) : t("{0} — a language you know: risks only", language.name) },
+    {
+      kind: "item",
+      label: t("Explain this language too"),
+      title: t("Takes {0} off the languages you know: its files get what each change does and syntax notes again — a guide written before shows them once it is written again (Settings › Review › Guide)", language.name),
+      onClick: () => void saveSettings({ guideKnownLanguages: (known ?? []).filter((id) => id !== language.id) }),
+      testId: "Guide unknow language",
+    },
+  ];
 }
 
 /** "해설 숨기기": the rows and gutter marks go; the toast takes it back. */
@@ -205,12 +230,14 @@ export function useGuideHeaderItems(path: string): MenuItem[] {
   const fileGuide = useFileGuide(path);
   const shown = useGuide((s) => s.showInDiff);
   const quick = useGuideQuickItems(path, fileGuide?.head ?? null);
+  const knownItems = useGuideKnownLanguageItems(path, null); // "해설 안 함" left it without a guide: the way back
   if (!guide) return [];
-  if (!fileGuide && !guide.missing.includes(path)) return [];
+  if (!fileGuide && !guide.missing.includes(path)) return knownItems;
   const items: MenuItem[] = [];
   if (!fileGuide && status === null) {
     items.push({ kind: "item", label: t("Write the guide"), disabled: writeOff !== null, title: writeOff ?? t("Writes this file's guide"), onClick: () => void startGuide({ paths: [path] }), testId: "Guide write file" });
   }
+  if (!fileGuide) items.push(...knownItems);
   if (fileGuide) items.push(...(shown ? quick : quick.filter((it) => it.kind !== "item" || it.testId !== "Guide hide")));
   if (fileGuide && !shown) {
     items.push({ kind: "item", label: t("Show the guide in the diff"), title: t("Shows the guide's rows and risk marks in the diff again"), onClick: () => useGuide.getState().setShowInDiff(true), testId: "Guide show in diff" });

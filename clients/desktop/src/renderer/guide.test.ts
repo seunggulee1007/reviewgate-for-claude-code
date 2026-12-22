@@ -7,9 +7,11 @@ import {
   blockLine,
   freshGuideFile,
   guideFileStatus,
+  guideLanguageOfPath,
   guidePrefsOf,
   guideRunError,
   isUnwrittenGuide,
+  knownGuideLanguage,
   inlineThreads,
   overviewParts,
   placeCards,
@@ -226,6 +228,20 @@ describe("known languages, at once (§79.7)", () => {
   it("unknown ids and details read as none and risks", () => {
     expect(guidePrefsOf({ guideKnownLanguages: ["klingon", "go"], guideKnownDetail: "all" })).toEqual({ known: ["go"], detail: "risks" });
     expect(guidePrefsOf(null)).toEqual({ known: [], detail: "risks" });
+  });
+});
+
+describe("a known language, named by the guide or the extension (§79.6, §79.7)", () => {
+  it("as the engine's guideLanguageOf, and only while known", () => {
+    expect(guideLanguageOfPath("tools/sync.py")?.id).toBe("python");
+    expect(guideLanguageOfPath("web/App.TSX")?.id).toBe("typescript");
+    expect(guideLanguageOfPath("build.gradle")?.id).toBe("groovy");
+    expect([".py", "Makefile", "notes.", "a.b/README"].map(guideLanguageOfPath)).toEqual([null, null, null, null]);
+    const prefs = guidePrefsOf({ guideKnownLanguages: ["java", "python"] });
+    expect(knownGuideLanguage("svc.java", { language: "java" }, prefs)?.name).toBe("Java");
+    expect(knownGuideLanguage("tools/sync.py", null, prefs)?.name).toBe("Python"); // "해설 안 함": no guide, its extension
+    expect(knownGuideLanguage("tools/sync.py", null, guidePrefsOf({ guideKnownLanguages: ["java"] }))).toBeNull();
+    expect(knownGuideLanguage("README", null, prefs)).toBeNull();
   });
 });
 

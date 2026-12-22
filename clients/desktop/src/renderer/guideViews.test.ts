@@ -295,12 +295,17 @@ describe("the file header's guide (§79.7)", () => {
 
   it("the header menu: the quick actions of a guided file, 해설 쓰기 for a missing one, nothing without a guide", async () => {
     expect(await headerItems()).toEqual(["I know this language", "Rewrite the guide", "Hide the guide"]);
-    // a known language: not offered again
+    // a known language: not offered again — the menu says it is known and offers the way back
     useStore.setState({ settings: { appearance: "system", guideKnownLanguages: ["python"] } as never });
-    expect(await headerItems()).toEqual(["Rewrite the guide", "Hide the guide"]);
+    expect(await headerItems()).toEqual(["head", "Explain this language too", "Rewrite the guide", "Hide the guide"]);
     // hidden in the diff: the way back instead of 숨기기
     useGuide.setState({ showInDiff: false });
-    expect(await headerItems()).toEqual(["Rewrite the guide", "Show the guide in the diff"]);
+    expect(await headerItems()).toEqual(["head", "Explain this language too", "Rewrite the guide", "Show the guide in the diff"]);
+    // "해설 안 함": no guide at all for it, yet the way back is in the header's menu (the language by its extension)
+    useStore.setState({ settings: { appearance: "system", guideKnownLanguages: ["python"], guideKnownDetail: "off" } as never });
+    setGuide(guideState([]));
+    expect(await headerItems()).toEqual(["head", "Explain this language too"]);
+    useStore.setState({ settings: { appearance: "system" } as never });
     // a missing file, no run: 해설 쓰기; while a run runs (another file's), off with its reason
     setGuide(guideState([], { missing: ["app/sync.py"] }));
     expect(await headerItems()).toEqual(["Write the guide"]);
