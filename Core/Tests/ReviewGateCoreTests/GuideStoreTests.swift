@@ -132,6 +132,13 @@ import Testing
         // Restored: no run, both missing.
         var now = shown(GuideState(missing: both))
         #expect(now.all == both && now.service && now.script)
+        // A start the engine decided (§79.2 starting), its run not running yet: nothing is said, and nothing starts another.
+        now = shown(GuideState(missing: both, starting: true))
+        #expect(now.all.isEmpty && !now.service && !now.script)
+        #expect(app.guideStartBlocker == GuideText.running && app.guideFileBlocker == GuideText.running)
+        // The run's event clears it at once.
+        app.handle(.guide(GuideReply(run: run(paths: both))))
+        #expect(app.guide.state?.starting == false)
         // A run is live: nothing is said (the header says "해설 쓰는 중…" for its files).
         now = shown(GuideState(run: run(paths: [Self.service]), missing: both))
         #expect(now.all.isEmpty && !now.service && !now.script)

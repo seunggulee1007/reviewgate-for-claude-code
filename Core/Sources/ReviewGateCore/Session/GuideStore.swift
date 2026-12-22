@@ -57,6 +57,9 @@ public final class GuideStore {
     /// The latest run (running, or how the last one ended).
     public var run: GuideRun? { state?.run }
     public var isRunning: Bool { state?.run?.isRunning == true }
+    /// A run runs, or one is on its way — the engine decided a start (`gate.guide.starting`, §79.2) or `guide_start` is in
+    /// flight: nothing says "no guide" meanwhile, and nothing starts another.
+    public var isBusy: Bool { isRunning || isStarting || state?.starting == true }
     /// ≤ 3 short lines about the latest turn's change.
     public var overview: [String] { state?.overview ?? [] }
     /// Eligible files without a fresh guide.
@@ -104,9 +107,9 @@ public final class GuideStore {
         return .none
     }
 
-    /// The files without a guide while no run is live (nil engine: none) — "해설 없는 파일 N개 · 모두 쓰기" above the lists. A
+    /// The files without a guide while no run is live nor on its way (nil engine: none) — "해설 없는 파일 N개 · 모두 쓰기" above the lists. A
     /// review restored after a restart or files that came outside a turn get no automatic guide (§79.1), so they are said.
-    public var unwritten: [String] { isAvailable && !isRunning ? missing : [] }
+    public var unwritten: [String] { isAvailable && !isBusy ? missing : [] }
 
     /// `path` has no guide and nothing says why: no run is live and the latest did not fail on it — the diff header's "해설
     /// 없음 · 쓰기" (and the code browser's).
@@ -147,6 +150,7 @@ public final class GuideStore {
     func apply(_ reply: GuideReply) {
         var next = state ?? GuideState()
         next.run = reply.run
+        next.starting = false   // the run is stored (running or ended): no longer on its way
         if let file = reply.file {
             if details[file.path] != file { details[file.path] = file }
             if let index = next.files.firstIndex(where: { $0.path == file.path }) {
@@ -258,7 +262,7 @@ extension AppState {
     public var guideStartBlocker: String? {
         if !guide.isAvailable { return GuideText.updateReason }
         if changedFiles.isEmpty || gate.reviewEndTree == nil { return GuideText.noReview }
-        if guide.isRunning || guide.isStarting { return GuideText.running }
+        if guide.isBusy { return GuideText.running }
         if guide.missing.isEmpty { return GuideText.allWritten }
         return nil
     }
@@ -266,7 +270,7 @@ extension AppState {
     /// Why a file's guide cannot be written again now ("해설 다시 쓰기", "다시"); nil = it can.
     public var guideFileBlocker: String? {
         if !guide.isAvailable { return GuideText.updateReason }
-        if guide.isRunning || guide.isStarting { return GuideText.running }
+        if guide.isBusy { return GuideText.running }
         return nil
     }
 

@@ -148,6 +148,10 @@ import Testing
         // An empty one (no review): run nil, every list empty.
         let empty = try #require(try reviewing { gate(&$0, guide: ["run": NSNull(), "queued": [String](), "missing": [String](), "overview": [String](), "order": [String](), "files": [Any]()] as [String: Any]) }.gate.guide)
         #expect(empty == GuideState())
+        #expect(!empty.starting)
+        // §79.2: a start on its way.
+        let starting = try #require(try reviewing { gate(&$0, guide: ["run": NSNull(), "queued": [String](), "missing": ["new.txt"], "overview": [String](), "order": [String](), "files": [Any](), "starting": true] as [String: Any]) }.gate.guide)
+        #expect(starting.starting)
     }
 
     @Test func fileDiffCarriesTheFreshGuide() throws {

@@ -265,27 +265,31 @@ public struct GuideState: Sendable, Hashable, Decodable {
     public var order: [String]
     /// Every fresh guide, in `changedFiles` order.
     public var files: [GuideFileHead]
+    /// §79.2: a start is decided and its run is not `running` yet (the clients treat it as running).
+    public var starting: Bool
 
     public init(run: GuideRun? = nil, queued: [String] = [], missing: [String] = [], overview: [String] = [], order: [String] = [],
-                files: [GuideFileHead] = []) {
+                files: [GuideFileHead] = [], starting: Bool = false) {
         self.run = run
         self.queued = queued
         self.missing = missing
         self.overview = overview
         self.order = order
         self.files = files
+        self.starting = starting
     }
 
     /// The fresh guide of `path` (nil: none).
     public func head(for path: String) -> GuideFileHead? { files.first { $0.path == path } }
 
-    private enum CodingKeys: String, CodingKey { case run, queued, missing, overview, order, files }
+    private enum CodingKeys: String, CodingKey { case run, queued, missing, overview, order, files, starting }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(run: lenientValue(GuideRun.self, c, .run), queued: lenientElements(String.self, c, .queued),
                   missing: lenientElements(String.self, c, .missing), overview: lenientElements(String.self, c, .overview).filter { !$0.isEmpty },
-                  order: lenientElements(String.self, c, .order), files: lenientElements(GuideFileHead.self, c, .files))
+                  order: lenientElements(String.self, c, .order), files: lenientElements(GuideFileHead.self, c, .files),
+                  starting: lenientValue(Bool.self, c, .starting) ?? false)
     }
 }
 

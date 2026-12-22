@@ -14009,7 +14009,9 @@ language's file that has no guide (79.7 Quick actions; Core `GuideLanguage.of(pa
 - **Files without a guide.** Right under the overview (the sidebar's list and the drawer's): while no run is live and
   `missing` is not empty, one quiet line "해설 없는 파일 N개 · 모두 쓰기" — N = `missing`'s count, 모두 쓰기 = `guide_start
   {}` (off with its reason, `guideStartBlocker`; a refusal said on the line); "해설 없는 파일 N개"'s tooltip is the header's
-  why. Hidden while a run is live (the rows and the header say "해설 쓰는 중…") and without a `gate.guide` (Mac
+  why. Hidden while a run is live or on its way (`gate.guide.starting`, 79.2, or a `guide_start` in flight — the header's
+  "해설 없음 · 쓰기" too, and every "해설 쓰기" is off "해설을 쓰는 중이에요": Mac `GuideStore.isBusy`, Windows
+  `guideBusy`) and without a `gate.guide` (Mac
   `GuideUnwrittenLine`, Core `GuideStore.unwritten`; tests `GuideStoreTests.filesWithoutAGuideAreSaidWhileNoRunIsLive`;
   Windows `GuideUnwrittenFiles`, `unwrittenGuideFiles`, the same vectors in `guide.test.ts`, the lines in
   `guideViews.test.ts`).
