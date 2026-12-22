@@ -4652,9 +4652,10 @@ private final class Tour {
 
     /// `SHOTS_LAYOUT=diagnostics` (§85): at REVIEWGATE_SCREENSHOT_SIZE (default 1000 × 637), dark — a type error typed into a
     /// TypeScript file (the language server's answer, or the tour's own when the build has no server), the problems list over
-    /// the header, then a Java file with the compile check running, failed with the build's output, failed with problems
-    /// (the folder tree's dot), and the consent sheet. The compile check is the tour's own (`debugShowBuildCheck`): the demo
-    /// project has no Gradle build. diag-<nn>-<step>.png; `diagnostics:` lines in tour.log.
+    /// the header, the project's ESLint offered, its question and its mark beside the language server's (§85.10), then a Java
+    /// file with the compile check running, failed with the build's output, failed with problems (the folder tree's dot), and
+    /// the consent sheet. The compile check and ESLint are the tour's own (`debugShowBuildCheck`, `debugShowLint`): the demo
+    /// project has neither a Gradle build nor an ESLint config. diag-<nn>-<step>.png; `diagnostics:` lines in tour.log.
     private func diagnosticsOnly() async throws {
         try await wait("project open", timeout: 180) { $0.projectURL != nil && !$0.isStarting }
         guard let window = entry.window, let root = store.projectURL else { throw TourError("no window") }
@@ -4731,6 +4732,37 @@ private final class Tour {
         try await Task.sleep(for: .milliseconds(900))
         try composite(name("problems-list"), panel, on: window)
         panel.orderOut(nil)
+
+        // (b2) §85.10: the project's ESLint — offered in the header, its question, then its mark beside the language server's.
+        let lintConfig = "eslint.config.mjs"
+        store.debugShowLint(LintState(config: lintConfig, version: "9.9.0", ts: true))
+        try await shoot("eslint-offer")
+        check("the header offers ESLint", diagnostics.offersLint(for: ts))
+        store.askLintConsent()
+        guard await waitFor(seconds: 10, { window.attachedSheet != nil }), let lintSheet = window.attachedSheet else { throw TourError("no ESLint consent sheet") }
+        try await Task.sleep(for: .milliseconds(1200))
+        try composite(name("eslint-consent"), lintSheet, on: window)
+        diagnostics.lintConsent = nil
+        _ = await waitFor(seconds: 10) { window.attachedSheet == nil }
+        store.debugShowLint(LintState(config: lintConfig, version: "9.9.0", allowed: true, ts: true))
+        let quotes = Diagnostic(line: errorLine, column: 33, endLine: errorLine, endColumn: 39, severity: .warning,
+                                message: "Strings must use singlequote.", code: "quotes", source: "eslint")
+        check("ESLint's answer applied", store.debugAnswerDiagnostics([quotes], source: "eslint"))
+        controller.reveal(errorLine, focus: false)
+        try await shoot("eslint-mark", settle: 1.2)
+        check("both sources marked", Set(diagnostics.marks(for: ts).diagnostics.map(\.source)) == ["ts", "eslint"],
+              "\(diagnostics.marks(for: ts).diagnostics.map(\.origin))")
+        let both = NSHostingView(rootView: ProblemsList(path: ts, marks: diagnostics.marks(for: ts), others: [], done: {})
+            .environment(store).environment(store.pr).environment(model))
+        panel.contentView = both
+        panel.setContentSize(both.fittingSize)
+        panel.setFrameTopLeftPoint(NSPoint(x: window.frame.maxX - both.fittingSize.width - 150, y: window.frame.maxY - 92))
+        panel.orderFrontRegardless()
+        try await Task.sleep(for: .milliseconds(900))
+        try composite(name("eslint-problems-list"), panel, on: window)
+        panel.orderOut(nil)
+        store.debugShowLint(nil)
+        check("ESLint's marks go with it", !diagnostics.marks(for: ts).diagnostics.contains { $0.source == "eslint" })
 
         // (c) A Java file, its project's compile check running…
         _ = await store.settleUnsavedEdit(.discard)

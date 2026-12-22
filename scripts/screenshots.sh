@@ -136,7 +136,8 @@
 #                  open with no review, a review's panel open (the column steps aside), a file opened from the tree (the
 #                  sidebar steps aside instead), the column closed (`tree:` lines, WRONG; tree-<nn>-<step>.png).
 #                  diagnostics: the editor's problems (§85) on the demo script's fake claude, at SHOTS_FLOW_SIZE, dark — a type
-#                  error typed into src/cart.ts (the language server's answer), its problems list, then Java files of its own
+#                  error typed into src/cart.ts (the language server's answer), its problems list, the tour's own ESLint
+#                  (§85.10: offered, its question, its mark beside the language server's and the list), then Java files of its own
 #                  under src/main (removed after) with the tour's own compile check: running, failed with the build's output,
 #                  failed with problems and the folder tree's dots, the consent sheet (`diagnostics:` lines, WRONG; diag-<nn>-<step>.png).
 #                  A shot marked TALLER, CUT, OUT OF THE WINDOW, LOST, BLANK, SILENT, JUMP, OVERLAP, ENDLESS or WRONG in tour.log fails the run (exit 1)
