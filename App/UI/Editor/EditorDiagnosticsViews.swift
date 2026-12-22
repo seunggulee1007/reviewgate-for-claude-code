@@ -2,9 +2,9 @@ import SwiftUI
 import AppKit
 import ReviewGateCore
 
-// MARK: diagnostics — docs/PROTOCOL.md §85.2 / §85.5: what the editor's header says of the file's problems — the language server's
-// state, "오류 N · 경고 M" that opens the list, the compile check's button, run and result — and the consent the check asks
-// for. Core's `DiagnosticsStore` decides; this shows it.
+// MARK: diagnostics — docs/PROTOCOL.md §85.2 / §85.5 / §85.10: what the editor's header says of the file's problems — the
+// language server's and ESLint's state, "오류 N · 경고 M" that opens the list, the ESLint button, the compile check's button,
+// run and result — and the consents the check and ESLint ask for. Core's `DiagnosticsStore` decides; this shows it.
 
 /// Beside the file's name: the language server's state and the counts, a click on them lists the problems.
 struct DiagnosticsSummary: View {
@@ -38,6 +38,17 @@ struct DiagnosticsSummary: View {
                 .accessibilityLabel(Text(verbatim: words))
                 .accessibilityIdentifier("Language server status")
             }
+            // §85.10: ESLint's timeout or failure — its marks dimmed, its own first line in the tooltip.
+            if let words = LintText.status(diagnostics.answer("eslint", for: path)) {
+                Image(systemName: "exclamationmark.bubble").foregroundStyle(.secondary)
+                    .font(.caption)
+                    .fixedSize()
+                    .help(words)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(verbatim: words))
+                    .accessibilityIdentifier("ESLint status")
+            }
+            if diagnostics.offersLint(for: path) { LintOfferButton() }
             if !marks.problems.isEmpty || !others.isEmpty {
                 Button { listed.toggle() } label: { counts(marks) }
                     .buttonStyle(.plain)
@@ -76,11 +87,32 @@ struct DiagnosticsSummary: View {
     private func help(_ marks: DiagnosticMarks) -> String {
         var lines = [DiagnosticsText.fileCounts(errors: marks.errors, warnings: marks.warnings),
                      String(localized: "Show the problems — F8 goes to the next one, ⇧F8 to the previous")]
-        if marks.dimmed {
-            lines.append(DiagnosticsFiles.isBuilt(path) ? DiagnosticsText.editedSinceCheck
-                         : DiagnosticsText.status(store.diagnostics.liveStatus(for: path)) ?? "")
+        if DiagnosticsFiles.isBuilt(path) {
+            if marks.dimmed { lines.append(DiagnosticsText.editedSinceCheck) }
+        } else {
+            // §85.10: why each source's marks are dimmed — the other's stay as they are.
+            let dimmed = ["ts", "eslint"].filter(marks.dimmedSources.contains).compactMap { store.diagnostics.answer($0, for: path) }
+            lines += dimmed.compactMap { $0.source == "eslint" ? LintText.status($0) : DiagnosticsText.status($0.status) }
+            if dimmed.contains(where: { $0.stale && $0.status == .ok }) { lines.append(DiagnosticsText.editedSinceAnswer) }
         }
         return lines.filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+}
+
+/// §85.10: the project's ESLint, offered beside the counts while it is not allowed — only this asks; off with the reason.
+private struct LintOfferButton: View {
+    @Environment(AppState.self) private var store
+
+    var body: some View {
+        if let lint = store.diagnostics.lint {
+            let why = lint.unavailable.map(LintText.unavailable)
+            Button { store.askLintConsent() } label: { Text(verbatim: "ESLint") }
+                .controlSize(.small)
+                .fixedSize()
+                .disabled(why != nil)
+                .help(why ?? LintText.help(lint.config))
+                .accessibilityIdentifier("ESLint")
+        }
     }
 }
 
@@ -369,5 +401,76 @@ private struct BuildCheckConsentRow: View {
                 .accessibilityIdentifier("Revoke build check")
         }
         .help(store.diagnostics.build?.command ?? "")
+    }
+}
+
+/// The ESLint question's config.
+struct LintConsentAsk: Identifiable {
+    let config: String
+    var id: String { config }
+}
+
+/// §85.10: "이 프로젝트의 ESLint를 실행할까요?" — what runs, then allow or cancel; neither is the default button.
+struct LintConsentSheet: View {
+    @Environment(AppState.self) private var store
+    let config: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label { Text(verbatim: LintText.consentTitle).font(.headline) } icon: {
+                Image(systemName: "checklist").foregroundStyle(.orange)
+            }
+            Text(verbatim: LintText.consentMessage(config))
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Spacer()
+                Button("Cancel") { store.diagnostics.lintConsent = nil }
+                    .keyboardShortcut(.cancelAction)
+                    .help(String(localized: "Nothing runs"))
+                    .accessibilityIdentifier("Cancel ESLint consent")
+                Button(LintText.allow) { Task { await store.allowLint() } }
+                    .help(String(localized: "Remembered for this project — Settings › Review can take it back"))
+                    .accessibilityIdentifier("Allow ESLint")
+            }
+        }
+        .padding(20)
+        .frame(width: 460)
+        .accessibilityIdentifier("ESLint consent")
+    }
+}
+
+/// Settings › Review: the open projects with an ESLint config, each with its revoke (§85.10).
+struct LintSettingsSection: View {
+    var body: some View {
+        let stores = WorkbenchRegistry.shared.allStores.filter { $0.diagnostics.lint != nil && !$0.diagnostics.lintUnsupported }
+        if !stores.isEmpty {
+            Section {
+                ForEach(Array(stores.enumerated()), id: \.offset) { _, store in
+                    LintConsentRow(store: store)
+                }
+            } header: { Text(verbatim: "ESLint") }
+        }
+    }
+}
+
+private struct LintConsentRow: View {
+    let store: AppState
+
+    var body: some View {
+        let allowed = store.diagnostics.lint?.allowed == true
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: store.projectName)
+                Text(verbatim: allowed ? LintText.allowed : LintText.notAllowed)
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button(BuildCheckText.revoke) { Task { await store.revokeLint() } }
+                .disabled(!allowed)
+                .help(allowed ? String(localized: "This project's ESLint no longer runs until you allow it again")
+                      : String(localized: "This project's ESLint isn't allowed to run"))
+                .accessibilityIdentifier("Revoke ESLint")
+        }
+        .help(store.diagnostics.lint?.config ?? "")
     }
 }

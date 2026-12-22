@@ -49843,6 +49843,38 @@
           }
         }
       }
+    },
+    "This project's ESLint no longer runs until you allow it again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This project's ESLint no longer runs until you allow it again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 허용할 때까지 이 프로젝트의 ESLint는 실행되지 않아요"
+          }
+        }
+      }
+    },
+    "This project's ESLint isn't allowed to run": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This project's ESLint isn't allowed to run"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 프로젝트의 ESLint는 실행이 허용되지 않았어요"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

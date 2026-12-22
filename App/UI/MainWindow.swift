@@ -703,6 +703,11 @@ struct MainWindow: View {
                                  set: { if $0 == nil { store.diagnostics.consent = nil } })) { ask in
                 BuildCheckConsentSheet(command: ask.command)
             }
+            // §85.10: ESLint's, asked only by the header's ESLint button.
+            .sheet(item: Binding(get: { store.diagnostics.lintConsent.map(LintConsentAsk.init) },
+                                 set: { if $0 == nil { store.diagnostics.lintConsent = nil } })) { ask in
+                LintConsentSheet(config: ask.config)
+            }
     }
 
     @ViewBuilder

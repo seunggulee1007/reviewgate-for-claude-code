@@ -379,6 +379,7 @@ struct ReviewSettingsPane: View {
             .onChange(of: reviewFirst) { _, _ in for store in WorkbenchRegistry.shared.allStores { store.pushReviewFirst() } }
             DiffSettingsSection()   // wave2 mac-diff: 줄바꿈 (also the diff header's toggle)
             BuildCheckSettingsSection()   // MARK: diagnostics — §85.5: the open projects' compile check consent
+            LintSettingsSection()   // §85.10: the open projects' ESLint consent
             GuideSettingsSection()   // MARK: guide — §79.7
             Section("Checkpoint ignore patterns") {
                 VStack(alignment: .leading, spacing: 6) {

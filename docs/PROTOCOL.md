@@ -15491,6 +15491,16 @@ Core's `DiagnosticsStore` (`Session/Diagnostics.swift`; tests `DiagnosticsTests`
   "+ 더 있어요" when `truncated`), shown while there is a problem; a click lists the file's problems by place — then, after a
   compile check, the other files' — and a row goes to its line and column (another file opens in the editor there too).
   `starting`: a small spinner and "언어 서버 시작 중…"; `timeout` / `failed`: an icon whose tooltip says which, the marks dimmed.
+  ESLint's marks are counted and listed with the language server's — each row says who found it (`ts(2322)`,
+  `eslint(no-var)`) — and its `timeout` / `failed` has an icon of its own, the tooltip 85.10's words and ESLint's own first
+  line (`LintText.status`); the count's tooltip says why each source's marks are dimmed.
+- **ESLint** (85.10). While `state.lint` is there and not `allowed`, and the engine knows `lint_consent`, a JS / TS / Vue
+  file's header — the editor's and the read-only view's — has a small **ESLint** button beside the counts (tooltip the
+  config; off with `unavailable` in words). Only it asks: the question is a sheet of the pane, as the compile check's — the
+  title and words of 85.10 with the config, **취소** (Esc) and **허용**, neither the default button. 허용 sends
+  `lint_consent {allow: true}`, counts as allowed at once (the next state says so too) and asks again for what is shown.
+  `lint_consent_failed`: "허용을 저장하지 못했어요: …" as a notice; `unknown_command`: no button and no Settings row while the
+  app runs.
 - **The compile check's bar**, under the header of a `.java` / `.kt` / `.kts` file while `state.buildCheck` is there and the
   engine knows `build_check`: **컴파일 검사** (off with the `unavailable` reason in words as its tooltip; else the command, and the
   last run's project totals and time), while running a spinner, "컴파일 중…" and **중지**. How it ended: "컴파일 오류 없음" for
@@ -15500,7 +15510,9 @@ Core's `DiagnosticsStore` (`Session/Diagnostics.swift`; tests `DiagnosticsTests`
   run, and that the permission holds for this project folder only and is revoked in 설정 › 리뷰; the command in monospace, **취소** (Esc) and **허용하고 검사** — neither is the default
   button.
 - **Settings › Review** lists each open window's project that has a build, "컴파일 검사 허용됨" (or not yet) with **허용 취소**
-  (off with the reason when not allowed); the command on hover. §73.5's language server setting adds "편집기의 오류 표시도 이
+  (off with the reason when not allowed); the command on hover. Under **ESLint**, each one with an ESLint config: "ESLint
+  허용됨" (or "허용 안 됨 — 편집기의 ESLint 버튼으로 물어봐요") with **허용 취소** (`lint_consent {allow: false}`; ESLint's marks
+  go at once), the config on hover. §73.5's language server setting adds "편집기의 오류 표시도 이
   언어 서버를 써요".
 - **The folder tree** (§84.5) puts a red dot on a file the last compile check found an error in; its tooltip and its spoken
   name add "컴파일 오류 있음".
