@@ -465,7 +465,7 @@ public final class FileTreeStore {
     @ObservationIgnored private var asked: [String: Int] = [:]
     @ObservationIgnored private var seq = 0
     /// Per folder, the asks in a row that came back at another `treeVersion` than the state's. Kept across refreshes (a refresh
-    /// does not start the count over); cleared by a reply at the state's version, the folder's retry row, a new project.
+    /// does not start the count over); cleared by a reply at the state's version, a new `treeVersion`, the folder's retry row, a new project.
     @ObservationIgnored private var reasks: [String: Int] = [:]
     /// The changed files `marks` was built from.
     @ObservationIgnored private var marksSource: [ChangedFile] = []
@@ -509,6 +509,7 @@ public final class FileTreeStore {
         if hasVersion != (version != nil) { hasVersion = version != nil }
         guard root != nil, let version, version != seenVersion else { return }
         seenVersion = version
+        reasks = [:]   // a new version: a folder that used up its asks is asked again
         refresh()
     }
 

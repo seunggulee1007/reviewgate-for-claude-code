@@ -430,31 +430,55 @@ import Testing
         engine.version = 7   // an engine that answers at another version than its state says, however often it is asked
         app.replySink = { command in try await MainActor.run { try engine.reply(command) } }
         app.handle(.state(snapshot(seq: 1, version: 3)))
-        await eventually { engine.asked.count == 1 + FileTreeStore.maxReasks }
-        try? await Task.sleep(for: .milliseconds(40))
-        #expect(engine.asked.count == 1 + FileTreeStore.maxReasks)
+        await settled(app, engine, asks: 1 + FileTreeStore.maxReasks)
         #expect(app.fileTree.model.rootListing != nil)
     }
 
-    @Test func theReaskCountSurvivesARefreshAndStartsAnewWithTheRetry() async {
+    /// Waits until `asks` requests went out and none is in flight: a reask is sent in the step that clears the reply's
+    /// request, so an idle root after the last reply means nothing more is coming.
+    private func settled(_ app: AppState, _ engine: FakeEngine, asks: Int) async {
+        await eventually { engine.asked.count >= asks && !app.fileTree.isLoading("") }
+        #expect(engine.asked.count == asks)
+    }
+
+    private func exhausted() async -> (AppState, FakeEngine) {
         let app = makeState()
         let engine = FakeEngine()
         engine.listings = ["": [DirEntry(name: "README.md")]]
         engine.version = 7
         app.replySink = { command in try await MainActor.run { try engine.reply(command) } }
         app.handle(.state(snapshot(seq: 1, version: 3)))
-        await eventually { engine.asked.count == 1 + FileTreeStore.maxReasks }
-        try? await Task.sleep(for: .milliseconds(40))
-        // A refresh asks once, without another round of reasks.
-        app.fileTree.refresh()
-        await eventually { engine.asked.count == 2 + FileTreeStore.maxReasks }
-        try? await Task.sleep(for: .milliseconds(40))
-        #expect(engine.asked.count == 2 + FileTreeStore.maxReasks)
-        // The retry row starts the count anew.
+        await settled(app, engine, asks: 1 + FileTreeStore.maxReasks)
+        return (app, engine)
+    }
+
+    @Test func theReaskCountSurvivesARefreshAndStartsAnewWithTheRetry() async {
+        let (app, engine) = await exhausted()
+        let n = 1 + FileTreeStore.maxReasks
+        app.fileTree.refresh()   // asks once, without another round of reasks
+        await settled(app, engine, asks: n + 1)
         app.fileTree.retry("")
-        await eventually { engine.asked.count == 3 + 2 * FileTreeStore.maxReasks }
-        try? await Task.sleep(for: .milliseconds(40))
-        #expect(engine.asked.count == 3 + 2 * FileTreeStore.maxReasks)
+        await settled(app, engine, asks: 2 * n + 1)
+    }
+
+    @Test func theReaskCountStartsAnewWithAReplyAtTheStatesVersion() async {
+        let (app, engine) = await exhausted()
+        let n = 1 + FileTreeStore.maxReasks
+        engine.version = 3
+        app.fileTree.refresh()
+        await settled(app, engine, asks: n + 1)   // matched: no reask
+        engine.version = 7
+        app.fileTree.refresh()
+        await settled(app, engine, asks: n + 1 + n)   // the full count again
+    }
+
+    @Test func theReaskCountStartsAnewWithANewTreeVersionOrProject() async {
+        let (app, engine) = await exhausted()
+        let n = 1 + FileTreeStore.maxReasks
+        app.handle(.state(snapshot(seq: 2, version: 4)))
+        await settled(app, engine, asks: 2 * n)
+        app.handle(.state(snapshot(seq: 3, root: "/work/other", version: 3)))
+        await settled(app, engine, asks: 3 * n)
     }
 
     @Test func theMarksAreBuiltOnlyWhenTheChangedFilesChange() {
