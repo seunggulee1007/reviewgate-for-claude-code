@@ -221,6 +221,7 @@ export class Lint {
     if (!plan) return undefined;
     return {
       config: plan.config, ...(plan.version ? { version: plan.version } : {}), allowed: this.consent.allowed(root),
+      ...(plan.ts ? { ts: true as const } : {}), ...(plan.vue ? { vue: true as const } : {}),
       ...(plan.unavailable ? { unavailable: plan.unavailable } : {}),
     };
   }

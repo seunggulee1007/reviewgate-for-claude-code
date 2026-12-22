@@ -3990,6 +3990,12 @@ export type LintState = {
   version?: string;
   /** The user allowed this project's ESLint to run (`lint_consent`). */
   allowed: boolean;
+  /**
+   * ESLint lints TypeScript (`.ts .tsx .mts .cts`) / Vue files: always under a flat config; under a legacy one only when it
+   * names a TypeScript / Vue parser. Absent: those files get no ESLint answer (JavaScript files always do).
+   */
+  ts?: true;
+  vue?: true;
   /** Why it cannot run (ESLint not installed in the project); absent: it can. */
   unavailable?: string;
 };

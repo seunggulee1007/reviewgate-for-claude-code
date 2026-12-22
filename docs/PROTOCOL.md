@@ -15127,7 +15127,7 @@ type BuildCheckEvent = { type: "build_check"; id?; runId: number; tool: "gradle"
 // state (while the open project has a Gradle or Maven build)
 buildCheck?: { tool: "gradle" | "maven"; command: string; allowed: boolean; running: boolean; unavailable?: string }
 // state (while the open project's root has an ESLint config)
-lint?: { config: string; version?: string; allowed: boolean; unavailable?: string }
+lint?: { config: string; version?: string; allowed: boolean; ts?: true; vue?: true; unavailable?: string }
 // settings: none new — Settings.languageServer (§73) false means no tsserver diagnostics (ESLint keeps its own consent,
 // 85.9); the build's and ESLint's consents are the engine's (85.3, 85.9)
 ```
@@ -15478,6 +15478,8 @@ lint_consent { allow: boolean } → result (lane "lint")   // refused: no_projec
 lint?: { config: string;       // the config ESLint reads: "eslint.config.mjs", ".eslintrc.json", "package.json"
          version?: string;     // node_modules/eslint's version (absent: not installed)
          allowed: boolean;     // lint_consent given for this root
+         ts?: true;            // ESLint lints .ts .tsx .mts .cts files (always under a flat config; a legacy one: when it names
+         vue?: true;           //   a TypeScript parser) / .vue files (likewise, a Vue one); absent: they get no ESLint answer
          unavailable?: string } // why it cannot run (English); absent: it can
 // the answer: DiagnosticsEvent with source "eslint"; Diagnostic.source "eslint", code = the rule id ("no-unused-vars")
 ```
@@ -15575,7 +15577,10 @@ lint?: { config: string;       // the config ESLint reads: "eslint.config.mjs", 
   for this version — never cleared because the other source answered first.
 - **What it sends.** `file_diagnostics` as 85.1 says, also while §73.5's setting is off when `state.lint.allowed` and not
   `unavailable` (today's clients send nothing while it is off). Answers stay per source: with the setting off only `eslint`
-  ones come.
+  ones come. `state.lint.ts` / `vue` say in advance whether such a file gets an ESLint answer. With the setting off and
+  `allowed`, a `.ts` / `.vue` file the config skips (no `ts` / `vue`) is refused `diagnostics_off` — for that file only: no
+  marks, nothing said, and the client does **not** stop sending for the session (other files are still linted); the refusal
+  counts as that file's answer for the "asked again" wait (85.7), so it is not asked again until it changes.
 - **The offer.** While `state.lint` is there and not `allowed`, the editor's and the file view's header of a JS / TS / Vue file
   has a small **ESLint** button (tooltip "이 프로젝트의 ESLint(`<config>`)로 검사해요"); off with `unavailable` as its
   tooltip ("이 프로젝트에 ESLint가 설치되어 있지 않아요 — 의존성을 먼저 설치해 주세요"). A click asks: "이 프로젝트의 ESLint를

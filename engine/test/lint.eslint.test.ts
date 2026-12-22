@@ -81,6 +81,11 @@ describe("§85.9 TypeScript and Vue files under a legacy config", () => {
     expect(l.active(root)).toBe(true);
     expect(l.active(root, "a.js")).toBe(true);
     expect(l.active(root, "a.tsx")).toBe(false);
+    expect(l.stateFor(root)).toEqual({ config: ".eslintrc.js", version: "9.9.0", allowed: true }); // no ts / vue: skipped
+    write(root, ".eslintrc.js", "module.exports = { parser: '@typescript-eslint/parser' };\n");
+    l.invalidate();
+    expect(l.stateFor(root)).toMatchObject({ ts: true });
+    expect(l.stateFor(root)?.vue).toBeUndefined();
   });
 });
 
@@ -154,7 +159,7 @@ describe("§85.9 Lint", () => {
     eslintProject(root);
     write(root, "src/app.js", "let ok = 1;\n");
     const { l, events, dataDir } = lint(root);
-    expect(l.stateFor(root)).toEqual({ config: "eslint.config.mjs", version: "9.9.0", allowed: false });
+    expect(l.stateFor(root)).toEqual({ config: "eslint.config.mjs", version: "9.9.0", allowed: false, ts: true, vue: true });
     expect(l.active(root)).toBe(false);
     l.setConsent(true);
     expect(l.stateFor(root)?.allowed).toBe(true);

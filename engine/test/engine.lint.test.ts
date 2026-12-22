@@ -55,7 +55,7 @@ describe("§85.9 ESLint through the engine", () => {
   it("state.lint; nothing runs before the consent; then an answer of its own, source eslint, the rule id as code", async () => {
     const { h, dir, dataDir } = await opened();
     const s = await h.waitFor((st) => st.lint !== undefined, "lint state");
-    expect(s.lint).toEqual({ config: "eslint.config.mjs", version: "9.9.0", allowed: false });
+    expect(s.lint).toEqual({ config: "eslint.config.mjs", version: "9.9.0", allowed: false, ts: true, vue: true });
 
     await h.engine.request({ type: "file_diagnostics", path: "src/app.js", version: "v1", text: "// LOG\nvar x = 1;\n" });
     await new Promise((r) => setTimeout(r, 300));
