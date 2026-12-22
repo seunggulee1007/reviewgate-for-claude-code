@@ -13978,7 +13978,9 @@ same table for Windows); only the engine reads the extensions.
   `guide_start {paths: [path]}`), else nothing but "해설 쓰기" in the header's "⋯".
 - **Per-file status** (the same rule on both): *writing* — `run.status` is `running`, the file is in `run.paths` or
   `queued`, and it has no guide from this run; *failed* — not writing, the file is in `missing` and in the latest run's
-  `paths`, and that run's `endTree` is `gate.reviewEndTree` (a run superseded by a newer B does not count); otherwise none.
+  `paths`, and that run's `endTree` is `gate.reviewEndTree` (a run superseded by a newer B does not count) or that run
+  ended `failed` with `error: "stale"` (it described an older B by its own account; its files are still to write, so
+  "다시" offers them); otherwise none.
 - **List rows** (the sidebar list and the drawer's rows): the level mark before the name (nothing for routine) with the
   summary as the tooltip — no tooltip on the whole row, which would hide it (the path's goes on the name); a row's spoken
   name ends with the level and the summary (Mac: `TerminalReviewFiles`, as the sidebar).

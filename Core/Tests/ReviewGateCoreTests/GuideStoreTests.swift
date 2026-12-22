@@ -116,6 +116,33 @@ import Testing
         #expect(status(GuideState(run: run(status: .failed, paths: both), missing: [Self.script]), tree: nil) == .none)
         // No run yet: none.
         #expect(status(GuideState(missing: [Self.script])) == .none)
+        // A run that ended `stale` (it described an older B) left its files to write: failed, so "다시" offers them.
+        #expect(status(GuideState(run: run(status: .failed, paths: both, endTree: "b1", error: "stale"), missing: [Self.script])) == .failed)
+    }
+
+    /// 0.6.8: a review restored after a restart gets no automatic guide and nothing said so — the files without one, while
+    /// no run is live, are named above the lists and in the diff header.
+    @Test func filesWithoutAGuideAreSaidWhileNoRunIsLive() {
+        let app = makeState()
+        func shown(_ guide: GuideState?) -> (all: [String], service: Bool, script: Bool) {
+            app.handle(.state(snapshot(seq: app.state.seq + 1, guide: guide)))
+            return (app.guide.unwritten, app.guide.isUnwritten(Self.service), app.guide.isUnwritten(Self.script))
+        }
+        let both = [Self.service, Self.script]
+        // Restored: no run, both missing.
+        var now = shown(GuideState(missing: both))
+        #expect(now.all == both && now.service && now.script)
+        // A run is live: nothing is said (the header says "해설 쓰는 중…" for its files).
+        now = shown(GuideState(run: run(paths: [Self.service]), missing: both))
+        #expect(now.all.isEmpty && !now.service && !now.script)
+        // The latest run failed on one: that one says "다시", the other "해설 없음 · 쓰기"; the line counts both.
+        now = shown(GuideState(run: run(status: .failed, paths: [Self.service], error: "no_guide"), missing: both))
+        #expect(now.all == both && !now.service && now.script)
+        // Every file has one, or an engine before the guide: nothing.
+        now = shown(GuideState(run: run(status: .done, paths: both), files: [head(Self.service), head(Self.script)]))
+        #expect(now.all.isEmpty && !now.service && !now.script)
+        now = shown(nil)
+        #expect(now.all.isEmpty && !now.service && !now.script)
     }
 
     // MARK: Known languages at once
@@ -235,6 +262,7 @@ import Testing
     @Test func aFailedRunSaysWhyInTheUsersWords() {
         #expect(GuideText.runError(nil) == nil)
         #expect(GuideText.runError("superseded") != "superseded")
+        #expect(GuideText.runError("stale") != "stale")
         #expect(GuideText.runError("interrupted (ReviewGate was closed)") != "interrupted (ReviewGate was closed)")
         #expect(GuideText.runError("spawn claude ENOENT") == "spawn claude ENOENT")   // the CLI's own line as it is
     }
@@ -247,7 +275,7 @@ import Testing
         let strings = try #require(doc?["strings"] as? [String: Any])
         for key in ["Update ReviewGate to write a guide", "There are no files to review", "The guide is being written", "Every file has a guide",
                     "It was stopped", "ReviewGate was closed while it was writing", "A newer change came in while it was writing",
-                    "The answer held no guide"] {
+                    "The answer held no guide", "The files changed while it was writing"] {
             let entry = strings[key] as? [String: Any]
             let ko = ((entry?["localizations"] as? [String: Any])?["ko"] as? [String: Any])?["stringUnit"] as? [String: Any]
             #expect((ko?["value"] as? String)?.isEmpty == false, "no Korean for \(key)")

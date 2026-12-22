@@ -12,7 +12,7 @@ public enum GuideFileStatus: Sendable, Equatable {
     case none
     /// A run is writing it (its paths or the queue) and it has no guide from that run yet.
     case writing
-    /// The latest run, on the B shown now, had it and left it without a guide ("해설을 못 썼어요 · 다시").
+    /// The latest run, on the B shown now (or ended `stale`), had it and left it without a guide ("해설을 못 썼어요 · 다시").
     case failed
 }
 
@@ -90,11 +90,20 @@ public final class GuideStore {
         if run.isRunning, run.paths.contains(path) || state.queued.contains(path), state.head(for: path)?.guideId != run.guideId {
             return .writing
         }
-        if state.missing.contains(path), run.paths.contains(path), let tree = reviewEndTree, run.endTree == tree {
+        // A run that ended `stale` described an older B by its own account: its files are still to write, so "다시" offers it.
+        if state.missing.contains(path), run.paths.contains(path), let tree = reviewEndTree, run.endTree == tree || run.error == "stale" {
             return .failed
         }
         return .none
     }
+
+    /// The files without a guide while no run is live (nil engine: none) — "해설 없는 파일 N개 · 모두 쓰기" above the lists. A
+    /// review restored after a restart or files that came outside a turn get no automatic guide (§79.1), so they are said.
+    public var unwritten: [String] { isAvailable && !isRunning ? missing : [] }
+
+    /// `path` has no guide and nothing says why: no run is live and the latest did not fail on it — the diff header's "해설
+    /// 없음 · 쓰기" (and the code browser's).
+    public func isUnwritten(_ path: String) -> Bool { unwritten.contains(path) && status(for: path) == .none }
 
     /// §79.5 for a known language, applied by the client: summary, level and risks — no `does`, no syntax, no block without
     /// a risk; nil while its detail is "해설 안 함".
@@ -230,6 +239,7 @@ public enum GuideText {
         case "interrupted (ReviewGate was closed)": return String(localized: "ReviewGate was closed while it was writing", bundle: .module)
         case "superseded": return String(localized: "A newer change came in while it was writing", bundle: .module)
         case "no_guide": return String(localized: "The answer held no guide", bundle: .module)
+        case "stale": return String(localized: "The files changed while it was writing", bundle: .module)
         case "side_limit": return FlowText.refusal(code: "side_limit", detail: "")
         default: return error
         }
