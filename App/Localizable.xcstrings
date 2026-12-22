@@ -2785,6 +2785,22 @@
         }
       }
     },
+    "Accept %lld & Reply": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accept %lld & Reply"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld개 수락하고 답하기"
+          }
+        }
+      }
+    },
     "Accepts the %lld pending file(s), then types “Continue.” into Claude Code with Return (⌘⇧↩)": {
       "localizations": {
         "en": {

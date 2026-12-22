@@ -13,6 +13,10 @@ struct TerminalChatView: View {
         column
             // MARK: terminal-stage2 (§57.14): Review › Request Changes (⌘⇧C) sends the notes here too — the engine stages
             // them for this turn's end or the next prompt; nothing is typed into the TUI.
+            // §58.1 "Reply": Claude asked something — the keyboard goes to the terminal, nothing typed.
+            .onChange(of: model.focusAnswerTick) { _, _ in
+                DispatchQueue.main.async { model.terminals.focus(chatId: store.currentSessionId) }
+            }
             .onChange(of: model.requestChangesTick) { _, _ in
                 if store.viewingChat == nil, !store.unsentNotes.isEmpty, store.canRequestChanges {
                     store.requestChanges(extraMessage: nil)
@@ -26,7 +30,7 @@ struct TerminalChatView: View {
             }
             // §58: "Accept N & Continue"'s summary sheet, when a pending file still needs a look.
             .sheet(isPresented: Binding(get: { model.showAcceptAllContinue }, set: { model.showAcceptAllContinue = $0 })) {
-                AcceptAllSheet(continues: true)
+                AcceptAllSheet(continues: true, replied: model.acceptAllReplies ? { model.focusAnswerTick += 1 } : nil)
             }
     }
 

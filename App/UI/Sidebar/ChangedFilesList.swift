@@ -228,6 +228,17 @@ struct ChangedFilesList: View {
     /// tooltips.
     private func moreMenu(pending: Int) -> some View {
         Menu {
+            // §58.1: Claude asked something and the primary answers — sending "Continue." anyway stays one click away.
+            if let anyway = store.continueAnywayPrimary {
+                let blocker = store.continueBlocker(for: anyway)
+                Button(ContinueText.continueAnywayTitle, systemImage: "arrow.right.circle.fill") {
+                    AcceptAllAction.runPrimary(store: store, model: model, primary: anyway)
+                }
+                .disabled(blocker != nil)
+                .help(blocker ?? AcceptAllAction.primaryHelp(store: store, primary: anyway))
+                .accessibilityLabel(Text(verbatim: ContinueText.continueAnywayTitle))
+                .accessibilityIdentifier("Continue anyway")
+            }
             // MARK: continue-states (§58.1): Claude goes on without the pending files decided — review first (§64) then
             // lets it fix only those; what was decided goes with it.
             let leaveRest = store.continueLeavingRestBlocker

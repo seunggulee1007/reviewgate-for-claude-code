@@ -33,6 +33,10 @@ final class WindowModel {
     /// The same summary sheet opened by the message box's "Accept N & Continue" (the composer presents it: the review list
     /// may be on another tab); its confirm accepts and tells Claude to continue.
     var showAcceptAllContinue = false
+    /// §58.1: that sheet opened by "Accept All & Reply" (Claude asked something): its confirm accepts and sends nothing.
+    var acceptAllReplies = false
+    /// §58.1: bumped after "Reply": the chat column puts the keyboard in its message box (a terminal chat: the terminal).
+    var focusAnswerTick = 0
     /// Commit accepted sheet (M12).
     var showCommit = false
     /// New Workbench sheet (M10).

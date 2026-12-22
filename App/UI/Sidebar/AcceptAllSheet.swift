@@ -25,6 +25,7 @@ enum AcceptAllAction {
     static func runContinuing(store: AppState, model: WindowModel) {
         guard store.isTerminalChat ? store.terminalAcceptContinueBlocker == nil : store.canAcceptAndContinue else { return }
         if store.acceptAllNeedsSheet {
+            model.acceptAllReplies = false
             model.showAcceptAllContinue = true
         } else {
             continueNow(store: store)
@@ -57,20 +58,34 @@ enum AcceptAllAction {
 
     /// MARK: continue-states (§58.1): the Changes header's primary — the same one the pending banner, ⌘⇧↩ in an empty
     /// message box and a terminal chat's strip run: accept all / the rest and continue, continue, or request changes.
-    static func runPrimary(store: AppState, model: WindowModel) {
-        guard let primary = store.continuePrimary, store.continuePrimaryBlocker == nil else { return }
+    /// `primary`: ⋯ › "Continue Anyway" passes the continuing one (§58.1).
+    static func runPrimary(store: AppState, model: WindowModel, primary: ContinuePrimary? = nil) {
+        guard let primary = primary ?? store.continuePrimary, store.continueBlocker(for: primary) == nil else { return }
         switch primary {
         case .acceptAll, .acceptRest: runContinuing(store: store, model: model)
         case .continueOnly: continueWithoutAccepting(store: store)
         case .requestChanges: store.requestChanges(extraMessage: nil)
+        case let .reply(pending, _, _): runReplying(store: store, model: model, accepting: pending > 0)
         }
+    }
+
+    /// §58.1: Claude asked something — accept as Accept all does (the summary sheet first under the same rule, the undo
+    /// toast: nothing went to Claude), send nothing, and put the keyboard where the answer goes.
+    static func runReplying(store: AppState, model: WindowModel, accepting: Bool) {
+        if accepting, store.acceptAllNeedsSheet {
+            model.acceptAllReplies = true
+            model.showAcceptAllContinue = true
+            return
+        }
+        if accepting { acceptNow(store: store) }
+        model.focusAnswerTick += 1
     }
 
     /// "Continue" (nothing pending) and ⋯ › "Continue, Leave the Rest Pending": `Continue.` with nothing accepted — a chat's
     /// plain send, a terminal chat's paste and Return. The review summary goes with it.
     static func continueWithoutAccepting(store: AppState) {
         let pending = store.pendingFiles.count
-        guard (pending == 0 ? store.continuePrimaryBlocker : store.continueLeavingRestBlocker) == nil else { return }
+        guard (pending == 0 ? store.continueBlocker(for: .continueOnly) : store.continueLeavingRestBlocker) == nil else { return }
         let done = pending == 0 ? ContinueText.continuedToast : ContinueText.leftPendingToast(pending)
         if store.isTerminalChat {
             Task {
@@ -86,9 +101,11 @@ enum AcceptAllAction {
         Toast.show(done)
     }
 
-    /// The primary's tooltip while it is on.
-    static func primaryHelp(store: AppState) -> String {
-        switch store.continuePrimary {
+    /// The primary's tooltip while it is on (`primary`: another than the header's — ⋯ › "Continue Anyway").
+    static func primaryHelp(store: AppState, primary: ContinuePrimary? = nil) -> String {
+        switch primary ?? store.continuePrimary {
+        case let .reply(pending, _, question):
+            return ContinueText.replyHelp(question: question, pending: pending, terminal: store.isTerminalChat)
         case nil, .acceptAll, .acceptRest: return continueHelp(store: store)
         case .continueOnly:
             let told = store.gate.untoldDecisions ?? UntoldDecisions(accepted: 0, rejected: 0)
@@ -177,6 +194,9 @@ struct AcceptAllSheet: View {
     @Environment(\.dismiss) private var dismiss
     /// Opened by "Accept N & Continue": the confirm accepts and tells Claude to continue, in one send.
     var continues = false
+    /// §58.1: opened by "Accept All & Reply" — the confirm accepts and sends nothing; `replied` puts the keyboard in the
+    /// message box. nil: not that.
+    var replied: (() -> Void)? = nil
 
     private var files: [ChangedFile] { store.pendingFiles }
     /// wave2 mac-flow (§34.5): by content — a file that changed after it was viewed is not "viewed".
@@ -239,7 +259,17 @@ struct AcceptAllSheet: View {
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("Accept all cancel")
-                if continues {
+                if let replied {
+                    Button("Accept \(files.count) & Reply") {
+                        AcceptAllAction.acceptNow(store: store)   // with the undo toast: nothing went to Claude
+                        dismiss()
+                        replied()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(files.isEmpty || store.isAcceptLocked)
+                    .accessibilityIdentifier("Accept all reply")
+                } else if continues {
                     Button("Accept \(files.count) & Continue") {
                         AcceptAllAction.continueNow(store: store)
                         dismiss()

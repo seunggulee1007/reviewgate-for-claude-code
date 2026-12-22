@@ -484,7 +484,7 @@ struct ChatComposer: View {
         // "Accept N & Continue" with a file still to look at: the Accept all summary first (here — the review list may be on
         // another tab).
         .sheet(isPresented: Binding(get: { model.showAcceptAllContinue }, set: { model.showAcceptAllContinue = $0 })) {
-            AcceptAllSheet(continues: true)
+            AcceptAllSheet(continues: true, replied: model.acceptAllReplies ? { model.focusAnswerTick += 1 } : nil)
         }
         .onChange(of: composer.draft) { _, _ in
             composer.paletteDismissed = false
@@ -492,6 +492,8 @@ struct ChatComposer: View {
             composer.paletteIndex = 0
             composer.mcpIndex = 0   // §56.4
         }
+        // §58.1 "Reply": Claude asked something — the answer is typed here (after a summary sheet closed, too).
+        .onChange(of: model.focusAnswerTick) { _, _ in DispatchQueue.main.async { composer.inputFocused = true } }
         .onChange(of: model.requestChangesTick) { _, _ in
             // ⌘⇧C (audit 1.11): with notes, send them; otherwise just land in the composer.
             // wave4b w4b-tabs: the notes are the running chat's review — not sent from another chat shown read-only.

@@ -5,6 +5,8 @@ import Foundation
 // Continue" once some files are, "Continue" when nothing is pending but Claude has not been told the decisions yet, and the
 // change request while notes wait to be sent. Nothing pending and nothing to tell: no button (Commit… keeps its place).
 // The composer's pending banner, ⌘⇧↩ in an empty message box and a terminal chat's strip run the same one.
+// When Claude's last reply asked the user something (`session.lastReplyQuestion`), "Continue." would read as "yes": the
+// primary that would continue answers instead — accepts as it would, sends nothing, the keyboard goes to the message box.
 
 /// `state.gate.untoldDecisions`: what the next message's review summary reports (nil: nothing, or an older engine).
 public struct UntoldDecisions: Decodable, Sendable, Equatable {
@@ -22,6 +24,17 @@ public struct UntoldDecisions: Decodable, Sendable, Equatable {
         let c = try decoder.container(keyedBy: Keys.self)
         accepted = ((try? c.decodeIfPresent(Int.self, forKey: .accepted)) ?? nil) ?? 0
         rejected = ((try? c.decodeIfPresent(Int.self, forKey: .rejected)) ?? nil) ?? 0
+    }
+}
+
+/// `state.session.lastReplyQuestion` (§58.1): a non-empty string, else nil.
+enum ReplyQuestionWire {
+    private enum Keys: String, CodingKey { case lastReplyQuestion }
+
+    static func session(from decoder: Decoder) -> String? {
+        guard let c = try? decoder.container(keyedBy: Keys.self),
+              let q = (try? c.decodeIfPresent(String.self, forKey: .lastReplyQuestion)) ?? nil, !q.isEmpty else { return nil }
+        return q
     }
 }
 
@@ -44,6 +57,9 @@ public enum ContinuePrimary: Equatable, Sendable {
     case continueOnly
     /// Notes wait to be sent: "Request changes (N)".
     case requestChanges(notes: Int)
+    /// §58.1: Claude's last reply asked something — "Accept All & Reply" (`rest`: "Accept N More & Reply"; nothing pending:
+    /// "Reply to Claude"): the files accepted as above, nothing sent, the keyboard in the message box.
+    case reply(pending: Int, rest: Bool, question: String)
 }
 
 /// "수락 1개 · 거절 2개를 Claude에게 알려요" under "Continue": what the button tells Claude (nil: nothing to say).
@@ -58,10 +74,16 @@ public enum ContinueCaption {
 public enum ContinueRules {
     /// The decision table. `decided`: a file of this review was accepted or rejected (told to Claude or not); `untold`: the
     /// next message would carry decisions. nil: no button.
-    public static func primary(pending: Int, unsentNotes: Int, decided: Bool, untold: Bool) -> ContinuePrimary? {
+    /// `question`: Claude's last reply ended by asking it — what would continue answers instead (§58.1).
+    public static func primary(pending: Int, unsentNotes: Int, decided: Bool, untold: Bool, question: String? = nil) -> ContinuePrimary? {
         if unsentNotes > 0 { return .requestChanges(notes: unsentNotes) }
-        if pending > 0 { return decided || untold ? .acceptRest(pending: pending) : .acceptAll(pending: pending) }
-        return untold ? .continueOnly : nil
+        let rest = decided || untold
+        if pending > 0 {
+            if let question { return .reply(pending: pending, rest: rest, question: question) }
+            return rest ? .acceptRest(pending: pending) : .acceptAll(pending: pending)
+        }
+        guard untold else { return nil }
+        return question.map { .reply(pending: 0, rest: false, question: $0) } ?? .continueOnly
     }
 }
 
@@ -73,18 +95,33 @@ extension AppState {
     }
 
     /// The Changes header's primary for the review on screen (nil: none).
-    public var continuePrimary: ContinuePrimary? {
+    public var continuePrimary: ContinuePrimary? { primary(asked: sessionInfo.lastReplyQuestion) }
+
+    /// §58.1: the primary as it would be without Claude's question — ⋯ › "Continue Anyway" (nil: none, or nothing asked).
+    public var continueAnywayPrimary: ContinuePrimary? {
+        guard case .reply? = continuePrimary else { return nil }
+        return primary(asked: nil)
+    }
+
+    private func primary(asked question: String?) -> ContinuePrimary? {
         ContinueRules.primary(pending: pendingFiles.count, unsentNotes: unsentNotes.count,
-                              decided: changedFiles.contains { $0.state == .accepted }, untold: hasUntoldDecisions)
+                              decided: changedFiles.contains { $0.state == .accepted }, untold: hasUntoldDecisions, question: question)
     }
 
     /// Why the primary is off (nil: on), with the reason the button shows.
-    public var continuePrimaryBlocker: String? {
-        switch continuePrimary {
+    public var continuePrimaryBlocker: String? { continueBlocker(for: continuePrimary) }
+
+    /// Why `primary` is off (nil: on).
+    public func continueBlocker(for primary: ContinuePrimary?) -> String? {
+        switch primary {
         case nil: return nil
         case .acceptAll, .acceptRest: return acceptAllContinueBlocker
         case .continueOnly: return continueOnlyBlocker
         case .requestChanges: return requestChangesPrimaryBlocker
+        case let .reply(pending, _, _):
+            // Nothing is sent: another chat shown read-only, or accepting locked (a collection or revert in flight).
+            if viewingChat != nil { return AcceptAllContinueText.showRunningChat }
+            return pending > 0 ? acceptLockReason : nil
         }
     }
 
@@ -132,6 +169,23 @@ public enum ContinueText {
         case let .acceptRest(pending): String(localized: "Accept \(pending) More & Continue", bundle: .module)
         case .continueOnly: String(localized: "Continue", bundle: .module)
         case let .requestChanges(notes): String(localized: "Request changes (\(notes))", bundle: .module)
+        case let .reply(pending, rest, _):
+            pending == 0 ? String(localized: "Reply to Claude", bundle: .module)
+                : rest ? String(localized: "Accept \(pending) More & Reply", bundle: .module)
+                : String(localized: "Accept All & Reply", bundle: .module)
+        }
+    }
+
+    /// §58.1: the ⋯ item that sends "Continue." although Claude asked something.
+    public static var continueAnywayTitle: String { String(localized: "Continue Anyway (Sends “Continue.”)", bundle: .module) }
+
+    /// §58.1: "Reply"'s tooltip — the question quoted; a terminal chat's answer goes into the terminal.
+    public static func replyHelp(question: String, pending: Int, terminal: Bool) -> String {
+        switch (pending > 0, terminal) {
+        case (false, false): String(localized: "Claude asked: “\(question)” Type your answer", bundle: .module)
+        case (false, true): String(localized: "Claude asked: “\(question)” Type your answer in the terminal", bundle: .module)
+        case (true, false): String(localized: "Claude asked: “\(question)” Accepts the \(pending) pending file(s), then type your answer", bundle: .module)
+        case (true, true): String(localized: "Claude asked: “\(question)” Accepts the \(pending) pending file(s), then type your answer in the terminal", bundle: .module)
         }
     }
 

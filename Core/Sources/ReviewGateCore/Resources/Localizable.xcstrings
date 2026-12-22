@@ -2561,6 +2561,22 @@
         }
       }
     },
+    "Accept %lld More & Reply": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accept %lld More & Reply"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "나머지 %lld개 수락하고 답하기"
+          }
+        }
+      }
+    },
     "Accept All & Continue": {
       "localizations": {
         "en": {
@@ -2573,6 +2589,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "모두 수락하고 계속"
+          }
+        }
+      }
+    },
+    "Accept All & Reply": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accept All & Reply"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모두 수락하고 답하기"
           }
         }
       }
@@ -4833,6 +4865,70 @@
         }
       }
     },
+    "Claude asked: “%@” Accepts the %lld pending file(s), then type your answer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude asked: “%@” Accepts the %lld pending file(s), then type your answer"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude가 물었어요: “%1$@” 대기 중인 파일 %2$lld개를 수락한 뒤 답을 입력하세요"
+          }
+        }
+      }
+    },
+    "Claude asked: “%@” Accepts the %lld pending file(s), then type your answer in the terminal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude asked: “%@” Accepts the %lld pending file(s), then type your answer in the terminal"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude가 물었어요: “%1$@” 대기 중인 파일 %2$lld개를 수락한 뒤 터미널에 답을 입력하세요"
+          }
+        }
+      }
+    },
+    "Claude asked: “%@” Type your answer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude asked: “%@” Type your answer"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude가 물었어요: “%@” 답을 입력하세요"
+          }
+        }
+      }
+    },
+    "Claude asked: “%@” Type your answer in the terminal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude asked: “%@” Type your answer in the terminal"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude가 물었어요: “%@” 터미널에 답을 입력하세요"
+          }
+        }
+      }
+    },
     "Claude can't take a change request right now": {
       "localizations": {
         "en": {
@@ -5437,6 +5533,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "저장소 받는 중…"
+          }
+        }
+      }
+    },
+    "Continue Anyway (Sends “Continue.”)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue Anyway (Sends “Continue.”)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그래도 계속 (“Continue.”를 보내요)"
           }
         }
       }
@@ -6589,6 +6701,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "삭제"
+          }
+        }
+      }
+    },
+    "Reply to Claude": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply to Claude"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "답하기"
           }
         }
       }

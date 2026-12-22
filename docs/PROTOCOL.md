@@ -10484,6 +10484,12 @@ typed "continue" again. The primary button now follows the review's state. Clien
     "Continue Anyway (Sends “Continue.”)" first — the continuing primary with its own rules, words and toasts, for a user
     who means it. ⌘⇧↩ (Windows Ctrl+Shift+Enter) runs the primary, so it answers too. An AskUserQuestion card still holds
     the button off (a card waiting is the send's reason), as before.
+  - *Mac.* Core `ContinuePrimary.reply(pending:rest:question:)` (`ContinueRules.primary(…, question:)`), `continuePrimary`
+    from `session.lastReplyQuestion`, `continueAnywayPrimary` (the continuing one, nil while nothing was asked),
+    `continueBlocker(for:)`, `ContinueText.replyHelp` / `continueAnywayTitle`. The App's `AcceptAllAction.runReplying`
+    accepts with the undo toast (or opens the summary sheet with `replied`, confirm "Accept N & Reply") and bumps
+    `WindowModel.focusAnswerTick`: the composer takes the keyboard, a terminal chat's terminal does. The message box's own
+    "Accept N & Continue" item (§58) loses ⌘⇧↩ meanwhile, as it does whenever the primary does not accept.
 - **The key** stays the message box's: ⌘⇧↩ with nothing typed (Windows Ctrl+Shift+Enter, empty box: no text, mention or
   image) runs whatever the primary is — the message box's "Accept N & Continue" item carries the key only while the primary
   accepts. Terminal chats: the strip's ⌘⇧↩. The header button registers none (one key, one owner).

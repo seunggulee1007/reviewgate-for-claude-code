@@ -1680,6 +1680,8 @@ public struct SessionInfo: Codable, Sendable, Equatable {
     public var todos: [TodoItem]?
     /// §72.2: the running session's output style; nil before it said (or from an engine without §72.2).
     public var outputStyle: String?
+    /// §58.1: the question Claude's last finished reply ends with; nil when it asked nothing (or from an older engine).
+    public var lastReplyQuestion: String?
 
     public init(open: Bool, starting: Bool, sessionId: String?, model: String?, capabilities: SessionCapabilities?,
                 pendingPermission: PermissionRequest?, canRestart: Bool = false, rememberedAllows: [String] = [],
@@ -1746,6 +1748,7 @@ public struct SessionInfo: Codable, Sendable, Equatable {
         thinking = ThinkingWire.session(from: decoder)   // §70.4
         todos = TodoWire.session(from: decoder)   // §71.2
         outputStyle = OutputStyleWire.session(from: decoder)   // §72.2
+        lastReplyQuestion = ReplyQuestionWire.session(from: decoder)   // §58.1
     }
 
     /// Element by element: one entry a newer engine shapes differently never hides the rest.

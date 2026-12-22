@@ -21,13 +21,14 @@ import Testing
     /// `current` "c1" is a chat, "t1" a terminal chat.
     private func snapshot(seq: Int, phase: GatePhase = .reviewing, files: [ChangedFile], untold: UntoldDecisions? = nil,
                           summary: String? = nil, notes: [ReviewNote] = [], current: String = "c1",
-                          terminal: TerminalSessionInfo? = nil, reviewFirst: ReviewFirstInfo? = nil) -> ReviewState {
+                          terminal: TerminalSessionInfo? = nil, reviewFirst: ReviewFirstInfo? = nil, question: String? = nil) -> ReviewState {
         var s = ReviewState.empty
         s.seq = seq
         s.project = ProjectInfo(path: "/work/acme", root: "/work/acme", name: "acme", branch: "main", remoteURL: nil)
         let idle = phase == .reviewing || phase == .idle
         s.session = SessionInfo(open: true, starting: false, sessionId: current, model: nil, capabilities: nil, pendingPermission: nil, canRestart: true)
         if current == "t1" { s.session.terminal = terminal ?? TerminalSessionInfo(running: true, hooksSeen: true) }
+        s.session.lastReplyQuestion = question
         s.gate = GateInfo(phase: phase, canSend: idle, canRequestChanges: idle && notes.contains { $0.sent == nil },
                           blockedReason: idle ? nil : (phase == .collecting ? .collecting : .running),
                           collectError: nil, pendingCount: files.filter { $0.state == .pending }.count,
@@ -192,6 +193,55 @@ import Testing
                                    terminal: TerminalSessionInfo(running: true, hooksSeen: true, promptId: "p1"))))
         #expect(await app.terminalContinue(accepting: false) == TerminalFrictionText.turnRunning)
         #expect(submitted.count == 2)
+    }
+
+    // MARK: §58.1 — Claude asked something: the primary answers instead of sending "Continue."
+
+    @Test func aQuestionTurnsTheContinuingPrimaryIntoReply() {
+        let q = "A 묶음으로 묶어서 진행해도 될까요?"
+        #expect(ContinueRules.primary(pending: 3, unsentNotes: 0, decided: false, untold: false, question: q) == .reply(pending: 3, rest: false, question: q))
+        #expect(ContinueRules.primary(pending: 2, unsentNotes: 0, decided: true, untold: false, question: q) == .reply(pending: 2, rest: true, question: q))
+        #expect(ContinueRules.primary(pending: 0, unsentNotes: 0, decided: true, untold: true, question: q) == .reply(pending: 0, rest: false, question: q))
+        // The change request stays; nothing to tell stays nothing.
+        #expect(ContinueRules.primary(pending: 2, unsentNotes: 1, decided: false, untold: false, question: q) == .requestChanges(notes: 1))
+        #expect(ContinueRules.primary(pending: 0, unsentNotes: 0, decided: true, untold: false, question: q) == nil)
+        #expect(ContinueText.title(.reply(pending: 3, rest: false, question: q)) == "Accept All & Reply")
+        #expect(ContinueText.title(.reply(pending: 2, rest: true, question: q)) == "Accept 2 More & Reply")
+        #expect(ContinueText.title(.reply(pending: 0, rest: false, question: q)) == "Reply to Claude")
+        #expect(ContinueText.replyHelp(question: q, pending: 2, terminal: false) == "Claude asked: “\(q)” Accepts the 2 pending file(s), then type your answer")
+        #expect(ContinueText.replyHelp(question: q, pending: 0, terminal: true) == "Claude asked: “\(q)” Type your answer in the terminal")
+    }
+
+    @Test func replyIsOnWhereContinueWouldWaitAndAnywayKeepsContinue() {
+        let app = makeStore()
+        let q = "Should I also update the tests?"
+        app.handle(.state(snapshot(seq: 1, files: [file("a.txt"), file("b.txt")], question: q)))
+        #expect(app.continuePrimary == .reply(pending: 2, rest: false, question: q))
+        #expect(app.continuePrimaryBlocker == nil)
+        #expect(app.continueAnywayPrimary == .acceptAll(pending: 2))
+        #expect(app.continueBlocker(for: app.continueAnywayPrimary) == nil)
+        // A terminal chat not at its prompt: nothing is typed, so the answer is not held back.
+        app.handle(.state(snapshot(seq: 2, files: [], untold: UntoldDecisions(accepted: 1, rejected: 0), current: "t1",
+                                   terminal: TerminalSessionInfo(running: true, hooksSeen: true, promptId: "p1"), question: q)))
+        #expect(app.continuePrimary == .reply(pending: 0, rest: false, question: q))
+        #expect(app.continuePrimaryBlocker == nil)
+        #expect(app.continueBlocker(for: app.continueAnywayPrimary) == TerminalFrictionText.turnRunning)
+        // Accepting locked while a collection runs: its reason.
+        app.handle(.state(snapshot(seq: 3, phase: .collecting, files: [file("a.txt")], question: q)))
+        #expect(app.continuePrimaryBlocker == app.acceptLockReason)
+        #expect(app.continuePrimaryBlocker != nil)
+        // Nothing asked: no Continue Anyway.
+        app.handle(.state(snapshot(seq: 4, files: [file("a.txt")])))
+        #expect(app.continueAnywayPrimary == nil)
+    }
+
+    @Test func lastReplyQuestionDecodesLeniently() throws {
+        func decode(_ json: String) throws -> String? { try JSONDecoder().decode(SessionInfo.self, from: Data(json.utf8)).lastReplyQuestion }
+        #expect(try decode(#"{"open":true,"lastReplyQuestion":"진행할까요?"}"#) == "진행할까요?")
+        #expect(try decode(#"{"open":true,"lastReplyQuestion":null}"#) == nil)
+        #expect(try decode(#"{"open":true,"lastReplyQuestion":""}"#) == nil)
+        #expect(try decode(#"{"open":true,"lastReplyQuestion":3}"#) == nil)
+        #expect(try decode(#"{"open":true}"#) == nil)
     }
 
     @Test func untoldDecisionsDecodeLeniently() throws {
