@@ -291,7 +291,7 @@ private struct FileEditorTextPane: NSViewRepresentable {
             if controller.textTick == nil { controller.load(editor.text) } else { controller.replace(with: editor.text) }
             controller.textTick = textTick
         }
-        controller.setMarks(marks.diagnostics, dimmed: marks.dimmed)
+        controller.setMarks(marks)
         if controller.caretTick != caretTick {
             controller.caretTick = caretTick
             controller.reveal(editor.caret.line, column: editor.caret.column, focus: true)

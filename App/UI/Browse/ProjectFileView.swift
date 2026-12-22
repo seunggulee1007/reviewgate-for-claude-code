@@ -285,8 +285,8 @@ struct ProjectFileView: View, Equatable {
 
     private func lines(_ file: ProjectFileReply, target: Int?) -> some View {
         let editor = preferredEditor
-        let marks = Dictionary(grouping: store.diagnostics.marks(for: file.path).diagnostics, by: \.line)   // MARK: diagnostics (§85.2)
-        let dimmed = store.diagnostics.marks(for: file.path).dimmed
+        let shown = store.diagnostics.marks(for: file.path)   // MARK: diagnostics (§85.2)
+        let marks = Dictionary(grouping: shown.diagnostics, by: \.line), dimmed = shown.dimmedSources
         return DiffLinesList(wrap: wrapLines, maxColumns: maxColumns, gutter: DiffCodeMetrics.fileGutter, resetKey: AnyHashable(file.path),
                              scrollTarget: scrollKey, scrollTick: scrollTick, scrollColumn: scrollColumn) {
             // The rows' ids are the ForEach's own (the line keys find and the scroll go to): a `.id()` on each row would make
@@ -302,10 +302,11 @@ struct ProjectFileView: View, Equatable {
     }
 
     private func row(_ number: Int, text: String, path: String, target: Bool, editor: ExternalEditor,
-                     marks: [Diagnostic], dimmed: Bool) -> some View {
+                     marks: [Diagnostic], dimmed: Set<String>) -> some View {
         let key = Self.lineKey(number)
         let line = DiffLine(id: number, kind: .context, oldNo: nil, newNo: number, text: text)
         let worst = marks.map(\.severity).min()
+        let faint = !marks.isEmpty && marks.allSatisfy { dimmed.contains($0.source) }   // §85.10: each source dims apart
         return HStack(alignment: .firstTextBaseline, spacing: 0) {
             Text(verbatim: String(number))
                 .font(DiffRow.font)
@@ -314,7 +315,7 @@ struct ProjectFileView: View, Equatable {
                 // MARK: diagnostics (§85.2): the line's worst problem, its messages on hover.
                 .overlay(alignment: .leading) {
                     if let worst {
-                        Circle().fill(Self.color(worst)).frame(width: 6, height: 6).opacity(dimmed ? 0.4 : 1).padding(.leading, 2)
+                        Circle().fill(Self.color(worst)).frame(width: 6, height: 6).opacity(faint ? 0.4 : 1).padding(.leading, 2)
                     }
                 }
                 .helpIfPresent(marks.isEmpty ? nil : DiagnosticsText.hover(marks))
@@ -383,7 +384,7 @@ struct ProjectFileView: View, Equatable {
     }
 
     /// The line's problems underlined in their colour (their place as the editor finds it, `DiagnosticPlace`).
-    private static func underlined(_ styled: AttributedString, text: String, number: Int, marks: [Diagnostic], dimmed: Bool) -> AttributedString {
+    private static func underlined(_ styled: AttributedString, text: String, number: Int, marks: [Diagnostic], dimmed: Set<String>) -> AttributedString {
         guard !marks.isEmpty else { return styled }
         var out = styled
         let line = text as NSString, index = TextLineIndex(line)
@@ -396,7 +397,7 @@ struct ProjectFileView: View, Equatable {
                   let lo = units.index(units.startIndex, offsetBy: range.location).samePosition(in: chars),
                   let hi = units.index(units.startIndex, offsetBy: NSMaxRange(range)).samePosition(in: chars),
                   let at = Range<AttributedString.Index>(lo..<hi, in: out) else { continue }
-            out[at].swiftUI.underlineStyle = Text.LineStyle(pattern: .solid, color: color(mark.severity).opacity(dimmed ? 0.4 : 1))
+            out[at].swiftUI.underlineStyle = Text.LineStyle(pattern: .solid, color: color(mark.severity).opacity(dimmed.contains(mark.source) ? 0.4 : 1))
         }
         return out
     }

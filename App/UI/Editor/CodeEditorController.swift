@@ -31,11 +31,12 @@ final class CodeEditorController: NSObject, NSTextViewDelegate {
     var onChange: ((String) -> Void)?
     var textTick: Int?
     var caretTick: Int?
-    /// §85.2: the problems the file has, and whether they may no longer fit the text (drawn faint).
-    private var marks: [Diagnostic] = []
-    private var marksDimmed = false
+    /// §85.2: the problems the file has, and whether they may no longer fit the text (drawn faint) — each source apart (§85.10).
+    private var marks = DiagnosticMarks.none
     /// The worst problem of each line (1-based): the gutter's mark.
     private(set) var worstByLine: [Int: DiagnosticSeverity] = [:]
+    /// Lines whose every mark is dimmed: the gutter's mark is faint.
+    private(set) var dimmedLines: Set<Int> = []
     /// The marks on screen, in the text view's coordinates: what is drawn, and what the hover says.
     private(set) var shownMarks: [ShownMark] = []
     private var tips: [NSView.ToolTipTag: String] = [:]
@@ -276,24 +277,27 @@ final class CodeEditorController: NSObject, NSTextViewDelegate {
         var rects: [NSRect]
         var severity: DiagnosticSeverity
         var hover: String
+        var dimmed = false
     }
 
     /// The file's problems: wavy underlines, a gutter mark per line, the messages on hover.
-    func setMarks(_ new: [Diagnostic], dimmed: Bool) {
-        guard new != marks || dimmed != marksDimmed else { return }
+    func setMarks(_ new: DiagnosticMarks) {
+        guard new.diagnostics != marks.diagnostics || new.dimmedSources != marks.dimmedSources else { return }
         marks = new
-        marksDimmed = dimmed
         worstByLine = [:]
-        for mark in new { worstByLine[mark.line] = min(worstByLine[mark.line] ?? .info, mark.severity) }
+        var lit: Set<Int> = []
+        for mark in new.diagnostics {
+            worstByLine[mark.line] = min(worstByLine[mark.line] ?? .info, mark.severity)
+            if !new.isDimmed(mark) { lit.insert(mark.line) }
+        }
+        dimmedLines = Set(worstByLine.keys).subtracting(lit)
         placeMarks()
     }
-
-    var marksAreDimmed: Bool { marksDimmed }
 
     /// F8 / ⇧F8: the caret to the next (previous) error or warning, round the file.
     func jumpToProblem(back: Bool) {
         let caret = view.selectedRange().location, line = lines.line(at: caret)
-        guard let next = DiagnosticMarks(diagnostics: marks).next(after: line, column: caret - lines.start(ofLine: line) + 1, back: back) else {
+        guard let next = marks.next(after: line, column: caret - lines.start(ofLine: line) + 1, back: back) else {
             return NSSound.beep()
         }
         reveal(next.line, column: next.column, focus: true)
@@ -305,7 +309,7 @@ final class CodeEditorController: NSObject, NSTextViewDelegate {
             view.needsDisplay = true
             ruler.needsDisplay = true
         }
-        guard !marks.isEmpty, let layout = view.layoutManager, let container = view.textContainer else {
+        guard !marks.diagnostics.isEmpty, let layout = view.layoutManager, let container = view.textContainer else {
             shownMarks = []
             return setTips([], gutter: [:])
         }
@@ -316,19 +320,21 @@ final class CodeEditorController: NSObject, NSTextViewDelegate {
         }
         let text = storage, origin = view.textContainerOrigin
         var placed: [ShownMark] = []
-        for mark in marks where mark.line <= last && max(mark.line, mark.endLine) >= first {
+        for mark in marks.diagnostics where mark.line <= last && max(mark.line, mark.endLine) >= first {
             guard let range = DiagnosticPlace.range(of: mark, in: text, lines: lines) else { continue }
             var rects: [NSRect] = []
             let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
             layout.enumerateEnclosingRects(forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: container) { rect, _ in
                 rects.append(rect.offsetBy(dx: origin.x, dy: origin.y))
             }
-            if !rects.isEmpty { placed.append(ShownMark(rects: rects, severity: mark.severity, hover: DiagnosticsText.hover([mark]))) }
+            if !rects.isEmpty {
+                placed.append(ShownMark(rects: rects, severity: mark.severity, hover: DiagnosticsText.hover([mark]), dimmed: marks.isDimmed(mark)))
+            }
         }
         shownMarks = placed
         var gutter: [Int: String] = [:]
         for line in shown where worstByLine[line.number] != nil {
-            gutter[line.number] = DiagnosticsText.hover(marks.filter { $0.line == line.number })
+            gutter[line.number] = DiagnosticsText.hover(marks.diagnostics.filter { $0.line == line.number })
         }
         setTips(placed, gutter: gutter)
     }
@@ -355,8 +361,8 @@ final class CodeEditorController: NSObject, NSTextViewDelegate {
 
     /// The wavy underlines under the text in `rect`: red errors, yellow warnings, a faint dotted line for hints.
     func drawMarks(in rect: NSRect) {
-        let alpha: CGFloat = marksDimmed ? 0.4 : 1
         for mark in shownMarks {
+            let alpha: CGFloat = mark.dimmed ? 0.4 : 1
             for line in mark.rects where line.intersects(rect) {
                 let path = NSBezierPath()
                 path.lineWidth = 1
@@ -595,10 +601,9 @@ final class LineNumberRuler: NSRulerView {
         guard let controller else { return }
         let caret = controller.view.isEditable ? controller.caretLine : 0
         let offset = convert(NSPoint.zero, from: controller.view).y
-        let alpha: CGFloat = controller.marksAreDimmed ? 0.4 : 1
         for line in controller.visibleLines() {
             if let worst = controller.worstByLine[line.number] {   // §85.2: the line's worst problem
-                CodeEditorController.colour(worst).withAlphaComponent(alpha).setFill()
+                CodeEditorController.colour(worst).withAlphaComponent(controller.dimmedLines.contains(line.number) ? 0.4 : 1).setFill()
                 NSBezierPath(ovalIn: NSRect(x: 4, y: line.rect.minY + offset + (min(line.rect.height, 18) - 6) / 2, width: 6, height: 6)).fill()
             }
             let text = String(line.number) as NSString
