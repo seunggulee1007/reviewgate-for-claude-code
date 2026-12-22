@@ -122,7 +122,7 @@ final class FolderHandoffRouter {
         let front = registry.focused.flatMap { focused in shown.contains { $0 === focused } ? focused : nil }
         guard let target = front.flatMap({ empty($0) ? $0 : nil }) ?? shown.first(where: empty) ?? front ?? shown.first ?? registry.entries.first
         else { return }
-        target.focus()
+        target.focus(reason: "folder-handoff-target")
         if target.window?.attachedSheet != nil {
             return Self.logTaskLink("dropped: another sheet is open in that window")
         }
@@ -143,7 +143,7 @@ final class FolderHandoffRouter {
         guard empty != nil || openWindow != nil else { return false }
         guard confirmIfNeeded(request) else { return true }
         if let entry = empty {
-            entry.focus()
+            entry.focus(reason: "folder-handoff-entry")
             beganOpening()
             Task {
                 entry.applySavedFrame(root: AppSettings.projectKey(request.folder))

@@ -308,11 +308,11 @@ final class WorkbenchWindowEntry {
 
     /// Brings this window to the front (and the app with it).
     @discardableResult
-    func focus() -> Bool {
+    func focus(reason: StaticString = "workbench-window") -> Bool {
         guard let window else { return false }
         if window.isMiniaturized { window.deminiaturize(nil) }   // wave4b w4-notify: from the Dock, too
-        SpaceDiagnostics.makeKeyAndOrderFront(window, "workbench-window")
-        SpaceDiagnostics.activate("workbench-window")
+        SpaceDiagnostics.makeKeyAndOrderFront(window, reason)
+        SpaceDiagnostics.activate(reason)
         return true
     }
 
@@ -420,13 +420,13 @@ final class WorkbenchRegistry {
 
     /// Brings the window showing `url` to the front; false when no window has it open.
     @discardableResult
-    func focusWindow(for url: URL) -> Bool {
+    func focusWindow(for url: URL, reason: StaticString = "focus-window-for-url") -> Bool {
         guard let entry = entry(for: url) else { return false }
         let window = entry.window ?? NSApp.windows.first { $0.title == entry.store.windowTitle && $0.isVisible }
         guard let window else { return false }
         if window.isMiniaturized { window.deminiaturize(nil) }   // wave4b w4-notify: a notification's window may sit in the Dock
-        SpaceDiagnostics.makeKeyAndOrderFront(window, "workbench-window")
-        SpaceDiagnostics.activate("workbench-window")
+        SpaceDiagnostics.makeKeyAndOrderFront(window, reason)
+        SpaceDiagnostics.activate(reason)
         return true
     }
 

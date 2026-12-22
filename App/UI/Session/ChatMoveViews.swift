@@ -14,7 +14,7 @@ enum ChatMoveActions {
         ChatMoveRouter.route = { moved, source in
             let url = URL(fileURLWithPath: moved.path).standardizedFileURL
             if let entry = WorkbenchRegistry.shared.entry(for: url), entry.store !== source {
-                if !entry.focus() { WorkbenchRegistry.shared.focusWindow(for: url) }
+                if !entry.focus(reason: "chat-move") { WorkbenchRegistry.shared.focusWindow(for: url, reason: "chat-move") }
                 Task { await entry.store.receiveMovedChat() }
             } else if let openWindow = FolderHandoffRouter.shared.openWindow {
                 openWindow(id: "workbench", value: url)

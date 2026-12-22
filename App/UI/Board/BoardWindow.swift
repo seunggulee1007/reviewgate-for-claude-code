@@ -100,7 +100,7 @@ final class BoardWindows: NSObject, NSWindowDelegate {
     func bringOwnerForward(of model: WindowModel) {
         guard let key = NSApp.keyWindow, let board = boards.values.first(where: { $0.window === key }),
               let entry = board.entry, entry.model === model else { return }
-        entry.focus()
+        entry.focus(reason: "board-bring-owner")
     }
 
     private func closeQuietly(_ id: ObjectIdentifier) {

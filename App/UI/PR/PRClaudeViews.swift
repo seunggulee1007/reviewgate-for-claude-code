@@ -43,7 +43,7 @@ enum PRClaudeRouting {
         let command = PRClaude.respondCommand(entry.store.prRespondCommand, number: pr.number)
         let draft = PRClaude.draft(prNumber: pr.number, prTitle: pr.title, threads: threads, command: command)
         entry.model.tab = .changes
-        if entry.store !== store { entry.focus() }
+        if entry.store !== store { entry.focus(reason: "pr-claude-window") }
         if entry.store.isTerminalChat {
             if let why = entry.store.pasteIntoTerminal(draft) { Toast.show(why, systemImage: "exclamationmark.triangle") }
             else { Toast.show(NewChatKindText.pasted, systemImage: "terminal") }

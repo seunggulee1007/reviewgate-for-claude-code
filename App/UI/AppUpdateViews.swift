@@ -293,7 +293,7 @@ final class AppUpdateController {
     func focusWaiting(_ blocker: UpdateWait.Blocker) {
         let stores = WorkbenchRegistry.shared.allStores
         guard stores.indices.contains(blocker.index), let entry = WorkbenchRegistry.shared.entry(for: stores[blocker.index]) else { return }
-        entry.focus()
+        entry.focus(reason: "app-update")
     }
 
     /// MARK: polish p-lifecycle — P5-sheets-48 / PX-update-wait: [지금 다시 시작] — asked once ("작업 중인 턴은 멈춰요." with the

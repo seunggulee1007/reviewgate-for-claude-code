@@ -86,7 +86,7 @@ enum UnsavedEditAlert {
             if ScreenshotTour.quiet { return await ask(question, in: entry?.window) }
             #endif
             SpaceDiagnostics.activate("unsaved-edit-guard")
-            entry?.focus()
+            entry?.focus(reason: "unsaved-edit-guard")
             return await ask(question, in: entry?.window)
         }
     }

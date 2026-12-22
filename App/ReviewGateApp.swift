@@ -132,7 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func dockOpenProject() {
         SpaceDiagnostics.activate("dock-menu")
         if let entry = WorkbenchRegistry.shared.focused {
-            entry.focus()
+            entry.focus(reason: "dock-open-project")
             ProjectOpener.choose(store: entry.store)
         } else {
             dockOpenInNewWindow()
@@ -194,11 +194,11 @@ enum ProjectOpener {
         let registry = WorkbenchRegistry.shared
         let target = AppSettings.projectKey(url)
         if store.projectURL.map(AppSettings.projectKey) == target {
-            registry.entry(for: store)?.focus()
+            registry.entry(for: store)?.focus(reason: "open-project-same-window")
             sayAlreadyOpen(url)
             return
         }
-        if let other = registry.entry(for: url), other.store !== store, other.focus() {
+        if let other = registry.entry(for: url), other.store !== store, other.focus(reason: "open-project-other-window") {
             sayAlreadyOpen(url)
             return
         }
@@ -631,7 +631,7 @@ private struct WorkbenchWindow: View {
         }
         // §78: each window back on the desktop it was on (best effort; the first one last, as it takes the focus).
         for (window, space) in moved.reversed() { if let w = window.window { SpaceDiagnostics.move(w, to: space) } }
-        entry.focus()
+        entry.focus(reason: "launch-restore")
     }
 
     /// Waits for the window just opened to have `url` open, giving up after 1.5 s.

@@ -1174,7 +1174,7 @@ struct TaskRunSheet: View {
             entry.model.showStartScreen = false
             entry.model.tab = .changes
             _ = entry.store.selectFirstPendingIfNoneSelected()
-            entry.focus()
+            entry.focus(reason: "task-run-other-window")
         } else {
             model.tab = .changes
             _ = store.selectFirstPendingIfNoneSelected()
@@ -1506,7 +1506,7 @@ struct TaskRunSheet: View {
         switch engine.kind {
         case .thisWindow, .otherWindow:
             _ = await engine.store.startTaskChat(prompt: prompt, send: send)
-            if case let .otherWindow(entry) = engine.kind { entry.focus() }
+            if case let .otherWindow(entry) = engine.kind { entry.focus(reason: "task-run-other-window") }
             finish(.done)
         case .background:
             TaskStartHandoff.shared.post(prompt, send: send, for: base)

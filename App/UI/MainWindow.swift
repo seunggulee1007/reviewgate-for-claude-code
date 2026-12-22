@@ -1019,7 +1019,7 @@ struct MainWindow: View {
 
     private func focusOwnWindowHoldingLock() {
         guard store.lockConflict != nil, let entry = ownWindowHoldingLock() else { return }
-        entry.focus()
+        entry.focus(reason: "lock-conflict")
         store.cancelTakeover()
     }
 
