@@ -787,6 +787,22 @@
         }
       }
     },
+    "%lld files without a guide · Write all": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld files without a guide · Write all"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "해설 없는 파일 %lld개 · 모두 쓰기"
+          }
+        }
+      }
+    },
     "%lld MCP servers need attention — click for details": {
       "localizations": {
         "en": {
@@ -8721,6 +8737,22 @@
         }
       }
     },
+    "Guides are written by themselves only when a turn ends — not for a review restored after a restart, files that came in outside a turn, or with automatic guides off": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guides are written by themselves only when a turn ends — not for a review restored after a restart, files that came in outside a turn, or with automatic guides off"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "해설은 턴이 끝날 때만 저절로 써요 — 앱을 다시 열어 되살린 리뷰, 턴 밖에서 들어온 파일, 자동 해설을 끈 때는 쓰지 않아요"
+          }
+        }
+      }
+    },
     "Hide card": {
       "localizations": {
         "en": {
@@ -9485,6 +9517,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "diff에서 해설 줄과 표시를 숨겨요 — 파일 요약과 목록의 표시는 남아요 (설정 › 리뷰 › 해설)"
+          }
+        }
+      }
+    },
+    "No guide · Write": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No guide · Write"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "해설 없음 · 쓰기"
           }
         }
       }
@@ -11949,6 +11997,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "해설이 없는 파일의 해설을 써요 — 작업과 따로, 읽기만 해요"
+          }
+        }
+      }
+    },
+    "Write the file's guide": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write the file's guide"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 파일의 해설 쓰기"
           }
         }
       }

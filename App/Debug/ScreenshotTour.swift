@@ -4606,6 +4606,10 @@ private final class Tour {
         UserDefaults.standard.set(FileTreeColumnFit.defaultWidth, forKey: AppSettings.Key.fileTreeWidth)
         _ = await waitFor(seconds: 5) { abs(model.debugFileTreeFrame.width - 220) < 2 }
 
+        // §79.7: no automatic guide (as a review restored after a restart): the files without one are said in the drawer.
+        UserDefaults.standard.set(false, forKey: AppSettings.Key.guideAuto)
+        store.pushGuideSettings()
+
         // A review: the demo script edits four files in the terminal chat; its review panel opens and the column steps aside.
         let first = store.currentSessionId
         let hub = model.terminals
@@ -4623,6 +4627,8 @@ private final class Tour {
         _ = await waitFor(seconds: 10) { model.reviewPanelOpen }
         try await shoot("review", settle: 1.5)
         check("the column steps aside for the review panel", model.debugFileTreeFrame == .zero)
+        _ = await waitFor(seconds: 10) { [store] in store.guide.unwritten.count >= 4 }
+        check("the drawer says the files without a guide (\(store.guide.unwritten.count))", store.guide.unwritten.count >= 4)
 
         // A file of the project from the tree (as its click does) — one the review did not change, so it opens read-only, not
         // in its diff: the column stays, the sidebar steps aside.

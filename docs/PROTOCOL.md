@@ -13706,7 +13706,8 @@ The heads ride in the state; the blocks do not (a round of 100 files would put a
 - **Automatic** (`guideAuto`, default on): after every collection that leaves eligible files without a fresh guide — classic
   and terminal chats alike; a turn that changed nothing collects nothing new (B, the held one included, did not move: no
   run starts, none is superseded) — the engine starts a run (`trigger: "auto"`) for them. Not after a `refresh` or a restore
-  (cost): `missing` lists them and the clients offer "해설 쓰기".
+  (cost): `missing` lists them and the clients say so — "해설 없는 파일 N개 · 모두 쓰기" above the list, "해설 없음 · 쓰기"
+  in the diff header (79.7).
 - **By hand** (`trigger: "user"`): `guide_start {}` — the eligible files without a fresh guide; `{rewrite: true}` — every
   eligible file; `{paths}` — those files, written again even when fresh (by every run of the chain: a continuation of
   `{rewrite}` / `{paths}` writes its queued files though their guides are fresh).
@@ -13975,7 +13976,13 @@ same table for Windows); only the engine reads the extensions.
   보여요"). It sits in the "Why it changed" slot (§34.8): with no why text it takes that section's place; with one it is
   that section's first line — one block, never two panels stacked. In the drawer this is the "what" line it never had.
   For a file in `missing`: "해설 쓰는 중…" (quiet, no spinner) while writing, "해설을 못 썼어요 · 다시" when failed (다시 =
-  `guide_start {paths: [path]}`), else nothing but "해설 쓰기" in the header's "⋯".
+  `guide_start {paths: [path]}`; its tooltip names why, a `stale` run's "쓰는 사이에 파일이 바뀌었어요" too), else — no run
+  live — a quiet "해설 없음 · 쓰기" (쓰기 = `guide_start {paths: [path]}`, off with its reason while a start is on its
+  way; "해설 없음"'s tooltip says why none was written: "해설은 턴이 끝날 때만 저절로 써요 — 앱을 다시 열어 되살린 리뷰, 턴
+  밖에서 들어온 파일, 자동 해설을 끈 때는 쓰지 않아요"). 0.6.8 drew nothing there — a review restored after a restart had
+  no guide and nothing on screen said so; "해설 쓰기" was only in the "⋯" menus. While a run is live and does not write the
+  file, nothing (its "⋯" still has "해설 쓰기", off: "해설을 쓰는 중이에요"). (Mac `GuideHeaderLine`, `GuideUnwrittenLink`,
+  Core `GuideStore.isUnwritten`.)
 - **Per-file status** (the same rule on both): *writing* — `run.status` is `running`, the file is in `run.paths` or
   `queued`, and it has no guide from this run; *failed* — not writing, the file is in `missing` and in the latest run's
   `paths`, and that run's `endTree` is `gate.reviewEndTree` (a run superseded by a newer B does not count) or that run
@@ -13986,6 +13993,11 @@ same table for Windows); only the engine reads the extensions.
   name ends with the level and the summary (Mac: `TerminalReviewFiles`, as the sidebar).
 - **Overview.** Above the list and above the drawer's list: the first line of `overview`, a click shows all of them;
   hidden when there is none.
+- **Files without a guide.** Right under the overview (the sidebar's list and the drawer's): while no run is live and
+  `missing` is not empty, one quiet line "해설 없는 파일 N개 · 모두 쓰기" — N = `missing`'s count, 모두 쓰기 = `guide_start
+  {}` (off with its reason, `guideStartBlocker`; a refusal said on the line); "해설 없는 파일 N개"'s tooltip is the header's
+  why. Hidden while a run is live (the rows and the header say "해설 쓰는 중…") and without a `gate.guide` (Mac
+  `GuideUnwrittenLine`, Core `GuideStore.unwritten`; tests `GuideStoreTests.filesWithoutAGuideAreSaidWhileNoRunIsLive`).
 - **Order "추천 순서" (Suggested order).** The guide's `order` (its paths that are listed, in its order), then the other
   files in the risky-first order (§40.2); mechanical-only files last (§81.2) — applied inside each group (설정·hook / Claude /
   앱 밖) and before "묶기", and followed by ⌘] / ⌘[ and the move after a verdict, as §76. It is the list's order while
@@ -14060,6 +14072,9 @@ same table for Windows); only the engine reads the extensions.
 | The guide is being written | 해설을 쓰는 중이에요 |
 | Every file has a guide | 모든 파일에 해설이 있어요 |
 | Update ReviewGate to write a guide | ReviewGate를 업데이트하면 해설을 쓸 수 있어요 |
+| No guide · Write | 해설 없음 · 쓰기 |
+| %lld files without a guide · Write all | 해설 없는 파일 %lld개 · 모두 쓰기 |
+| The files changed while it was writing | 쓰는 사이에 파일이 바뀌었어요 |
 
 ### 79.8 Limits, security, compatibility, tests
 

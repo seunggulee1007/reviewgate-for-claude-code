@@ -102,6 +102,7 @@ struct ChangedFilesList: View {
                 let sections = split.open
                 let accepted = split.accepted.filter(keep)
                 GuideOverviewLine()   // MARK: guide — §79.7: the turn's change as a whole, one line
+                GuideUnwrittenLine()   // §79.7: the files no guide was written for, "모두 쓰기"
                 AuthorFilterBar(offered: offered, selection: $model.changesAuthorFilter)
                 List(selection: listSelection) {
                     LiveChangesSection()   // wave2 mac-flow (§34.6): read-only, above the review

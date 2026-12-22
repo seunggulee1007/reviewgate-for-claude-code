@@ -22,6 +22,7 @@ struct TerminalReviewFiles: View {
             header(files: files, pending: pending)
             if !folded {
                 GuideOverviewLine()   // MARK: guide — §79.7: the turn's change as a whole, one line
+                GuideUnwrittenLine()   // §79.7: the files no guide was written for, "모두 쓰기"
                 list(files)
             }
         }

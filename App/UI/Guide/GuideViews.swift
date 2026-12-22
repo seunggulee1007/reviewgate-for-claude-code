@@ -58,7 +58,8 @@ struct GuideListMark: View {
 
 /// §79.7: the file's guide in the diff header, in the "Why it changed" slot — its level and summary on up to two lines (the
 /// whole text as the tooltip; a click shows all of it, another two lines again). Without a guide: "Writing the guide…" while it is written, "Couldn't
-/// write the guide · Retry" when the latest run on this version left it out.
+/// write the guide · Retry" when the latest run on this version left it out, "No guide · Write" when nothing wrote it (a
+/// review restored after a restart, files that came outside a turn: no automatic guide, §79.1).
 struct GuideHeaderLine: View {
     @Environment(AppState.self) private var store
     @Environment(\.colorScheme) private var colorScheme
@@ -68,7 +69,7 @@ struct GuideHeaderLine: View {
 
     static func isShown(for file: ChangedFile, store: AppState) -> Bool {
         guard store.guide.isAvailable else { return false }
-        return store.guide.head(for: file.path) != nil || store.guide.status(for: file.path) != .none
+        return store.guide.head(for: file.path) != nil || store.guide.status(for: file.path) != .none || store.guide.isUnwritten(file.path)
     }
 
     var body: some View {
@@ -79,7 +80,11 @@ struct GuideHeaderLine: View {
                 switch store.guide.status(for: file.path) {
                 case .writing: writing
                 case .failed: failed
-                case .none: EmptyView()
+                case .none:
+                    if store.guide.isUnwritten(file.path) {
+                        GuideUnwrittenLink(path: file.path, refusal: $refusal)
+                            .padding(.horizontal, 12).padding(.vertical, 5)
+                    }
                 }
             }
         }
@@ -147,6 +152,93 @@ struct GuideHeaderLine: View {
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 5)
+    }
+}
+
+// MARK: - Files without a guide
+
+/// The guide's words for a file nothing wrote a guide for.
+enum GuideUnwrittenWords {
+    /// Why there is none: the automatic guide comes only after a turn (§79.1).
+    static var why: String {
+        String(localized: "Guides are written by themselves only when a turn ends — not for a review restored after a restart, files that came in outside a turn, or with automatic guides off")
+    }
+
+    /// "해설 없음 · 쓰기" / "해설 없는 파일 N개 · 모두 쓰기": what is said, and the link.
+    static func parts(_ line: String) -> (said: String, link: String) {
+        let parts = line.components(separatedBy: " · ")
+        return (parts.first ?? line, parts.count > 1 ? parts[parts.count - 1] : line)
+    }
+}
+
+/// "No guide · Write" — quiet: the file has no guide and nothing writes it; the link writes it (`guide_start {paths}`), off
+/// with its reason. `select`: the code browser's, which shows the file in the review first ("해설 쓰는 중…" there).
+struct GuideUnwrittenLink: View {
+    @Environment(AppState.self) private var store
+    let path: String
+    @Binding var refusal: String?
+    var select = false
+
+    var body: some View {
+        let blocker = store.guideFileBlocker
+        let words = GuideUnwrittenWords.parts(String(localized: "No guide · Write"))
+        HStack(spacing: 4) {
+            Text(verbatim: words.said).foregroundStyle(.secondary).help(GuideUnwrittenWords.why)
+            Text(verbatim: "·").foregroundStyle(.tertiary).accessibilityHidden(true)
+            Button {
+                if select { store.selectFile(path: path) }
+                Task { refusal = await store.guide.start(paths: [path]) }
+            } label: { Text(verbatim: words.link) }
+                .buttonStyle(.link)
+                .disabled(blocker != nil)
+                .help(blocker ?? String(localized: "Write this file's guide — beside your work, read-only"))
+                .accessibilityLabel(Text("Write the file's guide"))
+                .accessibilityIdentifier("Guide write unwritten")
+            if let refusal {
+                Text(verbatim: refusal).foregroundStyle(.orange).lineLimit(1).help(Text(verbatim: refusal))
+            }
+        }
+        .font(.caption)
+        .lineLimit(1)
+        .fixedSize(horizontal: select, vertical: false)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("Guide unwritten")
+    }
+}
+
+/// §79.7: under the overview above the lists (sidebar and drawer) — the files without a guide while no run is live,
+/// "해설 없는 파일 N개 · 모두 쓰기" (`guide_start {}`); the tooltip says why none was written. Hidden with none.
+struct GuideUnwrittenLine: View {
+    @Environment(AppState.self) private var store
+    @State private var refusal: String?
+    var horizontalPadding: CGFloat = 10
+
+    var body: some View {
+        let count = store.guide.unwritten.count
+        if count > 0 {
+            let blocker = store.guideStartBlocker
+            let words = GuideUnwrittenWords.parts(String(localized: "\(count) files without a guide · Write all"))
+            HStack(spacing: 4) {
+                Image(systemName: "text.book.closed").font(.caption2).foregroundStyle(.secondary).accessibilityHidden(true)
+                Text(verbatim: words.said).foregroundStyle(.secondary).help(GuideUnwrittenWords.why)
+                Text(verbatim: "·").foregroundStyle(.tertiary).accessibilityHidden(true)
+                Button { Task { refusal = await store.guide.start() } } label: { Text(verbatim: words.link) }
+                    .buttonStyle(.link)
+                    .disabled(blocker != nil)
+                    .help(blocker ?? String(localized: "Write a guide for the files that have none — beside your work, read-only"))
+                    .accessibilityIdentifier("Guide write all unwritten")
+                if let refusal {
+                    Text(verbatim: refusal).foregroundStyle(.orange).lineLimit(1).help(Text(verbatim: refusal))
+                }
+                Spacer(minLength: 0)
+            }
+            .font(.caption)
+            .lineLimit(1)
+            .padding(.horizontal, horizontalPadding).padding(.vertical, 3)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("Guide unwritten files")
+            .onChange(of: count) { _, _ in refusal = nil }
+        }
     }
 }
 
