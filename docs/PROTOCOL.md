@@ -10482,8 +10482,9 @@ typed "continue" again. The primary button now follows the review's state. Clien
        only, thanks (감사합니다, 고마워요, thanks) — and a request to decide (rule 5), which is an ask itself. A last block of
        nothing else steps back one block.
     3. A last list or table (lines starting `-` `*` `+`, `1.` / `1)` or `|`; at most 8) is the options: the line or block
-       before it is the ask when it ends with "?" or ":" and holds a question or a request to decide ("어느 쪽으로
-       할까요?" / "- A …" / "- B …"). Else the block is read as it is.
+       before it is the ask when it ends with "?" or ":" and holds a question or a request to decide, or is a request
+       to decide itself ("어느 쪽으로 할까요?" / "다음 중 하나를 선택해 주세요." over "- A …" / "- B …"). Else the block is read as
+       it is ("변경 사항:" over a list asks nothing).
     4. The question is the block's last sentence ending with "?" / "？" when every sentence after it is closing; an
        alternative question right after it ("아니면 …?", "Or …?") is quoted with it. Sentences split at . ! ? (and the
        full-width forms, maybe closed by emphasis or a quote) followed by a space, and at line ends — never inside a URL
@@ -10491,7 +10492,9 @@ typed "continue" again. The primary button now follows the review's state. Clien
        end ("Why did it fail? The key was null. I fixed it." asks nothing).
     5. Without one, a last sentence asking the user to decide counts: 알려 주세요, 말씀해 주세요, 선택해 주세요, 골라 주세요,
        정해 주세요, 결정해 주세요, 답해 주세요, "let me know", "please confirm", "which one / option do / would you" — not
-       "확인해 주세요" (check, not decide).
+       "확인해 주세요" (check, not decide). A conditional offer is closing, not a request: one that also says "있으면",
+       "필요하면" / "필요하시면", "원하시면", "궁금한", "if you", "if there", "if anything", "anything else", "any other /
+       further / more" ("문제가 있으면 알려주세요", "Let me know if you need anything else").
     The quote loses leading list / quote / heading marks and emphasis, trailing emphasis, quotes, brackets and emoji, an
     unmatched "(" and a lead-in's ":"; at most 120 characters (a longer one keeps its end after "…").
   - *The button.* While it is set, the primary that would continue answers instead: 모두 수락하고 답하기 / "Accept All &

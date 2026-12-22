@@ -51,7 +51,17 @@ describe("replyQuestion (docs/PROTOCOL.md §58.1)", () => {
     expect(replyQuestion("변경한 파일을 확인해 주세요.")).toBeNull();
   });
 
+  it("a conditional offer closes; it neither asks nor hides the question before it", () => {
+    expect(replyQuestion("Done. Let me know if you need anything else.")).toBeNull();
+    expect(replyQuestion("작업을 마쳤어요. 추가로 필요한 게 있으면 말씀해 주세요.")).toBeNull();
+    expect(replyQuestion("테스트 모두 통과했어요. 문제가 있으면 알려주세요.")).toBeNull();
+    expect(replyQuestion("진행할까요? 문제 있으면 알려주세요.")).toBe("진행할까요?");
+    expect(replyQuestion("A로 할지 B로 할지 알려주세요.")).toBe("A로 할지 B로 할지 알려주세요.");
+  });
+
   it("a list or table of options after the question", () => {
+    expect(replyQuestion("다음 중 하나를 선택해 주세요.\n- A\n- B")).toBe("다음 중 하나를 선택해 주세요.");
+    expect(replyQuestion("변경 사항:\n- a\n- b")).toBeNull();
     expect(replyQuestion("어느 쪽으로 할까요?\n\n- A: 묶어서 진행\n- B: 따로 진행")).toBe("어느 쪽으로 할까요?");
     expect(replyQuestion("Which option?\n1. Keep\n2. Drop")).toBe("Which option?");
     expect(replyQuestion("어떤 방식으로 할까요?\n\n| 안 | 설명 |\n|---|---|\n| A | 묶기 |\n| B | 따로 |")).toBe("어떤 방식으로 할까요?");

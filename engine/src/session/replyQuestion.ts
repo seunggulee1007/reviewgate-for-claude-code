@@ -13,7 +13,8 @@
  *    and holds a question or a request to decide.
  * 4. The question is the block's last sentence ending with "?" / "？" (not inside a URL or inline code) when every
  *    sentence after it is closing — or an alternative question ("아니면 …?", "Or …?"), quoted with it.
- * 5. Without one, a last sentence that asks the user to decide (DECISION_RE; not "확인해 주세요") is the ask.
+ * 5. Without one, a last sentence that asks the user to decide (DECISION_RE; not "확인해 주세요") is the ask — unless it
+ *    is a conditional offer ("문제가 있으면 알려주세요", "let me know if you need anything else"), which only closes.
  */
 
 /** `session.lastReplyQuestion` is at most this long: a longer sentence keeps its end (the asking part) after "…". */
@@ -23,6 +24,8 @@ const OPTION_LINES_MAX = 8;
 
 const FENCE_RE = /^\s*(```|~~~)/;
 const DECISION_RE = /(알려\s?주세요|말씀해\s?주세요|선택해\s?주세요|골라\s?주세요|정해\s?주세요|결정해\s?주세요|답해\s?주세요|let me know|please confirm|which (?:one|option) (?:do|would) you)/i;
+/** A request to decide that is only an offer ("필요하면 알려주세요"): a closing sentence, not an ask. */
+const OFFER_RE = /(if you|if there|if anything|anything else|any (?:other|further|more)|있으면|필요하면|필요하시면|원하시면|궁금한)/i;
 /** Emphasis, closing quotes / brackets and emoji that may follow the "?" (`**진행할까요?**`, `진행할까요? 🙂`). */
 const TRAILING_RE = /[\s*_~`"'”’)\]」』\p{Extended_Pictographic}\p{Emoji_Modifier}\u200D\uFE0F]+$/u;
 /** List, quote and heading marks in front of a line, and the emphasis that opens it. */
@@ -89,7 +92,7 @@ function askOf(blocks: Block[], i: number): { question: string | null; decision:
     // Rule 3: the options' lead-in — the rest of this block, or the block before when the list is all of it.
     const lead = options < lines.length ? lines.slice(0, lines.length - options) : i > 0 && !blocks[i - 1]!.code ? blocks[i - 1]!.lines : [];
     const end = lead.length > 0 ? masked(lead[lead.length - 1]!).replace(TRAILING_RE, "") : "";
-    if (/[?？:：]$/.test(end)) {
+    if (/[?？:：]$/.test(end) || (DECISION_RE.test(end) && !OFFER_RE.test(end))) {
       const r = questionIn(sentencesOf(lead), true);
       if (r.question || r.decision) return { ...r, onlyClosing: false };
     }
@@ -141,7 +144,8 @@ function sentencesOf(lines: string[]): Sentence[] {
       const t = tidy(text);
       if (!t) continue;
       const bare = t.replace(/[\s\p{P}\p{S}\p{Extended_Pictographic}\p{Emoji_Modifier}\u200D\uFE0F]/gu, "");
-      const closing = bare === "" || CLOSING_LINE_RE.test(text.trim().replace(/^[*_~]+/, "")) || THANKS_RE.test(t);
+      const offer = DECISION_RE.test(t) && OFFER_RE.test(t);
+      const closing = bare === "" || offer || CLOSING_LINE_RE.test(text.trim().replace(/^[*_~]+/, "")) || THANKS_RE.test(t);
       out.push({ text: t, asks: !closing && /[?？]$/.test(m.replace(TRAILING_RE, "")) && t.length > 1, closing, decision: !closing && DECISION_RE.test(t) });
     }
   }
