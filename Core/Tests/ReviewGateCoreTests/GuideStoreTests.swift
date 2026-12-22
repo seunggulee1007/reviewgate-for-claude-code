@@ -138,7 +138,11 @@ import Testing
         now = shown(GuideState(missing: both, starting: true))
         #expect(now.all.isEmpty && !now.service && !now.script)
         #expect(app.guideStartBlocker == GuideText.running && app.guideFileBlocker == GuideText.running)
-        // The run's event clears it at once.
+        // The previous run's end (superseded by this B) comes meanwhile: still on its way, nothing said.
+        app.handle(.guide(GuideReply(run: run("gd-00000002", status: .failed, paths: both, endTree: "b0", error: "superseded"))))
+        #expect(app.guide.state?.starting == true)
+        #expect(app.guide.unwritten.isEmpty)
+        // The new run's event (running) clears it at once.
         app.handle(.guide(GuideReply(run: run(paths: both))))
         #expect(app.guide.state?.starting == false)
         // A run is live: nothing is said (the header says "해설 쓰는 중…" for its files).

@@ -150,7 +150,10 @@ public final class GuideStore {
     func apply(_ reply: GuideReply) {
         var next = state ?? GuideState()
         next.run = reply.run
-        next.starting = false   // the run is stored (running or ended): no longer on its way
+        // A run stored running is no longer on its way. Only that: the previous run's end (superseded) comes while the
+        // engine holds the next start's `starting`, and clearing it then would flash "해설 없는 파일 N개" for a frame —
+        // a start that fails is cleared by the snapshot.
+        if reply.run.isRunning { next.starting = false }
         if let file = reply.file {
             if details[file.path] != file { details[file.path] = file }
             if let index = next.files.firstIndex(where: { $0.path == file.path }) {
