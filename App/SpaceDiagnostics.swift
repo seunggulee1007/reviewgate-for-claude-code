@@ -13,10 +13,13 @@ enum SpaceDiagnostics {
         guard !installed else { return }
         installed = true
         let center = NotificationCenter.default
-        func observe(_ center: NotificationCenter, _ name: Notification.Name, _ event: String, window: Bool = false) {
-            center.addObserver(forName: name, object: nil, queue: .main) { note in
-                let number = (note.object as? NSWindow)?.windowNumber
-                MainActor.assumeIsolated { log(event, window ? number.map { [("win", String($0))] } ?? [] : []) }
+        func observe(_ source: NotificationCenter, _ name: Notification.Name, _ event: String, window: Bool = false) {
+            source.addObserver(forName: name, object: nil, queue: .main) { note in
+                let object = window ? note.object as? NSWindow : nil   // delivered on the main queue
+                MainActor.assumeIsolated {
+                    let number = object?.windowNumber
+                    log(event, number.map { [("win", String($0))] } ?? [])
+                }
             }
         }
         observe(NSWorkspace.shared.notificationCenter, NSWorkspace.activeSpaceDidChangeNotification, "space-changed")
