@@ -922,6 +922,59 @@ describe("terminal chats (§57)", () => {
       expect(r.h.ofType("turn_end")).toHaveLength(2);
     });
 
+    /** p1 reviewed with a note on it, then p2's turn open: a request now is staged for p2's Stop. */
+    async function runningWithNote(r: Rig, s: Spec, body = "rename the file"): Promise<void> {
+      await turn(r, s, "p1");
+      await note(r, body);
+      await hook(s, ups("p2", "a question"));
+      await r.h.waitFor((x) => x.gate.phase === "running", "p2 running");
+    }
+    const infos = (h: Harness): string[] => h.ofType("log").filter((l) => l.level === "info").map((l) => l.message);
+    const contextOf = (answer: Record<string, unknown>): string => String((answer.hookSpecificOutput as { additionalContext?: string } | undefined)?.additionalContext ?? "");
+
+    // The ways a turn ends without the Stop its staged request waits for: the request goes with the next prompt, never lost.
+    const endings: [string, (r: Rig, s: Spec, id: string) => Promise<unknown>][] = [
+      ["Notification idle_prompt (an Esc, Claude Code idle at its prompt)", (_r, s) => hook(s, { hook_event_name: "Notification", notification_type: "idle_prompt", message: "Claude is waiting for your input" })],
+      ["StopFailure (an API error)", (_r, s) => hook(s, { hook_event_name: "StopFailure", error: "overloaded" })],
+      ["a Stop a user's own Stop hook continued (stop_hook_active)", (_r, s) => hook(s, { hook_event_name: "Stop", stop_hook_active: true })],
+      ["Review now (terminal_end_turn)", (r, _s, id) => r.h.engine.handle({ type: "terminal_end_turn", sessionId: id })],
+    ];
+    for (const [how, end] of endings) {
+      it(`via stop, the turn ends by ${how}: carried to the next prompt, which delivers it`, async () => {
+        const r = await rig();
+        const id = await newTerminal(r);
+        const s = await spec(r, id);
+        await runningWithNote(r, s);
+        expect(await refusal(r.h, { type: "request_changes" })).toMatchObject({ ok: true });
+        expect(r.h.engine.state.session.terminal?.requestQueued?.via).toBe("stop");
+        await end(r, s, id);
+        const st = await r.h.waitFor((x) => x.gate.phase === "reviewing", "the turn collected");
+        expect(st.session.terminal?.requestQueued?.via).toBe("next_prompt");
+        expect(infos(r.h).some((m) => /Request changes carried to the next prompt/.test(m))).toBe(true);
+        const answer = await hook(s, ups("p3", "go on"));
+        expect(contextOf(answer)).toContain("rename the file");
+        await r.h.waitFor((x) => x.gate.phase === "running", "the request turn");
+        expect(r.h.engine.state.session.terminal?.requestQueued).toBeUndefined();
+        expect(infos(r.h).some((m) => /Request changes delivered with the prompt/.test(m))).toBe(true);
+      });
+    }
+
+    it("via stop, Esc and the next prompt with the turn still open ('its Stop never came'): that prompt delivers it", async () => {
+      const r = await rig();
+      const id = await newTerminal(r);
+      const s = await spec(r, id);
+      await runningWithNote(r, s);
+      expect(await refusal(r.h, { type: "request_changes" })).toMatchObject({ ok: true });
+      // No Stop, no idle_prompt: the user typed the next prompt in the TUI.
+      const answer = await hook(s, ups("p3", "and also this"));
+      expect(contextOf(answer)).toContain("[Review gate] Requested changes");
+      expect(contextOf(answer)).toContain("rename the file");
+      const st = await r.h.waitFor((x) => x.gate.phase === "running" && x.session.terminal?.promptId === "p3", "p3 running");
+      expect(st.session.terminal?.requestQueued).toBeUndefined();
+      expect(st.changedFiles.find((f) => f.path === "notes.txt")?.state).toBe("changesRequested");
+      expect(r.h.ofType("user_message").at(-1)).toMatchObject({ text: "and also this" });
+    });
+
     it("terminal_request_cancel unstages; refused no_request_queued when nothing is staged", async () => {
       const r = await rig();
       const id = await newTerminal(r);

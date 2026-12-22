@@ -10163,13 +10163,19 @@ the TUI (no auto-Enter): the engine stages the request — `state.session.termin
   states unchanged — the turn is still open) and the Stop answers `{decision:"block", reason:"Review notes from the user
   in ReviewGate — address them before you finish:\n\n" + message}`. The turn stays open and ends at the next Stop. The
   TUI shows block reasons as "Stop hook error". If the Stop request was aborted, the notes are unsent again
-  (`untakeNotesForStop`). A turn that ends without that Stop (Esc, the PTY's exit) turns the request into `next_prompt`.
+  (`untakeNotesForStop`). A turn that ends without that Stop turns the request into `next_prompt` — nothing is dropped:
+  Esc (then the next prompt with the turn still open, or Notification `idle_prompt`), StopFailure, a Stop that a user's
+  own Stop hook continued (`stop_hook_active`), Review now, SessionEnd, the PTY's exit. A Stop when none of its notes is
+  unsent any more (sent or deleted meanwhile) unstages it.
 - **`via: "next_prompt"`** — the review can take a request (`canRequestChanges`). The next UserPromptSubmit adoption takes
   it instead of `prepareAnswer`: `gate.prepareRequestChanges(extra, turn, noteIds)` keeps A, marks the noted files
   `changesRequested` and the notes sent; `additionalContext` is the request message; the user's typed prompt is the
   turn's prompt (its `user_message`). A slash prompt (`/…`) keeps the request staged. A prompt that cannot start undoes it
   (`undoRequestChanges`) and stages it again.
 - **`terminal_request_cancel {sessionId}`** unstages it; refused `no_request_queued` when nothing is staged.
+- **Log** (info), so a request that seems to do nothing can be followed: `Request changes delivered at Stop (N note(s))`,
+  `… carried to the next prompt — the turn ended without taking it (<stopReason>)`, `… delivered with the prompt`,
+  `… unstaged at Stop — none of its notes is unsent any more`, `… cancelled`.
 
 ### 57.15 Answering Claude Code's permission dialogs
 

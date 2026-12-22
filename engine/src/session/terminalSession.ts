@@ -873,9 +873,12 @@ export class TerminalSession implements ClaudeSessionLike, TerminalHookHandler {
     if (!q || q.via !== "stop" || !this.open || input.stop_hook_active === true || signal?.aborted || !this.opts.stopFeedback) return null;
     const taken = this.opts.stopFeedback(q);
     this.queued = null;
-    if (!taken) return null;
+    if (!taken) {
+      this.opts.log("info", "terminal: Request changes unstaged at Stop — none of its notes is unsent any more");
+      return null;
+    }
     signal?.addEventListener("abort", () => this.opts.stopFeedbackLost?.(taken.noteIds), { once: true });
-    this.opts.log("info", `terminal: the review notes went to Claude at Stop (${taken.noteIds.length})`);
+    this.opts.log("info", `terminal: Request changes delivered at Stop (${taken.noteIds.length} note(s))`);
     return { decision: "block", reason: STOP_FEEDBACK_PREFIX + taken.message };
   }
 
@@ -1025,7 +1028,10 @@ export class TerminalSession implements ClaudeSessionLike, TerminalHookHandler {
     if (!turn) return;
     this.open = null;
     // §57.14: a request for this turn's Stop that never came (Esc, an exit) goes with the next prompt instead.
-    if (this.queued?.via === "stop") this.queued = { ...this.queued, via: "next_prompt" };
+    if (this.queued?.via === "stop") {
+      this.queued = { ...this.queued, via: "next_prompt" };
+      this.opts.log("info", `terminal: Request changes carried to the next prompt — the turn ended without taking it (${stopReason})`);
+    }
     this.interruptSuspected = false;
     const toolFiles: ToolFileEntry[] = [...this.touched.values()].map((t) => ({ path: t.path, tools: [...t.tools], count: t.count, toolUseIds: [...t.toolUseIds] }));
     const cost = this.turnCost;

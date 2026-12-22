@@ -3345,6 +3345,7 @@ export class ReviewEngine {
     const ts = this.requireTerminal(sessionId);
     if (!ts.requestQueued) throw new CommandRefused("no_request_queued", { code: "no_request_queued" });
     ts.stageRequest(null);
+    this.log("info", `terminal chat ${sessionId}: Request changes cancelled`);
     this.touch();
   }
 
@@ -3594,6 +3595,7 @@ export class ReviewEngine {
         ts.stageRequest(null);
         requested = await this.gate.prepareRequestChanges(queued.extra, this.turn + 1, queued.noteIds ?? undefined);
         if (!requested) this.log("info", "terminal prompt: the staged Request changes has no notes left; the prompt goes alone");
+        else this.log("info", `terminal chat ${ts.chatId}: Request changes delivered with the prompt`);
       }
       if (!requested) await this.gate.prepareAnswer(this.takeBgCarry());
       const keptA = requested !== null || this.gate.keepsTurnStart;
