@@ -107,6 +107,10 @@ describe("isSafeExternalURL / validateCommand", () => {
     expect(validateCommand({ type: "build_check_consent", allow: false }).ok).toBe(true);
   });
 
+  it("allows ESLint's consent (§85.9)", () => {
+    expect(validateCommand({ type: "lint_consent", allow: true }).ok).toBe(true);
+  });
+
   it("allows save_file and the project_file read with its text (§83: editing a project file)", () => {
     expect(validateCommand({ type: "project_file", path: "src/a.ts", text: true }).ok).toBe(true);
     expect(validateCommand({ type: "save_file", path: "src/a.ts", text: "a\n", version: "v1" }).ok).toBe(true);

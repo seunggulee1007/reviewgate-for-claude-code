@@ -1444,6 +1444,8 @@
   "Could not read the issue: {0}": "이슈를 읽지 못했어요: {0}",
   "Could not refresh: {0}": "새로 고치지 못했어요: {0}",
   "Could not reload the plugins: {0}": "플러그인을 다시 불러오지 못했어요: {0}",
+  "Could not remember the permission": "허용을 저장하지 못했어요",
+  "Could not remember the permission: {0}": "허용을 저장하지 못했어요: {0}",
   "Could not remove workbench": "워크벤치를 제거하지 못했어요",
   "Could not revert: {0}": "되돌리지 못했어요: {0}",
   "Could not save that the compile check is allowed": "컴파일 검사 허용을 저장하지 못했어요",

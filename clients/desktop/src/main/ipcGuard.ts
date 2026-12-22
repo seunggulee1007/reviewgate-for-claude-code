@@ -222,6 +222,9 @@ const CLIENT_COMMANDS: ReadonlySet<EngineCommandType> = new Set<EngineCommandTyp
   "build_check",
   "build_check_cancel",
   "build_check_consent",
+  // §85.9: ESLint's consent — given (after the app's own question) or revoked by the user for the open project's root; the
+  // engine keeps it apart from the compile check's
+  "lint_consent",
   // §62: "Find in Project" from the "no definition found" notice (§47's search: read-only, lane "search")
   "project_search",
   // MARK: ide-nav — §65 the symbol index (read-only, lane "nav"): ⌘⇧O / ⌘T, the peek / hover preview, a rebuild

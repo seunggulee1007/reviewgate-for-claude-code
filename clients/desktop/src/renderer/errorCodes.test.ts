@@ -29,6 +29,11 @@ describe("error / refusal codes → Korean (docs/PROTOCOL.md §19.6)", () => {
     expect(errorEventText({ code: "send_failed", message: "snapshot failed" })).toBe("메시지를 Claude에 보내지 못했어요: snapshot failed");
   });
 
+  it("says ESLint's consent that could not be saved with the engine's text (§85.10)", () => {
+    expect(refusalMessage(refusalOf(new EngineRefusal("lint_consent_failed: EACCES: permission denied", "lint_consent_failed")))).toBe("허용을 저장하지 못했어요: EACCES: permission denied");
+    expect(refusalCodeText("lint_consent_failed", "")).toBe("허용을 저장하지 못했어요");
+  });
+
   it("shows usage_limit's reset in local time", () => {
     const now = new Date("2026-10-20T03:00:00Z");
     const sameDay = resetTimeText("2026-10-20T05:30:00Z", { now, timeZone: "Asia/Seoul" });

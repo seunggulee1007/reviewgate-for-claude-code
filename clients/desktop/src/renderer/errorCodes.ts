@@ -118,6 +118,8 @@ export const REFUSAL_CODES = [
   "build_check_needs_consent",
   "invalid_consent",
   "build_check_consent_failed",
+  // §85.9 ESLint's consent (invalid_consent is the compile check's too)
+  "lint_consent_failed",
   "gate_closed",
   "git_identity_missing",
   "git_init_not_needed",
@@ -685,6 +687,8 @@ export function refusalCodeText(code: string, detail: string, paths?: string[]):
       return t("The engine did not understand the answer — try again");
     case "build_check_consent_failed":
       return t("Could not save that the compile check is allowed");
+    case "lint_consent_failed":
+      return d ? t("Could not remember the permission: {0}", d) : t("Could not remember the permission");
     case "file_unreadable":
       return t("The file could not be read ({0})", d);
     case "invalid_text":
