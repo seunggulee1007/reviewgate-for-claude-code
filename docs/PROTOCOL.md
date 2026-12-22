@@ -15413,6 +15413,14 @@ marks, `DiagnosticsBar.tsx` the header's count and state and the list under it.
   settles as stopped, so a check whose end event never came (the engine stopped) does not spin forever; a state whose
   `treeVersion` moved and says `running: false` settles it too, even when the engine never said true (it stopped first). Another project
   drops the runs and an open question.
+- **ESLint (85.9, 85.10).** `lintStore.ts` (the question, the consent, an older engine). While `state.lint` is there and not
+  `allowed`, the header of a file ESLint would lint (JavaScript; TypeScript / Vue only with `ts` / `vue`: a file the config
+  skips gets no offer it could not keep) in the editor and the project file view has a small **ESLint** button, off with
+  85.10's reason while `unavailable`; a click opens 85.10's question with the config's name and a line that the config can
+  run any code it loads, for this folder only; **허용** sends `lint_consent {allow: true}`. The shown files are asked about
+  again when the engine's state says `allowed` (false before — the user's 허용, or another window's), so a file only ESLint
+  answers (the setting off) is sent once it is allowed. `lint_consent_failed` says "허용을 저장하지 못했어요" with the
+  engine's text and leaves the question open; `unknown_command` hides the button for the window.
 - **The folder tree (§84.6).** A file the editor's language server or the last compile check found errors in has a red dot
   after its name (tooltip "이 파일에 오류 N개"); each row reads only its own count, so an edit redraws no other row.
 

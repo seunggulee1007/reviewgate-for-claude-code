@@ -1,7 +1,7 @@
 /**
  * §85.2 / §85.5 / §85.10 on Windows — what the editor's (and the file view's) header says about the file's problems: the
  * language server's and ESLint's state when they are not answering ("언어 서버 시작 중…", a dimmed warning each), "오류 N · 경고 M"
- * of both (a click opens the list
+ * of both, ESLint's offer and its consent question (a click on the count opens the list
  * under the header, F8 goes to the next one), the list itself — a click on a problem goes to its line and column — and a
  * Java / Kotlin file's compile check: its button, Stop, what it found, the build's own words, the consent question.
  */
@@ -15,8 +15,9 @@ import { currentLocation, useNav } from "../nav/navStore";
 import { useStore } from "../store";
 import { buildDiagnosticsOf, buildSay, unavailableText } from "./buildModel";
 import { answerConsent, cancelBuildCheck, doneRun, runBuildCheck, useBuildCheck } from "./buildStore";
-import { allMarks, countOf, isBuildPath, sourceLabel, type Live, type LiveStatus, type SourceAnswer } from "./diagModel";
+import { allMarks, countOf, isBuildPath, isLivePath, lintTakes, sourceLabel, type Live, type LiveStatus, type SourceAnswer } from "./diagModel";
 import { jumpToProblem, toggleProblemList, useDiagnostics, type DiagSlot } from "./diagStore";
+import { answerLintConsent, askLintConsent, useLintConsent } from "./lintStore";
 import "./diagnostics.css";
 
 /** The language server's state, when it is not simply answering (nothing for `ok`, `unavailable`, off). */
@@ -75,7 +76,13 @@ export function DiagnosticsHeader({ path, slot = "edit" }: { path: string; slot?
   const open = useDiagnostics((s) => s.listOpen);
   const build = useBuildCheck();
   const bc = useStore((s) => s.state.buildCheck);
-  if (live || !isBuildPath(path)) return <DiagnosticsHeaderView live={live} open={open} />;
+  if (live || !isBuildPath(path))
+    return (
+      <>
+        <DiagnosticsHeaderView live={live} open={open} />
+        <LintOffer path={path} />
+      </>
+    );
   if (!bc) return null;
   const done = doneRun(build);
   return <BuildHeaderView check={bc} run={build.root === rootNow() ? build.run : null} done={done} list={buildDiagnosticsOf(done, path)} open={open} />;
@@ -102,6 +109,59 @@ export function DiagnosticsHeaderView({ live, open }: { live: Live | null; open:
       <LintStatusNote answer={live.eslint} />
       {answered && <ProblemCount list={allMarks(live)} truncated={live.truncated || live.eslint.truncated} open={open} />}
     </span>
+  );
+}
+
+/**
+ * §85.10: the offer — while `state.lint` is there and not allowed, a file ESLint would lint has a small ESLint button (off
+ * with the reason while ESLint is not installed); a click asks. None after an older engine refused `lint_consent`.
+ */
+function LintOffer({ path }: { path: string }) {
+  const lint = useStore((s) => s.state.lint);
+  const unsupported = useLintConsent((s) => s.unsupported);
+  if (!lint || lint.allowed || unsupported || !isLivePath(path) || !lintTakes(lint, path)) return null;
+  return <LintOfferView config={lint.config} unavailable={lint.unavailable !== undefined} />;
+}
+
+export function LintOfferView({ config, unavailable }: { config: string; unavailable: boolean }) {
+  return (
+    <button
+      type="button"
+      className="small"
+      disabled={unavailable}
+      onClick={askLintConsent}
+      title={unavailable ? t("ESLint isn't installed in this project — install its dependencies first") : t("Checks with this project's ESLint ({0})", config)}
+      data-testid="Lint offer"
+    >
+      ESLint
+    </button>
+  );
+}
+
+/** §85.10: "이 프로젝트의 ESLint를 실행할까요?" — what it runs: the project's config and its plugins; 허용 sends the consent. */
+export function LintConsentDialog() {
+  const asking = useLintConsent((s) => s.asking && s.root === rootNow()); // another project's question is not this one's
+  const busy = useLintConsent((s) => s.busy);
+  const config = useStore((s) => s.state.lint?.config);
+  return asking && config ? <LintConsentView config={config} busy={busy} /> : null;
+}
+
+export function LintConsentView({ config, busy }: { config: string; busy: boolean }) {
+  return (
+    <ConfirmDialog
+      title={t("Run this project's ESLint?")}
+      message={
+        <>
+          <p>{t("ESLint runs the project's config file ({0}) and its plugins. Allow it only for a project you trust.", config)}</p>
+          <p className="caption muted">{t("Its config can run any code it loads. This applies to this project folder only; take it back in Settings › Review › Code navigation.")}</p>
+        </>
+      }
+      confirmLabel={t("Allow")}
+      busy={busy}
+      onConfirm={() => void answerLintConsent(true)}
+      onCancel={() => void answerLintConsent(false)}
+      testId="Lint consent"
+    />
   );
 }
 

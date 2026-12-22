@@ -68,7 +68,7 @@ useStore.subscribe((s, prev) => {
   const treeMoved = tree !== null && treeSeen !== null && tree !== treeSeen && root === (prev.state.project?.root ?? "");
   if (tree !== null) treeSeen = tree;
   if (s.state !== prev.state) followEngineState(s.state.buildCheck, treeMoved); // §85.3: another project, a run that ended unsaid
-  if (s.state.lint !== prev.state.lint) followLint(s.state.lint); // §85.10: revoked or gone — ESLint's marks go at once
+  if (s.state.lint !== prev.state.lint) followLint(s.state.lint, prev.state.lint); // §85.10: revoked or gone — ESLint's marks go at once; allowed — asked again
   if (treeMoved) recheckDiagnostics();
 });
 

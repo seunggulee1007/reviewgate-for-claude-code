@@ -240,10 +240,14 @@ export function applyDiagnosticsEvent(ev: EngineEvent): boolean {
 
 /**
  * §85.10: `state.lint` gone or not allowed (revoked here or in another window, another project): ESLint's marks go at once —
- * the engine sends no answer that would take them away.
+ * the engine sends no answer that would take them away. Allowed now (the user's 허용 here, or in another window): the shown
+ * files are asked about again — by the state that says so, so that a file ESLint alone answers (the setting off) is sent.
  */
-export function followLint(lint: LintState | undefined): void {
-  if (lint?.allowed) return;
+export function followLint(lint: LintState | undefined, before?: LintState): void {
+  if (lint?.allowed) {
+    if (!before?.allowed) recheckDiagnostics(true);
+    return;
+  }
   for (const key of ["live", "view"] as const) {
     const shown = get()[key];
     const said = shown && (shown.eslint.diagnostics.length > 0 || (shown.eslint.status !== "waiting" && shown.eslint.status !== "off"));

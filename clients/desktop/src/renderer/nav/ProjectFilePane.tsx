@@ -15,7 +15,7 @@ import { NavHistoryButtons } from "./NavViews";
 import { EditProjectFile } from "../fileEdit/EditButton"; // §83
 import { attachDiagnostics } from "../diagnostics/diagEditor"; // §85
 import { closeView, openView } from "../diagnostics/diagStore";
-import { BuildConsentDialog, BuildTail, DiagnosticsHeader, ProblemList } from "../diagnostics/DiagnosticsBar";
+import { BuildConsentDialog, BuildTail, DiagnosticsHeader, LintConsentDialog, ProblemList } from "../diagnostics/DiagnosticsBar";
 import "../components/diff/diff.css";
 import "./nav.css";
 
@@ -113,6 +113,7 @@ export function ProjectFilePane() {
       <ProblemList path={path} slot="view" />
       <BuildTail />
       <BuildConsentDialog />
+      <LintConsentDialog />
       {data?.truncated && (
         <div className="banner orange">
           <span className="grow">{t("Only the first {0} lines are shown — open it in the IDE for the rest", data.lines.length)}</span>
