@@ -11,6 +11,7 @@ import { openDocument } from "../fileEdit/editDoc";
 import { editText, useFileEdit } from "../fileEdit/editStore";
 import { closeLive, editLive, followLint, markGroupsOf, marksOf, openLive, pauseLive, recheckDiagnostics, setProblemJumper, useDiagnostics, type DiagSlot } from "./diagStore";
 import { buildOnSave, followEngineState, noteBuildEdit, useBuildCheck } from "./buildStore";
+import { followLintRoot } from "./lintStore";
 import { gutterOf, isBuildPath, isLivePath, nextProblem, sourceLabel, toMark, type Mark, type MarkSeverity } from "./diagModel";
 
 /**
@@ -71,6 +72,7 @@ useStore.subscribe((s, prev) => {
   // §85.10: revoked or gone — ESLint's marks go at once; allowed in this project — its shown files asked again (another
   // project's files were just opened afresh above).
   const sameProject = root === (prev.state.project?.root ?? "");
+  if (!sameProject) followLintRoot(root); // the ESLint question was about the project before
   if (s.state.lint !== prev.state.lint) followLint(s.state.lint, sameProject ? prev.state.lint : s.state.lint);
   if (treeMoved) recheckDiagnostics();
 });

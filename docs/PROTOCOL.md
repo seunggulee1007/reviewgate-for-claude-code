@@ -15421,7 +15421,8 @@ marks, `DiagnosticsBar.tsx` the header's count and state and the list under it.
   run any code it loads, for this folder only; **허용** sends `lint_consent {allow: true}`. The shown files are asked about
   again when the engine's state says `allowed` (false before — the user's 허용, or another window's), so a file only ESLint
   answers (the setting off) is sent once it is allowed. `lint_consent_failed` says "허용을 저장하지 못했어요" with the
-  engine's text and leaves the question open; `unknown_command` hides the button for the window. Settings › 리뷰 › 코드
+  engine's text and leaves the question open; another project opened while it is open closes it (it was about the
+  project before); `unknown_command` hides the button for the window. Settings › 리뷰 › 코드
   탐색 shows "ESLint 허용됨" with **허용 취소** (`lint_consent {allow: false}`) or "ESLint 아직 허용 안 됨", with the config's
   name, below the compile check's row; the marks go with the state that then says `allowed: false`. A `state.lint` that
   gains `unavailable` (ESLint uninstalled since) drops ESLint's marks at once too — the engine answers no ESLint check then —

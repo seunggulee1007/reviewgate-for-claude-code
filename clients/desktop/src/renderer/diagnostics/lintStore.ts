@@ -49,6 +49,12 @@ async function consent(allow: boolean): Promise<boolean> {
   }
 }
 
+/** Another project is open (diagEditor.ts follows the engine's state): an open question was about the one before — it closes. */
+export function followLintRoot(root: string): void {
+  const s = useLintConsent.getState();
+  if (s.asking && s.root !== root) set({ asking: false });
+}
+
 /** The question's answer: 허용 sends the consent; 취소 only closes it. */
 export async function answerLintConsent(allow: boolean): Promise<void> {
   if (!allow) return set({ asking: false });

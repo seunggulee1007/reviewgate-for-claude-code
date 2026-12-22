@@ -15,7 +15,7 @@ let answer: (cmd: EngineCommand) => Answer;
 const { initI18n } = await import("../i18n");
 const { useStore } = await import("../store");
 const { useToast } = await import("../toast");
-const { useLintConsent, askLintConsent, answerLintConsent, revokeLintConsent, resetLintConsent } = await import("./lintStore");
+const { useLintConsent, askLintConsent, answerLintConsent, revokeLintConsent, resetLintConsent, followLintRoot } = await import("./lintStore");
 const diag = await import("./diagStore");
 
 const ROOT = "/work/acme";
@@ -48,6 +48,16 @@ describe("ESLint's consent (§85.10)", () => {
     diag.followLint(useStore.getState().state.lint, before);
     await new Promise((r) => setTimeout(r, diag.SEND_MS + 20));
     expect(sent.at(-1)).toMatchObject({ type: "file_diagnostics", path: "src/a.ts", text: "let a = 1;" });
+  });
+
+  it("another project opened while the question is open closes it: it was about the project before", () => {
+    askLintConsent();
+    followLintRoot(ROOT);
+    expect(useLintConsent.getState().asking).toBe(true);
+    followLintRoot("/work/other");
+    expect(useLintConsent.getState().asking).toBe(false);
+    followLintRoot(ROOT); // back: not asked again by itself
+    expect(useLintConsent.getState().asking).toBe(false);
   });
 
   it("취소 closes the question and sends nothing", async () => {
