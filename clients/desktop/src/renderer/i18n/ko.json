@@ -4588,7 +4588,7 @@
   "The classes, methods and fields of the file on screen": "화면에 보이는 파일의 클래스·메서드·필드",
   "The claude executable cannot be run — set claude in Settings › Toolchain paths": "claude 실행 파일을 실행할 수 없어요 — 설정 › 툴체인 경로에서 claude를 지정하세요",
   "The claude program could not be found — choose claude.exe in Settings.": "claude 실행 파일을 찾을 수 없어요 — 설정에서 claude.exe를 직접 선택하세요",
-  "The code changed while it was writing, so no guide was written · Retry": "작성하는 동안 코드가 바뀌어서 해설을 못 썼어요 · 다시",
+  "The code changed while it was writing, so no guide was written · Retry": "쓰는 동안 코드가 바뀌어서 해설을 못 썼어요 · 다시",
   "The command cannot start with -": "명령은 -로 시작할 수 없어요",
   "The command cannot start with “-”": "명령은 “-”로 시작할 수 없어요",
   "The command changed since you allowed it. Check it and turn this on again.": "허용한 뒤 명령이 바뀌었어요. 확인한 뒤 다시 켜 주세요.",
