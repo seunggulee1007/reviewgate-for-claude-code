@@ -68,6 +68,8 @@ type Step =
   | { state: Record<string, unknown> }
   /** Chromium's own input, where `key` / `click` act in the page: a key ("Enter" on a focused button clicks it), or the mouse on a control's centre. */
   | { press: string | Target }
+  /** Chromium's own mouse moved onto the target's centre and left there: what shows on hover (an editor's mark's message). */
+  | { hover: Target }
   | { waitFor: string | Target; timeoutMs?: number }
   | { wait: number }
   /** The window made this size (a `SIZES` name or `1400x900`), as the user resizes it. */
@@ -436,17 +438,33 @@ function pageStep(step: Record<string, unknown>): string {
   })(${JSON.stringify(step)})`;
 }
 
+/** The centre of the target's border box, in the page (null: no such element). */
+async function centreOf(wc: WebContents, what: Target): Promise<{ x: number; y: number } | null> {
+  const selector = "testid" in what ? `[data-testid="${what.testid}"]` : "selector" in what ? what.selector : "";
+  return (await wc.executeJavaScript(`(() => {
+    const r = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect();
+    return r ? { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) } : null;
+  })()`)) as { x: number; y: number } | null;
+}
+
+async function hover(wc: WebContents, what: Target): Promise<string | null> {
+  const at = await centreOf(wc, what);
+  if (!at) return `no element for hover ${JSON.stringify(what)}`;
+  // Two moves: a pointer that arrives, then rests (an editor's hover waits for the mouse to settle).
+  wc.sendInputEvent({ type: "mouseMove", x: at.x - 1, y: at.y });
+  await sleep(50);
+  wc.sendInputEvent({ type: "mouseMove", ...at });
+  await sleep(250);
+  return null;
+}
+
 async function press(wc: WebContents, what: string | Target): Promise<string | null> {
   if (typeof what === "string") {
     wc.sendInputEvent({ type: "keyDown", keyCode: what });
     if (what === "Enter") wc.sendInputEvent({ type: "char", keyCode: "\r" });
     wc.sendInputEvent({ type: "keyUp", keyCode: what });
   } else {
-    const selector = "testid" in what ? `[data-testid="${what.testid}"]` : "selector" in what ? what.selector : "";
-    const at = (await wc.executeJavaScript(`(() => {
-      const r = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect();
-      return r ? { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) } : null;
-    })()`)) as { x: number; y: number } | null;
+    const at = await centreOf(wc, what);
     if (!at) return `no element for press ${JSON.stringify(what)}`;
     wc.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...at });
     wc.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, ...at });
@@ -482,6 +500,9 @@ async function runStep(wc: WebContents, step: Step, locale: "en" | "ko"): Promis
   }
   if ("press" in step) {
     return press(wc, step.press);
+  }
+  if ("hover" in step) {
+    return hover(wc, step.hover);
   }
   if ("event" in step) {
     // `{"$lastCommand": "<type>", "field": "<name>"}`: that field of the last request of that type (§85: the version the page made).

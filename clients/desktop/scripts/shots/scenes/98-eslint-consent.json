@@ -1,0 +1,86 @@
+{
+  "extends": "04-review.json",
+  "name": "eslint-consent",
+  "description": "A TypeScript file in the editor of a project with an ESLint config not allowed yet (PROTOCOL §85.10): the header's ESLint button pressed — the question before the project's own ESLint runs its config and plugins.",
+  "state": {
+    "lint": {
+      "config": "eslint.config.mjs",
+      "version": "9.9.0",
+      "allowed": false,
+      "ts": true
+    }
+  },
+  "replies": {
+    "project_file": {
+      "type": "project_file",
+      "path": "src/checkout/discount.ts",
+      "lines": [
+        "import type { Item } from \"./types\";",
+        "",
+        "export const RATE: number = \"0.1\";",
+        "",
+        "export function subtotal(items: Item[]): number {",
+        "  const unused = 1;",
+        "  return items.reduce((sum, i) => sum + i.price * i.qty, 0);",
+        "}",
+        "",
+        "export function loadItems(): Promise<Item[]> {",
+        "  return fetch(\"/api/items\").then((res) => res.json());",
+        "}",
+        ""
+      ],
+      "isBinary": false,
+      "truncated": false,
+      "size": 313,
+      "edit": {
+        "version": "v1",
+        "text": "import type { Item } from \"./types\";\n\nexport const RATE: number = \"0.1\";\n\nexport function subtotal(items: Item[]): number {\n  const unused = 1;\n  return items.reduce((sum, i) => sum + i.price * i.qty, 0);\n}\n\nexport function loadItems(): Promise<Item[]> {\n  return fetch(\"/api/items\").then((res) => res.json());\n}\n"
+      }
+    },
+    "file_diagnostics": {
+      "type": "result",
+      "ok": true
+    }
+  },
+  "steps": [
+    {
+      "click": "File src/checkout/discount.ts"
+    },
+    {
+      "waitFor": "Edit file"
+    },
+    {
+      "click": "Edit file"
+    },
+    {
+      "waitFor": "File editor text"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "waitFor": "Lint offer"
+    },
+    {
+      "expect": {
+        "testid": "Lint offer",
+        "inside": true
+      }
+    },
+    {
+      "click": "Lint offer"
+    },
+    {
+      "waitFor": "Lint consent"
+    },
+    {
+      "expect": {
+        "testid": "Lint consent",
+        "inside": true
+      }
+    },
+    {
+      "wait": 300
+    }
+  ]
+}

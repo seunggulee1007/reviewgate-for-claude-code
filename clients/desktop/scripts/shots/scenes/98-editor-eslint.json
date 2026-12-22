@@ -1,0 +1,146 @@
+{
+  "extends": "04-review.json",
+  "name": "editor-eslint",
+  "description": "The file editor with ESLint allowed (PROTOCOL §85.10): tsserver's error and ESLint's warning and error side by side, \"오류 2 · 경고 1\" counting both, and the hover over ESLint's warning saying eslint(@typescript-eslint/no-unused-vars).",
+  "state": {
+    "lint": {
+      "config": "eslint.config.mjs",
+      "version": "9.9.0",
+      "allowed": true,
+      "ts": true
+    }
+  },
+  "replies": {
+    "project_file": {
+      "type": "project_file",
+      "path": "src/checkout/discount.ts",
+      "lines": [
+        "import type { Item } from \"./types\";",
+        "",
+        "export const RATE: number = \"0.1\";",
+        "",
+        "export function subtotal(items: Item[]): number {",
+        "  const unused = 1;",
+        "  return items.reduce((sum, i) => sum + i.price * i.qty, 0);",
+        "}",
+        "",
+        "export function loadItems(): Promise<Item[]> {",
+        "  return fetch(\"/api/items\").then((res) => res.json());",
+        "}",
+        ""
+      ],
+      "isBinary": false,
+      "truncated": false,
+      "size": 313,
+      "edit": {
+        "version": "v1",
+        "text": "import type { Item } from \"./types\";\n\nexport const RATE: number = \"0.1\";\n\nexport function subtotal(items: Item[]): number {\n  const unused = 1;\n  return items.reduce((sum, i) => sum + i.price * i.qty, 0);\n}\n\nexport function loadItems(): Promise<Item[]> {\n  return fetch(\"/api/items\").then((res) => res.json());\n}\n"
+      }
+    },
+    "file_diagnostics": {
+      "type": "result",
+      "ok": true
+    }
+  },
+  "steps": [
+    {
+      "click": "File src/checkout/discount.ts"
+    },
+    {
+      "waitFor": "Edit file"
+    },
+    {
+      "click": "Edit file"
+    },
+    {
+      "waitFor": "File editor text"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "event": {
+        "type": "diagnostics",
+        "path": "src/checkout/discount.ts",
+        "version": {
+          "$lastCommand": "file_diagnostics",
+          "field": "version"
+        },
+        "source": "ts",
+        "status": "ok",
+        "diagnostics": [
+          {
+            "line": 3,
+            "column": 14,
+            "endLine": 3,
+            "endColumn": 18,
+            "severity": "error",
+            "message": "Type 'string' is not assignable to type 'number'.",
+            "code": "2322",
+            "source": "ts"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "diagnostics",
+        "path": "src/checkout/discount.ts",
+        "version": {
+          "$lastCommand": "file_diagnostics",
+          "field": "version"
+        },
+        "source": "eslint",
+        "status": "ok",
+        "diagnostics": [
+          {
+            "line": 11,
+            "column": 10,
+            "endLine": 11,
+            "endColumn": 15,
+            "severity": "error",
+            "message": "'fetch' is not defined.",
+            "code": "no-undef",
+            "source": "eslint"
+          },
+          {
+            "line": 6,
+            "column": 9,
+            "endLine": 6,
+            "endColumn": 15,
+            "severity": "warning",
+            "message": "'unused' is assigned a value but never used.",
+            "code": "@typescript-eslint/no-unused-vars",
+            "source": "eslint"
+          }
+        ]
+      }
+    },
+    {
+      "waitFor": "Problem count"
+    },
+    {
+      "expect": {
+        "testid": "Problem count",
+        "inside": true
+      }
+    },
+    {
+      "wait": 300
+    },
+    {
+      "hover": {
+        "selector": ".monaco-editor .squiggly-warning"
+      }
+    },
+    {
+      "waitFor": {
+        "selector": ".monaco-hover:not(.hidden) .hover-contents"
+      },
+      "timeoutMs": 4000
+    },
+    {
+      "wait": 300
+    }
+  ]
+}
