@@ -88,7 +88,7 @@ final class FolderHandoffRouter {
         guard UserDefaults.standard.object(forKey: AppSettings.Key.runAsTaskEnabled) as? Bool ?? true else {
             return Self.logTaskLink("ignored: Run as Task is off (Settings › Git & Workbenches)")
         }
-        NSApp.activate(ignoringOtherApps: true)
+        SpaceDiagnostics.activate("folder-handoff")
         let inbox = TaskLinkInbox.shared
         let registry = WorkbenchRegistry.shared
         // Never a second task sheet: the one on screen (or about to be) takes the ref.
@@ -153,7 +153,7 @@ final class FolderHandoffRouter {
         } else if let openWindow {
             awaitingWindow = true
             openWindow(id: "workbench", value: ProjectOpener.newWindowValue(request.folder))
-            NSApp.activate(ignoringOtherApps: true)
+            SpaceDiagnostics.activate("folder-handoff")
             Task {
                 try? await Task.sleep(for: .seconds(2))
                 if awaitingWindow {
@@ -175,7 +175,7 @@ final class FolderHandoffRouter {
         alert.informativeText = String(localized: "A link asked ReviewGate to open \(SessionNotices.abbreviatingHome(request.folder.path)). Claude Code starts there with that folder's own project settings and hooks — open it only if you trust it.")
         alert.addButton(withTitle: String(localized: "Open"))
         alert.addButton(withTitle: String(localized: "Cancel"))
-        NSApp.activate(ignoringOtherApps: true)
+        SpaceDiagnostics.activate("folder-handoff")
         return alert.runModal() == .alertFirstButtonReturn
     }
 }

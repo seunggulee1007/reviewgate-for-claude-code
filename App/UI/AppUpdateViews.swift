@@ -446,7 +446,7 @@ enum AppUpdateAlerts {
             alert.addButton(withTitle: String(localized: "Later"))
             alert.addButton(withTitle: AppUpdateText.downloadPageButton)   // sweep 6.6: the same set as the banner
             if !release.isInstallable { alert.buttons.first?.isEnabled = false }
-            NSApp.activate(ignoringOtherApps: true)
+            SpaceDiagnostics.activate("app-update")
             switch alert.runModal() {
             case .alertFirstButtonReturn: controller.startInstall()
             case .alertThirdButtonReturn: NSWorkspace.shared.open(AppUpdateText.downloadPage(release))
@@ -455,13 +455,13 @@ enum AppUpdateAlerts {
         case let .upToDate(current, latest):
             alert.messageText = AppUpdateText.upToDateTitle
             alert.informativeText = AppUpdateText.upToDate(current: current, latest: latest)
-            NSApp.activate(ignoringOtherApps: true)
+            SpaceDiagnostics.activate("app-update")
             alert.runModal()
         case .unavailable(let problem):
             alert.alertStyle = .warning
             alert.messageText = AppUpdateText.checkFailedTitle
             alert.informativeText = AppUpdateText.problem(problem)
-            NSApp.activate(ignoringOtherApps: true)
+            SpaceDiagnostics.activate("app-update")
             alert.runModal()
         }
     }
@@ -471,7 +471,7 @@ enum AppUpdateAlerts {
         let alert = NSAlert()
         alert.messageText = AppUpdateText.available(release.version.description)
         alert.informativeText = String(localized: "The update is being installed — the banner at the top of the window shows its progress.")
-        NSApp.activate(ignoringOtherApps: true)
+        SpaceDiagnostics.activate("app-update")
         alert.runModal()
     }
 

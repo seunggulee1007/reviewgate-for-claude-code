@@ -311,8 +311,8 @@ final class WorkbenchWindowEntry {
     func focus() -> Bool {
         guard let window else { return false }
         if window.isMiniaturized { window.deminiaturize(nil) }   // wave4b w4-notify: from the Dock, too
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        SpaceDiagnostics.makeKeyAndOrderFront(window, "workbench-window")
+        SpaceDiagnostics.activate("workbench-window")
         return true
     }
 
@@ -425,8 +425,8 @@ final class WorkbenchRegistry {
         let window = entry.window ?? NSApp.windows.first { $0.title == entry.store.windowTitle && $0.isVisible }
         guard let window else { return false }
         if window.isMiniaturized { window.deminiaturize(nil) }   // wave4b w4-notify: a notification's window may sit in the Dock
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        SpaceDiagnostics.makeKeyAndOrderFront(window, "workbench-window")
+        SpaceDiagnostics.activate("workbench-window")
         return true
     }
 
@@ -573,6 +573,7 @@ enum WindowSpaces {
     private typealias MoveWindowsToManagedSpace = @convention(c) (Int32, CFArray, UInt64) -> Void
     private typealias SpaceSetCompatID = @convention(c) (Int32, UInt64, Int32) -> Int32
     private typealias SetWindowListWorkspace = @convention(c) (Int32, UnsafeMutablePointer<UInt32>, Int32, Int32) -> Int32
+    private typealias ActiveSpace = @convention(c) (Int32) -> UInt64
 
     private struct API {
         let connection: MainConnection
@@ -581,6 +582,7 @@ enum WindowSpaces {
         let moveLegacy: MoveWindowsToManagedSpace?
         let setCompatID: SpaceSetCompatID?
         let setWorkspace: SetWindowListWorkspace?
+        let activeSpace: ActiveSpace?
     }
 
     private static let api: API? = {
@@ -592,8 +594,15 @@ enum WindowSpaces {
         return API(connection: connection, spacesForWindows: spaces, displaySpaces: displays,
                    moveLegacy: symbol("SLSMoveWindowsToManagedSpace", MoveWindowsToManagedSpace.self),
                    setCompatID: symbol("SLSSpaceSetCompatID", SpaceSetCompatID.self),
-                   setWorkspace: symbol("SLSSetWindowListWorkspace", SetWindowListWorkspace.self))
+                   setWorkspace: symbol("SLSSetWindowListWorkspace", SetWindowListWorkspace.self),
+                   activeSpace: symbol("SLSGetActiveSpace", ActiveSpace.self))
     }()
+
+    /// The desktop in front right now (diagnostics only); nil when the call is missing.
+    static func activeSpaceID() -> UInt64? {
+        guard let api, let active = api.activeSpace else { return nil }
+        return active(api.connection())
+    }
 
     /// yabai's marker ("yabe"): the compatibility id the target desktop holds for the instant of the move.
     private static let compatID: Int32 = 0x7961_6265

@@ -141,7 +141,7 @@ enum WorkSafetyAlerts {
     static func ask(_ prompt: QuitPrompt, in window: NSWindow?, then go: @escaping @MainActor (_ suppress: Bool) -> Void) {
         let alert = alert(for: prompt)
         guard let window, window.isVisible else {
-            NSApp.activate(ignoringOtherApps: true)
+            SpaceDiagnostics.activate("work-safety-alert")
             if alert.runModal() == .alertFirstButtonReturn { go(alert.suppressionButton?.state == .on) }
             return
         }
@@ -163,7 +163,7 @@ enum WorkSafetyAlerts {
         alert.addButton(withTitle: String(localized: "Switch"))
         alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\u{1b}"
         guard let window, window.isVisible else {
-            NSApp.activate(ignoringOtherApps: true)
+            SpaceDiagnostics.activate("work-safety-alert")
             if alert.runModal() == .alertFirstButtonReturn { go() }
             return
         }
@@ -176,7 +176,7 @@ enum WorkSafetyAlerts {
     /// `confirmQuit`.
     static func confirmQuit(_ prompt: QuitPrompt) -> Bool {
         let alert = alert(for: prompt)
-        NSApp.activate(ignoringOtherApps: true)
+        SpaceDiagnostics.activate("work-safety-alert")
         guard alert.runModal() == .alertFirstButtonReturn else { return false }
         if alert.suppressionButton?.state == .on { AppSettings.setConfirmQuit(false) }
         return true

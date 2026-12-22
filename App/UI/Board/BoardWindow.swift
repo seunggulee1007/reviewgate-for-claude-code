@@ -54,8 +54,8 @@ final class BoardWindows: NSObject, NSWindowDelegate {
         if let project { BoardPrefs.setOpen(true, project: project) }
         if activate {
             if window.isMiniaturized { window.deminiaturize(nil) }
-            window.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
+            SpaceDiagnostics.makeKeyAndOrderFront(window, "board-window")
+            SpaceDiagnostics.activate("board-window")
         } else if let owner = entry.window {
             window.order(.below, relativeTo: owner.windowNumber)
         } else {

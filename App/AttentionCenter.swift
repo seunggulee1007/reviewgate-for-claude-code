@@ -235,7 +235,7 @@ final class AttentionCenter: NSObject, UNUserNotificationCenterDelegate {
         let target = AttentionTarget(userInfo: info)
         let answer = TerminalPermissionNotification.answer(actionIdentifier: response.actionIdentifier)
         await MainActor.run {
-            guard let path else { NSApp.activate(ignoringOtherApps: true); return }
+            guard let path else { SpaceDiagnostics.activate("notification-click"); return }
             let url = URL(fileURLWithPath: path)
             // MARK: terminal-stage2 (§57.15): Allow / Deny on the banner answer the dialog without bringing the window
             // forward — only while that chat is still the live one (else the engine has no such dialog for it).
@@ -247,7 +247,7 @@ final class AttentionCenter: NSObject, UNUserNotificationCenterDelegate {
                 return
             }
             guard WorkbenchRegistry.shared.focusWindow(for: url) else {
-                NSApp.activate(ignoringOtherApps: true)
+                SpaceDiagnostics.activate("notification-click")
                 return
             }
             // wave4b w4-notify: its chat, and the card / summary it was about.

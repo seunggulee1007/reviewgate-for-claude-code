@@ -85,7 +85,7 @@ enum UnsavedEditAlert {
             #if DEBUG
             if ScreenshotTour.quiet { return await ask(question, in: entry?.window) }
             #endif
-            NSApp.activate(ignoringOtherApps: true)
+            SpaceDiagnostics.activate("unsaved-edit-guard")
             entry?.focus()
             return await ask(question, in: entry?.window)
         }

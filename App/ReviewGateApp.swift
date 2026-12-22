@@ -27,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ChatMoveActions.installRoute()   // wave4b w4b-follow (§39.4)
         AppUpdateController.shared.start()   // MARK: app-update (§48): at launch, then every 6 hours
         CrashReportController.shared.checkAtLaunch()   // MARK: crash-report: the previous run crashed — offer to send it
+        SpaceDiagnostics.install()   // §78 Diagnostics
         MenuTracking.install()   // §45.2: an open menu's items are never replaced (AppKit quits the app)
     }
 
@@ -124,12 +125,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func dockNewWindow() {
         FolderHandoffRouter.shared.openWindow?(id: "workbench", value: ProjectOpener.newEmptyWindowValue())
-        NSApp.activate(ignoringOtherApps: true)
+        SpaceDiagnostics.activate("dock-menu")
     }
 
     /// As ⌘O: the window in front (its project switched, asked first — P1-chrome-03), else a new one.
     @objc private func dockOpenProject() {
-        NSApp.activate(ignoringOtherApps: true)
+        SpaceDiagnostics.activate("dock-menu")
         if let entry = WorkbenchRegistry.shared.focused {
             entry.focus()
             ProjectOpener.choose(store: entry.store)
@@ -139,7 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func dockOpenInNewWindow() {
-        NSApp.activate(ignoringOtherApps: true)
+        SpaceDiagnostics.activate("dock-menu")
         guard let openWindow = FolderHandoffRouter.shared.openWindow else { return }
         ProjectOpener.chooseForNewWindow(openWindow: openWindow)
     }
@@ -629,7 +630,7 @@ private struct WorkbenchWindow: View {
             if let opened = registry.entry(for: target) { moved.append((opened, item.space)) }
         }
         // §78: each window back on the desktop it was on (best effort; the first one last, as it takes the focus).
-        for (window, space) in moved.reversed() { if let w = window.window { WindowSpaces.move(w, to: space) } }
+        for (window, space) in moved.reversed() { if let w = window.window { SpaceDiagnostics.move(w, to: space) } }
         entry.focus()
     }
 

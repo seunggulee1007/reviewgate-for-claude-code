@@ -18,7 +18,7 @@ enum ChatMoveActions {
                 Task { await entry.store.receiveMovedChat() }
             } else if let openWindow = FolderHandoffRouter.shared.openWindow {
                 openWindow(id: "workbench", value: url)
-                NSApp.activate(ignoringOtherApps: true)
+                SpaceDiagnostics.activate("chat-move")
             }
         }
     }
@@ -48,7 +48,7 @@ enum ChatMoveActions {
         alert.suppressionButton?.title = ChatMoveText.continueThere
         alert.suppressionButton?.state = .on
         alert.suppressionButton?.setAccessibilityIdentifier("Chat move continue there")
-        NSApp.activate(ignoringOtherApps: true)
+        SpaceDiagnostics.activate("chat-move")
         guard alert.runModal() == .alertFirstButtonReturn else { return nil }
         return alert.suppressionButton?.state == .on
     }

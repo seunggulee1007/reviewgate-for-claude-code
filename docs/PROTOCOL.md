@@ -13431,6 +13431,14 @@ desktop. Each window now goes back to the desktop it was on at quit. Client-only
   "시작할 때 마지막 프로젝트 다시 열기" is off) — off: windows open on the current desktop, as before.
 - Windows: not in this pass (Electron has no virtual-desktop API).
 - Tests: Core `OpenWindowListTests.keepsEachWindowsDesktopAndReadsOldListsWithoutOne`.
+- **Diagnostics.** For a desktop flip that cannot be reproduced (a swipe 2→3 that bounces 2→3→2→3), the app always
+  writes one line per event to its own log (`~/Library/Logs/ReviewGate/engine-YYYY-MM-DD.log`, tag `space`): the active
+  desktop changing, the app becoming / resigning active, each window becoming / resigning key, every `NSApp.activate` and
+  `makeKeyAndOrderFront` the app itself makes (with a static reason word such as `notification-click`, `dock-menu`,
+  `folder-handoff`), and each §78 move (window number, desktop before / wanted, moved or not). Every line carries the
+  active desktop id, whether the app is active and the key window's number. Only numbers, booleans and those reason words
+  are written — no path, title, project name or other content. At most 50 lines a second; the next second starts with
+  `suppressed N`. Core `SpaceDiagnosticLine` / `SpaceDiagnosticLimiter`, App `SpaceDiagnostics`.
 
 ## 79. The guide (코드 해설)
 
