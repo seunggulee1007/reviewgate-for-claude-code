@@ -89,12 +89,12 @@ describe("§85.9 parseEslintJson", () => {
 });
 
 describe("§85.9 Lint", () => {
-  function lint(root: string, o: { timeoutMs?: number } = {}): { l: Lint; events: DiagnosticsEvent[]; dataDir: string; killed: number[] } {
+  function lint(root: string, o: { timeoutMs?: number; root?: () => string } = {}): { l: Lint; events: DiagnosticsEvent[]; dataDir: string; killed: number[] } {
     const events: DiagnosticsEvent[] = [];
     const killed: number[] = [];
     const dataDir = temp("rg-lint-data");
     const l = new Lint({
-      root: () => root, env: () => ({ ...process.env }), isWindows: process.platform === "win32",
+      root: o.root ?? (() => root), env: () => ({ ...process.env }), isWindows: process.platform === "win32",
       killTree: (pid) => {
         killed.push(pid);
         return createPlatform(process.platform).killTree(pid);
@@ -212,6 +212,29 @@ describe("§85.9 Lint", () => {
     } finally {
       kill.mockRestore();
     }
+  });
+
+  it("a revoke while the file is read: ESLint never starts", async () => {
+    const root = temp("rg-lint");
+    eslintProject(root);
+    write(root, "a.js", "// LOG\nvar a;\n");
+    let revokeOnCheck = false;
+    const { l, events } = lint(root, {
+      root: () => {
+        if (revokeOnCheck) {
+          revokeOnCheck = false;
+          queueMicrotask(() => l.setConsent(false)); // after the check's consent test, before its read ends
+        }
+        return root;
+      },
+    });
+    l.setConsent(true);
+    revokeOnCheck = true;
+    l.request("a.js", "a.js", "1", null);
+    await until(() => !revokeOnCheck && !l.active(root), "revoked");
+    await new Promise((r) => setTimeout(r, 1_000));
+    expect(existsSync(join(root, ".lint-log.json"))).toBe(false);
+    expect(events).toEqual([]);
   });
 
   it("not installed: unavailable state, never active", () => {

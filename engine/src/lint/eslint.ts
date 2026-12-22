@@ -233,8 +233,12 @@ export class Lint {
     const abs = join(root, rel);
     const content = text ?? (await readFile(abs, "utf8").catch(() => null));
     if (content === null) return { status: "failed", error: "the file could not be read" };
+    // The read took a while: a revoke, a switch or a removed ESLint meanwhile starts nothing.
     if (this.deps.root() !== root) return { status: "failed", error: "no project" };
-    return this.run(root, plan, plan.bin, abs, content);
+    if (!this.consent.allowed(root)) return { status: "unavailable", error: "the project's ESLint is not allowed to run" };
+    const now = this.planFor(root);
+    if (!now?.bin || now.unavailable) return { status: "unavailable", error: now?.unavailable ?? "the project has no ESLint config" };
+    return this.run(root, now, now.bin, abs, content);
   }
 
   /** One ESLint process: the text on stdin, `--stdin-filename` the file's absolute path, `--format json`. */
