@@ -75,7 +75,7 @@ describe("§83.3 a delete in the clock tick of a save's step", () => {
     expect(await saves.changeTimes(join(dir, "sub", "c.txt"), root)).toEqual([step]);
   });
 
-  it("git's spelling of the name and the disk's are one file where the file system takes them as one", async () => {
+  it("git's spelling of the name and the disk's are one where the file system takes them as one, and only there", async () => {
     const decomposed = "한글.txt".normalize("NFD");
     const { root, dir } = project("a.txt", "b.txt", decomposed);
     const saves = new UserSaves();
@@ -84,7 +84,9 @@ describe("§83.3 a delete in the clock tick of a save's step", () => {
     rmSync(join(dir, decomposed));
     const step = timeOf(dir);
     saves.noteFolder(dir, WITHOUT, step, names);
-    expect(await saves.changeTimes(join(dir, "한글.txt".normalize("NFC")), root)).toEqual([step]);
+    // macOS takes the two forms as one name; Windows and Linux as two, and there git's spelling is the disk's.
+    expect(await saves.changeTimes(join(dir, "한글.txt".normalize("NFC")), root)).toEqual([process.platform === "darwin" ? step : WITHOUT]);
+    expect(await saves.changeTimes(join(dir, decomposed), root)).toEqual([step]);
     expect(await saves.changeTimes(join(dir, "B.txt"), root)).toEqual([ignoresCase(dir) ? step : WITHOUT]);
   });
 

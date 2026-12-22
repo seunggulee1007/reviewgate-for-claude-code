@@ -2,7 +2,7 @@
 import { lstat, readFile } from "node:fs/promises";
 import { basename, relative } from "node:path";
 import { fileVersion, type FileState, type SavedFile } from "../files/edit.js";
-import { foldName, ignoresCase, normalizeForCompare, realpathLenient } from "../platform/paths.js";
+import { ignoresCase, normalizeForCompare, realpathLenient } from "../platform/paths.js";
 import { changeSource } from "./provenance.js";
 
 /** The folders saves changed last that are remembered (§83.8): each holds the names it had, up to 10 000 (`files/edit.ts`). */
@@ -72,9 +72,13 @@ function keyOf(abs: string): string {
   return normalizeForCompare(abs).normalize("NFC");
 }
 
-/** One key for the spellings of a name in a folder: git's and the disk's (decomposed on macOS; case, where the folder ignores it). */
+/**
+ * One key for the spellings of one name in a folder, git's and the disk's: composed and decomposed on macOS, whose file systems
+ * take them as one (Windows and Linux do not: there git's is the disk's); case, where the folder ignores it.
+ */
 function nameKey(name: string, fold: boolean): string {
-  return fold ? foldName(name) : name.normalize("NFC");
+  const n = process.platform === "darwin" ? name.normalize("NFC") : name;
+  return fold ? n.toLowerCase() : n;
 }
 
 /**
