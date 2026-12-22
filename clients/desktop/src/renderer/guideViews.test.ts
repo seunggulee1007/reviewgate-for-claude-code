@@ -176,16 +176,22 @@ describe("the guide in the diff (§79.7)", () => {
     expect(renderEl(WhitespaceRows, { path: "app/sync.py", diff, truncated: false })).not.toContain("Guide row");
   });
 
-  it("a row opens by itself unless it is routine with no risk; a click's choice is kept for the session, close or open", async () => {
+  it("a row opens by itself unless it is routine with no risk (nor, in a language the user does not know, a syntax note); a click's choice is kept for the session, close or open", async () => {
     const { GuideBlockRow, guideRowOpensByDefault, setGuideRowOpen } = await import("./components/guide/GuideViews");
-    const row = (block: GuideBlock) => renderEl(GuideBlockRow, { path: "app/sync.py", block, head: null });
+    // a known language's file unless said: its routine row with syntax notes starts closed
+    const row = (block: GuideBlock) => renderEl(GuideBlockRow, { path: "app/sync.py", block, head: null, known: true });
     const opened = (html: string) => /aria-expanded="true"/.test(html) && html.includes("Guide row detail");
     const syntax = [{ term: "with", text: "closes the file when the block ends" }];
     const risky: GuideBlock = { start: 11, end: 11, level: "risk", does: "Retries", risks: [{ line: 11, text: "No backoff" }] };
     const check: GuideBlock = { start: 20, end: 22, level: "check", does: "Reads the file", syntax };
     const routineWithRisk: GuideBlock = { start: 30, end: 30, level: "routine", does: "Logs", risks: [{ text: "Logs the token" }] };
     const routine: GuideBlock = { start: 40, end: 41, level: "routine", does: "Opens the file", syntax };
-    expect([risky, check, routineWithRisk, routine].map(guideRowOpensByDefault)).toEqual([true, true, true, false]);
+    expect([risky, check, routineWithRisk, routine].map((b) => guideRowOpensByDefault(b, true))).toEqual([true, true, true, false]);
+    // 0.6.8: a Java reader of a Python change never saw its syntax notes — in a language the user does not know, a
+    // routine row with them starts open; with nothing but `does` it stays one quiet line
+    expect(guideRowOpensByDefault(routine, false)).toBe(true);
+    expect(guideRowOpensByDefault({ level: "routine" }, false)).toBe(false);
+    expect(opened(renderEl(GuideBlockRow, { path: "app/sync.py", block: routine, head: null }))).toBe(true);
     expect(opened(row(risky))).toBe(true);
     expect(opened(row(check))).toBe(true);
     expect(opened(row(routineWithRisk))).toBe(true);

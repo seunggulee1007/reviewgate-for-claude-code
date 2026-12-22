@@ -6,7 +6,7 @@
  */
 import { useMemo, type ReactNode } from "react";
 import type { DiffLine, GuideBlock } from "@reviewgate/engine";
-import { placeGuideRows, riskLines, shownBlocks } from "../../guide";
+import { isKnownFile, placeGuideRows, riskLines, shownBlocks } from "../../guide";
 import { useGuide } from "../../guideStore";
 import type { MenuItem } from "../Menu";
 import { useFileGuide, useGuidePrefs } from "./guideHooks";
@@ -33,6 +33,7 @@ export function useGuideDiff(path: string | undefined, opts: GuideDiffOptions = 
   }, [blocks]);
   if (!path || !guide || blocks.length === 0) return {};
   const head = guide.head;
+  const known = head.known === true || isKnownFile(head, prefs); // §79.7: a known language's syntax-only row stays closed
   const above = (lines: readonly DiffLine[]) => {
     const rows = new Map<number, ReactNode>();
     for (const [id, placed] of placeGuideRows(lines, blocks)) {
@@ -41,9 +42,9 @@ export function useGuideDiff(path: string | undefined, opts: GuideDiffOptions = 
         placed.map((row) => {
           const b = row.block;
           return row.line === undefined ? (
-            <GuideBlockRow key={`${b.start}-${b.end}`} path={path} block={b} head={head} risks={row.risks} syntax={row.syntax} extraItems={opts.askItems?.(b)} after={opts.under?.(b)} />
+            <GuideBlockRow key={`${b.start}-${b.end}`} path={path} block={b} head={head} known={known} risks={row.risks} syntax={row.syntax} extraItems={opts.askItems?.(b)} after={opts.under?.(b)} />
           ) : (
-            <GuideLineNotesRow key={`${b.start}-${b.end}@${row.line}`} path={path} row={row} />
+            <GuideLineNotesRow key={`${b.start}-${b.end}@${row.line}`} path={path} row={row} known={known} />
           );
         }),
       );

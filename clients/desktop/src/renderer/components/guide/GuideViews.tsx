@@ -1,6 +1,7 @@
 /**
  * MARK: guide — docs/PROTOCOL.md §79.7: the guide on screen. A block's row over its code (the level mark, what it does,
- * "위험 N" / "문법 N"; open by itself unless it is routine with no risk — its risks and syntax notes in place, a risk going
+ * "위험 N" / "문법 N"; open by itself unless it is routine with no risk (and, in a language the user does not know, no
+ * syntax note) — its risks and syntax notes in place, a risk going
  * to its line, recorded for Back — a click folds or opens it, remembered for the session — and its "⋯": the quick
  * actions). The model's text is plain text, never markdown or HTML.
  */
@@ -176,9 +177,12 @@ function DiffMenu(props: Parameters<typeof Menu>[0]) {
   );
 }
 
-/** §79.7: a block row opens by itself unless there is nothing to watch in it — a routine block without risks. */
-export function guideRowOpensByDefault(block: Pick<GuideBlock, "level" | "risks">): boolean {
-  return block.level !== "routine" || (block.risks?.length ?? 0) > 0;
+/**
+ * §79.7: a block row opens by itself unless there is nothing to read in it — a routine block without risks, and (in a
+ * language the user does not know: `known` false) without syntax notes, which are what that reader came for.
+ */
+export function guideRowOpensByDefault(block: Pick<GuideBlock, "level" | "risks" | "syntax">, known: boolean): boolean {
+  return block.level !== "routine" || (block.risks?.length ?? 0) > 0 || (!known && (block.syntax?.length ?? 0) > 0);
 }
 
 /**
@@ -196,9 +200,9 @@ const subscribeRows = (listener: () => void) => {
 };
 const rowsVersion = () => rowVersion;
 
-/** Whether a block's row is open: the user's choice for it, else its default. */
-export function guideRowOpen(path: string, block: Pick<GuideBlock, "start" | "end" | "level" | "risks">): boolean {
-  return rowChoices.get(rowKey(path, block)) ?? guideRowOpensByDefault(block);
+/** Whether a block's row is open: the user's choice for it, else its default (`known`: the file's language is known). */
+export function guideRowOpen(path: string, block: Pick<GuideBlock, "start" | "end" | "level" | "risks" | "syntax">, known: boolean): boolean {
+  return rowChoices.get(rowKey(path, block)) ?? guideRowOpensByDefault(block, known);
 }
 
 /** Remembers the user's open or close of a block's row; every row drawn for it follows. */
@@ -220,10 +224,10 @@ export function forgetGuideRowChoices(): void {
  * count all the block's notes; open, it shows `risks` / `syntax`, the notes that stayed in it (default: all of them) — those
  * naming another shown line are drawn above that line (`GuideLineNotesRow`).
  */
-export function GuideBlockRow(props: { path: string; block: GuideBlock; head: Pick<GuideFileHead, "language"> | null; risks?: GuideRisk[]; syntax?: GuideSyntax[]; extraItems?: MenuItem[]; after?: ReactNode }) {
+export function GuideBlockRow(props: { path: string; block: GuideBlock; head: Pick<GuideFileHead, "language"> | null; known?: boolean; risks?: GuideRisk[]; syntax?: GuideSyntax[]; extraItems?: MenuItem[]; after?: ReactNode }) {
   const { path, block } = props;
   useSyncExternalStore(subscribeRows, rowsVersion, rowsVersion);
-  const open = guideRowOpen(path, block);
+  const open = guideRowOpen(path, block, props.known ?? false);
   const setOpen = (next: boolean) => setGuideRowOpen(path, block, next);
   const quick = useGuideQuickItems(path, props.head);
   const risks = block.risks ?? [];
@@ -283,9 +287,9 @@ export function GuideBlockRow(props: { path: string; block: GuideBlock; head: Pi
  * §79.7: a block's notes on one shown line, in a compact row right above it — drawn while their block's row is open,
  * hidden with it.
  */
-export function GuideLineNotesRow({ path, row }: { path: string; row: GuideRow }) {
+export function GuideLineNotesRow({ path, row, known = false }: { path: string; row: GuideRow; known?: boolean }) {
   useSyncExternalStore(subscribeRows, rowsVersion, rowsVersion);
-  if (!guideRowOpen(path, row.block)) return null;
+  if (!guideRowOpen(path, row.block, known)) return null;
   return (
     <div className={`guide-block guide-line-notes ${row.risks.length > 0 ? "level-risk" : ""}`} data-testid={`Guide notes ${row.line}`}>
       <div className="guide-detail">
