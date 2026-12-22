@@ -214,25 +214,30 @@ describe("§83.3 a file deleted by a command while a save writes its new file", 
     expect(s.changedFiles.map((f) => [f.path, f.status, f.origin])).toEqual([["src/a.txt", "M", "external"], ["src/b.txt", "D", "bash"]]);
   });
 
-  it("limit: in the save's own clock tick it passes for the user's — Reject all leaves it, a reject of it brings it back", async () => {
+  it.each(["in git's folder", "beside the target"])("%s, in the save's own clock tick: it is the command's — Reject all brings it back", async (where) => {
     const { h, dir } = await opened();
     write(dir, "src/b.txt", "b\n");
     const t = await turn(h, dir);
     await t.bash("b1", async () => {
-      // Inside the rename's step: no time tells the delete from the save's own change of the folder, as in one tick.
-      nextRename((_from, _to, real) => {
-        real();
-        rmSync(join(dir, "src/b.txt"));
-      });
+      // Inside the rename's step: the folder ends with the step's time, as for a delete after it in the same tick.
+      const deletes = () =>
+        nextRename((_from, _to, real) => {
+          real();
+          rmSync(join(dir, "src/b.txt"));
+        });
+      if (where === "beside the target") {
+        nextRename(() => {
+          deletes();
+          throw errno("EXDEV");
+        });
+      } else deletes();
       await (await save(h, "mine\n")).saved;
     });
     const s = await t.end();
-    expect(s.changedFiles.map((f) => [f.path, f.status, f.origin])).toEqual([["src/a.txt", "M", "external"], ["src/b.txt", "D", "external"]]);
+    expect(s.changedFiles.map((f) => [f.path, f.status, f.origin])).toEqual([["src/a.txt", "M", "external"], ["src/b.txt", "D", "bash"]]);
     await h.engine.request({ type: "reject_all" });
-    expect(existsSync(join(dir, "src/b.txt"))).toBe(false);
-    expect(h.engine.state.changedFiles.map((f) => f.path)).toContain("src/b.txt");
-    await h.engine.request({ type: "reject", paths: ["src/b.txt"] });
     expect(readFileSync(join(dir, "src/b.txt"), "utf8")).toBe("b\n");
+    expect(read(dir)).toBe("mine\n");
   });
 });
 

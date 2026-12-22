@@ -2,7 +2,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { accessSync, closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, writeFileSync, writeSync, type BigIntStats } from "node:fs";
 import { lstat, readFile } from "node:fs/promises";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { diffArrays } from "diff";
 import { CommandRefused } from "../errors.js";
 import { repoRelativeInside } from "../platform/paths.js";
@@ -136,8 +136,11 @@ export type SavedFile = { path: string; version: string; mode: number; size: num
 export type SaveHooks = {
   /** Asked before every try, with nothing awaited between the answer and the write: true to ask again a moment later; may refuse. */
   mustWait?: () => boolean;
-  /** A step of a save changed the file's folder, also of one that failed: its change times right before and after (`UserSaves.noteFolder`). */
-  folderChanged?: (dir: string, before: number, after: number) => void;
+  /**
+   * A step of a save changed the file's folder, also of one that failed: its change times right before and after, and the names
+   * the folder held before them but the save's own temporary file (`UserSaves.noteFolder`).
+   */
+  folderChanged?: (dir: string, before: number, after: number, names: string[]) => void;
 };
 
 /**
@@ -167,15 +170,17 @@ export async function saveProjectFile(root: string, tempDir: string | null, req:
     const texts = { was: old, now: text };
     if (bytes.equals(disk.bytes)) return { path, version, mode, size: bytes.length, was: null, texts };
     const unchanged = () => repoRelativeInside(root, path) === path && sameFile(lstatSync(abs, { bigint: true }), disk.stat);
-    // Measured step by step: what another process changes in the folder while the new file is written is not the save's.
+    // Measured step by step: what another process changes in the folder while the new file is written is not the save's. The
+    // names are listed first: a file deleted after that, in the step's tick of the clock, leaves no time of its own (§83.3).
     const inFolder: InFolder = (step) => {
       const folder = dirname(abs);
+      const names = on.folderChanged ? namesIn(folder).filter((n) => !n.startsWith(`${basename(abs)}.rg-`)) : [];
       const before = changeTimeSync(folder);
       try {
         return step();
       } finally {
         const after = changeTimeSync(folder);
-        if (before !== null && after !== null && after !== before) on.folderChanged?.(folder, before, after);
+        if (before !== null && after !== null && after !== before) on.folderChanged?.(folder, before, after, names);
       }
     };
     const failed = replaceFile(abs, bytes, mode, tempDir, unchanged, inFolder);
@@ -192,6 +197,14 @@ export async function saveProjectFile(root: string, tempDir: string | null, req:
 
 /** Runs a step of a save that changes the target's folder. */
 type InFolder = <T>(step: () => T) => T;
+
+function namesIn(dir: string): string[] {
+  try {
+    return readdirSync(dir);
+  } catch {
+    return [];
+  }
+}
 
 function changeTimeSync(path: string): number | null {
   try {

@@ -5772,7 +5772,7 @@ export class ReviewEngine {
         if (this.disposing) throw new CommandRefused("engine disposed", { code: "engine_disposed" });
         return this.gate.collecting || this.gate.reverting;
       },
-      folderChanged: (dir, before, after) => this.gate.userSaves.noteFolder(dir, before, after),
+      folderChanged: (dir, before, after, names) => this.gate.userSaves.noteFolder(dir, before, after, names),
     });
     if (saved.was) {
       this.gate.userSaves.note(cp.fsPath(saved.path), saved, saved.was);
