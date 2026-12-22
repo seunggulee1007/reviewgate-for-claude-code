@@ -1312,11 +1312,13 @@ export class GuideRunner {
     const cost = result.costUSD > 0 ? `, $${result.costUSD.toFixed(4)}` : "";
     this.host.log(ended.status === "failed" ? "warn" : "info", `guide ${live.guideId} ${ended.status}${ended.error ? `: ${ended.error}` : ""} — ${counts}${cost}`);
     g.guide.run = ended;
-    if (ended.status !== "done") g.guide.queued = [];
+    // A stale run's queue still describes the patch as it is now: the chain goes on (its runs count as before).
+    const goOn = ended.status === "done" || ended.error === GUIDE_STALE;
+    if (!goOn) g.guide.queued = [];
     this.host.changed(true);
     this.host.emit({ type: "guide", run: cloneGuideRun(ended) });
     live.end();
-    if (ended.status === "done" && g.guide.queued.length > 0) void this.continueQueue(ended.trigger);
+    if (goOn && g.guide.queued.length > 0) void this.continueQueue(ended.trigger);
   }
 
   /**

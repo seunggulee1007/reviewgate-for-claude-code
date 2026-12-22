@@ -13712,8 +13712,9 @@ The heads ride in the state; the blocks do not (a round of 100 files would put a
   already wrote stay while fresh, and the automatic start follows. `guide_start` while one runs: `guide_running`.
 - **Cap and continuation.** A run's prompt holds at most 3 000 numbered patch lines (79.3). Files are taken in importance
   order — `riskScore` high first, then the list order — while they fit; one file alone over the cap is cut there (named in
-  `truncated`); the rest are `queued`, and the next run (same trigger) starts as soon as this one ends `done`. A run that
-  ends `failed` or `cancelled` empties the queue, and so does an automatic run that ends `done` after `guideAuto` went off
+  `truncated`); the rest are `queued`, and the next run (same trigger) starts as soon as this one ends `done` — or `failed`
+  `stale` (79.2: its own files came too late, the queued ones are still to write; it counts as one of the chain's runs).
+  A run that ends `failed` otherwise or `cancelled` empties the queue, and so does an automatic run that ends `done` after `guideAuto` went off
   or as the third run of its chain (at most 3 automatic runs, ≤ 9 000 patch lines, per collection): its files stay
   `missing` — "해설 쓰기" writes them. A chain the user started goes on to the end. A continuation's prompt asks for file
   lines only: the chain's first run wrote the overview and the order.
@@ -13747,7 +13748,7 @@ The heads ride in the state; the blocks do not (a round of 100 files would put a
   chat switch — the fork belongs to the chat), `interrupted (ReviewGate was closed)` (a restored review had it running),
   `superseded`, `no_guide` (the answer held no valid line), `stale` (it wrote none of its files: every file line it gave
   described a patch that had changed meanwhile — A or B moved while it ran, 79.1 — so the clients offer "다시", which
-  writes them against the patch as it is now), or the CLI's first error line (≤ 300 chars).
+  writes them against the patch as it is now; its queue is kept and the chain goes on, 79.1), or the CLI's first error line (≤ 300 chars).
   `costUSD` comes at the end; the cost also counts in `hud.sideCostUSD`, as a pre-review's does.
 - **Log** (the engine's log, `info`; a `failed` end `warn`) — counts and ids only, never a path, a file's content or the
   answer (the log may hold the project's name):
