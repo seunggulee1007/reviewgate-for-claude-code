@@ -1332,6 +1332,13 @@ export type SessionState = {
    * `output_style_set`; null while no session reported it (absent from an older engine).
    */
   outputStyle?: string | null;
+  /**
+   * §58.1: the question Claude's last finished reply in this chat ends with (`replyQuestion`: its last sentence, ≤ 120
+   * chars) — the Changes list's primary then lets the user answer instead of sending "Continue.". Set at a turn's end,
+   * null once the next turn starts (anything sent, a terminal prompt), after an interrupted or failed turn and in a new
+   * chat; absent from an older engine.
+   */
+  lastReplyQuestion?: string | null;
 };
 
 /** §71.2: one item of Claude's to-do checklist (the terminal's Ctrl+T list). */

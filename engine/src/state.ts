@@ -113,6 +113,8 @@ export type EngineSlices = {
     outputStyle?: string | null;
     /** §57: set in a terminal chat (see protocol.ts SessionState). */
     terminal?: TerminalSessionState | null;
+    /** §58.1 (see protocol.ts SessionState). */
+    lastReplyQuestion?: string | null;
   };
   toolchain: ToolchainState;
   gate: ReviewGate;

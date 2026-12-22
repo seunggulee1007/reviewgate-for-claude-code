@@ -208,6 +208,7 @@ type ReviewState = {
     peerTurn?: { messageIds: string[]; fromNames: string[] } | null;   // §29: the running review turn is accepted peer messages
     cli?: CliInfo | null;                        // §36.8: the running CLI's version, verified, the previous one
     extensionsWaitingOn?: { kind: "hook" | "mcp" | "plugin" | "unknown"; name: string | null } | null;   // §36.7
+    lastReplyQuestion?: string | null;           // §58.1: the question Claude's last finished reply ends with (≤ 120 chars); null once anything is sent
   };
   toolchain: { claude: string | null; gh: string | null; git: string | null; claudeVersion: string | null; ghVersion: string | null };
   gate: {
@@ -10460,6 +10461,29 @@ typed "continue" again. The primary button now follows the review's state. Clien
   terminal chat's words say the paste and Return); Continue — "Tells Claude to continue — the files you accepted (A) and
   rejected (R) go with it (⌘⇧↩)"; Request changes — the message box's words (⌘⇧C). AX label = the title, identifier
   "Accept all and continue" (Windows `data-testid` the same).
+- **When Claude asked something** (`session.lastReplyQuestion`). "Continue." after "A 묶음으로 묶어서 진행해도 될까요?" reads
+  as "yes" — the user agreed by pressing the button. So the engine tells the clients when the live chat's last finished
+  reply ends with a question (one rule for both clients, classic and terminal chats):
+  - *The field.* `state.session.lastReplyQuestion?: string | null` — the question's sentence, at most 120 characters (a
+    longer one keeps its end after "…"). Set at a turn's normal end from the turn's report (the main agent's text after its
+    last tool call; a terminal chat's from its Stop, §81.5); null when the turn was interrupted or failed (`stopReason`
+    `interrupted` / `error…`), when the next turn starts (any send, request changes, a terminal prompt, a peer turn), and
+    in a new or switched chat (a fresh session slice). Absent from an older engine — read as null.
+  - *The rule* (engine `replyQuestion`, `session/replyQuestion.ts`): the reply's last non-empty line, without list / quote /
+    heading marks and trailing emphasis, closing quotes or brackets, ends with "?" or "？" (Korean "…할까요?" included);
+    its last sentence (split at . ! ? and their full-width forms followed by a space) is the question. A reply that ends
+    with a code block, or inside an unclosed one, asks nothing; a "?" inside a URL or code never ends the line; a
+    question mid-text followed by a statement is not the end.
+  - *The button.* While it is set, the primary that would continue answers instead: 모두 수락하고 답하기 / "Accept All &
+    Reply", 나머지 N개 수락하고 답하기 / "Accept %lld More & Reply", 답하기 / "Reply" (for "Continue"); Request changes stays.
+    The click accepts the pending files exactly as the accept would (the same summary sheet rule; its confirm reads
+    "Accept N & Reply"), sends **nothing** and puts the keyboard in the message box (a terminal chat: the terminal, nothing
+    typed). Off only with another chat shown read-only, or — accepting — while accepting is locked (a collection or revert
+    in flight). The tooltip quotes the question: "Claude가 물었어요: “A 묶음으로 묶어서 진행해도 될까요?” 답을 입력하세요"
+    (with files: "… 대기 중인 파일 N개를 수락한 뒤 답을 입력해요"). The ⋯ menu adds **그래도 계속 (“Continue.”를 보내요)** /
+    "Continue Anyway (Sends “Continue.”)" first — the continuing primary with its own rules, words and toasts, for a user
+    who means it. ⌘⇧↩ (Windows Ctrl+Shift+Enter) runs the primary, so it answers too. An AskUserQuestion card still holds
+    the button off (a card waiting is the send's reason), as before.
 - **The key** stays the message box's: ⌘⇧↩ with nothing typed (Windows Ctrl+Shift+Enter, empty box: no text, mention or
   image) runs whatever the primary is — the message box's "Accept N & Continue" item carries the key only while the primary
   accepts. Terminal chats: the strip's ⌘⇧↩. The header button registers none (one key, one owner).

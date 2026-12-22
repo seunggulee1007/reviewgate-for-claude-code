@@ -101,6 +101,7 @@
     },
     "extensionsWaitingOn": null,
     "cli": null,
+    "lastReplyQuestion": null,
     "effort": null,
     "selectedModel": null,
     "availableModels": [

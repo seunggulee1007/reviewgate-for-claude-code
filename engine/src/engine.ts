@@ -309,6 +309,7 @@ import { gitWorktreeName, lastTranscriptUsage, modelDisplayName, modelTakesEffor
 // MARK: terminal-chat (§57)
 import { HookServer, RETIRED_REASON } from "./session/hookServer.js";
 import { TerminalSession, type PromptAnswer } from "./session/terminalSession.js";
+import { replyQuestion } from "./session/replyQuestion.js";
 import { HOOK_TOKEN_ENV, hookSettings, type HookSettingsOptions, hooksDisabled, isCliSessionId, MIN_TERMINAL_CLI, terminalArgv, terminalEnv } from "./session/terminalSpec.js";
 import { defaultScratchDirs } from "./session/reviewScope.js";
 import { compareVersions } from "./platform/toolchain.js";
@@ -5220,6 +5221,7 @@ export class ReviewEngine {
     this.gate.beginTurn({ turn: this.turn, prompt: displayText, startedAt: new Date().toISOString(), sessionId: this.currentSessionId });
     this.turnText = "";
     this.turnTextUnprompted = false;
+    this.sessionState.lastReplyQuestion = null; // §58.1: the user answered (or sent something else)
     this.turnCommandIds = [];
     this.turnFiles.clear();
     this.turnEditCalls.clear();
@@ -9750,6 +9752,8 @@ export class ReviewEngine {
         }
         this.gate.changedOutside = [...ev.changedOutside];
         this.flushTurnText();
+        // §58.1: the reply asks the user something — the Changes list's primary answers instead of sending "Continue.".
+        this.sessionState.lastReplyQuestion = ev.stopReason === "interrupted" || /^error/i.test(ev.stopReason) ? null : replyQuestion(this.turnReport);
         this.budgetUsage = { ...ev.budget };
         this.hud.turnCount += 1;
         this.hud.lastTurnMs = ev.usage.durationMs;
@@ -10999,6 +11003,7 @@ export class ReviewEngine {
   private endTurnAbnormally(stopReason: string): void {
     const wasRunning = this.gate.running;
     this.gate.running = false;
+    this.sessionState.lastReplyQuestion = null; // §58.1: a broken reply asks nothing
     this.endTurnWhy();
     this.setPendingPermissions([]);
     this.settlePeerTurn();
@@ -11641,7 +11646,7 @@ type ParkedSession = {
 
 function emptySession(permissionMode: PermissionMode = "default", prePlanMode: PermissionMode | null = null): EngineSlices["session"] {
   // §36.7 / §36.8: null, never absent — a client tells a §36 engine apart before its first session starts.
-  return { open: false, starting: false, sessionId: null, model: null, capabilities: null, capabilitiesCached: false, pendingPermission: null, pendingPermissions: [], rememberedAllows: [], permissionMode, pendingPlan: null, prePlanMode: permissionMode === "plan" ? prePlanMode : null, extensions: null, extensionsWaitingOn: null, cli: null };
+  return { open: false, starting: false, sessionId: null, model: null, capabilities: null, capabilitiesCached: false, pendingPermission: null, pendingPermissions: [], rememberedAllows: [], permissionMode, pendingPlan: null, prePlanMode: permissionMode === "plan" ? prePlanMode : null, extensions: null, extensionsWaitingOn: null, cli: null, lastReplyQuestion: null };
 }
 
 function isPrCommand(type: EngineCommand["type"]): boolean {
