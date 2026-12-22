@@ -309,6 +309,26 @@ describe("ESLint's marks beside the language server's (§85.10)", () => {
     expect(useDiagnostics.getState().live?.eslint.diagnostics).toEqual([]);
   });
 
+  it("ESLint uninstalled since (state.lint.unavailable): its marks go at once; installed again, the shown file is asked again", () => {
+    vi.useFakeTimers();
+    lint();
+    openLive("src/a.ts", "a");
+    const v = checks()[0]!.version;
+    applyDiagnosticsEvent(event("src/a.ts", v, { source: "eslint", diagnostics: [es("var")] }));
+    applyDiagnosticsEvent(event("src/a.ts", v, { diagnostics: [err("type")] }));
+    const before = useStore.getState().state.lint;
+    lint({ unavailable: "ESLint is not installed in the project (node_modules/eslint)" });
+    store.followLint(useStore.getState().state.lint, before);
+    expect(marksOf("src/a.ts").list.map((d) => d.message)).toEqual(["type"]);
+    applyDiagnosticsEvent(event("src/a.ts", v, { source: "eslint", diagnostics: [es("late")] }));
+    expect(marksOf("src/a.ts").list.map((d) => d.message)).toEqual(["type"]);
+    const gone = useStore.getState().state.lint;
+    lint();
+    store.followLint(useStore.getState().state.lint, gone);
+    vi.advanceTimersByTime(SEND_MS);
+    expect(checks()).toHaveLength(2);
+  });
+
   it("the wait follows the language server's answer: an ESLint answer alone does not count", () => {
     vi.useFakeTimers();
     lint();

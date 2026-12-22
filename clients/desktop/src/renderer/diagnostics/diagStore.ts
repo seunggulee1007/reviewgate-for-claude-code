@@ -222,13 +222,13 @@ function dropPending(): void {
 
 /**
  * `diagnostics` (§85.1): applied to its own source when it is for the path and the version the editor shows; dropped
- * otherwise, and an ESLint one while ESLint is not allowed (revoked: its marks went, §85.10). `build_check` (§85.3) goes to
+ * otherwise, and an ESLint one while ESLint does not run (revoked or uninstalled: its marks went, §85.10). `build_check` (§85.3) goes to
  * the compile check's store. True when it was one of them.
  */
 export function applyDiagnosticsEvent(ev: EngineEvent): boolean {
   if (applyBuildCheckEvent(ev)) return true;
   if (ev.type !== "diagnostics") return false;
-  if (ev.source === "eslint" && !useStore.getState().state.lint?.allowed) return true;
+  if (ev.source === "eslint" && !lintRuns(useStore.getState().state.lint)) return true;
   for (const key of ["live", "view"] as const) {
     const shown = get()[key];
     if (!shown || !answerFits(shown, ev)) continue;
@@ -239,14 +239,18 @@ export function applyDiagnosticsEvent(ev: EngineEvent): boolean {
   return true;
 }
 
+/** ESLint runs for the open project: allowed, and installed (`unavailable`: the engine answers no ESLint check). */
+const lintRuns = (lint: LintState | undefined) => !!lint?.allowed && !lint.unavailable;
+
 /**
- * §85.10: `state.lint` gone or not allowed (revoked here or in another window, another project): ESLint's marks go at once —
- * the engine sends no answer that would take them away. Allowed now (the user's 허용 here, or in another window): the shown
- * files are asked about again — by the state that says so, so that a file ESLint alone answers (the setting off) is sent.
+ * §85.10: `state.lint` gone, not allowed (revoked here or in another window, another project) or `unavailable` (ESLint
+ * uninstalled since): ESLint's marks go at once — the engine sends no answer that would take them away. Running now (the
+ * user's 허용 here or in another window, or installed again): the shown files are asked about again — by the state that
+ * says so, so that a file ESLint alone answers (the setting off) is sent.
  */
 export function followLint(lint: LintState | undefined, before?: LintState): void {
-  if (lint?.allowed) {
-    if (!before?.allowed) recheckDiagnostics(true);
+  if (lintRuns(lint)) {
+    if (!lintRuns(before)) recheckDiagnostics(true);
     return;
   }
   for (const key of ["live", "view"] as const) {
