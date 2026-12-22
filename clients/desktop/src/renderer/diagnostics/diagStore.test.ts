@@ -107,6 +107,8 @@ describe("off and older engines (§85.2)", () => {
   it("sends nothing while the setting is off", () => {
     useStore.setState({ settings: { languageServer: false } as never });
     openLive("src/a.ts", "a");
+    expect(useDiagnostics.getState().live).toMatchObject({ status: "off", eslint: { status: "off" } });
+    expect(marksOf("src/a.ts").list).toEqual([]);
     closeLive("src/a.ts");
     expect(checks()).toEqual([]);
     expect(useDiagnostics.getState().live).toBeNull();
@@ -314,5 +316,75 @@ describe("ESLint's marks beside the language server's (§85.10)", () => {
     applyDiagnosticsEvent(event("src/a.ts", checks()[0]!.version, { source: "eslint", diagnostics: [es("var")] }));
     vi.advanceTimersByTime(store.ANSWER_MS + SEND_MS);
     expect(checks()).toHaveLength(2);
+  });
+});
+
+describe("the setting off, ESLint allowed: only ESLint answers (§85.10)", () => {
+  const lint = (p: Record<string, unknown> = {}) => useStore.setState((s) => ({ settings: { languageServer: false } as never, state: { ...s.state, lint: { config: ".eslintrc.json", version: "8.57.0", allowed: true, ...p } } as never }));
+  const es = (message: string): Diagnostic => ({ line: 1, column: 1, endLine: 1, endColumn: 4, severity: "error", message, source: "eslint", code: "no-undef" });
+  afterEach(() => useStore.setState((s) => ({ state: { ...s.state, lint: undefined } as never })));
+
+  it("sends a file ESLint lints, and the wait follows ESLint's answer", () => {
+    vi.useFakeTimers();
+    lint();
+    openLive("src/a.js", "x");
+    expect(checks()).toEqual([{ type: "file_diagnostics", path: "src/a.js", version: expect.any(String), text: "x" }]);
+    expect(useDiagnostics.getState().live).toMatchObject({ status: "off", eslint: { status: "waiting" } });
+    vi.advanceTimersByTime(store.ANSWER_MS + SEND_MS); // no ESLint answer: asked again
+    expect(checks()).toHaveLength(2);
+    applyDiagnosticsEvent(event("src/a.js", checks()[1]!.version, { source: "eslint", diagnostics: [es("x is not defined")] }));
+    expect(marksOf("src/a.js").list.map((d) => d.message)).toEqual(["x is not defined"]);
+    vi.advanceTimersByTime(store.ANSWER_MS * 4);
+    expect(checks()).toHaveLength(2);
+    // Typing goes on: still sent; the editor's close sends nothing (the language server never had the text).
+    editLive("src/a.js", "xy");
+    vi.advanceTimersByTime(SEND_MS);
+    expect(checks()).toHaveLength(3);
+    closeLive("src/a.js");
+    expect(checks()).toHaveLength(3);
+  });
+
+  it("not a TypeScript / Vue file a legacy config skips, nor while not allowed or not installed", () => {
+    lint();
+    openLive("src/a.ts", "a");
+    store.openView("src/App.vue");
+    lint({ allowed: false });
+    openLive("src/a.js", "a");
+    lint({ unavailable: "ESLint is not installed in the project" });
+    store.openView("src/b.js");
+    expect(checks()).toEqual([]);
+    lint({ ts: true });
+    openLive("src/a.ts", "a");
+    expect(checks()).toHaveLength(1);
+  });
+
+  it("diagnostics_off for one file: no marks, nothing said, not asked again until it changes — and sending goes on", async () => {
+    vi.useFakeTimers();
+    lint();
+    answer = (cmd) => (cmd.type === "file_diagnostics" && cmd.path === "src/a.js" ? { ok: false, error: "diagnostics_off", code: "diagnostics_off" } : { ok: true, reply: {} });
+    openLive("src/a.js", "a");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(useDiagnostics.getState().live).toMatchObject({ status: "off", eslint: { status: "off" }, diagnostics: [] });
+    vi.advanceTimersByTime(store.ANSWER_MS * 4);
+    store.recheckDiagnostics();
+    vi.advanceTimersByTime(SEND_MS);
+    expect(checks()).toHaveLength(1);
+    editLive("src/a.js", "ab"); // it changed: asked again
+    vi.advanceTimersByTime(SEND_MS);
+    expect(checks()).toHaveLength(2);
+    store.openView("src/b.js"); // another file is still linted
+    expect(checks().at(-1)).toMatchObject({ path: "src/b.js" });
+  });
+
+  it("ESLint allowed later: the shown files are asked again (forced), not before", () => {
+    vi.useFakeTimers();
+    useStore.setState({ settings: { languageServer: false } as never });
+    openLive("src/a.js", "a");
+    store.recheckDiagnostics(true);
+    expect(checks()).toEqual([]);
+    lint();
+    store.recheckDiagnostics(true);
+    vi.advanceTimersByTime(SEND_MS);
+    expect(checks()).toEqual([{ type: "file_diagnostics", path: "src/a.js", version: expect.any(String), text: "a" }]);
   });
 });

@@ -8,7 +8,7 @@ import { create } from "zustand";
 import type { Diagnostic, EngineEvent, LintState } from "@reviewgate/engine";
 import { engineRequest, refusalOf } from "../engineRequest";
 import { useStore } from "../store";
-import { allMarks, answerFits, applyAnswer, countOf, isLivePath, liveDim, noAnswer, sourceDim, type Live } from "./diagModel";
+import { allMarks, answerFits, applyAnswer, countOf, isLivePath, lintCovers, liveDim, noAnswer, sourceDim, type Live } from "./diagModel";
 import { buildDiagnosticsOf } from "./buildModel";
 import { applyBuildCheckEvent, doneRun, useBuildCheck } from "./buildStore";
 
@@ -57,8 +57,15 @@ let pending: { path: string; version: string; text: string; root: string } | nul
 let liveRoot = "";
 const rootNow = () => useStore.getState().state.project?.root ?? "";
 
-/** §85.2: the setting "JS/TS/Vue에 언어 서버 사용" is off — nothing is sent, nothing shown. */
+/** §85.2: the setting "JS/TS/Vue에 언어 서버 사용" is off — the language server is asked nothing and shows nothing. */
 const turnedOff = () => useStore.getState().settings?.languageServer === false;
+/**
+ * The file is asked about: the setting is on, or ESLint lints it (§85.10: allowed, installed, a kind of file its config
+ * takes) — with the setting off only ESLint answers.
+ */
+const asks = (path: string) => !turnedOff() || lintCovers(useStore.getState().state.lint, path);
+/** Neither source is asked (the setting off and ESLint not linting it), or the engine refused it: no marks, nothing said. */
+const quiet = (shown: Live): Live => ({ ...shown, ...noAnswer("off"), eslint: noAnswer("off") });
 
 /** How long an answer may take before the file is asked about again: the server's start (30 s), the check (15 s) and more. */
 export const ANSWER_MS = 50_000;
@@ -70,12 +77,16 @@ const watchers: { live?: ReturnType<typeof setTimeout>; view?: ReturnType<typeof
 /** The wait before the next ask, per place: doubled after each ask without an answer, back to ANSWER_MS on an answer or an edit. */
 const backoff = { live: ANSWER_MS, view: ANSWER_MS };
 
-/** No answer for `version` in time (a restarted engine, a lost event) or only "starting": asked again, so it never waits forever. */
+/**
+ * No answer for `version` in time (a restarted engine, a lost event) or only "starting": asked again, so it never waits
+ * forever. The language server's answer counts — with the setting off ESLint's, the only one that comes (§85.10).
+ */
 function watch(key: "live" | "view", version: string): void {
   clearTimeout(watchers[key]);
   watchers[key] = setTimeout(() => {
     const shown = get()[key];
-    if (shown?.version !== version || (shown.status !== "waiting" && shown.status !== "starting")) return;
+    const answer = shown && (turnedOff() ? shown.eslint : shown);
+    if (shown?.version !== version || (answer!.status !== "waiting" && answer!.status !== "starting")) return;
     const next = Math.min(backoff[key] * 2, MAX_ANSWER_MS);
     // The file view's ask goes at once; the editor's goes through editLive (which starts the wait over) and is sent after
     // SEND_MS — the longer wait is set where each will read it.
@@ -85,28 +96,32 @@ function watch(key: "live" | "view", version: string): void {
   }, backoff[key]);
 }
 
-function recheck(key: "live" | "view"): void {
+/** `force`: also a file refused or not asked before (ESLint was just allowed). */
+function recheck(key: "live" | "view", force = false): void {
   const shown = get()[key];
-  if (!shown || shown.status === "off" || unsupported) return;
+  if (!shown || unsupported || !asks(shown.path) || (!force && shown.status === "off" && shown.eslint.status === "off")) return;
   if (key === "live") return editLive(shown.path, lastText);
   const version = nextVersion();
   set({ view: askedAgain(shown, version) });
   send(shown.path, version);
 }
 
-/** `shown` asked about again as `version`: every source's marks stay until its answer; a refused one waits again. */
+/**
+ * `shown` asked about again as `version`: every source's marks stay until its answer; a refused one waits again — the
+ * language server not while the setting is off (only ESLint answers then).
+ */
 function askedAgain(shown: Live, version: string): Live {
   const wake = <T extends { status: Live["status"] }>(a: T): T => (a.status === "off" ? { ...a, status: "waiting" } : a);
-  return { ...wake(shown), version, eslint: wake(shown.eslint) };
+  return { ...(turnedOff() ? { ...shown, ...noAnswer("off") } : wake(shown)), version, eslint: wake(shown.eslint) };
 }
 
 /**
  * The engine's files may have changed, or the engine started again (`state.files.treeVersion` moved, as the folder tree
  * reads it): the editor's and the file view's files are checked again — their marks stay until the answer.
  */
-export function recheckDiagnostics(): void {
-  if (get().live && liveRoot === rootNow()) recheck("live");
-  if (get().view) recheck("view");
+export function recheckDiagnostics(force = false): void {
+  if (get().live && liveRoot === rootNow()) recheck("live", force);
+  if (get().view) recheck("view", force);
 }
 
 function send(path: string, version: string, text?: string): void {
@@ -119,7 +134,7 @@ function send(path: string, version: string, text?: string): void {
     // file, a text over 4 MB).
     for (const key of ["live", "view"] as const) {
       const shown = get()[key];
-      if (shown?.path === path && shown.version === version) set({ [key]: { ...shown, ...noAnswer("off"), eslint: noAnswer("off") } });
+      if (shown?.path === path && shown.version === version) set({ [key]: quiet(shown) });
     }
   });
 }
@@ -136,11 +151,14 @@ function flush(): void {
 export function openLive(path: string, text: string, root: string = rootNow()): void {
   dropPending();
   liveRoot = root;
-  if (!isLivePath(path) || unsupported || turnedOff() || root !== rootNow()) return set({ live: null, listOpen: false });
+  if (!isLivePath(path) || unsupported || root !== rootNow()) return set({ live: null, listOpen: false });
   const version = nextVersion();
   lastText = text;
   backoff.live = ANSWER_MS;
-  set({ live: { path, version, ...noAnswer(), eslint: noAnswer() }, listOpen: false });
+  const live: Live = { path, version, ...noAnswer(turnedOff() ? "off" : "waiting"), eslint: noAnswer() };
+  // Kept while nothing is asked, so that ESLint allowed later asks about it (recheckDiagnostics).
+  if (!asks(path)) return set({ live: quiet(live), listOpen: false });
+  set({ live, listOpen: false });
   send(path, version, text);
 }
 
@@ -149,9 +167,9 @@ export function editLive(path: string, text: string): void {
   const live = get().live;
   if (!live || live.path !== path) return;
   if (liveRoot !== rootNow()) return pauseLive(); // another project is open now: none of this text goes there
-  if (turnedOff()) {
+  if (!asks(path)) {
     dropPending();
-    return set({ live: { ...live, ...noAnswer("off"), eslint: noAnswer("off") } });
+    return set({ live: quiet(live) });
   }
   const version = nextVersion();
   lastText = text;
@@ -175,10 +193,12 @@ export function closeLive(path: string, root: string = liveRoot): void {
 
 /** §85.1: the file view opened a JS / TS / Vue file — the file on disk is checked (no `text`). */
 export function openView(path: string): void {
-  if (!isLivePath(path) || unsupported || turnedOff() || !rootNow()) return set({ view: null });
+  if (!isLivePath(path) || unsupported || !rootNow()) return set({ view: null });
   const version = nextVersion();
   backoff.view = ANSWER_MS;
-  set({ view: { path, version, ...noAnswer(), eslint: noAnswer() } });
+  const view: Live = { path, version, ...noAnswer(turnedOff() ? "off" : "waiting"), eslint: noAnswer() };
+  if (!asks(path)) return set({ view: quiet(view) });
+  set({ view });
   send(path, version);
 }
 
@@ -211,8 +231,8 @@ export function applyDiagnosticsEvent(ev: EngineEvent): boolean {
   for (const key of ["live", "view"] as const) {
     const shown = get()[key];
     if (!shown || !answerFits(shown, ev)) continue;
-    // §85.7's wait follows the language server's answer: ESLint's may come later.
-    if (ev.status !== "starting" && ev.source !== "eslint") backoff[key] = ANSWER_MS;
+    // §85.7's wait follows the language server's answer (ESLint's may come later) — ESLint's while the setting is off.
+    if (ev.status !== "starting" && (ev.source === "eslint") === turnedOff()) backoff[key] = ANSWER_MS;
     set({ [key]: applyAnswer(shown, ev) });
   }
   return true;
@@ -227,7 +247,7 @@ export function followLint(lint: LintState | undefined): void {
   for (const key of ["live", "view"] as const) {
     const shown = get()[key];
     const said = shown && (shown.eslint.diagnostics.length > 0 || (shown.eslint.status !== "waiting" && shown.eslint.status !== "off"));
-    if (said) set({ [key]: { ...shown, eslint: noAnswer() } });
+    if (said) set({ [key]: { ...shown, eslint: noAnswer("off") } });
   }
 }
 

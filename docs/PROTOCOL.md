@@ -15364,7 +15364,10 @@ marks, `DiagnosticsBar.tsx` the header's count and state and the list under it.
   (`k3f9x2ab-7`) — `diagnostics` go to every client, so another window's answer for the same file never fits. Only the answer whose `path` and
   `version` are the editor's now is applied; the marks of the older text stay until then. Done, a discarded text or another
   file: the same path without `text`. Nothing is sent while §73.5's setting is off (its tooltip adds "편집기의 오류 표시도 이
-  언어 서버를 써요"); a refusal shows no marks and says nothing; `unknown_command` stops it for the window.
+  언어 서버를 써요") unless ESLint lints the file (`state.lint` allowed, not `unavailable`, and a `.ts` / `.vue` file only
+  with `ts` / `vue`: 85.10) — then only ESLint answers, and nothing goes when the editor closes (tsserver never had the
+  text); a refusal shows no marks of either source and says nothing (with the setting off, `diagnostics_off` for a file the
+  config skips: that file only, asked again when it changes); `unknown_command` stops it for the window.
   The text goes to the editor's own project only: an editor kept across a project or workbench switch sends nothing (not
   even the closing one without `text`) and shows no marks while another project is open, and is checked again when its
   project is back.
@@ -15378,7 +15381,8 @@ marks, `DiagnosticsBar.tsx` the header's count and state and the list under it.
   and they are dimmed while the text differs from the version they are for — set again where they are now, not where
   the answer's text had them.
 - **Asked again.** No answer for the shown version within 50 s (the server's 30 s start and the 15 s check), or only
-  `starting`: the file is checked again, so a lost answer or a restarted engine never leaves it waiting. Each ask without
+  `starting` (tsserver's; ESLint's while the setting is off and only ESLint answers): the file is checked again, so a lost
+  answer or a restarted engine never leaves it waiting. Each ask without
   an answer doubles the wait before the next (50 s, 100 s, … up to 8 min); an answer that is not `starting`, or an edit,
   starts it over at 50 s. When §84's
   `state.files.treeVersion` moves (the project's files may have changed; a restarted engine counts from its own start), the
