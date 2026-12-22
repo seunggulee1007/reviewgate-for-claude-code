@@ -32,6 +32,16 @@ describe("the guide's store (§79.7)", () => {
     expect(await startGuide({ paths: ["a.py"] }, bridge(() => ({ ok: true, reply: { type: "guide", run: guideRun } }), sent))).toBeNull();
     expect(await cancelGuide("gd-0000000a", bridge(() => ({ ok: true, reply: { type: "result", ok: true } }), sent))).toBeNull();
     expect(sent).toEqual([{ type: "guide_start" }, { type: "guide_start", paths: ["a.py"] }, { type: "guide_cancel", guideId: "gd-0000000a" }]);
+    // In flight: the guide counts as busy; a second click sends nothing (and says nothing); off again once it answered.
+    let answer: (r: Detailed) => void = () => {};
+    const slow = { ...bridge(() => ({ ok: true, reply: {} })), requestDetailed: (cmd: EngineCommand) => (sent.push(cmd), new Promise<never>((r) => (answer = r as never))) };
+    const first = startGuide({}, slow);
+    expect(useGuide.getState().starting).toBe(true);
+    expect(await startGuide({}, slow)).toBeNull();
+    answer({ ok: true, reply: { type: "guide", run: guideRun } });
+    expect(await first).toBeNull();
+    expect(useGuide.getState().starting).toBe(false);
+    expect(sent.filter((c) => c.type === "guide_start")).toHaveLength(3);
     expect(await startGuide({}, bridge(() => ({ ok: false, error: "guide_running", code: "guide_running" })))).toBe("The guide is being written");
     expect(useToast.getState().text).toBe("The guide is being written");
     expect(await startGuide({}, bridge(() => ({ ok: false, error: "guide_nothing" })))).toBe("Every file has a guide");

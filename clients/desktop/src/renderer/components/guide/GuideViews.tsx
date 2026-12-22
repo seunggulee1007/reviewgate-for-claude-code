@@ -48,7 +48,8 @@ export function GuideLevelMark({ level, title }: { level: GuideLevel; title?: st
 export function useGuideQuickItems(path: string, head: Pick<GuideFileHead, "language"> | null): MenuItem[] {
   const known = useStore((s) => s.settings?.guideKnownLanguages);
   const saveSettings = useStore((s) => s.saveSettings);
-  const rewriteOff = useStore((s) => rewriteGuideBlocker(s.state.gate));
+  const starting = useGuide((g) => g.starting);
+  const rewriteOff = useStore((s) => rewriteGuideBlocker(s.state.gate, starting));
   const knownItems = useGuideKnownLanguageItems(path, head);
   const items: MenuItem[] = [...knownItems];
   const language = head?.language;
@@ -117,7 +118,8 @@ export type GuideLine = { kind: "summary"; head: GuideFileHead } | { kind: "writ
 export function useGuideLine(path: string): GuideLine {
   const fileGuide = useFileGuide(path);
   const status = useStore((s) => guideFileStatus(path, guideOf(s.state.gate), s.state.gate.reviewEndTree));
-  const unwritten = useStore((s) => isUnwrittenGuide(path, guideOf(s.state.gate), s.state.gate.reviewEndTree));
+  const starting = useGuide((g) => g.starting);
+  const unwritten = useStore((s) => isUnwrittenGuide(path, guideOf(s.state.gate), s.state.gate.reviewEndTree, starting));
   if (fileGuide) return { kind: "summary", head: fileGuide.head };
   if (status === "writing") return { kind: "writing" };
   if (status === "failed") return { kind: "failed" };
@@ -132,7 +134,8 @@ const UNWRITTEN_WHY = "Guides are written by themselves only when a turn ends �
  * reason. `select`: the code browser's, which shows the file in the review first ("해설 쓰는 중…" there).
  */
 export function GuideUnwrittenLink({ path, select = false }: { path: string; select?: boolean }) {
-  const off = useStore((s) => rewriteGuideBlocker(s.state.gate));
+  const starting = useGuide((g) => g.starting);
+  const off = useStore((s) => rewriteGuideBlocker(s.state.gate, starting));
   const [said, link] = t("No guide · Write").split(" · ");
   return (
     <span className="guide-unwritten" data-testid="Guide unwritten">
@@ -198,7 +201,8 @@ function GuideFailedLine({ path }: { path: string }) {
   const error = useStore((s) => guideOf(s.state.gate)?.run?.error);
   // A run that wrote none of its files because the code changed under it (`stale`, §79.2) says so in its own words.
   const [said, retry] = (error === "stale" ? t("The code changed while it was writing, so no guide was written · Retry") : t("Couldn't write the guide · Retry")).split(" · ");
-  const off = useStore((s) => rewriteGuideBlocker(s.state.gate));
+  const starting = useGuide((g) => g.starting);
+  const off = useStore((s) => rewriteGuideBlocker(s.state.gate, starting));
   const reason = guideRunError(error);
   return (
     <div className="guide-summary failed" data-testid="Guide summary failed">
@@ -225,7 +229,8 @@ function GuideFailedLine({ path }: { path: string }) {
  */
 export function useGuideHeaderItems(path: string): MenuItem[] {
   const guide = useStore((s) => guideOf(s.state.gate));
-  const writeOff = useStore((s) => rewriteGuideBlocker(s.state.gate));
+  const starting = useGuide((g) => g.starting);
+  const writeOff = useStore((s) => rewriteGuideBlocker(s.state.gate, starting));
   const status = useStore((s) => guideFileStatus(path, guideOf(s.state.gate), s.state.gate.reviewEndTree));
   const fileGuide = useFileGuide(path);
   const shown = useGuide((s) => s.showInDiff);
@@ -501,8 +506,9 @@ export function GuideOverviewOpen({ lines, className, onFold }: { lines: readonl
  * 파일 N개 · 모두 쓰기" (`guide_start {}`, off with its reason); "해설 없는 파일 N개"'s tooltip says why none was written.
  */
 export function GuideUnwrittenFiles({ className }: { className?: string }) {
-  const files = useStore((s) => unwrittenGuideFiles(guideOf(s.state.gate)));
-  const off = useStore((s) => writeGuideBlocker(s.state.gate, s.state.changedFiles.length));
+  const starting = useGuide((g) => g.starting);
+  const files = useStore((s) => unwrittenGuideFiles(guideOf(s.state.gate), starting));
+  const off = useStore((s) => writeGuideBlocker(s.state.gate, s.state.changedFiles.length, starting));
   if (files.length === 0) return null;
   const [said, link] = t("{0} files without a guide · Write all", files.length).split(" · ");
   return (
@@ -532,7 +538,8 @@ export function GuideUnwrittenFiles({ className }: { className?: string }) {
  */
 export function GuideBrowserLink({ path }: { path: string }) {
   const inReview = useStore((s) => s.state.changedFiles.some((f) => f.path === path));
-  const unwritten = useStore((s) => unwrittenGuideFiles(guideOf(s.state.gate)).includes(path));
+  const starting = useGuide((g) => g.starting);
+  const unwritten = useStore((s) => unwrittenGuideFiles(guideOf(s.state.gate), starting).includes(path));
   const head = useGuideHead(path);
   if (!inReview) return null;
   if (head) {
@@ -556,7 +563,8 @@ export function GuideBrowserLink({ path }: { path: string }) {
  * Changes list header's "⋯" (after its review actions) and in the terminal drawer's own "⋯" (TerminalReviewFiles.tsx).
  */
 export function useGuideListItems(): MenuItem[] {
-  const blocked = useStore((s) => writeGuideBlocker(s.state.gate, s.state.changedFiles.length));
+  const starting = useGuide((g) => g.starting);
+  const blocked = useStore((s) => writeGuideBlocker(s.state.gate, s.state.changedFiles.length, starting));
   const running = useStore((s) => {
     const run = guideOf(s.state.gate)?.run;
     return run?.status === "running" ? run.guideId : null;

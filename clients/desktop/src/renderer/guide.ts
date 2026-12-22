@@ -95,17 +95,26 @@ export function guideFileStatus(path: string, guide: GuideState | null | undefin
 const NO_PATHS: readonly string[] = [];
 
 /**
- * §79.7: the files without a guide while no run is live — "해설 없는 파일 N개 · 모두 쓰기" above the lists. A review restored
- * after a restart or files that came outside a turn get no automatic guide (§79.1), so they are said. (Core
- * `GuideStore.unwritten`.)
+ * §79.2 / §79.7: a run runs or one is on its way — the engine decided a start (`gate.guide.starting`) or this window's
+ * `guide_start` is in flight (`starting`, guideStore's). Nothing says "no guide" meanwhile, nothing starts another.
+ * (Core `GuideStore.isBusy`.)
  */
-export function unwrittenGuideFiles(guide: GuideState | null | undefined): readonly string[] {
-  return guide && guide.run?.status !== "running" ? guide.missing : NO_PATHS;
+export function guideBusy(guide: GuideState | null | undefined, starting = false): boolean {
+  return starting || guide?.run?.status === "running" || guide?.starting === true;
+}
+
+/**
+ * §79.7: the files without a guide while no run is live nor on its way — "해설 없는 파일 N개 · 모두 쓰기" above the lists. A
+ * review restored after a restart or files that came outside a turn get no automatic guide (§79.1), so they are said.
+ * (Core `GuideStore.unwritten`.)
+ */
+export function unwrittenGuideFiles(guide: GuideState | null | undefined, starting = false): readonly string[] {
+  return guide && !guideBusy(guide, starting) ? guide.missing : NO_PATHS;
 }
 
 /** §79.7: `path` has no guide and nothing says why (no run live, the latest did not fail on it): "해설 없음 · 쓰기". */
-export function isUnwrittenGuide(path: string, guide: GuideState | null | undefined, reviewEndTree: string | null | undefined): boolean {
-  return unwrittenGuideFiles(guide).includes(path) && guideFileStatus(path, guide, reviewEndTree) === null;
+export function isUnwrittenGuide(path: string, guide: GuideState | null | undefined, reviewEndTree: string | null | undefined, starting = false): boolean {
+  return unwrittenGuideFiles(guide, starting).includes(path) && guideFileStatus(path, guide, reviewEndTree) === null;
 }
 
 /** A failed run's `error` (English on the wire) in the user's words; the CLI's own line as it is. (Core `GuideText.runError`.) */
@@ -136,21 +145,21 @@ export function freshGuideFile(cache: Readonly<Record<string, GuideFile>>, guide
   return file && head && head.blob === file.blob && head.guideId === file.guideId ? file : null;
 }
 
-/** "해설 쓰기" (`guide_start {}`) is off with this reason, else null. */
-export function writeGuideBlocker(gate: Pick<GateState, "guide" | "reviewEndTree">, files: number): string | null {
+/** "해설 쓰기" (`guide_start {}`) is off with this reason, else null. `starting`: this window's start is in flight. */
+export function writeGuideBlocker(gate: Pick<GateState, "guide" | "reviewEndTree">, files: number, starting = false): string | null {
   const guide = guideOf(gate);
   if (!guide) return t("Update ReviewGate to write a guide");
   if (!gate.reviewEndTree || files === 0) return t("There are no files to review");
-  if (guide.run?.status === "running") return t("The guide is being written");
+  if (guideBusy(guide, starting)) return t("The guide is being written");
   if (guide.missing.length === 0) return t("Every file has a guide");
   return null;
 }
 
-/** "해설 다시 쓰기" of one file (`guide_start {paths}`): off while a run runs. */
-export function rewriteGuideBlocker(gate: Pick<GateState, "guide">): string | null {
+/** "해설 다시 쓰기" of one file (`guide_start {paths}`): off while a run runs or one is on its way (no second click's toast). */
+export function rewriteGuideBlocker(gate: Pick<GateState, "guide">, starting = false): string | null {
   const guide = guideOf(gate);
   if (!guide) return t("Update ReviewGate to write a guide");
-  return guide.run?.status === "running" ? t("The guide is being written") : null;
+  return guideBusy(guide, starting) ? t("The guide is being written") : null;
 }
 
 // ---------------------------------------------------------------- marks

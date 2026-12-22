@@ -16,6 +16,7 @@ import {
   overviewParts,
   placeCards,
   placeGuideRows,
+  guideBusy,
   rewriteGuideBlocker,
   riskLines,
   shownBlocks,
@@ -85,6 +86,18 @@ describe("files without a guide, said while no run is live (§79.7)", () => {
     const written = state({ run: run({ status: "done", paths: both }), files: both.map((p) => head(p)) });
     expect(unwrittenGuideFiles(written)).toEqual([]);
     expect(unwrittenGuideFiles(null)).toEqual([]);
+  });
+
+  it("nothing while a start is on its way — the engine's starting, or this window's guide_start in flight (§79.2)", () => {
+    const starting = state({ missing: both, starting: true });
+    expect(guideBusy(starting)).toBe(true);
+    expect(unwrittenGuideFiles(starting)).toEqual([]);
+    expect(both.map((p) => isUnwrittenGuide(p, starting, "B1"))).toEqual([false, false]);
+    const restored = state({ missing: both });
+    expect(guideBusy(restored)).toBe(false);
+    expect(guideBusy(restored, true)).toBe(true);
+    expect(unwrittenGuideFiles(restored, true)).toEqual([]);
+    expect(isUnwrittenGuide("a.py", restored, "B1", true)).toBe(false);
   });
 });
 
@@ -265,6 +278,11 @@ describe("해설 쓰기 and 해설 다시 쓰기, off with their reasons (§79.7
     expect(writeGuideBlocker({ reviewEndTree: "B1", guide: state({ missing: ["a.py"] }) }, 2)).toBeNull();
     expect(rewriteGuideBlocker({ guide: state({ run: run() }) })).toBe("The guide is being written");
     expect(rewriteGuideBlocker({ guide: state({ run: run({ status: "done" }) }) })).toBeNull();
+    // A start on its way counts as a run (no second click's guide_running toast): the engine's, or this window's.
+    expect(writeGuideBlocker({ reviewEndTree: "B1", guide: state({ missing: ["a.py"], starting: true }) }, 2)).toBe("The guide is being written");
+    expect(writeGuideBlocker({ reviewEndTree: "B1", guide: state({ missing: ["a.py"] }) }, 2, true)).toBe("The guide is being written");
+    expect(rewriteGuideBlocker({ guide: state({ starting: true }) })).toBe("The guide is being written");
+    expect(rewriteGuideBlocker({ guide: state() }, true)).toBe("The guide is being written");
   });
 });
 

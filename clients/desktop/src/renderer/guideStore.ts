@@ -29,6 +29,8 @@ type GuideStore = {
   showInDiff: boolean;
   /** §80.2 ×: answer cards taken off the diff for the app's run (the thread stays in the side panel). */
   hiddenCards: Record<string, true>;
+  /** §79.2: this window's `guide_start` is in flight (Core `GuideStore.isStarting`): the guide counts as busy meanwhile. */
+  starting: boolean;
   put(file: GuideFile): void;
   setShowInDiff(on: boolean): void;
   hideCard(threadId: string): void;
@@ -38,6 +40,7 @@ export const useGuide = create<GuideStore>((set) => ({
   files: {},
   showInDiff: readShow(),
   hiddenCards: {},
+  starting: false,
   put(file) {
     if (!file || typeof file.path !== "string" || !Array.isArray(file.blocks)) return;
     set((s) => ({ files: { ...s.files, [file.path]: file } }));
@@ -85,6 +88,8 @@ type Bridge = Parameters<typeof engineRequest>[1];
 
 /** "해설 쓰기" (`{}`), "해설 다시 쓰기" / "다시" (`{paths: [path]}`): null, or the refusal (also shown as a toast). */
 export async function startGuide(args: { paths?: string[]; rewrite?: boolean } = {}, bridge?: Bridge): Promise<string | null> {
+  if (useGuide.getState().starting) return null; // a second click while the first is on its way
+  useGuide.setState({ starting: true });
   try {
     await engineRequest({ type: "guide_start", ...(args.paths ? { paths: args.paths } : {}), ...(args.rewrite ? { rewrite: true } : {}) }, bridge);
     return null;
@@ -92,6 +97,8 @@ export async function startGuide(args: { paths?: string[]; rewrite?: boolean } =
     const text = guideRefusal(e);
     showToast(text);
     return text;
+  } finally {
+    useGuide.setState({ starting: false });
   }
 }
 
