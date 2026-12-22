@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { FileIndex } from "../src/files/fileIndex.js";
 import { findDefinition } from "../src/files/navigate.js";
-import { humpMatch, matchName, rankSymbols, SymbolIndex } from "../src/files/symbolIndex.js";
+import { humpMatch, matchName, rankSymbols, SymbolIndex, symbolKinds } from "../src/files/symbolIndex.js";
 import { definitionPreview, type FileSymbol } from "../src/files/symbols.js";
 import type { ToolFileEntry } from "../src/session/events.js";
 import { makeHarness, type FakeClaudeSession, type Harness } from "./helpers/engine.js";
@@ -143,6 +143,16 @@ describe("§65 fuzzy matching", () => {
     expect(names(rankSymbols(files, "CartSvc.tot", 10).symbols)).toEqual(["CartService.total"]);
     expect(rankSymbols(files, "uS", 2)).toMatchObject({ truncated: true });
     expect(rankSymbols(files, "   ", 10).symbols).toEqual([]);
+  });
+
+  it("§65.9 kinds: only the kinds asked for count, before the limit (Search Everywhere's Classes tab)", () => {
+    const files: [string, FileSymbol[]][] = [["src/a.ts", [sym("userService", "variable"), sym("userSvc", "function"), sym("UserService", "class"), sym("UserSvcApi", "interface")]]];
+    expect(names(rankSymbols(files, "uS", 10, new Set(["class", "interface"])).symbols).sort()).toEqual(["UserService", "UserSvcApi"]);
+    expect(rankSymbols(files, "uS", 1, new Set(["class", "interface"]))).toMatchObject({ truncated: true, symbols: [{ name: "UserSvcApi" }] });
+    expect(rankSymbols(files, "uS", 10).symbols).toHaveLength(4);
+    expect(symbolKinds(["class", 3, null])).toEqual(new Set(["class"]));
+    expect(symbolKinds([])).toBeUndefined();
+    expect(symbolKinds("class")).toBeUndefined();
   });
 
   it("list_files filesOnly (Go to File): no directories, camel humps of the basename first", async () => {
@@ -318,6 +328,10 @@ describe("§65 through the engine", () => {
     await h.waitFor((s) => s.nav?.index.status === "ready", "built");
     const f = await h.engine.request({ type: "list_files", query: "cartsvc", filesOnly: true });
     expect(f.items[0]).toEqual({ path: "src/main/java/com/acme/cart/CartService.java", kind: "file" });
+    // §65.9: the Classes tab's kinds.
+    const c = await h.engine.request({ type: "workspace_symbols", query: "Cart", kinds: ["class", "interface"] });
+    expect(c.symbols.length).toBeGreaterThan(0);
+    expect(c.symbols.every((s) => s.kind === "class" || s.kind === "interface")).toBe(true);
     await expect(h.engine.request({ type: "document_symbols", path: "../x.java" })).rejects.toThrow(/invalid_path/);
     await expect(h.engine.request({ type: "definition_preview", path: "nope.ts", line: 1 })).rejects.toThrow(/file_not_found/);
     const bare = makeHarness();

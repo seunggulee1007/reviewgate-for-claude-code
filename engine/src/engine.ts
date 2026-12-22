@@ -2067,7 +2067,7 @@ export class ReviewEngine {
         return { type: "document_symbols", ...(await this.navIndex().documentSymbols(cmd.path)) };
       case "workspace_symbols":
         this.requireProject();
-        return { type: "workspace_symbols", ...(await this.navIndex().search(cmd.query, cmd.limit)) };
+        return { type: "workspace_symbols", ...(await this.navIndex().search(cmd.query, cmd.limit, undefined, cmd.kinds)) };
       case "definition_preview":
         return { type: "definition_preview", ...definitionPreview(this.requireProject().root, cmd) };
       case "nav_index_build": {

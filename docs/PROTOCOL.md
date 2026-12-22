@@ -11557,6 +11557,25 @@ through).
   ranking, Go to File, the index's build / refresh / limits / failure, container-aware go to definition, the preview, the
   engine's commands and state, a turn's refresh, §59 shadow mode, the lane), `clients/desktop/src/main/ipcGuard.test.ts`.
 
+### 65.9 Search Everywhere (IntelliJ's Double Shift): classes, files, symbols, recent files
+
+The user asked for "IntelliJ's file search". §65.4 and §65.3 already find files and symbols; Search Everywhere puts them in
+one palette shaped like IntelliJ IDEA's — opened by pressing **Shift twice**, with the tabs **전체 / 클래스 / 파일 / 심볼**
+(All / Classes / Files / Symbols) — and adds what IntelliJ has that the palettes did not: a Classes search (declarations
+only). No new command; one optional field, additive on the wire.
+
+```ts
+workspace_symbols { query; limit?; kinds?: DefinitionKind[] }                  → workspace_symbols   (lane "nav")
+```
+
+- **`kinds`** — only symbols of those kinds are ranked (before `limit`, so a Classes query is never crowded out by
+  members). The Classes tab sends `["class", "interface", "enum", "record", "annotation", "object", "type", "component"]`.
+  Absent, not an array or empty: every kind (as before); strings that are no kind match nothing; at most 32 are read.
+  Ranking, the 2 s wait for a first build and `truncated` are §65.3's. An older engine ignores `kinds` (clients filter the
+  reply themselves then).
+- Owner: ide-nav (engine `files/symbolIndex.ts` `symbolKinds` / `rankSymbols`). Tests:
+  `engine/test/engine.symbolIndex.test.ts` (kinds).
+
 ## 66. Since accepted: the accepted content is the baseline of a file changed again
 
 A review keeps A across a question, a change request, an accept during a turn (§34.2) or a turn that carries background

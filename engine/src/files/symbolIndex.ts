@@ -159,7 +159,7 @@ export class SymbolIndex {
   }
 
   /** `workspace_symbols`: the best `limit` matches of `query` (see `rankSymbols`); the first build is waited for ≤ 2 s. */
-  async search(query: unknown, limit: unknown, waitMs = WORKSPACE_WAIT_MS): Promise<{ query: string; symbols: WorkspaceSymbol[]; truncated: boolean; index: NavIndexState }> {
+  async search(query: unknown, limit: unknown, waitMs = WORKSPACE_WAIT_MS, kinds?: unknown): Promise<{ query: string; symbols: WorkspaceSymbol[]; truncated: boolean; index: NavIndexState }> {
     const q = typeof query === "string" ? query.trim().slice(0, 200) : "";
     const n = typeof limit === "number" && Number.isFinite(limit) && limit >= 1 ? Math.min(WORKSPACE_MAX_LIMIT, Math.floor(limit)) : WORKSPACE_DEFAULT_LIMIT;
     const run = this.ensure();
@@ -168,7 +168,7 @@ export class SymbolIndex {
       await Promise.race([run.catch(() => undefined), new Promise<void>((r) => (timer = setTimeout(r, waitMs)))]);
       clearTimeout(timer);
     }
-    const { symbols, truncated } = rankSymbols(this.entries(), q, n);
+    const { symbols, truncated } = rankSymbols(this.entries(), q, n, symbolKinds(kinds));
     return { query: q, symbols, truncated, index: this.state };
   }
 
@@ -378,6 +378,13 @@ function subsequence(q: string, s: string): number[] | null {
   return j === q.length ? pos : null;
 }
 
+/** §65.9: `workspace_symbols.kinds` read leniently — the strings of an array (unknown kinds match nothing); else undefined (every kind). */
+export function symbolKinds(kinds: unknown): ReadonlySet<string> | undefined {
+  if (!Array.isArray(kinds)) return undefined;
+  const set = new Set(kinds.filter((k): k is string => typeof k === "string").slice(0, 32));
+  return set.size > 0 ? set : undefined;
+}
+
 const range = (from: number, n: number): number[] => Array.from({ length: n }, (_, i) => from + i);
 
 /**
@@ -410,8 +417,9 @@ export function matchName(q: string, name: string): { score: number; matches: nu
  * `workspace_symbols` ranking: `matchName` on the name; a query `A.b` also matches `A` against the container (its last part or
  * the whole). Types (class, interface, enum, record, annotation, object, type, module, component) +60, a constructor −15;
  * test files −80, vendored / generated / minified ones −150, a `.d.ts` −20. Ties: the shorter name, then path and line.
+ * `kinds` (§65.9): only symbols of those kinds count, before the limit.
  */
-export function rankSymbols(files: Iterable<[string, readonly FileSymbol[]]>, query: string, limit: number): { symbols: WorkspaceSymbol[]; truncated: boolean } {
+export function rankSymbols(files: Iterable<[string, readonly FileSymbol[]]>, query: string, limit: number, kinds?: ReadonlySet<string>): { symbols: WorkspaceSymbol[]; truncated: boolean } {
   const q = query.trim();
   if (!q) return { symbols: [], truncated: false };
   const dot = q.lastIndexOf(".");
@@ -425,6 +433,7 @@ export function rankSymbols(files: Iterable<[string, readonly FileSymbol[]]>, qu
     if (VENDOR.test(path) || MINIFIED.test(path)) pathScore -= 150;
     if (path.endsWith(".d.ts")) pathScore -= 20;
     for (const s of symbols) {
+      if (kinds && !kinds.has(s.kind)) continue;
       const m = matchName(nameQ, s.name);
       if (!m) continue;
       let score = m.score + pathScore;

@@ -1076,7 +1076,7 @@ export type EngineCommand =
   /** The outline of one file (file order, `depth` = its containers); replies `document_symbols`. */
   | Cmd<"document_symbols", { path: string }>
   /** Fuzzy symbol search over the project's index (built on first use); replies `workspace_symbols`. */
-  | Cmd<"workspace_symbols", { query: string; limit?: number }>
+  | Cmd<"workspace_symbols", { query: string; limit?: number; /** §65.9: only these kinds (Search Everywhere's Classes tab); absent / empty: every kind */ kinds?: DefinitionKind[] }>
   /** Lines around `line` of a file for a peek / hover (≤ 80); replies `definition_preview`. */
   | Cmd<"definition_preview", { path: string; line: number; before?: number; after?: number }>
   /** Builds the symbol index now (`full`: from scratch, else only what changed); replies `nav_index`, progress in `state.nav`. */
