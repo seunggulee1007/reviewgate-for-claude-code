@@ -1049,7 +1049,7 @@ struct MainWindow: View {
     /// Opens `url` in its own window, or focuses the window that already has it open.
     private func openWorkbench(_ url: URL) {
         if WorkbenchRegistry.shared.focusWindow(for: url) { return }
-        openWindow(id: "workbench", value: ProjectOpener.newWindowValue(url))
+        SpaceDiagnostics.note("open-window", "main-window"); openWindow(id: "workbench", value: ProjectOpener.newWindowValue(url))
     }
 
     private func removeWorkbench(_ wb: WorkbenchInfo, force: Bool) async {

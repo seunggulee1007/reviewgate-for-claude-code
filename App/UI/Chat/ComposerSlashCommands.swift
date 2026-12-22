@@ -227,7 +227,7 @@ struct ComposerSlashHooks: ViewModifier {
         case .agents: model.showAgentPanelTick += 1
         case .memory: extensionsItem = ExtensionsSheetItem(section: nil)
         case .skills: extensionsItem = ExtensionsSheetItem(section: "skills")
-        case .help: openWindow(id: keyboardShortcutsWindowID)
+        case .help: SpaceDiagnostics.note("open-window", "slash-help"); openWindow(id: keyboardShortcutsWindowID)
         case .status: composer.slashCard = .status
         case .rename: model.renameChatTick += 1
         case .exit: closeTab()

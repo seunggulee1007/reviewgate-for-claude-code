@@ -57,9 +57,9 @@ final class BoardWindows: NSObject, NSWindowDelegate {
             SpaceDiagnostics.makeKeyAndOrderFront(window, "board-window")
             SpaceDiagnostics.activate("board-window")
         } else if let owner = entry.window {
-            window.order(.below, relativeTo: owner.windowNumber)
+            SpaceDiagnostics.order(window, .below, relativeTo: owner.windowNumber, "board-below-owner")
         } else {
-            window.orderFront(nil)
+            SpaceDiagnostics.orderFront(window, "board-window")
         }
     }
 

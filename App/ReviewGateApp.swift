@@ -260,7 +260,7 @@ enum ProjectOpener {
             sayAlreadyOpen(target)
             return
         }
-        openWindow(id: "workbench", value: newWindowValue(target))
+        SpaceDiagnostics.note("open-window", "new-window"); openWindow(id: "workbench", value: newWindowValue(target))
     }
 
     /// The value a new window is opened with: `url` with a fragment of its own. SwiftUI brings forward the window it thinks
@@ -407,7 +407,7 @@ struct FileCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("New Window") { openWindow(id: "workbench", value: ProjectOpener.newEmptyWindowValue()) }
+            Button("New Window") { SpaceDiagnostics.note("open-window", "menu-new-window"); openWindow(id: "workbench", value: ProjectOpener.newEmptyWindowValue()) }
                 .keyboardShortcut("n", modifiers: .command)
                 .accessibilityIdentifier("New Window")
             Button("Open Project…") {
@@ -624,7 +624,7 @@ private struct WorkbenchWindow: View {
             let target = URL(fileURLWithPath: item.path).standardizedFileURL
             guard registry.entry(for: target) == nil else { continue }
             registry.suppressStartScreen(for: target)
-            openWindow(id: "workbench", value: ProjectOpener.newWindowValue(target))
+            SpaceDiagnostics.note("open-window", "launch-restore"); openWindow(id: "workbench", value: ProjectOpener.newWindowValue(target))
             // Sequentially: two windows must never race for one worktree lock.
             await Self.waitForProject(at: target)
             if let opened = registry.entry(for: target) { moved.append((opened, item.space)) }

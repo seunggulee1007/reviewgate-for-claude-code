@@ -17,7 +17,7 @@ enum ChatMoveActions {
                 if !entry.focus(reason: "chat-move") { WorkbenchRegistry.shared.focusWindow(for: url, reason: "chat-move") }
                 Task { await entry.store.receiveMovedChat() }
             } else if let openWindow = FolderHandoffRouter.shared.openWindow {
-                openWindow(id: "workbench", value: url)
+                SpaceDiagnostics.note("open-window", "chat-move"); openWindow(id: "workbench", value: url)
                 SpaceDiagnostics.activate("chat-move")
             }
         }

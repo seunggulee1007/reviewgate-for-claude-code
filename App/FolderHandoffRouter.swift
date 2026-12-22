@@ -104,7 +104,7 @@ final class FolderHandoffRouter {
             inbox.waiting = ref
             if newWindow, registry.entries.isEmpty, opening == 0, !awaitingWindow, let openWindow {
                 awaitingWindow = true
-                openWindow(id: "workbench", value: ProjectOpener.newEmptyWindowValue())
+                SpaceDiagnostics.note("open-window", "folder-handoff-empty"); openWindow(id: "workbench", value: ProjectOpener.newEmptyWindowValue())
                 Task {
                     try? await Task.sleep(for: .seconds(2))
                     if awaitingWindow {
@@ -152,7 +152,7 @@ final class FolderHandoffRouter {
             }
         } else if let openWindow {
             awaitingWindow = true
-            openWindow(id: "workbench", value: ProjectOpener.newWindowValue(request.folder))
+            SpaceDiagnostics.note("open-window", "folder-handoff"); openWindow(id: "workbench", value: ProjectOpener.newWindowValue(request.folder))
             SpaceDiagnostics.activate("folder-handoff")
             Task {
                 try? await Task.sleep(for: .seconds(2))

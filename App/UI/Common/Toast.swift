@@ -47,7 +47,7 @@ enum Toast {
         panel.place(over: parent)
         parent.addChildWindow(panel, ordered: .above)
         panel.alphaValue = 0
-        panel.orderFront(nil)
+        SpaceDiagnostics.orderFront(panel, "toast")
         animate(panel, to: 1)
         self.panel = panel
         hideTask = Task {

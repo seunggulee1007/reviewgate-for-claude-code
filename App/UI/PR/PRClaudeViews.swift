@@ -151,7 +151,7 @@ struct PRClaudeHeaderButtons: View {
 
     private func open(_ url: URL) {
         if WorkbenchRegistry.shared.focusWindow(for: url) { return }
-        openWindow(id: "workbench", value: url.standardizedFileURL)
+        SpaceDiagnostics.note("open-window", "pr-claude"); openWindow(id: "workbench", value: url.standardizedFileURL)
     }
 }
 

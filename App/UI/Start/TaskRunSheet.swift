@@ -1735,7 +1735,7 @@ struct TaskLinkSheet: ViewModifier {
             } else {
                 WorkbenchRegistry.shared.suppressStartScreen(for: url)
                 if !WorkbenchRegistry.shared.focusWindow(for: url) {
-                    openWindow(id: "workbench", value: ProjectOpener.newWindowValue(url))
+                    SpaceDiagnostics.note("open-window", "task-run"); openWindow(id: "workbench", value: ProjectOpener.newWindowValue(url))
                 }
             }
         }

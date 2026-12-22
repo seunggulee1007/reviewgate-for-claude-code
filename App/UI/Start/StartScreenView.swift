@@ -126,7 +126,7 @@ struct StartScreenView: View {
                     finish()
                     WorkbenchRegistry.shared.suppressStartScreen(for: url)
                     if !WorkbenchRegistry.shared.focusWindow(for: url) {
-                        openWindow(id: "workbench", value: ProjectOpener.newWindowValue(url))
+                        SpaceDiagnostics.note("open-window", "start-screen"); openWindow(id: "workbench", value: ProjectOpener.newWindowValue(url))
                     }
                 case let .switchTo(url):
                     finish()

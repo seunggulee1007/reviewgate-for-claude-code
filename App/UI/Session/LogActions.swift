@@ -95,7 +95,7 @@ struct HelpCommands: Commands {
             Button("ReviewGate Help") { NSWorkspace.shared.open(HelpLinks.help) }
                 .help(HelpLinks.help.absoluteString)
                 .accessibilityIdentifier("Help menu ReviewGate Help")
-            Button("Keyboard Shortcuts") { openWindow(id: keyboardShortcutsWindowID) }
+            Button("Keyboard Shortcuts") { SpaceDiagnostics.note("open-window", "log-actions-help"); openWindow(id: keyboardShortcutsWindowID) }
                 .accessibilityIdentifier("Help menu Keyboard shortcuts")
             Button("Release Notes") { NSWorkspace.shared.open(HelpLinks.releaseNotes) }
                 .help(HelpLinks.releaseNotes.absoluteString)

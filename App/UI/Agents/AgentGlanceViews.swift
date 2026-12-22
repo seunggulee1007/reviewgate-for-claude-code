@@ -73,7 +73,7 @@ struct AgentIsolationBadge: View {
                     .help(badge.help)
                 if let path = agent.worktreePath {
                     Button("Open its worktree as a workbench") {
-                        openWindow(id: "workbench", value: URL(fileURLWithPath: path).standardizedFileURL)
+                        SpaceDiagnostics.note("open-window", "agent-glance"); openWindow(id: "workbench", value: URL(fileURLWithPath: path).standardizedFileURL)
                     }
                     .buttonStyle(.link)
                     .font(.caption)
