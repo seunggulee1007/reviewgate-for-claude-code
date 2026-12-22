@@ -208,7 +208,7 @@ type ReviewState = {
     peerTurn?: { messageIds: string[]; fromNames: string[] } | null;   // §29: the running review turn is accepted peer messages
     cli?: CliInfo | null;                        // §36.8: the running CLI's version, verified, the previous one
     extensionsWaitingOn?: { kind: "hook" | "mcp" | "plugin" | "unknown"; name: string | null } | null;   // §36.7
-    lastReplyQuestion?: string | null;           // §58.1: the question Claude's last finished reply ends with (≤ 120 chars); null once anything is sent
+    lastReplyQuestion?: string | null;           // §58.1: the question the current chat's last finished reply ends with (≤ 120 chars); null once the user's next turn starts
   };
   toolchain: { claude: string | null; gh: string | null; git: string | null; claudeVersion: string | null; ghVersion: string | null };
   gate: {
@@ -307,6 +307,7 @@ type SessionMeta = {
   forkedFrom?: { sessionId: string; turn: number };   // §26: made by rewind from that chat, right before its turn `turn`
   cliKnown?: boolean;                            // §30: the CLI has a record of it (it reported the id — also for a turn it ran on its own): always resumed
   imported?: { at: string; cwd: string | null }; // §36.9: imported from a terminal session (the gate applies from `at`)
+  lastReplyQuestion?: string;                    // §58.1: the question its last finished reply ends with, until the user's next turn
 };
 
 type WorkbenchInfo = {
@@ -10464,11 +10465,15 @@ typed "continue" again. The primary button now follows the review's state. Clien
 - **When Claude asked something** (`session.lastReplyQuestion`). "Continue." after "A 묶음으로 묶어서 진행해도 될까요?" reads
   as "yes" — the user agreed by pressing the button. So the engine tells the clients when the live chat's last finished
   reply ends with a question (one rule for both clients, classic and terminal chats):
-  - *The field.* `state.session.lastReplyQuestion?: string | null` — the question's sentence, at most 120 characters (a
-    longer one keeps its end after "…"). Set at a turn's normal end from the turn's report (the main agent's text after its
-    last tool call; a terminal chat's from its Stop, §81.5); null when the turn was interrupted or failed (`stopReason`
-    `interrupted` / `error…`), when the next turn starts (any send, request changes, a terminal prompt, a peer turn), and
-    in a new or switched chat (a fresh session slice). Absent from an older engine — read as null.
+  - *The field.* `state.session.lastReplyQuestion?: string | null` — the current chat's question (the quote below).
+    Set at a turn's normal end from the turn's report (the main agent's text after its last tool call; a terminal
+    chat's from its Stop, §81.5); null when the turn was interrupted or failed (`stopReason` `interrupted` / `error…`,
+    a StopFailure) and when the user's next turn starts (any send, request changes, a terminal prompt, a peer turn). A
+    turn Claude starts itself (§52.1: a background task's end, a schedule) leaves an unanswered question standing — at
+    its end the question is that turn's own, else the one it found. It belongs to its chat: kept on the chat's
+    `SessionMeta.lastReplyQuestion` (persisted with the index), so another chat shows its own (none for a new one), and
+    switching back, reopening the project or restarting the app brings it back. Absent from an older engine — read as
+    null.
   - *The rule* (engine `replyQuestion`, `session/replyQuestion.ts`), biased toward finding the ask — a miss sends
     "Continue." as a yes, a false hit costs one click (⋯ › "Continue Anyway"):
     1. The reply splits into blocks at blank lines outside code fences. Ending with a code block (or inside an unclosed

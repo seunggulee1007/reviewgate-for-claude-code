@@ -81,6 +81,7 @@ function normalizeMeta(o: Partial<SessionMeta>): SessionMeta | null {
     ...(typeof o.cliConfigDir === "string" && isAbsolute(o.cliConfigDir) ? { cliConfigDir: o.cliConfigDir } : {}), // §57.16
     ...normalizeAddedDirs(o.addedDirs), // §67.1
     ...(o.thinkingOff === true ? { thinkingOff: true as const } : {}), // §70.4
+    ...(typeof o.lastReplyQuestion === "string" && o.lastReplyQuestion ? { lastReplyQuestion: o.lastReplyQuestion } : {}), // §58.1
   };
 }
 

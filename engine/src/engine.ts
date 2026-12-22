@@ -962,6 +962,8 @@ export class ReviewEngine {
   private readonly live = new LiveView(() => this.now());
   /** §34.8: the main agent's text after its last tool call in the running turn (the turn-end report `why` reads). */
   private turnReport = "";
+  /** §58.1: the question a turn Claude started itself (§52.1) found unanswered — it stands unless that turn asks anew. */
+  private autoTurnQuestion: string | null = null;
   /** §34.8 / §34.9: tool_use and tool_result order of the session's calls (`ToolCallInfo.seq` / `resultSeq`). */
   private callSeq = 0;
   private resultSeq = 0;
@@ -5221,7 +5223,8 @@ export class ReviewEngine {
     this.gate.beginTurn({ turn: this.turn, prompt: displayText, startedAt: new Date().toISOString(), sessionId: this.currentSessionId });
     this.turnText = "";
     this.turnTextUnprompted = false;
-    this.sessionState.lastReplyQuestion = null; // §58.1: the user answered (or sent something else)
+    this.autoTurnQuestion = null;
+    this.setReplyQuestion(null); // §58.1: the user answered (or sent something else); an auto turn puts it back
     this.turnCommandIds = [];
     this.turnFiles.clear();
     this.turnEditCalls.clear();
@@ -9753,7 +9756,9 @@ export class ReviewEngine {
         this.gate.changedOutside = [...ev.changedOutside];
         this.flushTurnText();
         // §58.1: the reply asks the user something — the Changes list's primary answers instead of sending "Continue.".
-        this.sessionState.lastReplyQuestion = ev.stopReason === "interrupted" || /^error/i.test(ev.stopReason) ? null : replyQuestion(this.turnReport);
+        const asked = ev.stopReason === "interrupted" || /^error/i.test(ev.stopReason) ? null : replyQuestion(this.turnReport);
+        this.setReplyQuestion(asked ?? this.autoTurnQuestion);
+        this.autoTurnQuestion = null;
         this.budgetUsage = { ...ev.budget };
         this.hud.turnCount += 1;
         this.hud.lastTurnMs = ev.usage.durationMs;
@@ -10981,6 +10986,21 @@ export class ReviewEngine {
     }
   }
 
+  /** §58.1: the question the current chat's last finished reply ends with (kept on its `SessionMeta`). */
+  private currentReplyQuestion(): string | null {
+    const meta = this.currentSessionId ? this.sessions?.get(this.currentSessionId) : undefined;
+    return meta?.lastReplyQuestion ?? null;
+  }
+
+  /** §58.1: sets (or clears) the current chat's question; persisted with the chat when it changed. */
+  private setReplyQuestion(question: string | null): void {
+    const meta = this.currentSessionId ? this.sessions?.get(this.currentSessionId) : undefined;
+    if (!meta || (meta.lastReplyQuestion ?? null) === question) return;
+    if (question) meta.lastReplyQuestion = question;
+    else delete meta.lastReplyQuestion;
+    this.persistSessions();
+  }
+
   /** Stores the assistant text of the turn as one transcript row (`unprompted` when the CLI ran the turn on its own, §18). */
   private flushTurnText(): void {
     const text = this.turnText.trim();
@@ -11003,7 +11023,10 @@ export class ReviewEngine {
   private endTurnAbnormally(stopReason: string): void {
     const wasRunning = this.gate.running;
     this.gate.running = false;
-    this.sessionState.lastReplyQuestion = null; // §58.1: a broken reply asks nothing
+    if (wasRunning) {
+      this.setReplyQuestion(this.autoTurnQuestion); // §58.1: a broken reply asks nothing; an unanswered one stands
+      this.autoTurnQuestion = null;
+    }
     this.endTurnWhy();
     this.setPendingPermissions([]);
     this.settlePeerTurn();
@@ -11224,7 +11247,11 @@ export class ReviewEngine {
         meta.updatedAt = new Date().toISOString();
         this.persistSessions();
       }
+      const unanswered = this.currentReplyQuestion();
       this.beginTurn(display, {}, true);
+      // §58.1: the user did not answer — the question stands through this turn unless it asks anew.
+      this.autoTurnQuestion = unanswered;
+      this.setReplyQuestion(unanswered);
       this.gate.snapshotSkipped = skippedAtStart;
       this.record({ kind: "auto_turn", ...info });
       this.emit({ type: "auto_turn", turn: this.turn, ...info });
@@ -11337,6 +11364,7 @@ export class ReviewEngine {
         thinking: this.thinkingSlice(), // §70.4
         todos: this.currentSessionId ? checklistOf(this.chatPlanMemory()) : [], // §71.2
         outputStyle: (this.session ? this.outputStyleOf.get(this.session)?.current : undefined) ?? null, // §72.2
+        lastReplyQuestion: this.currentReplyQuestion(), // §58.1: the chat's own, persisted with it
       },
       toolchain: this.toolchain,
       gate: this.gate,

@@ -212,6 +212,22 @@ describe("terminal chats (§57)", () => {
     expect(r.h.engine.state.changedFiles.find((f) => f.path === "notes.txt")!.why).toMatchObject({ text: "a note for the release.", source: "reported", turn: 1 });
   });
 
+  it("§58.1 a terminal turn that ends by asking (Stop's last_assistant_message) sets session.lastReplyQuestion; a StopFailure clears it", async () => {
+    const r = await rig();
+    const id = await newTerminal(r);
+    const s = await spec(r, id);
+    await r.h.engine.handle({ type: "terminal_started", sessionId: id, pid: 4244 });
+    await hook(s, ups("p1"));
+    await hook(s, { hook_event_name: "Stop", stop_hook_active: false, last_assistant_message: "두 가지로 나눌 수 있어요.\n\nA 묶음으로 묶어서 진행할까요?" });
+    await r.h.waitFor((st) => st.session.lastReplyQuestion === "A 묶음으로 묶어서 진행할까요?", "the question");
+    await r.h.waitFor((st) => st.gate.phase !== "running" && st.gate.phase !== "collecting", "turn over");
+    await hook(s, ups("p2", "네"));
+    expect(r.h.engine.state.session.lastReplyQuestion).toBeNull();
+    await hook(s, { hook_event_name: "StopFailure", error: "rate_limit" });
+    await r.h.waitFor((st) => st.gate.phase !== "running" && st.gate.phase !== "collecting", "failed turn over");
+    expect(r.h.engine.state.session.lastReplyQuestion).toBeNull();
+  });
+
   it("§58.1 Continue: files accepted and rejected one by one reach Claude Code with the pasted Continue. prompt", async () => {
     const r = await rig();
     const id = await newTerminal(r);

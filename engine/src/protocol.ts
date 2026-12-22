@@ -1946,6 +1946,11 @@ export type SessionMeta = {
   addedDirs?: string[];
   /** §70.4: extended thinking turned off for this chat (Alt+T); absent: on. The CLI starts with it (`thinking: disabled`). */
   thinkingOff?: true;
+  /**
+   * §58.1: the question this chat's last finished reply ends with, until the user's next turn — kept so a chat switched
+   * back to, reopened or restored after a restart still answers instead of continuing (`session.lastReplyQuestion`).
+   */
+  lastReplyQuestion?: string;
 };
 
 export type SessionsState = {
