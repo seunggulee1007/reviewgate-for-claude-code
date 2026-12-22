@@ -44,7 +44,7 @@ import { useFileCauses } from "./FileCauses"; // MARK: wave4c w4c-review
 import { isBulk } from "../bigTurn"; // MARK: wave4b w4b-files
 import { ReviewListNotices } from "./StorageNotices";
 import { ViewingReviewNote } from "./chat/ViewingChat"; // MARK: wave4b w4b-tabs (§39.2)
-import { GuideListMark, GuideOverview, useGuideListItems } from "./guide/GuideViews"; // MARK: guide — §79.7
+import { GuideListMark, GuideOverview, GuideUnwrittenFiles, useGuideListItems } from "./guide/GuideViews"; // MARK: guide — §79.7
 import "./reviewGate.css";
 import "./reviewRound.css";
 import { AuthorFilterChips, FileAuthorChips, useAuthorFilter } from "./agents/AgentGlanceBits"; // MARK: wave4b w4b-agents
@@ -225,6 +225,7 @@ export function ChangedFiles() {
       {/* MARK: wave3 desktop-flow — §36.13 AI 사전 리뷰: status, cancel, effort */}
       <PreReviewHead />
       <GuideOverview /* MARK: guide — §79.7 the overview's first line */ />
+      <GuideUnwrittenFiles /* §79.7 the files no guide was written for, "모두 쓰기" */ />
       <ul
         className={`list scroll ${previousRound ? "previous-round" : ""}`}
         title={previousRound ? t("From the previous round — a new review starts when this turn ends") : undefined}

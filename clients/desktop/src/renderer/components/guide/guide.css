@@ -51,6 +51,10 @@ button.guide-summary-main:hover:not(:disabled) { background: var(--bg-2); }
 .guide-summary-text { flex: 1 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 button.guide-link { padding: 0 2px; border: 0; background: transparent; color: var(--accent); cursor: pointer; }
 button.guide-link:hover:not(:disabled) { background: transparent; text-decoration: underline; }
+.guide-unwritten { display: inline-flex; align-items: baseline; gap: 4px; min-width: 0; white-space: nowrap; }
+.guide-unwritten-files { display: flex; align-items: baseline; gap: 4px; min-width: 0; padding: 0 12px 4px; font-size: 12px; line-height: 1.45; color: var(--fg-3); white-space: nowrap; flex: none; }
+.guide-unwritten-files .guide-overview-label { overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: var(--fg-3); }
+.drawer-files .guide-unwritten-files { padding: 0 10px 2px; }
 .change-cause .guide-summary + .cause-head, .change-cause.none .guide-summary + .cause-none { padding-top: 0; }
 
 /* The overview above the list (and the drawer's): one line, all of them once clicked. */

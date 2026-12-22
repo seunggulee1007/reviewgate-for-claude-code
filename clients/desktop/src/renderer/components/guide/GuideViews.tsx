@@ -7,7 +7,21 @@
  */
 import { Fragment, useMemo, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode, type SyntheticEvent } from "react";
 import type { GuideBlock, GuideFileHead, GuideLevel, GuideRisk, GuideSyntax } from "@reviewgate/engine";
-import { blockLine, guideFileStatus, guideOf, levelMark, levelTone, levelWord, overviewParts, rewriteGuideBlocker, writeGuideBlocker, type GuideRow } from "../../guide";
+import {
+  blockLine,
+  guideFileStatus,
+  guideOf,
+  guideRunError,
+  isUnwrittenGuide,
+  levelMark,
+  levelTone,
+  levelWord,
+  overviewParts,
+  rewriteGuideBlocker,
+  unwrittenGuideFiles,
+  writeGuideBlocker,
+  type GuideRow,
+} from "../../guide";
 import { cancelGuide, startGuide, useGuide } from "../../guideStore";
 import { t } from "../../i18n";
 import { openLineLink, openReviewLink } from "../../nav/reviewLinks"; // §81.3
@@ -73,13 +87,48 @@ export function hideGuideInDiff(): void {
 // ---------------------------------------------------------------- the file header
 
 /** What the file header's guide line says: the summary, "해설 쓰는 중…", "해설을 못 썼어요 · 다시", or nothing. */
-export type GuideLine = { kind: "summary"; head: GuideFileHead } | { kind: "writing" } | { kind: "failed" } | null;
+export type GuideLine = { kind: "summary"; head: GuideFileHead } | { kind: "writing" } | { kind: "failed" } | { kind: "unwritten" } | null;
 
 export function useGuideLine(path: string): GuideLine {
   const fileGuide = useFileGuide(path);
   const status = useStore((s) => guideFileStatus(path, guideOf(s.state.gate), s.state.gate.reviewEndTree));
+  const unwritten = useStore((s) => isUnwrittenGuide(path, guideOf(s.state.gate), s.state.gate.reviewEndTree));
   if (fileGuide) return { kind: "summary", head: fileGuide.head };
-  return status === "writing" ? { kind: "writing" } : status === "failed" ? { kind: "failed" } : null;
+  if (status === "writing") return { kind: "writing" };
+  if (status === "failed") return { kind: "failed" };
+  return unwritten ? { kind: "unwritten" } : null;
+}
+
+/** Why a file has no guide: the automatic one comes only after a turn (§79.1) — the tooltip of "해설 없음" and "해설 없는 파일 N개". */
+const UNWRITTEN_WHY = "Guides are written by themselves only when a turn ends — not for a review restored after a restart, files that came in outside a turn, or with automatic guides off";
+
+/**
+ * "해설 없음 · 쓰기" — quiet: the file has no guide and nothing writes it; 쓰기 writes it (`guide_start {paths}`), off with its
+ * reason. `select`: the code browser's, which shows the file in the review first ("해설 쓰는 중…" there).
+ */
+export function GuideUnwrittenLink({ path, select = false }: { path: string; select?: boolean }) {
+  const off = useStore((s) => rewriteGuideBlocker(s.state.gate));
+  const [said, link] = t("No guide · Write").split(" · ");
+  return (
+    <span className="guide-unwritten" data-testid="Guide unwritten">
+      <span title={t(UNWRITTEN_WHY)}>{said}</span>
+      <span aria-hidden="true">·</span>
+      <button
+        type="button"
+        className="guide-link"
+        disabled={off !== null}
+        title={off ?? t("Write this file's guide — beside your work, read-only")}
+        aria-label={t("Write the file's guide")}
+        onClick={() => {
+          if (select) openReviewLink(path, "first");
+          void startGuide({ paths: [path] });
+        }}
+        data-testid="Guide write unwritten"
+      >
+        {link ?? said}
+      </button>
+    </span>
+  );
 }
 
 /**
@@ -98,6 +147,13 @@ export function GuideSummaryLine({ path, line }: { path: string; line: GuideLine
     );
   }
   if (line.kind === "failed") return <GuideFailedLine path={path} />;
+  if (line.kind === "unwritten") {
+    return (
+      <div className="guide-summary quiet" data-testid="Guide summary unwritten">
+        <GuideUnwrittenLink path={path} />
+      </div>
+    );
+  }
   const { head } = line;
   return (
     <div className="guide-summary" data-testid="Guide summary">
@@ -114,12 +170,23 @@ export function GuideSummaryLine({ path, line }: { path: string; line: GuideLine
  * the file is no longer "failed" — its header menu offers 해설 쓰기, off while that run runs.)
  */
 function GuideFailedLine({ path }: { path: string }) {
-  const [said, retry] = t("Couldn't write the guide · Retry").split(" · ");
+  const error = useStore((s) => guideOf(s.state.gate)?.run?.error);
+  // A run that wrote none of its files because the code changed under it (`stale`, §79.2) says so in its own words.
+  const [said, retry] = (error === "stale" ? t("The code changed while it was writing, so no guide was written · Retry") : t("Couldn't write the guide · Retry")).split(" · ");
+  const off = useStore((s) => rewriteGuideBlocker(s.state.gate));
+  const reason = guideRunError(error);
   return (
     <div className="guide-summary failed" data-testid="Guide summary failed">
       <span>{said}</span>
       <span aria-hidden="true">·</span>
-      <button type="button" className="guide-link" onClick={() => void startGuide({ paths: [path] })} title={t("Writes this file's guide again")} data-testid="Guide retry">
+      <button
+        type="button"
+        className="guide-link"
+        disabled={off !== null}
+        onClick={() => void startGuide({ paths: [path] })}
+        title={off ?? (reason ? t("Write this file's guide again — {0}", reason) : t("Writes this file's guide again"))}
+        data-testid="Guide retry"
+      >
         {retry ?? t("Retry")}
       </button>
     </div>
@@ -398,6 +465,35 @@ export function GuideOverviewOpen({ lines, className, onFold }: { lines: readonl
           </span>
         ))}
       </div>
+    </div>
+  );
+}
+
+/**
+ * §79.7: under the overview above the list (and the drawer's) — the files without a guide while no run is live, "해설 없는
+ * 파일 N개 · 모두 쓰기" (`guide_start {}`, off with its reason); "해설 없는 파일 N개"'s tooltip says why none was written.
+ */
+export function GuideUnwrittenFiles({ className }: { className?: string }) {
+  const files = useStore((s) => unwrittenGuideFiles(guideOf(s.state.gate)));
+  const off = useStore((s) => writeGuideBlocker(s.state.gate, s.state.changedFiles.length));
+  if (files.length === 0) return null;
+  const [said, link] = t("{0} files without a guide · Write all", files.length).split(" · ");
+  return (
+    <div className={`guide-unwritten-files ${className ?? ""}`} data-testid="Guide unwritten files">
+      <span className="guide-overview-label" title={t(UNWRITTEN_WHY)}>
+        {said}
+      </span>
+      <span aria-hidden="true">·</span>
+      <button
+        type="button"
+        className="guide-link"
+        disabled={off !== null}
+        title={off ?? t("Write a guide for the files that have none — beside your work, read-only")}
+        onClick={() => void startGuide()}
+        data-testid="Guide write all unwritten"
+      >
+        {link ?? said}
+      </button>
     </div>
   );
 }

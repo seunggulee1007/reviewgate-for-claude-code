@@ -60,14 +60,52 @@ export type GuideFileStatus = "writing" | "failed" | null;
 /**
  * §79.7, the same rule on both clients. *writing*: the run is running, the file is in its `paths` or `queued`, and it has
  * no guide from this run. *failed*: not writing, the file is in `missing` and in the latest run's `paths`, and that run
- * described this B (`endTree` is `gate.reviewEndTree`: a run superseded by a newer B does not count). Otherwise none.
+ * described this B (`endTree` is `gate.reviewEndTree`: a run superseded by a newer B does not count) or ended `stale` (an
+ * older B by its own account: its files are still to write, so "다시" offers them). Otherwise none.
  */
 export function guideFileStatus(path: string, guide: GuideState | null | undefined, reviewEndTree: string | null | undefined): GuideFileStatus {
   const run = guide?.run;
   if (!guide || !run) return null;
   if (run.status === "running" && (run.paths.includes(path) || guide.queued.includes(path)) && guideHead(guide, path)?.guideId !== run.guideId) return "writing";
-  if (guide.missing.includes(path) && run.paths.includes(path) && run.endTree === reviewEndTree) return "failed";
+  if (guide.missing.includes(path) && run.paths.includes(path) && (run.endTree === reviewEndTree || run.error === "stale")) return "failed";
   return null;
+}
+
+const NO_PATHS: readonly string[] = [];
+
+/**
+ * §79.7: the files without a guide while no run is live — "해설 없는 파일 N개 · 모두 쓰기" above the lists. A review restored
+ * after a restart or files that came outside a turn get no automatic guide (§79.1), so they are said. (Core
+ * `GuideStore.unwritten`.)
+ */
+export function unwrittenGuideFiles(guide: GuideState | null | undefined): readonly string[] {
+  return guide && guide.run?.status !== "running" ? guide.missing : NO_PATHS;
+}
+
+/** §79.7: `path` has no guide and nothing says why (no run live, the latest did not fail on it): "해설 없음 · 쓰기". */
+export function isUnwrittenGuide(path: string, guide: GuideState | null | undefined, reviewEndTree: string | null | undefined): boolean {
+  return unwrittenGuideFiles(guide).includes(path) && guideFileStatus(path, guide, reviewEndTree) === null;
+}
+
+/** A failed run's `error` (English on the wire) in the user's words; the CLI's own line as it is. (Core `GuideText.runError`.) */
+export function guideRunError(error: string | undefined): string | null {
+  if (!error) return null;
+  switch (error) {
+    case "interrupted":
+      return t("It was stopped");
+    case "interrupted (ReviewGate was closed)":
+      return t("ReviewGate was closed while it was writing");
+    case "superseded":
+      return t("A newer change came in while it was writing");
+    case "no_guide":
+      return t("The answer held no guide");
+    case "stale":
+      return t("The files changed while it was writing");
+    case "side_limit":
+      return t("Three side questions are already running — wait for one to finish.");
+    default:
+      return error;
+  }
 }
 
 /** §79.7 detail cache: the last `GuideFile` of `path` while `gate.guide.files` lists it with the same blob and run. */

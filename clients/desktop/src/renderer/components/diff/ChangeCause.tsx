@@ -83,7 +83,8 @@ export function ChangeCause({ file }: { file: ChangedFileState }) {
   const external = isExternalChange(file);
   if (ids.length === 0) {
     // §79.7: with no why text the guide's line takes the "no recorded cause" line's place (an outside change still says so)
-    const guideTakesPlace = guideLine !== null && !external && (why === null || why.text === null);
+    // ("해설 없음 · 쓰기" is no reason: the "no recorded cause" line stays under it)
+    const guideTakesPlace = guideLine !== null && guideLine.kind !== "unwritten" && !external && (why === null || why.text === null);
     return (
       <div className="change-cause none" data-testid="Change cause">
         <GuideSummaryLine path={file.path} line={guideLine} />

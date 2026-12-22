@@ -23,7 +23,7 @@ import { useStore } from "../../store";
 import { PathText, StateIndicator, statusColor } from "../ChangedFiles";
 import { Menu } from "../Menu";
 import { OrderMenu } from "../OrderMenu";
-import { GuideListMark, GuideOverview, useGuideListItems } from "../guide/GuideViews"; // MARK: guide — §79.7
+import { GuideListMark, GuideOverview, GuideUnwrittenFiles, useGuideListItems } from "../guide/GuideViews"; // MARK: guide — §79.7
 import { heldByEdit } from "../../fileEdit/editGuard"; // §83
 
 const FOLDED_KEY = "rg.terminalReviewFilesFolded";
@@ -119,6 +119,7 @@ export function TerminalReviewFiles() {
         {pending > 0 || requested > 0 ? <StepButtons /> : <CommitButton />}
       </div>
       {!folded && <GuideOverview /* MARK: guide — §79.7 above the drawer's list */ />}
+      {!folded && <GuideUnwrittenFiles /* §79.7 the files no guide was written for, "모두 쓰기" */ />}
       {!folded && (
         <ul className="drawer-files-list" ref={listRef} data-testid="Review drawer file list">
           {order.map((f) => {

@@ -8,6 +8,8 @@ import {
   freshGuideFile,
   guideFileStatus,
   guidePrefsOf,
+  guideRunError,
+  isUnwrittenGuide,
   inlineThreads,
   overviewParts,
   placeCards,
@@ -16,6 +18,7 @@ import {
   riskLines,
   shownBlocks,
   shownHead,
+  unwrittenGuideFiles,
   writeGuideBlocker,
   type PlacedLine,
 } from "./guide";
@@ -52,6 +55,34 @@ describe("a file's guide status (§79.7)", () => {
     expect(guideFileStatus("a.py", state({ missing: ["a.py"] }), "B1")).toBeNull();
     expect(guideFileStatus("a.py", null, "B1")).toBeNull();
     expect(guideFileStatus("a.py", undefined, "B1")).toBeNull();
+  });
+
+  it("failed when the run ended stale — it described an older B, its files are still to write", () => {
+    expect(guideFileStatus("a.py", state({ run: run({ status: "failed", error: "stale", endTree: "B0", paths: ["a.py"] }), missing: ["a.py"] }), "B1")).toBe("failed");
+    expect(guideRunError("stale")).toBe("The files changed while it was writing");
+    expect(guideRunError("superseded")).toBe("A newer change came in while it was writing");
+    expect(guideRunError("spawn claude ENOENT")).toBe("spawn claude ENOENT");
+    expect(guideRunError(undefined)).toBeNull();
+  });
+});
+
+// 0.6.8: a review restored after a restart got no automatic guide and nothing on screen said so (Core
+// `GuideStoreTests.filesWithoutAGuideAreSaidWhileNoRunIsLive`, the same vectors).
+describe("files without a guide, said while no run is live (§79.7)", () => {
+  const both = ["svc.java", "a.py"];
+  it("names them all with no run, nothing while one runs, the rest beside a failed one", () => {
+    const restored = state({ missing: both });
+    expect(unwrittenGuideFiles(restored)).toEqual(both);
+    expect(both.map((p) => isUnwrittenGuide(p, restored, "B1"))).toEqual([true, true]);
+    const live = state({ run: run({ paths: ["svc.java"] }), missing: both });
+    expect(unwrittenGuideFiles(live)).toEqual([]);
+    expect(both.map((p) => isUnwrittenGuide(p, live, "B1"))).toEqual([false, false]);
+    const failed = state({ run: run({ status: "failed", error: "no_guide", paths: ["svc.java"] }), missing: both });
+    expect(unwrittenGuideFiles(failed)).toEqual(both);
+    expect(both.map((p) => isUnwrittenGuide(p, failed, "B1"))).toEqual([false, true]);
+    const written = state({ run: run({ status: "done", paths: both }), files: both.map((p) => head(p)) });
+    expect(unwrittenGuideFiles(written)).toEqual([]);
+    expect(unwrittenGuideFiles(null)).toEqual([]);
   });
 });
 

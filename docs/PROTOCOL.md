@@ -13986,7 +13986,8 @@ language's file that has no guide (79.7 Quick actions; Core `GuideLanguage.of(pa
   밖에서 들어온 파일, 자동 해설을 끈 때는 쓰지 않아요"). 0.6.8 drew nothing there — a review restored after a restart had
   no guide and nothing on screen said so; "해설 쓰기" was only in the "⋯" menus. While a run is live and does not write the
   file, nothing (its "⋯" still has "해설 쓰기", off: "해설을 쓰는 중이에요"). (Mac `GuideHeaderLine`, `GuideUnwrittenLink`,
-  Core `GuideStore.isUnwritten`.)
+  Core `GuideStore.isUnwritten`; Windows `GuideSummaryLine` / `GuideUnwrittenLink`, `isUnwrittenGuide` in `guide.ts` — there
+  "해설 없음 · 쓰기" never takes the "Why it changed" line's place: no cause is still said under it.)
 - **Per-file status** (the same rule on both): *writing* — `run.status` is `running`, the file is in `run.paths` or
   `queued`, and it has no guide from this run; *failed* — not writing, the file is in `missing` and in the latest run's
   `paths`, and that run's `endTree` is `gate.reviewEndTree` (a run superseded by a newer B does not count) or that run
@@ -14001,7 +14002,9 @@ language's file that has no guide (79.7 Quick actions; Core `GuideLanguage.of(pa
   `missing` is not empty, one quiet line "해설 없는 파일 N개 · 모두 쓰기" — N = `missing`'s count, 모두 쓰기 = `guide_start
   {}` (off with its reason, `guideStartBlocker`; a refusal said on the line); "해설 없는 파일 N개"'s tooltip is the header's
   why. Hidden while a run is live (the rows and the header say "해설 쓰는 중…") and without a `gate.guide` (Mac
-  `GuideUnwrittenLine`, Core `GuideStore.unwritten`; tests `GuideStoreTests.filesWithoutAGuideAreSaidWhileNoRunIsLive`).
+  `GuideUnwrittenLine`, Core `GuideStore.unwritten`; tests `GuideStoreTests.filesWithoutAGuideAreSaidWhileNoRunIsLive`;
+  Windows `GuideUnwrittenFiles`, `unwrittenGuideFiles`, the same vectors in `guide.test.ts`, the lines in
+  `guideViews.test.ts`).
 - **The code browser** (§47: a file opened from the folder tree, Go to File, Search Everywhere, Recent Files). A review file
   shown there read-only has its guide in the review's diff only, so its header offers it: "리뷰 diff에서 해설 보기" (a link,
   the tooltip "이 파일은 리뷰에 있어요 — 해설(바뀐 곳마다 하는 일, 위험, 문법 설명)은 리뷰 diff에서 읽어요") selects it in

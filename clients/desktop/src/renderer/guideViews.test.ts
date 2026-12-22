@@ -267,19 +267,30 @@ describe("the file header's guide (§79.7)", () => {
     expect(html.match(/data-testid="Change cause"/g)).toHaveLength(1);
   });
 
-  it("a file being written says so quietly in the slot; a failed one offers 다시; a superseded failure says nothing", async () => {
+  it("a file being written says so quietly in the slot; a failed one offers 다시 (a stale one in its own words); one nothing writes says so quietly", async () => {
     setGuide(guideState([], { run: run(), missing: ["app/sync.py"] }));
     let html = await cause();
     expect(html).toBe('<div class="change-cause none" data-testid="Change cause"><div class="guide-summary quiet" data-testid="Guide summary writing">Writing the guide…</div></div>');
     setGuide(guideState([], { run: run({ status: "failed", error: "side_limit" }), missing: ["app/sync.py"] }));
     html = await cause();
     expect(html).toContain("<span>Couldn&#x27;t write the guide</span>");
-    expect(html).toContain('<button type="button" class="guide-link" title="Writes this file&#x27;s guide again" data-testid="Guide retry">Retry</button>');
-    // superseded by a newer B: not this round's failure — the slot is as before the guide
+    expect(html).toContain('<button type="button" class="guide-link" title="Write this file&#x27;s guide again — Three side questions are already running — wait for one to finish." data-testid="Guide retry">Retry</button>');
+    // §79.2: a run that wrote none of its files because the code changed under it has its own words, and still 다시
+    setGuide(guideState([], { run: run({ status: "failed", error: "stale", endTree: "B0" }), missing: ["app/sync.py"] }));
+    html = await cause();
+    expect(html).toContain("<span>The code changed while it was writing, so no guide was written</span>");
+    expect(html).toContain('title="Write this file&#x27;s guide again — The files changed while it was writing" data-testid="Guide retry">Retry</button>');
+    // superseded by a newer B: not this round's failure — a quiet "해설 없음 · 쓰기" (0.6.8 said nothing), the "no recorded
+    // cause" line stays under it
     setGuide(guideState([], { run: run({ status: "failed", endTree: "B0" }), missing: ["app/sync.py"] }));
     html = await cause();
-    expect(html).not.toContain("Guide summary");
-    expect(html).toContain('data-testid="Cause none"');
+    expect(html).not.toContain("Guide summary failed");
+    expect(html).toContain('<span title="Guides are written by themselves only when a turn ends — not for a review restored after a restart, files that came in outside a turn, or with automatic guides off">No guide</span>');
+    expect(html).toContain('title="Write this file&#x27;s guide — beside your work, read-only" aria-label="Write the file&#x27;s guide" data-testid="Guide write unwritten">Write</button>');
+    expect(html.indexOf('data-testid="Guide summary unwritten"')).toBeLessThan(html.indexOf('data-testid="Cause none"'));
+    // while a run is live for other files: nothing in the slot (its ⋯ has 해설 쓰기, off)
+    setGuide(guideState([], { run: run({ paths: ["app/other.py"] }), missing: ["app/sync.py"] }));
+    expect(await cause()).not.toContain("Guide summary");
   });
 
   it("the header menu: the quick actions of a guided file, 해설 쓰기 for a missing one, nothing without a guide", async () => {
@@ -368,6 +379,25 @@ describe("the guide in the lists (§79.7)", () => {
     const html = renderEl(TerminalReviewFiles);
     expect(html).toMatch(/data-testid="Review drawer file app\/sync.py">.*?<\/span><span class="guide-level red" title="Retries the sync with a fixed delay." aria-label="Risk" role="img">▲<\/span><span class="path"><span class="path-text"><span class="dir">app\/<\/span><span class="name">sync.py</);
     expect(html.indexOf('data-testid="Guide overview"')).toBeLessThan(html.indexOf('data-testid="Review drawer file list"'));
+  });
+
+  it("files without a guide while no run is live: one quiet line under the overview, the sidebar's and the drawer's; 모두 쓰기 off with its reason", async () => {
+    // 0.6.8: a review restored after a restart got no automatic guide and nothing on screen said so
+    withTwo({ files: [], missing: ["app/sync.py", "app/util.py"] });
+    const { ChangedFiles } = await import("./components/ChangedFiles");
+    const { TerminalReviewFiles } = await import("./components/terminal/TerminalReviewFiles");
+    const why = "Guides are written by themselves only when a turn ends — not for a review restored after a restart, files that came in outside a turn, or with automatic guides off";
+    for (const [html, list] of [[renderEl(ChangedFiles), "Changed files"], [renderEl(TerminalReviewFiles), "Review drawer file list"]] as const) {
+      const line = html.indexOf('data-testid="Guide unwritten files"');
+      expect(line).toBeGreaterThan(html.indexOf('data-testid="Guide overview"'));
+      expect(line).toBeLessThan(html.indexOf(`data-testid="${list}"`));
+      expect(html).toContain(`<span class="guide-overview-label" title="${why}">2 files without a guide</span><span aria-hidden="true">·</span><button type="button" class="guide-link" title="Write a guide for the files that have none — beside your work, read-only" data-testid="Guide write all unwritten">Write all</button>`);
+    }
+    // a run is live: nothing (the rows say 해설 쓰는 중…); every file has one: nothing
+    withTwo({ files: [], run: run({ paths: ["app/sync.py"] }), missing: ["app/sync.py", "app/util.py"] });
+    expect(renderEl(ChangedFiles)).not.toContain("Guide unwritten files");
+    withTwo();
+    expect(renderEl(ChangedFiles)).not.toContain("Guide unwritten files");
   });
 
   it("§81.3: opened, the lines sit beside the fold button — a file name of one review file is a link to its first change", async () => {
