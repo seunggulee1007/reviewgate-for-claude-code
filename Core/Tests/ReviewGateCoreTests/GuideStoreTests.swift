@@ -118,6 +118,8 @@ import Testing
         #expect(status(GuideState(missing: [Self.script])) == .none)
         // A run that ended `stale` (it described an older B) left its files to write: failed, so "다시" offers them.
         #expect(status(GuideState(run: run(status: .failed, paths: both, endTree: "b1", error: "stale"), missing: [Self.script])) == .failed)
+        // …but only beside a review (no B: none, as for every failed run — the same rule as Windows' guideFileStatus).
+        #expect(status(GuideState(run: run(status: .failed, paths: both, endTree: "b1", error: "stale"), missing: [Self.script]), tree: nil) == .none)
     }
 
     /// 0.6.8: a review restored after a restart gets no automatic guide and nothing said so — the files without one, while
