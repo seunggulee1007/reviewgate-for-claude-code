@@ -464,6 +464,9 @@ public final class FileTreeStore {
     /// Per folder, the request in flight (its number): another for it waits for that one; an older reply is dropped.
     @ObservationIgnored private var asked: [String: Int] = [:]
     @ObservationIgnored private var seq = 0
+    /// Per folder, the asks in a row that came back at another `treeVersion` than the state's. Kept across refreshes (a refresh
+    /// does not start the count over); cleared by a reply at the state's version, the folder's retry row, a new project.
+    @ObservationIgnored private var reasks: [String: Int] = [:]
     /// The changed files `marks` was built from.
     @ObservationIgnored private var marksSource: [ChangedFile] = []
     /// A reply read at another `treeVersion` than the state's asks once more, at most this many times in a row.
@@ -492,6 +495,7 @@ public final class FileTreeStore {
         model = FileTreeModel(expanded: expanded)
         selection = nil
         asked = [:]
+        reasks = [:]
         seenVersion = version
         hasVersion = version != nil
         unsupported = false
@@ -518,11 +522,14 @@ public final class FileTreeStore {
     }
 
     /// One folder again — its retry row.
-    public func retry(_ folder: String) { load(folder) }
+    public func retry(_ folder: String) {
+        reasks[folder] = nil
+        load(folder)
+    }
 
     /// Asks for `folder` unless a request for it is in flight already (an expand, a reveal and a refresh at once ask once:
     /// a reply read at another version asks again by itself).
-    private func load(_ folder: String, reasks: Int = 0) {
+    private func load(_ folder: String) {
         guard let app, let root, asked[folder] == nil else { return }
         seq += 1
         let mine = seq
@@ -540,8 +547,14 @@ public final class FileTreeStore {
                 self.persist()
                 // §84.2: read at another version than the state holds now (older, or an engine that restarted) — ask again,
                 // a few times at most (a state on its way says the same version soon after).
-                if let seen = self.seenVersion, dir.treeVersion != seen, reasks < Self.maxReasks {
-                    self.load(folder, reasks: reasks + 1)
+                if let seen = self.seenVersion, dir.treeVersion != seen {
+                    let count = self.reasks[folder, default: 0]
+                    if count < Self.maxReasks {
+                        self.reasks[folder] = count + 1
+                        self.load(folder)
+                    }
+                } else {
+                    self.reasks[folder] = nil
                 }
             } catch {
                 guard let self, self.root == root, self.asked[folder] == mine else { return }

@@ -436,6 +436,27 @@ import Testing
         #expect(app.fileTree.model.rootListing != nil)
     }
 
+    @Test func theReaskCountSurvivesARefreshAndStartsAnewWithTheRetry() async {
+        let app = makeState()
+        let engine = FakeEngine()
+        engine.listings = ["": [DirEntry(name: "README.md")]]
+        engine.version = 7
+        app.replySink = { command in try await MainActor.run { try engine.reply(command) } }
+        app.handle(.state(snapshot(seq: 1, version: 3)))
+        await eventually { engine.asked.count == 1 + FileTreeStore.maxReasks }
+        try? await Task.sleep(for: .milliseconds(40))
+        // A refresh asks once, without another round of reasks.
+        app.fileTree.refresh()
+        await eventually { engine.asked.count == 2 + FileTreeStore.maxReasks }
+        try? await Task.sleep(for: .milliseconds(40))
+        #expect(engine.asked.count == 2 + FileTreeStore.maxReasks)
+        // The retry row starts the count anew.
+        app.fileTree.retry("")
+        await eventually { engine.asked.count == 3 + 2 * FileTreeStore.maxReasks }
+        try? await Task.sleep(for: .milliseconds(40))
+        #expect(engine.asked.count == 3 + 2 * FileTreeStore.maxReasks)
+    }
+
     @Test func theMarksAreBuiltOnlyWhenTheChangedFilesChange() {
         let app = makeState()
         app.handle(.state(snapshot(seq: 1)))

@@ -14986,6 +14986,8 @@ Both clients alike; the Mac's in Core `Session/FileTree.swift` (`FileTreeModel`,
   project or workbench opened (the tree starts again with that project's open folders), the window coming to the front and the
   column header's refresh button. Open folders under a closed one wait until they show again; a folder opened whose listing was
   read at another version is asked for again, its old children shown meanwhile.
+  A folder read at another version than the state's asks again twice at most; that count is kept across refreshes (a refresh does
+  not start it over) and cleared by a reply at the state's version, the folder's 다시 시도, or another project.
 - **Asking.** A folder never listed shows "불러오는 중…" under it; one listed keeps its children while it is read again. One
   request per folder at a time: an expand, a reveal or a refresh while it is out asks nothing more. A reply read at another
   version than the state holds now (it differs) is asked for again, twice in a row at most; a reply for the project before
