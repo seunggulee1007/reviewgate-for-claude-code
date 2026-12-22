@@ -102,7 +102,7 @@ public extension AppState {
     }
 }
 // MARK: diagnostics — the tour's `SHOTS_LAYOUT=diagnostics` (§85): a compile check without a Gradle project, an answer of the
-// language server when the tour's build has none.
+// language server when the tour's build has none, and an ESLint without an ESLint project (§85.10).
 public extension AppState {
     /// The compile check as if the project had `build` (over the engine's state until nil), and a run's event.
     func debugShowBuildCheck(_ build: BuildCheckState?, run: BuildCheckEvent? = nil) {
@@ -111,11 +111,17 @@ public extension AppState {
         if let run { handle(.buildCheck(run)) }
     }
 
-    /// The language server's answer for the text the editor sent last; false: nothing was sent.
-    func debugAnswerDiagnostics(_ list: [Diagnostic]) -> Bool {
+    /// The language server's (or `source`'s) answer for the text the editor sent last; false: nothing was sent.
+    func debugAnswerDiagnostics(_ list: [Diagnostic], source: String = "ts") -> Bool {
         guard let sent = diagnostics.sent else { return false }
-        handle(.diagnostics(DiagnosticsEvent(path: sent.path, version: sent.version, diagnostics: list)))
+        handle(.diagnostics(DiagnosticsEvent(path: sent.path, version: sent.version, source: source, diagnostics: list)))
         return true
+    }
+
+    /// §85.9: the project's ESLint as if it had `lint` (over the engine's state until nil).
+    func debugShowLint(_ lint: LintState?) {
+        diagnostics.debugLint = lint
+        diagnostics.setLint(lint ?? state.lint)
     }
 }
 #endif

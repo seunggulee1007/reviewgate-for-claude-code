@@ -583,6 +583,7 @@ public final class AppState {
         guide.attach(self)   // MARK: guide (§79.7)
         fileTree.attach(self)   // MARK: file-tree (§84.4)
         fileEditor.onText = { [weak self] file, change in self?.editorTextChanged(file, change) }   // MARK: diagnostics (§85)
+        diagnostics.languageServerOn = LanguageServerSetting.isOn(defaults)   // §85.10: off, only a file ESLint lints is sent
         side.onAnswerFinished = { [weak self] thread in self?.onAttention?(.sideAnswer(thread)) }
         eventTask = Task { [weak self] in
             for await event in client.events {
@@ -1482,7 +1483,7 @@ public final class AppState {
 
     /// MARK: lsp — `set_settings{languageServer}` (§73) on a running engine (Settings › Review › Diff).
     public func updateLanguageServer(_ on: Bool) {
-        if !on { diagnostics.clearLive() }   // MARK: diagnostics (§85): its marks go with it
+        diagnostics.languageServerTurned(on: on)   // MARK: diagnostics (§85): its marks go with it, ESLint's stay (§85.10)
         if engineStarted {
             var settings = EngineSettings()
             settings.languageServer = on

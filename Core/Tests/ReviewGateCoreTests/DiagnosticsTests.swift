@@ -7,11 +7,13 @@ import Testing
 @Suite @MainActor struct DiagnosticsTests {
     /// The engine as these commands see it.
     @MainActor final class Engine {
-        var files: [String: String] = ["src/a.ts": "let a = 1\n", "src/App.java": "class App {}\n", "notes.md": "x\n"]
+        var files: [String: String] = ["src/a.ts": "let a = 1\n", "src/b.js": "var b = 1\n", "src/App.java": "class App {}\n", "notes.md": "x\n"]
         var sent: [EngineCommand] = []
         var diagnosticsOff = false
         var old = false
         var allowed = false
+        var lintAllowed = false
+        var lintConsentFails = false
         var runs = 0
         var cancelRefused = false
         /// Requests with text wait here until `release()`.
@@ -49,6 +51,11 @@ import Testing
             case let .buildCheckConsent(allow):
                 allowed = allow
                 return .result(id: "r", ok: true, error: nil)
+            case let .lintConsent(allow):
+                if old { throw EngineClientError.refused("unknown command", code: "unknown_command") }
+                if lintConsentFails { throw EngineClientError.refused("lint_consent_failed: EACCES", code: "lint_consent_failed") }
+                lintAllowed = allow
+                return .result(id: "r", ok: true, error: nil)
             case .buildCheckCancel where cancelRefused:
                 throw EngineClientError.refused("no compile check is running", code: "build_check_not_running")
             case .buildCheckCancel, .liveChanges:
@@ -61,20 +68,32 @@ import Testing
         static let gradle = "./gradlew -q --offline --console=plain compileJava compileTestJava"
     }
 
-    private func makeApp(_ engine: Engine, build: BuildCheckState? = nil) -> AppState {
+    private func makeApp(_ engine: Engine, build: BuildCheckState? = nil, lint: LintState? = nil) -> AppState {
         let app = AppState(engineScript: "/nonexistent/sidecar.mjs", defaults: UserDefaults(suiteName: "DiagnosticsTests.\(UUID().uuidString)")!)
         app.replySink = { try await engine.reply($0) }
         app.diagnostics.editDelay = .zero
-        app.handle(.state(snapshot(1, build: build)))
+        app.handle(.state(snapshot(1, build: build, lint: lint)))
         return app
     }
 
-    private func snapshot(_ seq: Int, root: String = "/work/acme", build: BuildCheckState? = nil) -> ReviewState {
+    private func snapshot(_ seq: Int, root: String = "/work/acme", build: BuildCheckState? = nil, lint: LintState? = nil) -> ReviewState {
         var s = ReviewState.empty
         s.seq = seq
         s.project = ProjectInfo(path: root, root: root, name: "acme", branch: "main", remoteURL: nil)
         s.buildCheck = build
+        s.lint = lint
         return s
+    }
+
+    private static let flat = LintState(config: "eslint.config.mjs", version: "9.9.0", allowed: true, ts: true, vue: true)
+
+    private func lintMark(_ line: Int, rule: String? = "no-var", severity: DiagnosticSeverity = .warning) -> Diagnostic {
+        Diagnostic(line: line, column: 1, endLine: line, endColumn: 4, severity: severity, message: "e\(line)", code: rule, source: "eslint")
+    }
+
+    private func answer(_ app: AppState, _ version: String, _ list: [Diagnostic], source: String = "ts", status: DiagnosticsStatus = .ok,
+                        path: String = "src/a.ts", error: String? = nil) {
+        app.handle(.diagnostics(DiagnosticsEvent(path: path, version: version, source: source, status: status, diagnostics: list, error: error)))
     }
 
     private func eventually(_ condition: @MainActor () -> Bool) async {
@@ -497,5 +516,198 @@ import Testing
         let blocked = makeApp(none, build: BuildCheckState(command: "mvn", unavailable: "the project has no Maven wrapper (mvnw) and mvn is not on PATH"))
         await blocked.runBuildCheck()
         #expect(none.checks == 0)
+    }
+
+    // MARK: ESLint (§85.9, §85.10)
+
+    @Test func eachSourceKeepsItsOwnMarks() async throws {
+        let engine = Engine()
+        let app = makeApp(engine, lint: Self.flat)
+        await app.startEditing(path: "src/a.ts", line: 1, fromReview: false)
+        await eventually { engine.diagnostics.count == 1 }
+        let v = try #require(lastVersion(engine)).version
+        answer(app, v, [error(1)])
+        answer(app, v, [lintMark(1), lintMark(1, rule: nil, severity: .error)], source: "eslint")
+        var marks = app.diagnostics.marks(for: "src/a.ts")
+        #expect(marks.errors == 2 && marks.warnings == 1 && marks.diagnostics.first == error(1))   // both counted, tsserver's first
+        #expect(marks.diagnostics.map(\.origin) == ["ts", "eslint(no-var)", "eslint"])   // the hover's: a parse error has no rule
+        // tsserver answers again: ESLint's marks stay.
+        answer(app, v, [])
+        marks = app.diagnostics.marks(for: "src/a.ts")
+        #expect(marks.diagnostics.count == 2 && marks.diagnostics.allSatisfy { $0.source == "eslint" })
+        // ESLint's timeout dims ESLint's only and says so; its failure says ESLint's own first line.
+        answer(app, v, [error(1)])
+        answer(app, v, [], source: "eslint", status: .timeout)
+        marks = app.diagnostics.marks(for: "src/a.ts")
+        #expect(marks.diagnostics.count == 3 && !marks.dimmed && marks.isDimmed(lintMark(1)) && !marks.isDimmed(error(1)))
+        #expect(LintText.status(app.diagnostics.answer("eslint", for: "src/a.ts")) == LintText.timeout)
+        #expect(app.diagnostics.liveStatus(for: "src/a.ts") == .ok)
+        answer(app, v, [], source: "eslint", status: .failed, error: "ESLint: 9.9.0\nError: Cannot find module 'eslint-plugin-acme'")
+        #expect(LintText.status(app.diagnostics.answer("eslint", for: "src/a.ts")) == LintText.failed + "\nESLint: 9.9.0")
+        #expect(app.diagnostics.marks(for: "src/a.ts").diagnostics.count == 3)
+        // Unavailable: none of ESLint's marks, tsserver's stay.
+        answer(app, v, [], source: "eslint", status: .unavailable)
+        #expect(app.diagnostics.marks(for: "src/a.ts").diagnostics == [error(1)])
+        // A mark the engine sent without its source is ESLint's all the same: it dims with ESLint's answer.
+        answer(app, v, [error(2)], source: "eslint")
+        #expect(app.diagnostics.marks(for: "src/a.ts").diagnostics.map(\.source) == ["ts", "eslint"])
+    }
+
+    @Test func aNewVersionReplacesOnlyItsOwnSource() async throws {
+        let engine = Engine()
+        engine.files["src/a.ts"] = "a\nb\nc\n"
+        let app = makeApp(engine, lint: Self.flat)
+        await app.startEditing(path: "src/a.ts", line: 1, fromReview: false)
+        await eventually { engine.diagnostics.count == 1 }
+        let first = try #require(lastVersion(engine)).version
+        answer(app, first, [error(1)])
+        answer(app, first, [lintMark(3)], source: "eslint")
+        // Typed above: both move and dim; the new text goes.
+        app.fileEditor.textChanged("x\na\nb\nc\n")
+        await eventually { engine.diagnostics.count == 2 }
+        let second = try #require(lastVersion(engine)).version
+        var marks = app.diagnostics.marks(for: "src/a.ts")
+        #expect(marks.dimmed && marks.diagnostics.map(\.line) == [2, 4])
+        // More typed, not sent yet; tsserver answers the text sent: its marks placed for the text now, ESLint's not moved twice.
+        app.diagnostics.editDelay = .seconds(5)
+        app.fileEditor.textChanged("y\nx\na\nb\nc\n")
+        answer(app, second, [error(1)])
+        marks = app.diagnostics.marks(for: "src/a.ts")
+        #expect(marks.diagnostics.map(\.line) == [2, 5])
+        // tsserver answers the text now; ESLint's older marks stay dimmed until its own answer for it.
+        app.diagnostics.editDelay = .zero
+        app.fileEditor.textChanged("y\nx\na\nb\nc\n\n")
+        await eventually { engine.diagnostics.count == 3 }
+        let third = try #require(lastVersion(engine)).version
+        answer(app, third, [error(2)])
+        marks = app.diagnostics.marks(for: "src/a.ts")
+        #expect(marks.diagnostics.map(\.line) == [2, 5] && !marks.isDimmed(error(2)) && marks.isDimmed(lintMark(5)) && !marks.dimmed)
+        answer(app, second, [], source: "eslint")   // an older version's: dropped
+        #expect(app.diagnostics.marks(for: "src/a.ts").diagnostics.count == 2)
+        answer(app, third, [lintMark(4)], source: "eslint")
+        marks = app.diagnostics.marks(for: "src/a.ts")
+        #expect(marks.diagnostics.map(\.line) == [2, 4] && marks.dimmedSources.isEmpty)
+    }
+
+    @Test func withTheLanguageServerOffOnlyAFileESLintLintsIsSent() async throws {
+        let engine = Engine()
+        let app = makeApp(engine, lint: LintState(config: ".eslintrc.json", allowed: true))   // a legacy config: no TypeScript
+        app.updateLanguageServer(false)
+        await app.startEditing(path: "src/a.ts", line: 1, fromReview: false)
+        app.fileEditor.textChanged("let a = 2\n")
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(engine.diagnostics.isEmpty)
+        #expect(await app.settleUnsavedEdit(.discard))
+        await app.startEditing(path: "src/b.js", line: 1, fromReview: false)
+        await eventually { engine.diagnostics.count == 1 }
+        let v = try #require(lastVersion(engine)).version
+        answer(app, v, [error(1)], path: "src/b.js")   // a tsserver answer on its way: no longer applies
+        answer(app, v, [lintMark(1)], source: "eslint", path: "src/b.js")
+        #expect(app.diagnostics.marks(for: "src/b.js").diagnostics == [lintMark(1)])
+        // Refused for this file (its config skips it after all): no marks, nothing said, the next edit goes all the same.
+        engine.diagnosticsOff = true
+        app.fileEditor.textChanged("var b = 2\n")
+        await eventually { engine.diagnostics.count == 2 }
+        await eventually { app.diagnostics.marks(for: "src/b.js") == .none }
+        #expect(app.diagnostics.marks(for: "src/b.js") == .none)
+        app.fileEditor.textChanged("var b = 3\n")
+        await eventually { engine.diagnostics.count == 3 }
+        #expect(engine.diagnostics.count == 3 && !app.diagnostics.liveUnsupported)
+        // Turned on: tsserver answers again, ESLint's marks were never touched by the switch.
+        engine.diagnosticsOff = false
+        let now = try #require(lastVersion(engine)).version
+        answer(app, now, [lintMark(1)], source: "eslint", path: "src/b.js")
+        app.updateLanguageServer(true)
+        app.updateLanguageServer(false)
+        #expect(app.diagnostics.marks(for: "src/b.js").diagnostics == [lintMark(1)])
+    }
+
+    @Test func theButtonAsksAndAllowAsksAgain() async throws {
+        let engine = Engine()
+        let app = makeApp(engine, lint: LintState(config: "eslint.config.mjs", version: "9.9.0", ts: true))
+        #expect(app.diagnostics.offersLint(for: "src/a.ts") && !app.diagnostics.offersLint(for: "notes.md"))
+        #expect(!app.diagnostics.lintCovers("src/a.ts"))
+        await app.startEditing(path: "src/a.ts", line: 1, fromReview: false)
+        await eventually { engine.diagnostics.count == 1 }
+        // Never asked by itself: only the button asks.
+        #expect(app.diagnostics.lintConsent == nil)
+        app.askLintConsent()
+        #expect(app.diagnostics.lintConsent == "eslint.config.mjs")
+        await app.allowLint()
+        #expect(app.diagnostics.lintConsent == nil && engine.sent.contains(.lintConsent(allow: true)) && engine.lintAllowed)
+        #expect(app.diagnostics.lint?.allowed == true && !app.diagnostics.offersLint(for: "src/a.ts") && app.diagnostics.lintCovers("src/a.ts"))
+        await eventually { engine.diagnostics.count == 2 }
+        #expect(lastVersion(engine)?.text == "let a = 1\n")   // what is shown, asked again
+        // Unavailable: the button is there, off, and asks nothing.
+        let blocked = makeApp(Engine(), lint: LintState(config: "eslint.config.mjs",
+                                                       unavailable: "ESLint is not installed in the project (node_modules/eslint) — install the project's dependencies first"))
+        #expect(blocked.diagnostics.offersLint(for: "src/a.ts"))
+        blocked.askLintConsent()
+        #expect(blocked.diagnostics.lintConsent == nil)
+        #expect(LintText.unavailable(blocked.diagnostics.lint?.unavailable ?? "") != blocked.diagnostics.lint?.unavailable)
+        #expect(LintText.unavailable("something new") == "something new")
+    }
+
+    @Test func revokedOrGoneDropsESLintsMarksAtOnce() async throws {
+        let engine = Engine()
+        let app = makeApp(engine, lint: Self.flat)
+        await app.startEditing(path: "src/a.ts", line: 1, fromReview: false)
+        await eventually { engine.diagnostics.count == 1 }
+        let v = try #require(lastVersion(engine)).version
+        answer(app, v, [error(1)])
+        answer(app, v, [lintMark(1)], source: "eslint")
+        // Revoked in another window: the state says so.
+        var revoked = Self.flat
+        revoked.allowed = false
+        app.handle(.state(snapshot(2, lint: revoked)))
+        #expect(app.diagnostics.marks(for: "src/a.ts").diagnostics == [error(1)])
+        answer(app, v, [lintMark(1)], source: "eslint")   // on its way: no longer applies
+        #expect(app.diagnostics.marks(for: "src/a.ts").diagnostics == [error(1)])
+        // Allowed again, then the config is gone.
+        app.handle(.state(snapshot(3, lint: Self.flat)))
+        answer(app, v, [lintMark(1)], source: "eslint")
+        #expect(app.diagnostics.marks(for: "src/a.ts").diagnostics.count == 2)
+        app.handle(.state(snapshot(4)))
+        #expect(app.diagnostics.marks(for: "src/a.ts").diagnostics == [error(1)] && app.diagnostics.lint == nil)
+        // Settings' revoke.
+        app.handle(.state(snapshot(5, lint: Self.flat)))
+        answer(app, v, [lintMark(1)], source: "eslint")
+        await app.revokeLint()
+        #expect(engine.sent.contains(.lintConsent(allow: false)) && app.diagnostics.lint?.allowed == false)
+        #expect(app.diagnostics.marks(for: "src/a.ts").diagnostics == [error(1)])
+    }
+
+    @Test func aRefusedConsentIsSaidAndAnOlderEngineHasNoButton() async {
+        let engine = Engine()
+        engine.lintConsentFails = true
+        let app = makeApp(engine, lint: LintState(config: "eslint.config.mjs"))
+        var said: [String] = []
+        app.fileEditNotice = { said.append($0) }
+        app.askLintConsent()
+        await app.allowLint()
+        #expect(said == [DiagnosticsText.refusal(code: "lint_consent_failed", detail: "EACCES")] && app.diagnostics.lint?.allowed == false)
+        engine.old = true
+        await app.allowLint()
+        #expect(app.diagnostics.lintUnsupported && !app.diagnostics.offersLint(for: "src/a.ts") && said.count == 1)
+        // Another project: nothing of this one's ESLint stays.
+        app.handle(.state(snapshot(2, root: "/work/other")))
+        #expect(app.diagnostics.lint == nil)
+    }
+
+    /// Every ESLint word above has its Korean in the Core catalog.
+    @Test func eslintWordsAreInTheCatalog() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/ReviewGateCore/Resources/Localizable.xcstrings")
+        let doc = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
+        let strings = try #require(doc?["strings"] as? [String: Any])
+        for key in ["Lints with this project's ESLint (%@)", "Run this project's ESLint?",
+                    "ESLint runs the project's config file (%@) and its plugins. Allow it only for a project you trust.", "Allow ESLint",
+                    "ESLint allowed", "Not allowed — the editor's ESLint button asks", "ESLint didn't finish within 30 seconds",
+                    "ESLint couldn't run", "ESLint isn't installed in this project — install its dependencies first",
+                    "Could not save the permission", "Could not save the permission: %@", "Edited since the check — the lines may have moved"] {
+            let entry = strings[key] as? [String: Any]
+            let ko = ((entry?["localizations"] as? [String: Any])?["ko"] as? [String: Any])?["stringUnit"] as? [String: Any]
+            #expect((ko?["value"] as? String)?.isEmpty == false, "no Korean for \(key)")
+        }
     }
 }

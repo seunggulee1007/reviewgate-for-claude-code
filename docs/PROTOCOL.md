@@ -15447,8 +15447,10 @@ Core's `DiagnosticsStore` (`Session/Diagnostics.swift`; tests `DiagnosticsTests`
   pause is dropped, and so is a queued request whose project is no longer the window's when its turn comes.
   A new engine (the first snapshot with a project after the engine stopped — its hello has none) is asked again for the open file — the editor's text, or the
   read-only view's file on disk.
-  §73.5's language server setting turned off clears the marks (an answer on its way no longer applies); turned on, the open
-  file is asked again, after the setting in the same order.
+  §73.5's language server setting turned off clears its marks — ESLint's stay (85.10) — and an answer of it on its way no
+  longer applies; turned on, the open file is asked again, after the setting in the same order. While it is off only a file
+  the project's ESLint lints is sent (85.10: `state.lint` `allowed` without `unavailable`, and `ts` / `vue` for a TypeScript /
+  Vue file); a `diagnostics_off` refusal then shows no marks, says nothing, and the next edit is sent all the same.
 - **The read-only view** (§47) of such a file, while no file is edited (the view stays under the editor, unseen; its requests
   would take the editor's place): `file_diagnostics` without `text` — the file on disk — when it
   shows and when it is read again (its marks stay dimmed until the answer), version `<window nonce>.view.<counter>`. Editing it
@@ -15458,8 +15460,13 @@ Core's `DiagnosticsStore` (`Session/Diagnostics.swift`; tests `DiagnosticsTests`
   (a row brings its line into view, at its column when lines are not wrapped); a `.java` / `.kt` / `.kts` file has the compile
   check's bar under its header, with the build's marks. The consent sheet belongs to the pane, whichever of the two asked.
 - **What it applies.** A `diagnostics` event whose `path` and `version` are the last sent for the open editor; anything else is
-  dropped. `starting` keeps the marks and says so; `timeout` / `failed` keep them dimmed; `unavailable`, a refused request
-  (`diagnostics_off` among them) and a closed editor show none. `unknown_command`: never sent again while the app runs.
+  dropped. Each `source` apart (85.10, `DiagnosticsStore.live` by source): an answer replaces its own source's marks only,
+  each mark taking the answer's `source`; the other source's marks of older text stay, dimmed, until its own answer — placed
+  first for the text of the answer that came, so all of them are placed for one text when the typing since moves them.
+  `starting` keeps the marks and says so; `timeout` / `failed` keep that source's dimmed; `unavailable` shows none of that
+  source's; a refused request (`diagnostics_off` among them) and a closed editor show none. An `eslint` answer while
+  `state.lint` is not `allowed`, a `ts` one while §73.5's setting is off, is dropped (on its way when it changed).
+  `unknown_command`: never sent again while the app runs.
   Typing moves the marks with their text (`DiagnosticPlace.shifted`: after the change by the lines added or removed, on its
   last line by the column too) and dims them until the answer for the text now — never drawn on the tokens they no longer
   belong to.

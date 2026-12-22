@@ -28780,6 +28780,198 @@
           }
         }
       }
+    },
+    "Lints with this project's ESLint (%@)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lints with this project's ESLint (%@)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 프로젝트의 ESLint(%@)로 검사해요"
+          }
+        }
+      }
+    },
+    "Run this project's ESLint?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run this project's ESLint?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 프로젝트의 ESLint를 실행할까요?"
+          }
+        }
+      }
+    },
+    "ESLint runs the project's config file (%@) and its plugins. Allow it only for a project you trust.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ESLint runs the project's config file (%@) and its plugins. Allow it only for a project you trust."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ESLint는 프로젝트의 설정 파일(%@)과 그 플러그인을 실행해요. 믿을 수 있는 프로젝트에서만 허용하세요."
+          }
+        }
+      }
+    },
+    "Allow ESLint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow ESLint"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "허용"
+          }
+        }
+      }
+    },
+    "ESLint allowed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ESLint allowed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ESLint 허용됨"
+          }
+        }
+      }
+    },
+    "Not allowed — the editor's ESLint button asks": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not allowed — the editor's ESLint button asks"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "허용 안 됨 — 편집기의 ESLint 버튼으로 물어봐요"
+          }
+        }
+      }
+    },
+    "ESLint didn't finish within 30 seconds": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ESLint didn't finish within 30 seconds"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ESLint가 30초 안에 끝나지 않았어요"
+          }
+        }
+      }
+    },
+    "ESLint couldn't run": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ESLint couldn't run"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ESLint를 실행하지 못했어요"
+          }
+        }
+      }
+    },
+    "ESLint isn't installed in this project — install its dependencies first": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ESLint isn't installed in this project — install its dependencies first"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 프로젝트에 ESLint가 설치되어 있지 않아요 — 의존성을 먼저 설치해 주세요"
+          }
+        }
+      }
+    },
+    "Could not save the permission": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save the permission"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "허용을 저장하지 못했어요"
+          }
+        }
+      }
+    },
+    "Could not save the permission: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save the permission: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "허용을 저장하지 못했어요: %@"
+          }
+        }
+      }
+    },
+    "Edited since the check — the lines may have moved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edited since the check — the lines may have moved"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "검사한 뒤 고쳐졌어요 — 줄이 옮겨졌을 수 있어요"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

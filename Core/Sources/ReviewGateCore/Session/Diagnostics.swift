@@ -2,9 +2,10 @@ import Foundation
 import Observation
 
 // MARK: diagnostics — docs/PROTOCOL.md §85: compile and lint errors in the editor. JS / TS / Vue are checked live by the language
-// server, as the user types (§85.1); Java / Kotlin by the project's own Gradle / Maven build, on demand and after the user allowed
-// it (§85.3). Everything the editor decides is here, testable without a window: what was sent at which version, which answer
-// applies, what the marks are and how dim, what the header says, and the compile check's run, consent and results.
+// server, as the user types (§85.1), and by the project's own ESLint once the user allowed it (§85.9); Java / Kotlin by the
+// project's own Gradle / Maven build, on demand and after the user allowed it (§85.3). Everything the editor decides is here,
+// testable without a window: what was sent at which version, which answer applies — each source's apart (§85.10) — what the
+// marks are and how dim, what the header says, and the compile check's and ESLint's consent, and the check's runs and results.
 
 /// Which files take which check.
 public enum DiagnosticsFiles {
@@ -19,23 +20,39 @@ public enum DiagnosticsFiles {
     public static func isBuilt(_ path: String) -> Bool { built.contains(ext(path)) }
     /// §85.5: a save of it checks again (after the first check of the project).
     static func checksOnSave(_ path: String) -> Bool { ["java", "kt"].contains(ext(path)) }
+
+    /// §85.9: the project's ESLint lints it — a TypeScript file only with `lint.ts`, a Vue file only with `lint.vue`.
+    public static func isLinted(_ path: String, by lint: LintState) -> Bool {
+        switch ext(path) {
+        case "ts", "tsx", "mts", "cts": lint.ts
+        case "vue": lint.vue
+        default: isLive(path)
+        }
+    }
 }
 
 /// The marks one file shows, and how.
 public struct DiagnosticMarks: Sendable, Equatable {
     public var diagnostics: [Diagnostic]
-    /// Kept from an answer that may no longer fit: the server failed or timed out, or the file was edited since the check.
-    public var dimmed: Bool
+    /// The sources (`Diagnostic.source`) whose marks are kept from an answer that may no longer fit: that server failed or
+    /// timed out, or the file was edited since its check. Each source apart (§85.10): ESLint's late answer dims only its own.
+    public var dimmedSources: Set<String>
     /// More than the engine sent.
     public var truncated: Bool
 
-    public init(diagnostics: [Diagnostic] = [], dimmed: Bool = false, truncated: Bool = false) {
+    /// `dimmed`: every mark given is dimmed.
+    public init(diagnostics: [Diagnostic] = [], dimmed: Bool = false, dimmedSources: Set<String> = [], truncated: Bool = false) {
         self.diagnostics = diagnostics
-        self.dimmed = dimmed
+        self.dimmedSources = dimmed ? dimmedSources.union(diagnostics.map(\.source)) : dimmedSources
         self.truncated = truncated
     }
 
     public static let none = DiagnosticMarks()
+
+    /// This mark is drawn dimmed.
+    public func isDimmed(_ diagnostic: Diagnostic) -> Bool { dimmedSources.contains(diagnostic.source) }
+    /// Every mark is dimmed: the header's count fades too.
+    public var dimmed: Bool { !diagnostics.isEmpty && diagnostics.allSatisfy(isDimmed) }
 
     /// Hints are not counted (§85.2).
     public var errors: Int { diagnostics.count { $0.severity == .error } }
@@ -128,14 +145,20 @@ public enum DiagnosticPlace {
     }
 }
 
-/// The language server's last answer for the edited file.
+/// One source's last answer for the edited (or viewed) file: the language server's (`ts`) or ESLint's (`eslint`).
 public struct LiveDiagnostics: Sendable, Equatable {
     public var path: String
+    public var source: String
     public var status: DiagnosticsStatus
     public var diagnostics: [Diagnostic]
     public var truncated: Bool
-    /// Typed since: the marks moved with the lines, dimmed until the answer for the new text.
+    /// Typed since: the marks moved with the lines, dimmed until this source's answer for the new text.
     public var stale = false
+    /// `failed`: why (English), as the engine said it.
+    public var error: String?
+
+    /// Kept from an answer that may no longer fit.
+    public var dimmed: Bool { stale || status == .timeout || status == .failed }
 }
 
 /// What became of the edited file's text, for the language server.
@@ -172,6 +195,9 @@ public enum DiagnosticsText {
     public static var editedSinceCheck: String {
         String(localized: "Edited since the compile check — the lines may have moved", bundle: .module)
     }
+    public static var editedSinceAnswer: String {
+        String(localized: "Edited since the check — the lines may have moved", bundle: .module)
+    }
 
     /// What the header says of the language server beside the counts; nil: nothing.
     public static func status(_ status: DiagnosticsStatus?) -> String? {
@@ -198,6 +224,9 @@ public enum DiagnosticsText {
         case "build_check_consent_failed":
             detail.isEmpty ? String(localized: "Could not remember the permission", bundle: .module)
                 : String(localized: "Could not remember the permission: \(detail)", bundle: .module)
+        case "lint_consent_failed":   // §85.10
+            detail.isEmpty ? String(localized: "Could not save the permission", bundle: .module)
+                : String(localized: "Could not save the permission: \(detail)", bundle: .module)
         default: nil
         }
     }
@@ -248,12 +277,55 @@ public enum BuildCheckText {
     }
 }
 
-/// The window's diagnostics: the edited file's language server answer and the project's compile check.
+/// §85.10: what the editor says of the project's ESLint — its button, its question, its state in the header and Settings.
+public enum LintText {
+    /// The button's tooltip.
+    public static func help(_ config: String) -> String {
+        String(localized: "Lints with this project's ESLint (\(config))", bundle: .module)
+    }
+    public static var consentTitle: String { String(localized: "Run this project's ESLint?", bundle: .module) }
+    public static func consentMessage(_ config: String) -> String {
+        String(localized: "ESLint runs the project's config file (\(config)) and its plugins. Allow it only for a project you trust.", bundle: .module)
+    }
+    public static var allow: String { String(localized: "Allow ESLint", bundle: .module) }
+    public static var allowed: String { String(localized: "ESLint allowed", bundle: .module) }
+    public static var notAllowed: String { String(localized: "Not allowed — the editor's ESLint button asks", bundle: .module) }
+    public static var timeout: String { String(localized: "ESLint didn't finish within 30 seconds", bundle: .module) }
+    public static var failed: String { String(localized: "ESLint couldn't run", bundle: .module) }
+
+    /// What the header says of ESLint's answer beside the counts — with ESLint's own first line when it failed; nil: nothing.
+    public static func status(_ answer: LiveDiagnostics?) -> String? {
+        switch answer?.status {
+        case .timeout: return timeout
+        case .failed:
+            let first = answer?.error?.split(whereSeparator: \.isNewline).first.map(String.init)
+            return [failed, first].compactMap { $0 }.joined(separator: "\n")
+        default: return nil
+        }
+    }
+
+    /// `state.lint.unavailable` (English) in the user's words.
+    public static func unavailable(_ raw: String) -> String {
+        if raw.contains("not installed") {
+            return String(localized: "ESLint isn't installed in this project — install its dependencies first", bundle: .module)
+        }
+        return raw
+    }
+}
+
+/// The window's diagnostics: the edited file's language server and ESLint answers and the project's compile check.
 @MainActor
 @Observable
 public final class DiagnosticsStore {
-    /// The language server's last answer for the edited file (its version the last one sent).
-    public private(set) var live: LiveDiagnostics?
+    /// The last answer of each source (`ts`, `eslint`) for the edited or viewed file — all for one path; each replaces only
+    /// its own source's marks (§85.10).
+    public private(set) var live: [String: LiveDiagnostics] = [:]
+    /// §85.9 `state.lint`: the open project has an ESLint config.
+    public private(set) var lint: LintState?
+    /// The config the ESLint question asks about; nil: no question.
+    public var lintConsent: String?
+    /// The engine refused `lint_consent` as unknown (older than §85.9): no ESLint button.
+    public private(set) var lintUnsupported = false
     /// `state.buildCheck`: the open project has a Gradle / Maven build.
     public private(set) var build: BuildCheckState?
     /// The latest compile check: running, or how it ended.
@@ -286,6 +358,8 @@ public final class DiagnosticsStore {
     @ObservationIgnored private(set) var textSentFor: Int?
     /// The engine stopped: the first snapshot with a project after it (the new engine's hello has none) asks again.
     @ObservationIgnored var engineRestarted = false
+    /// §73.5's setting: off, the language server's answers no longer apply and only a file ESLint lints is sent (§85.10).
+    @ObservationIgnored var languageServerOn = true
     /// The text `live`'s marks are placed for.
     @ObservationIgnored private var shownText: String?
     @ObservationIgnored private var versions = 0
@@ -304,22 +378,45 @@ public final class DiagnosticsStore {
     public var offersBuildCheck: Bool { build != nil && !buildUnsupported }
     public var isBuildRunning: Bool { run?.state == .running || build?.running == true }
 
-    /// The marks `path` shows in the editor.
+    /// The marks `path` shows in the editor: every source's, the language server's first.
     public func marks(for path: String) -> DiagnosticMarks {
         if DiagnosticsFiles.isLive(path) {
-            guard let live, live.path == path, live.status != .unavailable else { return .none }
-            return DiagnosticMarks(diagnostics: live.diagnostics, dimmed: live.stale || live.status == .timeout || live.status == .failed,
-                                   truncated: live.truncated)
+            let shown = live.values.filter { $0.path == path && $0.status != .unavailable }
+                .sorted { ($0.source == "ts" ? 0 : 1, $0.source) < ($1.source == "ts" ? 0 : 1, $1.source) }
+            let diagnostics = shown.flatMap(\.diagnostics), truncated = shown.contains(where: \.truncated)
+            guard !diagnostics.isEmpty || truncated else { return .none }
+            return DiagnosticMarks(diagnostics: diagnostics, dimmedSources: Set(shown.filter { $0.dimmed && !$0.diagnostics.isEmpty }.map(\.source)),
+                                   truncated: truncated)
         }
         guard let found = buildProblems[path] else { return .none }
         return DiagnosticMarks(diagnostics: found, dimmed: editedSinceBuild.contains(path), truncated: finished?.truncated == true)
     }
 
     /// The language server's state for `path` the header says, if any.
-    public func liveStatus(for path: String) -> DiagnosticsStatus? {
-        guard let live, live.path == path else { return nil }
-        return live.status
+    public func liveStatus(for path: String) -> DiagnosticsStatus? { answer("ts", for: path)?.status }
+
+    /// `source`'s last answer for `path`, if any.
+    public func answer(_ source: String, for path: String) -> LiveDiagnostics? {
+        live[source].flatMap { $0.path == path ? $0 : nil }
     }
+
+    /// The path the answers are for.
+    var livePath: String? { live.values.first?.path }
+
+    /// §85.10: the project's ESLint answers for `path` too — allowed, usable, and its config lints that kind of file.
+    public func lintCovers(_ path: String) -> Bool {
+        guard let lint, lint.allowed, lint.unavailable == nil, !lintUnsupported else { return false }
+        return DiagnosticsFiles.isLinted(path, by: lint)
+    }
+
+    /// §85.10: the header's ESLint button — the project has an ESLint config not allowed yet, and the engine knows the command.
+    public func offersLint(for path: String) -> Bool {
+        guard let lint, !lint.allowed, !lintUnsupported, !liveUnsupported else { return false }
+        return DiagnosticsFiles.isLive(path)
+    }
+
+    /// Some source answers `file_diagnostics` for `path`: the language server, or ESLint while §73.5's setting is off.
+    func wantsAnswers(_ path: String) -> Bool { languageServerOn || lintCovers(path) }
 
     /// The other files the last compile check found problems in, by path.
     public func otherBuildFiles(than path: String) -> [BuildCheckFile] {
@@ -344,11 +441,10 @@ public final class DiagnosticsStore {
         let version = "\(nonce).view.\(versions)"
         sent = (nil, path, version, "")
         shownText = nil
-        if var kept = live, kept.path == path {
+        live = live.filter { $0.value.path == path }.mapValues { kept in
+            var kept = kept
             kept.stale = true
-            live = kept
-        } else {
-            live = nil
+            return kept
         }
         return version
     }
@@ -371,51 +467,104 @@ public final class DiagnosticsStore {
         versions += 1
         sent = nil
         textSentFor = nil
-        live = nil
+        live = [:]
         shownText = nil
         return "\(nonce).closed.\(versions)"
     }
 
-    /// The answer, applied when it is for the text sent last (§85.1); stale marks stay until then.
+    /// The answer, applied when it is for the text sent last (§85.1); stale marks stay until then. It replaces its own
+    /// source's marks only: the other source's stay, dimmed when they are for older text, until its own answer (§85.10).
     func apply(_ event: DiagnosticsEvent, editing file: EditedFile?) {
         guard let sent, event.path == sent.path, event.version == sent.version else { return }
         if let id = sent.fileId { guard let file, file.id == id, file.path == event.path else { return } }
-        let kept = live?.path == event.path ? live?.diagnostics ?? [] : []
+        let source = event.source
+        // Turned off, revoked: an answer on its way no longer applies.
+        guard source != "ts" || languageServerOn, source != "eslint" || lint?.allowed == true else { return }
+        live = live.filter { $0.value.path == event.path }   // another file's answers go
+        let kept = live[source]
         switch event.status {
         case .ok:
-            live = LiveDiagnostics(path: event.path, status: .ok, diagnostics: event.diagnostics, truncated: event.truncated)
-            shownText = sent.fileId == nil ? nil : sent.text   // the read-only view's: placed for the file on disk
+            let text: String? = sent.fileId == nil ? nil : sent.text   // the read-only view's: placed for the file on disk
+            // The other sources' marks are placed for `shownText`: placed for this answer's text too, so one text places all.
+            if let text, let shown = shownText, shown != text {
+                for (other, var answer) in live where other != source {
+                    answer.diagnostics = DiagnosticPlace.shifted(answer.diagnostics, from: shown, to: text)
+                    live[other] = answer
+                }
+            }
+            let found = event.diagnostics.map { d in
+                var d = d
+                d.source = source   // each mark dims with its own answer
+                return d
+            }
+            live[source] = LiveDiagnostics(path: event.path, source: source, status: .ok, diagnostics: found, truncated: event.truncated)
+            shownText = text
         case .starting, .timeout, .failed:
-            live = LiveDiagnostics(path: event.path, status: event.status, diagnostics: kept, truncated: live?.truncated ?? false,
-                                   stale: live?.path == event.path && live?.stale == true)
-        case .unavailable: live = LiveDiagnostics(path: event.path, status: .unavailable, diagnostics: [], truncated: false)
+            live[source] = LiveDiagnostics(path: event.path, source: source, status: event.status, diagnostics: kept?.diagnostics ?? [],
+                                           truncated: kept?.truncated ?? false, stale: kept?.stale == true, error: event.error)
+        case .unavailable:
+            live[source] = LiveDiagnostics(path: event.path, source: source, status: .unavailable, diagnostics: [], truncated: false)
         }
     }
 
     /// The editor's text now: marks placed for other text move with its lines and are dimmed.
     func follow(_ text: String) {
-        guard var moved = live, shownText != text else { return }
-        // Placed for the file on disk (the read-only view's): dimmed, not moved.
-        if let shown = shownText { moved.diagnostics = DiagnosticPlace.shifted(moved.diagnostics, from: shown, to: text) }
-        moved.stale = true
+        guard !live.isEmpty, shownText != text else { return }
+        let shown = shownText
+        live = live.mapValues { answer in
+            var moved = answer
+            // Placed for the file on disk (the read-only view's): dimmed, not moved.
+            if let shown { moved.diagnostics = DiagnosticPlace.shifted(moved.diagnostics, from: shown, to: text) }
+            moved.stale = true
+            return moved
+        }
         shownText = text
-        live = moved
     }
 
-    /// The language server was turned off: no marks of it stay, no answer on its way applies.
-    func clearLive() {
-        sendTask?.cancel()
-        sendTask = nil
-        sent = nil
-        live = nil
-        shownText = nil
+    /// §73.5's setting: off, no marks of the language server stay and no answer of it on its way applies; ESLint's stay — it
+    /// keeps its own consent (§85.9).
+    func languageServerTurned(on: Bool) {
+        languageServerOn = on
+        if !on, live["ts"] != nil { live["ts"] = nil }
     }
 
-    /// `file_diagnostics` was refused: `unknown_command` never asks again; any other refusal of the latest shows nothing.
+    /// `file_diagnostics` was refused: `unknown_command` never asks again; any other refusal of the latest shows nothing
+    /// (`diagnostics_off` for a file ESLint skips too, §85.10: nothing said, and the next file is sent all the same).
     func refused(_ code: String?, version: String) {
         if code == "unknown_command" { liveUnsupported = true }
         guard code != nil, sent?.version == version || code == "unknown_command" else { return }
-        live = nil
+        live = [:]
+    }
+
+    // MARK: ESLint (§85.9, §85.10)
+
+    func setLint(_ new: LintState?) {
+        var new = new
+        #if DEBUG
+        if let debugLint { new = debugLint }
+        #endif
+        // Gone, revoked (in another window too), unusable: the engine sends no answer that would clear ESLint's marks.
+        if new?.allowed != true || new?.unavailable != nil, live["eslint"] != nil { live["eslint"] = nil }
+        if lint != new { lint = new }
+    }
+
+    #if DEBUG
+    /// The screenshot tour's ESLint (`AppState.debugShowLint`): wins over the engine's state while set.
+    @ObservationIgnored var debugLint: LintState?
+    #endif
+
+    /// The engine took the consent: allowed here until the next state says so too.
+    func lintAllowed() { lint?.allowed = true }
+
+    /// The engine forgot the consent: ESLint's marks go at once.
+    func lintRevoked() {
+        lint?.allowed = false
+        if live["eslint"] != nil { live["eslint"] = nil }
+    }
+
+    func lintRefusedAsUnknown() {
+        lintUnsupported = true
+        lintConsent = nil
     }
 
     // MARK: The compile check
@@ -477,8 +626,10 @@ public final class DiagnosticsStore {
         sendTask = nil
         sent = nil
         textSentFor = nil
-        live = nil
+        live = [:]
         shownText = nil
+        lint = nil
+        lintConsent = nil
         build = nil
         run = nil
         finished = nil
@@ -498,7 +649,7 @@ extension AppState {
     func editorTextChanged(_ file: EditedFile, _ change: EditorTextChange) {
         if change == .edited { diagnostics.edited(file.path) }
         guard DiagnosticsFiles.isLive(file.path), !diagnostics.liveUnsupported else { return }
-        if change != .closed, diagnostics.live?.path == file.path { diagnostics.follow(fileEditor.text) }
+        if change != .closed, diagnostics.livePath == file.path { diagnostics.follow(fileEditor.text) }
         diagnostics.sendTask?.cancel()
         diagnostics.sendTask = nil
         guard change != .closed else {
@@ -511,6 +662,7 @@ extension AppState {
             }
             return
         }
+        guard diagnostics.wantsAnswers(file.path) else { return }   // §85.10: the language server off, a file ESLint skips
         let delay = change == .edited ? diagnostics.editDelay : .zero
         diagnostics.sendTask = Task { [weak self] in
             if delay > .zero { try? await Task.sleep(for: delay) }
@@ -531,7 +683,8 @@ extension AppState {
     /// §47's read-only view shows a `.ts` … `.vue` file: the file on disk is checked (no text, §85.1) — not while it is edited.
     public func checkViewedFile(_ path: String) {
         // Not while the editor is open — the view stays under it, unseen, and its file is not what the marks are for.
-        guard DiagnosticsFiles.isLive(path), !diagnostics.liveUnsupported, fileEditor.file == nil, projectInfo != nil else { return }
+        guard DiagnosticsFiles.isLive(path), !diagnostics.liveUnsupported, fileEditor.file == nil, projectInfo != nil,
+              diagnostics.wantsAnswers(path) else { return }
         diagnostics.sendTask?.cancel()
         diagnostics.sendTask = nil
         let version = diagnostics.viewedVersion(path), root = projectInfo?.root
@@ -566,6 +719,7 @@ extension AppState {
     func diagnosticsSnapshotApplied(previous: ReviewState) {
         if state.project?.path != previous.project?.path { diagnostics.reset() }
         diagnostics.setBuild(state.buildCheck)
+        diagnostics.setLint(state.lint)
         if diagnostics.engineRestarted, state.seq > 0, state.project != nil {   // the new engine has the project now
             diagnostics.engineRestarted = false
             resendDiagnostics()
@@ -619,6 +773,41 @@ extension AppState {
         } catch {
             fileEditNotice?(CodeBrowserText.message(error))
         }
+    }
+
+    // MARK: ESLint (§85.10)
+
+    /// The header's ESLint button: the question — never asked by itself.
+    public func askLintConsent() {
+        guard let lint = diagnostics.lint, !lint.allowed, lint.unavailable == nil else { return }
+        diagnostics.lintConsent = lint.config
+    }
+
+    /// "허용": the consent, then what is shown asked again — ESLint answers it too now.
+    public func allowLint() async {
+        diagnostics.lintConsent = nil
+        do {
+            _ = try await reply(.lintConsent(allow: true))
+            diagnostics.lintAllowed()
+            resendDiagnostics()
+        } catch {
+            lintConsentRefused(error)
+        }
+    }
+
+    /// Settings' "허용 취소": the engine forgets the consent and stops ESLint; its marks go.
+    public func revokeLint() async {
+        do {
+            _ = try await reply(.lintConsent(allow: false))
+            diagnostics.lintRevoked()
+        } catch {
+            lintConsentRefused(error)
+        }
+    }
+
+    private func lintConsentRefused(_ error: Error) {
+        if (error as? EngineClientError)?.refusalCode == "unknown_command" { return diagnostics.lintRefusedAsUnknown() }
+        fileEditNotice?(CodeBrowserText.message(error))
     }
 
     /// §85.5: a save of a Java / Kotlin file checks again once the user checked this project.
