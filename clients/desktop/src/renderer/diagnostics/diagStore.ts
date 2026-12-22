@@ -85,8 +85,9 @@ function watch(key: "live" | "view", version: string): void {
   clearTimeout(watchers[key]);
   watchers[key] = setTimeout(() => {
     const shown = get()[key];
-    const answer = shown && (turnedOff() ? shown.eslint : shown);
-    if (shown?.version !== version || (answer!.status !== "waiting" && answer!.status !== "starting")) return;
+    if (shown?.version !== version) return;
+    const answer = turnedOff() ? shown.eslint : shown;
+    if (answer.status !== "waiting" && answer.status !== "starting") return;
     const next = Math.min(backoff[key] * 2, MAX_ANSWER_MS);
     // The file view's ask goes at once; the editor's goes through editLive (which starts the wait over) and is sent after
     // SEND_MS — the longer wait is set where each will read it.
