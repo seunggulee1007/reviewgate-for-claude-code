@@ -1,7 +1,7 @@
 import { existsSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { FileIndex } from "../src/files/fileIndex.js";
+import { FileIndex, IGNORED_NODE_MODULES_MAX, walkIgnored } from "../src/files/fileIndex.js";
 import { findDefinition } from "../src/files/navigate.js";
 import { humpMatch, matchName, rankSymbols, SymbolIndex, symbolKinds } from "../src/files/symbolIndex.js";
 import { definitionPreview, type FileSymbol } from "../src/files/symbols.js";
@@ -161,6 +161,38 @@ describe("§65 fuzzy matching", () => {
     expect(items.map((i) => i.path)).toEqual(["src/UserService.java", "src/UsersServiceOld.md", "src/user/svc/c.txt"]);
     expect(items.every((i) => i.kind === "file")).toBe(true);
     expect((await index.search("svc", new Set(), 10)).some((i) => i.kind === "dir")).toBe(true);
+  });
+
+  it("§65.9 includeIgnored: ignored files searched too (marked, 30 below an equal project file), read once, only when asked", async () => {
+    let reads = 0;
+    const index = new FileIndex(async () => ["src/app.env.ts"], async () => (reads++, ["build/app.env", ".env"]));
+    expect((await index.search("env", new Set(), 10, true)).map((i) => i.path)).toEqual(["src/app.env.ts"]);
+    expect(reads).toBe(0);
+    const items = await index.search("env", new Set(), 10, true, true);
+    expect(items).toContainEqual({ path: ".env", kind: "file", ignored: true });
+    expect(items).toContainEqual({ path: "src/app.env.ts", kind: "file" });
+    await index.search(".env", new Set(), 10, true, true);
+    expect(reads).toBe(1);
+    index.invalidate();
+    await index.search("env", new Set(), 10, true, true);
+    expect(reads).toBe(2);
+  });
+
+  it("§65.9 walkIgnored: ignored folders breadth first, never into .git, node_modules last and capped", async () => {
+    const dir = makeTempDir("rg-ign");
+    dirs.push(dir);
+    write(dir, "build/out/Main.class", "x");
+    write(dir, "build/Report.html", "x");
+    write(dir, "build/.git/HEAD", "x");
+    write(dir, "web/node_modules/left-pad/index.js", "x");
+    write(dir, "deep/a/b/c/d/e/f/g/h/i/j/k/l/m/n/Too.deep", "x");
+    for (let i = 0; i < IGNORED_NODE_MODULES_MAX + 5; i++) write(dir, `node_modules/pkg/f${i}.js`, "x");
+    const files = await walkIgnored(dir, [".env", "build/", "node_modules/", "web/node_modules/", "deep/"]);
+    expect(files.slice(0, 3)).toEqual([".env", "build/Report.html", "build/out/Main.class"]);
+    expect(files.some((f) => f.includes(".git/"))).toBe(false);
+    expect(files.some((f) => f.endsWith("Too.deep"))).toBe(false);
+    expect(files.filter((f) => f.includes("node_modules/")).length).toBe(IGNORED_NODE_MODULES_MAX);
+    expect(files.indexOf("node_modules/pkg/f0.js")).toBeGreaterThan(files.indexOf("build/out/Main.class"));
   });
 });
 
@@ -328,10 +360,15 @@ describe("§65 through the engine", () => {
     await h.waitFor((s) => s.nav?.index.status === "ready", "built");
     const f = await h.engine.request({ type: "list_files", query: "cartsvc", filesOnly: true });
     expect(f.items[0]).toEqual({ path: "src/main/java/com/acme/cart/CartService.java", kind: "file" });
-    // §65.9: the Classes tab's kinds.
+    // §65.9: the Classes tab's kinds; the Files tab's "include non-project files".
     const c = await h.engine.request({ type: "workspace_symbols", query: "Cart", kinds: ["class", "interface"] });
     expect(c.symbols.length).toBeGreaterThan(0);
     expect(c.symbols.every((s) => s.kind === "class" || s.kind === "interface")).toBe(true);
+    expect((await h.engine.request({ type: "list_files", query: "Ignored.java", filesOnly: true })).items.map((i) => i.path)).not.toContain("ignored/Ignored.java");
+    const ig = await h.engine.request({ type: "list_files", query: "Ignored.java", filesOnly: true, includeIgnored: true });
+    expect(ig.items[0]).toEqual({ path: "ignored/Ignored.java", kind: "file", ignored: true });
+    const read = await h.engine.request({ type: "project_file", path: "ignored/Ignored.java" });
+    expect(read.type).toBe("project_file");
     await expect(h.engine.request({ type: "document_symbols", path: "../x.java" })).rejects.toThrow(/invalid_path/);
     await expect(h.engine.request({ type: "definition_preview", path: "nope.ts", line: 1 })).rejects.toThrow(/file_not_found/);
     const bare = makeHarness();

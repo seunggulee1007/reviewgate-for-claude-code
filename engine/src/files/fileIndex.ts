@@ -1,3 +1,5 @@
+import { readdir } from "node:fs/promises";
+import { join } from "node:path";
 import type { FileItem } from "../protocol.js";
 import { MINIFIED, VENDOR } from "./navigate.js";
 import { humpMatch } from "./symbolIndex.js";
@@ -7,7 +9,20 @@ export const LIST_FILES_MAX = 50;
 /** Paths kept in the index (files + derived directories); a larger repository is cut (logged by the engine). */
 export const FILE_INDEX_MAX_ENTRIES = 200_000;
 
-type Entry = { path: string; lower: string; base: string; kind: "file" | "dir"; /** The basename as written (camel humps, §65). */ name?: string };
+/** §65.9: git-ignored files `list_files {includeIgnored}` adds, at most (a larger set is cut, breadth first). */
+export const IGNORED_FILES_MAX = 20_000;
+/** §65.9: of those, from inside `node_modules` folders (walked after every other ignored folder). */
+export const IGNORED_NODE_MODULES_MAX = 2_000;
+/** §65.9: how long the walk of the ignored folders may take (then what was found is the list). */
+export const IGNORED_WALK_BUDGET_MS = 3_000;
+/** §65.9: how deep below an ignored folder the walk goes. */
+export const IGNORED_DEPTH_MAX = 12;
+
+type Entry = {
+  path: string; lower: string; base: string; kind: "file" | "dir";
+  /** The basename as written (camel humps, §65). */ name?: string;
+  /** §65.9: git ignores it (only in `includeIgnored` searches). */ ignored?: true;
+};
 
 /**
  * The repository's file list for @-mentions (§23): `git ls-files --cached --others --exclude-standard` plus every
@@ -16,15 +31,30 @@ type Entry = { path: string; lower: string; base: string; kind: "file" | "dir"; 
 export class FileIndex {
   private entries: Entry[] | null = null;
   private loading: Promise<Entry[]> | null = null;
+  private ignored: Promise<Entry[]> | null = null;
   private generation = 0;
   truncated = false;
 
-  constructor(private readonly listFiles: () => Promise<string[]>) {}
+  /** `listIgnored` (§65.9): the git-ignored files, read on the first `includeIgnored` search and kept as `listFiles`' are. */
+  constructor(private readonly listFiles: () => Promise<string[]>, private readonly listIgnored?: () => Promise<string[]>) {}
 
   invalidate(): void {
     this.generation += 1;
     this.entries = null;
     this.loading = null;
+    this.ignored = null;
+  }
+
+  private loadIgnored(): Promise<Entry[]> {
+    if (!this.listIgnored) return Promise.resolve([]);
+    if (this.ignored) return this.ignored;
+    const gen = this.generation;
+    const run = this.listIgnored().then((files) => files.map((f) => ({ ...fileEntry(f.replace(/\\/g, "/")), ignored: true as const })));
+    this.ignored = run;
+    run.catch(() => {
+      if (this.ignored === run && gen === this.generation) this.ignored = null;
+    });
+    return run;
   }
 
   private async load(): Promise<Entry[]> {
@@ -47,10 +77,20 @@ export class FileIndex {
     return run;
   }
 
-  /** The best `limit` (≤ 50) matches of `query`; files of the current review (`changed`) rank first; `filesOnly`: no directories (§65). */
-  async search(query: string, changed: ReadonlySet<string>, limit = LIST_FILES_MAX, filesOnly = false): Promise<FileItem[]> {
-    return searchEntries(await this.load(), query, changed, limit, filesOnly);
+  /**
+   * The best `limit` (≤ 50) matches of `query`; files of the current review (`changed`) rank first; `filesOnly`: no
+   * directories (§65); `includeIgnored`: git-ignored files too (§65.9, `ignored: true`).
+   */
+  async search(query: string, changed: ReadonlySet<string>, limit = LIST_FILES_MAX, filesOnly = false, includeIgnored = false): Promise<FileItem[]> {
+    const [entries, ignored] = await Promise.all([this.load(), includeIgnored ? this.loadIgnored() : []]);
+    return searchEntries(entries, query, changed, limit, filesOnly, ignored);
   }
+}
+
+function fileEntry(path: string, kind: "file" | "dir" = "file"): Entry {
+  const slash = path.lastIndexOf("/");
+  const name = slash >= 0 ? path.slice(slash + 1) : path;
+  return { path, lower: path.toLowerCase(), base: name.toLowerCase(), kind, name };
 }
 
 function buildEntries(files: string[]): { entries: Entry[]; truncated: boolean } {
@@ -65,9 +105,7 @@ function buildEntries(files: string[]): { entries: Entry[]; truncated: boolean }
       return;
     }
     seen.add(key);
-    const slash = path.lastIndexOf("/");
-    const name = slash >= 0 ? path.slice(slash + 1) : path;
-    entries.push({ path, lower: path.toLowerCase(), base: name.toLowerCase(), kind, name });
+    entries.push(fileEntry(path, kind));
   };
   for (const raw of files) {
     const f = raw.replace(/\\/g, "/");
@@ -79,23 +117,83 @@ function buildEntries(files: string[]): { entries: Entry[]; truncated: boolean }
   return { entries, truncated };
 }
 
-/** Ranks every entry against `query`; exported for tests. `filesOnly` (Go to File, §65): no directories. */
-export function searchEntries(entries: readonly Entry[], query: string, changed: ReadonlySet<string>, limit = LIST_FILES_MAX, filesOnly = false): FileItem[] {
+/**
+ * Ranks every entry against `query`; exported for tests. `filesOnly` (Go to File, §65): no directories. `ignored` (§65.9):
+ * git-ignored files searched with them, 30 below an equal project file.
+ */
+export function searchEntries(entries: readonly Entry[], query: string, changed: ReadonlySet<string>, limit = LIST_FILES_MAX, filesOnly = false, ignored: readonly Entry[] = []): FileItem[] {
   const cap = Math.max(1, Math.min(LIST_FILES_MAX, Number.isFinite(limit) ? Math.floor(limit) : LIST_FILES_MAX));
   const raw = query.trim().replace(/\\/g, "/").replace(/^@/, "").replace(/\s+/g, "");
   const q = raw.toLowerCase();
   const scored: { e: Entry; score: number }[] = [];
-  for (const e of entries) {
+  for (const e of ignored.length > 0 ? [...entries, ...ignored] : entries) {
     if (filesOnly && e.kind === "dir") continue;
     const score = q ? fuzzyScore(q, e, raw) : 0;
     if (score === null) continue;
     const isChanged = e.kind === "file" && changed.has(e.path);
     // Changed files of the current review first; without a query only they and the top-level entries are useful.
-    const total = score + (isChanged ? 100_000 : 0) - (e.kind === "dir" ? 25 : 0) - (q ? 0 : e.path.split("/").length * 10);
+    const total = score + (isChanged ? 100_000 : 0) - (e.kind === "dir" ? 25 : 0) - (e.ignored ? 30 : 0) - (q ? 0 : e.path.split("/").length * 10);
     scored.push({ e, score: total });
   }
   scored.sort((a, b) => b.score - a.score || a.e.path.length - b.e.path.length || (a.e.path < b.e.path ? -1 : a.e.path > b.e.path ? 1 : 0));
-  return scored.slice(0, cap).map(({ e }) => ({ path: e.path, kind: e.kind, ...(e.kind === "file" && changed.has(e.path) ? { changed: true as const } : {}) }));
+  return scored.slice(0, cap).map(({ e }) => ({
+    path: e.path, kind: e.kind,
+    ...(e.kind === "file" && changed.has(e.path) ? { changed: true as const } : {}),
+    ...(e.ignored ? { ignored: true as const } : {}),
+  }));
+}
+
+/**
+ * §65.9: the git-ignored files below `root` from `git ls-files --others --ignored --exclude-standard --directory` (`listed`:
+ * ignored files as they are, ignored folders ending in `/`): each folder walked breadth first, symlinks not followed, never
+ * into a `.git`; `node_modules` folders walked last and for at most `IGNORED_NODE_MODULES_MAX` files; at most
+ * `IGNORED_FILES_MAX` files, `IGNORED_DEPTH_MAX` levels and `IGNORED_WALK_BUDGET_MS` in all. Repo-relative, POSIX.
+ */
+export async function walkIgnored(root: string, listed: readonly string[], budgetMs = IGNORED_WALK_BUDGET_MS): Promise<string[]> {
+  const deadline = Date.now() + budgetMs;
+  const files: string[] = [];
+  const queue: { dir: string; depth: number }[] = [];
+  const later: { dir: string; depth: number }[] = [];
+  const isModules = (dir: string) => /(^|\/)node_modules(\/|$)/.test(dir);
+  const enqueue = (dir: string, depth: number) => {
+    if (depth > IGNORED_DEPTH_MAX || /(^|\/)\.git$/.test(dir)) return;
+    (isModules(dir) ? later : queue).push({ dir, depth });
+  };
+  for (const raw of listed) {
+    const p = raw.replace(/\\/g, "/");
+    if (!p) continue;
+    if (p.endsWith("/")) enqueue(p.slice(0, -1), 0);
+    else if (files.length < IGNORED_FILES_MAX) files.push(p);
+  }
+  let modules = 0;
+  for (const list of [queue, later]) {
+    for (let i = 0; i < list.length; i++) {
+      if (files.length >= IGNORED_FILES_MAX || Date.now() > deadline) return files;
+      const { dir, depth } = list[i]!;
+      const inModules = list === later;
+      if (inModules && modules >= IGNORED_NODE_MODULES_MAX) return files;
+      let children;
+      try {
+        children = await readdir(join(root, dir), { withFileTypes: true });
+      } catch {
+        continue;
+      }
+      children.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+      for (const c of children) {
+        const path = `${dir}/${c.name}`;
+        if (c.isDirectory()) {
+          if (c.name === ".git") continue;
+          if (!inModules && c.name === "node_modules") later.push({ dir: path, depth: depth + 1 });
+          else if (depth + 1 <= IGNORED_DEPTH_MAX) list.push({ dir: path, depth: depth + 1 });
+        } else if (c.isFile()) {
+          if (files.length >= IGNORED_FILES_MAX || (inModules && modules >= IGNORED_NODE_MODULES_MAX)) break;
+          files.push(path);
+          if (inModules) modules++;
+        }
+      }
+    }
+  }
+  return files;
 }
 
 /**

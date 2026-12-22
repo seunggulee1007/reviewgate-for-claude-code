@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { FileIndex, LIST_FILES_MAX, mentionToken } from "./files/fileIndex.js";
+import { FileIndex, LIST_FILES_MAX, mentionToken, walkIgnored } from "./files/fileIndex.js";
 import { FileTree, LIST_DIR_GIT_TIMEOUT_MS, parseTreeListing, treeDirPath } from "./files/tree.js"; // MARK: file-tree (§84)
 import { loadAttachment, prepareAttachments, storeAttachments, type PreparedImage } from "./session/attachments.js";
 import { STATIC_MODELS, toModelOptions, validateEffort, validateModel } from "./session/models.js";
@@ -1892,7 +1892,7 @@ export class ReviewEngine {
         return;
       // ---- §23–27
       case "list_files":
-        return this.listFiles(cmd.query, cmd.limit, cmd.filesOnly === true);
+        return this.listFiles(cmd.query, cmd.limit, cmd.filesOnly === true, cmd.includeIgnored === true);
       case "attachment_get":
         return this.attachmentGet(cmd.hash);
       case "set_model":
@@ -2768,7 +2768,7 @@ export class ReviewEngine {
     this.pruneHistoryRefs();
     this.pruneTurnRefs();
     this.pruneRangeRefs();
-    this.fileIndex = new FileIndex(() => listRepoFiles(cp));
+    this.fileIndex = new FileIndex(() => listRepoFiles(cp), () => listIgnoredFiles(cp));
     this.symbolIndex?.stop(); // MARK: ide-nav — §65: idle until a query needs it
     this.stopLsp(); // MARK: lsp — §73.2: a new project, a new server (started on first use)
     this.symbolIndex = new SymbolIndex({ root: cp.root, onChange: () => this.touch() });
@@ -7273,15 +7273,18 @@ export class ReviewEngine {
     return out;
   }
 
-  /** `list_files {query, limit?}` → `files`: fuzzy matches over the repository's files + directories, review files first. */
-  private async listFiles(query: unknown, limit: unknown, filesOnly = false): Promise<FilesEvent> {
+  /**
+   * `list_files {query, limit?}` → `files`: fuzzy matches over the repository's files + directories, review files first;
+   * §65.9 `includeIgnored`: git-ignored files too.
+   */
+  private async listFiles(query: unknown, limit: unknown, filesOnly = false, includeIgnored = false): Promise<FilesEvent> {
     const cp = this.requireProject();
     const q = typeof query === "string" ? query.slice(0, 500) : "";
-    this.fileIndex ??= new FileIndex(() => listRepoFiles(cp));
+    this.fileIndex ??= new FileIndex(() => listRepoFiles(cp), () => listIgnoredFiles(cp));
     const changed = new Set(this.gate.changedFiles.filter((f) => f.status !== "D").map((f) => f.path));
     const n = typeof limit === "number" && limit > 0 ? limit : LIST_FILES_MAX;
     try {
-      return { type: "files", query: q, items: await this.fileIndex.search(q, changed, n, filesOnly) };
+      return { type: "files", query: q, items: await this.fileIndex.search(q, changed, n, filesOnly, includeIgnored) };
     } catch (e) {
       throw new CommandRefused(`list_files_failed:${firstLineOf(errorMessage(e))}`, { code: "list_files_failed" });
     }
@@ -11570,6 +11573,15 @@ const CHAT_MOVE_COLLECT_WAIT_MS = 120_000;
 async function listRepoFiles(cp: GitCheckpoint): Promise<string[]> {
   const out = await cp.git(["ls-files", "--cached", "--others", "--exclude-standard", "-z"]);
   return out.stdout.toString("utf8").split("\0").filter(Boolean);
+}
+
+/**
+ * §65.9: the git-ignored files for `list_files {includeIgnored}` — `git ls-files --others --ignored --exclude-standard
+ * --directory` (ignored folders as one entry each), the folders walked within `walkIgnored`'s caps.
+ */
+async function listIgnoredFiles(cp: GitCheckpoint): Promise<string[]> {
+  const out = await cp.git(["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"]);
+  return walkIgnored(cp.root, out.stdout.toString("utf8").split("\0").filter(Boolean));
 }
 
 /** MARK: file-tree — §84: the folder tree's files (`parseTreeListing`): one `git ls-files`, tagged (`-t`) and with modes (`--stage`). */

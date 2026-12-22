@@ -11561,11 +11561,14 @@ through).
 
 The user asked for "IntelliJ's file search". §65.4 and §65.3 already find files and symbols; Search Everywhere puts them in
 one palette shaped like IntelliJ IDEA's — opened by pressing **Shift twice**, with the tabs **전체 / 클래스 / 파일 / 심볼**
-(All / Classes / Files / Symbols) — and adds what IntelliJ has that the palettes did not: a Classes search (declarations
-only). No new command; one optional field, additive on the wire.
+(All / Classes / Files / Symbols) — and adds the two things IntelliJ has that the palettes did not: a Classes search
+(declarations only) and "Include non-project files" (git-ignored files). No new command; two optional fields and one
+optional item field, additive on the wire.
 
 ```ts
 workspace_symbols { query; limit?; kinds?: DefinitionKind[] }                  → workspace_symbols   (lane "nav")
+list_files        { query; limit?; filesOnly?; includeIgnored?: boolean }      → files               (lane "query")
+type FileItem = { path; kind; changed?: true; ignored?: true };                 // ignored: git ignores the file
 ```
 
 - **`kinds`** — only symbols of those kinds are ranked (before `limit`, so a Classes query is never crowded out by
@@ -11573,8 +11576,18 @@ workspace_symbols { query; limit?; kinds?: DefinitionKind[] }                  �
   Absent, not an array or empty: every kind (as before); strings that are no kind match nothing; at most 32 are read.
   Ranking, the 2 s wait for a first build and `truncated` are §65.3's. An older engine ignores `kinds` (clients filter the
   reply themselves then).
-- Owner: ide-nav (engine `files/symbolIndex.ts` `symbolKinds` / `rankSymbols`). Tests:
-  `engine/test/engine.symbolIndex.test.ts` (kinds).
+- **`includeIgnored`** — git-ignored files are searched with the project's (`build/`, `.env`, `out/`, `node_modules/` …),
+  each item `ignored: true`, ranked as any file but **30 below** an equal project file (a project file wins a tie).
+  The list: `git ls-files --others --ignored --exclude-standard --directory -z` (an ignored file as it is, a folder holding
+  only ignored files as one `dir/` entry), each folder then walked **breadth first** with `readdir` (names sorted; symlinks
+  are not followed; never into a folder named `.git`): at most **20 000** files in all, **12** levels below an ignored
+  folder, **3 s**; folders named **`node_modules`** are walked **after every other folder** and give at most **2 000**
+  files in all (whatever the walk reaches first). Read on the first `includeIgnored` query and kept with §23's index
+  (dropped where it is: a turn's collection, `refresh`, a rewind, a branch switch, §84's `treeVersion`). Without the flag
+  nothing changes and nothing is read. An ignored file opens as any other through `project_file` (§47: the same checks,
+  read-only in the code browser). An older engine ignores the flag (no ignored items).
+- Owner: ide-nav (engine `files/fileIndex.ts` `walkIgnored`, `files/symbolIndex.ts` `symbolKinds` / `rankSymbols`,
+  `engine.ts` `listIgnoredFiles`). Tests: `engine/test/engine.symbolIndex.test.ts` (kinds, includeIgnored, the walk's caps).
 
 ## 66. Since accepted: the accepted content is the baseline of a file changed again
 

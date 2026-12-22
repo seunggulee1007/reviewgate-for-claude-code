@@ -258,8 +258,8 @@ export type SendAttachment = { kind: "image"; mediaType: ImageMediaType; dataBas
 /** What the transcript / `user_message` keep of an attachment: the bytes live in `<gitdir>/reviewgate/attachments/<hash>.<ext>` (`attachment_get`). */
 export type AttachmentRef = { kind: "image"; hash: string; mediaType: ImageMediaType; bytes: number };
 
-/** One `list_files` match (§23). `changed`: the file is in the current review (`changedFiles`). */
-export type FileItem = { path: string; kind: "file" | "dir"; changed?: true };
+/** One `list_files` match (§23). `changed`: the file is in the current review (`changedFiles`); `ignored` (§65.9): git ignores it. */
+export type FileItem = { path: string; kind: "file" | "dir"; changed?: true; ignored?: true };
 
 /** `rewind.mode` (§26). */
 export type RewindMode = "conversation" | "files" | "both";
@@ -908,7 +908,7 @@ export type EngineCommand =
   | Cmd<"mcp_auth", { name: string }>
   // §23–27
   /** Fuzzy file search for @-mentions (and Go to File, §65: `filesOnly` leaves the directories out); replies `files`. */
-  | Cmd<"list_files", { query: string; limit?: number; filesOnly?: boolean }>
+  | Cmd<"list_files", { query: string; limit?: number; filesOnly?: boolean; /** §65.9: git-ignored files too (`ignored: true`) */ includeIgnored?: boolean }>
   /** An image a transcript row references by hash; replies `attachment`. */
   | Cmd<"attachment_get", { hash: string }>
   /** Model / effort of the running session from its next request on; persisted per project. `effort: null` = the model's default. */
