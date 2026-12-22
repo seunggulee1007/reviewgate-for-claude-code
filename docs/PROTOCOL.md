@@ -7264,8 +7264,10 @@ the terminal's auto mode asked for none).
   PostToolUseFailure (Bash) hook after it (`noteGitAfter`), and the session emits the same `git_result` before Stop
   collects the turn — the same hook payload on Mac and Windows (Git Bash). Before, a terminal chat reported none: Claude's
   commit was carried into A as an outside HEAD move, the committed files left the review (their guides with them, §79) and
-  the "branch / commit changed" bar showed. Tests: `engine/test/gitResult.test.ts`, `engine/test/engine.terminalChat.test.ts`
-  (both platforms' Bash payloads).
+  the "branch / commit changed" bar showed. Limit: a PostToolUse that comes after the turn closed is dropped (no turn open,
+  `terminalSession.ts` `onPostTool`), so a commit a background subagent makes between turns is reported as an outside move
+  (carried into A, the bar) — a classic chat keeps it as Claude's (§52.2). Tests: `engine/test/gitResult.test.ts`,
+  `engine/test/engine.terminalChat.test.ts` (both platforms' Bash payloads).
 - **A stash** (r1-git). Before a Bash call whose git command puts work away (`git stash`, `stash push` / `save`, `stash -u`, …;
   not `pop` / `apply` / `list`) the hook reads `git status --porcelain` of the checkpoint root; after it (PostToolUse or
   PostToolUseFailure — `postGitCommand`, next to `postBash`) again. The files that were dirty and are no longer are on no
