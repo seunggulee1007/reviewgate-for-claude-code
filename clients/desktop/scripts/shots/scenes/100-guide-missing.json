@@ -1,0 +1,42 @@
+{
+  "extends": "04-review.json",
+  "name": "guide-missing",
+  "description": "PROTOCOL §79.7: a review restored after a restart has no guide (no automatic run) — \"해설 없는 파일 N개 · 모두 쓰기\" above the list, \"해설 없음 · 쓰기\" in the shown file's header.",
+  "state": {
+    "gate": {
+      "guide": {
+        "run": null,
+        "queued": [],
+        "missing": [
+          "src/checkout/discount.ts",
+          "src/checkout/discount.test.ts",
+          "package.json"
+        ],
+        "overview": [],
+        "order": [],
+        "files": []
+      }
+    }
+  },
+  "steps": [
+    {
+      "waitFor": {
+        "selector": ".file-row"
+      }
+    },
+    {
+      "click": {
+        "selector": ".file-row"
+      }
+    },
+    {
+      "waitFor": "Guide unwritten files"
+    },
+    {
+      "waitFor": "Guide summary unwritten"
+    },
+    {
+      "wait": 600
+    }
+  ]
+}

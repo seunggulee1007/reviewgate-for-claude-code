@@ -1,0 +1,32 @@
+{
+  "extends": "46-terminal-review.json",
+  "name": "guide-missing-drawer",
+  "description": "PROTOCOL §79.7: the terminal chat's drawer of a review without a guide — \"해설 없는 파일 N개 · 모두 쓰기\" above its list.",
+  "state": {
+    "gate": {
+      "guide": {
+        "run": null,
+        "queued": [],
+        "missing": [
+          "src/checkout/discount.ts",
+          "src/checkout/discount.test.ts",
+          "package.json"
+        ],
+        "overview": [],
+        "order": [],
+        "files": []
+      }
+    }
+  },
+  "steps": [
+    {
+      "waitFor": "Review drawer"
+    },
+    {
+      "waitFor": "Guide unwritten files"
+    },
+    {
+      "wait": 900
+    }
+  ]
+}
