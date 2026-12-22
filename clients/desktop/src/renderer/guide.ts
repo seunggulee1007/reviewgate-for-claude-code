@@ -82,12 +82,13 @@ export type GuideFileStatus = "writing" | "failed" | null;
  * §79.7, the same rule on both clients. *writing*: the run is running, the file is in its `paths` or `queued`, and it has
  * no guide from this run. *failed*: not writing, the file is in `missing` and in the latest run's `paths`, and that run
  * described this B (`endTree` is `gate.reviewEndTree`: a run superseded by a newer B does not count) or ended `stale` (an
- * older B by its own account: its files are still to write, so "다시" offers them). Otherwise none.
+ * older B by its own account: its files are still to write, so "다시" offers them) — never without a B. Otherwise none.
  */
 export function guideFileStatus(path: string, guide: GuideState | null | undefined, reviewEndTree: string | null | undefined): GuideFileStatus {
   const run = guide?.run;
   if (!guide || !run) return null;
   if (run.status === "running" && (run.paths.includes(path) || guide.queued.includes(path)) && guideHead(guide, path)?.guideId !== run.guideId) return "writing";
+  if (!reviewEndTree) return null; // no review (no B): a failed run counts for none, stale or not — Core's rule too
   if (guide.missing.includes(path) && run.paths.includes(path) && (run.endTree === reviewEndTree || run.error === "stale")) return "failed";
   return null;
 }

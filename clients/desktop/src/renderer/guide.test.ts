@@ -62,6 +62,8 @@ describe("a file's guide status (§79.7)", () => {
 
   it("failed when the run ended stale — it described an older B, its files are still to write", () => {
     expect(guideFileStatus("a.py", state({ run: run({ status: "failed", error: "stale", endTree: "B0", paths: ["a.py"] }), missing: ["a.py"] }), "B1")).toBe("failed");
+    // …but only beside a review (no B: none, as on the Mac).
+    expect(guideFileStatus("a.py", state({ run: run({ status: "failed", error: "stale", endTree: "B0", paths: ["a.py"] }), missing: ["a.py"] }), null)).toBeNull();
     expect(guideRunError("stale")).toBe("The files changed while it was writing");
     expect(guideRunError("superseded")).toBe("A newer change came in while it was writing");
     expect(guideRunError("spawn claude ENOENT")).toBe("spawn claude ENOENT");
