@@ -13956,10 +13956,13 @@ same table for Windows); only the engine reads the extensions.
   A `risk` block's row also has a thin red bar (2pt on the Mac, 2px on Windows) at its leading edge, inside its rounded
   background, so it is seen while scrolling (no other colour is added). **Open or closed:** a row is open
   by default — what a block does and its risks are read beside the code without a click — unless its block is `routine`
-  with no risks (a routine row with syntax notes only starts closed too). A click on the row opens or closes it, and the
+  with no risks and, in a language the user does not know (the file's guide not `known`), no syntax notes: there a
+  routine row with syntax notes starts open, as they are what a reader new to the language came for (0.6.8 started it
+  closed, so a Java reader of a Python change saw no note); a known language's routine row stays closed. A click on the row opens or closes it, and the
   client remembers that click per file and block (`path#start-end`) for the window's life — an open and a close alike, so
-  a row open by default that was closed stays closed when drawn again (Mac Core `GuideBlock.opensByDefault` /
-  `GuideRowOpenness`, tests `GuideRowOpennessTests`; the same rule on Windows). A risk with a `line` also marks
+  a row open by default that was closed stays closed when drawn again (Mac Core `GuideBlock.opensByDefault(known:)` /
+  `GuideRowOpenness`, tests `GuideRowOpennessTests`; the same rule on Windows, `guideRowOpensByDefault(block, known)`,
+  `guideViews.test.ts`). A risk with a `line` also marks
   that line's gutter (▲; its text as the tooltip). The row's menu — a "⋯" at its end (on the Mac its context menu too)
   —: "여기에 묻기" (§80), the quick actions below.
   - Windows: the whitespace-ignoring view (§41.3, the same B) shows the rows and ▲ too, placed by new line the same way;

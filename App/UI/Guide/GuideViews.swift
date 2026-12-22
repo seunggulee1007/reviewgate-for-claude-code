@@ -370,21 +370,22 @@ struct GuideHeaderMenuItems: View {
 // MARK: - The diff's rows
 
 /// Which block rows are open (per file and block), for the window's life: a row drawn again keeps it. A row the user never
-/// clicked follows Core `GuideBlock.opensByDefault`; the clicks (opens and closes) are remembered (`GuideRowOpenness`).
+/// clicked follows Core `GuideBlock.opensByDefault(known:)`; the clicks (opens and closes) are remembered (`GuideRowOpenness`).
 @MainActor
 @Observable
 final class GuideRowMemory {
     static let shared = GuideRowMemory()
     private(set) var rows = GuideRowOpenness()
 
-    func isOpen(_ path: String, _ block: GuideBlock) -> Bool { rows.isOpen(path, block) }
+    func isOpen(_ path: String, _ block: GuideBlock, known: Bool) -> Bool { rows.isOpen(path, block, known: known) }
 
-    func toggle(_ path: String, _ block: GuideBlock) { rows.toggle(path, block) }
+    func toggle(_ path: String, _ block: GuideBlock, known: Bool) { rows.toggle(path, block, known: known) }
 }
 
 /// §79.7: one compact row above a block — its level, what it does (a known language's block: its first risk), its risk and
 /// syntax counts (all of them); open, the risks (a click goes to the line) and syntax notes that stayed in it — those naming
-/// another shown line are drawn above that line (`GuideLineNotesRow`). Open by default unless it is routine with no risks;
+/// another shown line are drawn above that line (`GuideLineNotesRow`). Open by default unless it is routine with no risks
+/// (and, in a language the user does not know, no syntax notes);
 /// a click opens or closes it, and its notes at their lines with it.
 struct GuideBlockRow: View {
     @Environment(AppState.self) private var store
@@ -399,7 +400,7 @@ struct GuideBlockRow: View {
     private var block: GuideBlock { row.block }
 
     var body: some View {
-        let open = GuideRowMemory.shared.isOpen(file.path, block)
+        let open = GuideRowMemory.shared.isOpen(file.path, block, known: known)
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .top, spacing: 4) {
                 toggle(open: open)
@@ -451,7 +452,7 @@ struct GuideBlockRow: View {
     /// The row's head: a click opens or closes its risks and syntax notes (and the whole line).
     private func toggle(open: Bool) -> some View {
         Button {
-            GuideRowMemory.shared.toggle(file.path, block)
+            GuideRowMemory.shared.toggle(file.path, block, known: known)
         } label: {
             // The mark and the chips sit on the headline's first line, however many lines it wraps to.
             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -523,10 +524,11 @@ struct GuideLineNotesRow: View {
     let file: ChangedFile
     /// `GuidePlacement.rows`' row of the block's notes on its `line`.
     let row: GuideRow
+    let known: Bool
     let insets: EdgeInsets
 
     var body: some View {
-        if GuideRowMemory.shared.isOpen(file.path, row.block) {
+        if GuideRowMemory.shared.isOpen(file.path, row.block, known: known) {
             GuideNoteLines(file: file, risks: row.risks, syntax: row.syntax, indent: 0)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 8).padding(.vertical, 3)

@@ -406,7 +406,7 @@ private struct DiffRowGuideTop: View {
             if row.line == nil {
                 GuideBlockRow(file: file, row: row, known: known, insets: DiffPlanRow.guideInsets(insets, narrow: narrow))
             } else {
-                GuideLineNotesRow(file: file, row: row, insets: DiffPlanRow.guideInsets(insets, narrow: narrow))
+                GuideLineNotesRow(file: file, row: row, known: known, insets: DiffPlanRow.guideInsets(insets, narrow: narrow))
             }
         }
     }
