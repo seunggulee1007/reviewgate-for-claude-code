@@ -411,10 +411,11 @@ public final class DiagnosticsStore {
         return DiagnosticsFiles.isLinted(path, by: lint)
     }
 
-    /// §85.10: the header's ESLint button — the project has an ESLint config not allowed yet, and the engine knows the command.
+    /// §85.10: the header's ESLint button — the project has an ESLint config not allowed yet that lints this kind of file
+    /// (JavaScript always, TypeScript with `ts`, Vue with `vue`), and the engine knows the command.
     public func offersLint(for path: String) -> Bool {
         guard let lint, !lint.allowed, !lintUnsupported, !liveUnsupported else { return false }
-        return DiagnosticsFiles.isLive(path)
+        return DiagnosticsFiles.isLinted(path, by: lint)
     }
 
     /// Some source answers `file_diagnostics` for `path`: the language server, or ESLint while §73.5's setting is off.

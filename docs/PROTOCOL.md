@@ -15495,13 +15495,13 @@ Core's `DiagnosticsStore` (`Session/Diagnostics.swift`; tests `DiagnosticsTests`
   `eslint(no-var)`) — and its `timeout` / `failed` has an icon of its own, the tooltip 85.10's words and, for `failed`, the
   first line of `error` that does not start with `ESLint:` (its version line), trimmed — else the first (`LintText.status`);
   the count's tooltip says why each source's marks are dimmed.
-- **ESLint** (85.10). While `state.lint` is there and not `allowed`, and the engine knows `lint_consent`, a JS / TS / Vue
-  file's header — the editor's and the read-only view's — has a small **ESLint** button beside the counts (tooltip the
-  config; off with `unavailable` in words). Only it asks: the question is a sheet of the pane, as the compile check's — the
-  title and words of 85.10 with the config, **취소** (Esc) and **허용**, neither the default button. 허용 sends
-  `lint_consent {allow: true}`, counts as allowed at once (the next state says so too) and asks again for what is shown.
-  `lint_consent_failed`: "허용을 저장하지 못했어요: …" as a notice; `unknown_command`: no button and no Settings row while the
-  app runs.
+- **ESLint** (85.10). While `state.lint` is there and not `allowed`, and the engine knows `lint_consent`, the header of a file
+  ESLint lints — JavaScript always, TypeScript with `ts`, Vue with `vue`; the editor's and the read-only view's — has a small
+  **ESLint** button beside the counts (tooltip the config; off with `unavailable` in words); other files have none. Only it
+  asks: the question is a sheet of the pane, as the compile check's — the title and words of 85.10 with the config, **취소**
+  (Esc) and **허용**, neither the default button. 허용 sends `lint_consent {allow: true}`, counts as allowed at once (the next
+  state says so too) and asks again for what is shown. `lint_consent_failed`: "허용을 저장하지 못했어요: …" as a notice;
+  `unknown_command`: no button and no Settings row while the app runs.
 - **The compile check's bar**, under the header of a `.java` / `.kt` / `.kts` file while `state.buildCheck` is there and the
   engine knows `build_check`: **컴파일 검사** (off with the `unavailable` reason in words as its tooltip; else the command, and the
   last run's project totals and time), while running a spinner, "컴파일 중…" and **중지**. How it ended: "컴파일 오류 없음" for

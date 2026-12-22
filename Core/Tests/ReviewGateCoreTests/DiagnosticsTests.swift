@@ -643,11 +643,19 @@ import Testing
         // Unavailable: the button is there, off, and asks nothing.
         let blocked = makeApp(Engine(), lint: LintState(config: "eslint.config.mjs",
                                                        unavailable: "ESLint is not installed in the project (node_modules/eslint) — install the project's dependencies first"))
-        #expect(blocked.diagnostics.offersLint(for: "src/a.ts"))
+        #expect(blocked.diagnostics.offersLint(for: "src/b.js"))
         blocked.askLintConsent()
         #expect(blocked.diagnostics.lintConsent == nil)
         #expect(LintText.unavailable(blocked.diagnostics.lint?.unavailable ?? "") != blocked.diagnostics.lint?.unavailable)
         #expect(LintText.unavailable("something new") == "something new")
+    }
+
+    @Test func theButtonShowsOnlyOnFilesESLintLints() {
+        let app = makeApp(Engine(), lint: LintState(config: ".eslintrc.json"))   // a legacy config naming neither
+        #expect(app.diagnostics.offersLint(for: "src/b.js") && app.diagnostics.offersLint(for: "src/c.mjs"))
+        #expect(!app.diagnostics.offersLint(for: "src/a.ts") && !app.diagnostics.offersLint(for: "src/App.vue") && !app.diagnostics.offersLint(for: "notes.md"))
+        app.handle(.state(snapshot(2, lint: LintState(config: ".eslintrc.json", ts: true))))
+        #expect(app.diagnostics.offersLint(for: "src/a.ts") && !app.diagnostics.offersLint(for: "src/App.vue"))
     }
 
     @Test func revokedOrGoneDropsESLintsMarksAtOnce() async throws {
@@ -690,7 +698,7 @@ import Testing
         #expect(said == [DiagnosticsText.refusal(code: "lint_consent_failed", detail: "EACCES")] && app.diagnostics.lint?.allowed == false)
         engine.old = true
         await app.allowLint()
-        #expect(app.diagnostics.lintUnsupported && !app.diagnostics.offersLint(for: "src/a.ts") && said.count == 1)
+        #expect(app.diagnostics.lintUnsupported && !app.diagnostics.offersLint(for: "src/b.js") && said.count == 1)
         // Another project: nothing of this one's ESLint stays.
         app.handle(.state(snapshot(2, root: "/work/other")))
         #expect(app.diagnostics.lint == nil)
