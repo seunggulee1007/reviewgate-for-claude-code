@@ -9533,11 +9533,12 @@ terminal_permission_response { sessionId; requestId; allow: boolean; message?: s
   turn; `cli_not_found` as elsewhere.
 - **Windows.** The desktop client's IPC guard does not list `terminal_spec`, `terminal_started` or `terminal_exited`, so
   its renderer cannot send them: the client's main process sends them itself (§57.17). Of the Stage 2 features
-  (§57.10–57.16) three run there — the engine opens each to a windows client whose hello advertises
+  (§57.10–57.16) four run there — the engine opens each to a windows client whose hello advertises
   `capabilities.terminalChat` and its own capability (`terminalFeature`): Request changes (§57.14,
   `capabilities.terminalRequestChanges`; the guard lists `terminal_request_cancel`), the permission bridge (§57.15,
-  `capabilities.terminalPermissionBridge`; the guard lists `terminal_permission_response`) and background terminals
-  (§57.10, `capabilities.terminalBackground`; no command of its own). The rest are Mac only.
+  `capabilities.terminalPermissionBridge`; the guard lists `terminal_permission_response`), background terminals
+  (§57.10, `capabilities.terminalBackground`; no command of its own) and the status line tee (§57.13,
+  `capabilities.terminalStatusLine`; on a Windows host the PowerShell tee). The rest are Mac only.
 - **Stage 2 commands** reply `result`. `terminal_request_cancel` and `terminal_permission_response` are refused
   `terminal_not_current` like the other `terminal_*` commands; their own refusals are in §57.14 and §57.15.
 
@@ -10127,8 +10128,9 @@ before `--settings` (the option takes several values, so a flag follows it).
 ### 57.13 Cost and the status line
 
 A terminal chat's cost, model and context come from the TUI's own status line: `--settings` gains a top-level
-`statusLine` (only for a client that shows it: `terminalFeature("statusLine")`, the Mac app) whose command is a tee —
-pure POSIX sh (the CLI runs statusLine commands with `/bin/sh -c` on macOS):
+`statusLine` (only for a client that shows it: `terminalFeature("statusLine")` — the Mac app, and a Windows client with
+`capabilities.terminalStatusLine`, §57.17) whose command is a tee — pure POSIX sh (the CLI runs statusLine commands with
+`/bin/sh -c` on macOS):
 
 ```sh
 j=$(cat); printf 'X-ReviewGate-Token: %s\n' "$RG_HOOK_TOKEN" | /usr/bin/curl -sS -m 1 --noproxy '*' -H @- -H 'Content-Type: application/json' --data-binary "$j" 'http://127.0.0.1:<port>/status' >/dev/null 2>&1 &
@@ -10138,6 +10140,57 @@ printf '%s' "$j" | /bin/sh -c '<the user's command, POSIX-quoted>'      # only w
 - The token goes in through `-H @-` (never argv); `--noproxy '*'` keeps the post off any proxy. The user's command gets
   the same stdin, cwd and env; its output and exit status pass through, so their status line looks the same. With none
   configured the tee prints nothing (the TUI may keep an empty row).
+- **On a Windows host** the CLI runs a statusLine command through Git Bash when it finds one, else through PowerShell, so
+  the tee is one word list both read alike — no quote, space, `\` or shell syntax (`statusLineTeeCommandWindows`):
+
+  ```
+  C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile -NonInteractive -InputFormat None -EncodedCommand <base64>
+  ```
+
+  Windows PowerShell 5.1 (every Windows 10 / 11 has it) at `%SystemRoot%` with `/` — the bare `powershell` when that path
+  holds anything else or is not there; `-InputFormat None` leaves stdin to the script; the base64 (UTF-16LE, as
+  `-EncodedCommand` takes it) starts with `J`, never `/` (Git Bash would take it for a path). The script reads the status
+  JSON once as bytes, starts the user's command with those bytes on its stdin — as the CLI would run it (`statusShell`, the
+  engine's own runner: Git Bash `-c` found as the CLI finds it, else PowerShell `-NoProfile -NonInteractive -Command`;
+  `statusLine.shell: "powershell"` wins), its path and arguments PowerShell single-quoted literals and the arguments one
+  MSVCRT-quoted command line (`ProcessStartInfo`, no shell between: a `C:\Program Files\…` path and any quote in the
+  command reach it as written). Exactly those bytes: Windows PowerShell's `Process.Start` makes the child's stdin writer
+  with `[Console]::InputEncoding` and flushes it at once, which under console code page 65001 puts a UTF-8 byte order
+  mark first (a jq or JSON status line would choke on it), so before the start the script sets the same code page without
+  the mark (`[Text.UTF8Encoding]::new($false)`; the console stays as it was; a refusal is ignored) and writes the bytes to
+  the writer's stream itself (Write, Flush, Close). Then, while the command runs, it posts the same bytes (`X-ReviewGate-Token` from `$env:RG_HOOK_TOKEN`,
+  never argv; `Proxy = $null`; `Timeout` and `ReadWriteTimeout` 300 ms, so a connect and an answer take at most 300 ms
+  each; any failure ignored) and exits with the command's exit code; its output goes straight to the inherited stdout.
+  Without a command of the user's it posts and prints nothing. Nothing of the app runs in it (no file of it, no
+  Electron-as-node — `ELECTRON_RUN_AS_NODE` would have to be set in the shell, which no word list of both shells does).
+- **When the tee is left out** — no `statusLine` in `--settings`, so Claude Code runs the user's own status line exactly
+  as configured and no cost or context shows in the app:
+  - the client did not advertise it (§57.17), or Settings › Terminal turned it off (`Settings.terminalStatusLine: false`,
+    read at each spawn) — silently;
+  - on a Windows host, the **probe** says this machine's PowerShell cannot run it (`statusTeeProbe.ts`). The probe is the
+    same PowerShell word with the same flags and a script of the tee's own steps — `$ExecutionContext.SessionState.
+    LanguageMode` must be `FullLanguage` (Constrained Language Mode under AppLocker / WDAC fails), it touches every .NET
+    type the tee uses (`[Console]::OpenStandardInput()`, `[IO.MemoryStream]::new()` — a parse error on PowerShell ≤ 4 —,
+    `[Diagnostics.ProcessStartInfo]::new`, `[Diagnostics.Process]`, `[Net.WebRequest]::Create` and its `Proxy` /
+    `ServicePoint`, nothing connected or started), sets the mark-less stdin encoding as the tee does (outside a `try`:
+    a refusal fails it) and prints the bytes it read on stdin (non-ASCII among them) back as base64 — a byte order mark
+    before them fails it too. A spawn error (no PowerShell), a non-zero exit (a policy, an EDR blocking `-EncodedCommand`, an older
+    PowerShell), no answer within 5 s (it is killed) or other output fails it — a `warn` log line names the reason. It
+    runs hidden (`windowsHide`) with the engine's environment, begins when a hello brings the capability with the setting
+    on, or when the setting is turned on again (never while it is off), and is shared by every engine of the process: a
+    pass is kept for the process; a failure answers the next spawn and the spawn after that probes again;
+  - the tee would be longer than 8,000 characters (a very long command of the user's; the CLI's whole command line is
+    capped at 30,000, §57.17) — with a `warn` log line.
+
+  What stays: a policy that changes after the probe passed, or a user command that fails, blanks the line as it would
+  without ReviewGate (the CLI shows nothing for a non-zero exit). Two blocks the probe cannot see blank it too: an EDR
+  that stops only PowerShell starting a child process (the probe never calls `Process::Start`), and AMSI blocking by
+  content (the probe's script text is not the tee's). Settings › Terminal is the way out of either. An app that is gone or moved costs nothing; an engine
+  that is gone or hangs costs the post's timeouts — on Windows a refused loopback connect may be retried, which the 300 ms
+  `Timeout` cuts short — and the user's line shows either way. **What it costs**: one hidden PowerShell start (some
+  hundred ms, and an EDR may log every `-EncodedCommand` launch) on each status render — after each assistant message
+  (the CLI debounces them 300 ms), on its other triggers and every `refreshInterval` — on top of the user's own command.
+  Settings › Terminal turns it off.
 - **Which command.** The user's resolved status line (§44.2), read from the engine's own config dir — never the one a
   hook named (§57.16). The project's own (`.claude/settings(.local).json`) only when Claude Code trusts the folder
   (`<configDir>/.claude.json` › `projects[<the folder or one above it>].hasTrustDialogAccepted === true`, read-only) or the
@@ -10262,6 +10315,7 @@ type ClientCapabilities = {
   terminalRequestChanges?: boolean; // §57.14: the client shows a staged Request changes; honoured with `terminalChat`
   terminalPermissionBridge?: boolean; // §57.15: the client answers bridged permission dialogs; with `terminalChat`
   terminalBackground?: boolean; // §57.10: the client keeps a switched-away terminal chat's PTY running; with `terminalChat`
+  terminalStatusLine?: boolean;      // §57.13: the client shows a terminal chat's cost and context; with `terminalChat`
 };
 // HelloCommand gains:  capabilities?: ClientCapabilities
 ```
@@ -10271,12 +10325,11 @@ type ClientCapabilities = {
   `session_continue_terminal`, `terminal_spec` and `Settings.newChatKind` (§57.7) work for it. Without it — or with
   `false` — everything stays `terminal_unsupported` as before. On a mac or test client the field changes nothing. Nothing
   else differs: `terminal_spec` has no Windows-specific fields (the client resolves argv[0] itself). The Stage 2 features
-  §57.12 worktree follow / move and §57.13 the status line tee stay mac / test only (`terminalFeature`): a windows
-  terminal chat's spec has no `statusLine`, and `chat_move` stays `terminal_chat` — the desktop client's "이 채팅을 거기로 옮기기" (the session banner's and a
+  §57.12 worktree follow / move stays mac / test only (`terminalFeature`):
+  `chat_move` stays `terminal_chat` — the desktop client's "이 채팅을 거기로 옮기기" (the session banner's and a
   `worktree_outside_review` row's) is off in a terminal chat with "터미널 채팅을 다른 worktree로 옮기는 건 아직 Mac에서만
   돼요 — 거기서 작업하려면 그 worktree를 워크벤치로 여세요" (`chatMoveBlocker`), never a click that ends in the refusal.
-  Three are opened to it by a capability sent with `terminalChat` (the desktop client sends all four); without one,
-  that feature stays off:
+  Four are opened to it by a capability sent with `terminalChat`; without one, that feature stays off:
   - §57.14 Request changes — `capabilities.terminalRequestChanges: true`: staged and delivered exactly as on the Mac
     (the Stop hook and the next prompt's adoption are the same hooks); without it `request_changes` stays
     `terminal_chat`.
@@ -10291,6 +10344,10 @@ type ClientCapabilities = {
     chat exactly as on the Mac (`state.sessions.backgroundTerminals`, fail-closed hooks, the engine's cap of 8) and the
     spec gets the fail-closed PreToolUse entry for MCP / worktree tools (`elsewhereTools`); the client ends the PTY when
     its entry leaves the list. Without it a switch away ends the terminal as in Stage 1 and the spec has no such entry.
+  - §57.13 the status line tee — `capabilities.terminalStatusLine: true`: the spec gets the `statusLine` tee (on a
+    Windows host the PowerShell one of §57.13, the user's own line kept in the TUI) and `/status` fills
+    `terminal.status`, the HUD's context and the turns' cost exactly as on the Mac — unless `Settings.terminalStatusLine`
+    is `false` or the probe fails (§57.13 "When the tee is left out"). Without it the spec has no `statusLine`.
 - **Where the PTY lives** (`clients/desktop/src/main/pty/`). node-pty 1.1.0 in Electron main, ConPTY with its bundled
   `conpty.dll` (`useConpty`, `useConptyDll`); one `PtyHub` per window. The hello's `capabilities.terminalChat` is
   whether node-pty loaded (and, on Windows, build ≥ 18309) — static per process; Settings' "Terminal chat (preview)" is

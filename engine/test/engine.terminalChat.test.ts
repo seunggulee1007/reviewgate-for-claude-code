@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { ClientCapabilities, TerminalSpecEvent } from "../src/protocol.js";
+import type { ClientCapabilities, Settings, TerminalSpecEvent } from "../src/protocol.js";
 import { cliSessionFile } from "../src/session/cliRecords.js";
 import { RETIRED_REASON } from "../src/session/hookServer.js";
 import { TERMINAL_ELSEWHERE_TOOLS_MATCHER } from "../src/session/terminalSpec.js";
@@ -11,6 +11,7 @@ import { BACKGROUND_PROMPT_REASON, BACKGROUND_TOOL_REASON, BRIDGE_DENY_MESSAGE, 
 import { spawn, type ChildProcess } from "node:child_process";
 import { NO_MANAGED_POLICY, type ManagedPolicy } from "../src/statusline/managed.js";
 import { commandSha256 } from "../src/statusline/settings.js";
+import { STATUS_TEE_PROBE_INPUT, StatusTeeProbe, type ProbeRun } from "../src/session/statusTeeProbe.js";
 import { fakePlatform, makeHarness, type Harness } from "./helpers/engine.js";
 import { makeFakeClaude } from "./helpers/fakeClaude.js";
 import { fileExists, makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
@@ -54,14 +55,24 @@ const platform = { ...fakePlatform, isWindows: process.platform === "win32" };
 
 type Rig = { h: Harness; dir: string; config: string; claude: string };
 
-async function rig(o: { client?: "mac" | "windows" | "test"; version?: string; managed?: ManagedPolicy; dir?: string; config?: string; newChatKind?: "chat" | "terminal"; promptWaitMs?: number; capabilities?: ClientCapabilities; maxBackground?: number } = {}): Promise<Rig> {
+/** §57.13: a Windows tee probe that passes without running PowerShell. */
+const passingProbe = (): StatusTeeProbe => new StatusTeeProbe(async () => ({ code: 0, stdout: `rg-probe:${STATUS_TEE_PROBE_INPUT.toString("base64")}` }));
+
+/** §57.13: what a statusLine tee says — the POSIX one as is, the Windows one's script (its base64 decoded). */
+function teeText(tee: string): string {
+  return process.platform === "win32" ? Buffer.from(tee.split(" ").at(-1)!, "base64").toString("utf16le") : tee;
+}
+/** §57.13: how `teeText` names the user's `command` it runs — `/bin/sh -c '…'`, or a Windows argument (Git Bash / PowerShell). */
+const teeRuns = (command: string): string => (process.platform === "win32" ? `"${command}"` : `/bin/sh -c '${command}'`);
+
+async function rig(o: { client?: "mac" | "windows" | "test"; version?: string; managed?: ManagedPolicy; dir?: string; config?: string; newChatKind?: "chat" | "terminal"; promptWaitMs?: number; capabilities?: ClientCapabilities; maxBackground?: number; windowsHost?: boolean; env?: Record<string, string>; probe?: StatusTeeProbe; settings?: Partial<Settings> } = {}): Promise<Rig> {
   const dir = o.dir ?? makeRepo();
   const config = o.config ?? temp("rg-term-config");
   const claude = makeFakeClaude(temp("rg-term-bin"), o.version);
-  const h = makeHarness({ platform, env: { CLAUDE_CONFIG_DIR: config }, managedPolicy: () => o.managed ?? NO_MANAGED_POLICY, dataDir: temp("rg-term-data"), ...(o.promptWaitMs ? { terminalPromptWaitMs: o.promptWaitMs } : {}), ...(o.maxBackground ? { maxBackgroundTerminals: o.maxBackground } : {}) });
+  const h = makeHarness({ platform: o.windowsHost ? { ...platform, isWindows: true } : platform, env: { CLAUDE_CONFIG_DIR: config, ...o.env }, managedPolicy: () => o.managed ?? NO_MANAGED_POLICY, dataDir: temp("rg-term-data"), ...(o.promptWaitMs ? { terminalPromptWaitMs: o.promptWaitMs } : {}), ...(o.maxBackground ? { maxBackgroundTerminals: o.maxBackground } : {}), statusTeeProbe: o.probe ?? passingProbe() });
   harnesses.push(h);
   // §79: no automatic guide fork after a collection (review.guide.test.ts covers the terminal one).
-  await h.engine.handle({ type: "hello", protocolVersion: 2, client: o.client ?? "mac", ...(o.capabilities ? { capabilities: o.capabilities } : {}), settings: { budget: { maxFiles: 0, maxLines: 0 }, ignorePatterns: [], autoAllowTools: [], loadUserSettings: false, systemPromptAppend: "", claudePath: claude, ghHost: "github.com", guideAuto: false, ...(o.newChatKind ? { newChatKind: o.newChatKind } : {}) } });
+  await h.engine.handle({ type: "hello", protocolVersion: 2, client: o.client ?? "mac", ...(o.capabilities ? { capabilities: o.capabilities } : {}), settings: { budget: { maxFiles: 0, maxLines: 0 }, ignorePatterns: [], autoAllowTools: [], loadUserSettings: false, systemPromptAppend: "", claudePath: claude, ghHost: "github.com", guideAuto: false, ...(o.newChatKind ? { newChatKind: o.newChatKind } : {}), ...o.settings } });
   await h.settle();
   const opened = await h.open(dir);
   expect(opened.session.open).toBe(true);
@@ -868,8 +879,8 @@ describe("terminal chats (§57)", () => {
     const s = await spec(r, id);
     const settings = JSON.parse(s.argv[s.argv.indexOf("--settings") + 1]!) as { statusLine: { command: string; padding: number; refreshInterval: number } };
     expect(settings.statusLine).toMatchObject({ type: "command", padding: 1, refreshInterval: 10 });
-    expect(settings.statusLine.command).toContain(`/bin/sh -c 'acme-status'`);
-    expect(settings.statusLine.command).toContain(s.url.replace(/\/hook$/, "/status"));
+    expect(teeText(settings.statusLine.command)).toContain(teeRuns("acme-status"));
+    expect(teeText(settings.statusLine.command)).toContain(s.url.replace(/\/hook$/, "/status"));
     const status = async (cost: number) => {
       const res = await fetch(s.url.replace(/\/hook$/, "/status"), { method: "POST", headers: { "Content-Type": "application/json", "X-ReviewGate-Token": s.token }, body: JSON.stringify({ cost: { total_cost_usd: cost }, model: { id: "claude-acme-test", display_name: "Acme" }, context_window: { context_window_size: 200000, current_usage: { input_tokens: 4000, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 1 } } }) });
       expect(res.status).toBe(200);
@@ -887,6 +898,112 @@ describe("terminal chats (§57)", () => {
     expect(done.sessions.list.find((m) => m.id === id)?.costUSD).toBeCloseTo(0.0123);
   });
 
+  it("§57.17 a windows client that advertises terminalStatusLine gets the tee — on a Windows host the PowerShell one, the user's line run as the CLI runs it", async () => {
+    // Without terminalChat the capability opens nothing.
+    const bare = await rig({ client: "windows", capabilities: { terminalStatusLine: true } });
+    expect(await refusal(bare.h, { type: "session_new", kind: "terminal" })).toMatchObject({ ok: false, code: "terminal_unsupported" });
+
+    const config = temp("rg-term-config");
+    writeFileSync(join(config, "settings.json"), JSON.stringify({ statusLine: { type: "command", command: "acme-status", padding: 1 } }));
+    const r = await rig({ client: "windows", capabilities: { terminalChat: true, terminalStatusLine: true }, config });
+    const id = await newTerminal(r);
+    const s = await spec(r, id);
+    const settings = JSON.parse(s.argv[s.argv.indexOf("--settings") + 1]!) as { hooks: Record<string, unknown>; statusLine: { command: string } };
+    expect(settings.hooks.PermissionRequest).toBeUndefined(); // the other Stage 2 features stay off
+    expect(settings.statusLine).toMatchObject({ type: "command", padding: 1 });
+    expect(teeText(settings.statusLine.command)).toContain(teeRuns("acme-status"));
+    expect(teeText(settings.statusLine.command)).toContain(s.url.replace(/\/hook$/, "/status"));
+    // /status feeds the strip as on the Mac.
+    const res = await fetch(s.url.replace(/\/hook$/, "/status"), { method: "POST", headers: { "Content-Type": "application/json", "X-ReviewGate-Token": s.token }, body: JSON.stringify({ cost: { total_cost_usd: 0.02 }, model: { id: "claude-acme-test" } }) });
+    expect(res.status).toBe(200);
+    await r.h.waitFor((x) => x.session.terminal?.status?.costUsd === 0.02, "status");
+
+    // A Windows host: the PowerShell tee, the user's line through Git Bash as the CLI finds it (a path with a space).
+    const bash = join(temp("rg-git bash"), "bash.exe");
+    writeFileSync(bash, "");
+    const w = await rig({ client: "windows", capabilities: { terminalChat: true, terminalStatusLine: true }, config, windowsHost: true, env: { CLAUDE_CODE_GIT_BASH_PATH: bash } });
+    const wid = await newTerminal(w);
+    const ws = await spec(w, wid);
+    const tee = (JSON.parse(ws.argv[ws.argv.indexOf("--settings") + 1]!) as { statusLine: { command: string } }).statusLine.command;
+    expect(tee.split(" ")[0]).toMatch(/powershell(\.exe)?$/i);
+    expect(tee.split(" ").slice(1, 6)).toEqual(["-NoProfile", "-NonInteractive", "-InputFormat", "None", "-EncodedCommand"]);
+    const script = Buffer.from(tee.split(" ").at(-1)!, "base64").toString("utf16le");
+    expect(script).toContain(`[Diagnostics.ProcessStartInfo]::new('${bash}','"-c" "acme-status"')`);
+    expect(script).toContain(`::Create('${ws.url.replace(/\/hook$/, "/status")}')`);
+    expect(tee).not.toContain(ws.token);
+  });
+
+  it("§57.13 on a Windows host the tee is left out — the user's own line runs untouched — while the probe fails (tried again at the next spawn), when it would be too long, and with the setting off", async () => {
+    const config = temp("rg-term-config");
+    writeFileSync(join(config, "settings.json"), JSON.stringify({ statusLine: { type: "command", command: "acme-status" } }));
+    const bash = join(temp("rg-git bash"), "bash.exe");
+    writeFileSync(bash, "");
+    const runs: (ProbeRun | "hang")[] = [{ code: 3, stdout: "rg-lang:ConstrainedLanguage" }, "hang"];
+    const spawned: string[] = [];
+    const probe = new StatusTeeProbe(async (file) => {
+      spawned.push(file);
+      const r = runs.shift();
+      if (r === "hang") return { code: null, stdout: "", timedOut: true };
+      return r ?? { code: 0, stdout: `rg-probe:${STATUS_TEE_PROBE_INPUT.toString("base64")}` };
+    }, 5000);
+    const r = await rig({ client: "windows", capabilities: { terminalChat: true, terminalStatusLine: true }, config, windowsHost: true, env: { CLAUDE_CODE_GIT_BASH_PATH: bash }, probe });
+    const id = await newTerminal(r);
+    const line = async (): Promise<string | undefined> => {
+      const s = await spec(r, id);
+      return (JSON.parse(s.argv[s.argv.indexOf("--settings") + 1]!) as { statusLine?: { command: string } }).statusLine?.command;
+    };
+    const warns = (): string[] => (r.h.ofType("log") as unknown as { level: string; message: string }[]).filter((l) => l.level === "warn").map((l) => l.message);
+    // hello started the probe (Constrained Language Mode): the first spec has no statusLine and says why.
+    expect(await line()).toBeUndefined();
+    expect(warns().some((m) => m.includes("status line tee is left out") && m.includes("ConstrainedLanguage"))).toBe(true);
+    // Tried again at the next spawn: a probe that times out leaves it out too.
+    expect(await line()).toBeUndefined();
+    expect(warns().some((m) => m.includes("did not answer within 5 s"))).toBe(true);
+    // Then it passes, and is kept: no more probes.
+    expect(await line()).toMatch(/-EncodedCommand /);
+    expect(await line()).toMatch(/-EncodedCommand /);
+    expect(spawned).toHaveLength(3);
+    // Settings › Terminal off: no statusLine at the next spawn (Claude Code runs the user's own).
+    await r.h.engine.handle({ type: "set_settings", settings: { terminalStatusLine: false } });
+    expect(await line()).toBeUndefined();
+    await r.h.engine.handle({ type: "set_settings", settings: { terminalStatusLine: true } });
+    expect(await line()).toMatch(/-EncodedCommand /);
+    // A user command that would make the tee longer than the command line takes: left out, said once per spawn.
+    writeFileSync(join(config, "settings.json"), JSON.stringify({ statusLine: { type: "command", command: `acme-status ${"x".repeat(9000)}` } }));
+    expect(await line()).toBeUndefined();
+    expect(warns().some((m) => m.includes("would be too long"))).toBe(true);
+  });
+
+  it("§57.13 the probe begins at hello only with the setting on: turned off, no PowerShell runs until it is turned on again", async () => {
+    const spawned: string[] = [];
+    const probe = new StatusTeeProbe(async (file) => {
+      spawned.push(file);
+      return { code: 0, stdout: `rg-probe:${STATUS_TEE_PROBE_INPUT.toString("base64")}` };
+    }, 5000);
+    const caps = { terminalChat: true, terminalStatusLine: true };
+    const off = await rig({ client: "windows", capabilities: caps, windowsHost: true, probe, settings: { terminalStatusLine: false } });
+    const id = await newTerminal(off);
+    const s = await spec(off, id);
+    expect((JSON.parse(s.argv[s.argv.indexOf("--settings") + 1]!) as { statusLine?: unknown }).statusLine).toBeUndefined();
+    expect(spawned).toEqual([]);
+    // Turned on: the probe begins at once (the next spawn finds it done); a later change of anything else runs none.
+    await off.h.engine.handle({ type: "set_settings", settings: { terminalStatusLine: true } });
+    expect(spawned).toHaveLength(1);
+    await off.h.engine.handle({ type: "set_settings", settings: { terminalStatusLine: true } });
+    expect(spawned).toHaveLength(1);
+    const s2 = await spec(off, id);
+    expect((JSON.parse(s2.argv[s2.argv.indexOf("--settings") + 1]!) as { statusLine?: { command: string } }).statusLine?.command).toMatch(/-EncodedCommand /);
+    expect(spawned).toHaveLength(1);
+    // With the setting on (the default), hello begins it.
+    const onSpawned = spawned.length;
+    const probe2 = new StatusTeeProbe(async (file) => {
+      spawned.push(file);
+      return { code: 0, stdout: `rg-probe:${STATUS_TEE_PROBE_INPUT.toString("base64")}` };
+    }, 5000);
+    await rig({ client: "windows", capabilities: caps, windowsHost: true, probe: probe2 });
+    expect(spawned).toHaveLength(onSpawned + 1);
+  });
+
   it("§57.13 a repository's own statusLine is wrapped only in a folder Claude Code trusts or with the user's allowance (§44.2)", async () => {
     const config = temp("rg-term-config");
     writeFileSync(join(config, "settings.json"), JSON.stringify({ statusLine: { type: "command", command: "acme-user-status" } }));
@@ -897,18 +1014,18 @@ describe("terminal chats (§57)", () => {
     const id = await newTerminal(r);
     const line = async (): Promise<string> => {
       const s = await spec(r, id);
-      return (JSON.parse(s.argv[s.argv.indexOf("--settings") + 1]!) as { statusLine: { command: string } }).statusLine.command;
+      return teeText((JSON.parse(s.argv[s.argv.indexOf("--settings") + 1]!) as { statusLine: { command: string } }).statusLine.command);
     };
     // Not trusted: only the user's own runs.
-    expect(await line()).toContain(`/bin/sh -c 'acme-user-status'`);
+    expect(await line()).toContain(teeRuns("acme-user-status"));
     // Claude Code trusts the folder (a folder above it counts, as for the CLI).
     writeFileSync(join(config, ".claude.json"), JSON.stringify({ projects: { [dirname(repo)]: { hasTrustDialogAccepted: true } } }));
-    expect(await line()).toContain(`/bin/sh -c 'acme-repo-status'`);
+    expect(await line()).toContain(teeRuns("acme-repo-status"));
     writeFileSync(join(config, ".claude.json"), JSON.stringify({ projects: { [repo]: { hasTrustDialogAccepted: false } } }));
-    expect(await line()).toContain(`/bin/sh -c 'acme-user-status'`);
+    expect(await line()).toContain(teeRuns("acme-user-status"));
     // The user allowed that very command for this project (§44.2).
     await r.h.engine.handle({ type: "set_settings", settings: { allowedProjectStatusLine: commandSha256("acme-repo-status") } });
-    expect(await line()).toContain(`/bin/sh -c 'acme-repo-status'`);
+    expect(await line()).toContain(teeRuns("acme-repo-status"));
   });
 
   describe("§57.14 Request changes", () => {

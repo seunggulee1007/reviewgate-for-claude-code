@@ -438,6 +438,8 @@ export type Settings = {
   newChatKind?: SessionKind;
   /** §57.15: answer Claude Code's permission dialogs of a terminal chat from the app too (default true; live). */
   terminalPermissionBridge?: boolean;
+  /** §57.13: a terminal chat's spawn gets the statusLine tee — its cost and context in the app (default true; read at each spawn). */
+  terminalStatusLine?: boolean;
   /**
    * §64: Claude's next work waits for the review — `edits` (default; absent or unknown too): while files from a finished
    * turn are pending / changes requested, only the files under review may be edited (Bash runs); `prompts`: every call
@@ -694,6 +696,9 @@ export type ClientCapabilities = {
   /** §57.10 / §57.17: the client keeps a terminal chat's PTY running when the user switches away (and ends it when the
    * entry leaves `state.sessions.backgroundTerminals`) — a switch parks the chat instead of ending it. With `terminalChat`. */
   terminalBackground?: boolean;
+  /** §57.13 / §57.17: the client shows a terminal chat's cost and context (`terminal.status`) — its spec gets the statusLine
+   * tee (on a Windows host the PowerShell one), the user's own status line kept in the TUI. With `terminalChat`. */
+  terminalStatusLine?: boolean;
 };
 
 export type HelloCommand = Cmd<"hello", {

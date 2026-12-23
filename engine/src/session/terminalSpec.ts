@@ -3,7 +3,7 @@
  * string: no file, no token inside), the argv, and the preflight that refuses a terminal whose hooks would never run.
  * Pure but for `hooksDisabled`, which only reads settings files.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 /** `onFailure` on http hooks (fail closed when the engine is gone) needs this CLI or later. */
@@ -58,10 +58,17 @@ export type HookSettingsOptions = {
   elsewhereTools?: boolean;
   /**
    * §57.13: a `statusLine` that posts the CLI's status input to `statusUrl` and then runs the user's own command (null:
-   * none — the tee prints nothing); `padding` / `refreshInterval` (seconds) are the user's.
+   * none — the tee prints nothing); `padding` / `refreshInterval` (seconds) are the user's. `windows`: the Windows tee
+   * (`statusLineTeeCommandWindows`) instead of the POSIX one — the user's command then runs as `windows.userShell`.
    */
-  statusLine?: { statusUrl: string; userCommand: string | null; padding?: number; refreshInterval?: number } | null;
+  statusLine?: { statusUrl: string; userCommand: string | null; padding?: number; refreshInterval?: number; windows?: WindowsStatusTee } | null;
 };
+
+/**
+ * §57.13 on Windows: the PowerShell that runs the tee (a word both Git Bash and PowerShell run as is) and the user's own
+ * status line as the CLI would run it (`statusShell`: Git Bash `-c`, else PowerShell), null when the user has none.
+ */
+export type WindowsStatusTee = { powershell: string; userShell: { file: string; args: readonly string[] } | null };
 
 /** A word for `/bin/sh` that is exactly `s` (single quotes; a `'` inside as `'\''`). */
 export function shQuote(s: string): string {
@@ -79,6 +86,75 @@ export function statusLineTeeCommand(o: { statusUrl: string; userCommand: string
     `j=$(cat); printf '${HOOK_TOKEN_HEADER}: %s\\n' "$${HOOK_TOKEN_ENV}" | /usr/bin/curl -sS -m 1 --noproxy '*' -H @- ` +
     `-H 'Content-Type: application/json' --data-binary "$j" ${shQuote(o.statusUrl)} >/dev/null 2>&1 &`;
   return o.userCommand ? `${post}\nprintf '%s' "$j" | /bin/sh -c ${shQuote(o.userCommand)}` : post;
+}
+
+/** A PowerShell single-quoted literal of `s` (`'` and the typographic single quotes PowerShell also ends one with, doubled). */
+export function psQuote(s: string): string {
+  return `'${s.replace(/['\u2018\u2019\u201A\u201B]/g, "$&$&")}'`;
+}
+
+/** A Windows command line of `args` as CommandLineToArgvW / MSVCRT read it back: each quoted, `\` before a `"` or the end doubled. */
+export function windowsCommandLine(args: readonly string[]): string {
+  return args.map((a) => `"${a.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\*)$/, "$1$1")}"`).join(" ");
+}
+
+/** §57.13: the flags PowerShell runs the Windows tee (and its probe, statusTeeProbe.ts) with — `-InputFormat None` leaves stdin to the script. */
+export const WINDOWS_TEE_FLAGS: readonly string[] = ["-NoProfile", "-NonInteractive", "-InputFormat", "None", "-EncodedCommand"];
+
+/** `-EncodedCommand`'s value: the script as UTF-16LE, base64. */
+export function psEncodedCommand(script: string): string {
+  return Buffer.from(script, "utf16le").toString("base64");
+}
+
+/**
+ * §57.13: Windows PowerShell's `Process.Start` makes the child's stdin writer with `[Console]::InputEncoding` and flushes
+ * it at once — under console code page 65001 that is UTF-8 with a byte order mark, written before any byte of ours (a jq
+ * or JSON status line would choke on it). The same code page without the mark: the console stays as it was.
+ */
+export const WINDOWS_TEE_NO_BOM = "$e=[Console]::InputEncoding;if($e.CodePage -eq 65001 -and $e.GetPreamble().Length){[Console]::InputEncoding=[Text.UTF8Encoding]::new($false)}";
+
+/** §57.13: the longest Windows tee spawned (the CLI's whole command line is capped at 30,000 characters on Windows, §57.17). */
+export const WINDOWS_STATUS_TEE_MAX = 8000;
+
+/**
+ * §57.13 on Windows: the statusLine command — `<powershell> -NoProfile -NonInteractive -InputFormat None -EncodedCommand
+ * <base64>`, words neither Git Bash nor PowerShell (the CLI's two shells there) reads differently: no quote, space or `\`,
+ * and the base64 never starts with `/` (Git Bash would take it for a path). The script inside reads the status JSON once as
+ * bytes, hands exactly them (no byte order mark before them, `WINDOWS_TEE_NO_BOM`) to the user's own command run as the CLI would run it, whose output (the inherited handle) and exit
+ * code pass through, and posts them to the hook server meanwhile (the token from `$env:RG_HOOK_TOKEN`, never argv; no
+ * proxy; connect and answer 300 ms each; any failure ignored); without a command of the user's it prints nothing. Nothing
+ * of the app runs. The engine puts it in only where its probe (statusTeeProbe.ts) ran these very steps.
+ */
+export function statusLineTeeCommandWindows(o: { statusUrl: string } & WindowsStatusTee): string {
+  const user = o.userShell;
+  const script = [
+    "$ErrorActionPreference='Stop'",
+    "$i=[Console]::OpenStandardInput();$m=[IO.MemoryStream]::new();$i.CopyTo($m);$b=$m.ToArray()",
+    // The user's command starts first: the post runs while it works.
+    ...(user
+      ? [
+          `$p=[Diagnostics.ProcessStartInfo]::new(${psQuote(user.file)},${psQuote(windowsCommandLine(user.args))});$p.UseShellExecute=$false;$p.RedirectStandardInput=$true;` +
+            `try{${WINDOWS_TEE_NO_BOM}}catch{};$c=[Diagnostics.Process]::Start($p);` +
+            "try{$w=$c.StandardInput.BaseStream;$w.Write($b,0,$b.Length);$w.Flush();$w.Close()}catch{}",
+        ]
+      : []),
+    `try{$r=[Net.WebRequest]::Create(${psQuote(o.statusUrl)});$r.Method='POST';$r.Proxy=$null;$r.Timeout=300;$r.ReadWriteTimeout=300;` +
+      `$r.ServicePoint.Expect100Continue=$false;$r.ContentType='application/json';$r.Headers.Add('${HOOK_TOKEN_HEADER}',[string]$env:${HOOK_TOKEN_ENV});` +
+      "$r.ContentLength=$b.Length;$s=$r.GetRequestStream();$s.Write($b,0,$b.Length);$s.Close();$r.GetResponse().Close()}catch{}",
+    user ? "$c.WaitForExit();exit $c.ExitCode" : "exit 0",
+  ].join("\n");
+  return [o.powershell, ...WINDOWS_TEE_FLAGS, psEncodedCommand(script)].join(" ");
+}
+
+/**
+ * §57.13: Windows PowerShell for the tee — `%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe` with `/` (both shells
+ * run that word), else the bare `powershell` the PATH finds when that path holds anything else or is not there.
+ */
+export function windowsPowerShell(env: Record<string, string | undefined>, exists: (p: string) => boolean = existsSync): string {
+  const key = Object.keys(env).find((k) => k.toUpperCase() === "SYSTEMROOT");
+  const root = key ? env[key] : undefined;
+  const exe = root ? `${root.replace(/[\\/]+$/, "")}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe` : null;
+  return exe && /^[A-Za-z]:[\\/][\w.\\/-]*$/.test(exe) && exists(exe) ? exe.replace(/\\/g, "/") : "powershell";
 }
 
 /**
@@ -119,7 +195,9 @@ export function hookSettings(url: string, opts: HookSettingsOptions = {}): {
       ? {
           statusLine: {
             type: "command" as const,
-            command: statusLineTeeCommand(opts.statusLine),
+            command: opts.statusLine.windows
+              ? statusLineTeeCommandWindows({ statusUrl: opts.statusLine.statusUrl, ...opts.statusLine.windows })
+              : statusLineTeeCommand(opts.statusLine),
             ...(opts.statusLine.padding !== undefined ? { padding: opts.statusLine.padding } : {}),
             ...(opts.statusLine.refreshInterval !== undefined ? { refreshInterval: opts.statusLine.refreshInterval } : {}),
           },

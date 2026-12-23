@@ -301,7 +301,8 @@ import type { AutoModelChoice, AutoModelCount, ModelFamily } from "./protocol.js
 import { autoMemoryDir, SubBrain, type BrainCaller } from "./brain/subBrain.js";
 import type { BrainEvent, BrainMemoryEvent } from "./protocol.js";
 // MARK: wave6 w6-statusline — §44.2
-import { StatusLine } from "./statusline/runner.js";
+import { StatusLine, statusShell } from "./statusline/runner.js";
+import { processStatusTeeProbe, type StatusTeeProbe } from "./session/statusTeeProbe.js";
 import { resolveStatusLine, type StatusLineResolution } from "./statusline/settings.js";
 import { readManagedPolicy, type ManagedPolicy } from "./statusline/managed.js";
 import { ContextWindows } from "./statusline/contextWindows.js";
@@ -310,7 +311,7 @@ import { gitWorktreeName, lastTranscriptUsage, modelDisplayName, modelTakesEffor
 import { HookServer, RETIRED_REASON } from "./session/hookServer.js";
 import { TerminalSession, type PromptAnswer } from "./session/terminalSession.js";
 import { replyQuestion } from "./session/replyQuestion.js";
-import { HOOK_TOKEN_ENV, hookSettings, type HookSettingsOptions, hooksDisabled, isCliSessionId, MIN_TERMINAL_CLI, terminalArgv, terminalEnv } from "./session/terminalSpec.js";
+import { HOOK_TOKEN_ENV, hookSettings, type HookSettingsOptions, hooksDisabled, isCliSessionId, MIN_TERMINAL_CLI, statusLineTeeCommandWindows, terminalArgv, terminalEnv, WINDOWS_STATUS_TEE_MAX, windowsPowerShell } from "./session/terminalSpec.js";
 import { defaultScratchDirs } from "./session/reviewScope.js";
 import { compareVersions } from "./platform/toolchain.js";
 import type { ClientCapabilities, SessionKind, TerminalElsewhere, TerminalRequestQueued, TerminalSpecEvent } from "./protocol.js";
@@ -383,6 +384,8 @@ export type EngineOptions = {
   terminalPromptWaitMs?: number;
   /** §57.10: how many background terminals a window keeps (default `MAX_BACKGROUND_TERMINALS`; test seam). */
   maxBackgroundTerminals?: number;
+  /** §57.13: whether this machine's PowerShell runs the Windows statusLine tee (default: one probe per process; test seam). */
+  statusTeeProbe?: StatusTeeProbe;
   /** §75.2: how long a `task_read` query may run (default `TASK_READ_TIMEOUT_MS`, 120 s; test seam). */
   taskReadTimeoutMs?: number;
   // MARK: lsp
@@ -606,6 +609,7 @@ export class ReviewEngine {
   /** The hook server of the terminal chats (created at the first `terminal_spec`, closed with the engine). */
   private hookServer: HookServer | null = null;
   private readonly terminalPromptWaitMs: number;
+  private readonly statusTeeProbe: StatusTeeProbe;
   private readonly maxBackgroundTerminals: number;
   private readonly taskReadTimeoutMs: number; // §75.2
   /** §57.15: "Allow and follow" on a bridged EnterWorktree — the chat's next main-agent EnterWorktree before `until` is followed. */
@@ -1091,6 +1095,7 @@ export class ReviewEngine {
     this.autoTurnWaitMs = opts.autoTurnWaitMs ?? AUTO_TURN_WAIT_MS; // MARK: r2-peers (§52.1)
     this.terminalPromptWaitMs = opts.terminalPromptWaitMs ?? TERMINAL_PROMPT_WAIT_MS; // MARK: terminal-chat (§57)
     this.maxBackgroundTerminals = opts.maxBackgroundTerminals ?? MAX_BACKGROUND_TERMINALS; // §57.10
+    this.statusTeeProbe = opts.statusTeeProbe ?? processStatusTeeProbe; // §57.13
     this.taskReadTimeoutMs = opts.taskReadTimeoutMs ?? TASK_READ_TIMEOUT_MS; // §75.2
     this.parkIdleMs = opts.parkIdleMs ?? PARK_IDLE_MS;
     // MARK: wave3 engine-session (§36.7, §36.8)
@@ -1311,6 +1316,7 @@ export class ReviewEngine {
         this.lockOwner.client = cmd.client;
         this.clientCaps = { ...(cmd.capabilities ?? {}) };
         this.applySettings(cmd.settings);
+        this.startStatusTeeProbe();
         this.toolchainPromise = null;
         void this.locate().catch(() => undefined);
         this.touch();
@@ -1323,12 +1329,15 @@ export class ReviewEngine {
         };
         return ready;
       }
-      case "set_settings":
+      case "set_settings": {
+        const teeWasOn = this.settings.terminalStatusLine !== false;
         this.applySettings(cmd.settings);
+        if (!teeWasOn) this.startStatusTeeProbe(); // §57.13: turned on again
         // MARK: wave3 engine-session — §36.8: a pinned / unpinned CLI shows in `toolchain` now; the next start uses it.
         if (cmd.settings.claudePath !== undefined && this.toolchainPromise === null) void this.locate().catch(() => undefined);
         this.touch();
         return;
+      }
       case "open_project":
       case "switch_project":
         await this.openProject(cmd.path, cmd.takeover === true);
@@ -2946,7 +2955,7 @@ export class ReviewEngine {
    * status line tee, following / moving between worktrees, Request changes (it shows the queued request). The mac app (and
    * tests) run them all; a client capability (`hello`) opens one to another client that runs terminal chats (§57.17) —
    * Request changes with `capabilities.terminalRequestChanges`, the permission bridge with `terminalPermissionBridge`,
-   * background terminals with `terminalBackground`.
+   * background terminals with `terminalBackground`, the status line tee with `terminalStatusLine`.
    */
   private terminalFeature(feature: TerminalFeature): boolean {
     const c = this.lockOwner.client;
@@ -2955,7 +2964,18 @@ export class ReviewEngine {
     if (feature === "requestChanges") return this.clientCaps.terminalRequestChanges === true;
     if (feature === "permissionBridge") return this.clientCaps.terminalPermissionBridge === true;
     if (feature === "background") return this.clientCaps.terminalBackground === true;
+    if (feature === "statusLine") return this.clientCaps.terminalStatusLine === true;
     return false;
+  }
+
+  /**
+   * §57.13: the Windows tee's probe begins early (hello, the setting turned on), so the first terminal chat's spec rarely
+   * waits for it — only on a Windows host, for a client that shows the status line, with the setting on: a user who turned
+   * it off never gets a hidden PowerShell. A spawn probes by itself otherwise.
+   */
+  private startStatusTeeProbe(): void {
+    if (!this.platform.isWindows || !this.terminalFeature("statusLine") || this.settings.terminalStatusLine === false) return;
+    this.statusTeeProbe.start(windowsPowerShell(this.childEnv()), this.childEnv());
   }
 
   private async sessionNew(kind?: SessionKind): Promise<void> {
@@ -3325,6 +3345,8 @@ export class ReviewEngine {
     let off: ReturnType<typeof hooksDisabled> = null;
     for (const dir of this.terminalConfigDirs(known)) off ??= hooksDisabled({ configDir: dir, projectDir: project.path, managed });
     if (off) throw new CommandRefused(`terminal_hooks_disabled:${off}`, { code: "terminal_hooks_disabled" });
+    // §57.13: the client shows it and the user has not turned it off (Settings › Terminal).
+    const tee = this.terminalFeature("statusLine") && this.settings.terminalStatusLine !== false ? await this.terminalStatusLine(managedPolicy) : null;
     const server = (this.hookServer ??= new HookServer((msg) => this.log("debug", msg)));
     await server.start();
     if (this.session !== ts || this.closed) throw new CommandRefused(`terminal_not_current:${sessionId}`, { code: "terminal_not_current" });
@@ -3345,7 +3367,7 @@ export class ReviewEngine {
     const settings = hookSettings(server.url, {
       permissionRequest: this.terminalFeature("permissionBridge"),
       elsewhereTools: this.terminalFeature("background") || this.terminalFeature("worktreeMove"),
-      statusLine: this.terminalFeature("statusLine") ? this.terminalStatusLine(server.statusUrl, managedPolicy) : null,
+      statusLine: tee ? { ...tee, statusUrl: server.statusUrl } : null,
     });
     const mcpConfigFile = await this.terminalMcpConfigFile(meta);
     const argv = terminalArgv({ claude: tc.claude, id: cliId, resume, settingsJson: JSON.stringify(settings), mcpConfigFile });
@@ -3476,9 +3498,12 @@ export class ReviewEngine {
   /**
    * §57.13: the statusLine tee of a spawn — the user's own status line, its padding and refresh copied. Resolved from the
    * engine's own config dir, never one a hook named (§57.16); the project's own command only in a folder Claude Code
-   * trusts (`.claude.json`) or when the user allowed that very command (§44.2), else the user's and the managed one.
+   * trusts (`.claude.json`) or when the user allowed that very command (§44.2), else the user's and the managed one. On a
+   * Windows host the Windows tee, the user's command run as the CLI would run it (`statusShell`); null — no statusLine, the
+   * user's own runs untouched — when the probe says this PowerShell cannot run it (statusTeeProbe.ts; tried again at the
+   * next spawn) or the tee would be longer than WINDOWS_STATUS_TEE_MAX.
    */
-  private terminalStatusLine(statusUrl: string, managed: ManagedPolicy): NonNullable<HookSettingsOptions["statusLine"]> {
+  private async terminalStatusLine(managed: ManagedPolicy): Promise<Omit<NonNullable<HookSettingsOptions["statusLine"]>, "statusUrl"> | null> {
     const env = this.childEnv();
     const cwd = this.project?.path ?? null;
     const own = resolveStatusLine({
@@ -3488,12 +3513,26 @@ export class ReviewEngine {
       allowedProjectSha: this.settings.allowedProjectStatusLine || null,
       trustProject: cwd !== null && folderTrusted({ projectPath: cwd, env }),
     }).config;
-    return {
-      statusUrl,
+    const tee = {
       userCommand: own?.command ?? null,
       ...(own ? { padding: own.padding } : {}),
       ...(own?.refreshIntervalMs ? { refreshInterval: Math.max(1, Math.round(own.refreshIntervalMs / 1000)) } : {}),
     };
+    if (!this.platform.isWindows) return tee;
+    const powershell = windowsPowerShell(env);
+    const why = await this.statusTeeProbe.run(powershell, env);
+    if (why !== null) {
+      this.log("warn", `terminal: the status line tee is left out — ${why}; Claude Code runs the user's status line itself (no cost shown)`);
+      return null;
+    }
+    const shell = own ? await statusShell(own, env, this.platform) : null;
+    const windows = { powershell, userShell: shell ? { file: shell.file, args: shell.args } : null };
+    // The port is not known yet: the longest one stands in for it.
+    if (statusLineTeeCommandWindows({ statusUrl: "http://127.0.0.1:65535/status", ...windows }).length > WINDOWS_STATUS_TEE_MAX) {
+      this.log("warn", "terminal: the status line tee would be too long for the command line; Claude Code runs the user's status line itself (no cost shown)");
+      return null;
+    }
+    return { ...tee, windows };
   }
 
   /** §57.16: the config dirs a terminal chat's CLI may use — the engine's, then the one its hooks showed (when another). */

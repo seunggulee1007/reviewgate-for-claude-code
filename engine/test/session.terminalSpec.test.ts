@@ -1,10 +1,10 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { HookServer } from "../src/session/hookServer.js";
-import { hookSettings, hooksDisabled, isCliSessionId, MIN_TERMINAL_CLI, shQuote, statusLineTeeCommand, TERMINAL_SYSTEM_APPEND, terminalArgv, terminalEnv } from "../src/session/terminalSpec.js";
+import { hookSettings, hooksDisabled, isCliSessionId, MIN_TERMINAL_CLI, psQuote, shQuote, statusLineTeeCommand, statusLineTeeCommandWindows, TERMINAL_SYSTEM_APPEND, terminalArgv, terminalEnv, windowsCommandLine, WINDOWS_TEE_NO_BOM, windowsPowerShell } from "../src/session/terminalSpec.js";
 import { makeTempDir, removeDir } from "./helpers/repo.js";
 
 // docs/PROTOCOL.md §57.3: the terminal's --settings, argv and the hooks-disabled preflight.
@@ -105,6 +105,133 @@ describe("§57.13 the statusLine tee", () => {
       await server.close();
     }
   });
+});
+
+describe("§57.13 the statusLine tee on Windows", () => {
+  const STATUS = "http://127.0.0.1:43210/status";
+  const PS = "C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe";
+  const BASH = "C:\\Program Files\\Git\\bin\\bash.exe";
+  const decode = (command: string): string => Buffer.from(command.split(" ").at(-1)!, "base64").toString("utf16le");
+
+  it("one word list both Git Bash and PowerShell run as is: no quote, space or backslash; the base64 never starts with /", () => {
+    for (const userShell of [null, { file: BASH, args: ["-c", `printf '%s' "it's" \\ C:\\Users\\dev\\`] }]) {
+      const tee = statusLineTeeCommandWindows({ statusUrl: STATUS, powershell: PS, userShell });
+      const words = tee.split(" ");
+      expect(words.slice(0, 6)).toEqual([PS, "-NoProfile", "-NonInteractive", "-InputFormat", "None", "-EncodedCommand"]);
+      expect(words).toHaveLength(7);
+      expect(words[6]).toMatch(/^[A-Za-z0-9+][A-Za-z0-9+/]*={0,2}$/);
+      expect(tee).not.toMatch(/["'\\`;&|<>$()]/);
+    }
+    const s = hookSettings(URL, { statusLine: { statusUrl: STATUS, userCommand: "acme-status", padding: 1, windows: { powershell: PS, userShell: null } } });
+    expect(s.statusLine).toEqual({ type: "command", command: statusLineTeeCommandWindows({ statusUrl: STATUS, powershell: PS, userShell: null }), padding: 1 });
+  });
+
+  it("the script: the token only from $env:RG_HOOK_TOKEN, no proxy, failures ignored; the user's command as the CLI runs it", () => {
+    const bare = decode(statusLineTeeCommandWindows({ statusUrl: STATUS, powershell: PS, userShell: null }));
+    expect(bare).toContain(`[Net.WebRequest]::Create('${STATUS}')`);
+    expect(bare).toContain("$r.Proxy=$null;$r.Timeout=300;$r.ReadWriteTimeout=300;");
+    expect(bare).toContain("$r.Headers.Add('X-ReviewGate-Token',[string]$env:RG_HOOK_TOKEN)");
+    expect(bare).toMatch(/try\{\$r=.*\}catch\{\}\nexit 0$/);
+    expect(bare).not.toContain("ProcessStartInfo");
+    const user = decode(statusLineTeeCommandWindows({ statusUrl: STATUS, powershell: PS, userShell: { file: BASH, args: ["-c", `echo "it's"`] } }));
+    expect(user).toContain(`[Diagnostics.ProcessStartInfo]::new('${BASH}','"-c" "echo \\"it''s\\""')`);
+    expect(user.endsWith("$c.WaitForExit();exit $c.ExitCode")).toBe(true);
+    // No byte order mark before the status JSON: the mark-less encoding is set before Start makes the stdin writer (which
+    // flushes its preamble at once), and the bytes go to its stream as they came.
+    expect(user).toContain(`try{${WINDOWS_TEE_NO_BOM}}catch{};$c=[Diagnostics.Process]::Start($p);`);
+    expect(WINDOWS_TEE_NO_BOM).toContain("[Console]::InputEncoding=[Text.UTF8Encoding]::new($false)");
+    expect(user).toContain("$w=$c.StandardInput.BaseStream;$w.Write($b,0,$b.Length);$w.Flush();$w.Close()");
+    expect(user).not.toContain("$c.StandardInput.Write");
+    expect(bare).not.toContain("InputEncoding");
+  });
+
+  it("quoting: PowerShell literals double every single quote they end on; MSVCRT doubles backslashes only before a quote or the end", () => {
+    expect(psQuote("it's")).toBe("'it''s'");
+    expect(psQuote("\u2018a\u2019")).toBe("'\u2018\u2018a\u2019\u2019'");
+    expect(windowsCommandLine(["-c", "a b"])).toBe(`"-c" "a b"`);
+    expect(windowsCommandLine([`say "hi"`])).toBe(`"say \\"hi\\""`);
+    expect(windowsCommandLine(["C:\\Users\\dev\\"])).toBe(`"C:\\Users\\dev\\\\"`);
+    expect(windowsCommandLine([`a\\"b`])).toBe(`"a\\\\\\"b"`);
+    expect(windowsCommandLine([""])).toBe(`""`);
+  });
+
+  it("Windows PowerShell by %SystemRoot% (any spelling), else the bare word", () => {
+    const yes = () => true;
+    expect(windowsPowerShell({ SystemRoot: "C:\\Windows" }, yes)).toBe(PS);
+    expect(windowsPowerShell({ SYSTEMROOT: "D:\\WINNT\\" }, yes)).toBe("D:/WINNT/System32/WindowsPowerShell/v1.0/powershell.exe");
+    expect(windowsPowerShell({}, yes)).toBe("powershell");
+    expect(windowsPowerShell({ SystemRoot: "C:\\My Windows" }, yes)).toBe("powershell");
+    expect(windowsPowerShell({ SystemRoot: "C:\\Windows" }, () => false)).toBe("powershell");
+  });
+
+  // Windows CI: the tee as Claude Code runs it there — through PowerShell and through Git Bash. Run without blocking: the
+  // hook server lives in this process and must answer while the tee posts.
+  const run = (file: string, args: string[], input: string, env: NodeJS.ProcessEnv) =>
+    new Promise<{ stdout: string; stderr: string; status: number | null }>((resolve) => {
+      const child = spawn(file, args, { env });
+      let stdout = "";
+      let stderr = "";
+      child.stdout.setEncoding("utf8").on("data", (d: string) => (stdout += d));
+      child.stderr.setEncoding("utf8").on("data", (d: string) => (stderr += d));
+      child.on("close", (status) => resolve({ stdout, stderr, status }));
+      child.stdin.end(input);
+    });
+  const gitBash = process.platform === "win32" ? ["C:\\Program Files\\Git\\bin\\bash.exe", "C:\\Program Files (x86)\\Git\\bin\\bash.exe"].find((p) => existsSync(p)) : undefined;
+  it.skipIf(process.platform !== "win32")("runs under PowerShell and Git Bash: posts the input, the user's command gets every byte of it, its line and exit code pass through, a gone engine costs at most the post's timeouts", async () => {
+    const server = new HookServer();
+    try {
+      await server.start();
+      const got: Record<string, unknown>[] = [];
+      const token = server.issue({ handleHook: async () => ({}), handleStatus: (i) => void got.push(i) });
+      const input = JSON.stringify({ cost: { total_cost_usd: 0.0123 }, cwd: "C:\\Users\\dev\\작업 폴더" });
+      const env = { ...process.env, RG_HOOK_TOKEN: token };
+      const powershell = windowsPowerShell(process.env);
+      const outer: [string, string[]][] = [["powershell.exe", ["-NoProfile", "-NonInteractive", "-Command"]]];
+      if (gitBash) outer.push([gitBash, ["-c"]]);
+      // node echoes its stdin as it came: the whole status JSON, the non-ASCII folder included.
+      const echo = { shell: { file: process.execPath, args: ["-e", "process.stdin.pipe(process.stdout)"] }, out: input, code: 0 };
+      const users: { shell: { file: string; args: string[] }; out: string; code: number }[] = [
+        echo,
+        { shell: { file: "powershell.exe", args: ["-NoProfile", "-NonInteractive", "-Command", "[Console]::Out.Write(\"acme 'ps'\"); exit 3"] }, out: "acme 'ps'", code: 3 },
+      ];
+      if (gitBash) users.push({ shell: { file: gitBash, args: ["-c", `printf 'acme %s' "$(head -c 8)"; exit 3`] }, out: `acme {"cost":`, code: 3 });
+      let posts = 0;
+      for (const [file, args] of outer) {
+        for (const u of users) {
+          const r = await run(file, [...args, statusLineTeeCommandWindows({ statusUrl: server.statusUrl, powershell, userShell: u.shell })], input, env);
+          expect(r.stdout, `${file} → ${u.out}: ${r.stderr}`).toBe(u.out);
+          // Git Bash passes the exit code on; PowerShell's -Command only says it failed (as for any command it runs).
+          if (u.code === 0) expect(r.status).toBe(0);
+          else if (file === gitBash) expect(r.status).toBe(u.code);
+          else expect(r.status).not.toBe(0);
+          posts++;
+        }
+        const bare = await run(file, [...args, statusLineTeeCommandWindows({ statusUrl: server.statusUrl, powershell, userShell: null })], input, env);
+        expect(bare.stdout, bare.stderr).toBe("");
+        expect(bare.status).toBe(0);
+        posts++;
+      }
+      for (let i = 0; i < 300 && got.length < posts; i++) await new Promise((r) => setTimeout(r, 10));
+      expect(got).toEqual(Array.from({ length: posts }, () => JSON.parse(input)));
+      // The engine gone: nothing listens on the port any more — the user's line still shows, and the post (Windows may
+      // retry a refused loopback connect) costs at most its 300 ms timeouts over a run that reached the engine.
+      const timed = async (url: string) => {
+        const t0 = Date.now();
+        const r = await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", statusLineTeeCommandWindows({ statusUrl: url, powershell, userShell: echo.shell })], input, env);
+        return { ...r, ms: Date.now() - t0 };
+      };
+      const live = await timed(server.statusUrl);
+      expect(live.stdout).toBe(input);
+      const port = new globalThis.URL(server.statusUrl).port;
+      await server.close();
+      const gone = await timed(`http://127.0.0.1:${port}/status`);
+      expect(gone.stdout, gone.stderr).toBe(input);
+      expect(gone.status).toBe(0);
+      expect(gone.ms).toBeLessThan(live.ms + 1500);
+    } finally {
+      await server.close();
+    }
+  }, 120_000);
 });
 
 describe("terminalArgv / terminalEnv", () => {
