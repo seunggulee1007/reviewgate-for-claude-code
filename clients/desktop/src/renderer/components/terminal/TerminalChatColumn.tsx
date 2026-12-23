@@ -42,6 +42,7 @@ import { ReviewFirstAllowTurnButton } from "../chat/ErrorNoticeRow"; // §64
 import { engineRequest, refusalOf } from "../../engineRequest";
 import { TerminalView } from "./TerminalView";
 import { TerminalPermissionCards } from "./TerminalPermissionCards"; // §57.15
+import { TerminalCostButton } from "./TerminalCostButton"; // §57.13
 import "./terminal.css";
 import { afterEdit } from "../../fileEdit/editGuard"; // §83
 
@@ -152,6 +153,7 @@ function LiveTerminal(props: { chatId: string; ptyId: string; opening: boolean; 
         )}
         {(state.gate.reviewFirst?.blocked ?? 0) > 0 && !state.gate.reviewFirst?.allowedThisTurn && <ReviewFirstChip /> /* §64 */}
         <AcceptContinueButton ptyId={props.ptyId} running={status.running && !disconnected} />
+        {info?.status && <TerminalCostButton status={info.status} />}
         <button
           type="button"
           className={`plain small ${finding ? "active" : ""}`}

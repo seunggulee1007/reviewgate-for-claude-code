@@ -10466,6 +10466,12 @@ type ClientCapabilities = {
   파일이 없어요" when no other file waits. Once nothing waits (sweep 2 m.4) "커밋 (N)…" / "커밋…" takes their place — the
   Changes list's Commit…, stepped aside with it: the same dialog, the same tooltip, off with the same reason
   (`commitEntry.ts`). Four rows and a half show before it scrolls (the current row kept in view).
+- **The strip's cost** (as the Mac §57.5 / §57.13, `TerminalCostButton.tsx`, `terminalCost.ts`): once `terminal.status`
+  came, "$0.12 · 34%" right of Accept & Continue — Claude Code's own cost so far in the conversation and the context used
+  (rounded as the Mac's `contextPercent`), either alone when the status names only one, nothing when neither; its
+  tooltip says they come from its status line, its accessible name reads both ("지금까지 비용 $0.12, 컨텍스트 34퍼센트
+  사용"). A click opens "Claude Code 상태 표시줄": 모델, 이 대화 ($ to four places), 컨텍스트 ("68,000 / 200,000 토큰"),
+  리뷰한 턴 (`hud.sessionCostUSD`) and "Claude Code가 추정한 값이라 청구 금액이 아니에요…"; Esc or a click outside closes it.
 - **Permission cards** (as the Mac §57.5 / §57.15, `TerminalPermissionCards.tsx`): `terminal.permissions`, oldest first,
   under the strip and the Request changes row (at most a third of the column or 30 % of the window, then it scrolls):
   "Claude Code가 <tool> 사용을 요청해요", "또는 터미널에서 답하기" (its tooltip: the terminal's dialog is open too, "항상

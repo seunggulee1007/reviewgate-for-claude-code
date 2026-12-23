@@ -141,3 +141,5 @@
 /* §81.2: "import만" / "공백만" / "생성됨" right after the name, dimmed; the name gives way first */
 .drawer-file .mech { flex: none; font-size: 11px; color: var(--fg-3); white-space: nowrap; }
 .drawer-file .counts { flex: none; margin-left: auto; font-size: 11px; color: var(--fg-2); }
+/* §57.13: the strip's cost button's details (as the Mac's TerminalCostButton popover) */
+.terminal-cost-grid { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; }
