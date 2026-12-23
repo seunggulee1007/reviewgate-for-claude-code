@@ -43,6 +43,7 @@ import { pendingPermissionsOf } from "../../permissionQueue";
 import { revealStaysInViewedChat, stopViewing, useViewedChat, useViewing } from "../../viewedChat";
 import { ExploreRunRow, ViewedChatHeader } from "./ViewingChat";
 import { isEnter } from "../../ime";
+import { findStepKey } from "../../keymap";
 import { finishedLine, groupFiles } from "../../agentGlance"; // MARK: wave4b w4b-agents
 import { QuotableMarkdown } from "../side/QuoteMenu"; // MARK: wave4b w4b-side
 import { TurnEndRow } from "./TurnEndRow"; // MARK: wave4c w4c-commit (§41.1)
@@ -590,7 +591,11 @@ function FindBar(props: { query: string; setQuery: (q: string) => void; rowsRef:
         placeholder={t("Find in chat")}
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => {
-          if (isEnter(e)) {
+          const stepKey = findStepKey(e);
+          if (stepKey) {
+            e.preventDefault();
+            step(stepKey);
+          } else if (isEnter(e)) {
             e.preventDefault();
             step(e.shiftKey ? -1 : 1);
           } else if (e.key === "Escape") {

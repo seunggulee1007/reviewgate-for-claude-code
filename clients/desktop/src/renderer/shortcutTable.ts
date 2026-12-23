@@ -65,8 +65,8 @@ export const SHORTCUT_SECTIONS: ShortcutSection[] = [
     rows: [
       { action: "Find in Chat…", mac: "⌘F", win: "Ctrl+F" },
       { action: "Find in Diff…", mac: "⌥⌘F", win: "Ctrl+Alt+F" },
-      { action: "Find Next", mac: "⌘G", win: "—", note: "Mac app only" }, // r2-review-flow (polish)
-      { action: "Find Previous", mac: "⌘⇧G", win: "—", note: "Mac app only" }, // r2-review-flow (polish)
+      { action: "Find Next", mac: "⌘G", win: "Ctrl+G" }, // r2-review-flow (polish)
+      { action: "Find Previous", mac: "⌘⇧G", win: "Ctrl+Shift+G" }, // r2-review-flow (polish)
       // MARK: polish p-lifecycle (P1-chrome-10): the keys the menus had and the table did not
       // §65.9: Search Everywhere (IntelliJ's Double Shift) and its tabs; ⌘P / Ctrl+P is its Files tab
       { action: "Search Everywhere", mac: "⇧⇧", win: "Shift Shift", note: "Press Shift twice: classes, files and symbols in one place — Tab switches the tabs; an empty field lists the files opened lately. Not in a terminal" },

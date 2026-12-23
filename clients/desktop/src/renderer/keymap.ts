@@ -84,6 +84,12 @@ export function windowKey(e: ShortcutKey): WindowKey | null {
   return is("Period", ".") ? "stop" : null;
 }
 
+/** ⌘G / ⌘⇧G (Ctrl+G / Ctrl+Shift+G) in a find field: the next / previous match. */
+export function findStepKey(e: ShortcutKey): 1 | -1 | null {
+  if (!mod(e) || e.altKey || !(e.code === "KeyG" || e.key.toLowerCase() === "g")) return null;
+  return e.shiftKey ? -1 : 1;
+}
+
 /**
  * §81.4: Ctrl+Alt+] / Ctrl+Alt+[ (⌥⌘] / ⌥⌘[) — the next / previous change of the diff on screen (changeNavCommand.ts). The
  * physical key decides — and on Windows only while Ctrl+Alt types nothing on it: AltGr arrives as Ctrl+Alt, and Ctrl+Alt

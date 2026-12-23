@@ -77,8 +77,8 @@ public enum ShortcutTable {
         ShortcutSection("Find", rows: [
             ShortcutRow("Find in Chat…", mac: "⌘F", windows: "Ctrl+F"),
             ShortcutRow("Find in Diff…", mac: "⌥⌘F", windows: "Ctrl+Alt+F"),
-            ShortcutRow("Find Next", mac: "⌘G", windows: "—", note: "Mac app only"),   // r2-review-flow (polish)
-            ShortcutRow("Find Previous", mac: "⌘⇧G", windows: "—", note: "Mac app only"),   // r2-review-flow (polish)
+            ShortcutRow("Find Next", mac: "⌘G", windows: "Ctrl+G"),   // r2-review-flow (polish)
+            ShortcutRow("Find Previous", mac: "⌘⇧G", windows: "Ctrl+Shift+G"),   // r2-review-flow (polish)
             // MARK: polish p-lifecycle (P1-chrome-10): the keys the menus had and the table did not
             // §65.9: Search Everywhere (IntelliJ's Double Shift) and its tabs; ⌘P is its Files tab
             ShortcutRow("Search Everywhere", mac: "⇧⇧", windows: "Shift Shift", note: "Press Shift twice: classes, files and symbols in one place — Tab switches the tabs; an empty field lists the files opened lately. Not in a terminal"),

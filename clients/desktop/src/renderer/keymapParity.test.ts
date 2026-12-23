@@ -1,7 +1,7 @@
 // MARK: wave4d w4d-windows — audit polish-08: one set of keys on both apps (docs/SHORTCUTS.md). The Mac's View menu keys
 // (⌥⌘A agent panel, ⌥⌘S side questions, ⌥⌘F find in diff) and its Stop (⌘.) work the same here (Ctrl on Windows).
 import { describe, expect, it } from "vitest";
-import { windowKey } from "./keymap";
+import { findStepKey, windowKey } from "./keymap";
 
 const key = (k: string, over: Partial<{ code: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }> = {}) => ({
   key: k,
@@ -81,5 +81,13 @@ describe("keys the Mac had alone, now on Windows too (docs/SHORTCUTS.md)", () =>
     for (const [k, code] of [["€", "KeyE"], ["¹", "Digit1"], ["k", "KeyK"]] as const) {
       expect(windowKey({ ...key(k, { code, ctrlKey: true, altKey: true }), ...altGr })).toBeNull();
     }
+  });
+
+  it("Ctrl+G / Ctrl+Shift+G (⌘G / ⌘⇧G) step a find field to the next / previous match", () => {
+    expect(findStepKey(key("g", { code: "KeyG", ctrlKey: true }))).toBe(1);
+    expect(findStepKey(key("G", { code: "KeyG", metaKey: true, shiftKey: true }))).toBe(-1);
+    expect(findStepKey(key("ㅎ", { code: "KeyG", ctrlKey: true }))).toBe(1);
+    expect(findStepKey(key("g", { code: "KeyG" }))).toBeNull();
+    expect(findStepKey(key("g", { code: "KeyG", ctrlKey: true, altKey: true }))).toBeNull();
   });
 });

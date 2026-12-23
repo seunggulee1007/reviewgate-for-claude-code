@@ -7,6 +7,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { useDiffPrefs } from "../../diffPrefs";
 import { t } from "../../i18n";
 import { isComposing, isEnter } from "../../ime";
+import { findStepKey } from "../../keymap";
 import { tKey } from "../../shortcutKeys";
 import type { DiffLayout } from "../../diffSplit";
 
@@ -112,7 +113,11 @@ export function DiffFindBar(props: {
         onChange={(e) => props.onQuery(e.target.value)}
         onKeyDown={(e) => {
           if (isComposing(e)) return;
-          if (isEnter(e)) {
+          const stepKey = findStepKey(e);
+          if (stepKey) {
+            e.preventDefault();
+            props.onStep(stepKey);
+          } else if (isEnter(e)) {
             e.preventDefault();
             props.onStep(e.shiftKey ? -1 : 1);
           } else if (e.key === "Escape") {
