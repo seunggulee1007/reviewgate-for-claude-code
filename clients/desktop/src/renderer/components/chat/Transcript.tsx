@@ -42,7 +42,7 @@ import { foldHandled, handledOutcome } from "../../handledCards"; // §56.6
 import { pendingPermissionsOf } from "../../permissionQueue";
 import { revealStaysInViewedChat, stopViewing, useViewedChat, useViewing } from "../../viewedChat";
 import { ExploreRunRow, ViewedChatHeader } from "./ViewingChat";
-import { isEnter } from "../../ime";
+import { isComposing, isEnter } from "../../ime";
 import { findStepKey } from "../../keymap";
 import { tKey } from "../../shortcutKeys";
 import { finishedLine, groupFiles } from "../../agentGlance"; // MARK: wave4b w4b-agents
@@ -592,6 +592,7 @@ function FindBar(props: { query: string; setQuery: (q: string) => void; rowsRef:
         placeholder={t("Find in chat")}
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => {
+          if (isComposing(e)) return;
           const stepKey = findStepKey(e);
           if (stepKey) {
             e.preventDefault();

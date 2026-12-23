@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { t, usesMacKeys } from "../../i18n";
 import { Icon } from "../../icons";
-import { isEnter } from "../../ime";
+import { isComposing, isEnter } from "../../ime";
 import { findStepKey } from "../../keymap";
 import { tKey } from "../../shortcutKeys";
 import { useStore } from "../../store";
@@ -437,6 +437,7 @@ function TerminalFind(props: { ptyId: string; onClose: () => void }) {
           setMissing(false);
         }}
         onKeyDown={(e) => {
+          if (isComposing(e)) return;
           const stepKey = findStepKey(e);
           if (stepKey) {
             e.preventDefault();
