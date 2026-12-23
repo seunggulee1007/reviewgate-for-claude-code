@@ -688,6 +688,9 @@ export type ClientCapabilities = {
   /** §57.14 / §57.17: the client shows a terminal chat's staged Request changes (`terminal.requestQueued`: when it reaches
    * Claude, Paste, Cancel) — `request_changes` works in a windows client's terminal chat. Honoured with `terminalChat`. */
   terminalRequestChanges?: boolean;
+  /** §57.15 / §57.17: the client answers a terminal chat's bridged permission dialogs (`terminal.permissions`, Allow
+   * once / Deny → `terminal_permission_response`) — its spec gets the `PermissionRequest` hook. With `terminalChat`. */
+  terminalPermissionBridge?: boolean;
 };
 
 export type HelloCommand = Cmd<"hello", {

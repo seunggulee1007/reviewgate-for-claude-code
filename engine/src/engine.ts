@@ -2944,13 +2944,16 @@ export class ReviewEngine {
   /**
    * §57.10–57.15: the Stage 2 terminal features a client runs itself — background terminals, the permission bridge, the
    * status line tee, following / moving between worktrees, Request changes (it shows the queued request). The mac app (and
-   * tests) run them all; a client capability (`hello`) opens one to another client — Request changes to a windows client
-   * that runs terminal chats and advertises `capabilities.terminalRequestChanges` (§57.17).
+   * tests) run them all; a client capability (`hello`) opens one to another client that runs terminal chats (§57.17) —
+   * Request changes with `capabilities.terminalRequestChanges`, the permission bridge with `terminalPermissionBridge`.
    */
   private terminalFeature(feature: TerminalFeature): boolean {
     const c = this.lockOwner.client;
     if (c === "mac" || c === "test") return true;
-    return feature === "requestChanges" && this.terminalClient() && this.clientCaps.terminalRequestChanges === true;
+    if (!this.terminalClient()) return false;
+    if (feature === "requestChanges") return this.clientCaps.terminalRequestChanges === true;
+    if (feature === "permissionBridge") return this.clientCaps.terminalPermissionBridge === true;
+    return false;
   }
 
   private async sessionNew(kind?: SessionKind): Promise<void> {
@@ -3274,6 +3277,8 @@ export class ReviewEngine {
       budget: this.settings.budget, // §54
       // §57.15: the setting (default on) and a client that answers the dialogs.
       permissionBridge: () => this.settings.terminalPermissionBridge !== false && this.terminalFeature("permissionBridge"),
+      // §57.15: "Allow and follow" only for a client that moves terminal chats (§57.12).
+      bridgeFollow: () => this.terminalFeature("worktreeMove"),
       stopFeedbackLost: (ids) => {
         this.gate.untakeNotesForStop(ids);
         this.touch();
@@ -3389,14 +3394,17 @@ export class ReviewEngine {
   /**
    * §57.15 `terminal_permission_response`: answers one bridged dialog (allow once / deny); refused `permission_gone` when it
    * is no longer open (the TUI answered first, the CLI gave up), `follow_not_allowed` for `follow` on anything but
-   * EnterWorktree. `follow` with an allow: the main agent's next EnterWorktree of this chat within 120 s moves the chat there.
+   * EnterWorktree, or from a client that does not move terminal chats (§57.12). `follow` with an allow: the main
+   * agent's next EnterWorktree of this chat within 120 s moves the chat there.
    */
   private terminalPermissionResponse(cmd: { sessionId: string; requestId: string; allow: boolean; message?: string; follow?: boolean }): void {
     const ts = this.requireTerminal(cmd.sessionId);
     const entry = typeof cmd.requestId === "string" ? ts.permission(cmd.requestId) : undefined;
     if (!entry) throw new CommandRefused(`permission_gone:${String(cmd.requestId)}`, { code: "permission_gone" });
     const follow = cmd.follow === true && cmd.allow === true;
-    if (follow && entry.toolName !== "EnterWorktree") throw new CommandRefused(`follow_not_allowed:${entry.toolName}`, { code: "follow_not_allowed" });
+    if (follow && (entry.toolName !== "EnterWorktree" || !this.terminalFeature("worktreeMove"))) {
+      throw new CommandRefused(`follow_not_allowed:${entry.toolName}`, { code: "follow_not_allowed" });
+    }
     if (!ts.answerPermission(cmd.requestId, cmd.allow === true, typeof cmd.message === "string" ? cmd.message : undefined)) {
       throw new CommandRefused(`permission_gone:${cmd.requestId}`, { code: "permission_gone" });
     }

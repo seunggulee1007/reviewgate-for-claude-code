@@ -80,6 +80,9 @@ export type TerminalSessionOptions = {
   budget?: Budget;
   /** §57.15: whether Claude Code's permission dialogs are offered to the app (the setting, the client); false: the TUI only. */
   permissionBridge?: () => boolean;
+  /** §57.15: whether a bridged EnterWorktree offers "Allow and follow" (`canFollow`: a client that moves terminal
+   * chats, §57.12); absent: offered. */
+  bridgeFollow?: () => boolean;
   /** §57.8: repo-relative paths still under review (the guard's §46 check: a checkout over them throws work away). */
   reviewPaths?: () => ReadonlySet<string>;
   /** §83.3: what the user saved in the app — never a command's change. */
@@ -953,7 +956,7 @@ export class TerminalSession implements ClaudeSessionLike, TerminalHookHandler {
     const requestId = randomUUID();
     const entry: TerminalPermission = {
       requestId, toolName: tool, summary: permissionSummary(tool, ti, str(input.cwd) ?? this.opts.cwd), reason, since,
-      ...(tool === "EnterWorktree" ? { canFollow: true } : {}),
+      ...(tool === "EnterWorktree" && this.opts.bridgeFollow?.() !== false ? { canFollow: true } : {}),
     };
     const out = await new Promise<HookOutput>((resolve) => {
       const settle = (o: HookOutput): void => {

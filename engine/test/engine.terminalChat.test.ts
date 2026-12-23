@@ -6,7 +6,7 @@ import { cliSessionFile } from "../src/session/cliRecords.js";
 import { RETIRED_REASON } from "../src/session/hookServer.js";
 import { CONTINUED_TITLE_SUFFIX } from "../src/engine.js";
 import { TERMINAL_GIT_ASK_REASON, TERMINAL_GIT_DENY_REASON, TERMINAL_GIT_NO_ASK_REASON } from "../src/session/terminalGuard.js";
-import { BACKGROUND_PROMPT_REASON, BACKGROUND_TOOL_REASON, movingReason, STOP_FEEDBACK_PREFIX } from "../src/session/terminalSession.js";
+import { BACKGROUND_PROMPT_REASON, BACKGROUND_TOOL_REASON, BRIDGE_DENY_MESSAGE, movingReason, STOP_FEEDBACK_PREFIX } from "../src/session/terminalSession.js";
 import { spawn, type ChildProcess } from "node:child_process";
 import { NO_MANAGED_POLICY, type ManagedPolicy } from "../src/statusline/managed.js";
 import { commandSha256 } from "../src/statusline/settings.js";
@@ -307,7 +307,7 @@ describe("terminal chats (§57)", () => {
     expect(s.sessionId).toBe(id);
     expect(s.argv[0]).toBe(win.claude);
     expect(s.token).toMatch(/^[0-9a-f]{64}$/);
-    // The Stage 2 features (§57.10–57.16) stay mac / test only: no permission bridge, no status line tee.
+    // Without their capabilities the Stage 2 features (§57.10–57.16) stay mac / test only: no permission bridge, no status line tee.
     const winSettings = JSON.parse(s.argv[s.argv.indexOf("--settings") + 1]!) as { hooks: Record<string, unknown>; statusLine?: unknown };
     expect(winSettings.hooks.PermissionRequest).toBeUndefined();
     expect(winSettings.statusLine).toBeUndefined();
@@ -1253,6 +1253,48 @@ describe("terminal chats (§57)", () => {
     const os = await spec(off, oid);
     expect(await hook(os, { hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: "ls" } })).toEqual({});
     expect(off.h.engine.state.session.terminal?.permissions).toBeUndefined();
+  });
+
+  it("§57.17 a windows client that advertises terminalPermissionBridge gets the bridge (no follow: it moves no terminal chats)", async () => {
+    // Without terminalChat the capability opens nothing.
+    const bare = await rig({ client: "windows", capabilities: { terminalPermissionBridge: true } });
+    expect(await refusal(bare.h, { type: "session_new", kind: "terminal" })).toMatchObject({ ok: false, code: "terminal_unsupported" });
+
+    const r = await rig({ client: "windows", capabilities: { terminalChat: true, terminalPermissionBridge: true } });
+    const id = await newTerminal(r);
+    const s = await spec(r, id);
+    // The spec registers the hook as on the Mac — no onFailure: an engine that is gone leaves the TUI's dialog in charge.
+    const settings = JSON.parse(s.argv[s.argv.indexOf("--settings") + 1]!) as { hooks: Record<string, { hooks: Record<string, unknown>[] }[]>; statusLine?: unknown };
+    expect(settings.hooks.PermissionRequest?.[0]?.hooks[0]).toMatchObject({ type: "http", timeout: 600 });
+    expect(settings.hooks.PermissionRequest?.[0]?.hooks[0]?.onFailure).toBeUndefined();
+    expect(settings.statusLine).toBeUndefined(); // the other Stage 2 features stay off
+    // Bridged: the card's deny reaches the hook; a second answer is refused permission_gone.
+    const pending = hook(s, { hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: "echo hi" } });
+    const st = await r.h.waitFor((x) => (x.session.terminal?.permissions?.length ?? 0) > 0, "bridged");
+    const p = st.session.terminal!.permissions![0]!;
+    expect(p).toMatchObject({ toolName: "Bash", summary: "Bash: echo hi" });
+    expect(st.session.terminal?.waiting?.kind).toBe("permission");
+    expect(await refusal(r.h, { type: "terminal_permission_response", sessionId: id, requestId: p.requestId, allow: false })).toMatchObject({ ok: true });
+    expect(await pending).toEqual({ hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "deny", message: BRIDGE_DENY_MESSAGE } } });
+    expect(await refusal(r.h, { type: "terminal_permission_response", sessionId: id, requestId: p.requestId, allow: true })).toMatchObject({ ok: false, code: "permission_gone" });
+    // Answered in the terminal first: the next hook settles it with {} and the card goes.
+    const tui = hook(s, { hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: "ls" } });
+    await r.h.waitFor((x) => (x.session.terminal?.permissions?.length ?? 0) > 0, "bridged again");
+    await hook(s, { hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "ls" }, tool_use_id: "b1", tool_response: "" });
+    expect(await tui).toEqual({});
+    await r.h.waitFor((x) => x.session.terminal?.permissions === undefined, "card gone");
+    // EnterWorktree: no "Allow and follow" here, and follow is refused; a plain allow goes through.
+    const enter = hook(s, { hook_event_name: "PermissionRequest", tool_name: "EnterWorktree", tool_input: { name: "feat" } });
+    const st2 = await r.h.waitFor((x) => x.session.terminal?.permissions?.some((q) => q.toolName === "EnterWorktree") === true, "EnterWorktree bridged");
+    const q = st2.session.terminal!.permissions!.find((x) => x.toolName === "EnterWorktree")!;
+    expect(q.canFollow).toBeUndefined();
+    expect(await refusal(r.h, { type: "terminal_permission_response", sessionId: id, requestId: q.requestId, allow: true, follow: true })).toMatchObject({ ok: false, code: "follow_not_allowed" });
+    expect(await refusal(r.h, { type: "terminal_permission_response", sessionId: id, requestId: q.requestId, allow: true })).toMatchObject({ ok: true });
+    expect(await enter).toMatchObject({ hookSpecificOutput: { decision: { behavior: "allow" } } });
+    // The setting off: answered {} at once (the TUI's dialog), nothing bridged.
+    await r.h.engine.handle({ type: "set_settings", settings: { terminalPermissionBridge: false } });
+    expect(await hook(s, { hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: "pwd" } })).toEqual({});
+    expect(r.h.engine.state.session.terminal?.permissions).toBeUndefined();
   });
 
   it("§54 a budget turned on is said with the next terminal prompt, once", async () => {

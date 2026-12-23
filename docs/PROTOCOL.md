@@ -63,7 +63,7 @@ type Settings = {
 };
 
 type EngineCommand =
-  | Cmd<"hello", { protocolVersion: 2; client: "mac" | "windows" | "test"; env?: Record<string,string>; settings: Settings; capabilities?: { terminalChat?: boolean; terminalRequestChanges?: boolean } }>  // → ready, then state; capabilities §57.17
+  | Cmd<"hello", { protocolVersion: 2; client: "mac" | "windows" | "test"; env?: Record<string,string>; settings: Settings; capabilities?: { terminalChat?: boolean; terminalRequestChanges?: boolean; terminalPermissionBridge?: boolean } }>  // → ready, then state; capabilities §57.17
   | Cmd<"set_settings", { settings: Partial<Settings> }>   // budget, ignorePatterns, ghHost apply live; the rest on the next open_project
   | Cmd<"open_project", { path: string; takeover?: boolean }>   // closes the current project if any → state (project | gitInit | lockConflict); takeover overrides another session's lock (§6)
   | Cmd<"switch_project", { path: string; takeover?: boolean }> // alias of open_project (the client confirmed a pending review)
@@ -9586,7 +9586,7 @@ and hold no token:
 {"hooks":{
  "UserPromptSubmit":[{"hooks":[H(120,"block")]}],
  "PreToolUse":[{"matcher":"Edit|Write|MultiEdit|NotebookEdit|Bash","hooks":[H(60,"block")]}],
- "PermissionRequest":[{"hooks":[H(600)]}],          // §57.15: only for a client that answers it (the Mac app)
+ "PermissionRequest":[{"hooks":[H(600)]}],          // §57.15: only for a client that answers it (Mac; Windows, §57.17)
  "PostToolUse":[{"hooks":[H(120)]}],
  "PostToolUseFailure":[{"hooks":[H(120)]}],
  "CwdChanged":[{"hooks":[H(10)]}],
@@ -10213,14 +10213,16 @@ has text, `via` and `at` are the new request's. Refused as in a chat
 ### 57.15 Answering Claude Code's permission dialogs
 
 A `PermissionRequest` http hook (no matcher, `H(600)`, no `onFailure`: a failure leaves the TUI's dialog in charge) is
-registered for a client that answers dialogs (`terminalFeature("permissionBridge")`: the Mac app). The engine decides at
+registered for a client that answers dialogs (`terminalFeature("permissionBridge")`: the Mac app, and a windows client
+whose hello advertises `capabilities.terminalPermissionBridge`, §57.17). The engine decides at
 hook time: with `settings.terminalPermissionBridge === false` (default true), in the background (§57.10), or when the
 request is already aborted, it answers `{}` at once (the TUI's dialog) after raising `waiting`.
 
 - **Bridged.** Otherwise `state.session.terminal.permissions` gains `{requestId, toolName, summary, reason, since,
   canFollow?}` and `waiting {kind:"permission"}` is set at once (not after the Notification's 6 s). `summary`: `Bash:
   <command>`, the edit's path, or the tool with its input (≤ 300 characters). `reason`: the §57.8 guard's reason when the
-  guard asked for the same call (`tool_name` + stable JSON of `tool_input`) within 60 s. `canFollow`: EnterWorktree.
+  guard asked for the same call (`tool_name` + stable JSON of `tool_input`) within 60 s. `canFollow`: EnterWorktree, for
+  a client that moves terminal chats (`terminalFeature("worktreeMove")`, §57.12 — not the Windows client).
 - **First answer wins.** The hook request stays open until one of: the app's `terminal_permission_response`, the CLI gave
   up (abort), any later PreToolUse / PostToolUse / PostToolUseFailure / Stop / UserPromptSubmit of the session (the TUI
   answered), the PTY's end, the chat going to the background. All but the first answer `{}`. The input has no
@@ -10229,7 +10231,7 @@ request is already aborted, it answers `{}` at once (the TUI's dialog) after rai
   `{hookSpecificOutput:{hookEventName:"PermissionRequest", decision:{behavior:"allow"}}}`; deny → `decision:{behavior:"deny",
   message: message ?? "The user denied this in ReviewGate."}`. Never `updatedInput`, `updatedPermissions` ("always allow"
   stays in the TUI) or `interrupt`. Refused `permission_gone` (no longer open), `follow_not_allowed` (`follow` on anything
-  but EnterWorktree), `terminal_not_current`.
+  but EnterWorktree, or from a client that moves no terminal chats), `terminal_not_current`.
 - **Allow and follow** (`follow: true` with `allow`): the chat's next main-agent EnterWorktree PostToolUse within 120 s is
   followed whatever the TUI's mode (§57.12; the follow-up is the `chatMoveFollowUp` text).
 
@@ -10240,7 +10242,8 @@ request is already aborted, it answers `{}` at once (the TUI's dialog) after rai
   tools nor Bash add nothing to the turn. A user's "No" in the TUI's dialog sends no hook until Stop, which clears it.
   Cost: one local round trip per tool call (about 1 ms).
 - **PermissionRequest** is registered (no matcher, `H(600)`, no `onFailure`) only for a client that answers bridged
-  dialogs (`terminalFeature("permissionBridge")`: the Mac app); it sets `waiting` at once (§57.15).
+  dialogs (`terminalFeature("permissionBridge")`: the Mac app, a windows client with `terminalPermissionBridge`); it
+  sets `waiting` at once (§57.15).
 - **CwdChanged** (`H(10)`) reports a `cd` of the TUI's shell (`terminal_cwd`, §57.12). It has no decision.
 - **Config dir.** The PTY's login shell can export its own `CLAUDE_CONFIG_DIR`. Every hook carries `transcript_path` =
   `<configDir>/projects/<key>/<uuid>.jsonl`; the session takes `<configDir>` from the first hook of each spawn (a later
@@ -10256,6 +10259,7 @@ request is already aborted, it answers `{}` at once (the TUI's dialog) after rai
 type ClientCapabilities = {
   terminalChat?: boolean;   // the client can run a terminal chat's PTY; honoured for a `windows` client (mac / test always can)
   terminalRequestChanges?: boolean; // §57.14: the client shows a staged Request changes; honoured with `terminalChat`
+  terminalPermissionBridge?: boolean; // §57.15: the client answers bridged permission dialogs; with `terminalChat`
 };
 // HelloCommand gains:  capabilities?: ClientCapabilities
 ```
@@ -10265,12 +10269,20 @@ type ClientCapabilities = {
   `session_continue_terminal`, `terminal_spec` and `Settings.newChatKind` (§57.7) work for it. Without it — or with
   `false` — everything stays `terminal_unsupported` as before. On a mac or test client the field changes nothing. Nothing
   else differs: `terminal_spec` has no Windows-specific fields (the client resolves argv[0] itself). The Stage 2 features
-  (§57.10 background terminals, §57.12 worktree follow / move, §57.13 the status line tee, §57.15 the permission bridge)
-  stay mac / test only (`terminalFeature`): a windows terminal chat's spec has no `PermissionRequest` hook and no
-  `statusLine`, a switch away ends it as in Stage 1, and `chat_move` stays `terminal_chat`. §57.14 Request changes is
-  the one opened to it: with `capabilities.terminalRequestChanges: true` as well (the desktop client sends both) it is
-  staged and delivered exactly as on the Mac — the Stop hook and the next prompt's adoption are the same hooks; without
-  it `request_changes` in a windows terminal chat stays `terminal_chat`.
+  §57.10 background terminals, §57.12 worktree follow / move and §57.13 the status line tee stay mac / test only
+  (`terminalFeature`): a windows terminal chat's spec has no `statusLine`, a switch away ends it as in Stage 1, and
+  `chat_move` stays `terminal_chat`. Two are opened to it by a capability sent with `terminalChat` (the desktop client
+  sends all three); without one, that feature stays off:
+  - §57.14 Request changes — `capabilities.terminalRequestChanges: true`: staged and delivered exactly as on the Mac
+    (the Stop hook and the next prompt's adoption are the same hooks); without it `request_changes` stays
+    `terminal_chat`.
+  - §57.15 the permission bridge — `capabilities.terminalPermissionBridge: true`: the spec gets the `PermissionRequest`
+    hook and the dialogs come as `terminal.permissions`, answered by `terminal_permission_response`, exactly as on the
+    Mac. It is the same http hook, posted by the CLI itself: no shell, curl or node runs it, so no quoting or path
+    differs, and the PTY's `NO_PROXY` keeps it off a proxy. The TUI's dialog stays open beside the card and the first
+    answer wins (a later hook settles one answered in the PTY with `{}`); the CLI's 600 s timeout, or an engine that is
+    gone (no `onFailure`), leaves the TUI's dialog in charge. No `canFollow`, and `follow` is refused
+    `follow_not_allowed`: the client moves no terminal chats. Without it the spec has no `PermissionRequest` hook.
 - **Where the PTY lives** (`clients/desktop/src/main/pty/`). node-pty 1.1.0 in Electron main, ConPTY with its bundled
   `conpty.dll` (`useConpty`, `useConptyDll`); one `PtyHub` per window. The hello's `capabilities.terminalChat` is
   whether node-pty loaded (and, on Windows, build ≥ 18309) — static per process; Settings' "Terminal chat (preview)" is
