@@ -374,8 +374,9 @@ export function createWindow(opts: { project?: string; bounds?: WindowBounds; e2
     protocolVersion: 2,
     client: process.platform === "win32" ? "windows" : "mac",
     settings: engineSettings(settings),
-    // MARK: terminal-win — §57.17: static per process (node-pty loaded; ConPTY on Windows 10 1903 or later).
-    capabilities: { terminalChat: ptyAvailable() },
+    // MARK: terminal-win — §57.17: static per process (node-pty loaded; ConPTY on Windows 10 1903 or later). §57.14: the
+    // terminal chat shows a staged Request changes (when it reaches Claude, Paste, Cancel), so the engine stages it here too.
+    capabilities: { terminalChat: ptyAvailable(), terminalRequestChanges: ptyAvailable() },
   };
   void engine.handle(hello);
 
