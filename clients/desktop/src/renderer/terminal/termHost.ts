@@ -251,7 +251,7 @@ async function start(e: Entry): Promise<void> {
   term.onBinary((data) => bridge?.input(e.ptyId, data));
   term.open(e.host);
   watchFocus(e);
-  loadWebgl(e, m);
+  if (e.container) loadWebgl(e, m); // only while shown (a WebGL context each: the browser keeps few)
   const backlog = e.backlog.splice(0);
   for (const chunk of backlog) write(e, chunk.data, chunk.acked);
   if (e.container) scheduleFit(e, 0);
@@ -262,7 +262,12 @@ function optionsInput(): TermOptionsInput {
   return { platform: config.platform, osBuild: config.osBuild, fontSize: config.fontSize, theme: config.theme };
 }
 
-/** WebGL while the setting allows it; a failure (creation or a lost context) falls back to the DOM renderer for the window, logged once. */
+/**
+ * WebGL while the terminal is shown and the setting allows it — a hidden one (a background chat, a shell tab not on
+ * screen) gives its context back and draws with the DOM renderer until shown again, so many terminals never exhaust the
+ * browser's few WebGL contexts. A failure (creation or a lost context) falls back to the DOM renderer for the window,
+ * logged once.
+ */
 function loadWebgl(e: Entry, m: XtermModules): void {
   if (!e.term || !usesWebgl(config.gpu, webglFailed)) return;
   const addon = m.webgl();
@@ -354,6 +359,7 @@ export function mountTerminal(ptyId: string, container: HTMLElement): () => void
     e.observer?.disconnect();
     container.appendChild(e.host);
     e.container = container;
+    if (e.term && !e.webgl) void modules?.then((m) => e.container === container && !e.webgl && entries.get(ptyId) === e && loadWebgl(e, m)).catch(() => undefined);
     if (typeof ResizeObserver !== "undefined") {
       e.observer = new ResizeObserver(() => scheduleFit(e, 50));
       e.observer.observe(container);
@@ -366,7 +372,9 @@ export function mountTerminal(ptyId: string, container: HTMLElement): () => void
     e.observer = null;
     e.container = null;
     if (e.fitTimer) clearTimeout(e.fitTimer);
-    // Parked: detached, the terminal and its buffer stay as they are.
+    // Parked: detached, the terminal and its buffer stay as they are; its WebGL context goes back until it is shown again.
+    e.webgl?.dispose();
+    e.webgl = null;
     e.host.remove();
     setTimeout(syncFocus, 0);
   };
@@ -568,7 +576,7 @@ export function configureTerminals(next: Partial<TerminalConfig>): void {
     webglFailed = false;
     void (modules ?? Promise.resolve(null)).then((m) => {
       if (!m) return;
-      for (const e of entries.values()) if (!e.webgl) loadWebgl(e, m);
+      for (const e of entries.values()) if (!e.webgl && e.container) loadWebgl(e, m);
     });
   }
 }

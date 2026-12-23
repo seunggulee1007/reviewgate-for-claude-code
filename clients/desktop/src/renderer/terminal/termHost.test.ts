@@ -9,6 +9,7 @@ import {
   adoptTerminal,
   configureTerminals,
   initTermHost,
+  mountTerminal,
   pasteIntoTerminal,
   setTerminalLoader,
   subscribeTerminals,
@@ -26,6 +27,7 @@ type FakeTerm = {
 };
 
 function setup(opts: { webglThrows?: boolean } = {}) {
+  const gl = { created: 0, disposed: 0 };
   (globalThis as unknown as { document: unknown }).document = {
     activeElement: null,
     createElement: () => ({ className: "", isConnected: false, remove: () => undefined, contains: () => false }),
@@ -85,15 +87,17 @@ function setup(opts: { webglThrows?: boolean } = {}) {
     },
     fit: () => ({ activate: () => undefined, dispose: () => undefined, fit: () => undefined, proposeDimensions: () => ({ cols: 80, rows: 24 }) }),
     addons: () => undefined,
-    webgl: () =>
-      opts.webglThrows
-        ? null
-        : { activate: () => undefined, dispose: () => undefined, onContextLoss: () => ({ dispose: () => undefined }) },
+    webgl: () => {
+      if (opts.webglThrows) return null;
+      gl.created++;
+      return { activate: () => undefined, dispose: () => void gl.disposed++, onContextLoss: () => ({ dispose: () => undefined }) };
+    },
     search: () => ({ activate: () => undefined, dispose: () => undefined, findNext: () => true, findPrevious: () => true, clearDecorations: () => undefined }),
   };
   setTerminalLoader(async () => modules);
   initTermHost(bridge, { log: (l) => logs.push(l), copy: (t) => copied.push(t), onFontSize: (n) => (fontAsked = n) });
   return {
+    gl,
     sent,
     terms,
     logs,
@@ -105,6 +109,7 @@ function setup(opts: { webglThrows?: boolean } = {}) {
 }
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
+const container = () => ({ appendChild: () => undefined }) as unknown as HTMLElement;
 const key = (k: string, over: Partial<KeyboardEvent> = {}) => {
   const e = { type: "keydown", key: k, code: "", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, prevented: false, stopped: false, ...over };
   return Object.assign(e, { preventDefault: () => (e.prevented = true), stopPropagation: () => (e.stopped = true) }) as unknown as KeyboardEvent & { prevented: boolean; stopped: boolean };
@@ -232,8 +237,32 @@ describe("renderer and settings", () => {
     adoptTerminal("w1", "shell");
     adoptTerminal("w2", "shell");
     await settle();
+    mountTerminal("w1", container());
+    mountTerminal("w2", container());
+    await settle();
     expect(h.terms).toHaveLength(2);
     expect(h.logs.filter((l) => l.includes("WebGL off"))).toHaveLength(1);
+  });
+
+  it("WebGL only while shown: a hidden terminal gives its context back and takes one again when shown", async () => {
+    const h = setup();
+    configureTerminals({ gpu: "auto" });
+    adoptTerminal("g1", "chat", { sessionId: "s" });
+    await settle();
+    expect(h.gl).toEqual({ created: 0, disposed: 0 }); // never shown yet: none
+    const unmount = mountTerminal("g1", container());
+    await settle();
+    expect(h.gl).toEqual({ created: 1, disposed: 0 });
+    unmount(); // a background chat, a tab switched away
+    expect(h.gl).toEqual({ created: 1, disposed: 1 });
+    mountTerminal("g1", container());
+    await settle();
+    expect(h.gl).toEqual({ created: 2, disposed: 1 });
+    // Shown before xterm loaded: it gets one once it starts.
+    adoptTerminal("g2", "shell");
+    mountTerminal("g2", container());
+    await settle();
+    expect(h.gl.created).toBe(3);
   });
 
   it("the font size and theme follow the settings", async () => {

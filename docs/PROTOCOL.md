@@ -10411,7 +10411,8 @@ type ClientCapabilities = {
   no `termperm:` notification yet.
 - **Background terminals** (as the Mac §57.5 / §57.10, `terminalChat.ts`): the renderer keeps a background chat's
   xterm (its persistent element, still fed by main), so switching back shows the same screen, scrollback and unsent
-  input; a reloaded page takes it back from main's replay when the chat is live again. A chat's terminal that ended
+  input; a terminal not on screen (a background chat, a hidden shell tab) gives its WebGL context back (`terminalGpu`
+  "auto") and takes one again when shown, so the window never runs out of the browser's few WebGL contexts; a reloaded page takes it back from main's replay when the chat is live again. A chat's terminal that ended
   while its chat was not live is dropped (main forgets it too) and the next time the chat is live a new PTY resumes the
   conversation. Its tab shows a green dot on the terminal glyph ("Claude Code가 백그라운드에서 계속 실행 중이에요 — 입력하려면
   이 채팅으로 이어가세요"), or an orange bell while it waits in its TUI ("Claude Code가 이 터미널에서 기다려요 — 답하려면 이
