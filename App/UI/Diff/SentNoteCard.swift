@@ -8,20 +8,29 @@ import ReviewGateCore
 /// One note in the diff: a sent one as `SentNoteCard`, an unsent one as the orange `NoteBubble`.
 struct ReviewNoteCard: View {
     @Environment(AppState.self) private var store
+    @Environment(WindowModel.self) private var model
     let note: ReviewNote
 
     var body: some View {
         if note.sent != nil {
             // wave3 check-clients: "반영 확인" waits (disabled, with why) while the change request it answers runs.
             SentNoteCard(note: note, lockReason: store.noteLockReason) { store.markAddressed(note) }
+        } else if store.isStagedNote(note.id) {
+            // §57.14: in a terminal chat's staged Request changes — says when it reaches Claude, as the row under the strip
+            // does (ticking, so a turn that looks stopped says so here too).
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                bubble(staged: store.terminalRequestDelivery(reviewNowShown: TerminalReviewNowOffer.shown(store, model, now: context.date))?.text)
+            }
         } else {
-            // §57.14: in a terminal chat's staged Request changes — says when it reaches Claude.
-            NoteBubble(note: note, canSend: store.canRequestChanges, lockReason: store.noteLockReason,
-                       staged: store.isStagedNote(note.id) ? store.terminalRequestDelivery(reviewNowShown: false)?.text : nil,
-                       onEdit: { store.editNote(id: note.id, body: $0) },
-                       onSendOnly: { store.requestChanges(extraMessage: nil, noteIds: [note.id]) },
-                       onDelete: { store.removeNote(id: note.id) })
+            bubble(staged: nil)
         }
+    }
+
+    private func bubble(staged: String?) -> some View {
+        NoteBubble(note: note, canSend: store.canRequestChanges, lockReason: store.noteLockReason, staged: staged,
+                   onEdit: { store.editNote(id: note.id, body: $0) },
+                   onSendOnly: { store.requestChanges(extraMessage: nil, noteIds: [note.id]) },
+                   onDelete: { store.removeNote(id: note.id) })
     }
 }
 
