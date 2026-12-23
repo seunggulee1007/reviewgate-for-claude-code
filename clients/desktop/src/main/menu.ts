@@ -286,8 +286,8 @@ function reviewMenu(can: MenuEnabled, project: boolean): MenuItemConstructorOpti
       { type: "separator" },
       item(t("Add a review note on the selected line"), { type: "add_note" }, project, "CmdOrCtrl+Alt+N"),
       item(t("Ask About Selection…"), { type: "ask_selection" }, project, "CmdOrCtrl+Alt+/"),
-      // §57.17: a terminal chat's changes are asked for in the TUI (as on the Mac).
-      item(t("Request Changes"), { type: "request_changes" }, project && !can.terminalChat, "CmdOrCtrl+Shift+C"),
+      // §57.14: in a terminal chat too (staged until Claude can take it, as on the Mac).
+      item(t("Request Changes"), { type: "request_changes" }, project, "CmdOrCtrl+Shift+C"),
       item(t("Commit Accepted…"), { type: "commit" }, can.commit, "CmdOrCtrl+Shift+K"),
       item(t("Create PR from this branch…"), { type: "create_pr" }, can.createPR),
     ],

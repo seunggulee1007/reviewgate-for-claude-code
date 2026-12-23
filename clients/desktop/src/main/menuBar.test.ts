@@ -147,9 +147,10 @@ describe("the Windows menu bar (P1-chrome-09)", () => {
     for (const label of ["New Terminal Chat", "New Chat (Classic)", "Continue as Terminal Chat", "Toggle Terminal Panel"]) (find(label)?.click as unknown as () => void)();
     expect(sent).toEqual([{ type: "new_terminal_chat" }, { type: "new_classic_chat" }, { type: "continue_as_terminal" }, { type: "toggle_terminal_panel" }]);
 
-    // The shown chat is a terminal chat: Find in Chat, Request Changes and Continue are off.
+    // The shown chat is a terminal chat: Find in Chat and Continue are off; Request Changes stays (§57.14: it is staged).
     items = await menu({ state: state(), menu: { ...NOTHING_ENABLED, chatSwitch: true, terminalChat: true } });
-    for (const label of ["Find in Chat…", "Request Changes", "Continue as Terminal Chat"]) expect(items.find((i) => i.label === label)?.enabled, label).toBe(false);
+    for (const label of ["Find in Chat…", "Continue as Terminal Chat"]) expect(items.find((i) => i.label === label)?.enabled, label).toBe(false);
+    expect(items.find((i) => i.label === "Request Changes")?.enabled).toBe(true);
 
     // No PTY (node-pty did not load, Windows before 1903): neither the chat items nor the panel.
     pty.available = false;

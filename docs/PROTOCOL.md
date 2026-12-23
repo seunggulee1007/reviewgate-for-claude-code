@@ -10310,7 +10310,7 @@ type ClientCapabilities = {
   as" is Terminal. While the preview is on and a PTY can run, Chat lists New Terminal Chat (Ctrl+Alt+T), New Chat
   (Classic) (Ctrl+Alt+Shift+T) and Continue as Terminal Chat; View lists Toggle Terminal Panel (Ctrl+`) whenever the shell
   panel can open — the renderer owns those keys. `MenuEnabled.terminalChat` (the chat on screen is a terminal chat) turns
-  Find in Chat, Request Changes and Continue as Terminal Chat off. A terminal chat that exists keeps working with the
+  Find in Chat and Continue as Terminal Chat off; Review › Request Changes stays on (§57.14: it is staged). A terminal chat that exists keeps working with the
   preview off; only the ways to make one go.
 - **The shell panel**: PowerShell (`pwsh`, else Windows PowerShell, `-NoLogo`) or Command Prompt (`%ComSpec%`) in the
   window's project folder, with the same environment minus `RG_*`, `CLAUDE_CODE_NATIVE_CURSOR` and

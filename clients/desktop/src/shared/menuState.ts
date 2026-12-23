@@ -22,8 +22,8 @@ export type MenuEnabled = {
   /** A turn runs (Stop). */
   stop: boolean;
   /**
-   * MARK: terminal-win — §57.17: the chat on screen is a terminal chat — the TUI does Find, Request Changes and the like
-   * itself, so those items are off (as on the Mac), and Continue as Terminal Chat is off.
+   * MARK: terminal-win — §57.17: the chat on screen is a terminal chat — the TUI does Find and the like itself, so those
+   * items are off (as on the Mac), and Continue as Terminal Chat is off. Request Changes stays (§57.14: it is staged).
    */
   terminalChat: boolean;
   /** §9 Chat › New Chat in a Workbench… (Ctrl+Alt+W): a project with git (not a folder tracked without it, §59). */
