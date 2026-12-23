@@ -11,7 +11,7 @@ import { newChatRefusal } from "../sessions";
 import { createWorkbenchDialog, errorSubline, errorTone, repeatLabel, sessionActions, type SessionAction } from "../sessionErrors";
 import { useStore, type ErrorBanner as Banner } from "../store";
 import { samePath } from "./Sidebar";
-import { movedChat } from "../chatMove"; // MARK: wave4b w4b-follow
+import { chatMoveBlocker } from "../chatMove"; // MARK: wave4b w4b-follow
 import { useChatMove } from "./chat/ChatMoveViews";
 import "./session.css";
 import { errorCopyText } from "../errorCopy"; // polish P1-chrome-29
@@ -38,7 +38,7 @@ export function SessionErrorBanner({ banner }: { banner: Banner }) {
   const switchRefusal = useStore((s) => newChatRefusal(s.state)); // r2-chats-cards M31 (§9): while Claude works it waits
   const [copied, setCopied] = useState(false);
   const chatMove = useChatMove(); // MARK: wave4b w4b-follow (§39.4)
-  const moved = useStore((s) => movedChat(s.state) !== null);
+  const moveBlocker = useStore((s) => chatMoveBlocker(s.state)); // §57.17: a record here, a terminal chat
 
   const code = banner.code;
   const facts = banner.facts ?? {};
@@ -99,7 +99,7 @@ export function SessionErrorBanner({ banner }: { banner: Banner }) {
       // MARK: wave4b w4b-follow — §39.4
       case "moveChat":
         return (
-          <button key={a} type="button" className={cls} disabled={!facts.path || moved} title={moved ? t("This chat is read-only here, so it cannot be moved.") : t("This chat continues in that worktree's window, and its changes there are reviewed")} onClick={() => facts.path && chatMove.start(facts.path)} data-testid="Session move chat">
+          <button key={a} type="button" className={cls} disabled={!facts.path || moveBlocker !== null} title={moveBlocker ?? t("This chat continues in that worktree's window, and its changes there are reviewed")} onClick={() => facts.path && chatMove.start(facts.path)} data-testid="Session move chat">
             {t("Move This Chat There")}
           </button>
         );

@@ -10271,7 +10271,10 @@ type ClientCapabilities = {
   else differs: `terminal_spec` has no Windows-specific fields (the client resolves argv[0] itself). The Stage 2 features
   §57.10 background terminals, §57.12 worktree follow / move and §57.13 the status line tee stay mac / test only
   (`terminalFeature`): a windows terminal chat's spec has no `statusLine`, a switch away ends it as in Stage 1, and
-  `chat_move` stays `terminal_chat`. Two are opened to it by a capability sent with `terminalChat` (the desktop client
+  `chat_move` stays `terminal_chat` — the desktop client's "이 채팅을 거기로 옮기기" (the session banner's and a
+  `worktree_outside_review` row's) is off in a terminal chat with "터미널 채팅을 다른 worktree로 옮기는 건 아직 Mac에서만
+  돼요 — 거기서 작업하려면 그 worktree를 워크벤치로 여세요" (`chatMoveBlocker`), never a click that ends in the refusal.
+  Two are opened to it by a capability sent with `terminalChat` (the desktop client
   sends all three); without one, that feature stays off:
   - §57.14 Request changes — `capabilities.terminalRequestChanges: true`: staged and delivered exactly as on the Mac
     (the Stop hook and the next prompt's adoption are the same hooks); without it `request_changes` stays

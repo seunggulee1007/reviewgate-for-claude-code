@@ -41,6 +41,19 @@ export function movedChatOf(s: ReviewState, id: string | null | undefined): Chat
   return ss.list.find((m) => m.id === id)?.movedTo ?? null;
 }
 
+/**
+ * §39.4 / §57.12 / §57.17: why the current chat cannot move to another worktree from this window, else null — a record
+ * here, or a terminal chat (this client ends no PTY for a move: the engine refuses it `terminal_chat`).
+ */
+export function chatMoveBlocker(s: ReviewState): string | null {
+  if (movedChat(s)) return t("This chat is read-only here, so it cannot be moved.");
+  const ss = (s as { sessions?: { list: SessionMeta[]; currentId: string | null } }).sessions;
+  if (ss?.list.find((m) => m.id === ss.currentId)?.kind === "terminal") {
+    return t("Moving a terminal chat to another worktree works on the Mac only for now — open that worktree as a workbench to work there");
+  }
+  return null;
+}
+
 /** A card that can follow: a worktree-creating command whose target the engine named. */
 export function canFollow(req: PermissionRequest): boolean {
   // §39.4: never into another repository's worktree (a chat moves only between worktrees of one repository).

@@ -1892,5 +1892,6 @@
   "Search Everywhere's Classes tab — IntelliJ's ⌘O / Ctrl+N open a project and a window here": "어디서나 찾기의 클래스 탭 — IntelliJ 의 ⌘O·Ctrl+N 은 여기서 프로젝트 열기·새 창이에요",
   "Search Everywhere's Symbols tab: a class, method or field by name or its camel humps (UsrSvc → UserService)": "어디서나 찾기의 심볼 탭 — 클래스·메서드·필드를 이름이나 대문자 머리글자(UsrSvc → UserService)로 찾아요",
   "The notes go with the next prompt you send in the terminal — your own words, or Paste a Prompt and press Enter there.": "터미널에서 보내는 다음 프롬프트와 함께 메모가 전달돼요 — 직접 입력하거나, 붙여넣기 후 터미널에서 Enter를 누르세요.",
-  "Puts “{0}” into Claude Code's prompt — press Enter there to send it, or type your own prompt": "Claude Code 입력창에 “{0}”를 붙여넣어요 — 거기서 Enter를 눌러 보내거나 직접 프롬프트를 입력하세요"
+  "Puts “{0}” into Claude Code's prompt — press Enter there to send it, or type your own prompt": "Claude Code 입력창에 “{0}”를 붙여넣어요 — 거기서 Enter를 눌러 보내거나 직접 프롬프트를 입력하세요",
+  "Moving a terminal chat to another worktree works on the Mac only for now — open that worktree as a workbench to work there": "터미널 채팅을 다른 worktree로 옮기는 건 아직 Mac에서만 돼요 — 거기서 작업하려면 그 worktree를 워크벤치로 여세요"
 }

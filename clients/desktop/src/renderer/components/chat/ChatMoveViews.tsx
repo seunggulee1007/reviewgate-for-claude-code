@@ -5,7 +5,7 @@
  */
 import { useState, type ReactNode } from "react";
 import type { ChatMoveRef } from "@reviewgate/engine";
-import { chatMoveNeedsStop, folderName, moveChat, movedChatOf, useChatMoveNotice } from "../../chatMove";
+import { chatMoveBlocker, chatMoveNeedsStop, folderName, moveChat, movedChatOf, useChatMoveNotice } from "../../chatMove";
 import { sessionsOf, sessionSwitchRefusal } from "../../sessions";
 import { stopViewing, useViewing } from "../../viewedChat";
 import { continuedBannerText } from "../../continueTerminal"; // MARK: terminal-win (§57.9)
@@ -92,9 +92,12 @@ export function MovedChatBadge({ moved }: { moved: ChatMoveRef }) {
 /** "이 채팅을 거기로 옮기기": asks first while Claude works; `onDone` after the request (or Cancel). */
 export function useChatMove(): { start: (path: string) => void; dialog: ReactNode } {
   const needsStop = useStore((s) => chatMoveNeedsStop(s.state));
+  const blocker = useStore((s) => chatMoveBlocker(s.state));
   const [path, setPath] = useState<string | null>(null);
   const start = (p: string) => {
-    if (needsStop) setPath(p);
+    // §57.17: the buttons are off with the reason; a way in that is not says it, never a request the engine refuses.
+    if (blocker) useChatMoveNotice.getState().set(blocker);
+    else if (needsStop) setPath(p);
     else void moveChat(p, false, false);
   };
   const dialog = path ? <ChatMoveConfirm path={path} onClose={() => setPath(null)} /> : null;

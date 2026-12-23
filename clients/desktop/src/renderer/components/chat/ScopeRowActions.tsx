@@ -5,7 +5,7 @@
  * nothing.
  */
 import { t } from "../../i18n";
-import { movedChat } from "../../chatMove";
+import { chatMoveBlocker } from "../../chatMove";
 import { scopeFilesLine } from "../../scopeNotices";
 import { sessionActions, type ErrorRow } from "../../sessionErrors";
 import { useStore } from "../../store";
@@ -20,7 +20,7 @@ export function ScopeRowFiles({ item }: { item: ErrorRow }) {
 
 export function ScopeRowActions({ item }: { item: ErrorRow }) {
   const workbenches = useStore((s) => s.state.workbenches.list);
-  const moved = useStore((s) => movedChat(s.state) !== null);
+  const moveBlocker = useStore((s) => chatMoveBlocker(s.state)); // §57.17: a record here, a terminal chat
   const viewing = useViewing();
   const chatMove = useChatMove();
   const facts = item.facts ?? {};
@@ -35,7 +35,7 @@ export function ScopeRowActions({ item }: { item: ErrorRow }) {
         switch (a) {
           case "moveChat":
             return (
-              <button key={a} type="button" className={cls} disabled={moved} title={moved ? t("This chat is read-only here, so it cannot be moved.") : t("This chat continues in that worktree's window, and its changes there are reviewed")} onClick={() => chatMove.start(path)} data-testid="Row move chat">
+              <button key={a} type="button" className={cls} disabled={moveBlocker !== null} title={moveBlocker ?? t("This chat continues in that worktree's window, and its changes there are reviewed")} onClick={() => chatMove.start(path)} data-testid="Row move chat">
                 {t("Move This Chat There")}
               </button>
             );

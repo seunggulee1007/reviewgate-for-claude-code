@@ -1,6 +1,7 @@
 /** wave4b w4b-follow — docs/PROTOCOL.md §39.4 in Electron (as the Mac's ChatMoveTests): the words, the decisions and the requests. */
 import { afterEach, describe, expect, it } from "vitest";
 import type { EngineCommand, PermissionRequest, ReviewState } from "@reviewgate/engine";
+import ko from "./i18n/ko.json";
 
 type Reply = { ok: true; reply: unknown } | { ok: false; error: string; code?: string };
 const sent: EngineCommand[] = [];
@@ -58,6 +59,18 @@ describe("chat move (§39.4)", () => {
     expect(movedChatOf(moved, "s2")).toBeNull(); // another chat shown read-only over the moved record
     expect(movedChatOf(moved, null)).toBeNull();
     expect(movedChatOf(state(), "s1")).toBeNull();
+  });
+
+  it("§57.17: a terminal chat cannot be moved from this client — the move buttons are off with why, as a record's are", async () => {
+    stubWindow();
+    const { chatMoveBlocker } = await import("./chatMove");
+    expect(chatMoveBlocker(state())).toBeNull();
+    expect(chatMoveBlocker(state({ movedTo: { path: "/w/wt2", name: "wt2", at: "" } }))).toBe("This chat is read-only here, so it cannot be moved.");
+    const terminal = state();
+    (terminal as unknown as { sessions: { list: { kind?: string }[] } }).sessions.list[0]!.kind = "terminal";
+    const why = chatMoveBlocker(terminal);
+    expect(why).toMatch(/^Moving a terminal chat to another worktree works on the Mac only for now/);
+    expect((ko as Record<string, string>)[why!]).toMatch(/^터미널 채팅을 다른 worktree로 옮기는 건 아직 Mac에서만 돼요/); // keeps "worktree"
   });
 
   it("a worktree-creating card with a target can follow; others cannot", async () => {

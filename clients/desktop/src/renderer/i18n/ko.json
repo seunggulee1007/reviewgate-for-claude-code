@@ -2595,6 +2595,7 @@
   "Moved → {0}. This chat continues in that window; here it is read-only.": "옮김 → {0}. 이 채팅은 그 창에서 이어져요. 여기서는 읽기만 할 수 있어요.",
   "Moves Claude's session to this chat once it is done in the running chat": "실행 중인 채팅의 작업이 끝나면 Claude 세션을 이 채팅으로 옮겨요",
   "Moves Claude's session to this chat; the running chat stays in its tab": "Claude 세션을 이 채팅으로 옮겨요. 실행 중이던 채팅은 탭에 그대로 있어요",
+  "Moving a terminal chat to another worktree works on the Mac only for now — open that worktree as a workbench to work there": "터미널 채팅을 다른 worktree로 옮기는 건 아직 Mac에서만 돼요 — 거기서 작업하려면 그 worktree를 워크벤치로 여세요",
   "Moving the chat…": "채팅을 옮기는 중…",
   "Moving this chat to {0}…": "이 채팅을 {0}(으)로 옮기는 중…",
   "MultiEdit (tool tag)": "수정",
