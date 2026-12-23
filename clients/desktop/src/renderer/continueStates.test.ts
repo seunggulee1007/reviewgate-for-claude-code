@@ -106,6 +106,8 @@ describe("the review's Continue (§58.1)", () => {
     expect(mod.continuePrimaryBlocker(state({ untold: told, terminal: term({ promptId: "p1" }) }), terminal)).toMatch(/still working/);
     expect(mod.continuePrimaryBlocker(state({ untold: told, terminal: term({ waiting: { kind: "permission", message: "Bash", since: "x" } }) }), terminal)).toMatch(/waits for you/);
     expect(mod.continuePrimaryBlocker(state({ untold: told }), { viewing: false, terminal: { ptyId: "", shown: true, running: false, bracketed: false } })).toMatch(/not running/);
+    // §57.14 / §57.17: notes to send in a Windows terminal chat — off with what to do (the engine refuses it terminal_chat).
+    expect(mod.continuePrimaryBlocker(state({ files: [f("a", "pending")], notes: [{}] }), terminal)).toMatch(/Mac only for now — tell Claude Code in the terminal/);
     // The idle rule needs no pending file.
     expect(terminalContinueBlocker(state({ untold: told }), { shown: true, running: true, bracketed: true })).toBeNull();
   });

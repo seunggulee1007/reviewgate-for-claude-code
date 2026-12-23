@@ -6240,5 +6240,6 @@
   "⌘↩ to send · ⌘/ commands · ⌘⇧C focus": "⌘↩ 보내기 · ⌘/ 명령 · ⌘⇧C 입력창",
   "⌘↩ to {0}": "⌘↩: {0}",
   "⌥-click to open in a new window": "⌥-클릭하면 새 창에서 열어요",
-  "✗ The command failed": "✗ 명령이 실패했어요"
+  "✗ The command failed": "✗ 명령이 실패했어요",
+  "Request changes in a terminal chat works on the Mac only for now — tell Claude Code in the terminal what to change": "터미널 채팅의 변경 요청은 아직 Mac에서만 돼요 — 바꿀 내용을 터미널의 Claude Code에 직접 말해 주세요"
 }

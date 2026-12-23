@@ -178,6 +178,9 @@ export function continuePrimaryBlocker(s: ReviewState, chat: ContinueChat, p: Co
   if (p.kind === "acceptAll" || p.kind === "acceptRest") return acceptAllContinueBlocker(s, chat);
   if (p.kind === "continue") return continueOnlyBlocker(s, chat);
   if (chat.viewing) return t("This review belongs to the running chat — show it to continue Claude there");
+  // §57.14 / §57.17: a Windows terminal chat cannot stage a request (the engine refuses it `terminal_chat`) — off, saying
+  // what to do instead, never a click that only ends in a refusal.
+  if (chat.terminal) return t("Request changes in a terminal chat works on the Mac only for now — tell Claude Code in the terminal what to change");
   return s.gate.canRequestChanges ? null : (cannotSendReason(s) ?? t("Claude can't take a message right now"));
 }
 

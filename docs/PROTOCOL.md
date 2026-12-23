@@ -10179,7 +10179,10 @@ has text, `via` and `at` are the new request's. Refused as in a chat
 - **`terminal_request_cancel {sessionId}`** unstages it; refused `no_request_queued` when nothing is staged.
 - **Clients.** The Mac app sends a terminal chat's `request_changes` with an `id` (request / reply): a refusal — the app
   took a turn for the terminal's that the engine does not (`request_changes_unavailable:running`) — is an error row, never
-  a press that silently does nothing (a chat's stays fire-and-forget).
+  a press that silently does nothing (a chat's stays fire-and-forget). Windows stages nothing in a terminal chat (§57.17:
+  `request_changes` stays `terminal_chat` there): the Changes list's "Request changes (N)" primary is off with "터미널
+  채팅의 변경 요청은 아직 Mac에서만 돼요 — 바꿀 내용을 터미널의 Claude Code에 직접 말해 주세요" instead of a click that ends in
+  the refusal.
 - **Log** (info), so a request that seems to do nothing can be followed: `Request changes staged (<via>)` (`restaged` when it joined one) — with
   `; Claude Code waits for the user: <kind>` or `; the turn was interrupted — no Stop will come` —, `… delivered at Stop (N note(s))`,
   `… carried to the next prompt — the turn ended without taking it (<stopReason>)`, `… delivered with the prompt`,
