@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { ClientCapabilities, TerminalSpecEvent } from "../src/protocol.js";
 import { cliSessionFile } from "../src/session/cliRecords.js";
 import { RETIRED_REASON } from "../src/session/hookServer.js";
+import { TERMINAL_ELSEWHERE_TOOLS_MATCHER } from "../src/session/terminalSpec.js";
 import { CONTINUED_TITLE_SUFFIX } from "../src/engine.js";
 import { TERMINAL_GIT_ASK_REASON, TERMINAL_GIT_DENY_REASON, TERMINAL_GIT_NO_ASK_REASON } from "../src/session/terminalGuard.js";
 import { BACKGROUND_PROMPT_REASON, BACKGROUND_TOOL_REASON, BRIDGE_DENY_MESSAGE, movingReason, STOP_FEEDBACK_PREFIX } from "../src/session/terminalSession.js";
@@ -713,6 +714,46 @@ describe("terminal chats (§57)", () => {
       // Back: the same session and token, running, no new spec; the next prompt is reviewed.
       await r.h.engine.handle({ type: "session_open", sessionId: id });
       st = await r.h.waitFor((x) => x.sessions.currentId === id && x.session.terminal !== undefined, "terminal current");
+      expect(st.session.terminal?.running).toBe(true);
+      expect(st.sessions.backgroundTerminals).toBeUndefined();
+      await turn(r, s, "p3", "again.txt");
+    });
+
+    it("§57.17 a windows client keeps terminals in the background only when its hello advertises terminalBackground", async () => {
+      const preToolMatchers = (s: TerminalSpecEvent): string[] =>
+        (JSON.parse(s.argv[s.argv.indexOf("--settings") + 1]!) as { hooks: { PreToolUse: { matcher: string }[] } }).hooks.PreToolUse.map((e) => e.matcher);
+      // Without terminalChat the capability opens nothing.
+      const bare = await rig({ client: "windows", capabilities: { terminalBackground: true } });
+      expect(await refusal(bare.h, { type: "session_new", kind: "terminal" })).toMatchObject({ ok: false, code: "terminal_unsupported" });
+
+      // Without it a switch ends the terminal as in Stage 1 (its token retired), and the spec has no fail-closed entry for
+      // MCP / worktree tools (nothing runs in the background, and the client moves no chats).
+      const off = await rig({ client: "windows", capabilities: { terminalChat: true } });
+      const offId = await newTerminal(off);
+      const offSpec = await spec(off, offId);
+      expect(preToolMatchers(offSpec)).not.toContain(TERMINAL_ELSEWHERE_TOOLS_MATCHER);
+      await off.h.engine.handle({ type: "terminal_started", sessionId: offId, pid: 7171 });
+      await toChat(off, offId);
+      expect(off.h.engine.state.sessions.backgroundTerminals).toBeUndefined();
+      expect(await hook(offSpec, ups("p1"))).toEqual({ decision: "block", reason: RETIRED_REASON });
+
+      // With it: as on the Mac — the spec fails MCP / worktree calls closed in the background, a switch parks the chat
+      // (its hooks answer fail-closed), and switching back needs no spec.
+      const r = await rig({ client: "windows", capabilities: { terminalChat: true, terminalBackground: true } });
+      const id = await newTerminal(r);
+      const s = await spec(r, id);
+      expect(preToolMatchers(s)).toContain(TERMINAL_ELSEWHERE_TOOLS_MATCHER);
+      expect(await hook(s, { hook_event_name: "PreToolUse", tool_name: "mcp__acme__write", tool_input: {}, tool_use_id: "m1" })).toEqual({});
+      await r.h.engine.handle({ type: "terminal_started", sessionId: id, pid: 7272 });
+      await toChat(r, id);
+      expect(r.h.engine.state.sessions.backgroundTerminals).toEqual([{ chatId: id, running: true, hooksSeen: true, waiting: null }]);
+      expect(pids(r)).toContain(7272);
+      expect(await hook(s, ups("p2"))).toEqual({ decision: "block", reason: BACKGROUND_PROMPT_REASON });
+      expect(await hook(s, { hook_event_name: "PreToolUse", tool_name: "mcp__acme__write", tool_input: {}, tool_use_id: "m2" })).toEqual({
+        hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: BACKGROUND_TOOL_REASON },
+      });
+      await r.h.engine.handle({ type: "session_open", sessionId: id });
+      const st = await r.h.waitFor((x) => x.sessions.currentId === id && x.session.terminal !== undefined, "terminal current");
       expect(st.session.terminal?.running).toBe(true);
       expect(st.sessions.backgroundTerminals).toBeUndefined();
       await turn(r, s, "p3", "again.txt");

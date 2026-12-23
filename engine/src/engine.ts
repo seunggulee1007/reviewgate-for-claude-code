@@ -2945,7 +2945,8 @@ export class ReviewEngine {
    * §57.10–57.15: the Stage 2 terminal features a client runs itself — background terminals, the permission bridge, the
    * status line tee, following / moving between worktrees, Request changes (it shows the queued request). The mac app (and
    * tests) run them all; a client capability (`hello`) opens one to another client that runs terminal chats (§57.17) —
-   * Request changes with `capabilities.terminalRequestChanges`, the permission bridge with `terminalPermissionBridge`.
+   * Request changes with `capabilities.terminalRequestChanges`, the permission bridge with `terminalPermissionBridge`,
+   * background terminals with `terminalBackground`.
    */
   private terminalFeature(feature: TerminalFeature): boolean {
     const c = this.lockOwner.client;
@@ -2953,6 +2954,7 @@ export class ReviewEngine {
     if (!this.terminalClient()) return false;
     if (feature === "requestChanges") return this.clientCaps.terminalRequestChanges === true;
     if (feature === "permissionBridge") return this.clientCaps.terminalPermissionBridge === true;
+    if (feature === "background") return this.clientCaps.terminalBackground === true;
     return false;
   }
 

@@ -691,6 +691,9 @@ export type ClientCapabilities = {
   /** §57.15 / §57.17: the client answers a terminal chat's bridged permission dialogs (`terminal.permissions`, Allow
    * once / Deny → `terminal_permission_response`) — its spec gets the `PermissionRequest` hook. With `terminalChat`. */
   terminalPermissionBridge?: boolean;
+  /** §57.10 / §57.17: the client keeps a terminal chat's PTY running when the user switches away (and ends it when the
+   * entry leaves `state.sessions.backgroundTerminals`) — a switch parks the chat instead of ending it. With `terminalChat`. */
+  terminalBackground?: boolean;
 };
 
 export type HelloCommand = Cmd<"hello", {

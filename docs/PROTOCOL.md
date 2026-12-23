@@ -9533,10 +9533,11 @@ terminal_permission_response { sessionId; requestId; allow: boolean; message?: s
   turn; `cli_not_found` as elsewhere.
 - **Windows.** The desktop client's IPC guard does not list `terminal_spec`, `terminal_started` or `terminal_exited`, so
   its renderer cannot send them: the client's main process sends them itself (§57.17). Of the Stage 2 features
-  (§57.10–57.16) two run there — the engine opens each to a windows client whose hello advertises
+  (§57.10–57.16) three run there — the engine opens each to a windows client whose hello advertises
   `capabilities.terminalChat` and its own capability (`terminalFeature`): Request changes (§57.14,
-  `capabilities.terminalRequestChanges`; the guard lists `terminal_request_cancel`) and the permission bridge (§57.15,
-  `capabilities.terminalPermissionBridge`; the guard lists `terminal_permission_response`). The rest are Mac only.
+  `capabilities.terminalRequestChanges`; the guard lists `terminal_request_cancel`), the permission bridge (§57.15,
+  `capabilities.terminalPermissionBridge`; the guard lists `terminal_permission_response`) and background terminals
+  (§57.10, `capabilities.terminalBackground`; no command of its own). The rest are Mac only.
 - **Stage 2 commands** reply `result`. `terminal_request_cancel` and `terminal_permission_response` are refused
   `terminal_not_current` like the other `terminal_*` commands; their own refusals are in §57.14 and §57.15.
 
@@ -10051,7 +10052,7 @@ makes the same object current again: no `terminal_spec`, no new token, no respaw
 
 - **When.** On a switch (`session_new`, `session_open`, `session_continue_terminal`, a record opened), the current terminal
   chat goes to the background when all hold: the client runs background terminals (`terminalFeature("background")`: the
-  Mac app; a capability can open it to others later), `terminal.running`, no review turn open, the gate neither running,
+  Mac app; a windows client with `capabilities.terminalBackground`, §57.17), `terminal.running`, no review turn open, the gate neither running,
   collecting nor reverting, no prompt being adopted, no turn of another CLI being taken, the chat not a record. Otherwise
   the switch stops it and retires its token as before. The engine keeps at most 8 per window (the app's own cap is 4):
   one more ends the one in the background longest (its token retired).
@@ -10260,6 +10261,7 @@ type ClientCapabilities = {
   terminalChat?: boolean;   // the client can run a terminal chat's PTY; honoured for a `windows` client (mac / test always can)
   terminalRequestChanges?: boolean; // §57.14: the client shows a staged Request changes; honoured with `terminalChat`
   terminalPermissionBridge?: boolean; // §57.15: the client answers bridged permission dialogs; with `terminalChat`
+  terminalBackground?: boolean; // §57.10: the client keeps a switched-away terminal chat's PTY running; with `terminalChat`
 };
 // HelloCommand gains:  capabilities?: ClientCapabilities
 ```
@@ -10269,13 +10271,11 @@ type ClientCapabilities = {
   `session_continue_terminal`, `terminal_spec` and `Settings.newChatKind` (§57.7) work for it. Without it — or with
   `false` — everything stays `terminal_unsupported` as before. On a mac or test client the field changes nothing. Nothing
   else differs: `terminal_spec` has no Windows-specific fields (the client resolves argv[0] itself). The Stage 2 features
-  §57.10 background terminals, §57.12 worktree follow / move and §57.13 the status line tee stay mac / test only
-  (`terminalFeature`): a windows terminal chat's spec has no `statusLine`, a switch away ends it as in Stage 1, and
-  `chat_move` stays `terminal_chat` — the desktop client's "이 채팅을 거기로 옮기기" (the session banner's and a
+  §57.12 worktree follow / move and §57.13 the status line tee stay mac / test only (`terminalFeature`): a windows
+  terminal chat's spec has no `statusLine`, and `chat_move` stays `terminal_chat` — the desktop client's "이 채팅을 거기로 옮기기" (the session banner's and a
   `worktree_outside_review` row's) is off in a terminal chat with "터미널 채팅을 다른 worktree로 옮기는 건 아직 Mac에서만
   돼요 — 거기서 작업하려면 그 worktree를 워크벤치로 여세요" (`chatMoveBlocker`), never a click that ends in the refusal.
-  Two are opened to it by a capability sent with `terminalChat` (the desktop client
-  sends all three); without one, that feature stays off:
+  Three are opened to it by a capability sent with `terminalChat`; without one, that feature stays off:
   - §57.14 Request changes — `capabilities.terminalRequestChanges: true`: staged and delivered exactly as on the Mac
     (the Stop hook and the next prompt's adoption are the same hooks); without it `request_changes` stays
     `terminal_chat`.
@@ -10286,6 +10286,10 @@ type ClientCapabilities = {
     answer wins (a later hook settles one answered in the PTY with `{}`); the CLI's 600 s timeout, or an engine that is
     gone (no `onFailure`), leaves the TUI's dialog in charge. No `canFollow`, and `follow` is refused
     `follow_not_allowed`: the client moves no terminal chats. Without it the spec has no `PermissionRequest` hook.
+  - §57.10 background terminals — `capabilities.terminalBackground: true`: a switch away parks an idle, running terminal
+    chat exactly as on the Mac (`state.sessions.backgroundTerminals`, fail-closed hooks, the engine's cap of 8) and the
+    spec gets the fail-closed PreToolUse entry for MCP / worktree tools (`elsewhereTools`); the client ends the PTY when
+    its entry leaves the list. Without it a switch away ends the terminal as in Stage 1 and the spec has no such entry.
 - **Where the PTY lives** (`clients/desktop/src/main/pty/`). node-pty 1.1.0 in Electron main, ConPTY with its bundled
   `conpty.dll` (`useConpty`, `useConptyDll`); one `PtyHub` per window. The hello's `capabilities.terminalChat` is
   whether node-pty loaded (and, on Windows, build ≥ 18309) — static per process; Settings' "Terminal chat (preview)" is
