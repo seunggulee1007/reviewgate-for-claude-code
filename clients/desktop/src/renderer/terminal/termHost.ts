@@ -219,7 +219,8 @@ export function adoptTerminal(ptyId: string, kind: "chat" | "shell" | "run", opt
   const held = early.get(ptyId);
   if (held) {
     early.delete(ptyId);
-    e.backlog.push(...held.data.map((data) => ({ data, acked: true })));
+    // A replay is main's ring as of the attach: the bytes held before it are in it already (written once, not twice).
+    if (opts.replay === undefined) e.backlog.push(...held.data.map((data) => ({ data, acked: true })));
     if (held.exit) e.status = { running: false, exit: held.exit };
   }
   entries.set(ptyId, e);

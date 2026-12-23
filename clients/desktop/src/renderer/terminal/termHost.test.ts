@@ -144,6 +144,17 @@ describe("output and flow control", () => {
     expect(h.sent.acks).toEqual([]);
   });
 
+  it("bytes held before an attach are not written again with its replay (it holds them); a held exit still counts", async () => {
+    h.data("p5", "tail of ");
+    h.exit({ ptyId: "p5", exitCode: 0, quickNoHooks: false, reason: "exited" });
+    adoptTerminal("p5", "chat", { sessionId: "s5", replay: "screen … tail of ", status: { running: true, exit: null } });
+    await settle();
+    expect(h.terms[0]!.written).toEqual(["screen … tail of "]);
+    expect(terminalStatus("p5")).toMatchObject({ running: false, exit: { exitCode: 0 } });
+    h.data("p5", "x");
+    expect(h.terms[0]!.written).toEqual(["screen … tail of ", "x"]);
+  });
+
   it("an exit ends the status and tells the views", async () => {
     let calls = 0;
     const off = subscribeTerminals(() => calls++);
