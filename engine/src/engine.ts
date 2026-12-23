@@ -1751,6 +1751,7 @@ export class ReviewEngine {
         if (meta.id === this.currentSessionId) throw new CommandRefused("session_current");
         if (this.parked?.chatId === meta.id) void this.disposeParked(this.parked, "its chat was deleted"); // r2-chats-cards M33 (§9.1)
         if (this.backgroundTerminals.has(meta.id)) await this.disposeBackgroundTerminals("its chat was deleted", meta.id); // §57.10
+        this.keptRequests.delete(meta.id); // §57.14
         this.sessions!.remove(meta.id);
         this.removeTerminalMcpFiles([meta.id]); // §57.11
         void this.side.removeFor(meta.id);
@@ -1932,6 +1933,7 @@ export class ReviewEngine {
         if (this.gate.changedFiles.length === 0 && this.gate.reviewNotes.length === 0 && this.gate.stale === null) return;
         // §52.2: background work since B — the next turn starts from this B, so what it writes is still reviewed.
         this.gate.finishReview(this.bgCarry || (this.sessionState.backgroundTasks ?? []).length > 0);
+        this.keptRequests.clear(); // §57.14: the round they asked about is over
         this.touch();
         return;
       case "keep_review":
@@ -3164,7 +3166,10 @@ export class ReviewEngine {
   private keepRequest(ts: TerminalSession): void {
     const q = ts.requestQueued;
     if (!q) return;
-    this.keptRequests.set(ts.chatId, { ...q, via: "next_prompt" });
+    // "All notes" means the ones unsent now: frozen, so it never takes notes written later or in a later review.
+    const noteIds = q.noteIds ?? this.gate.reviewNotes.filter((n) => !n.sent).map((n) => n.id);
+    if (noteIds.length === 0) return;
+    this.keptRequests.set(ts.chatId, { ...q, via: "next_prompt", noteIds });
     this.log("info", `terminal chat ${ts.chatId}: Request changes kept until the chat is live again`);
   }
 

@@ -10172,7 +10172,9 @@ has text, `via` and `at` are the new request's. Refused as in a chat
   own Stop hook continued (`stop_hook_active`), Review now, SessionEnd, the PTY's exit — and a Stop the engine cannot take
   it at (the chat is not the live one, no review turn runs). A Stop when none of its notes is unsent any more (sent or
   deleted meanwhile) unstages it. A terminal that ends with a request staged (a switch stops it, the background cap, its
-  PTY's end there) keeps it in the engine: staged again as `next_prompt` when the chat is live; closing the project drops it.
+  PTY's end there) keeps it in the engine: staged again as `next_prompt` when the chat is live — an "all notes" request
+  (`noteIds: null`) frozen to the notes unsent at that moment, so it never takes notes written later or in a later review;
+  `finish_review` (the round is over), deleting the chat and closing the project drop it.
 - **`via: "next_prompt"`** — the review can take a request (`canRequestChanges`). The next UserPromptSubmit adoption takes
   it instead of `prepareAnswer`: `gate.prepareRequestChanges(extra, turn, noteIds)` keeps A, marks the noted files
   `changesRequested` and the notes sent; `additionalContext` is the request message; the user's typed prompt is the

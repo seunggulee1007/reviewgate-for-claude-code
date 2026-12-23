@@ -1045,10 +1045,41 @@ describe("terminal chats (§57)", () => {
       expect(infos(r.h).some((m) => m === `terminal chat ${id}: Request changes kept until the chat is live again`)).toBe(true);
       await r.h.engine.handle({ type: "session_open", sessionId: id });
       const st = await r.h.waitFor((x) => x.sessions.currentId === id && x.session.terminal !== undefined, "back");
-      expect(st.session.terminal?.requestQueued).toMatchObject({ via: "next_prompt", noteIds: null });
+      // "All notes" was frozen to the notes unsent at the switch.
+      const kept = r.h.engine.state.reviewNotes.find((n) => n.body === "keep me")!.id;
+      expect(st.session.terminal?.requestQueued).toMatchObject({ via: "next_prompt", noteIds: [kept] });
+      await note(r, "written after");
       const s2 = await spec(r, id);
       const answer = await hook(s2, ups("p2", "go on"));
       expect(contextOf(answer)).toContain("keep me");
+      expect(contextOf(answer)).not.toContain("written after");
+    });
+
+    it("a kept request goes with finish_review (the round is over) and with its chat's deletion", async () => {
+      const r = await rig();
+      const id = await newTerminal(r);
+      const s = await spec(r, id);
+      await turn(r, s, "p1");
+      await note(r, "stale");
+      expect(await refusal(r.h, { type: "request_changes" })).toMatchObject({ ok: true });
+      await r.h.engine.handle({ type: "session_new" });
+      const other = (await r.h.waitFor((st) => st.session.terminal === undefined && st.sessions.currentId !== id, "another chat")).sessions.currentId!;
+      await r.h.engine.handle({ type: "finish_review" });
+      await r.h.engine.handle({ type: "session_open", sessionId: id });
+      let st = await r.h.waitFor((x) => x.sessions.currentId === id && x.session.terminal !== undefined, "back");
+      expect(st.session.terminal?.requestQueued).toBeUndefined();
+      // Deleted while kept: gone with its chat.
+      await turn(r, await spec(r, id), "p2", "two.txt");
+      await r.h.engine.handle({ type: "add_note", path: "two.txt", line: 1, side: "new", excerpt: "note", body: "again" });
+      expect(await refusal(r.h, { type: "request_changes" })).toMatchObject({ ok: true });
+      await r.h.engine.handle({ type: "session_open", sessionId: other });
+      await r.h.waitFor((x) => x.sessions.currentId === other, "the other chat");
+      const kept = (r.h.engine as unknown as { keptRequests: Map<string, unknown> }).keptRequests;
+      expect(kept.has(id)).toBe(true);
+      expect(await refusal(r.h, { type: "session_delete", sessionId: id })).toMatchObject({ ok: true });
+      expect(kept.has(id)).toBe(false);
+      st = r.h.engine.state;
+      expect(st.sessions.list.some((m) => m.id === id)).toBe(false);
     });
 
     it("terminal_request_cancel unstages; refused no_request_queued when nothing is staged", async () => {
