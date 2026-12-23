@@ -9533,7 +9533,10 @@ terminal_permission_response { sessionId; requestId; allow: boolean; message?: s
   turn; `cli_not_found` as elsewhere.
 - **Windows.** The desktop client's IPC guard does not list `terminal_spec`, `terminal_started` or `terminal_exited`, so
   its renderer cannot send them: the client's main process sends them itself (§57.17). It does not list
-  `terminal_request_cancel` / `terminal_permission_response` either: the Stage 2 features (§57.10–57.16) are Mac only.
+  `terminal_permission_response` either: of the Stage 2 features (§57.10–57.16) only Request changes (§57.14) runs there —
+  the engine opens it to a windows client whose hello advertises `capabilities.terminalChat` and
+  `capabilities.terminalRequestChanges` (`terminalFeature`), and that client's guard lists `terminal_request_cancel`; the
+  rest are Mac only.
 - **Stage 2 commands** reply `result`. `terminal_request_cancel` and `terminal_permission_response` are refused
   `terminal_not_current` like the other `terminal_*` commands; their own refusals are in §57.14 and §57.15.
 
