@@ -24,7 +24,7 @@ import {
   writeReviewedHint,
   type EscapeMark,
 } from "../../terminalStrip";
-import { chatPtyOf, restartChatPty, useTerminalChats } from "../../terminal/terminalChat";
+import { backgroundTerminalOf, chatPtyOf, restartChatPty, useTerminalChats } from "../../terminal/terminalChat";
 import { acceptsPaste, clearTerminalFind, findInTerminal, focusTerminal, onTerminalEscape, pasteIntoTerminal, subscribeTerminals, terminalStatus, terminalsVersion } from "../../terminal/termHost";
 import { terminalAcceptContinueBlocker, terminalContinueBlocker } from "../../terminalAcceptContinue";
 import { continueInTerminal, continuePrimary, continuePrimaryBlocker, continuePrimaryHelp, continuePrimaryTitle, continueWithoutAccepting, questionOf, runContinuePrimary } from "../../acceptAllContinue";
@@ -494,14 +494,31 @@ function TerminalStartProblem(props: { chatId: string; message: string }) {
   );
 }
 
-/** A terminal chat shown read-only: its terminal runs only while it is the live chat. */
+/** A terminal chat shown read-only: its terminal shows only while it is the live chat — kept running in the background (§57.10) or started again. */
 function ViewedTerminalChat() {
+  const viewing = useViewing();
+  const background = useStore((s) => backgroundTerminalOf(s.state, viewing?.id));
+  const waiting = background?.waiting ?? null;
   return (
     <div className="terminal-chat" data-testid="Viewed terminal chat">
       <div className="terminal-viewed grow">
-        <Icon name="terminal" size={28} />
+        <span className={waiting ? "terminal-viewed-waiting" : undefined}>
+          <Icon name={waiting ? "bell" : "terminal"} size={28} />
+        </span>
         <h3>{t("This chat runs Claude Code in a terminal")}</h3>
-        <div className="caption muted">{t("Its terminal runs while it is the live chat. Continue in it to start Claude Code again — the conversation is resumed.")}</div>
+        {waiting ? (
+          <div className="caption" data-testid="Viewed terminal chat waiting">
+            {waiting.kind === "permission"
+              ? t("Its Claude Code waits for your permission — continue in this chat to answer it in the terminal.")
+              : t("Its Claude Code asked you a question — continue in this chat to answer it in the terminal.")}
+          </div>
+        ) : background ? (
+          <div className="caption muted" data-testid="Viewed terminal chat background">
+            {t("Its Claude Code keeps running in the background — continue in this chat to type in it. What you typed and did not send is still there.")}
+          </div>
+        ) : (
+          <div className="caption muted">{t("Its terminal runs while it is the live chat. Continue in it to start Claude Code again — the conversation is resumed.")}</div>
+        )}
       </div>
       <ViewingChatBar />
     </div>

@@ -10,8 +10,8 @@ import { t } from "../i18n";
 import { notificationClickPlan, type ClickReveal } from "../notifyClick";
 import { sessionsOf } from "../sessions";
 import { useStore } from "../store";
-import { viewChat } from "../viewedChat";
-import { focusLiveTerminal, liveTerminalChatId } from "../terminal/terminalChat"; // §57.17
+import { continueInViewedChat, untilLive, viewChat } from "../viewedChat";
+import { backgroundTerminalOf, focusLiveTerminal, liveTerminalChatId } from "../terminal/terminalChat"; // §57.17
 import { revealPermissionCard } from "./chat/PermissionBits";
 
 /** The OS refused one of this window's notifications (main says so once per window). */
@@ -44,6 +44,18 @@ export function useNotificationNotices(): void {
       const sessions = sessionsOf(s.state);
       const plan = notificationClickPlan(click, { tab: s.tab, currentChatId: sessions.currentId, openTabIds: sessions.openTabIds });
       if (plan.tab) s.setTab(plan.tab);
+      // §57.10 (as the Mac): a background terminal chat waits — it becomes the live chat (held while Claude works
+      // elsewhere) and its terminal, still running, takes the keyboard.
+      const bg = click.target?.chatId ?? null;
+      if (bg && backgroundTerminalOf(s.state, bg)) {
+        void viewChat(bg)
+          .then(() => continueInViewedChat())
+          .then((ok) => ok && untilLive(bg))
+          .then((live) => {
+            if (live) setTimeout(() => focusLiveTerminal(), 300);
+          }, () => undefined);
+        return;
+      }
       // After the tab / chat has rendered its rows (a chat shown read-only once its saved rows are read). Nothing switches.
       // §57.5: a live terminal chat has no cards — its terminal takes the keyboard instead.
       const terminal = plan.showChat !== null && plan.showChat === liveTerminalChatId(s.state);

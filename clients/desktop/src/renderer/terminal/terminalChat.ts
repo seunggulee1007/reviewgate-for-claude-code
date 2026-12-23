@@ -1,12 +1,13 @@
 /**
  * §57.5 / §57.17 (plan §4.2): the live terminal chat's PTY as the renderer sees it. Main owns the PTY (it asks the engine
- * for `terminal_spec`, spawns `claude`, reports start and exit, ends it when the chat stops being the live one); this
- * side opens it when a terminal chat becomes the live chat, shows why it could not start, restarts it, and raises the
- * TUI's waits (a permission prompt, a question) as attention — once per wait.
+ * for `terminal_spec`, spawns `claude`, reports start and exit, ends it when the chat stops being the live one — or keeps
+ * it running in the background, §57.10); this side opens it when a terminal chat becomes the live chat, shows why it
+ * could not start, restarts it, and raises the TUI's waits (a permission prompt, a question) as attention — once per
+ * wait, the background terminals' too.
  */
 import { useEffect } from "react";
 import { create } from "zustand";
-import type { ReviewState, SessionKind, TerminalWaiting } from "@reviewgate/engine";
+import type { BackgroundTerminalState, ReviewState, SessionKind, TerminalWaiting } from "@reviewgate/engine";
 import type { PtyOpenResult } from "../../shared/ipc";
 import { t } from "../i18n";
 import { sessionsOf } from "../sessions";
@@ -59,6 +60,27 @@ export function shownChatIsTerminal(state: ReviewState, viewingId: string | null
 /** Claude Code waits in the live terminal chat's TUI. */
 export function terminalWaitingOf(state: ReviewState): TerminalWaiting | null {
   return liveTerminalChatId(state) ? (state.session.terminal?.waiting ?? null) : null;
+}
+
+/** §57.10: chat `id`'s Claude Code runs on in the background (the engine keeps its hooks): its entry, else null. */
+export function backgroundTerminalOf(state: ReviewState, id: string | null | undefined): BackgroundTerminalState | null {
+  if (!id || id === sessionsOf(state).currentId) return null;
+  return sessionsOf(state).backgroundTerminals?.find((b) => b.chatId === id && b.running) ?? null;
+}
+
+/**
+ * The waits that raise attention now, by their once-per-wait key (`term:<chat>:<since>`): the live terminal chat's, and
+ * §57.10 each background terminal's — the same key in both, so a chat switched back to with its wait raises nothing new.
+ */
+export function terminalWaits(state: ReviewState): Map<string, { chatId: string; waiting: TerminalWaiting }> {
+  const out = new Map<string, { chatId: string; waiting: TerminalWaiting }>();
+  const live = liveTerminalChatId(state);
+  const waiting = terminalWaitingOf(state);
+  if (live && waiting) out.set(`term:${live}:${waiting.since}`, { chatId: live, waiting });
+  for (const b of sessionsOf(state).backgroundTerminals ?? []) {
+    if (b.running && b.waiting && b.chatId !== live) out.set(`term:${b.chatId}:${b.waiting.since}`, { chatId: b.chatId, waiting: b.waiting });
+  }
+  return out;
 }
 
 /** The attention a wait raises (the Mac's `AttentionEvent.terminalWaiting`): its kind, headline and the key that makes it once per wait. */
@@ -196,12 +218,13 @@ export function liveTerminalPty(): string | null {
 
 /**
  * App-wide (mounted once): opens the PTY when a terminal chat becomes the live chat, forgets the ones main ended when the
- * chat stopped being live (they reopen when it is live again), and posts a notification for each new wait in the TUI.
+ * chat stopped being live (they reopen when it is live again) — a background one (§57.10) keeps its terminal, still
+ * fed by main —, and posts a notification for each new wait in a TUI, live or in the background.
  */
 export function useTerminalChatPty(): void {
   useEffect(() => {
     if (!window.rg?.pty) return;
-    let lastWait: string | null = null;
+    let notified = new Set<string>();
     let checking = false;
     const forget = (sessionId: string) =>
       useTerminalChats.setState((s) => {
@@ -221,32 +244,32 @@ export function useTerminalChatPty(): void {
     const sweep = () => {
       const state = useStore.getState().state;
       const live = liveTerminalChatId(state);
-      // Ended because the chat stopped being the live one (or the project closed): the next time it is, a new PTY.
+      // Ended because the chat stopped being the live one (or the project closed), or it ended while not live: the next
+      // time it is, a new PTY. §57.10: one main keeps running in the background stays, its terminal still fed.
       for (const [sessionId, c] of Object.entries(useTerminalChats.getState().bySession)) {
         if (sessionId === live || c.opening) continue;
         if (!c.ptyId) {
           forget(sessionId); // a refusal of a chat that is not live any more: it tries again when it is
           continue;
         }
-        const reason = terminalStatus(c.ptyId).exit?.reason;
-        if (reason === "switched" || reason === "closed" || !hasTerminal(c.ptyId)) {
-          disposeTerminal(c.ptyId);
-          forget(sessionId);
-        }
+        if (hasTerminal(c.ptyId) && terminalStatus(c.ptyId).running) continue;
+        disposeTerminal(c.ptyId);
+        forget(sessionId);
+        void window.rg.pty.kill(c.ptyId)?.catch(() => undefined); // main forgets an exited one too
       }
       if (live && state.project) {
         const c = chatPtyOf(live);
         if (!c.ptyId && !c.opening && !c.failed) void openChatPty(live);
       }
-      const waiting = terminalWaitingOf(state);
-      const key = waiting && live ? `term:${live}:${waiting.since}` : null;
-      if (key && key !== lastWait && waiting && live) {
-        const a = terminalWaitingAttention(waiting, live);
+      const waits = terminalWaits(state);
+      for (const [key, w] of waits) {
+        if (notified.has(key)) continue;
+        const a = terminalWaitingAttention(w.waiting, w.chatId);
         const root = state.project?.root;
         const title = root ? `ReviewGate — ${lastComponent(root)}` : "ReviewGate";
-        void window.rg.notify?.({ kind: a.kind, title, body: a.body, key: a.key, target: { chatId: live } })?.catch(() => undefined);
+        void window.rg.notify?.({ kind: a.kind, title, body: a.body, key: a.key, target: { chatId: w.chatId } })?.catch(() => undefined);
       }
-      lastWait = key;
+      notified = new Set(waits.keys());
     };
     check();
     const offStore = useStore.subscribe((s, prev) => {

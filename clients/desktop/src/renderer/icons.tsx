@@ -9,7 +9,7 @@
 import type { ReactElement } from "react";
 import "./components/common/common.css";
 
-export type IconName = "refresh" | "close" | "cloud" | "branch" | "chevronDown" | "folder" | "plus" | "minus" | "warning" | "copy" | "check" | "terminal" | "search" | "play" | "stop" | "lines" | "trash" | "download" | "book" | "file" | "folderOpen" | "collapseAll" | "folderTree";
+export type IconName = "refresh" | "close" | "cloud" | "branch" | "chevronDown" | "folder" | "plus" | "minus" | "warning" | "copy" | "check" | "terminal" | "bell" | "search" | "play" | "stop" | "lines" | "trash" | "download" | "book" | "file" | "folderOpen" | "collapseAll" | "folderTree";
 
 const PATHS: Record<IconName, ReactElement> = {
   refresh: (
@@ -76,6 +76,13 @@ const PATHS: Record<IconName, ReactElement> = {
     <>
       <rect x="2" y="3" width="12" height="10" rx="1.5" />
       <path d="M4.75 6.5 6.75 8.25 4.75 10M8.25 10.25h3" />
+    </>
+  ),
+  // §57.10: a background terminal chat waits for the user
+  bell: (
+    <>
+      <path d="M4 11.5V7.5a4 4 0 0 1 8 0v4l1 1H3z" />
+      <path d="M6.75 13.75a1.4 1.4 0 0 0 2.5 0" />
     </>
   ),
   search: (

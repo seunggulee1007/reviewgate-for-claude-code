@@ -33,7 +33,7 @@ import { PointerMenu, type AgentMenuItem } from "../agents/AgentBits";
 import { RecordOnlyBadge } from "./RecordOnly";
 import { useSlashUi } from "../../slashAppRun"; // MARK: b-slash (§56.5)
 import { MovedChatBadge } from "./ChatMoveViews"; // MARK: wave4b w4b-follow
-import { useTerminalChats } from "../../terminal/terminalChat"; // §57.17
+import { backgroundTerminalOf, useTerminalChats } from "../../terminal/terminalChat"; // §57.17 · §57.10
 import { ptyAvailable, usePtyInfo } from "../../terminal/ptyInfo"; // §57.17
 import { continueAsTerminalBlocker, continueAsTerminalHelp, defaultChatKind, terminalChatsOffered } from "../../continueTerminal"; // §57.7 / §57.9
 import { isWorkbenchChatKey, terminalChatKey } from "../../keymap"; // §57.5 · §9 New Chat in a Workbench
@@ -317,6 +317,7 @@ export function ChatTabs() {
             ? index < 9 ? t("{0} — Claude's session is on this chat (⌘{1})", title, index + 1) : t("{0} — Claude's session is on this chat", title)
             : index < 9 ? t("{0} (⌘{1})", title, index + 1) : title;
           const drafted = hasDraft(root, id);
+          const background = backgroundTerminalOf(state, id); // §57.10: its Claude Code runs on in the background
           return (
             <div
               key={id}
@@ -364,9 +365,18 @@ export function ChatTabs() {
             >
               {current && running && <span className="dot green" data-testid="Chat running" aria-label={t("Claude's session is on this chat")} />}
               {live && !running && <span className="dot hollow" data-testid="Chat live" aria-label={t("Claude's session is on this chat")} />}
-              {/* §57.5: a terminal chat — its glyph, an orange dot while its Claude Code is not running */}
+              {/* §57.5: a terminal chat — its glyph, an orange dot while its Claude Code is not running; §57.10 a green dot
+                  while it runs in the background, an orange bell while it waits there */}
               {sessions.list.find((m) => m.id === id)?.kind === "terminal" &&
-                (current && terminalStopped ? (
+                (background?.waiting ? (
+                  <span className="tab-kind waiting" role="img" title={t("Claude Code waits for you in this terminal — continue in this chat to answer it")} aria-label={t("Claude Code waits for you in this terminal")} data-testid="Chat tab terminal waiting">
+                    <Icon name="bell" size={12} />
+                  </span>
+                ) : background ? (
+                  <span className="tab-kind background" role="img" title={t("Claude Code keeps running in the background — continue in this chat to type in it")} aria-label={t("Claude Code running in the background")} data-testid="Chat tab terminal background">
+                    <Icon name="terminal" size={12} />
+                  </span>
+                ) : current && terminalStopped ? (
                   <span className="tab-kind stopped" role="img" title={t("Claude Code is not running in this terminal — Restart it in the chat")} aria-label={t("Claude Code is not running in this terminal — Restart it in the chat")} data-testid="Chat tab terminal stopped">
                     <Icon name="terminal" size={12} />
                   </span>
@@ -402,7 +412,7 @@ export function ChatTabs() {
               <button
                 type="button"
                 className="plain small close"
-                title={closeWhy ?? t("Close tab (⌘⇧W) — the chat stays in History")}
+                title={closeWhy ?? (background ? t("Close tab (⌘⇧W) — its Claude Code running in the background stops; the chat stays in History") : t("Close tab (⌘⇧W) — the chat stays in History"))}
                 aria-label={t("Close the tab ‘{0}’", title)}
                 disabled={closeWhy !== null}
                 onClick={(e) => {

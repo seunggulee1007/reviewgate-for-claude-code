@@ -42,7 +42,7 @@ const term = (over: Partial<TerminalSessionState> = {}): TerminalSessionState =>
 
 describe("terminal chat column (§57.5)", () => {
   let m: Awaited<ReturnType<typeof load>>;
-  const setState = (session: Partial<ReviewState["session"]>, currentId = "t1") => {
+  const setState = (session: Partial<ReviewState["session"]>, currentId = "t1", backgroundTerminals?: NonNullable<ReviewState["sessions"]>["backgroundTerminals"]) => {
     const init = m.useStore.getInitialState();
     put(m.useStore, {
       state: {
@@ -55,6 +55,7 @@ describe("terminal chat column (§57.5)", () => {
           ],
           currentId,
           openTabIds: ["t1", "c1"],
+          ...(backgroundTerminals ? { backgroundTerminals } : {}),
         },
         session: { ...init.state.session, ...session },
       } as unknown as ReviewState,
@@ -132,6 +133,34 @@ describe("terminal chat column (§57.5)", () => {
     put(m.viewed.useViewedChat, { chat: null });
   });
 
+  it("§57.10 a terminal chat running in the background: its tab's dot and close tooltip, and the read-only words", () => {
+    put(m.viewed.useViewedChat, { chat: { id: "t1", liveId: "c1", items: [], start: null, oldestAt: null, loading: false, error: null } });
+    setState({}, "c1", [{ chatId: "t1", running: true, hooksSeen: true, waiting: null }]);
+    let out = renderToStaticMarkup(createElement(m.ChatPane));
+    expect(out).toContain('data-testid="Chat tab terminal background"');
+    expect(out).toContain('title="Claude Code keeps running in the background — continue in this chat to type in it"');
+    expect(out).toContain('aria-label="Claude Code running in the background"');
+    expect(out).toContain('title="Close tab (Ctrl+Shift+W) — its Claude Code running in the background stops; the chat stays in History"');
+    expect(out).toContain('data-testid="Viewed terminal chat background"');
+    expect(out).toContain("What you typed and did not send is still there.");
+    expect(out).toContain("Continue in this chat");
+    // It waits in its TUI: an orange bell, and the read-only view says what for.
+    setState({}, "c1", [{ chatId: "t1", running: true, hooksSeen: true, waiting: { kind: "permission", message: "Bash", since: "2026-12-01T00:00:00Z" } }]);
+    out = renderToStaticMarkup(createElement(m.ChatPane));
+    expect(out).toContain('data-testid="Chat tab terminal waiting"');
+    expect(out).toContain('title="Claude Code waits for you in this terminal — continue in this chat to answer it"');
+    expect(out).toContain("Its Claude Code waits for your permission — continue in this chat to answer it in the terminal.");
+    setState({}, "c1", [{ chatId: "t1", running: true, hooksSeen: true, waiting: { kind: "question", message: "?", since: "2026-12-01T00:00:00Z" } }]);
+    expect(renderToStaticMarkup(createElement(m.ChatPane))).toContain("Its Claude Code asked you a question — continue in this chat to answer it in the terminal.");
+    // Not in the background (the engine ended it): the plain words, the plain tab.
+    setState({}, "c1");
+    out = renderToStaticMarkup(createElement(m.ChatPane));
+    expect(out).not.toContain('data-testid="Chat tab terminal background"');
+    expect(out).toContain('title="Close tab (Ctrl+Shift+W) — the chat stays in History"');
+    expect(out).toContain("Its terminal runs while it is the live chat.");
+    put(m.viewed.useViewedChat, { chat: null });
+  });
+
   it("a classic chat keeps its transcript and composer", () => {
     setState({}, "c1");
     const out = renderToStaticMarkup(createElement(m.ChatPane));
@@ -167,6 +196,20 @@ describe("terminalChat rules", () => {
     expect(m.chat.terminalWaitingAttention({ ...waiting, kind: "question", message: "x".repeat(300) }, "t1").body.length).toBeLessThan(220);
     expect(m.chat.terminalWaitingOf(state("t1", term({ waiting })))).toEqual(waiting);
     expect(m.chat.terminalWaitingOf(state("c1", term({ waiting })))).toBeNull();
+  });
+
+  it("§57.10 a background terminal: whose it is, and its wait raises attention with the key it has when live", () => {
+    const waiting = { kind: "question" as const, message: "Which file?", since: "2026-12-01T00:00:00Z" };
+    const bg = (currentId: string, w: typeof waiting | null, running = true) =>
+      ({ ...state(currentId), sessions: { ...state(currentId).sessions, backgroundTerminals: [{ chatId: "t1", running, hooksSeen: true, waiting: w }] } }) as unknown as ReviewState;
+    expect(m.chat.backgroundTerminalOf(bg("c1", null), "t1")).toMatchObject({ chatId: "t1" });
+    expect(m.chat.backgroundTerminalOf(bg("c1", null, false), "t1")).toBeNull();
+    expect(m.chat.backgroundTerminalOf(bg("t1", null), "t1")).toBeNull(); // the live chat is not in the background
+    expect(m.chat.backgroundTerminalOf(state("c1"), "t1")).toBeNull();
+    expect([...m.chat.terminalWaits(bg("c1", waiting))]).toEqual([["term:t1:2026-12-01T00:00:00Z", { chatId: "t1", waiting }]]);
+    expect(m.chat.terminalWaits(bg("c1", null)).size).toBe(0);
+    // Back as the live chat with the same wait: the same key — nothing new is raised.
+    expect([...m.chat.terminalWaits(state("t1", term({ waiting }))).keys()]).toEqual(["term:t1:2026-12-01T00:00:00Z"]);
   });
 
   it("the Changes tab's dot says Claude Code waits", () => {
