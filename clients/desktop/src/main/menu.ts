@@ -289,7 +289,7 @@ function reviewMenu(can: MenuEnabled, project: boolean): MenuItemConstructorOpti
       // §57.14: in a terminal chat too (staged until Claude can take it, as on the Mac).
       item(t("Request Changes"), { type: "request_changes" }, project, "CmdOrCtrl+Shift+C"),
       item(t("Commit Accepted…"), { type: "commit" }, can.commit, "CmdOrCtrl+Shift+K"),
-      item(t("Create PR from this branch…"), { type: "create_pr" }, can.createPR),
+      item(t("Create PR from this branch…"), { type: "create_pr" }, can.createPR, "CmdOrCtrl+Alt+K"),
     ],
   };
 }

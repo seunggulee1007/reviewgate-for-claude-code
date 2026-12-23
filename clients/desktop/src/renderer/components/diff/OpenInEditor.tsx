@@ -8,6 +8,7 @@ import type { EditorKind } from "../../../shared/ipc";
 import { t } from "../../i18n";
 import { revealInFolderLabel } from "../../platformWords"; // MARK: wave4d w4d-windows
 import { useStore } from "../../store";
+import { windowKey } from "../../keymap";
 import { Menu, type MenuItem } from "../Menu";
 import { IDE_CHOICES, ideTitle, openInIde } from "../../nav/openInIde"; // §62
 
@@ -30,6 +31,8 @@ export function OpenInEditor(props: {
   absolutePath: string;
   line: number | null;
   disabled?: boolean;
+  /** Ctrl+Alt+E (the Mac's ⌘⇧E) opens the file in the preferred editor — set on the one button of the view on screen. */
+  keyOpens?: boolean;
   /** §62: the file's repo-relative path and line for "Open in IDE" (the menu then lists the IDEs; the checked one is Settings' "Open in"). */
   ide?: { path: string; line: number; column?: number };
 }) {
@@ -57,6 +60,17 @@ export function OpenInEditor(props: {
       if (remember && used && CHOICES.includes(used as EditorKind)) void saveSettings({ preferredEditor: used as EditorKind });
     });
   };
+
+  useEffect(() => {
+    if (!props.keyOpens || props.disabled) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (windowKey(e) !== "openInEditor" || useStore.getState().dialog) return;
+      e.preventDefault();
+      open(preferred, false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  });
 
   // §62: Open in IDE through its URL scheme (vscode:// / idea://) or the system's app; a pick is remembered as "Open in".
   const ideChoice = settings?.openInIde ?? "vscode";

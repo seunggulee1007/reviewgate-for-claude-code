@@ -105,7 +105,7 @@ export function ProjectFilePane() {
             <GuideBrowserLink path={path} /* MARK: guide — §79.7 a review file's guide is read in the review's diff */ />
             <DiagnosticsHeader path={path} slot="view" />
             {data && <EditProjectFile path={path} edit={data.edit} line={line} /* §83 */ />}
-            <OpenInEditor absolutePath={absolutePath} line={line} ide={{ path: file.path, line, column: 1 }} />
+            <OpenInEditor keyOpens absolutePath={absolutePath} line={line} ide={{ path: file.path, line, column: 1 }} />
             <button type="button" className="small primary" onClick={() => useNav.getState().closeFile()} data-testid="Project file back to review">
               {t("Back to review")}
             </button>

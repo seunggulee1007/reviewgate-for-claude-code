@@ -64,9 +64,9 @@ public enum ShortcutTable {
             ShortcutRow("Toggle Agent Panel", mac: "⌥⌘A", windows: "Ctrl+Alt+A"),
             ShortcutRow("Toggle Side Questions", mac: "⌥⌘S", windows: "Ctrl+Alt+S"),
             ShortcutRow("Agent Board", mac: "⌥⌘B", windows: "Ctrl+Alt+B"),   // MARK: wave5 w5-board (§43.1)
-            ShortcutRow("Changes Tab", mac: "⌥⌘1", windows: "—", note: "Mac app only"),   // r2-review-flow (polish)
-            ShortcutRow("History Tab", mac: "⌥⌘2", windows: "—", note: "Mac app only"),   // r2-review-flow (polish)
-            ShortcutRow("PRs Tab", mac: "⌥⌘3", windows: "—", note: "Mac app only"),   // r2-review-flow (polish)
+            ShortcutRow("Changes Tab", mac: "⌥⌘1", windows: "Ctrl+Alt+1"),   // r2-review-flow (polish)
+            ShortcutRow("History Tab", mac: "⌥⌘2", windows: "Ctrl+Alt+2"),   // r2-review-flow (polish)
+            ShortcutRow("PRs Tab", mac: "⌥⌘3", windows: "Ctrl+Alt+3"),   // r2-review-flow (polish)
             ShortcutRow("Search Tab", mac: "⌥⌘4", windows: "—", note: "Mac app only"),   // r2-review-flow (polish)
             ShortcutRow("Jump to Latest", mac: "⌥⌘↓", windows: "—", note: "Mac app only"),   // r2-review-flow (polish)
             ShortcutRow("Zoom In", mac: "⌘+", windows: "Ctrl+="),   // r2-review-flow (polish)
@@ -114,11 +114,11 @@ public enum ShortcutTable {
             // §83
             ShortcutRow("Edit this file", mac: "⌘E", windows: "Ctrl+E", note: "In the diff or the project file view — the whole file opens at the line you are looking at"),
             ShortcutRow("Save the file you are editing", mac: "⌘S", windows: "Ctrl+S"),
-            ShortcutRow("Open in Editor", mac: "⌘⇧E", windows: "—", note: "Mac app only"),   // r2-review-flow (polish)
+            ShortcutRow("Open in Editor", mac: "⌘⇧E", windows: "Ctrl+Alt+E"),   // r2-review-flow (polish)
             ShortcutRow("Copy Path", mac: "⌥⌘C", windows: "—", note: "Mac app only"),   // r2-review-flow (polish)
             ShortcutRow("Request Changes", mac: "⌘⇧C", windows: "Ctrl+Shift+C"),
             ShortcutRow("Commit Accepted…", mac: "⌘⇧K", windows: "Ctrl+Shift+K"),
-            ShortcutRow("Create PR from this branch…", mac: "⌥⌘K", windows: "—", note: "Mac app only"),   // r2-review-flow (polish)
+            ShortcutRow("Create PR from this branch…", mac: "⌥⌘K", windows: "Ctrl+Alt+K"),   // r2-review-flow (polish)
         ]),
         ShortcutSection("Chat", rows: [
             ShortcutRow("New chat", mac: "⌘T", windows: "Ctrl+T"),

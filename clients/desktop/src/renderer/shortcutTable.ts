@@ -49,9 +49,9 @@ export const SHORTCUT_SECTIONS: ShortcutSection[] = [
       { action: "Toggle Agent Panel", mac: "⌥⌘A", win: "Ctrl+Alt+A" },
       { action: "Toggle Side Questions", mac: "⌥⌘S", win: "Ctrl+Alt+S" },
       { action: "Agent Board", mac: "⌥⌘B", win: "Ctrl+Alt+B" }, // MARK: wave5 w5-board (§43.1)
-      { action: "Changes Tab", mac: "⌥⌘1", win: "—", note: "Mac app only" }, // r2-review-flow (polish)
-      { action: "History Tab", mac: "⌥⌘2", win: "—", note: "Mac app only" }, // r2-review-flow (polish)
-      { action: "PRs Tab", mac: "⌥⌘3", win: "—", note: "Mac app only" }, // r2-review-flow (polish)
+      { action: "Changes Tab", mac: "⌥⌘1", win: "Ctrl+Alt+1" }, // r2-review-flow (polish)
+      { action: "History Tab", mac: "⌥⌘2", win: "Ctrl+Alt+2" }, // r2-review-flow (polish)
+      { action: "PRs Tab", mac: "⌥⌘3", win: "Ctrl+Alt+3" }, // r2-review-flow (polish)
       { action: "Search Tab", mac: "⌥⌘4", win: "—", note: "Mac app only" }, // r2-review-flow (polish)
       { action: "Jump to Latest", mac: "⌥⌘↓", win: "—", note: "Mac app only" }, // r2-review-flow (polish)
       { action: "Zoom In", mac: "⌘+", win: "Ctrl+=" }, // r2-review-flow (polish)
@@ -108,11 +108,11 @@ export const SHORTCUT_SECTIONS: ShortcutSection[] = [
       // §83
       { action: "Edit this file", mac: "⌘E", win: "Ctrl+E", note: "In the diff or the project file view — the whole file opens at the line you are looking at" },
       { action: "Save the file you are editing", mac: "⌘S", win: "Ctrl+S" },
-      { action: "Open in Editor", mac: "⌘⇧E", win: "—", note: "Mac app only" }, // r2-review-flow (polish)
+      { action: "Open in Editor", mac: "⌘⇧E", win: "Ctrl+Alt+E" }, // r2-review-flow (polish)
       { action: "Copy Path", mac: "⌥⌘C", win: "—", note: "Mac app only" }, // r2-review-flow (polish)
       { action: "Request Changes", mac: "⌘⇧C", win: "Ctrl+Shift+C" },
       { action: "Commit Accepted…", mac: "⌘⇧K", win: "Ctrl+Shift+K" },
-      { action: "Create PR from this branch…", mac: "⌥⌘K", win: "—", note: "Mac app only" }, // r2-review-flow (polish)
+      { action: "Create PR from this branch…", mac: "⌥⌘K", win: "Ctrl+Alt+K" }, // r2-review-flow (polish)
     ],
   },
   {

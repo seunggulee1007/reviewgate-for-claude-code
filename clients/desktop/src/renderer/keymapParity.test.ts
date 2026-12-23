@@ -57,3 +57,29 @@ describe("window keys shared with the Mac (polish-08)", () => {
     expect(windowKey(key("a", { code: "KeyA", altKey: true }))).toBeNull();
   });
 });
+
+describe("keys the Mac had alone, now on Windows too (docs/SHORTCUTS.md)", () => {
+  it("⌥⌘1 / ⌥⌘2 / ⌥⌘3 → Ctrl+Alt+1 / 2 / 3: the Changes, History and PR tab — the physical key decides", () => {
+    expect(windowKey(key("¡", { code: "Digit1", metaKey: true, altKey: true }))).toBe("tabChanges");
+    expect(windowKey(key("1", { code: "Digit1", ctrlKey: true, altKey: true }))).toBe("tabChanges");
+    expect(windowKey(key("2", { code: "Digit2", ctrlKey: true, altKey: true }))).toBe("tabHistory");
+    expect(windowKey(key("3", { code: "Digit3", ctrlKey: true, altKey: true }))).toBe("tabPrs");
+    expect(windowKey(key("1", { code: "Digit1", ctrlKey: true }))).toBeNull(); // Ctrl+1 is the first chat tab
+    expect(windowKey(key("4", { code: "Digit4", ctrlKey: true, altKey: true }))).toBeNull(); // no Search tab here
+  });
+
+  it("⌥⌘K → Ctrl+Alt+K creates a PR, ⌘⇧E's Ctrl+Alt+E opens the file in the editor (Ctrl+Shift+E is the folder tree)", () => {
+    expect(windowKey(key("k", { code: "KeyK", ctrlKey: true, altKey: true }))).toBe("createPR");
+    expect(windowKey(key("ㅏ", { code: "KeyK", ctrlKey: true, altKey: true }))).toBe("createPR");
+    expect(windowKey(key("e", { code: "KeyE", ctrlKey: true, altKey: true }))).toBe("openInEditor");
+    expect(windowKey(key("E", { code: "KeyE", ctrlKey: true, shiftKey: true }))).toBeNull();
+    expect(windowKey(key("k", { code: "KeyK", ctrlKey: true, altKey: true, shiftKey: true }))).toBeNull(); // Ctrl+Alt+Shift+K is not ours
+  });
+
+  it("never takes AltGr: € on E, ¹ on 1 type as before", () => {
+    const altGr = { getModifierState: (k: "AltGraph") => k === "AltGraph" };
+    for (const [k, code] of [["€", "KeyE"], ["¹", "Digit1"], ["k", "KeyK"]] as const) {
+      expect(windowKey({ ...key(k, { code, ctrlKey: true, altKey: true }), ...altGr })).toBeNull();
+    }
+  });
+});

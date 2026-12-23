@@ -17,6 +17,7 @@ import { runAcceptAll } from "./acceptAllAction"; // MARK: r2-review-flow (M28)
 import { diffCollapsedNow, liveTerminalChatId, stopLiveTerminal } from "./terminal/terminalChat"; // §57.5 / §57.17
 import { useDiffPrefs } from "./diffPrefs"; // §34.11
 import { changeKey } from "./keymap"; // §81.4
+import { prCreateBlocker } from "./branchFlow";
 import { readKeyboardLayout } from "./keyboardLayout"; // §81.4
 import { goToChange } from "./changeNavCommand";
 import { diffSelectionCode } from "./diffSelection"; // §80
@@ -108,6 +109,20 @@ export function useReviewShortcuts(): void {
         if (s.dialog) return;
         e.preventDefault();
         useDiffPrefs.getState().toggleLayout();
+        return;
+      }
+      // ⌥⌘1 / ⌥⌘2 / ⌥⌘3 (Ctrl+Alt+1…3): the Changes, History and PR tab; ⌥⌘K: Create PR from this branch (as its menu item
+      // and the branch menu — not while the branch cannot have one, branchFlow.ts); Open in Editor (⌥⌘E) is OpenInEditor's.
+      if (wk === "tabChanges" || wk === "tabHistory" || wk === "tabPrs") {
+        if (s.dialog || !s.state.project) return;
+        e.preventDefault();
+        s.setTab(wk === "tabChanges" ? "changes" : wk === "tabHistory" ? "history" : "prs");
+        return;
+      }
+      if (wk === "createPR") {
+        if (s.dialog || !s.state.project || prCreateBlocker(s.state) !== null) return;
+        e.preventDefault();
+        s.openDialog({ kind: "createPR" });
         return;
       }
       // MARK: wave5 w5-board — §43.1: ⌥⌘B (Ctrl+Alt+B) opens / closes the agent board.

@@ -57,7 +57,7 @@ export function sideThreadKey(e: ShortcutKey & ImeKeyLike): "message" | "note" |
 }
 
 // MARK: wave4d w4d-windows — audit polish-08: the Mac's View menu keys and its Stop, the same here (docs/SHORTCUTS.md).
-export type WindowKey = "agentPanel" | "sidePanel" | "findInDiff" | "stop" | "board" | "diffLayout"; // MARK: wave5 w5-board: ⌥⌘B the agent board; §34.11 ⌥⌘L unified / split
+export type WindowKey = "agentPanel" | "sidePanel" | "findInDiff" | "stop" | "board" | "diffLayout" | "createPR" | "openInEditor" | "tabChanges" | "tabHistory" | "tabPrs"; // MARK: wave5 w5-board: ⌥⌘B the agent board; §34.11 ⌥⌘L unified / split; ⌥⌘K / ⌥⌘E / ⌥⌘1…3 as on the Mac
 
 /**
  * ⌥⌘A agent panel (was ⌘⇧E here), ⌥⌘S side questions, ⌥⌘F find in the diff, ⌘. stop — Ctrl+Alt+… / Ctrl+. on Windows.
@@ -67,6 +67,13 @@ export function windowKey(e: ShortcutKey): WindowKey | null {
   if (!mod(e) || e.shiftKey) return null;
   const is = (code: string, letter: string) => e.code === code || e.key.toLowerCase() === letter;
   if (e.altKey) {
+    // AltGr arrives as Ctrl+Alt: it types a character on many layouts (€ on E, ¹ on 1 …), never the keys below.
+    if (e.getModifierState?.("AltGraph") === true && e.ctrlKey) return null;
+    if (is("KeyK", "k")) return "createPR"; // ⌥⌘K
+    if (is("KeyE", "e")) return "openInEditor"; // ⌥⌘E (the Mac's is ⌘⇧E — Ctrl+Shift+E is the folder tree here)
+    if (e.code === "Digit1") return "tabChanges"; // ⌥⌘1…3 — the physical key (⌥1 reads ¡ on a Mac)
+    if (e.code === "Digit2") return "tabHistory";
+    if (e.code === "Digit3") return "tabPrs";
     if (is("KeyA", "a")) return "agentPanel";
     if (is("KeyS", "s")) return "sidePanel";
     if (is("KeyF", "f")) return "findInDiff";
