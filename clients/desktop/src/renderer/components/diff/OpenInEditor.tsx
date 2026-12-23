@@ -9,6 +9,7 @@ import { t } from "../../i18n";
 import { revealInFolderLabel } from "../../platformWords"; // MARK: wave4d w4d-windows
 import { useStore } from "../../store";
 import { windowKey } from "../../keymap";
+import { tKey } from "../../shortcutKeys";
 import { Menu, type MenuItem } from "../Menu";
 import { IDE_CHOICES, ideTitle, openInIde } from "../../nav/openInIde"; // §62
 
@@ -64,7 +65,7 @@ export function OpenInEditor(props: {
   useEffect(() => {
     if (!props.keyOpens || props.disabled) return;
     const onKey = (e: KeyboardEvent) => {
-      if (windowKey(e) !== "openInEditor" || useStore.getState().dialog) return;
+      if (e.repeat || windowKey(e) !== "openInEditor" || useStore.getState().dialog) return;
       e.preventDefault();
       open(preferred, false);
     };
@@ -95,7 +96,7 @@ export function OpenInEditor(props: {
     : [];
 
   return (
-    <span className="split-button" title={t("Open in Editor")}>
+    <span className="split-button" title={props.keyOpens ? tKey("Open in Editor", "Open in Editor") : t("Open in Editor")}>
       <button type="button" className="small" disabled={props.disabled} onClick={() => open(preferred, false)} data-testid="Open in Editor">
         ↗ {editorTitle(preferred)}
       </button>
