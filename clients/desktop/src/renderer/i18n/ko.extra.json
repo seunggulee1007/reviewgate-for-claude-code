@@ -1890,5 +1890,6 @@
   "Class name — camel humps work: UsrSvc, NPE": "클래스 이름 — 대문자 약자도 돼요: UsrSvc, NPE",
   "Press Shift twice: classes, files and symbols in one place — Tab switches the tabs; an empty field lists the files opened lately. Not in a terminal": "Shift 를 두 번 눌러요: 클래스·파일·심볼을 한곳에서 찾아요 — Tab 으로 탭을 바꾸고, 비워 두면 최근에 연 파일이 나와요. 터미널 안에서는 동작하지 않아요",
   "Search Everywhere's Classes tab — IntelliJ's ⌘O / Ctrl+N open a project and a window here": "어디서나 찾기의 클래스 탭 — IntelliJ 의 ⌘O·Ctrl+N 은 여기서 프로젝트 열기·새 창이에요",
-  "Search Everywhere's Symbols tab: a class, method or field by name or its camel humps (UsrSvc → UserService)": "어디서나 찾기의 심볼 탭 — 클래스·메서드·필드를 이름이나 대문자 머리글자(UsrSvc → UserService)로 찾아요"
+  "Search Everywhere's Symbols tab: a class, method or field by name or its camel humps (UsrSvc → UserService)": "어디서나 찾기의 심볼 탭 — 클래스·메서드·필드를 이름이나 대문자 머리글자(UsrSvc → UserService)로 찾아요",
+  "Request changes in a terminal chat works on the Mac only for now — tell Claude Code in the terminal what to change": "터미널 채팅의 변경 요청은 아직 Mac에서만 돼요 — 바꿀 내용을 터미널의 Claude Code에 직접 말해 주세요"
 }
