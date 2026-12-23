@@ -39,3 +39,8 @@ export function requestChangesButton(
 export function canRequestFromKey(gate: Pick<GateState, "canRequestChanges" | "canRequestChangesWithText">, o: { notes: number; text: string }): boolean {
   return requestChangesButton(gate, { ...o, reason: null }).enabled;
 }
+
+/** §57.14 / §57.17: why Request changes is off in a Windows terminal chat (the engine stages none there). */
+export function terminalRequestChangesUnavailable(): string {
+  return t("Request changes in a terminal chat works on the Mac only for now — tell Claude Code in the terminal what to change");
+}

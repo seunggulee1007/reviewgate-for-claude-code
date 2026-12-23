@@ -14,6 +14,7 @@ import { acceptBlockedReason } from "./reviewRound";
 import { sessionsOf } from "./sessions";
 import { cannotSendReason, useStore } from "./store";
 import { chatKindOf, chatPtyOf } from "./terminal/terminalChat";
+import { terminalRequestChangesUnavailable } from "./requestChanges";
 import { acceptsPaste, focusTerminal, pasteIntoTerminal, sendToTerminal, terminalStatus } from "./terminal/termHost";
 import { reviewFirstHolds } from "./reviewFirst";
 import { CONTINUE_MESSAGE, runTerminalAcceptContinue, terminalAcceptContinueBlocker, terminalContinueBlocker, type ContinueTarget } from "./terminalAcceptContinue";
@@ -180,7 +181,7 @@ export function continuePrimaryBlocker(s: ReviewState, chat: ContinueChat, p: Co
   if (chat.viewing) return t("This review belongs to the running chat — show it to continue Claude there");
   // §57.14 / §57.17: a Windows terminal chat cannot stage a request (the engine refuses it `terminal_chat`) — off, saying
   // what to do instead, never a click that only ends in a refusal.
-  if (chat.terminal) return t("Request changes in a terminal chat works on the Mac only for now — tell Claude Code in the terminal what to change");
+  if (chat.terminal) return terminalRequestChangesUnavailable();
   return s.gate.canRequestChanges ? null : (cannotSendReason(s) ?? t("Claude can't take a message right now"));
 }
 

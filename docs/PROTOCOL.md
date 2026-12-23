@@ -10191,7 +10191,8 @@ has text, `via` and `at` are the new request's. Refused as in a chat
   review out of sight — and a note in the staged request shows "전달 대기" with them in its tooltip. Windows stages nothing in a terminal chat (§57.17:
   `request_changes` stays `terminal_chat` there): the Changes list's "Request changes (N)" primary is off with "터미널
   채팅의 변경 요청은 아직 Mac에서만 돼요 — 바꿀 내용을 터미널의 Claude Code에 직접 말해 주세요" instead of a click that ends in
-  the refusal.
+  the refusal — so is the pending banner's; Review › Request Changes and Ctrl+Shift+C are off there (§57.17), and any
+  other way in (the store's `requestChanges`) shows the same words as a toast and sends nothing.
 - **Log** (info), so a request that seems to do nothing can be followed: `Request changes staged (<via>)` (`restaged` when it joined one) — with
   `; Claude Code waits for the user: <kind>` or `; the turn was interrupted — no Stop will come` —, `… delivered at Stop (N note(s))`,
   `… carried to the next prompt — the turn ended without taking it (<stopReason>)`, `… delivered with the prompt`,
