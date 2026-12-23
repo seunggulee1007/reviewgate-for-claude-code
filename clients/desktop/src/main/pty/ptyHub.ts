@@ -1,6 +1,7 @@
 /**
- * MARK: terminal-win — PROTOCOL §57.17: one PtyHub per window (Workbench). It owns that window's PTYs in main: at most one
- * terminal chat PTY (the engine has one live session), the shell panel's tabs and its Run tab's commands (§57.18).
+ * MARK: terminal-win — PROTOCOL §57.17: one PtyHub per window (Workbench). It owns that window's PTYs in main: the live
+ * terminal chat's PTY, at most four more kept running in the background (§57.10), the shell panel's tabs and its Run
+ * tab's commands (§57.18).
  *
  * - The renderer never supplies a file, args, env or cwd. For a chat, main asks the engine for `terminal_spec` itself,
  *   builds the launch (terminalLaunch.ts), spawns, and sends `terminal_started` / `terminal_exited`: the hook token and
@@ -8,8 +9,9 @@
  * - Output: a 512 KiB replay ring per PTY (renderer reloads), batches flushed every 5 ms or at 64 KiB, and VS Code's flow
  *   control — over 100,000 unacknowledged characters the PTY pauses, below 5,000 it resumes.
  * - Lifecycle: switching chats, closing or changing the project, closing the window and quitting end the PTYs (the engine
- *   state observer lives here, in main, so it holds even when the renderer crashed). A kill closes the pseudoconsole;
- *   a process still alive 3 s later gets its whole tree killed.
+ *   state observer lives here, in main, so it holds even when the renderer crashed). §57.10: a switch keeps the chat's PTY
+ *   running while the engine keeps its hooks (`state.sessions.backgroundTerminals`) and its tab is open; past four the
+ *   least recently shown ends. A kill closes the pseudoconsole; a process still alive 3 s later gets its whole tree killed.
  * Everything outside (node-pty, the engine, the window, timers' clock, kill) is injected: ptyHub.test.ts runs it with fakes.
  */
 import { randomUUID } from "node:crypto";
@@ -84,6 +86,8 @@ export const LOW_WATER = 5_000;
 export const KILL_GRACE_MS = 3_000;
 export const QUICK_EXIT_MS = 10_000;
 export const MAX_INPUT = 1024 * 1024;
+/** §57.10: terminal chats a window keeps running in the background (the Mac's `TerminalHub.maxBackgroundTerminals`). */
+export const MAX_BACKGROUND_CHATS = 4;
 
 type Entry = {
   id: string;
@@ -95,6 +99,10 @@ type Entry = {
   cols: number;
   rows: number;
   startedAt: number;
+  /** §57.10: when its chat was last the current one (the background cap ends the least recently shown first). */
+  shownAt: number;
+  /** §57.10: it runs on in the background (logged once per stay). */
+  background: boolean;
   running: boolean;
   exit: PtyExit | null;
   ring: string;
@@ -173,18 +181,25 @@ export class PtyHub {
     return st.sessions.list.some((m) => m.id === sessionId && m.kind === "terminal");
   }
 
-  private chatEntry(): Entry | undefined {
-    return [...this.entries.values()].find((e) => e.kind === "chat");
+  /** §57.10: the engine keeps chat `sessionId`'s terminal in the background (its hooks live) and its tab is open. */
+  private keptInBackground(st: ReviewState, sessionId: string | undefined): boolean {
+    if (!sessionId || !st.project) return false;
+    if (!(st.sessions?.backgroundTerminals ?? []).some((b) => b.chatId === sessionId && b.running)) return false;
+    const tabs = st.sessions?.openTabIds ?? [];
+    return tabs.length === 0 || tabs.includes(sessionId);
   }
 
   private async openChat(sessionId: string, cols: number, rows: number): Promise<PtyOpenResult> {
     if (!this.isCurrentTerminal(sessionId)) return refusal("not_current", "not the current terminal chat");
-    const existing = this.chatEntry();
-    if (existing?.running && existing.sessionId === sessionId) return { ok: true, ptyId: existing.id };
-    // At most one chat PTY per window: another chat's (or an exited one) goes first.
-    if (existing) {
-      await this.terminate(existing, "switched");
-      this.entries.delete(existing.id);
+    const chats = [...this.entries.values()].filter((e) => e.kind === "chat");
+    const existing = chats.find((e) => e.sessionId === sessionId && e.running);
+    if (existing) return { ok: true, ptyId: existing.id };
+    // The live chat's PTY, plus the ones kept in the background (§57.10): an exited one is forgotten, and another chat's
+    // the engine no longer keeps goes first (the state observer normally ended it already).
+    for (const e of chats) {
+      if (e.running && this.keptInBackground(this.d.engine.state, e.sessionId)) continue;
+      await this.terminate(e, "switched");
+      this.entries.delete(e.id);
     }
     const reply = await requestWithDetails(this.d.engine, { type: "terminal_spec", sessionId });
     if ("__error" in reply) return refusal(reply.__code ?? "spawn_failed", reply.__error);
@@ -271,6 +286,8 @@ export class PtyHub {
       cols,
       rows,
       startedAt: this.now(),
+      shownAt: this.now(),
+      background: false,
       running: true,
       exit: null,
       ring: "",
@@ -450,17 +467,35 @@ export class PtyHub {
   }
 
   /**
-   * The engine state observer: the chat PTY ends when its chat is no longer the current one, or the project closes or
+   * The engine state observer: a chat PTY ends when its chat is no longer the current one — unless the engine keeps it in
+   * the background and its tab is open (§57.10; past four the least recently shown ends) — or the project closes or
    * changes; on a project change or close the shell tabs end too (their folder was the old project's).
    */
   onEngineState(st: ReviewState): void {
     const key = st.project?.path ?? null;
     const projectChanged = this.projectKey !== undefined && key !== this.projectKey;
     this.projectKey = key;
+    const current = st.sessions?.currentId ?? null;
+    const background: Entry[] = [];
     for (const e of this.entries.values()) {
       if (!e.running) continue;
-      if (e.kind === "chat" && (projectChanged || key === null || st.sessions?.currentId !== e.sessionId)) void this.terminate(e, "switched");
-      else if ((e.kind === "shell" || e.kind === "run") && projectChanged) void this.terminate(e, "closed");
+      if (e.kind === "chat") {
+        if (projectChanged || key === null) void this.terminate(e, "switched");
+        else if (current === e.sessionId) {
+          e.shownAt = this.now();
+          e.background = false;
+        } else if (!this.keptInBackground(st, e.sessionId)) void this.terminate(e, "switched");
+        else if (e.killReason === null) {
+          if (!e.background) this.d.log("info", `chat PTY pid=${e.pty.pid} keeps running in the background`);
+          e.background = true;
+          background.push(e);
+        }
+      } else if (projectChanged) void this.terminate(e, "closed");
+    }
+    background.sort((a, b) => a.shownAt - b.shownAt);
+    for (const e of background.slice(0, Math.max(0, background.length - MAX_BACKGROUND_CHATS))) {
+      this.d.log("info", `chat PTY pid=${e.pty.pid} ends: more than ${MAX_BACKGROUND_CHATS} in the background`);
+      void this.terminate(e, "switched");
     }
   }
 

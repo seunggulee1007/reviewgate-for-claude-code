@@ -10275,7 +10275,8 @@ type ClientCapabilities = {
   terminal chat's spec has no `statusLine`, and `chat_move` stays `terminal_chat` — the desktop client's "이 채팅을 거기로 옮기기" (the session banner's and a
   `worktree_outside_review` row's) is off in a terminal chat with "터미널 채팅을 다른 worktree로 옮기는 건 아직 Mac에서만
   돼요 — 거기서 작업하려면 그 worktree를 워크벤치로 여세요" (`chatMoveBlocker`), never a click that ends in the refusal.
-  Three are opened to it by a capability sent with `terminalChat`; without one, that feature stays off:
+  Three are opened to it by a capability sent with `terminalChat` (the desktop client sends all four); without one,
+  that feature stays off:
   - §57.14 Request changes — `capabilities.terminalRequestChanges: true`: staged and delivered exactly as on the Mac
     (the Stop hook and the next prompt's adoption are the same hooks); without it `request_changes` stays
     `terminal_chat`.
@@ -10318,11 +10319,17 @@ type ClientCapabilities = {
   `CLAUDE_CODE_*` keys, and `NO_PROXY` (whatever its spelling: one variable on Windows) with `127.0.0.1,localhost,::1`
   appended, so a proxy in the user's environment never takes the hook posts (as the Mac's wrapper, §57.16). On macOS (development only — the client counts as `mac` there) argv runs directly with the Mac's
   Stage 1 environment.
-- **Lifecycle.** At most one chat PTY per window; opening a running chat's PTY again returns it. Output goes out in
-  batches (5 ms or 64 KiB) with a 512 KiB replay for a reloaded page; over 100,000 unacknowledged characters the PTY
-  pauses, below 5,000 it resumes. The chat PTY ends (`switched`) when its chat stops being the current one or the project
-  closes or changes — main watches the engine's state, so this holds with the renderer gone; a project change or close
-  ends the shell tabs too. A kill closes the pseudoconsole; a process still alive 3 s later has its tree killed
+- **Lifecycle.** The live chat's PTY per window, plus at most four kept in the background (§57.10); opening a running
+  chat's PTY again returns it. Output goes out in batches (5 ms or 64 KiB) with a 512 KiB replay per PTY for a reloaded
+  page; over 100,000 unacknowledged characters the PTY pauses, below 5,000 it resumes. A chat PTY ends (`switched`) when
+  its chat stops being the current one — unless the engine keeps it in the background (`state.sessions.backgroundTerminals`,
+  `running`) and its tab is open (no tab list counts as open, as on the Mac): it then runs on, its output still flowing
+  to the renderer's terminal, and is the same PTY when its chat is the live one again (no new spec). It ends when its
+  entry leaves that list (the engine dropped it: `session_delete`, its cap — a switch it did not park ends at once), its tab closes,
+  or a fifth would run in the background (the least recently shown ends) — each sends `terminal_exited` — and with every
+  chat PTY when the project closes or changes. Main watches the engine's state, so this holds with the renderer gone; a
+  project change or close ends the shell tabs too. The engine runs in main, so there is no engine restart under a
+  background PTY (the Mac's "lost in the background" strip has no Windows case). A kill closes the pseudoconsole; a process still alive 3 s later has its tree killed
   (`taskkill /T /F`). A window's close and the quit end every PTY in parallel before the engine stops; `process` exit
   kills what is left. `rg:pty:exit` carries `quickNoHooks` (the chat's PTY ended within 10 s and no hook came: the trust
   dialog's "No, exit" or a CLI that cannot reach the hooks). While a terminal has the keyboard, `rg:pty:focus` turns the

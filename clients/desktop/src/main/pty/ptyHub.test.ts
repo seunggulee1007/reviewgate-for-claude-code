@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EngineCommand, EngineEvent, ReviewState, TerminalSpecEvent } from "@reviewgate/engine";
 import type { PtyExit, PtyOpenResult } from "../../shared/ipc.js";
-import { BATCH_MAX, HIGH_WATER, KILL_GRACE_MS, LOW_WATER, MAX_INPUT, PtyHub, RING_BYTES, type PtyHubDeps, type PtyProcess, type PtySpawnOptions } from "./ptyHub.js";
+import { BATCH_MAX, HIGH_WATER, KILL_GRACE_MS, LOW_WATER, MAX_BACKGROUND_CHATS, MAX_INPUT, PtyHub, RING_BYTES, type PtyHubDeps, type PtyProcess, type PtySpawnOptions } from "./ptyHub.js";
 import type { Launch } from "./terminalLaunch.js";
 
 class FakePty implements PtyProcess {
@@ -51,12 +51,18 @@ class FakePty implements PtyProcess {
 const SID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const OTHER = "1b4e28ba-2fa1-11d2-883f-0016d3cca427";
 
-function state(o: { currentId?: string | null; kind?: "terminal" | undefined; project?: string | null; hooksSeen?: boolean } = {}): ReviewState {
+/** §57.10: `terminals` are more terminal chats; `background` the ones the engine keeps in the background; `tabs` the open tabs. */
+function state(o: { currentId?: string | null; kind?: "terminal" | undefined; project?: string | null; hooksSeen?: boolean; terminals?: string[]; background?: string[]; tabs?: string[] } = {}): ReviewState {
   const currentId = o.currentId === undefined ? SID : o.currentId;
   return {
     project: o.project === null ? null : { path: o.project ?? "/work/acme", root: o.project ?? "/work/acme" },
     session: { terminal: { running: false, hooksSeen: o.hooksSeen ?? false, promptId: null, waiting: null, interruptSuspected: false } },
-    sessions: { currentId, list: [{ id: SID, kind: "kind" in o ? o.kind : "terminal" }, { id: OTHER }] },
+    sessions: {
+      currentId,
+      list: [{ id: SID, kind: "kind" in o ? o.kind : "terminal" }, { id: OTHER }, ...(o.terminals ?? []).map((id) => ({ id, kind: "terminal" }))],
+      ...(o.background ? { backgroundTerminals: o.background.map((chatId) => ({ chatId, running: true, hooksSeen: true, waiting: null })) } : {}),
+      ...(o.tabs ? { openTabIds: o.tabs } : {}),
+    },
   } as unknown as ReviewState;
 }
 
@@ -324,6 +330,131 @@ describe("PtyHub (§57.17)", () => {
     c.hub.onEngineState(state({ project: null, currentId: null }));
     await vi.advanceTimersByTimeAsync(0);
     expect(exits(c)[0]!.reason).toBe("switched");
+  });
+
+  describe("§57.10 background terminals", () => {
+    /** The engine's state moves to `st` (main hears it before the renderer). */
+    const to = (r: Rig, st: ReviewState) => {
+      r.engine.state = st;
+      r.hub.onEngineState(st);
+    };
+    const T = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+
+    it("a switch keeps the chat's PTY while the engine keeps it in the background; back, the same PTY — no new spec", async () => {
+      const r = rig();
+      to(r, state());
+      const id = okId(await r.hub.open(7, chat()));
+      to(r, state({ currentId: OTHER, background: [SID] }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(r.ptys[0]!.kills).toBe(0);
+      expect(r.hub.list(7)).toEqual([{ ptyId: id, kind: "chat", sessionId: SID, running: true }]);
+      expect(r.logs.filter((l) => l.includes("keeps running in the background"))).toHaveLength(1);
+      to(r, state({ currentId: OTHER, background: [SID] })); // logged once per stay
+      expect(r.logs.filter((l) => l.includes("keeps running in the background"))).toHaveLength(1);
+      // Its output still flows (the renderer's terminal keeps it); back as the live chat the open returns it.
+      r.ptys[0]!.emit("still here");
+      vi.advanceTimersByTime(5);
+      expect(data(r)).toEqual(["still here"]);
+      to(r, state());
+      r.order.length = 0;
+      expect(await r.hub.open(7, chat())).toEqual({ ok: true, ptyId: id });
+      expect(r.order).toEqual([]);
+      expect(r.ptys).toHaveLength(1);
+    });
+
+    it("it ends (switched, terminal_exited) once the engine drops it, its tab closes, or the project closes or changes", async () => {
+      const r = rig();
+      to(r, state());
+      const id = okId(await r.hub.open(7, chat()));
+      to(r, state({ currentId: OTHER, background: [SID], tabs: [SID, OTHER] }));
+      to(r, state({ currentId: OTHER, background: [SID] })); // no tab list: kept (as the Mac)
+      await vi.advanceTimersByTimeAsync(0);
+      expect(r.ptys[0]!.kills).toBe(0);
+      to(r, state({ currentId: OTHER, background: [SID], tabs: [OTHER] })); // its tab closed
+      await vi.advanceTimersByTimeAsync(0);
+      expect(r.ptys[0]!.kills).toBe(1);
+      expect(exits(r)).toEqual([{ ptyId: id, exitCode: 1, quickNoHooks: false, reason: "switched" }]);
+      expect(r.engine.commands.at(-1)).toEqual({ type: "terminal_exited", sessionId: SID, exitCode: 1 });
+
+      for (const next of [state({ currentId: OTHER }), state({ currentId: OTHER, background: [SID], project: "/work/acme-2" }), state({ currentId: null, background: [SID], project: null })]) {
+        const s = rig();
+        to(s, state());
+        okId(await s.hub.open(7, chat()));
+        to(s, state({ currentId: OTHER, background: [SID] }));
+        to(s, next);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(s.ptys[0]!.kills).toBe(1);
+        expect(exits(s)[0]!.reason).toBe("switched");
+      }
+    });
+
+    it("another terminal chat opens beside the one in the background; an exited one is forgotten", async () => {
+      const r = rig();
+      to(r, state({ terminals: [T(1)] }));
+      const first = okId(await r.hub.open(7, chat()));
+      to(r, state({ currentId: T(1), terminals: [T(1)], background: [SID] }));
+      const second = okId(await r.hub.open(7, { kind: "chat", sessionId: T(1), cols: 80, rows: 24 }));
+      expect(second).not.toBe(first);
+      expect(r.ptys.map((p) => p.kills)).toEqual([0, 0]);
+      expect(r.hub.list(7).map((e) => [e.sessionId, e.running])).toEqual([[SID, true], [T(1), true]]);
+      // The background one exits by itself: the engine hears it; the next open forgets it.
+      r.ptys[0]!.exit(0);
+      expect(r.engine.commands.at(-1)).toEqual({ type: "terminal_exited", sessionId: SID, exitCode: 0 });
+      to(r, state({ currentId: SID, terminals: [T(1)], background: [T(1)] }));
+      okId(await r.hub.open(7, chat()));
+      expect(r.hub.list(7).map((e) => [e.sessionId, e.running])).toEqual([[T(1), true], [SID, true]]);
+    });
+
+    it(`past ${MAX_BACKGROUND_CHATS} in the background the least recently shown ends`, async () => {
+      const ids = [SID, T(1), T(2), T(3), T(4), T(5)];
+      const r = rig();
+      const ptyOf: Record<string, string> = {};
+      const open = async (i: number) => {
+        ptyOf[ids[i]!] = okId(await r.hub.open(7, { kind: "chat", sessionId: ids[i]!, cols: 80, rows: 24 }));
+        vi.advanceTimersByTime(10);
+      };
+      // Five terminal chats, one after another: four in the background, nothing ends.
+      for (let i = 0; i < 5; i++) {
+        to(r, state({ currentId: ids[i]!, terminals: ids.slice(1), background: ids.slice(0, i) }));
+        await open(i);
+      }
+      // SID is shown again: T(1) is now the least recently shown.
+      to(r, state({ currentId: SID, terminals: ids.slice(1), background: ids.slice(1, 5) }));
+      vi.advanceTimersByTime(10);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(r.ptys.every((p) => p.kills === 0)).toBe(true);
+      // A sixth: five would run in the background — T(1) ends.
+      to(r, state({ currentId: T(5), terminals: ids.slice(1), background: ids.slice(0, 5) }));
+      await vi.advanceTimersByTimeAsync(0);
+      await open(5);
+      expect(r.ptys.map((p) => p.kills)).toEqual([0, 1, 0, 0, 0, 0]);
+      expect(exits(r)).toEqual([{ ptyId: ptyOf[T(1)], exitCode: 1, quickNoHooks: false, reason: "switched" }]);
+      expect(r.engine.commands.filter((c) => c.type === "terminal_exited")).toEqual([{ type: "terminal_exited", sessionId: T(1), exitCode: 1 }]);
+      expect(r.logs.some((l) => l.includes(`more than ${MAX_BACKGROUND_CHATS} in the background`))).toBe(true);
+    });
+
+    it("closing the window or quitting ends the background PTYs with the rest", async () => {
+      const r = rig();
+      to(r, state({ terminals: [T(1)] }));
+      okId(await r.hub.open(7, chat()));
+      to(r, state({ currentId: T(1), terminals: [T(1)], background: [SID] }));
+      okId(await r.hub.open(7, { kind: "chat", sessionId: T(1), cols: 80, rows: 24 }));
+      for (const p of r.ptys) p.stubborn = true;
+      const all = r.hub.killAll();
+      await vi.advanceTimersByTimeAsync(KILL_GRACE_MS);
+      await all;
+      expect(r.killed.sort()).toEqual(r.ptys.map((p) => p.pid).sort());
+      expect(exits(r).map((e) => e.reason)).toEqual(["closed", "closed"]);
+
+      const s = rig();
+      to(s, state({ terminals: [T(1)] }));
+      okId(await s.hub.open(7, chat()));
+      to(s, state({ currentId: T(1), terminals: [T(1)], background: [SID] }));
+      okId(await s.hub.open(7, { kind: "chat", sessionId: T(1), cols: 80, rows: 24 }));
+      for (const p of s.ptys) p.stubborn = true;
+      s.hub.killAllSync();
+      expect(s.ptys.map((p) => p.kills)).toEqual([1, 1]);
+    });
   });
 
   it("restart: kill, wait for the exit, terminal_exited, then a new spec and spawn", async () => {

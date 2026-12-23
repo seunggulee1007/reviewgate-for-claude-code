@@ -377,10 +377,12 @@ export function createWindow(opts: { project?: string; bounds?: WindowBounds; e2
     // MARK: terminal-win — §57.17: static per process (node-pty loaded; ConPTY on Windows 10 1903 or later). §57.14: the
     // terminal chat shows a staged Request changes (when it reaches Claude, Paste, Cancel), so the engine stages it here too.
     // §57.15: it shows Claude Code's permission dialogs as cards (Allow once / Deny): the spec bridges them here too.
+    // §57.10: the PtyHub keeps a switched-away terminal chat running while the engine keeps it in the background.
     capabilities: {
       terminalChat: ptyAvailable(),
       terminalRequestChanges: ptyAvailable(),
       terminalPermissionBridge: ptyAvailable(),
+      terminalBackground: ptyAvailable(),
     },
   };
   void engine.handle(hello);
