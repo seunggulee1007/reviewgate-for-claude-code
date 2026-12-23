@@ -10414,7 +10414,9 @@ type ClientCapabilities = {
   ("auto" / "off"), `terminalShell` ("powershell" / "cmd"), `terminalFullRepaint` (true), `terminalFontSize` (9…28,
   13) and `terminalPermissionBridge` (true; the engine setting of §57.15, live — Settings › Terminal "터미널 채팅의 허용
   요청에 ReviewGate에서도 답하기", shown while the preview is on) and `terminalStatusLine` (true; the engine setting of §57.13,
-  read at each spawn — off, no tee goes in and the user's own status line runs as configured), all renderer-writable. The engine's `newChatKind` is `"terminal"` only while the preview is on and "New chats open
+  read at each spawn — off, no tee goes in and the user's own status line runs as configured; Settings › Terminal "터미널
+  채팅의 비용과 컨텍스트 보여 주기" with the next-session badge, shown while the preview is on, its note saying what it costs:
+  a PowerShell step that starts once per status update and that security software may log), all renderer-writable. The engine's `newChatKind` is `"terminal"` only while the preview is on and "New chats open
   as" is Terminal. While the preview is on and a PTY can run, Chat lists New Terminal Chat (Ctrl+Alt+T), New Chat
   (Classic) (Ctrl+Alt+Shift+T) and Continue as Terminal Chat; View lists Toggle Terminal Panel (Ctrl+`) whenever the shell
   panel can open — the renderer owns those keys. `MenuEnabled.terminalChat` (the chat on screen is a terminal chat) turns

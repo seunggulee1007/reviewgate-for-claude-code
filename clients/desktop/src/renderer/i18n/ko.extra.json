@@ -1893,5 +1893,7 @@
   "Search Everywhere's Symbols tab: a class, method or field by name or its camel humps (UsrSvc → UserService)": "어디서나 찾기의 심볼 탭 — 클래스·메서드·필드를 이름이나 대문자 머리글자(UsrSvc → UserService)로 찾아요",
   "The notes go with the next prompt you send in the terminal — your own words, or Paste a Prompt and press Enter there.": "터미널에서 보내는 다음 프롬프트와 함께 메모가 전달돼요 — 직접 입력하거나, 붙여넣기 후 터미널에서 Enter를 누르세요.",
   "Puts “{0}” into Claude Code's prompt — press Enter there to send it, or type your own prompt": "Claude Code 입력창에 “{0}”를 붙여넣어요 — 거기서 Enter를 눌러 보내거나 직접 프롬프트를 입력하세요",
-  "Moving a terminal chat to another worktree works on the Mac only for now — open that worktree as a workbench to work there": "터미널 채팅을 다른 worktree로 옮기는 건 아직 Mac에서만 돼요 — 거기서 작업하려면 그 worktree를 워크벤치로 여세요"
+  "Moving a terminal chat to another worktree works on the Mac only for now — open that worktree as a workbench to work there": "터미널 채팅을 다른 worktree로 옮기는 건 아직 Mac에서만 돼요 — 거기서 작업하려면 그 worktree를 워크벤치로 여세요",
+  "Show terminal chats' cost and context": "터미널 채팅의 비용과 컨텍스트 보여 주기",
+  "Claude Code's cost so far and the context used show in the terminal chat's strip, from its status line. ReviewGate puts a small PowerShell step in front of your own status line, which keeps showing as before: it starts once per status update, and security software may log it. Off: Claude Code runs your status line by itself and no cost shows.": "Claude Code의 지금까지 비용과 컨텍스트 사용량이 상태 표시줄에서 와서 터미널 채팅의 스트립에 나와요. ReviewGate가 내 상태 표시줄 앞에 작은 PowerShell 단계를 넣고, 내 상태 표시줄은 전처럼 그대로 보여요. 상태가 바뀔 때마다 한 번씩 실행되고, 보안 소프트웨어가 이를 기록할 수 있어요. 끄면 Claude Code가 내 상태 표시줄을 직접 실행하고 비용은 나오지 않아요."
 }

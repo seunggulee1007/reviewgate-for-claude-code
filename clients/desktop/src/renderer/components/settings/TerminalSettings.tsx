@@ -71,6 +71,18 @@ export function TerminalSettingsSection({ settings, patch }: { settings: AppSett
             {t("Answer terminal chats' permission prompts in ReviewGate too")}
           </label>
           <div className="note">{t("Claude Code's permission dialog in a terminal chat also shows as a card over the terminal, with Allow once and Deny. The terminal's own dialog stays open either way, and \"always allow\" is only there. Off: answer in the terminal only.")}</div>
+          {/* §57.13 the status line tee (read at each spawn) */}
+          <label className="check" data-setting="terminalStatusLine">
+            <input
+              type="checkbox"
+              checked={settings.terminalStatusLine !== false}
+              onChange={(e) => patch({ terminalStatusLine: e.target.checked })}
+              data-testid="Terminal status line"
+            />
+            {t("Show terminal chats' cost and context")}
+            <AppliesBadge id="terminalStatusLine" />
+          </label>
+          <div className="note">{t("Claude Code's cost so far and the context used show in the terminal chat's strip, from its status line. ReviewGate puts a small PowerShell step in front of your own status line, which keeps showing as before: it starts once per status update, and security software may log it. Off: Claude Code runs your status line by itself and no cost shows.")}</div>
           <div className="field-row">
             <span>{t("Terminal GPU acceleration")}</span>
             <select value={settings.terminalGpu === "off" ? "off" : "auto"} onChange={(e) => patch({ terminalGpu: e.target.value === "off" ? "off" : "auto" })} aria-label={t("Terminal GPU acceleration")} data-testid="Terminal GPU">

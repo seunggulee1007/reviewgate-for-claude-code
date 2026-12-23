@@ -85,6 +85,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   // Session
   e("terminalChatPreview", "session", "Terminal", "Terminal chat (preview)"),
   e("terminalPermissionBridge", "session", "Terminal", "Answer terminal chats' permission prompts in ReviewGate too", "Claude Code's permission dialog in a terminal chat also shows as a card over the terminal, with Allow once and Deny. The terminal's own dialog stays open either way, and \"always allow\" is only there. Off: answer in the terminal only."), // §57.15
+  e("terminalStatusLine", "session", "Terminal", "Show terminal chats' cost and context", "Claude Code's cost so far and the context used show in the terminal chat's strip, from its status line. ReviewGate puts a small PowerShell step in front of your own status line, which keeps showing as before: it starts once per status update, and security software may log it. Off: Claude Code runs your status line by itself and no cost shows.", "nextSession"), // §57.13
   e("terminalFullRepaint", "session", "Terminal", "Repaint the whole screen each frame (recommended on Windows)", undefined, "nextSession"),
   e("terminalShell", "session", "Terminal", "Default shell"),
   e("autoRestartSession", "session", "Session", "Auto-restart session"),

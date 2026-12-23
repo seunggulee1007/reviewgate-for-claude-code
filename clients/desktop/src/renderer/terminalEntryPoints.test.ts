@@ -188,9 +188,15 @@ describe("the views", () => {
     // §57.15: the permission cards, on unless turned off.
     expect(out).toMatch(/data-testid="Terminal permission bridge" checked=""\/>Answer terminal chats&#x27; permission prompts in ReviewGate too/);
     expect(renderToStaticMarkup(createElement(m.TerminalSettingsSection, { settings: { terminalChatPreview: true, terminalPermissionBridge: false } as AppSettings, patch }))).toMatch(/data-testid="Terminal permission bridge"\/>/);
+    // §57.13: the cost and context (the status line tee), on unless turned off, from the next Claude Code start; the note
+    // says what it costs.
+    expect(out).toMatch(/data-testid="Terminal status line" checked=""\/>Show terminal chats&#x27; cost and context<span class="applies-badge"/);
+    expect(out).toContain("it starts once per status update, and security software may log it");
+    expect(renderToStaticMarkup(createElement(m.TerminalSettingsSection, { settings: { terminalChatPreview: true, terminalStatusLine: false } as AppSettings, patch }))).toMatch(/data-testid="Terminal status line"\/>/);
     out = renderToStaticMarkup(createElement(m.TerminalSettingsSection, { settings: {} as AppSettings, patch }));
     expect(out).not.toContain("New chats open as");
     expect(out).not.toContain("Terminal permission bridge");
+    expect(out).not.toContain("Terminal status line");
     expect(out).toContain("Default shell");
   });
 
