@@ -10190,11 +10190,16 @@ has text, `via` and `at` are the new request's. Refused as in a chat
   without one) — "Claude Code가 멈춘 것 같아요. 터미널에 아무 메시지나 보내면 함께 전달돼요"; `next_prompt` — "다음 메시지와
   함께 전달돼요. 터미널에 아무거나 입력하세요". [붙여넣기] while it waits for a prompt, [취소] always; the tooltip says what to
   do. Each press (a second one joins the staged request) shows the same words as a toast — the row may sit beside the
-  review out of sight — and a note in the staged request shows "전달 대기" with them in its tooltip. Windows stages nothing in a terminal chat (§57.17:
-  `request_changes` stays `terminal_chat` there): the Changes list's "Request changes (N)" primary is off with "터미널
-  채팅의 변경 요청은 아직 Mac에서만 돼요 — 바꿀 내용을 터미널의 Claude Code에 직접 말해 주세요" instead of a click that ends in
-  the refusal — so is the pending banner's; Review › Request Changes and Ctrl+Shift+C are off there (§57.17), and any
-  other way in (the store's `requestChanges`) shows the same words as a toast and sends nothing.
+  review out of sight — and a note in the staged request shows "전달 대기" with them in its tooltip. The Windows client does the
+  same (`clients/desktop/src/renderer/terminalRequestDelivery.ts`; its hello advertises `capabilities.terminalRequestChanges`,
+  §57.17): the store sends a terminal chat's `request_changes` as a request (a refusal is a banner), on while the gate can
+  take it or the terminal's turn runs with unsent notes (`terminalTurnTakesRequest`, as the Mac's `canRequestChanges`); the
+  row under the strip (ticking with the strip's clock, its Review now included) shows the same four words and tooltips,
+  "아직 Claude에게 보내지 않은 리뷰 메모 n개" with [변경 요청 (n)] while nothing is staged, [붙여넣기] — one bracketed paste
+  into the PTY, never Enter, only on its click; its tooltip and the next-prompt one say Enter off the Mac — and [취소]
+  (`terminal_request_cancel`; `no_request_queued` only logged); each press shows the words as a toast; a staged note shows
+  "전달 대기". The Changes list's primary, the pending banner, Review › Request Changes and Ctrl+Shift+C (outside the
+  terminal — in it the key copies) send it; with nothing to send the key gives the terminal the keyboard.
 - **Log** (info), so a request that seems to do nothing can be followed: `Request changes staged (<via>)` (`restaged` when it joined one) — with
   `; Claude Code waits for the user: <kind>` or `; the turn was interrupted — no Stop will come` —, `… delivered at Stop (N note(s))`,
   `… carried to the next prompt — the turn ended without taking it (<stopReason>)`, `… delivered with the prompt`,

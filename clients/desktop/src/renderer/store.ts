@@ -49,7 +49,7 @@ import { errorEventText, presentationOf, refusalMessage } from "./errorCodes";
 import { canAcceptAndSend, isDiffCollapsed } from "./friction";
 import { reviewFirstHolds } from "./reviewFirst"; // §64
 import { t } from "./i18n";
-import { terminalRequestChangesUnavailable } from "./requestChanges";
+import { canRequestChangesNow } from "./terminalRequestDelivery"; // §57.14
 import { adoptsRecord, EMPTY_SESSIONS, projectRootHash, sessionsOf } from "./sessions";
 import { createSessionSlice, type SessionSlice } from "./storeSessions";
 import { createSideSlice, type SideSlice } from "./storeSide";
@@ -2114,10 +2114,13 @@ export const useStore = create<Store>((set, get, api) => {
     },
 
     requestChanges(extra) {
-      // §57.14 / §57.17: a Windows terminal chat stages no request (the engine refuses it `terminal_chat`) — every button
-      // is off with this reason; a way in that is not says it too, instead of a refusal.
+      // §57.14: a terminal chat's request is staged by the engine, which may refuse what the app thought it could take (a
+      // turn the terminal has not opened) — request / reply, so a refusal is an error row, never a press that does nothing.
       const chats = sessionsOf(get().state);
-      if (chats.list.find((m) => m.id === chats.currentId)?.kind === "terminal") return void showToast(terminalRequestChangesUnavailable());
+      if (chats.list.find((m) => m.id === chats.currentId)?.kind === "terminal") {
+        if (!canRequestChangesNow(get().state, false)) return;
+        return reviewCommand({ type: "request_changes", ...(extra ? { extra } : {}) });
+      }
       // Flow sweep 3.1: with no unsent note the typed text alone is the request (`canRequestChangesWithText`).
       const gate = get().state.gate;
       const textOnly = (extra ?? "").trim().length > 0 && gate.canRequestChangesWithText === true && !get().state.reviewNotes.some((n) => !n.sent);

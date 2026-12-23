@@ -106,8 +106,15 @@ describe("the review's Continue (§58.1)", () => {
     expect(mod.continuePrimaryBlocker(state({ untold: told, terminal: term({ promptId: "p1" }) }), terminal)).toMatch(/still working/);
     expect(mod.continuePrimaryBlocker(state({ untold: told, terminal: term({ waiting: { kind: "permission", message: "Bash", since: "x" } }) }), terminal)).toMatch(/waits for you/);
     expect(mod.continuePrimaryBlocker(state({ untold: told }), { viewing: false, terminal: { ptyId: "", shown: true, running: false, bracketed: false } })).toMatch(/not running/);
-    // §57.14 / §57.17: notes to send in a Windows terminal chat — off with what to do (the engine refuses it terminal_chat).
-    expect(mod.continuePrimaryBlocker(state({ files: [f("a", "pending")], notes: [{}] }), terminal)).toMatch(/Mac only for now — tell Claude Code in the terminal/);
+    // §57.14: notes to send in a terminal chat — on between turns (staged for the next prompt) and while its turn runs
+    // (staged for that turn's Stop; the gate's own canRequestChanges is false then); a chat's running turn takes none.
+    expect(mod.continuePrimaryBlocker(state({ files: [f("a", "pending")], notes: [{}] }), terminal)).toBeNull();
+    const live = { sessions: { currentId: "c1", list: [{ id: "c1", title: "t", kind: "terminal" }] } };
+    const working = { ...state({ phase: "running", canRequest: false, canSend: false, blocked: "running", files: [f("a", "pending")], notes: [{}] }), ...live } as ReviewState;
+    expect(mod.continuePrimaryBlocker(working, terminal)).toBeNull();
+    expect(mod.continuePrimaryBlocker(working, chat)).toMatch(/working/);
+    // Its Claude Code not running: nothing can take the notes.
+    expect(mod.continuePrimaryBlocker({ ...working, session: { ...working.session, terminal: term({ running: false }) } }, terminal)).toMatch(/working/);
     // The idle rule needs no pending file.
     expect(terminalContinueBlocker(state({ untold: told }), { shown: true, running: true, bracketed: true })).toBeNull();
   });

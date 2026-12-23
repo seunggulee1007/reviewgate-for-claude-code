@@ -2,12 +2,15 @@
  * wave2 desktop-flow — review notes after `request_changes` (docs/PROTOCOL.md §34.4): a sent note stays in the review as
  * "요청함: … — 반영 확인" until the user checks it off (`remove_note`), a note whose line no longer exists reads "위치 사라짐",
  * and the notes the shown diff has no line for (gone, file notes, lines outside this range) sit above the diff instead of
- * disappearing. A note not sent yet looks as before (`Bubble`, delete).
+ * disappearing. A note not sent yet looks as before (`Bubble`, delete) — §57.14: one in a terminal chat's staged Request
+ * changes says "전달 대기", with when it reaches Claude in its tooltip (the row under the terminal's strip says the same).
  */
 import type { ReviewNote } from "@reviewgate/engine";
 import { t } from "../../i18n";
 import { isTurnActive, noteLineLabel } from "../../reviewRound";
 import { refusalText, useStore } from "../../store";
+import { deliveryText, isStagedNote, terminalRequestDelivery, useReviewNowShown } from "../../terminalRequestDelivery";
+import { useViewing } from "../../viewedChat";
 import { Bubble } from "./Bubble";
 import "../reviewRound.css";
 
@@ -16,13 +19,29 @@ function useRemoveBlocked(): string | null {
   return useStore((s) => (s.state.gate.isRequestingChanges && isTurnActive(s.state.gate) ? refusalText("session_running") : null));
 }
 
+/** §57.14: when note `id` reaches Claude while it is in the live terminal chat's staged Request changes (null: it is not). */
+function useStagedText(id: string): string | null {
+  const viewing = useViewing() !== null;
+  const reviewNow = useReviewNowShown((s) => s.shown);
+  return useStore((s) => {
+    const d = isStagedNote(s.state, viewing, id) ? terminalRequestDelivery(s.state, viewing, reviewNow) : null;
+    return d ? deliveryText(d) : null;
+  });
+}
+
 export function ReviewNoteBubble({ note, onRemove }: { note: ReviewNote; onRemove: () => void }) {
   const blocked = useRemoveBlocked();
+  const staged = useStagedText(note.id);
   const line = noteLineLabel(note);
   const gone = note.anchor === "gone";
   if (!note.sent) {
     const meta = [line, gone ? t("Line no longer exists") : null].filter((x): x is string => x !== null).join(" · ");
-    return <Bubble kind="note" body={note.body} meta={meta || undefined} onDelete={onRemove} />;
+    const waiting = staged ? (
+      <span className="caption orange truncate" title={staged} data-testid="Review note staged">
+        {t("Waiting to send")}
+      </span>
+    ) : undefined;
+    return <Bubble kind="note" body={note.body} meta={meta || undefined} onDelete={onRemove} actions={waiting} />;
   }
   return (
     <div className="note-bubble note sent" data-testid="Sent note">

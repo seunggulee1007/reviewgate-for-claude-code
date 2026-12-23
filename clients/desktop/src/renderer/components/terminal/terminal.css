@@ -25,6 +25,11 @@
   .terminal-review-first .long { display: none; }
   .terminal-review-first .short { display: inline; }
 }
+/* §57.14: the staged Request changes / the unsent notes, under the strip. */
+.terminal-request-row { display: flex; align-items: center; gap: 6px; padding: 3px 8px; border-bottom: 1px solid var(--border); min-height: 28px; font-size: 11.5px; }
+.terminal-request-row.orange { color: var(--orange); background: var(--orange-bg); }
+.terminal-request-row.accent { color: var(--accent); }
+.terminal-request-row > .grow { min-width: 0; }
 .terminal-find { padding: 4px 8px; border-bottom: 1px solid var(--border); gap: 4px; }
 .terminal-find input { flex: 1; min-width: 80px; }
 .terminal-body { position: relative; display: flex; flex: 1; min-height: 0; min-width: 0; }

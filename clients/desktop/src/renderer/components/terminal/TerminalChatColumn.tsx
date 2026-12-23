@@ -29,7 +29,10 @@ import { continueInTerminal, continuePrimary, continuePrimaryBlocker, continuePr
 import { firstWaitingPath, openReviewTitle, reviewFirstBlockedHelp, reviewFirstBlockedText } from "../../reviewFirst"; // §64
 import { showToast } from "../../toast";
 import { droppedMentionPaths, MENTION_DRAG_TYPE } from "../../mentions";
-import { pasteRefusal } from "../../terminalPaste";
+import { pastedText, pasteRefusal } from "../../terminalPaste";
+import { canRequestChangesNow, deliveryHelp, deliveryText, offersPaste, pastePromptHelp, REQUEST_CHANGES_PROMPT, terminalRequestDelivery, useReviewNowShown, type TerminalRequestDelivery } from "../../terminalRequestDelivery";
+import { refusalMessage } from "../../errorCodes";
+import { isTerminalTarget } from "../../terminal/terminalKeys";
 import { dropText, mentionText } from "../../terminalDrop";
 import { useViewing } from "../../viewedChat";
 import { ViewingChatBar } from "../chat/ViewingChat";
@@ -102,6 +105,7 @@ function LiveTerminal(props: { chatId: string; ptyId: string; opening: boolean; 
   const hint = useReviewedHint(props.chatId, strip.kind === "reviewed");
   const reviewNow = showsReviewNow({ working, info, lastActivityMs: activity.current.at, nowMs: now, escape });
   const overlay = terminalOverlay({ exit: status.running ? null : status.exit, failed: props.failed, disconnected });
+  useRequestChangesFeedback(props.ptyId, reviewNow);
   const [finding, setFinding] = useState(false);
   const redraw = usesMacKeys() ? t("Stale lines on the screen? ⌃L redraws it") : t("Stale lines on the screen? Ctrl+L redraws it");
   return (
@@ -168,6 +172,7 @@ function LiveTerminal(props: { chatId: string; ptyId: string; opening: boolean; 
           <Icon name="refresh" size={13} />
         </button>
       </div>
+      <TerminalRequestRows chatId={props.chatId} ptyId={props.ptyId} running={status.running && !disconnected} reviewNow={reviewNow} />
       {finding && <TerminalFind ptyId={props.ptyId} onClose={() => setFinding(false)} />}
       <div className="terminal-body" onDragOver={(e) => acceptTerminalDrop(e)} onDrop={(e) => dropOnTerminal(e, props.ptyId, status.running && !disconnected)}>
         <TerminalView ptyId={props.ptyId} label={t("Terminal chat — Claude Code itself runs in this chat")} testId="Terminal chat terminal" />
@@ -259,6 +264,110 @@ function AcceptContinueButton(props: { ptyId: string; running: boolean }) {
       {continuePrimaryTitle(primary)}
     </button>
   );
+}
+
+/**
+ * §57.14: the live terminal chat's Request changes — publishes whether the strip offers Review now (a staged note's "전달
+ * 대기" reads it), says at once when the notes reach Claude after each press (a second one joins the staged request — the
+ * row under the strip may sit out of sight beside the review), and takes Ctrl+Shift+C (and Review › Request Changes)
+ * outside the terminal: the notes go when they can, else the keyboard goes to the terminal. In the terminal the key copies.
+ */
+function useRequestChangesFeedback(ptyId: string, reviewNow: boolean): void {
+  const queuedAt = useStore((s) => s.state.session.terminal?.requestQueued?.at ?? null);
+  const seen = useRef(queuedAt);
+  const latestReviewNow = useRef(reviewNow);
+  latestReviewNow.current = reviewNow;
+  useEffect(() => useReviewNowShown.setState({ shown: reviewNow }), [reviewNow]);
+  useEffect(() => () => useReviewNowShown.setState({ shown: false }), []);
+  useEffect(() => {
+    if (queuedAt === seen.current) return;
+    seen.current = queuedAt;
+    const d = queuedAt ? terminalRequestDelivery(useStore.getState().state, false, latestReviewNow.current) : null;
+    if (d) showToast(deliveryText(d));
+  }, [queuedAt]);
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || !e.shiftKey || e.altKey || e.key.toLowerCase() !== "c") return;
+      const st = useStore.getState();
+      if (st.dialog || isTerminalTarget(e.target)) return; // §57.17: Ctrl+Shift+C copies in a terminal
+      e.preventDefault();
+      if ((st.state.reviewNotes ?? []).some((n) => !n.sent) && canRequestChangesNow(st.state, false)) st.requestChanges(null);
+      else focusTerminal(ptyId);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [ptyId]);
+}
+
+/**
+ * §57.14: under the strip — the staged request (when it reaches Claude, [붙여넣기] while it waits for a prompt, [취소]), or
+ * the unsent notes with [변경 요청 (N)] while Claude can take them. The Mac's `TerminalStage2Rows`.
+ */
+function TerminalRequestRows(props: { chatId: string; ptyId: string; running: boolean; reviewNow: boolean }) {
+  const state = useStore((s) => s.state);
+  const requestChanges = useStore((s) => s.requestChanges);
+  const delivery = terminalRequestDelivery(state, false, props.reviewNow);
+  if (delivery) return <QueuedRequestRow chatId={props.chatId} ptyId={props.ptyId} running={props.running} delivery={delivery} />;
+  const unsent = (state.reviewNotes ?? []).filter((n) => !n.sent).length;
+  if (unsent === 0 || !canRequestChangesNow(state, false)) return null;
+  return (
+    <div className="terminal-request-row accent" data-testid="Terminal chat unsent notes">
+      <span className="grow truncate" role="status">{t("{0} review note(s) not sent to Claude yet", unsent)}</span>
+      <button
+        type="button"
+        className="small"
+        title={t("Send the review notes to Claude (⌘⇧C) — while it works they reach it before the turn ends, else with your next prompt; nothing is typed into the terminal")}
+        onClick={() => requestChanges(null)}
+        data-testid="Terminal chat request changes"
+      >
+        {t("Request changes ({0})", unsent)}
+      </button>
+    </div>
+  );
+}
+
+function QueuedRequestRow(props: { chatId: string; ptyId: string; running: boolean; delivery: TerminalRequestDelivery }) {
+  const paste = () => {
+    const why = pasteRefusal({ liveTerminalChat: true, running: props.running, bracketed: acceptsPaste(props.ptyId) }, REQUEST_CHANGES_PROMPT);
+    if (why !== null || !pasteIntoTerminal(props.ptyId, REQUEST_CHANGES_PROMPT)) {
+      showToast(why ?? pasteRefusal({ liveTerminalChat: true, running: true, bracketed: false }, REQUEST_CHANGES_PROMPT) ?? "");
+      return;
+    }
+    showToast(pastedText());
+    focusTerminal(props.ptyId);
+  };
+  return (
+    <div className="terminal-request-row orange" title={deliveryHelp(props.delivery)} data-testid="Terminal chat request queued">
+      <span className="grow truncate" role="status">{deliveryText(props.delivery)}</span>
+      {offersPaste(props.delivery) && (
+        <button type="button" className="small" title={pastePromptHelp()} onClick={paste} data-testid="Terminal chat request paste">
+          {t("Paste a Prompt")}
+        </button>
+      )}
+      <button
+        type="button"
+        className="small"
+        title={t("Take the request back — the review notes stay unsent")}
+        onClick={() => void cancelTerminalRequest(props.chatId)}
+        data-testid="Terminal chat request cancel"
+      >
+        {t("Cancel")}
+      </button>
+    </div>
+  );
+}
+
+/** [취소]: `terminal_request_cancel` — nothing staged any more (`no_request_queued`, it went meanwhile) is only logged. */
+async function cancelTerminalRequest(sessionId: string): Promise<void> {
+  try {
+    await engineRequest({ type: "terminal_request_cancel", sessionId });
+  } catch (e) {
+    const r = refusalOf(e);
+    useStore.setState((st) => ({ logs: [...st.logs, `[warn] terminal_request_cancel: ${r.error}`].slice(-500) }));
+    if (r.code === "no_request_queued") return;
+    const message = refusalMessage(r);
+    useStore.setState({ lastError: message, errorBanner: { message, scope: "session", fatal: false } });
+  }
 }
 
 /** §57.5: files (Explorer / Finder) or review-list rows dragged over the terminal: taken as a copy. */

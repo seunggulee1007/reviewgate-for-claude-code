@@ -80,4 +80,25 @@ describe("permission cards as on the Mac (wave3 check-clients)", () => {
     const moved = html(createElement(m.ReviewNoteBubble, { note: { ...note, anchor: "moved" as const }, onRemove: () => undefined }));
     expect(moved).not.toContain("Note gone excerpt");
   });
+
+  it("§57.14: a note in a terminal chat's staged Request changes says 전달 대기, with when it reaches Claude", () => {
+    const note = { id: "n1", path: "a.ts", line: 12, side: "new" as const, excerpt: "int b = 2;", body: "b는 2 그대로 둬" };
+    const init = m.useStore.getInitialState();
+    const terminal = { running: true, hooksSeen: true, promptId: null, waiting: null, interruptSuspected: false };
+    const stage = (requestQueued: unknown) =>
+      Object.assign(init, {
+        state: {
+          ...init.state,
+          reviewNotes: [note],
+          sessions: { ...init.state.sessions, currentId: "c1", list: [{ id: "c1", title: "t", kind: "terminal" }] },
+          session: { ...init.state.session, terminal: { ...terminal, ...(requestQueued ? { requestQueued } : {}) } },
+        },
+      });
+    stage({ via: "next_prompt", noteIds: null, extra: null, at: "t" });
+    expect(html(createElement(m.ReviewNoteBubble, { note, onRemove: () => undefined }))).toMatch(/title="변경 요청을 담았어요 — 다음 메시지와 함께 전달돼요\. 터미널에 아무거나 입력하세요" data-testid="Review note staged">전달 대기</);
+    stage({ via: "stop", noteIds: ["other"], extra: null, at: "t" });
+    expect(html(createElement(m.ReviewNoteBubble, { note, onRemove: () => undefined }))).not.toContain("Review note staged");
+    stage(null);
+    expect(html(createElement(m.ReviewNoteBubble, { note, onRemove: () => undefined }))).not.toContain("Review note staged");
+  });
 });

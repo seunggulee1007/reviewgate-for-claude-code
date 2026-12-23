@@ -14,7 +14,7 @@ import { acceptBlockedReason } from "./reviewRound";
 import { sessionsOf } from "./sessions";
 import { cannotSendReason, useStore } from "./store";
 import { chatKindOf, chatPtyOf } from "./terminal/terminalChat";
-import { terminalRequestChangesUnavailable } from "./requestChanges";
+import { canRequestChangesNow } from "./terminalRequestDelivery";
 import { acceptsPaste, focusTerminal, pasteIntoTerminal, sendToTerminal, terminalStatus } from "./terminal/termHost";
 import { reviewFirstHolds } from "./reviewFirst";
 import { CONTINUE_MESSAGE, runTerminalAcceptContinue, terminalAcceptContinueBlocker, terminalContinueBlocker, type ContinueTarget } from "./terminalAcceptContinue";
@@ -179,10 +179,8 @@ export function continuePrimaryBlocker(s: ReviewState, chat: ContinueChat, p: Co
   if (p.kind === "acceptAll" || p.kind === "acceptRest") return acceptAllContinueBlocker(s, chat);
   if (p.kind === "continue") return continueOnlyBlocker(s, chat);
   if (chat.viewing) return t("This review belongs to the running chat — show it to continue Claude there");
-  // §57.14 / §57.17: a Windows terminal chat cannot stage a request (the engine refuses it `terminal_chat`) — off, saying
-  // what to do instead, never a click that only ends in a refusal.
-  if (chat.terminal) return terminalRequestChangesUnavailable();
-  return s.gate.canRequestChanges ? null : (cannotSendReason(s) ?? t("Claude can't take a message right now"));
+  // §57.14: a terminal chat's running turn takes the notes at its Stop (the gate's own canRequestChanges is false then).
+  return (chat.terminal ? canRequestChangesNow(s, false) : s.gate.canRequestChanges) ? null : (cannotSendReason(s) ?? t("Claude can't take a message right now"));
 }
 
 /** The primary's tooltip while it is on. */
