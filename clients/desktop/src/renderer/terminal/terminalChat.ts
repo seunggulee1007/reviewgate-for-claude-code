@@ -83,6 +83,30 @@ export function terminalWaits(state: ReviewState): Map<string, { chatId: string;
   return out;
 }
 
+/** How long a wait's key is remembered after it left the state, and how many are kept at most. */
+export const WAIT_KEY_KEEP_MS = 60_000;
+export const WAIT_KEYS_MAX = 64;
+
+/**
+ * The once-per-wait rule: of the `standing` keys, the ones not notified yet. A key stays remembered `keepMs` after it
+ * left the state — a snapshot between a chat switch (live ⇄ background) can drop a wait for a moment, which must not raise
+ * it again — and at most `max` are kept (the least recently seen go first). `seen` (key → last seen) is updated.
+ */
+export function newWaitKeys(seen: Map<string, number>, standing: Iterable<string>, now: number, keepMs = WAIT_KEY_KEEP_MS, max = WAIT_KEYS_MAX): string[] {
+  const fresh: string[] = [];
+  for (const key of standing) {
+    if (!seen.has(key)) fresh.push(key);
+    seen.delete(key); // re-inserted: the map's order is the order last seen
+    seen.set(key, now);
+  }
+  for (const [key, at] of seen) if (now - at > keepMs) seen.delete(key);
+  for (const key of seen.keys()) {
+    if (seen.size <= max) break;
+    seen.delete(key);
+  }
+  return fresh;
+}
+
 /** The attention a wait raises (the Mac's `AttentionEvent.terminalWaiting`): its kind, headline and the key that makes it once per wait. */
 export function terminalWaitingAttention(waiting: TerminalWaiting, chatId: string): { kind: "permission" | "question"; headline: string; body: string; key: string } {
   const headline = waiting.kind === "permission" ? t("Permission needed in the terminal") : t("Claude asked a question in the terminal");
@@ -248,7 +272,7 @@ export function sweepPlan(
 export function useTerminalChatPty(): void {
   useEffect(() => {
     if (!window.rg?.pty) return;
-    let notified = new Set<string>();
+    const notified = new Map<string, number>();
     let checking = false;
     const forget = (sessionId: string) =>
       useTerminalChats.setState((s) => {
@@ -277,14 +301,13 @@ export function useTerminalChatPty(): void {
       }
       if (plan.open) void openChatPty(plan.open);
       const waits = terminalWaits(state);
-      for (const [key, w] of waits) {
-        if (notified.has(key)) continue;
+      for (const key of newWaitKeys(notified, waits.keys(), Date.now())) {
+        const w = waits.get(key)!;
         const a = terminalWaitingAttention(w.waiting, w.chatId);
         const root = state.project?.root;
         const title = root ? `ReviewGate — ${lastComponent(root)}` : "ReviewGate";
         void window.rg.notify?.({ kind: a.kind, title, body: a.body, key: a.key, target: { chatId: w.chatId } })?.catch(() => undefined);
       }
-      notified = new Set(waits.keys());
     };
     check();
     const offStore = useStore.subscribe((s, prev) => {

@@ -10419,7 +10419,8 @@ type ClientCapabilities = {
   채팅으로 이어가세요"); its × says "…백그라운드에서 실행 중인 Claude Code가 종료되고, 채팅은 채팅 기록에 남아요". Shown read-only
   the chat says its Claude Code keeps running (what was typed and not sent is still there), or what it waits for, above
   [이 채팅으로 이어가기]. A background wait is an OS notification once per wait (`term:<chat>:<since>`, the key it has
-  when live — switching back raises nothing new); its click makes that chat the live one (`session_open`, held while
+  when live — switching back raises nothing new; a key is remembered for a minute after it leaves the state, at most 64,
+  so a snapshot that drops a wait for a moment does not raise it again); its click makes that chat the live one (`session_open`, held while
   Claude works elsewhere) and gives its terminal the keyboard.
 - **The strip's hint** (as the Mac §57.5, `terminalStrip.ts` `showsReviewedHint`): "…변경은 왼쪽에 나와요" only in the first
   three terminal chats that reach it, or until its × (per user, `localStorage` `rg.terminalReviewedHintCount` /

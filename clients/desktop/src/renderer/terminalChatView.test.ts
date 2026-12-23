@@ -234,6 +234,22 @@ describe("terminalChat rules", () => {
     expect(m.chat.sweepPlan(null, true, chats, runs).forget.map((f) => f.sessionId)).toEqual(["live", "ended", "refused"]);
   });
 
+  it("a wait notifies once: remembered a while after it left the state, at most so many", () => {
+    const seen = new Map<string, number>();
+    expect(m.chat.newWaitKeys(seen, ["a", "b"], 0)).toEqual(["a", "b"]);
+    expect(m.chat.newWaitKeys(seen, ["a", "b"], 1000)).toEqual([]);
+    // A snapshot during a switch drops "a" for a moment: back within the minute it is not new.
+    expect(m.chat.newWaitKeys(seen, ["b"], 2000)).toEqual([]);
+    expect(m.chat.newWaitKeys(seen, ["a", "b"], 3000)).toEqual([]);
+    // Gone for longer than that: forgotten (a new wait has a new key anyway).
+    m.chat.newWaitKeys(seen, [], 3000 + m.chat.WAIT_KEY_KEEP_MS + 1);
+    expect(seen.size).toBe(0);
+    // Bounded: the least recently seen go first.
+    const many = new Map<string, number>();
+    m.chat.newWaitKeys(many, Array.from({ length: 10 }, (_, i) => `k${i}`), 0, 60_000, 4);
+    expect([...many.keys()]).toEqual(["k6", "k7", "k8", "k9"]);
+  });
+
   it("the Changes tab's dot says Claude Code waits", () => {
     const s = state("t1", term({ waiting: { kind: "question", message: "?", since: "x" } }));
     expect(m.tab.changesStatus(s)).toEqual({ kind: "waiting", reason: "question" });
