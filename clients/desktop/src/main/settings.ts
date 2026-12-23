@@ -97,6 +97,7 @@ export const DEFAULTS: AppSettings = {
   terminalFullRepaint: true,
   terminalFontSize: 13,
   terminalPermissionBridge: true, // §57.15
+  terminalStatusLine: true, // §57.13
 };
 
 /**
@@ -354,6 +355,8 @@ export function engineSettings(s: AppSettings = loadSettings(), projectRoot?: st
     newChatKind: newChatKindOf(s),
     // §57.15 the terminal chat's permission cards (live; on unless turned off)
     terminalPermissionBridge: s.terminalPermissionBridge !== false,
+    // §57.13 the terminal chat's cost and context (read at each spawn; on unless turned off)
+    terminalStatusLine: s.terminalStatusLine !== false,
     // MARK: guide — §79.7 the guide's settings (live: the next run; older engines ignore them) and the language it is
     // written in: the UI's (`ko` when the app's language is Korean, else `en`).
     guideAuto: s.guideAuto !== false,

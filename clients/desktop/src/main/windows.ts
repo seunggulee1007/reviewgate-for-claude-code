@@ -381,11 +381,13 @@ export function createWindow(opts: { project?: string; bounds?: WindowBounds; e2
     // terminal chat shows a staged Request changes (when it reaches Claude, Paste, Cancel), so the engine stages it here too.
     // §57.15: it shows Claude Code's permission dialogs as cards (Allow once / Deny): the spec bridges them here too.
     // §57.10: the PtyHub keeps a switched-away terminal chat running while the engine keeps it in the background.
+    // §57.13: it shows the chat's cost and context from the TUI's status line: the spec gets the (PowerShell) tee too.
     capabilities: {
       terminalChat: ptyAvailable(),
       terminalRequestChanges: ptyAvailable(),
       terminalPermissionBridge: ptyAvailable(),
       terminalBackground: ptyAvailable(),
+      terminalStatusLine: ptyAvailable(),
     },
   };
   void engine.handle(hello);

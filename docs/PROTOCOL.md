@@ -10329,7 +10329,8 @@ type ClientCapabilities = {
   `chat_move` stays `terminal_chat` — the desktop client's "이 채팅을 거기로 옮기기" (the session banner's and a
   `worktree_outside_review` row's) is off in a terminal chat with "터미널 채팅을 다른 worktree로 옮기는 건 아직 Mac에서만
   돼요 — 거기서 작업하려면 그 worktree를 워크벤치로 여세요" (`chatMoveBlocker`), never a click that ends in the refusal.
-  Four are opened to it by a capability sent with `terminalChat`; without one, that feature stays off:
+  Four are opened to it by a capability sent with `terminalChat` (the desktop client sends all five); without one,
+  that feature stays off:
   - §57.14 Request changes — `capabilities.terminalRequestChanges: true`: staged and delivered exactly as on the Mac
     (the Stop hook and the next prompt's adoption are the same hooks); without it `request_changes` stays
     `terminal_chat`.
@@ -10412,7 +10413,8 @@ type ClientCapabilities = {
 - **Settings and menus.** `AppSettings` gains `terminalChatPreview` (false), `newChatKind` ("chat"), `terminalGpu`
   ("auto" / "off"), `terminalShell` ("powershell" / "cmd"), `terminalFullRepaint` (true), `terminalFontSize` (9…28,
   13) and `terminalPermissionBridge` (true; the engine setting of §57.15, live — Settings › Terminal "터미널 채팅의 허용
-  요청에 ReviewGate에서도 답하기", shown while the preview is on), all renderer-writable. The engine's `newChatKind` is `"terminal"` only while the preview is on and "New chats open
+  요청에 ReviewGate에서도 답하기", shown while the preview is on) and `terminalStatusLine` (true; the engine setting of §57.13,
+  read at each spawn — off, no tee goes in and the user's own status line runs as configured), all renderer-writable. The engine's `newChatKind` is `"terminal"` only while the preview is on and "New chats open
   as" is Terminal. While the preview is on and a PTY can run, Chat lists New Terminal Chat (Ctrl+Alt+T), New Chat
   (Classic) (Ctrl+Alt+Shift+T) and Continue as Terminal Chat; View lists Toggle Terminal Panel (Ctrl+`) whenever the shell
   panel can open — the renderer owns those keys. `MenuEnabled.terminalChat` (the chat on screen is a terminal chat) turns

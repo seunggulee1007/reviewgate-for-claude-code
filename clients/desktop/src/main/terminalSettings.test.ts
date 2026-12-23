@@ -28,4 +28,11 @@ describe("terminal chat (preview) settings (§57.17)", () => {
     expect(engineSettings({ ...DEFAULTS, terminalPermissionBridge: undefined }, null).terminalPermissionBridge).toBe(true);
     expect(engineSettings({ ...DEFAULTS, terminalPermissionBridge: false }, null).terminalPermissionBridge).toBe(false);
   });
+
+  it("§57.13: the status line tee goes to the engine on unless turned off (an older settings file: on)", () => {
+    expect(DEFAULTS.terminalStatusLine).toBe(true);
+    expect(engineSettings({ ...DEFAULTS }, null).terminalStatusLine).toBe(true);
+    expect(engineSettings({ ...DEFAULTS, terminalStatusLine: undefined }, null).terminalStatusLine).toBe(true);
+    expect(engineSettings({ ...DEFAULTS, terminalStatusLine: false }, null).terminalStatusLine).toBe(false);
+  });
 });

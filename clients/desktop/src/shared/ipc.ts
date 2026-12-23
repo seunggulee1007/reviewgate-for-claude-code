@@ -229,6 +229,8 @@ export type AppSettings = {
   /** §57.15 "Answer terminal chats' permission prompts in ReviewGate too": the cards over the terminal (absent = on,
    * live). */
   terminalPermissionBridge?: boolean;
+  /** §57.13 "Show terminal chats' cost and context": the statusLine tee in each spawn (absent = on, read at each spawn). */
+  terminalStatusLine?: boolean;
   /** Filled by the main process (not persisted): the OS locale for `t()`. */
   locale?: string;
 };
