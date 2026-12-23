@@ -125,6 +125,20 @@ extension AppState {
         sendTerminalAnswer(.requestChanges(extra: extra, noteIds: noteIds), quiet: [])
     }
 
+    /// §57.14: when the live terminal chat's staged Request changes reaches Claude, in the user's words (nil: none staged).
+    /// `reviewNowShown`: the strip offers Review now (an Esc with no hook after it, a minute with nothing from Claude Code).
+    public func terminalRequestDelivery(reviewNowShown: Bool) -> TerminalRequestDelivery? {
+        guard isTerminalChat, viewingChat == nil, let info = terminalInfo, let queued = info.requestQueued else { return nil }
+        return TerminalRequestDelivery.of(queued, info: info, reviewNowShown: reviewNowShown)
+    }
+
+    /// §57.14: note `id` is in the live terminal chat's staged Request changes (all unsent notes when it names none).
+    public func isStagedNote(_ id: String) -> Bool {
+        guard isTerminalChat, viewingChat == nil, let queued = terminalInfo?.requestQueued else { return false }
+        guard let ids = queued.noteIds else { return unsentNotes.contains { $0.id == id } }
+        return ids.contains(id)
+    }
+
     /// §57.15: the live terminal chat's permission dialogs the app may answer, oldest first.
     public var terminalPermissions: [TerminalPermission] { terminalInfo?.permissions ?? [] }
 
@@ -181,6 +195,50 @@ extension AppSettings {
     public static func terminalPermissionBridge(defaults: UserDefaults = .standard) -> Bool {
         defaults.object(forKey: Key.terminalPermissionBridge) as? Bool ?? true
     }
+}
+
+/// §57.14: when a terminal chat's staged Request changes reaches Claude — what the queued row, its tooltip and the toast
+/// after a press say. Nothing is typed into the terminal for the user: a turn Claude Code stopped without its Stop (Esc)
+/// takes the request with the next prompt, so the words say how to get it there.
+public enum TerminalRequestDelivery: Equatable, Sendable {
+    /// `via: "stop"` while the turn runs: at its Stop.
+    case atTurnEnd
+    /// `via: "stop"` while Claude Code waits at a permission dialog or a question in the terminal: after the user answers.
+    case afterAnswer
+    /// `via: "stop"` but the turn looks stopped (a tool call's interrupt, an Esc with no hook after it, a minute without
+    /// one): with the next prompt, or Review now.
+    case stalled
+    /// `via: "next_prompt"`: with the next prompt the user sends in the terminal.
+    case nextPrompt
+
+    public static func of(_ queued: TerminalRequestQueued, info: TerminalSessionInfo, reviewNowShown: Bool) -> Self {
+        if queued.via == .nextPrompt { return .nextPrompt }
+        if info.waiting != nil { return .afterAnswer }
+        if info.interruptSuspected || reviewNowShown { return .stalled }
+        return .atTurnEnd
+    }
+
+    /// The queued row and the toast after a press.
+    public var text: String {
+        switch self {
+        case .atTurnEnd: String(localized: "Changes requested — they reach Claude when its current turn ends", bundle: .module)
+        case .afterAnswer: String(localized: "Changes requested — Claude Code waits for your answer in the terminal; they reach Claude when the turn ends after it", bundle: .module)
+        case .stalled: String(localized: "Changes requested — Claude Code seems stopped: send any message in the terminal and they go with it", bundle: .module)
+        case .nextPrompt: String(localized: "Changes requested — they go with your next message: type anything in the terminal", bundle: .module)
+        }
+    }
+
+    public var help: String {
+        switch self {
+        case .atTurnEnd: String(localized: "Claude gets your notes the moment it stops. If it has stopped and nothing happened, send any message in the terminal — they go with it. Nothing is typed into the terminal for you.", bundle: .module)
+        case .afterAnswer: String(localized: "Answer Claude Code's permission dialog or question in the terminal (or on the card here); when the turn ends, Claude gets your notes.", bundle: .module)
+        case .stalled: String(localized: "Claude Code ended no turn (Esc stops it without one), so the notes wait for your next message — send one, or press Review now and then send one.", bundle: .module)
+        case .nextPrompt: String(localized: "The notes go with the next prompt you send in the terminal — your own words, or Paste a Prompt and press Return there.", bundle: .module)
+        }
+    }
+
+    /// [붙여넣기] is offered: the request waits for a prompt.
+    public var offersPaste: Bool { self == .nextPrompt || self == .stalled }
 }
 
 /// §57.10–57.15 in the user's words.

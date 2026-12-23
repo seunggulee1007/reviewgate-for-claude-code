@@ -363,6 +363,46 @@ import Testing
         #expect(app.lastError != nil)
     }
 
+    @Test func aStagedRequestSaysWhenItReachesClaude() {
+        let app = makeState()
+        let stop = TerminalRequestQueued(via: .stop, noteIds: ["n1"], at: "2026-01-01T00:00:00Z")
+        let running = TerminalSessionInfo(running: true, hooksSeen: true, promptId: "p1", requestQueued: stop)
+        #expect(TerminalRequestDelivery.of(stop, info: running, reviewNowShown: false) == .atTurnEnd)
+        // The strip offers Review now (an Esc, a minute without a hook): Claude Code looks stopped — the next prompt takes it.
+        #expect(TerminalRequestDelivery.of(stop, info: running, reviewNowShown: true) == .stalled)
+        let interrupted = TerminalSessionInfo(running: true, hooksSeen: true, promptId: "p1", interruptSuspected: true, requestQueued: stop)
+        #expect(TerminalRequestDelivery.of(stop, info: interrupted, reviewNowShown: false) == .stalled)
+        // A dialog open in the terminal: alive, after the answer (even past a minute).
+        let waiting = TerminalSessionInfo(running: true, hooksSeen: true, promptId: "p1",
+                                          waiting: TerminalWaiting(kind: .permission, message: "Bash", since: "2026-01-01T00:00:00Z"), requestQueued: stop)
+        #expect(TerminalRequestDelivery.of(stop, info: waiting, reviewNowShown: true) == .afterAnswer)
+        let next = TerminalRequestQueued(via: .nextPrompt, at: "2026-01-01T00:00:00Z")
+        #expect(TerminalRequestDelivery.of(next, info: interrupted, reviewNowShown: true) == .nextPrompt)
+        #expect(TerminalRequestDelivery.nextPrompt.offersPaste && TerminalRequestDelivery.stalled.offersPaste)
+        #expect(!TerminalRequestDelivery.atTurnEnd.offersPaste && !TerminalRequestDelivery.afterAnswer.offersPaste)
+        for d in [TerminalRequestDelivery.atTurnEnd, .afterAnswer, .stalled, .nextPrompt] { #expect(!d.text.isEmpty && !d.help.isEmpty) }
+
+        // The live chat's staged request, and which notes are in it.
+        var s = snapshot(seq: 1, phase: .running, terminal: running)
+        s.reviewNotes = [ReviewNote(id: "n1", path: "a", line: 1, side: .new, excerpt: "", body: "x"),
+                         ReviewNote(id: "n2", path: "a", line: 2, side: .new, excerpt: "", body: "y")]
+        app.handle(.state(s))
+        #expect(app.terminalRequestDelivery(reviewNowShown: false) == .atTurnEnd)
+        #expect(app.isStagedNote("n1") && !app.isStagedNote("n2"))
+        var all = s
+        all.seq = 2
+        all.session.terminal = TerminalSessionInfo(running: true, hooksSeen: true, requestQueued: next)
+        app.handle(.state(all))
+        #expect(app.terminalRequestDelivery(reviewNowShown: false) == .nextPrompt)
+        #expect(app.isStagedNote("n1") && app.isStagedNote("n2"))
+        var none = s
+        none.seq = 3
+        none.session.terminal = TerminalSessionInfo(running: true, hooksSeen: true)
+        app.handle(.state(none))
+        #expect(app.terminalRequestDelivery(reviewNowShown: false) == nil)
+        #expect(!app.isStagedNote("n1"))
+    }
+
     @Test func thePermissionBridgeSettingDefaultsOn() {
         let defaults = UserDefaults(suiteName: "TerminalChatStateTests.\(UUID().uuidString)")!
         #expect(AppSettings.terminalPermissionBridge(defaults: defaults))

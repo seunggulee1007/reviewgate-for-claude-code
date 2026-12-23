@@ -29132,6 +29132,134 @@
           }
         }
       }
+    },
+    "Changes requested — they reach Claude when its current turn ends": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes requested — they reach Claude when its current turn ends"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "변경 요청을 담았어요 — Claude의 지금 턴이 끝나면 전달돼요"
+          }
+        }
+      }
+    },
+    "Changes requested — Claude Code waits for your answer in the terminal; they reach Claude when the turn ends after it": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes requested — Claude Code waits for your answer in the terminal; they reach Claude when the turn ends after it"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "변경 요청을 담았어요 — Claude Code가 터미널에서 답을 기다려요. 답한 뒤 턴이 끝나면 전달돼요"
+          }
+        }
+      }
+    },
+    "Changes requested — Claude Code seems stopped: send any message in the terminal and they go with it": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes requested — Claude Code seems stopped: send any message in the terminal and they go with it"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "변경 요청을 담았어요 — Claude Code가 멈춘 것 같아요. 터미널에 아무 메시지나 보내면 함께 전달돼요"
+          }
+        }
+      }
+    },
+    "Changes requested — they go with your next message: type anything in the terminal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes requested — they go with your next message: type anything in the terminal"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "변경 요청을 담았어요 — 다음 메시지와 함께 전달돼요. 터미널에 아무거나 입력하세요"
+          }
+        }
+      }
+    },
+    "Claude gets your notes the moment it stops. If it has stopped and nothing happened, send any message in the terminal — they go with it. Nothing is typed into the terminal for you.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude gets your notes the moment it stops. If it has stopped and nothing happened, send any message in the terminal — they go with it. Nothing is typed into the terminal for you."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude가 멈추는 순간 메모가 전달돼요. 이미 멈췄는데 그대로라면 터미널에 아무 메시지나 보내세요 — 함께 전달돼요. 터미널에 대신 입력하지는 않아요."
+          }
+        }
+      }
+    },
+    "Answer Claude Code's permission dialog or question in the terminal (or on the card here); when the turn ends, Claude gets your notes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answer Claude Code's permission dialog or question in the terminal (or on the card here); when the turn ends, Claude gets your notes."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "터미널(또는 여기 카드)에서 Claude Code의 권한 요청이나 질문에 답하세요. 턴이 끝나면 메모가 Claude에게 전달돼요."
+          }
+        }
+      }
+    },
+    "Claude Code ended no turn (Esc stops it without one), so the notes wait for your next message — send one, or press Review now and then send one.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code ended no turn (Esc stops it without one), so the notes wait for your next message — send one, or press Review now and then send one."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code가 턴을 끝내지 않았어요(Esc로 멈추면 그래요). 메모는 다음 메시지를 기다려요 — 메시지를 보내거나, 지금 리뷰를 누른 뒤 보내세요."
+          }
+        }
+      }
+    },
+    "The notes go with the next prompt you send in the terminal — your own words, or Paste a Prompt and press Return there.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The notes go with the next prompt you send in the terminal — your own words, or Paste a Prompt and press Return there."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "터미널에서 보내는 다음 프롬프트와 함께 메모가 전달돼요 — 직접 입력하거나, 붙여넣기 후 터미널에서 Return을 누르세요."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
