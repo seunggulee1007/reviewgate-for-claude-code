@@ -10177,6 +10177,9 @@ has text, `via` and `at` are the new request's. Refused as in a chat
   turn's prompt (its `user_message`). A slash prompt (`/…`) keeps the request staged. A prompt that cannot start undoes it
   (`undoRequestChanges`) and stages it again.
 - **`terminal_request_cancel {sessionId}`** unstages it; refused `no_request_queued` when nothing is staged.
+- **Clients.** The Mac app sends a terminal chat's `request_changes` with an `id` (request / reply): a refusal — the app
+  took a turn for the terminal's that the engine does not (`request_changes_unavailable:running`) — is an error row, never
+  a press that silently does nothing (a chat's stays fire-and-forget).
 - **Log** (info), so a request that seems to do nothing can be followed: `Request changes staged (<via>)` (`restaged` when it joined one) — with
   `; Claude Code waits for the user: <kind>` or `; the turn was interrupted — no Stop will come` —, `… delivered at Stop (N note(s))`,
   `… carried to the next prompt — the turn ended without taking it (<stopReason>)`, `… delivered with the prompt`,

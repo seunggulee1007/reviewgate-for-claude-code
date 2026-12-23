@@ -120,6 +120,11 @@ extension AppState {
         return !unsentNotes.isEmpty && gate.collectError == nil
     }
 
+    /// §57.14: Request changes in the live terminal chat — request / reply, so a refusal is an error row.
+    func requestTerminalChanges(extra: String?, noteIds: [String]?) {
+        sendTerminalAnswer(.requestChanges(extra: extra, noteIds: noteIds), quiet: [])
+    }
+
     /// §57.15: the live terminal chat's permission dialogs the app may answer, oldest first.
     public var terminalPermissions: [TerminalPermission] { terminalInfo?.permissions ?? [] }
 

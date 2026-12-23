@@ -2092,6 +2092,9 @@ public final class AppState {
     public func requestChanges(extraMessage: String?, noteIds: [String]? = nil) {
         // Flow sweep 3.1: with no notes the typed text alone is the request (never with `noteIds`: those name notes).
         guard noteIds == nil ? canRequestChanges(text: extraMessage ?? "") : canRequestChanges else { return }
+        // §57.14: a terminal chat's request is staged by the engine, which may refuse what the app thought it could take
+        // (a turn the terminal has not opened) — the refusal is an error row, never a press that silently does nothing.
+        if isTerminalChat { return requestTerminalChanges(extra: extraMessage, noteIds: noteIds) }
         fire(.requestChanges(extra: extraMessage, noteIds: noteIds))
     }
 

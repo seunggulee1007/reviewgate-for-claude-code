@@ -345,6 +345,24 @@ import Testing
         #expect(!app.canRequestChanges)
     }
 
+    @Test func aRefusedTerminalRequestIsAnErrorRow() async {
+        let app = makeState()
+        var s = snapshot(seq: 1, phase: .running, terminal: TerminalSessionInfo(running: true, hooksSeen: true, promptId: "p1"))
+        s.reviewNotes = [ReviewNote(id: "n1", path: "notes.txt", line: 1, side: .new, excerpt: "", body: "Use a list")]
+        app.handle(.state(s))
+        var sent: [EngineCommand] = []
+        app.requestSink = { sent.append($0) }
+        app.requestChanges(extraMessage: nil, noteIds: ["n1"])
+        await settle()
+        #expect(sent == [.requestChanges(extra: nil, noteIds: ["n1"])])
+        #expect(app.lastError == nil)
+        // The engine saw no terminal turn open after all: the press says so instead of doing nothing.
+        app.requestSink = { _ in throw EngineClientError.refused("request_changes_unavailable:running", code: nil) }
+        app.requestChanges(extraMessage: nil)
+        await settle()
+        #expect(app.lastError != nil)
+    }
+
     @Test func thePermissionBridgeSettingDefaultsOn() {
         let defaults = UserDefaults(suiteName: "TerminalChatStateTests.\(UUID().uuidString)")!
         #expect(AppSettings.terminalPermissionBridge(defaults: defaults))
