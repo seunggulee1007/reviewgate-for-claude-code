@@ -212,6 +212,28 @@ describe("terminalChat rules", () => {
     expect([...m.chat.terminalWaits(state("t1", term({ waiting }))).keys()]).toEqual(["term:t1:2026-12-01T00:00:00Z"]);
   });
 
+  it("the sweep: a non-live chat's ended or refused terminal is forgotten, a background one stays; the live one opens once", () => {
+    const pty = (ptyId: string | null, over: Partial<{ opening: boolean; failed: string | null }> = {}) => ({ ptyId, opening: false, failed: null, startedAt: 0, ...over });
+    const chats = {
+      live: pty(null),
+      bg: pty("p-bg"),
+      ended: pty("p-ended"),
+      refused: pty(null, { failed: "cli_not_found" }),
+      starting: pty(null, { opening: true }),
+    };
+    const runs = (id: string) => id === "p-bg";
+    expect(m.chat.sweepPlan("live", true, chats, runs)).toEqual({
+      forget: [{ sessionId: "ended", ptyId: "p-ended" }, { sessionId: "refused", ptyId: null }],
+      open: "live",
+    });
+    // The live chat with a PTY, starting, or refused: nothing opens; no project: nothing opens; no live terminal chat: all go but the runs.
+    expect(m.chat.sweepPlan("bg", true, chats, runs).open).toBeNull();
+    expect(m.chat.sweepPlan("starting", true, chats, runs).open).toBeNull();
+    expect(m.chat.sweepPlan("refused", true, chats, runs).open).toBeNull();
+    expect(m.chat.sweepPlan("live", false, chats, runs).open).toBeNull();
+    expect(m.chat.sweepPlan(null, true, chats, runs).forget.map((f) => f.sessionId)).toEqual(["live", "ended", "refused"]);
+  });
+
   it("the Changes tab's dot says Claude Code waits", () => {
     const s = state("t1", term({ waiting: { kind: "question", message: "?", since: "x" } }));
     expect(m.tab.changesStatus(s)).toEqual({ kind: "waiting", reason: "question" });

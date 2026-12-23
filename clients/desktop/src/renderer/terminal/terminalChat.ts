@@ -217,6 +217,30 @@ export function liveTerminalPty(): string | null {
 }
 
 /**
+ * What the app-wide sweep does with the chats' PTYs: `forget` the non-live chats whose terminal is gone — a refusal
+ * (no PTY: it tries again once live), one main ended when its chat stopped being live or the project closed, one that
+ * ended while not live (`ptyId`: dispose its terminal and let main forget it) — so the next time each is live a new PTY
+ * starts; §57.10 one that still runs in the background (`runs`) stays, its terminal fed. `open`: the live terminal chat
+ * that has no PTY, no start on its way and no refusal yet.
+ */
+export function sweepPlan(
+  live: string | null,
+  projectOpen: boolean,
+  chats: Readonly<Record<string, ChatPty>>,
+  runs: (ptyId: string) => boolean,
+): { forget: { sessionId: string; ptyId: string | null }[]; open: string | null } {
+  const forget: { sessionId: string; ptyId: string | null }[] = [];
+  for (const [sessionId, c] of Object.entries(chats)) {
+    if (sessionId === live || c.opening) continue;
+    if (c.ptyId && runs(c.ptyId)) continue;
+    forget.push({ sessionId, ptyId: c.ptyId });
+  }
+  const c = live ? chats[live] : undefined;
+  const open = live && projectOpen && !c?.ptyId && !c?.opening && !c?.failed ? live : null;
+  return { forget, open };
+}
+
+/**
  * App-wide (mounted once): opens the PTY when a terminal chat becomes the live chat, forgets the ones main ended when the
  * chat stopped being live (they reopen when it is live again) — a background one (§57.10) keeps its terminal, still
  * fed by main —, and posts a notification for each new wait in a TUI, live or in the background.
@@ -244,23 +268,14 @@ export function useTerminalChatPty(): void {
     const sweep = () => {
       const state = useStore.getState().state;
       const live = liveTerminalChatId(state);
-      // Ended because the chat stopped being the live one (or the project closed), or it ended while not live: the next
-      // time it is, a new PTY. §57.10: one main keeps running in the background stays, its terminal still fed.
-      for (const [sessionId, c] of Object.entries(useTerminalChats.getState().bySession)) {
-        if (sessionId === live || c.opening) continue;
-        if (!c.ptyId) {
-          forget(sessionId); // a refusal of a chat that is not live any more: it tries again when it is
-          continue;
-        }
-        if (hasTerminal(c.ptyId) && terminalStatus(c.ptyId).running) continue;
-        disposeTerminal(c.ptyId);
+      const plan = sweepPlan(live, state.project !== null && state.project !== undefined, useTerminalChats.getState().bySession, (ptyId) => hasTerminal(ptyId) && terminalStatus(ptyId).running);
+      for (const { sessionId, ptyId } of plan.forget) {
         forget(sessionId);
-        void window.rg.pty.kill(c.ptyId)?.catch(() => undefined); // main forgets an exited one too
+        if (!ptyId) continue;
+        disposeTerminal(ptyId);
+        void window.rg.pty.kill(ptyId)?.catch(() => undefined); // main forgets an exited one too
       }
-      if (live && state.project) {
-        const c = chatPtyOf(live);
-        if (!c.ptyId && !c.opening && !c.failed) void openChatPty(live);
-      }
+      if (plan.open) void openChatPty(plan.open);
       const waits = terminalWaits(state);
       for (const [key, w] of waits) {
         if (notified.has(key)) continue;
