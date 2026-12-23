@@ -10329,7 +10329,10 @@ type ClientCapabilities = {
   or a fifth would run in the background (the least recently shown ends) — each sends `terminal_exited` — and with every
   chat PTY when the project closes or changes. Main watches the engine's state, so this holds with the renderer gone; a
   project change or close ends the shell tabs too. The engine runs in main, so there is no engine restart under a
-  background PTY (the Mac's "lost in the background" strip has no Windows case). A kill closes the pseudoconsole; a process still alive 3 s later has its tree killed
+  background PTY; but the engine can end a background terminal on the switch back (the chat became a record —
+  `resumeFailed`, `movedTo`, `continuedIn` — and its token is retired): as the Mac's `TerminalHub`, once the state first
+  shows that chat's session (`session.sessionId`, not `starting`) without `terminal.running`, main ends the PTY
+  (`switched`) and the chat shows it ended, with Restart. A kill closes the pseudoconsole; a process still alive 3 s later has its tree killed
   (`taskkill /T /F`). A window's close and the quit end every PTY in parallel before the engine stops; `process` exit
   kills what is left. `rg:pty:exit` carries `quickNoHooks` (the chat's PTY ended within 10 s and no hook came: the trust
   dialog's "No, exit" or a CLI that cannot reach the hooks). While a terminal has the keyboard, `rg:pty:focus` turns the

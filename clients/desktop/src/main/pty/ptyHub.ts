@@ -103,6 +103,8 @@ type Entry = {
   shownAt: number;
   /** §57.10: it runs on in the background (logged once per stay). */
   background: boolean;
+  /** §57.10: back from the background, not yet checked against the engine's session (it must still run this terminal). */
+  returning: boolean;
   running: boolean;
   exit: PtyExit | null;
   ring: string;
@@ -288,6 +290,7 @@ export class PtyHub {
       startedAt: this.now(),
       shownAt: this.now(),
       background: false,
+      returning: false,
       running: true,
       exit: null,
       ring: "",
@@ -483,7 +486,18 @@ export class PtyHub {
         if (projectChanged || key === null) void this.terminate(e, "switched");
         else if (current === e.sessionId) {
           e.shownAt = this.now();
+          if (e.background) e.returning = true;
           e.background = false;
+          // Back from the background (as the Mac's TerminalHub): once the engine runs this chat's session again it must
+          // still have its terminal — one it ended meanwhile (a record now: resumeFailed, movedTo, continuedIn) has a
+          // retired token, so the PTY ends too; the chat shows it ended, with Restart.
+          if (e.returning && st.session.sessionId === current && !st.session.starting) {
+            e.returning = false;
+            if (st.session.terminal?.running !== true) {
+              this.d.log("info", `chat PTY pid=${e.pty.pid} ends: the engine no longer runs its terminal after the background`);
+              void this.terminate(e, "switched");
+            }
+          }
         } else if (!this.keptInBackground(st, e.sessionId)) void this.terminate(e, "switched");
         else if (e.killReason === null) {
           if (!e.background) this.d.log("info", `chat PTY pid=${e.pty.pid} keeps running in the background`);

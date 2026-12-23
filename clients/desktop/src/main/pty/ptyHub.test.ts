@@ -52,11 +52,14 @@ const SID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const OTHER = "1b4e28ba-2fa1-11d2-883f-0016d3cca427";
 
 /** §57.10: `terminals` are more terminal chats; `background` the ones the engine keeps in the background; `tabs` the open tabs. */
-function state(o: { currentId?: string | null; kind?: "terminal" | undefined; project?: string | null; hooksSeen?: boolean; terminals?: string[]; background?: string[]; tabs?: string[] } = {}): ReviewState {
+function state(o: { currentId?: string | null; kind?: "terminal" | undefined; project?: string | null; hooksSeen?: boolean; terminals?: string[]; background?: string[]; tabs?: string[]; session?: { sessionId: string; starting?: boolean; running: boolean } } = {}): ReviewState {
   const currentId = o.currentId === undefined ? SID : o.currentId;
   return {
     project: o.project === null ? null : { path: o.project ?? "/work/acme", root: o.project ?? "/work/acme" },
-    session: { terminal: { running: false, hooksSeen: o.hooksSeen ?? false, promptId: null, waiting: null, interruptSuspected: false } },
+    session: {
+      ...(o.session ? { sessionId: o.session.sessionId, starting: o.session.starting ?? false } : {}),
+      terminal: { running: o.session?.running ?? false, hooksSeen: o.hooksSeen ?? false, promptId: null, waiting: null, interruptSuspected: false },
+    },
     sessions: {
       currentId,
       list: [{ id: SID, kind: "kind" in o ? o.kind : "terminal" }, { id: OTHER }, ...(o.terminals ?? []).map((id) => ({ id, kind: "terminal" }))],
@@ -386,6 +389,41 @@ describe("PtyHub (§57.17)", () => {
         expect(s.ptys[0]!.kills).toBe(1);
         expect(exits(s)[0]!.reason).toBe("switched");
       }
+    });
+
+    it("back from the background, a terminal the engine no longer runs ends (its token is retired); one it runs stays", async () => {
+      const r = rig();
+      to(r, state());
+      okId(await r.hub.open(7, chat()));
+      to(r, state({ currentId: OTHER, background: [SID] }));
+      // Back: still starting, then the engine runs it again — kept.
+      to(r, state({ session: { sessionId: SID, starting: true, running: false } }));
+      to(r, state({ session: { sessionId: SID, running: true } }));
+      to(r, state({ session: { sessionId: SID, running: false } })); // checked once per return: a later exit is the PTY's own
+      await vi.advanceTimersByTimeAsync(0);
+      expect(r.ptys[0]!.kills).toBe(0);
+
+      // The engine dropped it while away (the chat became a record): back as the live chat, the PTY ends.
+      const s = rig();
+      to(s, state());
+      const id = okId(await s.hub.open(7, chat()));
+      to(s, state({ currentId: OTHER, background: [SID] }));
+      to(s, state({ session: { sessionId: OTHER, running: false } })); // the old session's snapshot: not yet
+      await vi.advanceTimersByTimeAsync(0);
+      expect(s.ptys[0]!.kills).toBe(0);
+      to(s, state({ session: { sessionId: SID, running: false } }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(s.ptys[0]!.kills).toBe(1);
+      expect(exits(s)).toEqual([{ ptyId: id, exitCode: 1, quickNoHooks: false, reason: "switched" }]);
+      expect(s.logs.some((l) => l.includes("no longer runs its terminal"))).toBe(true);
+
+      // A PTY that never went to the background is not checked.
+      const t = rig();
+      to(t, state());
+      okId(await t.hub.open(7, chat()));
+      to(t, state({ session: { sessionId: SID, running: false } }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(t.ptys[0]!.kills).toBe(0);
     });
 
     it("another terminal chat opens beside the one in the background; an exited one is forgotten", async () => {
