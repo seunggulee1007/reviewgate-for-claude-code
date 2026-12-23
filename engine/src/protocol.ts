@@ -685,6 +685,9 @@ export type ClientKind = "mac" | "windows" | "test";
 export type ClientCapabilities = {
   /** §57.17: the client can run a terminal chat's PTY. Honoured for a `windows` client (mac / test always can). */
   terminalChat?: boolean;
+  /** §57.14 / §57.17: the client shows a terminal chat's staged Request changes (`terminal.requestQueued`: when it reaches
+   * Claude, Paste, Cancel) — `request_changes` works in a windows client's terminal chat. Honoured with `terminalChat`. */
+  terminalRequestChanges?: boolean;
 };
 
 export type HelloCommand = Cmd<"hello", {

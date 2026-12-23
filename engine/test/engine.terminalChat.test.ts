@@ -311,7 +311,7 @@ describe("terminal chats (§57)", () => {
     const winSettings = JSON.parse(s.argv[s.argv.indexOf("--settings") + 1]!) as { hooks: Record<string, unknown>; statusLine?: unknown };
     expect(winSettings.hooks.PermissionRequest).toBeUndefined();
     expect(winSettings.statusLine).toBeUndefined();
-    // §57.14: Request changes stays a Stage 1 refusal there (its UI does not show a queued request).
+    // §57.14: Request changes stays a Stage 1 refusal there without `terminalRequestChanges` (its UI shows no queued request).
     expect(await refusal(win.h, { type: "request_changes" })).toMatchObject({ ok: false, code: "terminal_chat" });
     // The in-process reply goes to the caller only: no listener (the renderer's `rg:evt`) sees the spec or its token.
     expect(win.h.events.some((e) => e.type === "terminal_spec" || JSON.stringify(e).includes(s.token))).toBe(false);
@@ -920,6 +920,37 @@ describe("terminal chats (§57)", () => {
       expect(await hook(s, { hook_event_name: "Stop", stop_hook_active: true })).toEqual({});
       st = await r.h.waitFor((x) => x.gate.phase === "reviewing", "collected");
       expect(r.h.ofType("turn_end")).toHaveLength(2);
+    });
+
+    it("§57.17 a windows client that advertises terminalRequestChanges stages it as the Mac does (Stop block, cancel)", async () => {
+      // Without terminalChat the capability opens nothing (no terminal chat to begin with).
+      const bare = await rig({ client: "windows", capabilities: { terminalRequestChanges: true } });
+      expect(await refusal(bare.h, { type: "session_new", kind: "terminal" })).toMatchObject({ ok: false, code: "terminal_unsupported" });
+
+      const r = await rig({ client: "windows", capabilities: { terminalChat: true, terminalRequestChanges: true } });
+      const id = await newTerminal(r);
+      const s = await spec(r, id);
+      // The other Stage 2 features stay off: no permission bridge, no status line tee.
+      const settings = JSON.parse(s.argv[s.argv.indexOf("--settings") + 1]!) as { hooks: Record<string, unknown>; statusLine?: unknown };
+      expect(settings.hooks.PermissionRequest).toBeUndefined();
+      expect(settings.hooks.Stop).toBeDefined();
+      await turn(r, s, "p1");
+      await note(r, "rename the file");
+      // Between turns: staged for the next prompt; [취소] unstages it, a second cancel is refused no_request_queued.
+      expect(await refusal(r.h, { type: "request_changes" })).toMatchObject({ ok: true });
+      expect(r.h.engine.state.session.terminal?.requestQueued?.via).toBe("next_prompt");
+      expect(await refusal(r.h, { type: "terminal_request_cancel", sessionId: id })).toMatchObject({ ok: true });
+      expect(r.h.engine.state.session.terminal?.requestQueued).toBeUndefined();
+      expect(await refusal(r.h, { type: "terminal_request_cancel", sessionId: id })).toMatchObject({ ok: false, code: "no_request_queued" });
+      // While a turn runs: the Stop carries the notes as its block reason.
+      await hook(s, ups("p2", "a question"));
+      await r.h.waitFor((x) => x.gate.phase === "running", "p2 running");
+      expect(await refusal(r.h, { type: "request_changes" })).toMatchObject({ ok: true });
+      expect(r.h.engine.state.session.terminal?.requestQueued?.via).toBe("stop");
+      const stop = await hook(s, { hook_event_name: "Stop", stop_hook_active: false });
+      expect(stop.decision).toBe("block");
+      expect(String(stop.reason)).toContain("rename the file");
+      expect(r.h.engine.state.session.terminal?.requestQueued).toBeUndefined();
     });
 
     /** p1 reviewed with a note on it, then p2's turn open: a request now is staged for p2's Stop. */
