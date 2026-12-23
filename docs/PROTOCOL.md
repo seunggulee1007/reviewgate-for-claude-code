@@ -9532,11 +9532,11 @@ terminal_permission_response { sessionId; requestId; allow: boolean; message?: s
   local or managed settings, or `allowManagedHooksOnly` in managed settings; `no_turn` — `terminal_end_turn` with no open
   turn; `cli_not_found` as elsewhere.
 - **Windows.** The desktop client's IPC guard does not list `terminal_spec`, `terminal_started` or `terminal_exited`, so
-  its renderer cannot send them: the client's main process sends them itself (§57.17). It does not list
-  `terminal_permission_response` either: of the Stage 2 features (§57.10–57.16) only Request changes (§57.14) runs there —
-  the engine opens it to a windows client whose hello advertises `capabilities.terminalChat` and
-  `capabilities.terminalRequestChanges` (`terminalFeature`), and that client's guard lists `terminal_request_cancel`; the
-  rest are Mac only.
+  its renderer cannot send them: the client's main process sends them itself (§57.17). Of the Stage 2 features
+  (§57.10–57.16) two run there — the engine opens each to a windows client whose hello advertises
+  `capabilities.terminalChat` and its own capability (`terminalFeature`): Request changes (§57.14,
+  `capabilities.terminalRequestChanges`; the guard lists `terminal_request_cancel`) and the permission bridge (§57.15,
+  `capabilities.terminalPermissionBridge`; the guard lists `terminal_permission_response`). The rest are Mac only.
 - **Stage 2 commands** reply `result`. `terminal_request_cancel` and `terminal_permission_response` are refused
   `terminal_not_current` like the other `terminal_*` commands; their own refusals are in §57.14 and §57.15.
 
@@ -10288,8 +10288,9 @@ type ClientCapabilities = {
   whether node-pty loaded (and, on Windows, build ≥ 18309) — static per process; Settings' "Terminal chat (preview)" is
   only a UI preference.
 - **The token never reaches the renderer.** Main asks for `terminal_spec`, spawns, and sends `terminal_started {pid}` /
-  `terminal_exited` itself; the IPC guard lets the renderer send only `terminal_end_turn` and
-  `session_continue_terminal`. The `terminal_spec` reply goes to main's in-process request only: the engine does not
+  `terminal_exited` itself; of the `terminal_*` commands the IPC guard lets the renderer send only `terminal_end_turn`,
+  `session_continue_terminal`, `terminal_request_cancel` and `terminal_permission_response` (each names its session,
+  and the last one a request id, never the token). The `terminal_spec` reply goes to main's in-process request only: the engine does not
   broadcast a `terminal_spec` that has an in-process caller (over stdio, the Mac's sidecar, the reply is the event), and
   main never forwards a `terminal_spec` on `rg:evt`. The renderer talks to the PTYs over `rg:pty:*` (`info`, `open`, `restart`, `kill`,
   `attach`, `list` invoked; `input`, `resize`, `ack`, `focus` sent; `data`, `exit` received) and never names a file,
@@ -10320,8 +10321,9 @@ type ClientCapabilities = {
   dialog's "No, exit" or a CLI that cannot reach the hooks). While a terminal has the keyboard, `rg:pty:focus` turns the
   window's menu accelerators off (`setIgnoreMenuShortcuts`) so Ctrl+B / R / O / P / N reach the TUI.
 - **Settings and menus.** `AppSettings` gains `terminalChatPreview` (false), `newChatKind` ("chat"), `terminalGpu`
-  ("auto" / "off"), `terminalShell` ("powershell" / "cmd"), `terminalFullRepaint` (true) and `terminalFontSize` (9…28,
-  13), all renderer-writable. The engine's `newChatKind` is `"terminal"` only while the preview is on and "New chats open
+  ("auto" / "off"), `terminalShell` ("powershell" / "cmd"), `terminalFullRepaint` (true), `terminalFontSize` (9…28,
+  13) and `terminalPermissionBridge` (true; the engine setting of §57.15, live — Settings › Terminal "터미널 채팅의 허용
+  요청에 ReviewGate에서도 답하기", shown while the preview is on), all renderer-writable. The engine's `newChatKind` is `"terminal"` only while the preview is on and "New chats open
   as" is Terminal. While the preview is on and a PTY can run, Chat lists New Terminal Chat (Ctrl+Alt+T), New Chat
   (Classic) (Ctrl+Alt+Shift+T) and Continue as Terminal Chat; View lists Toggle Terminal Panel (Ctrl+`) whenever the shell
   panel can open — the renderer owns those keys. `MenuEnabled.terminalChat` (the chat on screen is a terminal chat) turns

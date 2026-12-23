@@ -226,6 +226,9 @@ export type AppSettings = {
   terminalFullRepaint?: boolean;
   /** xterm font size, 9…28 (absent = 13). */
   terminalFontSize?: number;
+  /** §57.15 "Answer terminal chats' permission prompts in ReviewGate too": the cards over the terminal (absent = on,
+   * live). */
+  terminalPermissionBridge?: boolean;
   /** Filled by the main process (not persisted): the OS locale for `t()`. */
   locale?: string;
 };

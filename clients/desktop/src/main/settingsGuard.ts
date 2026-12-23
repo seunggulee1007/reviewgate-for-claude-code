@@ -161,6 +161,7 @@ const RENDERER_WRITABLE: { [K in keyof AppSettings]?: Check } = {
   terminalShell: oneOf("powershell", "cmd"),
   terminalFullRepaint: bool,
   terminalFontSize: int(9, 28),
+  terminalPermissionBridge: bool, // §57.15
 };
 
 export type SanitizedPatch = { patch: Partial<AppSettings>; rejected: string[] };

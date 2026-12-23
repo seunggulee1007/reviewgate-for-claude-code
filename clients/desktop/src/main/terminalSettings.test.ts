@@ -21,4 +21,11 @@ describe("terminal chat (preview) settings (§57.17)", () => {
     expect(engineSettings({ ...DEFAULTS, terminalChatPreview: true, newChatKind: "terminal" }, null).newChatKind).toBe("terminal");
     expect(newChatKindOf({})).toBe("chat"); // an older settings file
   });
+
+  it("§57.15: the permission cards go to the engine on unless turned off (an older settings file: on)", () => {
+    expect(DEFAULTS.terminalPermissionBridge).toBe(true);
+    expect(engineSettings({ ...DEFAULTS }, null).terminalPermissionBridge).toBe(true);
+    expect(engineSettings({ ...DEFAULTS, terminalPermissionBridge: undefined }, null).terminalPermissionBridge).toBe(true);
+    expect(engineSettings({ ...DEFAULTS, terminalPermissionBridge: false }, null).terminalPermissionBridge).toBe(false);
+  });
 });

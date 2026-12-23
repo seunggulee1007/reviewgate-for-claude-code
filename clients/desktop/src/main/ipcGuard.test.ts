@@ -195,11 +195,10 @@ describe("isSafeExternalURL / validateCommand", () => {
     expect(validateCommand({ type: "shell_cancel" }).ok).toBe(true);
   });
 
-  it("§57.17: the renderer may send Review now, Continue as Terminal Chat and cancel a staged request; the PTY lifecycle commands stay main's own, the permission bridge Mac only", () => {
-    for (const type of ["terminal_end_turn", "session_continue_terminal", "terminal_request_cancel"]) expect(validateCommand({ type, sessionId: "s" }).ok, type).toBe(true);
-    // main asks for terminal_spec itself and reports the PTY: the hook token never reaches the renderer. §57.15 (the
-    // permission bridge) is not run by the Windows client.
-    for (const type of ["terminal_spec", "terminal_started", "terminal_exited", "terminal_permission_response"]) {
+  it("§57.17: the renderer may send Review now, Continue as Terminal Chat, cancel a staged request and answer a permission card; the PTY lifecycle commands stay main's own", () => {
+    for (const type of ["terminal_end_turn", "session_continue_terminal", "terminal_request_cancel", "terminal_permission_response"]) expect(validateCommand({ type, sessionId: "s" }).ok, type).toBe(true);
+    // main asks for terminal_spec itself and reports the PTY: the hook token never reaches the renderer.
+    for (const type of ["terminal_spec", "terminal_started", "terminal_exited"]) {
       expect(validateCommand({ type, sessionId: "s" }).ok, type).toBe(false);
     }
   });

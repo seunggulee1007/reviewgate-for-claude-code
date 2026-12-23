@@ -32,12 +32,12 @@ describe("sanitizeSettingsPatch", () => {
   });
 
   it("§57.17: the terminal chat (preview) settings, each with its values", () => {
-    const good = { terminalChatPreview: true, newChatKind: "terminal", terminalGpu: "off", terminalShell: "cmd", terminalFullRepaint: false, terminalFontSize: 28 };
+    const good = { terminalChatPreview: true, newChatKind: "terminal", terminalGpu: "off", terminalShell: "cmd", terminalFullRepaint: false, terminalFontSize: 28, terminalPermissionBridge: false };
     expect(sanitizeSettingsPatch(good)).toEqual({ patch: good, rejected: [] });
     expect(sanitizeSettingsPatch({ terminalFontSize: 9 }).patch).toEqual({ terminalFontSize: 9 });
-    const bad = sanitizeSettingsPatch({ terminalChatPreview: "on", newChatKind: "classic", terminalGpu: "webgl", terminalShell: "bash", terminalFullRepaint: 1, terminalFontSize: 29 });
+    const bad = sanitizeSettingsPatch({ terminalChatPreview: "on", newChatKind: "classic", terminalGpu: "webgl", terminalShell: "bash", terminalFullRepaint: 1, terminalFontSize: 29, terminalPermissionBridge: "yes" });
     expect(bad.patch).toEqual({});
-    expect(bad.rejected).toHaveLength(6);
+    expect(bad.rejected).toHaveLength(7);
     expect(sanitizeSettingsPatch({ terminalFontSize: 8 }).rejected).toEqual(["terminalFontSize"]);
     expect(sanitizeSettingsPatch({ terminalFontSize: 12.5 }).rejected).toEqual(["terminalFontSize"]);
   });

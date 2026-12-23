@@ -96,6 +96,7 @@ export const DEFAULTS: AppSettings = {
   terminalShell: "powershell",
   terminalFullRepaint: true,
   terminalFontSize: 13,
+  terminalPermissionBridge: true, // §57.15
 };
 
 /**
@@ -351,6 +352,8 @@ export function engineSettings(s: AppSettings = loadSettings(), projectRoot?: st
     loadLocalSettings: loadLocalSettingsFor(s.projectLoadLocalSettings, projectRoot),
     // MARK: terminal-win — §57.7 / §57.17: a terminal chat by default only while the preview is on and the user chose it
     newChatKind: newChatKindOf(s),
+    // §57.15 the terminal chat's permission cards (live; on unless turned off)
+    terminalPermissionBridge: s.terminalPermissionBridge !== false,
     // MARK: guide — §79.7 the guide's settings (live: the next run; older engines ignore them) and the language it is
     // written in: the UI's (`ko` when the app's language is Korean, else `en`).
     guideAuto: s.guideAuto !== false,

@@ -202,12 +202,15 @@ const CLIENT_COMMANDS: ReadonlySet<EngineCommandType> = new Set<EngineCommandTyp
   "task_stop",
   "task_background",
   "task_output",
-  // MARK: terminal-win — §57.17: Review now, Continue as Terminal Chat, Cancel a staged Request changes. terminal_spec / terminal_started / terminal_exited
+  // MARK: terminal-win — §57.17: Review now, Continue as Terminal Chat, Cancel a staged Request changes, answer a
+  // bridged permission dialog. terminal_spec / terminal_started / terminal_exited
   // stay out: main asks for the spec and reports the PTY itself (the hook token never reaches the renderer).
   "terminal_end_turn",
   "session_continue_terminal",
   // §57.14: [취소] on a terminal chat's staged Request changes
   "terminal_request_cancel",
+  // §57.15: [거부] / [한 번 허용] on a terminal chat's permission card (it answers one open hook request by its id)
+  "terminal_permission_response",
   // §62 go to definition / find references (read-only searches, own lane); a definition outside the review opens through
   // §47's project_file (a read of one worktree file)
   "find_definition",
