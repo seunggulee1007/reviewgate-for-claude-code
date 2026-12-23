@@ -29,6 +29,7 @@ import { textContextMenu } from "./contextMenu.js"; // MARK: polish p-lifecycle 
 import { ptyAvailable } from "./pty/nodePty.js";
 import type { PtyHub } from "./pty/ptyHub.js";
 import { createWindowPtyHub } from "./pty/ptyWindow.js";
+import type { PtyPidLedger } from "./pty/ptyOrphans.js";
 import { flowRepoRoot } from "../shared/flowSettings.js"; // MARK: c-panel (§57.18)
 import { projectRootHash } from "../shared/hash.js";
 import { runnableCommand } from "../shared/runConfigs.js";
@@ -69,7 +70,8 @@ export type Workbench = {
   named: EngineNamed;
 };
 /** `hidden`: MARK: terminal-win — the `--e2e-terminal` run (src/main/e2eTerminal.ts): windows are never shown. */
-type Config = { e2e: E2EMode | null; rebuildMenu: () => void; hidden?: boolean };
+/** `ptyLedger`: §57.17 the PTY pid ledger (Windows, the instance holding the single-instance lock), else null / absent. */
+type Config = { e2e: E2EMode | null; rebuildMenu: () => void; hidden?: boolean; ptyLedger?: PtyPidLedger | null };
 
 const windows = new Map<number, Workbench>();
 let config: Config = { e2e: null, rebuildMenu: () => undefined };
@@ -307,6 +309,7 @@ export function createWindow(opts: { project?: string; bounds?: WindowBounds; e2
       return root ? runnableCommand(loadSettings().projectRunConfigs?.[projectRootHash(root)], runId) : null;
     },
     log: (level, msg) => logLine(prefix, level, msg),
+    ledger: config.ptyLedger ?? null,
   });
   windows.set(id, wb);
   logLine("main", "main", `window ${prefix}: new engine${opts.project ? ` for ${opts.project}` : ""} (${windows.size} open)`);
@@ -531,6 +534,8 @@ export async function restoreWindows(): Promise<boolean> {
 export async function disposeAll(): Promise<void> {
   shuttingDown = true;
   await Promise.all([...windows.values()].map((w) => w.pty.killAll().catch(() => undefined).then(() => w.engine.dispose().catch(() => undefined))));
+  // §57.17: the ended PTYs leave the ledger before the process goes (bounded: a slow lister never holds the quit).
+  if (config.ptyLedger) await Promise.race([config.ptyLedger.idle(), new Promise((r) => setTimeout(r, 1000))]);
 }
 
 // MARK: wave4 w4-safety / polish p-lifecycle (P1-chrome-01)

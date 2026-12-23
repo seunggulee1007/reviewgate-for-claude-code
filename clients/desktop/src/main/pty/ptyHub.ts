@@ -74,6 +74,8 @@ export type PtyHubDeps = {
   projectPath(): string | null;
   isAlive(pid: number): boolean;
   killTree(pid: number): Promise<void>;
+  /** §57.17: the process's record of its PTY children (Windows: killed at the next launch if main dies without its exit hook). */
+  track?: { spawned(pid: number): void; exited(pid: number): void };
   log(level: "info" | "warn", msg: string): void;
   now?: () => number;
 };
@@ -305,6 +307,7 @@ export class PtyHub {
       subs: [],
     };
     this.entries.set(e.id, e);
+    this.d.track?.spawned(pty.pid);
     e.subs.push(pty.onData((data) => this.onData(e, data)));
     e.subs.push(pty.onExit(({ exitCode }) => this.onExit(e, exitCode)));
     return { ok: true, ptyId: e.id };
@@ -337,10 +340,11 @@ export class PtyHub {
     }
   }
 
-  private onExit(e: Entry, exitCode: number | null): void {
+  private onExit(e: Entry, exitCode: number | null, gone = true): void {
     if (!e.running) return;
     this.flush(e);
     e.running = false;
+    if (gone) this.d.track?.exited(e.pty.pid);
     for (const s of e.subs.splice(0)) s.dispose();
     let quickNoHooks = false;
     if (e.kind === "chat" && e.sessionId) {
@@ -373,7 +377,7 @@ export class PtyHub {
     if (await this.waitExit(e, KILL_GRACE_MS)) return;
     if (this.d.isAlive(e.pty.pid)) await this.d.killTree(e.pty.pid).catch(() => undefined);
     if (await this.waitExit(e, KILL_GRACE_MS)) return;
-    this.onExit(e, null); // the PTY never said so: its window still learns it ended
+    this.onExit(e, null, !this.d.isAlive(e.pty.pid)); // the PTY never said so: its window still learns it ended (a survivor stays recorded)
   }
 
   private waitExit(e: Entry, ms: number): Promise<boolean> {

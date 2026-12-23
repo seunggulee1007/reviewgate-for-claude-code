@@ -495,6 +495,34 @@ describe("PtyHub (§57.17)", () => {
     });
   });
 
+  it("§57.17 every PTY is tracked while it runs; one that survives its kill stays tracked", async () => {
+    const tracked: string[] = [];
+    let taskkillWorks = true;
+    const r = rig({
+      track: { spawned: (pid) => void tracked.push(`+${pid}`), exited: (pid) => void tracked.push(`-${pid}`) },
+      killTree: async (pid) => {
+        if (!taskkillWorks) return;
+        r.alive.delete(pid);
+        queueMicrotask(() => r.ptys.find((p) => p.pid === pid)?.exit(1));
+      },
+    });
+    const id = okId(await r.hub.open(7, chat()));
+    const shell = okId(await r.hub.open(7, { kind: "shell", shell: "cmd", cols: 80, rows: 24 }));
+    const [a, b] = r.ptys;
+    expect(tracked).toEqual([`+${a!.pid}`, `+${b!.pid}`]);
+    await r.hub.kill(7, shell);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(tracked.at(-1)).toBe(`-${b!.pid}`);
+    // Neither the pseudoconsole nor taskkill ended it: its window hears it ended, but the ledger keeps it.
+    a!.stubborn = true;
+    taskkillWorks = false;
+    const k = r.hub.kill(7, id);
+    await vi.advanceTimersByTimeAsync(KILL_GRACE_MS * 2 + 10);
+    await k;
+    expect(exits(r).at(-1)).toMatchObject({ ptyId: id, reason: "killed" });
+    expect(tracked).not.toContain(`-${a!.pid}`);
+  });
+
   it("restart: kill, wait for the exit, terminal_exited, then a new spec and spawn", async () => {
     const r = rig();
     const id = okId(await r.hub.open(7, chat()));

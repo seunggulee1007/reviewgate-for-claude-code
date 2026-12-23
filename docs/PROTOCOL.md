@@ -10334,7 +10334,16 @@ type ClientCapabilities = {
   shows that chat's session (`session.sessionId`, not `starting`) without `terminal.running`, main ends the PTY
   (`switched`) and the chat shows it ended, with Restart. A kill closes the pseudoconsole; a process still alive 3 s later has its tree killed
   (`taskkill /T /F`). A window's close and the quit end every PTY in parallel before the engine stops; `process` exit
-  kills what is left. `rg:pty:exit` carries `quickNoHooks` (the chat's PTY ended within 10 s and no hook came: the trust
+  kills what is left. A main that dies without its exit hook (a crash, Task Manager): on Windows every PTY — terminal
+  chats (live and background), shell tabs and Run tab commands — still running 3 s after it started is recorded with its
+  process creation time in userData (`pty-pids.json`, a temporary file renamed over it; the time read from
+  `Win32_Process` by one Windows PowerShell run per batch, `ptyOrphans.ts`; a non-zero exit code still counts its
+  output, a run that never started or timed out reads nothing) and removed when it exits. At the next launch — only in
+  the instance that holds the single-instance lock, never an e2e run — before any new PTY is recorded, each recorded one
+  still alive with the same creation time ends with its descendants: the tree walked from the whole process table,
+  keeping only children created after their parent, each killed by its own pid (`taskkill /F /PID`, deepest first; never
+  `/T`, which follows a reused parent pid into unrelated processes). A pid whose creation time differs (Windows reuses
+  pids), is gone, or could not be read is left alone, and so is a child not created after its parent, with its subtree. `rg:pty:exit` carries `quickNoHooks` (the chat's PTY ended within 10 s and no hook came: the trust
   dialog's "No, exit" or a CLI that cannot reach the hooks). While a terminal has the keyboard, `rg:pty:focus` turns the
   window's menu accelerators off (`setIgnoreMenuShortcuts`) so Ctrl+B / R / O / P / N reach the TUI.
 - **Settings and menus.** `AppSettings` gains `terminalChatPreview` (false), `newChatKind` ("chat"), `terminalGpu`

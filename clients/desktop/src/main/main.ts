@@ -49,6 +49,7 @@ import {
   takeLastWindowQuit, // MARK: polish p-lifecycle (P1-chrome-01)
   workbenchFor,
 } from "./windows.js";
+import { ledgerFile, PtyPidLedger, windowsKillOne, windowsProcessTable } from "./pty/ptyOrphans.js";
 import { currentLanguage, initI18n, t } from "../renderer/i18n"; // MARK: wave4 w4-safety — the close / quit confirm speaks the UI language
 import { helpLinks } from "./links.js"; // MARK: polish p-lifecycle (P1-chrome-08)
 // MARK: crash-report — the last run's crash, offered once at launch as a prefilled GitHub issue
@@ -288,7 +289,19 @@ void app.whenReady().then(async () => {
   applyAppearance();
   // win32: an npm `claude.cmd` cannot be spawned without a shell (EINVAL) — resolve it before any engine starts.
   await detectWindowsClaude();
-  initWindows({ e2e: E2E, rebuildMenu, hidden: E2E_TERMINAL });
+  // MARK: terminal-win — §57.17: PTY children the last run left behind (main died without its exit hook) end before any
+  // new one starts; only the instance that holds the single-instance lock (never an e2e run beside the real app).
+  let ptyLedger: PtyPidLedger | null = null;
+  if (process.platform === "win32" && E2E === null && !E2E_TERMINAL) {
+    ptyLedger = new PtyPidLedger({
+      ...ledgerFile(app.getPath("userData")),
+      table: windowsProcessTable(),
+      kill: windowsKillOne(),
+      log: (level, msg) => logLine("main", level, msg),
+    });
+    void ptyLedger.cleanUp();
+  }
+  initWindows({ e2e: E2E, rebuildMenu, hidden: E2E_TERMINAL, ptyLedger });
   rebuildMenu();
   installIPC({
     engineFor,

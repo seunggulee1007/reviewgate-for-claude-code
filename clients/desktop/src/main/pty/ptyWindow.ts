@@ -8,6 +8,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { createPlatform, type ReviewEngine } from "@reviewgate/engine";
 import { nodePty } from "./nodePty.js";
 import { PtyHub } from "./ptyHub.js";
+import type { PtyPidLedger } from "./ptyOrphans.js";
 import { buildChatLaunch, buildRunLaunch, buildShellLaunch, whichSync, type LaunchPlatform, type ShimFs } from "./terminalLaunch.js";
 import { detectRunCandidates } from "../../shared/runConfigs.js";
 import type { ShellKind } from "../../shared/ipc.js";
@@ -41,6 +42,8 @@ export function createWindowPtyHub(o: {
   terminalShell: () => ShellKind;
   runCommand: (runId: string) => string | null;
   log: (level: "info" | "warn", msg: string) => void;
+  /** §57.17: the process's PTY pid ledger (Windows, the primary instance); null: nothing is recorded. */
+  ledger: PtyPidLedger | null;
 }): PtyHub {
   const load = nodePty();
   const platform = (process.platform === "win32" || process.platform === "darwin" ? process.platform : "linux") as LaunchPlatform;
@@ -74,6 +77,7 @@ export function createWindowPtyHub(o: {
       }
     },
     killTree: (pid) => killer.killTree(pid),
+    ...(o.ledger ? { track: o.ledger } : {}),
     log: o.log,
   });
 }
