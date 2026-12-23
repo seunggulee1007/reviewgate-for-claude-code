@@ -84,6 +84,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   e("allowWorktreeIsolation", "permissions", "Agents and worktrees", "Allow agents that work in another worktree (isolation)", "In auto mode they run without a card; otherwise each asks with a card. A row afterwards says where they worked.", "nextSession"),
   // Session
   e("terminalChatPreview", "session", "Terminal", "Terminal chat (preview)"),
+  e("terminalPermissionBridge", "session", "Terminal", "Answer terminal chats' permission prompts in ReviewGate too", "Claude Code's permission dialog in a terminal chat also shows as a card over the terminal, with Allow once and Deny. The terminal's own dialog stays open either way, and \"always allow\" is only there. Off: answer in the terminal only."), // §57.15
   e("terminalFullRepaint", "session", "Terminal", "Repaint the whole screen each frame (recommended on Windows)", undefined, "nextSession"),
   e("terminalShell", "session", "Terminal", "Default shell"),
   e("autoRestartSession", "session", "Session", "Auto-restart session"),

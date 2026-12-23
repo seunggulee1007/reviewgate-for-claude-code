@@ -30,6 +30,19 @@
 .terminal-request-row.orange { color: var(--orange); background: var(--orange-bg); }
 .terminal-request-row.accent { color: var(--accent); }
 .terminal-request-row > .grow { min-width: 0; }
+/* §57.15: Claude Code's permission dialogs as cards over the terminal (the chat's .perm look); never more than a third
+   of the column (30vh where the column has no definite height), so the terminal and its own dialog stay in sight. */
+.terminal-permissions {
+  display: flex; flex-direction: column; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--border);
+  max-height: min(34%, 30vh); overflow: auto; flex: none;
+}
+.terminal-permission { padding: 8px 10px; gap: 5px; }
+.terminal-permission .head { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 600; }
+.terminal-permission .head .caption { flex: none; font-weight: normal; }
+.terminal-permission pre { max-height: 4.6em; font-size: 11.5px; padding: 4px 6px; }
+.terminal-permission .reason-line { display: flex; gap: 6px; font-size: 11.5px; color: var(--orange); min-width: 0; }
+.terminal-permission .reason-line .grow { min-width: 0; word-break: break-word; }
+.terminal-permission .actions { display: flex; justify-content: flex-end; gap: 8px; }
 .terminal-find { padding: 4px 8px; border-bottom: 1px solid var(--border); gap: 4px; }
 .terminal-find input { flex: 1; min-width: 80px; }
 .terminal-body { position: relative; display: flex; flex: 1; min-height: 0; min-width: 0; }

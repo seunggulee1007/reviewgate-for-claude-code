@@ -60,6 +60,17 @@ export function TerminalSettingsSection({ settings, patch }: { settings: AppSett
               "For Ctrl+T, the + of the chat tabs and a project's first chat. Both kinds stay in the Chat menu: New Terminal Chat (Ctrl+Alt+T) and New Chat (Classic) (Ctrl+Alt+Shift+T). Chats you already have keep their kind.",
             )}
           </div>
+          {/* §57.15 the permission cards over a terminal chat's terminal (live) */}
+          <label className="check" data-setting="terminalPermissionBridge">
+            <input
+              type="checkbox"
+              checked={settings.terminalPermissionBridge !== false}
+              onChange={(e) => patch({ terminalPermissionBridge: e.target.checked })}
+              data-testid="Terminal permission bridge"
+            />
+            {t("Answer terminal chats' permission prompts in ReviewGate too")}
+          </label>
+          <div className="note">{t("Claude Code's permission dialog in a terminal chat also shows as a card over the terminal, with Allow once and Deny. The terminal's own dialog stays open either way, and \"always allow\" is only there. Off: answer in the terminal only.")}</div>
           <div className="field-row">
             <span>{t("Terminal GPU acceleration")}</span>
             <select value={settings.terminalGpu === "off" ? "off" : "auto"} onChange={(e) => patch({ terminalGpu: e.target.value === "off" ? "off" : "auto" })} aria-label={t("Terminal GPU acceleration")} data-testid="Terminal GPU">

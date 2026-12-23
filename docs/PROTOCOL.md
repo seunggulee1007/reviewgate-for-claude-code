@@ -10375,6 +10375,14 @@ type ClientCapabilities = {
   파일이 없어요" when no other file waits. Once nothing waits (sweep 2 m.4) "커밋 (N)…" / "커밋…" takes their place — the
   Changes list's Commit…, stepped aside with it: the same dialog, the same tooltip, off with the same reason
   (`commitEntry.ts`). Four rows and a half show before it scrolls (the current row kept in view).
+- **Permission cards** (as the Mac §57.5 / §57.15, `TerminalPermissionCards.tsx`): `terminal.permissions`, oldest first,
+  under the strip and the Request changes row (at most a third of the column or 30 % of the window, then it scrolls):
+  "Claude Code가 <tool> 사용을 요청해요", "또는 터미널에서 답하기" (its tooltip: the terminal's dialog is open too, "항상
+  허용" only there), the summary (monospaced, selectable, three lines, then it scrolls), the §57.8 guard's reason in
+  orange, and [거부] / [한 번 허용] → `terminal_permission_response`. No [허용하고 따라가기]. A `permission_gone`
+  (answered in the terminal first) is only logged — the card goes with the next state; any other refusal is the session
+  banner. The OS notification is the terminal wait's own ("터미널에서 허용이 필요해요", `term:` key, no action buttons):
+  no `termperm:` notification yet.
 - **The strip's hint** (as the Mac §57.5, `terminalStrip.ts` `showsReviewedHint`): "…변경은 왼쪽에 나와요" only in the first
   three terminal chats that reach it, or until its × (per user, `localStorage` `rg.terminalReviewedHintCount` /
   `rg.terminalReviewedHintDismissed`); then the terminal icon alone, the words in its tooltip.

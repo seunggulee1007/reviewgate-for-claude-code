@@ -41,6 +41,7 @@ import { ViewingChatBar } from "../chat/ViewingChat";
 import { ReviewFirstAllowTurnButton } from "../chat/ErrorNoticeRow"; // §64
 import { engineRequest, refusalOf } from "../../engineRequest";
 import { TerminalView } from "./TerminalView";
+import { TerminalPermissionCards } from "./TerminalPermissionCards"; // §57.15
 import "./terminal.css";
 import { afterEdit } from "../../fileEdit/editGuard"; // §83
 
@@ -175,6 +176,7 @@ function LiveTerminal(props: { chatId: string; ptyId: string; opening: boolean; 
         </button>
       </div>
       <TerminalRequestRows chatId={props.chatId} ptyId={props.ptyId} running={status.running && !disconnected} reviewNow={reviewNow} />
+      <TerminalPermissionCards chatId={props.chatId} />
       {finding && <TerminalFind ptyId={props.ptyId} onClose={() => setFinding(false)} />}
       <div className="terminal-body" onDragOver={(e) => acceptTerminalDrop(e)} onDrop={(e) => dropOnTerminal(e, props.ptyId, status.running && !disconnected)}>
         <TerminalView ptyId={props.ptyId} label={t("Terminal chat — Claude Code itself runs in this chat")} testId="Terminal chat terminal" />

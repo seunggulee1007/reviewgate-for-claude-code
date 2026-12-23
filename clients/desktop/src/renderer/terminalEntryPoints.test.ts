@@ -185,8 +185,12 @@ describe("the views", () => {
       expect(out).toContain(label);
     }
     expect(out).toContain("it has not been verified on a real Windows machine yet");
+    // §57.15: the permission cards, on unless turned off.
+    expect(out).toMatch(/data-testid="Terminal permission bridge" checked=""\/>Answer terminal chats&#x27; permission prompts in ReviewGate too/);
+    expect(renderToStaticMarkup(createElement(m.TerminalSettingsSection, { settings: { terminalChatPreview: true, terminalPermissionBridge: false } as AppSettings, patch }))).toMatch(/data-testid="Terminal permission bridge"\/>/);
     out = renderToStaticMarkup(createElement(m.TerminalSettingsSection, { settings: {} as AppSettings, patch }));
     expect(out).not.toContain("New chats open as");
+    expect(out).not.toContain("Terminal permission bridge");
     expect(out).toContain("Default shell");
   });
 
