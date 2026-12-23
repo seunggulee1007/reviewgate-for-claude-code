@@ -11,7 +11,7 @@ import { notificationClickPlan, type ClickReveal } from "../notifyClick";
 import { sessionsOf } from "../sessions";
 import { useStore } from "../store";
 import { continueInViewedChat, untilLive, viewChat } from "../viewedChat";
-import { backgroundTerminalOf, focusLiveTerminal, liveTerminalChatId } from "../terminal/terminalChat"; // §57.17
+import { focusLiveTerminal, liveTerminalChatId } from "../terminal/terminalChat"; // §57.17
 import { revealPermissionCard } from "./chat/PermissionBits";
 
 /** The OS refused one of this window's notifications (main says so once per window). */
@@ -42,12 +42,12 @@ export function useNotificationNotices(): void {
     const offClick = window.rg.onNotificationClick?.((click: NotificationClick) => {
       const s = useStore.getState();
       const sessions = sessionsOf(s.state);
-      const plan = notificationClickPlan(click, { tab: s.tab, currentChatId: sessions.currentId, openTabIds: sessions.openTabIds });
+      const backgroundTerminalIds = (sessions.backgroundTerminals ?? []).filter((b) => b.running).map((b) => b.chatId);
+      const plan = notificationClickPlan(click, { tab: s.tab, currentChatId: sessions.currentId, openTabIds: sessions.openTabIds, backgroundTerminalIds });
       if (plan.tab) s.setTab(plan.tab);
-      // §57.10 (as the Mac): a background terminal chat waits — it becomes the live chat (held while Claude works
-      // elsewhere) and its terminal, still running, takes the keyboard.
-      const bg = click.target?.chatId ?? null;
-      if (bg && backgroundTerminalOf(s.state, bg)) {
+      // §57.10: a background terminal chat waits — it becomes the live chat and its terminal, still running, takes the keyboard.
+      const bg = plan.makeLive;
+      if (bg) {
         void viewChat(bg)
           .then(() => continueInViewedChat())
           .then((ok) => ok && untilLive(bg))

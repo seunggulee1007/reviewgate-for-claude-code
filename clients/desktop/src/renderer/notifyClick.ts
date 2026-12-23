@@ -8,14 +8,22 @@ import type { Tab } from "./store";
 
 /** Where the chat scrolls: a permission / question card (flashed), the plan card, the newest turn summary card. */
 export type ClickReveal = { kind: "card"; requestId: string } | { kind: "plan" } | { kind: "turn" } | null;
-/** `showChat`: the chat the window shows (`viewedChat.viewChat`: the running chat → back to it, another → read-only). */
-export type ClickPlan = { tab: "changes" | null; showChat: string | null; reveal: ClickReveal };
+/**
+ * `showChat`: the chat the window shows (`viewedChat.viewChat`: the running chat → back to it, another → read-only).
+ * `makeLive`: §57.10 a background terminal chat's wait — that chat becomes the live one (`continueInViewedChat`, held
+ * while Claude works elsewhere) and its terminal takes the keyboard.
+ */
+export type ClickPlan = { tab: "changes" | null; showChat: string | null; reveal: ClickReveal; makeLive: string | null };
 
 export function notificationClickPlan(
   click: NotificationClick,
-  here: { tab: Tab; currentChatId: string | null; openTabIds: readonly string[] },
+  here: { tab: Tab; currentChatId: string | null; openTabIds: readonly string[]; backgroundTerminalIds?: readonly string[] },
 ): ClickPlan {
   const chat = click.target?.chatId ?? null;
+  const tab = here.tab === "prs" ? "changes" : null;
+  // §57.10 (as the Mac's NotificationNotices): the only click that switches the session — a terminal chat that runs, and
+  // waits, in the background is answered in its own TUI.
+  if (chat !== null && chat !== here.currentChatId && (here.backgroundTerminalIds ?? []).includes(chat)) return { tab, showChat: chat, reveal: null, makeLive: chat };
   // wave4b integration (§39.2 × §39.6), as the Mac's `WindowModel.openFromNotification`: a click never switches the
   // Claude session. The running chat's notification shows the running chat again (its card is there, also when another
   // chat is shown read-only); one from a chat the session has left since shows that chat read-only while its tab is open.
@@ -31,5 +39,5 @@ export function notificationClickPlan(
   }
   // A chat that is not open as a tab any more: its rows are not on screen, the window only comes forward.
   if (other && showChat === null) reveal = null;
-  return { tab: here.tab === "prs" ? "changes" : null, showChat, reveal };
+  return { tab, showChat, reveal, makeLive: null };
 }

@@ -13,10 +13,11 @@ describe("a clicked notification", () => {
       tab: "changes",
       showChat: "c1",
       reveal: { kind: "card", requestId: "r1" },
+      makeLive: null,
     });
     expect(notificationClickPlan({ kind: "question", target: { requestId: "q1" } }, here).reveal).toEqual({ kind: "card", requestId: "q1" });
     expect(notificationClickPlan({ kind: "plan" }, here).reveal).toEqual({ kind: "plan" });
-    expect(notificationClickPlan({ kind: "turn_done", target: { chatId: "c1" } }, { ...here, tab: "history" })).toEqual({ tab: null, showChat: "c1", reveal: { kind: "turn" } });
+    expect(notificationClickPlan({ kind: "turn_done", target: { chatId: "c1" } }, { ...here, tab: "history" })).toEqual({ tab: null, showChat: "c1", reveal: { kind: "turn" }, makeLive: null });
     expect(notificationClickPlan({ kind: "error" }, here).reveal).toBeNull();
     // A card without its request id (an older build): the window only comes forward.
     expect(notificationClickPlan({ kind: "permission" }, here).reveal).toBeNull();
@@ -32,6 +33,16 @@ describe("a clicked notification", () => {
     expect(notificationClickPlan({ kind: "turn_done", target: { chatId: "gone" } }, here)).toMatchObject({ showChat: null, reveal: null });
     // No session yet: nothing to show.
     expect(notificationClickPlan({ kind: "error" }, { ...here, currentChatId: null }).showChat).toBeNull();
+  });
+
+  it("§57.10 a background terminal chat's wait makes that chat live; nothing else does", () => {
+    const bg = { ...here, openTabIds: ["c1", "t1"], backgroundTerminalIds: ["t1"] };
+    expect(notificationClickPlan({ kind: "permission", target: { chatId: "t1" } }, { ...bg, tab: "prs" })).toEqual({ tab: "changes", showChat: "t1", reveal: null, makeLive: "t1" });
+    expect(notificationClickPlan({ kind: "question", target: { chatId: "t1" } }, bg).makeLive).toBe("t1");
+    // The live chat, a chat not in the background, no chat: shown as before, never switched.
+    expect(notificationClickPlan({ kind: "permission", target: { chatId: "c1" } }, { ...bg, backgroundTerminalIds: ["c1"] }).makeLive).toBeNull();
+    expect(notificationClickPlan({ kind: "turn_done", target: { chatId: "c2" } }, bg)).toMatchObject({ makeLive: null, showChat: null });
+    expect(notificationClickPlan({ kind: "error" }, bg).makeLive).toBeNull();
   });
 });
 
