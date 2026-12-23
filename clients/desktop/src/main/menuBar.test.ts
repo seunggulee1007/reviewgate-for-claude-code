@@ -58,7 +58,7 @@ describe("the Windows menu bar (P1-chrome-09)", () => {
   it("lists the Mac's Review and Chat items with their keys, shown but left to the page", async () => {
     const items = await menu({ state: state({ tabs: [["c1", "New chat"], ["c2", "Fix the login & tests"]] }), menu: { ...NOTHING_ENABLED, accept: true, pending: true, commit: true, chatSwitch: true } });
     const find = (label: string) => items.find((i) => i.label === label);
-    for (const [label, key] of [["Accept", "CmdOrCtrl+Shift+A"], ["Reject", "CmdOrCtrl+Shift+R"], ["Next Pending File", "CmdOrCtrl+]"], ["Ask About Selection…", "CmdOrCtrl+Alt+/"], ["Request Changes", "CmdOrCtrl+Shift+C"], ["Commit Accepted…", "CmdOrCtrl+Shift+K"], ["New chat", "CmdOrCtrl+T"], ["Close Chat Tab", "CmdOrCtrl+Shift+W"], ["Stop", "CmdOrCtrl+."], ["Find in Chat…", "CmdOrCtrl+F"], ["Find in Diff…", "CmdOrCtrl+Alt+F"], ["Changes", "CmdOrCtrl+Alt+1"], ["History", "CmdOrCtrl+Alt+2"], ["PRs", "CmdOrCtrl+Alt+3"]] as const) {
+    for (const [label, key] of [["Accept", "CmdOrCtrl+Shift+A"], ["Reject", "CmdOrCtrl+Shift+R"], ["Next Pending File", "CmdOrCtrl+]"], ["Ask About Selection…", "CmdOrCtrl+Alt+/"], ["Request Changes", "CmdOrCtrl+Shift+C"], ["Commit Accepted…", "CmdOrCtrl+Shift+K"], ["New chat", "CmdOrCtrl+T"], ["Close Chat Tab", "CmdOrCtrl+Shift+W"], ["Stop", "CmdOrCtrl+."], ["Find in Chat…", "CmdOrCtrl+F"], ["Find in Diff…", "CmdOrCtrl+Alt+F"], ["Changes", "CmdOrCtrl+Alt+1"], ["History", "CmdOrCtrl+Alt+2"], ["PRs", "CmdOrCtrl+Alt+3"], ["Create PR from this branch…", "CmdOrCtrl+Alt+K"]] as const) {
       expect(find(label)?.accelerator, label).toBe(key);
       expect(find(label)?.registerAccelerator, label).toBe(false);
     }
