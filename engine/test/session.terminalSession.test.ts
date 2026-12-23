@@ -743,6 +743,23 @@ describe("TerminalSession", () => {
     expect(lost).toEqual([["n1"]]);
   });
 
+  it("§57.14 Stop feedback the engine cannot take now (\"later\": not the live chat, no review turn) goes with the next prompt", async () => {
+    const r = rig();
+    const opts = (r.ts as unknown as { opts: { stopFeedback?: unknown } }).opts;
+    opts.stopFeedback = () => "later";
+    await r.hook(ups("p1"));
+    r.ts.stageRequest({ via: "stop", noteIds: ["n1"], extra: "x", at: "2026-01-01T00:00:00Z" });
+    expect(await r.hook({ hook_event_name: "Stop", stop_hook_active: false })).toEqual({});
+    expect(r.ts.isTurnActive).toBe(false);
+    expect(r.ts.state.requestQueued).toEqual({ via: "next_prompt", noteIds: ["n1"], extra: "x", at: "2026-01-01T00:00:00Z" });
+    // None of its notes left (null): unstaged.
+    opts.stopFeedback = () => null;
+    await r.hook(ups("p2"));
+    r.ts.stageRequest({ via: "stop", noteIds: null, extra: null, at: "2026-01-01T00:00:00Z" });
+    await r.hook({ hook_event_name: "Stop", stop_hook_active: false });
+    expect(r.ts.state.requestQueued).toBeUndefined();
+  });
+
   it("§57.12 EnterWorktree / ExitWorktree → scope_notice (main agent only); moving blocks prompts and write tools; waitExit", async () => {
     const r = rig();
     await r.hook({ hook_event_name: "PostToolUse", tool_name: "EnterWorktree", tool_input: { name: "x" }, tool_use_id: "e1", tool_response: { worktreePath: "/work/acme/x", worktreeBranch: "x" } });

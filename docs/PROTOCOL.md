@@ -10169,8 +10169,10 @@ has text, `via` and `at` are the new request's. Refused as in a chat
   TUI shows block reasons as "Stop hook error". If the Stop request was aborted, the notes are unsent again
   (`untakeNotesForStop`). A turn that ends without that Stop turns the request into `next_prompt` — nothing is dropped:
   Esc (then the next prompt with the turn still open, or Notification `idle_prompt`), StopFailure, a Stop that a user's
-  own Stop hook continued (`stop_hook_active`), Review now, SessionEnd, the PTY's exit. A Stop when none of its notes is
-  unsent any more (sent or deleted meanwhile) unstages it.
+  own Stop hook continued (`stop_hook_active`), Review now, SessionEnd, the PTY's exit — and a Stop the engine cannot take
+  it at (the chat is not the live one, no review turn runs). A Stop when none of its notes is unsent any more (sent or
+  deleted meanwhile) unstages it. A terminal that ends with a request staged (a switch stops it, the background cap, its
+  PTY's end there) keeps it in the engine: staged again as `next_prompt` when the chat is live; closing the project drops it.
 - **`via: "next_prompt"`** — the review can take a request (`canRequestChanges`). The next UserPromptSubmit adoption takes
   it instead of `prepareAnswer`: `gate.prepareRequestChanges(extra, turn, noteIds)` keeps A, marks the noted files
   `changesRequested` and the notes sent; `additionalContext` is the request message; the user's typed prompt is the
@@ -10193,7 +10195,9 @@ has text, `via` and `at` are the new request's. Refused as in a chat
 - **Log** (info), so a request that seems to do nothing can be followed: `Request changes staged (<via>)` (`restaged` when it joined one) — with
   `; Claude Code waits for the user: <kind>` or `; the turn was interrupted — no Stop will come` —, `… delivered at Stop (N note(s))`,
   `… carried to the next prompt — the turn ended without taking it (<stopReason>)`, `… delivered with the prompt`,
-  `… unstaged at Stop — none of its notes is unsent any more`, `… cancelled`.
+  `… carried to the next prompt — no review turn of the live chat could take it at this Stop`,
+  `… unstaged at Stop — none of its notes is unsent any more`, `… cancelled`, `… kept until the chat is live again`,
+  `… staged again (next_prompt) — kept while the chat was not live`.
 
 ### 57.15 Answering Claude Code's permission dialogs
 

@@ -71,9 +71,10 @@ export type TerminalSessionOptions = {
   scratchDirs?: readonly string[];
   /**
    * §57.14: a Request changes staged `via: "stop"` reaches Claude at the open turn's Stop — the engine takes the notes
-   * (null: none left) and, when the answer never went out, puts them back (`stopFeedbackLost`).
+   * (null: none left; `"later"`: it cannot take them now — the chat is not the live one, no review turn runs — so the
+   * request goes with the next prompt) and, when the answer never went out, puts them back (`stopFeedbackLost`).
    */
-  stopFeedback?: (q: TerminalRequestQueued) => { message: string; noteIds: string[] } | null;
+  stopFeedback?: (q: TerminalRequestQueued) => { message: string; noteIds: string[] } | null | "later";
   stopFeedbackLost?: (noteIds: string[]) => void;
   /** §54 / §57.4: the change budget (opt-in; none = nothing counted or denied). */
   budget?: Budget;
@@ -872,6 +873,11 @@ export class TerminalSession implements ClaudeSessionLike, TerminalHookHandler {
     const q = this.queued;
     if (!q || q.via !== "stop" || !this.open || input.stop_hook_active === true || signal?.aborted || !this.opts.stopFeedback) return null;
     const taken = this.opts.stopFeedback(q);
+    if (taken === "later") {
+      this.queued = { ...q, via: "next_prompt" };
+      this.opts.log("info", "terminal: Request changes carried to the next prompt — no review turn of the live chat could take it at this Stop");
+      return null;
+    }
     this.queued = null;
     if (!taken) {
       this.opts.log("info", "terminal: Request changes unstaged at Stop — none of its notes is unsent any more");

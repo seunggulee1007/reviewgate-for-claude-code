@@ -1031,6 +1031,26 @@ describe("terminal chats (§57)", () => {
       expect(r.h.engine.state.session.terminal?.requestQueued).toMatchObject({ noteIds: null });
     });
 
+    it("a switch away ends the terminal: its staged request is kept and staged again when the chat is live, then delivered", async () => {
+      const r = await rig();
+      const id = await newTerminal(r);
+      const s = await spec(r, id);
+      await turn(r, s, "p1");
+      await note(r, "keep me");
+      expect(await refusal(r.h, { type: "request_changes" })).toMatchObject({ ok: true });
+      expect(r.h.engine.state.session.terminal?.requestQueued?.via).toBe("next_prompt");
+      // No PTY running (never started here): the switch stops the terminal instead of parking it.
+      await r.h.engine.handle({ type: "session_new" });
+      await r.h.waitFor((st) => st.session.terminal === undefined && st.sessions.currentId !== id, "another chat");
+      expect(infos(r.h).some((m) => m === `terminal chat ${id}: Request changes kept until the chat is live again`)).toBe(true);
+      await r.h.engine.handle({ type: "session_open", sessionId: id });
+      const st = await r.h.waitFor((x) => x.sessions.currentId === id && x.session.terminal !== undefined, "back");
+      expect(st.session.terminal?.requestQueued).toMatchObject({ via: "next_prompt", noteIds: null });
+      const s2 = await spec(r, id);
+      const answer = await hook(s2, ups("p2", "go on"));
+      expect(contextOf(answer)).toContain("keep me");
+    });
+
     it("terminal_request_cancel unstages; refused no_request_queued when nothing is staged", async () => {
       const r = await rig();
       const id = await newTerminal(r);

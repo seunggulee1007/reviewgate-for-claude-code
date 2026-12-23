@@ -612,6 +612,8 @@ export class ReviewEngine {
   private terminalFollowArm: { chatId: string; until: number } | null = null;
   /** §57.10: terminal chats of this window whose Claude Code keeps running while another chat is current (by chat id). */
   private readonly backgroundTerminals = new Map<string, TerminalSession>();
+  /** §57.14: a terminal chat's staged Request changes whose terminal ended (a switch, a cap) — staged again when it is live. */
+  private readonly keptRequests = new Map<string, TerminalRequestQueued>();
   /** §57.4: the terminal prompts being adopted, one after another (settles once every one queued so far is done). */
   private terminalAdopting: Promise<void> | null = null;
   /** `permission_response { remember: true }` keys (docs/M16-FRICTION.md §2); shared live with the Claude session's hooks. */
@@ -3152,9 +3154,18 @@ export class ReviewEngine {
       if (chatId !== undefined && id !== chatId) continue;
       this.backgroundTerminals.delete(id);
       this.log("info", `terminal chat ${id}: its background terminal ends (${why})`);
+      this.keepRequest(ts);
       await ts.dispose().catch(() => undefined);
     }
     this.touch();
+  }
+
+  /** §57.14: the ending terminal's staged Request changes waits for its chat to be live again (with the next prompt). */
+  private keepRequest(ts: TerminalSession): void {
+    const q = ts.requestQueued;
+    if (!q) return;
+    this.keptRequests.set(ts.chatId, { ...q, via: "next_prompt" });
+    this.log("info", `terminal chat ${ts.chatId}: Request changes kept until the chat is live again`);
   }
 
   /** The parked CLI of `chatId`, out of the parking (the caller takes it back or ends it); null when there is none. */
@@ -3247,7 +3258,8 @@ export class ReviewEngine {
       // §57.14: the notes go with the running turn's Stop (marked sent with it); back when the answer never went out.
       // §64: that turn is a change request from then on — it may edit.
       stopFeedback: (q) => {
-        const taken = this.session === ts && this.gate.running ? this.gate.takeNotesForStop(this.turn, q.noteIds, q.extra) : null;
+        if (this.session !== ts || !this.gate.running) return "later";
+        const taken = this.gate.takeNotesForStop(this.turn, q.noteIds, q.extra);
         if (taken) this.reviewFirstRequestTurn = this.turn;
         return taken;
       },
@@ -3265,6 +3277,12 @@ export class ReviewEngine {
     this.sessionState.open = true;
     this.sessionState.starting = false;
     this.sessionState.sessionId = meta.id;
+    const kept = this.keptRequests.get(meta.id);
+    if (kept) {
+      this.keptRequests.delete(meta.id);
+      ts.stageRequest(kept);
+      this.log("info", `terminal chat ${meta.id}: Request changes staged again (next_prompt) — kept while the chat was not live`);
+    }
     await ts.start();
     this.log("info", `terminal chat ${meta.id}: waiting for the app's terminal`);
     this.touch();
@@ -4303,6 +4321,7 @@ export class ReviewEngine {
 
   private resetProjectState(): void {
     this.gate.reset();
+    this.keptRequests.clear(); // §57.14: their notes were the closed project's
     this.guide.stop(); // MARK: guide — §79: no guide start of the closed project
     this.cancelGuidePersist();
     this.shellPending = []; // §67.2
@@ -4533,6 +4552,7 @@ export class ReviewEngine {
     this.setPendingPermissions([]);
     this.gate.running = false;
     this.endPeerState(); // §29: what that CLI held goes with it
+    if (s instanceof TerminalSession) this.keepRequest(s);
     if (s) await s.dispose().catch(() => undefined);
     // Whatever that CLI still ran (background agents) died with it.
     if (this.agents.stopAll()) this.agentsChanged();
