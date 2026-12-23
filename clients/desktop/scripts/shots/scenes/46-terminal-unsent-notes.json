@@ -1,0 +1,19 @@
+{
+  "extends": "46-terminal-review.json",
+  "name": "terminal-unsent-notes",
+  "description": "§57.14 Windows: unsent review notes in a terminal chat — the row under the strip offers Request changes (N).",
+  "state": {
+    "gate": { "canRequestChanges": true },
+    "reviewNotes": [
+      { "id": "n1", "path": "src/checkout/discount.ts", "line": 12, "side": "new", "excerpt": "const code = input.trim();", "body": "Codes should not be case-sensitive." }
+    ],
+    "session": {
+      "terminal": { "running": true, "hooksSeen": true, "promptId": null, "waiting": null, "interruptSuspected": false, "hookCount": 6 }
+    }
+  },
+  "steps": [
+    { "waitFor": "Terminal chat unsent notes" },
+    { "expect": { "testid": "Terminal chat request changes", "inside": true } },
+    { "wait": 900 }
+  ]
+}

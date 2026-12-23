@@ -1,0 +1,27 @@
+{
+  "extends": "46-terminal-review.json",
+  "name": "terminal-request-queued",
+  "description": "§57.14 Windows: a terminal chat's staged Request changes — the row under the strip says it goes with the next message, with [붙여넣기] and [취소]; the staged note shows 전달 대기.",
+  "state": {
+    "gate": { "canRequestChanges": true },
+    "reviewNotes": [
+      { "id": "n1", "path": "src/checkout/discount.ts", "line": 12, "side": "new", "excerpt": "const code = input.trim();", "body": "Codes should not be case-sensitive." }
+    ],
+    "session": {
+      "terminal": {
+        "running": true,
+        "hooksSeen": true,
+        "promptId": null,
+        "waiting": null,
+        "interruptSuspected": false,
+        "hookCount": 6,
+        "requestQueued": { "via": "next_prompt", "noteIds": null, "extra": null, "at": "2026-11-26T09:03:00Z" }
+      }
+    }
+  },
+  "steps": [
+    { "waitFor": "Terminal chat request queued" },
+    { "expect": { "testid": "Terminal chat request queued", "inside": true } },
+    { "wait": 900 }
+  ]
+}
