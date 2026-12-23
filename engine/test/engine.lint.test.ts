@@ -1,9 +1,10 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { createPlatform } from "../src/platform/index.js";
 import type { DiagnosticsEvent } from "../src/protocol.js";
-import { makeHarness, type Harness } from "./helpers/engine.js";
-import { eslintProject } from "./helpers/fakeEslint.js";
+import { fakePlatform, makeHarness, type Harness } from "./helpers/engine.js";
+import { eslintProject, loggedPid, untilGone } from "./helpers/fakeEslint.js";
 import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
 
 /**
@@ -12,6 +13,8 @@ import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
  */
 
 const TEST_ENV = { CLAUDE_CONFIG_DIR: "/nonexistent/reviewgate-test-claude-config" };
+/** Windows: the engine stops ESLint as it would there — the real tree kill (the fake platform's kills nothing). */
+const PLATFORM = process.platform === "win32" ? { platform: { ...fakePlatform, name: "win32" as const, isWindows: true, killTree: (pid: number) => createPlatform("win32").killTree(pid) } } : {};
 const harnesses: Harness[] = [];
 const dirs: string[] = [];
 afterEach(async () => {
@@ -42,7 +45,7 @@ function repo(withEslint = true): string {
 async function opened(settings = {}, withEslint = true): Promise<{ h: Harness; dir: string; dataDir: string }> {
   const dir = repo(withEslint);
   const dataDir = temp("rg-elint-data");
-  const h = makeHarness({ dataDir, env: TEST_ENV, lintTiming: { debounceMs: 20 } });
+  const h = makeHarness({ ...PLATFORM, dataDir, env: TEST_ENV, lintTiming: { debounceMs: 20 } });
   harnesses.push(h);
   await h.hello(settings);
   await h.open(dir);
@@ -97,14 +100,15 @@ describe("§85.9 ESLint through the engine", () => {
   });
 
   it("a project switch or close kills a run: what was asked is never answered", async () => {
-    const { h } = await opened({ languageServer: false });
+    const { h, dir } = await opened({ languageServer: false });
     await h.waitFor((st) => st.lint !== undefined, "lint state");
     await h.engine.request({ type: "lint_consent", allow: true });
-    await h.engine.request({ type: "file_diagnostics", path: "src/app.js", version: "1", text: "SLEEP" });
-    await new Promise((r) => setTimeout(r, 300)); // running
+    await h.engine.request({ type: "file_diagnostics", path: "src/app.js", version: "1", text: "// LOG\nSLEEP" });
+    const pid = await loggedPid(dir); // running
     await h.engine.request({ type: "close_project" });
     await h.settle();
     expect(h.states.at(-1)?.lint).toBeUndefined();
+    await untilGone(pid); // killed: it lets go of the project folder
     await new Promise((r) => setTimeout(r, 600));
     expect(linted(h)).toEqual([]);
   });

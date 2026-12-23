@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { detectEslint, eslintCovers, eslintError, Lint, parseEslintJson } from "../src/lint/eslint.js";
 import { createPlatform } from "../src/platform/index.js";
 import type { DiagnosticsEvent } from "../src/protocol.js";
-import { eslintProject } from "./helpers/fakeEslint.js";
+import { eslintProject, loggedPid, untilGone } from "./helpers/fakeEslint.js";
 import { makeTempDir, removeDir, write } from "./helpers/repo.js";
 
 /**
@@ -221,8 +221,8 @@ describe("§85.9 Lint", () => {
     eslintProject(root);
     const { l, events } = lint(root);
     l.setConsent(true);
-    l.request("a.js", "a.js", "1", "SLEEP");
-    await new Promise((r) => setTimeout(r, 300));
+    l.request("a.js", "a.js", "1", "// LOG\nSLEEP");
+    const pid = await loggedPid(root); // running
     const started = Date.now();
     l.setConsent(false);
     expect(l.active(root)).toBe(false);
@@ -231,6 +231,7 @@ describe("§85.9 Lint", () => {
     await until(() => events.length === 1, "b");
     expect(events[0]).toMatchObject({ path: "b.js", status: "ok" });
     expect(Date.now() - started).toBeLessThan(5_000);
+    await untilGone(pid);
 
     l.request("c.js", "c.js", "1", "var c;\n");
     l.reset();
@@ -308,12 +309,13 @@ describe("§85.9 Lint", () => {
     eslintProject(root);
     const { l, events, dataDir, killed } = lint(root);
     l.setConsent(true);
-    l.request("a.js", "a.js", "1", "SLEEP");
-    await new Promise((r) => setTimeout(r, 300)); // running
+    l.request("a.js", "a.js", "1", "// LOG\nSLEEP");
+    const pid = await loggedPid(root); // running
     rmSync(join(dataDir, "lint-check.json"));
     write(dataDir, "lint-check.json/blocker", ""); // a folder where the file goes: the rename fails
     expect(() => l.setConsent(false)).toThrow(/^lint_consent_failed/);
     expect(killed).toHaveLength(1);
+    await untilGone(pid);
     await new Promise((r) => setTimeout(r, 400));
     expect(events).toEqual([]);
   });
