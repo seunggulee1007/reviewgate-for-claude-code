@@ -24,6 +24,12 @@ struct TerminalChatView: View {
                     model.terminals.focus(chatId: store.currentSessionId)
                 }
             }
+            // §57.14: a press (or a second one, which joins the staged request) says at once when the notes reach Claude —
+            // the row under the strip may sit out of sight beside the review.
+            .onChange(of: store.terminalInfo?.requestQueued?.at) { _, at in
+                guard at != nil, let delivery = store.terminalRequestDelivery(reviewNowShown: TerminalReviewNowOffer.shown(store, model, now: .now)) else { return }
+                Toast.show(delivery.text, systemImage: "paperplane")
+            }
             // MARK: terminal-friction (§57.5): "Mention in Chat" from the file lists — `@path` pasted into the TUI, no Enter.
             .onChange(of: model.mentionTick) { _, _ in
                 if let why = store.mentionInTerminal(model.mentionPaths) { Toast.show(why, systemImage: "exclamationmark.triangle.fill") }
@@ -76,6 +82,16 @@ struct TerminalChatView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityIdentifier("Terminal chat starting")
         }
+    }
+}
+
+/// §57.14: whether the strip offers Review now this moment — the queued row and the press's toast say how a request that
+/// waits for a Stop gets to Claude then.
+@MainActor
+enum TerminalReviewNowOffer {
+    static func shown(_ store: AppState, _ model: WindowModel, now: Date) -> Bool {
+        TerminalReviewNowRules.shows(turnRunning: store.isRunning, info: store.terminalInfo, chatId: store.currentSessionId ?? "",
+                                     escape: model.terminals.escape, lastActivity: model.terminals.lastActivity, now: now)
     }
 }
 
@@ -465,13 +481,19 @@ private struct TerminalCostButton: View {
 private struct TerminalStage2Rows: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(AppState.self) private var store
+    @Environment(WindowModel.self) private var model
 
     var body: some View {
         let info = store.terminalInfo
         VStack(spacing: 0) {
             ChatMoveBar()   // §39.4: why the last move was refused
-            if let queued = info?.requestQueued {
-                queuedRow(queued)
+            if info?.requestQueued != nil {
+                // Ticks each second while it waits for a Stop: a turn that looks stopped (Review now) says how to send it.
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    if let delivery = store.terminalRequestDelivery(reviewNowShown: TerminalReviewNowOffer.shown(store, model, now: context.date)) {
+                        queuedRow(delivery)
+                    }
+                }
             } else if !store.unsentNotes.isEmpty, store.canRequestChanges {
                 notesRow(count: store.unsentNotes.count)
             }
@@ -488,12 +510,11 @@ private struct TerminalStage2Rows: View {
         store.sessions.first { $0.id == store.currentSessionId }?.movedFrom
     }
 
-    private func queuedRow(_ queued: TerminalRequestQueued) -> some View {
-        let text = queued.via == .stop
-            ? String(localized: "Changes requested — they reach Claude before this turn ends")
-            : String(localized: "Changes requested — they go to Claude with your next prompt")
-        return row(icon: "exclamationmark.bubble", tint: .orange, text: text, id: "Terminal chat request queued") {
-            if queued.via == .nextPrompt {
+    /// §57.14: the staged request — when it reaches Claude (`TerminalRequestDelivery`), [붙여넣기] while it waits for a
+    /// prompt, [취소].
+    private func queuedRow(_ delivery: TerminalRequestDelivery) -> some View {
+        row(icon: "exclamationmark.bubble", tint: .orange, text: delivery.text, id: "Terminal chat request queued") {
+            if delivery.offersPaste {
                 Button("Paste a Prompt") {
                     if let why = store.pasteRequestChangesPrompt() { Toast.show(why, systemImage: "exclamationmark.triangle.fill") }
                     else { Toast.show(NewChatKindText.pasted, systemImage: "doc.on.clipboard") }
@@ -507,6 +528,7 @@ private struct TerminalStage2Rows: View {
                 .help(String(localized: "Take the request back — the review notes stay unsent"))
                 .accessibilityIdentifier("Terminal chat request cancel")
         }
+        .help(delivery.help)
     }
 
     private func notesRow(count: Int) -> some View {

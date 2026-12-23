@@ -15,7 +15,9 @@ struct ReviewNoteCard: View {
             // wave3 check-clients: "반영 확인" waits (disabled, with why) while the change request it answers runs.
             SentNoteCard(note: note, lockReason: store.noteLockReason) { store.markAddressed(note) }
         } else {
+            // §57.14: in a terminal chat's staged Request changes — says when it reaches Claude.
             NoteBubble(note: note, canSend: store.canRequestChanges, lockReason: store.noteLockReason,
+                       staged: store.isStagedNote(note.id) ? store.terminalRequestDelivery(reviewNowShown: false)?.text : nil,
                        onEdit: { store.editNote(id: note.id, body: $0) },
                        onSendOnly: { store.requestChanges(extraMessage: nil, noteIds: [note.id]) },
                        onDelete: { store.removeNote(id: note.id) })

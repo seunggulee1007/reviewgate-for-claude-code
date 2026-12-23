@@ -10179,7 +10179,14 @@ has text, `via` and `at` are the new request's. Refused as in a chat
 - **`terminal_request_cancel {sessionId}`** unstages it; refused `no_request_queued` when nothing is staged.
 - **Clients.** The Mac app sends a terminal chat's `request_changes` with an `id` (request / reply): a refusal — the app
   took a turn for the terminal's that the engine does not (`request_changes_unavailable:running`) — is an error row, never
-  a press that silently does nothing (a chat's stays fire-and-forget). Windows stages nothing in a terminal chat (§57.17:
+  a press that silently does nothing (a chat's stays fire-and-forget). The row under the strip says when the staged
+  request reaches Claude (Core `TerminalRequestDelivery`, ticking each second): `stop` — "Claude의 지금 턴이 끝나면
+  전달돼요"; `stop` while `waiting` — "Claude Code가 터미널에서 답을 기다려요. 답한 뒤 턴이 끝나면 전달돼요"; `stop` while
+  the turn looks stopped (`interruptSuspected`, or the strip offers Review now: an Esc with no hook after it, a minute
+  without one) — "Claude Code가 멈춘 것 같아요. 터미널에 아무 메시지나 보내면 함께 전달돼요"; `next_prompt` — "다음 메시지와
+  함께 전달돼요. 터미널에 아무거나 입력하세요". [붙여넣기] while it waits for a prompt, [취소] always; the tooltip says what to
+  do. Each press (a second one joins the staged request) shows the same words as a toast — the row may sit beside the
+  review out of sight — and a note in the staged request shows "전달 대기" with them in its tooltip. Windows stages nothing in a terminal chat (§57.17:
   `request_changes` stays `terminal_chat` there): the Changes list's "Request changes (N)" primary is off with "터미널
   채팅의 변경 요청은 아직 Mac에서만 돼요 — 바꿀 내용을 터미널의 Claude Code에 직접 말해 주세요" instead of a click that ends in
   the refusal.

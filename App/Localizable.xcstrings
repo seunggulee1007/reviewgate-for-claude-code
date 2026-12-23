@@ -14865,38 +14865,6 @@
         }
       }
     },
-    "Changes requested — they go to Claude with your next prompt": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Changes requested — they go to Claude with your next prompt"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "변경 요청이 대기 중 — 다음 프롬프트와 함께 Claude에게 가요"
-          }
-        }
-      }
-    },
-    "Changes requested — they reach Claude before this turn ends": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Changes requested — they reach Claude before this turn ends"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "변경 요청이 이 턴이 끝나기 전에 Claude에게 전달돼요"
-          }
-        }
-      }
-    },
     "Chat menu — new terminal chat, history, continue in terminal, import a CLI session": {
       "localizations": {
         "en": {
@@ -50512,6 +50480,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "어디서나 찾기의 심볼 탭 — 클래스·메서드·필드를 이름이나 대문자 약자(UsrSvc → UserService)로 찾아요"
+          }
+        }
+      }
+    },
+    "Waiting to send": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting to send"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "전달 대기"
           }
         }
       }

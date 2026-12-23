@@ -749,6 +749,8 @@ struct NoteBubble: View {
     let canSend: Bool
     /// Why edit / delete wait (a change request's follow-up runs — the engine refuses both then); nil when they can be used.
     var lockReason: String? = nil
+    /// §57.14: the note is in a terminal chat's staged Request changes — when it reaches Claude (nil: it is not).
+    var staged: String? = nil
     let onEdit: (String) -> Void
     let onSendOnly: () -> Void
     let onDelete: () -> Void
@@ -780,6 +782,14 @@ struct NoteBubble: View {
                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 }
                 if note.anchor == .gone { LineGoneChip() }   // wave2 mac-flow (§34.4)
+                if let staged {
+                    Label("Waiting to send", systemImage: "paperplane")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .lineLimit(1)
+                        .help(Text(verbatim: staged))
+                        .accessibilityIdentifier("Review note staged")
+                }
                 Spacer(minLength: 0)
                 // A 20 pt target each (`.borderless` made only the glyph one); the font keeps the small glyph.
                 Button("Edit note", systemImage: "pencil") { editing = true }
