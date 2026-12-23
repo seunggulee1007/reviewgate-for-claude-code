@@ -44,6 +44,7 @@ import { revealStaysInViewedChat, stopViewing, useViewedChat, useViewing } from 
 import { ExploreRunRow, ViewedChatHeader } from "./ViewingChat";
 import { isEnter } from "../../ime";
 import { findStepKey } from "../../keymap";
+import { tKey } from "../../shortcutKeys";
 import { finishedLine, groupFiles } from "../../agentGlance"; // MARK: wave4b w4b-agents
 import { QuotableMarkdown } from "../side/QuoteMenu"; // MARK: wave4b w4b-side
 import { TurnEndRow } from "./TurnEndRow"; // MARK: wave4c w4c-commit (§41.1)
@@ -609,8 +610,8 @@ function FindBar(props: { query: string; setQuery: (q: string) => void; rowsRef:
       <span className={`count num ${none ? "none" : ""}`} data-testid="Find count">
         {query.trim().length === 0 ? "" : ranges.length === 0 ? t("No results") : `${current + 1}/${ranges.length}`}
       </span>
-      <button type="button" disabled={ranges.length === 0} onClick={() => step(-1)} title={t("Previous (⇧↩)")} aria-label={t("Previous match")}>↑</button>
-      <button type="button" disabled={ranges.length === 0} onClick={() => step(1)} title={t("Next (↩)")} aria-label={t("Next match")}>↓</button>
+      <button type="button" disabled={ranges.length === 0} onClick={() => step(-1)} title={tKey("Previous match", "Find Previous")} aria-label={t("Previous match")}>↑</button>
+      <button type="button" disabled={ranges.length === 0} onClick={() => step(1)} title={tKey("Next match", "Find Next")} aria-label={t("Next match")}>↓</button>
       <button type="button" onClick={onClose} title={t("Close (Esc)")} aria-label={t("Close find")} data-testid="Find close">×</button>
     </div>
   );

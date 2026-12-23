@@ -8,6 +8,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { t, usesMacKeys } from "../../i18n";
 import { Icon } from "../../icons";
 import { isEnter } from "../../ime";
+import { findStepKey } from "../../keymap";
+import { tKey } from "../../shortcutKeys";
 import { useStore } from "../../store";
 import {
   countsReviewedHint,
@@ -435,7 +437,11 @@ function TerminalFind(props: { ptyId: string; onClose: () => void }) {
           setMissing(false);
         }}
         onKeyDown={(e) => {
-          if (isEnter(e)) {
+          const stepKey = findStepKey(e);
+          if (stepKey) {
+            e.preventDefault();
+            find(stepKey === -1);
+          } else if (isEnter(e)) {
             e.preventDefault();
             find(e.shiftKey);
           } else if (e.key === "Escape") {
@@ -447,10 +453,10 @@ function TerminalFind(props: { ptyId: string; onClose: () => void }) {
         data-testid="Terminal find input"
       />
       {missing && <span className="caption orange" role="status">{t("No matches")}</span>}
-      <button type="button" className="plain small" disabled={!query} aria-label={t("Previous match")} title={t("Previous match")} onClick={() => find(true)}>
+      <button type="button" className="plain small" disabled={!query} aria-label={t("Previous match")} title={tKey("Previous match", "Find Previous")} onClick={() => find(true)}>
         ↑
       </button>
-      <button type="button" className="plain small" disabled={!query} aria-label={t("Next match")} title={t("Next match")} onClick={() => find(false)}>
+      <button type="button" className="plain small" disabled={!query} aria-label={t("Next match")} title={tKey("Next match", "Find Next")} onClick={() => find(false)}>
         ↓
       </button>
       <button type="button" className="plain small" aria-label={t("Close find")} title={t("Close find")} onClick={close}>

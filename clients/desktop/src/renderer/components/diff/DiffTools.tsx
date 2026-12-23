@@ -131,8 +131,8 @@ export function DiffFindBar(props: {
       <span className={`count num ${none ? "none" : ""}`} data-testid="Diff find count">
         {!typed ? "" : props.count === 0 ? t("No results") : `${props.current + 1}/${props.count}${props.capped ? "+" : ""}`}
       </span>
-      <button type="button" disabled={props.count === 0} onClick={() => props.onStep(-1)} title={t("Previous (⇧↩)")} aria-label={t("Previous match")}>↑</button>
-      <button type="button" disabled={props.count === 0} onClick={() => props.onStep(1)} title={t("Next (↩)")} aria-label={t("Next match")}>↓</button>
+      <button type="button" disabled={props.count === 0} onClick={() => props.onStep(-1)} title={tKey("Previous match", "Find Previous")} aria-label={t("Previous match")}>↑</button>
+      <button type="button" disabled={props.count === 0} onClick={() => props.onStep(1)} title={tKey("Next match", "Find Next")} aria-label={t("Next match")}>↓</button>
       <button type="button" onClick={props.onClose} title={t("Close (Esc)")} aria-label={t("Close find")} data-testid="Diff find close">×</button>
     </div>
   );
