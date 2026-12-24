@@ -13780,8 +13780,13 @@ desktop. Each window now goes back to the desktop it was on at quit. Client-only
   workspace (`SLSSetWindowListWorkspace`), the id is cleared; before 14.5: `SLSMoveWindowsToManagedSpace`. A failing call
   leaves the window where it is. Checked on macOS 26.6: every symbol present, the desktop list as described; the move
   itself is not exercised by any check (it needs windows on the user's screen).
-- **Setting.** General › Appearance "창을 원래 데스크탑에 다시 열기" (`restoreWindowSpaces`, default on; disabled while
-  "시작할 때 마지막 프로젝트 다시 열기" is off) — off: windows open on the current desktop, as before.
+- **Setting.** General › Appearance "창을 원래 데스크탑에 다시 열기" (`restoreWindowSpacesOptIn`, default **off**;
+  disabled while "시작할 때 마지막 프로젝트 다시 열기" is off) — off: windows open on the current desktop.
+- **Why off by default.** A user's desktops flipped back and forth by themselves on a trackpad swipe, with windows on both
+  desktops, only while the app ran, with macOS's "switch to a Space with open windows for the application" on. The
+  suspected cause (not proven) is this move: the private calls bypass the Dock, so the Dock's idea of a window's desktop
+  can disagree with the WindowServer's. The first setting name (`restoreWindowSpaces`, on by default) is no longer read,
+  so it is off for everyone until turned on again.
 - Windows: not in this pass (Electron has no virtual-desktop API).
 - Tests: Core `OpenWindowListTests.keepsEachWindowsDesktopAndReadsOldListsWithoutOne`.
 - **Diagnostics.** For a desktop flip that cannot be reproduced (a swipe 2→3 that bounces 2→3→2→3), the app always

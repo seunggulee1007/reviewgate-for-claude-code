@@ -31,9 +31,10 @@ import Testing
         // A list written by an older version (no `space`) still reads.
         defaults.set(Data(#"[{"path":"/work/acme/api","frame":"{{0, 0}, {800, 600}}"}]"#.utf8), forKey: AppSettings.Key.openWindows)
         #expect(AppSettings.openWindows(defaults: defaults) == [.init(path: "/work/acme/api", frame: "{{0, 0}, {800, 600}}")])
-        // On by default; the user can turn it off.
-        #expect(AppSettings.restoreWindowSpaces(defaults: defaults))
-        defaults.set(false, forKey: AppSettings.Key.restoreWindowSpaces)
+        // Off by default, also where the old name still says on; the user can turn it on.
+        defaults.set(true, forKey: "restoreWindowSpaces")
         #expect(!AppSettings.restoreWindowSpaces(defaults: defaults))
+        defaults.set(true, forKey: AppSettings.Key.restoreWindowSpaces)
+        #expect(AppSettings.restoreWindowSpaces(defaults: defaults))
     }
 }

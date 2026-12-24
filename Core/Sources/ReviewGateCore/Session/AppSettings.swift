@@ -58,8 +58,9 @@ public enum AppSettings {
         public static let openWindows = "openWindows"
         /// M19: reopen those windows on the next launch (Bool, default true).
         public static let reopenLastProjects = "reopenLastProjects"
-        /// §78: a restored window goes back to the Mission Control desktop it was on (Bool, default true).
-        public static let restoreWindowSpaces = "restoreWindowSpaces"
+        /// §78: a restored window goes back to the Mission Control desktop it was on (Bool, default false). The stored name
+        /// is not the first one (`restoreWindowSpaces`, on by default then): a value saved under that one is not read.
+        public static let restoreWindowSpaces = "restoreWindowSpacesOptIn"
         /// M20: JSON `[projectKey: PermissionMode.rawValue]` — the last mode used per project. The reserved
         /// `"*"` entry is the last mode used anywhere and is what `hello` carries (see `permissionMode(root:)`).
         public static let permissionMode = "permissionMode"
@@ -423,9 +424,9 @@ public enum AppSettings {
         }
     }
 
-    /// §78: put restored windows back on their desktops (default on).
+    /// §78: put restored windows back on their desktops (default off).
     public static func restoreWindowSpaces(defaults: UserDefaults = .standard) -> Bool {
-        defaults.object(forKey: Key.restoreWindowSpaces) == nil ? true : defaults.bool(forKey: Key.restoreWindowSpaces)
+        defaults.bool(forKey: Key.restoreWindowSpaces)
     }
 
     /// Stored under `Key.openWindows` as a JSON array, in window order.
