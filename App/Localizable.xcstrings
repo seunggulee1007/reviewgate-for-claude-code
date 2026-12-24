@@ -7857,18 +7857,18 @@
         }
       }
     },
-    "Each reopened window goes back to the Mission Control desktop it was on at quit": {
+    "Each reopened window goes back to the Mission Control desktop it was on at quit. Off by default: windows moved this way can make macOS switch desktops back and forth by itself when “switch to a Space with open windows” is on.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Each reopened window goes back to the Mission Control desktop it was on at quit"
+            "value": "Each reopened window goes back to the Mission Control desktop it was on at quit. Off by default: windows moved this way can make macOS switch desktops back and forth by itself when “switch to a Space with open windows” is on."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다시 여는 창을 종료할 때 있던 Mission Control 데스크탑으로 돌려놓아요"
+            "value": "다시 여는 창을 종료할 때 있던 Mission Control 데스크탑으로 돌려놓아요. 기본은 꺼져 있어요. 이렇게 옮긴 창 때문에, ‘응용 프로그램으로 전환할 때 해당 윈도우가 있는 스페이스로 전환’이 켜져 있으면 macOS가 데스크탑을 저절로 왔다 갔다 할 수 있어요."
           }
         }
       }
