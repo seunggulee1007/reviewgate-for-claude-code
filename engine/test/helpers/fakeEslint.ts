@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { write } from "./repo.js";
 
@@ -65,10 +65,14 @@ export async function loggedPid(dir: string, ms = 10_000): Promise<number> {
   const log = join(dir, ".lint-log.json");
   const end = Date.now() + ms;
   for (;;) {
-    if (existsSync(log)) {
-      const pid = (JSON.parse(readFileSync(log, "utf8")) as { pid?: unknown }).pid;
-      if (typeof pid === "number") return pid;
+    // writeFileSync truncates the file before it writes: a read in between sees it empty or partial (seen on Windows CI).
+    let pid: unknown;
+    try {
+      pid = (JSON.parse(readFileSync(log, "utf8")) as { pid?: unknown }).pid;
+    } catch {
+      // not there or not written whole yet
     }
+    if (typeof pid === "number") return pid;
     if (Date.now() > end) throw new Error("timed out waiting for the fake ESLint to start");
     await new Promise((r) => setTimeout(r, 20));
   }
