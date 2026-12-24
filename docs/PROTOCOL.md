@@ -10341,8 +10341,14 @@ type ClientCapabilities = {
   output, a run that never started or timed out reads nothing) and removed when it exits. At the next launch — only in
   the instance that holds the single-instance lock, never an e2e run — before any new PTY is recorded, each recorded one
   still alive with the same creation time ends with its descendants: the tree walked from the whole process table,
-  keeping only children created after their parent, each killed by its own pid (`taskkill /F /PID`, deepest first; never
-  `/T`, which follows a reused parent pid into unrelated processes). A pid whose creation time differs (Windows reuses
+  keeping only children created after their parent, deepest first — all of them handed to ONE Windows PowerShell run
+  that, pid by pid, reads its `Win32_Process` again and terminates it (`Invoke-CimMethod Terminate`, that pid only) only
+  when its creation time is still exactly the recorded one — the gap from that read to Terminate is milliseconds
+  (`Invoke-CimMethod` resolves the process again by its key), not zero, instead of a snapshot and one `taskkill` per pid;
+  it prints each pid killed or skipped (logged). A run that never starts kills nothing ("the kill run could not start —
+  nothing was killed"); one that times out is logged "the kill run did not finish". Only digits go into the
+  script as pids and only timestamp characters as times, single-quoted (`terminateScript`; anything else: no run). Never
+  `taskkill /T`, which follows a reused parent pid into unrelated processes. A pid whose creation time differs (Windows reuses
   pids), is gone, or could not be read is left alone, and so is a child not created after its parent, with its subtree. `rg:pty:exit` carries `quickNoHooks` (the chat's PTY ended within 10 s and no hook came: the trust
   dialog's "No, exit" or a CLI that cannot reach the hooks). While a terminal has the keyboard, `rg:pty:focus` turns the
   window's menu accelerators off (`setIgnoreMenuShortcuts`) so Ctrl+B / R / O / P / N reach the TUI.

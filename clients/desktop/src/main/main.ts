@@ -49,7 +49,7 @@ import {
   takeLastWindowQuit, // MARK: polish p-lifecycle (P1-chrome-01)
   workbenchFor,
 } from "./windows.js";
-import { ledgerFile, PtyPidLedger, windowsKillOne, windowsProcessTable } from "./pty/ptyOrphans.js";
+import { ledgerFile, PtyPidLedger, windowsProcessTable, windowsTerminate } from "./pty/ptyOrphans.js";
 import { currentLanguage, initI18n, t } from "../renderer/i18n"; // MARK: wave4 w4-safety — the close / quit confirm speaks the UI language
 import { helpLinks } from "./links.js"; // MARK: polish p-lifecycle (P1-chrome-08)
 // MARK: crash-report — the last run's crash, offered once at launch as a prefilled GitHub issue
@@ -296,7 +296,7 @@ void app.whenReady().then(async () => {
     ptyLedger = new PtyPidLedger({
       ...ledgerFile(app.getPath("userData")),
       table: windowsProcessTable(),
-      kill: windowsKillOne(),
+      terminate: windowsTerminate(),
       log: (level, msg) => logLine("main", level, msg),
     });
     void ptyLedger.cleanUp();
