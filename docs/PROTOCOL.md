@@ -7419,7 +7419,10 @@ type ProjectSearchMatch = { path: string; line: number; text: string };
   The transport's line reader scans each read for newlines once (a 1.5 MB reply used to be rescanned from its start on
   every 64 KB read, seconds of a reader thread). Colouring runs off the main thread as for the full file.
 - **Compatibility.** An older engine refuses both `unknown_command`: the pane / the tab say to update ReviewGate. An older
-  client never sends them. The Electron client does not have the browser yet.
+  client never sends them. A Mac client with regex search (`CodeBrowserStore.regex`, sent only when on, part of `searchKey`) on
+  an engine before it: the engine ignores `regex` and searches the text as a fixed string, its reply has no `regex`, so the
+  rows are marked as a fixed string too (`ProjectSearchReply.regex` false); `invalid_regex` shows as "정규식이 올바르지
+  않아요: <reason>". The Electron client does not have the browser yet.
 - **Verified.** `engine/test/engine.browse.test.ts`; the bundled sidecar over stdio on a scratch Spring-like repository
   (search 65 ms, the 500 cap, a 25 000-line file sent as 20 000 + `truncated`, `../` refused); the Mac app (a scratch
   bundle id and data folders) driven through accessibility: Go to File → `cartserv:14` opens `CartService.java` at line

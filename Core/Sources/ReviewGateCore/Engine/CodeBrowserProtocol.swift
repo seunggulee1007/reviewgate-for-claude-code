@@ -53,28 +53,30 @@ public struct ProjectSearchMatch: Sendable, Equatable, Hashable, Decodable {
 }
 
 /// Reply to `project_search`: the matches in git's order (file by file); `truncated` past the limit, `timedOut` when git
-/// was stopped after 20 s.
+/// was stopped after 20 s; `regex` when the query was searched as a regular expression (an older engine never does).
 public struct ProjectSearchReply: Sendable, Equatable, Decodable {
     public var id: String?
     public var query: String
+    public var regex: Bool
     public var matches: [ProjectSearchMatch]
     public var truncated: Bool
     public var timedOut: Bool
 
-    public init(id: String? = nil, query: String, matches: [ProjectSearchMatch], truncated: Bool = false, timedOut: Bool = false) {
+    public init(id: String? = nil, query: String, regex: Bool = false, matches: [ProjectSearchMatch], truncated: Bool = false, timedOut: Bool = false) {
         self.id = id
         self.query = query
+        self.regex = regex
         self.matches = matches
         self.truncated = truncated
         self.timedOut = timedOut
     }
 
-    private enum CodingKeys: String, CodingKey { case id, query, matches, truncated, timedOut }
+    private enum CodingKeys: String, CodingKey { case id, query, regex, matches, truncated, timedOut }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(id: lenientValue(String.self, c, .id), query: lenientValue(String.self, c, .query) ?? "",
-                  matches: lenientElements(ProjectSearchMatch.self, c, .matches),
+                  regex: lenientValue(Bool.self, c, .regex) ?? false, matches: lenientElements(ProjectSearchMatch.self, c, .matches),
                   truncated: lenientValue(Bool.self, c, .truncated) ?? false, timedOut: lenientValue(Bool.self, c, .timedOut) ?? false)
     }
 }

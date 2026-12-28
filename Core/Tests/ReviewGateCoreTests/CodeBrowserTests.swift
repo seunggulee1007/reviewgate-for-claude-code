@@ -41,7 +41,9 @@ import Testing
         #expect(read["type"] as? String == "project_file" && read["path"] as? String == "src/A.java")
         let find = try json(.projectSearch(query: "-n", caseSensitive: true))
         #expect(find["type"] as? String == "project_search" && find["query"] as? String == "-n" && find["caseSensitive"] as? Bool == true)
-        #expect(find["wholeWord"] == nil && find["limit"] == nil)
+        #expect(find["wholeWord"] == nil && find["regex"] == nil && find["limit"] == nil)
+        let pattern = try json(.projectSearch(query: "id \\d+", regex: true))
+        #expect(pattern["regex"] as? Bool == true && pattern["query"] as? String == "id \\d+")
         #expect(try json(.projectSearch(query: "x", wholeWord: true, limit: 50))["limit"] as? Int == 50)
     }
 
@@ -103,6 +105,19 @@ import Testing
         #expect(CodeBrowserText.goToFileQuery("A.java:") == ("A.java:", nil))
         #expect(CodeBrowserText.goToFileQuery("A.java:0") == ("A.java:0", nil))
         #expect(CodeBrowserText.goToFileQuery("") == ("", nil))
+    }
+
+    /// A regex reply says so (an older engine's never does); a refusal without a reason still reads as one.
+    @Test func regexRepliesAndTheirRefusal() throws {
+        #expect(CodeBrowserText.invalidRegex() != CodeBrowserText.invalidRegex("Unterminated group"))
+        #expect(CodeBrowserText.invalidRegex("") == CodeBrowserText.invalidRegex())
+
+        guard case let .projectSearch(reply) = try decode(#"{"type":"project_search","query":"a.c","regex":true,"matches":[],"truncated":false}"#)
+        else { Issue.record("not project_search"); return }
+        #expect(reply.regex)
+        guard case let .projectSearch(old) = try decode(#"{"type":"project_search","query":"a.c","matches":[],"truncated":false}"#)
+        else { Issue.record("not project_search"); return }
+        #expect(!old.regex)   // an engine before regex search: the query was a fixed string
     }
 
     @Test func matchesGroupByFileAndLinesOfferTheirIdentifiers() {
@@ -186,7 +201,7 @@ import Testing
         var asked: [EngineCommand] = []
         app.replySink = { command in
             asked.append(command)
-            guard case let .projectSearch(query, _, _, _) = command else { throw EngineClientError.unexpectedReply("x") }
+            guard case let .projectSearch(query, _, _, _, _) = command else { throw EngineClientError.unexpectedReply("x") }
             return .projectSearch(ProjectSearchReply(query: query, matches: [ProjectSearchMatch(path: "a/B.java", line: 4, text: query),
                                                                              ProjectSearchMatch(path: "a/B.java", line: 8, text: query)]))
         }
@@ -203,7 +218,7 @@ import Testing
         // An older reply arriving after a newer search is dropped.
         let gate = AsyncStream<Void>.makeStream()
         app.replySink = { command in
-            guard case let .projectSearch(query, _, _, _) = command else { throw EngineClientError.unexpectedReply("x") }
+            guard case let .projectSearch(query, _, _, _, _) = command else { throw EngineClientError.unexpectedReply("x") }
             if query == "slow" { for await _ in gate.stream { break } }
             return .projectSearch(ProjectSearchReply(query: query, matches: [ProjectSearchMatch(path: query, line: 1, text: query)]))
         }
@@ -224,5 +239,21 @@ import Testing
         app.codeBrowser.searchQuery = "x"
         await app.searchProject()
         #expect(app.codeBrowser.searchError == SessionToolsSupport.updateReason)
+
+        // regex: on the wire, part of the key; the engine's invalid_regex shows its reason. A row's Find in Project turns it off.
+        app.replySink = { command in
+            asked.append(command)
+            throw EngineClientError.refused("invalid_regex:Unterminated group", code: "invalid_regex")
+        }
+        app.codeBrowser.searchQuery = "("
+        app.codeBrowser.regex = true
+        await app.searchProject()
+        #expect(asked.last == .projectSearch(query: "(", caseSensitive: true, wholeWord: true, regex: true))   // the switches Find in Project left on
+        #expect(app.codeBrowser.searchError == CodeBrowserText.invalidRegex("Unterminated group"))
+        #expect(app.codeBrowser.searchError?.contains("Unterminated group") == true && app.codeBrowser.searchReply == nil)
+        #expect(CodeBrowserStore.searchKey(query: "a.c", caseSensitive: false, wholeWord: false, regex: true)
+                != CodeBrowserStore.searchKey(query: "a.c", caseSensitive: false, wholeWord: false))
+        app.codeBrowser.prepareSearch(word: "CartService")
+        #expect(!app.codeBrowser.regex)
     }
 }

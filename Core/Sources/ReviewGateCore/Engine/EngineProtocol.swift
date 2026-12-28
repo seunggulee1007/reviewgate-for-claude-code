@@ -784,8 +784,9 @@ public enum EngineCommand: Sendable, Equatable {
     /// §83.2: writes the user's `text` over the version it was read at → `.fileSaved`; `overwrite`: the version a
     /// `file_changed_on_disk` refusal named, once the user chose to replace it.
     case saveFile(path: String, text: String, version: String, overwrite: String? = nil)
-    /// §47: `git grep` over the project's files (a fixed string; case ignored unless `caseSensitive`) → `.projectSearch`.
-    case projectSearch(query: String, caseSensitive: Bool = false, wholeWord: Bool = false, limit: Int? = nil)
+    /// §47: `git grep` over the project's files (a fixed string, or with `regex` a Perl-compatible regular expression —
+    /// refused `invalid_regex:<reason>`; case ignored unless `caseSensitive`) → `.projectSearch`.
+    case projectSearch(query: String, caseSensitive: Bool = false, wholeWord: Bool = false, regex: Bool = false, limit: Int? = nil)
     // MARK: file-tree
     /// §84: one folder's children for the folder tree (repo-relative, "" = the root) → `.dir`.
     case listDir(path: String)
@@ -1081,7 +1082,7 @@ extension EngineCommand: Encodable {
         case into   // wave4d w4d-plan
         case watch   // wave5 w5-brain
         case columns, visible   // wave6 w6-statusline
-        case caseSensitive, wholeWord   // code-browser
+        case caseSensitive, wholeWord, regex   // code-browser
         case symbol, fromPath   // code-nav
         case filesOnly, column, receiver, after, full   // ide-nav
         case includeIgnored, kinds   // §65.9
@@ -1374,10 +1375,11 @@ extension EngineCommand: Encodable {
             try c.encode(text, forKey: .text)
             try c.encode(version, forKey: .version)
             try c.encodeIfPresent(overwrite, forKey: .overwrite)
-        case let .projectSearch(query, caseSensitive, wholeWord, limit):
+        case let .projectSearch(query, caseSensitive, wholeWord, regex, limit):
             try c.encode(query, forKey: .query)
             if caseSensitive { try c.encode(true, forKey: .caseSensitive) }
             if wholeWord { try c.encode(true, forKey: .wholeWord) }
+            if regex { try c.encode(true, forKey: .regex) }
             try c.encodeIfPresent(limit, forKey: .limit)
         case let .listDir(path):   // MARK: file-tree (§84)
             try c.encode(path, forKey: .path)

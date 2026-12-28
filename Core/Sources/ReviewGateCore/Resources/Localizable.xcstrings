@@ -29245,6 +29245,38 @@
         }
       }
     },
+    "Invalid regular expression": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid regular expression"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정규식이 올바르지 않아요"
+          }
+        }
+      }
+    },
+    "Invalid regular expression: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid regular expression: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정규식이 올바르지 않아요: %@"
+          }
+        }
+      }
+    },
     "The notes go with the next prompt you send in the terminal — your own words, or Paste a Prompt and press Return there.": {
       "localizations": {
         "en": {

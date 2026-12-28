@@ -124,6 +124,13 @@ public enum CodeBrowserText {
         return base
     }
 
+    /// A regular expression the search cannot use: the engine's `invalid_regex` with its reason (JavaScript's or git's
+    /// words), or — without one — a query the result rows cannot compile (`FindPattern.error`).
+    public static func invalidRegex(_ reason: String? = nil) -> String {
+        guard let reason, !reason.isEmpty else { return String(localized: "Invalid regular expression", bundle: .module) }
+        return String(localized: "Invalid regular expression: \(reason)", bundle: .module)
+    }
+
     /// A refusal of `project_file` / `project_search` in the user's words.
     public static func refusal(code: String?, fallback: String) -> String {
         switch code {
@@ -139,6 +146,10 @@ public enum CodeBrowserText {
 
     static func message(_ error: Error) -> String {
         let client = error as? EngineClientError
+        // `invalid_regex:<reason>`: the reason as the engine (JavaScript or git) words it.
+        if client?.refusalCode == "invalid_regex", case let .refused(text, _, _, _)? = client {
+            return invalidRegex(text.hasPrefix("invalid_regex:") ? String(text.dropFirst("invalid_regex:".count)) : text)
+        }
         return refusal(code: client?.refusalCode, fallback: client?.userMessage ?? error.localizedDescription)
     }
 }
@@ -170,6 +181,8 @@ public final class CodeBrowserStore {
     public var searchQuery = ""
     public var caseSensitive = false
     public var wholeWord = false
+    /// The query is a regular expression (`project_search {regex: true}`).
+    public var regex = false
     /// The last search's reply (for the query it names) and its matches by file.
     public private(set) var searchReply: ProjectSearchReply?
     public private(set) var searchGroups: [ProjectSearchGroup] = []
@@ -233,9 +246,9 @@ public final class CodeBrowserStore {
         isLoading = false
     }
 
-    /// What a search is for: the query and both switches.
-    public static func searchKey(query: String, caseSensitive: Bool, wholeWord: Bool) -> String {
-        "\(caseSensitive ? "C" : "c")\(wholeWord ? "W" : "w")\(query)"
+    /// What a search is for: the query and the three switches.
+    public static func searchKey(query: String, caseSensitive: Bool, wholeWord: Bool, regex: Bool = false) -> String {
+        "\(caseSensitive ? "C" : "c")\(wholeWord ? "W" : "w")\(regex ? "R" : "r")\(query)"
     }
 
     /// Runs `searchQuery` (an empty one clears the results); a reply to an older search is dropped.
@@ -243,7 +256,7 @@ public final class CodeBrowserStore {
         searchSeq += 1
         let seq = searchSeq
         let query = searchQuery
-        let key = Self.searchKey(query: query, caseSensitive: caseSensitive, wholeWord: wholeWord)
+        let key = Self.searchKey(query: query, caseSensitive: caseSensitive, wholeWord: wholeWord, regex: regex)
         guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             searchReply = nil
             searchGroups = []
@@ -256,7 +269,7 @@ public final class CodeBrowserStore {
         searchedKey = key
         defer { if seq == searchSeq { isSearching = false } }
         do {
-            let reply = try await request(.projectSearch(query: query, caseSensitive: caseSensitive, wholeWord: wholeWord))
+            let reply = try await request(.projectSearch(query: query, caseSensitive: caseSensitive, wholeWord: wholeWord, regex: regex))
             guard seq == searchSeq else { return }
             guard case let .projectSearch(r) = reply else { throw EngineClientError.unexpectedReply(String(describing: reply)) }
             searchReply = r
@@ -271,11 +284,12 @@ public final class CodeBrowserStore {
         }
     }
 
-    /// A row's "Find in Project": the word as a whole, case-sensitive identifier; the Search tab comes forward.
+    /// A row's "Find in Project": the word as a whole, case-sensitive identifier (never a regex); the Search tab comes forward.
     func prepareSearch(word: String) {
         searchQuery = word
         caseSensitive = true
         wholeWord = true
+        regex = false
         searchPresentTick += 1
     }
 
