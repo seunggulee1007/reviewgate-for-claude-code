@@ -3551,8 +3551,6 @@
   "Refresh the review, branches, workbenches and PRs (⌘R)": "리뷰, 브랜치, 워크벤치, PR 새로고침 (⌘R)",
   "Refresh the server status": "서버 상태 새로고침",
   "Refuse it — Claude Code is told you denied it in ReviewGate and goes on without it": "거부해요 — Claude Code는 ReviewGate에서 거부됐다는 말을 듣고 그것 없이 계속해요",
-  "Regular expression": "정규식",
-  "Regular expression — the query is read as a pattern": "정규식 — 검색어를 패턴으로 읽어요",
   "Reject": "거절",
   "Reject (⌘⇧R)": "거절 (⌘⇧R)",
   "Reject All…": "모두 거절…",

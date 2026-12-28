@@ -150,7 +150,7 @@ export function ProjectFindPanel() {
         <Toggle on={s.wholeWord} label={t("Whole word")} help={t("Whole word")} onChange={(on) => s.setOption("wholeWord", on)} testId="Find in project whole word">
           <u>W</u>
         </Toggle>
-        <Toggle on={s.regex} label={t("Regular expression")} help={t("Regular expression — the query is read as a pattern")} onChange={(on) => s.setOption("regex", on)} testId="Find in project regex">
+        <Toggle on={s.regex} label={t("Use regular expression")} help={t("Use regular expression")} onChange={(on) => s.setOption("regex", on)} testId="Find in project regex">
           .*
         </Toggle>
         <span className="grow" />
