@@ -49,6 +49,9 @@ function Toggle(props: { on: boolean; label: string; help: string; onChange: (on
   );
 }
 
+/** The last `focusSeq` the field answered: the panel is mounted again on every project switch and reopening, and only a new ask (Ctrl+Shift+F) may take the keyboard. */
+let focusedSeq = 0;
+
 export function ProjectFindPanel() {
   const s = useProjectFind();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -56,6 +59,8 @@ export function ProjectFindPanel() {
   const [menu, setMenu] = useState<{ x: number; y: number; index: number } | null>(null);
 
   useEffect(() => {
+    if (s.focusSeq <= focusedSeq) return;
+    focusedSeq = s.focusSeq;
     inputRef.current?.focus();
     inputRef.current?.select();
   }, [s.focusSeq]);
