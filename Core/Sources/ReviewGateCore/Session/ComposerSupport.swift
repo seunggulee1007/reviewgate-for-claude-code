@@ -185,20 +185,26 @@ public extension AppSettings {
 // MARK: - Transcript search (⌘F)
 
 public enum TranscriptSearch {
-    /// Row ids whose text contains `query` (case- and diacritic-insensitive), in display order: an agent group's call,
-    /// its children, then its result.
-    public static func matches(_ query: String, in nodes: [TranscriptNode]) -> [UUID] {
-        matches(query, in: nodes, text: searchableText)
+    /// Row ids whose text contains `query` (by default case- and diacritic-insensitive), in display order: an agent
+    /// group's call, its children, then its result.
+    public static func matches(_ query: String, in nodes: [TranscriptNode], options: FindOptions = FindOptions()) -> [UUID] {
+        matches(query, in: nodes, options: options, text: searchableText)
+    }
+
+    /// The pattern the chat's find searches with (`highlighted` marks by the same one).
+    public static func pattern(_ query: String, options: FindOptions = FindOptions()) -> FindPattern {
+        FindPattern(query, options: options, foldsDiacritics: true)
     }
 
     /// MARK: wave7 w7-chat — §45.1: `text` gives a row's searchable text (the chat passes the row as it is now and keeps a
     /// tool call's JSON between keystrokes, `TranscriptLookups.searchText`).
-    public static func matches(_ query: String, in nodes: [TranscriptNode], text: (ChatItem) -> String?) -> [UUID] {
-        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return [] }
+    public static func matches(_ query: String, in nodes: [TranscriptNode], options: FindOptions = FindOptions(),
+                               text: (ChatItem) -> String?) -> [UUID] {
+        let find = pattern(query, options: options)
+        guard !find.isEmpty, find.error == nil else { return [] }
         var out: [UUID] = []
         func contains(_ item: ChatItem) -> Bool {
-            text(item)?.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+            text(item).map(find.matches) ?? false
         }
         func visit(_ node: TranscriptNode) {
             switch node {

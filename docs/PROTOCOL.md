@@ -8774,6 +8774,13 @@ pieces). Clients only.
   tooltips of its own inside (a code block's Copy, the "ran without a request" badge), which an outer tooltip would hide — and
   a turn's end line starts with its time ("오후 3:42 · …", the full date on hover), from `RowClock`; a row without a time has
   no tooltip at all.
+- **Find options: match case, words, regular expression** (the diff's find and the chat's find; client rule, no wire
+  change). Three switches, all off by default, and all off is the search as it was: a case-insensitive substring of the
+  trimmed query (the chat's also ignores accents; code is searched as written). "Aa" match case; "W" whole word — the
+  query must have a word boundary at both ends (`\b(?:…)\b`, the query escaped unless ".*" is on; Hangul and other
+  letters are word characters); ".*" the query is a regular expression, kept as written (not trimmed), `^` / `$` per line,
+  matches of no length ignored. An invalid expression finds nothing and the bar says why. Core `FindOptions` /
+  `FindPattern` (`NSRegularExpression`); with "W" or ".*" on, accents count in the chat too.
 - **The change limit's rows have the way out** (Mac). A "change limit reached / exceeded" row has [한도 바꾸기…], which
   opens Settings (General holds the limit).
 - **Restored rows at full contrast** (Mac). Rows restored from an earlier session are drawn as any other (at 0.6 their
