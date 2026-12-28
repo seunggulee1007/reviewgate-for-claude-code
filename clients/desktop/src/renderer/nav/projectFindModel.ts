@@ -1,0 +1,119 @@
+/**
+ * §47 on Windows — the Find in project panel's rules, kept apart from React and the store: what a search is for (its key),
+ * when typing searches, the pattern the rows are marked with (the three switches, as the engine reads them), the matches
+ * grouped by file and the summary line. The Mac's are Core `CodeBrowserText` / `CodeBrowserStore.searchKey`.
+ */
+import type { ProjectSearchEvent, ProjectSearchMatch } from "@reviewgate/engine";
+import { t } from "../i18n";
+import { splitPath, type PreviewPart } from "./navModel";
+
+/** Match case · Words · Regular expression. */
+export type FindOptions = { caseSensitive: boolean; wholeWord: boolean; regex: boolean };
+
+/** Typing searches once the query is this long (Enter searches any), this long after the last key — the Mac's. */
+export const AUTO_SEARCH_MIN_LENGTH = 2;
+export const AUTO_SEARCH_DELAY_MS = 300;
+
+/** What a search is for: the query and the three switches (a reply for another key is not this search's). */
+export function findKey(query: string, o: FindOptions): string {
+  return `${o.caseSensitive ? "C" : "c"}${o.wholeWord ? "W" : "w"}${o.regex ? "R" : "r"}${query}`;
+}
+
+/** Whether typing `query` searches by itself (blank: the results clear; one character: only Enter searches). */
+export function typingSearches(query: string): "clear" | "search" | "wait" {
+  const q = query.trim();
+  if (q === "") return "clear";
+  return q.length >= AUTO_SEARCH_MIN_LENGTH ? "search" : "wait";
+}
+
+/** Why `query` is no regular expression (JavaScript's reason, without its "Invalid regular expression: /…/:" lead); null: it is. */
+export function regexProblem(query: string): string | null {
+  try {
+    new RegExp(query);
+    return null;
+  } catch (e) {
+    const text = e instanceof Error ? e.message : String(e);
+    const cut = text.lastIndexOf("/: ");
+    return cut >= 0 ? text.slice(cut + 3) : text;
+  }
+}
+
+/** The line under the field for a pattern that is not one — the reason as JavaScript or the engine gave it. */
+export function regexProblemText(reason: string): string {
+  const r = reason.trim();
+  return r ? t("Not a valid regular expression — {0}", r) : t("Not a valid regular expression");
+}
+
+/** The pattern the rows are marked with: the query (escaped unless `regex`), `\b(?:…)\b` for whole words; null: none. */
+export function findPattern(query: string, o: FindOptions): RegExp | null {
+  if (query === "") return null;
+  const source = o.regex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  try {
+    return new RegExp(o.wholeWord ? `\\b(?:${source})\\b` : source, o.caseSensitive ? "g" : "gi");
+  } catch {
+    return null;
+  }
+}
+
+/** The non-empty matches of `pattern` in `text` as [start, end) — at most `limit`, an empty match never loops. */
+export function matchRanges(text: string, pattern: RegExp | null, limit = 50): [number, number][] {
+  if (!pattern) return [];
+  const re = new RegExp(pattern.source, pattern.flags.includes("g") ? pattern.flags : pattern.flags + "g");
+  const out: [number, number][] = [];
+  for (let m = re.exec(text); m && out.length < limit; m = re.exec(text)) {
+    if (m[0].length === 0) {
+      re.lastIndex++;
+      continue;
+    }
+    out.push([m.index, m.index + m[0].length]);
+  }
+  return out;
+}
+
+/** The line as a row shows it: without its indent, the matches marked. */
+export function markedLine(text: string, pattern: RegExp | null): PreviewPart[] {
+  const shown = text.replace(/^[ \t]+/, "");
+  const parts: PreviewPart[] = [];
+  let from = 0;
+  for (const [a, b] of matchRanges(shown, pattern)) {
+    if (a > from) parts.push({ text: shown.slice(from, a), mark: false });
+    parts.push({ text: shown.slice(a, b), mark: true });
+    from = b;
+  }
+  if (from < shown.length || parts.length === 0) parts.push({ text: shown.slice(from), mark: false });
+  return parts;
+}
+
+/** The 1-based column of the first match in the line (1 when none is found here, as the engine may read it otherwise). */
+export function firstColumn(text: string, pattern: RegExp | null): number {
+  const first = matchRanges(text, pattern, 1)[0];
+  return first ? first[0] + 1 : 1;
+}
+
+/** One file of the results: its matches in git's order, each with its index among all the matches (F3 walks those). */
+export type FindGroup = { path: string; name: string; folder: string; matches: { match: ProjectSearchMatch; index: number }[] };
+
+/** The matches grouped by file, in the order git printed them. */
+export function groupMatches(matches: readonly ProjectSearchMatch[]): FindGroup[] {
+  const out: FindGroup[] = [];
+  const byPath = new Map<string, FindGroup>();
+  matches.forEach((match, index) => {
+    let g = byPath.get(match.path);
+    if (!g) {
+      g = { path: match.path, ...splitPath(match.path), matches: [] };
+      byPath.set(match.path, g);
+      out.push(g);
+    }
+    g.matches.push({ match, index });
+  });
+  return out;
+}
+
+/** "12개 찾음 · 파일 3개", with what was left out ("앞의 500개만" / "20초 뒤 멈춤"); "결과 없음" for none. */
+export function findSummary(reply: Pick<ProjectSearchEvent, "matches" | "truncated" | "timedOut">, files: number): string {
+  if (reply.matches.length === 0) return t("No matches");
+  const base = t("{0} matches in {1} files", reply.matches.length, files);
+  if (reply.timedOut) return `${base} · ${t("stopped after 20 s")}`;
+  if (reply.truncated) return `${base} · ${t("only the first {0}", reply.matches.length)}`;
+  return base;
+}

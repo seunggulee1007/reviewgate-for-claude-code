@@ -166,6 +166,12 @@ function useNavKeys(): void {
         useNav.getState().openPalette("fileSymbols");
         return;
       }
+      // §47: Find in project — the bottom panel's tab, from anywhere but a terminal too
+      if (k === "findInProject") {
+        e.preventDefault();
+        void import("../components/terminal/ShellPanel").then((m) => m.showProjectFind());
+        return;
+      }
       if (k === "goToFile" || k === "goToClass" || k === "projectSymbols") {
         e.preventDefault();
         useNav.getState().openPalette("everywhere", k === "goToFile" ? "files" : k === "goToClass" ? "classes" : "symbols");

@@ -26,15 +26,16 @@ export const useShellPanel = create<{ shown: boolean; active: string | null; ope
   failed: null,
 }));
 
-/** MARK: c-panel — §57.18: the panel's tabs; §65.8 References (Shift+F12's results). */
-export type PanelTab = "terminal" | "output" | "run" | "references";
-export const PANEL_TABS: readonly PanelTab[] = ["terminal", "output", "run", "references"];
+/** MARK: c-panel — §57.18: the panel's tabs; §65.8 References (Shift+F12's results); §47 Find in project (Ctrl+Shift+F). */
+export type PanelTab = "terminal" | "output" | "run" | "references" | "find";
+export const PANEL_TABS: readonly PanelTab[] = ["terminal", "output", "run", "references", "find"];
 
 /** A tab's name: Terminal · Output · Run (the Mac's catalog key for Output, whose plain "Output" means something else). */
 export function panelTabTitle(tab: PanelTab): string {
   if (tab === "terminal") return t("Terminal");
   if (tab === "run") return t("Run");
   if (tab === "references") return t("References");
+  if (tab === "find") return t("Find in Project");
   const ko = t("panel.output");
   return ko === "panel.output" ? "Output" : ko;
 }
@@ -43,6 +44,7 @@ export function panelTabHelp(tab: PanelTab): string {
   if (tab === "terminal") return usesMacKeys() ? t("Terminal panel (⌃`)") : t("Terminal panel (Ctrl+`)");
   if (tab === "output") return t("Output — ReviewGate's log and the Bash commands Claude ran");
   if (tab === "references") return t("References — Shift+F12 on a name fills it; F4 / Shift+F4 step through them");
+  if (tab === "find") return t("Find in project — the text in every file of the project (⌘⇧F)");
   return t("Run — the project's commands (dev server, tests), each in its own terminal");
 }
 

@@ -15,7 +15,10 @@ import type { OutputFilter } from "../../outputLog";
 import { OutputControls, OutputPanel } from "./OutputPanel"; // MARK: c-panel (§57.18)
 import { RunPanel } from "./RunPanel";
 import { ReferencesPanel } from "../../nav/ReferencesPanel"; // §65.8
+import { ProjectFindPanel } from "../../nav/ProjectFindPanel"; // §47
 import { useNav } from "../../nav/navStore";
+import { useProjectFind } from "../../nav/projectFindStore";
+import { showToast } from "../../toast";
 import { isTerminalPanelKey } from "../../terminal/terminalKeys";
 import { focusLiveTerminal } from "../../terminal/terminalChat";
 import { focusTerminal, runningRuns, shellTerminals, subscribeTerminals, terminalsVersion, terminalStatus } from "../../terminal/termHost";
@@ -51,6 +54,18 @@ export function showPanelTab(tab: PanelTab): void {
     useShellPanel.setState({ active });
     setTimeout(() => focusTerminal(active), 0);
   } else void openShell(defaultShell());
+}
+
+/**
+ * §47: Ctrl+Shift+F, File › Find in Project…, the sidebar's button — the panel on its Find in project tab, the field
+ * focused with its text selected (a PRs tab goes to Changes first: the panel is not under it).
+ */
+export function showProjectFind(): void {
+  const s = useStore.getState();
+  if (!s.state.project) return showToast(t("Open a project first"));
+  if (s.tab === "prs") s.setTab("changes");
+  showPanelTab("find");
+  useProjectFind.getState().present();
 }
 
 /** App-wide (mounted once): Ctrl+`, the menu's Toggle Terminal Panel, and tabs whose shell ended for good. */
@@ -125,7 +140,7 @@ export function PanelStatusBar() {
       <span className="grow" />
       {PANEL_TABS.map((tab) => (
         <button key={tab} type="button" className="plain small" title={panelTabHelp(tab)} onClick={() => showPanelTab(tab)} data-testid={`Panel status ${tab}`}>
-          <Icon name={tab === "terminal" ? "terminal" : tab === "output" ? "lines" : tab === "references" ? "search" : "play"} size={11} />
+          <Icon name={tab === "terminal" ? "terminal" : tab === "output" ? "lines" : tab === "references" || tab === "find" ? "search" : "play"} size={11} />
           <span>{panelTabTitle(tab)}</span>
           {tab === "run" && running > 0 && <span className="run-count">{running}</span>}
         </button>
@@ -285,6 +300,11 @@ export function ShellPanel() {
       {tab === "references" && (
         <div className="shell-body">
           <ReferencesPanel />
+        </div>
+      )}
+      {tab === "find" && (
+        <div className="shell-body">
+          <ProjectFindPanel />
         </div>
       )}
       {tab === "terminal" && <div className="shell-body">
