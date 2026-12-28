@@ -334,8 +334,9 @@ final class DoubleShiftMonitor {
 
     private func counts(_ event: NSEvent, in window: NSWindow) -> Bool {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.capsLock, .function, .numericPad])
-        let shiftKey = event.keyCode == 56 || event.keyCode == 60   // kVK_Shift, kVK_RightShift
-        guard event.type == .flagsChanged, shiftKey, flags.isSubset(of: .shift), !Self.keysAreElsewhere(window) else {
+        // The type first: `keyCode` raises on a mouse event, and a raise inside the monitor drops the click.
+        guard event.type == .flagsChanged, event.keyCode == 56 || event.keyCode == 60,   // kVK_Shift, kVK_RightShift
+              flags.isSubset(of: .shift), !Self.keysAreElsewhere(window) else {
             detector.reset()
             return false
         }
