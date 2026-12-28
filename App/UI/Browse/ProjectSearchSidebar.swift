@@ -2,8 +2,8 @@ import SwiftUI
 import ReviewGateCore
 
 // MARK: code-browser — docs/PROTOCOL.md §47: the sidebar's Search tab (Find in Project ⇧⌘F). `project_search` (git grep over
-// the project's files, a fixed string, case ignored unless asked) a moment after the typing stops or on ↩; the matches by
-// file, each opening the file read-only in the diff pane at its line.
+// the project's files, a fixed string or with [.*] a regular expression, case ignored unless asked) a moment after the
+// typing stops or on ↩; the matches by file, each opening the file read-only in the diff pane at its line.
 
 struct ProjectSearchSidebar: View {
     @Environment(AppState.self) private var store
@@ -15,6 +15,8 @@ struct ProjectSearchSidebar: View {
 
     var body: some View {
         @Bindable var browser = store.codeBrowser
+        // [.*] on and ICU cannot compile the query: no marks in the rows, and why under the field.
+        let typed = browser.regex ? FindPattern(browser.searchQuery, options: FindOptions(caseSensitive: browser.caseSensitive, wholeWord: browser.wholeWord, regex: true)) : .none
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
@@ -48,8 +50,23 @@ struct ProjectSearchSidebar: View {
                         .help("Whole word")
                         .accessibilityLabel("Whole word")
                         .accessibilityIdentifier("Find in project whole word")
+                    Toggle(isOn: $browser.regex) { Text(verbatim: ".*") }
+                        .toggleStyle(.button)
+                        .controlSize(.small)
+                        .help("Use regular expression")
+                        .accessibilityLabel("Use regular expression")
+                        .accessibilityIdentifier("Find in project regex")
                     Spacer(minLength: 4)
-                    statusText(browser)
+                    if typed.error == nil { statusText(browser) }
+                }
+                if let problem = typed.error {
+                    // The engine's reason once it refused (`invalid_regex:<reason>`), else ICU's in the tooltip.
+                    Text(verbatim: browser.searchError ?? CodeBrowserText.invalidRegex())
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .lineLimit(2)
+                        .help(problem)
+                        .accessibilityIdentifier("Find in project regex error")
                 }
             }
             .padding(10)
@@ -59,7 +76,7 @@ struct ProjectSearchSidebar: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { focused = true }
         .onChange(of: browser.searchPresentTick) { _, _ in focused = true }
-        .task(id: SearchKey(query: browser.searchQuery, caseSensitive: browser.caseSensitive, wholeWord: browser.wholeWord)) {
+        .task(id: SearchKey(query: browser.searchQuery, caseSensitive: browser.caseSensitive, wholeWord: browser.wholeWord, regex: browser.regex)) {
             let query = browser.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
             guard query.isEmpty || query.count >= Self.autoSearchMinLength else { return }
             // This key was searched already, or is being searched (the tab shown again, a row's "Find in Project").
@@ -75,10 +92,11 @@ struct ProjectSearchSidebar: View {
         let query: String
         let caseSensitive: Bool
         let wholeWord: Bool
+        let regex: Bool
     }
 
     private func currentKey(_ browser: CodeBrowserStore) -> String {
-        CodeBrowserStore.searchKey(query: browser.searchQuery, caseSensitive: browser.caseSensitive, wholeWord: browser.wholeWord)
+        CodeBrowserStore.searchKey(query: browser.searchQuery, caseSensitive: browser.caseSensitive, wholeWord: browser.wholeWord, regex: browser.regex)
     }
 
     @ViewBuilder
@@ -109,14 +127,17 @@ struct ProjectSearchSidebar: View {
             .padding(20)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            let query = browser.searchReply?.query ?? ""
+            // The reply's query marked with the switches, as a regex when it was searched as one (no marks when ICU cannot
+            // compile it).
+            let pattern = FindPattern(browser.searchReply?.query ?? "", options: FindOptions(
+                caseSensitive: browser.caseSensitive, wholeWord: browser.wholeWord, regex: browser.searchReply?.regex == true))
             let current = browser.selection
             List {
                 ForEach(browser.searchGroups) { group in
                     Section {
                         ForEach(group.matches, id: \.self) { match in
                             Button { store.openProjectFile(path: match.path, line: match.line) } label: {
-                                matchRow(match, query: query, isCurrent: current?.path == match.path && current?.line == match.line)
+                                matchRow(match, pattern: pattern, isCurrent: current?.path == match.path && current?.line == match.line)
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -151,13 +172,13 @@ struct ProjectSearchSidebar: View {
         .help(group.path)
     }
 
-    private func matchRow(_ match: ProjectSearchMatch, query: String, isCurrent: Bool) -> some View {
+    private func matchRow(_ match: ProjectSearchMatch, pattern: FindPattern, isCurrent: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(verbatim: String(match.line))
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .frame(minWidth: 34, alignment: .trailing)
-            Text(marked(match.text, query: query))
+            Text(marked(match.text, pattern: pattern))
                 .font(.system(.caption, design: .monospaced))
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -169,11 +190,11 @@ struct ProjectSearchSidebar: View {
         .help(match.text)
     }
 
-    /// The line without its indent, the query's occurrences marked.
-    private func marked(_ text: String, query: String) -> AttributedString {
+    /// The line without its indent, the pattern's matches marked.
+    private func marked(_ text: String, pattern: FindPattern) -> AttributedString {
         let shown = String(text.drop { $0 == " " || $0 == "\t" })
         var out = AttributedString(shown)
-        for range in DiffFind.ranges(of: query, in: shown) {
+        for range in pattern.ranges(in: shown) {
             if let r = Range<AttributedString.Index>(range, in: out) {
                 out[r].swiftUI.backgroundColor = Color.yellow.opacity(0.55)
                 out[r].swiftUI.foregroundColor = .black
