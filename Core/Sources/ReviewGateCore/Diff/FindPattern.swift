@@ -91,3 +91,76 @@ public struct FindPattern: Sendable, Equatable {
         return found
     }
 }
+
+// MARK: - Bounded matching (regular expressions)
+
+/// The time one search may spend on a regular expression. A pattern that backtracks without end — `(\w+\s?)*$` on a long
+/// line — would otherwise never return: ICU reports progress while it matches, and the search stops there, when the
+/// surrounding task is cancelled, or between texts. Only ".*" searches are bounded; the others are linear.
+public struct FindBudget: Sendable {
+    /// A search off the main thread (the diff's): long enough for any honest expression over a large diff.
+    public static let searchLimit: Duration = .seconds(1)
+    /// A search on the main thread (the chat's), per keystroke.
+    public static let mainThreadLimit: Duration = .milliseconds(200)
+    /// Marking one row's matches while it draws.
+    public static let rowLimit: Duration = .milliseconds(50)
+
+    private let deadline: ContinuousClock.Instant
+    /// The search stopped early (time, cancellation or ICU's own stack limit): its results are not complete.
+    public private(set) var gaveUp = false
+
+    public init(_ limit: Duration) { deadline = ContinuousClock.now + limit }
+
+    fileprivate var isOver: Bool { Task.isCancelled || ContinuousClock.now >= deadline }
+    fileprivate mutating func giveUp() { gaveUp = true }
+}
+
+extension FindPattern {
+    /// `matches(_:)` within `budget`; false once it gave up.
+    public func matches(_ text: String, budget: inout FindBudget) -> Bool {
+        guard options.regex else { return matches(text) }
+        var found = false
+        scan(text, budget: &budget) { _ in
+            found = true
+            return true
+        }
+        return found && !budget.gaveUp
+    }
+
+    /// `ranges(in:)` within `budget`; what was found before it gave up.
+    public func ranges(in text: String, budget: inout FindBudget) -> [Range<String.Index>] {
+        guard options.regex else { return ranges(in: text) }
+        var out: [Range<String.Index>] = []
+        scan(text, budget: &budget) { range in
+            if let r = Range(range, in: text) { out.append(r) }
+            return false
+        }
+        return out
+    }
+
+    /// The ranges a row marks as it draws (main thread): a regular expression gets `FindBudget.rowLimit`.
+    public func markRanges(in text: String) -> [Range<String.Index>] {
+        guard options.regex else { return ranges(in: text) }
+        var budget = FindBudget(FindBudget.rowLimit)
+        return ranges(in: text, budget: &budget)
+    }
+
+    /// Every non-empty match of the regular expression until `found` returns true or the budget is spent.
+    private func scan(_ text: String, budget: inout FindBudget, found: (NSRange) -> Bool) {
+        guard let expression, !budget.gaveUp else { return }
+        guard !budget.isOver else { return budget.giveUp() }
+        var spent = budget
+        expression.enumerateMatches(in: text, options: [.reportProgress], range: NSRange(text.startIndex..., in: text)) { match, flags, stop in
+            if flags.contains(.internalError) {
+                spent.giveUp()
+                stop.pointee = true
+            } else if let match, match.range.length > 0, found(match.range) {
+                stop.pointee = true
+            } else if spent.isOver {
+                spent.giveUp()
+                stop.pointee = true
+            }
+        }
+        budget = spent
+    }
+}

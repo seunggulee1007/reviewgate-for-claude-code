@@ -59,4 +59,37 @@ struct FindPatternTests {
         #expect(TranscriptSearch.matches("tok.ns", in: nodes, options: FindOptions(regex: true)).count == 1)
         #expect(TranscriptSearch.matches("(", in: nodes, options: FindOptions(regex: true)).isEmpty)
     }
+
+    // A pattern that backtracks without end: every bounded path gives up instead of hanging.
+    private let catastrophic = #"(\w+\s?)*$"#
+    private let longLine = String(repeating: "a", count: 60) + "!"
+
+    @Test func catastrophicPatternGivesUp() {
+        let re = FindOptions(regex: true)
+        let started = ContinuousClock.now
+        let rows: [DiffFind.Row] = [.init(key: "a", text: "ok"), .init(key: "b", text: longLine), .init(key: "c", text: longLine)]
+        #expect(DiffFind.boundedMatches(FindPattern(catastrophic, options: re), in: rows, limit: .milliseconds(200)) == nil)
+        let node = TranscriptNode.row(.user(id: UUID(), text: longLine))
+        #expect(TranscriptSearch.boundedMatches(catastrophic, in: [node], options: re, text: TranscriptSearch.searchableText) == nil)
+        _ = DiffFind.ranges(of: FindPattern(catastrophic, options: re), in: longLine)   // a row's marks return too
+        #expect(ContinuousClock.now - started < .seconds(5))
+    }
+
+    @Test func boundedSearchFindsWhatTheUnboundedOneDoes() {
+        let re = FindOptions(regex: true)
+        #expect(DiffFind.boundedMatches(FindPattern(#"user\w+"#, options: re), in: rows) == ["a", "b"])
+        #expect(DiffFind.boundedMatches(FindPattern("주문"), in: rows) == ["c", "d"])
+        #expect(FindPattern("i.", options: re).markRanges(in: "id in").count == 2)
+    }
+
+    @Test func cancelledSearchGivesUp() async {
+        let pattern = FindPattern(catastrophic, options: FindOptions(regex: true))
+        let rows: [DiffFind.Row] = [.init(key: "a", text: longLine)]
+        let work = Task.detached { DiffFind.boundedMatches(pattern, in: rows, limit: .seconds(30)) }
+        try? await Task.sleep(for: .milliseconds(50))
+        let started = ContinuousClock.now
+        work.cancel()
+        #expect(await work.value == nil)
+        #expect(ContinuousClock.now - started < .seconds(5))
+    }
 }

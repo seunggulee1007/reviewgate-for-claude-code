@@ -8815,6 +8815,10 @@ pieces). Clients only.
   letters are word characters); ".*" the query is a regular expression, kept as written (not trimmed), `^` / `$` per line,
   matches of no length ignored. An invalid expression finds nothing and the bar says why. Core `FindOptions` /
   `FindPattern` (`NSRegularExpression`); with "W" or ".*" on, accents count in the chat too.
+  **A regular expression is bounded in time** (`FindBudget`): a pattern that backtracks without end (`(\w+\s?)*$` on a
+  long line) gives the search up instead of hanging — 1 s for a diff's search (off the main thread, cancelled by the next
+  keystroke), 200 ms for the chat's (on the main thread), 50 ms for marking one row; ICU's progress callback checks the
+  time and the task's cancellation while it matches. The other searches are linear and unbounded, as before.
   Mac: the toggles sit after the field in `DiffFindBar` and `TranscriptFindBar` (`FindOptionToggles`, the project
   search's look), with tooltips "Match case" / "Words" / "Use regular expression"; an invalid expression shows the red
   count "Invalid regex" with the reason in its tooltip. Each window keeps one set for its diffs and one for its chat
