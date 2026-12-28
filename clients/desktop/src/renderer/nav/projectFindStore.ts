@@ -6,19 +6,13 @@
  * own `invalid_regex` refusal reads the same way. Rules: projectFindModel.ts; the Mac's: Core `CodeBrowserStore`.
  */
 import { create } from "zustand";
-import type { EngineCommand, ProjectSearchEvent } from "@reviewgate/engine";
+import type { ProjectSearchEvent } from "@reviewgate/engine";
 import { engineRequest, refusalOf } from "../engineRequest";
 import { refusalMessage } from "../errorCodes";
 import { useStore } from "../store";
 import { stepReference } from "./navModel";
 import { currentLocation, useNav } from "./navStore";
 import { AUTO_SEARCH_DELAY_MS, findKey, findPattern, firstColumn, groupMatches, regexProblem, regexProblemText, typingSearches, type FindGroup, type FindOptions } from "./projectFindModel";
-
-/**
- * `project_search` with `regex` — the engine reads it from the version that has it and ignores it before (the field is
- * not in the engine's own command type yet; sent only while the switch is on).
- */
-type ProjectSearchCommand = Extract<EngineCommand, { type: "project_search" }> & { regex?: true };
 
 /** The last answered search: its reply, what it was for (the rows are marked with its own query and switches), its files. */
 export type FindResult = { key: string; query: string; options: FindOptions; reply: ProjectSearchEvent; groups: FindGroup[] };
@@ -150,8 +144,8 @@ export const useProjectFind = create<FindState>((set, get) => {
       const mine = ++seq;
       searchedKey = key;
       set({ searching: true, error: null });
-      const cmd: ProjectSearchCommand = { type: "project_search", query, caseSensitive: options.caseSensitive, wholeWord: options.wholeWord, ...(options.regex ? { regex: true as const } : {}) };
-      engineRequest(cmd)
+      // `regex` only while the switch is on: an engine before it ignores the field.
+      engineRequest({ type: "project_search", query, caseSensitive: options.caseSensitive, wholeWord: options.wholeWord, ...(options.regex ? { regex: true } : {}) })
         .then((reply) => {
           if (mine !== seq) return;
           set({ searching: false, error: null, current: -1, result: { key, query, options, reply, groups: groupMatches(reply.matches) } });

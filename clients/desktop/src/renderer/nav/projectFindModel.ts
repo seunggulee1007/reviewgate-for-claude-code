@@ -41,7 +41,7 @@ export function regexProblem(query: string): string | null {
 /** The line under the field for a pattern that is not one — the reason as JavaScript or the engine gave it. */
 export function regexProblemText(reason: string): string {
   const r = reason.trim();
-  return r ? t("Not a valid regular expression — {0}", r) : t("Not a valid regular expression");
+  return r ? t("Invalid regex: {0}", r) : t("Invalid regex");
 }
 
 /** The pattern the rows are marked with: the query (escaped unless `regex`), `\b(?:…)\b` for whole words; null: none. */

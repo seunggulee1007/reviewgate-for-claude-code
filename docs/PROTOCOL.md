@@ -7404,7 +7404,7 @@ type ProjectSearchMatch = { path: string; line: number; text: string };
   file opens in the review's diff, which takes the sidebar to Changes). The field searches 300 ms after typing stops (two
   characters or more; Enter any — once that search is answered, Enter / Shift+Enter go to the next / previous match), [Aa]
   match case, [W] whole word, [.*] regular expression: `regex: true` is sent only while it is on; a pattern JavaScript's
-  `RegExp` cannot read is said under the field ("올바른 정규식이 아니에요 — <reason>") and nothing is sent; the engine's
+  `RegExp` cannot read is said under the field ("잘못된 정규식: <reason>") and nothing is sent; the engine's
   `invalid_regex` refusal reads the same way; an engine without `regex` ignores the field. Under the field the Mac's summary
   ("12개 찾음 · 파일 3개", orange with "앞의 500개만" / "20초 뒤 멈춤") or the refusal. The matches by file: name, folder, count
   (a click opens its first match), then line number and the line without its indent, the matches marked with the reply's

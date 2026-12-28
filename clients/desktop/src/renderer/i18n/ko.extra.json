@@ -208,8 +208,6 @@
   "Clear the search": "검색 지우기",
   "Regular expression": "정규식",
   "Regular expression — the query is read as a pattern": "정규식 — 검색어를 패턴으로 읽어요",
-  "Not a valid regular expression": "올바른 정규식이 아니에요",
-  "Not a valid regular expression — {0}": "올바른 정규식이 아니에요 — {0}",
   "Folder {0}": "폴더 {0}",
   "Follow-up question": "이어서 물을 질문",
   "For languages I know:": "잘 아는 언어 파일에는:",

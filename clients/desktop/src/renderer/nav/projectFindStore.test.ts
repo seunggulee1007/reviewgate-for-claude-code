@@ -169,7 +169,7 @@ describe("regular expressions (§47, Windows)", () => {
     vi.advanceTimersByTime(1000);
     f.enter(1);
     expect(searches()).toHaveLength(0);
-    expect(m.useProjectFind.getState().error).toMatch(/^Not a valid regular expression — /);
+    expect(m.useProjectFind.getState().error).toMatch(/^Invalid regex: /);
     f.setQuery("get()");
     expect(m.useProjectFind.getState().error).toBeNull();
     vi.advanceTimersByTime(300);
@@ -194,12 +194,12 @@ describe("regular expressions (§47, Windows)", () => {
     f.setQuery("(?<=a)b"); // JavaScript reads it, the engine may not
     f.search();
     await flush();
-    expect(m.useProjectFind.getState().error).toBe("Not a valid regular expression — unmatched ) in pattern");
+    expect(m.useProjectFind.getState().error).toBe("Invalid regex: unmatched ) in pattern");
     answer = () => ({ ok: false, error: "invalid_regex", code: "invalid_regex" });
     f.setQuery("(?=a)b");
     f.search();
     await flush();
-    expect(m.useProjectFind.getState().error).toBe("Not a valid regular expression");
+    expect(m.useProjectFind.getState().error).toBe("Invalid regex");
   });
 });
 

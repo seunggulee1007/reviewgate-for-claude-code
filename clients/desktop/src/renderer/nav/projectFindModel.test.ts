@@ -70,8 +70,8 @@ describe("regexProblem", () => {
     expect(regexProblem("a(b")).toMatch(/group|\)/i);
     expect(regexProblem("a(b")).not.toMatch(/^Invalid regular expression/);
     expect(regexProblem("a(b)+")).toBeNull();
-    expect(regexProblemText("Unterminated group")).toBe("Not a valid regular expression — Unterminated group");
-    expect(regexProblemText(" ")).toBe("Not a valid regular expression");
+    expect(regexProblemText("Unterminated group")).toBe("Invalid regex: Unterminated group");
+    expect(regexProblemText(" ")).toBe("Invalid regex");
   });
 });
 
