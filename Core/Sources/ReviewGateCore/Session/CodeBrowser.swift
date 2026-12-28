@@ -154,6 +154,21 @@ public enum CodeBrowserText {
     }
 }
 
+extension FindPattern {
+    /// §47: Find in Project's rows marked as the engine matched them. A whole word is the engine's (`project_search`): no
+    /// letter, mark, digit or connector of any script on either side — ICU's `\b` of the find bars differs for a query
+    /// that starts or ends with a non-word character (`(주문)`). With [W] the pattern's `query` is that wrapped expression.
+    public static func projectSearch(_ raw: String, options: FindOptions) -> FindPattern {
+        guard options.wholeWord else { return FindPattern(raw, options: options) }
+        // The query alone first: wrapped, "a)(b" would pass as a valid pattern.
+        let alone = FindPattern(raw, options: FindOptions(caseSensitive: options.caseSensitive, regex: options.regex))
+        guard !alone.isEmpty, alone.error == nil else { return alone }
+        let source = options.regex ? alone.query : NSRegularExpression.escapedPattern(for: alone.query)
+        let word = #"[\p{L}\p{M}\p{N}\p{Pc}]"#
+        return FindPattern("(?<!\(word))(?:\(source))(?!\(word))", options: FindOptions(caseSensitive: options.caseSensitive, regex: true))
+    }
+}
+
 /// The window's code browser: the file open in the diff pane and the project search.
 @MainActor
 @Observable
@@ -188,6 +203,11 @@ public final class CodeBrowserStore {
     public private(set) var searchGroups: [ProjectSearchGroup] = []
     public private(set) var isSearching = false
     public private(set) var searchError: String?
+    /// `searchKey` of the search `searchReply` / `searchError` answer (the field's error is the current query's only).
+    public private(set) var answeredKey: String?
+    /// The rows' marks: the reply's query with the switches it was searched with (`FindPattern.projectSearch`), not the
+    /// ones on now.
+    public private(set) var searchPattern = FindPattern.none
     /// `searchKey` of the latest search, running or answered (the Search tab does not run it again when shown again).
     @ObservationIgnored public private(set) var searchedKey: String?
     /// Bumped to bring the Search tab forward and focus its field (⇧⌘F, a row's "Find in Project").
@@ -262,25 +282,33 @@ public final class CodeBrowserStore {
             searchGroups = []
             searchError = nil
             searchedKey = nil
+            answeredKey = nil
+            searchPattern = .none
             isSearching = false
             return
         }
         isSearching = true
         searchedKey = key
+        let sent = FindOptions(caseSensitive: caseSensitive, wholeWord: wholeWord, regex: regex)   // the switches may change meanwhile
         defer { if seq == searchSeq { isSearching = false } }
         do {
-            let reply = try await request(.projectSearch(query: query, caseSensitive: caseSensitive, wholeWord: wholeWord, regex: regex))
+            let reply = try await request(.projectSearch(query: query, caseSensitive: sent.caseSensitive, wholeWord: sent.wholeWord, regex: sent.regex))
             guard seq == searchSeq else { return }
             guard case let .projectSearch(r) = reply else { throw EngineClientError.unexpectedReply(String(describing: reply)) }
             searchReply = r
             searchGroups = CodeBrowserText.groups(r.matches)
             searchError = nil
+            answeredKey = key
+            // A regex only when the engine searched it as one (an older engine ignores `regex`).
+            searchPattern = .projectSearch(r.query, options: FindOptions(caseSensitive: sent.caseSensitive, wholeWord: sent.wholeWord, regex: r.regex))
         } catch {
             guard seq == searchSeq else { return }
             searchReply = nil
             searchGroups = []
             searchError = CodeBrowserText.message(error)
             searchedKey = nil
+            answeredKey = key
+            searchPattern = .none
         }
     }
 
@@ -342,6 +370,8 @@ public final class CodeBrowserStore {
         searchGroups = []
         searchError = nil
         searchedKey = nil
+        answeredKey = nil
+        searchPattern = .none
         isSearching = false
     }
 }

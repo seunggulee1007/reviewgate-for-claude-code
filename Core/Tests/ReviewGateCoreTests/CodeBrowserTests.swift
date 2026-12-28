@@ -256,4 +256,52 @@ import Testing
         app.codeBrowser.prepareSearch(word: "CartService")
         #expect(!app.codeBrowser.regex)
     }
+
+    /// The rows are marked by the engine's whole-word rule (§47), not ICU's `\b` of the find bars.
+    @Test func projectSearchPatternUsesTheEnginesWordRule() {
+        let found = { (p: FindPattern, text: String) in p.ranges(in: text).map { String(text[$0]) } }
+        let word = FindPattern.projectSearch("주문", options: FindOptions(wholeWord: true))
+        #expect(found(word, "주문 x") == ["주문"] && found(word, "(주문)") == ["주문"])
+        #expect(!word.matches("가주문나") && !word.matches("주문서") && !word.matches("foo_주문"))
+        #expect(found(FindPattern.projectSearch("a|ab", options: FindOptions(wholeWord: true, regex: true)), "cab ab") == ["ab"])
+        // A query that starts with a non-word character: the engine finds it after a blank, ICU's `\b` does not.
+        #expect(found(FindPattern.projectSearch("(주문)", options: FindOptions(wholeWord: true)), "x (주문)") == ["(주문)"])
+        #expect(FindPattern("(주문)", options: FindOptions(wholeWord: true)).ranges(in: "x (주문)").isEmpty)   // the find bars' rule, unchanged
+        #expect(found(FindPattern.projectSearch("CART", options: FindOptions(wholeWord: true)), "a cart; cartId") == ["cart"])
+        #expect(FindPattern.projectSearch("CART", options: FindOptions(caseSensitive: true, wholeWord: true)).ranges(in: "a cart").isEmpty)
+        // The query alone is checked first; without [W] it is the plain pattern.
+        #expect(FindPattern.projectSearch("a)(b", options: FindOptions(wholeWord: true, regex: true)).error != nil)
+        #expect(FindPattern.projectSearch(" cart ", options: FindOptions()) == FindPattern(" cart ", options: FindOptions()))
+        #expect(FindPattern.projectSearch("  ", options: FindOptions(wholeWord: true)).isEmpty)
+    }
+
+    /// The marks follow the switches the reply was searched with; the field's error is the current query's only.
+    @Test func searchPatternAndErrorBelongToTheSearchTheyAnswer() async {
+        let app = makeState()
+        app.handle(.state(snapshot(seq: 1)))
+        app.replySink = { command in
+            guard case let .projectSearch(query, _, _, regex, _) = command else { throw EngineClientError.unexpectedReply("x") }
+            if query == "((" { throw EngineClientError.refused("invalid_regex:missing closing parenthesis", code: "invalid_regex") }
+            return .projectSearch(ProjectSearchReply(query: query, regex: regex, matches: [ProjectSearchMatch(path: "a", line: 1, text: "x 주문 가주문나")]))
+        }
+        let browser = app.codeBrowser
+        browser.searchQuery = "주문"
+        browser.wholeWord = true
+        await app.searchProject()
+        browser.wholeWord = false   // toggled after the reply: the rows still show what was searched
+        #expect(browser.searchPattern.ranges(in: "x 주문 가주문나").count == 1)
+        #expect(browser.answeredKey == CodeBrowserStore.searchKey(query: "주문", caseSensitive: false, wholeWord: true))
+
+        browser.regex = true
+        browser.searchQuery = "(("
+        await app.searchProject()
+        let key = CodeBrowserStore.searchKey(query: "((", caseSensitive: false, wholeWord: false, regex: true)
+        #expect(browser.answeredKey == key && browser.searchError == CodeBrowserText.invalidRegex("missing closing parenthesis"))
+        #expect(browser.searchPattern.isEmpty)
+        browser.searchQuery = "("   // not searched (one character): the error above answers another query
+        #expect(browser.answeredKey != CodeBrowserStore.searchKey(query: browser.searchQuery, caseSensitive: false, wholeWord: false, regex: true))
+        browser.searchQuery = ""
+        await app.searchProject()
+        #expect(browser.answeredKey == nil && browser.searchPattern.isEmpty)
+    }
 }
