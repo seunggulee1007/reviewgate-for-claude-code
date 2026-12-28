@@ -8819,6 +8819,8 @@ pieces). Clients only.
   long line) gives the search up instead of hanging — 1 s for a diff's search (off the main thread, cancelled by the next
   keystroke), 200 ms for the chat's (on the main thread), 50 ms for marking one row; ICU's progress callback checks the
   time and the task's cancellation while it matches. The other searches are linear and unbounded, as before.
+  A search that gave up shows the red count "Search too slow" ("검색이 너무 오래 걸려요") and marks nothing; on the Mac a
+  regular expression marks rows only once its search has finished, and the chat does not repeat a slow one as rows arrive.
   Mac: the toggles sit after the field in `DiffFindBar` and `TranscriptFindBar` (`FindOptionToggles`, the project
   search's look), with tooltips "Match case" / "Words" / "Use regular expression"; an invalid expression shows the red
   count "Invalid regex" with the reason in its tooltip. Each window keeps one set for its diffs and one for its chat

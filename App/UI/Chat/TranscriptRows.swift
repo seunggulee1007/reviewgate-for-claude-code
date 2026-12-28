@@ -214,7 +214,7 @@ struct TranscriptLeafRow: View, Equatable {
         let isMatch = view.isMatch(item.id)
         let isCurrent = view.currentMatch == item.id
         TranscriptRowView(item: item, facts: facts,
-                          match: isMatch && Self.drawsMatch(item) ? RowMatch(query: view.findPattern, isCurrent: isCurrent) : nil,
+                          match: isMatch && Self.drawsMatch(item) ? RowMatch(query: view.markPattern, isCurrent: isCurrent) : nil,
                           flashing: flashing,
                           revealMatch: isCurrent)
             .equatable()

@@ -50532,6 +50532,22 @@
         }
       }
     },
+    "Search too slow": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search too slow"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "검색이 너무 오래 걸려요"
+          }
+        }
+      }
+    },
     "Waiting to send": {
       "localizations": {
         "en": {

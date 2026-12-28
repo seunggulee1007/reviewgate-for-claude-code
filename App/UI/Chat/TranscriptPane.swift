@@ -50,6 +50,10 @@ final class TranscriptViewState {
         didSet { matchSet = Set(findMatches) }
     }
     private(set) var matchSet: Set<UUID> = []
+    /// The pattern `findMatches` were found with — the rows mark by it.
+    var markPattern = FindPattern.none
+    /// The regular expression's search gave up (`FindBudget`).
+    var findTooSlow = false
     var findFocusTick = 0
     // Scroll following: the transcript sticks to the bottom only while the user is there.
     var follow = true
@@ -302,6 +306,7 @@ struct TranscriptPane: View {
                     TranscriptFindBar(query: $view.findQuery,
                                       options: $view.findOptions,
                                       error: view.findPattern.error,
+                                      tooSlow: view.findTooSlow,
                                       current: view.findMatches.isEmpty ? nil : view.findIndex,
                                       total: view.findMatches.count,
                                       focusTick: view.findFocusTick,
@@ -359,7 +364,7 @@ struct TranscriptPane: View {
                 jumpToMatch(0, proxy: proxy)
             }
             .onChange(of: store.transcriptStructureRevision) { _, _ in
-                if view.findVisible { recomputeMatches() }
+                if view.findVisible && !view.findTooSlow { recomputeMatches() }   // a slow one waits for a new query
             }
         }
     }
@@ -426,7 +431,10 @@ struct TranscriptPane: View {
     /// MARK: wave7 w7-chat — §45.1: the rows as they are now; a tool call's JSON is worked out once per search, not per keystroke.
     private func recomputeMatches() {
         let shown = cache.shown(store)
-        view.findMatches = TranscriptSearch.matches(view.findQuery, in: shown.model.nodes, options: view.findOptions) { shown.lookups.searchText(shown.liveItem($0)) }
+        let found = TranscriptSearch.boundedMatches(view.findQuery, in: shown.model.nodes, options: view.findOptions) { shown.lookups.searchText(shown.liveItem($0)) }
+        view.findTooSlow = found == nil
+        view.markPattern = found == nil ? .none : view.findPattern
+        view.findMatches = found ?? []
         if view.findIndex >= view.findMatches.count { view.findIndex = max(0, view.findMatches.count - 1) }
     }
 
