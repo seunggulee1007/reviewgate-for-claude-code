@@ -83,12 +83,23 @@ export function projectFileLines({ path, bytes, size }: ProjectBytes): ProjectFi
 export type ProjectSearchOptions = { query: unknown; caseSensitive?: unknown; wholeWord?: unknown; regex?: unknown; limit?: unknown; timeoutMs?: number };
 export type ProjectSearchResult = { query: string; regex: boolean; matches: ProjectSearchMatch[]; truncated: boolean; timedOut: boolean };
 
+/** A word character for whole-word search: a letter, mark, digit or connector (`_`) of any script — the clients' rule too. */
+export const WORD_CHAR = "[\\p{L}\\p{M}\\p{N}\\p{Pc}]";
+/**
+ * The locale `git grep -P` runs in. git compiles PCRE2 with UTF and UCP (characters, not bytes; Unicode `\w`, `\b` and
+ * case folding) only when `is_utf8_locale()`: the codeset after the dot of LC_ALL / LC_CTYPE / LANG — on Windows the
+ * variables themselves (Git for Windows' own default is `C.UTF-8`). `LC_ALL=C` would make `.` one byte.
+ */
+const UTF8_LOCALE = process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8";
+
 /**
  * `project_search`: `git grep` over the worktree's tracked and untracked-but-not-ignored text files (`--untracked -I`,
  * what `list_files` lists), the query as a fixed string (`-F`) — or with `regex` a Perl-compatible regular expression
- * (`-P`; `-E` when this git has no PCRE) — ignoring case unless `caseSensitive`, whole words with `wholeWord`. A regex
- * JavaScript or git cannot compile is refused `invalid_regex:<reason>`. Read as it streams: the first `limit` matches,
- * then git is stopped (`truncated`); after `PROJECT_SEARCH_TIMEOUT_MS` likewise (`timedOut`).
+ * (`-P`; `-E` when this git has no PCRE) — ignoring case unless `caseSensitive`. `wholeWord` goes through `-P` too (a
+ * fixed string escaped): the match may not touch a `WORD_CHAR` on either side (git's own `-w` knows only ASCII words and
+ * misses "ab" for `a|ab`); without PCRE it is `-w`. A regex JavaScript or git cannot compile is refused
+ * `invalid_regex:<reason>`. Read as it streams: the first `limit` matches, then git is stopped (`truncated`); after
+ * `PROJECT_SEARCH_TIMEOUT_MS` likewise (`timedOut`).
  */
 export async function searchProject(root: string, opts: ProjectSearchOptions): Promise<ProjectSearchResult> {
   const query = typeof opts.query === "string" ? opts.query : "";
@@ -112,20 +123,32 @@ export async function searchProject(root: string, opts: ProjectSearchOptions): P
   // `grep.column` / `grep.fullName` / `grep.fallbackToNoIndex` change what a line holds.
   const head = ["-C", root, ...shadowArgs(root), "-c", "core.quotepath=off", "-c", "submodule.recurse=false", "-c", "grep.column=false", "-c", "grep.fullName=false",
     "-c", "grep.fallbackToNoIndex=false", "grep", "-n", "-z", "-I", "--no-color", "--untracked"];
-  const tail = [...(caseSensitive ? [] : ["-i"]), ...(opts.wholeWord === true ? ["-w"] : []), "-e", query, "--"];
-  const grep = (syntax: "-F" | "-P" | "-E") => runGrep(root, [...head, syntax, ...tail], { query, caseSensitive, regex, limit, timeoutMs: opts.timeoutMs });
-  if (!regex) return grep("-F");
+  const wholeWord = opts.wholeWord === true;
+  const grep = (syntax: "-F" | "-P" | "-E", pattern: string, word = false) =>
+    runGrep(root, [...head, syntax, ...(caseSensitive ? [] : ["-i"]), ...(word ? ["-w"] : []), "-e", pattern, "--"],
+      { query, caseSensitive, regex, syntax, limit, timeoutMs: opts.timeoutMs });
+  if (!regex && !wholeWord) return grep("-F", query);
+  const source = regex ? query : query.replace(/[\\^$.|?*+()[\]{}]/g, "\\$&");
   try {
-    return await grep("-P");
+    return await grep("-P", wholeWord ? `(?<!${WORD_CHAR})(?:${source})(?!${WORD_CHAR})` : source);
   } catch (e) {
-    // A git built without PCRE refuses `-P`: once more as an extended regex (no `\d`, lookarounds — they then do not match).
-    if (e instanceof CommandRefused && e.code === "no_pcre") return grep("-E");
+    // A git built without PCRE refuses `-P`: once more as an extended regex (no `\d`, lookarounds — they then do not
+    // match) or the fixed string, whole words as git's `-w`.
+    if (e instanceof CommandRefused && e.code === "no_pcre") return grep(regex ? "-E" : "-F", query, wholeWord);
     throw e;
   }
 }
 
-function runGrep(root: string, args: string[], o: { query: string; caseSensitive: boolean; regex: boolean; limit: number; timeoutMs?: number }): Promise<ProjectSearchResult> {
-  const { query, caseSensitive, regex, limit } = o;
+function runGrep(
+  root: string,
+  args: string[],
+  o: { query: string; caseSensitive: boolean; regex: boolean; syntax: "-F" | "-P" | "-E"; limit: number; timeoutMs?: number },
+): Promise<ProjectSearchResult> {
+  const { query, caseSensitive, regex, syntax, limit } = o;
+  // `-P` in a UTF-8 locale (see UTF8_LOCALE); messages stay git's English (LC_ALL also sets LC_MESSAGES; LANGUAGE would
+  // override it). The others keep `LC_ALL=C`: a fixed string folds ASCII letters only, as before.
+  const env: NodeJS.ProcessEnv = { ...process.env, LC_ALL: syntax === "-P" ? UTF8_LOCALE : "C" };
+  delete env.LANGUAGE;
   return new Promise<ProjectSearchResult>((resolve, reject) => {
     const matches: ProjectSearchMatch[] = [];
     let truncated = false;
@@ -133,7 +156,7 @@ function runGrep(root: string, args: string[], o: { query: string; caseSensitive
     let stopped = false;
     let pending: Buffer = Buffer.alloc(0);
     let stderr = "";
-    const child = spawn(getGitPath(), args, { cwd: root, env: { ...process.env, LC_ALL: "C" }, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+    const child = spawn(getGitPath(), args, { cwd: root, env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     const stop = () => {
       if (stopped) return;
       stopped = true;
@@ -183,15 +206,17 @@ function runGrep(root: string, args: string[], o: { query: string; caseSensitive
       clearTimeout(timer);
       // 1: nothing matched; a status we caused by stopping it does not count.
       if (!stopped && status !== 0 && status !== 1) {
-        const line = stderr.split(/\r?\n/).find((l) => l.trim())?.trim().slice(0, 200) ?? `exit ${status}`;
-        if (regex && /USE_LIBPCRE|Perl-compatible/.test(stderr)) {
+        const first = stderr.split(/\r?\n/).find((l) => l.trim())?.trim() ?? `exit ${status}`;
+        const line = first.slice(0, 200);
+        if (syntax === "-P" && /USE_LIBPCRE|Perl-compatible/.test(stderr)) {
           reject(new CommandRefused("no_pcre", { code: "no_pcre" }));
           return;
         }
-        // git's own complaint about the pattern: "fatal: -e option, '(': missing closing parenthesis".
-        const bad = regex ? /^fatal: (?:-e option|command line), '.*': (.+)$/s.exec(line) : null;
+        // git's own complaint about the pattern: "fatal: -e option, '(': missing closing parenthesis" — read on the whole
+        // line (a long pattern would push the reason past a cut), the reason then cut.
+        const bad = syntax !== "-F" ? /^fatal: (?:-e option|command line), '.*': (.+)$/s.exec(first) : null;
         if (bad) {
-          reject(new CommandRefused(`invalid_regex:${bad[1]}`, { code: "invalid_regex" }));
+          reject(new CommandRefused(`invalid_regex:${bad[1].slice(0, 200)}`, { code: "invalid_regex" }));
           return;
         }
         reject(new CommandRefused(`search_failed:${line}`, { code: "search_failed" }));

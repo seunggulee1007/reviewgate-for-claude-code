@@ -146,12 +146,40 @@ describe("§47 project_search", () => {
     expect((await h.engine.request({ type: "project_search", query: "a.c" })).regex).toBeUndefined();
   });
 
+  it("regex: characters, not bytes — Hangul `.` and `\\w`, Unicode case folding (git -P in a UTF-8 locale)", async () => {
+    const { h, dir } = await opened();
+    write(dir, "ko.txt", "한국글\n주문서\nécole\n");
+    const texts = async (cmd: Record<string, unknown>) =>
+      (await h.engine.request({ type: "project_search", query: "", ...cmd })).matches.filter((m) => m.path === "ko.txt").map((m) => m.text);
+    expect(await texts({ query: "한.글", regex: true })).toEqual(["한국글"]);
+    expect(await texts({ query: "^\\w+$", regex: true, caseSensitive: true })).toEqual(["한국글", "주문서", "école"]);
+    expect(await texts({ query: "^주.서$", regex: true })).toEqual(["주문서"]);
+    expect(await texts({ query: "ÉCOLE", regex: true })).toEqual(["école"]);
+    // A fixed string still folds ASCII letters only.
+    expect(await texts({ query: "ÉCOLE" })).toEqual([]);
+  });
+
+  it("wholeWord: an alternative that is a whole word is found, and a Hangul word is not found inside a longer one", async () => {
+    const { h, dir } = await opened();
+    write(dir, "w.txt", "ab\ncab ab\ncab\n가주문나\n주문서\nfoo_주문\n주문 x\n(주문)\n");
+    const texts = async (cmd: Record<string, unknown>) =>
+      (await h.engine.request({ type: "project_search", query: "", ...cmd })).matches.filter((m) => m.path === "w.txt").map((m) => m.text);
+    // git's own -w retries from the next position, not the next alternative: it found neither.
+    expect(await texts({ query: "a|ab", regex: true, wholeWord: true })).toEqual(["ab", "cab ab"]);
+    expect(await texts({ query: "주문", wholeWord: true })).toEqual(["주문 x", "(주문)"]);
+    expect(await texts({ query: "주문", regex: true, wholeWord: true })).toEqual(["주문 x", "(주문)"]);
+    // A fixed string's regex characters are escaped on the way to -P.
+    expect(await texts({ query: "(주문)", wholeWord: true })).toEqual(["(주문)"]);
+  });
+
   it("regex: a pattern that does not compile is refused invalid_regex with a readable reason", async () => {
     const { h } = await opened();
     await expect(h.engine.request({ type: "project_search", query: "(", regex: true })).rejects.toThrow(/^invalid_regex:Unterminated group$/);
     await expect(h.engine.request({ type: "project_search", query: "a[", regex: true })).rejects.toThrow(/invalid_regex:/);
     // JavaScript accepts it, PCRE does not: git's complaint, the same code.
     await expect(h.engine.request({ type: "project_search", query: "(?<=a+)b", regex: true })).rejects.toThrow(/invalid_regex:/);
+    // A long one: git's line is read whole, so its reason is still found past the 200-character cut.
+    await expect(h.engine.request({ type: "project_search", query: `${"x".repeat(300)}\\p{Foo}`, regex: true })).rejects.toThrow(/^invalid_regex:[^x]+$/);
     // The same text without `regex` is a fixed string.
     expect((await h.engine.request({ type: "project_search", query: "(" })).matches).toEqual([
       { path: "src/main/java/CartService.java", line: 2, text: "  void cartId() {}" },

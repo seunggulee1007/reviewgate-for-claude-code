@@ -7354,20 +7354,34 @@ type ProjectSearchMatch = { path: string; line: number; text: string };
   no lines. At most 2 MB and 20 000 lines are sent — beyond either, the first ones (a partial last line dropped) and
   `truncated`; `size` is the whole file's.
 - **`project_search`**: the query is a fixed string (`-F`; passed with `-e`, so `-n` is text), ignoring case
-  unless `caseSensitive` (`-i`; `LC_ALL=C`, so only ASCII letters fold), `wholeWord` → `-w`. Refused `empty_query` (blank)
+  unless `caseSensitive` (`-i`; `LC_ALL=C`, so only ASCII letters fold — `regex` and `wholeWord` below fold Unicode),
+  `wholeWord` as below. Refused `empty_query` (blank)
   and `invalid_query` (a control character — a newline would make git search each line — or over 500 characters). git's
   output is read as it streams, path verbatim (`-z`): the first `limit` matches (default 500, at most 2 000), then git is
   stopped and `truncated`; after 20 s likewise with `timedOut` (the matches found until then). A line over 400 characters
   comes back as 400 around its first match, "…" where cut. git failing otherwise: `search_failed:<its first line>`.
 - **`regex: true`** (the user: "정규식 이런건 안돼?"): the query is a Perl-compatible regular expression (`git grep -P`, the
-  closest to JavaScript's and ICU's syntax; `-i` / `-w` as above). A git built without PCRE refuses `-P`: the search runs
-  once more with `-E` (POSIX extended — `\d`, lookarounds and the like then do not match). Before git runs, the engine
+  closest to JavaScript's and ICU's syntax; `-i` as above). A git built without PCRE refuses `-P`: the search runs
+  once more with `-E` (POSIX extended — `\d`, lookarounds and the like then do not match). **Characters, not bytes:** `-P`
+  runs in a UTF-8 locale — `LC_ALL=en_US.UTF-8` on macOS, `C.UTF-8` elsewhere (on Windows the value Git for Windows itself
+  sets when none is given) — since git compiles PCRE2 with `PCRE2_UTF | PCRE2_UCP` only when its `is_utf8_locale()` sees a
+  UTF-8 codeset after the dot of LC_ALL / LC_CTYPE / LANG (Git for Windows reads the variables themselves). Under the
+  `LC_ALL=C` of a fixed string `.` would be one byte: `한.글` missed "한국글" and `^\w+$` missed "주문서". With UCP (git 2.40
+  and later on PCRE2 10.35+) `\w`, `\d` and `\b` are Unicode (a Hangul syllable is a `\w`); an older git leaves them ASCII.
+  Exception to "only ASCII letters fold": `-i` here folds Unicode case (`ÉCOLE` finds "école"). `LANGUAGE` is dropped, so
+  git's messages stay English for the reason below. Before git runs, the engine
   compiles it as a JavaScript `RegExp` (`i` unless `caseSensitive`); one that does not compile there, or that git refuses
   (`fatal: -e option, '<query>': <reason>`, exit 128), is refused `invalid_regex:<reason>` — the reason as JavaScript or
-  git words it, ≤ 200 characters (`invalid_regex:Unterminated group`, `invalid_regex:lookbehind assertion is not fixed
+  git words it (git's line read whole, then its reason cut), ≤ 200 characters (`invalid_regex:Unterminated group`, `invalid_regex:lookbehind assertion is not fixed
   length`). The reply echoes `regex: true`; a long line's window centres on the pattern's first match (the line's start
   when JavaScript does not find it). `limit`, `truncated`, `timedOut` and the 20 s stop are as for a fixed string. An
   engine before this ignores `regex` and searches the text as a fixed string (no `regex` in its reply).
+- **`wholeWord`**: the match may not touch a word character — a letter, mark, digit or connector of any script,
+  `[\p{L}\p{M}\p{N}\p{Pc}]` — on either side. On the PCRE path the pattern is sent as
+  `(?<![\p{L}\p{M}\p{N}\p{Pc}])(?:<query>)(?![\p{L}\p{M}\p{N}\p{Pc}])`, a fixed string escaped first (so it runs as `-P` in
+  the UTF-8 locale too and folds Unicode case). git's own `-w` is used only without PCRE (`-F -w` / `-E -w`): it knows
+  ASCII words only ("주문" was found inside "가주문나") and retries a failed match from the next position, not the next
+  alternative (`a|ab` found neither "ab" nor "cab ab").
 - **Lanes.** `project_file` is a read on the query lane (with `list_files`); `project_search` has a lane of its own
   (`search`) so a slow grep never holds up the composer's @-mention list, and nothing waits behind a turn or a commit.
 - **Mac** (Core `Session/CodeBrowser.swift` — `CodeBrowserStore`, `CodeBrowserText`, `AppState.openProjectFile(path:line:)`;
