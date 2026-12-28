@@ -8977,6 +8977,22 @@
         }
       }
     },
+    "Invalid regex": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid regex"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "잘못된 정규식"
+          }
+        }
+      }
+    },
     "It is not on disk any more": {
       "localizations": {
         "en": {
@@ -11841,6 +11857,22 @@
         }
       }
     },
+    "Use regular expression": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use regular expression"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정규식 사용"
+          }
+        }
+      }
+    },
     "Used by": {
       "localizations": {
         "en": {
@@ -12061,6 +12093,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "리뷰 diff에서 고른 줄이 있으면 사이드 패널 대신 그 줄 아래에 묻기 창이 열려요"
+          }
+        }
+      }
+    },
+    "Words": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Words"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "단어 단위"
           }
         }
       }

@@ -8781,6 +8781,10 @@ pieces). Clients only.
   letters are word characters); ".*" the query is a regular expression, kept as written (not trimmed), `^` / `$` per line,
   matches of no length ignored. An invalid expression finds nothing and the bar says why. Core `FindOptions` /
   `FindPattern` (`NSRegularExpression`); with "W" or ".*" on, accents count in the chat too.
+  Mac: the toggles sit after the field in `DiffFindBar` and `TranscriptFindBar` (`FindOptionToggles`, the project
+  search's look), with tooltips "Match case" / "Words" / "Use regular expression"; an invalid expression shows the red
+  count "Invalid regex" with the reason in its tooltip. Each window keeps one set for its diffs and one for its chat
+  until it closes (not saved to the settings).
 - **The change limit's rows have the way out** (Mac). A "change limit reached / exceeded" row has [한도 바꾸기…], which
   opens Settings (General holds the limit).
 - **Restored rows at full contrast** (Mac). Rows restored from an earlier session are drawn as any other (at 0.6 their

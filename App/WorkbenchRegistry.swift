@@ -88,6 +88,8 @@ final class WindowModel {
     // MARK: wave2 mac-diff
     /// Bumped by ⌥⌘F (Edit → Find in Diff): the diff / full-file / history / PR diff list in front opens its find bar.
     var diffFindTick = 0
+    /// The diff find bar's "Aa" / "W" / ".*", for as long as the window is open.
+    var diffFindOptions = FindOptions()
     /// A chat link to a file under review (`ChatLinkOpener`, "Show diff"): the diff pane opens — also for the file already
     /// selected with the pane collapsed, which `selectedPath` never says — and the diff scrolls to `line` and marks it.
     /// `DiffView` takes it (back to nil) once its diff is there.

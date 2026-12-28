@@ -40,7 +40,11 @@ final class TranscriptViewState {
     var denyInstructions: [String: String] = [:]
     // ⌘F
     var findVisible = false
-    var findQuery = ""
+    var findQuery = "" { didSet { findPattern = TranscriptSearch.pattern(findQuery, options: findOptions) } }
+    /// "Aa" / "W" / ".*", for as long as the window is open.
+    var findOptions = FindOptions() { didSet { findPattern = TranscriptSearch.pattern(findQuery, options: findOptions) } }
+    /// `findQuery` with `findOptions`, compiled.
+    private(set) var findPattern = FindPattern.none
     var findIndex = 0
     var findMatches: [UUID] = [] {
         didSet { matchSet = Set(findMatches) }
@@ -296,6 +300,8 @@ struct TranscriptPane: View {
             .safeAreaInset(edge: .top, spacing: 0) {
                 if view.findVisible {
                     TranscriptFindBar(query: $view.findQuery,
+                                      options: $view.findOptions,
+                                      error: view.findPattern.error,
                                       current: view.findMatches.isEmpty ? nil : view.findIndex,
                                       total: view.findMatches.count,
                                       focusTick: view.findFocusTick,
@@ -348,7 +354,7 @@ struct TranscriptPane: View {
                     withAnimation(.easeInOut(duration: 0.2)) { proxy.scrollTo(item.id, anchor: .center) }
                 }
             }
-            .onChange(of: view.findQuery) { _, _ in
+            .onChange(of: view.findPattern) { _, _ in
                 recomputeMatches()
                 jumpToMatch(0, proxy: proxy)
             }
@@ -420,7 +426,7 @@ struct TranscriptPane: View {
     /// MARK: wave7 w7-chat — §45.1: the rows as they are now; a tool call's JSON is worked out once per search, not per keystroke.
     private func recomputeMatches() {
         let shown = cache.shown(store)
-        view.findMatches = TranscriptSearch.matches(view.findQuery, in: shown.model.nodes) { shown.lookups.searchText(shown.liveItem($0)) }
+        view.findMatches = TranscriptSearch.matches(view.findQuery, in: shown.model.nodes, options: view.findOptions) { shown.lookups.searchText(shown.liveItem($0)) }
         if view.findIndex >= view.findMatches.count { view.findIndex = max(0, view.findMatches.count - 1) }
     }
 

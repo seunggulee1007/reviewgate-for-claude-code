@@ -136,7 +136,7 @@ struct RowFacts: Equatable {
 
 /// ⌘F on a row that draws the matched words itself.
 struct RowMatch: Equatable {
-    var query: String
+    var query: FindPattern
     var isCurrent: Bool
 }
 
@@ -214,7 +214,7 @@ struct TranscriptLeafRow: View, Equatable {
         let isMatch = view.isMatch(item.id)
         let isCurrent = view.currentMatch == item.id
         TranscriptRowView(item: item, facts: facts,
-                          match: isMatch && Self.drawsMatch(item) ? RowMatch(query: view.findQuery, isCurrent: isCurrent) : nil,
+                          match: isMatch && Self.drawsMatch(item) ? RowMatch(query: view.findPattern, isCurrent: isCurrent) : nil,
                           flashing: flashing,
                           revealMatch: isCurrent)
             .equatable()
