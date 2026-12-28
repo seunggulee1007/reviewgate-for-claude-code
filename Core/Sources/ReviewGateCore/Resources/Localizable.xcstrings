@@ -29245,34 +29245,34 @@
         }
       }
     },
-    "Invalid regular expression": {
+    "Invalid regex": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Invalid regular expression"
+            "value": "Invalid regex"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "정규식이 올바르지 않아요"
+            "value": "잘못된 정규식"
           }
         }
       }
     },
-    "Invalid regular expression: %@": {
+    "Invalid regex: %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Invalid regular expression: %@"
+            "value": "Invalid regex: %@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "정규식이 올바르지 않아요: %@"
+            "value": "잘못된 정규식: %@"
           }
         }
       }

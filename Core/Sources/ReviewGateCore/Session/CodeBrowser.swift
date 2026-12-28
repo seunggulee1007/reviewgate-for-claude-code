@@ -127,8 +127,8 @@ public enum CodeBrowserText {
     /// A regular expression the search cannot use: the engine's `invalid_regex` with its reason (JavaScript's or git's
     /// words), or — without one — a query the result rows cannot compile (`FindPattern.error`).
     public static func invalidRegex(_ reason: String? = nil) -> String {
-        guard let reason, !reason.isEmpty else { return String(localized: "Invalid regular expression", bundle: .module) }
-        return String(localized: "Invalid regular expression: \(reason)", bundle: .module)
+        guard let reason, !reason.isEmpty else { return String(localized: "Invalid regex", bundle: .module) }
+        return String(localized: "Invalid regex: \(reason)", bundle: .module)
     }
 
     /// A refusal of `project_file` / `project_search` in the user's words.
