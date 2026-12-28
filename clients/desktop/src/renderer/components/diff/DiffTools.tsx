@@ -92,6 +92,10 @@ export function DiffFindBar(props: {
   onOptions: (options: FindOptions) => void;
   /** Why the regular expression is not valid. */
   error: string | null;
+  /** The regular expression gave up (findRegex.ts). */
+  slow?: boolean;
+  /** The regular expression is still being searched. */
+  searching?: boolean;
   count: number;
   /** -1: no current hit. */
   current: number;
@@ -136,7 +140,7 @@ export function DiffFindBar(props: {
       />
       <FindToggles options={props.options} onChange={props.onOptions} prefix="Diff find" />
       <span className={`count num ${none ? "none" : ""}`} data-testid="Diff find count" title={props.error ?? undefined}>
-        {!typed ? "" : props.error !== null ? t("Invalid regex") : props.count === 0 ? t("No results") : `${props.current + 1}/${props.count}${props.capped ? "+" : ""}`}
+        {!typed ? "" : props.error !== null ? t("Invalid regex") : props.slow ? t("Search too slow") : props.searching ? "" : props.count === 0 ? t("No results") : `${props.current + 1}/${props.count}${props.capped ? "+" : ""}`}
       </span>
       <button type="button" disabled={props.count === 0} onClick={() => props.onStep(-1)} title={tKey("Previous match", "Find Previous")} aria-label={t("Previous match")}>↑</button>
       <button type="button" disabled={props.count === 0} onClick={() => props.onStep(1)} title={tKey("Next match", "Find Next")} aria-label={t("Next match")}>↓</button>

@@ -8830,6 +8830,10 @@ pieces). Clients only.
   `m`, `i` unless "Aa", and `u`; an expression `u` refuses for a loose escape is compiled without it, its "W" then
   ASCII-only). "W" uses a Unicode word boundary, since JavaScript's `\b` knows ASCII only. As before the query is not
   trimmed there, and the chat's plain search does not ignore accents.
+  Electron: a regular expression runs in a worker (`findRegex.ts`, `findWorker.ts`), since a JavaScript `RegExp` cannot be
+  interrupted and one `exec` on a single long line can take forever: it starts 120 ms after typing stops, the worker is
+  ended after 1 s ("Search too slow", that pattern not tried again), and a new pattern ends the search still running. The
+  plain and whole-word searches stay on the window's thread, undelayed.
 - **The change limit's rows have the way out** (Mac). A "change limit reached / exceeded" row has [한도 바꾸기…], which
   opens Settings (General holds the limit).
 - **Restored rows at full contrast** (Mac). Rows restored from an earlier session are drawn as any other (at 0.6 their

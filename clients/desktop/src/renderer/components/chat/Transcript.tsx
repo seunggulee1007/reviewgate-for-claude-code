@@ -16,8 +16,9 @@ import type { AgentNode } from "@reviewgate/engine";
 import { descendantIds, indexTranscript, isAgentTool, isLive, nestedCallCount, statusTone, type ToolResultItem, type ToolUseItem, type TranscriptIndex } from "../../agents";
 import { t } from "../../i18n";
 import { isRunning, useStore, type ChatItem } from "../../store";
-import { findPattern, useFindOptions } from "../../findPattern";
-import { EMPTY_FIND, planFind, stepIndex } from "../../transcriptFind";
+import { findPattern, useFindOptions, type FindRange } from "../../findPattern";
+import { EMPTY_FIND, itemTexts, planFind, stepIndex, type FindPlan } from "../../transcriptFind";
+import { useRegexSearch } from "../../findRegex";
 import { FindContext, type FindReveal } from "./findContext";
 import { FindToggles } from "../common/FindToggles";
 import { AgentChip } from "../agents/AgentPanel";
@@ -336,7 +337,13 @@ export function Transcript() {
   const [findOpen, setFindOpen] = useState(false);
   const [query, setQuery] = useState("");
   const findOptions = useFindOptions((s) => s.chat);
-  const plan = useMemo(() => (findOpen ? planFind(transcript, query, isAgentTool, findOptions) : EMPTY_FIND), [findOpen, transcript, query, findOptions]);
+  // ".*" is searched in a worker (findRegex.ts); the other searches run here.
+  const regex = useRegexSearch(findOpen && findOptions.regex && query.trim() !== "" && findPattern(query, findOptions).error === null ? transcript : null, itemTexts, query, findOptions);
+  const plan = useMemo(() => {
+    if (!findOpen) return EMPTY_FIND;
+    if (!findOptions.regex) return planFind(transcript, query, isAgentTool, findOptions);
+    return regex.result ? planFind(regex.result.source, query, isAgentTool, findOptions, regex.result.ranges) : EMPTY_FIND;
+  }, [findOpen, transcript, query, findOptions, regex.result]);
   const reveal = useMemo<FindReveal>(() => ({ expand: new Set(plan.expand), openResults: new Set(plan.openResults) }), [plan]);
 
   // Diff → cause: once the agent groups above it have expanded, bring the row into view and flash it.
@@ -472,7 +479,7 @@ export function Transcript() {
 
   return (
     <div className="transcript-wrap">
-      {findOpen && <FindBar query={query} setQuery={setQuery} rowsRef={rowsRef} onClose={() => setFindOpen(false)} onNavigate={() => setStuck(false)} />}
+      {findOpen && <FindBar plan={plan} slow={regex.slow} query={query} setQuery={setQuery} rowsRef={rowsRef} onClose={() => setFindOpen(false)} onNavigate={() => setStuck(false)} />}
       <div className="scroll" ref={scrollRef} data-testid="Transcript">
         <div className="transcript" ref={rowsRef}>
           {viewing ? <ViewedChatHeader /> : <OlderRowsBar scrollRef={scrollRef} rowsRef={rowsRef} /* MARK: wave4 w4-history — §38.3 */ />}
@@ -501,6 +508,7 @@ export function Transcript() {
 }
 
 type HighlightRegistry = { set(name: string, h: unknown): void; delete(name: string): void };
+const nodeTexts = (nodes: Text[]): string[] => nodes.map((n) => n.nodeValue ?? "");
 const highlights = (): HighlightRegistry | null => (typeof CSS !== "undefined" && "highlights" in CSS ? (CSS as unknown as { highlights: HighlightRegistry }).highlights : null);
 const makeHighlight = (ranges: Range[]): unknown => new (window as unknown as { Highlight: new (...r: Range[]) => unknown }).Highlight(...ranges);
 
@@ -509,13 +517,28 @@ const makeHighlight = (ranges: Range[]): unknown => new (window as unknown as { 
  * `planFind` opened the groups and results that hold them), painted with the CSS Custom Highlight API so React's
  * DOM is never touched. Enter / ⇧Enter step, Esc closes.
  */
-function FindBar(props: { query: string; setQuery: (q: string) => void; rowsRef: React.RefObject<HTMLDivElement | null>; onClose: () => void; onNavigate: () => void }) {
-  const { query, setQuery, rowsRef, onClose, onNavigate } = props;
+function FindBar(props: { plan: FindPlan; slow: boolean; query: string; setQuery: (q: string) => void; rowsRef: React.RefObject<HTMLDivElement | null>; onClose: () => void; onNavigate: () => void }) {
+  const { plan, query, setQuery, rowsRef, onClose, onNavigate } = props;
   const transcript = useStore((s) => s.transcript);
   const options = useFindOptions((s) => s.chat);
   const pattern = useMemo(() => findPattern(query, options), [query, options]);
   const [ranges, setRanges] = useState<Range[]>([]);
   const [current, setCurrent] = useState(-1);
+  const [dom, setDom] = useState<Text[] | null>(null);
+  const show = useCallback((nodes: Text[], hits: FindRange[][]) => {
+    const found: Range[] = [];
+    nodes.forEach((n, i) => {
+      for (const { start, end } of hits[i] ?? []) {
+        if (end > n.length) continue; // the text changed since it was searched
+        const r = document.createRange();
+        r.setStart(n, start);
+        r.setEnd(n, end);
+        found.push(r);
+      }
+    });
+    setRanges(found);
+    setCurrent((c) => (found.length === 0 ? -1 : c >= 0 && c < found.length ? c : 0));
+  }, []);
 
   // Collect ranges after the reveal has rendered (two frames: groups open, then their rows mount).
   useEffect(() => {
@@ -523,31 +546,30 @@ function FindBar(props: { query: string; setQuery: (q: string) => void; rowsRef:
     const run = () => {
       if (cancelled) return;
       const root = rowsRef.current;
-      const found: Range[] = [];
+      const nodes: Text[] = [];
       if (root && query.trim().length > 0) {
         // Row chrome (the user message's hover actions) is not message text.
         const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
           acceptNode: (n) => (n.parentElement?.closest("[data-find-skip]") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
         });
-        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-          const text = n.nodeValue ?? "";
-          for (const { start, end } of pattern.ranges(text)) {
-            const r = document.createRange();
-            r.setStart(n, start);
-            r.setEnd(n, end);
-            found.push(r);
-          }
-        }
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) nodes.push(n as Text);
       }
-      setRanges(found);
-      setCurrent((c) => (found.length === 0 ? -1 : c >= 0 && c < found.length ? c : 0));
+      if (options.regex) setDom(nodes);
+      else show(nodes, nodes.map((n) => pattern.ranges(n.nodeValue ?? "")));
     };
     const id = requestAnimationFrame(() => requestAnimationFrame(run));
     return () => {
       cancelled = true;
       cancelAnimationFrame(id);
     };
-  }, [query, pattern, transcript, rowsRef]);
+  }, [query, pattern, transcript, plan, rowsRef, options.regex, show]);
+  // ".*": the rows' text is searched in a worker.
+  const regexOn = options.regex && pattern.error === null && query.trim().length > 0;
+  const regex = useRegexSearch(regexOn ? dom : null, nodeTexts, query, options);
+  useEffect(() => {
+    if (options.regex) show(regex.result?.source ?? [], regex.result?.ranges ?? []);
+  }, [options.regex, regex.result, show]);
+  const slow = props.slow || regex.slow;
 
   useEffect(() => {
     const reg = highlights();
@@ -615,7 +637,7 @@ function FindBar(props: { query: string; setQuery: (q: string) => void; rowsRef:
       />
       <FindToggles options={options} onChange={(next) => useFindOptions.getState().set("chat", next)} prefix="Find" />
       <span className={`count num ${none ? "none" : ""}`} data-testid="Find count" title={pattern.error ?? undefined}>
-        {query.trim().length === 0 ? "" : pattern.error !== null ? t("Invalid regex") : ranges.length === 0 ? t("No results") : `${current + 1}/${ranges.length}`}
+        {query.trim().length === 0 ? "" : pattern.error !== null ? t("Invalid regex") : slow ? t("Search too slow") : regexOn && !regex.result ? "" : ranges.length === 0 ? t("No results") : `${current + 1}/${ranges.length}`}
       </span>
       <button type="button" disabled={ranges.length === 0} onClick={() => step(-1)} title={tKey("Previous match", "Find Previous")} aria-label={t("Previous match")}>↑</button>
       <button type="button" disabled={ranges.length === 0} onClick={() => step(1)} title={tKey("Next match", "Find Next")} aria-label={t("Next match")}>↓</button>

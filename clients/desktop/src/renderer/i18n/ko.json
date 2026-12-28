@@ -3930,6 +3930,7 @@
   "Search stopped after 20 s": "20초가 지나 검색을 멈췄어요",
   "Search the project for this word (⇧⌘F)": "프로젝트에서 이 단어를 검색해요 (⇧⌘F)",
   "Search the prompt history": "프롬프트 기록 검색",
+  "Search too slow": "검색이 너무 오래 걸려요",
   "Search your prompts": "보낸 프롬프트 검색",
   "Search-based: lines holding the name as a whole word — may list look-alikes": "검색으로 찾아요 — 이 이름이 단어로 들어 있는 줄이라 이름만 같은 것도 나올 수 있어요",
   "Search-based: may list look-alikes": "검색 기반이라 이름만 같은 것도 나올 수 있어요",
