@@ -116,9 +116,10 @@ export function changeKey(e: ShortcutKey, own: string | undefined = e.isTrusted 
  * §62 code navigation: F12, Shift+F12, Alt+← / Alt+→ (Back / Forward), Ctrl+Alt+O (Open in IDE — the physical O);
  * §65.8 Alt+F12 (Peek Definition), F4 / Shift+F4 (next / previous reference), and the palettes: Ctrl+P (Go to File),
  * Ctrl+F12 (Symbols in This File — Ctrl+Shift+O is Switch Project), Ctrl+Alt+Shift+N (Symbols in Project — Ctrl+T is New
- * chat); IntelliJ IDEA's keys for the last two. The physical P / N decide (a Korean layout reads ㅔ / ㅜ).
+ * chat); IntelliJ IDEA's keys for the last two. The physical P / N decide (a Korean layout reads ㅔ / ㅜ). §47 Ctrl+Shift+F:
+ * Find in project (the physical F — ㄹ on a Korean layout).
  */
-export type NavKey = "definition" | "references" | "back" | "forward" | "openInIde" | "peek" | "nextReference" | "previousReference" | "goToFile" | "fileSymbols" | "projectSymbols" | "goToClass";
+export type NavKey = "definition" | "references" | "back" | "forward" | "openInIde" | "peek" | "nextReference" | "previousReference" | "goToFile" | "fileSymbols" | "projectSymbols" | "goToClass" | "findInProject";
 
 export function navKey(e: ShortcutKey): NavKey | null {
   // §65.9: AltGr (+Shift) + C / N / O types a character on many keyboard layouts — never Ctrl+Alt(+Shift)'s shortcuts.
@@ -127,6 +128,7 @@ export function navKey(e: ShortcutKey): NavKey | null {
   if (e.key === "F12" && !mod(e) && e.altKey && !e.shiftKey) return "peek";
   if (e.key === "F12" && mod(e) && !e.altKey && !e.shiftKey) return "fileSymbols";
   if (mod(e) && !e.altKey && !e.shiftKey && (e.code === "KeyP" || e.key.toLowerCase() === "p")) return "goToFile";
+  if (mod(e) && !e.altKey && e.shiftKey && (e.code === "KeyF" || e.key.toLowerCase() === "f")) return "findInProject";
   if (mod(e) && e.altKey && e.shiftKey && (e.code === "KeyN" || e.key.toLowerCase() === "n")) return "projectSymbols";
   // §65.9: Search Everywhere's Classes tab — IntelliJ's Ctrl+N is New Window here, so the third modifier as for symbols.
   if (mod(e) && e.altKey && e.shiftKey && (e.code === "KeyC" || e.key.toLowerCase() === "c")) return "goToClass";

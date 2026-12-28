@@ -20,7 +20,7 @@ import { isShadowProject, shadowProjectLine, trackWithoutGitHelp } from "../noGi
 import { noticeListsPaths, noticeOffersCommit, noticeOffersPull, noticeOffersTerminal, pullDisabledReason, syncOf } from "../gitSync"; // MARK: git-sync (§68.7)
 import { commitBeforeSwitchBlocker } from "../branchFlow";
 import { commitLockReason } from "../commitLock";
-import { showPanelTab } from "./terminal/ShellPanel";
+import { showPanelTab, showProjectFind } from "./terminal/ShellPanel";
 import { FolderTreeButton } from "../tree/FolderTreeHost"; // §84
 import { doneTagTitle } from "../doneWorkbenches"; // MARK: task-rules — §75.5
 import { SCAN_EVERY_MS, doneKey, forgetDoneWorkbenches, scanDoneWorkbenches, useDoneWorkbenches } from "../doneWorkbenchesFlow";
@@ -122,6 +122,18 @@ function ProjectHeader() {
           data-testid="Search everywhere"
         >
           <Icon name="search" size={14} />
+        </button>
+        {/* §47: Find in project — the bottom panel's tab (Ctrl+Shift+F), the text of every file */}
+        <button
+          type="button"
+          className="plain small icon"
+          title={info ? t("Find in project — the text in every file of the project (⌘⇧F)") : t("Open a project first")}
+          aria-label={t("Find in project")}
+          disabled={!info}
+          onClick={() => showProjectFind()}
+          data-testid="Find in project button"
+        >
+          <Icon name="lines" size={14} />
         </button>
         {isRefreshing ? (
           <span className="spinner" data-testid="Refreshing" />

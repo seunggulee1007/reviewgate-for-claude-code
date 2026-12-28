@@ -8,6 +8,8 @@ import type { MenuActionHandlers } from "./menuActions";
 export const windowMenuActions: MenuActionHandlers = {
   // §65.8 / §65.9: File › Go to File… (Ctrl+P) — Search Everywhere's Files tab (nav/QuickOpen.tsx); the store loads with the click.
   quick_open: () => void import("./nav/navStore").then((m) => m.useNav.getState().openPalette("everywhere", "files")),
+  // §47: File › Find in Project… (Ctrl+Shift+F) — the bottom panel's Find in project tab, its field focused.
+  project_search: () => void import("./components/terminal/ShellPanel").then((m) => m.showProjectFind()),
   // §65.8 Navigate (§65.9: Search Everywhere and its tabs)
   nav_palette: (a) => void import("./nav/navStore").then((m) => m.useNav.getState().openPalette(a.mode, a.tab)),
   nav_reference: (a) =>

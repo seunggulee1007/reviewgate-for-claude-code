@@ -30,6 +30,9 @@ const NAV_KEYS = [
   [k("ㅜ", { code: "KeyN", ctrlKey: true, altKey: true, shiftKey: true }), "projectSymbols"],
   [k("C", { code: "KeyC", ctrlKey: true, altKey: true, shiftKey: true }), "goToClass"],
   [k("ㅊ", { code: "KeyC", ctrlKey: true, altKey: true, shiftKey: true }), "goToClass"],
+  // §47: Find in project
+  [k("F", { code: "KeyF", ctrlKey: true, shiftKey: true }), "findInProject"],
+  [k("ㄹ", { code: "KeyF", ctrlKey: true, shiftKey: true }), "findInProject"],
 ] as const;
 
 describe("navKey (§62, §65.8)", () => {
@@ -66,6 +69,10 @@ describe("navKey (§62, §65.8)", () => {
       k("n", { code: "KeyN", ctrlKey: true }),
       k("C", { code: "KeyC", ctrlKey: true, shiftKey: true }),
       k("c", { code: "KeyC", ctrlKey: true, altKey: true }),
+      // §47: Ctrl+F / Ctrl+Alt+F stay Find in Chat / Find in Diff
+      k("f", { code: "KeyF", ctrlKey: true }),
+      k("f", { code: "KeyF", ctrlKey: true, altKey: true }),
+      k("F", { code: "KeyF", ctrlKey: true, altKey: true, shiftKey: true }),
     ])
       expect(navKey(e), JSON.stringify(e)).toBeNull();
   });
@@ -91,7 +98,7 @@ describe("navKey (§62, §65.8)", () => {
 
   it("no other row of the shortcut table (docs/SHORTCUTS.md) uses a Windows key of the navigation", () => {
     const rows = SHORTCUT_SECTIONS.flatMap((s) => s.rows.map((r) => ({ ...r, section: s.title })));
-    const nav = ["F12", "Shift+F12", "Alt+F12", "F4", "Shift+F4", "Alt+←", "Alt+→", "Ctrl+Alt+O", "Ctrl+P", "Ctrl+F12", "Ctrl+Alt+Shift+N", "Ctrl+Alt+Shift+C", "Shift Shift"];
+    const nav = ["F12", "Shift+F12", "Alt+F12", "F4", "Shift+F4", "Alt+←", "Alt+→", "Ctrl+Alt+O", "Ctrl+P", "Ctrl+F12", "Ctrl+Alt+Shift+N", "Ctrl+Alt+Shift+C", "Shift Shift", "Ctrl+Shift+F"];
     for (const key of nav) {
       const users = rows.filter((r) => r.win === key);
       expect(users.length, key).toBe(1);

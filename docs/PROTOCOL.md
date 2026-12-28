@@ -7400,7 +7400,11 @@ type ProjectSearchMatch = { path: string; line: number; text: string };
   in its diff, any other file in the project file view, at the match's column), F3 / Shift+F3 in the field or the list
   open the next / previous one (wrapping), ↑ / ↓ select, Esc gives the keyboard back; the match opened last is
   highlighted. A right-click copies the full path, path:line or the line. A newer search drops an older reply (numbered),
-  the same query and switches are not sent again, another project drops the results (the query stays).
+  the same query and switches are not sent again, another project drops the results (the query stays). It opens with
+  Ctrl+Shift+F (File › Find in Project…, whose handler was missing until now, and the window's own key, from anywhere but a
+  terminal — `navKey` "findInProject", the physical F), the sidebar's button beside Search Everywhere (greyed "Open a project
+  first" without one) and the panel's status bar: the tab comes forward, the field focused with its text selected (from the
+  PRs tab, which has no bottom panel, the sidebar goes to Changes first).
 - **Keeping up with 20 000 lines.** The rows' ids are the ForEach's own data (the line keys), never a `.id()` per row —
   which made the List build all 20 000 rows to learn their ids on every open (sampled ~0.9 s of the main thread, Debug).
   The transport's line reader scans each read for newlines once (a 1.5 MB reply used to be rescanned from its start on
