@@ -2039,8 +2039,11 @@ export class ReviewEngine {
         this.lint.setConsent(cmd.allow);
         return;
       case "project_search": {
-        const found = await searchProject(this.requireProject().root, { query: cmd.query, caseSensitive: cmd.caseSensitive, wholeWord: cmd.wholeWord, limit: cmd.limit });
-        return { type: "project_search", query: found.query, matches: found.matches, truncated: found.truncated, ...(found.timedOut ? { timedOut: true as const } : {}) };
+        const found = await searchProject(this.requireProject().root, { query: cmd.query, caseSensitive: cmd.caseSensitive, wholeWord: cmd.wholeWord, regex: cmd.regex, limit: cmd.limit });
+        return {
+          type: "project_search", query: found.query, ...(found.regex ? { regex: true as const } : {}), matches: found.matches, truncated: found.truncated,
+          ...(found.timedOut ? { timedOut: true as const } : {}),
+        };
       }
       // MARK: code-nav — §62: read-only, search-based
       case "find_definition": {

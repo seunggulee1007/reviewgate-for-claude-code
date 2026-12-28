@@ -7335,10 +7335,10 @@ opens it for a small edit (§83).
 ```ts
 // commands
 project_file   { path: string }                                                          → project_file    // query lane
-project_search { query: string; caseSensitive?: boolean; wholeWord?: boolean; limit?: number } → project_search  // lane "search"
+project_search { query: string; caseSensitive?: boolean; wholeWord?: boolean; regex?: boolean; limit?: number } → project_search  // lane "search"
 // replies
 type ProjectFileEvent   = { type: "project_file"; id?; path: string; lines: string[]; isBinary: boolean; truncated: boolean; size: number };
-type ProjectSearchEvent = { type: "project_search"; id?; query: string; matches: ProjectSearchMatch[]; truncated: boolean; timedOut?: true };
+type ProjectSearchEvent = { type: "project_search"; id?; query: string; regex?: true; matches: ProjectSearchMatch[]; truncated: boolean; timedOut?: true };
 type ProjectSearchMatch = { path: string; line: number; text: string };
 ```
 
@@ -7353,12 +7353,21 @@ type ProjectSearchMatch = { path: string; line: number; text: string };
   on disk now, also an untracked file), split on `\r?\n`, the last empty line dropped. A NUL in the first 8 KB: `isBinary`,
   no lines. At most 2 MB and 20 000 lines are sent — beyond either, the first ones (a partial last line dropped) and
   `truncated`; `size` is the whole file's.
-- **`project_search`**: the query is a fixed string (`-F`, never a regex; passed with `-e`, so `-n` is text), ignoring case
+- **`project_search`**: the query is a fixed string (`-F`; passed with `-e`, so `-n` is text), ignoring case
   unless `caseSensitive` (`-i`; `LC_ALL=C`, so only ASCII letters fold), `wholeWord` → `-w`. Refused `empty_query` (blank)
   and `invalid_query` (a control character — a newline would make git search each line — or over 500 characters). git's
   output is read as it streams, path verbatim (`-z`): the first `limit` matches (default 500, at most 2 000), then git is
   stopped and `truncated`; after 20 s likewise with `timedOut` (the matches found until then). A line over 400 characters
   comes back as 400 around its first match, "…" where cut. git failing otherwise: `search_failed:<its first line>`.
+- **`regex: true`** (the user: "정규식 이런건 안돼?"): the query is a Perl-compatible regular expression (`git grep -P`, the
+  closest to JavaScript's and ICU's syntax; `-i` / `-w` as above). A git built without PCRE refuses `-P`: the search runs
+  once more with `-E` (POSIX extended — `\d`, lookarounds and the like then do not match). Before git runs, the engine
+  compiles it as a JavaScript `RegExp` (`i` unless `caseSensitive`); one that does not compile there, or that git refuses
+  (`fatal: -e option, '<query>': <reason>`, exit 128), is refused `invalid_regex:<reason>` — the reason as JavaScript or
+  git words it, ≤ 200 characters (`invalid_regex:Unterminated group`, `invalid_regex:lookbehind assertion is not fixed
+  length`). The reply echoes `regex: true`; a long line's window centres on the pattern's first match (the line's start
+  when JavaScript does not find it). `limit`, `truncated`, `timedOut` and the 20 s stop are as for a fixed string. An
+  engine before this ignores `regex` and searches the text as a fixed string (no `regex` in its reply).
 - **Lanes.** `project_file` is a read on the query lane (with `list_files`); `project_search` has a lane of its own
   (`search`) so a slow grep never holds up the composer's @-mention list, and nothing waits behind a turn or a commit.
 - **Mac** (Core `Session/CodeBrowser.swift` — `CodeBrowserStore`, `CodeBrowserText`, `AppState.openProjectFile(path:line:)`;
@@ -7419,7 +7428,7 @@ type ProjectSearchMatch = { path: string; line: number; text: string };
   without a shell, the query as one `-e` argument. Nothing leaves the machine; the review gate, the budget and the git guard
   are unchanged.
 - **Not in this pass.** A file tree, go to definition / references (Cmd+click on an identifier — the row's "Find in Project"
-  stands in for it), regex search, include / exclude globs, search-and-replace, the Electron client, the shortcut table
+  stands in for it), include / exclude globs, search-and-replace, the Electron client, the shortcut table
   (docs/SHORTCUTS.md is held to both clients).
 - Owner: code-browser (engine `files/browse.ts`, `engine.ts`, `protocol.ts`; Core `Engine/CodeBrowserProtocol.swift`,
   `Engine/EngineProtocol.swift`, `Engine/EngineTransport.swift`, `Session/CodeBrowser.swift`, `Session/AppState.swift`; Mac

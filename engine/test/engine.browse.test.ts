@@ -130,6 +130,42 @@ describe("§47 project_search", () => {
     expect(lineWindow("short needle", "needle", true)).toBe("short needle");
   });
 
+  it("regex: a Perl-compatible pattern, with caseSensitive and wholeWord; without it the same text is a fixed string", async () => {
+    const { h, dir } = await opened();
+    write(dir, "re.txt", "abc\na.c\nfoo_bar\nFOO_BAR\nfoo_barbaz\nid 42\n");
+    const texts = async (cmd: Record<string, unknown>) =>
+      (await h.engine.request({ type: "project_search", query: "", ...cmd })).matches.filter((m) => m.path === "re.txt").map((m) => m.text);
+    expect(await texts({ query: "a.c" })).toEqual(["a.c"]);
+    expect(await texts({ query: "a.c", regex: true })).toEqual(["abc", "a.c"]);
+    expect(await texts({ query: "id \\d+", regex: true })).toEqual(["id 42"]);
+    expect(await texts({ query: "foo_ba[r]", regex: true })).toEqual(["foo_bar", "FOO_BAR", "foo_barbaz"]);
+    expect(await texts({ query: "foo_ba[r]", regex: true, caseSensitive: true })).toEqual(["foo_bar", "foo_barbaz"]);
+    expect(await texts({ query: "foo_ba[r]", regex: true, wholeWord: true })).toEqual(["foo_bar", "FOO_BAR"]);
+    const r = await h.engine.request({ type: "project_search", query: "a.c", regex: true });
+    expect(r.regex).toBe(true);
+    expect((await h.engine.request({ type: "project_search", query: "a.c" })).regex).toBeUndefined();
+  });
+
+  it("regex: a pattern that does not compile is refused invalid_regex with a readable reason", async () => {
+    const { h } = await opened();
+    await expect(h.engine.request({ type: "project_search", query: "(", regex: true })).rejects.toThrow(/^invalid_regex:Unterminated group$/);
+    await expect(h.engine.request({ type: "project_search", query: "a[", regex: true })).rejects.toThrow(/invalid_regex:/);
+    // JavaScript accepts it, PCRE does not: git's complaint, the same code.
+    await expect(h.engine.request({ type: "project_search", query: "(?<=a+)b", regex: true })).rejects.toThrow(/invalid_regex:/);
+    // The same text without `regex` is a fixed string.
+    expect((await h.engine.request({ type: "project_search", query: "(" })).matches).toEqual([
+      { path: "src/main/java/CartService.java", line: 2, text: "  void cartId() {}" },
+    ]);
+  });
+
+  it("regex: a long line is windowed around the pattern's first match", () => {
+    const long = "x".repeat(1000) + "id 42" + "y".repeat(1000);
+    const w = lineWindow(long, "ID \\d+", false, true);
+    expect(w.startsWith("…")).toBe(true);
+    expect(w).toContain("id 42");
+    expect(lineWindow(long, "zzz\\d", true, true).startsWith("x")).toBe(true);
+  });
+
   it("without a project: refused no_project", async () => {
     const h = makeHarness();
     harnesses.push(h);

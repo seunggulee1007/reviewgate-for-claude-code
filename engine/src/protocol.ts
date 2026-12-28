@@ -1050,8 +1050,11 @@ export type EngineCommand =
    * `overwrite`, the `version` a `file_changed_on_disk` refusal named. Replies `file_saved`.
    */
   | Cmd<"save_file", { path: string; text: string; version: string; overwrite?: string }>
-  /** `git grep` over the project's files (a fixed string, case ignored unless `caseSensitive`); replies `project_search`. */
-  | Cmd<"project_search", { query: string; caseSensitive?: boolean; wholeWord?: boolean; limit?: number }>
+  /**
+   * `git grep` over the project's files (a fixed string, or with `regex` a Perl-compatible regular expression — refused
+   * `invalid_regex:<reason>` when it does not compile; case ignored unless `caseSensitive`); replies `project_search`.
+   */
+  | Cmd<"project_search", { query: string; caseSensitive?: boolean; wholeWord?: boolean; regex?: boolean; limit?: number }>
   /** MARK: file-tree — §84: one folder's children for the folder tree (repo-relative, "" = the root); replies `dir` (lane "query"). */
   | Cmd<"list_dir", { path: string }>
   // MARK: diagnostics — §85
@@ -3848,9 +3851,10 @@ export type ProjectSearchMatch = { path: string; line: number; text: string };
 
 /**
  * §47: reply to `project_search` — the matches in git's order (file by file, line by line). `truncated`: there were more
- * than `limit`; `timedOut`: git was stopped after 20 s (the matches are what it found until then).
+ * than `limit`; `timedOut`: git was stopped after 20 s (the matches are what it found until then). `regex`: the query was
+ * searched as a regular expression.
  */
-export type ProjectSearchEvent = { type: "project_search"; id?: string; query: string; matches: ProjectSearchMatch[]; truncated: boolean; timedOut?: true };
+export type ProjectSearchEvent = { type: "project_search"; id?: string; query: string; regex?: true; matches: ProjectSearchMatch[]; truncated: boolean; timedOut?: true };
 
 // ---------------------------------------------------------------- MARK: file-tree — §84 the folder tree
 // Types only (docs/PROTOCOL.md §84).

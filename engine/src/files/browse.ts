@@ -80,31 +80,52 @@ export function projectFileLines({ path, bytes, size }: ProjectBytes): ProjectFi
   return { path, lines, isBinary: false, truncated: cut, size };
 }
 
-export type ProjectSearchOptions = { query: unknown; caseSensitive?: unknown; wholeWord?: unknown; limit?: unknown; timeoutMs?: number };
-export type ProjectSearchResult = { query: string; matches: ProjectSearchMatch[]; truncated: boolean; timedOut: boolean };
+export type ProjectSearchOptions = { query: unknown; caseSensitive?: unknown; wholeWord?: unknown; regex?: unknown; limit?: unknown; timeoutMs?: number };
+export type ProjectSearchResult = { query: string; regex: boolean; matches: ProjectSearchMatch[]; truncated: boolean; timedOut: boolean };
 
 /**
  * `project_search`: `git grep` over the worktree's tracked and untracked-but-not-ignored text files (`--untracked -I`,
- * what `list_files` lists), the query as a fixed string (`-F`), ignoring case unless `caseSensitive`, whole words with
- * `wholeWord`. Read as it streams: the first `limit` matches, then git is stopped (`truncated`); after
- * `PROJECT_SEARCH_TIMEOUT_MS` likewise (`timedOut`).
+ * what `list_files` lists), the query as a fixed string (`-F`) — or with `regex` a Perl-compatible regular expression
+ * (`-P`; `-E` when this git has no PCRE) — ignoring case unless `caseSensitive`, whole words with `wholeWord`. A regex
+ * JavaScript or git cannot compile is refused `invalid_regex:<reason>`. Read as it streams: the first `limit` matches,
+ * then git is stopped (`truncated`); after `PROJECT_SEARCH_TIMEOUT_MS` likewise (`timedOut`).
  */
-export function searchProject(root: string, opts: ProjectSearchOptions): Promise<ProjectSearchResult> {
+export async function searchProject(root: string, opts: ProjectSearchOptions): Promise<ProjectSearchResult> {
   const query = typeof opts.query === "string" ? opts.query : "";
   if (!query.trim()) throw new CommandRefused("empty_query", { code: "empty_query" });
   // A newline would make git search for each line as a pattern of its own; a control character never matches code anyway.
   if (query.length > 500 || /[\0-\x08\x0a-\x1f]/.test(query)) throw new CommandRefused("invalid_query", { code: "invalid_query" });
   const caseSensitive = opts.caseSensitive === true;
+  const regex = opts.regex === true;
+  if (regex) {
+    try {
+      new RegExp(query, caseSensitive ? "" : "i");
+    } catch (e) {
+      // "Invalid regular expression: /(/i: Unterminated group" → "Unterminated group"
+      const reason = (e instanceof Error ? e.message : String(e)).replace(/^Invalid regular expression: \/.*\/[a-z]*: /s, "");
+      throw new CommandRefused(`invalid_regex:${reason.slice(0, 200)}`, { code: "invalid_regex" });
+    }
+  }
   const limit = typeof opts.limit === "number" && Number.isFinite(opts.limit) && opts.limit >= 1
     ? Math.min(PROJECT_SEARCH_MAX_LIMIT, Math.floor(opts.limit)) : PROJECT_SEARCH_DEFAULT_LIMIT;
   // The user's git config must not change the output or refuse the search: `submodule.recurse` makes `--untracked` fatal,
   // `grep.column` / `grep.fullName` / `grep.fallbackToNoIndex` change what a line holds.
-  const args = ["-C", root, ...shadowArgs(root), "-c", "core.quotepath=off", "-c", "submodule.recurse=false", "-c", "grep.column=false", "-c", "grep.fullName=false",
-    "-c", "grep.fallbackToNoIndex=false", "grep", "-n", "-z", "-I", "--no-color", "--untracked", "-F"];
-  if (!caseSensitive) args.push("-i");
-  if (opts.wholeWord === true) args.push("-w");
-  args.push("-e", query, "--");
+  const head = ["-C", root, ...shadowArgs(root), "-c", "core.quotepath=off", "-c", "submodule.recurse=false", "-c", "grep.column=false", "-c", "grep.fullName=false",
+    "-c", "grep.fallbackToNoIndex=false", "grep", "-n", "-z", "-I", "--no-color", "--untracked"];
+  const tail = [...(caseSensitive ? [] : ["-i"]), ...(opts.wholeWord === true ? ["-w"] : []), "-e", query, "--"];
+  const grep = (syntax: "-F" | "-P" | "-E") => runGrep(root, [...head, syntax, ...tail], { query, caseSensitive, regex, limit, timeoutMs: opts.timeoutMs });
+  if (!regex) return grep("-F");
+  try {
+    return await grep("-P");
+  } catch (e) {
+    // A git built without PCRE refuses `-P`: once more as an extended regex (no `\d`, lookarounds — they then do not match).
+    if (e instanceof CommandRefused && e.code === "no_pcre") return grep("-E");
+    throw e;
+  }
+}
 
+function runGrep(root: string, args: string[], o: { query: string; caseSensitive: boolean; regex: boolean; limit: number; timeoutMs?: number }): Promise<ProjectSearchResult> {
+  const { query, caseSensitive, regex, limit } = o;
   return new Promise<ProjectSearchResult>((resolve, reject) => {
     const matches: ProjectSearchMatch[] = [];
     let truncated = false;
@@ -121,7 +142,7 @@ export function searchProject(root: string, opts: ProjectSearchOptions): Promise
     const timer = setTimeout(() => {
       timedOut = true;
       stop();
-    }, opts.timeoutMs ?? PROJECT_SEARCH_TIMEOUT_MS);
+    }, o.timeoutMs ?? PROJECT_SEARCH_TIMEOUT_MS);
     timer.unref?.();
 
     child.stdout.on("data", (chunk: Buffer) => {
@@ -145,7 +166,7 @@ export function searchProject(root: string, opts: ProjectSearchOptions): Promise
         matches.push({
           path: pending.toString("utf8", pos, pathEnd),
           line: Number.parseInt(pending.toString("latin1", pathEnd + 1, lineEnd), 10) || 0,
-          text: lineWindow(text, query, caseSensitive),
+          text: lineWindow(text, query, caseSensitive, regex),
         });
         pos = textEnd + 1;
       }
@@ -163,18 +184,40 @@ export function searchProject(root: string, opts: ProjectSearchOptions): Promise
       // 1: nothing matched; a status we caused by stopping it does not count.
       if (!stopped && status !== 0 && status !== 1) {
         const line = stderr.split(/\r?\n/).find((l) => l.trim())?.trim().slice(0, 200) ?? `exit ${status}`;
+        if (regex && /USE_LIBPCRE|Perl-compatible/.test(stderr)) {
+          reject(new CommandRefused("no_pcre", { code: "no_pcre" }));
+          return;
+        }
+        // git's own complaint about the pattern: "fatal: -e option, '(': missing closing parenthesis".
+        const bad = regex ? /^fatal: (?:-e option|command line), '.*': (.+)$/s.exec(line) : null;
+        if (bad) {
+          reject(new CommandRefused(`invalid_regex:${bad[1]}`, { code: "invalid_regex" }));
+          return;
+        }
         reject(new CommandRefused(`search_failed:${line}`, { code: "search_failed" }));
         return;
       }
-      resolve({ query, matches, truncated, timedOut });
+      resolve({ query, regex, matches, truncated, timedOut });
     });
   });
 }
 
-/** `text` when short enough, else `PROJECT_SEARCH_LINE_MAX` characters around the first match, "…" where it was cut. */
-export function lineWindow(text: string, query: string, caseSensitive: boolean): string {
+/**
+ * `text` when short enough, else `PROJECT_SEARCH_LINE_MAX` characters around the first match (`query` as a regular
+ * expression with `regex`; the line's start when it does not match here), "…" where it was cut.
+ */
+export function lineWindow(text: string, query: string, caseSensitive: boolean, regex = false): string {
   if (text.length <= PROJECT_SEARCH_LINE_MAX) return text;
-  const at = caseSensitive ? text.indexOf(query) : text.toLowerCase().indexOf(query.toLowerCase());
+  let at: number;
+  if (regex) {
+    try {
+      at = text.search(new RegExp(query, caseSensitive ? "" : "i"));
+    } catch {
+      at = 0;
+    }
+  } else {
+    at = caseSensitive ? text.indexOf(query) : text.toLowerCase().indexOf(query.toLowerCase());
+  }
   const start = Math.max(0, Math.min(at - 80, text.length - PROJECT_SEARCH_LINE_MAX));
   const end = start + PROJECT_SEARCH_LINE_MAX;
   return (start > 0 ? "…" : "") + text.slice(start, end) + (end < text.length ? "…" : "");
