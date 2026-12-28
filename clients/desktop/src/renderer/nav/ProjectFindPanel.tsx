@@ -49,6 +49,9 @@ function Toggle(props: { on: boolean; label: string; help: string; onChange: (on
   );
 }
 
+/** The last `focusSeq` the field answered: the panel is mounted again on every project switch and reopening, and only a new ask (Ctrl+Shift+F) may take the keyboard. */
+let focusedSeq = 0;
+
 export function ProjectFindPanel() {
   const s = useProjectFind();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -56,6 +59,8 @@ export function ProjectFindPanel() {
   const [menu, setMenu] = useState<{ x: number; y: number; index: number } | null>(null);
 
   useEffect(() => {
+    if (s.focusSeq <= focusedSeq) return;
+    focusedSeq = s.focusSeq;
     inputRef.current?.focus();
     inputRef.current?.select();
   }, [s.focusSeq]);
@@ -145,7 +150,7 @@ export function ProjectFindPanel() {
         <Toggle on={s.wholeWord} label={t("Whole word")} help={t("Whole word")} onChange={(on) => s.setOption("wholeWord", on)} testId="Find in project whole word">
           <u>W</u>
         </Toggle>
-        <Toggle on={s.regex} label={t("Regular expression")} help={t("Regular expression — the query is read as a pattern")} onChange={(on) => s.setOption("regex", on)} testId="Find in project regex">
+        <Toggle on={s.regex} label={t("Use regular expression")} help={t("Use regular expression")} onChange={(on) => s.setOption("regex", on)} testId="Find in project regex">
           .*
         </Toggle>
         <span className="grow" />

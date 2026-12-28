@@ -151,7 +151,7 @@ public enum DiffFind {
         FindPattern(query, options: options).ranges(in: text)
     }
 
-    public static func ranges(of pattern: FindPattern, in text: String) -> [Range<String.Index>] { pattern.ranges(in: text) }
+    public static func ranges(of pattern: FindPattern, in text: String) -> [Range<String.Index>] { pattern.markRanges(in: text) }
 
     /// The keys of the rows that contain `query`, in order.
     public static func matches(query: String, in rows: [Row], options: FindOptions = FindOptions()) -> [String] {
@@ -170,6 +170,19 @@ public enum DiffFind {
         return rows.compactMap { pattern.matches($0.text) ? $0.key : nil }
     }
 
+    /// `matches(_:in:)` with a regular expression bounded in time and stopped by the task's cancellation; nil = too slow (or
+    /// cancelled). Other searches are `matches` itself.
+    public static func boundedMatches(_ pattern: FindPattern, in rows: [Row], limit: Duration = FindBudget.searchLimit) -> [String]? {
+        guard pattern.options.regex else { return matches(pattern, in: rows) }
+        var budget = FindBudget(limit)
+        var keys: [String] = []
+        for row in rows {
+            if pattern.matches(row.text, budget: &budget) { keys.append(row.key) }
+            if budget.gaveUp { return nil }
+        }
+        return keys
+    }
+
     /// The display column the first match of `query` starts at in `text` (`DiffLineText.columns` of what precedes it), so
     /// a list that does not wrap can scroll sideways to it; nil without a match.
     public static func column(of query: String, in text: String, options: FindOptions = FindOptions()) -> Int? {
@@ -177,7 +190,7 @@ public enum DiffFind {
     }
 
     public static func column(of pattern: FindPattern, in text: String) -> Int? {
-        guard let first = pattern.ranges(in: text).first else { return nil }
+        guard let first = pattern.markRanges(in: text).first else { return nil }
         return DiffLineText.columns(String(text[..<first.lowerBound]))
     }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DiffLine, FileDiff } from "@reviewgate/engine";
-import { PLAIN_FIND } from "./findPattern";
-import { MAX_FIND_MATCHES, findInDiff, newLineNear, pathLineOf } from "./diffTools";
+import { PLAIN_FIND, findPattern } from "./findPattern";
+import { MAX_FIND_MATCHES, findInDiff, findTexts, newLineNear, pathLineOf } from "./diffTools";
 
 const line = (id: number, kind: DiffLine["kind"], oldNo: number | null, newNo: number | null, text: string): DiffLine => ({ id, kind, oldNo, newNo, text });
 
@@ -24,6 +24,12 @@ const DIFF: FileDiff = {
 };
 
 describe("findInDiff (diff에서 찾기)", () => {
+  it("takes the hits searched elsewhere (the .* worker) line by line", () => {
+    const re = { ...PLAIN_FIND, regex: true };
+    const found = findTexts(DIFF).map((text) => findPattern("cart", re).ranges(text));
+    expect(findInDiff(DIFF, "cart", re, found)).toEqual(findInDiff(DIFF, "cart", re));
+  });
+
   it("every case-insensitive hit of the code lines, in order; hunk header rows are not searched", () => {
     expect(findInDiff(DIFF, "userid")).toEqual([
       { lineId: 1, start: 5, end: 11 },

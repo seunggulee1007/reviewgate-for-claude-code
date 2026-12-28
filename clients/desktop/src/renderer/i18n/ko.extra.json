@@ -206,8 +206,6 @@
   "F3 / Shift+F3: next / previous": "F3 / Shift+F3: 다음 / 이전",
   "Press Enter to search for one character": "한 글자는 Enter를 누르면 찾아요",
   "Clear the search": "검색 지우기",
-  "Regular expression": "정규식",
-  "Regular expression — the query is read as a pattern": "정규식 — 검색어를 패턴으로 읽어요",
   "Folder {0}": "폴더 {0}",
   "Follow-up question": "이어서 물을 질문",
   "For languages I know:": "잘 아는 언어 파일에는:",

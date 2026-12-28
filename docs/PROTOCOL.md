@@ -8815,6 +8815,12 @@ pieces). Clients only.
   letters are word characters); ".*" the query is a regular expression, kept as written (not trimmed), `^` / `$` per line,
   matches of no length ignored. An invalid expression finds nothing and the bar says why. Core `FindOptions` /
   `FindPattern` (`NSRegularExpression`); with "W" or ".*" on, accents count in the chat too.
+  **A regular expression is bounded in time** (`FindBudget`): a pattern that backtracks without end (`(\w+\s?)*$` on a
+  long line) gives the search up instead of hanging — 1 s for a diff's search (off the main thread, cancelled by the next
+  keystroke), 200 ms for the chat's (on the main thread), 50 ms for marking one row; ICU's progress callback checks the
+  time and the task's cancellation while it matches. The other searches are linear and unbounded, as before.
+  A search that gave up shows the red count "Search too slow" ("검색이 너무 오래 걸려요") and marks nothing; on the Mac a
+  regular expression marks rows only once its search has finished, and the chat does not repeat a slow one as rows arrive.
   Mac: the toggles sit after the field in `DiffFindBar` and `TranscriptFindBar` (`FindOptionToggles`, the project
   search's look), with tooltips "Match case" / "Words" / "Use regular expression"; an invalid expression shows the red
   count "Invalid regex" with the reason in its tooltip. Each window keeps one set for its diffs and one for its chat
@@ -8824,6 +8830,10 @@ pieces). Clients only.
   `m`, `i` unless "Aa", and `u`; an expression `u` refuses for a loose escape is compiled without it, its "W" then
   ASCII-only). "W" uses a Unicode word boundary, since JavaScript's `\b` knows ASCII only. As before the query is not
   trimmed there, and the chat's plain search does not ignore accents.
+  Electron: a regular expression runs in a worker (`findRegex.ts`, `findWorker.ts`), since a JavaScript `RegExp` cannot be
+  interrupted and one `exec` on a single long line can take forever: it starts 120 ms after typing stops, the worker is
+  ended after 1 s ("Search too slow", that pattern not tried again), and a new pattern ends the search still running. The
+  plain and whole-word searches stay on the window's thread, undelayed.
 - **The change limit's rows have the way out** (Mac). A "change limit reached / exceeded" row has [한도 바꾸기…], which
   opens Settings (General holds the limit).
 - **Restored rows at full contrast** (Mac). Rows restored from an earlier session are drawn as any other (at 0.6 their

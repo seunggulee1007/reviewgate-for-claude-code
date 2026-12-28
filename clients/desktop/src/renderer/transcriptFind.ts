@@ -3,7 +3,7 @@
  * groups must open and which tool results must unfold so the DOM highlighter (Transcript.tsx, CSS Custom
  * Highlight API) can reach every hit. Searches user / assistant text, tool inputs and tool output previews.
  */
-import { PLAIN_FIND, findPattern, type FindOptions } from "./findPattern";
+import { PLAIN_FIND, findPattern, type FindOptions, type FindRange } from "./findPattern";
 import type { ChatItem } from "./store";
 
 const MAX_INPUT_TEXT = 20_000;
@@ -42,6 +42,8 @@ export function itemText(item: ChatItem): string {
   }
 }
 
+export const itemTexts = (items: ChatItem[]): string[] => items.map(itemText);
+
 export type FindPlan = {
   /** Row ids with at least one hit, in transcript order. */
   rows: number[];
@@ -53,9 +55,16 @@ export type FindPlan = {
 
 export const EMPTY_FIND: FindPlan = { rows: [], expand: [], openResults: [] };
 
-export function planFind(items: ChatItem[], query: string, isAgentTool: (name: string) => boolean, options: FindOptions = PLAIN_FIND): FindPlan {
+export function planFind(
+  items: ChatItem[],
+  query: string,
+  isAgentTool: (name: string) => boolean,
+  options: FindOptions = PLAIN_FIND,
+  /** `itemTexts(items)` searched elsewhere (a regular expression runs in a worker, findRegex.ts). */
+  found?: FindRange[][],
+): FindPlan {
   if (query.trim().length === 0) return EMPTY_FIND;
-  const pattern = findPattern(query, options);
+  const pattern = found ? null : findPattern(query, options);
   const parent = new Map<string, string | undefined>();
   const agentIds = new Set<string>();
   for (const it of items) {
@@ -70,8 +79,8 @@ export function planFind(items: ChatItem[], query: string, isAgentTool: (name: s
   const openAncestors = (start: string | undefined) => {
     for (let p = start, guard = 0; p && guard < 64; p = parent.get(p), guard++) if (agentIds.has(p)) expand.add(p);
   };
-  for (const it of items) {
-    if (pattern.ranges(itemText(it)).length === 0) continue;
+  for (const [i, it] of items.entries()) {
+    if ((pattern ? pattern.ranges(itemText(it)) : (found![i] ?? [])).length === 0) continue;
     rows.push(it.id);
     if (it.kind === "toolUse") openAncestors(it.parentToolUseId);
     if (it.kind === "toolResult") {

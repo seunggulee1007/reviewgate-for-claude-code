@@ -8,6 +8,8 @@ struct TranscriptFindBar: View {
     @Binding var options: FindOptions
     /// Why the regular expression is not valid.
     let error: String?
+    /// The regular expression's search gave up (`FindBudget`).
+    let tooSlow: Bool
     let current: Int?
     let total: Int
     /// Bumped by the owner to focus the field again (⌘F while the bar is open).
@@ -70,6 +72,7 @@ struct TranscriptFindBar: View {
     private var countText: String {
         if query.trimmingCharacters(in: .whitespaces).isEmpty { return "" }
         if error != nil { return String(localized: "Invalid regex") }
+        if tooSlow { return String(localized: "Search too slow") }
         if total == 0 { return String(localized: "No matches") }
         return String(localized: "\((current ?? 0) + 1) of \(total)")
     }
@@ -78,7 +81,7 @@ struct TranscriptFindBar: View {
 /// `text` with every occurrence of `query` marked (by the chat's find options) — user and streaming rows of a search.
 func highlighted(_ text: String, query: FindPattern, isCurrent: Bool) -> AttributedString {
     var attributed = AttributedString(text)
-    for range in query.ranges(in: text) {
+    for range in query.markRanges(in: text) {
         if let lower = AttributedString.Index(range.lowerBound, within: attributed),
            let upper = AttributedString.Index(range.upperBound, within: attributed) {
             attributed[lower..<upper].backgroundColor = Color.yellow.opacity(isCurrent ? 0.85 : 0.45)

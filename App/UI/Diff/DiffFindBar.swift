@@ -22,16 +22,22 @@ final class DiffFindModel {
     private(set) var scrollKey: String?
     private(set) var scrollColumn: Int?
     @ObservationIgnored private var task: Task<Void, Never>?
+    /// ".*": the pattern whose last search finished in time — the rows mark by no other.
+    private var markedPattern = FindPattern.none
+    /// The pattern whose last search gave up (`FindBudget`).
+    private var slowPattern: FindPattern?
     /// The text of each matching row (the current match's column for a list that does not wrap).
     @ObservationIgnored private var matchTexts: [String: String] = [:]
 
-    /// The query the rows mark (empty while the bar is closed).
-    var activeQuery: FindPattern { visible ? pattern : .none }
+    /// The query the rows mark (empty while the bar is closed, and a regular expression until its search has finished).
+    var activeQuery: FindPattern { visible && (!pattern.options.regex || markedPattern == pattern) ? pattern : .none }
+
+    var tooSlow: Bool { slowPattern == pattern }
 
     /// Where the current match starts in its row, in display columns.
     var currentColumn: Int? {
         guard let key = state.currentKey, let text = matchTexts[key] else { return nil }
-        return DiffFind.column(of: pattern, in: text)
+        return DiffFind.column(of: activeQuery, in: text)
     }
 
     func open() {
@@ -43,6 +49,8 @@ final class DiffFindModel {
         visible = false
         query = ""
         matchTexts = [:]
+        markedPattern = .none
+        slowPattern = nil
         state.update(matches: [])
     }
 
@@ -58,16 +66,20 @@ final class DiffFindModel {
         task = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled else { return }
-            let found = await Task.detached(priority: .userInitiated) { () -> (keys: [String], texts: [String: String]) in
-                let keys = DiffFind.matches(q, in: rows)
+            let work = Task.detached(priority: .userInitiated) { () -> (keys: [String], texts: [String: String])? in
+                guard let keys = DiffFind.boundedMatches(q, in: rows) else { return nil }
                 let wanted = Set(keys)
                 var texts: [String: String] = [:]
                 for row in rows where wanted.contains(row.key) { texts[row.key] = row.text }
                 return (keys, texts)
-            }.value
+            }
+            // The next keystroke cancels this task, and with it the search still running.
+            let found = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
             guard !Task.isCancelled, let self, self.pattern == q else { return }
-            self.matchTexts = found.texts
-            self.state.update(matches: found.keys)
+            self.matchTexts = found?.texts ?? [:]
+            self.markedPattern = found == nil ? .none : q
+            self.slowPattern = found == nil ? q : nil
+            self.state.update(matches: found?.keys ?? [])
             self.scrollToMatch()
         }
     }
@@ -176,9 +188,9 @@ struct DiffFindBar: View {
             FindOptionToggles(options: $model.options, prefix: "Find in diff")
             Text(countText)
                 .font(.caption.monospacedDigit())
-                .foregroundStyle(model.state.total == 0 && !model.activeQuery.isEmpty ? Color.red : Color.secondary)
+                .foregroundStyle(model.state.total == 0 && !model.pattern.isEmpty ? Color.red : Color.secondary)
                 .fixedSize()
-                .help(model.activeQuery.error ?? "")
+                .help(model.pattern.error ?? "")
                 .accessibilityIdentifier("Find in diff count")
             Divider().frame(height: 14)
             Button { model.previous() } label: { Image(systemName: "chevron.up") }
@@ -210,8 +222,10 @@ struct DiffFindBar: View {
     }
 
     private var countText: String {
-        if model.activeQuery.isEmpty { return "" }
-        if model.activeQuery.error != nil { return String(localized: "Invalid regex") }
+        if model.pattern.isEmpty { return "" }
+        if model.pattern.error != nil { return String(localized: "Invalid regex") }
+        if model.tooSlow { return String(localized: "Search too slow") }
+        if model.activeQuery.isEmpty { return "" }   // ".*": still searching
         if model.state.total == 0 { return String(localized: "No matches") }
         return String(localized: "\((model.state.current ?? 0) + 1) of \(model.state.total)")
     }

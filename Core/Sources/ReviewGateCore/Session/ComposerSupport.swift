@@ -202,10 +202,25 @@ public enum TranscriptSearch {
                                text: (ChatItem) -> String?) -> [UUID] {
         let find = pattern(query, options: options)
         guard !find.isEmpty, find.error == nil else { return [] }
-        var out: [UUID] = []
-        func contains(_ item: ChatItem) -> Bool {
-            text(item).map(find.matches) ?? false
+        return rows(in: nodes) { text($0).map(find.matches) ?? false }
+    }
+
+    /// `matches` with a regular expression bounded in time (the chat searches on the main thread); nil = too slow.
+    public static func boundedMatches(_ query: String, in nodes: [TranscriptNode], options: FindOptions = FindOptions(),
+                                      limit: Duration = FindBudget.mainThreadLimit, text: (ChatItem) -> String?) -> [UUID]? {
+        guard options.regex else { return matches(query, in: nodes, options: options, text: text) }
+        let find = pattern(query, options: options)
+        guard !find.isEmpty, find.error == nil else { return [] }
+        var budget = FindBudget(limit)
+        let out = rows(in: nodes) { item in
+            guard !budget.gaveUp, let text = text(item) else { return false }
+            return find.matches(text, budget: &budget)
         }
+        return budget.gaveUp ? nil : out
+    }
+
+    private static func rows(in nodes: [TranscriptNode], where contains: (ChatItem) -> Bool) -> [UUID] {
+        var out: [UUID] = []
         func visit(_ node: TranscriptNode) {
             switch node {
             case let .row(item):

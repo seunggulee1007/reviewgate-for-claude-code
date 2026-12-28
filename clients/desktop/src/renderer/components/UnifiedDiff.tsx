@@ -18,8 +18,9 @@ import { CONTEXT_STEP, contextMatches, contextRow, diffGaps, gapView, revealGap,
 import { NO_FOLDS, expandFold, openGenerated, planFolds, revealLine, type FoldState } from "../diffFold";
 import { useDiffPrefs } from "../diffPrefs";
 import { segmentParts } from "../diffSegments";
-import { MAX_FIND_MATCHES, findInDiff } from "../diffTools";
+import { MAX_FIND_MATCHES, findInDiff, findTexts } from "../diffTools";
 import { findPattern, useFindOptions } from "../findPattern";
+import { useRegexSearch } from "../findRegex";
 import { stepIndex } from "../transcriptFind";
 import { DiffFindBar, DiffToolsRow } from "./diff/DiffTools";
 import { anchorSide, effectiveLayout, splitMinWidth, splitRows, type DiffLayout } from "../diffSplit"; // §34.11
@@ -174,7 +175,14 @@ export function UnifiedDiff(props: {
   // ---- find (⌘F inside the diff)
   const findOptions = useFindOptions((s) => s.diff);
   const findError = useMemo(() => (find.open ? findPattern(find.query, findOptions).error : null), [find.open, find.query, findOptions]);
-  const matches = useMemo(() => (find.open ? findInDiff(diff, find.query, findOptions) : []), [find.open, find.query, findOptions, diff]);
+  // ".*" is searched in a worker (findRegex.ts); the other searches run here.
+  const regexFind = find.open && findOptions.regex && findError === null && find.query.trim() !== "";
+  const regex = useRegexSearch(regexFind ? diff : null, findTexts, find.query, findOptions);
+  const matches = useMemo(() => {
+    if (!find.open) return [];
+    if (!findOptions.regex) return findInDiff(diff, find.query, findOptions);
+    return regex.result?.source === diff ? findInDiff(diff, find.query, findOptions, regex.result.ranges) : [];
+  }, [find.open, find.query, findOptions, diff, regex.result]);
   const current = matches.length === 0 ? -1 : Math.min(Math.max(find.current, 0), matches.length - 1);
   const currentMatch = current >= 0 ? matches[current]! : null;
   const openFind = useCallback(() => setFind((f) => ({ ...f, open: true, focusSeq: f.focusSeq + 1 })), []);
@@ -526,6 +534,8 @@ export function UnifiedDiff(props: {
             setFind((f) => ({ ...f, current: 0 }));
           }}
           error={findError}
+          slow={regex.slow}
+          searching={regexFind && !regex.slow && regex.result?.source !== diff}
           count={matches.length}
           current={current}
           capped={matches.length >= MAX_FIND_MATCHES}
