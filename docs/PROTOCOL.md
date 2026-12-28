@@ -7386,6 +7386,21 @@ type ProjectSearchMatch = { path: string; line: number; text: string };
   - **For other views**: `AppState.openProjectFile(path:line:)` takes a repo-relative path or an absolute one inside the
     project (symlinks resolved, so `/tmp` and `/private/tmp` agree) and returns false for anything else — a chat link to a
     file can call it (after `selectFile(path:)` for a changed one).
+- **Windows — Find in project** (`clients/desktop` `nav/ProjectFindPanel.tsx`, `nav/projectFindStore.ts`,
+  `nav/projectFindModel.ts`): a tab of the bottom panel next to References — the Windows layout's place for result lists
+  (§65.8), and it stays on screen while a match opens (the sidebar's tabs drive the review pane there; a match in a changed
+  file opens in the review's diff, which takes the sidebar to Changes). The field searches 300 ms after typing stops (two
+  characters or more; Enter any — once that search is answered, Enter / Shift+Enter go to the next / previous match), [Aa]
+  match case, [W] whole word, [.*] regular expression: `regex: true` is sent only while it is on; a pattern JavaScript's
+  `RegExp` cannot read is said under the field ("올바른 정규식이 아니에요 — <reason>") and nothing is sent; the engine's
+  `invalid_regex` refusal reads the same way; an engine without `regex` ignores the field. Under the field the Mac's summary
+  ("12개 찾음 · 파일 3개", orange with "앞의 500개만" / "20초 뒤 멈춤") or the refusal. The matches by file: name, folder, count
+  (a click opens its first match), then line number and the line without its indent, the matches marked with the reply's
+  own query and switches (whole word `\b(?:…)\b`). A click or Enter opens a match where §62 opens a result (a changed file
+  in its diff, any other file in the project file view, at the match's column), F3 / Shift+F3 in the field or the list
+  open the next / previous one (wrapping), ↑ / ↓ select, Esc gives the keyboard back; the match opened last is
+  highlighted. A right-click copies the full path, path:line or the line. A newer search drops an older reply (numbered),
+  the same query and switches are not sent again, another project drops the results (the query stays).
 - **Keeping up with 20 000 lines.** The rows' ids are the ForEach's own data (the line keys), never a `.id()` per row —
   which made the List build all 20 000 rows to learn their ids on every open (sampled ~0.9 s of the main thread, Debug).
   The transport's line reader scans each read for newlines once (a 1.5 MB reply used to be rescanned from its start on

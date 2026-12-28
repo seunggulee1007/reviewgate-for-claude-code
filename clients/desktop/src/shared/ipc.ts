@@ -253,8 +253,8 @@ export type ProjectUI = {
   terminalReviewSplit?: number;
   /** §57.17: the bottom shell panel's height in px (at least 80; the window keeps 200 above it). */
   terminalPanelHeight?: number;
-  /** MARK: c-panel — §57.18: the panel's tab (absent: the terminal); §65.8 "references". */
-  terminalPanelTab?: "terminal" | "output" | "run" | "references";
+  /** MARK: c-panel — §57.18: the panel's tab (absent: the terminal); §65.8 "references"; §47 "find" (Find in project). */
+  terminalPanelTab?: "terminal" | "output" | "run" | "references" | "find";
   /** M19: the window frame this project was last seen with (clamped to a visible display on restore). */
   bounds?: WindowBounds;
   /** §84: the folder tree's open folders (repo-relative, in the order they were opened). */
