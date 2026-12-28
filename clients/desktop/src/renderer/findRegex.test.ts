@@ -41,6 +41,41 @@ describe("regexLane (the find bars' .* search in a worker)", () => {
     expect(await other).toEqual(hit);
   });
 
+  it("tries a slow pattern again once another one was asked for, or after dispose", async () => {
+    const { spawned, spawn } = fakes();
+    const lane = regexLane(spawn, 1000);
+    const slow = job("(\\w+\\s?)*$", "aaaa!");
+    const first = lane.run(slow);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await first).toBeNull();
+    const other = lane.run(job("a", "a"));
+    spawned[1]!.onmessage!({ data: hit });
+    expect(await other).toEqual(hit);
+    const again = lane.run(slow);
+    expect(spawned[1]!.jobs).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await again).toBeNull();
+    lane.dispose();
+    void lane.run(slow);
+    expect(spawned).toHaveLength(3);
+    lane.dispose();
+  });
+
+  it("a worker that cannot be started answers as too slow and leaves nothing queued", async () => {
+    const { spawned, spawn } = fakes();
+    let broken = true;
+    const lane = regexLane(() => {
+      if (broken) throw new Error("no worker");
+      return spawn();
+    });
+    expect(await lane.run(job("a", "1"))).toBeNull();
+    expect(await lane.run(job("a", "2"))).toBeNull();
+    broken = false;
+    const next = lane.run(job("a", "3"));
+    spawned[0]!.onmessage!({ data: hit });
+    expect(await next).toEqual(hit);
+  });
+
   it("a new pattern ends the search still running", async () => {
     const { spawned, spawn } = fakes();
     const lane = regexLane(spawn);

@@ -24,7 +24,8 @@ export type RegexWorker = {
 /**
  * One find bar's searches, one at a time. A new pattern ends the search still running; more rows for the same pattern
  * wait for it (only the newest), so a streaming answer cannot starve the search. A pattern that was too slow is not tried
- * again until another one has been asked for.
+ * again until another one has been asked for, or the lane is disposed. A worker that cannot be started answers as too
+ * slow, and is tried again by the next search.
  */
 export function regexLane(spawn: () => RegexWorker, limit = REGEX_LIMIT_MS) {
   type Item = { key: string; job: RegexJob; resolve: (answer: RegexAnswer) => void };
@@ -44,6 +45,7 @@ export function regexLane(spawn: () => RegexWorker, limit = REGEX_LIMIT_MS) {
     busy?.resolve(undefined);
     waiting?.resolve(undefined);
     busy = waiting = null;
+    slow = null;
   };
   const finish = (answer: RegexAnswer) => {
     clearTimeout(timer);
@@ -58,7 +60,12 @@ export function regexLane(spawn: () => RegexWorker, limit = REGEX_LIMIT_MS) {
   };
   const start = (item: Item) => {
     busy = item;
-    worker ??= spawn();
+    try {
+      worker ??= spawn();
+    } catch {
+      finish(null);
+      return;
+    }
     worker.onmessage = (e) => finish(e.data);
     worker.onerror = () => {
       kill();
@@ -76,6 +83,7 @@ export function regexLane(spawn: () => RegexWorker, limit = REGEX_LIMIT_MS) {
     run(job: RegexJob): Promise<RegexAnswer> {
       const key = JSON.stringify([job.query, job.options]);
       if (key === slow) return Promise.resolve(null);
+      slow = null;
       return new Promise((resolve) => {
         const item = { key, job, resolve };
         if (busy?.key === key) {

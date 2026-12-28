@@ -8854,7 +8854,8 @@ pieces). Clients only.
   trimmed there, and the chat's plain search does not ignore accents.
   Electron: a regular expression runs in a worker (`findRegex.ts`, `findWorker.ts`), since a JavaScript `RegExp` cannot be
   interrupted and one `exec` on a single long line can take forever: it starts 120 ms after typing stops, the worker is
-  ended after 1 s ("Search too slow", that pattern not tried again), and a new pattern ends the search still running. The
+  ended after 1 s ("Search too slow", that pattern not tried again until another one is asked for or the find is closed;
+  a worker that cannot be started answers the same way), and a new pattern ends the search still running. The
   plain and whole-word searches stay on the window's thread, undelayed.
 - **The change limit's rows have the way out** (Mac). A "change limit reached / exceeded" row has [한도 바꾸기…], which
   opens Settings (General holds the limit).
