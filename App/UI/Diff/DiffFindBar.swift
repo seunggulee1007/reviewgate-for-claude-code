@@ -8,7 +8,11 @@ import ReviewGateCore
 @MainActor @Observable
 final class DiffFindModel {
     var visible = false
-    var query = ""
+    var query = "" { didSet { pattern = FindPattern(query, options: options) } }
+    /// "Aa" / "W" / ".*": the window's (`WindowModel.diffFindOptions`), taken over by `diffFind`.
+    var options = FindOptions() { didSet { pattern = FindPattern(query, options: options) } }
+    /// `query` with `options`, compiled.
+    private(set) var pattern = FindPattern.none
     private(set) var state = DiffFindState()
     /// Bumped to focus the field again (⌥⌘F while it is open).
     private(set) var focusTick = 0
@@ -22,12 +26,12 @@ final class DiffFindModel {
     @ObservationIgnored private var matchTexts: [String: String] = [:]
 
     /// The query the rows mark (empty while the bar is closed).
-    var activeQuery: String { visible ? DiffFind.normalized(query) : "" }
+    var activeQuery: FindPattern { visible ? pattern : .none }
 
     /// Where the current match starts in its row, in display columns.
     var currentColumn: Int? {
         guard let key = state.currentKey, let text = matchTexts[key] else { return nil }
-        return DiffFind.column(of: query, in: text)
+        return DiffFind.column(of: pattern, in: text)
     }
 
     func open() {
@@ -46,8 +50,8 @@ final class DiffFindModel {
     /// brings the current match into view.
     func search(_ rows: [DiffFind.Row]) {
         task?.cancel()
-        let q = query
-        guard visible, !DiffFind.normalized(q).isEmpty else {
+        let q = pattern
+        guard visible, !q.isEmpty, q.error == nil else {
             state.update(matches: [])
             return
         }
@@ -55,13 +59,13 @@ final class DiffFindModel {
             try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled else { return }
             let found = await Task.detached(priority: .userInitiated) { () -> (keys: [String], texts: [String: String]) in
-                let keys = DiffFind.matches(query: q, in: rows)
+                let keys = DiffFind.matches(q, in: rows)
                 let wanted = Set(keys)
                 var texts: [String: String] = [:]
                 for row in rows where wanted.contains(row.key) { texts[row.key] = row.text }
                 return (keys, texts)
             }.value
-            guard !Task.isCancelled, let self, self.query == q else { return }
+            guard !Task.isCancelled, let self, self.pattern == q else { return }
             self.matchTexts = found.texts
             self.state.update(matches: found.keys)
             self.scrollToMatch()
@@ -169,10 +173,12 @@ struct DiffFindBar: View {
                 }
                 .onExitCommand { model.close() }
                 .accessibilityIdentifier("Find in diff field")
+            FindOptionToggles(options: $model.options, prefix: "Find in diff")
             Text(countText)
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(model.state.total == 0 && !model.activeQuery.isEmpty ? Color.red : Color.secondary)
                 .fixedSize()
+                .help(model.activeQuery.error ?? "")
                 .accessibilityIdentifier("Find in diff count")
             Divider().frame(height: 14)
             Button { model.previous() } label: { Image(systemName: "chevron.up") }
@@ -192,7 +198,7 @@ struct DiffFindBar: View {
                 .accessibilityLabel("Close find")
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
-        .frame(maxWidth: 380)
+        .frame(maxWidth: 480)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 9))
         .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(.quaternary))
         .shadow(color: .black.opacity(colorScheme == .dark ? 0.45 : 0.15), radius: 6, y: 2)
@@ -205,6 +211,7 @@ struct DiffFindBar: View {
 
     private var countText: String {
         if model.activeQuery.isEmpty { return "" }
+        if model.activeQuery.error != nil { return String(localized: "Invalid regex") }
         if model.state.total == 0 { return String(localized: "No matches") }
         return String(localized: "\((model.state.current ?? 0) + 1) of \(model.state.total)")
     }
@@ -223,9 +230,10 @@ extension View {
                 if model.visible { DiffFindBar(model: model) }
             }
             .onChange(of: tick) { _, _ in model.open() }
-            .onChange(of: model.query) { _, _ in model.search(rows()) }
+            .onChange(of: model.pattern) { _, _ in model.search(rows()) }
             .onChange(of: rowsKey, initial: true) { _, _ in if model.visible { model.search(rows()) } }
             .modifier(DiffChangeRowsRegistration(model: model, rows: changes, rowsKey: rowsKey))
+            .modifier(DiffFindOptionsSync(model: model))
     }
 
     /// Review › Next Change / Previous Change (⌥⌘] / ⌥⌘[) on this diff pane: the next / previous change block of the list on
@@ -235,6 +243,18 @@ extension View {
     func diffChangeNavigation(_ find: DiffFindModel, file: String?, files: @escaping () -> [String],
                               open: @escaping (String) -> Void) -> some View {
         modifier(DiffChangeNavigator(find: find, file: file, files: files, open: open))
+    }
+}
+
+/// The window keeps the find switches: every diff list's bar starts from them and hands its changes back.
+private struct DiffFindOptionsSync: ViewModifier {
+    @Environment(WindowModel.self) private var window: WindowModel?
+    let model: DiffFindModel
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: window?.diffFindOptions, initial: true) { _, options in if let options { model.options = options } }
+            .onChange(of: model.options) { _, options in window?.diffFindOptions = options }
     }
 }
 

@@ -104,7 +104,7 @@ struct DiffPlanList: View, Equatable {
     /// Some gap shows lines from the full file (`DiffFoldState.hasRevealed`): the expanders' menu collapses them all.
     let anyRevealed: Bool
     /// Find in diff: the marked query, the row it scrolls to (and its tick / column), the current match while the bar is open.
-    let findQuery: String
+    let findQuery: FindPattern
     let scrollTarget: String?
     let scrollTick: Int
     let scrollColumn: Int?
@@ -301,7 +301,7 @@ struct DiffPlanRow: View, Equatable {
     let generation: Int
     let wholeReview: Bool
     var highlight: AttributedString?
-    var findQuery = ""
+    var findQuery = FindPattern.none
     var isCurrentMatch = false
     var notes: [ReviewNote] = []
     var findings: [PreReviewItem] = []

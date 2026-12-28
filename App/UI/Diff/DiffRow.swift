@@ -12,7 +12,7 @@ struct DiffRow: View {
     var highlighted: AttributedString? = nil
     // MARK: wave2 mac-diff
     /// Find in diff: the query whose matches are marked ("" = none) and whether this row is the current match.
-    var findQuery = ""
+    var findQuery = FindPattern.none
     var isCurrentMatch = false
     /// Part of the lines picked for copying (`DiffLineSelection`): drawn tinted.
     var selected = false

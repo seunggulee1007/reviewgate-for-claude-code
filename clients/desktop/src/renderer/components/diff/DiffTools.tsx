@@ -5,10 +5,12 @@
  */
 import { useEffect, useRef, type ReactNode } from "react";
 import { useDiffPrefs } from "../../diffPrefs";
+import type { FindOptions } from "../../findPattern";
 import { t } from "../../i18n";
 import { isComposing, isEnter } from "../../ime";
 import { findStepKey } from "../../keymap";
 import { tKey } from "../../shortcutKeys";
+import { FindToggles } from "../common/FindToggles";
 import type { DiffLayout } from "../../diffSplit";
 
 /** "줄바꿈": wrap long lines (default) or scroll every row together. Shared by every diff view, the full-file one included. */
@@ -86,6 +88,10 @@ export function DiffToolsRow(props: { children?: ReactNode; onFind?: () => void;
 export function DiffFindBar(props: {
   query: string;
   onQuery: (q: string) => void;
+  options: FindOptions;
+  onOptions: (options: FindOptions) => void;
+  /** Why the regular expression is not valid. */
+  error: string | null;
   count: number;
   /** -1: no current hit. */
   current: number;
@@ -128,8 +134,9 @@ export function DiffFindBar(props: {
         }}
         data-testid="Diff find input"
       />
-      <span className={`count num ${none ? "none" : ""}`} data-testid="Diff find count">
-        {!typed ? "" : props.count === 0 ? t("No results") : `${props.current + 1}/${props.count}${props.capped ? "+" : ""}`}
+      <FindToggles options={props.options} onChange={props.onOptions} prefix="Diff find" />
+      <span className={`count num ${none ? "none" : ""}`} data-testid="Diff find count" title={props.error ?? undefined}>
+        {!typed ? "" : props.error !== null ? t("Invalid regex") : props.count === 0 ? t("No results") : `${props.current + 1}/${props.count}${props.capped ? "+" : ""}`}
       </span>
       <button type="button" disabled={props.count === 0} onClick={() => props.onStep(-1)} title={tKey("Previous match", "Find Previous")} aria-label={t("Previous match")}>↑</button>
       <button type="button" disabled={props.count === 0} onClick={() => props.onStep(1)} title={tKey("Next match", "Find Next")} aria-label={t("Next match")}>↓</button>

@@ -3,6 +3,7 @@
  * groups must open and which tool results must unfold so the DOM highlighter (Transcript.tsx, CSS Custom
  * Highlight API) can reach every hit. Searches user / assistant text, tool inputs and tool output previews.
  */
+import { PLAIN_FIND, findPattern, type FindOptions } from "./findPattern";
 import type { ChatItem } from "./store";
 
 const MAX_INPUT_TEXT = 20_000;
@@ -41,16 +42,6 @@ export function itemText(item: ChatItem): string {
   }
 }
 
-/** Case-insensitive start offsets of `query` in `text` (non-overlapping). */
-export function matchOffsets(text: string, query: string): number[] {
-  const q = query.toLocaleLowerCase();
-  if (q.length === 0) return [];
-  const hay = text.toLocaleLowerCase();
-  const out: number[] = [];
-  for (let i = hay.indexOf(q); i >= 0; i = hay.indexOf(q, i + q.length)) out.push(i);
-  return out;
-}
-
 export type FindPlan = {
   /** Row ids with at least one hit, in transcript order. */
   rows: number[];
@@ -62,8 +53,9 @@ export type FindPlan = {
 
 export const EMPTY_FIND: FindPlan = { rows: [], expand: [], openResults: [] };
 
-export function planFind(items: ChatItem[], query: string, isAgentTool: (name: string) => boolean): FindPlan {
+export function planFind(items: ChatItem[], query: string, isAgentTool: (name: string) => boolean, options: FindOptions = PLAIN_FIND): FindPlan {
   if (query.trim().length === 0) return EMPTY_FIND;
+  const pattern = findPattern(query, options);
   const parent = new Map<string, string | undefined>();
   const agentIds = new Set<string>();
   for (const it of items) {
@@ -79,7 +71,7 @@ export function planFind(items: ChatItem[], query: string, isAgentTool: (name: s
     for (let p = start, guard = 0; p && guard < 64; p = parent.get(p), guard++) if (agentIds.has(p)) expand.add(p);
   };
   for (const it of items) {
-    if (matchOffsets(itemText(it), query).length === 0) continue;
+    if (pattern.ranges(itemText(it)).length === 0) continue;
     rows.push(it.id);
     if (it.kind === "toolUse") openAncestors(it.parentToolUseId);
     if (it.kind === "toolResult") {

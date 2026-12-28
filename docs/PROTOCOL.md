@@ -8774,6 +8774,22 @@ pieces). Clients only.
   tooltips of its own inside (a code block's Copy, the "ran without a request" badge), which an outer tooltip would hide — and
   a turn's end line starts with its time ("오후 3:42 · …", the full date on hover), from `RowClock`; a row without a time has
   no tooltip at all.
+- **Find options: match case, words, regular expression** (the diff's find and the chat's find; client rule, no wire
+  change). Three switches, all off by default, and all off is the search as it was: a case-insensitive substring of the
+  trimmed query (the chat's also ignores accents; code is searched as written). "Aa" match case; "W" whole word — the
+  query must have a word boundary at both ends (`\b(?:…)\b`, the query escaped unless ".*" is on; Hangul and other
+  letters are word characters); ".*" the query is a regular expression, kept as written (not trimmed), `^` / `$` per line,
+  matches of no length ignored. An invalid expression finds nothing and the bar says why. Core `FindOptions` /
+  `FindPattern` (`NSRegularExpression`); with "W" or ".*" on, accents count in the chat too.
+  Mac: the toggles sit after the field in `DiffFindBar` and `TranscriptFindBar` (`FindOptionToggles`, the project
+  search's look), with tooltips "Match case" / "Words" / "Use regular expression"; an invalid expression shows the red
+  count "Invalid regex" with the reason in its tooltip. Each window keeps one set for its diffs and one for its chat
+  until it closes (not saved to the settings).
+  Electron: the same toggles in `DiffFindBar` and the transcript's `FindBar` (`FindToggles`, `data-testid` "Diff find
+  match case" / "… whole word" / "… regex", "Find match case" / …), matching in `findPattern.ts` (a `RegExp` with `g`,
+  `m`, `i` unless "Aa", and `u`; an expression `u` refuses for a loose escape is compiled without it, its "W" then
+  ASCII-only). "W" uses a Unicode word boundary, since JavaScript's `\b` knows ASCII only. As before the query is not
+  trimmed there, and the chat's plain search does not ignore accents.
 - **The change limit's rows have the way out** (Mac). A "change limit reached / exceeded" row has [한도 바꾸기…], which
   opens Settings (General holds the limit).
 - **Restored rows at full contrast** (Mac). Rows restored from an earlier session are drawn as any other (at 0.6 their

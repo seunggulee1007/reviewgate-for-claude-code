@@ -145,37 +145,39 @@ public enum DiffFind {
     /// The query as searched: trimmed; empty = no search.
     public static func normalized(_ query: String) -> String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    /// Every occurrence of `query` in `text`, ignoring case (code is searched as written: no diacritic folding, so the
-    /// rows found and the parts marked in them always agree).
-    public static func ranges(of query: String, in text: String) -> [Range<String.Index>] {
-        let q = normalized(query)
-        guard !q.isEmpty else { return [] }
-        var out: [Range<String.Index>] = []
-        var start = text.startIndex
-        while start < text.endIndex, let r = text.range(of: q, options: [.caseInsensitive], range: start..<text.endIndex) {
-            out.append(r)
-            start = r.upperBound > r.lowerBound ? r.upperBound : text.index(after: r.lowerBound)
-        }
-        return out
+    /// Every occurrence of `query` in `text`, ignoring case unless `options` says otherwise (code is searched as written:
+    /// no diacritic folding, so the rows found and the parts marked in them always agree).
+    public static func ranges(of query: String, in text: String, options: FindOptions = FindOptions()) -> [Range<String.Index>] {
+        FindPattern(query, options: options).ranges(in: text)
     }
 
-    /// The keys of the rows that contain `query`, in order. An ASCII query (identifiers, almost always) is matched on the
-    /// UTF-8 bytes — Foundation's search bridges every line to UTF-16 first, ~0.6 s for 20 000 long lines in a debug
-    /// build (DiffPerformanceTests).
-    public static func matches(query: String, in rows: [Row]) -> [String] {
-        let q = normalized(query)
+    public static func ranges(of pattern: FindPattern, in text: String) -> [Range<String.Index>] { pattern.ranges(in: text) }
+
+    /// The keys of the rows that contain `query`, in order.
+    public static func matches(query: String, in rows: [Row], options: FindOptions = FindOptions()) -> [String] {
+        matches(FindPattern(query, options: options), in: rows)
+    }
+
+    /// With no switch on, an ASCII query (identifiers, almost always) is matched on the UTF-8 bytes — Foundation's search
+    /// bridges every line to UTF-16 first, ~0.6 s for 20 000 long lines in a debug build (DiffPerformanceTests).
+    public static func matches(_ pattern: FindPattern, in rows: [Row]) -> [String] {
+        let q = pattern.query
         guard !q.isEmpty else { return [] }
-        if q.utf8.allSatisfy({ $0 < 0x80 }) {
+        if pattern.isPlainDefault, q.utf8.allSatisfy({ $0 < 0x80 }) {
             let needle = q.utf8.map(lowerASCII)
             return rows.compactMap { containsASCII($0.text, needle) ? $0.key : nil }
         }
-        return rows.compactMap { $0.text.range(of: q, options: [.caseInsensitive]) != nil ? $0.key : nil }
+        return rows.compactMap { pattern.matches($0.text) ? $0.key : nil }
     }
 
     /// The display column the first match of `query` starts at in `text` (`DiffLineText.columns` of what precedes it), so
     /// a list that does not wrap can scroll sideways to it; nil without a match.
-    public static func column(of query: String, in text: String) -> Int? {
-        guard let first = ranges(of: query, in: text).first else { return nil }
+    public static func column(of query: String, in text: String, options: FindOptions = FindOptions()) -> Int? {
+        column(of: FindPattern(query, options: options), in: text)
+    }
+
+    public static func column(of pattern: FindPattern, in text: String) -> Int? {
+        guard let first = pattern.ranges(in: text).first else { return nil }
         return DiffLineText.columns(String(text[..<first.lowerBound]))
     }
 
