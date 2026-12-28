@@ -6,7 +6,7 @@ import { permissionShortcut } from "./permissionKeys";
 import { draftOf, historyEscape, historyStep, IDLE_NAV, pushHistory } from "./promptHistory";
 import { EMPTY_QUEUE, editQueued, enqueue, moveQueued, nextToSend, pauseReasonForTurnEnd, removeQueued } from "./sendQueue";
 import type { ChatItem } from "./store";
-import { matchOffsets, planFind, stepIndex } from "./transcriptFind";
+import { planFind, stepIndex } from "./transcriptFind";
 
 describe("deriveAllowPattern", () => {
   it("keeps the exact program + subcommand", () => {
@@ -189,15 +189,13 @@ describe("transcript find", () => {
   const isAgent = (n: string) => n === "Task" || n === "Agent";
 
   it("finds case-insensitive hits and opens the groups and results that hold them", () => {
-    expect(matchOffsets("Parser parser PARSER", "parser")).toEqual([0, 7, 14]);
-    expect(matchOffsets("aaaa", "aa")).toEqual([0, 2]);
-    expect(matchOffsets("x", "")).toEqual([]);
     const plan = planFind(items, "parser", isAgent);
     expect(plan.rows).toEqual([1, 3, 4, 6]);
     expect(plan.expand).toEqual(["agent1"]);
     expect(plan.openResults).toEqual(["t1"]);
     expect(planFind(items, "done", isAgent)).toEqual({ rows: [5], expand: ["agent1"], openResults: ["agent1"] });
     expect(planFind(items, "  ", isAgent).rows).toEqual([]);
+    expect(planFind(items, "Parser", isAgent, { caseSensitive: true, wholeWord: false, regex: false }).rows).toEqual([1]);
   });
 
   it("steps through hits with wrap-around", () => {

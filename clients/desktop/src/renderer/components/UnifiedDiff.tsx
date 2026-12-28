@@ -19,6 +19,7 @@ import { NO_FOLDS, expandFold, openGenerated, planFolds, revealLine, type FoldSt
 import { useDiffPrefs } from "../diffPrefs";
 import { segmentParts } from "../diffSegments";
 import { MAX_FIND_MATCHES, findInDiff } from "../diffTools";
+import { findPattern, useFindOptions } from "../findPattern";
 import { stepIndex } from "../transcriptFind";
 import { DiffFindBar, DiffToolsRow } from "./diff/DiffTools";
 import { anchorSide, effectiveLayout, splitMinWidth, splitRows, type DiffLayout } from "../diffSplit"; // §34.11
@@ -171,7 +172,9 @@ export function UnifiedDiff(props: {
   }, []);
 
   // ---- find (⌘F inside the diff)
-  const matches = useMemo(() => (find.open ? findInDiff(diff, find.query) : []), [find.open, find.query, diff]);
+  const findOptions = useFindOptions((s) => s.diff);
+  const findError = useMemo(() => (find.open ? findPattern(find.query, findOptions).error : null), [find.open, find.query, findOptions]);
+  const matches = useMemo(() => (find.open ? findInDiff(diff, find.query, findOptions) : []), [find.open, find.query, findOptions, diff]);
   const current = matches.length === 0 ? -1 : Math.min(Math.max(find.current, 0), matches.length - 1);
   const currentMatch = current >= 0 ? matches[current]! : null;
   const openFind = useCallback(() => setFind((f) => ({ ...f, open: true, focusSeq: f.focusSeq + 1 })), []);
@@ -283,7 +286,6 @@ export function UnifiedDiff(props: {
     }
     const rows = new Map<number, Element>();
     root.querySelectorAll<HTMLElement>(".line[data-id]").forEach((el) => rows.set(Number(el.dataset["id"]), el));
-    const len = find.query.length;
     const ranges: Range[] = [];
     let cur: Range | null = null;
     let curRow: Element | null = null;
@@ -291,7 +293,7 @@ export function UnifiedDiff(props: {
       if (i !== current && ranges.length >= MAX_PAINTED) return;
       const row = rows.get(m.lineId);
       const text = row?.querySelector(".text");
-      const r = text ? rangeIn(text, m.start, m.start + len) : null;
+      const r = text ? rangeIn(text, m.start, m.end) : null;
       if (!r) return;
       if (i === current) {
         cur = r;
@@ -518,6 +520,12 @@ export function UnifiedDiff(props: {
         <DiffFindBar
           query={find.query}
           onQuery={(query) => setFind((f) => ({ ...f, query, current: 0 }))}
+          options={findOptions}
+          onOptions={(options) => {
+            useFindOptions.getState().set("diff", options);
+            setFind((f) => ({ ...f, current: 0 }));
+          }}
+          error={findError}
           count={matches.length}
           current={current}
           capped={matches.length >= MAX_FIND_MATCHES}

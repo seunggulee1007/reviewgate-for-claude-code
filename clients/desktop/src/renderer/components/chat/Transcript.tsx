@@ -16,8 +16,10 @@ import type { AgentNode } from "@reviewgate/engine";
 import { descendantIds, indexTranscript, isAgentTool, isLive, nestedCallCount, statusTone, type ToolResultItem, type ToolUseItem, type TranscriptIndex } from "../../agents";
 import { t } from "../../i18n";
 import { isRunning, useStore, type ChatItem } from "../../store";
-import { EMPTY_FIND, matchOffsets, planFind, stepIndex } from "../../transcriptFind";
+import { findPattern, useFindOptions } from "../../findPattern";
+import { EMPTY_FIND, planFind, stepIndex } from "../../transcriptFind";
 import { FindContext, type FindReveal } from "./findContext";
+import { FindToggles } from "../common/FindToggles";
 import { AgentChip } from "../agents/AgentPanel";
 import { Markdown } from "./Markdown";
 import { AwaitingPermissionBadge } from "./PermissionBits";
@@ -333,7 +335,8 @@ export function Transcript() {
   const continuations = useMemo(() => continuationCounts(transcript), [transcript]); // MARK: wave3 desktop-agents
   const [findOpen, setFindOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const plan = useMemo(() => (findOpen ? planFind(transcript, query, isAgentTool) : EMPTY_FIND), [findOpen, transcript, query]);
+  const findOptions = useFindOptions((s) => s.chat);
+  const plan = useMemo(() => (findOpen ? planFind(transcript, query, isAgentTool, findOptions) : EMPTY_FIND), [findOpen, transcript, query, findOptions]);
   const reveal = useMemo<FindReveal>(() => ({ expand: new Set(plan.expand), openResults: new Set(plan.openResults) }), [plan]);
 
   // Diff → cause: once the agent groups above it have expanded, bring the row into view and flash it.
@@ -509,6 +512,8 @@ const makeHighlight = (ranges: Range[]): unknown => new (window as unknown as { 
 function FindBar(props: { query: string; setQuery: (q: string) => void; rowsRef: React.RefObject<HTMLDivElement | null>; onClose: () => void; onNavigate: () => void }) {
   const { query, setQuery, rowsRef, onClose, onNavigate } = props;
   const transcript = useStore((s) => s.transcript);
+  const options = useFindOptions((s) => s.chat);
+  const pattern = useMemo(() => findPattern(query, options), [query, options]);
   const [ranges, setRanges] = useState<Range[]>([]);
   const [current, setCurrent] = useState(-1);
 
@@ -526,10 +531,10 @@ function FindBar(props: { query: string; setQuery: (q: string) => void; rowsRef:
         });
         for (let n = walker.nextNode(); n; n = walker.nextNode()) {
           const text = n.nodeValue ?? "";
-          for (const off of matchOffsets(text, query)) {
+          for (const { start, end } of pattern.ranges(text)) {
             const r = document.createRange();
-            r.setStart(n, off);
-            r.setEnd(n, off + query.length);
+            r.setStart(n, start);
+            r.setEnd(n, end);
             found.push(r);
           }
         }
@@ -542,7 +547,7 @@ function FindBar(props: { query: string; setQuery: (q: string) => void; rowsRef:
       cancelled = true;
       cancelAnimationFrame(id);
     };
-  }, [query, transcript, rowsRef]);
+  }, [query, pattern, transcript, rowsRef]);
 
   useEffect(() => {
     const reg = highlights();
@@ -608,8 +613,9 @@ function FindBar(props: { query: string; setQuery: (q: string) => void; rowsRef:
         aria-label={t("Find in chat")}
         data-testid="Find input"
       />
-      <span className={`count num ${none ? "none" : ""}`} data-testid="Find count">
-        {query.trim().length === 0 ? "" : ranges.length === 0 ? t("No results") : `${current + 1}/${ranges.length}`}
+      <FindToggles options={options} onChange={(next) => useFindOptions.getState().set("chat", next)} prefix="Find" />
+      <span className={`count num ${none ? "none" : ""}`} data-testid="Find count" title={pattern.error ?? undefined}>
+        {query.trim().length === 0 ? "" : pattern.error !== null ? t("Invalid regex") : ranges.length === 0 ? t("No results") : `${current + 1}/${ranges.length}`}
       </span>
       <button type="button" disabled={ranges.length === 0} onClick={() => step(-1)} title={tKey("Previous match", "Find Previous")} aria-label={t("Previous match")}>↑</button>
       <button type="button" disabled={ranges.length === 0} onClick={() => step(1)} title={tKey("Next match", "Find Next")} aria-label={t("Next match")}>↓</button>

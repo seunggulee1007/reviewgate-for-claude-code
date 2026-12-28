@@ -4,22 +4,23 @@
  * clipboard. Pure and unit-tested (diffTools.test.ts).
  */
 import type { DiffLine, FileDiff } from "@reviewgate/engine";
-import { matchOffsets } from "./transcriptFind";
+import { PLAIN_FIND, findPattern, type FindOptions } from "./findPattern";
 
 /** Hits beyond this many are not listed (the count says "N+"; painting stays cheap on a 20 000-line diff). */
 export const MAX_FIND_MATCHES = 2000;
 
-export type DiffMatch = { lineId: number; start: number };
+export type DiffMatch = { lineId: number; start: number; end: number };
 
-/** Case-insensitive hits of `query` in the add / del / context lines, in diff order (hunk header rows are not code). */
-export function findInDiff(diff: FileDiff, query: string): DiffMatch[] {
+/** Hits of `query` (case-insensitive unless `options` says otherwise) in the add / del / context lines, in diff order (hunk header rows are not code). */
+export function findInDiff(diff: FileDiff, query: string, options: FindOptions = PLAIN_FIND): DiffMatch[] {
   if (query.trim().length === 0) return [];
+  const pattern = findPattern(query, options);
   const out: DiffMatch[] = [];
   for (const h of diff.hunks) {
     for (const l of h.lines) {
       if (l.kind === "hunkHeader") continue;
-      for (const start of matchOffsets(l.text, query)) {
-        out.push({ lineId: l.id, start });
+      for (const { start, end } of pattern.ranges(l.text)) {
+        out.push({ lineId: l.id, start, end });
         if (out.length >= MAX_FIND_MATCHES) return out;
       }
     }

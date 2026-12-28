@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DiffLine, FileDiff } from "@reviewgate/engine";
+import { PLAIN_FIND } from "./findPattern";
 import { MAX_FIND_MATCHES, findInDiff, newLineNear, pathLineOf } from "./diffTools";
 
 const line = (id: number, kind: DiffLine["kind"], oldNo: number | null, newNo: number | null, text: string): DiffLine => ({ id, kind, oldNo, newNo, text });
@@ -25,12 +26,20 @@ const DIFF: FileDiff = {
 describe("findInDiff (diff에서 찾기)", () => {
   it("every case-insensitive hit of the code lines, in order; hunk header rows are not searched", () => {
     expect(findInDiff(DIFF, "userid")).toEqual([
-      { lineId: 1, start: 5 },
-      { lineId: 2, start: 5 },
-      { lineId: 2, start: 13 },
-      { lineId: 3, start: 5 },
+      { lineId: 1, start: 5, end: 11 },
+      { lineId: 2, start: 5, end: 11 },
+      { lineId: 2, start: 13, end: 19 },
+      { lineId: 3, start: 5, end: 11 },
     ]);
-    expect(findInDiff(DIFF, "cart")).toEqual([{ lineId: 3, start: 13 }]);
+    expect(findInDiff(DIFF, "cart")).toEqual([{ lineId: 3, start: 13, end: 17 }]);
+  });
+
+  it("takes match case, whole word and a regular expression", () => {
+    const find = (query: string, options: Partial<typeof PLAIN_FIND>) => findInDiff(DIFF, query, { ...PLAIN_FIND, ...options });
+    expect(find("USERID", { caseSensitive: true })).toEqual([]);
+    expect(find("user", { wholeWord: true })).toEqual([]);
+    expect(find("car.", { regex: true })).toEqual([{ lineId: 3, start: 13, end: 17 }]);
+    expect(find("(", { regex: true })).toEqual([]);
   });
 
   it("an empty / blank query finds nothing; the number of hits is capped", () => {
