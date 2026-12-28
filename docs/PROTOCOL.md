@@ -7408,7 +7408,8 @@ type ProjectSearchMatch = { path: string; line: number; text: string };
     find bars keep ICU's `\b`); a query ICU cannot compile marks nothing and says so in red under the field — the engine's
     `invalid_regex` reason once it refused this very query (`answeredKey`; never an earlier query's), else "Invalid regex"
     with ICU's reason in the tooltip; once the engine answered it with matches, its summary instead, ICU's reason in the
-    summary's tooltip; a row's "Find in Project" turns it off); "12 matches in 3 files" (with "only the first 500" / "stopped
+    summary's tooltip; a row's "Find in Project" turns it off; a regular expression marks a row within
+    `FindBudget.rowLimit`, 50 ms, and a row it runs out on stays unmarked); "12 matches in 3 files" (with "only the first 500" / "stopped
     after 20 s"); the matches by file — the file's name, folder and count, then line number and the line without its indent,
     the query marked; a click opens the file at that line (the header at its first match), the open one is highlighted. A
     newer search drops an older reply; showing the tab again does not search again.

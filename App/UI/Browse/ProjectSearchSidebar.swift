@@ -192,11 +192,14 @@ struct ProjectSearchSidebar: View {
         .help(match.text)
     }
 
-    /// The line without its indent, the pattern's matches marked.
+    /// The line without its indent, the pattern's matches marked — a regular expression within `FindBudget.rowLimit` per
+    /// row (a backtracking pattern cannot stall the list); one that runs out leaves the row unmarked.
     private func marked(_ text: String, pattern: FindPattern) -> AttributedString {
         let shown = String(text.drop { $0 == " " || $0 == "\t" })
         var out = AttributedString(shown)
-        for range in pattern.ranges(in: shown) {
+        var budget = FindBudget(FindBudget.rowLimit)
+        let ranges = pattern.ranges(in: shown, budget: &budget)
+        for range in budget.gaveUp ? [] : ranges {
             if let r = Range<AttributedString.Index>(range, in: out) {
                 out[r].swiftUI.backgroundColor = Color.yellow.opacity(0.55)
                 out[r].swiftUI.foregroundColor = .black

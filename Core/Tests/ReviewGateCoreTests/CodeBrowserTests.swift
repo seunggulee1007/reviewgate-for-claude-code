@@ -273,6 +273,12 @@ import Testing
         #expect(FindPattern.projectSearch("a)(b", options: FindOptions(wholeWord: true, regex: true)).error != nil)
         #expect(FindPattern.projectSearch(" cart ", options: FindOptions()) == FindPattern(" cart ", options: FindOptions()))
         #expect(FindPattern.projectSearch("  ", options: FindOptions(wholeWord: true)).isEmpty)
+        // A row's marks are bounded (the sidebar's FindBudget.rowLimit): a backtracking pattern gives up instead of stalling.
+        var budget = FindBudget(.milliseconds(20))
+        _ = FindPattern.projectSearch(#"(\w+\s?)*$"#, options: FindOptions(regex: true)).ranges(in: String(repeating: "word ", count: 80) + "!", budget: &budget)
+        #expect(budget.gaveUp)
+        var whole = FindBudget(FindBudget.rowLimit)
+        #expect(FindPattern.projectSearch("주문", options: FindOptions(wholeWord: true)).ranges(in: "x 주문", budget: &whole).count == 1 && !whole.gaveUp)
     }
 
     /// The marks follow the switches the reply was searched with; the field's error is the current query's only.
