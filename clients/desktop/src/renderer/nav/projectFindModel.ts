@@ -85,18 +85,35 @@ export function matchRanges(text: string, pattern: RegExp | null, limit = 50): [
   return out;
 }
 
-/** The line as a row shows it: without its indent, the matches marked. */
-export function markedLine(text: string, pattern: RegExp | null): PreviewPart[] {
-  const shown = text.replace(/^[ \t]+/, "");
+/** The line as a row shows it: without its indent. */
+export const shownLine = (text: string): string => text.replace(/^[ \t]+/, "");
+
+/** `shown` split at the `ranges` ([start, end), in order), the matches marked. */
+export function markedParts(shown: string, ranges: readonly (readonly [number, number])[]): PreviewPart[] {
   const parts: PreviewPart[] = [];
   let from = 0;
-  for (const [a, b] of matchRanges(shown, pattern)) {
+  for (const [a, b] of ranges) {
     if (a > from) parts.push({ text: shown.slice(from, a), mark: false });
     parts.push({ text: shown.slice(a, b), mark: true });
     from = b;
   }
   if (from < shown.length || parts.length === 0) parts.push({ text: shown.slice(from), mark: false });
   return parts;
+}
+
+/** The line as a row shows it: without its indent, the matches marked. */
+export function markedLine(text: string, pattern: RegExp | null): PreviewPart[] {
+  const shown = shownLine(text);
+  return markedParts(shown, matchRanges(shown, pattern));
+}
+
+/**
+ * A regular expression may backtrack without end (`(\w+\s?)*$` on a long line) and a JavaScript RegExp cannot be stopped:
+ * a regex result's marks and first column are found in the find bars' worker (findRegex.ts, ended after 1 s). The job for
+ * `pattern`: its source (whole words already wrapped) as a find bar's regular expression with its case.
+ */
+export function regexJob(pattern: RegExp): { query: string; options: FindOptions } {
+  return { query: pattern.source, options: { caseSensitive: !pattern.flags.includes("i"), wholeWord: false, regex: true } };
 }
 
 /** The 1-based column of the first match in the line (1 when none is found here, as the engine may read it otherwise). */

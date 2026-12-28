@@ -1,7 +1,7 @@
 // §47 on Windows — the Find in project panel's rules: the search key, when typing searches, the pattern the rows are
 // marked with (match case, words, regular expression), the matches by file and the summary line, as the Mac's.
 import { describe, expect, it } from "vitest";
-import { findKey, findPattern, findSummary, firstColumn, groupMatches, markedLine, matchRanges, regexProblem, regexProblemText, typingSearches, type FindOptions } from "./projectFindModel";
+import { findKey, findPattern, findSummary, firstColumn, groupMatches, markedLine, markedParts, matchRanges, regexJob, regexProblem, regexProblemText, shownLine, typingSearches, type FindOptions } from "./projectFindModel";
 
 const plain: FindOptions = { caseSensitive: false, wholeWord: false, regex: false };
 const m = (path: string, line: number, text = "x") => ({ path, line, text });
@@ -67,6 +67,17 @@ describe("findPattern / matchRanges / markedLine", () => {
     ]);
     expect(markedLine("  nothing here", findPattern("cart", plain))).toEqual([{ text: "nothing here", mark: false }]);
     expect(markedLine("", null)).toEqual([{ text: "", mark: false }]);
+  });
+
+  it("a regex result's marks come from the worker: the job is the wrapped source, the parts split at its ranges", () => {
+    expect(regexJob(findPattern("주문", { ...plain, wholeWord: true })!)).toEqual({
+      query: "(?<![\\p{L}\\p{M}\\p{N}\\p{Pc}])(?:주문)(?![\\p{L}\\p{M}\\p{N}\\p{Pc}])",
+      options: { caseSensitive: false, wholeWord: false, regex: true },
+    });
+    expect(regexJob(findPattern("a.c", { ...plain, regex: true, caseSensitive: true })!).options.caseSensitive).toBe(true);
+    expect(shownLine("\t  x y")).toBe("x y");
+    expect(markedParts("x cart y", [[2, 6]])).toEqual([{ text: "x ", mark: false }, { text: "cart", mark: true }, { text: " y", mark: false }]);
+    expect(markedParts("x", [])).toEqual([{ text: "x", mark: false }]);
   });
 
   it("the column a match opens at: its first match, 1-based (1 when none)", () => {

@@ -13,8 +13,10 @@ import { useStore } from "../store";
 import { copyWithToast } from "../components/common/CopyButton";
 import { PointerMenu, type AgentMenuItem } from "../components/agents/AgentBits";
 import { absolutePathOf } from "../tree/treeModel";
-import { findPattern, findSummary, markedLine, typingSearches } from "./projectFindModel";
-import { useProjectFind } from "./projectFindStore";
+import { PLAIN_FIND } from "../findPattern";
+import { useRegexSearch } from "../findRegex";
+import { findPattern, findSummary, markedLine, markedParts, regexJob, shownLine, typingSearches } from "./projectFindModel";
+import { useProjectFind, type FindResult } from "./projectFindStore";
 import { NavHistoryButtons } from "./NavBits";
 import "./nav.css";
 
@@ -49,6 +51,9 @@ function Toggle(props: { on: boolean; label: string; help: string; onChange: (on
   );
 }
 
+/** The rows' lines as they show, for the worker that marks a regex result. */
+const rowTexts = (r: FindResult): string[] => r.reply.matches.map((m) => shownLine(m.text));
+
 /** The last `focusSeq` the field answered: the panel is mounted again on every project switch and reopening, and only a new ask (Ctrl+Shift+F) may take the keyboard. */
 let focusedSeq = 0;
 
@@ -70,6 +75,13 @@ export function ProjectFindPanel() {
 
   const result = s.result;
   const pattern = result ? findPattern(result.query, result.options) : null;
+  // A regex result is marked by the worker (a backtracking pattern cannot freeze the window): its rows stay unmarked
+  // until it answers, and when it was too slow.
+  const job = result?.options.regex && pattern ? regexJob(pattern) : null;
+  const regexMarks = useRegexSearch(job ? result : null, rowTexts, job?.query ?? "", job?.options ?? PLAIN_FIND);
+  const regexRanges = job && regexMarks.result?.source === result ? regexMarks.result.ranges : null;
+  const parts = (text: string, index: number) =>
+    job ? markedParts(shownLine(text), (regexRanges?.[index] ?? []).map((r) => [r.start, r.end] as const)) : markedLine(text, pattern);
   const matches = result?.reply.matches ?? [];
   const label = t("Find in project");
 
@@ -191,7 +203,7 @@ export function ProjectFindPanel() {
                 >
                   <span className="no">{match.line}</span>
                   <span className="nav-preview">
-                    {markedLine(match.text, pattern).map((p, i) => (p.mark ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>))}
+                    {parts(match.text, index).map((p, i) => (p.mark ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>))}
                   </span>
                 </button>
               ))}

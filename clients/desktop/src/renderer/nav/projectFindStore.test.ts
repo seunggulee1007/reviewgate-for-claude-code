@@ -244,6 +244,18 @@ describe("opening matches (§47, Windows)", () => {
     expect(m.useNav.getState().file?.line).toBe(9);
   });
 
+  it("a regex match opens once the worker found its column — at line 1's column 1 without a worker (as here)", async () => {
+    answer = (cmd) => (cmd.type === "project_search" ? found("c.rt", three, { regex: true }) : { ok: true, reply: { type: "project_file", path: "x", lines: [], isBinary: false, truncated: false, size: 0 } });
+    m.useProjectFind.getState().setOption("regex", true);
+    m.useProjectFind.getState().setQuery("c.rt");
+    m.useProjectFind.getState().search();
+    await flush();
+    m.useProjectFind.getState().open(1);
+    expect(m.useProjectFind.getState().current).toBe(1);
+    await flush();
+    expect(m.useNav.getState().file).toMatchObject({ path: "src/Other.java", line: 3 });
+  });
+
   it("nothing to step through: false", () => {
     expect(m.useProjectFind.getState().step(1)).toBe(false);
   });

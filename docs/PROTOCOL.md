@@ -7427,7 +7427,9 @@ type ProjectSearchMatch = { path: string; line: number; text: string };
   (a click opens its first match), then line number and the line without its indent, the matches marked with the reply's
   own query and switches (a whole word by the engine's rule above: `(?<!W)(?:…)(?!W)` with `u`, W the same
   `[\p{L}\p{M}\p{N}\p{Pc}]` — `\b` was ASCII only, so a Hangul word was never marked and opened at column 1; a regex `u`
-  refuses falls back to ASCII `\w` edges). A click or Enter opens a match where §62 opens a result (a changed file
+  refuses falls back to ASCII `\w` edges). A regex result is marked off the window's thread by the find bars' worker
+  (`findRegex.ts`, ended after 1 s; the rows unmarked until it answers, and for good when it was too slow), and opening one
+  of its matches finds the column there too (column 1 when too slow) — a backtracking pattern cannot freeze the window. A click or Enter opens a match where §62 opens a result (a changed file
   in its diff, any other file in the project file view, at the match's column), F3 / Shift+F3 in the field or the list
   open the next / previous one (wrapping), ↑ / ↓ select, Esc gives the keyboard back; the match opened last is
   highlighted. A right-click copies the full path, path:line or the line. A newer search drops an older reply (numbered),
