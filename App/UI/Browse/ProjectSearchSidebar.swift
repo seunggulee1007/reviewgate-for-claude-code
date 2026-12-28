@@ -15,8 +15,12 @@ struct ProjectSearchSidebar: View {
 
     var body: some View {
         @Bindable var browser = store.codeBrowser
-        // [.*] on and ICU cannot compile the query: no marks in the rows, and why under the field.
+        // [.*] on and ICU cannot compile the query: why under the field — the engine's reason once it refused this very query,
+        // else "Invalid regex" (ICU's in the tooltip). Once the engine answered it with matches, its summary instead (the rows
+        // then unmarked). A refusal of an earlier query never shows for this one.
         let typed = browser.regex ? FindPattern(browser.searchQuery, options: FindOptions(caseSensitive: browser.caseSensitive, wholeWord: browser.wholeWord, regex: true)) : .none
+        let answered = browser.answeredKey == currentKey(browser)
+        let regexProblem = typed.error.flatMap { answered && browser.searchReply != nil ? nil : $0 }
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
@@ -57,11 +61,10 @@ struct ProjectSearchSidebar: View {
                         .accessibilityLabel("Use regular expression")
                         .accessibilityIdentifier("Find in project regex")
                     Spacer(minLength: 4)
-                    if typed.error == nil { statusText(browser) }
+                    if regexProblem == nil { statusText(browser).help(typed.error ?? "") }
                 }
-                if let problem = typed.error {
-                    // The engine's reason once it refused (`invalid_regex:<reason>`), else ICU's in the tooltip.
-                    Text(verbatim: browser.searchError ?? CodeBrowserText.invalidRegex())
+                if let problem = regexProblem {
+                    Text(verbatim: (answered ? browser.searchError : nil) ?? CodeBrowserText.invalidRegex())
                         .font(.caption)
                         .foregroundStyle(.red)
                         .lineLimit(2)
@@ -127,10 +130,9 @@ struct ProjectSearchSidebar: View {
             .padding(20)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            // The reply's query marked with the switches, as a regex when it was searched as one (no marks when ICU cannot
-            // compile it).
-            let pattern = FindPattern(browser.searchReply?.query ?? "", options: FindOptions(
-                caseSensitive: browser.caseSensitive, wholeWord: browser.wholeWord, regex: browser.searchReply?.regex == true))
+            // The reply's query marked with the switches it was searched with, whole words by the engine's rule, as a regex
+            // when it was searched as one (no marks when ICU cannot compile it).
+            let pattern = browser.searchPattern
             let current = browser.selection
             List {
                 ForEach(browser.searchGroups) { group in

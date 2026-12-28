@@ -7403,9 +7403,12 @@ type ProjectSearchMatch = { path: string; line: number; text: string };
     leaves it open.
   - **Find in Project** (⇧⌘F, File menu; a fourth sidebar tab "Search"): the field searches 300 ms after typing stops (two
     characters or more; ↩ any), [Aa] match case, [W] whole word, [.*] regular expression ("정규식 사용"; the rows are
-    marked by Core `FindPattern` with the same switches — a regex when the reply says `regex`, a whole word as
-    `\b(?:…)\b`; a query ICU cannot compile marks nothing and says so in red under the field — the engine's
-    `invalid_regex` reason once it refused, ICU's in the tooltip; a row's "Find in Project" turns it off); "12 matches in 3 files" (with "only the first 500" / "stopped
+    marked by Core `FindPattern.projectSearch` with the switches the reply was searched with, kept with it in
+    `CodeBrowserStore.searchPattern` — a regex when the reply says `regex`, a whole word by the engine's rule above (the
+    find bars keep ICU's `\b`); a query ICU cannot compile marks nothing and says so in red under the field — the engine's
+    `invalid_regex` reason once it refused this very query (`answeredKey`; never an earlier query's), else "Invalid regex"
+    with ICU's reason in the tooltip; once the engine answered it with matches, its summary instead, ICU's reason in the
+    summary's tooltip; a row's "Find in Project" turns it off); "12 matches in 3 files" (with "only the first 500" / "stopped
     after 20 s"); the matches by file — the file's name, folder and count, then line number and the line without its indent,
     the query marked; a click opens the file at that line (the header at its first match), the open one is highlighted. A
     newer search drops an older reply; showing the tab again does not search again.
