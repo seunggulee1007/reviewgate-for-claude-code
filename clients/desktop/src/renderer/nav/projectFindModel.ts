@@ -44,12 +44,27 @@ export function regexProblemText(reason: string): string {
   return r ? t("Invalid regex: {0}", r) : t("Invalid regex");
 }
 
-/** The pattern the rows are marked with: the query (escaped unless `regex`), `\b(?:…)\b` for whole words; null: none. */
+/** A word character as the engine's whole-word search has it (§47 `WORD_CHAR`): a letter, mark, digit or connector of any script. */
+const WORD = "[\\p{L}\\p{M}\\p{N}\\p{Pc}]";
+
+/**
+ * The pattern the rows are marked with: the query (escaped unless `regex`); for whole words the engine's rule — no word
+ * character on either side, `(?<!W)(?:…)(?!W)` with `u` (`\b` is ASCII only: a Hangul word never matched). A regex `u`
+ * refuses (a loose escape like `\-`) falls back to ASCII words without it. null: none.
+ */
 export function findPattern(query: string, o: FindOptions): RegExp | null {
   if (query === "") return null;
   const source = o.regex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const flags = o.caseSensitive ? "g" : "gi";
   try {
-    return new RegExp(o.wholeWord ? `\\b(?:${source})\\b` : source, o.caseSensitive ? "g" : "gi");
+    if (!o.wholeWord) return new RegExp(source, flags);
+    new RegExp(source, flags); // the query alone first: wrapped, "a)(b" would pass as a valid pattern
+    try {
+      new RegExp(source, `${flags}u`);
+      return new RegExp(`(?<!${WORD})(?:${source})(?!${WORD})`, `${flags}u`);
+    } catch {
+      return new RegExp(`(?<!\\w)(?:${source})(?!\\w)`, flags);
+    }
   } catch {
     return null;
   }

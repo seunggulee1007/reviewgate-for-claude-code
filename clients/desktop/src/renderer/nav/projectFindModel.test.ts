@@ -29,15 +29,25 @@ describe("findPattern / matchRanges / markedLine", () => {
     expect(matchRanges("(x) [y]", findPattern("[y]", plain))).toEqual([[4, 7]]);
   });
 
-  it("whole words: \\b(?:…)\\b around the query", () => {
+  it("whole words: the engine's rule — no letter, mark, digit or connector of any script on either side", () => {
     const p = findPattern("cart", { ...plain, wholeWord: true });
-    expect(p?.source).toBe("\\b(?:cart)\\b");
+    expect(p?.flags).toContain("u");
     expect(matchRanges("cart carts mycart cart_x (cart)", p)).toEqual([[0, 4], [26, 30]]);
+    const ko = findPattern("주문", { ...plain, wholeWord: true });
+    expect(matchRanges("주문 x", ko)).toEqual([[0, 2]]);
+    expect(matchRanges("가주문나 주문서 foo_주문 (주문)", ko)).toEqual([[17, 19]]);
+    expect(firstColumn("  가주문나 (주문)", ko)).toBe(9);
+    // A query that starts with a non-word character is found after a blank (as git finds it).
+    expect(matchRanges("x (주문)", findPattern("(주문)", { ...plain, wholeWord: true }))).toEqual([[2, 6]]);
+    // A loose escape `u` refuses: ASCII words without it.
+    expect(matchRanges("a-b a-bc", findPattern("a\\-b", { ...plain, regex: true, wholeWord: true }))).toEqual([[0, 3]]);
+    expect(findPattern("a)(b", { ...plain, regex: true, wholeWord: true })).toBeNull();
   });
 
   it("a regular expression is the pattern itself (words around its alternatives too)", () => {
     expect(matchRanges("get1 set22 put", findPattern("[gs]et\\d+", { ...plain, regex: true }))).toEqual([[0, 4], [5, 10]]);
     expect(matchRanges("foo bar foobar", findPattern("foo|bar", { ...plain, regex: true, wholeWord: true }))).toEqual([[0, 3], [4, 7]]);
+    expect(matchRanges("cab ab", findPattern("a|ab", { ...plain, regex: true, wholeWord: true }))).toEqual([[4, 6]]);
     expect(findPattern("(", { ...plain, regex: true })).toBeNull();
     expect(findPattern("", plain)).toBeNull();
   });
