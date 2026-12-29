@@ -13484,19 +13484,24 @@ Same sheet from the no-project window card 2, the start screen card 2, the menu,
    `{p1}` `{p2}`); the base project row ("기준 프로젝트: acme · 바꾸기…") — the rule's `project`, else `project_match`'s
    guess, else the window's project, else the most recent; the preview "브랜치 feature/{project}/{number} · 폴더 …"
    with unknown values shown as the variable names until read.
-   **The read ahead.** When the plan reads the task (`task_read` / `task_fetch`) and the base project is on this Mac (not
-   a repository cloned first), the task is read in the background as soon as the rule matches and the input has settled
-   (the same timing as the rules; after `project_match` has answered, so the base it guessed is the one read with), through
-   the engine the run would use (this window's, the window that has the project, else a background one — kept for the run,
-   closed when the sheet goes away). One read per key (the reference, the read — the MCP server and the fields asked, or
-   the issue — and the base project): another task, rule or base project starts a new read, the one on its way is
-   stopped before it is sent or its answer dropped; a stale answer never fills the fields, and a key is never read twice.
-   While it reads the fields stay editable and a quiet line under them says "업무 읽는 중…" / "Reading the task…" (a small
-   spinner; tooltip "브랜치와 폴더 이름을 채우려고 업무를 읽어요" / "Reads the task to fill in the branch and folder names").
-   Its answer fills the values: the suggested branch and folder show them (a field the user edited stays theirs). A
-   failure (or an engine that cannot read tasks) is never an error before 시작: "업무를 미리 읽지 못했어요 — 시작할 때
-   다시 읽어요" / "Couldn't read the task ahead — Start reads it again" (secondary; tooltip: the reason, else "이 엔진은
-   업무를 읽지 못해요 — 필요한 값은 시작할 때 물어요" / "This engine cannot read tasks — the values are asked at Start").
+   **The read ahead.** When the plan reads the task (`task_read` / `task_fetch`) and the base project is on this computer
+   (not a repository cloned first), the task is read in the background as soon as the rule matches and the input has
+   settled (the same timing as the rules; after `project_match` has answered, so the base it guessed is the one read
+   with), through an engine of the base project (which one per platform: Mac 75.9, Windows 75.10). Never beside a run on
+   its way; after a run that stopped, a new task is read ahead too. One read per key (the reference, the read — the MCP
+   server and the fields asked, or the issue — and the base project): another task, rule or base project starts a new
+   read, the one on its way is stopped before it is sent or its answer kept for its own key only; an answer never fills
+   another key's fields. Every answer (a failure too) is kept per key while the sheet is open, so a key is read ahead once:
+   another task and back shows the first answer again, and back to a key whose read is still on its way waits for that
+   one. While it reads the fields stay editable and a quiet line directly under the branch name row (where it would be
+   when the current branch is used) says "업무 읽는 중…" / "Reading the task…" (a small spinner; tooltip for an MCP read
+   "Claude가 업무를 읽어 브랜치와 폴더 이름을 채워요" / "Claude reads the task to fill the branch and folder names", for a
+   GitHub issue "GitHub 이슈를 읽어 브랜치와 폴더 이름을 채워요" / "Reads the GitHub issue to fill the branch and folder
+   names"). Its answer fills the values: the suggested branch and folder show them (a field the user edited stays theirs).
+   A failure (or an engine that cannot read tasks) is never an error before 시작: "업무를 미리 읽지 못했어요 — 시작할 때
+   다시 읽어요" / "Couldn't read the task ahead — Start reads it again" (secondary, same place; tooltip: the reason, else
+   "이 엔진은 업무를 미리 읽지 못해요 — 필요한 값은 시작할 때 물어요" / "This engine doesn't read tasks ahead — Start asks
+   for the values it needs").
 3. ↩ / "시작" runs everything, the steps listed with a check each, in the sheet:
    "업무 읽는 중…" (task_read / task_fetch; skipped when nothing needs reading, done at once when the read ahead has the
    answer, running while the read ahead is still on its way — Start waits for it, never a second read; read again as
@@ -13559,8 +13564,8 @@ Same sheet from the no-project window card 2, the start screen card 2, the menu,
 브랜치도 지우기 · %d개 정리 · 끝난 워크벤치 자동 정리 · 끝난 워크벤치 %d개를 정리했어요 · 끝남 · 끝난 워크벤치 찾기 · 규칙 ·
 규칙에 맞지 않을 때 · 규칙 추가 · 이름 · 주소 형식 · 업무 읽기 · 읽지 않음 · MCP 서버 · 값 설명 · 기준 브랜치 · 원격 기본 브랜치 ·
 브랜치 이름 · 폴더 · 시작하는 곳 · 시작하면 바로 보내기 · 첫 프롬프트 · 시험해 보기 · 자동 ·
-브랜치와 폴더 이름을 채우려고 업무를 읽어요 · 업무를 미리 읽지 못했어요 — 시작할 때 다시 읽어요 ·
-이 엔진은 업무를 읽지 못해요 — 필요한 값은 시작할 때 물어요
+Claude가 업무를 읽어 브랜치와 폴더 이름을 채워요 · GitHub 이슈를 읽어 브랜치와 폴더 이름을 채워요 ·
+업무를 미리 읽지 못했어요 — 시작할 때 다시 읽어요 · 이 엔진은 업무를 미리 읽지 못해요 — 필요한 값은 시작할 때 물어요
 English: Start from a Task · Paste a task link or number · Rule: %@ · No rule matches — starting with the default settings ·
 Make a Rule… · Base project · Change… · Start · Reading the task… · Getting the latest code (%@)… · Creating the
 workbench… · Creating the branch… · Running the setup command… · Opening… · Couldn't read the task: %@ · Try Again ·
@@ -13570,8 +13575,9 @@ branch · Remote branch deleted · Has uncommitted changes · %d commits not pus
 branches too · Clean Up %d · Clean up finished workbenches automatically · Cleaned up %d finished workbenches · Done ·
 Find Finished Workbenches · Rules · When no rule matches · Add Rule · Name · Link pattern · Read the task · Don't read ·
 MCP server · What the values mean · Base branch · Remote default branch · Branch name · Folder · Start in · Send it when
-it starts · First prompt · Try It · Automatic · Reads the task to fill in the branch and folder names · Couldn't read the
-task ahead — Start reads it again · This engine cannot read tasks — the values are asked at Start
+it starts · First prompt · Try It · Automatic · Claude reads the task to fill the branch and folder names · Reads the
+GitHub issue to fill the branch and folder names · Couldn't read the task ahead — Start reads it again · This engine
+doesn't read tasks ahead — Start asks for the values it needs
 
 ### 75.8 Shared test vectors (Core `TaskRuleTests`, Windows `taskRules.test.ts` — the same cases)
 
@@ -13630,11 +13636,13 @@ Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `fea
   **The read ahead** (Core `Session/TaskReadAhead.swift`; tests `TaskRunReadAheadTests`): `TaskReadKey(plan:base:)` is
   what one read is for — the reference it is sent for, the plan's `TaskStartRead` (the GitHub issue, or the MCP server and
   the fields asked) and the base project; nil when the plan reads nothing or there is no base project yet (a repository
-  cloned first). `TaskReadAhead` holds the last key and its phase (`reading`, `read(TaskReadFound)`, `failed(why?)` — nil:
-  `unsupported`): `begin` says whether to send a read (never without a key, never twice for one key), `finish` keeps an
-  answer only for the current key still `reading` (a stale one is dropped), `cancel` forgets a read stopped before its
-  answer, `atStart` is what Start does — `read`, `wait` (the read on its way) or `skip(found)`. The values the user types
-  (`editedBranch` / `editedFolder`) are not part of the key.
+  cloned first). `TaskReadAhead` holds the key shown and its phase (`reading`, `read(TaskReadFound)`, `failed(why?)` — nil:
+  `unsupported`), every key's answer and the keys whose read was sent (`sending`) without an answer yet: `begin` says
+  whether to send a read (never without a key; a key answered shows its answer again, a key on its way waits for it),
+  `finish` keeps the answer for its key and fills what is shown only when that key is the one shown and `reading`,
+  `cancel` forgets a read stopped without an answer (so it can be sent again), `atStart` is what Start does — `read`,
+  `wait` (the read on its way) or `skip(found)`. The values the user types (`editedBranch` / `editedFolder`) are not part
+  of the key.
 - **autoSend.** The workbench's engine always gets the prompt as a draft; the window that opens it sends it when
   `TaskStartHandoff.shared.sendDraft(for:)` was set for that folder (taken once by `applyTaskStarted`, 15 min). A branch made
   through a background engine posts the prompt itself (`TaskStartHandoff.post`), taken by the window that opens the project
@@ -13646,8 +13654,12 @@ Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `fea
   opens it a second time: §74.4's `pendingTaskStart` is gone with the second sheet). The rules are matched at once on a
   paste (a jump of more than 3 characters), else 0.3 s after typing stops; `project_match` runs on the same text. The
   read ahead (75.4.2) is a `.task` keyed on `TaskReadKey` (nil while `project_match` runs), so a new key cancels the last
-  one; `TaskReadAhead` drops a late answer, and Start (`atStart`) takes the answer, polls the read on its way (Cancel then
-  is Cancel during the read) or reads as before. "바꾸기…"
+  one; it reads through the engine the run would use (this window's, the window that has the project, else a background
+  `AppState` — kept for the run, closed when the sheet goes away). A background engine's open is one `Task` every asker
+  awaits (`TaskRunEngine.opening`): a cancelled asker neither cuts it short nor releases the engine, and one that did not
+  open is released once, by whoever still holds it. `TaskReadAhead` keeps a late answer for its own key only, and Start
+  (`atStart`) takes the answer, polls the read on its way (Cancel then is Cancel during the read) or reads as before.
+  "바꾸기…"
   is a menu: the recent projects, "다른 폴더…", and "<owner/repo> clone하기…" when no recent project has the task's
   repository. **The clone is a step, not a sheet:** picking it makes the base row read "<owner/repo> · 먼저 <folder for
   new projects>에 clone해요" (tooltip: clones with your own git sign-in, then continues with this task), and 시작 runs

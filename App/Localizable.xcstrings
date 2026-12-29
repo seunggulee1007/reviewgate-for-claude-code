@@ -6913,6 +6913,22 @@
         }
       }
     },
+    "Claude reads the task to fill the branch and folder names": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude reads the task to fill the branch and folder names"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude가 업무를 읽어 브랜치와 폴더 이름을 채워요"
+          }
+        }
+      }
+    },
     "Clean Up %lld": {
       "localizations": {
         "en": {
@@ -10369,6 +10385,22 @@
         }
       }
     },
+    "Reads the GitHub issue to fill the branch and folder names": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reads the GitHub issue to fill the branch and folder names"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub 이슈를 읽어 브랜치와 폴더 이름을 채워요"
+          }
+        }
+      }
+    },
     "Reads the task again": {
       "localizations": {
         "en": {
@@ -10397,22 +10429,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "업무를 읽고 지금 브랜치에서 시작해요 — 아무것도 만들거나 바꾸지 않아요"
-          }
-        }
-      }
-    },
-    "Reads the task to fill in the branch and folder names": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reads the task to fill in the branch and folder names"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "브랜치와 폴더 이름을 채우려고 업무를 읽어요"
           }
         }
       }
@@ -11585,18 +11601,18 @@
         }
       }
     },
-    "This engine cannot read tasks — the values are asked at Start": {
+    "This engine doesn't read tasks ahead — Start asks for the values it needs": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This engine cannot read tasks — the values are asked at Start"
+            "value": "This engine doesn't read tasks ahead — Start asks for the values it needs"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 엔진은 업무를 읽지 못해요 — 필요한 값은 시작할 때 물어요"
+            "value": "이 엔진은 업무를 미리 읽지 못해요 — 필요한 값은 시작할 때 물어요"
           }
         }
       }

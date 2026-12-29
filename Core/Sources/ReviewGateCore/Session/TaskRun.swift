@@ -8,7 +8,7 @@ import Foundation
 // MARK: - The plan
 
 /// How the task is read before anything is made.
-public enum TaskStartRead: Equatable, Sendable {
+public enum TaskStartRead: Hashable, Sendable {
     case none
     /// The engine reads a GitHub issue (`task_fetch`).
     case github(ref: String)

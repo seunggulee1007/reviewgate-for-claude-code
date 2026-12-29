@@ -72,6 +72,43 @@ import Testing
         #expect(ahead.atStart(a) == .read && ahead.atStart(b) == .wait)
         do { let sent = ahead.finish(b, .read(found.task, fields: found.fields, summary: found.summary)); #expect(sent) }
         #expect(ahead.found(for: b) == found && ahead.found(for: nil) == nil)
+        // The late answer is a's own: back to a, it is shown without a second read.
+        do { let sent = ahead.begin(a); #expect(!sent) }
+        #expect(ahead.found(for: a) == found && ahead.found(for: b) == nil)
+    }
+
+    @Test func aKeyIsNeverReadTwice() throws {
+        let a = try #require(TaskReadKey(plan: try plan("https://tasks.example.com/task/1/2"), base: "/work/acme"))
+        let b = try #require(TaskReadKey(plan: try plan("https://tasks.example.com/task/1/3"), base: "/work/acme"))
+        var ahead = TaskReadAhead()
+        // Read, another task, back: the first answer again.
+        _ = ahead.begin(a)
+        ahead.sending(a)
+        ahead.finish(a, .read(found.task, fields: found.fields, summary: found.summary))
+        do { let sent = ahead.begin(b); #expect(sent) }
+        ahead.sending(b)
+        do { let sent = ahead.begin(a); #expect(!sent) }
+        #expect(ahead.found(for: a) == found && ahead.atStart(a) == .skip(found))
+        // b's read was sent and has no answer yet: back to b waits for that one, never a second read.
+        do { let sent = ahead.begin(b); #expect(!sent) }
+        #expect(ahead.phase(for: b) == .reading && ahead.atStart(b) == .wait)
+        do { let kept = ahead.finish(b, .failed("timeout")); #expect(kept) }
+        #expect(ahead.phase(for: b) == .failed("timeout"))
+        // A failed read is not read ahead again either: Start reads it.
+        _ = ahead.begin(a)
+        do { let sent = ahead.begin(b); #expect(!sent) }
+        #expect(ahead.atStart(b) == .read)
+    }
+
+    @Test func aReadStoppedAfterItWasSentCanBeSentAgain() throws {
+        let a = try #require(TaskReadKey(plan: try plan("https://tasks.example.com/task/1/2"), base: "/work/acme"))
+        let b = try #require(TaskReadKey(plan: try plan("https://tasks.example.com/task/1/3"), base: "/work/acme"))
+        var ahead = TaskReadAhead()
+        _ = ahead.begin(a)
+        ahead.sending(a)
+        _ = ahead.begin(b)
+        ahead.cancel(a)   // its answer was the cancellation, not the task's
+        do { let sent = ahead.begin(a); #expect(sent) }
     }
 
     @Test func aFailureIsQuietAndStartReadsAgain() throws {
