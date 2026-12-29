@@ -1,6 +1,6 @@
 cask "reviewgate" do
-  version "0.6.11"
-  sha256 "f0adb49f4a6d20ae7e4e807e68c6cf9f37a6a2d66b668213f67e058ef5829ea2"
+  version "0.6.12"
+  sha256 "f8b9df6c22525ec0552415d314519c892b6b2cbcb8327d5219f23f83efee241f"
 
   url "https://github.com/seunggulee1007/reviewgate-for-claude-code/releases/download/v#{version}/ReviewGate-#{version}.dmg"
   name "ReviewGate"

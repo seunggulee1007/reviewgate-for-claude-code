@@ -491,8 +491,14 @@ struct MainWindow: View {
                             }
                         }
                         .inspectorColumnWidth(min: 280, ideal: 340, max: 560)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded() } action: { width in
-                            if width > 0, width != inspectorWidth { inspectorWidth = width }   // file-tree (§84.5): what the detail needs
+                        // file-tree (§84.5): what the detail needs. Settled as the sidebar's and the area's widths are: the
+                        // body reads it, and `.rounded()` alone flipped 340 ↔ 341 on each half-point wobble of the split's
+                        // inspector item (340.0 / 340.5 on a 2× screen) — every flip re-rendered the window and its toolbar
+                        // in the middle of a layout pass, which wobbled the split again, until AppKit stopped the app.
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                            guard width > 0 else { return }
+                            let settled = CGFloat(PaneSplit.settledWidth(Double(width), kept: Double(inspectorWidth)))
+                            if settled != inspectorWidth { inspectorWidth = settled }
                         }
                     }
                 }
@@ -553,7 +559,10 @@ struct MainWindow: View {
             if phase == .reviewing, store.shownChatIsTerminal, store.hasPendingReview { setDiffCollapsed(false, remember: false) }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-            windowWidth = width
+            guard width > 0 else { return }
+            let settled = CGFloat(PaneSplit.settledWidth(Double(width), kept: Double(windowWidth)))
+            guard settled != windowWidth else { return }
+            windowWidth = settled
             fitAgentPanel()
         }
         // §57.5: the file list steps aside for a terminal chat's review panel where it would otherwise be a drawer.
