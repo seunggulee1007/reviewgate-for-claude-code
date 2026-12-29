@@ -7361,7 +7361,8 @@ type ProjectSearchMatch = { path: string; line: number; text: string };
   no lines. At most 2 MB and 20 000 lines are sent — beyond either, the first ones (a partial last line dropped) and
   `truncated`; `size` is the whole file's.
 - **`project_search`**: the query is a fixed string (`-F`; passed with `-e`, so `-n` is text), ignoring case
-  unless `caseSensitive` (`-i`; `LC_ALL=C`, so only ASCII letters fold — `regex` and `wholeWord` below fold Unicode),
+  unless `caseSensitive` (`-i`; `LC_ALL=C`, so only ASCII letters fold — `regex` and `wholeWord` below fold Unicode; Git for Windows
+  folds non-ASCII letters here too, whatever `LC_ALL` says, as the Windows highlighter's `i` flag does),
   `wholeWord` as below. Refused `empty_query` (blank)
   and `invalid_query` (a control character — a newline would make git search each line — or over 500 characters). git's
   output is read as it streams, path verbatim (`-z`): the first `limit` matches (default 500, at most 2 000), then git is

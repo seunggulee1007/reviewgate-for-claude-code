@@ -155,8 +155,9 @@ describe("§47 project_search", () => {
     expect(await texts({ query: "^\\w+$", regex: true, caseSensitive: true })).toEqual(["한국글", "주문서", "école"]);
     expect(await texts({ query: "^주.서$", regex: true })).toEqual(["주문서"]);
     expect(await texts({ query: "ÉCOLE", regex: true })).toEqual(["école"]);
-    // A fixed string still folds ASCII letters only.
-    expect(await texts({ query: "ÉCOLE" })).toEqual([]);
+    // Git for Windows folds non-ASCII letters for a case-insensitive fixed string (the Windows highlighter's `i` flag does
+    // too); elsewhere LC_ALL=C folds ASCII only.
+    expect(await texts({ query: "ÉCOLE" })).toEqual(process.platform === "win32" ? ["école"] : []);
   });
 
   it("wholeWord: an alternative that is a whole word is found, and a Hangul word is not found inside a longer one", async () => {
