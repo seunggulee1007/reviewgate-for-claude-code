@@ -13609,6 +13609,14 @@ Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `fea
   {draft: true}` always; `branch_in_use` → `.exists(path)`; `existingBranch`), `createTaskBranch`, `startTaskChat`.
   The built-in template gained a `{summary}` line (empty lines drop out as before); `TaskPrompt.render(…, extra:)` fills a
   rule's own variables too.
+  **The read ahead** (Core `Session/TaskReadAhead.swift`; tests `TaskRunReadAheadTests`): `TaskReadKey(plan:base:)` is
+  what one read is for — the reference it is sent for, the plan's `TaskStartRead` (the GitHub issue, or the MCP server and
+  the fields asked) and the base project; nil when the plan reads nothing or there is no base project yet (a repository
+  cloned first). `TaskReadAhead` holds the last key and its phase (`reading`, `read(TaskReadFound)`, `failed(why?)` — nil:
+  `unsupported`): `begin` says whether to send a read (never without a key, never twice for one key), `finish` keeps an
+  answer only for the current key still `reading` (a stale one is dropped), `cancel` forgets a read stopped before its
+  answer, `atStart` is what Start does — `read`, `wait` (the read on its way) or `skip(found)`. The values the user types
+  (`editedBranch` / `editedFolder`) are not part of the key.
 - **autoSend.** The workbench's engine always gets the prompt as a draft; the window that opens it sends it when
   `TaskStartHandoff.shared.sendDraft(for:)` was set for that folder (taken once by `applyTaskStarted`, 15 min). A branch made
   through a background engine posts the prompt itself (`TaskStartHandoff.post`), taken by the window that opens the project
