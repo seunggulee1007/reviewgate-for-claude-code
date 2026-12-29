@@ -552,6 +552,17 @@ export function backgroundTaskStartIO(rg: RGBridge = window.rg): TaskStartIO {
   };
 }
 
+/**
+ * §75.4: the read ahead, before Start (taskPreRead.ts) — on this window's engine when it shows the base, else on an engine
+ * opened on the base without a window (§75.10's `rg:taskBase:*`; a window with no project opens the base only at Start).
+ */
+export async function readTaskAhead(spec: TaskStartSpec, base: string, windowHasBase: boolean, rg: RGBridge = window.rg): Promise<TaskReadOutcome> {
+  if (windowHasBase) return readTaskFor(spec);
+  const io = backgroundTaskStartIO(rg);
+  const why = await io.openBase(base);
+  return why ? { ok: false, why } : io.read(spec);
+}
+
 /** "규칙 만들기…": the pattern guessed from the pasted link, taken by Settings › Tasks › Rules as a new rule (once). */
 export const pendingRuleDraft: { pattern: string | null } = { pattern: null };
 
