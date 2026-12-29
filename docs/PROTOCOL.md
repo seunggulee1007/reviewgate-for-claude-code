@@ -7075,7 +7075,14 @@ again; and the menus, rebuilt for AppKit on each.
   `ToolbarBridge.preferencesDidChange`). The window's focused value (`WorkbenchWindowEntry`, which SwiftUI hands the
   toolbar's items again with) is equal exactly when it is the same entry, and the terminal drawer's top inset (the chat
   tabs' and the terminal rows' heights, measured during layout) is read by a modifier of its own, not by the window's
-  body. `WindowToolbarStateTests`.
+  body. Every width the window measures during layout and its body reads — the whole window, the sidebar, the terminal
+  area and the inspector — is written settled (`PaneSplit.settledWidth`: whole points, a new one only once it moved a
+  whole point). 0.6.11 crashed the same way seconds after restoring its windows (macOS 26.6.2, the exception under
+  `Toolbar.LocationStorage.updatedVendedItems(newFocusedValues:)`): the inspector's width (§84.5, what the detail beside
+  the folder tree needs) was measured with `.rounded()` alone, so the split's inspector item wobbling between 340.0 and
+  340.5 pt flipped it 340 ↔ 341, each flip re-rendered the window and its toolbar in the middle of the layout pass, and
+  that re-render wobbled the split again. A width no body reads (the window's width for the agent panel's rule) says so
+  beside it. `WindowToolbarStateTests` (the half-point wobble; every measured width in `MainWindow.swift` settled).
 - **The review diff keeps up** (Mac `Diff/DiffView.swift`, `Diff/DiffPlanRows.swift`): exactly one List row per plan
   item — a line row stacks its line, its notes, its AI pre-review findings and the open note composer (with the notes'
   former row insets as padding), so the List counts its rows from the items and builds only those on screen. The notes and
