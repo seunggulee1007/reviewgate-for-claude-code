@@ -24,7 +24,8 @@ import { isShadowProject } from "../../noGit";
 import { useRecentEntries } from "../../recentProjects";
 import { hideStartScreen } from "../../startScreen";
 import { lastComponent, useStore } from "../../store";
-import { backgroundTaskStartIO, baseBlocker, checkTaskStart, createTaskStart, liveTaskStartIO, pendingRuleDraft, type StartChoices, type StartCheckRequest, type TaskStart, type TaskStartIO } from "../../taskRuleFlow";
+import { createTaskPreReads, preReadKey, type PreRead, type TaskPreReads } from "../../taskPreRead";
+import { backgroundTaskStartIO, baseBlocker, checkTaskStart, createTaskStart, liveTaskStartIO, pendingRuleDraft, readTaskAhead, type StartChoices, type StartCheckRequest, type TaskStart, type TaskStartIO } from "../../taskRuleFlow";
 import { IDLE_RUN, guessPattern, locationFolder, startStepLabel, taskStartSpec, type StartRun } from "../../taskRules";
 import {
   baseOptions,
@@ -79,7 +80,8 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
   const [others, setOthers] = useState<string[]>([]);
   const [picked, setPicked] = useState<string | null>(null); // 바꾸기…
   const [picking, setPicking] = useState(false);
-  const [match, setMatch] = useState<{ repo: string | null; matches: string[]; guess: string | null }>({ repo: null, matches: [], guess: null });
+  // `for`: the text it was matched for (a guess for older text does not pick the base the task is read ahead on).
+  const [match, setMatch] = useState<{ repo: string | null; matches: string[]; guess: string | null; for?: string }>({ repo: null, matches: [], guess: null });
   const [run, setRun] = useState<StartRun>(IDLE_RUN);
   const [values, setValues] = useState<Record<string, string>>({});
   // §82: the user's own choices — never overwritten by a later suggestion; each field's ↺ forgets it.
@@ -89,6 +91,9 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
   const [openingFor, setOpeningFor] = useState<string | null>(null); // 그 브랜치 열기: for this branch name
   const [checked, setChecked] = useState<{ key: string; path: string; check: StartCheck | null } | null>(null);
   const [cancelling, setCancelling] = useState(false); // Cancel waits for the create on its way (§82.4 item 4)
+  const [preRead, setPreRead] = useState<{ key: string; read: PreRead } | null>(null); // §75.4: the task read ahead
+  const preReads = useRef<TaskPreReads | null>(null);
+  preReads.current ??= createTaskPreReads((key, read) => setPreRead({ key, read }));
   const starter = useRef<TaskStart | null>(null);
   const startedFor = useRef<string | null>(null);
   const io = useRef<TaskStartIO | null>(null); // the run's: this window, or an engine on another base project
@@ -133,8 +138,11 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
   const baseBranch = spec ? sheetBase(spec, edits, remotes, remoteDefault, last?.branch?.remote ?? null) : null;
   const from = baseBranch?.from ?? null;
   const fetchesBase = baseBranch?.fetches ?? false;
+  // §75.4: the task read ahead for this task on this base — never another key's.
+  const readKey = preReadKey(spec, base);
+  const ahead = preRead && preRead.key === readKey ? preRead.read : null;
   // What the last run read is its task's: another task (or base) typed after a failure shows its own suggestion.
-  const names = spec && base ? sheetNames(spec, base, startedFor.current === runKeyOf(settled, base) ? run.values : {}, edits) : null;
+  const names = spec && base ? sheetNames(spec, base, startedFor.current === runKeyOf(settled, base) ? run.values : {}, edits, ahead?.status === "done" ? ahead.result : null) : null;
   const branch = names?.branch ?? "";
   const location = workbenchSetupFor(settings, base ?? windowRoot).location;
   const askedFolder = (edits.folder ?? names?.ruleFolder ?? "").trim(); // only the rule's or the user's goes into the check
@@ -237,7 +245,7 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
     const mine = ++seq.current;
     if (!settled.trim() || windowRoot) return setMatch({ repo: null, matches: [], guess: null });
     void matchProjects(settled.trim(), candidates).then((r) => {
-      if (mine === seq.current) setMatch(r);
+      if (mine === seq.current) setMatch({ ...r, for: settled.trim() });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settled, candidates.length, windowRoot]);
@@ -256,6 +264,21 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [checkKey, run.phase]);
 
+  // §75.4: the task read ahead once the text has settled on a rule that reads it and the base is known — not one still to
+  // be cloned, nor a guess for older text; one read per key (taskPreRead.ts), the fields editable all along.
+  const needsClone = !hadProject.current && match.repo !== null && match.matches.length === 0;
+  const baseKnown = picked !== null || !!ruleSpec?.project || windowRoot !== null || match.for === settled.trim();
+  const wantedKey = !locked && made === null && baseKnown && !needsClone ? readKey : null;
+  useEffect(() => {
+    const s = spec;
+    const b = base;
+    const here = windowBase;
+    preReads.current!.want(wantedKey, () => readTaskAhead(s!, b!, here));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantedKey]);
+  // Closing the sheet drops a read still on its way.
+  useEffect(() => () => preReads.current?.drop(), []);
+
   const start = () => {
     if (blocker !== null || locked || !spec || !base) return;
     // §82: the same task after a failed step (or this task's workbench found there) goes on from there with what the fields
@@ -265,7 +288,10 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
       return;
     }
     hadProject.current = useStore.getState().state.project !== null;
-    io.current = hadProject.current && elsewhere ? backgroundTaskStartIO() : liveTaskStartIO();
+    const runIO = hadProject.current && elsewhere ? backgroundTaskStartIO() : liveTaskStartIO();
+    // §75.4: the read done ahead is the run's (its step done at once); one on its way is awaited, never sent twice.
+    const key = readKey;
+    io.current = { ...runIO, read: (sp) => preReads.current!.readFor(key, () => runIO.read(sp)) };
     const s = createTaskStart(spec, base, io.current, (next) => setRun(next), () => choicesRef.current);
     starter.current = s;
     startedFor.current = runKey;
@@ -574,6 +600,17 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
               <ResetButton shown={edits.branch !== undefined} suggestion={names?.suggested ?? ""} disabled={!editable} onReset={() => edit("branch", undefined)} testId="Task branch name reset" />
             </label>
             {branchProblem && <span className="hint error task-field-hint" role="alert" data-testid="Task branch name problem">{branchProblem}</span>}
+            {!locked && ahead?.status === "reading" && (
+              <span className="caption muted task-field-hint task-read-ahead" role="status" title={spec.read === "github" ? t("Reads the GitHub issue to fill the branch and folder names") : t("Claude reads the task to fill the branch and folder names")} data-testid="Task reading ahead">
+                <span className="spinner" aria-hidden="true" />
+                {t("Reading the task…")}
+              </span>
+            )}
+            {!locked && (ahead?.status === "failed" || ahead?.status === "unsupported") && (
+              <span className="caption muted task-field-hint" title={ahead.status === "failed" ? ahead.why : t("This engine doesn't read tasks ahead")} data-testid="Task read ahead failed">
+                {t("Couldn't read the task ahead — it is read again when you start")}
+              </span>
+            )}
             {way === "workbench" && (
               <>
                 <label className="task-field">

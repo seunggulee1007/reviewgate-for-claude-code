@@ -13681,7 +13681,17 @@ Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `fea
   task and starts by itself). `TaskProjectDialog` and the store dialog `taskProject` are gone, so is §69.4's second sheet.
   The rules are matched 0.3 s after typing stops, at once on a paste. The preview is the Mac's `TaskRunSheet` layout: a
   "브랜치" row, a "폴더" row for a workbench, then "새 워크벤치에서" / "이 창에서 새 브랜치" · "채팅이 열리면 바로 보내요" /
-  "메시지 입력창에 넣어 둘게요 — …"; values not known yet show as `{name}` and fill in after the read. The folder is the
+  "메시지 입력창에 넣어 둘게요 — …"; values not known yet show as `{name}` and fill in after the read. **The read ahead**
+  (`taskPreRead.ts`): once the text has settled on a spec whose read is not "none" and the base is known (not one §74.4
+  must clone first, nor `project_match`'s guess for older text), the task is read in the background — on this window's
+  engine when it shows the base, else on an engine on the base without a window (`taskRuleFlow.ts` `readTaskAhead` over
+  `rg:taskBase:*`) — so the branch and folder suggestion fills in before Start; a field the user edited stays theirs. One
+  read per key (`preReadKey`: the reference, the read and its server, the fields asked, the base); another key's answer is
+  never shown, and a key read before is not read again. Under the branch name: a spinner and "업무 읽는 중…" while it
+  reads; a failure or an engine without the read is a quiet "업무를 미리 읽지 못했어요 — 시작할 때 다시 읽어요" (the reason
+  in its tooltip), never red. Start takes the read done (its step done at once), awaits the one on its way (no second
+  `task_read`; Cancel during that wait ends the run as during the read), and reads again after a failed one; closing the
+  sheet drops a read on its way. Tests: `taskPreRead.test.ts`. The folder is the
   rule's template, else the base project's workbench location (§36.12, `taskRules.ts` `locationFolder`): `sibling` →
   `<parent>/<repo>-<branch tail>`, `managed` → `state.workbenches.managedRoot/<branch slug>` when this window shows the
   base, else `<worktree folder>/<repo>-…/<branch slug>` (the engine names that folder with a hash only it knows). The base project: the user's pick ("바꾸기…": the
