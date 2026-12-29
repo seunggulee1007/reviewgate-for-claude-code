@@ -1903,6 +1903,6 @@
   "Claude Code's cost so far and the context used show in the terminal chat's strip, from its status line. ReviewGate puts a small PowerShell step in front of your own status line, which keeps showing as before: it starts once per status update, and security software may log it. Off: Claude Code runs your status line by itself and no cost shows.": "Claude Code의 지금까지 비용과 컨텍스트 사용량이 상태 표시줄에서 와서 터미널 채팅의 스트립에 나와요. ReviewGate가 내 상태 표시줄 앞에 작은 PowerShell 단계를 넣고, 내 상태 표시줄은 전처럼 그대로 보여요. 상태가 바뀔 때마다 한 번씩 실행되고, 보안 소프트웨어가 이를 기록할 수 있어요. 끄면 Claude Code가 내 상태 표시줄을 직접 실행하고 비용은 나오지 않아요.",
   "Claude reads the task to fill the branch and folder names": "Claude가 업무를 읽어 브랜치와 폴더 이름을 채워요",
   "Reads the GitHub issue to fill the branch and folder names": "GitHub 이슈를 읽어 브랜치와 폴더 이름을 채워요",
-  "Couldn't read the task ahead — it is read again when you start": "업무를 미리 읽지 못했어요 — 시작할 때 다시 읽어요",
-  "This engine doesn't read tasks ahead": "이 엔진은 업무를 미리 읽지 못해요"
+  "Couldn't read the task ahead — Start reads it again": "업무를 미리 읽지 못했어요 — 시작할 때 다시 읽어요",
+  "This engine doesn't read tasks ahead — Start asks for the values it needs": "이 엔진은 업무를 미리 읽지 못해요 — 필요한 값은 시작할 때 물어요"
 }
