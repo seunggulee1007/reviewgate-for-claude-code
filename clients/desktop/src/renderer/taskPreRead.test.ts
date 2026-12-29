@@ -173,4 +173,103 @@ describe("the task read ahead (§75.4)", () => {
     expect(created).toEqual([]);
     expect(reads).toBe(1);
   });
+
+  it("an answer that is not the key's (another base asked meanwhile, the engine let go) is forgotten: back to the key, it is read again — no failed line", async () => {
+    const shown: string[] = [];
+    const pre = m.createTaskPreReads((key, r) => shown.push(`${key}:${r.status}`));
+    const a = deferred();
+    let reads = 0;
+    pre.want("A", () => (reads++, a.promise.then(() => null)));
+    pre.want("B", async () => (reads++, read));
+    a.answer(read);
+    await tick();
+    pre.want("A", async () => (reads++, read));
+    await tick();
+    expect(reads).toBe(3);
+    expect(shown).toEqual(["A:reading", "B:reading", "B:done", "A:reading", "A:done"]);
+    // Still the key the sheet wants: read again at once.
+    let again = 0;
+    pre.want("C", async () => (again++ === 0 ? null : read));
+    await tick();
+    await tick();
+    expect(again).toBe(2);
+    expect(shown.at(-1)).toBe("C:done");
+  });
+
+  it("StrictMode mounts the sheet twice: revived, the read on its way is kept and said — not read again", async () => {
+    const shown: string[] = [];
+    const pre = m.createTaskPreReads((key, r) => shown.push(`${key}:${r.status}`));
+    const a = deferred();
+    let reads = 0;
+    pre.revive();
+    pre.want("A", () => (reads++, a.promise));
+    pre.drop();
+    pre.revive();
+    pre.want("A", () => (reads++, a.promise));
+    a.answer(read);
+    await tick();
+    expect(reads).toBe(1);
+    expect(shown.at(-1)).toBe("A:done");
+  });
+
+  /** A run's IO in a window with no project (`here`) or one that shows the base (null), its calls in order. */
+  function runIO(opening: "here" | null, order: string[]) {
+    return {
+      baseOpening: () => opening,
+      openBase: async (path: string) => (order.push(`open ${path}`), null),
+      read: async () => (order.push("run read"), read),
+      refs: () => ({ remoteDefault: "origin/main", remotes: ["origin/main", "origin/develop"] }),
+      shadow: () => false,
+      createWorkbench: async () => (order.push("create"), { path: "/work/acme-wt/x", existingBranch: false }),
+      openWorkbench: async () => undefined,
+      startHere: async () => null,
+    };
+  }
+
+  it("Start in a window with no project: the read ahead on its way is awaited, the task-base engine closed, then the base opened here", async () => {
+    const spec = specOf([tracker], LINK);
+    const key = m.preReadKey(spec, "/work/acme");
+    const pre = m.createTaskPreReads(() => undefined);
+    const a = deferred();
+    const order: string[] = [];
+    pre.want(key, () => a.promise.then((o) => (order.push("read ahead"), o)));
+    const io = m.withReadAhead(runIO("here", order), key, pre, async () => void order.push("close task base"));
+    const s = m.createTaskStart(spec, "/work/acme", io, () => undefined);
+    const run = s.start();
+    await tick();
+    expect(order).toEqual([]); // the base waits for the read on the engine that holds its lock
+    a.answer(read);
+    await run;
+    expect(order).toEqual(["read ahead", "close task base", "open /work/acme", "create"]);
+    expect(s.run.phase).toBe("done");
+  });
+
+  it("Start in a window that shows the base: no task-base engine to close", async () => {
+    const spec = specOf([tracker], LINK);
+    const key = m.preReadKey(spec, "/work/acme");
+    const pre = m.createTaskPreReads(() => undefined);
+    const order: string[] = [];
+    const io = m.withReadAhead(runIO(null, order), key, pre, async () => void order.push("close task base"));
+    await m.createTaskStart(spec, "/work/acme", io, () => undefined).start();
+    expect(order).toEqual(["run read", "create"]);
+  });
+
+  it("readTaskAhead on the task-base engine: an answer after the sheet asked for another base, or an open let go, does not count", async () => {
+    const spec = specOf([tracker], LINK);
+    const pending: (() => void)[] = [];
+    const rg = {
+      taskBaseOpen: async (path: string) => (path === "/work/gone" ? { ok: false as const, error: "cancelled" } : { ok: true as const, remoteDefault: null, remotes: [] }),
+      taskBaseRequest: () => new Promise((r) => pending.push(() => r({ ok: true, reply: { title: "Cart total", fields: { project: "ACME", number: "7" }, summary: "" } }))),
+      taskBaseClose: async () => undefined,
+    } as never;
+    const first = m.readTaskAhead(spec, "/work/acme", false, rg);
+    await tick();
+    const second = m.readTaskAhead(spec, "/work/other", false, rg);
+    await tick();
+    pending.forEach((answer) => answer());
+    expect(await first).toBeNull();
+    expect(await second).toMatchObject({ ok: true, result: { fields: { project: "ACME", number: "7" } } });
+    expect(await m.readTaskAhead(spec, "/work/gone", false, rg)).toBeNull();
+    await m.closeTaskBase(rg);
+  });
 });

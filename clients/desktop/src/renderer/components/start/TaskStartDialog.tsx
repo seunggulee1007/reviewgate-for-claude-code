@@ -24,8 +24,8 @@ import { isShadowProject } from "../../noGit";
 import { useRecentEntries } from "../../recentProjects";
 import { hideStartScreen } from "../../startScreen";
 import { lastComponent, useStore } from "../../store";
-import { createTaskPreReads, preReadKey, type PreRead, type TaskPreReads } from "../../taskPreRead";
-import { backgroundTaskStartIO, baseBlocker, checkTaskStart, createTaskStart, liveTaskStartIO, pendingRuleDraft, readTaskAhead, type StartChoices, type StartCheckRequest, type TaskStart, type TaskStartIO } from "../../taskRuleFlow";
+import { createTaskPreReads, preReadKey, withReadAhead, type PreRead, type TaskPreReads } from "../../taskPreRead";
+import { backgroundTaskStartIO, baseBlocker, checkTaskStart, closeTaskBase, createTaskStart, liveTaskStartIO, pendingRuleDraft, readTaskAhead, type StartChoices, type StartCheckRequest, type TaskStart, type TaskStartIO } from "../../taskRuleFlow";
 import { IDLE_RUN, guessPattern, locationFolder, startStepLabel, taskStartSpec, type StartRun } from "../../taskRules";
 import {
   baseOptions,
@@ -269,6 +269,11 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
   const needsClone = !hadProject.current && match.repo !== null && match.matches.length === 0;
   const baseKnown = picked !== null || !!ruleSpec?.project || windowRoot !== null || match.for === settled.trim();
   const wantedKey = !locked && made === null && baseKnown && !needsClone ? readKey : null;
+  // Closing the sheet drops a read still on its way (revived first: StrictMode mounts it twice).
+  useEffect(() => {
+    preReads.current!.revive();
+    return () => preReads.current?.drop();
+  }, []);
   useEffect(() => {
     const s = spec;
     const b = base;
@@ -276,8 +281,6 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
     preReads.current!.want(wantedKey, () => readTaskAhead(s!, b!, here));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wantedKey]);
-  // Closing the sheet drops a read still on its way.
-  useEffect(() => () => preReads.current?.drop(), []);
 
   const start = () => {
     if (blocker !== null || locked || !spec || !base) return;
@@ -289,9 +292,9 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
     }
     hadProject.current = useStore.getState().state.project !== null;
     const runIO = hadProject.current && elsewhere ? backgroundTaskStartIO() : liveTaskStartIO();
-    // §75.4: the read done ahead is the run's (its step done at once); one on its way is awaited, never sent twice.
-    const key = readKey;
-    io.current = { ...runIO, read: (sp) => preReads.current!.readFor(key, () => runIO.read(sp)) };
+    // §75.4: the read done ahead is the run's (its step done at once); one on its way is awaited, never sent twice; a window
+    // with no project closes the engine it read on before opening the base in itself.
+    io.current = withReadAhead(runIO, readKey, preReads.current!, () => closeTaskBase());
     const s = createTaskStart(spec, base, io.current, (next) => setRun(next), () => choicesRef.current);
     starter.current = s;
     startedFor.current = runKey;
@@ -306,7 +309,7 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
   }, []);
 
   // §75.10: an engine opened on another base project goes with the sheet (once what it runs has answered).
-  useEffect(() => () => void window.rg.taskBaseClose?.(), []);
+  useEffect(() => () => void closeTaskBase(), []);
 
   // The end: the workbench is on screen (this window switched, or its own window opened) — the sheet goes.
   useEffect(() => {
@@ -599,7 +602,6 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
               />
               <ResetButton shown={edits.branch !== undefined} suggestion={names?.suggested ?? ""} disabled={!editable} onReset={() => edit("branch", undefined)} testId="Task branch name reset" />
             </label>
-            {branchProblem && <span className="hint error task-field-hint" role="alert" data-testid="Task branch name problem">{branchProblem}</span>}
             {!locked && ahead?.status === "reading" && (
               <span className="caption muted task-field-hint task-read-ahead" role="status" title={spec.read === "github" ? t("Reads the GitHub issue to fill the branch and folder names") : t("Claude reads the task to fill the branch and folder names")} data-testid="Task reading ahead">
                 <span className="spinner" aria-hidden="true" />
@@ -607,10 +609,11 @@ export function TaskStartDialog({ onClose, initialRef, autoStart }: { onClose: (
               </span>
             )}
             {!locked && (ahead?.status === "failed" || ahead?.status === "unsupported") && (
-              <span className="caption muted task-field-hint" title={ahead.status === "failed" ? ahead.why : t("This engine doesn't read tasks ahead")} data-testid="Task read ahead failed">
-                {t("Couldn't read the task ahead — it is read again when you start")}
+              <span className="caption muted task-field-hint" title={ahead.status === "failed" ? ahead.why : t("This engine doesn't read tasks ahead — Start asks for the values it needs")} data-testid="Task read ahead failed">
+                {t("Couldn't read the task ahead — Start reads it again")}
               </span>
             )}
+            {branchProblem && <span className="hint error task-field-hint" role="alert" data-testid="Task branch name problem">{branchProblem}</span>}
             {way === "workbench" && (
               <>
                 <label className="task-field">

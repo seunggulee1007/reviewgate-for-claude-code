@@ -479,6 +479,15 @@ export function liveTaskStartIO(): TaskStartIO {
  * window stays as it was, and the workbench opens in its own window. A branch is made in a window of its own project only
  * (`baseBlocker`), so `startHere` never runs here.
  */
+/** The base this window's sheet last asked main's `rg:taskBase:*` for (null: none, or let go) — every request goes to that one. */
+let taskBaseWanted: string | null = null;
+
+/** The sheet's engine on a base (`rg:taskBase:*`) let go — once the commands it runs have answered. */
+export function closeTaskBase(rg: RGBridge = window.rg): Promise<void> {
+  taskBaseWanted = null;
+  return rg.taskBaseClose?.() ?? Promise.resolve();
+}
+
 export function backgroundTaskStartIO(rg: RGBridge = window.rg): TaskStartIO {
   let refs: { remoteDefault: string | null; remotes: string[]; local?: string[] } = { remoteDefault: null, remotes: [] };
   let progress: WorkbenchProgressEvent[] = [];
@@ -496,6 +505,7 @@ export function backgroundTaskStartIO(rg: RGBridge = window.rg): TaskStartIO {
     baseOpening: () => "background",
     async openBase(path) {
       if (!rg.taskBaseOpen || !rg.taskBaseRequest) return t("The project did not open");
+      taskBaseWanted = path;
       const r = await rg.taskBaseOpen(path);
       if (!r.ok) return r.error;
       basePath = path;
@@ -554,13 +564,18 @@ export function backgroundTaskStartIO(rg: RGBridge = window.rg): TaskStartIO {
 
 /**
  * §75.4: the read ahead, before Start (taskPreRead.ts) — on this window's engine when it shows the base, else on an engine
- * opened on the base without a window (§75.10's `rg:taskBase:*`; a window with no project opens the base only at Start).
+ * opened on the base without a window (§75.10's `rg:taskBase:*`; a window with no project closes it before Start opens the
+ * base in itself — taskPreRead.ts `withReadAhead`). Null: the answer is not this base's — the sheet asked for another base
+ * meanwhile (a request goes to the sheet's base of the moment), or let the engine go (`cancelled`).
  */
-export async function readTaskAhead(spec: TaskStartSpec, base: string, windowHasBase: boolean, rg: RGBridge = window.rg): Promise<TaskReadOutcome> {
+export async function readTaskAhead(spec: TaskStartSpec, base: string, windowHasBase: boolean, rg: RGBridge = window.rg): Promise<TaskReadOutcome | null> {
   if (windowHasBase) return readTaskFor(spec);
   const io = backgroundTaskStartIO(rg);
   const why = await io.openBase(base);
-  return why ? { ok: false, why } : io.read(spec);
+  if (why === "cancelled" || taskBaseWanted !== base) return null;
+  if (why) return { ok: false, why };
+  const out = await io.read(spec);
+  return taskBaseWanted === base ? out : null;
 }
 
 /** "규칙 만들기…": the pattern guessed from the pasted link, taken by Settings › Tasks › Rules as a new rule (once). */
