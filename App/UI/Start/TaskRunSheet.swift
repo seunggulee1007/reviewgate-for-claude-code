@@ -97,6 +97,8 @@ struct TaskRunSheet: View {
     @State private var readFields: [String: String] = [:]
     @State private var summary = ""
     @State private var readDone = false
+    /// §75.4: the task read as soon as its rule matches, before Start (one read per `TaskReadKey`).
+    @State private var readAhead = TaskReadAhead()
     @State private var inline: [String: String] = [:]
     @State private var cancelled = false
     @State private var worker: Task<Void, Never>?
@@ -168,16 +170,21 @@ struct TaskRunSheet: View {
                                         : String(localized: "Starting…"))
     }
 
+    /// What the read ahead is for: this task, its rule's read and the base project shown (nil: nothing to read ahead).
+    private var readKey: TaskReadKey? { shot == nil ? TaskReadKey(plan: plan, base: basePath) : nil }
+
     private var values: TaskRuleValues {
         guard let plan else { return TaskRuleValues() }
         // What the last run read is that task's: another task typed after a refusal shows its own values.
         let read = run != nil || started?.plan.input == plan.input
-        var fields = read ? readFields : [:]
+        // Before Start: what the read ahead found for this task and base project (§75.4).
+        let early = read ? nil : readAhead.found(for: readKey)
+        var fields = read ? readFields : early?.fields ?? [:]
         for (k, v) in inline where !v.trimmingCharacters(in: .whitespaces).isEmpty { fields[k] = v }
         if let shot { for (k, v) in shot.values { fields[k] = v } }
         // {repo} / {repoParent}: the run's base project while it runs, else the one the sheet shows now.
         let repo = run != nil ? started?.base?.path ?? basePath : basePath
-        return plan.values(task: read ? task : nil, fields: fields, repoPath: repo, summary: read ? summary : "")
+        return plan.values(task: read ? task : early?.task, fields: fields, repoPath: repo, summary: read ? summary : early?.summary ?? "")
     }
 
     // MARK: §82.4.1 How to start
@@ -219,7 +226,9 @@ struct TaskRunSheet: View {
 
     // MARK: §82.4.2 The fields
 
-    private var suggestedBranch: String { plan?.suggestedBranch(values, labels: task?.labels ?? []) ?? "" }
+    private var suggestedBranch: String {
+        plan?.suggestedBranch(values, labels: (task ?? readAhead.found(for: readKey)?.task)?.labels ?? []) ?? ""
+    }
     private var branchText: String { editedBranch ?? suggestedBranch }
 
     private var suggestedBase: String? { plan?.suggestedBase(check: check) }
@@ -362,6 +371,7 @@ struct TaskRunSheet: View {
                 baseRow
                 modeRow
                 fields
+                if run == nil { readAheadLine }
                 if run == nil { noticesList }
                 sendLine
             }
@@ -423,6 +433,8 @@ struct TaskRunSheet: View {
         .onChange(of: refText) { _, _ in editedAfterFailure() }
         .task(id: refText) { await follow() }
         .task(id: checkKey) { await askCheck() }
+        // §75.4: once the base project is known (project_match has answered), the task is read for the branch and folder.
+        .task(id: matching ? nil : readKey) { await readFirst() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("Task run sheet")
     }
@@ -680,6 +692,31 @@ struct TaskRunSheet: View {
             .help(fieldHelp(String(localized: "Back to the Suggestion")))
             .accessibilityLabel(Text("Back to the Suggestion"))
             .accessibilityIdentifier("Task run reset \(field)")
+        }
+    }
+
+    /// §75.4: the read ahead, quietly — reading, or (failed) that Start reads it again; never an error before Start.
+    @ViewBuilder
+    private var readAheadLine: some View {
+        switch readAhead.phase(for: readKey) {
+        case .reading?:
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.mini)
+                Text("Reading the task…")
+            }
+            .font(.caption).foregroundStyle(.secondary)
+            .help(String(localized: "Reads the task to fill in the branch and folder names"))
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("Task run reading ahead")
+        case let .failed(why)?:
+            Label("Couldn't read the task ahead — Start reads it again", systemImage: "info.circle")
+                .font(.caption).foregroundStyle(.secondary)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .help(why.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "This engine cannot read tasks — the values are asked at Start"))
+                .accessibilityIdentifier("Task run read ahead failed")
+        default:
+            EmptyView()
         }
     }
 
@@ -1194,9 +1231,9 @@ struct TaskRunSheet: View {
     private func start() {
         guard startBlocker == nil, run == nil || canRestart, var plan, basePath != nil || cloneRepo != nil else { return }
         let base = basePath.map { URL(fileURLWithPath: $0) }
-        // Another base project (or the clone instead of one) than the last run's: that run's engine is its project's — the
-        // stash, the switch and the first prompt never go there.
-        if let started, started.base != base { releaseEngine() }
+        // Another base project (or the clone instead of one) than the engine's — the last run's or the read ahead's: that
+        // engine is its project's — the stash, the switch and the first prompt never go there.
+        if let engine, engine.base != base { releaseEngine() }
         let sameTask = started?.plan.input == plan.input && started?.base == base
         plan.editedBranch = editedBranch.map(TaskBranchName.clean)
         plan.editedBase = editedBase
@@ -1212,6 +1249,8 @@ struct TaskRunSheet: View {
             summary = ""
             readDone = false
         }
+        // §75.4: read ahead for this task and base project — the read step is done.
+        if !readDone, case let .skip(found) = readAhead.atStart(TaskReadKey(plan: plan, base: base?.path)) { take(found) }
         cancelled = false
         createdURL = nil
         createdBranch = nil
@@ -1291,6 +1330,34 @@ struct TaskRunSheet: View {
         resume()
     }
 
+    /// What a read ahead found, as the run's read.
+    private func take(_ found: TaskReadFound) {
+        task = found.task
+        readFields = found.fields
+        summary = found.summary
+        readDone = true
+    }
+
+    /// §75.4: the task read in the background as soon as the rule matches and the base project is known — the branch and
+    /// folder show its values before Start. Quiet: a failure only says Start reads it again.
+    private func readFirst() async {
+        guard run == nil, let key = readKey, let plan, readAhead.begin(key) else { return }
+        let base = URL(fileURLWithPath: key.base)
+        // The engine of another base project (opened for the last read ahead) is not this one's.
+        if let engine, engine.base != base { releaseEngine() }
+        var why = ""
+        guard let engine = await acquireEngine(base, failed: { why = $0 }) else {
+            readAhead.finish(key, .failed(why))
+            return
+        }
+        // Stopped before it was sent (another task, rule or base project; the sheet closed): it can be read again.
+        guard !Task.isCancelled else { return readAhead.cancel(key) }
+        let outcome = await engine.store.readTask(plan.read, reference: plan.reference)
+        if Task.isCancelled, case .failed = outcome { return readAhead.cancel(key) }
+        // An answer for a key the sheet has moved on from is dropped (`finish`).
+        readAhead.finish(key, outcome)
+    }
+
     private func cancel() {
         guard busy else { return close() }
         cancelled = true
@@ -1319,7 +1386,24 @@ struct TaskRunSheet: View {
             base = await cloneRepository()
             if let base { started?.base = base }
         }
-        guard let base, let engine = await acquireEngine(base) else { return }
+        guard let base else { return }
+        // §75.4: the read ahead for this task on its way — waited for (the read step runs), never read a second time.
+        let readKey = TaskReadKey(plan: first.plan, base: base.path)
+        if !readDone, readAhead.atStart(readKey) == .wait {
+            run?.begin(.read)
+            while readAhead.atStart(readKey) == .wait {
+                try? await Task.sleep(for: .milliseconds(100))
+                if Task.isCancelled || cancelled { return }
+            }
+        }
+        if !readDone, case let .skip(found) = readAhead.atStart(readKey) {
+            take(found)
+            run?.skipRead()
+        }
+        let opened = await acquireEngine(base) { why in
+            run?.stop = .failed(TaskRunFailure(step: run?.running ?? run?.steps.first ?? .create, why: why))
+        }
+        guard let engine = opened else { return }
         if Task.isCancelled || cancelled { return }
         guard let current = started else { return }
         let plan = current.plan
@@ -1544,7 +1628,7 @@ struct TaskRunSheet: View {
         } else {
             background = AppState(engineScript: ReviewGateApp.resolveSidecarScript())
             background.fileLog = EngineLogFile.shared
-            engine = TaskRunEngine(store: background, kind: .background)
+            engine = TaskRunEngine(store: background, kind: .background, base: nil)
         }
         let watch = Task { @MainActor in
             while !Task.isCancelled {
@@ -1558,7 +1642,7 @@ struct TaskRunSheet: View {
         switch outcome {
         case let .cloned(url), let .existing(url):
             // A project that had it after all opens as any base does (the window that has it, or the background).
-            if case .existing = outcome { releaseEngine() }
+            if case .existing = outcome { releaseEngine() } else { engine?.base = url }
             if !recent.contains(url) { recent.insert(url, at: 0) }
             chosenBase = url
             cloneRepo = nil
@@ -1574,20 +1658,21 @@ struct TaskRunSheet: View {
 
     // MARK: The engine that does the work
 
-    /// The base project's engine: this window's, the window that has it open, or one opened in the background.
-    private func acquireEngine(_ base: URL) async -> TaskRunEngine? {
+    /// The base project's engine: this window's, the window that has it open, or one opened in the background (`failed`:
+    /// why that one could not open).
+    private func acquireEngine(_ base: URL, failed: (String) -> Void) async -> TaskRunEngine? {
         if let engine { return engine }
         if isThisWindow(base.path) {
-            engine = TaskRunEngine(store: store, kind: .thisWindow)
+            engine = TaskRunEngine(store: store, kind: .thisWindow, base: base)
             return engine
         }
         if let entry = WorkbenchRegistry.shared.entry(for: base), entry.store.projectInfo != nil {
-            engine = TaskRunEngine(store: entry.store, kind: .otherWindow(entry))
+            engine = TaskRunEngine(store: entry.store, kind: .otherWindow(entry), base: base)
             return engine
         }
         let background = AppState(engineScript: ReviewGateApp.resolveSidecarScript())
         background.fileLog = EngineLogFile.shared
-        let made = TaskRunEngine(store: background, kind: .background)
+        let made = TaskRunEngine(store: background, kind: .background, base: base)
         engine = made
         await background.openProject(base)
         for _ in 0..<50 where background.projectInfo == nil && background.lockConflict == nil {
@@ -1595,10 +1680,10 @@ struct TaskRunSheet: View {
         }
         guard background.projectInfo != nil else {
             let name = base.lastPathComponent
-            let why = background.lockConflict != nil ? String(localized: "\(name) is open in another Claude session")
-                : String(localized: "Could not open \(name) in the background: \(background.lastError ?? background.errorBanner?.message ?? "")")
-            run?.stop = .failed(TaskRunFailure(step: run?.running ?? run?.steps.first ?? .create, why: why))
-            releaseEngine()
+            failed(background.lockConflict != nil ? String(localized: "\(name) is open in another Claude session")
+                : String(localized: "Could not open \(name) in the background: \(background.lastError ?? background.errorBanner?.message ?? "")"))
+            // Only this one: when another took its place meanwhile (the read ahead of another base project), it was released.
+            if engine === made { releaseEngine() }
             return nil
         }
         return made
@@ -1678,10 +1763,13 @@ final class TaskRunEngine {
 
     let store: AppState
     let kind: Kind
+    /// The base project it works for (nil: a repository still being cloned).
+    var base: URL?
 
-    init(store: AppState, kind: Kind) {
+    init(store: AppState, kind: Kind, base: URL?) {
         self.store = store
         self.kind = kind
+        self.base = base
     }
 }
 
