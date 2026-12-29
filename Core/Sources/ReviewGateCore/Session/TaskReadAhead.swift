@@ -1,12 +1,12 @@
 import Foundation
 
 // MARK: task-read-ahead — docs/PROTOCOL.md §75.4: the task is read as soon as its rule matches (before 시작), so the branch
-// and folder show its values. One read per key; an answer for another key than the current one is dropped; Start takes
-// the answer, waits for the read on its way, or reads again as without it.
+// and folder show its values. One read per key, its answer kept for the sheet's life; an answer never fills another key;
+// Start takes the answer, waits for the read on its way, or reads again as without it.
 
 /// What one read of a task is for: the task, how it is read (the GitHub issue, or the MCP server and the values asked) and
 /// the base project whose engine reads it. Another key is another read.
-public struct TaskReadKey: Equatable, Sendable {
+public struct TaskReadKey: Hashable, Sendable {
     /// What the read is sent for (`TaskReference.url`, else what the user gave).
     public var reference: String
     public var read: TaskStartRead
@@ -45,7 +45,8 @@ public enum TaskStartReadStep: Equatable, Sendable {
     case skip(TaskReadFound)
 }
 
-/// The read before Start: the last key asked and where its read is.
+/// The reads before Start: the key the sheet shows now and where its read is, the answers of every key read (so a key is
+/// never read twice — another task and back takes the first answer) and the reads sent that have no answer yet.
 public struct TaskReadAhead: Equatable, Sendable {
     public enum Phase: Equatable, Sendable {
         case reading
@@ -56,34 +57,53 @@ public struct TaskReadAhead: Equatable, Sendable {
 
     public private(set) var key: TaskReadKey?
     public private(set) var phase: Phase?
+    private var answers: [TaskReadKey: Phase] = [:]
+    private var sent: Set<TaskReadKey> = []
 
     public init() {}
 
-    /// A read for `key` begins: true when it is to be sent — never without a key, never twice for the same key.
+    /// `key` is the one shown now: true when its read is to be sent — never without a key, never for a key read already
+    /// (its answer is shown again) or whose read is on its way (that answer fills it).
     public mutating func begin(_ key: TaskReadKey?) -> Bool {
         guard let key, key != self.key else { return false }
         self.key = key
+        if let answer = answers[key] {
+            phase = answer
+            return false
+        }
         phase = .reading
-        return true
+        return !sent.contains(key)
     }
 
-    /// The answer of the read for `key`: kept (true) only while that read is the current one on its way — an answer for
-    /// a key the input, rule or base project has moved on from is dropped.
+    /// The read for `key` is sent (from here on its answer is waited for, even after the sheet moved on to another key).
+    public mutating func sending(_ key: TaskReadKey) {
+        sent.insert(key)
+    }
+
+    /// The answer of the read for `key`: kept for that key; it fills what is shown (true) only while `key` is the one shown
+    /// and waits for it — never another key.
     @discardableResult
     public mutating func finish(_ key: TaskReadKey, _ outcome: TaskReadOutcome) -> Bool {
-        guard key == self.key, phase == .reading else { return false }
+        sent.remove(key)
+        guard answers[key] == nil else { return false }
+        let answer: Phase
         switch outcome {
-        case let .read(task, fields, summary): phase = .read(TaskReadFound(task: task, fields: fields, summary: summary))
-        case .unsupported: phase = .failed(nil)
-        case let .failed(why): phase = .failed(why)
+        case let .read(task, fields, summary): answer = .read(TaskReadFound(task: task, fields: fields, summary: summary))
+        case .unsupported: answer = .failed(nil)
+        case let .failed(why): answer = .failed(why)
         }
+        answers[key] = answer
+        guard key == self.key, phase == .reading else { return false }
+        phase = answer
         return true
     }
 
-    /// The read for `key` stopped before it had an answer (its task was cancelled): forgotten, so it can be read again.
+    /// The read for `key` stopped without an answer (its task was cancelled): forgotten, so it can be read again.
     public mutating func cancel(_ key: TaskReadKey) {
+        sent.remove(key)
         guard key == self.key, phase == .reading else { return }
-        self = TaskReadAhead()
+        self.key = nil
+        phase = nil
     }
 
     /// Where the read for `key` is (nil: none for this key).
