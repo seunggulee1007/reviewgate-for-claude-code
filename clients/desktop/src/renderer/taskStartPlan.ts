@@ -11,7 +11,7 @@
 import type { BranchSwitchBlocker, TaskStartCheckEvent } from "@reviewgate/engine";
 import { t } from "./i18n";
 import type { TaskRule, TaskStartChanges, TaskStartWay } from "../shared/taskStartSettings";
-import { patternLines, patternVariables, startNames, taskStartRef, templateVariables, type StartStepId, type TaskStartSpec } from "./taskRules";
+import { patternLines, patternVariables, startNames, taskStartRef, templateVariables, type StartStepId, type TaskReadResult, type TaskStartSpec } from "./taskRules";
 
 /** `task_start_check`'s answer without its envelope. */
 export type StartCheck = Omit<TaskStartCheckEvent, "type" | "id">;
@@ -213,9 +213,11 @@ export function sheetNames(
   base: string,
   values: Record<string, string>,
   edits: SheetEdits,
+  /** §75.4: the task read ahead (taskPreRead.ts), its values in the suggestion before Start. */
+  read: TaskReadResult | null = null,
 ): { suggested: string; branch: string; rendered: string; ruleFolder: string; taskId: string | null } {
-  const suggested = startNames(spec, null, values, base).branch;
-  const named = startNames(spec, null, values, base, { branch: edits.branch ?? null });
+  const suggested = startNames(spec, read, values, base).branch;
+  const named = startNames(spec, read, values, base, { branch: edits.branch ?? null });
   // `rendered`: the branch as the run makes it (a typed `{name}` filled in once the task is read).
   return { suggested, branch: edits.branch ?? suggested, rendered: named.branch, ruleFolder: named.folder, taskId: named.values.id || null };
 }

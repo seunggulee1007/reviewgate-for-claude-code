@@ -68,6 +68,9 @@
 .task-start .task-field > input, .task-start .task-field > select { flex: 1; min-width: 0; }
 .task-start .task-field > button { flex: none; }
 .task-start .task-field-hint { margin-left: 98px; font-size: 11.5px; }
+/* §75.4 the task read ahead, said quietly under the branch name */
+.task-start .task-read-ahead { display: inline-flex; align-items: center; gap: 6px; }
+.task-start .task-read-ahead .spinner { width: 11px; height: 11px; }
 .task-start .task-notice { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-2); font-size: 12.5px; min-width: 0; }
 .task-start .task-notice.failed { border-color: var(--red); background: var(--red-bg); }
 .task-start .task-notice .hint.error { margin: 0; }
