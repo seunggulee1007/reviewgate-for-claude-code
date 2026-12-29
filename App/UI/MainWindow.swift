@@ -558,9 +558,11 @@ struct MainWindow: View {
             // §57.5: a terminal chat's review panel opens for each review, also after the user closed it during the last one.
             if phase == .reviewing, store.shownChatIsTerminal, store.hasPendingReview { setDiffCollapsed(false, remember: false) }
         }
-        // Not read by the body (only `fitAgentPanel`, which compares it with a threshold), so a new width re-renders nothing.
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-            windowWidth = width
+            guard width > 0 else { return }
+            let settled = CGFloat(PaneSplit.settledWidth(Double(width), kept: Double(windowWidth)))
+            guard settled != windowWidth else { return }
+            windowWidth = settled
             fitAgentPanel()
         }
         // §57.5: the file list steps aside for a terminal chat's review panel where it would otherwise be a drawer.

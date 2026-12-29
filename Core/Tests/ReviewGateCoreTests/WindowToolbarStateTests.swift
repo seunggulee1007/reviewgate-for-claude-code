@@ -80,9 +80,9 @@ import Testing
         #expect(PaneSplit.settledWidth(380, kept: kept) == 380)   // the user dragging the divider still counts
     }
 
-    /// Every width the main window measures during layout and its body reads is written settled (`PaneSplit.settledWidth`)
+    /// Everything the main window measures during layout (DEBUG probes aside) is written settled (`PaneSplit.settledWidth`)
     /// — a raw or merely rounded width re-renders the window (and hands AppKit's toolbar its items) on each half-point
-    /// wobble, the loop AppKit ends by stopping the app. A width no body reads says so in the comment above it.
+    /// wobble, the loop AppKit ends by stopping the app. Any measured type counts, so a CGSize or CGRect is caught too.
     @Test func theMainWindowsMeasuredWidthsAreSettled() throws {
         var url = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { url.deleteLastPathComponent() }
@@ -94,13 +94,12 @@ import Testing
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("#if DEBUG") { inDebug = true; continue }
             if trimmed.hasPrefix("#endif") || trimmed.hasPrefix("#else") { inDebug = false; continue }
-            guard !inDebug, trimmed.contains(".onGeometryChange(for: CGFloat.self)") else { continue }
+            guard !inDebug, trimmed.contains(".onGeometryChange(for:") else { continue }
             checked += 1
             let action = lines[index..<min(index + 5, lines.count)].joined(separator: "\n")
-            let above = index > 0 ? lines[index - 1] : ""
             #expect(!trimmed.contains(".rounded() }"), "MainWindow.swift:\(index + 1) rounds a measured width instead of settling it")
-            #expect(action.contains("PaneSplit.settledWidth") || above.contains("Not read by the body"),
-                    "MainWindow.swift:\(index + 1) writes a measured width without PaneSplit.settledWidth")
+            #expect(action.contains("PaneSplit.settledWidth"),
+                    "MainWindow.swift:\(index + 1) writes a measurement without PaneSplit.settledWidth")
         }
         #expect(checked >= 5)   // the window, the sidebar, the inspector, the window's width, the terminal area
     }
