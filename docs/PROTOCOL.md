@@ -13656,7 +13656,8 @@ Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `fea
   opens it a second time: §74.4's `pendingTaskStart` is gone with the second sheet). The rules are matched at once on a
   paste (a jump of more than 3 characters), else 0.3 s after typing stops; `project_match` runs on the same text. The
   read ahead (75.4.2) is a `.task` keyed on `TaskReadKey` (nil while `project_match` runs), so a new key cancels the last
-  one; it reads through the engine the run would use (this window's, the window that has the project, else a background
+  one; it does not start while `project_match` runs either (a `.task` runs when its id turns nil too, and the base
+  shown may still be the last task's guess); it reads through the engine the run would use (this window's, the window that has the project, else a background
   `AppState` — kept for the run, closed when the sheet goes away). A background engine's open is one `Task` every asker
   awaits (`TaskRunEngine.opening`): a cancelled asker neither cuts it short nor releases the engine, and one that did not
   open is released once, by whoever still holds it. `TaskReadAhead` keeps a late answer for its own key only, and Start

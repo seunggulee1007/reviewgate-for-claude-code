@@ -1352,8 +1352,9 @@ struct TaskRunSheet: View {
     /// §75.4: the task read in the background as soon as the rule matches and the base project is known — the branch and
     /// folder show its values before Start. Quiet: a failure only says Start reads it again.
     private func readFirst() async {
-        // Never beside a run on its way (it reads for itself); after one that stopped, a new task is read ahead too.
-        guard !busy, let key = readKey, let plan, let ticket = readAhead.begin(key) else { return }
+        // Never beside a run on its way (it reads for itself); after one that stopped, a new task is read ahead too. Never
+        // while project_match runs: the base project shown may still be the last task's (the task runs again after it).
+        guard !busy, !matching, let key = readKey, let plan, let ticket = readAhead.begin(key) else { return }
         let base = URL(fileURLWithPath: key.base)
         // The engine of another base project (opened for the last read ahead) is not this one's.
         if let engine, engine.base != base { releaseEngine() }
