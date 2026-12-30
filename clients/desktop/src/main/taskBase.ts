@@ -3,8 +3,9 @@
  * needs an engine on the base: the window that has it open lends its own, else one is opened here without a window (nothing
  * shown, nothing focused) just for the run — stopped when the sheet goes (`rg:taskBase:close`), when its window closes, or
  * when the sheet opens another base, and only after the commands it is running have answered (a workbench half made is
- * never cut off). Only the run's commands go through it; a create's `workbench_progress` goes to the sheet. Pure (no
- * `electron`): the engines come from `deps` (taskBase.test.ts fakes them).
+ * never cut off). It holds the base's lock until disposed: one open per base on its way is shared, and the next open or a
+ * close waits until the engines let go are gone. Only the run's commands go through it; a create's `workbench_progress`
+ * goes to the sheet. Pure (no `electron`): the engines come from `deps` (taskBase.test.ts fakes them).
  */
 import { resolve } from "node:path";
 import type { EngineCommand, EngineEvent, WorkbenchProgressEvent } from "@reviewgate/engine";
@@ -58,25 +59,56 @@ export function createTaskBases<E extends BaseEngine>(deps: TaskBaseDeps<E>): Ta
     await Promise.allSettled([...base.pending]);
     await base.engine.dispose().catch(() => undefined);
   };
+  /**
+   * An engine without a window holds its project's lock until it is disposed: a sender's open on its way is shared by an
+   * open of the same base (one engine, never two on one lock), and every next open or close waits for the opens before
+   * it and for the engines being let go.
+   */
+  const opening = new Map<number, { path: string; result: Promise<TaskBaseOpened> }>();
+  const going = new Map<number, Set<Promise<void>>>();
+  const letGoOf = (sender: number, base: Base | undefined): Promise<void> => {
+    const set = going.get(sender) ?? new Set<Promise<void>>();
+    going.set(sender, set);
+    const p = letGo(base).finally(() => set.delete(p));
+    set.add(p);
+    return p;
+  };
+  const gone = async (sender: number) => {
+    await Promise.allSettled([...(going.get(sender) ?? [])]);
+  };
 
   return {
     async open(sender, path) {
       if (typeof path !== "string" || path.length === 0 || path.length > 4096) return { ok: false, error: "no base project" };
       const had = bases.get(sender);
       if (had && key(had.path) === key(path)) return refsOf(had.engine);
+      const before = opening.get(sender);
+      if (before && key(before.path) === key(path)) return before.result;
       const turn = bump(sender);
       bases.delete(sender);
-      void letGo(had);
-      const lent = deps.lent(path, sender);
-      const engine = lent ?? (await deps.open(path));
-      if (typeof engine === "string") return { ok: false, error: engine };
-      const base: Base = { path, engine, owned: lent === undefined, pending: new Set() };
-      if (turns.get(sender) !== turn) {
-        void letGo(base);
-        return { ok: false, error: "cancelled" };
-      }
-      bases.set(sender, base);
-      return refsOf(engine);
+      void letGoOf(sender, had);
+      const result = (async (): Promise<TaskBaseOpened> => {
+        // The open before this one ends (its engine let go, as its turn is over) and every engine let go is gone first.
+        await before?.result.catch(() => undefined);
+        await gone(sender);
+        if (turns.get(sender) !== turn) return { ok: false, error: "cancelled" };
+        const lent = deps.lent(path, sender);
+        const engine = lent ?? (await deps.open(path));
+        if (typeof engine === "string") return { ok: false, error: engine };
+        const base: Base = { path, engine, owned: lent === undefined, pending: new Set() };
+        if (turns.get(sender) !== turn) {
+          await letGoOf(sender, base);
+          return { ok: false, error: "cancelled" };
+        }
+        bases.set(sender, base);
+        return refsOf(engine);
+      })();
+      const entry = { path, result };
+      opening.set(sender, entry);
+      void result.catch(() => undefined).finally(() => {
+        if (opening.get(sender) === entry) opening.delete(sender);
+      });
+      return result;
     },
     async request(sender, cmd, progress) {
       const base = bases.get(sender);
@@ -108,7 +140,11 @@ export function createTaskBases<E extends BaseEngine>(deps: TaskBaseDeps<E>): Ta
       bump(sender);
       const base = bases.get(sender);
       bases.delete(sender);
-      await letGo(base);
+      const before = opening.get(sender);
+      opening.delete(sender);
+      // An open on its way ends cancelled and lets its engine go: the close answers once every engine is gone.
+      await Promise.allSettled([letGoOf(sender, base), before?.result]);
+      await gone(sender);
     },
   };
 }

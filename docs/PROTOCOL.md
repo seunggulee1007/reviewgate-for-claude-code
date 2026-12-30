@@ -13737,6 +13737,10 @@ Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `fea
   keeps its project, branch and chat. The engine opened for the sheet stops when the sheet goes (`taskBaseClose` on
   unmount), when its window closes, or when the sheet opens another base — always after the commands it runs have answered
   (a cancelled run's create finishes; "워크벤치는 만들어졌어요"); an open that ends after the sheet let it go stops at once.
+  An engine without a window holds the base's `reviewgate.lock` until it is disposed, so per sheet: an open of the base
+  while it still opens shares that open (one engine — the read ahead and Start's open never make two), an open of another
+  base or a close first waits for the open on its way and for every engine let go to be disposed, and a close answers only
+  once they are gone (the window with no project then opens the base in itself without meeting its own lock).
   A refusal of `open_project` (another app's session holds the base: `locked_by_other_session:<pid>`; not a git
   repository) stops the run at its first step with that reason. Tests: `taskBase.test.ts` (fake engines),
   `taskRuleFlow.test.ts`.
