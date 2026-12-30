@@ -1147,10 +1147,14 @@ struct TaskRunSheet: View {
         guard TaskReference.parse(text) != nil, run == nil else {
             if run == nil, shot == nil { cloneRepo = nil }
             matches = ProjectMatchesReply()
+            matching = false   // an earlier match cancelled on its way left it on
             return
         }
         matching = true
-        defer { matching = false }
+        // A match cancelled on its way (newer text) leaves it to the newer one: turned off here, the read ahead would start
+        // with the new task and the last one's base project. The last follow is never cancelled (but by the sheet closing),
+        // so it always ends it.
+        defer { if !Task.isCancelled { matching = false } }
         let reply = await store.matchProjects(ref: text.trimmingCharacters(in: .whitespacesAndNewlines), paths: recent.map(\.path))
         guard !Task.isCancelled else { return }
         matches = reply
