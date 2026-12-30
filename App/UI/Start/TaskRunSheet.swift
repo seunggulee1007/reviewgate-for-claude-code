@@ -1353,23 +1353,23 @@ struct TaskRunSheet: View {
     /// folder show its values before Start. Quiet: a failure only says Start reads it again.
     private func readFirst() async {
         // Never beside a run on its way (it reads for itself); after one that stopped, a new task is read ahead too.
-        guard !busy, let key = readKey, let plan, readAhead.begin(key) else { return }
+        guard !busy, let key = readKey, let plan, let ticket = readAhead.begin(key) else { return }
         let base = URL(fileURLWithPath: key.base)
         // The engine of another base project (opened for the last read ahead) is not this one's.
         if let engine, engine.base != base { releaseEngine() }
         var why = ""
         let opened = await acquireEngine(base, failed: { why = $0 })
         // Stopped before it was sent (another task, rule or base project; the sheet closed): it can be read again.
-        guard !Task.isCancelled else { return readAhead.cancel(key) }
+        guard !Task.isCancelled else { return readAhead.cancel(ticket) }
         guard let engine = opened else {
-            readAhead.finish(key, .failed(why))
+            readAhead.finish(ticket, .failed(why))
             return
         }
-        readAhead.sending(key)
+        readAhead.sending(ticket)
         let outcome = await engine.store.readTask(plan.read, reference: plan.reference)
-        if Task.isCancelled, case .failed = outcome { return readAhead.cancel(key) }
+        if Task.isCancelled, case .failed = outcome { return readAhead.cancel(ticket) }
         // Kept for its key; it fills the fields only while that key is the one shown (`finish`).
-        readAhead.finish(key, outcome)
+        readAhead.finish(ticket, outcome)
     }
 
     private func cancel() {

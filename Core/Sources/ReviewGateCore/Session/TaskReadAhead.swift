@@ -35,6 +35,13 @@ public struct TaskReadFound: Equatable, Sendable {
     }
 }
 
+/// One read sent for a key: only the key's latest read may say it was sent, answer or stop — an older one of the same key
+/// (stopped before it was sent, then the key asked again) changes nothing.
+public struct TaskReadTicket: Equatable, Sendable {
+    public let key: TaskReadKey
+    let number: Int
+}
+
 /// What Start does about the read.
 public enum TaskStartReadStep: Equatable, Sendable {
     /// Read it (nothing read ahead for this key, or the read ahead failed).
@@ -59,31 +66,42 @@ public struct TaskReadAhead: Equatable, Sendable {
     public private(set) var phase: Phase?
     private var answers: [TaskReadKey: Phase] = [:]
     private var sent: Set<TaskReadKey> = []
+    /// Each key's latest read.
+    private var latest: [TaskReadKey: Int] = [:]
+    private var count = 0
 
     public init() {}
 
-    /// `key` is the one shown now: true when its read is to be sent — never without a key, never for a key read already
-    /// (its answer is shown again) or whose read is on its way (that answer fills it).
-    public mutating func begin(_ key: TaskReadKey?) -> Bool {
-        guard let key, key != self.key else { return false }
+    /// `key` is the one shown now: its read's ticket when one is to be sent — never without a key, never for a key read
+    /// already (its answer is shown again) or whose read is on its way (that answer fills it).
+    public mutating func begin(_ key: TaskReadKey?) -> TaskReadTicket? {
+        guard let key, key != self.key else { return nil }
         self.key = key
         if let answer = answers[key] {
             phase = answer
-            return false
+            return nil
         }
         phase = .reading
-        return !sent.contains(key)
+        guard !sent.contains(key) else { return nil }
+        count += 1
+        latest[key] = count
+        return TaskReadTicket(key: key, number: count)
     }
 
-    /// The read for `key` is sent (from here on its answer is waited for, even after the sheet moved on to another key).
-    public mutating func sending(_ key: TaskReadKey) {
-        sent.insert(key)
+    private func isLatest(_ ticket: TaskReadTicket) -> Bool { latest[ticket.key] == ticket.number }
+
+    /// The read is sent (from here on its answer is waited for, even after the sheet moved on to another key).
+    public mutating func sending(_ ticket: TaskReadTicket) {
+        guard isLatest(ticket) else { return }
+        sent.insert(ticket.key)
     }
 
-    /// The answer of the read for `key`: kept for that key; it fills what is shown (true) only while `key` is the one shown
-    /// and waits for it — never another key.
+    /// The read's answer: kept for its key; it fills what is shown (true) only while that key is the one shown and waits
+    /// for it — never another key, never from an older read of the key.
     @discardableResult
-    public mutating func finish(_ key: TaskReadKey, _ outcome: TaskReadOutcome) -> Bool {
+    public mutating func finish(_ ticket: TaskReadTicket, _ outcome: TaskReadOutcome) -> Bool {
+        guard isLatest(ticket) else { return false }
+        let key = ticket.key
         sent.remove(key)
         guard answers[key] == nil else { return false }
         let answer: Phase
@@ -98,8 +116,11 @@ public struct TaskReadAhead: Equatable, Sendable {
         return true
     }
 
-    /// The read for `key` stopped without an answer (its task was cancelled): forgotten, so it can be read again.
-    public mutating func cancel(_ key: TaskReadKey) {
+    /// The read stopped without an answer (its task was cancelled): forgotten, so the key can be read again — unless a
+    /// newer read of the key has begun since (that one stays).
+    public mutating func cancel(_ ticket: TaskReadTicket) {
+        guard isLatest(ticket) else { return }
+        let key = ticket.key
         sent.remove(key)
         guard key == self.key, phase == .reading else { return }
         self.key = nil

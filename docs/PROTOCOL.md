@@ -13637,11 +13637,13 @@ Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `fea
   what one read is for — the reference it is sent for, the plan's `TaskStartRead` (the GitHub issue, or the MCP server and
   the fields asked) and the base project; nil when the plan reads nothing or there is no base project yet (a repository
   cloned first). `TaskReadAhead` holds the key shown and its phase (`reading`, `read(TaskReadFound)`, `failed(why?)` — nil:
-  `unsupported`), every key's answer and the keys whose read was sent (`sending`) without an answer yet: `begin` says
-  whether to send a read (never without a key; a key answered shows its answer again, a key on its way waits for it),
-  `finish` keeps the answer for its key and fills what is shown only when that key is the one shown and `reading`,
-  `cancel` forgets a read stopped without an answer (so it can be sent again), `atStart` is what Start does — `read`,
-  `wait` (the read on its way) or `skip(found)`. The values the user types (`editedBranch` / `editedFolder`) are not part
+  `unsupported`), every key's answer and the keys whose read was sent (`sending`) without an answer yet: `begin` gives a
+  `TaskReadTicket` when a read is to be sent (never without a key; a key answered shows its answer again, a key on its
+  way waits for it), and only the key's latest ticket counts — an older read of the key (stopped before it was sent,
+  then the key asked again) can neither mark it sent, answer it nor forget it. `finish` keeps the answer for its key and
+  fills what is shown only when that key is the one shown and `reading`, `cancel` forgets a read stopped without an
+  answer (so it can be sent again), `atStart` is what Start does — `read`, `wait` (the read on its way) or
+  `skip(found)`. The values the user types (`editedBranch` / `editedFolder`) are not part
   of the key.
 - **autoSend.** The workbench's engine always gets the prompt as a draft; the window that opens it sends it when
   `TaskStartHandoff.shared.sendDraft(for:)` was set for that folder (taken once by `applyTaskStarted`, 15 min). A branch made
