@@ -9,6 +9,8 @@ import { createTaskBases, type BaseEngine } from "./taskBase";
 
 type Fake = BaseEngine & { disposed: number; sent: EngineCommand[]; emit(ev: EngineEvent): void; hold(): () => void };
 
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
 function fakeEngine(): Fake {
   const listeners = new Set<(ev: EngineEvent) => void>();
   let gate: Promise<void> | null = null;
@@ -97,15 +99,70 @@ describe("the task base engine (§75.10)", () => {
     expect(second.disposed).toBe(1);
   });
 
-  it("a close while the base still opens stops the engine it opens", async () => {
+  it("a close while the base still opens stops the engine it opens, and answers only once it is gone", async () => {
     const late = fakeEngine();
     let finish: (e: Fake) => void = () => undefined;
-    const bases = createTaskBases<Fake>({ lent: () => undefined, open: () => new Promise<Fake>((r) => (finish = r)) });
+    let started = 0;
+    const bases = createTaskBases<Fake>({ lent: () => undefined, open: () => (started++, new Promise<Fake>((r) => (finish = r))) });
     const opening = bases.open(7, "/work/other");
-    await bases.close(7);
+    await tick();
+    expect(started).toBe(1);
+    let closed = false;
+    const closing = bases.close(7).then(() => (closed = true));
+    await tick();
+    expect(closed).toBe(false); // the engine still opens: its lock is not let go yet
     finish(late);
     expect(await opening).toEqual({ ok: false, error: "cancelled" });
-    await new Promise((r) => setTimeout(r, 0));
+    await closing;
     expect(late.disposed).toBe(1);
+  });
+
+  it("a close before the open reached the engine opens none", async () => {
+    let started = 0;
+    const bases = createTaskBases<Fake>({ lent: () => undefined, open: async () => (started++, fakeEngine()) });
+    const opening = bases.open(7, "/work/other");
+    await bases.close(7);
+    expect(await opening).toEqual({ ok: false, error: "cancelled" });
+    expect(started).toBe(0);
+  });
+
+  it("two opens of one base while it still opens share one engine (never two on its lock)", async () => {
+    const own = fakeEngine();
+    let finish: (e: Fake) => void = () => undefined;
+    let started = 0;
+    const bases = createTaskBases<Fake>({ lent: () => undefined, open: () => (started++, new Promise<Fake>((r) => (finish = r))) });
+    const first = bases.open(7, "/work/other");
+    await tick();
+    const second = bases.open(7, "/work/other/");
+    finish(own);
+    expect(await first).toMatchObject({ ok: true });
+    expect(await second).toMatchObject({ ok: true });
+    expect(started).toBe(1);
+    expect(await bases.request(7, { type: "task_read" } as unknown as EngineCommand, () => undefined)).toEqual({ type: "result", ok: true });
+  });
+
+  it("another base asked while the first still opens: the first is let go and gone before the second opens", async () => {
+    const one = fakeEngine();
+    const two = fakeEngine();
+    const order: string[] = [];
+    let finishOne: (e: Fake) => void = () => undefined;
+    let releaseDispose: () => void = () => undefined;
+    one.dispose = () => (order.push("dispose one"), new Promise<void>((r) => (releaseDispose = r)));
+    const bases = createTaskBases<Fake>({
+      lent: () => undefined,
+      open: (p) => (order.push(`open ${p}`), p === "/work/one" ? new Promise<Fake>((r) => (finishOne = r)) : Promise.resolve(two)),
+    });
+    const first = bases.open(7, "/work/one");
+    await tick();
+    const second = bases.open(7, "/work/two");
+    finishOne(one);
+    await tick();
+    expect(order).toEqual(["open /work/one", "dispose one"]); // two waits for one's lock to go
+    releaseDispose();
+    expect(await first).toEqual({ ok: false, error: "cancelled" });
+    expect(await second).toMatchObject({ ok: true });
+    expect(order).toEqual(["open /work/one", "dispose one", "open /work/two"]);
+    await bases.close(7);
+    expect(two.disposed).toBe(1);
   });
 });
