@@ -13637,11 +13637,13 @@ Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `fea
   what one read is for — the reference it is sent for, the plan's `TaskStartRead` (the GitHub issue, or the MCP server and
   the fields asked) and the base project; nil when the plan reads nothing or there is no base project yet (a repository
   cloned first). `TaskReadAhead` holds the key shown and its phase (`reading`, `read(TaskReadFound)`, `failed(why?)` — nil:
-  `unsupported`), every key's answer and the keys whose read was sent (`sending`) without an answer yet: `begin` says
-  whether to send a read (never without a key; a key answered shows its answer again, a key on its way waits for it),
-  `finish` keeps the answer for its key and fills what is shown only when that key is the one shown and `reading`,
-  `cancel` forgets a read stopped without an answer (so it can be sent again), `atStart` is what Start does — `read`,
-  `wait` (the read on its way) or `skip(found)`. The values the user types (`editedBranch` / `editedFolder`) are not part
+  `unsupported`), every key's answer and the keys whose read was sent (`sending`) without an answer yet: `begin` gives a
+  `TaskReadTicket` when a read is to be sent (never without a key; a key answered shows its answer again, a key on its
+  way waits for it), and only the key's latest ticket counts — an older read of the key (stopped before it was sent,
+  then the key asked again) can neither mark it sent, answer it nor forget it. `finish` keeps the answer for its key and
+  fills what is shown only when that key is the one shown and `reading`, `cancel` forgets a read stopped without an
+  answer (so it can be sent again), `atStart` is what Start does — `read`, `wait` (the read on its way) or
+  `skip(found)`. The values the user types (`editedBranch` / `editedFolder`) are not part
   of the key.
 - **autoSend.** The workbench's engine always gets the prompt as a draft; the window that opens it sends it when
   `TaskStartHandoff.shared.sendDraft(for:)` was set for that folder (taken once by `applyTaskStarted`, 15 min). A branch made
@@ -13654,7 +13656,8 @@ Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `fea
   opens it a second time: §74.4's `pendingTaskStart` is gone with the second sheet). The rules are matched at once on a
   paste (a jump of more than 3 characters), else 0.3 s after typing stops; `project_match` runs on the same text. The
   read ahead (75.4.2) is a `.task` keyed on `TaskReadKey` (nil while `project_match` runs), so a new key cancels the last
-  one; it reads through the engine the run would use (this window's, the window that has the project, else a background
+  one; it does not start while `project_match` runs either (a `.task` runs when its id turns nil too, and the base
+  shown may still be the last task's guess); it reads through the engine the run would use (this window's, the window that has the project, else a background
   `AppState` — kept for the run, closed when the sheet goes away). A background engine's open is one `Task` every asker
   awaits (`TaskRunEngine.opening`): a cancelled asker neither cuts it short nor releases the engine, and one that did not
   open is released once, by whoever still holds it. `TaskReadAhead` keeps a late answer for its own key only, and Start

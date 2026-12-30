@@ -45,18 +45,22 @@ import Testing
         #expect(TaskReadKey(plan: issue, base: "/work/acme")?.read == .github(ref: "https://github.com/acme/widgets/issues/42"))
     }
 
+    private func read(_ found: TaskReadFound) -> TaskReadOutcome { .read(found.task, fields: found.fields, summary: found.summary) }
+
     @Test func oneReadPerKeyAndItsAnswer() throws {
         let a = try #require(TaskReadKey(plan: try plan("https://tasks.example.com/task/1/2"), base: "/work/acme"))
         var ahead = TaskReadAhead()
         #expect(ahead.atStart(a) == .read)
-        do { let sent = ahead.begin(nil); #expect(!sent) }
-        do { let sent = ahead.begin(a); #expect(sent) }
+        do { let none = ahead.begin(nil); #expect(none == nil) }
+        let tTicket = ahead.begin(a)
+        let t = try #require(tTicket)
+        #expect(t.key == a)
         #expect(ahead.phase(for: a) == .reading && ahead.atStart(a) == .wait)
-        do { let sent = ahead.begin(a); #expect(!sent) }   // never the same key twice
-        do { let sent = ahead.finish(a, .read(found.task, fields: found.fields, summary: found.summary)); #expect(sent) }
+        do { let again = ahead.begin(a); #expect(again == nil) }   // never the same key twice
+        do { let kept = ahead.finish(t, read(found)); #expect(kept) }
         #expect(ahead.found(for: a) == found && ahead.atStart(a) == .skip(found))
-        do { let sent = ahead.begin(a); #expect(!sent) }   // read already
-        do { let sent = ahead.finish(a, .failed("late")); #expect(!sent) }   // one answer per read
+        do { let again = ahead.begin(a); #expect(again == nil) }   // read already
+        do { let kept = ahead.finish(t, .failed("late")); #expect(!kept) }   // one answer per read
         #expect(ahead.found(for: a) == found)
     }
 
@@ -64,16 +68,19 @@ import Testing
         let a = try #require(TaskReadKey(plan: try plan("https://tasks.example.com/task/1/2"), base: "/work/acme"))
         let b = try #require(TaskReadKey(plan: try plan("https://tasks.example.com/task/1/2"), base: "/work/other"))
         var ahead = TaskReadAhead()
-        do { let sent = ahead.begin(a); #expect(sent) }
-        do { let sent = ahead.begin(b); #expect(sent) }   // the base project changed while a was read
-        do { let sent = ahead.finish(a, .read(found.task, fields: found.fields, summary: found.summary)); #expect(!sent) }
+        let taTicket = ahead.begin(a)
+        let ta = try #require(taTicket)
+        ahead.sending(ta)
+        let tbTicket = ahead.begin(b)
+        let tb = try #require(tbTicket)   // the base project changed while a was read
+        do { let kept = ahead.finish(ta, read(found)); #expect(!kept) }
         #expect(ahead.found(for: a) == nil && ahead.found(for: b) == nil)
         #expect(ahead.phase(for: a) == nil && ahead.phase(for: b) == .reading)
         #expect(ahead.atStart(a) == .read && ahead.atStart(b) == .wait)
-        do { let sent = ahead.finish(b, .read(found.task, fields: found.fields, summary: found.summary)); #expect(sent) }
+        do { let kept = ahead.finish(tb, read(found)); #expect(kept) }
         #expect(ahead.found(for: b) == found && ahead.found(for: nil) == nil)
         // The late answer is a's own: back to a, it is shown without a second read.
-        do { let sent = ahead.begin(a); #expect(!sent) }
+        do { let again = ahead.begin(a); #expect(again == nil) }
         #expect(ahead.found(for: a) == found && ahead.found(for: b) == nil)
     }
 
@@ -82,21 +89,23 @@ import Testing
         let b = try #require(TaskReadKey(plan: try plan("https://tasks.example.com/task/1/3"), base: "/work/acme"))
         var ahead = TaskReadAhead()
         // Read, another task, back: the first answer again.
-        _ = ahead.begin(a)
-        ahead.sending(a)
-        ahead.finish(a, .read(found.task, fields: found.fields, summary: found.summary))
-        do { let sent = ahead.begin(b); #expect(sent) }
-        ahead.sending(b)
-        do { let sent = ahead.begin(a); #expect(!sent) }
+        let taTicket = ahead.begin(a)
+        let ta = try #require(taTicket)
+        ahead.sending(ta)
+        ahead.finish(ta, read(found))
+        let tbTicket = ahead.begin(b)
+        let tb = try #require(tbTicket)
+        ahead.sending(tb)
+        do { let again = ahead.begin(a); #expect(again == nil) }
         #expect(ahead.found(for: a) == found && ahead.atStart(a) == .skip(found))
         // b's read was sent and has no answer yet: back to b waits for that one, never a second read.
-        do { let sent = ahead.begin(b); #expect(!sent) }
+        do { let again = ahead.begin(b); #expect(again == nil) }
         #expect(ahead.phase(for: b) == .reading && ahead.atStart(b) == .wait)
-        do { let kept = ahead.finish(b, .failed("timeout")); #expect(kept) }
+        do { let kept = ahead.finish(tb, .failed("timeout")); #expect(kept) }
         #expect(ahead.phase(for: b) == .failed("timeout"))
         // A failed read is not read ahead again either: Start reads it.
         _ = ahead.begin(a)
-        do { let sent = ahead.begin(b); #expect(!sent) }
+        do { let again = ahead.begin(b); #expect(again == nil) }
         #expect(ahead.atStart(b) == .read)
     }
 
@@ -104,25 +113,50 @@ import Testing
         let a = try #require(TaskReadKey(plan: try plan("https://tasks.example.com/task/1/2"), base: "/work/acme"))
         let b = try #require(TaskReadKey(plan: try plan("https://tasks.example.com/task/1/3"), base: "/work/acme"))
         var ahead = TaskReadAhead()
-        _ = ahead.begin(a)
-        ahead.sending(a)
+        let taTicket = ahead.begin(a)
+        let ta = try #require(taTicket)
+        ahead.sending(ta)
         _ = ahead.begin(b)
-        ahead.cancel(a)   // its answer was the cancellation, not the task's
-        do { let sent = ahead.begin(a); #expect(sent) }
+        ahead.cancel(ta)   // its answer was the cancellation, not the task's
+        do { let again = ahead.begin(a); #expect(again != nil) }
+    }
+
+    /// A first read of a waits for its engine, the sheet goes to b and back to a (a second read begins), then the first one
+    /// wakes cancelled: it changes nothing — the second read's answer is shown and Start does not read again.
+    @Test func anOlderReadOfTheKeyChangesNothing() throws {
+        let a = try #require(TaskReadKey(plan: try plan("https://tasks.example.com/task/1/2"), base: "/work/acme"))
+        let b = try #require(TaskReadKey(plan: try plan("https://tasks.example.com/task/1/3"), base: "/work/acme"))
+        var ahead = TaskReadAhead()
+        let a1Ticket = ahead.begin(a)
+        let a1 = try #require(a1Ticket)   // waiting for the engine, not sent yet
+        _ = ahead.begin(b)                      // a1's task is cancelled
+        let a2Ticket = ahead.begin(a)
+        let a2 = try #require(a2Ticket)   // a1 was never sent: a2 is
+        #expect(a1 != a2)
+        ahead.sending(a2)
+        ahead.cancel(a1)                        // a1 wakes cancelled
+        #expect(ahead.phase(for: a) == .reading && ahead.atStart(a) == .wait)
+        ahead.sending(a1)
+        do { let kept = ahead.finish(a1, .failed("cancelled")); #expect(!kept) }
+        #expect(ahead.phase(for: a) == .reading)
+        do { let kept = ahead.finish(a2, read(found)); #expect(kept) }
+        #expect(ahead.found(for: a) == found && ahead.atStart(a) == .skip(found))
     }
 
     @Test func aFailureIsQuietAndStartReadsAgain() throws {
         let a = try #require(TaskReadKey(plan: try plan("https://tasks.example.com/task/1/2"), base: "/work/acme"))
         var ahead = TaskReadAhead()
-        _ = ahead.begin(a)
-        do { let sent = ahead.finish(a, .failed("this project has no MCP server named tracker")); #expect(sent) }
+        let taTicket = ahead.begin(a)
+        let ta = try #require(taTicket)
+        do { let kept = ahead.finish(ta, .failed("this project has no MCP server named tracker")); #expect(kept) }
         #expect(ahead.phase(for: a) == .failed("this project has no MCP server named tracker"))
         #expect(ahead.atStart(a) == .read)
-        do { let sent = ahead.begin(a); #expect(!sent) }   // not read ahead again: Start reads
+        do { let again = ahead.begin(a); #expect(again == nil) }   // not read ahead again: Start reads
         // An engine that cannot read tasks: failed without a reason.
         let b = try #require(TaskReadKey(plan: try plan("https://tasks.example.com/task/1/3"), base: "/work/acme"))
-        _ = ahead.begin(b)
-        ahead.finish(b, .unsupported)
+        let tbTicket = ahead.begin(b)
+        let tb = try #require(tbTicket)
+        ahead.finish(tb, .unsupported)
         #expect(ahead.phase(for: b) == .failed(nil) && ahead.atStart(b) == .read)
     }
 
@@ -130,14 +164,16 @@ import Testing
         let a = try #require(TaskReadKey(plan: try plan("https://tasks.example.com/task/1/2"), base: "/work/acme"))
         let b = try #require(TaskReadKey(plan: try plan("https://tasks.example.com/task/1/3"), base: "/work/acme"))
         var ahead = TaskReadAhead()
-        _ = ahead.begin(a)
-        ahead.cancel(b)   // not the current one: nothing changes
+        let taTicket = ahead.begin(a)
+        let ta = try #require(taTicket)
+        ahead.cancel(TaskReadTicket(key: b, number: 1))   // not a's: nothing changes
         #expect(ahead.phase(for: a) == .reading)
-        ahead.cancel(a)
+        ahead.cancel(ta)
         #expect(ahead.phase(for: a) == nil && ahead.atStart(a) == .read)
-        do { let sent = ahead.begin(a); #expect(sent) }   // stopped before its answer: it can be read again
-        ahead.finish(a, .read(found.task, fields: found.fields, summary: found.summary))
-        ahead.cancel(a)   // an answer kept is not forgotten
+        let againTicket = ahead.begin(a)
+        let again = try #require(againTicket)   // stopped before its answer: it can be read again
+        ahead.finish(again, read(found))
+        ahead.cancel(again)   // an answer kept is not forgotten
         #expect(ahead.found(for: a) == found)
     }
 }
