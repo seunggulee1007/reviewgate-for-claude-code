@@ -39,6 +39,20 @@ export type TaskBases = {
 
 const key = (p: string) => resolve(p).replace(/[\\/]+$/, "");
 
+/** How long a next open of another base, or a close, waits for an open on its way (git may hang); it is let go when it ends. */
+export const OPEN_WAIT_MS = 30_000;
+
+/** `p` settled, or `ms` gone by (null: no limit). */
+function settledWithin(p: Promise<unknown>, ms: number | null): Promise<void> {
+  const done = p.then(
+    () => undefined,
+    () => undefined,
+  );
+  if (ms === null) return done;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([done, new Promise<void>((r) => (timer = setTimeout(r, ms)))]).finally(() => clearTimeout(timer));
+}
+
 export function createTaskBases<E extends BaseEngine>(deps: TaskBaseDeps<E>): TaskBases {
   type Base = { path: string; engine: E; owned: boolean; pending: Set<Promise<unknown>> };
   const bases = new Map<number, Base>();
@@ -62,19 +76,27 @@ export function createTaskBases<E extends BaseEngine>(deps: TaskBaseDeps<E>): Ta
   /**
    * An engine without a window holds its project's lock until it is disposed: a sender's open on its way is shared by an
    * open of the same base (one engine, never two on one lock), and every next open or close waits for the opens before
-   * it and for the engines being let go.
+   * it and for the engines being let go. An open whose turn is over is tracked until it ends (it lets its engine go then):
+   * an open of that same base waits for it however long; another base, or a close, at most `OPEN_WAIT_MS`.
    */
+  type Going = { path: string; done: Promise<unknown>; opening: boolean };
   const opening = new Map<number, { path: string; result: Promise<TaskBaseOpened> }>();
-  const going = new Map<number, Set<Promise<void>>>();
-  const letGoOf = (sender: number, base: Base | undefined): Promise<void> => {
-    const set = going.get(sender) ?? new Set<Promise<void>>();
+  const going = new Map<number, Set<Going>>();
+  const track = (sender: number, g: Going) => {
+    const set = going.get(sender) ?? new Set<Going>();
     going.set(sender, set);
-    const p = letGo(base).finally(() => set.delete(p));
-    set.add(p);
-    return p;
+    set.add(g);
+    void g.done.catch(() => undefined).finally(() => set.delete(g));
   };
-  const gone = async (sender: number) => {
-    await Promise.allSettled([...(going.get(sender) ?? [])]);
+  const letGoOf = (sender: number, base: Base | undefined): Promise<void> => {
+    const done = letGo(base);
+    if (base) track(sender, { path: base.path, done, opening: false });
+    return done;
+  };
+  /** Waits for what `sender` lets go, before opening `path` (null: a close). */
+  const gone = async (sender: number, path: string | null) => {
+    const waits = [...(going.get(sender) ?? [])].map((g) => settledWithin(g.done, g.opening && (path === null || key(g.path) !== key(path)) ? OPEN_WAIT_MS : null));
+    await Promise.all(waits);
   };
 
   return {
@@ -87,10 +109,10 @@ export function createTaskBases<E extends BaseEngine>(deps: TaskBaseDeps<E>): Ta
       const turn = bump(sender);
       bases.delete(sender);
       void letGoOf(sender, had);
+      if (before) track(sender, { path: before.path, done: before.result, opening: true });
       const result = (async (): Promise<TaskBaseOpened> => {
         // The open before this one ends (its engine let go, as its turn is over) and every engine let go is gone first.
-        await before?.result.catch(() => undefined);
-        await gone(sender);
+        await gone(sender, path);
         if (turns.get(sender) !== turn) return { ok: false, error: "cancelled" };
         const lent = deps.lent(path, sender);
         const engine = lent ?? (await deps.open(path));
@@ -142,9 +164,11 @@ export function createTaskBases<E extends BaseEngine>(deps: TaskBaseDeps<E>): Ta
       bases.delete(sender);
       const before = opening.get(sender);
       opening.delete(sender);
-      // An open on its way ends cancelled and lets its engine go: the close answers once every engine is gone.
-      await Promise.allSettled([letGoOf(sender, base), before?.result]);
-      await gone(sender);
+      // An open on its way ends cancelled and lets its engine go — tracked, so an open right after this close (one not
+      // awaited) waits for it too. The close answers once every engine is gone, or an open has hung for OPEN_WAIT_MS.
+      if (before) track(sender, { path: before.path, done: before.result, opening: true });
+      void letGoOf(sender, base);
+      await gone(sender, null);
     },
   };
 }
