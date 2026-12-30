@@ -3,9 +3,9 @@
  * base's window or opened without one, its refs, only the run's commands, a create's progress and folder, and an engine
  * opened for the sheet stopped only after what it runs has answered.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EngineCommand, EngineEvent } from "@reviewgate/engine";
-import { createTaskBases, type BaseEngine } from "./taskBase";
+import { createTaskBases, OPEN_WAIT_MS, type BaseEngine } from "./taskBase";
 
 type Fake = BaseEngine & { disposed: number; sent: EngineCommand[]; emit(ev: EngineEvent): void; hold(): () => void };
 
@@ -164,5 +164,93 @@ describe("the task base engine (§75.10)", () => {
     expect(order).toEqual(["open /work/one", "dispose one", "open /work/two"]);
     await bases.close(7);
     expect(two.disposed).toBe(1);
+  });
+});
+
+describe("an open that hangs (git never answers)", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+  const flush = () => vi.advanceTimersByTimeAsync(0);
+
+  /** `deps.open` that answers only when the test says so, per path; its calls in order. */
+  function slowOpens() {
+    const calls: string[] = [];
+    const finish = new Map<string, (e: Fake) => void>();
+    const open = (p: string) => (calls.push(p), new Promise<Fake>((r) => finish.set(p, r)));
+    return { calls, finish: (p: string, e: Fake) => finish.get(p)!(e), open };
+  }
+
+  it("another base waits for it at most OPEN_WAIT_MS, then opens; the hung one is let go when it ends", async () => {
+    const x = fakeEngine();
+    const y = fakeEngine();
+    const o = slowOpens();
+    const bases = createTaskBases<Fake>({ lent: () => undefined, open: o.open });
+    const first = bases.open(7, "/work/x");
+    await flush();
+    const second = bases.open(7, "/work/y");
+    await vi.advanceTimersByTimeAsync(OPEN_WAIT_MS - 1);
+    expect(o.calls).toEqual(["/work/x"]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(o.calls).toEqual(["/work/x", "/work/y"]);
+    o.finish("/work/y", y);
+    expect(await second).toMatchObject({ ok: true });
+    o.finish("/work/x", x);
+    expect(await first).toEqual({ ok: false, error: "cancelled" });
+    expect(x.disposed).toBe(1);
+    expect(y.disposed).toBe(0);
+  });
+
+  it("the same base again waits for the hung one however long (never two engines on its lock)", async () => {
+    const o = slowOpens();
+    const bases = createTaskBases<Fake>({ lent: () => undefined, open: o.open });
+    void bases.open(7, "/work/x");
+    await flush();
+    void bases.open(7, "/work/y");
+    await vi.advanceTimersByTimeAsync(OPEN_WAIT_MS);
+    const again = bases.open(7, "/work/x");
+    await vi.advanceTimersByTimeAsync(OPEN_WAIT_MS * 3);
+    expect(o.calls).toEqual(["/work/x", "/work/y"]);
+    const x = fakeEngine();
+    o.finish("/work/x", x); // the hung open ends: its engine goes, then the new one opens
+    await flush();
+    expect(x.disposed).toBe(1);
+    expect(o.calls).toEqual(["/work/x", "/work/y", "/work/x"]);
+    o.finish("/work/x", fakeEngine());
+    expect(await again).toMatchObject({ ok: true });
+  });
+
+  it("a close answers after OPEN_WAIT_MS at most; the hung engine is let go when it ends", async () => {
+    const o = slowOpens();
+    const bases = createTaskBases<Fake>({ lent: () => undefined, open: o.open });
+    const opening = bases.open(7, "/work/x");
+    await flush();
+    let closed = false;
+    const closing = bases.close(7).then(() => (closed = true));
+    await vi.advanceTimersByTimeAsync(OPEN_WAIT_MS - 1);
+    expect(closed).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await closing;
+    const x = fakeEngine();
+    o.finish("/work/x", x);
+    expect(await opening).toEqual({ ok: false, error: "cancelled" });
+    expect(x.disposed).toBe(1);
+  });
+
+  it("an open right after a close nobody awaited waits for the open that close cancelled", async () => {
+    const o = slowOpens();
+    const bases = createTaskBases<Fake>({ lent: () => undefined, open: o.open });
+    void bases.open(7, "/work/x");
+    await flush();
+    void bases.close(7);
+    const reopened = bases.open(7, "/work/x");
+    await flush();
+    expect(o.calls).toEqual(["/work/x"]); // not a second engine while the first still opens
+    const x = fakeEngine();
+    o.finish("/work/x", x);
+    await flush();
+    expect(x.disposed).toBe(1);
+    expect(o.calls).toEqual(["/work/x", "/work/x"]);
+    o.finish("/work/x", fakeEngine());
+    expect(await reopened).toMatchObject({ ok: true });
   });
 });

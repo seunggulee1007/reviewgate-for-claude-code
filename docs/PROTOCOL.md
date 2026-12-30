@@ -13784,7 +13784,9 @@ Branch `feature/{project}/{number}` with project=`acme web`, number=`7` → `fea
   An engine without a window holds the base's `reviewgate.lock` until it is disposed, so per sheet: an open of the base
   while it still opens shares that open (one engine — the read ahead and Start's open never make two), an open of another
   base or a close first waits for the open on its way and for every engine let go to be disposed, and a close answers only
-  once they are gone (the window with no project then opens the base in itself without meeting its own lock).
+  once they are gone (the window with no project then opens the base in itself without meeting its own lock). An open
+  that hangs (git never answers) holds another base or a close up for 30 s at most (`OPEN_WAIT_MS`); it stays tracked and
+  lets its engine go when it ends, and an open of that same base — even right after a close nobody awaited — waits for it.
   A refusal of `open_project` (another app's session holds the base: `locked_by_other_session:<pid>`; not a git
   repository) stops the run at its first step with that reason. Tests: `taskBase.test.ts` (fake engines),
   `taskRuleFlow.test.ts`.
