@@ -1,7 +1,8 @@
+import { spawnSync } from "node:child_process";
 import { realpathSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { lineWindow, PROJECT_FILE_MAX_BYTES, PROJECT_FILE_MAX_LINES, PROJECT_SEARCH_LINE_MAX, searchProject } from "../src/files/browse.js";
+import { lineWindow, NO_FILES_PATHSPEC, PROJECT_FILE_MAX_BYTES, PROJECT_FILE_MAX_LINES, PROJECT_SEARCH_LINE_MAX, searchProject } from "../src/files/browse.js";
 import { makeHarness, type Harness } from "./helpers/engine.js";
 import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
 
@@ -254,6 +255,16 @@ describe("§47 project_search", () => {
 });
 
 describe("§47 searchProject", () => {
+  it("the whole-word \\E pre-check's pathspec reads no file under any GIT_*_PATHSPECS", () => {
+    const dir = track(makeRepo());
+    write(dir, "top.txt", "a\n");
+    write(dir, "sub/deep.txt", "a\n");
+    for (const env of [{}, { GIT_GLOB_PATHSPECS: "1" }, { GIT_NOGLOB_PATHSPECS: "1" }, { GIT_LITERAL_PATHSPECS: "1" }, { GIT_ICASE_PATHSPECS: "1" }]) {
+      const r = spawnSync("git", ["-C", dir, "grep", "-n", "--untracked", "-e", "a", "--", NO_FILES_PATHSPEC], { encoding: "utf8", env: { ...process.env, ...env } });
+      expect([JSON.stringify(env), r.status, r.stdout]).toEqual([JSON.stringify(env), 1, ""]);
+    }
+  });
+
   // Windows file names cannot hold a newline.
   it.skipIf(process.platform === "win32")("parses a path holding a newline (git prints it verbatim with -z)", async () => {
     const dir = track(makeRepo());

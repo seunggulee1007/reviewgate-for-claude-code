@@ -83,6 +83,12 @@ export function projectFileLines({ path, bytes, size }: ProjectBytes): ProjectFi
 export type ProjectSearchOptions = { query: unknown; caseSensitive?: unknown; wholeWord?: unknown; regex?: unknown; limit?: unknown; timeoutMs?: number };
 export type ProjectSearchResult = { query: string; regex: boolean; matches: ProjectSearchMatch[]; truncated: boolean; timedOut: boolean };
 
+/**
+ * A pathspec no file matches, whatever the user's `GIT_*_PATHSPECS` say: `glob` magic (an explicit one wins over
+ * GIT_NOGLOB_PATHSPECS, which made a plain `*` literal) with `**` (GIT_GLOB_PATHSPECS kept a plain `*` within a folder).
+ */
+export const NO_FILES_PATHSPEC = ":(exclude,glob)**";
+
 /** A word character for whole-word search: a letter, mark, digit or connector (`_`) of any script — the clients' rule too. */
 export const WORD_CHAR = "[\\p{L}\\p{M}\\p{N}\\p{Pc}]";
 /**
@@ -135,7 +141,7 @@ export async function searchProject(root: string, opts: ProjectSearchOptions): P
     // literal `]`), and a class it misread would take the wrapper in and match nearly every line — the bare query is
     // compiled by PCRE first (git compiles before it reads a file; the pathspec excludes them all) and refused as git refuses it.
     if (closed !== source) {
-      await runGrep(root, [...head, "-P", "-e", source, "--", ":(exclude)*"], { query, caseSensitive, wholeWord, regex, syntax: "-P", limit, timeoutMs: opts.timeoutMs });
+      await runGrep(root, [...head, "-P", "-e", source, "--", NO_FILES_PATHSPEC], { query, caseSensitive, wholeWord, regex, syntax: "-P", limit, timeoutMs: opts.timeoutMs });
     }
     return await grep("-P", wholeWord ? `(?<!${WORD_CHAR})(?:${closed})(?!${WORD_CHAR})` : source);
   } catch (e) {
