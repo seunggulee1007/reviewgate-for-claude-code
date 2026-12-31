@@ -34,12 +34,14 @@ enum SpaceDiagnostics {
     /// `NSApp.activate(ignoringOtherApps: true)`, with `reason` (a static word) logged first.
     static func activate(_ reason: StaticString) {
         log("activate", [("why", "\(reason)")])
+        SpaceFocusSync.appRequested()
         NSApp.activate(ignoringOtherApps: true)
     }
 
     /// `window.makeKeyAndOrderFront(nil)`, with `reason` logged first.
     static func makeKeyAndOrderFront(_ window: NSWindow, _ reason: StaticString) {
         log("order-front", [("why", "\(reason)"), ("win", String(window.windowNumber))])
+        SpaceFocusSync.appRequested()
         window.makeKeyAndOrderFront(nil)
     }
 
