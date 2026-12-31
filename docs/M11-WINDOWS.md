@@ -355,7 +355,8 @@ CLI running, no windows yet), `todos` (the to-do checklist over the box while Cl
 a dev server and a test run with their output tails, an agent) and `tasks-empty` (nothing running); §72: `hooks` (`/hooks`'
 dialog: user, project, local and plugin hooks by event), `hooks-off` (turned off in ReviewGate, All events),
 `output-style` (`/output-style`'s dialog, another style picked), `plugins` (`/plugin manage`: an error, one off in ReviewGate,
-a managed one, a disable's words and output), `plugins-install` (the install confirmation with its scopes) and
+a managed one, a disable's words and output), `plugins-install` (the install confirmation with its scopes), `plugins-uninstall` (the uninstall confirmation, on
+취소 with a red button) and
 `plugins-marketplaces` (the marketplaces and a source typed); the flow sweep (30–78, one scene per step of a user's
 journey): `start-screen`, `first-message`; `chat-idle`, `chat-queue`, `chat-typing-running`, `permission-card`,
 `shell-mode`, `slash-palette`, `mention`, `model-menu`, `model-menu-listed` (the session listed its models: the effort row); `review-split`, `review-why`, `review-reject`,
