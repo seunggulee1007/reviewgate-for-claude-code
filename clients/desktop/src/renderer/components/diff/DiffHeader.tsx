@@ -3,7 +3,7 @@
  * `+n −m`, note count; then Full-file toggle, side-by-side / collapse-unchanged toggles, Open in
  * Editor, "⋯" (the Mac's `moreMenu`), Reject / Accept or the file's review-state label.
  */
-import { useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useEffect, useState, type MouseEvent as ReactMouseEvent } from "react";
 import type { ChangedFileState } from "@reviewgate/engine";
 import type { EditorKind } from "../../../shared/ipc";
 import { t } from "../../i18n";
@@ -19,6 +19,7 @@ import { findInDiffUnder } from "./DiffTools";
 import { useDiffPrefs } from "../../diffPrefs";
 import { useIgnoreWhitespace, whitespaceViewNote } from "../../reviewLeftovers";
 import { tKey } from "../../shortcutKeys";
+import { showToast } from "../../toast";
 import { EditReviewFile } from "../../fileEdit/EditButton"; // §83
 import { NavHistoryButtons } from "../../nav/NavViews"; // §62
 import { useStore } from "../../store"; // §77
@@ -141,6 +142,21 @@ export function diffHeaderMoreItems(p: DiffMoreInput): MenuItem[] {
   return items;
 }
 
+/**
+ * §66: the round-reject confirm opened for `asked` (the file's path when "⋯" asked) still stands — the same file, still
+ * pending with an accepted base. Accepted, rejected or another file selected meanwhile: it is gone.
+ */
+export function roundRejectAsked(asked: string | null, file: Pick<ChangedFileState, "path" | "state" | "acceptedBase">): boolean {
+  return asked !== null && asked === file.path && offersRoundReject(file);
+}
+
+/** The confirm's 되돌리기: sends only while it still stands; blocked meanwhile (a turn started), says why instead. */
+export function confirmRoundReject(asked: string | null, file: Pick<ChangedFileState, "path" | "state" | "acceptedBase">, blocked: string | null, send: () => void, say: (why: string) => void): void {
+  if (!roundRejectAsked(asked, file)) return;
+  if (blocked !== null) say(blocked);
+  else send();
+}
+
 /** "⋯"'s tooltip: what it holds — with "해설" while the file's guide items are in it (the Mac's `moreHelp`). */
 export function diffHeaderMoreHelp(hasGuide: boolean): string {
   return hasGuide
@@ -155,7 +171,12 @@ export function DiffHeader(props: DiffHeaderProps) {
   const wrap = useDiffPrefs((s) => s.wrap);
   const guideItems = useGuideHeaderItems(file.path);
   const preferredEditor = useStore((s) => s.settings?.preferredEditor ?? "auto");
-  const [askingRound, setAskingRound] = useState(false);
+  // §66: the path the round-reject confirm was opened for; it closes once that no longer stands.
+  const [askedRound, setAskedRound] = useState<string | null>(null);
+  const roundAsked = roundRejectAsked(askedRound, file);
+  useEffect(() => {
+    if (askedRound !== null && !roundAsked) setAskedRound(null);
+  }, [askedRound, roundAsked]);
   const moreItems = diffHeaderMoreItems({
     file,
     showFullFile: props.showFullFile,
@@ -170,7 +191,7 @@ export function DiffHeader(props: DiffHeaderProps) {
       toggleWrap: () => useDiffPrefs.getState().toggleWrap(),
       find: (e) => findInDiffUnder(e.currentTarget.closest(".pane")),
       toggleFullFile: props.onToggleFullFile,
-      askRoundReject: () => setAskingRound(true),
+      askRoundReject: () => setAskedRound(file.path),
       openEditor: (kind) => openWithEditor(props.absolutePath, props.editorLine, kind, true),
     },
   });
@@ -262,7 +283,7 @@ export function DiffHeader(props: DiffHeaderProps) {
           onReject={props.onReject}
         />
       </div>
-      {askingRound && props.onRejectToRound && (
+      {roundAsked && props.onRejectToRound && (
         // §66: the accepted content goes too, so it asks first (the plain Reject restores it).
         <ConfirmDialog
           title={roundRejectTitle(file.path)}
@@ -270,10 +291,10 @@ export function DiffHeader(props: DiffHeaderProps) {
           confirmLabel={roundRejectLabel()}
           danger
           onConfirm={() => {
-            setAskingRound(false);
-            props.onRejectToRound?.();
+            setAskedRound(null);
+            confirmRoundReject(askedRound, file, props.roundRejectBlocked ?? null, () => props.onRejectToRound?.(), showToast);
           }}
-          onCancel={() => setAskingRound(false)}
+          onCancel={() => setAskedRound(null)}
           testId="Round reject dialog"
         />
       )}

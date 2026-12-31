@@ -111,4 +111,31 @@ describe("the diff header's ⋯", () => {
     expect(model.diffHeaderMoreHelp(false)).toBe("More: Ignore whitespace, Wrap lines, Find in diff, Full file, Open in Editor");
     expect(model.diffHeaderMoreHelp(true)).toBe("More: Ignore whitespace, Wrap lines, Find in diff, Full file, the guide, Open in Editor");
   });
+
+  it("the round-reject confirm stands only for the file it was opened for, while it still offers the way back", () => {
+    const pending = { path: "a.ts", state: "pending" as const, acceptedBase: { tree: "T", status: "M" } as never };
+    expect(model.roundRejectAsked("a.ts", pending)).toBe(true);
+    expect(model.roundRejectAsked(null, pending)).toBe(false);
+    expect(model.roundRejectAsked("b.ts", pending)).toBe(false); // another file selected
+    expect(model.roundRejectAsked("a.ts", { ...pending, state: "accepted" })).toBe(false); // decided elsewhere
+    expect(model.roundRejectAsked("a.ts", { ...pending, acceptedBase: undefined })).toBe(false);
+
+    const run = (asked: string | null, file: typeof pending | { path: string; state: "rejected"; acceptedBase: never }, blocked: string | null) => {
+      const send = vi.fn();
+      const say = vi.fn();
+      model.confirmRoundReject(asked, file, blocked, send, say);
+      return { sent: send.mock.calls.length, said: say.mock.calls.map((c) => c[0] as string) };
+    };
+    // from the ⋯ item, still valid: sent
+    const a = act();
+    const item = model.diffHeaderMoreItems(input({ roundReject: { blocked: null }, act: a })).find((it) => it.kind === "item" && it.testId === "Revert to the start of the round");
+    if (item?.kind === "item") item.onClick?.({} as never);
+    expect(a.askRoundReject).toHaveBeenCalledTimes(1);
+    expect(run("a.ts", pending, null)).toEqual({ sent: 1, said: [] });
+    // the file left pending, or the selection moved on: nothing is sent
+    expect(run("a.ts", { ...pending, state: "rejected", acceptedBase: pending.acceptedBase }, null)).toEqual({ sent: 0, said: [] });
+    expect(run("a.ts", { ...pending, path: "b.ts" }, null)).toEqual({ sent: 0, said: [] });
+    // blocked meanwhile (a turn started): says why, sends nothing
+    expect(run("a.ts", pending, "Claude is working…")).toEqual({ sent: 0, said: ["Claude is working…"] });
+  });
 });
