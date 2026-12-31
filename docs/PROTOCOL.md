@@ -1952,6 +1952,8 @@ type TurnCheckpointView = {
   §3 rule; `send_failed` if it could not go out — the rewind itself already happened). The client's "이 시점으로
   되돌리기" = `rewind {toTurn, mode: "both"}`; "편집 후 재시도" = the same with `editText` (`mode: "conversation"` when the
   files should stay).
+- **The Mac rewind sheet has no default button** (`RewindSheet`): Return does not press Rewind — Esc or Cancel closes the
+  sheet, Rewind takes a click. Before, Return alone rewound (the sheet opens on "Both": the conversation and the files).
 - Verified with the real CLI (driver-m23 step 4): after `rewind {files}` the turn-A content is back and turn B's new file is
   gone; after `rewind {conversation, editText}` the forked chat remembers turn A's word and not turn B's.
 
@@ -2580,8 +2582,8 @@ not know and treats the card like the others (no "always allow" / "세션 동안
   §33.4.
 - **`claude_config`** — an edit tool, a Bash command or a writing MCP call changes `.claude/settings.json`,
   `.claude/settings.local.json` or `.mcp.json` (§33.9); `reason.path` = that file. The location codes above come first.
-- **`git_command`** — a Bash command that changes the repository (`git commit`, `merge`, `pull`, `checkout`, `reset`, …;
-  §46). The location and settings codes come first.
+- **`git_command`** — a Bash command whose git throws away uncommitted work or rewrites the remote (`reset --hard`,
+  `clean`, a force push, `branch -D`, …; §46 `destructiveGitReason`). The location and settings codes come first.
 
 ### 33.4 Worktree tools (audit market-01)
 
@@ -9850,8 +9852,8 @@ chat's id);
   counts; `turn_end.budget` is real. The terminal's system prompt names no budget: the §38.2 note (`budgetChangeNote`)
   goes into the next prompt's `additionalContext` when the budget differs from what this terminal was last told.
 - **Not in a terminal chat:** the chat's permission cards (allow patterns, remembered allows, the plan-mode and
-  unprompted rules) — the TUI's own permission flow decides, with the guard of §57.8 on top (git and edits the review does
-  not see), and the bridge of §57.15. A TUI `/rewind` restores files from the CLI's own history,
+  unprompted rules) — the TUI's own permission flow decides, with the guard of §57.8 on top (destructive git, edits the
+  review does not see), and the bridge of §57.15. A TUI `/rewind` restores files from the CLI's own history,
   outside ReviewGate's snapshots: what it restores shows as the next turn's changes.
 
 ### 57.5 The Mac app: the terminal chat
@@ -10065,8 +10067,8 @@ chat's id);
   when the path holds whitespace) and a space into the TUI's prompt (`AppState.mentionInTerminal`, the §57.7 paste: no
   Enter; its refusals as a toast) instead of adding a chip to the message box.
 - **Not in Stage 1.** The change budget (§54), the chat's permission cards and the per-turn model are not applied to a
-  terminal chat (the TUI asks itself; the guard of §57.8 makes it ask for git and unseen edits); the TUI's `/rewind`
-  restores files outside ReviewGate's snapshots (the next turn shows them as changed).
+  terminal chat (the TUI asks itself; the guard of §57.8 blocks destructive git and makes it ask for unseen edits); the
+  TUI's `/rewind` restores files outside ReviewGate's snapshots (the next turn shows them as changed).
 
 ### 57.6 The Mac app: the terminal panel
 
@@ -10142,25 +10144,28 @@ real TUI. The chat UI stays one menu item away; chats keep the kind they were ma
 
 ### 57.8 The guard in a terminal chat: git and edits the review does not see
 
-A terminal chat runs the user's own Claude Code, with its own permission modes and rules — in auto mode it committed on
-its own before the review was accepted. The PreToolUse hook (`Edit|Write|MultiEdit|NotebookEdit|Bash`, `onFailure:
-"block"`, so an engine that is gone blocks) answers with the guard (`session/terminalGuard.ts`) before the turn logic:
+A terminal chat runs the user's own Claude Code, with its own permission modes and rules. The PreToolUse hook
+(`Edit|Write|MultiEdit|NotebookEdit|Bash`, `onFailure: "block"`, so an engine that is gone blocks) answers with the guard
+(`session/terminalGuard.ts`) before the turn logic:
 
 | Call | Answer |
 |---|---|
 | Bash whose git throws away uncommitted work or rewrites the remote — §46 `destructiveGitReason`: `reset --hard/--merge`, `clean` (not `-n`), `checkout -f`, `checkout`/`restore` over files under review or uncommitted (`checkout -- .`), `switch -f/--discard-changes`, `branch -D/-M/-C/-f`, `stash drop/clear`, `push --force/-f/--force-with-lease/--mirror/--delete/+ref/:ref`, `worktree remove -f`, `merge/rebase/cherry-pick/revert/am --abort/--skip` over work | `deny`, "ReviewGate blocked this git command: … ask the user in the chat …" — before a turn is opened for it |
-| Bash with any other git command that changes the repository (`commit`, `add`, `push`, `pull`, `merge`, `rebase`, `checkout`/`switch`, `stash`, `tag`, `branch <new>`, `cherry-pick`, `revert`, `am`, `reflog expire/delete`, `fetch --prune`, `git -c …` / `--git-dir` / `--work-tree` before any verb, `gh pr checkout/merge`) | `ask`, "ReviewGate: this git command changes the repository — confirm it (the review of this turn is not accepted yet)" — the TUI's own dialog, in every mode it asks in (auto included: a hook's `ask` shows the dialog there, measured in the M0 spike) |
-| Edit / Write / MultiEdit / NotebookEdit of a file the review does not see — §33.3 `editScopeReason`: outside the project (not a scratch file in the temp folders), in `.git`, in a nested repository, Claude Code's settings files | `ask`, "ReviewGate: <the scope message> Confirm this edit." |
-| In `bypassPermissions` / `dontAsk` (the hook's `permission_mode`) | what would `ask` is `deny` instead ("… in this permission mode Claude Code cannot ask the user …") |
-| Read-only git (`status`, `diff`, `log`, `show`, `branch [--list]`, `rev-parse`, `blame`, `stash list/show`, `remote -v`, `config` reads, … — §19.3's list), `--version`, `help`, `fetch`, `ls-remote`, `reflog [show]`; a plan file; Claude's memory; anything else | nothing (`{}`): the TUI decides |
+| Edit / Write / MultiEdit / NotebookEdit of a file the review does not see — §33.3 `editScopeReason`: outside the project (not a scratch file in the temp folders), in `.git`, in a nested repository, Claude Code's settings files | `ask`, "ReviewGate: <the scope message> Confirm this edit." — the TUI's own dialog, in every mode it asks in (auto included: a hook's `ask` shows the dialog there, measured in the M0 spike); in `bypassPermissions` / `dontAsk` (the hook's `permission_mode`) `deny` instead ("… in this permission mode Claude Code cannot ask the user …") |
+| Any other git, in every mode — one that changes the repository (`commit`, `add`, `push`, `pull`, `merge`, `rebase`, `checkout`/`switch`, `stash`, `tag`, `branch <new>`, `cherry-pick`, `revert`, `gh pr merge`, …) as much as a read-only one (`status`, `diff`, `log`, …); a plan file; Claude's memory; anything else | nothing (`{}`): the TUI decides — the user's own permission mode and rules (`Bash(git *)`, auto mode's classifier, …) |
 
 - The line is read as §46 reads it: `&&` `||` `;` `|` chains, subshells, `bash -c` / `sh -c` / `eval` scripts, a script
   piped into a shell, `$( … )`, `xargs`, `find -exec`, `env` / `sudo` wrappers, `git -C <dir>`. Text inside `echo`,
   `grep` or a here-document is not a command.
-- The guard's own failure asks ("ReviewGate could not check this call against the review — confirm it.").
+- The guard's own failure asks ("ReviewGate could not check this call against the review — confirm it.") — only for a call
+  it could have answered: a Bash line with `git` in it (it may destroy work) or an edit tool's file. Any other Bash command
+  is not read, so it cannot fail into a dialog.
+- 2026-12: git that changes the repository no longer asks. Before, every commit, add, push, merge or checkout got
+  ReviewGate's `ask` (and a `deny` in `bypassPermissions` / `dontAsk`); a hook's `ask` overrides the user's own allow rules
+  (`Bash(git *)`) and auto mode, so each such command stopped at a dialog. Destructive git keeps its `deny`.
 - `TERMINAL_SYSTEM_APPEND` ends with `TERMINAL_GIT_INSTRUCTION`: run git commands that change the repository only when the
   user (or a skill they ran) asks — never on your own initiative or to finish a task; the user reviews first; ReviewGate
-  asks to confirm each and blocks what throws work away; if one is declined or blocked, stop and ask.
+  blocks what throws work away; if one is declined or blocked, stop and ask.
 - Classic chats are unchanged (§46: git runs as in the terminal once asked; only destructive git gets the card).
 
 ### 57.9 Continue a chat as a terminal chat

@@ -6,7 +6,7 @@ import { openCheckpoint } from "../src/git/checkpoint.js";
 import type { SessionEvent } from "../src/session/events.js";
 import { RETIRED_REASON } from "../src/session/hookServer.js";
 import { UNPROMPTED_REASON } from "../src/session/hooks.js";
-import { ADOPT_BUSY_REASON, BRIDGE_DENY_MESSAGE, permissionSummary, BACKGROUND_PROMPT_REASON, BACKGROUND_TOOL_REASON, configDirOfTranscript, movingReason, STOP_FEEDBACK_PREFIX, PROMPT_TIMEOUT_REASON, TerminalSession, transcriptReport, type PromptAnswer } from "../src/session/terminalSession.js";
+import { ADOPT_BUSY_REASON, BRIDGE_DENY_MESSAGE, permissionSummary, BACKGROUND_PROMPT_REASON, BACKGROUND_TOOL_REASON, configDirOfTranscript, movingReason, STOP_FEEDBACK_PREFIX, PROMPT_TIMEOUT_REASON, TERMINAL_GUARD_FAILED_REASON, TerminalSession, transcriptReport, type PromptAnswer } from "../src/session/terminalSession.js";
 import { UserSaves } from "../src/session/userSaves.js";
 import { holdNextDiff, holdNextSnapshot } from "./helpers/holdDiff.js";
 import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
@@ -35,7 +35,7 @@ function makeRepo(): string {
 type Rig = { ts: TerminalSession; events: SessionEvent[]; dir: string; of: <T extends SessionEvent["type"]>(t: T) => Extract<SessionEvent, { type: T }>[]; hook: (input: Record<string, unknown>) => Promise<Record<string, unknown>>; tree: () => Promise<string> };
 
 /** `answer`: how the fake engine answers `terminal_prompt` (null: it does not — the test answers). */
-function rig(opts: { answer?: ((ev: Extract<SessionEvent, { type: "terminal_prompt" }>, tree: string) => PromptAnswer) | null; promptWaitMs?: number; adoptWaitMs?: number; bridge?: boolean; budget?: { maxFiles: number; maxLines: number }; windowMarginMs?: number; userSaves?: UserSaves } = {}): Rig {
+function rig(opts: { answer?: ((ev: Extract<SessionEvent, { type: "terminal_prompt" }>, tree: string) => PromptAnswer) | null; promptWaitMs?: number; adoptWaitMs?: number; bridge?: boolean; budget?: { maxFiles: number; maxLines: number }; windowMarginMs?: number; userSaves?: UserSaves; reviewPaths?: () => ReadonlySet<string> } = {}): Rig {
   const dir = makeRepo();
   const events: SessionEvent[] = [];
   let ts!: TerminalSession;
@@ -53,6 +53,7 @@ function rig(opts: { answer?: ((ev: Extract<SessionEvent, { type: "terminal_prom
     ...(opts.bridge ? { permissionBridge: () => true } : {}),
     ...(opts.budget ? { budget: opts.budget } : {}),
     ...(opts.userSaves ? { userSaves: opts.userSaves } : {}),
+    ...(opts.reviewPaths ? { reviewPaths: opts.reviewPaths } : {}),
     emit: (ev) => {
       events.push(ev);
       if (ev.type === "terminal_prompt" && answer) void tree().then((t) => ts.answerPrompt(ev.seq, answer(ev, t)));
@@ -779,6 +780,15 @@ describe("TerminalSession", () => {
     expect(r.ts.state.moving).toBeUndefined();
   });
 
+  it("§57.8 the guard's own failure asks only for a git command; any other Bash command is not read", async () => {
+    const r = rig({ reviewPaths: () => { throw new Error("the review is gone"); } });
+    await r.hook(ups("p1"));
+    expect(await r.hook(pre("Bash", { command: "npm test" }, "b1"))).toEqual({});
+    expect(await r.hook(pre("Bash", { command: "git status" }, "b2"))).toEqual({
+      hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: TERMINAL_GUARD_FAILED_REASON },
+    });
+  });
+
   it("§57.15 the permission bridge: first answer wins — the app, an abort, or a later hook; guard reasons; never in the background", async () => {
     const r = rig({ bridge: true });
     const permReq = (command: string, signal?: AbortSignal) =>
@@ -810,11 +820,12 @@ describe("TerminalSession", () => {
     await new Promise((res) => setTimeout(res, 10));
     await r.hook({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "ls" }, tool_use_id: "b1", tool_response: "" });
     expect(await t).toEqual({});
-    // The guard's ask names the dialog that follows for the same call.
+    // The guard's ask names the dialog that follows for the same call (an edit in `.git`: the review does not see it).
     await r.hook(ups("p1"));
-    const ask = await r.hook(pre("Bash", { command: "git commit -m x" }, "g1"));
+    const gitFile = { file_path: join(r.dir, ".git", "notes.txt"), content: "x" };
+    const ask = await r.hook(pre("Write", gitFile, "g1"));
     expect(ask).toMatchObject({ hookSpecificOutput: { permissionDecision: "ask" } });
-    const c = permReq("git commit -m x");
+    const c = r.ts.handleHook({ hook_event_name: "PermissionRequest", tool_name: "Write", tool_input: gitFile, session_id: "chat-1", cwd: r.dir });
     await new Promise((res) => setTimeout(res, 10));
     expect(r.ts.state.permissions![0]!.reason).toBe((ask.hookSpecificOutput as { permissionDecisionReason: string }).permissionDecisionReason);
     // Going to the background leaves open dialogs to the TUI, and none is bridged there.
