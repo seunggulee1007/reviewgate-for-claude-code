@@ -180,6 +180,14 @@ describe("§47 project_search", () => {
       (await h.engine.request({ type: "project_search", query: "", ...cmd })).matches.filter((m) => m.path === "q.txt").map((m) => m.text);
     expect(await texts({ query: "\\Qa.c", regex: true, wholeWord: true })).toEqual(["a.c"]);
     expect(await texts({ query: "\\Qa.c\\E", regex: true, wholeWord: true })).toEqual(["a.c"]);
+    // A `\Q` opened inside a character class gets no `\E`: the class would swallow the wrapper's closing part. git refuses it,
+    // as without whole words; one closed there is a class like any other.
+    await expect(h.engine.request({ type: "project_search", query: "[\\Q]a", regex: true, wholeWord: true })).rejects.toThrow(/^invalid_regex:/);
+    await expect(h.engine.request({ type: "project_search", query: "[[:alpha:]\\Q", regex: true, wholeWord: true })).rejects.toThrow(/^invalid_regex:/);
+    await expect(h.engine.request({ type: "project_search", query: "[^]\\Qa]", regex: true, wholeWord: true })).rejects.toThrow(/^invalid_regex:/);
+    write(dir, "q2.txt", "]a\nba\n");
+    expect((await h.engine.request({ type: "project_search", query: "[\\Q]\\E]a", regex: true, wholeWord: true })).matches
+      .filter((m) => m.path === "q2.txt").map((m) => m.text)).toEqual(["]a"]);
   });
 
   it("regex: a pattern that does not compile is refused invalid_regex with a readable reason", async () => {

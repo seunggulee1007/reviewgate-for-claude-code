@@ -7388,7 +7388,9 @@ type ProjectSearchMatch = { path: string; line: number; text: string };
   `[\p{L}\p{M}\p{N}\p{Pc}]` — on either side. On the PCRE path the pattern is sent as
   `(?<![\p{L}\p{M}\p{N}\p{Pc}])(?:<query>)(?![\p{L}\p{M}\p{N}\p{Pc}])`, a fixed string escaped first (so it runs as `-P` in
   the UTF-8 locale too and folds Unicode case); a regex whose last `\Q` has no `\E` gets one before `)` — PCRE (and ICU)
-  quote to the pattern's end, so `\Qa.c` was refused "missing closing parenthesis". git's own `-w` is used only without PCRE (`-F -w` / `-E -w`): it knows
+  quote to the pattern's end, so `\Qa.c` was refused "missing closing parenthesis" — but not one opened inside a
+  character class (`[\Q]a`; PCRE quotes there too, and the class would take the wrapper's closing part and match nearly
+  every line): git refuses it as without whole words (the engine checks the query with JavaScript, which reads `\Q` as Q). git's own `-w` is used only without PCRE (`-F -w` / `-E -w`): it knows
   ASCII words only ("주문" was found inside "가주문나") and retries a failed match from the next position, not the next
   alternative (`a|ab` found neither "ab" nor "cab ab"). A long line's window centres on the first whole-word match (JavaScript's
   `RegExp` with the same edges and `u`; ASCII `\w` edges for a regex `u` refuses) — it centred on the first plain hit,

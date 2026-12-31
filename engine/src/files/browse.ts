@@ -141,21 +141,36 @@ export async function searchProject(root: string, opts: ProjectSearchOptions): P
 
 /**
  * `source` with the `\E` its last `\Q` lacks: unterminated, PCRE quotes to the pattern's end, so the whole-word wrapper's
- * closing part would be quoted too (`\Qa.c` → missing closing parenthesis). Quoted, only `\E` is an escape.
+ * closing part would be quoted too (`\Qa.c` → missing closing parenthesis). Quoted, only `\E` is an escape. Not for a
+ * `\Q` opened inside a character class (PCRE quotes there too): the class would take the wrapper's closing part up to
+ * `WORD_CHAR`'s `]` and match nearly every line — left open, git refuses it as without whole words. In a class `]` right
+ * after `[` / `[^` is a character, and `[:alpha:]` does not close it.
  */
 function closeQuote(source: string): string {
-  let quoted = false;
+  let inClass = false;
   for (let i = 0; i < source.length; i++) {
-    if (source[i] !== "\\") continue;
-    if (!quoted) {
-      quoted = source[i + 1] === "Q";
-      i++;
-    } else if (source[i + 1] === "E") {
-      quoted = false;
-      i++;
+    const c = source[i];
+    if (c === "\\") {
+      if (source[i + 1] !== "Q") {
+        i++;
+        continue;
+      }
+      const end = source.indexOf("\\E", i + 2);
+      if (end < 0) return inClass ? source : `${source}\\E`;
+      i = end + 1;
+    } else if (inClass) {
+      if (c === "]") inClass = false;
+      else if (c === "[" && source[i + 1] === ":") {
+        const close = source.indexOf(":]", i + 2);
+        if (close >= 0) i = close + 1;
+      }
+    } else if (c === "[") {
+      inClass = true;
+      if (source[i + 1] === "^") i++;
+      if (source[i + 1] === "]") i++;
     }
   }
-  return quoted ? `${source}\\E` : source;
+  return source;
 }
 
 function runGrep(
