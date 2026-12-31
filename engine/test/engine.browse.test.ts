@@ -224,6 +224,17 @@ describe("§47 project_search", () => {
     expect(r.matches.find((m) => m.path === "long.txt")?.text).toContain(" Cart; ");
   });
 
+  it("a cut line names where its window starts in the line (windowStart), so a client can open the match's real column", async () => {
+    const { h, dir } = await opened();
+    const long = "x".repeat(1000) + "needle" + "y".repeat(1000);
+    write(dir, "cut.txt", `${long}\nshort needle\n`);
+    const ms = (await h.engine.request({ type: "project_search", query: "needle" })).matches.filter((m) => m.path.startsWith("cut"));
+    const cut = ms.find((m) => m.line === 1)!;
+    expect(cut.windowStart).toBe(1000 - 80);
+    expect(long.slice(cut.windowStart).startsWith(cut.text.slice(1, -1))).toBe(true);   // after its leading "…"
+    expect(ms.find((m) => m.line === 2)).toEqual({ path: "cut.txt", line: 2, text: "short needle" });   // not cut: no field
+  });
+
   it("without a project: refused no_project", async () => {
     const h = makeHarness();
     harnesses.push(h);

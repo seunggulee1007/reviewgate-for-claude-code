@@ -219,11 +219,12 @@ function runGrep(
           stop();
           break;
         }
-        const text = pending.toString("utf8", lineEnd + 1, textEnd).replace(/\r$/, "");
+        const cut = cutLine(pending.toString("utf8", lineEnd + 1, textEnd).replace(/\r$/, ""), query, caseSensitive, regex, wholeWord);
         matches.push({
           path: pending.toString("utf8", pos, pathEnd),
           line: Number.parseInt(pending.toString("latin1", pathEnd + 1, lineEnd), 10) || 0,
-          text: lineWindow(text, query, caseSensitive, regex, wholeWord),
+          text: cut.text,
+          ...(cut.start > 0 ? { windowStart: cut.start } : {}),
         });
         pos = textEnd + 1;
       }
@@ -269,7 +270,12 @@ const escapeRegex = (s: string): string => s.replace(/[\\^$.|?*+()[\]{}]/g, "\\$
  * the line's start when it does not match here), "…" where it was cut.
  */
 export function lineWindow(text: string, query: string, caseSensitive: boolean, regex = false, wholeWord = false): string {
-  if (text.length <= PROJECT_SEARCH_LINE_MAX) return text;
+  return cutLine(text, query, caseSensitive, regex, wholeWord).text;
+}
+
+/** `lineWindow` and where its window starts in `text` (0: not cut at the start). */
+function cutLine(text: string, query: string, caseSensitive: boolean, regex: boolean, wholeWord: boolean): { text: string; start: number } {
+  if (text.length <= PROJECT_SEARCH_LINE_MAX) return { text, start: 0 };
   let at = 0;
   if (regex || wholeWord) {
     const source = regex ? query : escapeRegex(query);
@@ -290,5 +296,5 @@ export function lineWindow(text: string, query: string, caseSensitive: boolean, 
   }
   const start = Math.max(0, Math.min(at - 80, text.length - PROJECT_SEARCH_LINE_MAX));
   const end = start + PROJECT_SEARCH_LINE_MAX;
-  return (start > 0 ? "…" : "") + text.slice(start, end) + (end < text.length ? "…" : "");
+  return { text: (start > 0 ? "…" : "") + text.slice(start, end) + (end < text.length ? "…" : ""), start };
 }

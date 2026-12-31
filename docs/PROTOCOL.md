@@ -7346,7 +7346,7 @@ project_search { query: string; caseSensitive?: boolean; wholeWord?: boolean; re
 // replies
 type ProjectFileEvent   = { type: "project_file"; id?; path: string; lines: string[]; isBinary: boolean; truncated: boolean; size: number };
 type ProjectSearchEvent = { type: "project_search"; id?; query: string; regex?: true; matches: ProjectSearchMatch[]; truncated: boolean; timedOut?: true };
-type ProjectSearchMatch = { path: string; line: number; text: string };
+type ProjectSearchMatch = { path: string; line: number; text: string; windowStart?: number };
 ```
 
 - **Which files.** Go to File is `list_files` (§23) without its folders: `git ls-files --cached --others --exclude-standard`,
@@ -7367,7 +7367,9 @@ type ProjectSearchMatch = { path: string; line: number; text: string };
   and `invalid_query` (a control character — a newline would make git search each line — or over 500 characters). git's
   output is read as it streams, path verbatim (`-z`): the first `limit` matches (default 500, at most 2 000), then git is
   stopped and `truncated`; after 20 s likewise with `timedOut` (the matches found until then). A line over 400 characters
-  comes back as 400 around its first match, "…" where cut. git failing otherwise: `search_failed:<its first line>`.
+  comes back as 400 around its first match, "…" where cut; cut at its start, the match says where the window starts
+  (`windowStart`: the 0-based UTF-16 index in the line of the text's first character after the "…"; absent otherwise) so a
+  client can open a match at its column in the line, not in the window (Windows does; the Mac opens at the line). git failing otherwise: `search_failed:<its first line>`.
 - **`regex: true`** (the user: "정규식 이런건 안돼?"): the query is a Perl-compatible regular expression (`git grep -P`, the
   closest to JavaScript's and ICU's syntax; `-i` as above). A git built without PCRE refuses `-P`: the search runs
   once more with `-E` (POSIX extended — `\d`, lookarounds and the like then do not match). **Characters, not bytes:** `-P`
