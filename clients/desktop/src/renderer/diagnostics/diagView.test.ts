@@ -58,7 +58,7 @@ describe("the editor's header (§85.2)", () => {
     const eslint = { ...noAnswer(), answered: "1", status: "ok", diagnostics: [d({ severity: "warning", source: "eslint", code: "no-var" })], truncated: false };
     const { header, list } = await draw({ path: "src/a.ts", version: "1", status: "ok", diagnostics: [d({})], truncated: false, eslint }, true);
     expect(header).toContain("오류 1 · 경고 1");
-    expect(list).toContain("eslint(no-var) · 1:1");
+    expect(list).toContain('eslint(no-var)</span><span class="diag-pos">· 1:1</span>');
     const late = await draw({ path: "src/a.ts", version: "1", status: "ok", diagnostics: [], truncated: false, eslint: { ...eslint, status: "timeout" } });
     expect(late.header).toContain("ESLint가 30초 안에 끝나지 않았어요");
     expect(late.header).toContain("오류 0 · 경고 1");
@@ -79,9 +79,17 @@ describe("the problems list", () => {
     const live = { path: "src/a.ts", version: "1", status: "ok", diagnostics: [d({ line: 12, column: 5, code: "2322", message: "Type 'string' is not assignable\nmore" })], truncated: false };
     expect((await draw(live, false)).list).toBe("");
     const { list } = await draw(live, true);
-    expect(list).toContain("ts(2322) · 12:5");
+    expect(list).toContain('<span class="diag-source truncate">ts(2322)</span><span class="diag-pos">· 12:5</span>');
     expect(list).toContain("Type &#x27;string&#x27; is not assignable</span>");
     expect(list).toContain("12행 5열");
+  });
+
+  it("a long ESLint rule never takes the message's place: the source shrinks apart from the place, the tooltip has it all", async () => {
+    const eslint = { ...noAnswer(), answered: "1", status: "ok", diagnostics: [d({ line: 6, column: 9, severity: "warning", source: "eslint", code: "@typescript-eslint/no-unused-vars", message: "'unused' is assigned a value but never used." })], truncated: false };
+    const { list } = await draw({ path: "src/a.ts", version: "1", status: "ok", diagnostics: [], truncated: false, eslint }, true);
+    expect(list).toContain('<span class="diag-message truncate">&#x27;unused&#x27; is assigned a value but never used.</span>');
+    expect(list).toContain('<span class="diag-source truncate">eslint(@typescript-eslint/no-unused-vars)</span><span class="diag-pos">· 6:9</span>');
+    expect(list).toContain("eslint(@typescript-eslint/no-unused-vars)\n&#x27;unused&#x27; is assigned a value but never used.");
   });
 
   it("an empty list says so", async () => {

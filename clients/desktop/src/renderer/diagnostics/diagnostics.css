@@ -8,11 +8,16 @@
 /* The list: a few rows under the header, scrolled — the text keeps most of a 637 px window. */
 .diag-list { flex: none; max-height: 132px; overflow-y: auto; border-bottom: 1px solid var(--border); background: var(--bg-2); padding: 2px 0; }
 .diag-empty { padding: 4px 12px; }
-.diag-item { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 2px 12px; text-align: left; border-radius: 0; font-size: 12px; }
+.diag-item { display: flex; align-items: flex-start; gap: 8px; width: 100%; min-width: 0; padding: 2px 12px; text-align: left; border-radius: 0; font-size: 12px; }
+/* A row's message comes first: the source and place wrap to a second line (at its right) when they do not fit beside it,
+   and there a long rule shrinks with an ellipsis while the place stays — the message was cut to "'u…" by a long rule.
+   The dot stays outside, centred on the message's line. */
+.diag-text { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
 .diag-item:hover, .diag-item:focus-visible { background: var(--bg-3); }
 .diag-message { flex: 1 1 auto; min-width: 0; }
-.diag-where { flex: none; white-space: nowrap; }
-.diag-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--fg-3); }
+.diag-where { flex: 0 1 auto; display: flex; gap: 1ch; min-width: 0; max-width: 100%; margin-left: auto; white-space: nowrap; }
+.diag-pos { flex: none; }
+.diag-dot { flex: none; width: 8px; height: 8px; margin-top: 5px; border-radius: 50%; background: var(--fg-3); }
 .diag-dot.error { background: var(--red-solid); }
 .diag-dot.warning { background: var(--orange); }
 

@@ -16066,7 +16066,11 @@ marks, `DiagnosticsBar.tsx` the header's count and state and the list under it.
   count and list.
 - **Header and list.** "오류 N · 경고 M" (+ "+ 더 있어요") at the start of the header's button row, so the file's name keeps
   the first; a click opens the list under the header
-  (≤ 132 px, scrolled, so the text keeps most of a 1000 × 637 window), a click on a problem goes to its line and column. F8 /
+  (≤ 132 px, scrolled, so the text keeps most of a 1000 × 637 window), a click on a problem goes to its line and column.
+  A row is the message, then the source and place (`eslint(@typescript-eslint/no-unused-vars) · 6:9`) at its right; when
+  they do not fit beside the message they go to a second line of the row, where a long source ends in "…" and the place
+  stays — the message never gives way to them (a long ESLint rule had cut it to "'u…" in a 1000 × 637 window). The row's
+  tooltip has the severity, place, source and the whole message. F8 /
   Shift+F8 go to the next / previous one in the editor.
 - **The compile check (Java / Kotlin).** `buildModel.ts` (pure: the latest `runId`, the last answered run's files, what the
   header says, `unavailable` in the user's words) and `buildStore.ts` (the requests, the question, the files edited since).

@@ -313,6 +313,10 @@ export function ProblemListView({ list, others = [] }: { list: readonly Diagnost
   );
 }
 
+/**
+ * A problem: its message first. When the source and place do not fit beside it (a long ESLint rule in a narrow pane), they
+ * go to a second line of the row, where the source shrinks with an ellipsis and the place stays; the tooltip has it all.
+ */
 function ProblemRow({ d, onClick }: { d: Diagnostic; onClick: () => void }) {
   const words = SEVERITY_WORD();
   return (
@@ -325,8 +329,13 @@ function ProblemRow({ d, onClick }: { d: Diagnostic; onClick: () => void }) {
       data-testid="Problem"
     >
       <span className={`diag-dot ${d.severity}`} aria-label={words[d.severity]} />
-      <span className="diag-message truncate">{d.message.split("\n")[0]}</span>
-      <span className="caption muted mono diag-where">{sourceLabel(d)} · {d.line}:{d.column}</span>
+      <span className="diag-text">
+        <span className="diag-message truncate">{d.message.split("\n")[0]}</span>
+        <span className="caption muted mono diag-where">
+          <span className="diag-source truncate">{sourceLabel(d)}</span>
+          <span className="diag-pos">· {d.line}:{d.column}</span>
+        </span>
+      </span>
     </button>
   );
 }
