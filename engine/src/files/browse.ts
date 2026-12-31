@@ -148,7 +148,7 @@ export async function searchProject(root: string, opts: ProjectSearchOptions): P
   } catch (e) {
     // A git built without PCRE refuses `-P`: once more as an extended regex (no `\d`, lookarounds — they then do not
     // match) or the fixed string, whole words as git's `-w`.
-    if (e instanceof CommandRefused && e.code === "no_pcre") return grep(regex ? "-E" : "-F", query, wholeWord);
+    if (e instanceof CommandRefused && e.code === "no_pcre") return grep(regex ? "-E" : "-F", regex ? unquoted(query) : query, wholeWord); // ERE has no `\Q`
     throw e;
   }
 }

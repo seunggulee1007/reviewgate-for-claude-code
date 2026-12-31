@@ -7389,7 +7389,8 @@ type ProjectSearchMatch = { path: string; line: number; text: string; windowStar
   client can open a match at its column in the line, not in the window (Windows does; the Mac opens at the line). git failing otherwise: `search_failed:<its first line>`.
 - **`regex: true`** (the user: "정규식 이런건 안돼?"): the query is a Perl-compatible regular expression (`git grep -P`, the
   closest to JavaScript's and ICU's syntax; `-i` as above). A git built without PCRE refuses `-P`: the search runs
-  once more with `-E` (POSIX extended — `\d`, lookarounds and the like then do not match). **Characters, not bytes:** `-P`
+  once more with `-E` (POSIX extended — `\d`, lookarounds and the like then do not match; `\Q…\E` is rewritten as for
+  the JavaScript check below, since ERE would read "Q"). **Characters, not bytes:** `-P`
   runs in a UTF-8 locale — `LC_ALL=en_US.UTF-8` on macOS, `C.UTF-8` elsewhere (on Windows the value Git for Windows itself
   sets when none is given) — since git compiles PCRE2 with `PCRE2_UTF | PCRE2_UCP` only when its `is_utf8_locale()` sees a
   UTF-8 codeset after the dot of LC_ALL / LC_CTYPE / LANG (Git for Windows reads the variables themselves). Under the
@@ -7399,7 +7400,7 @@ type ProjectSearchMatch = { path: string; line: number; text: string; windowStar
   git's messages stay English for the reason below. Before git runs, the engine
   compiles it as a JavaScript `RegExp` (`i` unless `caseSensitive`) with PCRE's `\Q…\E` rewritten first — outside a
   character class the quoted text (no `\E`: to the end) is escaped, a stray `\E` dropped (`engine/src/files/pcreQuote.ts`;
-  `\Qfoo(` was refused "Unterminated group"), git still gets the query as written and has the final say; one that does not compile there, or that git refuses
+  `\Qfoo(` was refused "Unterminated group"), `git -P` still gets the query as written and has the final say; one that does not compile there, or that git refuses
   (`fatal: -e option, '<query>': <reason>`, exit 128), is refused `invalid_regex:<reason>` — the reason as JavaScript or
   git words it (git's line read whole, then its reason cut), ≤ 200 characters (`invalid_regex:Unterminated group`, `invalid_regex:lookbehind assertion is not fixed
   length`). The reply echoes `regex: true`; a long line's window centres on the pattern's first match (the line's start
