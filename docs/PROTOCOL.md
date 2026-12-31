@@ -14028,6 +14028,18 @@ desktop. With the setting below on (off by default), each window goes back to th
   are written — no path, title, project name or other content. At most 50 lines a second (measured on the monotonic
   uptime clock); the next logged line is preceded by `suppressed N at=<epoch s>` (the second the drops happened in; it
   carries no desktop fields). Core `SpaceDiagnosticLine` / `SpaceDiagnosticLimiter`, App `SpaceDiagnostics`.
+- **Desktop focus.** The trace showed the pull-back with the app holding workbench windows on several desktops of one
+  display and no app call at flip time. Core `SpaceFocusPolicy` decides, App `SpaceFocusSync` carries it out on the next
+  run-loop turn after checking the window again; no window is ever moved between desktops, and no window that is not on
+  the active desktop is ever ordered (that would itself switch desktops).
+  - **Key sync** (app active, swipe A→B). AppKit makes B's workbench window key within a millisecond, but the window
+    server's idea of the app's front window stays A's, so the next ordering event or activation makes the Dock switch
+    back to A (bursts `5 8 5 8`). When, within 300 ms after the active desktop changes, a workbench window becomes key —
+    or the key window already is on the new desktop when the change arrives — and it is on the active desktop, key and
+    the app active (all three checked again at the call), it is ordered front once (`orderFront`, logged
+    `order-front-only why=space-key-sync`): it already is in front on that desktop, so nothing visible changes. At most
+    once per desktop change; the check failing at the call logs `focus-skip why=space-key-sync`.
+  - Tests: Core `SpaceFocusPolicyTests`.
 
 ## 79. The guide (코드 해설)
 
