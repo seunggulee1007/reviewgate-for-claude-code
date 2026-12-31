@@ -348,6 +348,50 @@ import Testing
         #expect(app.fileTree.model.rows().map(\.id) == ["README.md", "NEW.md"])
     }
 
+    /// §78: the same entries read at a new `treeVersion` are a change — the model takes the version.
+    @Test func theSameEntriesAtANewTreeVersionAreWritten() async {
+        let app = makeState()
+        let engine = FakeEngine()
+        engine.listings = ["": [DirEntry(name: "README.md")]]
+        app.replySink = { command in try await MainActor.run { try engine.reply(command) } }
+        app.handle(.state(snapshot(seq: 1)))
+        await eventually { app.fileTree.model.rootListing != nil && !app.fileTree.isLoading("") }
+
+        let written = Fired()
+        withObservationTracking { _ = app.fileTree.model } onChange: { MainActor.assumeIsolated { written.value = true } }
+        engine.version = 2
+        app.handle(.state(snapshot(seq: 2, version: 2)))
+        await eventually { written.value }
+        #expect(app.fileTree.model.rootListing?.treeVersion == 2)
+        #expect(app.fileTree.model.rows().map(\.id) == ["README.md"])
+    }
+
+    /// §78: a folder whose refresh failed, then listed again with the same entries, is written — its failed row goes.
+    @Test func aFolderThatFailedThenListsTheSameEntriesIsWritten() async {
+        let app = makeState()
+        var saved = AppSettings.ProjectUIState()
+        saved.treeExpanded = ["src"]
+        AppSettings.setProjectUIState(saved, root: "/work/acme", defaults: app.defaults)
+        let engine = FakeEngine()
+        engine.listings = ["": [DirEntry(name: "src", kind: .dir)], "src": [DirEntry(name: "A.java")]]
+        app.replySink = { command in try await MainActor.run { try engine.reply(command) } }
+        app.handle(.state(snapshot(seq: 1)))
+        await eventually { app.fileTree.model.listings["src"] != nil && !app.fileTree.isLoading("src") }
+
+        engine.refuse["src"] = .refused("list_dir_failed:timed out", code: "list_dir_failed")
+        app.fileTree.refresh()
+        await eventually { if case .failed? = app.fileTree.model.folderStates["src"] { true } else { false } }
+        #expect(app.fileTree.model.rows().map(\.id).contains("src\u{0}failed"))
+
+        let written = Fired()
+        withObservationTracking { _ = app.fileTree.model } onChange: { MainActor.assumeIsolated { written.value = true } }
+        engine.refuse = [:]
+        app.fileTree.refresh()
+        await eventually { written.value }
+        #expect(app.fileTree.model.folderStates["src"] == nil)
+        #expect(app.fileTree.model.rows().map(\.id) == ["src", "src/A.java"])
+    }
+
     @Test func theStoreRestoresTheOpenFoldersAndRetriesOneFolder() async {
         let app = makeState()
         var saved = AppSettings.ProjectUIState()

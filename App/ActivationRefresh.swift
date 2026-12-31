@@ -3,17 +3,16 @@ import ReviewGateCore
 
 /// §78 Settled refresh: what coming back to the app (and a workbench window becoming key) refreshes, run once the app has
 /// settled — Core `ActivationRefreshPolicy` decides when — and only in the windows the user can see then. A window on
-/// another desktop, covered or minimized stays marked and is refreshed after it becomes key. Keeps the main thread free
+/// another desktop, covered or minimized stays marked and is refreshed after it becomes key, or once it comes into view
+/// (a desktop change, being uncovered) and the app settles again. Keeps the main thread free
 /// while macOS completes the app's activation during a swipe across its desktops.
 @MainActor
 enum ActivationRefresh {
     private static var policy = ActivationRefreshPolicy()
     private static var installed = false
     private static var timer: Task<Void, Never>?
-    /// Windows (their entries) that came back with the app and have not been refreshed since.
-    private static var staleActivation: Set<ObjectIdentifier> = []
-    /// Windows that became key and have not had their key refresh since.
-    private static var staleKey: Set<ObjectIdentifier> = []
+    /// Which windows (their entries) owe the activation / key refresh.
+    private static var marks = ActivationRefreshMarks<ObjectIdentifier>()
 
     static func install() {
         guard !installed else { return }
@@ -22,7 +21,7 @@ enum ActivationRefresh {
         center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
                 // Back from another app: files may have changed in every window.
-                staleActivation = Set(WorkbenchRegistry.shared.entries.map(ObjectIdentifier.init))
+                marks.markAll(WorkbenchRegistry.shared.entries.map(ObjectIdentifier.init))
                 handle(.appActivated)
             }
         }
@@ -31,13 +30,27 @@ enum ActivationRefresh {
         }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil,
                                                           queue: .main) { _ in
-            MainActor.assumeIsolated { handle(.spaceChanged) }
+            // Marked windows may have come into view (another display's desktop) with the same key window.
+            MainActor.assumeIsolated { handle(.spaceChanged(marked: !marks.isEmpty)) }
+        }
+        center.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main) { note in
+            let window = note.object as? NSWindow   // delivered on the main queue
+            MainActor.assumeIsolated {
+                // A window owing a refresh uncovered on the active desktop (another window of this app or another app
+                // moved away). A key mark on a window that is not key owes nothing until it becomes key.
+                guard let window, !marks.isEmpty, window.occlusionState.contains(.visible),
+                      let entry = WorkbenchRegistry.shared.entries.first(where: { $0.window === window }),
+                      marks.owes(ObjectIdentifier(entry), isKey: window.isKeyWindow),
+                      ActivationRefreshPolicy.refreshesNow(isVisible: window.isVisible, onActiveSpace: window.isOnActiveSpace,
+                                                           occlusionVisible: true, isKey: window.isKeyWindow) else { return }
+                handle(.windowUncovered)
+            }
         }
         center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { note in
             let window = note.object as? NSWindow   // delivered on the main queue
             MainActor.assumeIsolated {
                 guard let window, let entry = WorkbenchRegistry.shared.entries.first(where: { $0.window === window }) else { return }
-                staleKey.insert(ObjectIdentifier(entry))
+                marks.markKey(ObjectIdentifier(entry))
                 handle(.windowBecameKey)
             }
         }
@@ -79,36 +92,27 @@ enum ActivationRefresh {
         case let .run(why, waitedMs):
             let ran = refreshVisible()
             SpaceDiagnostics.deferredRefresh("refresh-deferred", why: why.rawValue, waitedMs: waitedMs, ran: ran,
-                                             stale: staleActivation.count + staleKey.count)
+                                             stale: marks.count)
         }
     }
 
-    /// Refreshes the marked windows the user can see now; returns how many it refreshed.
+    /// Refreshes the marked windows the user can see now (Core `ActivationRefreshMarks` decides); returns how many.
     private static func refreshVisible() -> Int {
         let entries = WorkbenchRegistry.shared.entries
-        let open = Set(entries.map(ObjectIdentifier.init))
-        staleActivation.formIntersection(open)   // closed windows
-        staleKey.formIntersection(open)
-        var ran = 0
-        for entry in entries {
-            guard let window = entry.window,
-                  ActivationRefreshPolicy.refreshesNow(isVisible: window.isVisible, onActiveSpace: window.isOnActiveSpace,
-                                                       occlusionVisible: window.occlusionState.contains(.visible),
-                                                       isKey: window.isKeyWindow) else { continue }
-            let id = ObjectIdentifier(entry)
-            var did = false
-            if staleActivation.remove(id) != nil {
-                refreshAfterActivation(entry.store)
-                did = true
-            }
-            // The workbench list and the quiet fetch follow the key window only, as they did at each key change.
-            if window.isKeyWindow, staleKey.remove(id) != nil {
-                refreshAfterKey(entry.store)
-                did = true
-            }
-            if did { ran += 1 }
+        let windows = entries.map { entry -> ActivationRefreshMarks<ObjectIdentifier>.Window in
+            let window = entry.window   // not attached yet: counts as not visible, stays marked
+            return .init(id: ObjectIdentifier(entry), isVisible: window?.isVisible ?? false,
+                         onActiveSpace: window?.isOnActiveSpace ?? false,
+                         occlusionVisible: window?.occlusionState.contains(.visible) ?? false, isKey: window?.isKeyWindow ?? false)
         }
-        return ran
+        let runs = marks.take(windows)
+        for run in runs {
+            guard let entry = entries.first(where: { ObjectIdentifier($0) == run.id }) else { continue }
+            if run.activation { refreshAfterActivation(entry.store) }
+            // The workbench list and the quiet fetch follow the key window only, as they did at each key change.
+            if run.key { refreshAfterKey(entry.store) }
+        }
+        return runs.count
     }
 
     /// Coming back from another editor: the same review re-diff as ⌘R, so files saved there show up.

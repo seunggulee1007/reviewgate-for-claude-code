@@ -14088,14 +14088,29 @@ desktop. With the setting below on (off by default), each window goes back to th
   then (visible, on the active desktop, and `occlusionState` visible — or the key window, whose occlusion state can lag
   after a desktop change or be covered by another app's floating window) are refreshed; the others stay marked and refresh once
   they become key (after the same wait). What is refreshed is unchanged — only when.
-  - **App `ActivationRefresh`** feeds the policy the app becoming / resigning active, the active desktop changing and a
-    workbench window becoming key, keeps the one timer, and marks windows: all of them when the app becomes active (the
+  - **Marked windows coming into view.** With separate desktops per display, switching only the other display's desktop
+    can bring a marked window into view while the key window stays the same. So, with no refresh waiting, the active
+    desktop changing while the app is active and some window is still marked arms the same 1 s wait (further changes
+    start it again, resigning active drops it), and so does a marked window being uncovered on the active desktop (the
+    App sends that only for a window that owes a refresh and passes the visibility test then; a refresh already waiting
+    looks at it when it runs). Then only the marked windows that pass the test refresh; nothing extra runs when no window
+    is marked.
+  - **App `ActivationRefresh`** feeds the policy the app becoming / resigning active, the active desktop changing (with
+    whether any window is still marked), a workbench window becoming key and the occlusion of a workbench window that owes
+    a refresh (`ActivationRefreshMarks.owes`: an activation mark, or a key mark while it is key) turning visible while it
+    passes the visibility test (`NSWindow.didChangeOcclusionStateNotification`: a few cheap checks, only for a marked
+    workbench window turning visible), keeps the one timer, and marks windows in `ActivationRefreshMarks` (below),
+    feeding it each window's visibility when the refresh fires: all of them when the app becomes active (the
     re-diff while reviewing, the edited file's look, the editability check, the folder tree), the window that became key
     (the workbench list and the quiet fetch — run only while it still is key). The windows' own `didBecomeActive` /
     `didBecomeKey` handlers are gone.
-  - **Log** (tag `space`, as above): `refresh-deferred why=activate|key waitedMs=<ms since the first ask> ran=<windows
-    refreshed> stale=<marks left>` when it runs, `refresh-deferred-cancel why=inactive waitedMs=<ms>` when the app
-    resigned active first.
+  - **Core `ActivationRefreshMarks`** holds the marks: which windows owe the activation refresh, which the key refresh.
+    When the refresh fires it drops the marks of closed windows, runs what each window the user can see owes (the key
+    refresh only in the window that still is key) and keeps the others marked. Resigning active keeps the marks; the next
+    activation marks every open window again.
+  - **Log** (tag `space`, as above): `refresh-deferred why=activate|key|space|uncovered waitedMs=<ms since the first
+    ask> ran=<windows refreshed> stale=<marks left>` when it runs, `refresh-deferred-cancel why=inactive waitedMs=<ms>`
+    when the app resigned active first.
   - **No redraw for the same key window.** The registry's focused window (read by the app's scenes for the Settings
     store) is written only when another window becomes key: the same window becoming key again — each activation, a
     sheet closing — no longer re-evaluates the app's scenes and menus.
@@ -14105,7 +14120,9 @@ desktop. With the setting below on (off by default), each window goes back to th
   - **Other Claude sessions.** The sidebar's look-up of other sessions in the repository, which ran the moment its window
     became key, starts 1 s later (then every 30 s, as before); a key change meanwhile cancels it.
   - Tests: Core `ActivationRefreshPolicyTests` (`theKeyWindowRefreshesEvenWhenItsOcclusionSaysCovered` among them),
-    `FileTreeModelTests.aRefreshWithNothingChangedDoesNotTouchTheModel`.
+    `ActivationRefreshMarksTests`,
+    `FileTreeModelTests.aRefreshWithNothingChangedDoesNotTouchTheModel` (and, the other way,
+    `theSameEntriesAtANewTreeVersionAreWritten`, `aFolderThatFailedThenListsTheSameEntriesIsWritten`).
 
 ## 79. The guide (코드 해설)
 

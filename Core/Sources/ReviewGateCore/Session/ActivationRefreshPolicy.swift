@@ -11,6 +11,11 @@ public struct ActivationRefreshPolicy: Sendable {
         case activate
         /// A workbench window became key while the app stayed active.
         case key
+        /// The active desktop changed while the app stayed active and windows were still marked (another display's desktop
+        /// can bring a marked window into view without a key change).
+        case space
+        /// A marked window was uncovered on the active desktop while the app stayed active.
+        case uncovered
     }
 
     /// Why a waiting refresh was dropped (a static word for the log).
@@ -22,8 +27,11 @@ public struct ActivationRefreshPolicy: Sendable {
     public enum Event: Sendable {
         case appActivated
         case appResigned
-        case spaceChanged
+        /// `marked`: some window still owes a refresh (`ActivationRefreshMarks` not empty).
+        case spaceChanged(marked: Bool)
         case windowBecameKey
+        /// The App sends it only for a marked window that the user can see now (`refreshesNow`).
+        case windowUncovered
     }
 
     /// What `handle` asks of the App.
@@ -68,10 +76,20 @@ public struct ActivationRefreshPolicy: Sendable {
             guard appActive else { return .none }   // the activation that follows asks
             ask(.key, now: now)
             return .schedule(after: Self.settle)
-        case .spaceChanged:
+        case let .spaceChanged(marked):
             // The user is moving: the wait starts again (the refresh runs on the desktop they stay on).
-            guard isPending else { return .none }
-            settledFrom = now
+            if isPending {
+                settledFrom = now
+                return .schedule(after: Self.settle)
+            }
+            // Nothing waits, but marked windows may have come into view (another display's desktop): the same wait.
+            guard appActive, marked else { return .none }
+            ask(.space, now: now)
+            return .schedule(after: Self.settle)
+        case .windowUncovered:
+            // A waiting refresh looks at the window when it runs; not active: the activation that follows asks.
+            guard appActive, !isPending else { return .none }
+            ask(.uncovered, now: now)
             return .schedule(after: Self.settle)
         case .appResigned:
             guard let first = firstAt else { return .none }
@@ -96,7 +114,7 @@ public struct ActivationRefreshPolicy: Sendable {
     /// The windows the refresh is for: those the user can see now — visible, on the active desktop and not covered
     /// (`occlusionState` visible: not minimized, not hidden). The key window counts as not covered: right after a desktop
     /// change its occlusion state can lag, or another app's floating window covers it, and it is the one the user works in.
-    /// The others wait, marked, until they become key.
+    /// The others wait, marked, until they become key or come into view.
     public static func refreshesNow(isVisible: Bool, onActiveSpace: Bool, occlusionVisible: Bool, isKey: Bool) -> Bool {
         isVisible && onActiveSpace && (occlusionVisible || isKey)
     }
