@@ -18,7 +18,7 @@ import { backgroundWorkOn } from "../../background"; // MARK: §52
 import { MAX_MAX_TURNS, MIN_MAX_TURNS, maxTurnsOf } from "../../longWork"; // MARK: wave4 w4-longwork
 import { StorageSettingsSection } from "./StorageSettings"; // MARK: wave4b w4b-bigturn
 import { isEnter } from "../../ime";
-import { NotificationGroupsSection } from "../NotificationNotices"; // MARK: wave4b w4-notify
+import { NotificationGroupsSection, NotificationSoundRows } from "../NotificationNotices"; // MARK: wave4b w4-notify; §39.7
 import { SideModelPicker, SideWebSetting } from "./SideSettings"; // MARK: wave4b w4b-side
 import { StatusLineSettingsSection } from "./StatusLineSettings"; // MARK: wave6 w6-statusline
 import { DEFAULT_SYSTEM_PROMPT_APPEND } from "../../../shared/systemPrompt"; // §54
@@ -129,6 +129,7 @@ export function GeneralPane({ settings }: PaneProps) {
           <input type="checkbox" checked={settings.notificationSound !== false} disabled={settings.notifications === false} onChange={(e) => patch({ notificationSound: e.target.checked })} data-testid="Notification sound" />
           {t("Play a sound")}
         </label>
+        <NotificationSoundRows settings={settings} patch={patch} />{/* §39.7: a sound per kind of notification */}
         {/* MARK: wave4b w4-notify — one switch per group, where to look in the OS */}
         <NotificationGroupsSection settings={settings} patch={patch} />
       </section>

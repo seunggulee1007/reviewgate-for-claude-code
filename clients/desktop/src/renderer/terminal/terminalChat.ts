@@ -7,8 +7,8 @@
  */
 import { useEffect } from "react";
 import { create } from "zustand";
-import type { BackgroundTerminalState, ReviewState, SessionKind, TerminalWaiting } from "@reviewgate/engine";
-import type { PtyOpenResult } from "../../shared/ipc";
+import type { BackgroundTerminalState, ReviewState, SessionKind, TerminalPermission, TerminalWaiting } from "@reviewgate/engine";
+import type { NotifyAnswers, NotifyKind, NotifyTarget, PtyOpenResult } from "../../shared/ipc";
 import { t } from "../i18n";
 import { sessionsOf } from "../sessions";
 import { lastComponent, useStore } from "../store";
@@ -113,6 +113,69 @@ export function terminalWaitingAttention(waiting: TerminalWaiting, chatId: strin
   const message = waiting.message.trim();
   const clipped = message.length > 160 ? `${message.slice(0, 159)}…` : message;
   return { kind: waiting.kind, headline, body: clipped ? `${headline} — ${clipped}` : headline, key: `term:${chatId}:${waiting.since}` };
+}
+
+/** The longest summary a notification shows whole (the Mac's `TerminalPermissionNotification.shownSummaryMax`). */
+const SHOWN_SUMMARY_MAX = 160;
+
+/** Its first non-empty line, at most `max` characters (the Mac's `AttentionEvent.clip`). */
+const clip = (s: string, max: number): string => {
+  const line = s.split(/\r?\n|\r/).map((l) => l.trim()).find((l) => l.length > 0) ?? "";
+  return line.length > max ? `${line.slice(0, max - 1)}…` : line;
+};
+
+/**
+ * The longest toast body that offers [한 번 허용] (Windows only; the Mac's own rule is `shownSummaryMax`). A ToastGeneric
+ * body shows at most 4 lines of about 45 Latin characters at its ~360 px width — about 180 — but a command wraps at its
+ * spaces, a long path or URL takes a line of its own, and a Korean or other wide character takes about two widths. 80
+ * keeps the whole body inside the 4 lines even all wide (80 × 2 ≈ 160) or with a line lost to wrapping.
+ */
+export const TOAST_WHOLE_BODY_MAX = 80;
+
+/**
+ * §57.15: the attention a bridged permission dialog raises (the Mac's `AttentionEvent.terminalPermission`): "터미널에서 허용이
+ * 필요해요" as the toast's title (with the project) and, as its body, the summary (the tool when there is none) and
+ * ReviewGate's own reason, once per dialog. Its toast offers [한 번 허용] only when that body shows whole in it — the
+ * summary one line, not clipped by the engine (`…`), and the whole body ≤ `TOAST_WHOLE_BODY_MAX` — else [거부] alone,
+ * so nothing unseen is allowed from it.
+ */
+export function terminalPermissionAttention(permission: TerminalPermission, chatId: string): { kind: "permission"; headline: string; body: string; key: string; answers: NotifyAnswers } {
+  const headline = t("Permission needed in the terminal");
+  const summary = clip(permission.summary, SHOWN_SUMMARY_MAX);
+  const what = summary || permission.toolName;
+  const body = permission.reason ? `${what} — ${clip(permission.reason, 120)}` : what;
+  const whole = !/[\r\n]/.test(permission.summary) && !permission.summary.endsWith("…") && body.length <= TOAST_WHOLE_BODY_MAX;
+  return { kind: "permission", headline, body, key: `termperm:${chatId}:${permission.requestId}`, answers: whole ? "allowDeny" : "deny" };
+}
+
+type TerminalAttention = { kind: NotifyKind; body: string; target: NotifyTarget; answers?: NotifyAnswers; headline?: string };
+
+/**
+ * Everything terminal chats raise now, by key: each bridged dialog of the live chat (`termperm:<chat>:<requestId>`) and
+ * the waits of `terminalWaits` — but while a dialog can be answered from the app its key stands for the live chat's
+ * permission wait, so that one is not raised too (the Mac's `terminalSnapshotApplied`). `headline`: the toast's title
+ * says it (a dialog's), so its body starts with what is asked.
+ */
+export function terminalAttentions(state: ReviewState): Map<string, TerminalAttention> {
+  const out = new Map<string, TerminalAttention>();
+  const live = liveTerminalChatId(state);
+  const permissions = live ? (state.session.terminal?.permissions ?? []) : [];
+  for (const p of permissions) {
+    const a = terminalPermissionAttention(p, live!);
+    out.set(a.key, { kind: a.kind, headline: a.headline, body: a.body, target: { chatId: live!, requestId: p.requestId }, answers: a.answers });
+  }
+  for (const [key, w] of terminalWaits(state)) {
+    if (w.chatId === live && permissions.length > 0 && w.waiting.kind === "permission") continue;
+    const a = terminalWaitingAttention(w.waiting, w.chatId);
+    out.set(key, { kind: a.kind, body: a.body, target: { chatId: w.chatId } });
+  }
+  return out;
+}
+
+/** A toast's title: a dialog's headline with the project ("터미널에서 허용이 필요해요 — acme"), else "ReviewGate — acme". */
+export function terminalAttentionTitle(headline: string | undefined, project: string | null): string {
+  const lead = headline ?? "ReviewGate";
+  return project ? `${lead} — ${project}` : lead;
 }
 
 // ---------------------------------------------------------------- PTY
@@ -300,13 +363,12 @@ export function useTerminalChatPty(): void {
         void window.rg.pty.kill(ptyId)?.catch(() => undefined); // main forgets an exited one too
       }
       if (plan.open) void openChatPty(plan.open);
-      const waits = terminalWaits(state);
-      for (const key of newWaitKeys(notified, waits.keys(), Date.now())) {
-        const w = waits.get(key)!;
-        const a = terminalWaitingAttention(w.waiting, w.chatId);
+      const attentions = terminalAttentions(state);
+      for (const key of newWaitKeys(notified, attentions.keys(), Date.now())) {
+        const a = attentions.get(key)!;
         const root = state.project?.root;
-        const title = root ? `ReviewGate — ${lastComponent(root)}` : "ReviewGate";
-        void window.rg.notify?.({ kind: a.kind, title, body: a.body, key: a.key, target: { chatId: w.chatId } })?.catch(() => undefined);
+        const title = terminalAttentionTitle(a.headline, root ? lastComponent(root) : null);
+        void window.rg.notify?.({ kind: a.kind, title, body: a.body, key, target: a.target, ...(a.answers ? { answers: a.answers } : {}) })?.catch(() => undefined);
       }
     };
     check();

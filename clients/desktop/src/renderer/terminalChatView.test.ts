@@ -198,6 +198,36 @@ describe("terminalChat rules", () => {
     expect(m.chat.terminalWaitingOf(state("c1", term({ waiting })))).toBeNull();
   });
 
+  it("§57.15 a bridged dialog raises its own attention, with [한 번 허용] only when it shows whole; its wait is not raised too", () => {
+    const p = { requestId: "r1", toolName: "Bash", summary: "Bash: npm run build", reason: null, since: "2026-12-01T00:00:00Z" };
+    // The headline goes in the toast's title: the body starts with what is asked.
+    expect(m.chat.terminalPermissionAttention(p, "t1")).toEqual({ kind: "permission", headline: "Permission needed in the terminal", body: "Bash: npm run build", key: "termperm:t1:r1", answers: "allowDeny" });
+    expect(m.chat.terminalPermissionAttention({ ...p, summary: "", reason: "touches .env" }, "t1").body).toBe("Bash — touches .env");
+    // Not shown whole: a second line, clipped by the engine, or a body over what a toast shows in 4 lines — [거부] alone.
+    expect(m.chat.terminalPermissionAttention({ ...p, summary: "Bash: a\nb" }, "t1").answers).toBe("deny");
+    expect(m.chat.terminalPermissionAttention({ ...p, summary: "Bash: long…" }, "t1").answers).toBe("deny");
+    expect(m.chat.TOAST_WHOLE_BODY_MAX).toBe(80);
+    expect(m.chat.terminalAttentionTitle("Permission needed in the terminal", "acme")).toBe("Permission needed in the terminal — acme");
+    expect(m.chat.terminalAttentionTitle("Permission needed in the terminal", null)).toBe("Permission needed in the terminal");
+    expect(m.chat.terminalAttentionTitle(undefined, "acme")).toBe("ReviewGate — acme");
+    expect(m.chat.terminalPermissionAttention({ ...p, summary: "x".repeat(80) }, "t1").answers).toBe("allowDeny");
+    expect(m.chat.terminalPermissionAttention({ ...p, summary: "x".repeat(81) }, "t1").answers).toBe("deny");
+    expect(m.chat.terminalPermissionAttention({ ...p, summary: "x".repeat(140) }, "t1").answers).toBe("deny"); // the Mac would offer it
+    // The reason counts: a short command with a long warning would hide the warning.
+    expect(m.chat.terminalPermissionAttention({ ...p, summary: "Bash: rm -rf build", reason: "y".repeat(70) }, "t1").answers).toBe("deny");
+    const waiting = { kind: "permission" as const, message: "Bash: npm run build", since: "2026-12-01T00:00:01Z" };
+    const live = m.chat.terminalAttentions(state("t1", term({ waiting, permissions: [p] })));
+    expect([...live.keys()]).toEqual(["termperm:t1:r1"]);
+    expect(live.get("termperm:t1:r1")).toMatchObject({ kind: "permission", headline: "Permission needed in the terminal", body: "Bash: npm run build", target: { chatId: "t1", requestId: "r1" }, answers: "allowDeny" });
+    // No dialog to answer (the bridge off, answered): the plain wait, without buttons.
+    const plain = m.chat.terminalAttentions(state("t1", term({ waiting, permissions: [] })));
+    expect([...plain.entries()]).toEqual([["term:t1:2026-12-01T00:00:01Z", { kind: "permission", body: "Permission needed in the terminal — Bash: npm run build", target: { chatId: "t1" } }]]);
+    // A question is its own wait, raised beside the dialog.
+    expect([...m.chat.terminalAttentions(state("t1", term({ waiting: { ...waiting, kind: "question" }, permissions: [p] }))).keys()]).toEqual(["termperm:t1:r1", "term:t1:2026-12-01T00:00:01Z"]);
+    // Not the live chat: its dialogs are not the app's to answer.
+    expect(m.chat.terminalAttentions(state("c1", term({ permissions: [p] }))).size).toBe(0);
+  });
+
   it("§57.10 a background terminal: whose it is, and its wait raises attention with the key it has when live", () => {
     const waiting = { kind: "question" as const, message: "Which file?", since: "2026-12-01T00:00:00Z" };
     const bg = (currentId: string, w: typeof waiting | null, running = true) =>

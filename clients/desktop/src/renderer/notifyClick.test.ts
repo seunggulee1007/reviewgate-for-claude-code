@@ -3,7 +3,24 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { EngineEvent } from "@reviewgate/engine";
 import { notificationFor } from "./attention";
 import { initI18n } from "./i18n";
-import { notificationClickPlan } from "./notifyClick";
+import { notificationAnswerPlan, notificationClickPlan } from "./notifyClick";
+
+describe("§57.15 a terminal permission toast's button", () => {
+  const click = { kind: "permission" as const, target: { chatId: "t1", requestId: "r1" } };
+
+  it("answers the dialog while its chat is the live terminal chat", () => {
+    expect(notificationAnswerPlan({ ...click, answer: true }, "t1")).toEqual({ chatId: "t1", requestId: "r1", allow: true });
+    expect(notificationAnswerPlan({ ...click, answer: false }, "t1")).toEqual({ chatId: "t1", requestId: "r1", allow: false });
+  });
+
+  it("sends nothing for a chat no longer live, a plain click, or a click without its dialog", () => {
+    expect(notificationAnswerPlan({ ...click, answer: true }, "t2")).toBeNull();
+    expect(notificationAnswerPlan({ ...click, answer: true }, null)).toBeNull();
+    expect(notificationAnswerPlan(click, "t1")).toBeNull();
+    expect(notificationAnswerPlan({ kind: "permission", target: { chatId: "t1" }, answer: true }, "t1")).toBeNull();
+    expect(notificationAnswerPlan({ kind: "question", target: { chatId: "t1", requestId: "r1" }, answer: true }, "t1")).toBeNull();
+  });
+});
 
 describe("a clicked notification", () => {
   const here = { tab: "changes" as const, currentChatId: "c1", openTabIds: ["c1", "c2"] };
@@ -73,5 +90,8 @@ describe("what it says (the Mac's keys, as one line)", () => {
     const end = (files: number, external = 0) => ({ type: "turn_end", stopReason: "end_turn", usage, files, added: 1, deleted: 0, changedOutside: [], external }) as EngineEvent;
     expect(notificationFor(end(3), { project: null, chatId: "c1" })).toMatchObject({ body: "작업이 끝났어요 — 리뷰할 파일 3개", target: { chatId: "c1" } });
     expect(notificationFor(end(0), { project: null })?.body).toBe("작업이 끝났어요 — 리뷰할 파일 없음");
+    // §39.7: a turn with a stop reason sounds as an error.
+    expect(notificationFor(end(0), { project: null })?.stopped).toBeUndefined();
+    expect(notificationFor(end(0), { project: null, stop: { kind: "usageLimit", text: "사용량 한도로 멈췄어요", alreadyNotified: false } })?.stopped).toBe(true);
   });
 });

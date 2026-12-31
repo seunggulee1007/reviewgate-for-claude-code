@@ -198,6 +198,14 @@ const bridge: RGBridge = {
     return () => ipcRenderer.removeListener("rg:notificationTrouble", listener);
   },
   openNotificationSettings: () => ipcRenderer.invoke("rg:openNotificationSettings"),
+  // §39.7: a sound per kind of notification
+  onPlaySound: (cb: (bytes: Uint8Array) => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, bytes: Uint8Array) => cb(bytes);
+    ipcRenderer.on("rg:playSound", listener);
+    return () => ipcRenderer.removeListener("rg:playSound", listener);
+  },
+  notificationSounds: () => ipcRenderer.invoke("rg:notificationSounds"),
+  notificationSoundPreview: (choice: string) => ipcRenderer.invoke("rg:notificationSoundPreview", choice),
   // MARK: wave4 w4-install (daily-17)
   recentProjects: () => ipcRenderer.invoke("rg:recentProjects"),
   removeRecentProject: (path: string | null) => ipcRenderer.invoke("rg:removeRecentProject", path),

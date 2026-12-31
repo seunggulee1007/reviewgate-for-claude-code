@@ -41,3 +41,15 @@ export function notificationClickPlan(
   if (other && showChat === null) reveal = null;
   return { tab, showChat, reveal, makeLive: null };
 }
+
+/**
+ * MARK: terminal-win (§57.15) — a terminal permission toast's [한 번 허용] / [거부]: the dialog it answers, only while that
+ * chat is still the live terminal chat (else the engine has no such dialog for it) — as the Mac's banner actions. null:
+ * not an answer, or nothing to answer any more.
+ */
+export function notificationAnswerPlan(click: NotificationClick, liveTerminalChatId: string | null): { chatId: string; requestId: string; allow: boolean } | null {
+  const chatId = click.target?.chatId;
+  const requestId = click.target?.requestId;
+  if (click.answer === undefined || click.kind !== "permission" || !chatId || !requestId || chatId !== liveTerminalChatId) return null;
+  return { chatId, requestId, allow: click.answer };
+}

@@ -17,6 +17,7 @@ import { isTaskRules, isTaskStartChanges, isTaskStartSettings, isTaskStartWay } 
 import { PROJECT_HASH } from "./projectPatterns.js";
 import { claudeHome, isClaudeVersionPath } from "./cliPin.js"; // MARK: wave3 desktop-session — §36.8
 import { t } from "../renderer/i18n"; // MARK: wave4d w4d-windows
+import { isSoundChoice, SOUND_CATEGORIES } from "../shared/notificationSounds.js"; // §39.7
 
 export type ExecutableKind = "claude" | "gh" | "git";
 export const EXECUTABLE_KEYS: Record<ExecutableKind, "claudePath" | "ghPath" | "gitPath"> = { claude: "claudePath", gh: "ghPath", git: "gitPath" };
@@ -56,6 +57,11 @@ const projectShas: Check = (v) => {
   if (typeof v !== "object" || v === null || Array.isArray(v) || Object.getPrototypeOf(v) !== Object.prototype) return false;
   const entries = Object.entries(v);
   return entries.length <= 500 && entries.every(([k, s]) => PROJECT_HASH.test(k) && typeof s === "string" && /^[0-9a-f]{64}$/.test(s));
+};
+/** §39.7: `{ <category>: "default" | "none" | <a sound's name> }` (src/shared/notificationSounds.ts). */
+const notificationSounds: Check = (v) => {
+  if (typeof v !== "object" || v === null || Array.isArray(v) || Object.getPrototypeOf(v) !== Object.prototype) return false;
+  return Object.entries(v).every(([k, pick]) => (SOUND_CATEGORIES as readonly string[]).includes(k) && isSoundChoice(pick));
 };
 const pluginIds: Check = (v) => Array.isArray(v) && v.length <= 500 && v.every((p) => typeof p === "string" && p.length > 0 && p.length <= 300 && !p.includes("\0"));
 
@@ -149,6 +155,7 @@ const RENDERER_WRITABLE: { [K in keyof AppSettings]?: Check } = {
   notifyWaiting: bool,
   notifyTurnEnd: bool,
   notifyOther: bool,
+  notificationSounds, // §39.7
   notificationsHintDismissed: bool,
   // MARK: polish p-foundation — the switches the polish lanes add (P1-chrome-01, P4-composer-13, P5-sheets-49)
   confirmQuit: bool,

@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { appUserModelId, APP_USER_MODEL_ID, groupEnabled, notificationSettingsUrl, notifyGroupOf, validateNotify } from "./notify.js";
+import { answerOfButton, appUserModelId, APP_USER_MODEL_ID, groupEnabled, notificationAnswerButtons, notificationSettingsUrl, notifyGroupOf, validateNotify } from "./notify.js";
 import { sanitizeSettingsPatch } from "./settingsGuard.js";
 
 describe("the click's target", () => {
@@ -20,6 +20,37 @@ describe("the click's target", () => {
       expect(r?.target).toBeUndefined();
     }
     expect(validateNotify({ kind: "permission", title: "t", body: "b", key: "k" })).toEqual({ kind: "permission", title: "t", body: "b", key: "k" });
+  });
+});
+
+describe("§57.15 a terminal permission's toast buttons", () => {
+  const target = { chatId: "t1", requestId: "r1" };
+
+  it("keeps them only for a permission naming its chat and dialog", () => {
+    expect(validateNotify({ kind: "permission", title: "t", body: "b", key: "termperm:t1:r1", target, answers: "allowDeny" })?.answers).toBe("allowDeny");
+    expect(validateNotify({ kind: "permission", title: "t", body: "b", key: "termperm:t1:r1", target, answers: "deny" })?.answers).toBe("deny");
+    const dropped = [
+      { kind: "question", target, answers: "deny" },
+      { kind: "permission", target: { requestId: "r1" }, answers: "deny" },
+      { kind: "permission", target: { chatId: "t1" }, answers: "deny" },
+      { kind: "permission", target, answers: "allow" },
+      { kind: "permission", target, answers: true },
+    ];
+    for (const d of dropped) {
+      const r = validateNotify({ title: "t", body: "b", key: "k", ...d });
+      expect(r).not.toBeNull(); // the notification stays, without buttons
+      expect(r?.answers).toBeUndefined();
+    }
+  });
+
+  it("[한 번 허용] [거부] in the Mac's order, or [거부] alone; an index answers only its own button", () => {
+    expect(notificationAnswerButtons("allowDeny")).toEqual([{ label: "Allow Once", allow: true }, { label: "Deny", allow: false }]);
+    expect(notificationAnswerButtons("deny")).toEqual([{ label: "Deny", allow: false }]);
+    expect(answerOfButton("allowDeny", 0)).toBe(true);
+    expect(answerOfButton("allowDeny", 1)).toBe(false);
+    expect(answerOfButton("deny", 0)).toBe(false);
+    expect(answerOfButton("deny", 1)).toBeNull();
+    expect(answerOfButton("allowDeny", -1)).toBeNull();
   });
 });
 
