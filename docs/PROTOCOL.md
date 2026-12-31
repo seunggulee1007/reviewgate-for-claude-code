@@ -2580,8 +2580,8 @@ not know and treats the card like the others (no "always allow" / "세션 동안
   §33.4.
 - **`claude_config`** — an edit tool, a Bash command or a writing MCP call changes `.claude/settings.json`,
   `.claude/settings.local.json` or `.mcp.json` (§33.9); `reason.path` = that file. The location codes above come first.
-- **`git_command`** — a Bash command that changes the repository (`git commit`, `merge`, `pull`, `checkout`, `reset`, …;
-  §46). The location and settings codes come first.
+- **`git_command`** — a Bash command whose git throws away uncommitted work or rewrites the remote (`reset --hard`,
+  `clean`, a force push, `branch -D`, …; §46 `destructiveGitReason`). The location and settings codes come first.
 
 ### 33.4 Worktree tools (audit market-01)
 
