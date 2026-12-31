@@ -54,9 +54,17 @@ import Testing
     }
 
     @Test func refreshesOnlyWindowsTheUserCanSeeNow() {
-        #expect(P.refreshesNow(isVisible: true, onActiveSpace: true, occlusionVisible: true))
-        #expect(!P.refreshesNow(isVisible: true, onActiveSpace: false, occlusionVisible: true))   // another desktop
-        #expect(!P.refreshesNow(isVisible: true, onActiveSpace: true, occlusionVisible: false))   // covered / minimized
-        #expect(!P.refreshesNow(isVisible: false, onActiveSpace: true, occlusionVisible: true))   // closed / ordered out
+        #expect(P.refreshesNow(isVisible: true, onActiveSpace: true, occlusionVisible: true, isKey: false))
+        #expect(!P.refreshesNow(isVisible: true, onActiveSpace: false, occlusionVisible: true, isKey: false))   // another desktop
+        #expect(!P.refreshesNow(isVisible: true, onActiveSpace: true, occlusionVisible: false, isKey: false))   // covered / minimized
+        #expect(!P.refreshesNow(isVisible: false, onActiveSpace: true, occlusionVisible: true, isKey: false))   // closed / ordered out
+    }
+
+    @Test func theKeyWindowRefreshesEvenWhenItsOcclusionSaysCovered() {
+        // Occlusion lagging after a desktop change, or another app's floating window over it: still the user's window.
+        #expect(P.refreshesNow(isVisible: true, onActiveSpace: true, occlusionVisible: false, isKey: true))
+        // Never a hidden window or one on another desktop, key or not.
+        #expect(!P.refreshesNow(isVisible: false, onActiveSpace: true, occlusionVisible: false, isKey: true))
+        #expect(!P.refreshesNow(isVisible: true, onActiveSpace: false, occlusionVisible: false, isKey: true))
     }
 }

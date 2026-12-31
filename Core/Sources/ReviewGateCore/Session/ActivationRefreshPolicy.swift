@@ -94,9 +94,11 @@ public struct ActivationRefreshPolicy: Sendable {
     }
 
     /// The windows the refresh is for: those the user can see now — visible, on the active desktop and not covered
-    /// (`occlusionState` visible: not minimized, not hidden). The others wait, marked, until they become key.
-    public static func refreshesNow(isVisible: Bool, onActiveSpace: Bool, occlusionVisible: Bool) -> Bool {
-        isVisible && onActiveSpace && occlusionVisible
+    /// (`occlusionState` visible: not minimized, not hidden). The key window counts as not covered: right after a desktop
+    /// change its occlusion state can lag, or another app's floating window covers it, and it is the one the user works in.
+    /// The others wait, marked, until they become key.
+    public static func refreshesNow(isVisible: Bool, onActiveSpace: Bool, occlusionVisible: Bool, isKey: Bool) -> Bool {
+        isVisible && onActiveSpace && (occlusionVisible || isKey)
     }
 
     private mutating func ask(_ reason: Reason, now: TimeInterval) {

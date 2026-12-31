@@ -14064,7 +14064,8 @@ desktop. With the setting below on (off by default), each window goes back to th
   the quiet fetch — and their replies re-drew all windows, also those on other desktops. That work now waits until the
   app has stayed active, with the same key window, on the same desktop, for 1 s (Core `ActivationRefreshPolicy`): a key
   change or a desktop change meanwhile starts the wait again, resigning active drops it. Only windows the user can see
-  then (visible, on the active desktop, `occlusionState` visible) are refreshed; the others stay marked and refresh once
+  then (visible, on the active desktop, and `occlusionState` visible — or the key window, whose occlusion state can lag
+  after a desktop change or be covered by another app's floating window) are refreshed; the others stay marked and refresh once
   they become key (after the same wait). What is refreshed is unchanged — only when.
   - **App `ActivationRefresh`** feeds the policy the app becoming / resigning active, the active desktop changing and a
     workbench window becoming key, keeps the one timer, and marks windows: all of them when the app becomes active (the
@@ -14082,7 +14083,8 @@ desktop. With the setting below on (off by default), each window goes back to th
     is dropped (nor are the open folders written to the project's settings again). A changed listing shows as before.
   - **Other Claude sessions.** The sidebar's look-up of other sessions in the repository, which ran the moment its window
     became key, starts 1 s later (then every 30 s, as before); a key change meanwhile cancels it.
-  - Tests: Core `ActivationRefreshPolicyTests`, `FileTreeModelTests.aRefreshWithNothingChangedDoesNotTouchTheModel`.
+  - Tests: Core `ActivationRefreshPolicyTests` (`theKeyWindowRefreshesEvenWhenItsOcclusionSaysCovered` among them),
+    `FileTreeModelTests.aRefreshWithNothingChangedDoesNotTouchTheModel`.
 
 ## 79. The guide (코드 해설)
 

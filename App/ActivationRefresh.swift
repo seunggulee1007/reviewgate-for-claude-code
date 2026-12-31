@@ -93,7 +93,8 @@ enum ActivationRefresh {
         for entry in entries {
             guard let window = entry.window,
                   ActivationRefreshPolicy.refreshesNow(isVisible: window.isVisible, onActiveSpace: window.isOnActiveSpace,
-                                                       occlusionVisible: window.occlusionState.contains(.visible)) else { continue }
+                                                       occlusionVisible: window.occlusionState.contains(.visible),
+                                                       isKey: window.isKeyWindow) else { continue }
             let id = ObjectIdentifier(entry)
             var did = false
             if staleActivation.remove(id) != nil {
