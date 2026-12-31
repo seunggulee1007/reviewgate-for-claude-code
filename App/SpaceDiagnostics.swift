@@ -8,9 +8,8 @@ import ReviewGateCore
 enum SpaceDiagnostics {
     private static var limiter = SpaceDiagnosticLimiter()
     private static var installed = false
-    /// The main-queue heartbeat: when it last ran. A late beat means the main thread was busy (or the app throttled).
-    private static var lastBeat: TimeInterval = 0
-    private static let beat: TimeInterval = 0.05
+    /// When the main run loop last woke up: the current pass has been running since (no timer, no extra wake-ups).
+    private static var lastWake: TimeInterval = 0
 
     static func install() {
         guard !installed else { return }
@@ -31,12 +30,11 @@ enum SpaceDiagnostics {
                 }
             }
         }
-        lastBeat = ProcessInfo.processInfo.systemUptime
-        let heartbeat = Timer(timeInterval: beat, repeats: true) { _ in
-            MainActor.assumeIsolated { lastBeat = ProcessInfo.processInfo.systemUptime }   // fires on the main run loop
+        lastWake = ProcessInfo.processInfo.systemUptime
+        let wake = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue, true, 0) { _, _ in
+            MainActor.assumeIsolated { lastWake = ProcessInfo.processInfo.systemUptime }   // called on the main run loop
         }
-        heartbeat.tolerance = 0.01
-        RunLoop.main.add(heartbeat, forMode: .common)
+        CFRunLoopAddObserver(CFRunLoopGetMain(), wake, .commonModes)
         log("dock-prefs", [("swoosh", dockPref("workspaces-auto-swoosh")), ("mru", dockPref("mru-spaces"))])
         observe(NSWorkspace.shared.notificationCenter, NSWorkspace.activeSpaceDidChangeNotification, "space-changed", displays: true, lag: true)
         observe(center, NSApplication.didBecomeActiveNotification, "app-active", lag: true)
@@ -70,11 +68,11 @@ enum SpaceDiagnostics {
         return fields
     }
 
-    /// space-changed / app-active: `lagMs` — how much later than due the heartbeat last ran (the main thread busy, or the
-    /// app's timers throttled while inactive); `evAgeMs` / `evKind` — how long ago the event being handled was made.
+    /// space-changed / app-active: `lagMs` — how long the main run loop's current pass has been busy before this handler;
+    /// `evAgeMs` / `evKind` — how long ago the event being handled was made.
     private static func lagFields() -> [(String, String)] {
         let now = ProcessInfo.processInfo.systemUptime
-        var fields = [("lagMs", String(max(0, Int(((now - lastBeat - beat) * 1000).rounded()))))]
+        var fields = [("lagMs", String(max(0, Int(((now - lastWake) * 1000).rounded()))))]
         if let event = NSApp.currentEvent {
             fields.append(("evAgeMs", String(max(0, Int(((now - event.timestamp) * 1000).rounded())))))
             fields.append(("evKind", eventWord(event.type)))
