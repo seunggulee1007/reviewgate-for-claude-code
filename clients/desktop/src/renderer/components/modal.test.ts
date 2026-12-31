@@ -111,3 +111,33 @@ describe("⌘↩ in a dialog", () => {
     expect(isDefaultButtonKey(key({ ctrlKey: true, key: "a" }))).toBe(false);
   });
 });
+
+describe("the dialog's default button", () => {
+  type Fake = { cls: string; attrs?: Record<string, string> };
+  /** A dialog whose bottom row (`.actions`) holds these buttons, in order; a fake: node has no DOM. */
+  const dialog = (...row: Fake[]) => {
+    const root = {} as HTMLElement;
+    const buttons = row.map(({ cls, attrs = {} }) => ({
+      disabled: false,
+      classList: { contains: (c: string) => cls.split(" ").includes(c) },
+      getAttribute: (a: string) => attrs[a] ?? null,
+      hasAttribute: (a: string) => a in attrs,
+      closest: () => root,
+    }));
+    const actions = { closest: () => root, querySelectorAll: () => buttons.filter((b) => b.classList.contains("primary") || b.classList.contains("danger")) };
+    Object.assign(root, { querySelectorAll: (sel: string) => (sel === ".actions" ? [actions] : []) });
+    return { root, buttons: buttons as unknown as HTMLButtonElement[] };
+  };
+
+  it("the bottom row's primary button; none when it says data-no-default, never an earlier primary in its place", async () => {
+    const { defaultButton } = await import("./modalDom");
+    const plain = dialog({ cls: "" }, { cls: "primary" });
+    expect(defaultButton(plain.root)).toBe(plain.buttons[1]);
+    const consent = dialog({ cls: "" }, { cls: "primary", attrs: { "data-no-default": "" } });
+    expect(defaultButton(consent.root)).toBeNull();
+    const two = dialog({ cls: "primary" }, { cls: "primary", attrs: { "data-no-default": "" } });
+    expect(defaultButton(two.root)).toBeNull();
+    const danger = dialog({ cls: "primary" }, { cls: "danger" });
+    expect(defaultButton(danger.root)).toBeNull();
+  });
+});

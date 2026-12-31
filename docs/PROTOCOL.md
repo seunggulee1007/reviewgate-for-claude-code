@@ -9210,7 +9210,9 @@ styles. A screen that uses them gets these without a change of its own.
   editing first, as on the Mac (a setting that saves when it loses the focus saves), and gets the focus back if the
   dialog stays. A field's own ⌘↩ never runs as well, so nothing is sent twice. With the button off, none in the row, or
   a danger one as the strongest (a confirm to revert: Cancel has the focus), or a consent's (`data-no-default`: allow
-  the project's build, its ESLint, a plugin's install), the key goes on as before; with ⌥ or ⇧ it is
+  the project's build, its ESLint, a plugin's install), the key goes on as before — the strongest button (the row's
+  last primary or danger one) is picked first, so another primary button earlier in the row never becomes the default in
+  its place; with ⌥ or ⇧ it is
   not this key, and the Enter that ends a Korean composition is not either. The lanes that own the dialogs put "(⌘↩)" in
   their buttons' tooltips.
 - **A dialog's title and buttons stay where they are** (Electron). The title and the bottom button row (a last
