@@ -9210,7 +9210,7 @@ styles. A screen that uses them gets these without a change of its own.
   editing first, as on the Mac (a setting that saves when it loses the focus saves), and gets the focus back if the
   dialog stays. A field's own ⌘↩ never runs as well, so nothing is sent twice. With the button off, none in the row, or
   a danger one as the strongest (a confirm to revert: Cancel has the focus), or a consent's (`data-no-default`: allow
-  the project's build, its ESLint), the key goes on as before; with ⌥ or ⇧ it is
+  the project's build, its ESLint, a plugin's install), the key goes on as before; with ⌥ or ⇧ it is
   not this key, and the Enter that ends a Korean composition is not either. The lanes that own the dialogs put "(⌘↩)" in
   their buttons' tooltips.
 - **A dialog's title and buttons stay where they are** (Electron). The title and the bottom button row (a last
@@ -9223,11 +9223,12 @@ styles. A screen that uses them gets these without a change of its own.
   Revert them, Revert N parts, Revert anyway, Remove, Force remove, Initialize anyway) has Cancel focused, so Return or
   Space cancels and never runs the red button by itself — Tab reaches it (the red button had the focus, so one Return
   reverted). Any other confirm (Switch project, Accept and send, Take over) keeps its action focused, as before.
-- **A consent to run the project's code opens on Cancel too** (Electron, `ConfirmDialog consent`). The compile check's
-  "이 프로젝트의 빌드를 실행할까요?" (85.5) and ESLint's "이 프로젝트의 ESLint를 실행할까요?" (85.10) have Cancel focused and no
-  default button (`data-no-default`), so neither Return / Enter, Space nor Ctrl+Enter grants the consent by itself — a
-  click, or Tab and then Enter, does. The action stays blue (primary): it undoes nothing. Before, it had the focus, so an
-  Enter right after the question opened ran the project's build scripts, or its ESLint config and plugins.
+- **A consent to run the project's code opens on Cancel too** (Electron, `ConfirmDialog consent`; the plugin install's own
+  confirm). The compile check's "이 프로젝트의 빌드를 실행할까요?" (85.5), ESLint's "이 프로젝트의 ESLint를 실행할까요?" (85.10) and
+  a plugin's install (72.3) have Cancel focused and no default button (`data-no-default`), so neither Return / Enter, Space
+  nor Ctrl+Enter grants the consent by itself — a click, or Tab and then Enter, does. The action stays blue (primary): it
+  undoes nothing. Before, it had the focus, so an Enter right after the question opened (a second Enter after
+  `/plugin install x`) ran the project's build scripts, its ESLint config and plugins, or the plugin's hooks.
 - **Buttons answer the press; list rows show the focus** (Electron, styles.css). A button held down — by the mouse, or
   Space on a focused one — is a shade darker than its hover (8 %), the primary one too (its hover brightens it), and a
   plain one is filled as on hover; one that is off (`disabled`, or `aria-disabled` with a reason to show) does not press.
@@ -13040,7 +13041,9 @@ type PluginsReloadedEvent = { type: "plugins_reloaded"; applied: boolean; held: 
     --scope user`): install — "플러그인의 hook과 MCP 서버는 내 권한으로 실행돼요 — 믿을 수 있는 것만 설치해요 …" and the
     terminal's three scopes (나에게, 모든 프로젝트에서 (user) · 이 저장소의 모두에게 (project) · 나에게, 이 저장소에서만
     (local); without a project only user); uninstall; a marketplace's add (declared in the user settings) and remove
-    ("그 마켓플레이스에서 설치한 플러그인도 모두 제거해요").
+    ("그 마켓플레이스에서 설치한 플러그인도 모두 제거해요"). On Windows the install's opens with 취소 focused and has no
+    default button (§55.10's consent rule; `/plugin install x` opens it from the composer, and a second Enter installed it);
+    the Mac's sheet still has **설치** as its default button.
   - While a command runs, its line ("claude plugin install x 실행 중…") shows and every other action is disabled with
     "claude plugin 명령이 실행 중이에요"; then the CLI's own message (✓, or ⚠ "claude plugin install 실패: …") and,
     folded, its output (monospaced, selectable), and the lists are read again. ↻ asks for them again.

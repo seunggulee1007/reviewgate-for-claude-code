@@ -1,12 +1,17 @@
 {
   "extends": "19-plugins.json",
   "name": "plugins-install",
-  "description": "/plugin install deploy@acme-market (§72.3): Discover with the install confirmation over it — the warning, the terminal's three scopes, the command that will run.",
+  "description": "/plugin install deploy@acme-market (§72.3): Discover with the install confirmation over it — the warning, the terminal's three scopes, the command that will run. It opens on Cancel, and Ctrl+Enter leaves it open: no key alone installs a plugin.",
   "steps": [
     { "waitFor": "Composer input" },
     { "type": { "testid": "Composer input", "value": "/plugin install deploy@acme-market" } },
     { "key": "Enter" },
     { "waitFor": "Plugins confirm" },
+    { "expect": { "selector": "[data-testid=\"Plugins confirm cancel\"]", "focused": true } },
+    { "key": "Enter", "ctrl": true },
+    { "wait": 200 },
+    { "expect": { "testid": "Plugins confirm", "inside": true } },
+    { "expect": { "selector": "[data-testid=\"Plugins confirm cancel\"]", "focused": true } },
     { "click": "Plugins scope project" },
     { "wait": 300 }
   ]
