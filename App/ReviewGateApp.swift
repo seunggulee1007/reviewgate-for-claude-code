@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppUpdateController.shared.start()   // MARK: app-update (§48): at launch, then every 6 hours
         CrashReportController.shared.checkAtLaunch()   // MARK: crash-report: the previous run crashed — offer to send it
         SpaceDiagnostics.install()   // §78 Diagnostics
+        SpaceFocusSync.install()   // §78 Desktop focus (after the diagnostics, so their lines come first)
         MenuTracking.install()   // §45.2: an open menu's items are never replaced (AppKit quits the app)
     }
 

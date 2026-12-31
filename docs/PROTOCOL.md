@@ -14028,6 +14028,36 @@ desktop. With the setting below on (off by default), each window goes back to th
   are written — no path, title, project name or other content. At most 50 lines a second (measured on the monotonic
   uptime clock); the next logged line is preceded by `suppressed N at=<epoch s>` (the second the drops happened in; it
   carries no desktop fields). Core `SpaceDiagnosticLine` / `SpaceDiagnosticLimiter`, App `SpaceDiagnostics`.
+  Window lines (`win-key` / `win-resign-key`) also carry `home=` (the window's desktop id, `?` when on none, several or
+  unknown), `cls=` (`workbench`, `board`, `settings`, `shortcuts`, `sheet` — anything with a sheet parent —, `panel` or
+  `other`), `parent=` (the sheet parent's or parent window's number, only when there is one), `onActive=` (on the active
+  desktop) and `ev=` (the kind of event being handled: `mouse-down`, `key-down`, `gesture`, `appkit`, `system`, …,
+  `none`, or `raw<n>`). `space-changed` also carries `appWinsHere=` (how many visible app windows are on the active
+  desktop). Once per launch a `dock-prefs` line reads (never writes) the Dock's `workspaces-auto-swoosh` and
+  `mru-spaces`: `swoosh=` / `mru=` `on`, `off`, `default` (not set) or `other` (set, but not a boolean).
+  `space-changed` and `app-active` also carry `lagMs=` — how long the main run loop's current pass had been busy when
+  the line was written (since the loop last woke, read by a run-loop observer: no timer, no extra wake-ups) — and, when
+  there is a current event, `evAgeMs=` (how long ago it was made) and `evKind=` (its kind, as `ev=`). For an activation
+  that lands up to a second after the desktop change: a large `evAgeMs` or `lagMs` points at the app's own main thread,
+  small ones at the system activating it late.
+- **Desktop focus.** The trace showed the pull-back with the app holding workbench windows on several desktops of one
+  display and no app call at flip time. Core `SpaceFocusPolicy` decides, App `SpaceFocusSync` carries it out on the next
+  run-loop turn after checking the window again; no window is ever moved between desktops, and no window that is not on
+  the active desktop is ever ordered (that would itself switch desktops).
+  - **Key sync** (app active, swipe A→B). AppKit makes B's workbench window key within a millisecond, but the window
+    server's idea of the app's front window stays A's, so the next ordering event or activation makes the Dock switch
+    back to A (bursts `5 8 5 8`). When, within 300 ms after the active desktop changes, a workbench window becomes key —
+    or the key window already is on the new desktop when the change arrives — and it is on the active desktop, key and
+    the app active (all three checked again at the call), it is ordered front once (`orderFront`, logged
+    `order-front-only why=space-key-sync`): it already is in front on that desktop, so nothing visible changes. At most
+    once per desktop change; the check failing at the call logs `focus-skip why=space-key-sync`.
+  - **Late activation: no key change.** The app also becomes active 0.4–1.1 s after the user lands on a desktop, with its
+    key window on another one, and activating can swing the user back. The app does not change the key window then: at
+    `didBecomeActive` a late system activation cannot be told from the user picking a window on another desktop (the
+    Dock's window list, Mission Control, a notification, whose handler runs after the activation), and a window made
+    key there could start a new back-and-forth or take the focus from another display. The diagnostics above (`lagMs`,
+    `evAgeMs`) measure the delay instead.
+  - Tests: Core `SpaceFocusPolicyTests`.
 
 ## 79. The guide (코드 해설)
 
