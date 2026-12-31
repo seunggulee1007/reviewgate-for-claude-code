@@ -14058,6 +14058,15 @@ desktop. With the setting below on (off by default), each window goes back to th
     key there could start a new back-and-forth or take the focus from another display. The diagnostics above (`lagMs`,
     `evAgeMs`) measure the delay instead.
   - Tests: Core `SpaceFocusPolicyTests`.
+- **Settled refresh.** The late activation lands while the app's main thread is busy (up to ~97 % CPU around a desktop
+  change): coming back to the app, and each workbench window becoming key, started work in every window at once — the
+  review's re-diff, the edited file's look, the editability check, the folder tree's listings, the workbench list and
+  the quiet fetch — and their replies re-drew all windows, also those on other desktops. That work now waits until the
+  app has stayed active, with the same key window, on the same desktop, for 1 s (Core `ActivationRefreshPolicy`): a key
+  change or a desktop change meanwhile starts the wait again, resigning active drops it. Only windows the user can see
+  then (visible, on the active desktop, `occlusionState` visible) are refreshed; the others stay marked and refresh once
+  they become key (after the same wait). What is refreshed is unchanged — only when.
+  - Tests: Core `ActivationRefreshPolicyTests`.
 
 ## 79. The guide (코드 해설)
 
