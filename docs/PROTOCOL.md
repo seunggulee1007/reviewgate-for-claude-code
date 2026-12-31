@@ -10586,10 +10586,14 @@ type ClientCapabilities = {
   orange, and [거부] / [한 번 허용] → `terminal_permission_response`. No [허용하고 따라가기]. A `permission_gone`
   (answered in the terminal first) is only logged — the card goes with the next state; any other refusal is the session
   banner. While a card exists it is its own OS notification, as on the Mac: key `termperm:<chat>:<requestId>` (once per
-  dialog; the plain `term:` wait of that dialog is not raised too — `terminalAttentions` in `terminalChat.ts`), "터미널에서
-  허용이 필요해요 — <summary, its first line ≤ 160> — <reason>". Its toast carries [한 번 허용] [거부] (Electron's
-  `Notification` `actions`, buttons on Windows; `answers: "allowDeny"` in `rg:notify`), or [거부] alone (`"deny"`) when the
-  summary does not show whole — a second line, over 160 characters, or clipped by the engine (`…`). Main keeps the buttons
+  dialog; the plain `term:` wait of that dialog is not raised too — `terminalAttentions` in `terminalChat.ts`). The title
+  says "터미널에서 허용이 필요해요 — <project>", so the body starts with what is asked: "<summary, its first line ≤ 160>
+  — <reason>". Its toast carries [한 번 허용] [거부] (Electron's `Notification` `actions`, buttons on Windows;
+  `answers: "allowDeny"` in `rg:notify`), or [거부] alone (`"deny"`) when the body may not show whole — the summary has a
+  second line or was clipped by the engine (`…`), or the whole body (reason included) is over 80 characters
+  (`TOAST_WHOLE_BODY_MAX`; the Mac's 160 is for its banner). A ToastGeneric body shows at most 4 lines of about 45 Latin
+  characters at ~360 px; 80 keeps it inside them even when every character is wide (Korean ≈ two widths) or a long path
+  takes a line of its own. Main keeps the buttons
   only for a `permission` whose target names the chat and the request. A button sends `rg:notificationClick {answer}` to
   the window that posted it without bringing it forward; the window answers only while that chat is still the live
   terminal chat (`notificationAnswerPlan`), through the card's own `answerTerminalPermission` (`permission_gone` only

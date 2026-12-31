@@ -125,32 +125,44 @@ const clip = (s: string, max: number): string => {
 };
 
 /**
- * §57.15: the attention a bridged permission dialog raises (the Mac's `AttentionEvent.terminalPermission`): "터미널에서 허용이
- * 필요해요" over its summary (the tool when there is none) and ReviewGate's own reason, once per dialog. Its toast offers
- * [한 번 허용] only when the summary shows whole in it — one line, not clipped here or by the engine (`…`) — else [거부]
- * alone, so nothing unseen is allowed from it.
+ * The longest toast body that offers [한 번 허용] (Windows only; the Mac's own rule is `shownSummaryMax`). A ToastGeneric
+ * body shows at most 4 lines of about 45 Latin characters at its ~360 px width — about 180 — but a command wraps at its
+ * spaces, a long path or URL takes a line of its own, and a Korean or other wide character takes about two widths. 80
+ * keeps the whole body inside the 4 lines even all wide (80 × 2 ≈ 160) or with a line lost to wrapping.
  */
-export function terminalPermissionAttention(permission: TerminalPermission, chatId: string): { kind: "permission"; body: string; key: string; answers: NotifyAnswers } {
+export const TOAST_WHOLE_BODY_MAX = 80;
+
+/**
+ * §57.15: the attention a bridged permission dialog raises (the Mac's `AttentionEvent.terminalPermission`): "터미널에서 허용이
+ * 필요해요" as the toast's title (with the project) and, as its body, the summary (the tool when there is none) and
+ * ReviewGate's own reason, once per dialog. Its toast offers [한 번 허용] only when that body shows whole in it — the
+ * summary one line, not clipped by the engine (`…`), and the whole body ≤ `TOAST_WHOLE_BODY_MAX` — else [거부] alone,
+ * so nothing unseen is allowed from it.
+ */
+export function terminalPermissionAttention(permission: TerminalPermission, chatId: string): { kind: "permission"; headline: string; body: string; key: string; answers: NotifyAnswers } {
   const headline = t("Permission needed in the terminal");
   const summary = clip(permission.summary, SHOWN_SUMMARY_MAX);
   const what = summary || permission.toolName;
-  const detail = permission.reason ? `${what} — ${clip(permission.reason, 120)}` : what;
-  const whole = !/[\r\n]/.test(permission.summary) && permission.summary.length <= SHOWN_SUMMARY_MAX && !permission.summary.endsWith("…");
-  return { kind: "permission", body: `${headline} — ${detail}`, key: `termperm:${chatId}:${permission.requestId}`, answers: whole ? "allowDeny" : "deny" };
+  const body = permission.reason ? `${what} — ${clip(permission.reason, 120)}` : what;
+  const whole = !/[\r\n]/.test(permission.summary) && !permission.summary.endsWith("…") && body.length <= TOAST_WHOLE_BODY_MAX;
+  return { kind: "permission", headline, body, key: `termperm:${chatId}:${permission.requestId}`, answers: whole ? "allowDeny" : "deny" };
 }
+
+type TerminalAttention = { kind: NotifyKind; body: string; target: NotifyTarget; answers?: NotifyAnswers; headline?: string };
 
 /**
  * Everything terminal chats raise now, by key: each bridged dialog of the live chat (`termperm:<chat>:<requestId>`) and
  * the waits of `terminalWaits` — but while a dialog can be answered from the app its key stands for the live chat's
- * permission wait, so that one is not raised too (the Mac's `terminalSnapshotApplied`).
+ * permission wait, so that one is not raised too (the Mac's `terminalSnapshotApplied`). `headline`: the toast's title
+ * says it (a dialog's), so its body starts with what is asked.
  */
-export function terminalAttentions(state: ReviewState): Map<string, { kind: NotifyKind; body: string; target: NotifyTarget; answers?: NotifyAnswers }> {
-  const out = new Map<string, { kind: NotifyKind; body: string; target: NotifyTarget; answers?: NotifyAnswers }>();
+export function terminalAttentions(state: ReviewState): Map<string, TerminalAttention> {
+  const out = new Map<string, TerminalAttention>();
   const live = liveTerminalChatId(state);
   const permissions = live ? (state.session.terminal?.permissions ?? []) : [];
   for (const p of permissions) {
     const a = terminalPermissionAttention(p, live!);
-    out.set(a.key, { kind: a.kind, body: a.body, target: { chatId: live!, requestId: p.requestId }, answers: a.answers });
+    out.set(a.key, { kind: a.kind, headline: a.headline, body: a.body, target: { chatId: live!, requestId: p.requestId }, answers: a.answers });
   }
   for (const [key, w] of terminalWaits(state)) {
     if (w.chatId === live && permissions.length > 0 && w.waiting.kind === "permission") continue;
@@ -158,6 +170,12 @@ export function terminalAttentions(state: ReviewState): Map<string, { kind: Noti
     out.set(key, { kind: a.kind, body: a.body, target: { chatId: w.chatId } });
   }
   return out;
+}
+
+/** A toast's title: a dialog's headline with the project ("터미널에서 허용이 필요해요 — acme"), else "ReviewGate — acme". */
+export function terminalAttentionTitle(headline: string | undefined, project: string | null): string {
+  const lead = headline ?? "ReviewGate";
+  return project ? `${lead} — ${project}` : lead;
 }
 
 // ---------------------------------------------------------------- PTY
@@ -349,7 +367,7 @@ export function useTerminalChatPty(): void {
       for (const key of newWaitKeys(notified, attentions.keys(), Date.now())) {
         const a = attentions.get(key)!;
         const root = state.project?.root;
-        const title = root ? `ReviewGate — ${lastComponent(root)}` : "ReviewGate";
+        const title = terminalAttentionTitle(a.headline, root ? lastComponent(root) : null);
         void window.rg.notify?.({ kind: a.kind, title, body: a.body, key, target: a.target, ...(a.answers ? { answers: a.answers } : {}) })?.catch(() => undefined);
       }
     };
