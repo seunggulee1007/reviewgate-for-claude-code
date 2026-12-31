@@ -13048,7 +13048,9 @@ type PluginsReloadedEvent = { type: "plugins_reloaded"; applied: boolean; held: 
     default button (§55.10's consent rule; `/plugin install x` opens it from the composer, and a second Enter installed it);
     an uninstall's and a marketplace's remove open with 취소 focused too, their button red (§55.10's destructive confirm:
     they delete files, and the action had the focus); a marketplace's add keeps its action focused.
-    The Mac's sheet still has **설치** as its default button.
+    The Mac's sheet does the same: **설치** is no default button, so Return alone never installs (as the build and ESLint
+    consents), and **제거** / **마켓플레이스 삭제** are destructive with no default either; only a marketplace's add keeps
+    Return.
   - While a command runs, its line ("claude plugin install x 실행 중…") shows and every other action is disabled with
     "claude plugin 명령이 실행 중이에요"; then the CLI's own message (✓, or ⚠ "claude plugin install 실패: …") and,
     folded, its output (monospaced, selectable), and the lists are read again. ↻ asks for them again.

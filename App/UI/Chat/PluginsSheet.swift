@@ -355,12 +355,16 @@ struct PendingPluginAction: Identifiable, Equatable {
 }
 
 /// The confirmation: what runs, why to be careful, and (to install) the scope, as the terminal's three install options.
+/// Only a marketplace's add has a default button. An install runs the plugin's hooks and MCP servers as you, so Return
+/// alone never installs it (as the build and ESLint consents); an uninstall or a marketplace's remove deletes files, so
+/// its button is destructive with no default either (§55.10, §72.3).
 struct PluginConfirmSheet: View {
     @Environment(\.dismiss) private var dismiss
     let pending: PendingPluginAction
     let hasProject: Bool
     let go: (String?) -> Void
     @State private var scope = "user"
+    private var removes: Bool { pending.action == .uninstall || pending.action == .marketplaceRemove }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -382,11 +386,11 @@ struct PluginConfirmSheet: View {
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button(PluginText.confirmButton(pending.action)) {
+                Button(PluginText.confirmButton(pending.action), role: removes ? .destructive : nil) {
                     go(pending.action == .install ? scope : nil)
                     dismiss()
                 }
-                .keyboardShortcut(.defaultAction)
+                .keyboardShortcut(pending.action == .marketplaceAdd ? KeyboardShortcut.defaultAction : nil)
                 .accessibilityIdentifier("plugins.confirm")
             }
         }
