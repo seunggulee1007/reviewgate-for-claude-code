@@ -2,7 +2,8 @@
  * §26 "이 시점으로 되돌리기": choose 대화만 / 파일만 / 둘 다 for one user message (each disabled with the reason
  * the checkpoint gives), see how many files would be put back, confirm. Shared with the inline "수정해서 다시 보내기"
  * editor: `useRewindRun` (the `file_changed_since_review` force confirm, "먼저 리뷰를 마무리하세요" with a jump to
- * the review, the busy message) and `RewindRefusalNote`.
+ * the review, the busy message) and `RewindRefusalNote`. It puts files and the chat back, so it opens on Cancel (§55.10's
+ * destructive confirm): Return cancels, Tab reaches the red Rewind button, and Ctrl+Enter presses nothing.
  */
 import { useState } from "react";
 import type { RewindMode } from "@reviewgate/engine";
@@ -134,11 +135,10 @@ export function RewindDialog({ turn, onClose }: { turn: number; onClose: () => v
         <div className="actions">
           {busy && <span className="spinner" />}
           <span className="spacer" />
-          <button type="button" onClick={onClose} disabled={busy} data-testid="Cancel">{t("Cancel")}</button>
+          <button type="button" onClick={onClose} disabled={busy} autoFocus data-testid="Cancel">{t("Cancel")}</button>
           <button
             type="button"
             className="danger"
-            autoFocus
             disabled={busy || !chosen.ok || a.busy !== null}
             title={!chosen.ok ? chosen.why : (a.busy ?? undefined)}
             onClick={() => void run({ toTurn: turn, mode })}

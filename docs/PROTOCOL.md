@@ -9223,7 +9223,7 @@ styles. A screen that uses them gets these without a change of its own.
   scrolls whole, as before.
 - **A confirm to undo work opens on Cancel** (Electron, `ConfirmDialog`). A destructive confirm (`danger`: Reject,
   Revert them, Revert N parts, Revert anyway, Remove, Force remove, Initialize anyway; and the plugin dialog's own confirm
-  for an uninstall or a marketplace's remove, 72.3) has Cancel focused, so Return or
+  for an uninstall or a marketplace's remove, 72.3, and "이 시점으로 되돌리기", 26) has Cancel focused, so Return or
   Space cancels and never runs the red button by itself — Tab reaches it (the red button had the focus, so one Return
   reverted). Any other confirm (Switch project, Accept and send, Take over) keeps its action focused, as before.
 - **A consent to run the project's code opens on Cancel too** (Electron, `ConfirmDialog consent`; the plugin install's own

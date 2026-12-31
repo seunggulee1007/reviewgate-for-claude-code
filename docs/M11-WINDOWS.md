@@ -358,7 +358,7 @@ dialog: user, project, local and plugin hooks by event), `hooks-off` (turned off
 a managed one, a disable's words and output), `plugins-install` (the install confirmation with its scopes), `plugins-uninstall` (the uninstall confirmation, on
 취소 with a red button) and
 `plugins-marketplaces` (the marketplaces and a source typed); the flow sweep (30–78, one scene per step of a user's
-journey): `start-screen`, `first-message`; `chat-idle`, `chat-queue`, `chat-typing-running`, `permission-card`,
+journey): `start-screen`, `first-message`; `chat-idle`, `rewind-dialog` (`/rewind`: on 취소, Ctrl+Enter presses nothing), `chat-queue`, `chat-typing-running`, `permission-card`,
 `shell-mode`, `slash-palette`, `mention`, `model-menu`, `model-menu-listed` (the session listed its models: the effort row); `review-split`, `review-why`, `review-reject`,
 `accept-all-continue`, `review-first-hold`, `request-changes` (on the engine's gate: a question can be sent while files
 wait), `pane-dividers` (1000 × 637 and 1400 × 900: the chat divider down to the chat's 280 px and up to the diff pane's
