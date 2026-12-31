@@ -1,7 +1,7 @@
 {
   "extends": "04-review.json",
   "name": "build-check-consent",
-  "description": "A Java file in the editor (PROTOCOL §85.5): 컴파일 검사 pressed for the first time — the question before the project's own Gradle runs, with its command.",
+  "description": "A Java file in the editor (PROTOCOL §85.5): 컴파일 검사 pressed for the first time — the question before the project's own Gradle runs, with its command. It opens on Cancel, and Ctrl+Enter leaves it open: no key alone runs the project's build.",
   "state": {
     "changedFiles": [
       {
@@ -97,6 +97,31 @@
     },
     {
       "waitFor": "Build check consent"
+    },
+    {
+      "expect": {
+        "selector": "[data-testid=\"Build check consent\"] [data-testid=\"Cancel\"]",
+        "focused": true
+      }
+    },
+    {
+      "key": "Enter",
+      "ctrl": true
+    },
+    {
+      "wait": 200
+    },
+    {
+      "expect": {
+        "testid": "Build check consent",
+        "inside": true
+      }
+    },
+    {
+      "expect": {
+        "selector": "[data-testid=\"Build check consent\"] [data-testid=\"Cancel\"]",
+        "focused": true
+      }
     },
     {
       "expect": {

@@ -138,7 +138,7 @@ export function LintOfferView({ config, unavailable }: { config: string; unavail
   );
 }
 
-/** §85.10: "이 프로젝트의 ESLint를 실행할까요?" — what it runs: the project's config and its plugins; 허용 sends the consent. */
+/** §85.10: "이 프로젝트의 ESLint를 실행할까요?" — what it runs: the project's config and its plugins; 허용 sends the consent (it opens on 취소). */
 export function LintConsentDialog() {
   const asking = useLintConsent((s) => s.asking && s.root === rootNow()); // another project's question is not this one's
   const busy = useLintConsent((s) => s.busy);
@@ -157,6 +157,7 @@ export function LintConsentView({ config, busy }: { config: string; busy: boolea
         </>
       }
       confirmLabel={t("Allow")}
+      consent
       busy={busy}
       onConfirm={() => void answerLintConsent(true)}
       onCancel={() => void answerLintConsent(false)}
@@ -248,7 +249,7 @@ export function BuildTailView({ run, running }: { run: BuildCheckEvent | null; r
   );
 }
 
-/** §85.5: "이 프로젝트의 빌드를 실행할까요?" — what runs, in monospace; Allow sends the consent and then the check. */
+/** §85.5: "이 프로젝트의 빌드를 실행할까요?" — what runs, in monospace; Allow sends the consent and then the check (it opens on 취소). */
 export function BuildConsentDialog() {
   const asking = useBuildCheck((s) => s.asking && s.root === rootNow()); // another project's question is not this one's
   const busy = useBuildCheck((s) => s.busy);
@@ -268,6 +269,7 @@ export function BuildConsentView({ command, busy }: { command: string; busy: boo
         </>
       }
       confirmLabel={t("Allow and check")}
+      consent
       busy={busy}
       onConfirm={() => void answerConsent(true)}
       onCancel={() => void answerConsent(false)}

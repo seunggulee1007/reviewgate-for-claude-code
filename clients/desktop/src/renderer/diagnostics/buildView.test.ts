@@ -102,6 +102,16 @@ describe("the consent question and Settings", () => {
     expect(html).toContain(">취소</button>");
   });
 
+  it("opens on 취소: Return or Space alone never runs the project's build; 허용하고 검사 stays blue", async () => {
+    const { BuildConsentView } = await import("./DiagnosticsBar");
+    const html = renderToStaticMarkup(createElement(BuildConsentView, { command: COMMAND, busy: false }));
+    const tag = (label: string) => new RegExp(`<button[^>]*>${label}</button>`).exec(html)?.[0] ?? "";
+    expect(tag("취소")).toContain("autofocus");
+    expect(tag("허용하고 검사")).not.toContain("autofocus");
+    expect(tag("허용하고 검사")).toContain('class="primary"');
+    expect(tag("허용하고 검사")).toContain("data-no-default");
+  });
+
   it("Settings lists the allowed check with 허용 취소, and says when it is not allowed yet", async () => {
     const { BuildConsentRow } = await import("../components/settings/GeneralTab");
     const allowed = renderToStaticMarkup(createElement(BuildConsentRow, { command: COMMAND, allowed: true }));
