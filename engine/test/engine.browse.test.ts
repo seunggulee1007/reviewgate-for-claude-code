@@ -174,6 +174,20 @@ describe("§47 project_search", () => {
     expect(await texts({ query: "(주문)", wholeWord: true })).toEqual(["(주문)"]);
   });
 
+  it("a regex's `\\Q…\\E` that JavaScript cannot read is searched: PCRE quotes it", async () => {
+    const { h, dir } = await opened();
+    write(dir, "p.txt", "x foo( y\nfoo\n[a\nxfoo(\n");
+    const texts = async (cmd: Record<string, unknown>) =>
+      (await h.engine.request({ type: "project_search", query: "", regex: true, ...cmd })).matches.filter((m) => m.path === "p.txt").map((m) => m.text);
+    expect(await texts({ query: "\\Qfoo(" })).toEqual(["x foo( y", "xfoo("]);
+    expect(await texts({ query: "\\Qfoo(", wholeWord: true })).toEqual(["x foo( y"]);
+    expect(await texts({ query: "\\Q[a\\E" })).toEqual(["[a"]);
+    // What is left unquoted is still checked.
+    await expect(texts({ query: "\\Qa\\E(" })).rejects.toThrow(/^invalid_regex:/);
+    // A cut line's window centres on the quoted text.
+    expect(lineWindow(`${"a".repeat(900)}foo(${"b".repeat(900)}`, "\\Qfoo(", false, true)).toContain("foo(");
+  });
+
   it("wholeWord: a regex whose `\\Q` has no `\\E` still searches (the wrapper's closing part is not quoted with it)", async () => {
     const { h, dir } = await opened();
     write(dir, "q.txt", "a.c\nabc\nxa.c\n");

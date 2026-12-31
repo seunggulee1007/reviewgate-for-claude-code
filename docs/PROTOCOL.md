@@ -7397,7 +7397,9 @@ type ProjectSearchMatch = { path: string; line: number; text: string; windowStar
   and later on PCRE2 10.35+) `\w`, `\d` and `\b` are Unicode (a Hangul syllable is a `\w`); an older git leaves them ASCII.
   Exception to "only ASCII letters fold": `-i` here folds Unicode case (`ÉCOLE` finds "école"). `LANGUAGE` is dropped, so
   git's messages stay English for the reason below. Before git runs, the engine
-  compiles it as a JavaScript `RegExp` (`i` unless `caseSensitive`); one that does not compile there, or that git refuses
+  compiles it as a JavaScript `RegExp` (`i` unless `caseSensitive`) with PCRE's `\Q…\E` rewritten first — outside a
+  character class the quoted text (no `\E`: to the end) is escaped, a stray `\E` dropped (`engine/src/files/pcreQuote.ts`;
+  `\Qfoo(` was refused "Unterminated group"), git still gets the query as written and has the final say; one that does not compile there, or that git refuses
   (`fatal: -e option, '<query>': <reason>`, exit 128), is refused `invalid_regex:<reason>` — the reason as JavaScript or
   git words it (git's line read whole, then its reason cut), ≤ 200 characters (`invalid_regex:Unterminated group`, `invalid_regex:lookbehind assertion is not fixed
   length`). The reply echoes `regex: true`; a long line's window centres on the pattern's first match (the line's start
@@ -7409,7 +7411,7 @@ type ProjectSearchMatch = { path: string; line: number; text: string; windowStar
   the UTF-8 locale too and folds Unicode case); a regex whose last `\Q` has no `\E` gets one before `)` — PCRE (and ICU)
   quote to the pattern's end, so `\Qa.c` was refused "missing closing parenthesis" — but not one opened inside a
   character class (`[\Q]a`; PCRE quotes there too, and the class would take the wrapper's closing part and match nearly
-  every line): git refuses it as without whole words (the engine checks the query with JavaScript, which reads `\Q` as Q).
+  every line): git refuses it as without whole words (the engine checks the query with JavaScript, which reads a class's `\Q` as Q).
   That class tracking (`]` right after `[` / `[^` is a character; `[:alpha:]` does not close a class, a `[:` with a `]`
   before its `:]` is no POSIX class) is rough (PCRE skips a leading `\E` / `\Q\E` before a literal `]`: `[\E]\Qa`), so whenever a `\E`
   was added the bare query is first compiled by git `-P` alone (pathspec `:(exclude,glob)**`, no file read
@@ -7469,7 +7471,7 @@ type ProjectSearchMatch = { path: string; line: number; text: string; windowStar
   `[\p{L}\p{M}\p{N}\p{Pc}]` — `\b` was ASCII only, so a Hangul word was never marked and opened at column 1; a regex `u`
   refuses falls back to ASCII `\w` edges). In a regex the marks and the column read `\Q…\E` as the engine's PCRE does
   (no `\E`: quoted to the end; a stray `\E` is nothing): the quoted text is escaped before the `RegExp` is built, outside
-  a character class only (`\\Q` stays a backslash and a Q). The check before sending, and the engine's, still read the query
+  a character class only (`\\Q` stays a backslash and a Q). The check before sending still reads the query
   as written, so `\Qfoo(` is refused "Unterminated group". A regex result is marked off the window's thread by the find bars' worker
   (`findRegex.ts`, ended after 1 s; the rows unmarked until it answers, and for good when it was too slow), and opening one
   of its matches finds the column there too (column 1 when too slow) — a backtracking pattern cannot freeze the window. A click or Enter opens a match where §62 opens a result (a changed file
