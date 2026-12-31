@@ -173,6 +173,15 @@ describe("§47 project_search", () => {
     expect(await texts({ query: "(주문)", wholeWord: true })).toEqual(["(주문)"]);
   });
 
+  it("wholeWord: a regex whose `\\Q` has no `\\E` still searches (the wrapper's closing part is not quoted with it)", async () => {
+    const { h, dir } = await opened();
+    write(dir, "q.txt", "a.c\nabc\nxa.c\n");
+    const texts = async (cmd: Record<string, unknown>) =>
+      (await h.engine.request({ type: "project_search", query: "", ...cmd })).matches.filter((m) => m.path === "q.txt").map((m) => m.text);
+    expect(await texts({ query: "\\Qa.c", regex: true, wholeWord: true })).toEqual(["a.c"]);
+    expect(await texts({ query: "\\Qa.c\\E", regex: true, wholeWord: true })).toEqual(["a.c"]);
+  });
+
   it("regex: a pattern that does not compile is refused invalid_regex with a readable reason", async () => {
     const { h } = await opened();
     await expect(h.engine.request({ type: "project_search", query: "(", regex: true })).rejects.toThrow(/^invalid_regex:Unterminated group$/);

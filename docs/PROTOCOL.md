@@ -7387,7 +7387,8 @@ type ProjectSearchMatch = { path: string; line: number; text: string };
 - **`wholeWord`**: the match may not touch a word character — a letter, mark, digit or connector of any script,
   `[\p{L}\p{M}\p{N}\p{Pc}]` — on either side. On the PCRE path the pattern is sent as
   `(?<![\p{L}\p{M}\p{N}\p{Pc}])(?:<query>)(?![\p{L}\p{M}\p{N}\p{Pc}])`, a fixed string escaped first (so it runs as `-P` in
-  the UTF-8 locale too and folds Unicode case). git's own `-w` is used only without PCRE (`-F -w` / `-E -w`): it knows
+  the UTF-8 locale too and folds Unicode case); a regex whose last `\Q` has no `\E` gets one before `)` — PCRE (and ICU)
+  quote to the pattern's end, so `\Qa.c` was refused "missing closing parenthesis". git's own `-w` is used only without PCRE (`-F -w` / `-E -w`): it knows
   ASCII words only ("주문" was found inside "가주문나") and retries a failed match from the next position, not the next
   alternative (`a|ab` found neither "ab" nor "cab ab").
 - **Lanes.** `project_file` is a read on the query lane (with `list_files`); `project_search` has a lane of its own

@@ -130,13 +130,32 @@ export async function searchProject(root: string, opts: ProjectSearchOptions): P
   if (!regex && !wholeWord) return grep("-F", query);
   const source = regex ? query : query.replace(/[\\^$.|?*+()[\]{}]/g, "\\$&");
   try {
-    return await grep("-P", wholeWord ? `(?<!${WORD_CHAR})(?:${source})(?!${WORD_CHAR})` : source);
+    return await grep("-P", wholeWord ? `(?<!${WORD_CHAR})(?:${closeQuote(source)})(?!${WORD_CHAR})` : source);
   } catch (e) {
     // A git built without PCRE refuses `-P`: once more as an extended regex (no `\d`, lookarounds — they then do not
     // match) or the fixed string, whole words as git's `-w`.
     if (e instanceof CommandRefused && e.code === "no_pcre") return grep(regex ? "-E" : "-F", query, wholeWord);
     throw e;
   }
+}
+
+/**
+ * `source` with the `\E` its last `\Q` lacks: unterminated, PCRE quotes to the pattern's end, so the whole-word wrapper's
+ * closing part would be quoted too (`\Qa.c` → missing closing parenthesis). Quoted, only `\E` is an escape.
+ */
+function closeQuote(source: string): string {
+  let quoted = false;
+  for (let i = 0; i < source.length; i++) {
+    if (source[i] !== "\\") continue;
+    if (!quoted) {
+      quoted = source[i + 1] === "Q";
+      i++;
+    } else if (source[i + 1] === "E") {
+      quoted = false;
+      i++;
+    }
+  }
+  return quoted ? `${source}\\E` : source;
 }
 
 function runGrep(
