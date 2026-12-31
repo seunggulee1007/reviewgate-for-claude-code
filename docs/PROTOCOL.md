@@ -7447,7 +7447,8 @@ type ProjectSearchMatch = { path: string; line: number; text: string; windowStar
   refuses falls back to ASCII `\w` edges). A regex result is marked off the window's thread by the find bars' worker
   (`findRegex.ts`, ended after 1 s; the rows unmarked until it answers, and for good when it was too slow), and opening one
   of its matches finds the column there too (column 1 when too slow) — a backtracking pattern cannot freeze the window. A click or Enter opens a match where §62 opens a result (a changed file
-  in its diff, any other file in the project file view, at the match's column), F3 / Shift+F3 in the field or the list
+  in its diff, any other file in the project file view, at the match's column — in the line, a cut line's column moved by
+  its `windowStart`: it opened that many characters too far left), F3 / Shift+F3 in the field or the list
   open the next / previous one (wrapping), ↑ / ↓ select, Esc gives the keyboard back; the match opened last is
   highlighted. A right-click copies the full path, path:line or the line. A newer search drops an older reply (numbered),
   the same query and switches are not sent again, another project drops the results (the query stays). It opens with

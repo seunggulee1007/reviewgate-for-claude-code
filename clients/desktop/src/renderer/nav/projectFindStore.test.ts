@@ -36,7 +36,7 @@ async function load() {
 let m: Awaited<ReturnType<typeof load>>;
 
 const searches = () => sent.filter((c) => c.type === "project_search") as (Extract<EngineCommand, { type: "project_search" }> & { regex?: boolean })[];
-const match = (path: string, line: number, text: string) => ({ path, line, text });
+const match = (path: string, line: number, text: string, windowStart?: number) => ({ path, line, text, ...(windowStart ? { windowStart } : {}) });
 const found = (query: string, matches: ReturnType<typeof match>[], more: Reply = {}): Answer => ({ ok: true, reply: { type: "project_search", query, matches, truncated: false, ...more } });
 const file = (path: string): ChangedFileState => ({ path, oldPath: null, status: "M", added: 1, deleted: 0, isBinary: false, tools: ["Edit"], toolUseIds: [], state: "pending", noteCount: 0, origin: "tool" });
 const flush = async () => {
@@ -218,6 +218,16 @@ describe("opening matches (§47, Windows)", () => {
     expect(m.useNav.getState().file).toBeNull();
     expect(m.useNav.getState().reveal).toMatchObject({ path: "src/Changed.java", line: 7, column: 3 });
     expect(m.useStore.getState().selectedPath).toBe("src/Changed.java");
+  });
+
+  it("a long line's match opens at its column in the line, not in the engine's window (windowStart)", async () => {
+    const cut = [match("src/Other.java", 3, "…xx cart yy…", 920)];
+    answer = (cmd) => (cmd.type === "project_search" ? found("cart", cut) : { ok: true, reply: { type: "project_file", path: "src/Other.java", lines: [], isBinary: false, truncated: false, size: 0 } });
+    m.useProjectFind.getState().setQuery("cart");
+    m.useProjectFind.getState().search();
+    await flush();
+    m.useProjectFind.getState().open(0);
+    expect(m.useNav.getState().file).toMatchObject({ path: "src/Other.java", line: 3, column: 920 + 4 });
   });
 
   it("F3 / Shift+F3 step and wrap; Enter on an answered search steps instead of searching again", async () => {

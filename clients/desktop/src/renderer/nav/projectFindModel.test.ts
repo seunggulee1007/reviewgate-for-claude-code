@@ -1,7 +1,7 @@
 // §47 on Windows — the Find in project panel's rules: the search key, when typing searches, the pattern the rows are
 // marked with (match case, words, regular expression), the matches by file and the summary line, as the Mac's.
 import { describe, expect, it } from "vitest";
-import { findKey, findPattern, findSummary, firstColumn, groupMatches, markedLine, markedParts, matchRanges, regexJob, regexProblem, regexProblemText, shownLine, typingSearches, type FindOptions } from "./projectFindModel";
+import { findKey, findPattern, findSummary, firstColumn, groupMatches, lineColumn, markedLine, markedParts, matchRanges, regexJob, regexProblem, regexProblemText, shownLine, typingSearches, type FindOptions } from "./projectFindModel";
 
 const plain: FindOptions = { caseSensitive: false, wholeWord: false, regex: false };
 const m = (path: string, line: number, text = "x") => ({ path, line, text });
@@ -83,6 +83,12 @@ describe("findPattern / matchRanges / markedLine", () => {
   it("the column a match opens at: its first match, 1-based (1 when none)", () => {
     expect(firstColumn("    CartService x", findPattern("service", plain))).toBe(9);
     expect(firstColumn("nothing", findPattern("cart", plain))).toBe(1);
+  });
+
+  it("a column in a cut line's text is moved to the line by its windowStart (1 stays 1: not found here)", () => {
+    expect(lineColumn({ windowStart: 920 }, 5)).toBe(924);   // "…xx cart": text index 4 is line index 923
+    expect(lineColumn({}, 5)).toBe(5);
+    expect(lineColumn({ windowStart: 920 }, 1)).toBe(1);
   });
 });
 

@@ -122,6 +122,14 @@ export function firstColumn(text: string, pattern: RegExp | null): number {
   return first ? first[0] + 1 : 1;
 }
 
+/**
+ * `column` (1-based, in the match's text) as a column of its line: a line over 400 characters comes back cut, its text
+ * "…" then the line from `windowStart` (§47). 1 stays 1 (nothing found here).
+ */
+export function lineColumn(match: Pick<ProjectSearchMatch, "windowStart">, column: number): number {
+  return match.windowStart && column > 1 ? match.windowStart + column - 1 : column;
+}
+
 /** One file of the results: its matches in git's order, each with its index among all the matches (F3 walks those). */
 export type FindGroup = { path: string; name: string; folder: string; matches: { match: ProjectSearchMatch; index: number }[] };
 
