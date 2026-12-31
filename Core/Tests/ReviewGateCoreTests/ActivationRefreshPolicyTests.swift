@@ -21,7 +21,7 @@ import Testing
         // The first timer goes off: not settled — the rest of the new wait.
         guard case let .wait(left) = p.fire(now: 1, appActive: true) else { Issue.record("not a wait"); return }
         #expect(abs(left - 0.6) < 0.0001)
-        #expect(p.handle(.spaceChanged, now: 1.2, appActive: true) == .schedule(after: P.settle))
+        #expect(p.handle(.spaceChanged(marked: true), now: 1.2, appActive: true) == .schedule(after: P.settle))
         guard case .wait = p.fire(now: 1.6, appActive: true) else { Issue.record("not a wait"); return }
         // The activation is still the reason; the wait counts from the first ask.
         #expect(p.fire(now: 2.2, appActive: true) == .run(why: .activate, waitedMs: 2200))
@@ -47,10 +47,41 @@ import Testing
         var p = P()
         // A key window while the app is not active: the activation that follows asks.
         #expect(p.handle(.windowBecameKey, now: 0, appActive: false) == .none)
-        // A desktop change or a resign with nothing waiting: nothing to do.
-        #expect(p.handle(.spaceChanged, now: 0.1, appActive: true) == .none)
+        // A desktop change with no window marked, or a resign with nothing waiting: nothing to do.
+        #expect(p.handle(.spaceChanged(marked: false), now: 0.1, appActive: true) == .none)
         #expect(p.handle(.appResigned, now: 0.2, appActive: false) == .none)
         #expect(!p.isPending)
+    }
+
+    @Test func aDesktopChangeWithWindowsStillMarkedAsksTheSameWait() {
+        var p = P()
+        // Another display's desktop changed: a marked window may be in view now, with the same key window.
+        #expect(p.handle(.spaceChanged(marked: true), now: 0, appActive: true) == .schedule(after: P.settle))
+        // Further desktop changes start the wait again.
+        #expect(p.handle(.spaceChanged(marked: true), now: 0.5, appActive: true) == .schedule(after: P.settle))
+        guard case .wait = p.fire(now: 1, appActive: true) else { Issue.record("not a wait"); return }
+        #expect(p.fire(now: 1.5, appActive: true) == .run(why: .space, waitedMs: 1500))
+        // Resigning active drops it, as any waiting refresh.
+        _ = p.handle(.spaceChanged(marked: true), now: 3, appActive: true)
+        #expect(p.handle(.appResigned, now: 3.2, appActive: false) == .cancel(why: .inactive, waitedMs: 200))
+    }
+
+    @Test func aDesktopChangeDoesNotAskWhileTheAppIsNotActive() {
+        var p = P()
+        // The activation that follows marks every window and asks.
+        #expect(p.handle(.spaceChanged(marked: true), now: 0, appActive: false) == .none)
+        #expect(!p.isPending)
+    }
+
+    @Test func aMarkedWindowUncoveredAsksTheSameWaitOnlyWhenNothingWaits() {
+        var p = P()
+        #expect(p.handle(.windowUncovered, now: 0, appActive: false) == .none)
+        #expect(p.handle(.windowUncovered, now: 0, appActive: true) == .schedule(after: P.settle))
+        #expect(p.fire(now: 1, appActive: true) == .run(why: .uncovered, waitedMs: 1000))
+        // A refresh waits already: it looks at the window when it runs; the wait does not start again.
+        _ = p.handle(.appActivated, now: 2, appActive: true)
+        #expect(p.handle(.windowUncovered, now: 2.5, appActive: true) == .none)
+        #expect(p.fire(now: 3, appActive: true) == .run(why: .activate, waitedMs: 1000))
     }
 
     @Test func refreshesOnlyWindowsTheUserCanSeeNow() {

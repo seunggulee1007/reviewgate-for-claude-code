@@ -3,7 +3,8 @@ import ReviewGateCore
 
 /// §78 Settled refresh: what coming back to the app (and a workbench window becoming key) refreshes, run once the app has
 /// settled — Core `ActivationRefreshPolicy` decides when — and only in the windows the user can see then. A window on
-/// another desktop, covered or minimized stays marked and is refreshed after it becomes key. Keeps the main thread free
+/// another desktop, covered or minimized stays marked and is refreshed after it becomes key, or once it comes into view
+/// (a desktop change, being uncovered) and the app settles again. Keeps the main thread free
 /// while macOS completes the app's activation during a swipe across its desktops.
 @MainActor
 enum ActivationRefresh {
@@ -29,7 +30,20 @@ enum ActivationRefresh {
         }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil,
                                                           queue: .main) { _ in
-            MainActor.assumeIsolated { handle(.spaceChanged) }
+            // Marked windows may have come into view (another display's desktop) with the same key window.
+            MainActor.assumeIsolated { handle(.spaceChanged(marked: !marks.isEmpty)) }
+        }
+        center.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main) { note in
+            let window = note.object as? NSWindow   // delivered on the main queue
+            MainActor.assumeIsolated {
+                // A marked window uncovered on the active desktop (another window of this app or another app moved away).
+                guard let window, !marks.isEmpty, window.occlusionState.contains(.visible),
+                      let entry = WorkbenchRegistry.shared.entries.first(where: { $0.window === window }),
+                      marks.isMarked(ObjectIdentifier(entry)),
+                      ActivationRefreshPolicy.refreshesNow(isVisible: window.isVisible, onActiveSpace: window.isOnActiveSpace,
+                                                           occlusionVisible: true, isKey: window.isKeyWindow) else { return }
+                handle(.windowUncovered)
+            }
         }
         center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { note in
             let window = note.object as? NSWindow   // delivered on the main queue
