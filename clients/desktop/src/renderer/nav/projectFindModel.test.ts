@@ -114,6 +114,10 @@ describe("regexProblem", () => {
     expect(regexProblem("a(b")).toMatch(/group|\)/i);
     expect(regexProblem("a(b")).not.toMatch(/^Invalid regular expression/);
     expect(regexProblem("a(b)+")).toBeNull();
+    // PCRE's `\Q…\E` is no problem: it is sent.
+    expect(regexProblem("\\Qfoo(")).toBeNull();
+    expect(regexProblem("\\Q[a\\E")).toBeNull();
+    expect(regexProblem("\\Qa\\E(")).not.toBeNull();
     expect(regexProblemText("Unterminated group")).toBe("Invalid regex: Unterminated group");
     expect(regexProblemText(" ")).toBe("Invalid regex");
   });
