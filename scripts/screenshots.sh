@@ -96,7 +96,7 @@
 #                  output tail and with nothing running (composerbar-tasks-*-<appearance>.png); then §72, dark and light:
 #                  /hooks' sheet (every source, the hooks off with All events, none; composerbar-hooks-*-<appearance>.png),
 #                  /output-style's sheet (and when it cannot switch), /status's card with the style and the line after a
-#                  switch (composerbar-style-*-<appearance>.png), /plugin's sheet on each tab, the install confirmation and
+#                  switch (composerbar-style-*-<appearance>.png), /plugin's sheet on each tab, the install and uninstall confirmations and
 #                  /reload-plugins' lines, applied and held (composerbar-plugins-*-<appearance>.png); then §73, dark and light:
 #                  the definition popover with the language server's answer (정확) and the search's while it starts (추정),
 #                  "언어 서버 시작 중…" beside "Looking for…", the hover card's type line and the setting
