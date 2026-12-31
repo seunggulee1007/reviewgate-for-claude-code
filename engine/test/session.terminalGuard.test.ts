@@ -2,19 +2,12 @@ import { mkdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  gitChangesRepository,
-  TERMINAL_GIT_ASK_REASON,
-  TERMINAL_GIT_DENY_REASON,
-  TERMINAL_GIT_NO_ASK_REASON,
-  terminalBashDecision,
-  terminalEditDecision,
-} from "../src/session/terminalGuard.js";
+import { TERMINAL_GIT_DENY_REASON, terminalBashDecision, terminalEditDecision } from "../src/session/terminalGuard.js";
 import { TERMINAL_GIT_INSTRUCTION, TERMINAL_SYSTEM_APPEND } from "../src/session/terminalSpec.js";
 import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
 
-// docs/PROTOCOL.md §57.8: a terminal chat's PreToolUse guard — git that changes the repository asks (in every mode the TUI
-// can ask in), git that throws work away is blocked, edits the review does not see ask. Real git in a temp repository; never
+// docs/PROTOCOL.md §57.8: a terminal chat's PreToolUse guard — git that throws work away is blocked, any other git is the
+// TUI's own permission flow's call (in every mode), edits the review does not see ask. Real git in a temp repository; never
 // the real claude.
 
 const dirs: string[] = [];
@@ -34,11 +27,11 @@ function repo(): string {
   return dir;
 }
 
-const decide = (dir: string, command: string, mode?: string, reviewPaths: ReadonlySet<string> = new Set()) =>
-  terminalBashDecision(command, { cwd: dir, root: dir, reviewPaths, mode });
+const decide = (dir: string, command: string, reviewPaths: ReadonlySet<string> = new Set()) =>
+  terminalBashDecision(command, { cwd: dir, root: dir, reviewPaths });
 
 describe("terminal guard: git (§57.8)", () => {
-  it("asks before git that changes the repository — commit (the incident), push, merge, rebase, checkout, stash, tag, …", async () => {
+  it("leaves git that changes the repository to the TUI — commit, push, merge, rebase, checkout, stash, tag, …", async () => {
     const dir = repo();
     for (const c of [
       "git commit -m wip",
@@ -65,25 +58,7 @@ describe("terminal guard: git (§57.8)", () => {
       "gh pr checkout 12",
       "gh pr merge 12",
     ]) {
-      expect(await decide(dir, c), c).toEqual({ decision: "ask", reason: TERMINAL_GIT_ASK_REASON });
-    }
-  });
-
-  it("reads chained, piped and wrapped command lines as git does", async () => {
-    const dir = repo();
-    for (const c of [
-      "npm test && git commit -am x",
-      "git status; git commit -m x",
-      "true || git push",
-      "echo done | git commit -F -",
-      "bash -c 'git commit -m x'",
-      "sh -c \"cd sub && git push\"",
-      "eval 'git tag v2'",
-      "git diff --name-only | xargs git add",
-      "env GIT_AUTHOR_NAME=x git commit -m y",
-      "(cd . && git commit -m x)",
-    ]) {
-      expect((await decide(dir, c))?.decision, c).toBe("ask");
+      expect(await decide(dir, c), c).toBeNull();
     }
   });
 
@@ -138,25 +113,9 @@ describe("terminal guard: git (§57.8)", () => {
     }
   });
 
-  it("blocks instead of asking where Claude Code never asks (bypassPermissions, dontAsk); asks in auto and the rest", async () => {
-    const dir = repo();
-    expect(await decide(dir, "git commit -m x", "bypassPermissions")).toEqual({ decision: "deny", reason: TERMINAL_GIT_NO_ASK_REASON });
-    expect(await decide(dir, "git commit -m x", "dontAsk")).toEqual({ decision: "deny", reason: TERMINAL_GIT_NO_ASK_REASON });
-    for (const mode of ["auto", "acceptEdits", "default", "plan"]) {
-      expect((await decide(dir, "git commit -m x", mode))?.decision, mode).toBe("ask");
-    }
-    expect(await decide(dir, "git status", "bypassPermissions")).toBeNull();
-  });
-
   it("checking out over a file under review is blocked even when it is committed", async () => {
     const dir = repo();
-    expect((await decide(dir, "git checkout HEAD~0 -- README.md", undefined, new Set(["README.md"])))?.decision).toBe("deny");
-  });
-
-  it("gitChangesRepository: only git's words count", () => {
-    expect(gitChangesRepository("git commit -m x", "/")).toBe(true);
-    expect(gitChangesRepository("cat <<'EOF'\ngit commit -m x\nEOF", "/")).toBe(false);
-    expect(gitChangesRepository("ls -la", "/")).toBe(false);
+    expect((await decide(dir, "git checkout HEAD~0 -- README.md", new Set(["README.md"])))?.decision).toBe("deny");
   });
 });
 
@@ -184,5 +143,7 @@ describe("terminal system append (§57.8)", () => {
   it("carries the git rule", () => {
     expect(TERMINAL_SYSTEM_APPEND).toContain(TERMINAL_GIT_INSTRUCTION);
     expect(TERMINAL_GIT_INSTRUCTION).toMatch(/only when the user \(or a skill they ran\) asks you to, never on your own\s+initiative/);
+    expect(TERMINAL_GIT_INSTRUCTION).toContain("blocks those that throw away uncommitted work");
+    expect(TERMINAL_GIT_INSTRUCTION).not.toMatch(/confirm/);
   });
 });

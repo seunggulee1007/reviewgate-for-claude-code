@@ -736,8 +736,8 @@ export class TerminalSession implements ClaudeSessionLike, TerminalHookHandler {
     // §57.10 / §57.12: an MCP or worktree tool reaches this hook only so a background or moving chat denies it; here it goes on.
     const toolName = str(input.tool_name) ?? "";
     if (toolName !== "Bash" && !EDIT_TOOLS_RE.test(toolName)) return {};
-    // MARK: terminal-guard — §57.8: git that throws away work is blocked before any turn starts; git that changes the
-    // repository and edits the review does not see make the TUI ask, in every mode.
+    // MARK: terminal-guard — §57.8: git that throws away work is blocked before any turn starts; edits the review does not
+    // see make the TUI ask, in every mode. Any other git is the TUI's own permission flow's call.
     const guard = await this.guard(input);
     if (this.disposed) return retiredAnswer("PreToolUse"); // retired while the guard read the call
     if (guard?.decision === "deny") return preToolAnswer(guard);
@@ -787,19 +787,23 @@ export class TerminalSession implements ClaudeSessionLike, TerminalHookHandler {
     this.guardAsks.set(`${str(input.tool_name) ?? ""}\u0000${stableJson(ti)}`, { reason, at: now });
   }
 
-  /** §57.8: the guard's word on this call (null: the TUI's own permission flow decides). A failure asks. */
+  /**
+   * §57.8: the guard's word on this call (null: the TUI's own permission flow decides). A failure asks — only for a call
+   * the guard could have answered: a git command (it may destroy work) or an edit tool's file.
+   */
   private async guard(input: Record<string, unknown>): Promise<GuardDecision | null> {
     const ti = input.tool_input && typeof input.tool_input === "object" ? (input.tool_input as Record<string, unknown>) : {};
     const cwd = str(input.cwd) ?? this.opts.cwd;
     const mode = str(input.permission_mode) ?? undefined;
     try {
-      const root = await containmentRoot(this.ctx);
       if (input.tool_name === "Bash") {
-        return await terminalBashDecision(String(ti.command ?? ""), { cwd, root, reviewPaths: this.opts.reviewPaths?.() ?? new Set(), mode });
+        const command = String(ti.command ?? "");
+        if (!/git/i.test(command)) return null; // only git can be denied (§46): nothing to read, nothing to fail
+        return await terminalBashDecision(command, { cwd, root: await containmentRoot(this.ctx), reviewPaths: this.opts.reviewPaths?.() ?? new Set() });
       }
       const file = toolFile(ti, cwd);
       if (!file || !EDIT_TOOLS_RE.test(str(input.tool_name) ?? "")) return null;
-      return terminalEditDecision(file, { root, scratchDirs: this.opts.scratchDirs, mode, isPlanFile: (f) => isPlanFile(f, this.ctx) });
+      return terminalEditDecision(file, { root: await containmentRoot(this.ctx), scratchDirs: this.opts.scratchDirs, mode, isPlanFile: (f) => isPlanFile(f, this.ctx) });
     } catch (e) {
       this.opts.log("warn", `terminal: the guard could not read this call (${String(e)}); asking`);
       return { decision: "ask", reason: TERMINAL_GUARD_FAILED_REASON };

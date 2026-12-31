@@ -222,15 +222,15 @@ import Testing
         var raised: [AttentionEvent] = []
         app.onAttention = { raised.append($0) }
         let waiting = TerminalWaiting(kind: .permission, message: "Claude needs your permission to use Bash", since: "2026-11-20T10:00:00Z")
-        let p1 = TerminalPermission(requestId: "r1", toolName: "Bash", summary: "Bash: git push",
-                                    reason: "ReviewGate: this git command changes the repository", since: "2026-11-20T10:00:00Z")
+        let p1 = TerminalPermission(requestId: "r1", toolName: "Write", summary: "/Users/dev/notes.txt",
+                                    reason: "ReviewGate: This edit is outside the project", since: "2026-11-20T10:00:00Z")
         let info = TerminalSessionInfo(running: true, hooksSeen: true, waiting: waiting, permissions: [p1])
         app.handle(.state(snapshot(seq: 1, phase: .running, terminal: info)))
         app.handle(.state(snapshot(seq: 2, phase: .running, terminal: info)))
         #expect(raised.map(\.key) == ["termperm:t1:r1"])
         #expect(raised.first?.kind == .permission)
         #expect(raised.first?.requestId == "r1")
-        #expect(raised.first?.body == "Bash: git push — ReviewGate: this git command changes the repository")
+        #expect(raised.first?.body == "/Users/dev/notes.txt — ReviewGate: This edit is outside the project")
         #expect(app.terminalPermissions == [p1])
         // A second dialog: its own key; the wait is still not raised as `term:`.
         let p2 = TerminalPermission(requestId: "r2", toolName: "WebFetch", summary: "", since: "2026-11-20T10:00:05Z")

@@ -6,7 +6,7 @@ import { cliSessionFile } from "../src/session/cliRecords.js";
 import { RETIRED_REASON } from "../src/session/hookServer.js";
 import { TERMINAL_ELSEWHERE_TOOLS_MATCHER } from "../src/session/terminalSpec.js";
 import { CONTINUED_TITLE_SUFFIX } from "../src/engine.js";
-import { TERMINAL_GIT_ASK_REASON, TERMINAL_GIT_DENY_REASON, TERMINAL_GIT_NO_ASK_REASON } from "../src/session/terminalGuard.js";
+import { TERMINAL_GIT_DENY_REASON } from "../src/session/terminalGuard.js";
 import { BACKGROUND_PROMPT_REASON, BACKGROUND_TOOL_REASON, BRIDGE_DENY_MESSAGE, movingReason, STOP_FEEDBACK_PREFIX } from "../src/session/terminalSession.js";
 import { spawn, type ChildProcess } from "node:child_process";
 import { NO_MANAGED_POLICY, type ManagedPolicy } from "../src/statusline/managed.js";
@@ -345,7 +345,7 @@ describe("terminal chats (§57)", () => {
     expect(await newTerminal(mac)).toBeTruthy();
   });
 
-  it("§57.8 the guard: git that changes the repository asks, git that throws work away is denied, an outside edit asks", async () => {
+  it("§57.8 the guard: git that changes the repository is the TUI's call, git that throws work away is denied, an outside edit asks", async () => {
     const r = await rig();
     const id = await newTerminal(r);
     const s = await spec(r, id);
@@ -354,9 +354,9 @@ describe("terminal chats (§57)", () => {
     const pre = (tool_name: string, tool_input: Record<string, unknown>, permission_mode = "auto") =>
       hook(s, { hook_event_name: "PreToolUse", tool_name, tool_input, tool_use_id: `t${Math.random()}`, prompt_id: "p1", permission_mode });
     const answer = (decision: string, reason: string) => ({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: decision, permissionDecisionReason: reason } });
-    // The incident: auto mode, `git commit` before the review was accepted — the TUI must ask.
-    expect(await pre("Bash", { command: "git add -A && git commit -m 'feat: done'" })).toEqual(answer("ask", TERMINAL_GIT_ASK_REASON));
-    expect(await pre("Bash", { command: "git push origin main" }, "bypassPermissions")).toEqual(answer("deny", TERMINAL_GIT_NO_ASK_REASON));
+    // A commit or a push: the user's own permission mode and rules decide, in every mode — ReviewGate adds no dialog.
+    expect(await pre("Bash", { command: "git add -A && git commit -m 'feat: done'" })).toEqual({});
+    expect(await pre("Bash", { command: "git push origin main" }, "bypassPermissions")).toEqual({});
     write(r.dir, "README.md", "edited\n");
     expect(await pre("Bash", { command: "git reset --hard" })).toEqual(answer("deny", TERMINAL_GIT_DENY_REASON));
     expect(await pre("Bash", { command: "git status && git diff" })).toEqual({});
@@ -395,7 +395,7 @@ describe("terminal chats (§57)", () => {
     expect(await hook(s, { hook_event_name: "PreToolUse", ...w })).toEqual({});
     await hook(s, { hook_event_name: "PostToolUse", ...w, tool_response: { type: "create", filePath: join(r.dir, "App.java") } });
     const bash = { tool_name: "Bash", tool_input: { command: shape.command, ...shape.input }, tool_use_id: "c1", prompt_id: "p1" };
-    expect((await hook(s, { hook_event_name: "PreToolUse", ...bash })).hookSpecificOutput).toMatchObject({ permissionDecision: "ask" }); // §57.8
+    expect(await hook(s, { hook_event_name: "PreToolUse", ...bash })).toEqual({}); // §57.8: the TUI's call
     const from = { sha: sh(r.dir, "rev-parse", "HEAD").trim(), branch: "main" };
     sh(r.dir, "add", "-A");
     sh(r.dir, "commit", "-qm", "fix: App");
