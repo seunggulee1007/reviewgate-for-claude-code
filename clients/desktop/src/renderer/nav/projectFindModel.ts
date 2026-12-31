@@ -4,6 +4,7 @@
  * grouped by file and the summary line. The Mac's are Core `CodeBrowserText` / `CodeBrowserStore.searchKey`.
  */
 import type { ProjectSearchEvent, ProjectSearchMatch } from "@reviewgate/engine";
+import { escapeLiteral, unquoted } from "../../../../../engine/src/files/pcreQuote";
 import { t } from "../i18n";
 import { splitPath, type PreviewPart } from "./navModel";
 
@@ -29,7 +30,7 @@ export function typingSearches(query: string): "clear" | "search" | "wait" {
 /** Why `query` is no regular expression (JavaScript's reason, without its "Invalid regular expression: /…/:" lead); null: it is. */
 export function regexProblem(query: string): string | null {
   try {
-    new RegExp(query);
+    new RegExp(unquoted(query)); // as the engine checks it
     return null;
   } catch (e) {
     const text = e instanceof Error ? e.message : String(e);
@@ -48,13 +49,13 @@ export function regexProblemText(reason: string): string {
 const WORD = "[\\p{L}\\p{M}\\p{N}\\p{Pc}]";
 
 /**
- * The pattern the rows are marked with: the query (escaped unless `regex`); for whole words the engine's rule — no word
+ * The pattern the rows are marked with: the query (escaped unless `regex`, whose `\Q…\E` is read as PCRE does); for whole words the engine's rule — no word
  * character on either side, `(?<!W)(?:…)(?!W)` with `u` (`\b` is ASCII only: a Hangul word never matched). A regex `u`
  * refuses (a loose escape like `\-`) falls back to ASCII words without it. null: none.
  */
 export function findPattern(query: string, o: FindOptions): RegExp | null {
   if (query === "") return null;
-  const source = o.regex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const source = o.regex ? unquoted(query) : escapeLiteral(query);
   const flags = o.caseSensitive ? "g" : "gi";
   try {
     if (!o.wholeWord) return new RegExp(source, flags);

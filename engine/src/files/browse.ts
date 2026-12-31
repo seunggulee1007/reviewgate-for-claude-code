@@ -6,6 +6,7 @@ import { CommandRefused } from "../errors.js";
 import { getGitPath, shadowArgs } from "../git/exec.js";
 import { repoRelativeInside } from "../platform/paths.js";
 import type { ProjectSearchMatch } from "../protocol.js";
+import { unquoted } from "./pcreQuote.js";
 
 /** `project_file` sends at most this many lines (the rest: `truncated`). */
 export const PROJECT_FILE_MAX_LINES = 20_000;
@@ -116,7 +117,7 @@ export async function searchProject(root: string, opts: ProjectSearchOptions): P
   const regex = opts.regex === true;
   if (regex) {
     try {
-      new RegExp(query, caseSensitive ? "" : "i");
+      new RegExp(unquoted(query), caseSensitive ? "" : "i"); // `\Q…\E` is PCRE's; git has the final say
     } catch (e) {
       // "Invalid regular expression: /(/i: Unterminated group" → "Unterminated group"
       const reason = (e instanceof Error ? e.message : String(e)).replace(/^Invalid regular expression: \/.*\/[a-z]*: /s, "");
@@ -147,7 +148,7 @@ export async function searchProject(root: string, opts: ProjectSearchOptions): P
   } catch (e) {
     // A git built without PCRE refuses `-P`: once more as an extended regex (no `\d`, lookarounds — they then do not
     // match) or the fixed string, whole words as git's `-w`.
-    if (e instanceof CommandRefused && e.code === "no_pcre") return grep(regex ? "-E" : "-F", query, wholeWord);
+    if (e instanceof CommandRefused && e.code === "no_pcre") return grep(regex ? "-E" : "-F", regex ? unquoted(query) : query, wholeWord); // ERE has no `\Q`
     throw e;
   }
 }
@@ -291,7 +292,7 @@ function cutLine(text: string, query: string, caseSensitive: boolean, regex: boo
   if (text.length <= PROJECT_SEARCH_LINE_MAX) return { text, start: 0 };
   let at = 0;
   if (regex || wholeWord) {
-    const source = regex ? query : escapeRegex(query);
+    const source = regex ? unquoted(query) : escapeRegex(query);
     const flags = caseSensitive ? "" : "i";
     const tries: [string, string][] = wholeWord
       ? [[`(?<!${WORD_CHAR})(?:${source})(?!${WORD_CHAR})`, `${flags}u`], [`(?<!\\w)(?:${source})(?!\\w)`, flags]]

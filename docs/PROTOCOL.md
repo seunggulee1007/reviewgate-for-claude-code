@@ -7389,7 +7389,8 @@ type ProjectSearchMatch = { path: string; line: number; text: string; windowStar
   client can open a match at its column in the line, not in the window (Windows does; the Mac opens at the line). git failing otherwise: `search_failed:<its first line>`.
 - **`regex: true`** (the user: "정규식 이런건 안돼?"): the query is a Perl-compatible regular expression (`git grep -P`, the
   closest to JavaScript's and ICU's syntax; `-i` as above). A git built without PCRE refuses `-P`: the search runs
-  once more with `-E` (POSIX extended — `\d`, lookarounds and the like then do not match). **Characters, not bytes:** `-P`
+  once more with `-E` (POSIX extended — `\d`, lookarounds and the like then do not match; `\Q…\E` is rewritten as for
+  the JavaScript check below, since ERE would read "Q"). **Characters, not bytes:** `-P`
   runs in a UTF-8 locale — `LC_ALL=en_US.UTF-8` on macOS, `C.UTF-8` elsewhere (on Windows the value Git for Windows itself
   sets when none is given) — since git compiles PCRE2 with `PCRE2_UTF | PCRE2_UCP` only when its `is_utf8_locale()` sees a
   UTF-8 codeset after the dot of LC_ALL / LC_CTYPE / LANG (Git for Windows reads the variables themselves). Under the
@@ -7397,7 +7398,9 @@ type ProjectSearchMatch = { path: string; line: number; text: string; windowStar
   and later on PCRE2 10.35+) `\w`, `\d` and `\b` are Unicode (a Hangul syllable is a `\w`); an older git leaves them ASCII.
   Exception to "only ASCII letters fold": `-i` here folds Unicode case (`ÉCOLE` finds "école"). `LANGUAGE` is dropped, so
   git's messages stay English for the reason below. Before git runs, the engine
-  compiles it as a JavaScript `RegExp` (`i` unless `caseSensitive`); one that does not compile there, or that git refuses
+  compiles it as a JavaScript `RegExp` (`i` unless `caseSensitive`) with PCRE's `\Q…\E` rewritten first — outside a
+  character class the quoted text (no `\E`: to the end) is escaped, a stray `\E` dropped (`engine/src/files/pcreQuote.ts`;
+  `\Qfoo(` was refused "Unterminated group"), `git -P` still gets the query as written and has the final say; one that does not compile there, or that git refuses
   (`fatal: -e option, '<query>': <reason>`, exit 128), is refused `invalid_regex:<reason>` — the reason as JavaScript or
   git words it (git's line read whole, then its reason cut), ≤ 200 characters (`invalid_regex:Unterminated group`, `invalid_regex:lookbehind assertion is not fixed
   length`). The reply echoes `regex: true`; a long line's window centres on the pattern's first match (the line's start
@@ -7409,7 +7412,7 @@ type ProjectSearchMatch = { path: string; line: number; text: string; windowStar
   the UTF-8 locale too and folds Unicode case); a regex whose last `\Q` has no `\E` gets one before `)` — PCRE (and ICU)
   quote to the pattern's end, so `\Qa.c` was refused "missing closing parenthesis" — but not one opened inside a
   character class (`[\Q]a`; PCRE quotes there too, and the class would take the wrapper's closing part and match nearly
-  every line): git refuses it as without whole words (the engine checks the query with JavaScript, which reads `\Q` as Q).
+  every line): git refuses it as without whole words (the engine checks the query with JavaScript, which reads a class's `\Q` as Q).
   That class tracking (`]` right after `[` / `[^` is a character; `[:alpha:]` does not close a class, a `[:` with a `]`
   before its `:]` is no POSIX class) is rough (PCRE skips a leading `\E` / `\Q\E` before a literal `]`: `[\E]\Qa`), so whenever a `\E`
   was added the bare query is first compiled by git `-P` alone (pathspec `:(exclude,glob)**`, no file read
@@ -7461,13 +7464,16 @@ type ProjectSearchMatch = { path: string; line: number; text: string; windowStar
   file opens in the review's diff, which takes the sidebar to Changes). The field searches 300 ms after typing stops (two
   characters or more; Enter any — once that search is answered, Enter / Shift+Enter go to the next / previous match), [Aa]
   match case, [W] whole word, [.*] regular expression: `regex: true` is sent only while it is on; a pattern JavaScript's
-  `RegExp` cannot read is said under the field ("잘못된 정규식: <reason>") and nothing is sent; the engine's
-  `invalid_regex` refusal reads the same way; an engine without `regex` ignores the field. Under the field the Mac's summary
+  `RegExp` cannot read (`\Q…\E` rewritten as the engine does) is said under the field ("잘못된 정규식: <reason>") and nothing
+  is sent; the engine's `invalid_regex` refusal reads the same way; an engine without `regex` ignores the field. Under the field the Mac's summary
   ("12개 찾음 · 파일 3개", orange with "앞의 500개만" / "20초 뒤 멈춤") or the refusal. The matches by file: name, folder, count
   (a click opens its first match), then line number and the line without its indent, the matches marked with the reply's
   own query and switches (a whole word by the engine's rule above: `(?<!W)(?:…)(?!W)` with `u`, W the same
   `[\p{L}\p{M}\p{N}\p{Pc}]` — `\b` was ASCII only, so a Hangul word was never marked and opened at column 1; a regex `u`
-  refuses falls back to ASCII `\w` edges). A regex result is marked off the window's thread by the find bars' worker
+  refuses falls back to ASCII `\w` edges). In a regex the marks and the column read `\Q…\E` as the engine's PCRE does
+  (no `\E`: quoted to the end; a stray `\E` is nothing): the quoted text is escaped before the `RegExp` is built, outside
+  a character class only (`\\Q` stays a backslash and a Q). The check before sending reads the query the
+  same way, as the engine's does. A regex result is marked off the window's thread by the find bars' worker
   (`findRegex.ts`, ended after 1 s; the rows unmarked until it answers, and for good when it was too slow), and opening one
   of its matches finds the column there too (column 1 when too slow) — a backtracking pattern cannot freeze the window. A click or Enter opens a match where §62 opens a result (a changed file
   in its diff, any other file in the project file view, at the match's column — in the line, a cut line's column moved by
@@ -13974,14 +13980,15 @@ main conversation and the review untouched. Client-only: no command, event or se
 ## 78. Windows back on their desktops (Mac)
 
 The launch restore (M19, §55.7) put every reopened window back at its frame — but all on the current Mission Control
-desktop. Each window now goes back to the desktop it was on at quit. Client-only (Mac); no wire change.
+desktop. With the setting below on (off by default), each window goes back to the desktop it was on at quit. Client-only
+(Mac); no wire change.
 
 - **Saved.** `AppSettings.OpenWindowState` gains `space?: {id: UInt64, uuid: String}` — the one user desktop the window
   is on (nil: on none or several, on a full-screen one, or unknown), written with the frame whenever the list is written
   (and at quit). An older list without it reads as before.
-- **Restored.** After the launch restore has opened every window (sequentially, as before), each one is moved to its
-  saved desktop when a desktop with the same id **and** uuid is still listed (a restart may renumber them — then nothing
-  moves) and the window is not already there; the first window last, then it takes the focus as before.
+- **Restored** (only with the setting on; off, no window is moved). After the launch restore has opened every window
+  (sequentially, as before), each one is moved to its saved desktop when a desktop with the same id **and** uuid is still
+  listed (a restart may renumber them — then nothing moves) and the window is not already there; the first window last, then it takes the focus as before.
 - **How (App `WindowSpaces`).** There is no public API: SkyLight's private calls, loaded with `dlsym` — any symbol missing
   means no saving and no moving. `SLSCopySpacesForWindows(cid, 0x7, [wid])` reads a window's desktop;
   `SLSCopyManagedDisplaySpaces` lists them (`Spaces[]` of each display: `type` 0 = a user desktop, `id64`, `uuid`). macOS

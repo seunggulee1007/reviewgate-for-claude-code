@@ -1,7 +1,8 @@
 import { spawnSync } from "node:child_process";
-import { realpathSync, symlinkSync } from "node:fs";
+import { chmodSync, realpathSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { getGitPath, setGitPath } from "../src/git/exec.js";
 import { lineWindow, NO_FILES_PATHSPEC, PROJECT_FILE_MAX_BYTES, PROJECT_FILE_MAX_LINES, PROJECT_SEARCH_LINE_MAX, searchProject } from "../src/files/browse.js";
 import { makeHarness, type Harness } from "./helpers/engine.js";
 import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
@@ -172,6 +173,38 @@ describe("§47 project_search", () => {
     expect(await texts({ query: "주문", regex: true, wholeWord: true })).toEqual(["주문 x", "(주문)"]);
     // A fixed string's regex characters are escaped on the way to -P.
     expect(await texts({ query: "(주문)", wholeWord: true })).toEqual(["(주문)"]);
+  });
+
+  it("a regex's `\\Q…\\E` that JavaScript cannot read is searched: PCRE quotes it", async () => {
+    const { h, dir } = await opened();
+    write(dir, "p.txt", "x foo( y\nfoo\n[a\nxfoo(\n");
+    const texts = async (cmd: Record<string, unknown>) =>
+      (await h.engine.request({ type: "project_search", query: "", regex: true, ...cmd })).matches.filter((m) => m.path === "p.txt").map((m) => m.text);
+    expect(await texts({ query: "\\Qfoo(" })).toEqual(["x foo( y", "xfoo("]);
+    expect(await texts({ query: "\\Qfoo(", wholeWord: true })).toEqual(["x foo( y"]);
+    expect(await texts({ query: "\\Q[a\\E" })).toEqual(["[a"]);
+    // What is left unquoted is still checked.
+    await expect(texts({ query: "\\Qa\\E(" })).rejects.toThrow(/^invalid_regex:/);
+    // A cut line's window centres on the quoted text.
+    expect(lineWindow(`${"a".repeat(900)}foo(${"b".repeat(900)}`, "\\Qfoo(", false, true)).toContain("foo(");
+  });
+
+  it.skipIf(process.platform === "win32")("a git without PCRE: the `-E` fallback gets the `\\Q…\\E` rewritten too", async () => {
+    const dir = track(makeRepo());
+    write(dir, "e.txt", "foo)a\nQfoo\na.c\nabc\n");
+    const real = getGitPath();
+    const fake = join(track(makeTempDir("rg-nopcre")), "git");
+    write(join(fake, ".."), "git", `#!/bin/sh\nfor a; do [ "$a" = -P ] && { echo "fatal: cannot use Perl-compatible regexes when not compiled with USE_LIBPCRE" >&2; exit 128; }; done\nexec '${real}' "$@"\n`);
+    chmodSync(fake, 0o755);
+    setGitPath(fake);
+    try {
+      const texts = async (query: string, wholeWord = false) =>
+        (await searchProject(dir, { query, regex: true, wholeWord })).matches.filter((m) => m.path === "e.txt").map((m) => m.text);
+      expect(await texts("\\Qfoo)a")).toEqual(["foo)a"]);
+      expect(await texts("\\Qa.c\\E", true)).toEqual(["a.c"]);
+    } finally {
+      setGitPath(real);
+    }
   });
 
   it("wholeWord: a regex whose `\\Q` has no `\\E` still searches (the wrapper's closing part is not quoted with it)", async () => {
