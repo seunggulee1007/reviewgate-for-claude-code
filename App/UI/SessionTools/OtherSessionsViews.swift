@@ -56,6 +56,8 @@ struct OtherSessionsSection: View {
                     .task(id: RefreshKey(root: store.projectInfo?.root, engine: store.isEngineRunning, frontmost: activeState == .key)) {
                         // Only while this window is in front: the registry is read every 30 s, and once when it comes back.
                         guard activeState == .key, store.projectInfo != nil, store.isEngineRunning else { return }
+                        // §78: not at the key change itself — a swipe across the app's desktops cancels it (the id changes).
+                        try? await Task.sleep(for: .seconds(ActivationRefreshPolicy.settle))
                         while !Task.isCancelled {
                             await store.sessionTools.refreshSessions()
                             try? await Task.sleep(for: .seconds(30))

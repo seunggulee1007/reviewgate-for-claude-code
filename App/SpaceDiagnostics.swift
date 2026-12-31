@@ -134,6 +134,15 @@ enum SpaceDiagnostics {
         log("\(event)", [("why", "\(reason)")])
     }
 
+    /// The settled activation refresh (`ActivationRefresh`): `event` and the policy's static reason word, the wait in ms and,
+    /// when it ran, how many windows it refreshed and how many stay marked.
+    static func deferredRefresh(_ event: StaticString, why: String, waitedMs: Int, ran: Int? = nil, stale: Int? = nil) {
+        var fields = [("why", why), ("waitedMs", String(waitedMs))]
+        if let ran { fields.append(("ran", String(ran))) }
+        if let stale { fields.append(("stale", String(stale))) }
+        log("\(event)", fields)
+    }
+
     /// `WindowSpaces.move`, logging the window number, desktop before / wanted, and the result.
     @discardableResult
     static func move(_ window: NSWindow, to space: AppSettings.WindowSpace?) -> Bool {

@@ -14067,6 +14067,33 @@ desktop. With the setting below on (off by default), each window goes back to th
     key there could start a new back-and-forth or take the focus from another display. The diagnostics above (`lagMs`,
     `evAgeMs`) measure the delay instead.
   - Tests: Core `SpaceFocusPolicyTests`.
+- **Settled refresh.** The late activation lands while the app's main thread is busy (up to ~97 % CPU around a desktop
+  change): coming back to the app, and each workbench window becoming key, started work in every window at once — the
+  review's re-diff, the edited file's look, the editability check, the folder tree's listings, the workbench list and
+  the quiet fetch — and their replies re-drew all windows, also those on other desktops. That work now waits until the
+  app has stayed active, with the same key window, on the same desktop, for 1 s (Core `ActivationRefreshPolicy`): a key
+  change or a desktop change meanwhile starts the wait again, resigning active drops it. Only windows the user can see
+  then (visible, on the active desktop, and `occlusionState` visible — or the key window, whose occlusion state can lag
+  after a desktop change or be covered by another app's floating window) are refreshed; the others stay marked and refresh once
+  they become key (after the same wait). What is refreshed is unchanged — only when.
+  - **App `ActivationRefresh`** feeds the policy the app becoming / resigning active, the active desktop changing and a
+    workbench window becoming key, keeps the one timer, and marks windows: all of them when the app becomes active (the
+    re-diff while reviewing, the edited file's look, the editability check, the folder tree), the window that became key
+    (the workbench list and the quiet fetch — run only while it still is key). The windows' own `didBecomeActive` /
+    `didBecomeKey` handlers are gone.
+  - **Log** (tag `space`, as above): `refresh-deferred why=activate|key waitedMs=<ms since the first ask> ran=<windows
+    refreshed> stale=<marks left>` when it runs, `refresh-deferred-cancel why=inactive waitedMs=<ms>` when the app
+    resigned active first.
+  - **No redraw for the same key window.** The registry's focused window (read by the app's scenes for the Settings
+    store) is written only when another window becomes key: the same window becoming key again — each activation, a
+    sheet closing — no longer re-evaluates the app's scenes and menus.
+  - **No redraw for the same folder listing.** The folder tree's refresh no longer writes its model when nothing
+    changed: a folder listed before keeps its rows without a "loading" write, and a reply equal to what the tree holds
+    is dropped (nor are the open folders written to the project's settings again). A changed listing shows as before.
+  - **Other Claude sessions.** The sidebar's look-up of other sessions in the repository, which ran the moment its window
+    became key, starts 1 s later (then every 30 s, as before); a key change meanwhile cancels it.
+  - Tests: Core `ActivationRefreshPolicyTests` (`theKeyWindowRefreshesEvenWhenItsOcclusionSaysCovered` among them),
+    `FileTreeModelTests.aRefreshWithNothingChangedDoesNotTouchTheModel`.
 
 ## 79. The guide (코드 해설)
 
