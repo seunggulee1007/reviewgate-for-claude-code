@@ -10593,8 +10593,10 @@ type ClientCapabilities = {
   only for a `permission` whose target names the chat and the request. A button sends `rg:notificationClick {answer}` to
   the window that posted it without bringing it forward; the window answers only while that chat is still the live
   terminal chat (`notificationAnswerPlan`), through the card's own `answerTerminalPermission` (`permission_gone` only
-  logged, any other refusal the session banner). Windows has no "unlock first" for a toast button (the Mac's
-  `.authenticationRequired`). A click on the toast itself shows the terminal as before.
+  logged, any other refusal the session banner). Windows shows toasts on the lock screen, so — as the Mac's
+  `.authenticationRequired` — [한 번 허용] counts only on an unlocked PC: when `powerMonitor.getSystemIdleState(0)` is
+  `locked` at the moment of the button, main drops it and only logs it (answer in the window); [거부] goes through. A
+  click on the toast itself shows the terminal as before.
 - **Background terminals** (as the Mac §57.5 / §57.10, `terminalChat.ts`): the renderer keeps a background chat's
   xterm (its persistent element, still fed by main), so switching back shows the same screen, scrollback and unsent
   input; a terminal not on screen (a background chat, a hidden shell tab) gives its WebGL context back (`terminalGpu`

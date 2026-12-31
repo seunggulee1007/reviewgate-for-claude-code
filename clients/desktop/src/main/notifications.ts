@@ -7,7 +7,7 @@
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { app, BrowserWindow, ipcMain, nativeImage, Notification, shell, type NativeImage } from "electron";
+import { app, BrowserWindow, ipcMain, nativeImage, Notification, powerMonitor, shell, type NativeImage } from "electron";
 import { logLine } from "./log.js";
 import { AttentionCounter, badgeDescription, Coalescer, dotBitmap, shouldNotify, validateNotify } from "./notify.js";
 import { groupEnabled, notificationSettingsUrl, notifyGroupOf } from "./notify.js"; // MARK: wave4b w4-notify
@@ -16,7 +16,11 @@ import { loadSettings } from "./settings.js";
 import type { NotificationClick } from "../shared/ipc.js";
 import { SoundGate, soundCategoryOf, soundFilesOf, soundToPlay, WINDOWS_NOTIFICATION_SOUND } from "../shared/notificationSounds.js"; // §39.7
 
-type Deps = { focusWindow: (win: BrowserWindow) => void };
+type Deps = {
+  focusWindow: (win: BrowserWindow) => void;
+  /** §57.15: whether the session is locked now (`powerMonitor.getSystemIdleState(0)`); injectable for tests. */
+  systemIdleState?: () => "active" | "idle" | "locked" | "unknown";
+};
 
 const counter = new AttentionCounter();
 const coalescer = new Coalescer();
@@ -115,6 +119,7 @@ export function closeShown(id: number): void {
 }
 
 export function installNotifications(deps: Deps): void {
+  const idleState = deps.systemIdleState ?? (() => powerMonitor.getSystemIdleState(0));
   ipcMain.handle("rg:notify", (evt, raw: unknown) => {
     const req = validateNotify(raw);
     const win = BrowserWindow.fromWebContents(evt.sender);
@@ -153,6 +158,12 @@ export function installNotifications(deps: Deps): void {
       n.on("action", (details) => {
         const answer = answerOfButton(answers, details.actionIndex);
         if (answer === null || win.isDestroyed()) return;
+        // Windows shows toasts on the lock screen: [한 번 허용] counts only on an unlocked PC (the Mac's
+        // `.authenticationRequired`) — from the lock screen it is only logged; [거부] goes through.
+        if (answer && idleState() === "locked") {
+          logLine(`w${id}`, "warn", "notification: Allow once from the lock screen ignored — answer in the window");
+          return;
+        }
         const click: NotificationClick = { kind: req.kind, ...(req.target ? { target: req.target } : {}), answer };
         win.webContents.send("rg:notificationClick", click);
       });

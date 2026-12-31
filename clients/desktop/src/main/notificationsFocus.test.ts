@@ -75,7 +75,7 @@ describe("§57.15 a terminal permission's toast", () => {
   it("carries [한 번 허용] [거부]; a button answers in its window without bringing it forward", async () => {
     const { installNotifications } = await import("./notifications");
     const focused: unknown[] = [];
-    installNotifications({ focusWindow: (w) => void focused.push(w) });
+    installNotifications({ focusWindow: (w) => void focused.push(w), systemIdleState: () => "idle" });
     const notify = handlers.get("rg:notify")!;
     const w = fakeWindow(7);
     const target = { chatId: "t1", requestId: "r1" };
@@ -86,10 +86,28 @@ describe("§57.15 a terminal permission's toast", () => {
     n.emit("action", { actionIndex: 5, selectionIndex: -1 }, 5, -1); // not a button of its own: nothing
     expect(w.sent).toEqual([["rg:notificationClick", { kind: "permission", target, answer: false }]]);
     expect(focused).toEqual([]);
+    n.emit("action", { actionIndex: 0, selectionIndex: -1 }, 0, -1); // unlocked: Allow once goes through
+    expect(w.sent.at(-1)).toEqual(["rg:notificationClick", { kind: "permission", target, answer: true }]);
     // Deny only; a plain permission has no buttons.
     await notify({ sender: { id: 7, win: w.win } }, { kind: "permission", title: "t", body: "b", key: "termperm:t1:r2", target: { chatId: "t1", requestId: "r2" }, answers: "deny" });
     expect(made[made.length - 1]!.options["actions"]).toEqual([{ type: "button", text: "Deny" }]);
     await notify({ sender: { id: 7, win: w.win } }, { kind: "permission", title: "t", body: "b", key: "perm:r3", target: { chatId: "c1", requestId: "r3" } });
     expect(made[made.length - 1]!.options["actions"]).toBeUndefined();
+  });
+});
+
+describe("§57.15 a terminal permission's toast on the lock screen", () => {
+  it("drops Allow once (only logged) and lets Deny through", async () => {
+    const { installNotifications } = await import("./notifications");
+    installNotifications({ focusWindow: () => undefined, systemIdleState: () => "locked" });
+    const notify = handlers.get("rg:notify")!;
+    const w = fakeWindow(8);
+    const target = { chatId: "t1", requestId: "r9" };
+    await notify({ sender: { id: 8, win: w.win } }, { kind: "permission", title: "t", body: "b", key: "termperm:t1:r9", target, answers: "allowDeny" });
+    const n = made[made.length - 1]!;
+    n.emit("action", { actionIndex: 0, selectionIndex: -1 }, 0, -1);
+    expect(w.sent).toEqual([]);
+    n.emit("action", { actionIndex: 1, selectionIndex: -1 }, 1, -1);
+    expect(w.sent).toEqual([["rg:notificationClick", { kind: "permission", target, answer: false }]]);
   });
 });
