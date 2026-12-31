@@ -30,14 +30,10 @@ enum SpaceFocusSync {
 
     private static var uptime: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
-    /// A workbench window itself: not a sheet or panel on it, not the board, Settings or another window.
-    private static func isWorkbench(_ window: NSWindow) -> Bool {
-        window.sheetParent == nil && !(window is NSPanel) && WorkbenchRegistry.shared.entries.contains { $0.window === window }
-    }
-
+    /// `isWorkbench`: the workbench window itself (the log's `cls=workbench`), not a sheet on it, the board or another window.
     private static func facts(_ window: NSWindow) -> SpaceFocusPolicy.Window {
-        SpaceFocusPolicy.Window(number: window.windowNumber, isWorkbench: isWorkbench(window), isVisible: window.isVisible,
-                                onActiveSpace: window.isOnActiveSpace, isKey: window.isKeyWindow)
+        SpaceFocusPolicy.Window(number: window.windowNumber, isWorkbench: SpaceDiagnostics.windowClass(window) == "workbench",
+                                isVisible: window.isVisible, onActiveSpace: window.isOnActiveSpace, isKey: window.isKeyWindow)
     }
 
     private static func perform(_ action: SpaceFocusPolicy.Action) {

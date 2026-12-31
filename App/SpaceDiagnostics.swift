@@ -45,7 +45,7 @@ enum SpaceDiagnostics {
 
     /// What kind of app window this is, as a static word: `sheet`, `workbench`, `board`, `panel`, `settings`, `shortcuts` or
     /// `other`.
-    private static func windowClass(_ window: NSWindow) -> String {
+    static func windowClass(_ window: NSWindow) -> String {
         if window.sheetParent != nil || window.isSheet { return "sheet" }
         if WorkbenchRegistry.shared.entries.contains(where: { $0.window === window }) { return "workbench" }
         let id = window.identifier?.rawValue ?? ""
