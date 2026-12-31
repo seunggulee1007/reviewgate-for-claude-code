@@ -41,7 +41,7 @@ public struct FindPattern: Sendable, Equatable {
                 // The query alone first: wrapped, "a)(b" would pass as a valid pattern.
                 expression = try NSRegularExpression(pattern: source, options: flags)
                 if options.wholeWord {
-                    source = #"\b(?:"# + source + #")\b"#
+                    source = #"\b(?:"# + Self.closingQuote(source) + #")\b"#
                     expression = try NSRegularExpression(pattern: source, options: flags)
                 }
             } catch let failure {
@@ -51,6 +51,31 @@ public struct FindPattern: Sendable, Equatable {
         }
         self.expression = expression
         self.error = error
+    }
+
+    /// `source` with the `\E` its last `\Q` lacks: unterminated, ICU (and PCRE) quote to the pattern's end, so a whole-word
+    /// wrapper's closing part would be quoted too (`\Qa.c` → invalid). Quoted, only `\E` is an escape. A `\E` with no `\Q`
+    /// is not added: ICU reads it as a literal "E". Read by Unicode scalars, as ICU does: a combining mark after `\Q` would
+    /// make one Character with the Q. (A `\Q` left open inside a character class never gets here: ICU refuses the query
+    /// alone, checked first.)
+    static func closingQuote(_ source: String) -> String {
+        let scalars = Array(source.unicodeScalars)
+        var quoted = false
+        var i = 0
+        while i < scalars.count {
+            if scalars[i] == "\\" {
+                let next = i + 1 < scalars.count ? scalars[i + 1] : nil
+                if !quoted {
+                    quoted = next == "Q"
+                    i += 1
+                } else if next == "E" {
+                    quoted = false
+                    i += 1
+                }
+            }
+            i += 1
+        }
+        return quoted ? source + #"\E"# : source
     }
 
     public var isEmpty: Bool { query.isEmpty }

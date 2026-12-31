@@ -14,7 +14,7 @@ import { stepReference } from "./navModel";
 import { currentLocation, useNav } from "./navStore";
 import { regexLane, type RegexWorker } from "../findRegex";
 import FindWorker from "../findWorker?worker&inline";
-import { AUTO_SEARCH_DELAY_MS, findKey, findPattern, firstColumn, groupMatches, regexJob, regexProblem, regexProblemText, typingSearches, type FindGroup, type FindOptions } from "./projectFindModel";
+import { AUTO_SEARCH_DELAY_MS, findKey, findPattern, firstColumn, groupMatches, lineColumn, regexJob, regexProblem, regexProblemText, typingSearches, type FindGroup, type FindOptions } from "./projectFindModel";
 
 /** The worker that finds a regex match's column when it opens (one at a time; a newer one replaces it). */
 let openLane: ReturnType<typeof regexLane> | null = null;
@@ -183,7 +183,7 @@ export const useProjectFind = create<FindState>((set, get) => {
       const pattern = findPattern(r.query, r.options);
       const go = (column: number) => useNav.getState().openTarget({ path: match.path, line: match.line, column }, currentLocation());
       if (!r.options.regex || !pattern) {
-        go(firstColumn(match.text, pattern));
+        go(lineColumn(match, firstColumn(match.text, pattern)));
         return;
       }
       // A regular expression's first match is found in the worker (regexJob); too slow, or no worker: column 1.
@@ -191,7 +191,7 @@ export const useProjectFind = create<FindState>((set, get) => {
       const still = () => get().result === r && get().current === index;
       openLane.run({ ...regexJob(pattern), texts: [match.text] }).then(
         (answer) => {
-          if (answer !== undefined && still()) go((answer?.[0]?.[0]?.start ?? 0) + 1);
+          if (answer !== undefined && still()) go(lineColumn(match, (answer?.[0]?.[0]?.start ?? 0) + 1));
         },
         () => {
           if (still()) go(1);

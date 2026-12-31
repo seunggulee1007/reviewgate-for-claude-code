@@ -7363,7 +7363,7 @@ project_search { query: string; caseSensitive?: boolean; wholeWord?: boolean; re
 // replies
 type ProjectFileEvent   = { type: "project_file"; id?; path: string; lines: string[]; isBinary: boolean; truncated: boolean; size: number };
 type ProjectSearchEvent = { type: "project_search"; id?; query: string; regex?: true; matches: ProjectSearchMatch[]; truncated: boolean; timedOut?: true };
-type ProjectSearchMatch = { path: string; line: number; text: string };
+type ProjectSearchMatch = { path: string; line: number; text: string; windowStart?: number };
 ```
 
 - **Which files.** Go to File is `list_files` (§23) without its folders: `git ls-files --cached --others --exclude-standard`,
@@ -7384,7 +7384,9 @@ type ProjectSearchMatch = { path: string; line: number; text: string };
   and `invalid_query` (a control character — a newline would make git search each line — or over 500 characters). git's
   output is read as it streams, path verbatim (`-z`): the first `limit` matches (default 500, at most 2 000), then git is
   stopped and `truncated`; after 20 s likewise with `timedOut` (the matches found until then). A line over 400 characters
-  comes back as 400 around its first match, "…" where cut. git failing otherwise: `search_failed:<its first line>`.
+  comes back as 400 around its first match, "…" where cut; cut at its start, the match says where the window starts
+  (`windowStart`: the 0-based UTF-16 index in the line of the text's first character after the "…"; absent otherwise) so a
+  client can open a match at its column in the line, not in the window (Windows does; the Mac opens at the line). git failing otherwise: `search_failed:<its first line>`.
 - **`regex: true`** (the user: "정규식 이런건 안돼?"): the query is a Perl-compatible regular expression (`git grep -P`, the
   closest to JavaScript's and ICU's syntax; `-i` as above). A git built without PCRE refuses `-P`: the search runs
   once more with `-E` (POSIX extended — `\d`, lookarounds and the like then do not match). **Characters, not bytes:** `-P`
@@ -7404,9 +7406,14 @@ type ProjectSearchMatch = { path: string; line: number; text: string };
 - **`wholeWord`**: the match may not touch a word character — a letter, mark, digit or connector of any script,
   `[\p{L}\p{M}\p{N}\p{Pc}]` — on either side. On the PCRE path the pattern is sent as
   `(?<![\p{L}\p{M}\p{N}\p{Pc}])(?:<query>)(?![\p{L}\p{M}\p{N}\p{Pc}])`, a fixed string escaped first (so it runs as `-P` in
-  the UTF-8 locale too and folds Unicode case). git's own `-w` is used only without PCRE (`-F -w` / `-E -w`): it knows
+  the UTF-8 locale too and folds Unicode case); a regex whose last `\Q` has no `\E` gets one before `)` — PCRE (and ICU)
+  quote to the pattern's end, so `\Qa.c` was refused "missing closing parenthesis" — but not one opened inside a
+  character class (`[\Q]a`; PCRE quotes there too, and the class would take the wrapper's closing part and match nearly
+  every line): git refuses it as without whole words (the engine checks the query with JavaScript, which reads `\Q` as Q). git's own `-w` is used only without PCRE (`-F -w` / `-E -w`): it knows
   ASCII words only ("주문" was found inside "가주문나") and retries a failed match from the next position, not the next
-  alternative (`a|ab` found neither "ab" nor "cab ab").
+  alternative (`a|ab` found neither "ab" nor "cab ab"). A long line's window centres on the first whole-word match (JavaScript's
+  `RegExp` with the same edges and `u`; ASCII `\w` edges for a regex `u` refuses) — it centred on the first plain hit,
+  so `cart` on a line starting "cartId …" showed a window without the word, unmarked, opened at column 1.
 - **Lanes.** `project_file` is a read on the query lane (with `list_files`); `project_search` has a lane of its own
   (`search`) so a slow grep never holds up the composer's @-mention list, and nothing waits behind a turn or a commit.
 - **Mac** (Core `Session/CodeBrowser.swift` — `CodeBrowserStore`, `CodeBrowserText`, `AppState.openProjectFile(path:line:)`;
@@ -7429,13 +7436,14 @@ type ProjectSearchMatch = { path: string; line: number; text: string };
   - **Find in Project** (⇧⌘F, File menu; a fourth sidebar tab "Search"): the field searches 300 ms after typing stops (two
     characters or more; ↩ any), [Aa] match case, [W] whole word, [.*] regular expression ("정규식 사용"; the rows are
     marked by Core `FindPattern.projectSearch` with the switches the reply was searched with, kept with it in
-    `CodeBrowserStore.searchPattern` — a regex when the reply says `regex`, a whole word by the engine's rule above (the
-    find bars keep ICU's `\b`); a query ICU cannot compile marks nothing and says so in red under the field — the engine's
-    `invalid_regex` reason once it refused this very query (`answeredKey`; never an earlier query's), else "Invalid regex"
+    `CodeBrowserStore.searchPattern` — a regex when the reply says `regex`, a whole word by the engine's rule above, a
+    `\Q` without `\E` closed as there (the find bars keep ICU's `\b`); a query ICU cannot compile marks nothing and says so in red under the field — the engine's
+    `invalid_regex` reason once it refused this very query (`currentSearchError`, by `answeredKey`; never an earlier query's), else "Invalid regex"
     with ICU's reason in the tooltip; once the engine answered it with matches, its summary instead, ICU's reason in the
     summary's tooltip; a row's "Find in Project" turns it off; a regular expression marks a row within
     `FindBudget.rowLimit`, 50 ms, and a row it runs out on stays unmarked); "12 matches in 3 files" (with "only the first 500" / "stopped
-    after 20 s"); the matches by file — the file's name, folder and count, then line number and the line without its indent,
+    after 20 s"), or in red the engine's refusal — `currentSearchError` too: once the query or a switch changes the old
+    refusal goes (it stayed until the next answer, and for good on a one-character query); the matches by file — the file's name, folder and count, then line number and the line without its indent,
     the query marked; a click opens the file at that line (the header at its first match), the open one is highlighted. A
     newer search drops an older reply; showing the tab again does not search again.
   - **For other views**: `AppState.openProjectFile(path:line:)` takes a repo-relative path or an absolute one inside the
@@ -7456,7 +7464,8 @@ type ProjectSearchMatch = { path: string; line: number; text: string };
   refuses falls back to ASCII `\w` edges). A regex result is marked off the window's thread by the find bars' worker
   (`findRegex.ts`, ended after 1 s; the rows unmarked until it answers, and for good when it was too slow), and opening one
   of its matches finds the column there too (column 1 when too slow) — a backtracking pattern cannot freeze the window. A click or Enter opens a match where §62 opens a result (a changed file
-  in its diff, any other file in the project file view, at the match's column), F3 / Shift+F3 in the field or the list
+  in its diff, any other file in the project file view, at the match's column — in the line, a cut line's column moved by
+  its `windowStart`: it opened that many characters too far left), F3 / Shift+F3 in the field or the list
   open the next / previous one (wrapping), ↑ / ↓ select, Esc gives the keyboard back; the match opened last is
   highlighted. A right-click copies the full path, path:line or the line. A newer search drops an older reply (numbered),
   the same query and switches are not sent again, another project drops the results (the query stays). It opens with
@@ -8859,7 +8868,7 @@ pieces). Clients only.
   change). Three switches, all off by default, and all off is the search as it was: a case-insensitive substring of the
   trimmed query (the chat's also ignores accents; code is searched as written). "Aa" match case; "W" whole word — the
   query must have a word boundary at both ends (`\b(?:…)\b`, the query escaped unless ".*" is on; Hangul and other
-  letters are word characters); ".*" the query is a regular expression, kept as written (not trimmed), `^` / `$` per line,
+  letters are word characters; on the Mac a `\Q` without `\E` is closed before `)`, as §47's `wholeWord`); ".*" the query is a regular expression, kept as written (not trimmed), `^` / `$` per line,
   matches of no length ignored. An invalid expression finds nothing and the bar says why. Core `FindOptions` /
   `FindPattern` (`NSRegularExpression`); with "W" or ".*" on, accents count in the chat too.
   **A regular expression is bounded in time** (`FindBudget`): a pattern that backtracks without end (`(\w+\s?)*$` on a

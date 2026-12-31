@@ -165,7 +165,7 @@ extension FindPattern {
         guard !alone.isEmpty, alone.error == nil else { return alone }
         let source = options.regex ? alone.query : NSRegularExpression.escapedPattern(for: alone.query)
         let word = #"[\p{L}\p{M}\p{N}\p{Pc}]"#
-        return FindPattern("(?<!\(word))(?:\(source))(?!\(word))", options: FindOptions(caseSensitive: options.caseSensitive, regex: true))
+        return FindPattern("(?<!\(word))(?:\(closingQuote(source)))(?!\(word))", options: FindOptions(caseSensitive: options.caseSensitive, regex: true))
     }
 }
 
@@ -205,6 +205,11 @@ public final class CodeBrowserStore {
     public private(set) var searchError: String?
     /// `searchKey` of the search `searchReply` / `searchError` answer (the field's error is the current query's only).
     public private(set) var answeredKey: String?
+    /// `searchError` while it answers the query and switches on now; nil once either changed (an earlier query's error
+    /// never shows for this one, not while it waits to be searched either).
+    public var currentSearchError: String? {
+        answeredKey == Self.searchKey(query: searchQuery, caseSensitive: caseSensitive, wholeWord: wholeWord, regex: regex) ? searchError : nil
+    }
     /// The rows' marks: the reply's query with the switches it was searched with (`FindPattern.projectSearch`), not the
     /// ones on now.
     public private(set) var searchPattern = FindPattern.none

@@ -271,6 +271,10 @@ import Testing
         #expect(FindPattern.projectSearch("CART", options: FindOptions(caseSensitive: true, wholeWord: true)).ranges(in: "a cart").isEmpty)
         // The query alone is checked first; without [W] it is the plain pattern.
         #expect(FindPattern.projectSearch("a)(b", options: FindOptions(wholeWord: true, regex: true)).error != nil)
+        let quoted = FindPattern.projectSearch(#"\Qa.c"#, options: FindOptions(wholeWord: true, regex: true))
+        #expect(quoted.error == nil && found(quoted, "abc a.c xa.c") == ["a.c"])   // a `\Q` without `\E`: the engine's too
+        let marked = FindPattern.projectSearch("\\Q\u{301}a", options: FindOptions(wholeWord: true, regex: true))
+        #expect(marked.error == nil && marked.matches("x \u{301}a y"))   // a combining mark right after `\Q`
         #expect(FindPattern.projectSearch(" cart ", options: FindOptions()) == FindPattern(" cart ", options: FindOptions()))
         #expect(FindPattern.projectSearch("  ", options: FindOptions(wholeWord: true)).isEmpty)
         // A row's marks are bounded (the sidebar's FindBudget.rowLimit): a backtracking pattern gives up instead of stalling.
@@ -304,8 +308,13 @@ import Testing
         let key = CodeBrowserStore.searchKey(query: "((", caseSensitive: false, wholeWord: false, regex: true)
         #expect(browser.answeredKey == key && browser.searchError == CodeBrowserText.invalidRegex("missing closing parenthesis"))
         #expect(browser.searchPattern.isEmpty)
+        #expect(browser.currentSearchError == browser.searchError)
+        browser.caseSensitive = true   // another switch: another search, the error is not its
+        #expect(browser.currentSearchError == nil)
+        browser.caseSensitive = false
         browser.searchQuery = "("   // not searched (one character): the error above answers another query
         #expect(browser.answeredKey != CodeBrowserStore.searchKey(query: browser.searchQuery, caseSensitive: false, wholeWord: false, regex: true))
+        #expect(browser.searchError != nil && browser.currentSearchError == nil)
         browser.searchQuery = ""
         await app.searchProject()
         #expect(browser.answeredKey == nil && browser.searchPattern.isEmpty)

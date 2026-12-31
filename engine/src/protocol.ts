@@ -3846,8 +3846,12 @@ export type EditBlock = "binary" | "too_large" | "not_utf8" | "symlink" | "read_
 /** §83: reply to `save_file` — the file holds the text; `version` is what the next save is checked against. */
 export type FileSavedEvent = { type: "file_saved"; id?: string; path: string; version: string; size: number };
 
-/** §47: one matching line — repo-relative path, 1-based line, its text (≤ 400 characters around the first match, "…" where cut). */
-export type ProjectSearchMatch = { path: string; line: number; text: string };
+/**
+ * §47: one matching line — repo-relative path, 1-based line, its text (≤ 400 characters around the first match, "…" where
+ * cut). `windowStart`: a line cut at its start — the 0-based UTF-16 index in the line of the text's first character after
+ * its leading "…".
+ */
+export type ProjectSearchMatch = { path: string; line: number; text: string; windowStart?: number };
 
 /**
  * §47: reply to `project_search` — the matches in git's order (file by file, line by line). `truncated`: there were more
