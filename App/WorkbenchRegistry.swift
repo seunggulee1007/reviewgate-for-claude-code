@@ -409,7 +409,12 @@ final class WorkbenchRegistry {
         if focused === entry { focused = entries.last }
     }
 
-    func setFocused(_ entry: WorkbenchWindowEntry) { focused = entry }
+    /// The same window becoming key again (each activation, a sheet closing) publishes nothing: the app's scenes read
+    /// `focused` (the Settings store), and an equal write would still invalidate them (§78).
+    func setFocused(_ entry: WorkbenchWindowEntry) {
+        guard focused !== entry else { return }
+        focused = entry
+    }
 
     /// The window whose store has `url` open (standardized path), if any.
     func entry(for url: URL) -> WorkbenchWindowEntry? {
