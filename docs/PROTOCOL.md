@@ -1952,6 +1952,8 @@ type TurnCheckpointView = {
   §3 rule; `send_failed` if it could not go out — the rewind itself already happened). The client's "이 시점으로
   되돌리기" = `rewind {toTurn, mode: "both"}`; "편집 후 재시도" = the same with `editText` (`mode: "conversation"` when the
   files should stay).
+- **The Mac rewind sheet has no default button** (`RewindSheet`): Return does not press Rewind — Esc or Cancel closes the
+  sheet, Rewind takes a click. Before, Return alone rewound (the sheet opens on "Both": the conversation and the files).
 - Verified with the real CLI (driver-m23 step 4): after `rewind {files}` the turn-A content is back and turn B's new file is
   gone; after `rewind {conversation, editText}` the forked chat remembers turn A's word and not turn B's.
 

@@ -351,7 +351,7 @@ struct RewindSheet: View {
                     if store.isRewinding { ProgressView().controlSize(.small) } else { Text("Rewind") }
                 }
                 .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.defaultAction)
+                // No default action: Return alone must not rewind the conversation and the files (§26).
                 .disabled(!checkpoint.allows(mode) || store.isRewinding || store.rewindBlocker(mode: mode) != nil)
                 .accessibilityIdentifier("Rewind confirm")
             }
