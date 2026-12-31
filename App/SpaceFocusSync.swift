@@ -32,7 +32,7 @@ enum SpaceFocusSync {
 
     /// `isWorkbench`: the workbench window itself (the log's `cls=workbench`), not a sheet on it, the board or another window.
     private static func facts(_ window: NSWindow) -> SpaceFocusPolicy.Window {
-        SpaceFocusPolicy.Window(number: window.windowNumber, isWorkbench: SpaceDiagnostics.windowClass(window) == "workbench",
+        SpaceFocusPolicy.Window(number: window.windowNumber, isWorkbench: SpaceDiagnostics.windowClass(window) == .workbench,
                                 isVisible: window.isVisible, onActiveSpace: window.isOnActiveSpace, isKey: window.isKeyWindow)
     }
 

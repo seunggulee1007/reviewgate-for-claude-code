@@ -43,17 +43,20 @@ enum SpaceDiagnostics {
         observe(center, NSWindow.didResignKeyNotification, "win-resign-key", window: true)
     }
 
-    /// What kind of app window this is, as a static word: `sheet`, `workbench`, `board`, `panel`, `settings`, `shortcuts` or
-    /// `other`.
-    static func windowClass(_ window: NSWindow) -> String {
-        if window.sheetParent != nil || window.isSheet { return "sheet" }
-        if WorkbenchRegistry.shared.entries.contains(where: { $0.window === window }) { return "workbench" }
+    /// What kind of app window this is; the raw value is the log's static word (`cls=`).
+    enum WindowClass: String {
+        case sheet, workbench, board, panel, settings, shortcuts, other
+    }
+
+    static func windowClass(_ window: NSWindow) -> WindowClass {
+        if window.sheetParent != nil || window.isSheet { return .sheet }
+        if WorkbenchRegistry.shared.entries.contains(where: { $0.window === window }) { return .workbench }
         let id = window.identifier?.rawValue ?? ""
-        if id == "ReviewGate.AgentBoard" { return "board" }
-        if window is NSPanel { return "panel" }
-        if id.localizedCaseInsensitiveContains("settings") { return "settings" }   // SwiftUI's Settings scene
-        if id.hasPrefix(keyboardShortcutsWindowID) { return "shortcuts" }
-        return "other"
+        if id == "ReviewGate.AgentBoard" { return .board }
+        if window is NSPanel { return .panel }
+        if id.localizedCaseInsensitiveContains("settings") { return .settings }   // SwiftUI's Settings scene
+        if id.hasPrefix(keyboardShortcutsWindowID) { return .shortcuts }
+        return .other
     }
 
     /// win-key / win-resign-key: the window number, its desktop, kind, sheet / parent window, whether it is on the active
@@ -61,7 +64,7 @@ enum SpaceDiagnostics {
     private static func windowFields(_ window: NSWindow) -> [(String, String)] {
         var fields = [("win", String(window.windowNumber)),
                       ("home", WindowSpaces.space(of: window).map { String($0.id) } ?? "?"),
-                      ("cls", windowClass(window))]
+                      ("cls", windowClass(window).rawValue)]
         if let parent = window.sheetParent ?? window.parent { fields.append(("parent", String(parent.windowNumber))) }
         fields.append(("onActive", String(window.isOnActiveSpace)))
         fields.append(("ev", NSApp.currentEvent.map { eventWord($0.type) } ?? "none"))
