@@ -23,8 +23,7 @@ enum SpaceFocusSync {
             let window = note.object as? NSWindow   // delivered on the main queue
             MainActor.assumeIsolated {
                 guard let window else { return }
-                let event = SpaceFocusPolicy.Event.windowBecameKey(facts(window), appActive: NSApp.isActive, candidates: [])
-                perform(policy.handle(event, now: uptime))
+                perform(policy.handle(.windowBecameKey(facts(window), appActive: NSApp.isActive), now: uptime))
             }
         }
     }
@@ -55,8 +54,6 @@ enum SpaceFocusSync {
                 }
                 SpaceDiagnostics.orderFront(window, "space-key-sync")
             }
-        case .makeKey:
-            return   // no key change on a late activation (§78)
         }
     }
 }
