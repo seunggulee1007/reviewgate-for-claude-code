@@ -7,12 +7,13 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import type { AppSettings, NotificationClick } from "../../shared/ipc";
 import { t } from "../i18n";
-import { notificationClickPlan, type ClickReveal } from "../notifyClick";
+import { notificationAnswerPlan, notificationClickPlan, type ClickReveal } from "../notifyClick";
 import { sessionsOf } from "../sessions";
 import { useStore } from "../store";
 import { continueInViewedChat, untilLive, viewChat } from "../viewedChat";
 import { focusLiveTerminal, liveTerminalChatId } from "../terminal/terminalChat"; // §57.17
 import { revealPermissionCard } from "./chat/PermissionBits";
+import { answerTerminalPermission } from "./terminal/TerminalPermissionCards"; // §57.15
 
 /** The OS refused one of this window's notifications (main says so once per window). */
 const useTrouble = create<{ trouble: boolean }>(() => ({ trouble: false }));
@@ -41,6 +42,13 @@ export function useNotificationNotices(): void {
   useEffect(() => {
     const offClick = window.rg.onNotificationClick?.((click: NotificationClick) => {
       const s = useStore.getState();
+      // §57.15: a terminal permission toast's button — answered as its card answers (a `permission_gone` is only logged);
+      // nothing comes forward. A chat no longer live has no such dialog: nothing is sent.
+      if (click.answer !== undefined) {
+        const answer = notificationAnswerPlan(click, liveTerminalChatId(s.state));
+        if (answer) void answerTerminalPermission(answer.chatId, answer.requestId, answer.allow);
+        return;
+      }
       const sessions = sessionsOf(s.state);
       const backgroundTerminalIds = (sessions.backgroundTerminals ?? []).filter((b) => b.running).map((b) => b.chatId);
       const plan = notificationClickPlan(click, { tab: s.tab, currentChatId: sessions.currentId, openTabIds: sessions.openTabIds, backgroundTerminalIds });

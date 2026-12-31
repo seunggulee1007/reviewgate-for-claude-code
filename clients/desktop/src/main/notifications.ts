@@ -9,6 +9,7 @@ import { app, BrowserWindow, ipcMain, nativeImage, Notification, shell, type Nat
 import { logLine } from "./log.js";
 import { AttentionCounter, badgeDescription, Coalescer, dotBitmap, shouldNotify, validateNotify } from "./notify.js";
 import { groupEnabled, notificationSettingsUrl, notifyGroupOf } from "./notify.js"; // MARK: wave4b w4-notify
+import { answerOfButton, notificationAnswerButtons } from "./notify.js"; // MARK: terminal-win (§57.15)
 import { loadSettings } from "./settings.js";
 import type { NotificationClick } from "../shared/ipc.js";
 
@@ -86,7 +87,9 @@ export function installNotifications(deps: Deps): void {
     if (!coalescer.admit(id, req.key)) return false;
     const slot = `${id}\u0000${req.key}`;
     shown.get(slot)?.close();
-    const n = new Notification({ title: req.title, body: req.body, silent: settings.notificationSound === false });
+    // MARK: terminal-win (§57.15): a terminal permission's toast carries [한 번 허용] [거부] (or [거부] alone).
+    const actions = req.answers ? notificationAnswerButtons(req.answers).map((b) => ({ type: "button" as const, text: b.label })) : undefined;
+    const n = new Notification({ title: req.title, body: req.body, silent: settings.notificationSound === false, ...(actions ? { actions } : {}) });
     n.on("click", () => {
       if (win.isDestroyed()) return;
       deps.focusWindow(win);
@@ -94,6 +97,17 @@ export function installNotifications(deps: Deps): void {
       const click: NotificationClick = { kind: req.kind, ...(req.target ? { target: req.target } : {}) };
       win.webContents.send("rg:notificationClick", click);
     });
+    // MARK: terminal-win (§57.15): a button answers the dialog in the window that posted it, without bringing it forward
+    // (as the Mac's banner actions) — the renderer answers as its card does.
+    if (req.answers) {
+      const answers = req.answers;
+      n.on("action", (details) => {
+        const answer = answerOfButton(answers, details.actionIndex);
+        if (answer === null || win.isDestroyed()) return;
+        const click: NotificationClick = { kind: req.kind, ...(req.target ? { target: req.target } : {}), answer };
+        win.webContents.send("rg:notificationClick", click);
+      });
+    }
     n.on("failed", (_e, error) => {
       // MARK: wave4b w4-notify — Windows refused it (no Start menu shortcut for the AUMID, notifications off for the app…).
       logLine(`w${id}`, "warn", `notification not shown: ${String(error)}`);

@@ -395,12 +395,20 @@ export type CrashNotice = { headline: string; version: string };
 /** `rg:notify` (src/main/notify.ts validates it): what needs the user while the window is in the background. */
 export type NotifyKind = "turn_done" | "permission" | "plan" | "question" | "error" | "side_answer" | "peer_message" | "agents_done"; // wave3 desktop-agents: agents_done = §36.4
 /** `key` coalesces repeats (the same key within a few seconds is shown once). */
-export type NotifyRequest = { kind: NotifyKind; title: string; body: string; key: string; target?: NotifyTarget }; // wave4b w4-notify: target
+export type NotifyRequest = { kind: NotifyKind; title: string; body: string; key: string; target?: NotifyTarget; answers?: NotifyAnswers }; // wave4b w4-notify: target
 // MARK: wave4b w4-notify
 /** §39.6: where a click lands — the chat tab (`state.sessions.currentId` when posted) and the permission / question card. */
 export type NotifyTarget = { chatId?: string; requestId?: string };
-/** `rg:notificationClick` (main → the window that posted it, already in front): the notification the user clicked. */
-export type NotificationClick = { kind: NotifyKind; target?: NotifyTarget };
+/**
+ * §57.15 / §57.17: a terminal chat's bridged permission dialog — the toast's buttons, as the Mac's categories: [한 번 허용]
+ * and [거부] when what is asked shows whole in it, else [거부] only.
+ */
+export type NotifyAnswers = "allowDeny" | "deny";
+/**
+ * `rg:notificationClick` (main → the window that posted it): the notification the user clicked (the window is already in
+ * front) — or, `answer`, one of its buttons (§57.15: allow / deny; the window stays where it is).
+ */
+export type NotificationClick = { kind: NotifyKind; target?: NotifyTarget; answer?: boolean };
 
 export type ToolchainInfo = {
   platform: NodeJS.Platform; electron: string; node: string; chrome: string;

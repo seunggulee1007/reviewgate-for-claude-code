@@ -4,7 +4,7 @@
  * window is not focused and the setting is on, coalesces repeats, and counts what the user has not seen
  * yet per window (dock / taskbar badge, Windows overlay icon + frame flash), cleared when the window gains focus.
  */
-import type { NotifyKind, NotifyRequest, NotifyTarget } from "../shared/ipc.js";
+import type { NotifyAnswers, NotifyKind, NotifyRequest, NotifyTarget } from "../shared/ipc.js";
 import { t } from "../renderer/i18n"; // MARK: wave4d w4d-windows
 
 export const NOTIFY_KINDS: ReadonlySet<NotifyKind> = new Set<NotifyKind>(["turn_done", "permission", "plan", "question", "error", "side_answer", "peer_message", "agents_done"]);
@@ -29,7 +29,22 @@ export function validateNotify(raw: unknown): NotifyRequest | null {
   const key = cleanText(r["key"], MAX_KEY);
   if (title === null || body === null || key === null) return null;
   const target = validTarget(r["target"]); // MARK: wave4b w4-notify
-  return { kind: r["kind"] as NotifyKind, title, body, key, ...(target ? { target } : {}) };
+  // §57.15: buttons only for a permission that names the chat and the dialog they answer; anything else drops them.
+  const answers = r["kind"] === "permission" && target?.chatId && target.requestId && (r["answers"] === "allowDeny" || r["answers"] === "deny") ? (r["answers"] as NotifyAnswers) : null;
+  return { kind: r["kind"] as NotifyKind, title, body, key, ...(target ? { target } : {}), ...(answers ? { answers } : {}) };
+}
+
+// MARK: terminal-win (§57.15 / §57.17) — a terminal permission's toast answers from its buttons
+
+/** The toast's buttons, in the Mac's order: [한 번 허용] [거부], or [거부] alone. */
+export function notificationAnswerButtons(answers: NotifyAnswers): { label: string; allow: boolean }[] {
+  const deny = { label: t("Deny"), allow: false };
+  return answers === "allowDeny" ? [{ label: t("Allow Once"), allow: true }, deny] : [deny];
+}
+
+/** What button `index` answers (null: not one of them). */
+export function answerOfButton(answers: NotifyAnswers, index: number): boolean | null {
+  return notificationAnswerButtons(answers)[index]?.allow ?? null;
 }
 
 // MARK: wave4b w4-notify — §39.6 notifications you notice

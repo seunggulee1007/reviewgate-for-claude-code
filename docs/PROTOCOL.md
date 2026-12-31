@@ -10571,8 +10571,16 @@ type ClientCapabilities = {
   허용" only there), the summary (monospaced, selectable, three lines, then it scrolls), the §57.8 guard's reason in
   orange, and [거부] / [한 번 허용] → `terminal_permission_response`. No [허용하고 따라가기]. A `permission_gone`
   (answered in the terminal first) is only logged — the card goes with the next state; any other refusal is the session
-  banner. The OS notification is the terminal wait's own ("터미널에서 허용이 필요해요", `term:` key, no action buttons):
-  no `termperm:` notification yet.
+  banner. While a card exists it is its own OS notification, as on the Mac: key `termperm:<chat>:<requestId>` (once per
+  dialog; the plain `term:` wait of that dialog is not raised too — `terminalAttentions` in `terminalChat.ts`), "터미널에서
+  허용이 필요해요 — <summary, its first line ≤ 160> — <reason>". Its toast carries [한 번 허용] [거부] (Electron's
+  `Notification` `actions`, buttons on Windows; `answers: "allowDeny"` in `rg:notify`), or [거부] alone (`"deny"`) when the
+  summary does not show whole — a second line, over 160 characters, or clipped by the engine (`…`). Main keeps the buttons
+  only for a `permission` whose target names the chat and the request. A button sends `rg:notificationClick {answer}` to
+  the window that posted it without bringing it forward; the window answers only while that chat is still the live
+  terminal chat (`notificationAnswerPlan`), through the card's own `answerTerminalPermission` (`permission_gone` only
+  logged, any other refusal the session banner). Windows has no "unlock first" for a toast button (the Mac's
+  `.authenticationRequired`). A click on the toast itself shows the terminal as before.
 - **Background terminals** (as the Mac §57.5 / §57.10, `terminalChat.ts`): the renderer keeps a background chat's
   xterm (its persistent element, still fed by main), so switching back shows the same screen, scrollback and unsent
   input; a terminal not on screen (a background chat, a hidden shell tab) gives its WebGL context back (`terminalGpu`

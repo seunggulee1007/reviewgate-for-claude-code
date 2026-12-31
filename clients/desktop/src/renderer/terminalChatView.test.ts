@@ -198,6 +198,28 @@ describe("terminalChat rules", () => {
     expect(m.chat.terminalWaitingOf(state("c1", term({ waiting })))).toBeNull();
   });
 
+  it("§57.15 a bridged dialog raises its own attention, with [한 번 허용] only when it shows whole; its wait is not raised too", () => {
+    const p = { requestId: "r1", toolName: "Bash", summary: "Bash: npm run build", reason: null, since: "2026-12-01T00:00:00Z" };
+    expect(m.chat.terminalPermissionAttention(p, "t1")).toEqual({ kind: "permission", body: "Permission needed in the terminal — Bash: npm run build", key: "termperm:t1:r1", answers: "allowDeny" });
+    expect(m.chat.terminalPermissionAttention({ ...p, summary: "", reason: "touches .env" }, "t1").body).toBe("Permission needed in the terminal — Bash — touches .env");
+    // Not shown whole: a second line, over 160 characters, or clipped by the engine — [거부] alone.
+    expect(m.chat.terminalPermissionAttention({ ...p, summary: "Bash: a\nb" }, "t1").answers).toBe("deny");
+    expect(m.chat.terminalPermissionAttention({ ...p, summary: "x".repeat(161) }, "t1").answers).toBe("deny");
+    expect(m.chat.terminalPermissionAttention({ ...p, summary: "x".repeat(160) }, "t1").answers).toBe("allowDeny");
+    expect(m.chat.terminalPermissionAttention({ ...p, summary: "Bash: long…" }, "t1").answers).toBe("deny");
+    const waiting = { kind: "permission" as const, message: "Bash: npm run build", since: "2026-12-01T00:00:01Z" };
+    const live = m.chat.terminalAttentions(state("t1", term({ waiting, permissions: [p] })));
+    expect([...live.keys()]).toEqual(["termperm:t1:r1"]);
+    expect(live.get("termperm:t1:r1")).toMatchObject({ kind: "permission", target: { chatId: "t1", requestId: "r1" }, answers: "allowDeny" });
+    // No dialog to answer (the bridge off, answered): the plain wait, without buttons.
+    const plain = m.chat.terminalAttentions(state("t1", term({ waiting, permissions: [] })));
+    expect([...plain.entries()]).toEqual([["term:t1:2026-12-01T00:00:01Z", { kind: "permission", body: "Permission needed in the terminal — Bash: npm run build", target: { chatId: "t1" } }]]);
+    // A question is its own wait, raised beside the dialog.
+    expect([...m.chat.terminalAttentions(state("t1", term({ waiting: { ...waiting, kind: "question" }, permissions: [p] }))).keys()]).toEqual(["termperm:t1:r1", "term:t1:2026-12-01T00:00:01Z"]);
+    // Not the live chat: its dialogs are not the app's to answer.
+    expect(m.chat.terminalAttentions(state("c1", term({ permissions: [p] }))).size).toBe(0);
+  });
+
   it("§57.10 a background terminal: whose it is, and its wait raises attention with the key it has when live", () => {
     const waiting = { kind: "question" as const, message: "Which file?", since: "2026-12-01T00:00:00Z" };
     const bg = (currentId: string, w: typeof waiting | null, running = true) =>

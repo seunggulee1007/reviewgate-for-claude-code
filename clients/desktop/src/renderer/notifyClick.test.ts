@@ -3,7 +3,24 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { EngineEvent } from "@reviewgate/engine";
 import { notificationFor } from "./attention";
 import { initI18n } from "./i18n";
-import { notificationClickPlan } from "./notifyClick";
+import { notificationAnswerPlan, notificationClickPlan } from "./notifyClick";
+
+describe("§57.15 a terminal permission toast's button", () => {
+  const click = { kind: "permission" as const, target: { chatId: "t1", requestId: "r1" } };
+
+  it("answers the dialog while its chat is the live terminal chat", () => {
+    expect(notificationAnswerPlan({ ...click, answer: true }, "t1")).toEqual({ chatId: "t1", requestId: "r1", allow: true });
+    expect(notificationAnswerPlan({ ...click, answer: false }, "t1")).toEqual({ chatId: "t1", requestId: "r1", allow: false });
+  });
+
+  it("sends nothing for a chat no longer live, a plain click, or a click without its dialog", () => {
+    expect(notificationAnswerPlan({ ...click, answer: true }, "t2")).toBeNull();
+    expect(notificationAnswerPlan({ ...click, answer: true }, null)).toBeNull();
+    expect(notificationAnswerPlan(click, "t1")).toBeNull();
+    expect(notificationAnswerPlan({ kind: "permission", target: { chatId: "t1" }, answer: true }, "t1")).toBeNull();
+    expect(notificationAnswerPlan({ kind: "question", target: { chatId: "t1", requestId: "r1" }, answer: true }, "t1")).toBeNull();
+  });
+});
 
 describe("a clicked notification", () => {
   const here = { tab: "changes" as const, currentChatId: "c1", openTabIds: ["c1", "c2"] };
