@@ -83,6 +83,12 @@ export function projectFileLines({ path, bytes, size }: ProjectBytes): ProjectFi
 export type ProjectSearchOptions = { query: unknown; caseSensitive?: unknown; wholeWord?: unknown; regex?: unknown; limit?: unknown; timeoutMs?: number };
 export type ProjectSearchResult = { query: string; regex: boolean; matches: ProjectSearchMatch[]; truncated: boolean; timedOut: boolean };
 
+/**
+ * A pathspec no file matches, whatever the user's `GIT_*_PATHSPECS` say: `glob` magic (an explicit one wins over
+ * GIT_NOGLOB_PATHSPECS, which made a plain `*` literal) with `**` (GIT_GLOB_PATHSPECS kept a plain `*` within a folder).
+ */
+export const NO_FILES_PATHSPEC = ":(exclude,glob)**";
+
 /** A word character for whole-word search: a letter, mark, digit or connector (`_`) of any script — the clients' rule too. */
 export const WORD_CHAR = "[\\p{L}\\p{M}\\p{N}\\p{Pc}]";
 /**
@@ -130,7 +136,14 @@ export async function searchProject(root: string, opts: ProjectSearchOptions): P
   if (!regex && !wholeWord) return grep("-F", query);
   const source = regex ? query : escapeRegex(query);
   try {
-    return await grep("-P", wholeWord ? `(?<!${WORD_CHAR})(?:${closeQuote(source)})(?!${WORD_CHAR})` : source);
+    const closed = wholeWord ? closeQuote(source) : source;
+    // Safety net for an added `\E`: closeQuote follows classes only roughly (PCRE skips a leading `\E` / `\Q\E` before a
+    // literal `]`), and a class it misread would take the wrapper in and match nearly every line — the bare query is
+    // compiled by PCRE first (git compiles before it reads a file; the pathspec excludes them all) and refused as git refuses it.
+    if (closed !== source) {
+      await runGrep(root, [...head, "-P", "-e", source, "--", NO_FILES_PATHSPEC], { query, caseSensitive, wholeWord, regex, syntax: "-P", limit, timeoutMs: opts.timeoutMs });
+    }
+    return await grep("-P", wholeWord ? `(?<!${WORD_CHAR})(?:${closed})(?!${WORD_CHAR})` : source);
   } catch (e) {
     // A git built without PCRE refuses `-P`: once more as an extended regex (no `\d`, lookarounds — they then do not
     // match) or the fixed string, whole words as git's `-w`.
@@ -144,7 +157,7 @@ export async function searchProject(root: string, opts: ProjectSearchOptions): P
  * closing part would be quoted too (`\Qa.c` → missing closing parenthesis). Quoted, only `\E` is an escape. Not for a
  * `\Q` opened inside a character class (PCRE quotes there too): the class would take the wrapper's closing part up to
  * `WORD_CHAR`'s `]` and match nearly every line — left open, git refuses it as without whole words. In a class `]` right
- * after `[` / `[^` is a character, and `[:alpha:]` does not close it.
+ * after `[` / `[^` is a character, and `[:alpha:]` does not close it (a `[:` with a `]` before its `:]` is no POSIX class).
  */
 function closeQuote(source: string): string {
   let inClass = false;
@@ -162,7 +175,7 @@ function closeQuote(source: string): string {
       if (c === "]") inClass = false;
       else if (c === "[" && source[i + 1] === ":") {
         const close = source.indexOf(":]", i + 2);
-        if (close >= 0) i = close + 1;
+        if (close >= 0 && !source.slice(i + 2, close).includes("]")) i = close + 1;
       }
     } else if (c === "[") {
       inClass = true;

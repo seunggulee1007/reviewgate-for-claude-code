@@ -1,7 +1,8 @@
+import { spawnSync } from "node:child_process";
 import { realpathSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { lineWindow, PROJECT_FILE_MAX_BYTES, PROJECT_FILE_MAX_LINES, PROJECT_SEARCH_LINE_MAX, searchProject } from "../src/files/browse.js";
+import { lineWindow, NO_FILES_PATHSPEC, PROJECT_FILE_MAX_BYTES, PROJECT_FILE_MAX_LINES, PROJECT_SEARCH_LINE_MAX, searchProject } from "../src/files/browse.js";
 import { makeHarness, type Harness } from "./helpers/engine.js";
 import { makeTempDir, removeDir, sh, write } from "./helpers/repo.js";
 
@@ -185,9 +186,18 @@ describe("§47 project_search", () => {
     await expect(h.engine.request({ type: "project_search", query: "[\\Q]a", regex: true, wholeWord: true })).rejects.toThrow(/^invalid_regex:/);
     await expect(h.engine.request({ type: "project_search", query: "[[:alpha:]\\Q", regex: true, wholeWord: true })).rejects.toThrow(/^invalid_regex:/);
     await expect(h.engine.request({ type: "project_search", query: "[^]\\Qa]", regex: true, wholeWord: true })).rejects.toThrow(/^invalid_regex:/);
+    // A class PCRE reads otherwise (`\E` / `\Q\E` skipped before a literal `]`): once a `\E` was added, the bare query is
+    // checked with PCRE first, so these are refused as without whole words instead of matching every line (or none).
+    for (const query of ["[\\Q\\E]\\Qa", "[\\E]\\Qa", "[^\\Q\\E]\\Qa"]) {
+      await expect(h.engine.request({ type: "project_search", query, regex: true, wholeWord: true })).rejects.toThrow(/^invalid_regex:/);
+    }
     write(dir, "q2.txt", "]a\nba\n");
     expect((await h.engine.request({ type: "project_search", query: "[\\Q]\\E]a", regex: true, wholeWord: true })).matches
       .filter((m) => m.path === "q2.txt").map((m) => m.text)).toEqual(["]a"]);
+    // `[:` that is no POSIX class (a `]` before its `:]`): the class ends at that `]`, the `\Q` after it is outside.
+    write(dir, "q3.txt", ":b:]\nxb:]\n");
+    expect((await h.engine.request({ type: "project_search", query: "[[:a]\\Qb:]", regex: true, wholeWord: true })).matches
+      .filter((m) => m.path === "q3.txt").map((m) => m.text)).toEqual([":b:]"]);
   });
 
   it("regex: a pattern that does not compile is refused invalid_regex with a readable reason", async () => {
@@ -245,6 +255,16 @@ describe("§47 project_search", () => {
 });
 
 describe("§47 searchProject", () => {
+  it("the whole-word \\E pre-check's pathspec reads no file under any GIT_*_PATHSPECS", () => {
+    const dir = track(makeRepo());
+    write(dir, "top.txt", "a\n");
+    write(dir, "sub/deep.txt", "a\n");
+    for (const env of [{}, { GIT_GLOB_PATHSPECS: "1" }, { GIT_NOGLOB_PATHSPECS: "1" }, { GIT_LITERAL_PATHSPECS: "1" }, { GIT_ICASE_PATHSPECS: "1" }]) {
+      const r = spawnSync("git", ["-C", dir, "grep", "-n", "--untracked", "-e", "a", "--", NO_FILES_PATHSPEC], { encoding: "utf8", env: { ...process.env, ...env } });
+      expect([JSON.stringify(env), r.status, r.stdout]).toEqual([JSON.stringify(env), 1, ""]);
+    }
+  });
+
   // Windows file names cannot hold a newline.
   it.skipIf(process.platform === "win32")("parses a path holding a newline (git prints it verbatim with -z)", async () => {
     const dir = track(makeRepo());
