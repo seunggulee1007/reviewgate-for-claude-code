@@ -126,9 +126,9 @@ export async function searchProject(root: string, opts: ProjectSearchOptions): P
   const wholeWord = opts.wholeWord === true;
   const grep = (syntax: "-F" | "-P" | "-E", pattern: string, word = false) =>
     runGrep(root, [...head, syntax, ...(caseSensitive ? [] : ["-i"]), ...(word ? ["-w"] : []), "-e", pattern, "--"],
-      { query, caseSensitive, regex, syntax, limit, timeoutMs: opts.timeoutMs });
+      { query, caseSensitive, wholeWord, regex, syntax, limit, timeoutMs: opts.timeoutMs });
   if (!regex && !wholeWord) return grep("-F", query);
-  const source = regex ? query : query.replace(/[\\^$.|?*+()[\]{}]/g, "\\$&");
+  const source = regex ? query : escapeRegex(query);
   try {
     return await grep("-P", wholeWord ? `(?<!${WORD_CHAR})(?:${closeQuote(source)})(?!${WORD_CHAR})` : source);
   } catch (e) {
@@ -161,9 +161,9 @@ function closeQuote(source: string): string {
 function runGrep(
   root: string,
   args: string[],
-  o: { query: string; caseSensitive: boolean; regex: boolean; syntax: "-F" | "-P" | "-E"; limit: number; timeoutMs?: number },
+  o: { query: string; caseSensitive: boolean; wholeWord: boolean; regex: boolean; syntax: "-F" | "-P" | "-E"; limit: number; timeoutMs?: number },
 ): Promise<ProjectSearchResult> {
-  const { query, caseSensitive, regex, syntax, limit } = o;
+  const { query, caseSensitive, wholeWord, regex, syntax, limit } = o;
   // `-P` in a UTF-8 locale (see UTF8_LOCALE); messages stay git's English (LC_ALL also sets LC_MESSAGES; LANGUAGE would
   // override it). The others keep `LC_ALL=C`: a fixed string folds ASCII letters only, as before.
   const env: NodeJS.ProcessEnv = { ...process.env, LC_ALL: syntax === "-P" ? UTF8_LOCALE : "C" };
@@ -208,7 +208,7 @@ function runGrep(
         matches.push({
           path: pending.toString("utf8", pos, pathEnd),
           line: Number.parseInt(pending.toString("latin1", pathEnd + 1, lineEnd), 10) || 0,
-          text: lineWindow(text, query, caseSensitive, regex),
+          text: lineWindow(text, query, caseSensitive, regex, wholeWord),
         });
         pos = textEnd + 1;
       }
@@ -246,18 +246,29 @@ function runGrep(
   });
 }
 
+const escapeRegex = (s: string): string => s.replace(/[\\^$.|?*+()[\]{}]/g, "\\$&");
+
 /**
  * `text` when short enough, else `PROJECT_SEARCH_LINE_MAX` characters around the first match (`query` as a regular
- * expression with `regex`; the line's start when it does not match here), "…" where it was cut.
+ * expression with `regex`; with `wholeWord` the first one no `WORD_CHAR` touches — ASCII `\w` for a regex `u` refuses;
+ * the line's start when it does not match here), "…" where it was cut.
  */
-export function lineWindow(text: string, query: string, caseSensitive: boolean, regex = false): string {
+export function lineWindow(text: string, query: string, caseSensitive: boolean, regex = false, wholeWord = false): string {
   if (text.length <= PROJECT_SEARCH_LINE_MAX) return text;
-  let at: number;
-  if (regex) {
-    try {
-      at = text.search(new RegExp(query, caseSensitive ? "" : "i"));
-    } catch {
-      at = 0;
+  let at = 0;
+  if (regex || wholeWord) {
+    const source = regex ? query : escapeRegex(query);
+    const flags = caseSensitive ? "" : "i";
+    const tries: [string, string][] = wholeWord
+      ? [[`(?<!${WORD_CHAR})(?:${source})(?!${WORD_CHAR})`, `${flags}u`], [`(?<!\\w)(?:${source})(?!\\w)`, flags]]
+      : [[source, flags]];
+    for (const [pattern, f] of tries) {
+      try {
+        at = text.search(new RegExp(pattern, f));
+        break;
+      } catch {
+        // `u` refuses a loose escape (`\-`): the next try.
+      }
     }
   } else {
     at = caseSensitive ? text.indexOf(query) : text.toLowerCase().indexOf(query.toLowerCase());

@@ -204,6 +204,18 @@ describe("§47 project_search", () => {
     expect(lineWindow(long, "zzz\\d", true, true).startsWith("x")).toBe(true);
   });
 
+  it("wholeWord: a long line is windowed around its first whole-word match, not a hit inside a longer word", async () => {
+    const long = "cartId " + "y".repeat(1000) + " Cart; " + "z".repeat(1000);
+    expect(lineWindow(long, "cart", false, false, true)).toContain(" Cart; ");
+    expect(lineWindow(long, "c[a]rt", false, true, true)).toContain(" Cart; ");
+    expect(lineWindow(long, "cart", true, false, true).startsWith("cartId")).toBe(true);   // not found here: the line's start
+    expect(lineWindow(long, "cart", false).startsWith("cartId")).toBe(true);   // without it the first hit, as before
+    const { h, dir } = await opened();
+    write(dir, "long.txt", `${long}\n`);
+    const r = await h.engine.request({ type: "project_search", query: "cart", wholeWord: true });
+    expect(r.matches.find((m) => m.path === "long.txt")?.text).toContain(" Cart; ");
+  });
+
   it("without a project: refused no_project", async () => {
     const h = makeHarness();
     harnesses.push(h);

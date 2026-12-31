@@ -7390,7 +7390,9 @@ type ProjectSearchMatch = { path: string; line: number; text: string };
   the UTF-8 locale too and folds Unicode case); a regex whose last `\Q` has no `\E` gets one before `)` — PCRE (and ICU)
   quote to the pattern's end, so `\Qa.c` was refused "missing closing parenthesis". git's own `-w` is used only without PCRE (`-F -w` / `-E -w`): it knows
   ASCII words only ("주문" was found inside "가주문나") and retries a failed match from the next position, not the next
-  alternative (`a|ab` found neither "ab" nor "cab ab").
+  alternative (`a|ab` found neither "ab" nor "cab ab"). A long line's window centres on the first whole-word match (JavaScript's
+  `RegExp` with the same edges and `u`; ASCII `\w` edges for a regex `u` refuses) — it centred on the first plain hit,
+  so `cart` on a line starting "cartId …" showed a window without the word, unmarked, opened at column 1.
 - **Lanes.** `project_file` is a read on the query lane (with `list_files`); `project_search` has a lane of its own
   (`search`) so a slow grep never holds up the composer's @-mention list, and nothing waits behind a turn or a commit.
 - **Mac** (Core `Session/CodeBrowser.swift` — `CodeBrowserStore`, `CodeBrowserText`, `AppState.openProjectFile(path:line:)`;
