@@ -14051,14 +14051,12 @@ desktop. With the setting below on (off by default), each window goes back to th
     the app active (all three checked again at the call), it is ordered front once (`orderFront`, logged
     `order-front-only why=space-key-sync`): it already is in front on that desktop, so nothing visible changes. At most
     once per desktop change; the check failing at the call logs `focus-skip why=space-key-sync`.
-  - **Late activation** (app inactive, the user lands on desktop X and swipes on). The app became active 0.4–1.1 s after
-    the landing with its key window on another desktop, and activating swung the user back there. When the app becomes
-    active within 1.5 s after a desktop change, its key window is not on the active desktop and a visible workbench
-    window (not a sheet, panel, board or Settings) is, the frontmost such window becomes key (`makeKeyAndOrderFront`,
-    logged `order-front why=active-space-key`), checked again at the call. No key window at activation: the first
-    window becoming key within 300 ms is checked instead. Nothing happens when no workbench window is on the active
-    desktop (macOS switches as before), nor within 1 s after the app's own `activate` / `makeKeyAndOrderFront` (a
-    notification click or the Dock menu going to its window).
+  - **Late activation: no key change.** The app also becomes active 0.4–1.1 s after the user lands on a desktop, with its
+    key window on another one, and activating can swing the user back. The app does not change the key window then: at
+    `didBecomeActive` a late system activation cannot be told from the user picking a window on another desktop (the
+    Dock's window list, Mission Control, a notification, whose handler runs after the activation), and a window made
+    key there could start a new back-and-forth or take the focus from another display. The diagnostics below measure
+    the delay instead.
   - Tests: Core `SpaceFocusPolicyTests`.
 
 ## 79. The guide (코드 해설)

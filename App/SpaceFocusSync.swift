@@ -19,24 +19,14 @@ enum SpaceFocusSync {
                 perform(policy.handle(.spaceChanged(key: NSApp.keyWindow.map(facts), appActive: NSApp.isActive), now: uptime))
             }
         }
-        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated {
-                perform(policy.handle(.appBecameActive(key: NSApp.keyWindow.map(facts), candidates: candidates()), now: uptime))
-            }
-        }
         NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { note in
             let window = note.object as? NSWindow   // delivered on the main queue
             MainActor.assumeIsolated {
                 guard let window else { return }
-                let event = SpaceFocusPolicy.Event.windowBecameKey(facts(window), appActive: NSApp.isActive, candidates: candidates())
+                let event = SpaceFocusPolicy.Event.windowBecameKey(facts(window), appActive: NSApp.isActive, candidates: [])
                 perform(policy.handle(event, now: uptime))
             }
         }
-    }
-
-    /// The app itself is about to activate or bring a window forward: a late activation right after is not undone.
-    static func appRequested() {
-        _ = policy.handle(.appRequest, now: uptime)
     }
 
     private static var uptime: TimeInterval { ProcessInfo.processInfo.systemUptime }
@@ -50,9 +40,6 @@ enum SpaceFocusSync {
         SpaceFocusPolicy.Window(number: window.windowNumber, isWorkbench: isWorkbench(window), isVisible: window.isVisible,
                                 onActiveSpace: window.isOnActiveSpace, isKey: window.isKeyWindow)
     }
-
-    /// The app's windows, front to back.
-    private static func candidates() -> [SpaceFocusPolicy.Window] { NSApp.orderedWindows.map(facts) }
 
     private static func perform(_ action: SpaceFocusPolicy.Action) {
         switch action {
@@ -68,16 +55,8 @@ enum SpaceFocusSync {
                 }
                 SpaceDiagnostics.orderFront(window, "space-key-sync")
             }
-        case let .makeKey(number):
-            DispatchQueue.main.async {
-                guard let window = NSApp.window(withWindowNumber: number),
-                      SpaceFocusPolicy.mayMakeKey(facts(window), keyOnActiveSpace: NSApp.keyWindow?.isOnActiveSpace ?? false,
-                                                  appActive: NSApp.isActive) else {
-                    SpaceDiagnostics.note("focus-skip", "active-space-key")
-                    return
-                }
-                SpaceDiagnostics.makeKeyAndOrderFront(window, "active-space-key")
-            }
+        case .makeKey:
+            return   // no key change on a late activation (§78)
         }
     }
 }
