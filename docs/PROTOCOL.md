@@ -14089,7 +14089,8 @@ desktop. With the setting below on (off by default), each window goes back to th
   after a desktop change or be covered by another app's floating window) are refreshed; the others stay marked and refresh once
   they become key (after the same wait). What is refreshed is unchanged — only when.
   - **App `ActivationRefresh`** feeds the policy the app becoming / resigning active, the active desktop changing and a
-    workbench window becoming key, keeps the one timer, and marks windows: all of them when the app becomes active (the
+    workbench window becoming key, keeps the one timer, and marks windows in `ActivationRefreshMarks` (below), feeding it
+    each window's visibility when the refresh fires: all of them when the app becomes active (the
     re-diff while reviewing, the edited file's look, the editability check, the folder tree), the window that became key
     (the workbench list and the quiet fetch — run only while it still is key). The windows' own `didBecomeActive` /
     `didBecomeKey` handlers are gone.
