@@ -14066,6 +14066,14 @@ desktop. With the setting below on (off by default), each window goes back to th
   change or a desktop change meanwhile starts the wait again, resigning active drops it. Only windows the user can see
   then (visible, on the active desktop, `occlusionState` visible) are refreshed; the others stay marked and refresh once
   they become key (after the same wait). What is refreshed is unchanged — only when.
+  - **App `ActivationRefresh`** feeds the policy the app becoming / resigning active, the active desktop changing and a
+    workbench window becoming key, keeps the one timer, and marks windows: all of them when the app becomes active (the
+    re-diff while reviewing, the edited file's look, the editability check, the folder tree), the window that became key
+    (the workbench list and the quiet fetch — run only while it still is key). The windows' own `didBecomeActive` /
+    `didBecomeKey` handlers are gone.
+  - **Log** (tag `space`, as above): `refresh-deferred why=activate|key waitedMs=<ms since the first ask> ran=<windows
+    refreshed> stale=<marks left>` when it runs, `refresh-deferred-cancel why=inactive waitedMs=<ms>` when the app
+    resigned active first.
   - Tests: Core `ActivationRefreshPolicyTests`.
 
 ## 79. The guide (코드 해설)

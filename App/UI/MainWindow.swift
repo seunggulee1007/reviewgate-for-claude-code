@@ -541,13 +541,7 @@ struct MainWindow: View {
             if new != .history { store.closeHistoryDiff() }
         }
         .sheet(isPresented: $showExtensions) { ExtensionsSheet() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            // Coming back from another editor: the same review re-diff as ⌘R, so files saved there show up.
-            if store.gatePhase == .reviewing, !store.isRefreshing { Task { await store.refresh(scope: [.review]) } }
-            Task { await store.lookAtEditedFile() }   // MARK: file-edit (§83.7)
-            store.recheckEditability()
-            store.fileTree.refresh()   // MARK: file-tree (§84.2): a listing older than 5 s is read again
-        }
+        // Coming back to the app (the review re-diff, the edited file, the folder tree): App `ActivationRefresh` (§78).
         .onChange(of: store.changedFiles.isEmpty) { _, empty in
             // M16: files arriving expand the diff pane; an empty review (nothing selected) collapses it — unless a project
             // file is open there (code-browser, §47).
@@ -1232,15 +1226,7 @@ struct MainWindow: View {
                 await store.autoFetch()   // MARK: git-sync — §68.4 (throttled by the engine, quiet)
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
-            // Another window may have created / removed a workbench: refresh the list when this one comes back.
-            guard let window = note.object as? NSWindow, WorkbenchRegistry.shared.entry(for: store)?.window === window,
-                  store.projectInfo != nil else { return }
-            Task {
-                await store.refreshWorkbenches()
-                await store.autoFetch()   // MARK: git-sync — §68.4: back to the front → a quiet fetch (at most every 5 min)
-            }
-        }
+        // The window coming back (the workbench list, the quiet fetch): App `ActivationRefresh` (§78).
         .sheet(isPresented: $showNewBranch) { newBranchSheet }
     }
 

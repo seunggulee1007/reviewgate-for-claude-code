@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         CrashReportController.shared.checkAtLaunch()   // MARK: crash-report: the previous run crashed — offer to send it
         SpaceDiagnostics.install()   // §78 Diagnostics
         SpaceFocusSync.install()   // §78 Desktop focus (after the diagnostics, so their lines come first)
+        ActivationRefresh.install()   // §78 Settled refresh
         MenuTracking.install()   // §45.2: an open menu's items are never replaced (AppKit quits the app)
     }
 
