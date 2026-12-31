@@ -7467,7 +7467,10 @@ type ProjectSearchMatch = { path: string; line: number; text: string; windowStar
   (a click opens its first match), then line number and the line without its indent, the matches marked with the reply's
   own query and switches (a whole word by the engine's rule above: `(?<!W)(?:…)(?!W)` with `u`, W the same
   `[\p{L}\p{M}\p{N}\p{Pc}]` — `\b` was ASCII only, so a Hangul word was never marked and opened at column 1; a regex `u`
-  refuses falls back to ASCII `\w` edges). A regex result is marked off the window's thread by the find bars' worker
+  refuses falls back to ASCII `\w` edges). In a regex the marks and the column read `\Q…\E` as the engine's PCRE does
+  (no `\E`: quoted to the end; a stray `\E` is nothing): the quoted text is escaped before the `RegExp` is built, outside
+  a character class only (`\\Q` stays a backslash and a Q). The check before sending, and the engine's, still read the query
+  as written, so `\Qfoo(` is refused "Unterminated group". A regex result is marked off the window's thread by the find bars' worker
   (`findRegex.ts`, ended after 1 s; the rows unmarked until it answers, and for good when it was too slow), and opening one
   of its matches finds the column there too (column 1 when too slow) — a backtracking pattern cannot freeze the window. A click or Enter opens a match where §62 opens a result (a changed file
   in its diff, any other file in the project file view, at the match's column — in the line, a cut line's column moved by

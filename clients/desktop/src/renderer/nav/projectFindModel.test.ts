@@ -52,6 +52,23 @@ describe("findPattern / matchRanges / markedLine", () => {
     expect(findPattern("", plain)).toBeNull();
   });
 
+  it("a regex's \\Q…\\E is quoted as the engine's PCRE reads it (no \\E: to the end)", () => {
+    const re = { ...plain, regex: true };
+    expect(matchRanges("abc a.c", findPattern("\\Qa.c\\E", re))).toEqual([[4, 7]]);
+    expect(matchRanges("x foo(1)", findPattern("\\Qfoo(", re))).toEqual([[2, 6]]);
+    expect(firstColumn("  abc a.c", findPattern("\\Qa.c", re))).toBe(7);
+    expect(matchRanges("a.cd a.c", findPattern("\\Qa.c", { ...re, wholeWord: true }))).toEqual([[5, 8]]);
+    expect(matchRanges("a+a+ aaa", findPattern("\\Qa+\\E{2}", re))).toEqual([]);
+    expect(matchRanges("a++ aaa", findPattern("\\Qa+\\E{2}", re))).toEqual([[0, 3]]);
+    expect(matchRanges("ab", findPattern("a\\Eb", re))).toEqual([[0, 2]]);
+    // `\\\\Q` is a backslash, then Q.
+    expect(findPattern("\\\\Qx", re)?.source).toBe("\\\\Qx");
+    // In a character class the query is left as written (also a `]` there that does not close it).
+    for (const query of ["[\\Q]a", "[\\Q]\\E]a", "[]\\Qa]", "[^]\\Qa]", "[[:alpha:]\\Qa]"]) expect(findPattern(query, re)?.source).toBe(new RegExp(query).source);
+    // Not a regular expression: the text itself.
+    expect(matchRanges("\\Qa\\E a", findPattern("\\Qa\\E", plain))).toEqual([[0, 5]]);
+  });
+
   it("an empty match never loops, at most `limit` ranges", () => {
     expect(matchRanges("abc", findPattern("x*", { ...plain, regex: true }))).toEqual([]);
     expect(matchRanges("a".repeat(100), findPattern("a", plain), 5)).toHaveLength(5);
