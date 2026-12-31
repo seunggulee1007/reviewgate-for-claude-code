@@ -55,14 +55,16 @@ public struct FindPattern: Sendable, Equatable {
 
     /// `source` with the `\E` its last `\Q` lacks: unterminated, ICU (and PCRE) quote to the pattern's end, so a whole-word
     /// wrapper's closing part would be quoted too (`\Qa.c` → invalid). Quoted, only `\E` is an escape. A `\E` with no `\Q`
-    /// is not added: ICU reads it as a literal "E".
+    /// is not added: ICU reads it as a literal "E". Read by Unicode scalars, as ICU does: a combining mark after `\Q` would
+    /// make one Character with the Q. (A `\Q` left open inside a character class never gets here: ICU refuses the query
+    /// alone, checked first.)
     static func closingQuote(_ source: String) -> String {
-        let chars = Array(source)
+        let scalars = Array(source.unicodeScalars)
         var quoted = false
         var i = 0
-        while i < chars.count {
-            if chars[i] == "\\" {
-                let next = i + 1 < chars.count ? chars[i + 1] : nil
+        while i < scalars.count {
+            if scalars[i] == "\\" {
+                let next = i + 1 < scalars.count ? scalars[i + 1] : nil
                 if !quoted {
                     quoted = next == "Q"
                     i += 1

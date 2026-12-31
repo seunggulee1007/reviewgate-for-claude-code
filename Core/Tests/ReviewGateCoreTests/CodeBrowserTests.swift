@@ -273,6 +273,8 @@ import Testing
         #expect(FindPattern.projectSearch("a)(b", options: FindOptions(wholeWord: true, regex: true)).error != nil)
         let quoted = FindPattern.projectSearch(#"\Qa.c"#, options: FindOptions(wholeWord: true, regex: true))
         #expect(quoted.error == nil && found(quoted, "abc a.c xa.c") == ["a.c"])   // a `\Q` without `\E`: the engine's too
+        let marked = FindPattern.projectSearch("\\Q\u{301}a", options: FindOptions(wholeWord: true, regex: true))
+        #expect(marked.error == nil && marked.matches("x \u{301}a y"))   // a combining mark right after `\Q`
         #expect(FindPattern.projectSearch(" cart ", options: FindOptions()) == FindPattern(" cart ", options: FindOptions()))
         #expect(FindPattern.projectSearch("  ", options: FindOptions(wholeWord: true)).isEmpty)
         // A row's marks are bounded (the sidebar's FindBudget.rowLimit): a backtracking pattern gives up instead of stalling.

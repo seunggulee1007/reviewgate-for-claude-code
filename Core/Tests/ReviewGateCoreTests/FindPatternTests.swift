@@ -37,6 +37,8 @@ struct FindPatternTests {
         #expect(found(#"\Qa.c"#, "abc a.c xa.c", wre) == ["a.c"])
         #expect(found(#"\Qa.c\E"#, "abc a.c", wre) == ["a.c"])
         #expect(found(#"\Qa\"#, #"x a\b"#, wre) == [#"a\"#])   // quoted, a backslash is a character (ICU's `\b` after it)
+        // A combining mark after `\Q` makes one Character with the Q: the scan reads Unicode scalars, as ICU does.
+        #expect(FindPattern("\\Q\u{301}a", options: wre).error == nil)
         #expect(found("x*", "abc", re).isEmpty)          // empty matches are no matches
         #expect(DiffFind.matches(query: "x*", in: rows, options: re) == ["b"])
         #expect(found("^let", "let a\nlet b", re).count == 2)
