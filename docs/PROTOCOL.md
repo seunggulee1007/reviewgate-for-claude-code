@@ -14119,7 +14119,8 @@ desktop. With the setting below on (off by default), each window goes back to th
     became key, starts 1 s later (then every 30 s, as before); a key change meanwhile cancels it.
   - Tests: Core `ActivationRefreshPolicyTests` (`theKeyWindowRefreshesEvenWhenItsOcclusionSaysCovered` among them),
     `ActivationRefreshMarksTests`,
-    `FileTreeModelTests.aRefreshWithNothingChangedDoesNotTouchTheModel`.
+    `FileTreeModelTests.aRefreshWithNothingChangedDoesNotTouchTheModel` (and, the other way,
+    `theSameEntriesAtANewTreeVersionAreWritten`, `aFolderThatFailedThenListsTheSameEntriesIsWritten`).
 
 ## 79. The guide (코드 해설)
 
