@@ -1,25 +1,31 @@
 /**
  * The two header rows of the diff pane (the Mac app's `DiffView.header`): status glyph, path,
  * `+n −m`, note count; then Full-file toggle, side-by-side / collapse-unchanged toggles, Open in
- * Editor, Reject / Accept or the file's review-state label.
+ * Editor, "⋯" (the Mac's `moreMenu`), Reject / Accept or the file's review-state label.
  */
-import { useState } from "react";
+import { useEffect, useState, type MouseEvent as ReactMouseEvent } from "react";
 import type { ChangedFileState } from "@reviewgate/engine";
+import type { EditorKind } from "../../../shared/ipc";
 import { t } from "../../i18n";
-import { Menu } from "../Menu";
+import { Menu, type MenuItem } from "../Menu";
 import { ConfirmDialog } from "../dialogs/ConfirmDialog";
 // accept-baseline — §66: "수락 이후 변경", the since-accepted letter, reject's words and the way back to the round's start
 import { badgeStatus, offersRoundReject, roundRejectHelp, roundRejectLabel, roundRejectMessage, roundRejectTitle, sinceAcceptedHelp, sinceAcceptedLabel, sinceAcceptedRejectHelp } from "../../sinceAccepted";
 import { statusWord } from "../../a11yText";
 import { externalHelp, externalLabel, isExternalChange } from "../../reviewGate";
 import { statusColor } from "../ChangedFiles";
-import { OpenInEditor } from "./OpenInEditor";
+import { EDITOR_CHOICES, OpenInEditor, editorTitle, openWithEditor } from "./OpenInEditor";
+import { findInDiffUnder } from "./DiffTools";
+import { useDiffPrefs } from "../../diffPrefs";
+import { useIgnoreWhitespace, whitespaceViewNote } from "../../reviewLeftovers";
+import { tKey } from "../../shortcutKeys";
+import { showToast } from "../../toast";
 import { EditReviewFile } from "../../fileEdit/EditButton"; // §83
 import { NavHistoryButtons } from "../../nav/NavViews"; // §62
 import { useStore } from "../../store"; // §77
 import { summaryQuestion } from "../../explainQuestions"; // §77
 import { askAtCode } from "../guide/InlineAsk"; // MARK: guide — §80.2
-import { GuideHeaderMenu } from "../guide/GuideViews"; // MARK: guide — §79.7
+import { useGuideHeaderItems } from "../guide/GuideViews"; // MARK: guide — §79.7
 
 export type DiffHeaderProps = {
   file: ChangedFileState;
@@ -49,11 +55,149 @@ export type DiffHeaderProps = {
   onRejectToRound?: () => void;
   /** MARK: guide — §80.2: the view below shows the answer cards (not the full-file or the whitespace-ignoring one). */
   cardsShown?: boolean;
+  /** Why "⋯ › diff에서 찾기" is off (null: the line diff below takes it). */
+  findBlocked?: string | null;
 };
+
+/** What the diff header's "⋯" works on: the file and view as shown, and what each item does. */
+export type DiffMoreInput = {
+  file: Pick<ChangedFileState, "status" | "isBinary">;
+  showFullFile: boolean;
+  ignoreWhitespace: boolean;
+  wrap: boolean;
+  findBlocked: string | null;
+  /** §66 "라운드 시작으로 되돌리기…": null when not offered, else why it is off (`blocked` null: on). */
+  roundReject: { blocked: string | null } | null;
+  guideItems: MenuItem[];
+  preferredEditor: EditorKind;
+  act: {
+    toggleWhitespace(): void;
+    toggleWrap(): void;
+    find(e: ReactMouseEvent): void;
+    toggleFullFile(): void;
+    askRoundReject(): void;
+    openEditor(kind: EditorKind): void;
+  };
+};
+
+/**
+ * The diff header's "⋯", in the Mac's order (`DiffViewHeader.moreMenu`): 공백 무시 (not over the full file or a binary),
+ * 줄바꿈, diff에서 찾기, 전체 파일; the way back to the round's start (§66); the file's guide items (§79.7); the editors.
+ * An item that cannot run now stays, off, with the reason as its tooltip.
+ */
+export function diffHeaderMoreItems(p: DiffMoreInput): MenuItem[] {
+  const deleted = p.file.status === "D";
+  const items: MenuItem[] = [];
+  if (!p.showFullFile && !p.file.isBinary) {
+    items.push({
+      kind: "item",
+      label: t("Ignore whitespace"),
+      checked: p.ignoreWhitespace,
+      title: p.ignoreWhitespace ? whitespaceViewNote() : t("Hide changes that only touch whitespace (indentation, tabs ↔ spaces)"),
+      onClick: p.act.toggleWhitespace,
+      testId: "Diff more ignore whitespace",
+    });
+  }
+  items.push(
+    { kind: "item", label: t("Wrap lines"), checked: p.wrap, title: t("Wrap lines"), onClick: p.act.toggleWrap, testId: "Diff more wrap lines" },
+    { kind: "item", label: t("Find in diff"), disabled: p.findBlocked !== null, title: p.findBlocked ?? tKey("Find in diff", "Find in Diff…"), onClick: p.act.find, testId: "Diff more find" },
+    {
+      kind: "item",
+      label: t("Full file"),
+      checked: p.showFullFile,
+      disabled: deleted,
+      title: deleted ? t("The file was deleted — there is no full file to show") : t("Full file"),
+      onClick: p.act.toggleFullFile,
+      testId: "Diff more full file",
+    },
+  );
+  if (p.roundReject) {
+    items.push(
+      { kind: "sep" },
+      {
+        kind: "item",
+        label: `${roundRejectLabel()}…`,
+        danger: true,
+        disabled: p.roundReject.blocked !== null,
+        title: p.roundReject.blocked ?? roundRejectHelp(),
+        onClick: p.act.askRoundReject,
+        testId: "Revert to the start of the round",
+      },
+    );
+  }
+  if (p.guideItems.length > 0) items.push({ kind: "sep" }, ...p.guideItems);
+  items.push(
+    { kind: "sep" },
+    { kind: "head", label: tKey("Open in Editor", "Open in Editor") },
+    ...EDITOR_CHOICES.map((kind) => ({
+      kind: "item" as const,
+      label: editorTitle(kind),
+      checked: p.preferredEditor === kind,
+      disabled: deleted,
+      title: deleted ? t("A deleted file is no longer on disk") : undefined,
+      onClick: () => p.act.openEditor(kind),
+      testId: `Diff more open in ${kind}`,
+    })),
+  );
+  return items;
+}
+
+/**
+ * §66: the round-reject confirm opened for `asked` (the file's path when "⋯" asked) still stands — the same file, still
+ * pending with an accepted base. Accepted, rejected or another file selected meanwhile: it is gone.
+ */
+export function roundRejectAsked(asked: string | null, file: Pick<ChangedFileState, "path" | "state" | "acceptedBase">): boolean {
+  return asked !== null && asked === file.path && offersRoundReject(file);
+}
+
+/** The confirm's 되돌리기: sends only while it still stands; blocked meanwhile (a turn started), says why instead. */
+export function confirmRoundReject(asked: string | null, file: Pick<ChangedFileState, "path" | "state" | "acceptedBase">, blocked: string | null, send: () => void, say: (why: string) => void): void {
+  if (!roundRejectAsked(asked, file)) return;
+  if (blocked !== null) say(blocked);
+  else send();
+}
+
+/** "⋯"'s tooltip: what it holds — with "해설" while the file's guide items are in it (the Mac's `moreHelp`). */
+export function diffHeaderMoreHelp(hasGuide: boolean): string {
+  return hasGuide
+    ? t("More: Ignore whitespace, Wrap lines, Find in diff, Full file, the guide, Open in Editor")
+    : t("More: Ignore whitespace, Wrap lines, Find in diff, Full file, Open in Editor");
+}
 
 export function DiffHeader(props: DiffHeaderProps) {
   const { file } = props;
   const renamed = file.oldPath && file.oldPath !== file.path;
+  const ignoreWhitespace = useIgnoreWhitespace((s) => s.ignore);
+  const wrap = useDiffPrefs((s) => s.wrap);
+  const guideItems = useGuideHeaderItems(file.path);
+  const preferredEditor = useStore((s) => s.settings?.preferredEditor ?? "auto");
+  // §66: the path the round-reject confirm was opened for; it closes once that no longer stands.
+  const [askedRound, setAskedRound] = useState<string | null>(null);
+  const roundAsked = roundRejectAsked(askedRound, file);
+  useEffect(() => {
+    if (askedRound !== null && !roundAsked) setAskedRound(null);
+  }, [askedRound, roundAsked]);
+  const moreItems = diffHeaderMoreItems({
+    file,
+    showFullFile: props.showFullFile,
+    ignoreWhitespace,
+    wrap,
+    findBlocked: props.findBlocked ?? null,
+    roundReject: offersRoundReject(file) && props.onRejectToRound ? { blocked: props.roundRejectBlocked ?? null } : null,
+    guideItems,
+    preferredEditor,
+    act: {
+      toggleWhitespace: () => useIgnoreWhitespace.getState().toggle(),
+      toggleWrap: () => useDiffPrefs.getState().toggleWrap(),
+      // Nothing took it (the whitespace view loading, failed or empty): say so rather than do nothing.
+      find: (e) => {
+        if (!findInDiffUnder(e.currentTarget.closest(".pane"))) showToast(t("This file has no diff lines to search"));
+      },
+      toggleFullFile: props.onToggleFullFile,
+      askRoundReject: () => setAskedRound(file.path),
+      openEditor: (kind) => openWithEditor(props.absolutePath, props.editorLine, kind, true),
+    },
+  });
   return (
     <div className="pane-header diff-header" data-testid="Diff header">
       <div className="row" style={{ gap: 8 }}>
@@ -122,10 +266,17 @@ export function DiffHeader(props: DiffHeaderProps) {
           </button>
         )}
         <SummarizeButton path={file.path} cardsShown={props.cardsShown === true} /* §77 */ />
-        <GuideHeaderMenu path={file.path} /* MARK: guide — §79.7 해설 쓰기 / the quick actions */ />
         <NavHistoryButtons /* §62: after a Go to Definition */ />
         <EditReviewFile file={file} line={props.editorLine} /* §83 */ />
         <OpenInEditor keyOpens absolutePath={props.absolutePath} line={props.editorLine} ide={{ path: file.path, line: props.editorLine }} />
+        <Menu
+          label="⋯"
+          align="right"
+          title={diffHeaderMoreHelp(guideItems.length > 0)}
+          ariaLabel={t("More diff options")}
+          testId="Diff header more"
+          items={moreItems}
+        />
         <StateControls
           file={file}
           acceptBlocked={props.acceptBlocked !== undefined ? props.acceptBlocked : props.reviewLocked ? t("Claude is working…") : null}
@@ -133,10 +284,23 @@ export function DiffHeader(props: DiffHeaderProps) {
           turnRunning={props.reviewLocked}
           onAccept={props.onAccept}
           onReject={props.onReject}
-          roundRejectBlocked={props.roundRejectBlocked ?? null}
-          onRejectToRound={props.onRejectToRound}
         />
       </div>
+      {roundAsked && props.onRejectToRound && (
+        // §66: the accepted content goes too, so it asks first (the plain Reject restores it).
+        <ConfirmDialog
+          title={roundRejectTitle(file.path)}
+          message={roundRejectMessage(file)}
+          confirmLabel={roundRejectLabel()}
+          danger
+          onConfirm={() => {
+            setAskedRound(null);
+            confirmRoundReject(askedRound, file, props.roundRejectBlocked ?? null, () => props.onRejectToRound?.(), showToast);
+          }}
+          onCancel={() => setAskedRound(null)}
+          testId="Round reject dialog"
+        />
+      )}
     </div>
   );
 }
@@ -162,8 +326,6 @@ function StateControls(props: {
   turnRunning: boolean;
   onAccept: () => void;
   onReject: () => void;
-  roundRejectBlocked: string | null;
-  onRejectToRound: (() => void) | undefined;
 }) {
   switch (props.file.state) {
     case "pending":
@@ -180,9 +342,6 @@ function StateControls(props: {
           >
             ↶ {t("Reject")}
           </button>
-          {offersRoundReject(props.file) && props.onRejectToRound && (
-            <RoundRejectMenu file={props.file} blocked={props.roundRejectBlocked} onConfirm={props.onRejectToRound} />
-          )}
           <button
             type="button"
             // Sweep 2 b.2: while Claude works the diff is the one from before the turn — Accept still works (§34.2) but is
@@ -205,47 +364,6 @@ function StateControls(props: {
     case "changesRequested":
       return <span className="orange bold" data-testid="State label">! {t("Changes requested")}</span>;
   }
-}
-
-/** §66: "⋯" › "라운드 시작으로 되돌리기…" — the accepted content goes too, so it asks first (the plain Reject restores it). */
-function RoundRejectMenu(props: { file: ChangedFileState; blocked: string | null; onConfirm: () => void }) {
-  const [asking, setAsking] = useState(false);
-  return (
-    <>
-      <Menu
-        label="⋯"
-        align="right"
-        title={t("More reject options")}
-        ariaLabel={t("More reject options")}
-        testId="Reject more"
-        items={[
-          {
-            kind: "item",
-            label: `${roundRejectLabel()}…`,
-            danger: true,
-            disabled: props.blocked !== null,
-            title: props.blocked ?? roundRejectHelp(),
-            onClick: () => setAsking(true),
-            testId: "Revert to the start of the round",
-          },
-        ]}
-      />
-      {asking && (
-        <ConfirmDialog
-          title={roundRejectTitle(props.file.path)}
-          message={roundRejectMessage(props.file)}
-          confirmLabel={roundRejectLabel()}
-          danger
-          onConfirm={() => {
-            setAsking(false);
-            props.onConfirm();
-          }}
-          onCancel={() => setAsking(false)}
-          testId="Round reject dialog"
-        />
-      )}
-    </>
-  );
 }
 
 /**

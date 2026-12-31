@@ -1905,5 +1905,9 @@
   "Reads the GitHub issue to fill the branch and folder names": "GitHub 이슈를 읽어 브랜치와 폴더 이름을 채워요",
   "Couldn't read the task ahead — Start reads it again": "업무를 미리 읽지 못했어요 — 시작할 때 다시 읽어요",
   "This engine doesn't read tasks ahead — Start asks for the values it needs": "이 엔진은 업무를 미리 읽지 못해요 — 필요한 값은 시작할 때 물어요",
-  "Each kind of notification plays its own sound, out of the box too. ReviewGate plays the Windows sounds you pick itself, so Do not disturb does not silence them — pick Default (Windows' notification sound) or None, or turn off Play a sound.": "알림 종류마다 처음부터 다른 소리가 나요. 고른 Windows 소리는 ReviewGate가 직접 내서 방해 금지로는 꺼지지 않아요 — 기본(Windows 알림 소리)이나 없음을 고르거나 ‘소리 재생’을 끄세요."
+  "Each kind of notification plays its own sound, out of the box too. ReviewGate plays the Windows sounds you pick itself, so Do not disturb does not silence them — pick Default (Windows' notification sound) or None, or turn off Play a sound.": "알림 종류마다 처음부터 다른 소리가 나요. 고른 Windows 소리는 ReviewGate가 직접 내서 방해 금지로는 꺼지지 않아요 — 기본(Windows 알림 소리)이나 없음을 고르거나 ‘소리 재생’을 끄세요.",
+  "More: Ignore whitespace, Wrap lines, Find in diff, Full file, Open in Editor": "더 보기: 공백 무시, 줄바꿈, diff에서 찾기, 전체 파일, 에디터에서 열기",
+  "More: Ignore whitespace, Wrap lines, Find in diff, Full file, the guide, Open in Editor": "더 보기: 공백 무시, 줄바꿈, diff에서 찾기, 전체 파일, 해설, 에디터에서 열기",
+  "Find in diff searches the diff's lines — turn Full file off to use it": "diff에서 찾기는 diff 줄에서 찾아요 — 전체 파일을 끄면 쓸 수 있어요",
+  "This file has no diff lines to search": "이 파일에는 찾을 diff 줄이 없어요"
 }

@@ -26,7 +26,14 @@ export function editorTitle(kind: EditorKind): string {
   }
 }
 
-const CHOICES: EditorKind[] = ["vscode", "idea", "explorer"];
+export const EDITOR_CHOICES: EditorKind[] = ["vscode", "idea", "explorer"];
+
+/** Opens the file in `kind`; `remember`: the editor used becomes `preferredEditor` (a pick from a menu). */
+export function openWithEditor(absolutePath: string, line: number | null, kind: EditorKind, remember: boolean): void {
+  void window.rg.openInEditor(absolutePath, line, kind).then((used) => {
+    if (remember && used && EDITOR_CHOICES.includes(used as EditorKind)) void useStore.getState().saveSettings({ preferredEditor: used as EditorKind });
+  });
+}
 
 export function OpenInEditor(props: {
   absolutePath: string;
@@ -56,11 +63,7 @@ export function OpenInEditor(props: {
     };
   }, [settings]);
 
-  const open = (kind: EditorKind, remember: boolean) => {
-    void window.rg.openInEditor(props.absolutePath, props.line, kind).then((used) => {
-      if (remember && used && CHOICES.includes(used as EditorKind)) void saveSettings({ preferredEditor: used as EditorKind });
-    });
-  };
+  const open = (kind: EditorKind, remember: boolean) => openWithEditor(props.absolutePath, props.line, kind, remember);
 
   useEffect(() => {
     if (!props.keyOpens || props.disabled) return;
@@ -105,7 +108,7 @@ export function OpenInEditor(props: {
         align="right"
         testId="Open in Editor menu"
         items={[
-          ...CHOICES.map((kind) => ({
+          ...EDITOR_CHOICES.map((kind) => ({
             kind: "item" as const,
             label: editorTitle(kind),
             checked: preferred === kind,

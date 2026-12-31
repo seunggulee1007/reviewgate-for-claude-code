@@ -223,7 +223,7 @@ function GuideFailedLine({ path }: { path: string }) {
 }
 
 /**
- * §79.7: the diff header's guide menu — "해설 쓰기" for a file in `missing` that is neither written nor failed (off while a
+ * §79.7: the diff header's guide items (in its "⋯", after the round's reject) — "해설 쓰기" for a file in `missing` that is neither written nor failed (off while a
  * run runs), the quick actions of a file with a guide, and "diff에 해설 보이기" to bring the rows back once hidden. Empty
  * while there is nothing to do (an engine before the guide, a file the guide does not write, "해설 안 함").
  */
@@ -248,13 +248,6 @@ export function useGuideHeaderItems(path: string): MenuItem[] {
     items.push({ kind: "item", label: t("Show the guide in the diff"), title: t("Shows the guide's rows and risk marks in the diff again"), onClick: () => useGuide.getState().setShowInDiff(true), testId: "Guide show in diff" });
   }
   return items;
-}
-
-/** The diff header's "해설 ▾" (Windows' header has no general "⋯": a menu of its own, after 변경 요약). */
-export function GuideHeaderMenu({ path }: { path: string }) {
-  const items = useGuideHeaderItems(path);
-  if (items.length === 0) return null;
-  return <Menu label={t("Guide")} items={items} align="right" className="guide-header-menu" ariaLabel={t("Guide actions")} title={t("Write, rewrite or hide this file's guide")} testId="Guide header menu" />;
 }
 
 /**

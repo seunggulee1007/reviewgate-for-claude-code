@@ -193,6 +193,12 @@ export default function DiffPane() {
   const rangeEmpty = !wholeReview && selectedDiff !== null && !selectedDiff.isBinary && selectedDiff.hunks.length === 0;
   // MARK: guide — §80.2: the hunks below are drawn by UnifiedView, which shows the answer cards
   const cardsShown = !showMonaco && !diffUnavailable && !diffLoading && selectedDiff !== null && !selectedDiff.isBinary && selectedDiff.hunks.length > 0 && !ignoreWhitespace;
+  // The header's "⋯ › diff에서 찾기": the line diff's find bar (the full-file view has its own).
+  const findBlocked = showMonaco
+    ? t("Find in diff searches the diff's lines — turn Full file off to use it")
+    : diffUnavailable || diffLoading || selectedDiff === null || selectedDiff.isBinary || selectedDiff.hunks.length === 0
+      ? t("This file has no diff lines to search")
+      : null;
 
   return (
     <div className="pane diff" data-testid="Diff pane">
@@ -215,6 +221,7 @@ export default function DiffPane() {
         roundRejectBlocked={roundRejectBlocked(file, state.gate, rejectBlocked)}
         onRejectToRound={() => reject(file.path, "round")}
         cardsShown={cardsShown}
+        findBlocked={findBlocked}
       />
       <DiffRound file={file} />
       <FileNotices file={file} />

@@ -84,6 +84,23 @@ export function DiffToolsRow(props: { children?: ReactNode; onFind?: () => void;
   );
 }
 
+/**
+ * The diff header's "⋯ › diff에서 찾기": the line diff under `root` (the pane the header heads) opens its find bar. False
+ * when no diff there took it (none mounted: the whitespace view loading, failed or empty).
+ */
+export const FIND_IN_DIFF_EVENT = "rg:find-in-diff";
+export function findInDiffUnder(root: Element | null): boolean {
+  return !window.dispatchEvent(new CustomEvent<Element | null>(FIND_IN_DIFF_EVENT, { detail: root, cancelable: true }));
+}
+
+/** A line diff's side of it: true (and the event marked taken) when `pane` is under the asking header's pane. */
+export function takesFindInDiff(e: Event, pane: Element | null): boolean {
+  const root = (e as CustomEvent<Element | null>).detail;
+  if (!root || !pane || !root.contains(pane)) return false;
+  e.preventDefault();
+  return true;
+}
+
 /** The find bar over the diff: Enter / ⇧Enter step (not while a Korean syllable is being composed), Esc closes. */
 export function DiffFindBar(props: {
   query: string;
