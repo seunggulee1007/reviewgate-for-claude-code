@@ -13977,14 +13977,15 @@ main conversation and the review untouched. Client-only: no command, event or se
 ## 78. Windows back on their desktops (Mac)
 
 The launch restore (M19, §55.7) put every reopened window back at its frame — but all on the current Mission Control
-desktop. Each window now goes back to the desktop it was on at quit. Client-only (Mac); no wire change.
+desktop. With the setting below on (off by default), each window goes back to the desktop it was on at quit. Client-only
+(Mac); no wire change.
 
 - **Saved.** `AppSettings.OpenWindowState` gains `space?: {id: UInt64, uuid: String}` — the one user desktop the window
   is on (nil: on none or several, on a full-screen one, or unknown), written with the frame whenever the list is written
   (and at quit). An older list without it reads as before.
-- **Restored.** After the launch restore has opened every window (sequentially, as before), each one is moved to its
-  saved desktop when a desktop with the same id **and** uuid is still listed (a restart may renumber them — then nothing
-  moves) and the window is not already there; the first window last, then it takes the focus as before.
+- **Restored** (only with the setting on; off, no window is moved). After the launch restore has opened every window
+  (sequentially, as before), each one is moved to its saved desktop when a desktop with the same id **and** uuid is still
+  listed (a restart may renumber them — then nothing moves) and the window is not already there; the first window last, then it takes the focus as before.
 - **How (App `WindowSpaces`).** There is no public API: SkyLight's private calls, loaded with `dlsym` — any symbol missing
   means no saving and no moving. `SLSCopySpacesForWindows(cid, 0x7, [wid])` reads a window's desktop;
   `SLSCopyManagedDisplaySpaces` lists them (`Spaces[]` of each display: `type` 0 = a user desktop, `id64`, `uuid`). macOS
