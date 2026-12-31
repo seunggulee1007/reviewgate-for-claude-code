@@ -1573,6 +1573,8 @@ private final class Tour {
             try await panelShot("plugins-marketplaces-\(a)", PluginsSheet(request: PluginRequest(tab: .marketplaces)) { _, _ in }, appearance: appearance, settle: 1.5)
             try await panelShot("plugins-confirm-\(a)", PluginConfirmSheet(pending: PendingPluginAction(action: .install, target: "deploy@acme-market"), hasProject: true) { _ in },
                                 appearance: appearance)
+            try await panelShot("plugins-confirm-uninstall-\(a)", PluginConfirmSheet(pending: PendingPluginAction(action: .uninstall, target: "formatter@acme-market"), hasProject: true) { _ in },
+                                appearance: appearance)
             store.debugShowPlugins(nil)
             composer.infoNotice = PluginText.reloaded(PluginsReloaded(applied: true, plugins: 3, skills: 7, agents: 4, hooks: 2, mcpServers: 1))
             try await Task.sleep(for: .milliseconds(1200))

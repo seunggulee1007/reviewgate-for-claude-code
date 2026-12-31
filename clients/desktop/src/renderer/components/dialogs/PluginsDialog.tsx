@@ -189,11 +189,13 @@ function InstalledRow({ plugin: p, busyBlocker, run, ask }: { plugin: PluginInst
 /**
  * The confirmation: what runs, why to be careful, and (to install) the scope, as the terminal's three install options. An
  * install runs the plugin's hooks and MCP servers as you: it opens on Cancel and has no default (Ctrl+Enter), so a second
- * Return after "/plugin install x" never installs it — Tab reaches 설치.
+ * Return after "/plugin install x" never installs it — Tab reaches 설치. An uninstall or a marketplace's remove deletes
+ * files: it opens on Cancel too, its button red (§55.10's destructive confirm). A marketplace's add keeps its action focused.
  */
 export function ConfirmPlugin({ pending, hasProject, onCancel, onGo }: { pending: Pending; hasProject: boolean; onCancel: () => void; onGo: (scope?: "user" | "project" | "local") => void }) {
   const [scope, setScope] = useState<"user" | "project" | "local">("user");
   const install = pending.action === "install";
+  const remove = pending.action === "uninstall" || pending.action === "marketplace_remove";
   return (
     <Modal title={pluginConfirmTitle(pending.action, pending.target)} onClose={onCancel} testId="Plugins confirm">
       <div className="small muted">{pluginConfirmMessage(pending.action)}</div>
@@ -209,8 +211,8 @@ export function ConfirmPlugin({ pending, hasProject, onCancel, onGo }: { pending
       )}
       <div className="tiny muted mono">{`claude plugin ${pluginActionWords(pending.action)} ${pending.target}${install ? ` --scope ${scope}` : ""}`}</div>
       <div className="actions">
-        <button type="button" onClick={onCancel} autoFocus={install} data-testid="Plugins confirm cancel">{t("Cancel")}</button>
-        <button type="button" className="primary" autoFocus={!install} data-no-default={install ? "" : undefined} onClick={() => onGo(install ? scope : undefined)} data-testid="Plugins confirm go">{pluginConfirmButton(pending.action)}</button>
+        <button type="button" onClick={onCancel} autoFocus={install || remove} data-testid="Plugins confirm cancel">{t("Cancel")}</button>
+        <button type="button" className={remove ? "danger" : "primary"} autoFocus={!install && !remove} data-no-default={install ? "" : undefined} onClick={() => onGo(install ? scope : undefined)} data-testid="Plugins confirm go">{pluginConfirmButton(pending.action)}</button>
       </div>
     </Modal>
   );

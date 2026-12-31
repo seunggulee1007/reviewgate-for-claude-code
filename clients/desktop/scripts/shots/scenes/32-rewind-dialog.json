@@ -1,0 +1,24 @@
+{
+  "extends": "32-chat-idle.json",
+  "name": "rewind-dialog",
+  "description": "/rewind (§26): \"이 시점으로 되돌리기\" for the last message, its three choices and the files it would put back. It puts files and the chat back, so it opens on Cancel (§55.10) and Ctrl+Enter leaves it open: no key alone rewinds.",
+  "state": {
+    "session": {
+      "checkpoints": [
+        { "turn": 1, "prompt": "Add discount codes to the checkout: a percentage or a fixed amount, never below zero, with tests.", "startedAt": "2026-11-26T09:00:00Z", "endedAt": "2026-11-26T09:02:10Z", "filesChanged": 3, "filesSince": 3, "canRewindFiles": true, "canRewindConversation": true }
+      ]
+    }
+  },
+  "steps": [
+    { "waitFor": "Composer input" },
+    { "type": { "testid": "Composer input", "value": "/rewind" } },
+    { "key": "Enter" },
+    { "waitFor": "Rewind dialog" },
+    { "expect": { "selector": "[data-testid=\"Rewind dialog\"] [data-testid=\"Cancel\"]", "focused": true } },
+    { "key": "Enter", "ctrl": true },
+    { "wait": 200 },
+    { "expect": { "testid": "Rewind dialog", "inside": true } },
+    { "expect": { "selector": "[data-testid=\"Rewind dialog\"] [data-testid=\"Cancel\"]", "focused": true } },
+    { "wait": 300 }
+  ]
+}

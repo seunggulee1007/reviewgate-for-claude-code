@@ -1,0 +1,17 @@
+{
+  "extends": "19-plugins.json",
+  "name": "plugins-uninstall",
+  "description": "/plugin uninstall formatter@acme-market (§72.3): Installed with the uninstall confirmation over it — it deletes the plugin's files, so it opens on Cancel with a red button, and Ctrl+Enter leaves it open.",
+  "steps": [
+    { "waitFor": "Composer input" },
+    { "type": { "testid": "Composer input", "value": "/plugin uninstall formatter@acme-market" } },
+    { "key": "Enter" },
+    { "waitFor": "Plugins confirm" },
+    { "expect": { "selector": "[data-testid=\"Plugins confirm cancel\"]", "focused": true } },
+    { "key": "Enter", "ctrl": true },
+    { "wait": 200 },
+    { "expect": { "testid": "Plugins confirm", "inside": true } },
+    { "expect": { "selector": "[data-testid=\"Plugins confirm cancel\"]", "focused": true } },
+    { "wait": 300 }
+  ]
+}

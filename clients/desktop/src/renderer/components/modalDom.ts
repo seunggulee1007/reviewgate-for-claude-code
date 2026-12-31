@@ -121,17 +121,20 @@ export function isDefaultButtonKey(e: ImeKeyLike & { metaKey: boolean; ctrlKey: 
 }
 
 /**
- * The dialog's default button: one marked `data-default`, else the primary button of its last button row (`.actions`,
- * the row at the bottom — Commit, Create PR, Submit review, Done). None when it is disabled, or when the row's strongest
- * button is a danger one (a confirm to revert has no default: Cancel has the focus) or says `data-no-default` (a consent
- * to run the project's code is given by a click, or Tab and Enter — never by a key alone).
+ * The dialog's default button: one marked `data-default`, else the strongest button of its last button row (`.actions`,
+ * the row at the bottom — Commit, Create PR, Submit review, Done): its last primary or danger one. None when it is
+ * disabled, or when that strongest button is a danger one (a confirm to revert has no default: Cancel has the focus) or
+ * says `data-no-default` (a consent to run the project's code is given by a click, or Tab and Enter — never by a key
+ * alone) — never another primary button of the row in its place.
  */
 export function defaultButton(root: HTMLElement): HTMLButtonElement | null {
   const own = <T extends Element>(list: NodeListOf<T>): T[] => Array.from(list).filter((el) => el.closest('[role="dialog"]') === root);
   const marked = own(root.querySelectorAll<HTMLButtonElement>("button[data-default]"));
   const rows = own(root.querySelectorAll<HTMLElement>(".actions"));
-  const primary = rows.length > 0 ? own(rows[rows.length - 1]!.querySelectorAll<HTMLButtonElement>("button.primary:not([data-no-default])")) : [];
-  const button = marked[marked.length - 1] ?? primary[primary.length - 1] ?? null;
+  const strong = rows.length > 0 ? own(rows[rows.length - 1]!.querySelectorAll<HTMLButtonElement>("button.primary, button.danger")) : [];
+  const last = strong[strong.length - 1];
+  const primary = last && !last.classList.contains("danger") && !last.hasAttribute("data-no-default") ? last : undefined;
+  const button = marked[marked.length - 1] ?? primary ?? null;
   return button && !button.disabled && button.getAttribute("aria-disabled") !== "true" ? button : null;
 }
 

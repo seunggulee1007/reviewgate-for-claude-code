@@ -9210,7 +9210,9 @@ styles. A screen that uses them gets these without a change of its own.
   editing first, as on the Mac (a setting that saves when it loses the focus saves), and gets the focus back if the
   dialog stays. A field's own ⌘↩ never runs as well, so nothing is sent twice. With the button off, none in the row, or
   a danger one as the strongest (a confirm to revert: Cancel has the focus), or a consent's (`data-no-default`: allow
-  the project's build, its ESLint, a plugin's install), the key goes on as before; with ⌥ or ⇧ it is
+  the project's build, its ESLint, a plugin's install), the key goes on as before — the strongest button (the row's
+  last primary or danger one) is picked first, so another primary button earlier in the row never becomes the default in
+  its place; with ⌥ or ⇧ it is
   not this key, and the Enter that ends a Korean composition is not either. The lanes that own the dialogs put "(⌘↩)" in
   their buttons' tooltips.
 - **A dialog's title and buttons stay where they are** (Electron). The title and the bottom button row (a last
@@ -9220,7 +9222,8 @@ styles. A screen that uses them gets these without a change of its own.
   scrolls, none at the end it reached. A dialog whose last child is not that row (a split commit keeps its row inside)
   scrolls whole, as before.
 - **A confirm to undo work opens on Cancel** (Electron, `ConfirmDialog`). A destructive confirm (`danger`: Reject,
-  Revert them, Revert N parts, Revert anyway, Remove, Force remove, Initialize anyway) has Cancel focused, so Return or
+  Revert them, Revert N parts, Revert anyway, Remove, Force remove, Initialize anyway; and the plugin dialog's own confirm
+  for an uninstall or a marketplace's remove, 72.3, and "이 시점으로 되돌리기", 26) has Cancel focused, so Return or
   Space cancels and never runs the red button by itself — Tab reaches it (the red button had the focus, so one Return
   reverted). Any other confirm (Switch project, Accept and send, Take over) keeps its action focused, as before.
 - **A consent to run the project's code opens on Cancel too** (Electron, `ConfirmDialog consent`; the plugin install's own
@@ -13043,7 +13046,11 @@ type PluginsReloadedEvent = { type: "plugins_reloaded"; applied: boolean; held: 
     (local); without a project only user); uninstall; a marketplace's add (declared in the user settings) and remove
     ("그 마켓플레이스에서 설치한 플러그인도 모두 제거해요"). On Windows the install's opens with 취소 focused and has no
     default button (§55.10's consent rule; `/plugin install x` opens it from the composer, and a second Enter installed it);
-    the Mac's sheet still has **설치** as its default button.
+    an uninstall's and a marketplace's remove open with 취소 focused too, their button red (§55.10's destructive confirm:
+    they delete files, and the action had the focus); a marketplace's add keeps its action focused.
+    The Mac's sheet does the same: **설치** is no default button, so Return alone never installs (as the build and ESLint
+    consents), and **제거** / **마켓플레이스 삭제** are destructive with no default either; only a marketplace's add keeps
+    Return.
   - While a command runs, its line ("claude plugin install x 실행 중…") shows and every other action is disabled with
     "claude plugin 명령이 실행 중이에요"; then the CLI's own message (✓, or ⚠ "claude plugin install 실패: …") and,
     folded, its output (monospaced, selectable), and the lists are read again. ↻ asks for them again.
