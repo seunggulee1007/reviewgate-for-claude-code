@@ -14028,6 +14028,13 @@ desktop. With the setting below on (off by default), each window goes back to th
   are written — no path, title, project name or other content. At most 50 lines a second (measured on the monotonic
   uptime clock); the next logged line is preceded by `suppressed N at=<epoch s>` (the second the drops happened in; it
   carries no desktop fields). Core `SpaceDiagnosticLine` / `SpaceDiagnosticLimiter`, App `SpaceDiagnostics`.
+  Window lines (`win-key` / `win-resign-key`) also carry `home=` (the window's desktop id, `?` when on none, several or
+  unknown), `cls=` (`workbench`, `board`, `settings`, `shortcuts`, `sheet` — anything with a sheet parent —, `panel` or
+  `other`), `parent=` (the sheet parent's or parent window's number, only when there is one), `onActive=` (on the active
+  desktop) and `ev=` (the kind of event being handled: `mouse-down`, `key-down`, `gesture`, `appkit`, `system`, …,
+  `none`, or `raw<n>`). `space-changed` also carries `appWinsHere=` (how many visible app windows are on the active
+  desktop). Once per launch a `dock-prefs` line reads (never writes) the Dock's `workspaces-auto-swoosh` and
+  `mru-spaces`: `swoosh=` / `mru=` `on`, `off` or `default` (not set).
 - **Desktop focus.** The trace showed the pull-back with the app holding workbench windows on several desktops of one
   display and no app call at flip time. Core `SpaceFocusPolicy` decides, App `SpaceFocusSync` carries it out on the next
   run-loop turn after checking the window again; no window is ever moved between desktops, and no window that is not on

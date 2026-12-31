@@ -17,18 +17,71 @@ enum SpaceDiagnostics {
             source.addObserver(forName: name, object: nil, queue: .main) { note in
                 let object = window ? note.object as? NSWindow : nil   // delivered on the main queue
                 MainActor.assumeIsolated {
-                    let number = object?.windowNumber
-                    var fields = number.map { [("win", String($0))] } ?? []
-                    if displays { fields.append(("displays", WindowSpaces.currentSpaceIDs().map(String.init).joined(separator: ">"))) }
+                    var fields = object.map(windowFields) ?? []
+                    if displays {
+                        fields.append(("displays", WindowSpaces.currentSpaceIDs().map(String.init).joined(separator: ">")))
+                        fields.append(("appWinsHere", String(NSApp.windows.filter { $0.isVisible && $0.isOnActiveSpace }.count)))
+                    }
                     log(event, fields)
                 }
             }
         }
+        log("dock-prefs", [("swoosh", dockPref("workspaces-auto-swoosh")), ("mru", dockPref("mru-spaces"))])
         observe(NSWorkspace.shared.notificationCenter, NSWorkspace.activeSpaceDidChangeNotification, "space-changed", displays: true)
         observe(center, NSApplication.didBecomeActiveNotification, "app-active")
         observe(center, NSApplication.didResignActiveNotification, "app-inactive")
         observe(center, NSWindow.didBecomeKeyNotification, "win-key", window: true)
         observe(center, NSWindow.didResignKeyNotification, "win-resign-key", window: true)
+    }
+
+    /// What kind of app window this is, as a static word: `sheet`, `workbench`, `board`, `panel`, `settings`, `shortcuts` or
+    /// `other`.
+    private static func windowClass(_ window: NSWindow) -> String {
+        if window.sheetParent != nil || window.isSheet { return "sheet" }
+        if WorkbenchRegistry.shared.entries.contains(where: { $0.window === window }) { return "workbench" }
+        let id = window.identifier?.rawValue ?? ""
+        if id == "ReviewGate.AgentBoard" { return "board" }
+        if window is NSPanel { return "panel" }
+        if id.localizedCaseInsensitiveContains("settings") { return "settings" }   // SwiftUI's Settings scene
+        if id.hasPrefix(keyboardShortcutsWindowID) { return "shortcuts" }
+        return "other"
+    }
+
+    /// win-key / win-resign-key: the window number, its desktop, kind, sheet / parent window, whether it is on the active
+    /// desktop, and the kind of the event being handled.
+    private static func windowFields(_ window: NSWindow) -> [(String, String)] {
+        var fields = [("win", String(window.windowNumber)),
+                      ("home", WindowSpaces.space(of: window).map { String($0.id) } ?? "?"),
+                      ("cls", windowClass(window))]
+        if let parent = window.sheetParent ?? window.parent { fields.append(("parent", String(parent.windowNumber))) }
+        fields.append(("onActive", String(window.isOnActiveSpace)))
+        fields.append(("ev", NSApp.currentEvent.map { eventWord($0.type) } ?? "none"))
+        return fields
+    }
+
+    private static func eventWord(_ type: NSEvent.EventType) -> String {
+        switch type {
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown: "mouse-down"
+        case .leftMouseUp, .rightMouseUp, .otherMouseUp: "mouse-up"
+        case .leftMouseDragged, .rightMouseDragged, .otherMouseDragged: "mouse-drag"
+        case .mouseMoved, .mouseEntered, .mouseExited: "mouse-move"
+        case .keyDown: "key-down"
+        case .keyUp: "key-up"
+        case .flagsChanged: "flags"
+        case .scrollWheel: "scroll"
+        case .gesture, .swipe, .magnify, .rotate, .beginGesture, .endGesture, .smartMagnify, .pressure: "gesture"
+        case .appKitDefined: "appkit"
+        case .systemDefined: "system"
+        case .applicationDefined: "app"
+        case .periodic: "periodic"
+        default: "raw\(type.rawValue)"
+        }
+    }
+
+    /// A Dock preference (read only, `com.apple.dock`): `on`, `off` or `default` (not set).
+    private static func dockPref(_ key: String) -> String {
+        guard let value = CFPreferencesCopyAppValue(key as CFString, "com.apple.dock" as CFString) else { return "default" }
+        return (value as? Bool).map { $0 ? "on" : "off" } ?? "other"
     }
 
     /// `NSApp.activate(ignoringOtherApps: true)`, with `reason` (a static word) logged first.
