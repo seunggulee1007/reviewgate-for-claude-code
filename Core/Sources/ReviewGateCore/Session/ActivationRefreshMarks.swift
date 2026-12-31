@@ -54,6 +54,9 @@ public struct ActivationRefreshMarks<ID: Hashable & Sendable>: Sendable {
     public var count: Int { activation.count + key.count }
     public var isEmpty: Bool { activation.isEmpty && key.isEmpty }
     public func isMarked(_ id: ID) -> Bool { activation.contains(id) || key.contains(id) }
+    /// Whether `id` would run something if the refresh fired now and it passed the visibility test: the activation
+    /// refresh, or the key refresh while it is key (a key mark on a window that is not key waits for it to become key).
+    public func owes(_ id: ID, isKey: Bool) -> Bool { activation.contains(id) || (isKey && key.contains(id)) }
 
     /// Back from another app: files may have changed in every open window. Replaces the activation marks (a closed
     /// window's goes); the key marks stay.

@@ -14092,13 +14092,15 @@ desktop. With the setting below on (off by default), each window goes back to th
     can bring a marked window into view while the key window stays the same. So, with no refresh waiting, the active
     desktop changing while the app is active and some window is still marked arms the same 1 s wait (further changes
     start it again, resigning active drops it), and so does a marked window being uncovered on the active desktop (the
-    App sends that only for a marked window that passes the visibility test then; a refresh already waiting looks at it
-    when it runs). Then only the marked windows that pass the test refresh; nothing extra runs when no window is marked.
+    App sends that only for a window that owes a refresh and passes the visibility test then; a refresh already waiting
+    looks at it when it runs). Then only the marked windows that pass the test refresh; nothing extra runs when no window
+    is marked.
   - **App `ActivationRefresh`** feeds the policy the app becoming / resigning active, the active desktop changing (with
-    whether any window is still marked), a workbench window becoming key and a marked workbench window's occlusion turning
-    visible while it passes the visibility test (`NSWindow.didChangeOcclusionStateNotification`, a set look-up per
-    notification), keeps the one timer, and marks windows in `ActivationRefreshMarks` (below), feeding it
-    each window's visibility when the refresh fires: all of them when the app becomes active (the
+    whether any window is still marked), a workbench window becoming key and the occlusion of a workbench window that owes
+    a refresh (`ActivationRefreshMarks.owes`: an activation mark, or a key mark while it is key) turning visible while it
+    passes the visibility test (`NSWindow.didChangeOcclusionStateNotification`: a few cheap checks, only for a marked
+    workbench window turning visible), keeps the one timer, and marks windows in `ActivationRefreshMarks` (below),
+    feeding it each window's visibility when the refresh fires: all of them when the app becomes active (the
     re-diff while reviewing, the edited file's look, the editability check, the folder tree), the window that became key
     (the workbench list and the quiet fetch — run only while it still is key). The windows' own `didBecomeActive` /
     `didBecomeKey` handlers are gone.

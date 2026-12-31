@@ -48,6 +48,17 @@ import Testing
         #expect(m.isEmpty)
     }
 
+    @Test func aWindowOwesTheActivationRefreshOrTheKeyRefreshOnlyWhileKey() {
+        var m = M()
+        m.markAll([1])
+        m.markKey(2)
+        #expect(m.owes(1, isKey: false) && m.owes(1, isKey: true))
+        // Key-marked but not key: nothing to run now (it runs once it becomes key).
+        #expect(!m.owes(2, isKey: false))
+        #expect(m.owes(2, isKey: true))
+        #expect(!m.owes(3, isKey: true))   // not marked
+    }
+
     @Test func aKeyWindowRunsBothWhenMarkedForBoth() {
         var m = M()
         m.markAll([1])

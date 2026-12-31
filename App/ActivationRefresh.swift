@@ -36,10 +36,11 @@ enum ActivationRefresh {
         center.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main) { note in
             let window = note.object as? NSWindow   // delivered on the main queue
             MainActor.assumeIsolated {
-                // A marked window uncovered on the active desktop (another window of this app or another app moved away).
+                // A window owing a refresh uncovered on the active desktop (another window of this app or another app
+                // moved away). A key mark on a window that is not key owes nothing until it becomes key.
                 guard let window, !marks.isEmpty, window.occlusionState.contains(.visible),
                       let entry = WorkbenchRegistry.shared.entries.first(where: { $0.window === window }),
-                      marks.isMarked(ObjectIdentifier(entry)),
+                      marks.owes(ObjectIdentifier(entry), isKey: window.isKeyWindow),
                       ActivationRefreshPolicy.refreshesNow(isVisible: window.isVisible, onActiveSpace: window.isOnActiveSpace,
                                                            occlusionVisible: true, isKey: window.isKeyWindow) else { return }
                 handle(.windowUncovered)
