@@ -176,12 +176,14 @@ export function installNotifications(deps: Deps): void {
         win.webContents.send("rg:notificationTrouble");
       }
     });
+    // §39.7: the sound comes with a toast Windows really shows — one it refuses (notifications off for ReviewGate, no
+    // Start menu shortcut) fails later and stays silent too.
+    if (bytes) n.on("show", () => !win.isDestroyed() && win.webContents.send("rg:playSound", bytes));
     n.on("close", () => {
       if (shown.get(slot) === n) shown.delete(slot);
     });
     shown.set(slot, n);
     n.show();
-    if (bytes) win.webContents.send("rg:playSound", bytes);
     counter.add(id);
     refreshBadge(win);
     return true;

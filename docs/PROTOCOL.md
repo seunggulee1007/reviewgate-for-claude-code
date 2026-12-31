@@ -5137,10 +5137,12 @@ Windows clients (Windows: the last bullet); the engine and the wire do not chang
   `notificationSounds {<category>: "default" | "none" | <name>}`, unset → the default; the settings guard takes only the
   four categories and a bare name (no path). A pick no longer on the PC stays listed and plays the toast's own sound.
   How it plays: as on the Mac, the app plays a picked sound itself — main reads the file (only one of the folder's own
-  listing, ≤ 4 MB, cached), posts the toast with `silent: true` and sends its bytes to the window that asked
-  (`rg:playSound`), whose renderer plays them with Web Audio; "기본" posts the toast with its sound instead. The same holds
-  as on the Mac: whatever holds the notification back holds the sound, "Play a sound" off or "없음" is silent, one sound
-  per category every 2 s over every window (`SoundGate`). Do not disturb silences "기본" (the toast's sound) but not a
+  listing, ≤ 4 MB, cached), posts the toast with `silent: true` and, once Windows shows it (the `Notification`'s `show`
+  event), sends its bytes to the window that asked (`rg:playSound`), whose renderer plays them with Web Audio; "기본"
+  posts the toast with its sound instead. Whatever holds the notification back holds the sound: ReviewGate's switches,
+  the window in front, the coalescer — and, unlike the Mac (which also sounds when macOS shows no banner), a toast Windows
+  refuses (notifications off for ReviewGate, no Start menu shortcut: `failed` instead of `show`) plays nothing. "Play a
+  sound" off or "없음" is silent; one sound per category every 2 s over every window (`SoundGate`). Do not disturb silences "기본" (the toast's sound) but not a
   sound ReviewGate plays — Settings says so under the pickers; Windows' per-app "play a sound" switch is not readable.
 - Tests: `Core/Tests/ReviewGateCoreTests/NotificationSoundsTests.swift`.
 

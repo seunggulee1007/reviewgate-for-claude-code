@@ -66,14 +66,23 @@ describe("categories and picks", () => {
 const handlers = new Map<string, (evt: unknown, raw: unknown) => unknown>();
 const made: { options: Record<string, unknown> }[] = [];
 let settings: Record<string, unknown> = {};
+/** Toasts posted and not yet shown or refused by the OS; `settle` answers them (`failed` instead of `show` when refused). */
+const pending: (() => void)[] = [];
+let refused = false;
+const settle = () => pending.splice(0).forEach((f) => f());
 vi.mock("electron", () => {
   class Notification {
     static isSupported = () => true;
+    private listeners = new Map<string, (...args: unknown[]) => void>();
     constructor(public options: Record<string, unknown> = {}) {
       made.push(this);
     }
-    on() {}
-    show() {}
+    on(event: string, cb: (...args: unknown[]) => void) {
+      this.listeners.set(event, cb);
+    }
+    show() {
+      pending.push(() => (refused ? this.listeners.get("failed")?.({}, "refused") : this.listeners.get("show")?.()));
+    }
     close() {}
   }
   return {
@@ -109,9 +118,20 @@ describe("what a notification plays", () => {
     const win = { webContents: { id: 1, send: (c: string, p: unknown) => sent.push([c, p]) }, isDestroyed: () => false, isFocused: () => false, on: () => undefined, setOverlayIcon: () => undefined, flashFrame: () => undefined };
     const post = (kind: string, key: string, extra: Record<string, unknown> = {}) => notify({ sender: { id: 1, win } }, { kind, title: "t", body: "b", key, ...extra });
 
+    // A toast Windows refuses (notifications off for ReviewGate): silent, nothing played.
+    settings = { notifications: true, notificationSounds: { question: "tada" } };
+    refused = true;
+    await post("question", "q:0");
+    settle();
+    expect(sent.filter(([c]) => c === "rg:playSound")).toEqual([]);
+    refused = false;
+    sent.length = 0;
+
     settings = { notifications: true };
     await post("turn_done", "turn:1");
     expect(made.at(-1)!.options["silent"]).toBe(true);
+    expect(sent).toEqual([]); // not before Windows shows it
+    settle();
     expect(sent).toEqual([["rg:playSound", new Uint8Array([1, 2, 3])]]);
 
     // The same category within 2 s (another window, a burst): silent, nothing played.
@@ -127,7 +147,8 @@ describe("what a notification plays", () => {
     expect(made.at(-1)!.options["silent"]).toBe(true);
     await post("turn_done", "turn:2", { stopped: true }); // error: a pick no longer here — Windows' own sound
     expect(made.at(-1)!.options["silent"]).toBe(false);
-    expect(sent).toEqual([]);
+    settle();
+    expect(sent.filter(([c]) => c === "rg:playSound")).toEqual([]);
 
     // ▶ in Settings: the listed sounds, a pick's bytes, Windows' notification sound for Default, none for None.
     expect(await handlers.get("rg:notificationSounds")!({}, undefined)).toEqual(["chimes", "tada", "Windows Critical Stop", "Windows Notify System Generic"]);
