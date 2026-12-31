@@ -130,7 +130,14 @@ export async function searchProject(root: string, opts: ProjectSearchOptions): P
   if (!regex && !wholeWord) return grep("-F", query);
   const source = regex ? query : escapeRegex(query);
   try {
-    return await grep("-P", wholeWord ? `(?<!${WORD_CHAR})(?:${closeQuote(source)})(?!${WORD_CHAR})` : source);
+    const closed = wholeWord ? closeQuote(source) : source;
+    // Safety net for an added `\E`: closeQuote follows classes only roughly (PCRE skips a leading `\E` / `\Q\E` before a
+    // literal `]`), and a class it misread would take the wrapper in and match nearly every line — the bare query is
+    // compiled by PCRE first (git compiles before it reads a file; the pathspec excludes them all) and refused as git refuses it.
+    if (closed !== source) {
+      await runGrep(root, [...head, "-P", "-e", source, "--", ":(exclude)*"], { query, caseSensitive, wholeWord, regex, syntax: "-P", limit, timeoutMs: opts.timeoutMs });
+    }
+    return await grep("-P", wholeWord ? `(?<!${WORD_CHAR})(?:${closed})(?!${WORD_CHAR})` : source);
   } catch (e) {
     // A git built without PCRE refuses `-P`: once more as an extended regex (no `\d`, lookarounds — they then do not
     // match) or the fixed string, whole words as git's `-w`.

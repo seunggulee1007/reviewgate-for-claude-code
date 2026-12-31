@@ -185,6 +185,11 @@ describe("§47 project_search", () => {
     await expect(h.engine.request({ type: "project_search", query: "[\\Q]a", regex: true, wholeWord: true })).rejects.toThrow(/^invalid_regex:/);
     await expect(h.engine.request({ type: "project_search", query: "[[:alpha:]\\Q", regex: true, wholeWord: true })).rejects.toThrow(/^invalid_regex:/);
     await expect(h.engine.request({ type: "project_search", query: "[^]\\Qa]", regex: true, wholeWord: true })).rejects.toThrow(/^invalid_regex:/);
+    // A class PCRE reads otherwise (`\E` / `\Q\E` skipped before a literal `]`): once a `\E` was added, the bare query is
+    // checked with PCRE first, so these are refused as without whole words instead of matching every line (or none).
+    for (const query of ["[\\Q\\E]\\Qa", "[\\E]\\Qa", "[^\\Q\\E]\\Qa"]) {
+      await expect(h.engine.request({ type: "project_search", query, regex: true, wholeWord: true })).rejects.toThrow(/^invalid_regex:/);
+    }
     write(dir, "q2.txt", "]a\nba\n");
     expect((await h.engine.request({ type: "project_search", query: "[\\Q]\\E]a", regex: true, wholeWord: true })).matches
       .filter((m) => m.path === "q2.txt").map((m) => m.text)).toEqual(["]a"]);
