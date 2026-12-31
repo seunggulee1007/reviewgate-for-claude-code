@@ -14080,6 +14080,8 @@ desktop. With the setting below on (off by default), each window goes back to th
   - **No redraw for the same folder listing.** The folder tree's refresh no longer writes its model when nothing
     changed: a folder listed before keeps its rows without a "loading" write, and a reply equal to what the tree holds
     is dropped (nor are the open folders written to the project's settings again). A changed listing shows as before.
+  - **Other Claude sessions.** The sidebar's look-up of other sessions in the repository, which ran the moment its window
+    became key, starts 1 s later (then every 30 s, as before); a key change meanwhile cancels it.
   - Tests: Core `ActivationRefreshPolicyTests`, `FileTreeModelTests.aRefreshWithNothingChangedDoesNotTouchTheModel`.
 
 ## 79. The guide (코드 해설)
