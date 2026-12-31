@@ -5142,8 +5142,9 @@ Windows clients (Windows: the last bullet); the engine and the wire do not chang
   posts the toast with its sound instead. Whatever holds the notification back holds the sound: ReviewGate's switches,
   the window in front, the coalescer — and, unlike the Mac (which also sounds when macOS shows no banner), a toast Windows
   refuses (notifications off for ReviewGate, no Start menu shortcut: `failed` instead of `show`) plays nothing. "Play a
-  sound" off or "없음" is silent; one sound per category every 2 s over every window (`SoundGate`). Do not disturb silences "기본" (the toast's sound) but not a
-  sound ReviewGate plays — Settings says so under the pickers; Windows' per-app "play a sound" switch is not readable.
+  sound" off or "없음" is silent; one sound per category every 2 s over every window (`SoundGate`). Do not disturb
+  silences "기본" (the toast's sound) but not a sound ReviewGate plays — Settings says so under the pickers; Windows'
+  per-app "play a sound" switch is not readable.
 - Tests: `Core/Tests/ReviewGateCoreTests/NotificationSoundsTests.swift`.
 
 ## 40. Wave 4 (third batch): follow-ups, the review list, side questions
@@ -10600,8 +10601,9 @@ type ClientCapabilities = {
   the window that posted it without bringing it forward; the window answers only while that chat is still the live
   terminal chat (`notificationAnswerPlan`), through the card's own `answerTerminalPermission` (`permission_gone` only
   logged, any other refusal the session banner). Windows shows toasts on the lock screen, so — as the Mac's
-  `.authenticationRequired` — [한 번 허용] counts only on an unlocked PC: when `powerMonitor.getSystemIdleState(0)` is
-  `locked` at the moment of the button, main drops it and only logs it (answer in the window); [거부] goes through. A
+  `.authenticationRequired` — [한 번 허용] counts only on an unlocked PC: only when `powerMonitor.getSystemIdleState(0)`
+  says `active` or `idle` at the moment of the button; `locked`, `unknown` or a throw drops it, only logged (answer in
+  the window). [거부] goes through. A
   click on the toast itself shows the terminal as before.
 - **Background terminals** (as the Mac §57.5 / §57.10, `terminalChat.ts`): the renderer keeps a background chat's
   xterm (its persistent element, still fed by main), so switching back shows the same screen, scrollback and unsent

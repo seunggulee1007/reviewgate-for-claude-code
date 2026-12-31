@@ -97,13 +97,20 @@ describe("§57.15 a terminal permission's toast", () => {
 });
 
 describe("§57.15 a terminal permission's toast on the lock screen", () => {
-  it("drops Allow once (only logged) and lets Deny through", async () => {
+  const cases: [string, () => "active" | "idle" | "locked" | "unknown"][] = [
+    ["locked", () => "locked"],
+    ["unknown", () => "unknown"],
+    ["a throw", () => {
+      throw new Error("no idle state");
+    }],
+  ];
+  it.each(cases)("%s: drops Allow once (only logged) and lets Deny through", async (_name, systemIdleState) => {
     const { installNotifications } = await import("./notifications");
-    installNotifications({ focusWindow: () => undefined, systemIdleState: () => "locked" });
+    installNotifications({ focusWindow: () => undefined, systemIdleState });
     const notify = handlers.get("rg:notify")!;
     const w = fakeWindow(8);
-    const target = { chatId: "t1", requestId: "r9" };
-    await notify({ sender: { id: 8, win: w.win } }, { kind: "permission", title: "t", body: "b", key: "termperm:t1:r9", target, answers: "allowDeny" });
+    const target = { chatId: "t1", requestId: `r-${_name}` };
+    await notify({ sender: { id: 8, win: w.win } }, { kind: "permission", title: "t", body: "b", key: `termperm:t1:r-${_name}`, target, answers: "allowDeny" });
     const n = made[made.length - 1]!;
     n.emit("action", { actionIndex: 0, selectionIndex: -1 }, 0, -1);
     expect(w.sent).toEqual([]);

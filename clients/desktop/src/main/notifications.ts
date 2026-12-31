@@ -120,6 +120,15 @@ export function closeShown(id: number): void {
 
 export function installNotifications(deps: Deps): void {
   const idleState = deps.systemIdleState ?? (() => powerMonitor.getSystemIdleState(0));
+  /** §57.15: fail-closed — only a state that says the session is unlocked; "locked", "unknown" or a throw are not. */
+  const unlocked = (): boolean => {
+    try {
+      const state = idleState();
+      return state === "active" || state === "idle";
+    } catch {
+      return false;
+    }
+  };
   ipcMain.handle("rg:notify", (evt, raw: unknown) => {
     const req = validateNotify(raw);
     const win = BrowserWindow.fromWebContents(evt.sender);
@@ -158,10 +167,10 @@ export function installNotifications(deps: Deps): void {
       n.on("action", (details) => {
         const answer = answerOfButton(answers, details.actionIndex);
         if (answer === null || win.isDestroyed()) return;
-        // Windows shows toasts on the lock screen: [한 번 허용] counts only on an unlocked PC (the Mac's
-        // `.authenticationRequired`) — from the lock screen it is only logged; [거부] goes through.
-        if (answer && idleState() === "locked") {
-          logLine(`w${id}`, "warn", "notification: Allow once from the lock screen ignored — answer in the window");
+        // Windows shows toasts on the lock screen: [한 번 허용] counts only on a PC known to be unlocked (the Mac's
+        // `.authenticationRequired`) — otherwise it is only logged; [거부] goes through.
+        if (answer && !unlocked()) {
+          logLine(`w${id}`, "warn", "notification: Allow once ignored (the PC may be locked) — answer in the window");
           return;
         }
         const click: NotificationClick = { kind: req.kind, ...(req.target ? { target: req.target } : {}), answer };
