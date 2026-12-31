@@ -535,7 +535,8 @@ public final class FileTreeStore {
         seq += 1
         let mine = seq
         asked[folder] = mine
-        model.beginLoading(folder)
+        // §78: a folder listed before keeps its rows meanwhile — no write, so no window redraws for a refresh.
+        if model.listings[folder] == nil { model.beginLoading(folder) }
         Task { [weak self, weak app] in
             guard let app else { return }
             do {
@@ -544,8 +545,13 @@ public final class FileTreeStore {
                 guard case var .dir(dir) = reply else { throw EngineClientError.unexpectedReply(String(describing: reply)) }
                 dir.path = folder   // the folder asked for, however the engine spells it
                 self.asked[folder] = nil
-                self.model.apply(dir)
-                self.persist()
+                // §78: the same listing again (a refresh with nothing changed) is not written — no redraw, nothing to remember.
+                var next = self.model
+                next.apply(dir)
+                if next != self.model {
+                    self.model = next
+                    self.persist()
+                }
                 // §84.2: read at another version than the state holds now (older, or an engine that restarted) — ask again,
                 // a few times at most (a state on its way says the same version soon after).
                 if let seen = self.seenVersion, dir.treeVersion != seen {

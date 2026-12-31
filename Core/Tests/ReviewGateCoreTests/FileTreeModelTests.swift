@@ -322,6 +322,32 @@ import Testing
         #expect(AppSettings.projectUIState(root: "/work/acme", defaults: app.defaults).treeExpanded == [])
     }
 
+    @MainActor private final class Fired { var value = false }
+
+    /// §78: a refresh that finds the same listings writes nothing (no window redraws); a changed listing still shows.
+    @Test func aRefreshWithNothingChangedDoesNotTouchTheModel() async {
+        let app = makeState()
+        let engine = FakeEngine()
+        engine.listings = ["": [DirEntry(name: "README.md")]]
+        app.replySink = { command in try await MainActor.run { try engine.reply(command) } }
+        app.handle(.state(snapshot(seq: 1)))
+        await eventually { app.fileTree.model.rootListing != nil && !app.fileTree.isLoading("") }
+
+        let same = Fired()
+        withObservationTracking { _ = app.fileTree.model } onChange: { MainActor.assumeIsolated { same.value = true } }
+        app.fileTree.refresh()
+        await eventually { engine.asked.count == 2 && !app.fileTree.isLoading("") }
+        try? await Task.sleep(for: .milliseconds(20))
+        #expect(!same.value)
+
+        let changed = Fired()
+        withObservationTracking { _ = app.fileTree.model } onChange: { MainActor.assumeIsolated { changed.value = true } }
+        engine.listings = ["": [DirEntry(name: "README.md"), DirEntry(name: "NEW.md")]]
+        app.fileTree.refresh()
+        await eventually { changed.value }
+        #expect(app.fileTree.model.rows().map(\.id) == ["README.md", "NEW.md"])
+    }
+
     @Test func theStoreRestoresTheOpenFoldersAndRetriesOneFolder() async {
         let app = makeState()
         var saved = AppSettings.ProjectUIState()

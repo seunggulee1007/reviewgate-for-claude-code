@@ -14077,7 +14077,10 @@ desktop. With the setting below on (off by default), each window goes back to th
   - **No redraw for the same key window.** The registry's focused window (read by the app's scenes for the Settings
     store) is written only when another window becomes key: the same window becoming key again — each activation, a
     sheet closing — no longer re-evaluates the app's scenes and menus.
-  - Tests: Core `ActivationRefreshPolicyTests`.
+  - **No redraw for the same folder listing.** The folder tree's refresh no longer writes its model when nothing
+    changed: a folder listed before keeps its rows without a "loading" write, and a reply equal to what the tree holds
+    is dropped (nor are the open folders written to the project's settings again). A changed listing shows as before.
+  - Tests: Core `ActivationRefreshPolicyTests`, `FileTreeModelTests.aRefreshWithNothingChangedDoesNotTouchTheModel`.
 
 ## 79. The guide (코드 해설)
 
