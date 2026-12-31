@@ -14093,6 +14093,10 @@ desktop. With the setting below on (off by default), each window goes back to th
     re-diff while reviewing, the edited file's look, the editability check, the folder tree), the window that became key
     (the workbench list and the quiet fetch — run only while it still is key). The windows' own `didBecomeActive` /
     `didBecomeKey` handlers are gone.
+  - **Core `ActivationRefreshMarks`** holds the marks: which windows owe the activation refresh, which the key refresh.
+    When the refresh fires it drops the marks of closed windows, runs what each window the user can see owes (the key
+    refresh only in the window that still is key) and keeps the others marked. Resigning active keeps the marks; the next
+    activation marks every open window again.
   - **Log** (tag `space`, as above): `refresh-deferred why=activate|key waitedMs=<ms since the first ask> ran=<windows
     refreshed> stale=<marks left>` when it runs, `refresh-deferred-cancel why=inactive waitedMs=<ms>` when the app
     resigned active first.
@@ -14105,6 +14109,7 @@ desktop. With the setting below on (off by default), each window goes back to th
   - **Other Claude sessions.** The sidebar's look-up of other sessions in the repository, which ran the moment its window
     became key, starts 1 s later (then every 30 s, as before); a key change meanwhile cancels it.
   - Tests: Core `ActivationRefreshPolicyTests` (`theKeyWindowRefreshesEvenWhenItsOcclusionSaysCovered` among them),
+    `ActivationRefreshMarksTests`,
     `FileTreeModelTests.aRefreshWithNothingChangedDoesNotTouchTheModel`.
 
 ## 79. The guide (코드 해설)
