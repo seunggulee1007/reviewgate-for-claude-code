@@ -193,6 +193,10 @@ describe("§47 project_search", () => {
     write(dir, "q2.txt", "]a\nba\n");
     expect((await h.engine.request({ type: "project_search", query: "[\\Q]\\E]a", regex: true, wholeWord: true })).matches
       .filter((m) => m.path === "q2.txt").map((m) => m.text)).toEqual(["]a"]);
+    // `[:` that is no POSIX class (a `]` before its `:]`): the class ends at that `]`, the `\Q` after it is outside.
+    write(dir, "q3.txt", ":b:]\nxb:]\n");
+    expect((await h.engine.request({ type: "project_search", query: "[[:a]\\Qb:]", regex: true, wholeWord: true })).matches
+      .filter((m) => m.path === "q3.txt").map((m) => m.text)).toEqual([":b:]"]);
   });
 
   it("regex: a pattern that does not compile is refused invalid_regex with a readable reason", async () => {

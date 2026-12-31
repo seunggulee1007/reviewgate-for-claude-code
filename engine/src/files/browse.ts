@@ -151,7 +151,7 @@ export async function searchProject(root: string, opts: ProjectSearchOptions): P
  * closing part would be quoted too (`\Qa.c` → missing closing parenthesis). Quoted, only `\E` is an escape. Not for a
  * `\Q` opened inside a character class (PCRE quotes there too): the class would take the wrapper's closing part up to
  * `WORD_CHAR`'s `]` and match nearly every line — left open, git refuses it as without whole words. In a class `]` right
- * after `[` / `[^` is a character, and `[:alpha:]` does not close it.
+ * after `[` / `[^` is a character, and `[:alpha:]` does not close it (a `[:` with a `]` before its `:]` is no POSIX class).
  */
 function closeQuote(source: string): string {
   let inClass = false;
@@ -169,7 +169,7 @@ function closeQuote(source: string): string {
       if (c === "]") inClass = false;
       else if (c === "[" && source[i + 1] === ":") {
         const close = source.indexOf(":]", i + 2);
-        if (close >= 0) i = close + 1;
+        if (close >= 0 && !source.slice(i + 2, close).includes("]")) i = close + 1;
       }
     } else if (c === "[") {
       inClass = true;
