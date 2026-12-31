@@ -9926,9 +9926,10 @@ chat's id);
     Windows (`DiffHeader.tsx` `diffHeaderMoreItems`, tests `diffHeaderMore.test.ts`): the header does not fold — a narrow
     pane wraps its controls onto a second line — but it has the Mac's wide "⋯" (after Open in Editor, before Reject /
     Accept; aria "diff 옵션 더 보기", the keys of `Menu`) with the same items in the same order: 공백 무시 (not over the full
-    file or a binary), 줄바꿈, diff에서 찾기 (the find bar of the line diff below; off with its reason over the full file
-    "diff에서 찾기는 diff 줄에서 찾아요 — 전체 파일을 끄면 쓸 수 있어요" and with no lines "이 파일에는 찾을 diff 줄이
-    없어요"), 전체 파일 (off for a deleted file), "라운드 시작으로 되돌리기…" (§66; its confirm is for the file it was opened
+    file or a binary), 줄바꿈, diff에서 찾기 (the find bar of the line diff under this header's pane, no other; off with its
+    reason over the full file "diff에서 찾기는 diff 줄에서 찾아요 — 전체 파일을 끄면 쓸 수 있어요" and with no lines "이 파일에는
+    찾을 diff 줄이 없어요" — the same words in a toast when no diff took it, the whitespace view still loading, failed or
+    empty), 전체 파일 (off for a deleted file), "라운드 시작으로 되돌리기…" (§66; its confirm is for the file it was opened
     on — accepted or rejected meanwhile, or another file selected, it closes and sends nothing; blocked meanwhile, 되돌리기
     says why in a toast), the file's guide items (§79.7) and
     "에디터에서 열기 (Ctrl+Alt+E)" with VS Code / IntelliJ IDEA / the file manager (off for a deleted file: "삭제된 파일은

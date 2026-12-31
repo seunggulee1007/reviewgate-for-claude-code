@@ -189,7 +189,10 @@ export function DiffHeader(props: DiffHeaderProps) {
     act: {
       toggleWhitespace: () => useIgnoreWhitespace.getState().toggle(),
       toggleWrap: () => useDiffPrefs.getState().toggleWrap(),
-      find: (e) => findInDiffUnder(e.currentTarget.closest(".pane")),
+      // Nothing took it (the whitespace view loading, failed or empty): say so rather than do nothing.
+      find: (e) => {
+        if (!findInDiffUnder(e.currentTarget.closest(".pane"))) showToast(t("This file has no diff lines to search"));
+      },
       toggleFullFile: props.onToggleFullFile,
       askRoundReject: () => setAskedRound(file.path),
       openEditor: (kind) => openWithEditor(props.absolutePath, props.editorLine, kind, true),

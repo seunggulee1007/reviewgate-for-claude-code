@@ -22,7 +22,7 @@ import { MAX_FIND_MATCHES, findInDiff, findTexts } from "../diffTools";
 import { findPattern, useFindOptions } from "../findPattern";
 import { useRegexSearch } from "../findRegex";
 import { stepIndex } from "../transcriptFind";
-import { DiffFindBar, DiffToolsRow, FIND_IN_DIFF_EVENT } from "./diff/DiffTools";
+import { DiffFindBar, DiffToolsRow, FIND_IN_DIFF_EVENT, takesFindInDiff } from "./diff/DiffTools";
 import { anchorSide, effectiveLayout, splitMinWidth, splitRows, type DiffLayout } from "../diffSplit"; // §34.11
 import { LineMenu, type LineMenuAt, type LineMenuItem } from "./diff/LineMenu";
 import "./diff/diffLines.css";
@@ -212,8 +212,7 @@ export function UnifiedDiff(props: {
     };
     // The diff header's "⋯ › diff에서 찾기": the diff under the header's pane.
     const onAsk = (e: Event) => {
-      const root = (e as CustomEvent<Element | null>).detail;
-      if (root && paneRef.current && root.contains(paneRef.current)) openFind();
+      if (takesFindInDiff(e, paneRef.current)) openFind();
     };
     // Capture: runs before the chat's own ⌘F (which yields to a handled key).
     document.addEventListener("keydown", onKey, true);

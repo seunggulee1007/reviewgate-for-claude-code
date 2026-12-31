@@ -11,7 +11,8 @@ let model: Model;
 
 beforeAll(async () => {
   (globalThis as unknown as { document: unknown }).document = { documentElement: { dataset: {} }, hasFocus: () => true };
-  (globalThis as unknown as { window: unknown }).window = {
+  // An EventTarget: "⋯ › diff에서 찾기" is an event on the window.
+  (globalThis as unknown as { window: unknown }).window = Object.assign(new EventTarget(), {
     matchMedia: () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }),
     rg: {
       send: () => undefined,
@@ -25,7 +26,7 @@ beforeAll(async () => {
       platform: "win32",
       sep: "\\",
     },
-  };
+  });
   model = await import("./components/diff/DiffHeader");
 });
 
@@ -110,6 +111,36 @@ describe("the diff header's ⋯", () => {
   it("its tooltip names what it holds, the guide while its items are there", () => {
     expect(model.diffHeaderMoreHelp(false)).toBe("More: Ignore whitespace, Wrap lines, Find in diff, Full file, Open in Editor");
     expect(model.diffHeaderMoreHelp(true)).toBe("More: Ignore whitespace, Wrap lines, Find in diff, Full file, the guide, Open in Editor");
+  });
+
+  it("diff에서 찾기 opens only the diff under the asking header's pane, and says when no diff took it", async () => {
+    const { FIND_IN_DIFF_EVENT, findInDiffUnder, takesFindInDiff } = await import("./components/diff/DiffTools");
+    // Two panes, each with its header's root and the line diff inside it; a third root with no diff mounted.
+    const paneA = {} as Element;
+    const paneB = {} as Element;
+    const root = (inside: Element | null) => ({ contains: (el: Element) => el === inside }) as unknown as Element;
+    const rootA = root(paneA);
+    const rootB = root(paneB);
+    const opened: string[] = [];
+    const listen = (name: string, pane: Element) => (e: Event) => {
+      if (takesFindInDiff(e, pane)) opened.push(name);
+    };
+    const onA = listen("A", paneA);
+    const onB = listen("B", paneB);
+    window.addEventListener(FIND_IN_DIFF_EVENT, onA);
+    window.addEventListener(FIND_IN_DIFF_EVENT, onB);
+    try {
+      expect(findInDiffUnder(rootA)).toBe(true);
+      expect(opened).toEqual(["A"]);
+      expect(findInDiffUnder(rootB)).toBe(true);
+      expect(opened).toEqual(["A", "B"]);
+      expect(findInDiffUnder(root(null))).toBe(false); // nothing mounted there: the header says why
+      expect(findInDiffUnder(null)).toBe(false);
+      expect(opened).toEqual(["A", "B"]);
+    } finally {
+      window.removeEventListener(FIND_IN_DIFF_EVENT, onA);
+      window.removeEventListener(FIND_IN_DIFF_EVENT, onB);
+    }
   });
 
   it("the round-reject confirm stands only for the file it was opened for, while it still offers the way back", () => {
