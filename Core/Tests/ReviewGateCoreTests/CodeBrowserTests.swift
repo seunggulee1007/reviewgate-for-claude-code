@@ -271,6 +271,8 @@ import Testing
         #expect(FindPattern.projectSearch("CART", options: FindOptions(caseSensitive: true, wholeWord: true)).ranges(in: "a cart").isEmpty)
         // The query alone is checked first; without [W] it is the plain pattern.
         #expect(FindPattern.projectSearch("a)(b", options: FindOptions(wholeWord: true, regex: true)).error != nil)
+        let quoted = FindPattern.projectSearch(#"\Qa.c"#, options: FindOptions(wholeWord: true, regex: true))
+        #expect(quoted.error == nil && found(quoted, "abc a.c xa.c") == ["a.c"])   // a `\Q` without `\E`: the engine's too
         #expect(FindPattern.projectSearch(" cart ", options: FindOptions()) == FindPattern(" cart ", options: FindOptions()))
         #expect(FindPattern.projectSearch("  ", options: FindOptions(wholeWord: true)).isEmpty)
         // A row's marks are bounded (the sidebar's FindBudget.rowLimit): a backtracking pattern gives up instead of stalling.

@@ -7413,8 +7413,8 @@ type ProjectSearchMatch = { path: string; line: number; text: string };
   - **Find in Project** (⇧⌘F, File menu; a fourth sidebar tab "Search"): the field searches 300 ms after typing stops (two
     characters or more; ↩ any), [Aa] match case, [W] whole word, [.*] regular expression ("정규식 사용"; the rows are
     marked by Core `FindPattern.projectSearch` with the switches the reply was searched with, kept with it in
-    `CodeBrowserStore.searchPattern` — a regex when the reply says `regex`, a whole word by the engine's rule above (the
-    find bars keep ICU's `\b`); a query ICU cannot compile marks nothing and says so in red under the field — the engine's
+    `CodeBrowserStore.searchPattern` — a regex when the reply says `regex`, a whole word by the engine's rule above, a
+    `\Q` without `\E` closed as there (the find bars keep ICU's `\b`); a query ICU cannot compile marks nothing and says so in red under the field — the engine's
     `invalid_regex` reason once it refused this very query (`answeredKey`; never an earlier query's), else "Invalid regex"
     with ICU's reason in the tooltip; once the engine answered it with matches, its summary instead, ICU's reason in the
     summary's tooltip; a row's "Find in Project" turns it off; a regular expression marks a row within
@@ -8843,7 +8843,7 @@ pieces). Clients only.
   change). Three switches, all off by default, and all off is the search as it was: a case-insensitive substring of the
   trimmed query (the chat's also ignores accents; code is searched as written). "Aa" match case; "W" whole word — the
   query must have a word boundary at both ends (`\b(?:…)\b`, the query escaped unless ".*" is on; Hangul and other
-  letters are word characters); ".*" the query is a regular expression, kept as written (not trimmed), `^` / `$` per line,
+  letters are word characters; on the Mac a `\Q` without `\E` is closed before `)`, as §47's `wholeWord`); ".*" the query is a regular expression, kept as written (not trimmed), `^` / `$` per line,
   matches of no length ignored. An invalid expression finds nothing and the bar says why. Core `FindOptions` /
   `FindPattern` (`NSRegularExpression`); with "W" or ".*" on, accents count in the chat too.
   **A regular expression is bounded in time** (`FindBudget`): a pattern that backtracks without end (`(\w+\s?)*$` on a

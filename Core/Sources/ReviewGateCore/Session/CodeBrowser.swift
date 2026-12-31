@@ -165,7 +165,7 @@ extension FindPattern {
         guard !alone.isEmpty, alone.error == nil else { return alone }
         let source = options.regex ? alone.query : NSRegularExpression.escapedPattern(for: alone.query)
         let word = #"[\p{L}\p{M}\p{N}\p{Pc}]"#
-        return FindPattern("(?<!\(word))(?:\(source))(?!\(word))", options: FindOptions(caseSensitive: options.caseSensitive, regex: true))
+        return FindPattern("(?<!\(word))(?:\(closingQuote(source)))(?!\(word))", options: FindOptions(caseSensitive: options.caseSensitive, regex: true))
     }
 }
 
