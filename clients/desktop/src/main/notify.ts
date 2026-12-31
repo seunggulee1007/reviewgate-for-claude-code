@@ -31,7 +31,8 @@ export function validateNotify(raw: unknown): NotifyRequest | null {
   const target = validTarget(r["target"]); // MARK: wave4b w4-notify
   // §57.15: buttons only for a permission that names the chat and the dialog they answer; anything else drops them.
   const answers = r["kind"] === "permission" && target?.chatId && target.requestId && (r["answers"] === "allowDeny" || r["answers"] === "deny") ? (r["answers"] as NotifyAnswers) : null;
-  return { kind: r["kind"] as NotifyKind, title, body, key, ...(target ? { target } : {}), ...(answers ? { answers } : {}) };
+  const stopped = r["kind"] === "turn_done" && r["stopped"] === true; // §39.7: it sounds as an error
+  return { kind: r["kind"] as NotifyKind, title, body, key, ...(target ? { target } : {}), ...(answers ? { answers } : {}), ...(stopped ? { stopped } : {}) };
 }
 
 // MARK: terminal-win (§57.15 / §57.17) — a terminal permission's toast answers from its buttons

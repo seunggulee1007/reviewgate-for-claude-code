@@ -72,6 +72,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   e("confirmCloseWhileWorking", "general", "Closing and quitting", "Ask before closing while Claude works"),
   e("notifications", "general", "Notifications", "Notify me when ReviewGate is in the background"),
   e("notificationSound", "general", "Notifications", "Play a sound"),
+  e("notificationSounds", "general", "Notifications", "Sounds"), // §39.7
   e("autoCheckUpdates", "general", "Updates", "Check for updates automatically"),
   // Permissions
   e("permissionMode", "permissions", "Starting mode", "Starting mode", "New projects start in this mode; each project then keeps the mode you pick.", "newProject"),

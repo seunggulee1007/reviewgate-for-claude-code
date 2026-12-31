@@ -90,5 +90,8 @@ describe("what it says (the Mac's keys, as one line)", () => {
     const end = (files: number, external = 0) => ({ type: "turn_end", stopReason: "end_turn", usage, files, added: 1, deleted: 0, changedOutside: [], external }) as EngineEvent;
     expect(notificationFor(end(3), { project: null, chatId: "c1" })).toMatchObject({ body: "작업이 끝났어요 — 리뷰할 파일 3개", target: { chatId: "c1" } });
     expect(notificationFor(end(0), { project: null })?.body).toBe("작업이 끝났어요 — 리뷰할 파일 없음");
+    // §39.7: a turn with a stop reason sounds as an error.
+    expect(notificationFor(end(0), { project: null })?.stopped).toBeUndefined();
+    expect(notificationFor(end(0), { project: null, stop: { kind: "usageLimit", text: "사용량 한도로 멈췄어요", alreadyNotified: false } })?.stopped).toBe(true);
   });
 });

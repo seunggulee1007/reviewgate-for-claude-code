@@ -8,6 +8,7 @@ import type { PickedImage } from "./attachments.js";
 // MARK: wave3 desktop-flow
 import type { PreReviewEffort, WorkbenchProgressEvent, WorkbenchSetup } from "@reviewgate/engine";
 import type { WorkbenchSetupReport } from "./flowSettings.js";
+import type { NotificationSounds } from "./notificationSounds.js"; // §39.7
 import type { CloseGuardExtras } from "./closeGuard.js"; // MARK: polish p-lifecycle (P1-chrome-01)
 import type { MenuEnabled } from "./menuState.js"; // MARK: polish p-lifecycle (P1-chrome-09)
 import type { ProjectRuns, RunConfig } from "./runConfigs.js"; // MARK: c-panel (§57.18)
@@ -168,6 +169,8 @@ export type AppSettings = {
   notifyOther?: boolean;
   /** §39.6: the window's "the OS did not show a notification" banner was closed (Settings keeps the hint). */
   notificationsHintDismissed?: boolean;
+  /** §39.7: the sound per kind of notification — "default", "none" or a Windows sound's name (absent: its own default). */
+  notificationSounds?: NotificationSounds;
   // MARK: wave4b w4b-side
   /** §40.3: side questions on the web — "off" (absent: the default), "rules" (the sites the user's Claude Code rules allow), "on" (any site). */
   sideWeb?: "off" | "rules" | "on";
@@ -395,7 +398,7 @@ export type CrashNotice = { headline: string; version: string };
 /** `rg:notify` (src/main/notify.ts validates it): what needs the user while the window is in the background. */
 export type NotifyKind = "turn_done" | "permission" | "plan" | "question" | "error" | "side_answer" | "peer_message" | "agents_done"; // wave3 desktop-agents: agents_done = §36.4
 /** `key` coalesces repeats (the same key within a few seconds is shown once). */
-export type NotifyRequest = { kind: NotifyKind; title: string; body: string; key: string; target?: NotifyTarget; answers?: NotifyAnswers }; // wave4b w4-notify: target
+export type NotifyRequest = { kind: NotifyKind; title: string; body: string; key: string; target?: NotifyTarget; answers?: NotifyAnswers; stopped?: boolean }; // wave4b w4-notify: target; §39.7 stopped: a turn_done with a stop reason sounds as an error
 // MARK: wave4b w4-notify
 /** §39.6: where a click lands — the chat tab (`state.sessions.currentId` when posted) and the permission / question card. */
 export type NotifyTarget = { chatId?: string; requestId?: string };
@@ -534,6 +537,12 @@ export type RGBridge = {
   onNotificationTrouble?(cb: () => void): () => void;
   /** §39.6: opens the OS notification settings (a fixed address per platform); false when there is none. */
   openNotificationSettings?(): Promise<boolean>;
+  /** §39.7: a notification of this window plays its kind's sound (a Windows sound file's bytes; the renderer plays them). */
+  onPlaySound?(cb: (bytes: Uint8Array) => void): () => void;
+  /** §39.7: the Windows sounds Settings lists (by name, sorted; none outside Windows). */
+  notificationSounds?(): Promise<string[]>;
+  /** §39.7: ▶ in Settings — the bytes of a pick ("default": Windows' notification sound); null when there is nothing to play. */
+  notificationSoundPreview?(choice: string): Promise<Uint8Array | null>;
   // MARK: wave4 w4-install
   /** daily-17: the recent list without temporary folders, each row saying whether its folder still exists. */
   recentProjects?(): Promise<RecentProjectEntry[]>;

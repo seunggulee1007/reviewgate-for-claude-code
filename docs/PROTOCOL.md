@@ -5090,8 +5090,8 @@ An older engine works as before.
 
 ### 39.7 A sound per kind of notification
 
-Every notification sounded the same, so the user could not tell by ear whether Claude waits or is done. Mac client only;
-the engine and the wire do not change.
+Every notification sounded the same, so the user could not tell by ear whether Claude waits or is done. The Mac and
+Windows clients (Windows: the last bullet); the engine and the wire do not change.
 
 - **Categories and their defaults** — distinct out of the box, so nothing needs setting up:
 
@@ -5125,9 +5125,23 @@ the engine and the wire do not change.
   The update's sound plays only while the app is behind (in front, the window's banner says it).
 - **Focus (Do Not Disturb)** is not readable without another permission (`INFocusStatusCenter`), and an app's own sound
   is not silenced by it: Settings says so under the pickers (pick None, or turn off Play a sound).
-- **Windows client: not in this pass.** Its toast sound is Windows' (`silent` follows "Play a sound"); a per-category
-  choice needs either a custom `toastXml` with `ms-winsoundevent:` audio (the toast's text, click and AUMID handling move
-  into that XML) or bundled sound files played by the renderer — a follow-up.
+- **Windows client** (`src/shared/notificationSounds.ts`, `src/main/notifications.ts`): the same categories, mapping and
+  settings with the same meaning, without `appUpdate` (Windows posts no OS notification for an update; its banner in the
+  window says it). `NotifyRequest.stopped` (a `turn_done` whose turn has a stop reason, `ctx.stop`) sounds as `error`.
+  Defaults, distinct out of the box from Windows' own sounds in `%SystemRoot%\Media`: `permission` Windows Notify
+  Calendar, `question` Windows Notify Messaging, `turnFinished` tada, `error` Windows Critical Stop.
+  Settings › General › Notifications under "Play a sound" (kept: off silences every category; the pickers are off with
+  it — "고르려면 ‘소리 재생’을 켜세요"): "소리", one picker per category — "기본" (Windows' notification sound, the
+  toast's own), "없음", then the `.wav` files of `%SystemRoot%\Media` by name (read again each time Settings opens,
+  `rg:notificationSounds`) — and ▶ (`rg:notificationSoundPreview`; "기본" plays Windows Notify System Generic). AppSettings
+  `notificationSounds {<category>: "default" | "none" | <name>}`, unset → the default; the settings guard takes only the
+  four categories and a bare name (no path). A pick no longer on the PC stays listed and plays the toast's own sound.
+  How it plays: as on the Mac, the app plays a picked sound itself — main reads the file (only one of the folder's own
+  listing, ≤ 4 MB, cached), posts the toast with `silent: true` and sends its bytes to the window that asked
+  (`rg:playSound`), whose renderer plays them with Web Audio; "기본" posts the toast with its sound instead. The same holds
+  as on the Mac: whatever holds the notification back holds the sound, "Play a sound" off or "없음" is silent, one sound
+  per category every 2 s over every window (`SoundGate`). Do not disturb silences "기본" (the toast's sound) but not a
+  sound ReviewGate plays — Settings says so under the pickers; Windows' per-app "play a sound" switch is not readable.
 - Tests: `Core/Tests/ReviewGateCoreTests/NotificationSoundsTests.swift`.
 
 ## 40. Wave 4 (third batch): follow-ups, the review list, side questions

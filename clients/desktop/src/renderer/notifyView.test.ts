@@ -7,6 +7,7 @@ import { initI18n } from "./i18n";
 
 let Section: FunctionComponent<{ settings: AppSettings; patch: (p: Partial<AppSettings>) => void }>;
 let Banner: FunctionComponent;
+let Sounds: FunctionComponent<{ settings: AppSettings; patch: (p: Partial<AppSettings>) => void }>;
 
 beforeAll(async () => {
   (globalThis as unknown as { document: unknown }).document = { documentElement: { dataset: {} }, hasFocus: () => true };
@@ -26,6 +27,7 @@ beforeAll(async () => {
   const m = await import("./components/NotificationNotices");
   Section = m.NotificationGroupsSection;
   Banner = m.NotificationTroubleBanner;
+  Sounds = m.NotificationSoundRows;
   initI18n("ko", "win32");
 });
 afterAll(() => initI18n("en", "darwin"));
@@ -46,6 +48,24 @@ describe("Settings › 알림 (Windows)", () => {
     expect(off.match(/ checked=""/g)?.length).toBe(2);
     const all = renderToStaticMarkup(createElement(Section, { settings: { notifications: false } as AppSettings, patch: () => undefined }));
     expect(all.match(/disabled=""/g)?.length).toBe(3);
+  });
+
+  it("§39.7 a sound per kind, in the Mac's words — distinct out of the box; off with Play a sound", () => {
+    const out = renderToStaticMarkup(createElement(Sounds, { settings: { notifications: true } as AppSettings, patch: () => undefined }));
+    expect(out).toContain(">소리<");
+    for (const title of ["허용 요청·계획", "질문", "작업이 끝났을 때", "오류·사용량 한도·로그인으로 멈췄을 때"]) expect(out).toContain(title);
+    expect(out).not.toContain("앱 업데이트"); // no OS notification for an update on Windows
+    // Before Settings has read Windows' sounds, each default pick is listed (and selected).
+    for (const name of ["Windows Notify Calendar", "Windows Notify Messaging", "tada", "Windows Critical Stop"]) expect(out).toContain(`<option value="${name}" selected="">${name}</option>`);
+    expect(out).toContain('<option value="default">기본</option>');
+    expect(out).toContain('<option value="none">없음</option>');
+    expect(out).toContain("기본(Windows 알림 소리)이나 없음을 고르거나");
+    expect(out.match(/disabled=""/g)?.length).toBe(4); // only the separators
+    const none = renderToStaticMarkup(createElement(Sounds, { settings: { notifications: true, notificationSounds: { error: "none" } } as AppSettings, patch: () => undefined }));
+    expect(none).toContain('title="없음을 골랐어요 — 들려줄 소리가 없어요"');
+    const off = renderToStaticMarkup(createElement(Sounds, { settings: { notifications: true, notificationSound: false } as AppSettings, patch: () => undefined }));
+    expect(off).toContain('title="고르려면 ‘소리 재생’을 켜세요"');
+    expect(off.match(/disabled=""/g)?.length).toBe(12); // each picker, its ▶ and its separator
   });
 
   it("the window says nothing until the OS refused a notification", () => {

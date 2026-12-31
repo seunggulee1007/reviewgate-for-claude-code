@@ -5,6 +5,8 @@
  * focuses the window that asked. Focusing a window clears its share of the badge — and, polish PX-15, closes the
  * notifications it posted, so the Action Center keeps none the user has already seen in the window.
  */
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { app, BrowserWindow, ipcMain, nativeImage, Notification, shell, type NativeImage } from "electron";
 import { logLine } from "./log.js";
 import { AttentionCounter, badgeDescription, Coalescer, dotBitmap, shouldNotify, validateNotify } from "./notify.js";
@@ -12,6 +14,7 @@ import { groupEnabled, notificationSettingsUrl, notifyGroupOf } from "./notify.j
 import { answerOfButton, notificationAnswerButtons } from "./notify.js"; // MARK: terminal-win (§57.15)
 import { loadSettings } from "./settings.js";
 import type { NotificationClick } from "../shared/ipc.js";
+import { SoundGate, soundCategoryOf, soundFilesOf, soundToPlay, WINDOWS_NOTIFICATION_SOUND } from "../shared/notificationSounds.js"; // §39.7
 
 type Deps = { focusWindow: (win: BrowserWindow) => void };
 
@@ -21,6 +24,46 @@ const coalescer = new Coalescer();
 const shown = new Map<string, Notification>();
 const tracked = new WeakSet<BrowserWindow>();
 let overlay: NativeImage | null = null;
+
+// MARK: §39.7 a sound per kind of notification — Windows' own sounds (%SystemRoot%\Media), played by the window's renderer
+
+const soundGate = new SoundGate();
+/** The sounds found when Settings last listed them (name → file); read once otherwise. */
+let soundFiles: Map<string, string> | null = null;
+const soundBytesCache = new Map<string, Uint8Array>();
+const MAX_SOUND_BYTES = 4 * 1024 * 1024;
+
+function soundsDir(): string | null {
+  return process.platform === "win32" ? join(process.env["SystemRoot"] ?? "C:\\Windows", "Media") : null;
+}
+
+function listSounds(): Map<string, string> {
+  const dir = soundsDir();
+  try {
+    soundFiles = dir ? soundFilesOf(readdirSync(dir)) : new Map();
+  } catch {
+    soundFiles = new Map();
+  }
+  return soundFiles;
+}
+
+/** A listed sound's bytes (never a path the renderer names: only a file of the folder's own listing); null when it is not there. */
+function soundBytes(name: string): Uint8Array | null {
+  const file = (soundFiles ?? listSounds()).get(name);
+  const dir = soundsDir();
+  if (!file || !dir) return null;
+  const cached = soundBytesCache.get(name);
+  if (cached) return cached;
+  try {
+    const path = join(dir, file);
+    if (statSync(path).size > MAX_SOUND_BYTES) return null;
+    const bytes = new Uint8Array(readFileSync(path));
+    soundBytesCache.set(name, bytes);
+    return bytes;
+  } catch {
+    return null;
+  }
+}
 
 function overlayIcon(): NativeImage {
   overlay ??= nativeImage.createFromBitmap(dotBitmap(16), { width: 16, height: 16 });
@@ -89,7 +132,13 @@ export function installNotifications(deps: Deps): void {
     shown.get(slot)?.close();
     // MARK: terminal-win (§57.15): a terminal permission's toast carries [한 번 허용] [거부] (or [거부] alone).
     const actions = req.answers ? notificationAnswerButtons(req.answers).map((b) => ({ type: "button" as const, text: b.label })) : undefined;
-    const n = new Notification({ title: req.title, body: req.body, silent: settings.notificationSound === false, ...(actions ? { actions } : {}) });
+    // §39.7: the kind's own sound — a Windows sound ReviewGate plays itself (the toast is silent), or "default": the
+    // toast's own; also for a pick no longer on this PC. One per category every 2 s over every window.
+    const category = soundCategoryOf(req.kind, req.stopped === true);
+    const pick = soundToPlay(settings, category);
+    const sounds = pick !== null && soundGate.admits(category);
+    const bytes = sounds && pick !== "default" ? soundBytes(pick) : null;
+    const n = new Notification({ title: req.title, body: req.body, silent: !sounds || bytes !== null, ...(actions ? { actions } : {}) });
     n.on("click", () => {
       if (win.isDestroyed()) return;
       deps.focusWindow(win);
@@ -121,11 +170,18 @@ export function installNotifications(deps: Deps): void {
     });
     shown.set(slot, n);
     n.show();
+    if (bytes) win.webContents.send("rg:playSound", bytes);
     counter.add(id);
     refreshBadge(win);
     return true;
   });
   // MARK: wave4b w4-notify — §39.6: Settings' [알림 설정 열기]; the address is fixed per platform, never the renderer's.
+  // §39.7: Settings lists Windows' sounds (read again each time it opens) and ▶ plays one ("default": Windows' own).
+  ipcMain.handle("rg:notificationSounds", () => [...listSounds().keys()]);
+  ipcMain.handle("rg:notificationSoundPreview", (_evt, choice: unknown) => {
+    if (typeof choice !== "string" || choice === "none") return null;
+    return soundBytes(choice === "default" ? WINDOWS_NOTIFICATION_SOUND : choice);
+  });
   ipcMain.handle("rg:openNotificationSettings", async () => {
     const url = notificationSettingsUrl(process.platform);
     if (!url) return false;

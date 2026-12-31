@@ -3,9 +3,10 @@
  * card / summary it was about (`notificationClickPlan`), a notification the OS did not show is said once in the window
  * ([알림 설정 열기] [닫기]), and Settings › Notifications has one switch per group plus where to look in the OS.
  */
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { create } from "zustand";
 import type { AppSettings, NotificationClick } from "../../shared/ipc";
+import { SOUND_CATEGORIES, soundChoice, type SoundCategory } from "../../shared/notificationSounds"; // §39.7
 import { t } from "../i18n";
 import { notificationAnswerPlan, notificationClickPlan, type ClickReveal } from "../notifyClick";
 import { sessionsOf } from "../sessions";
@@ -72,9 +73,11 @@ export function useNotificationNotices(): void {
       else reveal();
     });
     const offTrouble = window.rg.onNotificationTrouble?.(() => useTrouble.setState({ trouble: true }));
+    const offSound = window.rg.onPlaySound?.((bytes) => void playSoundBytes(bytes)); // §39.7
     return () => {
       offClick?.();
       offTrouble?.();
+      offSound?.();
     };
   }, []);
 }
@@ -144,5 +147,89 @@ export function NotificationGroupsSection({ settings, patch }: { settings: AppSe
         )}
       </div>
     </>
+  );
+}
+
+// MARK: §39.7 a sound per kind of notification
+
+let audio: AudioContext | null = null;
+
+/** Plays a Windows sound's bytes (a notification's kind, or ▶ in Settings); an unreadable one plays nothing. */
+async function playSoundBytes(bytes: Uint8Array): Promise<void> {
+  try {
+    audio ??= new AudioContext();
+    if (audio.state === "suspended") await audio.resume();
+    const source = audio.createBufferSource();
+    source.buffer = await audio.decodeAudioData(bytes.slice().buffer);
+    source.connect(audio.destination);
+    source.start();
+  } catch {
+    /* not a sound this browser decodes */
+  }
+}
+
+/** The Mac's row titles. */
+const SOUND_TITLES: Record<SoundCategory, string> = {
+  permission: "Permission requests and plans",
+  question: "Questions",
+  turnFinished: "When work finishes",
+  error: "Stopped by an error, usage limit or login",
+};
+
+/**
+ * Settings › Notifications under "Play a sound" (as the Mac's `NotificationSoundRows`): the sound of each kind — "Default"
+ * (Windows' notification sound), "None" or one of Windows' sounds — with ▶ to hear it. Distinct out of the box.
+ */
+export function NotificationSoundRows({ settings, patch }: { settings: AppSettings; patch: (p: Partial<AppSettings>) => void }) {
+  const enabled = settings.notifications !== false && settings.notificationSound !== false;
+  /** What Windows ships, read when Settings opens. */
+  const [names, setNames] = useState<string[]>([]);
+  useEffect(() => {
+    void window.rg.notificationSounds?.().then(setNames, () => undefined);
+  }, []);
+  return (
+    <div data-setting="notificationSounds" data-testid="Notification sounds">
+      <div className="caption" style={{ fontWeight: 600 }}>{t("Sounds")}</div>
+      {SOUND_CATEGORIES.map((category) => {
+        const pick = soundChoice(settings, category);
+        // A pick that is not on this PC any more stays listed (Windows' own sound plays until it is changed).
+        const listed = pick === "default" || pick === "none" || names.includes(pick) ? names : [...names, pick];
+        return (
+          <div key={category} className="field-row" title={enabled ? t("The sound this kind of notification plays") : t("Turn on Play a sound to choose")}>
+            <span>{t(SOUND_TITLES[category])}</span>
+            <select
+              value={pick}
+              disabled={!enabled}
+              aria-label={t(SOUND_TITLES[category])}
+              onChange={(e) => patch({ notificationSounds: { ...settings.notificationSounds, [category]: e.target.value } })}
+              data-testid={`Notification sound ${category}`}
+            >
+              <option value="default">{t("Default")}</option>
+              <option value="none">{t("None")}</option>
+              <option disabled>──────────</option>
+              {listed.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="small"
+              disabled={!enabled || pick === "none"}
+              title={pick === "none" ? t("None is picked — nothing to play") : t("Plays this sound")}
+              aria-label={t("Preview")}
+              onClick={() => void window.rg.notificationSoundPreview?.(pick).then((bytes) => bytes && playSoundBytes(bytes), () => undefined)}
+              data-testid={`Notification sound preview ${category}`}
+            >
+              ▶
+            </button>
+          </div>
+        );
+      })}
+      <div className="note">
+        {t("Each kind of notification plays its own sound, out of the box too. ReviewGate plays the Windows sounds you pick itself, so Do not disturb does not silence them — pick Default (Windows' notification sound) or None, or turn off Play a sound.")}
+      </div>
+    </div>
   );
 }

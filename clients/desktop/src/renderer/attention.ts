@@ -52,7 +52,8 @@ export function notificationFor(
       const headline = ev.stopReason === "interrupted" ? t("The turn was stopped") : t("Work finished");
       // daily-14: a stop reason replaces the headline; with nothing to review it says it alone.
       const body = ctx.stop ? (ev.files > 0 ? `${ctx.stop.text} — ${done}` : ctx.stop.text) : `${headline} — ${done}`;
-      return withTarget({ kind: "turn_done", title, body, key: `turn:${ev.usage.durationMs}:${ev.files}:${ev.added}:${ev.deleted}` });
+      // §39.7: a stop reason sounds as an error (the Mac's `stopReason`).
+      return withTarget({ kind: "turn_done", title, body, key: `turn:${ev.usage.durationMs}:${ev.files}:${ev.added}:${ev.deleted}`, ...(ctx.stop ? { stopped: true } : {}) });
     }
     case "permission_request": {
       if (ev.toolName === "AskUserQuestion") {
