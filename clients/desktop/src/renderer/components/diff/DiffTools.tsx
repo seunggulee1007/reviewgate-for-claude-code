@@ -84,6 +84,12 @@ export function DiffToolsRow(props: { children?: ReactNode; onFind?: () => void;
   );
 }
 
+/** The diff header's "⋯ › diff에서 찾기": the line diff under `root` (the pane the header heads) opens its find bar. */
+export const FIND_IN_DIFF_EVENT = "rg:find-in-diff";
+export function findInDiffUnder(root: Element | null): void {
+  window.dispatchEvent(new CustomEvent<Element | null>(FIND_IN_DIFF_EVENT, { detail: root }));
+}
+
 /** The find bar over the diff: Enter / ⇧Enter step (not while a Korean syllable is being composed), Esc closes. */
 export function DiffFindBar(props: {
   query: string;

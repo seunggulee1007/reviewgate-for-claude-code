@@ -319,15 +319,18 @@ describe("the file header's guide (§79.7)", () => {
     expect(await headerItems()).toEqual([]);
     setGuide(guideState([]));
     expect(await headerItems()).toEqual([]);
-    const { GuideHeaderMenu } = await import("./components/guide/GuideViews");
-    expect(renderEl(GuideHeaderMenu, { path: "app/sync.py" })).toBe("");
   });
 
-  it("the diff header carries the menu, named, after 변경 요약", async () => {
+  it("the diff header's ⋯ carries the guide items (its tooltip names the guide), as on the Mac — no menu of their own", async () => {
     const { DiffHeader } = await import("./components/diff/DiffHeader");
-    const html = renderEl(DiffHeader, { file, noteCount: 0, absolutePath: "/p/app/sync.py", editorLine: 1, showFullFile: false, onToggleFullFile: () => undefined, sideBySide: false, onToggleSideBySide: () => undefined, collapseUnchanged: false, onToggleCollapseUnchanged: () => undefined, reviewLocked: false, onAccept: () => undefined, onReject: () => undefined });
-    expect(html.indexOf('data-testid="Summarize change"')).toBeLessThan(html.indexOf('data-testid="Guide header menu"'));
-    expect(html).toMatch(/title="Write, rewrite or hide this file&#x27;s guide" aria-label="Guide actions" aria-haspopup="menu" aria-expanded="false" data-testid="Guide header menu">Guide</);
+    const props = { file, noteCount: 0, absolutePath: "/p/app/sync.py", editorLine: 1, showFullFile: false, onToggleFullFile: () => undefined, sideBySide: false, onToggleSideBySide: () => undefined, collapseUnchanged: false, onToggleCollapseUnchanged: () => undefined, reviewLocked: false, onAccept: () => undefined, onReject: () => undefined };
+    let html = renderEl(DiffHeader, props);
+    expect(html).not.toContain("Guide header menu");
+    expect(html).toMatch(/title="More: Ignore whitespace, Wrap lines, Find in diff, Full file, the guide, Open in Editor" aria-label="More diff options"[^>]*data-testid="Diff header more">⋯/);
+    expect(html.indexOf('data-testid="Summarize change"')).toBeLessThan(html.indexOf('data-testid="Diff header more"'));
+    setGuide(undefined);
+    html = renderEl(DiffHeader, props);
+    expect(html).toMatch(/title="More: Ignore whitespace, Wrap lines, Find in diff, Full file, Open in Editor" aria-label="More diff options"/);
   });
 });
 

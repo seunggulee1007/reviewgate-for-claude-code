@@ -9923,6 +9923,17 @@ chat's id);
     Open in Editor; the range's hints stay under the line, and a file's badges (notes, partial revert, whitespace only,
     changed after accept) take a second line only when it has one. Wider, the header keeps its rows (the same `DiffViewHeader`,
     the same "⋯").
+    Windows (`DiffHeader.tsx` `diffHeaderMoreItems`, tests `diffHeaderMore.test.ts`): the header does not fold — a narrow
+    pane wraps its controls onto a second line — but it has the Mac's wide "⋯" (after Open in Editor, before Reject /
+    Accept; aria "diff 옵션 더 보기", the keys of `Menu`) with the same items in the same order: 공백 무시 (not over the full
+    file or a binary), 줄바꿈, diff에서 찾기 (the find bar of the line diff below; off with its reason over the full file
+    "diff에서 찾기는 diff 줄에서 찾아요 — 전체 파일을 끄면 쓸 수 있어요" and with no lines "이 파일에는 찾을 diff 줄이
+    없어요"), 전체 파일 (off for a deleted file), "라운드 시작으로 되돌리기…" (§66), the file's guide items (§79.7) and
+    "에디터에서 열기 (Ctrl+Alt+E)" with VS Code / IntelliJ IDEA / the file manager (off for a deleted file: "삭제된 파일은
+    디스크에 없어요"). Its tooltip names them ("더 보기: 공백 무시, 줄바꿈, diff에서 찾기, 전체 파일[, 해설], 에디터에서
+    열기"). The visible buttons stay (the tools row's 공백 무시 / 찾기 / 줄바꿈, 전체 파일, Open in Editor); the separate
+    "⋯" beside Reject and the "해설 ▾" menu are gone into it. Add note, 변경 요약 and the unified / split choice are not in
+    it: the Mac adds them only to the folded header, which Windows does not have.
   - *The keyboard.* The terminal is the split's trailing pane open or closed — one view: opening or closing the panel
     never moves the first responder; only the terminal's size changes. Beside a terminal the panel opens and closes
     without an animation: each animation frame resized the terminal and the TUI redrew at every width on the way (nine
@@ -10575,7 +10586,7 @@ type ClientCapabilities = {
 - **The drawer and the keyboard** (as the Mac §57.5): the drawer the user opens (Ctrl+Shift+D, the edge tab — the store's
   `diffToggleSeq`) takes the keyboard: ↑ / ↓ scroll its diff, Ctrl+Enter clicks its Accept (the same reasons keep it off),
   Esc closes it. One that opens by itself for a review leaves the keyboard in the terminal; closing the drawer that held it
-  gives it back to the terminal. The Windows diff header keeps its two rows in the drawer (it has no "⋯" menu yet).
+  gives it back to the terminal. The Windows diff header keeps its two rows in the drawer, with the Mac's wide "⋯" (§57.5).
 - **The terminal beside the drawer** (as the Mac §57.5, sweep 2 m.1 — `terminalLayout.ts` `terminalDrawerInset`): while
   the drawer is open the terminal and the rows over it (status strip, cards) move right of it (`margin-left` by the
   drawer's width; the chat tabs keep the whole width) and the TUI reflows to the columns left — xterm's fit runs once as
@@ -12048,7 +12059,7 @@ type AcceptedBase = {
   이후 first and the default (`since: "accepted"`), 라운드 전체 = `since: "review"` by name; other ranges (이번 턴, 요청 이후)
   follow as before. Reject's tooltip says **"수락한 내용으로 되돌려요"** (never that the file is deleted); **"라운드 시작으로
   되돌리기…"** (`reject {paths, to: "round"}`) is only in a menu — the row's context menu and the diff header's "⋯" on the
-  Mac, a "⋯" beside Reject in the Windows diff header — and asks first (a created file: "…이번 라운드 전에는 없던 파일이라
+  Mac, and the Windows diff header's "⋯" too — and asks first (a created file: "…이번 라운드 전에는 없던 파일이라
   디스크에서 삭제돼요"); it is off while a turn runs or is collected (a scheduled reject always restores the accepted content)
   and for an uncaptured file, with the reason as its tooltip. Hunk reject (§17) is offered in the 수락 이후 view too, judged by
   `acceptedBase.status`, with `expectedBaseTree: acceptedBase.tree`; its confirm says the parts go back to the accepted
@@ -12056,7 +12067,7 @@ type AcceptedBase = {
   client's own count for an older engine; on the Mac also while the author filter hides some rows). Mac Core
   `SinceAccepted.swift` (`badgeStatus`, `allowsHunkReject(in:)`, `DiffSince.label(for:)`, `SinceAcceptedText`,
   `AcceptedGroup.count`, `rejectToRoundStart`), App `DiffRangeHeader.swift` (`SinceAcceptedChip`, `RoundRejectMenuItem`),
-  the confirm in `ProvenanceViews.swift`; Windows `sinceAccepted.ts`, `DiffHeader.tsx` (`RoundRejectMenu`), `HunkReject.tsx`,
+  the confirm in `ProvenanceViews.swift`; Windows `sinceAccepted.ts`, `DiffHeader.tsx` (`diffHeaderMoreItems`), `HunkReject.tsx`,
   store `reject(path, "round")`. Tests: Core `SinceAcceptedTests`, Windows `sinceAccepted.test.ts`.
 - Owner: accept-baseline (engine `review/gate.ts`, `review/ranges.ts`, `review/persist.ts`, `state.ts`, `engine.ts`,
   `protocol.ts`; Core `ReviewRound.swift` `wire(for:)`; Windows `store.ts`, `WhitespaceDiff.tsx` — the "전체" request by
