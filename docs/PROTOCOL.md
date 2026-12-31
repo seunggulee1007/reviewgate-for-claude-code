@@ -14035,6 +14035,11 @@ desktop. With the setting below on (off by default), each window goes back to th
   `none`, or `raw<n>`). `space-changed` also carries `appWinsHere=` (how many visible app windows are on the active
   desktop). Once per launch a `dock-prefs` line reads (never writes) the Dock's `workspaces-auto-swoosh` and
   `mru-spaces`: `swoosh=` / `mru=` `on`, `off` or `default` (not set).
+  `space-changed` and `app-active` also carry `lagMs=` — how much later than due a 50 ms main-queue heartbeat last ran
+  (the main thread busy just before; while the app is inactive it may also be macOS throttling its timers) — and, when
+  there is a current event, `evAgeMs=` (how long ago it was made) and `evKind=` (its kind, as `ev=`). For an activation
+  that lands up to a second after the desktop change: a large `evAgeMs` with a large `lagMs` points at the app's own main
+  thread, small ones at the system activating it late.
 - **Desktop focus.** The trace showed the pull-back with the app holding workbench windows on several desktops of one
   display and no app call at flip time. Core `SpaceFocusPolicy` decides, App `SpaceFocusSync` carries it out on the next
   run-loop turn after checking the window again; no window is ever moved between desktops, and no window that is not on

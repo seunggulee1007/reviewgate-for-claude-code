@@ -8,12 +8,16 @@ import ReviewGateCore
 enum SpaceDiagnostics {
     private static var limiter = SpaceDiagnosticLimiter()
     private static var installed = false
+    /// The main-queue heartbeat: when it last ran. A late beat means the main thread was busy (or the app throttled).
+    private static var lastBeat: TimeInterval = 0
+    private static let beat: TimeInterval = 0.05
 
     static func install() {
         guard !installed else { return }
         installed = true
         let center = NotificationCenter.default
-        func observe(_ source: NotificationCenter, _ name: Notification.Name, _ event: String, window: Bool = false, displays: Bool = false) {
+        func observe(_ source: NotificationCenter, _ name: Notification.Name, _ event: String, window: Bool = false, displays: Bool = false,
+                     lag: Bool = false) {
             source.addObserver(forName: name, object: nil, queue: .main) { note in
                 let object = window ? note.object as? NSWindow : nil   // delivered on the main queue
                 MainActor.assumeIsolated {
@@ -22,13 +26,20 @@ enum SpaceDiagnostics {
                         fields.append(("displays", WindowSpaces.currentSpaceIDs().map(String.init).joined(separator: ">")))
                         fields.append(("appWinsHere", String(NSApp.windows.filter { $0.isVisible && $0.isOnActiveSpace }.count)))
                     }
+                    if lag { fields += lagFields() }
                     log(event, fields)
                 }
             }
         }
+        lastBeat = ProcessInfo.processInfo.systemUptime
+        let heartbeat = Timer(timeInterval: beat, repeats: true) { _ in
+            MainActor.assumeIsolated { lastBeat = ProcessInfo.processInfo.systemUptime }   // fires on the main run loop
+        }
+        heartbeat.tolerance = 0.01
+        RunLoop.main.add(heartbeat, forMode: .common)
         log("dock-prefs", [("swoosh", dockPref("workspaces-auto-swoosh")), ("mru", dockPref("mru-spaces"))])
-        observe(NSWorkspace.shared.notificationCenter, NSWorkspace.activeSpaceDidChangeNotification, "space-changed", displays: true)
-        observe(center, NSApplication.didBecomeActiveNotification, "app-active")
+        observe(NSWorkspace.shared.notificationCenter, NSWorkspace.activeSpaceDidChangeNotification, "space-changed", displays: true, lag: true)
+        observe(center, NSApplication.didBecomeActiveNotification, "app-active", lag: true)
         observe(center, NSApplication.didResignActiveNotification, "app-inactive")
         observe(center, NSWindow.didBecomeKeyNotification, "win-key", window: true)
         observe(center, NSWindow.didResignKeyNotification, "win-resign-key", window: true)
@@ -56,6 +67,18 @@ enum SpaceDiagnostics {
         if let parent = window.sheetParent ?? window.parent { fields.append(("parent", String(parent.windowNumber))) }
         fields.append(("onActive", String(window.isOnActiveSpace)))
         fields.append(("ev", NSApp.currentEvent.map { eventWord($0.type) } ?? "none"))
+        return fields
+    }
+
+    /// space-changed / app-active: `lagMs` — how much later than due the heartbeat last ran (the main thread busy, or the
+    /// app's timers throttled while inactive); `evAgeMs` / `evKind` — how long ago the event being handled was made.
+    private static func lagFields() -> [(String, String)] {
+        let now = ProcessInfo.processInfo.systemUptime
+        var fields = [("lagMs", String(max(0, Int(((now - lastBeat - beat) * 1000).rounded()))))]
+        if let event = NSApp.currentEvent {
+            fields.append(("evAgeMs", String(max(0, Int(((now - event.timestamp) * 1000).rounded())))))
+            fields.append(("evKind", eventWord(event.type)))
+        }
         return fields
     }
 
